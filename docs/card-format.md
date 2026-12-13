@@ -163,7 +163,7 @@ toughness = "4"
 | `set_symbol` | Set symbol | A path ending in `.svg` draws that symbol on this card instead of the set's `symbol`. |
 | `collector_number` | Bottom line | A string or a number. The app keeps it in order by itself ([set-format.md](set-format.md#collector-numbers)). |
 | `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `card art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
-| `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). Left out, only the art shown is printed. |
+| `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). One number works too: `printed_art = 2`. Left out, only the art shown is printed. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (showcase frames, flip cards). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
 | `art_prompt` | — | What an image generator should draw for `art`. |
 | `art_style` | — | The art style its generated art is drawn in: an id in `art styles/` (`"ukiyo-e"`); left out, the set's. In a `[[faces]]` table, that face's (left out, the card's). Set by the sidebar's Style ▾ ([art-styles.md](art-styles.md)). |
@@ -634,13 +634,76 @@ Too strong at 3 mana? Maybe {3}{W}{W}.
 
 ### Unknown fields
 
-Fields the app doesn't know (a `watermark`, an `[ai]` table of notes) are
+Fields the app doesn't know (a `watermark`, a misspelt `rules_txt`) are
 kept (a card imported from Magic Set Editor keeps MSE's own fields in an
 `[mse]` table, for export: [mse.md](mse.md#whats-kept)): the TOML view
 edits the file's text as it is, and when the agent rewrites a card it
 writes them back after the known fields. A rewrite by
 the agent does drop comments and reformats the file; edits in the TOML
 view never do.
+
+Since the app ignores them, each gets an `unknown-field` warning
+([set-format.md](set-format.md#lints)): at the top level, in a
+`[[faces]]` table and in a `[lang.sv]` table (the card's or a face's).
+When a field it knows is close (any case, `_` and `-` ignored, a letter
+or two off on longer names, or two letters swapped), it says which —
+"Unknown field `rules_txt`. Did you mean `rules_text`?" — and its fix
+renames the key, keeping its value, comments and place in the file (Fix
+all does them without the agent). When that field is there already
+there is no fix: merge the two by hand. A card's own field in a
+`[[faces]]` table (`lore`, `flag`) says to move it to the top level.
+The fields it knows are `Card`'s, `Face`'s and `Translation`'s, as they
+are written (`card::fields::known`). Only card files are checked:
+keyword, art style, print run and booster files keep unknown fields
+without a warning.
+
+### Your own fields
+
+Fields you keep for yourself are never flagged, and the app keeps them
+as it keeps any unknown field:
+
+- `notes`: a note (`notes = "Too strong at 3?"`) or a table of them:
+
+  ```toml
+  [notes]
+  design = "The white common flier for the WU deck."
+  playtest = "Too good in round 2."
+  ```
+
+- any field starting with `x_` or `x-`: `x_source = "forum thread"`,
+  `[x_playtest]`;
+- `[mse]`, what Magic Set Editor's import keeps.
+
+They work in `[[faces]]` and `[lang.sv]` tables too. Flags for review
+are the card's `flag` and its [review thread](#review-threads), not a
+field of your own.
+
+### Value types
+
+Each field takes one kind of TOML value: text in quotes for most;
+`true`/`false` for `auto_reminder`; `true`, `false` or a note for
+`flag`; numbers for `printed_art` and each `[parts]` version; tables for
+`[parts]` and `[lang.sv]`; `[[faces]]` tables for `faces`. Some take
+more, as people write them:
+
+| Field | Also takes |
+| --- | --- |
+| `power`, `toughness`, `loyalty`, `defense` | A number: `power = 3` is `"3"` |
+| `collector_number` | A number: `7` is `"7"` |
+| `lore`, `archetype` | One text instead of a list: `lore = "world"` |
+| `printed_art` | One number instead of a list: `printed_art = 2` |
+
+Anything else is an error saying which field, what it found and what it
+wants, at the value's line ([Invalid files](#invalid-files)):
+
+```text
+line 2: `mana_cost` should be text in quotes, like "{2}{W}", found the number 3
+line 5: `power` in [[faces]] table 1 should be text like "3" or "*", or a number, found `true`
+line 3: `landsymbol` in [parts] should be a version number, like 2, found the text "2"
+```
+
+A card without a `name` says so too ("A card needs a `name`"). In code:
+`card::fields` (`clarify`).
 
 ### Invalid files
 

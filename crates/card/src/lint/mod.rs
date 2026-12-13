@@ -4,15 +4,21 @@
 //! the fields it names ([`apply_fix`]). The rules are in [`rules`]; the
 //! list is in `docs/set-format.md`, "Lints". Lints about art, which
 //! read the disk, are in [`art`]; an art prompt not in English in
-//! [`art_prompt`], one with style words in [`art_prompt_style`].
+//! [`art_prompt`], one with style words in [`art_prompt_style`]; keys the
+//! app doesn't know in [`unknown_field`].
 
 pub mod art;
 pub mod art_prompt;
 pub mod art_prompt_style;
 mod faces;
+mod rename_key;
 mod rules;
+pub mod unknown_field;
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_field_tests;
 
 use crate::Card;
 
@@ -59,6 +65,17 @@ pub struct Fix {
     /// A file of the set to rename first ([`apply_rename`]), its fields'
     /// lines naming it changed by `edits`.
     pub rename: Option<FileRename>,
+    /// A key of the face renamed, its value kept ([`apply_fix`]).
+    pub key: Option<KeyRename>,
+}
+
+/// A key in a card file renamed (`rules_txt` → `rules_text`), in the
+/// fix's face or that face's `[lang.<code>]` table.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyRename {
+    pub lang: Option<String>,
+    pub from: String,
+    pub to: String,
 }
 
 /// A file renamed, both paths relative to the set.
@@ -78,12 +95,18 @@ pub struct FieldEdit {
 
 impl Fix {
     fn set(label: impl Into<String>, field: &'static str, value: impl Into<String>) -> Fix {
-        Fix { label: label.into(), face: 0, edits: vec![FieldEdit { field, value: Some(value.into()) }], rename: None }
+        Fix {
+            label: label.into(),
+            face: 0,
+            edits: vec![FieldEdit { field, value: Some(value.into()) }],
+            rename: None,
+            key: None,
+        }
     }
 
     pub(crate) fn remove(label: impl Into<String>, fields: &[&'static str]) -> Fix {
         let edits = fields.iter().map(|&field| FieldEdit { field, value: None }).collect();
-        Fix { label: label.into(), face: 0, edits, rename: None }
+        Fix { label: label.into(), face: 0, edits, rename: None, key: None }
     }
 }
 
@@ -104,12 +127,13 @@ const FACE_FIELDS: &[&str] = &[
 ];
 
 /// Everything wrong with `card`, errors first: its layout and faces
-/// ([`faces`]), then the rules on each face ([`Card::face`]). A later
+/// ([`faces`]), keys the app doesn't know ([`unknown_field`]), then the rules on each face ([`Card::face`]). A later
 /// face's findings name the face ("Ice: …") and fix that face's
 /// `[[faces]]` table; a fix that would touch a field the face takes from
 /// the front is left out.
 pub fn lint(card: &Card) -> Vec<Lint> {
     let mut lints = faces::run(card);
+    lints.extend(unknown_field::run(card));
     for (ix, face) in card.face_cards().into_iter().enumerate() {
         let found = rules::run(&face);
         if ix == 0 {
@@ -168,10 +192,22 @@ pub fn counts(lints: &[Lint]) -> [usize; 3] {
     counts
 }
 
-/// `text` (a card file) with `fix` applied: each named field of its face
-/// replaced in place, keeping its comments, or added at the end of that
-/// face's table; every other line stays as it was.
+/// `text` (a card file) with `fix` applied: its key renamed, then each
+/// named field of its face replaced in place, keeping its comments, or
+/// added at the end of that face's table; every other line stays as it
+/// was.
 pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
+    let renamed;
+    let text = match &fix.key {
+        Some(key) => {
+            renamed = rename_key::apply(text, fix.face, key)?;
+            renamed.as_str()
+        }
+        None => text,
+    };
+    if fix.edits.is_empty() {
+        return Ok(text.to_string());
+    }
     let mut doc: toml_edit::DocumentMut = text.parse()?;
     let table = crate::face_edit::table_mut(&mut doc, fix.face)?;
     for edit in &fix.edits {

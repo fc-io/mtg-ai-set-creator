@@ -114,6 +114,7 @@ fn extension_lint(root: &Path, rel: &str, art: Option<&str>, card_image: Option<
         face: 0,
         edits,
         rename: Some(FileRename { from: rel.to_string(), to: to.clone() }),
+        key: None,
     });
     let message = format!("{rel} is a {} image: the file's extension doesn't match its content", real.to_uppercase());
     Some(Lint { id: "art-extension-mismatch", severity: Severity::Warn, message, fix })
@@ -260,6 +261,7 @@ mod tests {
                 root,
                 &Fix {
                     rename: Some(FileRename { from: "art/divination.jpg".into(), to: "art/divination-2.jpg".into() }),
+                    key: None,
                     ..fix
                 }
             )

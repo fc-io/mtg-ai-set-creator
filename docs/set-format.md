@@ -353,6 +353,7 @@ parse, keeping the last good text's lints until it does
 
 | Id | Severity | What | Fix |
 | --- | --- | --- | --- |
+| `unknown-field` | warn | A key the app doesn't know, at the top level, in a `[[faces]]` table or in a `[lang.sv]` table (`card::lint::unknown_field`); never `notes`, `x_…`/`x-…` or `[mse]` ([card-format.md](card-format.md#your-own-fields)). Says the known key it is likely a typo of ("Did you mean `rules_text`?"), or that a card's field in a face belongs at the top level | Renames the key, keeping its value and formatting, when a known key is close and not there already |
 | `mana-cost-syntax` | error | Text outside braces, unknown symbols, `{T}` in a cost | `2WW` → `{2}{W}{W}` |
 | `rules-symbol` | warn | An unknown `{…}` symbol in rules text | — |
 | `type-line-hyphen` | warn | `Creature - Angel` | em dash |
