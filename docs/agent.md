@@ -21,6 +21,9 @@ theirs where its first answer did.
   ([A message too long](#a-message-too-long)).
 - `@` references a file of the set, which goes with the message
   ([Referencing files](#referencing-files)).
+- The agent reads your other sets (the Recent list's and the Sample Set)
+  and copies cards from them with their art and translations
+  ([Other sets](#other-sets)).
 - Mana and other symbols in braces (`{2}{W}{U}`, `{T}`) are drawn as the
   card renderer's symbols, in messages and in update diffs
   (`agent/mana_text.rs`); braces that aren't a symbol stay text.
@@ -1033,6 +1036,73 @@ autosave, undo and the watcher behave as for typing) or straight to the
 file. The first card a reply creates, updates or asks art for opens; the
 rest are chips, as lore pages after the first are (a tab for each of a
 dozen new cards would crowd the tabs and slow every change after).
+
+## Other sets
+
+The agent can read your other sets and copy cards from them
+(`agent/other_sets/`). The other sets are the sets in the Recent list
+(File ▸ Open Recent) whose folders are still there, and your copy of the
+Sample Set, but not the open set. A GitHub set counts only if it is
+already cloned on this computer; nothing is cloned or downloaded for this.
+They are read-only sources: the agent never changes them.
+
+- **The request** has one line naming them, "Sample Set (SMP, en, 38
+  cards); Swedish Folk Tales (SWE, sv, 201 cards)" (`summary_section`).
+  A set's card list goes in only when the message is about it: it names
+  the set (by name, or by code as written: `SWE`), `@`-references one of
+  its cards, or asks to copy or borrow from "another set" (then every
+  other set's). The list is a line per card: file, name, translated name,
+  type and cost. It holds at most 150 cards of one set and 400 in all, and
+  ends "…and N more; ask by name" when that cuts it (`cards_section`).
+- **`@`** lists other sets' cards in the picker under "Other sets", below
+  the open set's files (at most 5 rows), by name, type and set. The token
+  is `@SWE:card/giant_of_hesterslid.toml`; typed out,
+  `@SWE:giant_of_hesterslid` works too, and `@swedish/giant` finds it in
+  the picker. The card's whole TOML goes with the request, headed as
+  another set's card (read-only).
+- **`copy_card_from_set`** brings a card over:
+
+  ```json
+  {"type": "copy_card_from_set", "set": "SWE", "card": "giant_of_hesterslid",
+   "as": "Giant of the Fells", "with_art": true, "with_keywords": false, "with_style": false}
+  ```
+
+  `set` is the code or name, `card` the file or the card's English or
+  translated name. Only `set` and `card` are needed. The app reads the
+  card's TOML and turns the action into a `create_card` in the same
+  answer, so later actions can change the copy by its file ("copy X from
+  SWE and make it blue": a `set_fields` on it, as for any
+  [card an answer creates](#cards-an-answer-creates)). The file is the
+  slug of its name (of `as` when given), with `_2` when that is taken.
+  - Its `[lang.*]` translations come along. When the open set's language
+    differs, its lints flag what is missing as usual. With `as`, the card
+    is renamed and its translated names are left out.
+  - Its collector number is cleared. It gets the next number after the
+    set's highest, as a new card does, and the set renumbers once it is
+    written.
+  - `with_art` (on unless `false`): the image the card shows there (its
+    `art`, else its first version), and only that one, is copied into
+    `card art/` under the new card's own name, as `copy_art` makes a
+    card's own copy. Its other art versions, part overrides, card image,
+    flag and the lore links to pages this set doesn't have stay behind.
+    A card without art there gets placeholder art.
+  - A set keyword it uses that this set doesn't have (`keywords/*.toml`)
+    is noted on its row ("uses Stonecast, which this set doesn't have").
+    With `with_keywords: true` the keyword file is copied to the same
+    place in `keywords/` and gets a row of its own.
+  - An `art_style` this set doesn't have is dropped, so the set's default
+    applies, and noted. With `with_style: true` the style file is copied.
+  - Creature-type lore pages aren't copied: the card follows this set's
+    own pages.
+
+  The copy is applied at once like any change: a row "Copied
+  card/giant_of_hesterslid.toml · Giant of Hesterslid from SWE" with any
+  notes, a "Copied" row for its art, and a "Created" row for a copied
+  keyword or style. Undo removes all of them.
+- **Safety**: only another set's `card/`, `card art/`, `keywords/` and
+  `art styles/` are read, never its `.mtg/` or `.git/` (`safe_path`). A
+  path with `..`, a hidden part or a symlink that leads out of the set is
+  refused, and such files aren't listed.
 
 ## Renaming files
 

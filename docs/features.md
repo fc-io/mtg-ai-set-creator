@@ -780,7 +780,11 @@ adds 10 more, and it follows every new commit
   ([agent.md](agent.md#art-waits-for-the-agent)). `@` in the composer references
   a file (a card by part of its name, a lore page, an art style, a print
   run, `set.toml`, an image), sent with the message
-  ([agent.md](agent.md#referencing-files)).
+  ([agent.md](agent.md#referencing-files)). It reaches your other sets
+  too (the Recent list's and the Sample Set, read-only): `@SWE:` picks
+  another set's card, and "copy the Giant from SWE and make it blue"
+  copies the card with its art, translations and, when asked, its
+  keywords, then changes the copy ([agent.md](agent.md#other-sets)).
   The agent answers with actions (create, update, open a card, generate
   art, rename card files with their art: "rename the card files to the
   Swedish names", [agent.md](agent.md#renaming-files); restore an
