@@ -1,5 +1,11 @@
 # Keywords
 
+> The [AI agent](agent.md) can do this for you: ask it to "make a keyword
+> for creatures that grow when you gain life", "give Pack a shorter
+> reminder" or "translate the set's keywords to Swedish", and it writes
+> or updates the keyword files and the cards that use them. The rest of
+> this page is for when you want to do it by hand.
+
 A set's own keywords (Pack, Rally, Tidecall…) are files: one TOML file per
 keyword in the set's `keywords/` folder. Each says how the keyword is
 written on cards and its reminder text, which the app draws after the
