@@ -7,15 +7,17 @@ is the checklist.
 
 ## Status
 
-**On for Beta since
+**On for Stable since
+[v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6),
+and for Beta since
 [v0.1.5-beta.9](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.9)
 (the macOS builds signed and notarised since v0.1.5-beta.12; Windows
-unsigned). Off for Stable.** The switch is the repository variable
-`MTG_UPDATES_ENABLED`, set to `beta`: the release workflow builds
-pre-releases (tags with a `-`) with updates on and plain `vX.Y.Z` tags
-with them off (`feed::enabled_at_build`; `1` would turn on both).
-Stable's builds so far (v0.1.5, built as v0.1.5-beta.8, and older) have
-them off, and say "off in this build".
+unsigned).** The switch is the repository variable
+`MTG_UPDATES_ENABLED`, set to `1` (it was `beta`, pre-releases only,
+until v0.1.6; `feed::enabled_at_build`). Stable's builds before v0.1.6
+(v0.1.5, built as v0.1.5-beta.8, and older) have them off and say "off
+in this build"; their users install v0.1.6 once with its stable
+installer.
 
 - **About** (and `--version`) shows the version, the release tag, commit,
   build date, channel, platform and whether updates are on ("updates on,
@@ -166,9 +168,9 @@ Needs the maintainer (accounts, money or a decision):
 - [ ] **Windows signing**: Azure Artifact Signing (about 10 USD a month,
   identity validation can take days) and 6 secrets, or an OV/EV
   certificate and 2 secrets ([checklist](production-builds.md#signing-setup-windows)).
-- [ ] **Stable**: set `MTG_UPDATES_ENABLED` to `1` before the next plain
-  tag, so Stable's builds update themselves too; its users install that
-  release once with the installer.
+- [x] **Stable**: `MTG_UPDATES_ENABLED` is `1` since v0.1.6, so Stable's
+  builds update themselves too; its users install v0.1.6 once with the
+  stable installer.
 
 Later (not needed to start):
 
