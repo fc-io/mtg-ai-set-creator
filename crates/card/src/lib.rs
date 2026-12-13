@@ -30,6 +30,7 @@ pub mod diff;
 pub mod duplicate;
 pub mod face_edit;
 pub mod faces;
+pub mod fields;
 pub mod filter;
 pub mod flag_notes;
 pub mod flags;

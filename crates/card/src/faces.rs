@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::card::{Card, string_or_number};
+use crate::card::{Card, one_or_many_versions, string_or_number};
 use crate::mana;
 
 /// A face after the first: `[[faces]]` in a card file. Fields left out
@@ -28,7 +28,7 @@ pub struct Face {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
     /// The versions of the face's art printed, as the card's `printed_art`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many_versions")]
     pub printed_art: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_prompt: Option<String>,

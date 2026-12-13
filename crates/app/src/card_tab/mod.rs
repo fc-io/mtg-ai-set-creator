@@ -888,3 +888,16 @@ impl Render for CardTab {
             )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_wrong_type_shows_the_field_and_its_line() {
+        let text = "name = \"Bear\"\n\n[[faces]]\nname = \"Cub\"\npower = true\n";
+        let err = card::Card::from_toml(text).unwrap_err();
+        assert_eq!(
+            super::describe_error(text, &err),
+            "line 5: `power` in [[faces]] table 1 should be text like \"3\" or \"*\", or a number, found `true`"
+        );
+    }
+}

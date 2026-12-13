@@ -60,7 +60,8 @@ pub struct Card {
     pub art: Option<String>,
     /// The art versions printed, by number (`[1, 3]`): the copies of the
     /// card cycle through them. Left out, only the art shown is printed.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// A single number works too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many_versions")]
     pub printed_art: Vec<u32>,
     /// A finished card image (a scan, an MSE or Card Conjurer export),
     /// relative to the project folder. When set, it is shown and exported
@@ -150,6 +151,20 @@ pub(crate) fn string_or_number<'de, D: Deserializer<'de>>(de: D) -> Result<Optio
         Value::Int(int) => int.to_string(),
         Value::Float(float) => float.to_string(),
     }))
+}
+
+/// Accepts `printed_art = 2` as well as `printed_art = [1, 3]`.
+pub(crate) fn one_or_many_versions<'de, D: Deserializer<'de>>(de: D) -> Result<Vec<u32>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        One(u32),
+        Many(Vec<u32>),
+    }
+    Ok(match Value::deserialize(de)? {
+        Value::One(one) => vec![one],
+        Value::Many(many) => many,
+    })
 }
 
 /// Accepts `archetype = "WU"` as well as `archetype = ["WU", "UB"]`.
@@ -282,9 +297,11 @@ impl Card {
         Self { name: name.into(), ..Default::default() }
     }
 
-    /// Parses a card file's text.
+    /// Parses a card file's text. A value of the wrong type, or no
+    /// `name`, gives an error saying which field, what was found and what
+    /// it should be ([`crate::fields::clarify`]).
     pub fn from_toml(text: &str) -> Result<Card, toml::de::Error> {
-        toml::from_str(text)
+        toml::from_str(text).map_err(|err| crate::fields::clarify(text, err))
     }
 
     /// The card as a file's text: known fields first, in schema order, then
