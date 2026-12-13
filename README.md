@@ -272,7 +272,7 @@ download and install a newer one when it's out.
    The first launch opens a new, empty set, *My Set* (in
    `Documents/MTG Sets`), with **Get started** in the middle.
 
-2. **Connect an AI**
+2. **Connect an AI (optional)**
 
    - Choose **Connect an AI** in Get started
    - or Help ▸ Set Up AI…
