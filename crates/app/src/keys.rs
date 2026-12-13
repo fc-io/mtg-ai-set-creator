@@ -156,6 +156,32 @@ mod tests {
         assert_eq!(format("shift", false), "Shift");
     }
 
+    /// Reopen Closed Tab is Zed's: ⌘⇧T on macOS, Ctrl+Shift+T on
+    /// Windows and Linux, and nothing else has those keys.
+    #[gpui_kit::test]
+    fn reopen_closed_tab_is_bound_on_every_platform(cx: &mut gpui_kit::TestAppContext) {
+        use crate::workspace::ReopenClosedTab;
+        assert_eq!(format("secondary-shift-t", true), "⌘⇧T");
+        assert_eq!(format("secondary-shift-t", false), "Ctrl+Shift+T");
+        cx.update(|cx| {
+            crate::workspace::bind_keys(cx);
+            assert_eq!(crate::commands::keys_for(&ReopenClosedTab, cx), super::label("secondary-shift-t"));
+            assert_eq!(crate::menu_bar::shortcut(&ReopenClosedTab, cx), "Ctrl+Shift+T");
+            let keymap = cx.key_bindings();
+            let keymap = keymap.borrow();
+            let on_keys: Vec<&str> = keymap
+                .bindings()
+                .filter(|binding| {
+                    let [keys] = binding.keystrokes() else { return false };
+                    let m = keys.modifiers();
+                    keys.key() == "t" && m.shift && m.secondary() && !m.alt
+                })
+                .map(|binding| binding.action().name())
+                .collect();
+            assert_eq!(on_keys, ["workspace::ReopenClosedTab"]);
+        });
+    }
+
     /// UI text spells shortcuts through `label`, so Windows and Linux
     /// never show macOS's symbols: only this file and comments may.
     #[test]

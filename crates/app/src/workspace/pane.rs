@@ -101,6 +101,19 @@ impl<T> Pane<T> {
         at
     }
 
+    /// Puts a tab back at `at` (a reopened one): among the pinned ones if
+    /// `pinned`, else after them. Returns where it went; it isn't
+    /// activated, and the active tab stays active.
+    pub fn insert_at(&mut self, at: usize, item: T, pinned: bool) -> usize {
+        let pinned_count = self.pinned_count();
+        let at = if pinned { at.min(pinned_count) } else { at.clamp(pinned_count, self.tabs.len()) };
+        self.tabs.insert(at, Tab { item, pinned });
+        if at <= self.active && self.tabs.len() > 1 {
+            self.active += 1;
+        }
+        at
+    }
+
     /// Takes out the tab at `ix`. Closing the active tab activates the one
     /// that takes its place, or the one before when it was the last.
     pub fn remove(&mut self, ix: usize) -> Option<Tab<T>> {
@@ -336,6 +349,20 @@ mod tests {
         assert_eq!((names(&p)[1], p.active), ("d", 2));
         let mut empty = pane(&[], 0, 0);
         assert_eq!(empty.insert_after(5, "e"), 0);
+    }
+
+    #[test]
+    fn reopened_tabs_go_back_to_their_place() {
+        let mut p = pane(&["P", "a", "c"], 1, 2);
+        assert_eq!(p.insert_at(2, "b", false), 2);
+        assert_eq!((names(&p), p.active), (vec!["P", "a", "b", "c"], 3));
+        // Past the end goes last; an unpinned tab never among the pinned.
+        assert_eq!(p.insert_at(9, "d", false), 4);
+        assert_eq!(p.insert_at(0, "x", false), 1);
+        // A pinned one goes back among the pinned.
+        assert_eq!(p.insert_at(5, "Q", true), 1);
+        assert_eq!(names(&p), ["P", "Q", "x", "a", "b", "c", "d"]);
+        assert_eq!(p.pinned_count(), 2);
     }
 
     #[test]

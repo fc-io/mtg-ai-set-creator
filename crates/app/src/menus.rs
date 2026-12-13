@@ -293,6 +293,7 @@ File
     Magic Set Editor Set (.mse-set)…
   ---
   Close Tab
+  Reopen Closed Tab
   Close All
   ---
   Print…

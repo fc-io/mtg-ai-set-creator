@@ -583,6 +583,9 @@ pub static COMMANDS: &[Command] = &[
     command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)),
     command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)),
     command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150),
+    command("Tab: Reopen Closed Tab", When::Always, || Box::new(ReopenClosedTab))
+        .menu(File, 145)
+        .label("Reopen Closed Tab"),
     // File ▸ Print…, as on macOS: the Print page (workspace/print_page.rs).
     command("File: Print…", When::Always, || Box::new(Print)).menu(File, 160).separated(),
     command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)),

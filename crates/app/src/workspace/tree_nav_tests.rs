@@ -83,6 +83,8 @@ fn arrows_after_a_click_walk_the_rows_and_preview_each_file(cx: &mut TestAppCont
     assert_eq!(active, "gamma.toml");
     assert!(!names.contains(&"beta.toml".to_string()), "gamma's preview took beta's place: {names:?}");
     assert!(names.contains(&"alpha.toml".to_string()), "the clicked tab stays: {names:?}");
+    let closed = workspace.read_with(cx, |this, _| this.closed_tabs.len());
+    assert_eq!(closed, 0, "a preview replaced isn't a closed tab to reopen");
     keys("up up", cx);
     assert_eq!(selected(&workspace, cx).as_deref(), Some("alpha.toml"));
     assert_eq!(tabs(&workspace, cx).1, "alpha.toml", "a file already open just shows");

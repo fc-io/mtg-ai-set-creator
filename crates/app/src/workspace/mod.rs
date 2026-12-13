@@ -20,6 +20,9 @@ mod art_batch_view;
 mod art_jobs;
 mod art_styles;
 mod card_commands;
+mod closed_tabs;
+#[cfg(test)]
+mod closed_tabs_tests;
 mod duplicate_set;
 mod export;
 mod file_delete;
@@ -330,6 +333,8 @@ pub struct Workspace {
     /// background: the next goes after it ([`Self::add_background_tab`]).
     /// Showing a tab ends the run.
     background_run: Option<(pane::PaneId, PathBuf)>,
+    /// The tabs closed last, for Reopen Closed Tab ([`closed_tabs`]).
+    closed_tabs: closed_tabs::ClosedTabs,
     /// The docks' and the card sidebar's widths ([`resize`]).
     widths: resize::Widths,
     left_open: bool,
@@ -481,6 +486,7 @@ impl Workspace {
             active_pane: pane::PaneId(0),
             next_pane_id: 1,
             background_run: None,
+            closed_tabs: Default::default(),
             widths: resize::Widths::default(),
             left_open: true,
             right_open: true,
@@ -574,6 +580,7 @@ impl Workspace {
         self.palette = None;
         self.renaming = None;
         self.tree_preview = None;
+        self.closed_tabs.clear();
         self.reset_panes();
         // The last set's lock goes (unless another window has it).
         self.lock.opened(lock);

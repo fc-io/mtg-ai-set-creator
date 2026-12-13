@@ -149,13 +149,12 @@ impl CardTab {
         cx.notify();
     }
 
-    /// Shows version `id` in the History view.
     /// The version the History view shows.
-    #[cfg(test)]
     pub fn selected_version(&self) -> Option<&str> {
         self.history.selected.as_deref()
     }
 
+    /// Shows version `id` in the History view.
     pub fn show_version(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.history.selected = Some(id.clone());
         if !self.history.texts.contains_key(&id) {

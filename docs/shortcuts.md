@@ -31,6 +31,7 @@ Windows apps:
 | `⌘R` | Toggle the agent panel (right dock) |
 | `⌘⇧A` | Show and focus the agent's input |
 | `⌘W` | Close the tab |
+| `⌘⇧T` | Reopen the tab closed last, where it was; again for the one before (File ▸ Reopen Closed Tab) |
 | `⌘⇧]` / `⌘⇧[` | Next / previous tab |
 | `⌃Tab` / `⌃⇧Tab` | Next / previous tab |
 | `⌥⌘T` | Close the other tabs (not pinned ones) |

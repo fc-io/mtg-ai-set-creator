@@ -22,6 +22,8 @@ actions!(
         CloseCleanTabs,
         CloseAllTabs,
         CloseAllTabsAndPanes,
+        /// Zed's Reopen Closed Item ([`super::closed_tabs`]).
+        ReopenClosedTab,
         TogglePinTab,
         ToggleReadOnlyTab,
         SplitLeft,
@@ -48,6 +50,8 @@ pub fn bind_pane_keys(cx: &mut App) {
         KeyBinding::new("secondary-k u", CloseCleanTabs, None),
         KeyBinding::new("secondary-k w", CloseAllTabs, None),
         KeyBinding::new("secondary-k secondary-w", CloseAllTabsAndPanes, None),
+        // ⌘⇧T, Ctrl+Shift+T on Windows and Linux, as Zed's and browsers'.
+        KeyBinding::new("secondary-shift-t", ReopenClosedTab, None),
         KeyBinding::new("secondary-k shift-enter", TogglePinTab, None),
         KeyBinding::new("secondary-\\", SplitRight, None),
         KeyBinding::new("secondary-k left", SplitLeft, None),
@@ -249,6 +253,7 @@ impl Workspace {
 
     /// Closes tab `ix` of the active pane.
     pub(super) fn close_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_closed(self.active_pane, &[ix], cx);
         self.close_tabs_in(self.active_pane, vec![ix], ix, window, cx);
     }
 
@@ -263,6 +268,7 @@ impl Workspace {
             let count = p.len() - p.pinned_count();
             p.widths.closed_with_mouse(p.bar_width.get(), count);
         }
+        self.remember_closed(pane, &[ix], cx);
         self.close_tabs_in(pane, vec![ix], ix, window, cx);
     }
 
@@ -360,6 +366,7 @@ impl Workspace {
         if targets.is_empty() {
             return;
         }
+        self.remember_closed(pane, &targets, cx);
         self.close_tabs_in(pane, targets, target, window, cx);
     }
 
@@ -476,10 +483,11 @@ impl Workspace {
     /// Zed's); the only pane just loses its tabs.
     pub(super) fn close_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let pane = self.active_pane;
+        let all: Vec<usize> = (0..self.pane().len()).collect();
+        self.remember_closed(pane, &all, cx);
         if self.panes.len() > 1 {
             self.remove_pane(pane, window, cx);
         } else {
-            let all: Vec<usize> = (0..self.pane().len()).collect();
             self.close_tabs_in(pane, all, 0, window, cx);
         }
     }
@@ -582,6 +590,7 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &CloseCleanTabs, w, cx| this.close_kind_active(CloseKind::Clean, w, cx)))
             .on_action(cx.listener(|this, _: &CloseAllTabs, w, cx| this.close_kind_active(CloseKind::All, w, cx)))
             .on_action(cx.listener(|this, _: &CloseAllTabsAndPanes, w, cx| this.close_all_tabs_and_panes(w, cx)))
+            .on_action(cx.listener(|this, _: &ReopenClosedTab, w, cx| this.reopen_closed_tab(w, cx)))
             .on_action(cx.listener(|this, _: &TogglePinTab, _, cx| {
                 let ix = this.pane().active;
                 this.toggle_pin(this.active_pane, ix, cx)

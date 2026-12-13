@@ -205,7 +205,7 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 
 impl Workspace {
     /// A tab's path as `session.toml` names it.
-    fn session_name(&self, tab: &TabItem, root: &Path, cx: &App) -> String {
+    pub(super) fn session_name(&self, tab: &TabItem, root: &Path, cx: &App) -> String {
         let path = tab.path(cx).strip_prefix(root).unwrap_or(tab.path(cx));
         card::paths::slashed(path)
     }
@@ -259,7 +259,7 @@ impl Workspace {
     }
 
     /// A new tab on what `rel` names in `session.toml`, if it is there.
-    fn restore_item(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
+    pub(super) fn restore_item(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
         let path = self.root(cx).join(rel);
         // The set page (an older session's `set.toml` named it; that is
         // the file's own tab now).
