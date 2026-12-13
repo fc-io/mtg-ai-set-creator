@@ -1,5 +1,11 @@
 # Art styles
 
+> The [AI agent](agent.md) can do this for you: ask it to "write an art
+> style from the lore", "make the default style moodier" or "draw the
+> legendary dragons in ukiyo-e", and it writes the style files and points
+> the cards at them. The rest of this page is for when you want to do it
+> by hand.
+
 An art style is the look generated art is drawn in: its medium,
 technique, lighting, palette, composition, mood and era. Each style is a
 TOML file in the set's `art styles/` folder; the file's name without

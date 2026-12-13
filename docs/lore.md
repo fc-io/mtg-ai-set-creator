@@ -1,5 +1,10 @@
 # Lore
 
+> The [AI agent](agent.md) can do this for you: ask it to "draft the
+> set's lore from the cards", "expand this page" or "check this page
+> against the cards", and it writes the pages and links the cards. The
+> rest of this page is for when you want to do it by hand.
+
 A set has a world: its plane, factions, characters, places and the story
 its cards tell. The `lore/` folder is where you write about it, alone or
 with the agent. It holds free-form Markdown; the app reads it to link

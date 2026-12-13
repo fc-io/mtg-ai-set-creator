@@ -1,5 +1,11 @@
 # Languages: a set in Swedish
 
+> The [AI agent](agent.md) can do this for you: ask it to "translate the
+> set", "translate this card's flavor text" or "always write 'enters
+> tapped' as 'kommer in tappat'", and it writes the translations and
+> records the word choices in the set's dictionary. The rest of this page
+> is for when you want to do it by hand.
+
 A set can be drawn and shown in another language than English: Swedish
 first. English stays the card, and a translation layer on top is what
 the cards show:

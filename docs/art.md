@@ -1,5 +1,10 @@
 # Generated art
 
+> The [AI agent](agent.md) can do this for you: ask it to "write art
+> prompts for the cards that have none" or "draw two versions of this
+> card's art", and it writes the prompts and has the art drawn. The rest
+> of this page is for when you want to do it by hand.
+
 A card's art can be drawn by an image model. Each image becomes a new
 version of the card's art (`card art/<card>-<n>.png`, named so it matches the
 card's name: `card::art_versions::version_base`; the "Art versions" in

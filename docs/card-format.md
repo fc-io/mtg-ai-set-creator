@@ -1,5 +1,10 @@
 # Set projects and the card format
 
+> The [AI agent](agent.md) writes cards in this format for you: ask it
+> to "make a 3-mana green elf that draws a card" or "turn this into a
+> double-faced card", and it writes the file. The rest of this page is
+> for when you want to edit a card by hand.
+
 A set project is a folder:
 
 ```

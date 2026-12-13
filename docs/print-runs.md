@@ -1,5 +1,10 @@
 # Print runs and boosters
 
+> The [AI agent](agent.md) can do this for you: ask it to "make print
+> runs for 24 draft boosters", "add a 4x proxies run" or "regenerate draft
+> night", and it writes, sizes, generates and checks the files. The rest
+> of this page is for when you want to do it by hand.
+
 Boosters are made the way a factory makes them: first **print runs** (a
 finite number of physical cards), then **boosters collated** from those
 runs. Older sets move over when they open ([Migration](#migration)).
