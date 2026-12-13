@@ -14,7 +14,10 @@ name: Linux packages
 # - distros: installs them in each distro's container and runs
 #   script/smoke-linux distro: the CLI (--version, init, render to PNG,
 #   print to PDF) and the app started under Xvfb with Mesa's software
-#   Vulkan (lavapipe), checked running with a window after 15 s.
+#   Vulkan (lavapipe), checked running with a window after 15 s. NixOS:
+#   the nixos/nix container, which like NixOS has no /lib64/ld-linux, runs
+#   the AppImage through nixpkgs' appimage-run (script/smoke-linux nixos;
+#   --privileged for its bubblewrap).
 # - inspect: dpkg -I, rpm -qip and the AppImage's contents, in the log.
 on:
   workflow_call:
@@ -121,9 +124,11 @@ jobs:
           - { name: Fedora, image: 'fedora:latest', arch: x86_64, os: ubuntu-24.04 }
           - { name: openSUSE Tumbleweed, image: 'opensuse/tumbleweed', arch: x86_64, os: ubuntu-24.04 }
           - { name: Arch, image: 'archlinux:latest', arch: x86_64, os: ubuntu-24.04 }
+          - { name: NixOS, image: 'nixos/nix', arch: x86_64, os: ubuntu-24.04, mode: nixos }
           - { name: Debian 12, image: 'debian:12', arch: aarch64, os: ubuntu-24.04-arm }
           - { name: Ubuntu 24.04, image: 'ubuntu:24.04', arch: aarch64, os: ubuntu-24.04-arm }
           - { name: Fedora, image: 'fedora:latest', arch: aarch64, os: ubuntu-24.04-arm }
+          - { name: NixOS, image: 'nixos/nix', arch: aarch64, os: ubuntu-24.04-arm, mode: nixos }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -135,7 +140,8 @@ jobs:
           path: target/packages
       - name: Smoke test in ${{ matrix.image }}
         run: |
-          docker run --rm -v "$PWD:/w" -w /w "${{ matrix.image }}" bash script/smoke-linux distro target/packages
+          docker run --rm ${{ matrix.mode == 'nixos' && '--privileged' || '' }} -v "$PWD:/w" -w /w \
+            "${{ matrix.image }}" bash script/smoke-linux ${{ matrix.mode || 'distro' }} target/packages
       - name: Name the logs' artifact
         if: ${{ !cancelled() }}
         run: echo "SMOKE_NAME=$(echo '${{ matrix.name }}' | tr 'A-Z ' 'a-z-')" >> "$GITHUB_ENV"

@@ -20,12 +20,34 @@
 #                                        there's no FUSE) and its test tools, then cli and
 #                                        live; on Ubuntu 24.04 and Arch also the AppImage
 #                                        and the tarball
+#   script/smoke-linux nixos <dir>       in the nixos/nix container (as root, --privileged
+#                                        for appimage-run's bubblewrap): like NixOS, no
+#                                        /lib64/ld-linux, so the AppImage through nixpkgs'
+#                                        appimage-run, then cli and live with Xvfb and Mesa's
+#                                        lavapipe from nixpkgs; the tarball's binary run as
+#                                        it is, which fails (informational)
 #
 # The app's settings, recent sets and keys go to target/smoke/home, never
 # the user's.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# nixos: the nixos/nix image has little more than nix (no sed), so first
+# into a nix-shell with appimage-run, Xvfb, Mesa and the tools this uses.
+nixpkgs=${MTG_NIXPKGS:-channel:nixos-26.11}
+if [ "${1:-}" = nixos ] && [ -z "${IN_NIX_SHELL:-}" ]; then
+  echo "== nixos/nix ($(uname -m)), $(nix --version), nixpkgs $nixpkgs"
+  echo "   the dynamic loader other distros have: $(ls -d /lib64/ld-linux* /lib/ld-linux* 2>&1 | tr '\n' ' ')"
+  # The xorg.* names moved to the top level in 2025.
+  pkgs=(appimage-run mesa '(pkgs.xorg-server or pkgs.xorg.xorgserver)' '(pkgs.xwininfo or pkgs.xorg.xwininfo)'
+    imagemagick coreutils findutils gnugrep gnused gnutar gzip procps)
+  SECONDS=0
+  nix-shell -I "nixpkgs=$nixpkgs" -p "${pkgs[@]}" --run true
+  echo "   nix-shell's packages fetched in $SECONDS s"
+  exec nix-shell -I "nixpkgs=$nixpkgs" -p "${pkgs[@]}" --run "bash script/smoke-linux nixos '$2'"
+fi
+
 root=$(pwd)
 out="$root/target/smoke"
 mkdir -p "$out/home"
@@ -72,7 +94,8 @@ cli() {
 
   step "--version"
   local said
-  said=$("$exe" --version)
+  # The last line: appimage-run (nixos) says where it unpacked the AppImage first.
+  said=$("$exe" --version | tail -1)
   echo "   $said"
   # "Card Set Creator (with AI integration) <version> (<tag>, commit …)",
   # with "Beta, " or "Dev, " in the brackets for those builds: src/build_info.rs.
@@ -329,13 +352,60 @@ distro() {
   step "$PRETTY_NAME ($arch): passed"
 }
 
+# In the nix-shell the top of this script starts.
+nixos() {
+  local dir="$1" arch
+  arch=$(uname -m)
+  local image tgz
+  image=$(find "$dir" -maxdepth 1 -name "mtg-ai-set-creator-*-linux-$arch.AppImage" | head -1)
+  tgz=$(find "$dir" -maxdepth 1 -name "mtg-ai-set-creator-*-linux-$arch.tar.gz" | head -1)
+  [ -n "$image" ] || fail "no AppImage for $arch in $dir"
+
+  # What docs/install-linux.md says: a program built for other distros
+  # doesn't start on NixOS. Informational: never fails the test.
+  if [ -n "$tgz" ]; then
+    step "the .tar.gz's binary run as it is (expected to fail)"
+    local tdir="$out/tarball" code=0
+    rm -rf "$tdir" && mkdir -p "$tdir" && tar -C "$tdir" -xzf "$tgz"
+    local bin
+    bin=$(find "$tdir" -mindepth 2 -maxdepth 2 -name mtg-ai-set-creator | head -1)
+    "$bin" --version >"$out/tarball.log" 2>&1 || code=$?
+    sed 's/^/   | /' "$out/tarball.log"
+    if [ "$code" = 0 ]; then
+      echo "   (unexpected: it ran)"
+    else
+      echo "   failed as expected (exit code $code)"
+    fi
+  fi
+
+  # Software Vulkan for the app: Mesa's lavapipe from nixpkgs.
+  local icd
+  icd=$(ls /nix/store/*/share/vulkan/icd.d/lvp_icd.*.json 2>/dev/null | head -1)
+  [ -n "$icd" ] || fail "no lavapipe in nixpkgs' mesa"
+  export VK_ICD_FILENAMES="$icd" VK_DRIVER_FILES="$icd"
+  echo "   Vulkan: $icd"
+
+  # The AppImage as a NixOS user runs it: appimage-run <file> <args>.
+  chmod +x "$image"
+  local exe="$out/nixos/mtg-ai-set-creator"
+  mkdir -p "$(dirname "$exe")"
+  printf '#!%s\nexec appimage-run %q "$@"\n' "$(command -v bash)" "$image" >"$exe"
+  chmod +x "$exe"
+  step "appimage-run $(basename "$image") --version"
+  "$exe" --version
+  cli "$exe"
+  live "$exe"
+  step "NixOS-like nixos/nix ($arch), appimage-run: passed"
+}
+
 case "${1:-}" in
   cli) cli "$2" ;;
+  nixos) nixos "$(cd "$2" && pwd)" ;;
   live) live "$2" ;;
   gui) gui "$2" ;;
   distro) distro "$(cd "$2" && pwd)" ;;
   *)
-    sed -n '2,22p' "$0"
+    sed -n '2,28p' "$0"
     exit 2
     ;;
 esac
