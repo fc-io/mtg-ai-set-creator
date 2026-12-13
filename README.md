@@ -12,19 +12,83 @@ help you design, draw, check and translate cards.
 - **A set is a folder of plain files.** One card is one TOML file, the
   lore is Markdown, and art is image files named after the cards. Edit
   them in the app or in any editor, and the app picks up the change.
+
+  <details><summary>What it looks like on disk</summary>
+
+  ```
+  my-set/
+  ├── set.toml          # name, code, goals, default art style
+  ├── card/             # one card per file: serra_angel.toml, …
+  ├── card art/         # images named after the cards (versions: serra_angel-2.png)
+  ├── lore/             # the world, characters, creature types (Markdown)
+  ├── art styles/       # the styles art is drawn in
+  ├── template/         # the card template: frames, symbols, fonts, layouts
+  ├── print runs/       # physical cards on sheets
+  └── boosters/         # boosters collated from the runs
+  ```
+
+  ```toml
+  name = "Serra Angel"
+  mana_cost = "{3}{W}{W}"
+  type_line = "Creature — Angel"
+  rarity = "uncommon"
+  rules_text = "Flying\nVigilance"
+  power = "4"
+  toughness = "4"
+  ```
+
+  The frame colour follows the mana cost. All the fields are in
+  [docs/card-format.md](docs/card-format.md).
+
+  </details>
+
 - **Real-looking cards.** Every card is drawn as a finished card from a
-  card template you can change (frames, symbols, fonts).
+  card template you can change (frames, symbols, fonts). All the card
+  types: [docs/card-types.md](docs/card-types.md).
 - **Stats at a glance.** The Set overview counts colours, rarities, card
   types and the mana curve; the Creature overview shows power and
   toughness by mana value, and the Mana cost overview the curve and
   colour balance.
+
+  <details><summary>Screenshots</summary>
+
+  Your cards (coloured: under, on or over the goal) beside the set the
+  goals are based on (grey).
+
+  ![The Creature overview: power, toughness and P/T against Zendikar](docs/screenshots/overview-creatures.jpg)
+
+  ![The Mana cost overview: mana values, coloured pips and cost shapes against Zendikar](docs/screenshots/overview-mana.jpg)
+
+  </details>
+
 - **Goals.** Base the set's goals on a real set (Zendikar, Ravnica,
   Bloomburrow, …) or set your own in `goals.toml`, and the overviews
   show where your set is under or over
   ([docs/set-format.md](docs/set-format.md#goals)).
+
+  <details><summary>Screenshot</summary>
+
+  Goals based on Zendikar: each count against its goal, and the colour ×
+  rarity skeleton with its empty slots. ✦ Fill skeleton gaps asks the AI
+  for cards for the biggest gaps.
+
+  ![The Set overview with goals based on Zendikar](docs/screenshots/set-goals.jpg)
+
+  </details>
+
 - **Print runs and boosters for Limited.** Print sheets by rarity,
   boosters collated from them as a factory does, and a PDF of the
   boosters for a draft night ([docs/print-runs.md](docs/print-runs.md)).
+
+  <details><summary>Screenshot</summary>
+
+  24 boosters of 15 cards, collated from the sample set's print runs, on
+  43 pages of 9 cards.
+
+  ![A booster file: each booster's cards](docs/screenshots/print-runs.jpg)
+
+  </details>
+
 - **History and sharing.** Every change is kept, with undo.
 - **GitHub built in, no Git knowledge needed.** Sign in from the app with
   a short code, then share a set, open someone else's and work on it
@@ -32,73 +96,10 @@ help you design, draw, check and translate cards.
   people change the same card it asks in plain words what to keep
   ([docs/github.md](docs/github.md)).
 - **Print and export.** You can make print-ready PDFs of boosters, print
-  runs or the whole set (9 cards to a page), export to Cockatrice and as card images, and import or export
-  Magic Set Editor (`.mse-set`) sets.
+  runs or the whole set (9 cards to a page), export to Cockatrice and as
+  card images, and import or export Magic Set Editor (`.mse-set`) sets.
 - **Works without AI too.** Everything else works without an AI
   connected, with placeholder art.
-
-<details>
-<summary>What a set looks like on disk</summary>
-
-```
-my-set/
-├── set.toml          # name, code, goals, default art style
-├── card/             # one card per file: serra_angel.toml, …
-├── card art/         # images named after the cards (versions: serra_angel-2.png)
-├── lore/             # the world, characters, creature types (Markdown)
-├── art styles/       # the styles art is drawn in
-├── template/         # the card template: frames, symbols, fonts, layouts
-├── print runs/       # physical cards on sheets
-└── boosters/         # boosters collated from the runs
-```
-
-```toml
-name = "Serra Angel"
-mana_cost = "{3}{W}{W}"
-type_line = "Creature — Angel"
-rarity = "uncommon"
-rules_text = "Flying\nVigilance"
-power = "4"
-toughness = "4"
-```
-
-The frame colour follows the mana cost. All the fields are in
-[docs/card-format.md](docs/card-format.md).
-
-</details>
-
-<details>
-<summary>Stats: the Creature and Mana cost overviews</summary>
-
-Your cards (coloured: under, on or over the goal) beside the set the
-goals are based on (grey).
-
-![The Creature overview: power, toughness and P/T against Zendikar](docs/screenshots/overview-creatures.jpg)
-
-![The Mana cost overview: mana values, coloured pips and cost shapes against Zendikar](docs/screenshots/overview-mana.jpg)
-
-</details>
-
-<details>
-<summary>Goals: the Set overview and its gaps</summary>
-
-Goals based on Zendikar: each count against its goal, and the colour ×
-rarity skeleton with its empty slots. ✦ Fill skeleton gaps asks the AI
-for cards for the biggest gaps.
-
-![The Set overview with goals based on Zendikar](docs/screenshots/set-goals.jpg)
-
-</details>
-
-<details>
-<summary>Print runs and boosters: a draft night</summary>
-
-24 boosters of 15 cards, collated from the sample set's print runs, on
-43 pages of 9 cards.
-
-![A booster file: each booster's cards](docs/screenshots/print-runs.jpg)
-
-</details>
 
 ## What the AI adds
 
@@ -137,7 +138,10 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 - **Stable**:
   [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6).
   The links always fetch the newest stable release. The macOS app is
-  signed and notarised by Apple.
+  signed and notarised by Apple. Windows signing is on the to-do list;
+  until then Windows says "Windows protected your PC" the first time
+  you run a download: click More info ▸ Run anyway. Updates of an
+  installed app don't ask again.
 - **Beta**: nothing newer than stable right now.
 - **Automatic updates**: install once with the stable installer from the
   [release's assets](https://github.com/fc-io/mtg-ai-set-creator/releases/latest):

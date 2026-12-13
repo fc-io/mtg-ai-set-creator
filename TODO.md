@@ -123,15 +123,16 @@ note what's left of it.
   - A Translate quick action in the card sidebar (today: ask the agent).
 
 - Automatic updates (Velopack) and About's build info: on for Beta
-  since v0.1.5-beta.9 (`MTG_UPDATES_ENABLED=beta`; the macOS builds
-  signed and notarised since beta 12, Windows unsigned), off for
-  Stable (`docs/auto-updates.md`: status, proofs, what's left;
+  since v0.1.5-beta.9 and for Stable since v0.1.6
+  (`MTG_UPDATES_ENABLED=1`; the macOS builds signed and notarised since
+  beta 12, Windows unsigned; `docs/auto-updates.md`: status, proofs, what's left;
   `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
   "About and updates"). Proven: beta 9 to 10, 10 to 11 and 11 to 12 (on
   macOS an unsigned install to the signed one) installed with its
   installer on Windows, macOS and Linux (x86_64, aarch64) by the Update
-  test workflow. Left: Windows signing (Fredrik), Stable on
-  (`MTG_UPDATES_ENABLED=1` before the next plain tag), the macOS
+  test workflow; v0.1.6 installed with its stable installer finds
+  itself up to date on Stable on every platform (`update-test --check`).
+  Left: Windows signing (Fredrik), the macOS
   all-users install's password prompt untested (beta 9 and 10 installed
   that way can't update; from beta 11 the `.pkg` installs for the user
   only, so only older installs are left there), no delta packages, and the `.dmg`, `.zip` and
