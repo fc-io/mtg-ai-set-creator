@@ -1,6 +1,6 @@
 <img src="resources/icon/icon-1024.png" width="96" align="right" alt="The app icon">
 
-# Card Set Creator (with AI integration)
+# Card Set Creator (with optional AI support)
 
 Design your own Magic: The Gathering–style card sets, with optional AI-support that can
 help you design, draw, check and translate cards.
