@@ -45,6 +45,23 @@ help you design, draw, check and translate cards.
 - **Real-looking cards.** Every card is drawn as a finished card from a
   card template you can change (frames, symbols, fonts). All the card
   types: [docs/card-types.md](docs/card-types.md).
+- **Cards overview and filters.** Cards overview shows every card as
+  drawn, in collector-number order, badged with its lints and flags.
+  The set's filter (colour, card type, rarity, mana value, lints,
+  missing art, flagged) narrows it, the file tree and the Creature and
+  Mana cost overviews; Draw All Art in a Style… and an art
+  style's "Apply to the cards in the filter" work on the filtered cards
+  ([docs/features.md](docs/features.md#filters)).
+
+  <details><summary>Screenshot</summary>
+
+  Green creatures: Type: Creature and G in the filter row, 4 of the
+  sample set's 37 cards, the file tree filtered the same way.
+
+  ![Cards overview filtered to green creatures](docs/screenshots/cards-overview-filter.jpg)
+
+  </details>
+
 - **Stats at a glance.** The Set overview counts colours, rarities, card
   types and the mana curve; the Creature overview shows power and
   toughness by mana value, and the Mana cost overview the curve and
