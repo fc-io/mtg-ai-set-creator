@@ -264,13 +264,15 @@ download and install a newer one when it's out.
 
 ## Getting started
 
-1. **Open the sample set**: File ▸ Open Sample Set downloads a finished
-   set to explore ([docs/sample-set.md](docs/sample-set.md)).
-2. **Connect an AI**: the first launch shows **Get started**. Choose
-   Connect an AI (or Help ▸ Set Up AI…) and pick the Codex or Claude CLI.
+1. **Start**: the first launch opens a new, empty set, *My Set* (in
+   `Documents/MTG Sets`), with **Get started** in the middle.
+2. **Connect an AI**: choose Connect an AI there (or Help ▸ Set Up AI…)
+   and pick the Codex or Claude CLI.
 3. **Make a card**: press `⌘N`, or ask the agent (`⌘⇧A`): "a blue
    flyer that draws a card".
-4. **Make your own set**: `⌘⇧N`, or File ▸ New Set from Sample….
+4. **Explore a finished set** (optional): File ▸ Open Sample Set
+   ([docs/sample-set.md](docs/sample-set.md)). A new set of your own:
+   `⌘⇧N`, or File ▸ New Set from Sample… to start from a copy of it.
 5. **Share it** (optional): Help ▸ Set Up GitHub… to back up, share and
    work together ([docs/github.md](docs/github.md)).
 
