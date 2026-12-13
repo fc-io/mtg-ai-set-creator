@@ -55,9 +55,6 @@ help you design, draw, check and translate cards.
 
   <details><summary>Screenshot</summary>
 
-  Green creatures: Type: Creature and G in the filter row, 4 of the
-  sample set's 37 cards, the file tree filtered the same way.
-
   ![Cards overview filtered to green creatures](docs/screenshots/cards-overview-filter.jpg)
 
   </details>
@@ -68,9 +65,6 @@ help you design, draw, check and translate cards.
   colour balance.
 
   <details><summary>Screenshots</summary>
-
-  Your cards (coloured: under, on or over the goal) beside the set the
-  goals are based on (grey).
 
   ![The Creature overview: power, toughness and P/T against Zendikar](docs/screenshots/overview-creatures.jpg)
 
@@ -85,10 +79,6 @@ help you design, draw, check and translate cards.
 
   <details><summary>Screenshot</summary>
 
-  Goals based on Zendikar: each count against its goal, and the colour ×
-  rarity skeleton with its empty slots. ✦ Fill skeleton gaps asks the AI
-  for cards for the biggest gaps.
-
   ![The Set overview with goals based on Zendikar](docs/screenshots/set-goals.jpg)
 
   </details>
@@ -98,9 +88,6 @@ help you design, draw, check and translate cards.
   boosters for a draft night ([docs/print-runs.md](docs/print-runs.md)).
 
   <details><summary>Screenshot</summary>
-
-  24 boosters of 15 cards, collated from the sample set's print runs, on
-  43 pages of 9 cards.
 
   ![A booster file: each booster's cards](docs/screenshots/print-runs.jpg)
 
