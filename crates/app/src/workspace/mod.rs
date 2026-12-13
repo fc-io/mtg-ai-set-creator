@@ -89,7 +89,7 @@ mod sync_run;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timeline;
-mod tree_filter;
+pub(crate) mod tree_filter;
 mod tree_moves;
 mod tree_nav;
 #[cfg(test)]

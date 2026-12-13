@@ -21,6 +21,9 @@ mod balance;
 mod chats;
 #[cfg(test)]
 mod job_tests;
+mod links;
+#[cfg(test)]
+mod links_tests;
 mod mention;
 mod model_menu;
 #[cfg(test)]
@@ -203,6 +206,8 @@ pub struct AgentPanel {
     /// The answers' changes whose diff is shown ([`review`]): an item's
     /// fields, a print file's TOML.
     open_diffs: HashSet<String>,
+    /// The answers' Markdown with their cards linked ([`links`]).
+    links: links::Links,
     /// The request the set page follows ([`tracked`]).
     tracked: Option<tracked::Tracked>,
     /// Held while a request is on its way ([`run::Run::hold`]).
@@ -273,6 +278,7 @@ impl AgentPanel {
             copied: None,
             _copied_task: None,
             open_diffs: HashSet::new(),
+            links: Default::default(),
             tracked: None,
             art_gate: crate::art::gate::global(),
             _subscriptions: subscriptions,
@@ -396,7 +402,7 @@ impl AgentPanel {
 
     fn render_chip(&self, id: (usize, usize), applied: &Applied, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let path = applied.path.clone();
+        let rel = self.relative(&applied.path).into_owned();
         div()
             .id(("chip", id.0 * 1000 + id.1))
             .flex()
@@ -424,7 +430,7 @@ impl AgentPanel {
             }))
             .child(format!("{} {}", applied.verb, self.relative(&applied.path)))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.workspace.update(cx, |workspace, cx| workspace.open_path(path.clone(), window, cx)).ok();
+                this.workspace.update(cx, |workspace, cx| workspace.open_set_file(&rel, window, cx)).ok();
             }))
     }
 
@@ -528,7 +534,9 @@ impl AgentPanel {
             .applying_label(ix)
             .filter(|_| message.review.is_empty())
             .map(|label| div().mt_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(label));
-        let el = bubble(ix, message.role, &message.text, Some(copy), cx)
+        let linked = (message.role == Role::Agent)
+            .then(|| (self.linked_markdown(ix, &message.text, cx), self.workspace.clone()));
+        let el = bubble(ix, message.role, &message.text, Some(copy), linked, cx)
             .when_some(similar, |el, similar| el.child(similar))
             .when_some(review, |el, review| el.child(review))
             .when(!chips.is_empty(), |el| el.child(div().flex().flex_row().flex_wrap().gap_1().mt_1().children(chips)))
@@ -571,23 +579,34 @@ impl AgentPanel {
             .child(dots)
             // A round's status is in the run's strip, above the composer.
             .when(run.round.is_none(), |el| el.child(self.pending_status(run, label)));
-        let el =
-            if text.is_empty() { div().id("agent-pending") } else { bubble(usize::MAX, Role::Agent, text, None, cx) };
+        let el = if text.is_empty() {
+            div().id("agent-pending")
+        } else {
+            let linked = Some((self.linked_pending(text, cx), self.workspace.clone()));
+            bubble(usize::MAX, Role::Agent, text, None, linked, cx)
+        };
         el.child(div().mt_1().child(status))
     }
 }
 
 /// A message's label (with `copy` beside it, shown on hover) and bubble;
 /// its text is selectable ([`text`]): an agent's as Markdown, the rest
-/// as written.
-fn bubble(ix: usize, role: Role, text: &str, copy: Option<Stateful<Div>>, cx: &App) -> Stateful<Div> {
+/// as written. `linked`: the text as Markdown with its card links, which
+/// open in the workspace ([`links`]).
+fn bubble(
+    ix: usize,
+    role: Role,
+    text: &str,
+    copy: Option<Stateful<Div>>,
+    linked: Option<(String, WeakEntity<Workspace>)>,
+    cx: &App,
+) -> Stateful<Div> {
     let colors = theme::colors(cx);
     let user = role == Role::User;
     let color = match role {
         Role::Error => colors.error,
         _ => colors.text,
     };
-    let markdown = super::mana_text::to_markdown(text, role != Role::Agent);
     let label = div()
         .flex()
         .flex_row()
@@ -622,7 +641,15 @@ fn bubble(ix: usize, role: Role, text: &str, copy: Option<Stateful<Div>>, cx: &A
                     .when(role == Role::Agent, |el| {
                         el.bg(colors.element_background).border_1().border_color(colors.border_variant)
                     })
-                    .child(self::text::view(("message-text", ix), markdown, color, cx))
+                    .child(match linked {
+                        Some((markdown, workspace)) => {
+                            self::text::linked_view(("message-text", ix), markdown, color, workspace, cx)
+                        }
+                        None => {
+                            let markdown = super::mana_text::to_markdown(text, role != Role::Agent);
+                            self::text::view(("message-text", ix), markdown, color, cx)
+                        }
+                    })
                     .test_support(),
             )
         })

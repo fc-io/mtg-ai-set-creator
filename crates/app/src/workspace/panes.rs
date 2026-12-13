@@ -105,6 +105,12 @@ impl Workspace {
         }
     }
 
+    /// The active tab's file, for tests outside the workspace.
+    #[cfg(test)]
+    pub(crate) fn active_path(&self, cx: &App) -> Option<PathBuf> {
+        self.active_item().map(|tab| tab.path(cx).to_path_buf())
+    }
+
     /// The tab on `path`, the active pane's first.
     pub(super) fn card_tab_for(&self, path: &Path, cx: &App) -> Option<Entity<CardTab>> {
         self.card_tabs_for(path, cx).into_iter().next()

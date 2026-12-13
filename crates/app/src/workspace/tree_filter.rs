@@ -17,12 +17,13 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use card::art_match::{self, normalize};
 use card::filter::{ArtFilter, CardFilter, Facts, LintFilter};
 use card::{Card, project as files};
 
+use crate::agent::card_links::LinkNames;
 use crate::project::{self, Entry};
 
 /// Which files a query looks at.
@@ -165,6 +166,9 @@ pub struct Index {
     flag_tips: HashMap<PathBuf, String>,
     /// Each card's lints and art, worked out once a filter needs them.
     facts: OnceLock<Vec<Facts>>,
+    /// The names the agent's answers link ([`crate::agent::card_links`]),
+    /// made once the panel draws one.
+    links: OnceLock<Arc<LinkNames>>,
 }
 
 impl Index {
@@ -280,13 +284,31 @@ impl Index {
             })
             .collect();
         let card_at = cards.iter().enumerate().map(|(ix, (path, _))| (path.clone(), ix)).collect();
-        Index { entries, items, root: root.to_path_buf(), cards, card_at, flag_tips, facts: OnceLock::new() }
+        Index {
+            entries,
+            items,
+            root: root.to_path_buf(),
+            cards,
+            card_at,
+            flag_tips,
+            facts: OnceLock::new(),
+            links: OnceLock::new(),
+        }
     }
 
     /// Every file the tree can show (whatever a filter hides), in tree
     /// order, with its own names; virtual rows (Set overview, Cards, …) too.
     pub fn files(&self) -> impl Iterator<Item = (&Path, &Names)> {
         self.items.iter().map(|item| (item.path.as_path(), &item.names))
+    }
+
+    /// The set's cards, lore pages and keywords by name, for the agent's
+    /// answers; one set of them per read of the set.
+    pub fn link_names(&self) -> &Arc<LinkNames> {
+        self.links.get_or_init(|| {
+            let cards = self.cards.iter().map(|(path, card)| (path.as_path(), card));
+            Arc::new(LinkNames::build(&self.root, cards, self.files()))
+        })
     }
 
     /// The set's cards that parse.

@@ -1,7 +1,8 @@
 //! An answer's changes ([`crate::agent::review`]), written as soon as it
 //! arrives ([`super::apply`]): one row per card or file, its name and
-//! file, which opens its field diff (before → after; a new card's fields;
-//! art asked for). Warnings ("⚠ Art prompt isn't in English") show without
+//! file. The name is a link that opens the card (or page, keyword, art
+//! style; an archived one's Archive entry); the rest of the row opens its
+//! field diff (before → after; a new card's fields; art asked for). Warnings ("⚠ Art prompt isn't in English") show without
 //! opening it. The answer's Undo reverts them all.
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -86,6 +87,13 @@ impl AgentPanel {
         let what = item.kind.label();
         let root = self.root.clone().unwrap_or_default();
         // A rename reads "Rename singe.toml → sveda.toml", the card's name after.
+        // The file the name opens: a rename's new one; a print action's
+        // files are listed under it, each its own.
+        let opens = match item.rename() {
+            Some((_, to)) => Some(to.to_string()),
+            None if item.kind == ReviewKind::Print => None,
+            None => Some(super::rounds::item_file(item, &root)).filter(|file| !file.is_empty()),
+        };
         let (head, detail) = match item.rename() {
             Some((from, to)) => {
                 let short = |file: &str| file.strip_prefix("card/").unwrap_or(file).to_string();
@@ -139,7 +147,10 @@ impl AgentPanel {
                 (true, true) => "▾",
             }))
             .child(div().flex_none().text_color(colors.border_focused).child(icon))
-            .child(div().flex_none().text_color(colors.text).child(head))
+            .child(match opens {
+                Some(rel) => name_link(id, head, rel, cx).into_any_element(),
+                None => div().flex_none().text_color(colors.text).child(head).into_any_element(),
+            })
             .child(
                 div()
                     .flex_1()
@@ -183,6 +194,27 @@ impl AgentPanel {
             })
             .into_any_element()
     }
+}
+
+/// A row's name as a link to `rel`: the link colour, underlined on
+/// hover, the file as its tooltip; a click opens it as the tree does and
+/// leaves the diff as it is.
+fn name_link(id: usize, name: String, rel: String, cx: &mut Context<AgentPanel>) -> impl IntoElement + use<> {
+    let colors = theme::colors(cx);
+    let tip = SharedString::from(rel.clone());
+    div()
+        .id(("review-open", id))
+        .flex_none()
+        .text_color(colors.border_focused)
+        .cursor_pointer()
+        .hover(|el| el.underline())
+        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx))
+        .child(name)
+        .test_support()
+        .on_click(cx.listener(move |this, _, window, cx| {
+            cx.stop_propagation();
+            this.workspace.update(cx, |workspace, cx| workspace.open_set_file(&rel, window, cx)).ok();
+        }))
 }
 
 /// One field: `field: before → after`, or a new card's `field: value`;

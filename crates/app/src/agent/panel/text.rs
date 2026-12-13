@@ -19,9 +19,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{AgentPanel, Message};
-use crate::agent::mana_text;
 use crate::agent::review::{ReviewKind, ReviewStatus};
+use crate::agent::{card_links, mana_text};
 use crate::theme;
+use crate::workspace::Workspace;
 
 /// How long a message's Copy says "Copied".
 const COPIED_FOR: Duration = Duration::from_millis(1500);
@@ -69,6 +70,41 @@ pub(super) fn view(id: impl Into<ElementId>, markdown: String, color: Hsla, cx: 
     TextView::markdown(id, markdown).markdown_extensions(EXTENSIONS.clone()).style(style).selectable(true)
 }
 
+/// [`view`] whose card links ([`card_links::SCHEME`]) open the set's file
+/// in `workspace` on a left click; other links open as the view's would.
+pub(super) fn linked_view(
+    id: impl Into<ElementId>,
+    markdown: String,
+    color: Hsla,
+    workspace: WeakEntity<Workspace>,
+    cx: &App,
+) -> TextView {
+    view(id, markdown, color, cx).on_link_click(link_handler(workspace))
+}
+
+/// What a click on a link in an answer does.
+pub(super) fn link_handler(
+    workspace: WeakEntity<Workspace>,
+) -> impl Fn(&SharedString, &ClickEvent, &mut Window, &mut App) + Send + Sync + 'static {
+    move |url, event, window, cx| {
+        let opens = match event {
+            ClickEvent::Mouse(click) => matches!(click.up.button, MouseButton::Left | MouseButton::Middle),
+            ClickEvent::Keyboard(_) => true,
+            ClickEvent::Touch(click) => !click.long_press,
+        };
+        if !opens {
+            return;
+        }
+        match card_links::target(url) {
+            Some(rel) => {
+                let rel = rel.to_string();
+                workspace.update(cx, |workspace, cx| workspace.open_set_file(&rel, window, cx)).ok();
+            }
+            None => cx.open_url(url),
+        }
+    }
+}
+
 /// Literal `text` (no Markdown in it) as a selectable view.
 pub(super) fn literal(id: impl Into<ElementId>, text: &str, color: Hsla, cx: &App) -> TextView {
     view(id, mana_text::to_markdown(text, true), color, cx)
@@ -80,12 +116,17 @@ pub(super) fn struck(id: impl Into<ElementId>, text: &str, color: Hsla, cx: &App
 }
 
 /// The whole message as plain text, as Copy copies it: its text (an
-/// agent's as the Markdown it wrote; symbols as `{W}`), a balance check's
-/// cards, the review list and the chips with their changes.
+/// agent's as the Markdown it wrote, `[[Card]]` without its brackets;
+/// symbols as `{W}`), a balance check's cards, the review list and the
+/// chips with their changes.
 pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
     let mut parts = Vec::new();
     if !message.text.is_empty() {
-        parts.push(message.text.to_string());
+        // An answer's `[[Card]]` as the chat shows it.
+        parts.push(match message.role {
+            super::Role::Agent => card_links::linkify(&message.text, &Default::default()),
+            _ => message.text.to_string(),
+        });
     }
     if !message.similar.is_empty() {
         let cards: Vec<_> = message

@@ -231,8 +231,9 @@ impl AgentPanel {
         }
         let colors = theme::colors(cx);
         let chips = message.references.iter().enumerate().map(|(n, rel)| {
-            // Another set's card (`SWE:card/x.toml`) opens nothing.
-            let path = self.root.as_ref().map(|root| root.join(rel)).filter(|path| path.exists());
+            // Another set's card (`SWE:card/x.toml`) opens nothing; one
+            // since archived, its Archive entry.
+            let rel = rel.clone();
             div()
                 .id(("reference", ix * 100 + n))
                 .px_1p5()
@@ -245,11 +246,14 @@ impl AgentPanel {
                 .text_color(colors.text_muted)
                 .cursor_pointer()
                 .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
-                .child(refs::token_text(rel))
+                .child(refs::token_text(&rel))
                 .test_support()
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(path) = path.clone() {
-                        this.workspace.update(cx, |workspace, cx| workspace.open_path(path, window, cx)).ok();
+                    let Some(root) = &this.root else { return };
+                    let archived =
+                        || card::archive::Archive::new(root).list().iter().any(|entry| entry.original == rel);
+                    if root.join(&rel).exists() || archived() {
+                        this.workspace.update(cx, |workspace, cx| workspace.open_set_file(&rel, window, cx)).ok();
                     }
                 }))
         });

@@ -13,6 +13,7 @@ pub mod answer_json;
 pub mod archived;
 pub mod art_style;
 pub mod card_history;
+pub mod card_links;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod dictionary;

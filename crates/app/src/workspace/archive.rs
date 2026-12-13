@@ -56,6 +56,27 @@ impl Workspace {
         Ok(entry)
     }
 
+    /// Opens the set's file `rel` (relative to the set) as a click in the
+    /// tree does; one since archived opens the Archive tab, where it is.
+    /// For the agent's links and lists ([`crate::agent::card_links`]).
+    pub fn open_set_file(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let path = root.join(rel);
+        if path.exists() {
+            self.open_path(path, window, cx);
+        } else if Archive::new(&root).list().iter().any(|entry| entry.original == rel) {
+            self.open_archive(window, cx);
+        } else {
+            self.notice = Some(format!("{rel} isn't in the set any more").into());
+            cx.notify();
+        }
+    }
+
+    /// The names the agent's answers link, as of the last read of the set.
+    pub fn link_names(&self) -> std::sync::Arc<crate::agent::card_links::LinkNames> {
+        self.search.link_names().clone()
+    }
+
     /// Shows the Archive tab, opening it if it isn't open.
     pub(super) fn open_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.show_existing(|tab, _| matches!(tab, TabItem::Archive(_)), window, cx) {
