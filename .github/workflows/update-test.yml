@@ -10,6 +10,12 @@ name: Update test
 # and the updater asks for an administrator's password, which a runner
 # can't give (and from beta 11 the .pkg installs for the user only). Only by hand, once both releases are out:
 #   gh workflow run update-test.yml -f from=v0.1.5-beta.9 -f to=v0.1.5-beta.10
+#
+# With copy=portable: a copy that doesn't update itself (<from>'s .zip,
+# .dmg or .tar.gz, its app replaced by this checkout's, built as <from>)
+# must report <to> with this platform's installer URL from
+# `update --check` (script/portable-update-check):
+#   gh workflow run update-test.yml -f from=v0.1.5-beta.12 -f to=v0.1.6 -f copy=portable
 on:
   workflow_dispatch:
     inputs:
@@ -25,6 +31,11 @@ on:
         description: Only check (update --check finds <to>, or is up to date when <to> is <from>)
         type: boolean
         default: false
+      copy:
+        description: "installer: install <from> and update it; portable: <from>'s zip/dmg/tar.gz with this checkout's app only reports <to>"
+        type: choice
+        options: [installer, portable]
+        default: installer
       os:
         description: Which platforms
         type: choice
@@ -44,17 +55,21 @@ jobs:
       - id: pick
         env:
           OS: ${{ inputs.os }}
+          COPY: ${{ inputs.copy }}
         run: |
           all='[
             {"name":"macOS (for the user)","platform":"macos","os":"macos-latest","mode":""},
             {"name":"Windows","platform":"windows","os":"windows-latest","mode":""},
             {"name":"Linux (x86_64)","platform":"linux","os":"ubuntu-24.04","mode":""},
             {"name":"Linux (aarch64)","platform":"linux","os":"ubuntu-24.04-arm","mode":""}]'
-          echo "matrix={\"include\":$(jq -c --arg os "$OS" 'map(select($os == "all" or .platform == $os))' <<< "$all")}" >> "$GITHUB_OUTPUT"
+          # A portable copy is no one's install: plain platform names.
+          pick='map(select($os == "all" or .platform == $os)) | if $copy == "portable" then map(.name |= sub(" \\(for the user\\)"; "")) else . end'
+          echo "matrix={\"include\":$(jq -c --arg os "$OS" --arg copy "$COPY" "$pick" <<< "$all")}" >> "$GITHUB_OUTPUT"
 
   update:
     name: ${{ matrix.name }}
     needs: plan
+    if: inputs.copy != 'portable'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -91,3 +106,33 @@ jobs:
           { find "${dirs[@]}" -maxdepth 4 -iname '*velopack*.log' 2>/dev/null || true; } | sort -u | while read -r log; do
             echo "== $log"; tail -n 80 "$log"
           done
+
+  portable:
+    name: Portable copy, ${{ matrix.name }}
+    needs: plan
+    if: inputs.copy == 'portable'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: script/install-linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # This checkout's app, built as <from> with updates on (as the
+      # release workflow builds it): <from>'s own app predates the check.
+      - run: cargo build -p app --locked
+        env:
+          MTG_BUILD_TAG: ${{ inputs.from }}
+          MTG_UPDATES_ENABLED: "1"
+      - run: script/portable-update-check "target/debug/mtg-ai-set-creator$([ "$RUNNER_OS" = Windows ] && echo .exe || true)" "${{ inputs.from }}" "${{ inputs.to }}"
+        env:
+          MTG_UPDATE_TOKEN: ${{ github.token }}

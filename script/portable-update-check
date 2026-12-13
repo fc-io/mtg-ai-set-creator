@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Proves that a copy that doesn't update itself (the .zip, the .dmg's app,
+# the .tar.gz) says when a newer release is out (docs/auto-updates.md,
+# "Copies that don't update themselves"). It unpacks release <from>'s
+# portable download for this platform, puts <app> in place of its app
+# (<app> is this checkout's build with MTG_BUILD_TAG=<from>, because
+# <from>'s own app predates the check), and runs `update --check`. That
+# has to name v<to> and an installer for this platform (Setup.pkg,
+# Setup.exe, the AppImage) whose URL downloads. When <to> is <from>, it
+# has to say it's up to date. Run by the update test's portable copy
+# (.github/workflows/update-test.yml):
+#   script/portable-update-check target/debug/mtg-ai-set-creator v0.1.5-beta.12 v0.1.6
+set -euo pipefail
+
+if [ $# -ne 3 ]; then
+  echo "usage: script/portable-update-check <app> <from> <to>" >&2
+  exit 2
+fi
+app=$1 from=$2 to=$3
+repo=${MTG_UPDATE_REPO:-https://github.com/fc-io/mtg-ai-set-creator}
+channel=stable
+if [[ $from == *-* ]]; then channel=beta; fi
+
+work=$(mktemp -d)
+# The test's own settings: the default channel, nothing from the runner.
+export MTG_SETTINGS_FILE="$work/settings.toml"
+
+case "$(uname -s)" in
+  Darwin) asset=mtg-ai-set-creator-macos-arm64.dmg installer=-Setup.pkg ;;
+  Linux) asset=mtg-ai-set-creator-linux-$(uname -m).tar.gz installer=-linux-$(uname -m).AppImage ;;
+  MINGW* | MSYS* | CYGWIN*) asset=mtg-ai-set-creator-windows-x86_64.zip installer=-Setup.exe ;;
+  *) echo "unknown platform $(uname -s)" >&2; exit 2 ;;
+esac
+echo "== $from's $asset, with this build's app, on the $channel channel"
+curl -fsSL --retry 3 -o "$work/$asset" "$repo/releases/download/$from/$asset"
+
+# Unpack it as a user would and put the app built here in its place.
+case "$asset" in
+  *.dmg)
+    hdiutil attach -nobrowse -readonly -mountpoint "$work/mnt" "$work/$asset" >/dev/null
+    mkdir "$work/Applications"
+    cp -R "$work/mnt/"*.app "$work/Applications/"
+    hdiutil detach "$work/mnt" >/dev/null
+    bundle=$(ls -d "$work/Applications/"*.app)
+    cp "$app" "$bundle/Contents/MacOS/mtg-ai-set-creator"
+    run=("$bundle/Contents/MacOS/mtg-ai-set-creator")
+    ;;
+  *.tar.gz)
+    tar -xzf "$work/$asset" -C "$work"
+    dir=$(ls -d "$work"/mtg-ai-set-creator-*/)
+    cp "$app" "$dir/mtg-ai-set-creator"
+    run=("$dir/mtg-ai-set-creator")
+    ;;
+  *.zip)
+    if command -v unzip >/dev/null; then unzip -q "$work/$asset" -d "$work"; else 7z x -y -o"$work" "$work/$asset" >/dev/null; fi
+    dir=$(ls -d "$work"/mtg-ai-set-creator-*/)
+    cp "$app" "$dir/MTG AI Set Creator.exe"
+    # The zip's console stub runs the app beside it, as users run it.
+    run=("$dir/mtg-ai-set-creator-cli.exe")
+    ;;
+esac
+
+version=$("${run[@]}" --version)
+echo "$version"
+if [[ $version != *"doesn't update itself"* ]]; then
+  echo "FAIL: --version doesn't say this copy doesn't update itself" >&2
+  exit 1
+fi
+
+out=$("${run[@]}" update --check --channel "$channel")
+echo "$out"
+if [ "$to" = "$from" ]; then
+  if ! grep -qx "up to date" <<<"$out"; then
+    echo "FAIL: $from didn't say it's up to date" >&2
+    exit 1
+  fi
+  echo "OK: $from is up to date on $channel"
+  exit 0
+fi
+line=$(grep -E "^v${to#v} available: " <<<"$out" || true)
+if [ -z "$line" ]; then
+  echo "FAIL: update --check didn't report v${to#v}" >&2
+  exit 1
+fi
+url=${line#*available: }
+if [[ $url != "$repo/releases/download/$to/"*"$installer" ]]; then
+  echo "FAIL: $url isn't $to's *$installer" >&2
+  exit 1
+fi
+code=$(curl -sIL -o /dev/null -w '%{http_code}' "$url")
+if [ "$code" != 200 ]; then
+  echo "FAIL: $url answers HTTP $code" >&2
+  exit 1
+fi
+echo "OK: $from's portable copy reports v${to#v} with its installer, $url (HTTP $code)"
