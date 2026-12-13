@@ -234,17 +234,27 @@ and its `./install.sh`. There's no AUR package yet (see below).
 
 ## NixOS
 
-Not tested yet. NixOS doesn't run ordinary Linux programs as they are,
-so the `.deb`, `.rpm` and `.tar.gz` won't start. The AppImage should, with
-`appimage-run`:
+Use the AppImage with nixpkgs' `appimage-run`, no extra packages needed:
 
 ```sh
 nix-shell -p appimage-run --run "appimage-run ./mtg-ai-set-creator-linux-x86_64.AppImage"
 ```
 
-Or enable `programs.appimage` (with `binfmt = true`) in your
-configuration, then run the AppImage directly. It updates itself like on
-other distros. A Nix package or flake would be welcome.
+or, with flakes, `nix run nixpkgs#appimage-run --
+./mtg-ai-set-creator-linux-x86_64.AppImage`. Subcommands go after the
+file (`appimage-run ./….AppImage render "My Set"`). The first run unpacks
+the AppImage to `~/.cache/appimage-run/`.
+
+Tested on every release, x86_64 and aarch64, with nixpkgs 26.11
+([below](#how-linux-is-built-and-tested)): the command line and the app's
+window. The `.deb`, `.rpm` and `.tar.gz` don't work: NixOS has no
+`/lib64/ld-linux…`, so the tarball's binary fails with "cannot execute:
+required file not found".
+
+`programs.appimage.enable = true;` with `programs.appimage.binfmt = true;`
+in your configuration should let you run the AppImage directly, but it
+isn't tested (that needs a NixOS VM, not a container). A Nix package or
+flake would be welcome.
 
 ## Not yet
 
@@ -274,7 +284,13 @@ Each package is then installed in a clean container of Debian 12, Ubuntu
 and Debian 12, Ubuntu 24.04 and Fedora (aarch64), by `script/smoke-linux
 distro`: the `.deb` with apt, the `.rpm` with dnf or zypper, on Arch the
 AppImage unpacked with `--appimage-extract` (containers have no FUSE) and
-the `.tar.gz`'s `install.sh` (also on Ubuntu 24.04). In each it runs the
+the `.tar.gz`'s `install.sh` (also on Ubuntu 24.04). For NixOS (x86_64
+and aarch64), `script/smoke-linux nixos` runs in the `nixos/nix`
+container, which like NixOS has no `/lib64/ld-linux…`: it starts the
+AppImage through `appimage-run` from nixpkgs 26.11 (the container runs
+`--privileged` for its bubblewrap), with Xvfb and Mesa's lavapipe from
+nixpkgs too, and also runs the `.tar.gz`'s binary as it is to show it
+fails (that step never fails the job). In each it runs the
 command line (`--version`, `init` in a folder with spaces, `render` of
 the sample set, each card a non-empty PNG, `print` of a booster file to a
 PDF), then starts the app on the sample set under Xvfb with Mesa's

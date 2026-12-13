@@ -247,8 +247,8 @@ folder (`~/Applications`), without a password, and opens it.
 
 Needs glibc 2.35 or newer and a Vulkan driver. Tested on every release
 on Ubuntu 22.04 and 24.04, Debian 12, Fedora, openSUSE Tumbleweed and
-**Arch** (use the AppImage or the `.tar.gz`). **NixOS** isn't tested
-yet: run the AppImage with `appimage-run` (see
+**Arch** (use the AppImage or the `.tar.gz`), and on **NixOS** with the
+AppImage through `appimage-run` (see
 [Install on Linux](docs/install-linux.md#nixos)). Commands, updates and
 troubleshooting are in [Install on Linux](docs/install-linux.md).
 

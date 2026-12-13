@@ -1310,7 +1310,8 @@ The Linux job runs the same steps under Xvfb with Mesa's software Vulkan
 (`script/smoke-linux gui`; the `linux-smoke` artifact), with grabs of the
 display for screenshots, as GPUI can't render offscreen on Linux. `os=linux-packages` builds the Linux downloads (AppImage,
 `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) and installs and runs them
-in Debian, Ubuntu, Fedora, openSUSE and Arch containers (`linux.yml`,
+in Debian, Ubuntu, Fedora, openSUSE and Arch containers, and the AppImage
+through `appimage-run` in a `nixos/nix` one for NixOS (`linux.yml`,
 which the release runs too; [install-linux.md](install-linux.md#how-linux-is-built-and-tested)).
 
 To run it by hand (`os` is `all`, `linux`, `windows`, `macos` or
