@@ -228,6 +228,17 @@ curl -X POST -H "Authorization: Bearer $(gh auth token)" \
   -d '{"ref":"main","inputs":{"from":"v0.1.5-beta.9","to":"v0.1.5-beta.10"}}'
 ```
 
+With `check` (`script/update-test --check`) it only looks: the installed
+`<from>` must find `<to>`, or, with `<to>` the same as `<from>`, say it
+is up to date with its channel's feed in the latest release (a new
+stable release, before there is a newer one to update to):
+
+```bash
+curl -X POST -H "Authorization: Bearer $(gh auth token)" \
+  https://api.github.com/repos/fc-io/mtg-ai-set-creator/actions/workflows/update-test.yml/dispatches \
+  -d '{"ref":"main","inputs":{"from":"v0.1.6","to":"v0.1.6","check":true}}'
+```
+
 On a Mac that has the app installed, `script/update-test --expand` unpacks
 the `.pkg`'s app into a work folder instead of installing it; run it with
 `HOME` pointing at an empty folder, so the settings and Velopack's cache

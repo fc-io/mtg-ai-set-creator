@@ -17,22 +17,33 @@
 #   Windows: the Setup.exe, silently (per user, %LocalAppData%).
 #   Linux:   the AppImage (fusermount, from fuse3), in the work folder.
 #
+# --check only looks: the installed app's `update --check` must find <to>
+# (in its own channel or, from a beta, the stable one), or say it is up to
+# date when <to> is <from>, with the channel's feed in the latest release
+# (for a stable release with no newer one yet).
+#
 # Starts and stops the installed app; on a computer someone uses, run it
 # with HOME (and on Windows APPDATA) pointing at an empty folder.
 #
-# Usage: script/update-test [--system | --expand] <from-tag> <to-tag>
+# Usage: script/update-test [--check] [--system | --expand] <from-tag> <to-tag>
 #   MTG_UPDATE_TEST_REPO   the repository (default fc-io/mtg-ai-set-creator)
 #   MTG_UPDATE_TEST_DIR    the work folder (default a new temporary one)
 #   MTG_UPDATE_TEST_WAIT   seconds to wait for the update (default 300)
 set -euo pipefail
 
 mode=user
-case "${1:-}" in
-  --system) mode=system; shift ;;
-  --expand) mode=expand; shift ;;
-esac
-from=${1:?usage: script/update-test [--system | --expand] <from-tag> <to-tag>}
-to=${2:?usage: script/update-test [--system | --expand] <from-tag> <to-tag>}
+check=
+while :; do
+  case "${1:-}" in
+    --system) mode=system; shift ;;
+    --expand) mode=expand; shift ;;
+    --check) check=1; shift ;;
+    *) break ;;
+  esac
+done
+usage="usage: script/update-test [--check] [--system | --expand] <from-tag> <to-tag>"
+from=${1:?$usage}
+to=${2:?$usage}
 repo=${MTG_UPDATE_TEST_REPO:-fc-io/mtg-ai-set-creator}
 work=${MTG_UPDATE_TEST_DIR:-$(mktemp -d)}
 wait=${MTG_UPDATE_TEST_WAIT:-300}
@@ -140,6 +151,30 @@ grep -qF "($from," "$work/out.txt" || fail "the installed app isn't $from"
 grep -q "updates on, $kind channel" "$work/out.txt" || fail "updates aren't on in the $kind channel"
 before=$(cd "$settings" && sha settings.toml recent.toml)
 echo "$before"
+
+if [ -n "$check" ]; then
+  say "update --check"
+  run update --check || fail "the check failed"
+  grep -q "looking in the $kind channel" "$work/out.txt" || fail "not looking in the $kind channel"
+  if [ "$to" = "$from" ]; then
+    grep -qx "up to date" "$work/out.txt" || fail "$from isn't up to date"
+    case $os in
+      macos) feed=osx ;;
+      windows) feed=win ;;
+      linux) feed=linux; [ "$(uname -m)" = x86_64 ] || feed=linux-arm64 ;;
+    esac
+    say "the latest release's releases.$feed-$kind.json"
+    curl -fsSL --retry 3 "https://github.com/$repo/releases/latest/download/releases.$feed-$kind.json" > "$work/feed.json" ||
+      fail "no releases.$feed-$kind.json in the latest release"
+    cat "$work/feed.json"; echo
+    grep -qF "\"Version\":\"${from#v}\"" "$work/feed.json" || fail "the feed doesn't list ${from#v}"
+    printf '\nPASS: %s %s is up to date on %s, feed releases.%s-%s.json found\n' "$os" "$from" "$kind" "$feed" "$kind"
+  else
+    grep -qF "found v${to#v}" "$work/out.txt" || fail "the check didn't find $to"
+    printf '\nPASS: %s %s finds %s (%s)\n' "$os" "$from" "$to" "$(grep -F "found v" "$work/out.txt")"
+  fi
+  exit 0
+fi
 
 say "update"
 run update || fail "update failed"

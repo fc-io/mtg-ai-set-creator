@@ -21,6 +21,10 @@ on:
         description: The release it should update to (the newest in its channel)
         type: string
         required: true
+      check:
+        description: Only check (update --check finds <to>, or is up to date when <to> is <from>)
+        type: boolean
+        default: false
       os:
         description: Which platforms
         type: choice
@@ -76,7 +80,7 @@ jobs:
       # an hour per address without a token; runners share addresses and run
       # out (HTTP 403), so the app gets the workflow's token
       # (MTG_UPDATE_TOKEN; then it downloads through the API too).
-      - run: script/update-test ${{ matrix.mode }} "${{ inputs.from }}" "${{ inputs.to }}"
+      - run: script/update-test ${{ inputs.check && '--check' || '' }} ${{ matrix.mode }} "${{ inputs.from }}" "${{ inputs.to }}"
         env:
           MTG_UPDATE_TOKEN: ${{ github.token }}
       - name: Velopack's log
