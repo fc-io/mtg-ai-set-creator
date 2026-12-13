@@ -87,23 +87,19 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 | **Linux** (x86_64, aarch64) | [Pick a download](#linux) · [Install on Linux](docs/install-linux.md) |
 
 - **Stable**: v0.1.5, built as
-  [v0.1.5-beta.8](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.8).
-  The links always fetch the newest stable release.
-- **Beta**:
   [v0.1.5-beta.12](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.12).
-  Betas **update themselves** since beta 9. Install one once with its installer
-  (the release's assets): Windows `MtgAiSetCreator-win-beta-Setup.exe`,
-  macOS `MtgAiSetCreator-osx-beta-Setup.pkg`, Linux the `.AppImage`.
-  From then on it downloads each new beta in the background and installs
-  it when you quit. That includes beta 5 to 8 users: those builds don't
-  update themselves, so install the newest beta this way once. The `.zip`, `.dmg`,
-  `.tar.gz`, `.deb` and `.rpm` never update themselves. The installers
-  aren't signed yet. On Windows, click More info ▸ Run anyway. On macOS,
-  right-click the `.pkg` ▸ Open; it installs into your own Applications
-  folder (`~/Applications`), without asking for a password, and updates
-  the same way. If you installed beta 9 or 10 "for all users", it can't
-  update itself: install the newest beta with its `.pkg` and delete
-  `/Applications/Card Set Creator.app`
+  The links always fetch the newest stable release. The macOS app is
+  signed and notarised by Apple.
+- **Beta**: nothing newer than stable right now.
+- **Automatic updates**: install once with the installer from the
+  release's assets: Windows `MtgAiSetCreator-win-beta-Setup.exe`, macOS
+  `MtgAiSetCreator-osx-beta-Setup.pkg` (installs into your own
+  Applications folder, no password), Linux the `.AppImage`. From then on
+  the app downloads each new release in the background and installs it
+  when you quit. These installers follow the Beta channel. The `.zip`,
+  `.dmg`, `.tar.gz`, `.deb` and `.rpm` don't update themselves. If you
+  installed beta 9 or 10 "for all users", install the `.pkg` again and
+  delete `/Applications/Card Set Creator.app`
   ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
@@ -112,15 +108,14 @@ Older versions, checksums (`SHA256SUMS`) and release notes are on the
 <details>
 <summary>What's new in v0.1.5</summary>
 
-Since the previous stable (built as v0.1.5-beta.4): creature-type lore
-pages and New Creature Type…; the agent applying its changes at once with
-Undo, keeping going until a job is done, staying out of the archive and
-recording the set's word choices in its dictionary; Fix all sending the
-cards' texts; drawing or applying an art style for the filter's cards;
-News; renaming in place and arrow keys in the file tree; a keyword's
-reminder text drawn once per face; a Windows download half the size;
-Help ▸ Open Source Licenses…. Built and tested by GitHub Actions on
-Windows and Linux, macOS on a Mac.
+Since the previous stable (built as v0.1.5-beta.8): automatic updates
+(installers, on every platform, also through networks that inspect
+HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and aarch64);
+macOS signed and notarised; ⌘P Go to File…; text boxes that work like
+Zed's; the agent creating a card and editing it or copying another
+card's art in one answer; art prompts that describe only the scene, with
+the look coming from the art style and no random extra characters; "+"
+and right-click menus for lore folders and pages; News listing art styles.
 
 </details>
 
@@ -156,9 +151,7 @@ without asking, and their release notes say so.
 | `.tar.gz` | anything else: unpack, `./install.sh` (to `~/.local`, no root) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.tar.gz) |
 
 Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora and later) and
-a Vulkan driver. The AppImage, `.deb`, `.rpm` and the aarch64 files
-come with the next release. Until then, the stable release has only the
-x86_64 `.tar.gz`. Commands, updates and troubleshooting are in
+a Vulkan driver. Commands, updates and troubleshooting are in
 [Install on Linux](docs/install-linux.md).
 
 ## Getting started
