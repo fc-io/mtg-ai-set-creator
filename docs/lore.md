@@ -1,7 +1,8 @@
 # Lore
 
 > The [AI agent](agent.md) can do this for you: ask it to "draft the
-> set's lore from the cards", "expand this page" or "check this page
+> set's lore from the cards", "add a creature type for trolls based on a
+> particular story or myth", "expand this page" or "check this page
 > against the cards", and it writes the pages and links the cards. The
 > rest of this page is for when you want to do it by hand.
 
