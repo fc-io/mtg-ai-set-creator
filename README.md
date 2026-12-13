@@ -200,9 +200,7 @@ versions in the background and installs them when you quit).
   installed app don't ask again.
 - **Beta**: [v0.1.7-beta.13](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.7-beta.13). If you installed a
   beta, you keep getting betas; switch with Settings ▸ Updates ▸
-  Channel. If you installed beta 9 or 10 "for all users", install the
-  `.pkg` again and delete `/Applications/Card Set Creator.app`
-  ([auto-updates.md](docs/auto-updates.md#unsigned-what-users-see)).
+  Channel.
 
 Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
