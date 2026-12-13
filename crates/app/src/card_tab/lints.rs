@@ -70,116 +70,121 @@ impl CardTab {
         let clean = lints.is_empty();
         let suggests = self.card.as_ref().is_some_and(|card| !card::missing::missing_fields(card).is_empty());
         let freshness = self.lint_freshness();
-        let el =
-            div()
-                .id("lints")
-                .flex()
-                .flex_col()
-                .px_1()
-                .child(match freshness {
-                    // "checked just now" beside the header; why they are out of
-                    // date on a line of its own.
-                    Freshness::Stale(_) => div()
-                        .flex()
-                        .flex_col()
-                        .child(section_header("Lints", cx))
-                        .child(freshness.element(cx).px_2().pb_1()),
-                    _ => div()
-                        .flex()
-                        .flex_row()
-                        .items_baseline()
-                        .justify_between()
-                        .gap_2()
-                        .pr_2()
-                        .child(section_header("Lints", cx))
-                        .child(freshness.element(cx)),
-                })
-                .when(clean, |el| {
-                    el.child(
-                        div()
-                            .px_2()
-                            .text_size(theme::TEXT_UI_SM_SIZE)
-                            .text_color(rgba(0x98c379ff))
-                            .child(if self.card.is_some() { "✓ No lints" } else { "Fix the TOML first" }),
-                    )
-                })
-                .children(lints.into_iter().enumerate().map(|(ix, lint)| {
-                    let dot = severity_color(lint.severity, &colors);
+        let el = div()
+            .id("lints")
+            .flex()
+            .flex_col()
+            .px_1()
+            .child(match freshness {
+                // "checked just now" beside the header; why they are out of
+                // date on a line of its own.
+                Freshness::Stale(_) => div()
+                    .flex()
+                    .flex_col()
+                    .child(section_header("Lints", cx))
+                    .child(freshness.element(cx).px_2().pb_1()),
+                _ => div()
+                    .flex()
+                    .flex_row()
+                    .items_baseline()
+                    .justify_between()
+                    .gap_2()
+                    .pr_2()
+                    .child(section_header("Lints", cx))
+                    .child(freshness.element(cx)),
+            })
+            .when(clean, |el| {
+                el.child(
                     div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
                         .px_2()
-                        .py_1()
                         .text_size(theme::TEXT_UI_SM_SIZE)
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .gap_1p5()
-                                .child(div().flex_none().mt(pt(4.)).size(pt(7.)).rounded_full().bg(dot))
-                                .child(
+                        .text_color(rgba(0x98c379ff))
+                        .child(if self.card.is_some() { "✓ No lints" } else { "Fix the TOML first" }),
+                )
+            })
+            .children(lints.into_iter().enumerate().map(|(ix, lint)| {
+                let dot = severity_color(lint.severity, &colors);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_1p5()
+                            .child(div().flex_none().mt(pt(4.)).size(pt(7.)).rounded_full().bg(dot))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_color(colors.text)
+                                    .child(crate::selectable::text(("lint-message", ix), lint.message.clone())),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_x_2()
+                            .gap_y_0p5()
+                            .ml(pt(13.))
+                            .when_some(lint.fix.clone(), |el, fix| {
+                                let label = format!("Fix: {}", fix.label);
+                                el.child(
                                     div()
-                                        .flex_1()
-                                        .min_w_0()
+                                        .id(("lint-fix", ix))
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(pt(4.))
+                                        .border_1()
+                                        .border_color(colors.border)
+                                        .bg(colors.element_background)
                                         .text_color(colors.text)
-                                        .child(crate::selectable::text(("lint-message", ix), lint.message.clone())),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_x_2()
-                                .gap_y_0p5()
-                                .ml(pt(13.))
-                                .when_some(lint.fix.clone(), |el, fix| {
-                                    let label = format!("Fix: {}", fix.label);
-                                    el.child(
-                                        div()
-                                            .id(("lint-fix", ix))
-                                            .px_1p5()
-                                            .py_0p5()
-                                            .rounded(pt(4.))
-                                            .border_1()
-                                            .border_color(colors.border)
-                                            .bg(colors.element_background)
-                                            .text_color(colors.text)
-                                            .hover(|el| el.bg(colors.ghost_element_hover))
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                        .hover(|el| el.bg(colors.ghost_element_hover))
+                                        .cursor_pointer()
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
                                                 this.apply_lint_fix(&fix, window, cx)
-                                            }))
-                                            .child(label),
-                                    )
-                                })
-                                .when(suggests && MISSING_FIELD_LINTS.contains(&lint.id), |el| {
-                                    el.child(
-                                        div()
-                                            .id(("lint-suggest", ix))
-                                            .px_1p5()
-                                            .py_0p5()
-                                            .rounded(pt(4.))
-                                            .border_1()
-                                            .border_color(colors.border)
-                                            .bg(colors.element_background)
-                                            .text_color(colors.text)
-                                            .hover(|el| el.bg(colors.ghost_element_hover))
-                                            .cursor_pointer()
-                                            .tooltip(|window, cx| {
-                                                Tooltip::new("Suggest text for missing fields").build(window, cx)
-                                            })
-                                            .on_click(
-                                                cx.listener(|_, _, _, cx| cx.emit(super::CardCommand::SuggestMissing)),
-                                            )
-                                            .child("✦ Suggest"),
-                                    )
-                                })
-                                .child(div().text_color(colors.text_placeholder).child(lint.id)),
-                        )
-                }));
+                                            }),
+                                        )
+                                        .child(label),
+                                )
+                            })
+                            .when(suggests && MISSING_FIELD_LINTS.contains(&lint.id), |el| {
+                                el.child(
+                                    div()
+                                        .id(("lint-suggest", ix))
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded(pt(4.))
+                                        .border_1()
+                                        .border_color(colors.border)
+                                        .bg(colors.element_background)
+                                        .text_color(colors.text)
+                                        .hover(|el| el.bg(colors.ghost_element_hover))
+                                        .cursor_pointer()
+                                        .child("✦ Suggest")
+                                        .map(|el| match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+                                            Some(hint) => crate::ai_gate::lock(el, hint),
+                                            None => el
+                                                .tooltip(|window, cx| {
+                                                    Tooltip::new("Suggest text for missing fields").build(window, cx)
+                                                })
+                                                .on_click(cx.listener(|_, _, _, cx| {
+                                                    cx.emit(super::CardCommand::SuggestMissing)
+                                                })),
+                                        }),
+                                )
+                            })
+                            .child(div().text_color(colors.text_placeholder).child(lint.id)),
+                    )
+            }));
         self.lint_text.region(el)
     }
 }

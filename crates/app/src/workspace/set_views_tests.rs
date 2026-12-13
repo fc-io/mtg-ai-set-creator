@@ -15,7 +15,7 @@ use crate::agent::AgentBackend;
 use crate::set_overview::CardsFocus;
 
 /// A set folder: `set_toml` and a card per `(name, toml)`.
-fn set_folder(set_toml: &str, cards: &[(&str, &str)]) -> tempfile::TempDir {
+pub(super) fn set_folder(set_toml: &str, cards: &[(&str, &str)]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("set.toml"), set_toml).unwrap();
     std::fs::create_dir(dir.path().join("card")).unwrap();
@@ -26,7 +26,7 @@ fn set_folder(set_toml: &str, cards: &[(&str, &str)]) -> tempfile::TempDir {
 }
 
 /// The workspace on `root` in a new window, without the file watcher.
-fn open_on<'a>(root: &Path, cx: &'a mut TestAppContext) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+pub(super) fn open_on<'a>(root: &Path, cx: &'a mut TestAppContext) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);

@@ -4,6 +4,7 @@
 //! rarities, colours, card types, the mana curve and creatures at common,
 //! each with an over/under mark. The goals are read-only here.
 
+use crate::ai_gate::Need;
 use crate::zoom::pt;
 use card::Rarity;
 use card::design::{self, TARGET_RARITIES};
@@ -387,8 +388,10 @@ impl SetOverview {
                             ProgressAction::StopFill,
                             cx,
                         ),
-                        false => button("overview-fill-gaps", fill_label)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps))),
+                        false => {
+                            let on_click = cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps));
+                            crate::ai_gate::gate(button("overview-fill-gaps", fill_label), Need::Text, cx, on_click)
+                        }
                     })
                     .child(match drawing {
                         true => self.running_button(
@@ -398,8 +401,11 @@ impl SetOverview {
                             ProgressAction::CancelArt,
                             cx,
                         ),
-                        false => button("overview-missing-art", "✦ Art for cards without art".into())
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt))),
+                        false => {
+                            let on_click = cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt));
+                            let missing_art = button("overview-missing-art", "✦ Art for cards without art".into());
+                            crate::ai_gate::gate(missing_art, Need::Image, cx, on_click)
+                        }
                     })
                     .child(div().flex_1())
                     .child(

@@ -167,8 +167,13 @@ impl Workspace {
         }
         let missing = art_missing::cards_without_art(&self.root(cx));
         let parallel = self.batch_parallel();
-        let prompts =
-            if missing.iter().any(|item| !item.has_prompt) { PromptChoice::Agent } else { PromptChoice::FromCard };
+        // Without the text AI, drawn from the card ([`crate::ai_gate`]).
+        let agent = !crate::ai_gate::off(cx).text;
+        let prompts = if agent && missing.iter().any(|item| !item.has_prompt) {
+            PromptChoice::Agent
+        } else {
+            PromptChoice::FromCard
+        };
         self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filter: None, use_now: false });
         cx.notify();
     }

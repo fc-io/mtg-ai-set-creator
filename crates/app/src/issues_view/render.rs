@@ -176,7 +176,8 @@ impl IssuesView {
                         el.child(
                             button(("issue-quick-fix", gx), format!("Fix all ({quick})"), &colors)
                                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::QuickFix(id, None)))),
+                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::QuickFix(id, None))))
+                                .test_support(),
                         )
                     })
                     .when(fixable && quick == 0, |el| {
@@ -185,11 +186,14 @@ impl IssuesView {
                             if cards == 1 { "" } else { "s" }
                         )
                         .into();
-                        el.child(
-                            button(("issue-fix", gx), "✦ Fix all of this kind", &colors)
+                        let fix = button(("issue-fix", gx), "✦ Fix all of this kind", &colors);
+                        el.child(match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+                            Some(hint) => crate::ai_gate::lock(fix, hint),
+                            None => fix
                                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::FixLints(id)))),
-                        )
+                        }
+                        .test_support())
                     }),
             )
             .child(div().flex().flex_col().gap_1().pl_4().children(rows))
@@ -333,16 +337,20 @@ impl IssuesView {
                             .text_color(colors.text_placeholder)
                             .child(format!("{total} card{}", if total == 1 { "" } else { "s" })),
                     )
-                    .child(
-                        button("issues-review-flagged", "✦ Review flagged", &colors)
-                            .tooltip(|window, cx| {
-                                Tooltip::new(
-                                    "Ask the agent to look at every flagged card's thread and propose fixes to review",
-                                )
-                                .build(window, cx)
-                            })
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged))),
-                    ),
+                    .child({
+                        let review = button("issues-review-flagged", "✦ Review flagged", &colors);
+                        match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+                            Some(hint) => crate::ai_gate::lock(review, hint),
+                            None => review
+                                .tooltip(|window, cx| {
+                                    Tooltip::new(
+                                        "Ask the agent to look at every flagged card's thread and propose fixes to review",
+                                    )
+                                    .build(window, cx)
+                                })
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged))),
+                        }
+                    }),
             )
             .child(div().flex().flex_col().gap_1().pl_4().children(rows.collect::<Vec<_>>()))
             .when(total > ROWS_SHOWN, |el| {

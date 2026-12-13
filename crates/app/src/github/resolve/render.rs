@@ -218,6 +218,19 @@ impl ResolveView {
                             .xsmall()
                             .on_click(cx.listener(move |this, _, window, cx| this.ask_ai(ix, window, cx))),
                     )
+                })
+                // Without an AI: the same place, locked ([`crate::ai_gate`]).
+                .when(!Self::ai_on(cx) && self.ai_mergeable(ix), |el| {
+                    let colors = theme::colors(cx);
+                    let locked = div()
+                        .id(("resolve-ai-locked", ix))
+                        .px_2()
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .child("✦ Let AI Merge");
+                    el.child(crate::ai_gate::lock(locked, crate::ai_gate::TEXT_HINT))
                 }),
             Kind::Binary => row()
                 .child(pick("resolve-mine", "Keep Mine", Resolution::Mine, cx))

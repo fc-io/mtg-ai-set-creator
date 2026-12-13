@@ -88,7 +88,7 @@ impl Workspace {
                 let command = &COMMANDS[ix];
                 let (context, _) = command.name.split_once(": ").unwrap_or_default();
                 PaletteItem {
-                    label: command.name.to_string(),
+                    label: command.palette_label(&state),
                     detail: String::new(),
                     keys: commands::keys_for(&*(command.action)(), cx),
                     extra: context.to_string(),
@@ -129,7 +129,11 @@ impl Workspace {
                         let mut history = History::load();
                         history.touch(command.name);
                         history.save();
-                        window.dispatch_action((command.action)(), cx);
+                        if command.ai_hint(&this.menu_state(cx)).is_some() {
+                            crate::ai_gate::open_setup(window, cx);
+                        } else {
+                            window.dispatch_action((command.action)(), cx);
+                        }
                     }
                     PaletteKind::Files(paths) if matches!(event, PaletteEvent::ConfirmSplit(_)) => {
                         this.open_path_in_split(paths[*ix].clone(), window, cx)

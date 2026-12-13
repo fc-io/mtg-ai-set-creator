@@ -85,12 +85,16 @@ impl CardsView {
             .text_color(colors.text)
             .hover(|el| el.bg(colors.ghost_element_hover))
             .cursor_pointer()
-            .tooltip(|window, cx| {
-                Tooltip::new("Ask the agent to look at every flagged card's note and propose fixes to review")
-                    .build(window, cx)
-            })
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged)))
             .child("✦ Review flagged");
+        let review = match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+            Some(hint) => crate::ai_gate::lock(review, hint),
+            None => review
+                .tooltip(|window, cx| {
+                    Tooltip::new("Ask the agent to look at every flagged card's note and propose fixes to review")
+                        .build(window, cx)
+                })
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::ReviewFlagged))),
+        };
         Some(div().flex().flex_row().items_center().gap_2().child(link).child(review))
     }
 }

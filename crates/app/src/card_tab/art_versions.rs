@@ -309,6 +309,8 @@ impl CardTab {
         };
         let estimate = images.zip(cx.try_global::<ArtBackendInfo>()).map(|(n, info)| info.estimate(n));
         let tip = estimate.as_ref().map(|(_, tip)| SharedString::from(tip.clone()));
+        let locked = images.and_then(|_| crate::ai_gate::hint(crate::ai_gate::Need::Image, cx));
+        let (estimate, tip) = if locked.is_some() { (None, None) } else { (estimate, tip) };
         div()
             .id(id)
             .flex()
@@ -322,12 +324,14 @@ impl CardTab {
             .text_color(colors.text)
             .hover(|el| el.bg(colors.ghost_element_hover))
             .cursor_pointer()
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
+            .when(locked.is_none(), |el| el.on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone()))))
             .child(label)
             .children(estimate.map(|(range, _)| {
                 div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(range)
             }))
             .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
+            .when_some(locked, |el, hint| crate::ai_gate::lock(el, hint).child(crate::ai_gate::mark(cx)))
+            .test_support()
     }
 
     /// Reads the versions of the card's art (and its part overrides) from

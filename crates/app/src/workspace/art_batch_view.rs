@@ -194,11 +194,21 @@ impl Workspace {
                             div()
                                 .flex()
                                 .flex_col()
-                                .child(choice(
-                                    "batch-prompts-agent",
-                                    PromptChoice::Agent,
-                                    "Ask the agent to write them first, in one request (recommended)".into(),
-                                ))
+                                .child(match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+                                    Some(hint) => crate::ai_gate::lock(
+                                        radio(
+                                            "batch-prompts-agent",
+                                            false,
+                                            "✦ Ask the agent to write them first".into(),
+                                        ),
+                                        hint,
+                                    ),
+                                    None => choice(
+                                        "batch-prompts-agent",
+                                        PromptChoice::Agent,
+                                        "Ask the agent to write them first, in one request (recommended)".into(),
+                                    ),
+                                })
                                 .child(choice(
                                     "batch-prompts-card",
                                     PromptChoice::FromCard,
@@ -252,7 +262,10 @@ impl Workspace {
                         format!("Generate {images} image{}", if images == 1 { "" } else { "s" }),
                         true,
                     )
-                    .on_click(cx.listener(|this, _, window, cx| this.start_missing_art(window, cx))),
+                    .map(|start| match crate::ai_gate::hint(crate::ai_gate::Need::Image, cx) {
+                        Some(hint) => crate::ai_gate::lock(start, hint),
+                        None => start.on_click(cx.listener(|this, _, window, cx| this.start_missing_art(window, cx))),
+                    }),
                 )
             });
         Some(

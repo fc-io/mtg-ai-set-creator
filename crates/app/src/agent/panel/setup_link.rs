@@ -1,5 +1,5 @@
-//! "No AI connected": while the backend is the stub, a slim banner above
-//! the composer, and a link under each of the stub's replies, open the
+//! "AI off": while the backend is the stub, a one-line banner above the
+//! composer, and a link under each of the stub's replies, open the
 //! Connect an AI page ([`crate::setup`]).
 
 use gpui_kit::*;
@@ -22,16 +22,25 @@ impl AgentPanel {
         Some(
             div()
                 .flex()
-                .flex_col()
-                .gap_0p5()
+                .flex_row()
+                .items_center()
+                .gap_2()
                 .px_3()
-                .py_1p5()
+                .py_1()
                 .border_t_1()
                 .border_color(colors.border_variant)
                 .bg(colors.editor_background)
                 .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text_muted)
-                .child(div().w_full().child("No AI connected — the built-in helper only understands simple commands."))
+                .text_color(colors.text_placeholder)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child("✦ AI off · simple commands only"),
+                )
                 .child(link("agent-setup-banner".into(), cx))
                 .into_any_element(),
         )
@@ -52,7 +61,7 @@ fn link(id: ElementId, cx: &App) -> impl IntoElement + use<> {
         .text_color(colors.border_focused)
         .cursor_pointer()
         .hover(|el| el.underline())
-        .child("Set up an AI →")
+        .child("Set up AI →")
         .on_click(|_, window, cx| window.dispatch_action(Box::new(SetUpAi), cx))
         .test_support()
 }

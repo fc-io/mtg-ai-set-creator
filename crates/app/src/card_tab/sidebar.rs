@@ -16,6 +16,7 @@ use gpui_kit::*;
 use card::fresh::FreshField;
 
 use super::CardTab;
+use crate::ai_gate::Need;
 use crate::theme;
 
 /// Whether card tabs show the sidebar; open by default.
@@ -186,23 +187,27 @@ impl CardTab {
         let card = [
             match missing {
                 0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
-                n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing),
+                n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing)
+                    .needs(Need::Text, cx),
             },
-            self.fresh_row(FreshField::Name),
-            self.fresh_row(FreshField::TypeLine),
-            self.fresh_row(FreshField::RulesText),
-            self.fresh_row(FreshField::FlavorText),
-            self.fresh_row(FreshField::Rarity),
-            self.fresh_row(FreshField::ManaCost),
+            self.fresh_row(FreshField::Name, cx),
+            self.fresh_row(FreshField::TypeLine, cx),
+            self.fresh_row(FreshField::RulesText, cx),
+            self.fresh_row(FreshField::FlavorText, cx),
+            self.fresh_row(FreshField::Rarity, cx),
+            self.fresh_row(FreshField::ManaCost, cx),
             self.fresh_row(
                 self.card
                     .as_ref()
                     .map_or(FreshField::PowerToughness, |card| FreshField::stats(card, self.sidebar_face())),
+                cx,
             ),
         ];
-        let [fix, flavor, art_prompt, art, variant] =
-            AGENT_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)));
-        let balance = Row::new("Balance check", "", CardCommand::BalanceCheck);
+        let [fix, flavor, art_prompt, art, variant] = AGENT_PROMPTS.map(|(label, prompt)| {
+            Row::new(label, "", CardCommand::Ask(prompt))
+                .needs(if prompt == AGENT_PROMPTS[3].1 { Need::Both } else { Need::Text }, cx)
+        });
+        let balance = Row::new("Balance check", "", CardCommand::BalanceCheck).needs(Need::Text, cx);
         let agent = [fix, flavor, art_prompt, art, balance, variant];
         div()
             .id("card-sidebar")
@@ -308,7 +313,7 @@ impl CardTab {
     /// "Suggest name" and the like: a fresh value for `field` on the
     /// sidebar's face, greyed out where the face can't have one; a back
     /// face's name shows on the right.
-    fn fresh_row(&self, field: FreshField) -> Row {
+    fn fresh_row(&self, field: FreshField, cx: &App) -> Row {
         let label = format!("Suggest {}", field.label());
         let Some(card) = &self.card else {
             return Row::disabled(label, "The card doesn't parse");
@@ -323,7 +328,7 @@ impl CardTab {
             _ if card.card_layout().double_faced() => "Back".into(),
             face => format!("Face {}", face + 1),
         };
-        Row::new(label, keys, CardCommand::SuggestFresh(field))
+        Row::new(label, keys, CardCommand::SuggestFresh(field)).needs(Need::Text, cx)
     }
 
     fn section<const N: usize>(&self, title: &'static str, rows: [Row; N], cx: &mut Context<Self>) -> AnyElement {
@@ -340,8 +345,8 @@ impl CardTab {
             .px_1()
             .children(header)
             .children(rows.into_iter().map(|row| {
-                let Row { label, keys, command, tooltip } = row;
-                let enabled = command.is_some();
+                let Row { label, keys, command, tooltip, ai } = row;
+                let enabled = command.is_some() && ai.is_none();
                 div()
                     .id(label.clone())
                     .flex()
@@ -352,8 +357,8 @@ impl CardTab {
                     .gap_2()
                     .rounded(pt(4.))
                     .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(if enabled { colors.text } else { colors.text_placeholder })
-                    .when_some(command, |el, command| {
+                    .text_color(if enabled || ai.is_some() { colors.text } else { colors.text_placeholder })
+                    .when_some(command.filter(|_| ai.is_none()), |el, command| {
                         el.hover(|el| el.bg(colors.ghost_element_hover))
                             .active(|el| el.bg(colors.ghost_element_active))
                             .cursor_pointer()
@@ -363,11 +368,13 @@ impl CardTab {
                         el.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
                     })
                     .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
-                    .when(!keys.is_empty(), |el| {
+                    .when_some(ai, |el, hint| crate::ai_gate::lock(el, hint).child(crate::ai_gate::mark(cx)))
+                    .when(!keys.is_empty() && ai.is_none(), |el| {
                         el.child(
                             div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(keys),
                         )
                     })
+                    .test_support()
             }))
             .into_any_element()
     }
@@ -386,15 +393,27 @@ pub(super) struct Row {
     keys: SharedString,
     command: Option<CardCommand>,
     tooltip: Option<&'static str>,
+    /// Its AI is off: dimmed, marked ✦ AI, and a click opens Set Up AI
+    /// ([`crate::ai_gate`]); this is the tooltip.
+    ai: Option<&'static str>,
 }
 
 impl Row {
     pub(super) fn new(label: impl Into<SharedString>, keys: impl Into<SharedString>, command: CardCommand) -> Row {
-        Row { label: label.into(), keys: keys.into(), command: Some(command), tooltip: None }
+        Row { label: label.into(), keys: keys.into(), command: Some(command), tooltip: None, ai: None }
     }
 
     pub(super) fn disabled(label: impl Into<SharedString>, tooltip: &'static str) -> Row {
-        Row { label: label.into(), keys: "".into(), command: None, tooltip: Some(tooltip) }
+        Row { label: label.into(), keys: "".into(), command: None, tooltip: Some(tooltip), ai: None }
+    }
+
+    /// Locked while the AI `need`s is off (a row greyed out for another
+    /// reason keeps it).
+    pub(super) fn needs(mut self, need: Need, cx: &App) -> Row {
+        if self.command.is_some() {
+            self.ai = crate::ai_gate::hint(need, cx);
+        }
+        self
     }
 }
 

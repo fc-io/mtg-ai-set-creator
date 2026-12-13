@@ -17,6 +17,7 @@ use gpui_kit::*;
 use super::sidebar::{Row, section_header};
 use super::{CardCommand, CardTab};
 use crate::agent::lore::{CARD_PROMPTS, PAGE_PROMPTS};
+use crate::ai_gate::Need;
 use crate::card_list::ListedCard;
 use crate::theme;
 
@@ -183,7 +184,9 @@ impl CardTab {
                 "Add lore = [\"characters/…\"] to the card, or Link to lore",
             ));
         }
-        rows.extend(CARD_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt))));
+        rows.extend(
+            CARD_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)).needs(Need::Text, cx)),
+        );
         self.section_rows("Lore", rows, cx)
     }
 
@@ -221,8 +224,10 @@ impl CardTab {
             refs.push(Row::disabled("No card yet", "Cards reference a page with lore = [\"<id>\"] or by naming it"));
         }
         let count = self.lore.references.len();
-        let mut agent: Vec<Row> =
-            PAGE_PROMPTS.map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt))).into_iter().collect();
+        let mut agent: Vec<Row> = PAGE_PROMPTS
+            .map(|(label, prompt)| Row::new(label, "", CardCommand::Ask(prompt)).needs(Need::Text, cx))
+            .into_iter()
+            .collect();
         let always = if self.always_for_agent(cx) { "on" } else { "off" };
         agent.push(Row::new("Always read by the agent", always, CardCommand::ToggleAlwaysForAgent));
         div()

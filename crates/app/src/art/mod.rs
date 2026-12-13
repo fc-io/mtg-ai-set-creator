@@ -236,6 +236,16 @@ pub fn choose_backend() -> Arc<dyn ArtBackend> {
     found.unwrap_or_else(|| Arc::new(placeholder::PlaceholderBackend))
 }
 
+/// What `generate-art` says, and exits 1 with, when `backend` is the
+/// placeholder only because nothing that draws is set up (the setting is
+/// `auto` or names a backend that can't run). Asking for `placeholder` is
+/// fine.
+pub fn missing_image_generation(backend: &dyn ArtBackend) -> Option<&'static str> {
+    let wanted = crate::settings::get(crate::settings::Key::ArtBackend).trim().to_lowercase();
+    (backend.name() == placeholder::NAME && wanted != "placeholder")
+        .then_some("needs image generation: set it up in Settings ▸ AI (or MTG_ART=placeholder for placeholders)")
+}
+
 /// A width and height near `aspect`, `long` pixels on the long side, both
 /// multiples of 16 (what diffusion models want).
 pub fn size_for(aspect: f32, long: u32) -> (u32, u32) {

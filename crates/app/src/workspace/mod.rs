@@ -53,6 +53,8 @@ mod new_set;
 mod news;
 #[cfg(test)]
 mod news_tests;
+#[cfg(test)]
+mod no_ai_tests;
 mod numbering;
 mod overview_cards;
 mod palette;

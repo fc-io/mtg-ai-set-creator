@@ -26,6 +26,7 @@
 
 mod about_dialog;
 mod agent;
+mod ai_gate;
 mod ai_prompts;
 mod app_icon;
 mod archive_view;

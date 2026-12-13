@@ -138,6 +138,9 @@ pub struct MenuState {
     pub language: Option<String>,
     /// Cards are listed by their English names ([`crate::card_names::in_english`]).
     pub names_in_english: bool,
+    /// What of the AI is off ([`crate::ai_gate`]): the commands that need
+    /// it are greyed out, and marked in the palette.
+    pub ai_off: crate::ai_gate::AiOff,
 }
 
 impl MenuState {
@@ -248,6 +251,9 @@ pub struct Command {
     /// When it can run: greyed out in the menus otherwise, and left out of
     /// the palette.
     pub enabled: Rule,
+    /// The AI it needs: without it, greyed out in the menus and marked
+    /// "(needs AI)" in the palette, which opens Set Up AI instead.
+    pub needs: Option<crate::ai_gate::Need>,
 }
 
 fn always(_: &MenuState) -> bool {
@@ -255,7 +261,7 @@ fn always(_: &MenuState) -> bool {
 }
 
 const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>) -> Command {
-    Command { name, when, action, menu: None, shown: always, enabled: always }
+    Command { name, when, action, menu: None, shown: always, enabled: always, needs: None }
 }
 
 impl Command {
@@ -311,6 +317,36 @@ impl Command {
         self
     }
 
+    /// Needs the text AI.
+    const fn needs_ai(mut self) -> Command {
+        self.needs = Some(crate::ai_gate::Need::Text);
+        self
+    }
+
+    /// Needs image generation.
+    const fn needs_images(mut self) -> Command {
+        self.needs = Some(crate::ai_gate::Need::Image);
+        self
+    }
+
+    /// Needs both (Art Prompt + Art).
+    const fn needs_both(mut self) -> Command {
+        self.needs = Some(crate::ai_gate::Need::Both);
+        self
+    }
+
+    /// Its hint when the AI it needs is off ([`crate::ai_gate::AiOff::hint`]).
+    pub fn ai_hint(&self, state: &MenuState) -> Option<&'static str> {
+        self.needs.and_then(|need| state.ai_off.hint(need))
+    }
+
+    /// What the palette lists it as: its name, with "(needs AI)" when the
+    /// AI it needs is off.
+    pub fn palette_label(&self, state: &MenuState) -> String {
+        let suffix = if self.ai_hint(state).is_some() { crate::ai_gate::PALETTE_SUFFIX } else { "" };
+        format!("{}{suffix}", self.name)
+    }
+
     /// Whether the palette offers it.
     pub fn applies(&self, state: &MenuState) -> bool {
         self.when.applies(state.scope) && (self.shown)(state) && (self.enabled)(state)
@@ -323,11 +359,16 @@ impl Command {
             return None;
         }
         let applies = self.when == When::MenuOnly || self.when.applies(state.scope);
-        Some(applies && (self.enabled)(state))
+        Some(applies && (self.enabled)(state) && self.ai_hint(state).is_none())
     }
 
     /// What its menu item reads.
     pub fn menu_label(&self, state: &MenuState) -> String {
+        let suffix = if self.ai_hint(state).is_some() { crate::ai_gate::PALETTE_SUFFIX } else { "" };
+        format!("{}{suffix}", self.plain_menu_label(state))
+    }
+
+    fn plain_menu_label(&self, state: &MenuState) -> String {
         match self.menu.and_then(|spot| spot.label) {
             Some(label) => {
                 let user = state.github_user.as_deref().unwrap_or_default();
@@ -382,20 +423,25 @@ pub static COMMANDS: &[Command] = &[
     command("Set: New Creature Type…", When::Always, || Box::new(NewCreatureType)).menu(Set, 13),
     command("Set: Draft the Set's Lore from Its Cards (Agent)", When::Always, || Box::new(DraftLore))
         .menu(Set, 14)
-        .label("Draft Lore from the Cards (Agent)"),
+        .label("Draft Lore from the Cards (Agent)")
+        .needs_ai(),
     command("Lore: Expand This Page (Agent)", When::Always, || Box::new(AgentExpandLorePage))
-        .enabled_if(|s| s.lore_page),
+        .enabled_if(|s| s.lore_page)
+        .needs_ai(),
     command("Lore: Suggest Related Characters and Places (Agent)", When::Always, || Box::new(AgentSuggestRelatedLore))
-        .enabled_if(|s| s.lore_page),
+        .enabled_if(|s| s.lore_page)
+        .needs_ai(),
     command("Lore: Check Consistency with the Cards (Agent)", When::Always, || Box::new(AgentCheckLoreConsistency))
-        .enabled_if(|s| s.lore_page),
+        .enabled_if(|s| s.lore_page)
+        .needs_ai(),
     command("Lore: Always Read by the Agent (Toggle)", When::Always, || Box::new(ToggleLoreAlwaysForAgent))
         .enabled_if(|s| s.lore_page),
     command("Lore: Add Creature Types to Pages…", When::Always, || Box::new(AddCreatureTypesToLore)),
-    command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)),
+    command("Set: Fill Skeleton Gaps (Agent)", When::Always, || Box::new(FillSkeletonGaps)).needs_ai(),
     command("Set: Generate Art for Cards Without Art…", When::Always, || Box::new(GenerateMissingArt))
         .menu(Set, 20)
-        .submenu("Art"),
+        .submenu("Art")
+        .needs_images(),
     command("Set: History…", When::Always, || Box::new(OpenHistory)).menu(Set, 50).separated(),
     command("Set: Archive…", When::Always, || Box::new(OpenArchive)).menu(Set, 60),
     command("Set: Copy Default Card Template into Set", When::Always, || Box::new(EjectTemplate))
@@ -403,11 +449,15 @@ pub static COMMANDS: &[Command] = &[
         .separated(),
     // Art styles (docs/art-styles.md)
     command("Set: Create New Art Style…", When::Always, || Box::new(OpenArtStyles)).menu(Set, 18).separated(),
-    command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle)).menu(Set, 24).submenu("Art"),
+    command("Set: Draw All Art in a Style…", When::Always, || Box::new(DrawAllArtInStyle))
+        .menu(Set, 24)
+        .submenu("Art")
+        .needs_images(),
     command("Set: Write an Art Style from the Lore (Agent)", When::Always, || Box::new(WriteArtStyleFromLore))
         .menu(Set, 19)
         .submenu("Art")
-        .label("Write an Art Style from the Lore (Agent)"),
+        .label("Write an Art Style from the Lore (Agent)")
+        .needs_ai(),
     command("Set: Copy Default Art Styles into Set", When::Always, || Box::new(CopyDefaultArtStyles)).menu(Set, 32),
     // Keywords (docs/keywords.md)
     command("Set: Keywords…", When::Always, || Box::new(OpenKeywords)).menu(Set, 25).separated(),
@@ -493,70 +543,86 @@ pub static COMMANDS: &[Command] = &[
     command("View: Mana Cost Overview", When::Always, || Box::new(OpenManaCosts)).menu(ViewMenu, 33),
     command("View: Issues", When::Always, || Box::new(OpenIssues)).menu(ViewMenu, 34),
     command("View: News", When::Always, || Box::new(OpenNews)).menu(ViewMenu, 35),
-    command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)),
+    command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai(),
     command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
         .menu(CardMenu, 100)
         .separated()
         .submenu("Suggest")
         .label("Text for Missing Fields")
-        .enabled_if(|s| s.card.missing_fields),
+        .enabled_if(|s| s.card.missing_fields)
+        .needs_ai(),
     command("Card: Suggest Name", When::Card, || Box::new(SuggestName))
         .menu(CardMenu, 101)
         .separated()
         .submenu("Suggest")
         .label("Name")
-        .enabled_if(|s| s.card.suggests(FreshField::Name)),
+        .enabled_if(|s| s.card.suggests(FreshField::Name))
+        .needs_ai(),
     command("Card: Suggest Type Line", When::Card, || Box::new(SuggestTypeLine))
         .menu(CardMenu, 102)
         .submenu("Suggest")
         .label("Type Line")
-        .enabled_if(|s| s.card.suggests(FreshField::TypeLine)),
+        .enabled_if(|s| s.card.suggests(FreshField::TypeLine))
+        .needs_ai(),
     command("Card: Suggest Rules Text", When::Card, || Box::new(SuggestRulesText))
         .menu(CardMenu, 103)
         .submenu("Suggest")
         .label("Rules Text")
-        .enabled_if(|s| s.card.suggests(FreshField::RulesText)),
+        .enabled_if(|s| s.card.suggests(FreshField::RulesText))
+        .needs_ai(),
     command("Card: Suggest Flavor Text", When::Card, || Box::new(SuggestFlavorText))
         .menu(CardMenu, 104)
         .submenu("Suggest")
         .label("Flavor Text")
-        .enabled_if(|s| s.card.suggests(FreshField::FlavorText)),
+        .enabled_if(|s| s.card.suggests(FreshField::FlavorText))
+        .needs_ai(),
     command("Card: Suggest Rarity", When::Card, || Box::new(SuggestRarity))
         .menu(CardMenu, 105)
         .submenu("Suggest")
         .label("Rarity")
-        .enabled_if(|s| s.card.suggests(FreshField::Rarity)),
+        .enabled_if(|s| s.card.suggests(FreshField::Rarity))
+        .needs_ai(),
     command("Card: Suggest Mana Cost", When::Card, || Box::new(SuggestManaCost))
         .menu(CardMenu, 106)
         .submenu("Suggest")
         .label("Mana Cost")
-        .enabled_if(|s| s.card.suggests(FreshField::ManaCost)),
+        .enabled_if(|s| s.card.suggests(FreshField::ManaCost))
+        .needs_ai(),
     command("Card: Suggest Power/Toughness", When::Card, || Box::new(SuggestPowerToughness))
         .menu(CardMenu, 107)
         .submenu("Suggest")
         .label("Power/Toughness")
-        .enabled_if(|s| s.card.suggests(FreshField::PowerToughness)),
+        .enabled_if(|s| s.card.suggests(FreshField::PowerToughness))
+        .needs_ai(),
     command("Card: Suggest Loyalty", When::Card, || Box::new(SuggestLoyalty))
         .menu(CardMenu, 108)
         .submenu("Suggest")
         .label("Loyalty")
-        .enabled_if(|s| s.card.suggests(FreshField::Loyalty)),
+        .enabled_if(|s| s.card.suggests(FreshField::Loyalty))
+        .needs_ai(),
     command("Card: Suggest Defense", When::Card, || Box::new(SuggestDefense))
         .menu(CardMenu, 109)
         .submenu("Suggest")
         .label("Defense")
-        .enabled_if(|s| s.card.suggests(FreshField::Defense)),
-    command("Card: Balance Check", When::Card, || Box::new(AgentBalanceCheck)).menu(CardMenu, 120).separated(),
-    command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt)).menu(CardMenu, 80).separated(),
+        .enabled_if(|s| s.card.suggests(FreshField::Defense))
+        .needs_ai(),
+    command("Card: Balance Check", When::Card, || Box::new(AgentBalanceCheck))
+        .menu(CardMenu, 120)
+        .separated()
+        .needs_ai(),
+    command("Card: Generate Art", When::Card, || Box::new(GenerateCardArt))
+        .menu(CardMenu, 80)
+        .separated()
+        .needs_images(),
     command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)).menu(CardMenu, 90),
     // Agent
-    command("Agent: Fix Lint Issues", When::Card, || Box::new(AgentFixLints)),
-    command("Agent: Write Flavor Text", When::Card, || Box::new(AgentWriteFlavorText)),
-    command("Agent: Suggest Art Prompt", When::Card, || Box::new(AgentSuggestArtPrompt)),
-    command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)),
-    command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)),
-    command("Agent: Write Flavor Text from the Lore", When::Card, || Box::new(AgentLoreFlavorText)),
-    command("Agent: Link Card to Lore", When::Card, || Box::new(AgentLinkToLore)),
+    command("Agent: Fix Lint Issues", When::Card, || Box::new(AgentFixLints)).needs_ai(),
+    command("Agent: Write Flavor Text", When::Card, || Box::new(AgentWriteFlavorText)).needs_ai(),
+    command("Agent: Suggest Art Prompt", When::Card, || Box::new(AgentSuggestArtPrompt)).needs_ai(),
+    command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)).needs_both(),
+    command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)).needs_ai(),
+    command("Agent: Write Flavor Text from the Lore", When::Card, || Box::new(AgentLoreFlavorText)).needs_ai(),
+    command("Agent: Link Card to Lore", When::Card, || Box::new(AgentLinkToLore)).needs_ai(),
     command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
     // View
     command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10),

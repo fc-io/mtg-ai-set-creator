@@ -50,6 +50,7 @@ impl Workspace {
                 .filter(|language| !card::lang::is_english(language))
                 .map(|language| card::lang::english_name(language)),
             names_in_english: crate::card_names::in_english(),
+            ai_off: crate::ai_gate::off(cx),
         }
     }
 

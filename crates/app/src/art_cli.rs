@@ -103,6 +103,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         return Ok(());
     }
     let backend = crate::art::choose_backend();
+    if let Some(missing) = crate::art::missing_image_generation(backend.as_ref()).filter(|_| !cfg!(test)) {
+        anyhow::bail!(missing);
+    }
     let style = crate::art::prompt::resolve(&root, &card, &set, style.as_deref());
     eprintln!(
         "{} image{} of {} in {} with {}",
@@ -311,7 +314,11 @@ fn header(args: &BatchArgs, selection: &Selection, backend: &dyn ArtBackend) -> 
 /// when any card failed.
 fn run_batch(args: &[String]) -> anyhow::Result<()> {
     let args = BatchArgs::parse(args)?;
-    let Some(batch) = draw_batch(&args, crate::art::choose_backend())? else { return Ok(()) };
+    let backend = crate::art::choose_backend();
+    if let Some(missing) = crate::art::missing_image_generation(backend.as_ref()).filter(|_| !args.dry_run) {
+        anyhow::bail!(missing);
+    }
+    let Some(batch) = draw_batch(&args, backend)? else { return Ok(()) };
     let failed = batch.counts().failed;
     if failed > 0 {
         anyhow::bail!("{failed} card{} got no art", plural(failed));

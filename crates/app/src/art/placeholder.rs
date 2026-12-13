@@ -12,12 +12,15 @@ use super::{ArtBackend, ArtRequest, Generated, GeneratedImage};
 
 pub struct PlaceholderBackend;
 
+/// Its name: image generation is off ([`crate::ai_gate`]).
+pub const NAME: &str = "Placeholder (no AI)";
+
 /// Picks another picture each time.
 static DRAWN: AtomicU32 = AtomicU32::new(0);
 
 impl ArtBackend for PlaceholderBackend {
     fn name(&self) -> &str {
-        "Placeholder (no AI)"
+        NAME
     }
 
     fn seconds_per_image(&self) -> u32 {
