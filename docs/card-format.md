@@ -184,6 +184,9 @@ toughness = "4"
 | `[lang.sv]` | Title, type line, text box | The card in another language: `name`, `type_line`, `rules_text`, `flavor_text`, each optional, drawn when the set's `language` is that one (`sv`); left out, the type line is translated by the dictionary and the rest is the English. A face's is `[faces.lang.sv]` under its `[[faces]]`. The English fields stay the card ([languages.md](languages.md)). |
 | `flag` | — | Flagged for later review: `flag = true` (`false` or left out: not flagged). What to look at is the first comment of the card's review thread ([Review threads](#review-threads)); a note in the field from an older version (`flag = "Too strong?"`) is moved there ([Flags](#flags)). The whole card's, never a face's. |
 
+How to write these in TOML, with the mistakes the app catches:
+[writing-toml.md](writing-toml.md).
+
 Multi-line text can use TOML's multi-line strings:
 
 ```toml
@@ -660,50 +663,22 @@ without a warning.
 ### Your own fields
 
 Fields you keep for yourself are never flagged, and the app keeps them
-as it keeps any unknown field:
-
-- `notes`: a note (`notes = "Too strong at 3?"`) or a table of them:
-
-  ```toml
-  [notes]
-  design = "The white common flier for the WU deck."
-  playtest = "Too good in round 2."
-  ```
-
-- any field starting with `x_` or `x-`: `x_source = "forum thread"`,
-  `[x_playtest]`;
-- `[mse]`, what Magic Set Editor's import keeps.
-
-They work in `[[faces]]` and `[lang.sv]` tables too. Flags for review
-are the card's `flag` and its [review thread](#review-threads), not a
-field of your own.
+as any unknown field: `notes` (a note or a `[notes]` table), anything
+starting with `x_` or `x-` (`x_designer = "Fredrik"`) and `[mse]`, what
+Magic Set Editor's import keeps. They work in `[[faces]]` and
+`[lang.sv]` tables too. Examples:
+[writing-toml.md](writing-toml.md#your-own-fields).
 
 ### Value types
 
-Each field takes one kind of TOML value: text in quotes for most;
-`true`/`false` for `auto_reminder`; `true`, `false` or a note for
-`flag`; numbers for `printed_art` and each `[parts]` version; tables for
-`[parts]` and `[lang.sv]`; `[[faces]]` tables for `faces`. Some take
-more, as people write them:
-
-| Field | Also takes |
-| --- | --- |
-| `power`, `toughness`, `loyalty`, `defense` | A number: `power = 3` is `"3"` |
-| `collector_number` | A number: `7` is `"7"` |
-| `lore`, `archetype` | One text instead of a list: `lore = "world"` |
-| `printed_art` | One number instead of a list: `printed_art = 2` |
-
+Each field takes one kind of TOML value, text in quotes for most. P/T,
+`loyalty`, `defense` and `collector_number` take a number too, `lore`
+and `archetype` one text instead of a list, and `printed_art` one number.
 Anything else is an error saying which field, what it found and what it
 wants, at the value's line ([Invalid files](#invalid-files)):
-
-```text
-line 2: `mana_cost` should be text in quotes, like "{2}{W}", found the number 3
-line 5: `power` in [[faces]] table 1 should be text like "3" or "*", or a number, found `true`
-line 3: `landsymbol` in [parts] should be a version number, like 2, found the text "2"
-```
-
-A card without a `name` says so too ("A card needs a `name`"). In code:
-`card::fields` (`clarify`).
+"line 2: `mana_cost` should be text in quotes, like "{2}{W}", found the
+number 3". Examples: [writing-toml.md](writing-toml.md#value-types). In
+code: `card::fields` (`kind`, `clarify`).
 
 ### Invalid files
 

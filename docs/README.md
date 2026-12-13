@@ -72,8 +72,11 @@ Only `name` is required. The rules that matter most:
   `rules_text` and `flavor_text` in Swedish, drawn when the set's
   `language` is `sv`.
 
-Every field: [card-format.md](card-format.md). Goals, archetypes,
-collector numbers and lints: [set-format.md](set-format.md).
+Writing and fixing card files by hand (TOML in 60 seconds, the
+mistakes the app catches, your own fields like `notes` and `x_…`):
+[writing-toml.md](writing-toml.md). Every field:
+[card-format.md](card-format.md). Goals, archetypes, collector numbers
+and lints: [set-format.md](set-format.md).
 
 ## Card types
 
@@ -144,6 +147,8 @@ people changed the same card: [github.md](github.md).
   `generate-art`, …) and environment variables
 - [settings.md](settings.md): every setting, `settings.toml` and API keys
 - [card-format.md](card-format.md): the set folder and every card field
+- [writing-toml.md](writing-toml.md): writing card files by hand, and
+  what the app's TOML errors mean
 - [set-format.md](set-format.md): goals, archetypes, collector numbers,
   lints
 - [templates.md](templates.md): card templates: frames, symbols, fonts,

@@ -310,6 +310,7 @@ every doc.
 
 - [Features](docs/features.md): a tour of everything, with screenshots
 - [Cards](docs/card-format.md) and [sets](docs/set-format.md): the file formats
+  ([writing cards in TOML](docs/writing-toml.md))
 - [Card types](docs/card-types.md): every kind of card (transform, saga,
   leveler, split, battle…), each with an example and its rendered card
 - [Lore](docs/lore.md): the world, characters and creature types
