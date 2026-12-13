@@ -186,7 +186,7 @@ impl CardTab {
         let flag = self.flag_row();
         let card = [
             match missing {
-                0 => Row::disabled("Suggest text for missing fields", "No missing fields"),
+                0 => Row::disabled("Suggest text for missing fields", "No missing fields").needs(Need::Text, cx),
                 n => Row::new("Suggest text for missing fields", format!("({n})"), CardCommand::SuggestMissing)
                     .needs(Need::Text, cx),
             },
@@ -316,11 +316,11 @@ impl CardTab {
     fn fresh_row(&self, field: FreshField, cx: &App) -> Row {
         let label = format!("Suggest {}", field.label());
         let Some(card) = &self.card else {
-            return Row::disabled(label, "The card doesn't parse");
+            return Row::disabled(label, "The card doesn't parse").needs(Need::Text, cx);
         };
         let face = self.sidebar_face();
         if let Err(why) = field.state(card, face) {
-            return Row::disabled(label, why);
+            return Row::disabled(label, why).needs(Need::Text, cx);
         }
         let keys = match face {
             0 => String::new(),
@@ -364,7 +364,7 @@ impl CardTab {
                             .cursor_pointer()
                             .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
                     })
-                    .when_some(tooltip, |el, tooltip| {
+                    .when_some(tooltip.filter(|_| ai.is_none()), |el, tooltip| {
                         el.tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
                     })
                     .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
@@ -407,12 +407,11 @@ impl Row {
         Row { label: label.into(), keys: "".into(), command: None, tooltip: Some(tooltip), ai: None }
     }
 
-    /// Locked while the AI `need`s is off (a row greyed out for another
-    /// reason keeps it).
+    /// Locked while the AI `need`s is off, marked ✦ AI in place of its
+    /// keys or count, greyed out for another reason or not: every AI row
+    /// looks the same without an AI.
     pub(super) fn needs(mut self, need: Need, cx: &App) -> Row {
-        if self.command.is_some() {
-            self.ai = crate::ai_gate::hint(need, cx);
-        }
+        self.ai = crate::ai_gate::hint(need, cx);
         self
     }
 }

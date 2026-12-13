@@ -256,13 +256,18 @@ impl Workspace {
                 ),
             )
             .when(images > 0, |el| {
+                let locked = crate::ai_gate::hint(crate::ai_gate::Need::Image, cx);
                 el.child(
                     button(
                         "batch-start",
-                        format!("Generate {images} image{}", if images == 1 { "" } else { "s" }),
+                        format!(
+                            "{}Generate {images} image{}",
+                            if locked.is_some() { "✦ " } else { "" },
+                            if images == 1 { "" } else { "s" }
+                        ),
                         true,
                     )
-                    .map(|start| match crate::ai_gate::hint(crate::ai_gate::Need::Image, cx) {
+                    .map(|start| match locked {
                         Some(hint) => crate::ai_gate::lock(start, hint),
                         None => start.on_click(cx.listener(|this, _, window, cx| this.start_missing_art(window, cx))),
                     }),

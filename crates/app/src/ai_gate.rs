@@ -108,10 +108,17 @@ pub fn gate(
     }
 }
 
-/// The small "✦ AI" mark at the end of a locked row whose label has no ✦.
+/// The small "✦ AI" mark at the end of a locked row whose label has no ✦
+/// (id `ai-mark`, within its row).
 pub fn mark(cx: &App) -> impl IntoElement + use<> {
     let colors = theme::colors(cx);
-    div().flex_none().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child("✦ AI")
+    div()
+        .id("ai-mark")
+        .flex_none()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text_placeholder)
+        .child("✦ AI")
+        .test_support()
 }
 
 /// "AI off" for the status bar and the agent panel: a small link to Set
