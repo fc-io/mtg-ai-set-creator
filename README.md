@@ -3,7 +3,7 @@
 # Card Set Creator (with AI integration)
 
 Design your own Magic: The Gathering–style card sets, with optional AI-support that can
-help you design, draw, check and translate them.
+help you design, draw, check and translate cards.
 
 ![A card open in Preview, with the file tree, the card's commands and the agent panel](docs/screenshots/main.jpg)
 
