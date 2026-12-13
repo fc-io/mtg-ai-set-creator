@@ -115,6 +115,8 @@ pub enum Key {
     UpdateChannel,
     AutoUpdate,
     UpdateRepo,
+    CheckUpdates,
+    OfferInstaller,
     CodexBin,
     ClaudeBin,
     MfluxBin,
@@ -144,7 +146,7 @@ const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("eng
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 28] = [
+    pub const ALL: [Key; 30] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
@@ -170,6 +172,8 @@ impl Key {
         Key::UpdateChannel,
         Key::AutoUpdate,
         Key::UpdateRepo,
+        Key::CheckUpdates,
+        Key::OfferInstaller,
         Key::CodexBin,
         Key::ClaudeBin,
         Key::MfluxBin,
@@ -186,7 +190,7 @@ impl Key {
             ReopenLast | RecentMax => Section::Recent,
             GitHubClientId | AutoSync | SyncDelay => Section::GitHub,
             SampleRepo => Section::Sample,
-            UpdateChannel | AutoUpdate | UpdateRepo => Section::Updates,
+            UpdateChannel | AutoUpdate | UpdateRepo | CheckUpdates | OfferInstaller => Section::Updates,
             CodexBin | ClaudeBin | MfluxBin => Section::Advanced,
         }
     }
@@ -219,6 +223,8 @@ impl Key {
             UpdateChannel => "channel",
             AutoUpdate => "auto_install",
             UpdateRepo => "repo",
+            CheckUpdates => "check",
+            OfferInstaller => "offer_installer",
             CodexBin => "codex_bin",
             ClaudeBin => "claude_bin",
             MfluxBin => "mflux_bin",
@@ -259,6 +265,8 @@ impl Key {
             UpdateChannel => "MTG_UPDATE_CHANNEL",
             AutoUpdate => "MTG_AUTO_UPDATE",
             UpdateRepo => "MTG_UPDATE_REPO",
+            CheckUpdates => "MTG_CHECK_UPDATES",
+            OfferInstaller => "MTG_OFFER_INSTALLER",
             CodexBin => "MTG_CODEX_BIN",
             ClaudeBin => "MTG_CLAUDE_BIN",
             MfluxBin => "MTG_MFLUX_BIN",
@@ -294,6 +302,7 @@ impl Key {
             UpdateChannel => crate::updates::default_channel(),
             AutoUpdate => "true",
             UpdateRepo => crate::updates::DEFAULT_REPO,
+            CheckUpdates | OfferInstaller => "true",
             CodexBin | ClaudeBin | MfluxBin => "",
         }
     }
@@ -311,7 +320,9 @@ impl Key {
             MfluxSteps => Kind::Number { min: 1, max: 50 },
             RecentMax => Kind::Number { min: 1, max: 100 },
             SyncDelay => Kind::Number { min: 1, max: 60 },
-            RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate => Kind::Bool,
+            RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate | CheckUpdates | OfferInstaller => {
+                Kind::Bool
+            }
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
@@ -350,6 +361,8 @@ impl Key {
             UpdateChannel => "Channel",
             AutoUpdate => "Install updates automatically",
             UpdateRepo => "Releases from",
+            CheckUpdates => "Check for updates",
+            OfferInstaller => "Offer the installer",
             CodexBin => "codex executable",
             ClaudeBin => "claude executable",
             MfluxBin => "mflux-generate executable",
@@ -409,6 +422,13 @@ impl Key {
                  says when one is out."
             }
             UpdateRepo => "The GitHub repository whose releases the updates come from.",
+            CheckUpdates => {
+                "Look for a new version at launch and every 6 hours. Off: only Help ▸ Check for Updates… looks."
+            }
+            OfferInstaller => {
+                "In a copy that doesn't update itself (the .zip, .dmg or .tar.gz): offer once a launch to install \
+                 the one that does. “Don't Ask Again” turns it off."
+            }
             CodexBin => "Empty: looked for on PATH and in the usual places.",
             ClaudeBin => "Empty: looked for on PATH and in the usual places.",
             MfluxBin => "Empty: looked for on PATH and in the usual places.",

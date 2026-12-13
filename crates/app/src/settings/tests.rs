@@ -97,6 +97,22 @@ fn load_and_save_through_a_file() {
     assert_eq!(resolve_in(Key::ClaudeModel, &settings, no_env).source, Source::File);
 }
 
+/// The installer's offer (`updates::notice_view::offer_installer`): on
+/// until "Don't Ask Again" writes it off, which a new launch reads back.
+#[test]
+fn dont_ask_again_is_kept() {
+    let on = |settings: &Settings| parse_bool(&resolve_in(Key::OfferInstaller, settings, no_env).value);
+    assert!(on(&Settings::default()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.toml");
+    std::fs::write(&path, Settings::edit("", Key::OfferInstaller, Some("false")).unwrap()).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[updates]") && text.contains("offer_installer = false"), "{text}");
+    assert!(!on(&Settings::load_from(&path)));
+    // Checking stays on.
+    assert!(parse_bool(&resolve_in(Key::CheckUpdates, &Settings::load_from(&path), no_env).value));
+}
+
 #[test]
 fn switches_read_like_the_old_variables() {
     assert!(parse_bool("1") && parse_bool("true") && parse_bool("yes"));

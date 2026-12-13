@@ -11,7 +11,8 @@ use crate::theme;
 
 /// The status bar's update item, while there is one: "Update ready" (a
 /// click offers to restart into it), "Update available" (a click
-/// downloads it) or the download.
+/// downloads it), the download, or in a copy that doesn't update itself
+/// "vX.Y.Z is available" (a click offers its installer and notes).
 pub fn status_item(root: &Path, cx: &App) -> Option<AnyElement> {
     let colors = theme::colors(cx);
     let ok: Hsla = rgb(0xa1c181).into();
@@ -26,6 +27,9 @@ pub fn status_item(root: &Path, cx: &App) -> Option<AnyElement> {
             colors.text,
             "Click to download it; it installs when you quit".to_string(),
         ),
+        Status::Out(version) => {
+            (format!("v{version} is available"), colors.text, super::notice_view::tip().to_string())
+        }
         Status::Downloading(version) => {
             (format!("Downloading v{version}…"), colors.text_muted, "Downloading the update".to_string())
         }
@@ -68,6 +72,7 @@ fn clicked(root: &Path, window: &mut Window, cx: &mut App) {
             .detach();
         }
         Status::Available(_) => download_found(cx),
+        Status::Out(_) => super::notice_view::show(window, cx),
         _ => {}
     }
 }
@@ -84,9 +89,10 @@ fn download_found(cx: &mut App) {
 
 /// Help ▸ Check for Updates…: looks now and says what it found.
 pub(super) fn check_by_hand(cx: &mut App) {
-    if let Err(off) = super::gate() {
-        tell("Updates are off", off.describe().to_string(), cx);
-        return;
+    match super::mode() {
+        Err(off) => return tell("Updates are off", off.describe().to_string(), cx),
+        Ok(super::Mode::Notify(source, copy)) => return super::notice_view::check_by_hand(source, copy, cx),
+        Ok(super::Mode::Install(_)) => {}
     }
     cx.spawn(async move |cx| {
         let status = match super::status_of(cx) {
@@ -115,6 +121,7 @@ pub(super) fn check_by_hand(cx: &mut App) {
                 "Click “Update available” in the status bar to download it.".into(),
             ),
             Status::Checking => ("Still checking".into(), "Try again in a moment.".into()),
+            Status::Out(version) => (format!("Version {version} is out"), String::new()),
             Status::Failed(err) => ("Couldn't check for updates".into(), err),
         };
         cx.update(|cx| tell(&title, detail, cx));
@@ -123,7 +130,7 @@ pub(super) fn check_by_hand(cx: &mut App) {
 }
 
 /// A message in the active window.
-fn tell(title: &str, detail: String, cx: &mut App) {
+pub(super) fn tell(title: &str, detail: String, cx: &mut App) {
     let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else { return };
     let title = title.to_string();
     window.update(cx, |_, window, cx| drop(window.prompt(PromptLevel::Info, &title, Some(&detail), &["OK"], cx))).ok();

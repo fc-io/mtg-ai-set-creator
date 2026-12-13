@@ -2,14 +2,16 @@
 //! (`docs/cli.md`): looks in the feed as the app does, downloads a newer
 //! release and hands it to Velopack's updater, which installs it once this
 //! process has ended. For scripts, and the update test
-//! (`.github/workflows/update-test.yml`).
+//! (`.github/workflows/update-test.yml`). A copy that doesn't update
+//! itself only looks, and says where the installer is ([`super::notice`]).
 
 use super::*;
 
 pub const USAGE: &str = "update [--check] [--channel stable|beta]";
 
 /// Runs `update` with the arguments after it. Exits 1 when the check or
-/// the download fails and 3 when this app doesn't update itself.
+/// the download fails and 3 when this app doesn't update itself (and
+/// without `--check`, when it found a newer release it can't install).
 pub fn run(args: &[String]) {
     let flag = |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).cloned();
     let check_only = args.iter().any(|arg| arg == "--check");
@@ -18,8 +20,9 @@ pub fn run(args: &[String]) {
         eprintln!("usage: mtg-ai-set-creator {USAGE}");
         std::process::exit(2);
     }
-    let source = match gate() {
-        Ok(source) => source,
+    let source = match mode() {
+        Ok(Mode::Install(source)) => source,
+        Ok(Mode::Notify(source, copy)) => notify(&source, copy, &channel, check_only),
         Err(off) => {
             eprintln!("no updates: {}", off.describe());
             std::process::exit(3);
@@ -60,6 +63,42 @@ pub fn run(args: &[String]) {
         fail(&format!("couldn't start installing v{version}: {err}"));
     }
     println!("v{version} installs when this command has ended");
+}
+
+/// `update` in a copy that doesn't update itself: says whether a newer
+/// release is out and where its installer (or package) is.
+fn notify(source: &Source, copy: CopyKind, channel: &str, check_only: bool) -> ! {
+    let current = notice::running_version();
+    let what = match copy {
+        CopyKind::Portable => "not installed by the installer",
+        CopyKind::Package => "installed as a package",
+    };
+    println!(
+        "this copy: v{current} ({what}, doesn't update itself); looking in the {channel} channel {}",
+        source_label(source)
+    );
+    println!("HTTPS trusts {}", https::describe(&https::trust()));
+    let platform = (std::env::consts::OS, std::env::consts::ARCH);
+    let channels = feed::channels(feed::platform(platform.0, platform.1), channel);
+    let release = match notice::look(source, &channels, &current, platform, copy) {
+        Ok(Some(release)) if release.newer => release,
+        Ok(_) => {
+            println!("up to date");
+            std::process::exit(0);
+        }
+        Err(err) => fail(&format!("the update check failed: {err}")),
+    };
+    println!("v{} available: {}", release.version, release.download().unwrap_or("(no download for this platform)"));
+    if let Some(package) = &release.package {
+        println!("update with your package manager: download it, then run {}", package.command);
+    } else if let Some(page) = &release.page {
+        println!("release notes: {page}");
+    }
+    if check_only {
+        std::process::exit(0);
+    }
+    eprintln!("this copy doesn't update itself: install v{} with the download above", release.version);
+    std::process::exit(3);
 }
 
 fn fail(message: &str) -> ! {

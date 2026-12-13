@@ -77,6 +77,37 @@ impl GitHub {
     }
 }
 
+/// A release's page and its files' download addresses, as a browser
+/// gets them ([`super::notice`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Listed {
+    pub page: String,
+    /// Each file's name and public address.
+    pub files: Vec<(String, String)>,
+}
+
+#[derive(Deserialize)]
+struct Tagged {
+    html_url: String,
+    assets: Vec<Asset>,
+}
+
+impl GitHub {
+    /// The release tagged `tag`, if there is one.
+    pub fn release(&self, tag: &str) -> Result<Option<Listed>, Error> {
+        let url = format!("{}/tags/{tag}", self.releases);
+        let mut response = match self.get(&url, "application/vnd.github.v3+json").call() {
+            Ok(response) => response,
+            Err(ureq::Error::StatusCode(404)) => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        let tagged: Tagged = serde_json::from_str(&response.body_mut().read_to_string()?)?;
+        let files =
+            tagged.assets.into_iter().filter_map(|asset| Some((asset.name?, asset.browser_download_url?))).collect();
+        Ok(Some(Listed { page: tagged.html_url, files }))
+    }
+}
+
 /// The API's releases address for a repository's.
 fn releases_url(repo: &str) -> String {
     let repo = repo.trim_end_matches('/');

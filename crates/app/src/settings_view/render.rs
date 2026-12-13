@@ -288,15 +288,25 @@ impl SettingsView {
     /// Whether this app updates itself ([`crate::updates`]).
     fn updates_status(cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let line = match crate::updates::gate() {
+        let line = match crate::updates::mode() {
+            Ok(crate::updates::Mode::Notify(_, crate::updates::CopyKind::Portable)) => {
+                "This copy wasn't installed by the installer (the zip, the .dmg or the tarball), so it doesn't \
+                 update itself: the status bar says when a new version is out, with a link to the installer."
+                    .to_string()
+            }
+            Ok(crate::updates::Mode::Notify(_, crate::updates::CopyKind::Package)) => {
+                "Installed as a .deb or .rpm package: updates come through your package manager (apt, dnf, \
+                 zypper). The status bar says when a new version is out, with a link to its package."
+                    .to_string()
+            }
             Err(crate::updates::Off::NotYet) => {
                 "Automatic updates aren't on in this build yet (they are in the beta releases); install a newer \
                  release by hand."
                     .to_string()
             }
             Err(crate::updates::Off::NotInstalled) => {
-                "This copy wasn't installed by the installer (a dev build, cargo run, the zip or the tarball), so it doesn't \
-                 update itself."
+                "This copy wasn't installed by the installer (a dev build, or cargo run), so it doesn't update \
+                 itself or look for updates."
                     .to_string()
             }
             Err(crate::updates::Off::PackageManager) => {
@@ -304,7 +314,7 @@ impl SettingsView {
                  zypper) when you install a newer package."
                     .to_string()
             }
-            Ok(_) => crate::updates::describe(cx),
+            Ok(crate::updates::Mode::Install(_)) => crate::updates::describe(cx),
         };
         div().py_2().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_muted).child(line).into_any_element()
     }

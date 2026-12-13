@@ -9,13 +9,16 @@
 //! On Linux the AppImage is Velopack's (the `linux` and `linux-arm64`
 //! channels); the `.deb` and `.rpm` update with the system instead.
 //!
-//! Off in a build without the switch ([`feed::enabled_at_build`]) and in an
-//! app not installed through Velopack (`cargo run`, the zip, a dev build, a
-//! Linux package).
+//! Off in a build without the switch ([`feed::enabled_at_build`]) and in a
+//! dev build. A copy not installed through Velopack (the zip, the `.dmg`'s
+//! app, the tarball, a Linux package) looks on the same schedule but only
+//! says when a new version is out ([`notice`], [`feed::mode`]).
 
 pub mod cli;
 pub mod feed;
 pub mod https;
+mod notice;
+mod notice_view;
 mod source;
 mod view;
 
@@ -24,7 +27,7 @@ use std::time::Duration;
 use gpui_kit::*;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackAsset, locator, sources::NoneSource};
 
-pub use feed::{DEFAULT_REPO, Off};
+pub use feed::{CopyKind, DEFAULT_REPO, Mode, Off};
 pub use view::status_item;
 
 use crate::settings::{self, Key};
@@ -64,14 +67,16 @@ fn installed_channel() -> Option<String> {
         .clone()
 }
 
-/// Where updates come from, or why there are none.
-pub fn gate() -> Result<Source, Off> {
-    if installed_channel().is_none() {
-        let packaged =
-            cfg!(target_os = "linux") && std::env::current_exe().is_ok_and(|exe| feed::managed_by_package(&exe));
-        return Err(if packaged { Off::PackageManager } else { Off::NotInstalled });
-    }
-    feed::source(
+/// What this copy does about updates: installs them (installed by
+/// Velopack), only says when one is out (any other copy), or nothing.
+pub fn mode() -> Result<Mode, Off> {
+    let this = feed::This {
+        installed: installed_channel().is_some(),
+        packaged: cfg!(target_os = "linux") && std::env::current_exe().is_ok_and(|exe| feed::managed_by_package(&exe)),
+        dev: crate::build_info::current().channel() == crate::build_info::Channel::Dev,
+    };
+    feed::mode(
+        this,
         feed::enabled_at_build(),
         settings::update_feed().as_deref(),
         &settings::get(Key::UpdateRepo),
@@ -79,16 +84,34 @@ pub fn gate() -> Result<Source, Off> {
     )
 }
 
-/// Whether this app updates itself (Help ▸ Check for Updates… shows).
+/// Where updates come from, for a copy that installs them, or why it
+/// doesn't.
+pub fn gate() -> Result<Source, Off> {
+    match mode()? {
+        Mode::Install(source) => Ok(source),
+        Mode::Notify(_, CopyKind::Package) => Err(Off::PackageManager),
+        Mode::Notify(_, CopyKind::Portable) => Err(Off::NotInstalled),
+    }
+}
+
+/// Whether this app looks for updates (Help ▸ Check for Updates… shows).
 pub fn active() -> bool {
-    gate().is_ok()
+    mode().is_ok()
 }
 
 /// What About and `--version` say about updates, without a window.
 pub fn describe_gate() -> String {
-    match gate() {
+    let channel = settings::get(Key::UpdateChannel);
+    match mode() {
         Err(off) => off.describe().to_string(),
-        Ok(source) => format!("updates on, {} channel, {}", settings::get(Key::UpdateChannel), source_label(&source)),
+        Ok(Mode::Install(source)) => format!("updates on, {channel} channel, {}", source_label(&source)),
+        Ok(Mode::Notify(source, CopyKind::Portable)) => {
+            format!("doesn't update itself: says when one is out, {channel} channel, {}", source_label(&source))
+        }
+        Ok(Mode::Notify(source, CopyKind::Package)) => format!(
+            "installed as a package: updates via your package manager; says when one is out, {channel} channel, {}",
+            source_label(&source)
+        ),
     }
 }
 
@@ -112,6 +135,9 @@ pub enum Status {
     Downloading(String),
     /// Downloaded: installs when the app quits.
     Ready(String),
+    /// Newer, in a copy that doesn't update itself: the status bar links
+    /// to its installer ([`notice`]).
+    Out(String),
     Failed(String),
 }
 
@@ -136,6 +162,10 @@ struct Updates {
     ready: Option<VelopackAsset>,
     /// Restart into the update, with these arguments (the set to reopen).
     restart: Option<Vec<String>>,
+    /// The newest release, in a copy that doesn't update itself.
+    release: Option<notice::Release>,
+    /// Whether this session offered the installer already.
+    offered: bool,
 }
 
 impl Global for Updates {}
@@ -154,6 +184,7 @@ pub fn describe(cx: &App) -> String {
         Status::Available(version) => format!("v{version} is out"),
         Status::Downloading(version) => format!("downloading v{version}"),
         Status::Ready(version) => format!("v{version} ready, installs on restart"),
+        Status::Out(version) => format!("v{version} is available"),
         Status::Failed(err) => format!("the last check failed: {err}"),
     };
     format!("{gate}; {now}")
@@ -171,10 +202,11 @@ pub fn init(cx: &mut App) {
         async {}
     })
     .detach();
-    if gate().is_err() {
-        return;
-    }
-    if let Some(asset) = manager(&Source::Url(String::new()), None).ok().and_then(|m| m.get_update_pending_restart()) {
+    let Ok(mode) = mode() else { return };
+    let pending = matches!(mode, Mode::Install(_))
+        .then(|| manager(&Source::Url(String::new()), None).ok().and_then(|m| m.get_update_pending_restart()))
+        .flatten();
+    if let Some(asset) = pending {
         let version = asset.Version.clone();
         cx.update_global::<Updates, _>(|updates, _| {
             updates.ready = Some(asset);
@@ -183,7 +215,13 @@ pub fn init(cx: &mut App) {
     }
     cx.spawn(async move |cx| {
         loop {
-            check(cx).await;
+            // Settings ▸ Updates ▸ Check for updates; by hand always.
+            if settings::get_bool(Key::CheckUpdates) {
+                check(cx).await;
+                if matches!(mode, Mode::Notify(_, CopyKind::Portable)) {
+                    cx.update(notice_view::offer_installer);
+                }
+            }
             cx.background_executor().timer(EVERY).await;
         }
     })
@@ -198,6 +236,9 @@ fn set_status(status: Status, cx: &mut App) {
 /// Looks for a newer release and, when installing automatically is on,
 /// downloads it. Returns what it found out.
 async fn check(cx: &mut AsyncApp) -> Status {
+    if let Ok(Mode::Notify(source, copy)) = mode() {
+        return notice_view::check(source, copy, cx).await;
+    }
     let busy = cx.update(|cx| matches!(status(cx), Status::Checking | Status::Downloading(_) | Status::Ready(_)));
     let Ok(source) = gate() else { return status_of(cx) };
     if busy {

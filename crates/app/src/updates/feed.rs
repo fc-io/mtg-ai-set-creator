@@ -41,13 +41,62 @@ pub enum Source {
     Url(String),
 }
 
+/// What a copy does about updates.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Installed by Velopack's installer: downloads and installs them.
+    Install(Source),
+    /// Not installed by Velopack (the zip, the `.dmg`'s app, the tarball,
+    /// a `.deb` or `.rpm`): only says when a new version is out
+    /// ([`super::notice`]).
+    Notify(Source, CopyKind),
+}
+
+/// A copy Velopack didn't install.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyKind {
+    /// The `.zip`, the `.dmg`'s app or the `.tar.gz`, wherever it was put.
+    Portable,
+    /// A Linux package (the `.deb` or `.rpm`), which the package manager
+    /// updates.
+    Package,
+}
+
+/// What decides a copy's [`Mode`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct This {
+    /// Velopack's installer installed it (it has a manifest).
+    pub installed: bool,
+    /// A Linux package installed it ([`managed_by_package`]).
+    pub packaged: bool,
+    /// A build without a release tag (`cargo run`, `script/run`).
+    pub dev: bool,
+}
+
+/// The [`Mode`] of the copy `this`, with [`source`]'s arguments. A copy
+/// Velopack installed updates itself as before; any other only looks
+/// (a dev build not at all, unless `feed` points it at one).
+pub fn mode(this: This, enabled: bool, feed: Option<&str>, repo: &str, token: Option<String>) -> Result<Mode, Off> {
+    let has_feed = feed.is_some_and(|feed| !feed.trim().is_empty());
+    if !this.installed && (this.dev && !has_feed || !enabled && !has_feed) {
+        return Err(if this.packaged { Off::PackageManager } else { Off::NotInstalled });
+    }
+    let source = source(enabled, feed, repo, token)?;
+    Ok(match (this.installed, this.packaged) {
+        (true, _) => Mode::Install(source),
+        (false, true) => Mode::Notify(source, CopyKind::Package),
+        (false, false) => Mode::Notify(source, CopyKind::Portable),
+    })
+}
+
 /// Why there are no updates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Off {
     /// The build's switch is off (Stable while only Beta is on, or a
     /// build made without it).
     NotYet,
-    /// Run from `cargo run`, the zip or a dev build, not the installer.
+    /// A dev build (`cargo run`), or a copy not installed by the
+    /// installer from a build with updates off.
     NotInstalled,
     /// Installed by a Linux package (the `.deb` or `.rpm`), which the
     /// system's package manager updates.
@@ -199,6 +248,29 @@ mod tests {
         assert_eq!(channels(platform("linux", "aarch64"), "beta"), ["linux-arm64-beta", "linux-arm64-stable"]);
         assert_eq!(platform("linux", "x86_64"), "linux");
         assert_eq!(platform("macos", "aarch64"), "macos");
+    }
+
+    #[test]
+    fn only_an_installed_copy_installs_others_notify() {
+        let this = |installed, packaged, dev| This { installed, packaged, dev };
+        let github = Source::GitHub { repo: DEFAULT_REPO.into(), token: None };
+        let mode = |this, enabled| mode(this, enabled, None, "", None);
+        // Installed: as before.
+        assert_eq!(mode(this(true, false, false), true), Ok(Mode::Install(github.clone())));
+        assert_eq!(mode(this(true, false, false), false), Err(Off::NotYet));
+        // The zip, .dmg and tarball: notify only.
+        assert_eq!(mode(this(false, false, false), true), Ok(Mode::Notify(github.clone(), CopyKind::Portable)));
+        // A .deb or .rpm: notify, with the package manager's way.
+        assert_eq!(mode(this(false, true, false), true), Ok(Mode::Notify(github.clone(), CopyKind::Package)));
+        // A build with updates off says what it always said.
+        assert_eq!(mode(this(false, false, false), false), Err(Off::NotInstalled));
+        assert_eq!(mode(this(false, true, false), false), Err(Off::PackageManager));
+        // A dev build: nothing, unless a test feed asks.
+        assert_eq!(mode(this(false, false, true), true), Err(Off::NotInstalled));
+        assert_eq!(
+            super::mode(this(false, false, true), false, Some("/tmp/feed"), "", None),
+            Ok(Mode::Notify(Source::Folder("/tmp/feed".into()), CopyKind::Portable))
+        );
     }
 
     #[test]
