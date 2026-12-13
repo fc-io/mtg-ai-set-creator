@@ -226,6 +226,26 @@ The app's fonts are built in, so it's nearly always the Vulkan driver:
 see [Graphics](#graphics-vulkan). Starting it from a terminal shows the
 driver's warnings, if any.
 
+## Arch
+
+Tested on every release: use the AppImage (it updates itself; needs
+`fuse3`, or run it with `--appimage-extract-and-run`) or the `.tar.gz`
+and its `./install.sh`. There's no AUR package yet (see below).
+
+## NixOS
+
+Not tested yet. NixOS doesn't run ordinary Linux programs as they are,
+so the `.deb`, `.rpm` and `.tar.gz` won't start. The AppImage should, with
+`appimage-run`:
+
+```sh
+nix-shell -p appimage-run --run "appimage-run ./mtg-ai-set-creator-linux-x86_64.AppImage"
+```
+
+Or enable `programs.appimage` (with `binfmt = true`) in your
+configuration, then run the AppImage directly. It updates itself like on
+other distros. A Nix package or flake would be welcome.
+
 ## Not yet
 
 - **Flatpak (Flathub)**: planned, maybe. The sandbox is in the way of what
@@ -234,6 +254,7 @@ driver's warnings, if any.
   on), and opening set folders anywhere.
 - **AUR**: welcome as a community package (from the `.tar.gz` or the
   source).
+- **Nix package / flake** for NixOS: welcome too.
 - **Snap**: not planned.
 - **An apt/dnf repository**, so the system updates the packages by itself.
 

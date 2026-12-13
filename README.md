@@ -245,9 +245,12 @@ folder (`~/Applications`), without a password, and opens it.
 | `.rpm` | Fedora, openSUSE: `sudo dnf install ./<file>.rpm` | [.rpm](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.rpm) | [.rpm](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.rpm) |
 | `.tar.gz` | anything else: unpack, `./install.sh` (to `~/.local`, no root) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.tar.gz) |
 
-Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora and later) and
-a Vulkan driver. Commands, updates and troubleshooting are in
-[Install on Linux](docs/install-linux.md).
+Needs glibc 2.35 or newer and a Vulkan driver. Tested on every release
+on Ubuntu 22.04 and 24.04, Debian 12, Fedora, openSUSE Tumbleweed and
+**Arch** (use the AppImage or the `.tar.gz`). **NixOS** isn't tested
+yet: run the AppImage with `appimage-run` (see
+[Install on Linux](docs/install-linux.md#nixos)). Commands, updates and
+troubleshooting are in [Install on Linux](docs/install-linux.md).
 
 ### Other downloads
 
