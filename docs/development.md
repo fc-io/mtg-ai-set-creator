@@ -1,5 +1,9 @@
 # Development
 
+Building, running and testing the app, and how the code is laid out:
+setup, the architecture, saving and watching files, tests and golden
+images, forked dependencies and exports.
+
 ## Setup
 
 Rust (edition 2024) with cargo in `~/.cargo/bin` (`export PATH="$HOME/.cargo/bin:$PATH"`

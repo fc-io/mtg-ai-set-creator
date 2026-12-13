@@ -1,95 +1,164 @@
 # Documentation
 
-Card Set Creator (with AI integration) is a native Rust app (GPUI) for designing Magic: The
-Gathering sets with an AI agent. A set is a folder: `set.toml`, one card
-per TOML file in `card/`, art in `card art/`, a card template in `template/`
-print runs in `print runs/` and boosters collated from them in
-`boosters/`. The files are the truth; the app
-shows them, edits them and follows them as they change.
+Card Set Creator (with AI integration) is an app for designing your own
+Magic: The Gathering–style card sets, with an AI agent that helps design,
+draw, check and translate them. This page covers the important parts and
+links to the details. A tour of everything, with screenshots:
+[features.md](features.md).
 
-Installing and running: the [README](../README.md); on Linux,
-[install-linux.md](install-linux.md).
+## Start here
 
-## Using the app
+A set is a folder of plain files, which you can edit in the app or in any
+editor:
 
-- [install-linux.md](install-linux.md): installing on Linux: which
-  download (AppImage, `.deb`, `.rpm`, `.tar.gz`), the commands, FUSE,
-  where settings live, updates, uninstalling, supported distros and
-  troubleshooting (Vulkan, Wayland/X11, the keyring, the AI CLIs)
-- [features.md](features.md): a tour of everything the app does, by area,
-  with screenshots
+```
+my-set/
+├── set.toml       # name, code, language, default art style
+├── card/          # one card per TOML file
+├── card art/      # images named after the cards
+├── lore/          # the world, characters, creature types (Markdown)
+├── keywords/      # the set's own keywords
+├── art styles/    # the styles art is drawn in
+├── template/      # the card template: frames, symbols, fonts
+├── print runs/    # physical cards on sheets
+└── boosters/      # boosters collated from the runs
+```
+
+- Install: the [README](../README.md#download); on Linux,
+  [install-linux.md](install-linux.md).
+- First steps: open the sample set (File ▸ Open Sample Set,
+  [sample-set.md](sample-set.md)), connect an AI (Help ▸ Set Up AI…), make
+  a card (`⌘N`) or ask the agent (`⌘⇧A`) for one
+  ([Getting started](../README.md#getting-started)).
+- Coming from Magic Set Editor: [mse-guide.md](mse-guide.md).
+
+## Writing cards
+
+A card is one TOML file in `card/`:
+
+```toml
+name = "Ember Hound"
+mana_cost = "{2}{R}"
+type_line = "Creature — Elemental Dog"
+rarity = "common"
+rules_text = "Haste\nWhen this creature enters, it deals 1 damage to any target."
+flavor_text = "It follows the smell of smoke.\n—Kessa, fire warden"
+power = "2"
+toughness = "2"
+art_prompt = "A dog made of glowing embers bounding through a burnt forest at dusk"
+art_style = "classic-painterly"
+```
+
+Only `name` is required. The rules that matter most:
+
+- **Mana symbols** go in braces: `{2}{R}`, `{X}`, hybrid `{G/W}`,
+  Phyrexian `{W/P}`, `{T}` for tap. They work in `mana_cost` and
+  `rules_text`.
+- **One ability per line**: `\n` in a string, or a multi-line `"""…"""`
+  string.
+- **Italics**: text in parentheses is reminder text and is italic by
+  itself; anything else goes in `<i>…</i>` (`<i>Landfall</i> — …`).
+- **"This creature"**: cards refer to themselves as modern cards do
+  ("When this creature enters"), not by name; the `self-name` lint
+  offers the fix.
+- **The frame follows the card**: the colour comes from `mana_cost` and
+  `type_line` (gold for two colours, land and artifact frames, a crown
+  for legendary). `color`, `border` and `frame_effect` override it.
+- **Flavour attribution**: a last flavour line starting with `—`
+  (`—Kessa, fire warden`) is the speaker.
+- **More faces** (transform, split, adventure…): `layout = "…"` and a
+  `[[faces]]` table per extra face.
+- **Translations**: a `[lang.sv]` table with `name`, `type_line`,
+  `rules_text` and `flavor_text` in Swedish, drawn when the set's
+  `language` is `sv`.
+
+Every field: [card-format.md](card-format.md). Goals, archetypes,
+collector numbers and lints: [set-format.md](set-format.md).
+
+## Card types
+
+Normal cards, planeswalkers, tokens, sagas, classes, levelers,
+adventures, transform and modal double-faced cards, battles, split,
+aftermath, fuse, flip and meld cards, each with a working example and its
+rendered card: [card-types.md](card-types.md).
+
+## Art
+
+The art prompt says what's in the picture and the art style says how it
+looks, so all of a style's cards match:
+
+- `art_prompt = "An old fisherman mending nets on a pier at dawn"` (content only)
+- `art_style = "ukiyo-e"` (24 built-in styles, or your own in `art styles/`)
+
+Each generated image is a new version in `card art/`. Backends, API keys
+and batches: [art.md](art.md). Styles: [art-styles.md](art-styles.md).
+
+## The AI agent
+
+The chat panel on the right (`⌘⇧A`). It works through the Codex CLI or
+the Claude Code CLI you already have. It can:
+
+- design new cards or rework the open one from a request ("a blue flyer
+  that draws a card"), with Undo for each answer;
+- write art prompts and draw art for one card or many;
+- fix issues across the set (Fix all) and check a card's balance against
+  real cards;
+- write flavour text and draft and expand the set's lore;
+- translate the set, using the set's own dictionary.
+
+Details: [agent.md](agent.md).
+
+## Lore, keywords and languages
+
+- **Lore**: Markdown pages in `lore/` about the world, and a page per
+  creature type that guides its cards' art: [lore.md](lore.md).
+- **Keywords**: the set's own keywords, a file each in `keywords/`, with
+  reminder text drawn on the cards: [keywords.md](keywords.md).
+- **Languages**: a set drawn in Swedish (or another language), with
+  `[lang.sv]` translations and a dictionary: [languages.md](languages.md).
+
+## Printing and exporting
+
+- **Print runs and boosters**: a print run is physical cards on sheets
+  (`print runs/`); booster files collate boosters from runs
+  (`boosters/`). Either prints as a 9-up PDF (`⌥⇧⌘P`):
+  [print-runs.md](print-runs.md). How real sheets were printed and
+  collated: [print-sheets.md](print-sheets.md).
+- **Cockatrice and images**: Print ▸ Export writes a Cockatrice database
+  and 744 × 1039 card images: [features.md](features.md#export).
+- **Magic Set Editor**: import and export `.mse-set` files, step by step
+  in [mse-guide.md](mse-guide.md), field by field in [mse.md](mse.md).
+
+## GitHub and sharing
+
+Sign in from the app, share a set, open someone else's and work on it
+together. The app syncs and merges, and asks in plain words when two
+people changed the same card: [github.md](github.md).
+
+## Reference
+
 - [shortcuts.md](shortcuts.md): every keyboard shortcut
-- [github.md](github.md): sharing a set on GitHub and working on it
-  together: signing in, sharing, opening, inviting, syncing, resolving
-  changes both sides made (and how it works, for power users)
-- [sample-set.md](sample-set.md): the downloadable sample set: Open
-  Sample Set, Reset Sample Set…, New Set from Sample…, where it comes
-  from, and publishing a new version
-- [settings.md](settings.md): the Settings tab (`⌘,`): every setting,
-  `settings.toml`, API keys in the Keychain, environment overrides
-- [cli.md](cli.md): every command-line subcommand and flag, the developer
-  binaries and the environment variables (developer overrides)
-- [mse-guide.md](mse-guide.md): how to import a Magic Set Editor set and
-  export a set back to MSE, step by step
-- [mse.md](mse.md): Magic Set Editor (`.mse-set`) import and export: the
-  dialogs, the CLI, how every field maps and what's lost
+- [cli.md](cli.md): command-line subcommands (`render`, `print`,
+  `generate-art`, …) and environment variables
+- [settings.md](settings.md): every setting, `settings.toml` and API keys
+- [card-format.md](card-format.md): the set folder and every card field
+- [set-format.md](set-format.md): goals, archetypes, collector numbers,
+  lints
+- [templates.md](templates.md): card templates: frames, symbols, fonts,
+  layouts and making your own frame
+- [pickorder.md](pickorder.md): the old pick order, and where it went
+  (replaced by print runs)
 
-## Set files
+## For developers
 
-- [card-format.md](card-format.md): the set folder, `set.toml`, every card
-  field, art versions
-- [set-format.md](set-format.md): set targets, goals based on another set, draft archetypes
-  and lints
-- [print-runs.md](print-runs.md): print runs (physical cards on sheets)
-  in `print runs/`, boosters collated from them in `boosters/`, sizing,
-  warnings, the tabs and the print PDF
-- [print-sheets.md](print-sheets.md): how booster sets were printed and
-  collated, and the "sheets" order print runs print (and are collated) in
-- [pickorder.md](pickorder.md): the pick order (superseded by print runs)
-- [templates.md](templates.md): card templates: the folder, every file,
-  making your own frame
-- [keywords.md](keywords.md): the set's own keywords in `keywords/`: the
-  file, reminder text templates (plurals, numbers in words, costs, this
-  creature), the Keywords page and Preview, older sets' `[[keywords]]`,
-  the agent and MSE
-- [lore.md](lore.md): the set's lore in `lore/`: Markdown pages, the
-  Preview, links between pages and cards, templates, and the agent's help
-- [languages.md](languages.md): a set in Swedish (or another language):
-  `language` in `set.toml`, cards' `[lang.sv]` translations, the
-  dictionary (`locales/sv.toml`), Swedish keyword reminders, what stays
-  English, the agent translating the set
-
-## AI
-
-- [agent.md](agent.md): the agent panel, its backends (Codex CLI, Claude
-  CLI, stub) and the action protocol
-- [art.md](art.md): generated art: the prompt, backends (OpenAI, fal.ai,
-  Codex, mflux, placeholder) and API keys
-- [art-styles.md](art-styles.md): art styles: the `art styles/` folder,
-  the style file format, the built-in styles, per-card overrides,
-  reference images, creating a new style and drawing all art in a style
-
-## Inside
-
-- [development.md](development.md): setup, running, the architecture and
-  project layout, saving and watching, history, the image cache, tests,
-  offscreen screenshots, exporting
+- [development.md](development.md): setup, running, the architecture,
+  tests and golden images
 - [card-rendering.md](card-rendering.md): how cards are drawn, and why
-- [production-builds.md](production-builds.md): the downloadable apps
-  (macOS `.dmg`, Windows `.zip`, Linux AppImage, `.deb`, `.rpm` and
-  `.tar.gz`), cutting a release from
-  a version tag, opening the unsigned apps, signing TODOs
-- [auto-updates.md](auto-updates.md): automatic updates' status and
-  rollout: what's built, what's left (public releases, signing), turning
-  them on, releasing once they're on
-
-The crates depend one way, `card` ← `card_render` ← `print` ← `app` (and
-`card` ← `sync` ← `app`): the model, the renderer, the PDF writer and the
-GitHub sync never depend on GPUI ([development.md](development.md#architecture)).
-
-## Project
-
-- [AGENTS.md](../AGENTS.md): rules for contributors and coding agents
-- [TODO.md](../TODO.md): the roadmap (now, later, not doing)
+- [production-builds.md](production-builds.md): the downloadable apps and
+  cutting a release
+- [auto-updates.md](auto-updates.md): automatic updates and how releases
+  reach users
 - [licences.md](licences.md): code, fonts, the Mana font, art, and the
   Wizards of the Coast notice
+- [AGENTS.md](../AGENTS.md): rules for contributors and coding agents;
+  [TODO.md](../TODO.md): the roadmap

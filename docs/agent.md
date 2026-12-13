@@ -145,7 +145,7 @@ keyword's "⚠ No Swedish name". The answer's errors (an action
 that didn't parse, a file that isn't in the set) are messages after it,
 as before.
 
-Writing is what Accept all used to do: a new card, then its art on the
+Writing an answer's changes: a new card, then its art on the
 file it was written to; an update as the answer made it, over what the
 card holds then (through its tab when it is open, unsaved typing
 included). Each answer (each round of a big job) is one commit in the

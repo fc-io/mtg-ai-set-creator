@@ -1,4 +1,9 @@
-# Set goals and archetypes
+# Set goals, archetypes and lints
+
+What a set aims for and how it's checked: goals in `goals.toml`,
+printed lines and collector numbers, draft archetypes in `set.toml`, and
+the lints every card is checked with. The set folder and card fields are
+in [card-format.md](card-format.md).
 
 ## Goals
 

@@ -107,7 +107,7 @@ is: a cancelled or half-failed batch keeps what it drew, and one bad
 image is undone alone. The status bar shows the progress ("Art 3/12 ·
 Counterspell…", then "Art: 11 done, 1 failed"), and so does the set
 page, from the same batch: a bar, a tick per card, Retry failed and
-Cancel all under its heading ([features.md](features.md#set-overview-o)); a click opens the
+Cancel all under its heading ([features.md](features.md#set-page-o)); a click opens the
 batch's panel, with every card's result (its new art or its error; a
 click opens the card), **Cancel all**, **Retry** (the failed and
 cancelled ones) and **Hide** / **Done**. The batch belongs to the window,
@@ -422,10 +422,8 @@ showed it plainly: about 5 images, then nothing for about 8 minutes, then
 run is throttled, not broken. A run is stopped only after 20 minutes (a
 dead process) or when its job is cancelled; one stopped after 20 minutes
 is tried once more, and the job's error then says "Codex: … took longer
-than 20 min and was stopped (tried twice)". (A 5-minute limit with one
-retry used to turn the wait into failures: at 6 at once, every window
-edge left 6 runs waiting and several were stopped twice, 12 done and 12
-failed in 35 minutes.) Other failures aren't retried. One failed run doesn't
+than 20 min and was stopped (tried twice)". A shorter limit would turn
+the throttled waits into failures. Other failures aren't retried. One failed run doesn't
 stop the others: the images that came are kept. The backend removes a
 run's `generated_images/<thread id>` folder whether it made an image,
 failed or was stopped (it learns the thread id from `thread.started`;

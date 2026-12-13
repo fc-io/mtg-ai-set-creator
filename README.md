@@ -197,8 +197,14 @@ a screenshot if you can. Ideas for features are welcome too.
 
 ## Documentation
 
+Start with the **[documentation home](docs/README.md)**: how a set
+works, writing cards in TOML, art, the agent and printing, with links to
+every doc.
+
 - [Features](docs/features.md): a tour of everything, with screenshots
 - [Cards](docs/card-format.md) and [sets](docs/set-format.md): the file formats
+- [Card types](docs/card-types.md): every kind of card (transform, saga,
+  leveler, split, battle…), each with an example and its rendered card
 - [Lore](docs/lore.md): the world, characters and creature types
 - [The agent](docs/agent.md), [art](docs/art.md) and [art styles](docs/art-styles.md)
 - [Languages](docs/languages.md): a set in Swedish (or another language)
@@ -208,7 +214,6 @@ a screenshot if you can. Ideas for features are welcome too.
 - [GitHub](docs/github.md): sharing and working together
 - [Magic Set Editor](docs/mse-guide.md): import and export
 - [Settings](docs/settings.md), [shortcuts](docs/shortcuts.md) and the [command line](docs/cli.md)
-- [Everything](docs/README.md): the full index
 
 ## For developers
 

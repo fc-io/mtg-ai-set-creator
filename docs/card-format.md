@@ -170,7 +170,7 @@ toughness = "4"
 | `artist` | Bottom line | `Illus. <artist>`. |
 | `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. Text in parentheses is reminder text, in italics; other italics go in `<i>…</i>` ([Italics](#italics)). |
 | `auto_reminder` | — | `false`: no reminder text drawn after the set's keywords on this card ([keywords.md](keywords.md#reminder-text)). Left out, each keyword's own `auto_reminder` says. |
-| `flavor_text` | Text box, italic | Under a rule, after the rules text. A last line starting with a dash (`—Name`; `-` and `–` become `—`) is the attribution, right-aligned. |
+| `flavor_text` | Text box, italic | Under a rule, after the rules text. A last line starting with a dash (`—Name`; `-` and `–` become `—`) is the attribution, on the quote's next line, as printed. |
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
 | `defense` | Defense shield, bottom right | For battles. |
