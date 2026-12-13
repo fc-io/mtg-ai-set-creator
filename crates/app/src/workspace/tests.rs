@@ -173,7 +173,7 @@ fn a_new_cards_art_is_drawn_for_the_file_it_was_written_to(cx: &mut TestAppConte
     let applied = workspace
         .update_in(cx, |this, window, cx| {
             this.apply_agent_actions(
-                vec![AgentAction::CreateCard { card: new, art: vec![2], folder: String::new() }],
+                vec![AgentAction::CreateCard { card: new, art: vec![2], folder: String::new(), from: None }],
                 window,
                 cx,
             )
@@ -361,10 +361,10 @@ fn accepting_several_cards_opens_the_first_and_draws_placeholders_in_the_backgro
     };
     let alpha = card(&workspace, "alpha", cx);
     let actions = vec![
-        AgentAction::CreateCard { card: new("one"), art: vec![], folder: String::new() },
-        AgentAction::CreateCard { card: new("two"), art: vec![], folder: String::new() },
+        AgentAction::CreateCard { card: new("one"), art: vec![], folder: String::new(), from: None },
+        AgentAction::CreateCard { card: new("two"), art: vec![], folder: String::new(), from: None },
         AgentAction::UpdateCard { path: alpha.clone(), text: "name = \"alpha\"\ntype_line = \"Instant\"\n".into() },
-        AgentAction::CreateCard { card: new("three"), art: vec![1], folder: String::new() },
+        AgentAction::CreateCard { card: new("three"), art: vec![1], folder: String::new(), from: None },
     ];
     let applied = workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(actions, window, cx)).unwrap();
     let chips: Vec<_> = applied.iter().map(|chip| chip.verb).collect();

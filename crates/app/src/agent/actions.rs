@@ -14,7 +14,8 @@
 //! asked for a card the reply creates goes with that card's
 //! [`AgentAction::CreateCard`], in the same batch, and set_fields,
 //! update_card and copy_art on it change the card before it is written
-//! ([`super::new_cards`]).
+//! ([`super::new_cards`]); so do they on a card copied from another set
+//! (`copy_card_from_set`, [`super::other_sets::copy`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -100,6 +101,8 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         }
     }
     super::keyword::fold_updates(context, &mut actions);
+    // Another set's cards copied: new cards the other actions can name.
+    let copies = super::other_sets::copy::expand(context, &mut actions, &mut reply.errors);
     let mut edits = Edits::new();
     let mut desk: Option<super::print::Desk> = None;
     let mut notes: Vec<String> = Vec::new();
@@ -210,6 +213,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             Err(err) => reply.errors.push(new_cards::describe(context, &new_cards, &err)),
         }
     }
+    super::other_sets::copy::attach(&mut reply.actions, &made, copies);
     // Each action names its file as the renames leave it.
     renames.finish(&mut reply.actions);
     // A check's warnings follow the answer's text.
@@ -478,7 +482,7 @@ fn parse_action(
                 bail!("The new card {filename} has no name");
             }
             add_placeholder_art(&context.root, &mut card);
-            Ok(Some(AgentAction::CreateCard { card, art: Vec::new(), folder: String::new() }))
+            Ok(Some(AgentAction::CreateCard { card, art: Vec::new(), folder: String::new(), from: None }))
         }
         "update_card" => {
             let path = card_path(context, filename)?;

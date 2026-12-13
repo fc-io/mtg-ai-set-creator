@@ -228,7 +228,7 @@ pub fn done_items(actions: &[AgentAction], root: &Path, folder: &str) -> Vec<Don
         .iter()
         .filter_map(|action| {
             Some(match action {
-                AgentAction::CreateCard { card, art, folder: own } => {
+                AgentAction::CreateCard { card, art, folder: own, .. } => {
                     let folder = if own.is_empty() { folder } else { own };
                     let dir = card::folders::cards_dir_name(root);
                     let slug = card::project::slug(&card.name);

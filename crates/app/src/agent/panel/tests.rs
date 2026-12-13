@@ -435,7 +435,12 @@ fn the_stub_shows_the_set_up_banner_and_links_its_replies(cx: &mut TestAppContex
 fn new_cards(from: usize, n: usize) -> Vec<crate::agent::AgentAction> {
     let card = |i| card::Card::named(format!("Card {i}"));
     (from..from + n)
-        .map(|i| crate::agent::AgentAction::CreateCard { card: card(i), art: Vec::new(), folder: String::new() })
+        .map(|i| crate::agent::AgentAction::CreateCard {
+            card: card(i),
+            art: Vec::new(),
+            folder: String::new(),
+            from: None,
+        })
         .collect()
 }
 
@@ -735,7 +740,7 @@ pub(super) fn numbered_reply(names: &[&str], number: &str, remaining: Option<u32
         .map(|name| {
             let mut card = card::Card::named(*name);
             card.collector_number = Some(number.into());
-            crate::agent::AgentAction::CreateCard { card, art: Vec::new(), folder: String::new() }
+            crate::agent::AgentAction::CreateCard { card, art: Vec::new(), folder: String::new(), from: None }
         })
         .collect();
     AgentReply {
@@ -756,7 +761,7 @@ pub(super) fn waiting_numbers(panel: &Entity<AgentPanel>, cx: &mut VisualTestCon
             .flat_map(|message| &message.review)
             .flat_map(|item| &item.actions)
             .filter_map(|action| match action {
-                crate::agent::review::ReviewAction::Create { toml, folder } => {
+                crate::agent::review::ReviewAction::Create { toml, folder, .. } => {
                     Some((card::Card::from_toml(toml).ok()?.collector_number?, folder.clone()))
                 }
                 _ => None,

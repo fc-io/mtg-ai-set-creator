@@ -62,7 +62,7 @@ pub(super) fn item_file(item: &ReviewItem, root: &Path) -> String {
         return item.file.clone();
     }
     let created = item.actions.iter().find_map(|action| match action {
-        ReviewAction::Create { toml, folder } => Some((card::Card::from_toml(toml).ok()?.name, folder.clone())),
+        ReviewAction::Create { toml, folder, .. } => Some((card::Card::from_toml(toml).ok()?.name, folder.clone())),
         _ => None,
     });
     let (name, folder) = created.unwrap_or_else(|| (item.title.clone(), String::new()));
@@ -351,7 +351,11 @@ mod tests {
             file: String::new(),
             changes: vec![FieldChange { field: "name".into(), before: None, after: Some(name.into()) }],
             art: 0,
-            actions: vec![ReviewAction::Create { toml: format!("name = \"{name}\"\n"), folder: folder.into() }],
+            actions: vec![ReviewAction::Create {
+                toml: format!("name = \"{name}\"\n"),
+                folder: folder.into(),
+                from: None,
+            }],
             status,
         }
     }

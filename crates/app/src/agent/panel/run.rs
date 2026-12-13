@@ -181,7 +181,7 @@ impl AgentPanel {
         context.fresh = request.fresh;
         // The files referenced with @, read now (a round reads them again).
         if let Some(root) = self.root.as_deref().filter(|_| !request.references.is_empty()) {
-            context.references = crate::agent::refs::attach(root, &request.references);
+            context.references = crate::agent::other_sets::refs::attach(root, &context.other_sets, &request.references);
         }
         let root = self.root.clone();
         // A round of the chat's big job: its folder, clock and status.

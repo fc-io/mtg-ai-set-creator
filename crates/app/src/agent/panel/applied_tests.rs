@@ -234,7 +234,7 @@ fn a_new_card_showing_another_cards_art_gets_its_own_copy_and_undo_archives_both
     // As parse_reply makes it from create_card and a set_fields or copy_art.
     let mut tower = card::Card::named("The Leaning Tower of Norrbärke");
     tower.art = Some(format!("{art_dir}/Bolt-2.png"));
-    let action = AgentAction::CreateCard { card: tower, art: vec![], folder: String::new() };
+    let action = AgentAction::CreateCard { card: tower, art: vec![], folder: String::new(), from: None };
     replies.0.lock().unwrap().push_back(reply("Made it.", vec![action]));
 
     let ix = ask(&agent, "Copy Bolt's image to a new enchantment", cx);
@@ -255,4 +255,49 @@ fn a_new_card_showing_another_cards_art_gets_its_own_copy_and_undo_archives_both
     cx.run_until_parked();
     assert!(!path.exists() && !copy.exists(), "Undo archives the card and its copy");
     assert!(image.exists(), "Bolt keeps its art");
+}
+
+#[gpui_kit::test]
+fn a_card_copied_from_another_set_brings_its_art_and_keyword_and_undo_removes_them(cx: &mut TestAppContext) {
+    use crate::agent::other_sets::{list, tests as other};
+    let replies = Arc::new(Replies::default());
+    let (workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["Bolt"], replies.clone(), cx);
+    let root = dir.path();
+    let source = other::source();
+    let before = other::snapshot(source.path());
+    let mut context = workspace.read_with(cx, |workspace, cx| workspace.agent_context(cx));
+    context.other_sets = list(root, &[source.path().to_path_buf()], None);
+    let actions = serde_json::json!({"actions": [
+        {"type": "copy_card_from_set", "set": "SMP", "card": "Divination"},
+        {"type": "copy_card_from_set", "set": "SMP", "card": "giant_of_hesterslid", "with_keywords": true},
+    ]});
+    let parsed = crate::agent::actions::parse_reply(&context, &format!("Copied.\n```actions\n{actions}\n```"));
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    replies.0.lock().unwrap().push_back(reply("Copied.", parsed.actions));
+
+    let ix = ask(&agent, "Copy Divination and the giant from SMP", cx);
+    let art_dir = card::folders::art_dir_name(root);
+    let (divination, giant) = (root.join("card/divination.toml"), root.join("card/giant_of_hesterslid.toml"));
+    let art = root.join(art_dir).join("divination.jpg");
+    let keyword = root.join("keywords/mechanics/stonecast.toml");
+    assert!(divination.exists() && giant.exists() && keyword.exists());
+    assert_eq!(std::fs::read(&art).unwrap(), std::fs::read(source.path().join("card art/divination-2.jpg")).unwrap());
+    assert!(read(&divination).contains("[lang.sv]"), "{}", read(&divination));
+    agent.read_with(cx, |panel, _| {
+        let chips = &panel.chat.messages[ix].applied;
+        let chip = |path: &Path| chips.iter().find(|chip| chip.path == path).unwrap_or_else(|| panic!("{chips:?}"));
+        assert_eq!((chip(&divination).verb, chip(&divination).changes[0].as_str()), ("Copied", "Divination from SMP"));
+        assert_eq!(chip(&art).verb, "Copied");
+        assert_eq!(chip(&keyword).verb, "Created");
+        assert_eq!(chip(&giant).changes[0], "Giant of Hesterslid from SMP");
+        assert!(!chip(&giant).changes.iter().any(|change| change.contains("Stonecast")), "copied, not missing");
+    });
+
+    agent.update_in(cx, |panel, window, cx| panel.undo(ix, window, cx));
+    cx.run_until_parked();
+    for path in [&divination, &giant, &art, &keyword] {
+        assert!(!path.exists(), "Undo removes {}", path.display());
+    }
+    assert!(root.join("card/Bolt.toml").exists());
+    assert_eq!(other::snapshot(source.path()), before, "the other set is never changed");
 }

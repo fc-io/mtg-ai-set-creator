@@ -26,6 +26,7 @@ pub mod mana_text;
 pub mod models;
 pub mod new_cards;
 pub mod numbers;
+pub mod other_sets;
 pub mod panel;
 pub mod placement;
 pub mod print;
@@ -107,6 +108,9 @@ pub struct AgentContext {
     /// set's history ([`card_history`]); the chat fills them in off the
     /// main thread.
     pub versions: Vec<card_history::CardVersions>,
+    /// The other sets on disk the agent may read and copy cards from
+    /// ([`other_sets`]).
+    pub other_sets: Vec<other_sets::OtherSet>,
 }
 
 impl AgentContext {
@@ -123,8 +127,9 @@ pub enum AgentAction {
     /// Write `card` to a new file in `card/` (in its subfolder `folder`,
     /// `red` for `card/red/`, when not empty: [`placement`]) and open it,
     /// then generate its art: a job of `n` versions per `n` in `art` (the
-    /// answer's `generate_art`s for the card it creates).
-    CreateCard { card: Card, art: Vec<u32>, folder: String },
+    /// answer's `generate_art`s for the card it creates). `from`: the card
+    /// is another set's, copied ([`other_sets::copy`]), with its art.
+    CreateCard { card: Card, art: Vec<u32>, folder: String, from: Option<Box<other_sets::copy::CopiedFrom>> },
     /// Replace the card file at `path` with `text` (the tab follows).
     UpdateCard { path: PathBuf, text: String },
     /// Open `path` in a tab, or show its tab.

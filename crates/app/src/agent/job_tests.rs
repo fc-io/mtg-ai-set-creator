@@ -187,8 +187,8 @@ fn what_was_done_stays_short_however_big_the_run() {
 fn new_cards_are_recorded_by_the_file_they_get() {
     let card = card::Card::named("Ember Hound");
     let actions = [
-        AgentAction::CreateCard { card: card.clone(), art: Vec::new(), folder: String::new() },
-        AgentAction::CreateCard { card, art: vec![1], folder: "red".into() },
+        AgentAction::CreateCard { card: card.clone(), art: Vec::new(), folder: String::new(), from: None },
+        AgentAction::CreateCard { card, art: vec![1], folder: "red".into(), from: None },
         AgentAction::Open(PathBuf::from("/set/card/x.toml")),
     ];
     let done = done_items(&actions, Path::new("/set"), "blue");

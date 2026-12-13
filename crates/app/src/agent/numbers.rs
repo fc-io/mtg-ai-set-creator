@@ -82,7 +82,7 @@ mod tests {
     fn create(name: &str, number: Option<&str>) -> AgentAction {
         let mut card = Card::from_toml(&format!("name = \"{name}\"\ntype_line = \"Creature\"\n")).unwrap();
         card.collector_number = number.map(str::to_string);
-        AgentAction::CreateCard { card, art: Vec::new(), folder: String::new() }
+        AgentAction::CreateCard { card, art: Vec::new(), folder: String::new(), from: None }
     }
 
     fn numbers(actions: &[AgentAction]) -> Vec<String> {
@@ -103,7 +103,7 @@ mod tests {
             file: String::new(),
             changes: Vec::new(),
             art: 0,
-            actions: vec![ReviewAction::Create { toml: card.to_toml(), folder: String::new() }],
+            actions: vec![ReviewAction::Create { toml: card.to_toml(), folder: String::new(), from: None }],
             status,
         }
     }

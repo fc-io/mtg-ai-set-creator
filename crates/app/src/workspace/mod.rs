@@ -785,6 +785,7 @@ impl Workspace {
             open_style,
             references: Vec::new(),
             versions: Vec::new(),
+            other_sets: crate::agent::other_sets::discover(&project.root),
         }
     }
 

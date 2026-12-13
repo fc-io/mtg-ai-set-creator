@@ -272,6 +272,7 @@ pub fn all() -> Vec<PromptDoc> {
                         card: card.clone(),
                         art: Vec::new(),
                         folder: String::new(),
+                        from: None,
                     })
                     .collect();
                 job.record(crate::agent::job::done_items(&made, &sample.context.root, ""));

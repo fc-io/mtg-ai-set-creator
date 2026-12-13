@@ -6,7 +6,8 @@
 //! composer's own ([`AgentPanel::mention_key`], a keystroke interceptor:
 //! the composer's bindings would move its cursor first). The files a
 //! message references go with it ([`AgentPanel::send`]) and show as
-//! chips under it.
+//! chips under it. Other sets' cards follow the set's own files, under
+//! "Other sets".
 
 use gpui_kit::component::input::InlineToken;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -27,10 +28,17 @@ pub(super) struct Mention {
 }
 
 impl AgentPanel {
-    /// The set's files the picker offers, read once per picker.
+    /// The set's files the picker offers, then the other sets' cards
+    /// ([`crate::agent::other_sets::refs`]), read once per picker.
     fn mention_candidates(&mut self) -> &[Candidate] {
         if self.candidates.is_none() {
-            self.candidates = Some(self.root.as_deref().map(refs::candidates).unwrap_or_default());
+            let read = |root: &std::path::Path| {
+                let others = crate::agent::other_sets::discover(root);
+                let mut candidates = refs::candidates(root);
+                candidates.extend(crate::agent::other_sets::refs::candidates(&others));
+                candidates
+            };
+            self.candidates = Some(self.root.as_deref().map(read).unwrap_or_default());
         }
         self.candidates.as_deref().unwrap_or_default()
     }
@@ -135,13 +143,19 @@ impl AgentPanel {
             .iter()
             .enumerate()
             .filter_map(|(row, &ix)| Some((row, candidates.get(ix)?)))
-            .map(|(row, candidate)| {
+            .flat_map(|(row, candidate)| {
                 let selected = row == mention.selected;
                 let detail = match candidate.kind {
-                    refs::RefKind::Card => candidate.rel.clone(),
+                    refs::RefKind::Card if candidate.set.is_none() => candidate.rel.clone(),
                     _ => candidate.detail.clone(),
                 };
-                div()
+                // Other sets' cards in a section of their own, below.
+                let first_other = candidate.set.is_some()
+                    && (row == 0 || mention.rows.get(row - 1).is_some_and(|&ix| candidates[ix].set.is_none()));
+                let header = first_other.then(|| {
+                    div().px_2().pt_1().text_color(colors.text_placeholder).child("Other sets").into_any_element()
+                });
+                let el = div()
                     .id(("mention-row", row))
                     .flex()
                     .flex_row()
@@ -172,7 +186,8 @@ impl AgentPanel {
                             this.insert_mention(row, window, cx);
                         }),
                     )
-                    .into_any_element()
+                    .into_any_element();
+                header.into_iter().chain(std::iter::once(el))
             })
             .collect();
         let empty = rows.is_empty().then(|| {
@@ -216,7 +231,8 @@ impl AgentPanel {
         }
         let colors = theme::colors(cx);
         let chips = message.references.iter().enumerate().map(|(n, rel)| {
-            let path = self.root.as_ref().map(|root| root.join(rel));
+            // Another set's card (`SWE:card/x.toml`) opens nothing.
+            let path = self.root.as_ref().map(|root| root.join(rel)).filter(|path| path.exists());
             div()
                 .id(("reference", ix * 100 + n))
                 .px_1p5()

@@ -55,7 +55,12 @@ impl Workspace {
             };
             crate::agent::rename::repath(&mut action, &|path| unmade.get(path).cloned());
             match action {
-                AgentAction::CreateCard { mut card, art, folder } => {
+                AgentAction::CreateCard { mut card, art, folder, from } => {
+                    // Another set's card brings the image it shows there.
+                    let set_art = match &from {
+                        Some(from) => crate::agent::other_sets::copy::copy_art(&root, &mut card, from)?,
+                        None => None,
+                    };
                     // Another card's art it shows becomes its own copy.
                     let copied = own_art(&root, &mut card, None)?;
                     let path = files::create_card_in(&root, &folder, &card)?;
@@ -66,8 +71,16 @@ impl Workspace {
                     if !std::mem::replace(&mut card_opened, true) {
                         self.open_path(path.clone(), window, cx);
                     }
-                    applied.push(Applied::new("Created", path.clone()));
-                    applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
+                    match &from {
+                        // "Copied card/giant.toml": Giant of Hesterslid from SWE.
+                        Some(from) => {
+                            let mut chip = Applied::new("Copied", path.clone());
+                            chip.changes = from.changes();
+                            applied.push(chip);
+                        }
+                        None => applied.push(Applied::new("Created", path.clone())),
+                    }
+                    applied.extend(set_art.into_iter().chain(copied).map(|copy| Applied::new("Copied", copy)));
                     // Its art, on the file it was written to.
                     for n in art {
                         applied.push(self.generate_agent_art(&path, n, false, window, cx)?);

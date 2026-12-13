@@ -27,8 +27,10 @@ pub const MAX_FILE_CHARS: usize = 100_000;
 pub const MAX_TOTAL_CHARS: usize = 150_000;
 /// The most files one message references.
 pub const MAX_FILES: usize = 20;
-/// The most rows the picker shows.
+/// The most rows the picker shows of the open set's files.
 pub const MAX_ROWS: usize = 8;
+/// The most rows it shows of other sets' cards, below those.
+pub const MAX_OTHER_ROWS: usize = 5;
 
 /// What kind of file a reference is: the picker's right-hand word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +87,9 @@ pub struct Candidate {
     /// A card's other names it's found by too: its English and translated
     /// names besides the label.
     pub also: Vec<String>,
+    /// For another set's card, that set's code (or name): the picker lists
+    /// those below the open set's files ([`super::other_sets::refs`]).
+    pub set: Option<String>,
 }
 
 fn kind_of(rel: &str, path: &Path) -> RefKind {
@@ -137,7 +142,7 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
                 (Some(card), _) => {
                     let label = names.name(&card).to_string();
                     let also = card::lang::names_in(&card, &set.locale.code).into_iter().filter(|n| *n != label);
-                    Candidate { detail: names.type_line(&card), also: also.collect(), label, rel, kind }
+                    Candidate { detail: names.type_line(&card), also: also.collect(), label, rel, kind, set: None }
                 }
                 (None, Some(keyword)) => Candidate {
                     label: keyword.name.trim().to_string(),
@@ -145,12 +150,13 @@ pub fn candidates(root: &Path) -> Vec<Candidate> {
                     rel,
                     kind,
                     also: Vec::new(),
+                    set: None,
                 },
                 // Any other TOML (an art style, a print run, booster file,
                 // or a card that doesn't parse): found by its `name` too.
                 (None, None) => {
                     let also = toml_name(&entry.path).filter(|own| *own != name).into_iter().collect();
-                    Candidate { label: name, detail: folder, rel, kind, also }
+                    Candidate { label: name, detail: folder, rel, kind, also, set: None }
                 }
             }
         })
@@ -176,7 +182,8 @@ fn toml_name(path: &Path) -> Option<String> {
 /// at most [`MAX_ROWS`]: by name first, then by path, so a part of a
 /// card's name (either: [`Candidate::also`]) or of its file finds it. Only
 /// close matches count ([`matches_closely`]): "serra" doesn't find
-/// `stasis-era.toml`.
+/// `stasis-era.toml`. Other sets' cards come after, at most
+/// [`MAX_OTHER_ROWS`] of them.
 pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
     let items: Vec<PaletteItem> = candidates
         .iter()
@@ -195,12 +202,14 @@ pub fn rank(candidates: &[Candidate], query: &str) -> Vec<usize> {
             .chain(std::iter::once(&candidate.rel))
             .any(|text| matches_closely(query, text))
     };
-    palette::rank(&items, query)
+    let found: Vec<usize> = palette::rank(&items, query)
         .into_iter()
         .map(|ranked| ranked.index)
         .filter(|&ix| close(&candidates[ix]))
-        .take(MAX_ROWS)
-        .collect()
+        .collect();
+    let own = found.iter().copied().filter(|&ix| candidates[ix].set.is_none()).take(MAX_ROWS);
+    let other = found.iter().copied().filter(|&ix| candidates[ix].set.is_some()).take(MAX_OTHER_ROWS);
+    own.chain(other).collect()
 }
 
 /// Whether `query` is in `text` as it is typed (ignoring case), or is
@@ -250,16 +259,19 @@ pub fn query_at(text: &str, cursor: usize) -> Option<(usize, &str)> {
 }
 
 /// The files `text` references: each `@<path>` that names one of
-/// `candidates` (a token, or typed out whole), in order, once each, at
-/// most [`MAX_FILES`].
+/// `candidates` (a token, or typed out whole; another set's card also as
+/// `@SWE:<file>`), in order, once each, at most [`MAX_FILES`].
 pub fn referenced(text: &str, candidates: &[Candidate]) -> Vec<String> {
     let mut found: Vec<(usize, String)> = Vec::new();
     for candidate in candidates {
-        let token = token_text(&candidate.rel);
-        // The whole path, not the start of a longer one.
-        let at = text.match_indices(&token).find(|(at, _)| {
-            let after = text[at + token.len()..].chars().next();
-            after.is_none_or(|c| c.is_whitespace() || ",.;:!?)]}\"'".contains(c))
+        let short = candidate.also.iter().filter(|_| candidate.set.is_some()).filter(|also| also.contains(':'));
+        let at = std::iter::once(&candidate.rel).chain(short).find_map(|rel| {
+            let token = token_text(rel);
+            // The whole path, not the start of a longer one.
+            text.match_indices(&token).find(|(at, _)| {
+                let after = text[at + token.len()..].chars().next();
+                after.is_none_or(|c| c.is_whitespace() || ",.;:!?)]}\"'".contains(c))
+            })
         });
         if let Some((at, _)) = at {
             found.push((at, candidate.rel.clone()));
@@ -369,7 +381,18 @@ pub fn prompt_section(attachments: &[Attachment]) -> String {
     let mut out =
         String::from("\n# Files the user referenced with @ (as they are now; the message names them as @path)\n");
     for attachment in attachments {
-        let _ = writeln!(out, "## {}", attachment.rel);
+        match super::other_sets::refs::split(&attachment.rel) {
+            Some((set, _)) => {
+                let _ = writeln!(
+                    out,
+                    "## {} (a card of the other set {set}, read-only: bring it over with copy_card_from_set)",
+                    attachment.rel
+                );
+            }
+            None => {
+                let _ = writeln!(out, "## {}", attachment.rel);
+            }
+        }
         match &attachment.body {
             Body::Text { text, cut_from } => {
                 let lang = match attachment.rel.rsplit('.').next() {

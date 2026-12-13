@@ -194,7 +194,12 @@ fn each_cap_batches_its_own_kind() {
     let art = |n: u32| AgentAction::GenerateArt { path: dir.path().join("card/x.toml"), n };
     let mut actions: Vec<AgentAction> = (0..super::super::lore::BATCH_LORE + 1).map(lore).collect();
     actions.extend([art(4), art(4), art(1), art(1)]);
-    actions.push(AgentAction::CreateCard { card: Card::named("After"), art: Vec::new(), folder: String::new() });
+    actions.push(AgentAction::CreateCard {
+        card: Card::named("After"),
+        art: Vec::new(),
+        folder: String::new(),
+        from: None,
+    });
     let (now, later) = batch(actions);
     let art_now: u32 = now.iter().map(|a| if let AgentAction::GenerateArt { n, .. } = a { *n } else { 0 }).sum();
     assert_eq!(art_now, MAX_ART_IMAGES);

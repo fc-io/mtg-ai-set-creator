@@ -188,11 +188,11 @@ fn test_card(context: &AgentContext, i: usize) -> Option<AgentAction> {
     let (color, _) = COLORS[i % COLORS.len()];
     let sentence = format!("create a {color} creature named Test Card {i}, {}/{}", 1 + i % 4, 1 + i % 3);
     create(context, &sentence).actions.into_iter().find_map(|action| match action {
-        AgentAction::CreateCard { mut card, art, folder } => {
+        AgentAction::CreateCard { mut card, art, folder, from } => {
             // By its number in the request: a later round's cards follow
             // the earlier ones' (the context may not show them yet).
             card.collector_number = Some(format!("{:03}", context.cards.len() + i));
-            Some(AgentAction::CreateCard { card, art, folder })
+            Some(AgentAction::CreateCard { card, art, folder, from })
         }
         _ => None,
     })
@@ -417,7 +417,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     );
     AgentReply {
         text: summary,
-        actions: vec![AgentAction::CreateCard { card, art, folder: String::new() }],
+        actions: vec![AgentAction::CreateCard { card, art, folder: String::new(), from: None }],
         ..Default::default()
     }
 }
