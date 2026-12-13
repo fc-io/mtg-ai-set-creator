@@ -4,6 +4,17 @@ How to bring a [Magic Set Editor](https://magicseteditor.boards.net)
 (MSE) set into the app, and send a set from the app back to MSE. The
 field-by-field mapping and the file format: [mse.md](mse.md).
 
+> **Good to know:** this works well for typical Magic sets, but not
+> everything MSE can do is supported or tested. It has been tested with a
+> handful of real `.mse-set` files (planeswalkers, double-faced cards,
+> sagas, custom keywords; [the test files](../crates/mse/tests/fixtures/README.md)).
+> MSE's own scripts aren't run: keyword reminder scripts beyond the
+> common functions are kept for export but not drawn. MSE's stylesheets
+> aren't drawn either: cards use the app's own card template (a card's
+> stylesheet and styling go back out on export). Only Magic sets
+> (`game: magic`) import. Check the import report, and keep your
+> `.mse-set` file.
+
 ## Import an MSE set
 
 1. In MSE, save the set (File ▸ Save). You get one `.mse-set` file, or a
