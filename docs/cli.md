@@ -243,7 +243,11 @@ follows the face's layout (a saga's is tall, a battle's wide).
 model would get, one line per image (each with its own framing when the
 app frames it), then any style reference images as `reference: <path>`
 ([art.md](art.md#the-prompt)). Backends and their settings:
-[art.md](art.md).
+[art.md](art.md). With no image generation set up (the setting is
+`auto`, or names a backend that can't run), it draws nothing and exits 1
+with one line: "needs image generation: set it up in Settings ▸ AI (or
+MTG_ART=placeholder for placeholders)"; `--print-prompt`, `--dry-run`
+and `MTG_ART=placeholder` still work.
 
 `--missing` draws one image for every card (and face) without real art
 (none, only placeholders, or a missing file; not cards with a

@@ -25,9 +25,38 @@ every subcommand in [cli.md](cli.md).
   **Connect GitHub** has the steps: sign in, share this set, open a set
   from GitHub, each with its status and the button for it
   ([settings.md](settings.md#connecting-an-ai), [github.md](github.md#sign-in)).
-- While the agent is the built-in stub, the agent panel says so above the
-  composer ("No AI connected — … Set up an AI →"), and the stub's replies
-  end with the same link ([agent.md](agent.md#backends)).
+- While the agent is the built-in stub, the agent panel says so in one
+  line above the composer ("✦ AI off · simple commands only", **Set up AI
+  →**), the stub's replies end with the same link, and the status bar
+  shows **✦ AI off** ([agent.md](agent.md#backends)).
+
+### Without AI
+
+Everything that isn't the AI works with no AI connected: cards, lore,
+keywords, art styles and art versions (copy, pick, print), lints with
+their one-click **Fix all**, the overviews, Issues, News, `⌘P` and the
+palette, History and the archive, print runs, PDFs and every export,
+GitHub sync and conflict picking by hand, placeholder art for new cards,
+and updates.
+
+What needs an AI stays where it is, dimmed and marked **✦**; its tooltip
+says "Needs an AI — Set Up AI…" and a click opens Set Up AI. Menus grey
+it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
+
+- **Text AI** (the Codex or Claude CLI): the agent chat beyond the
+  built-in helper's simple commands; Card ▸ Suggest; the sidebar's Agent
+  and Lore actions (Fix lint issues, Write flavor text, Suggest art
+  prompt, Balance check, Make a variant); Issues' **✦ Fix all of this
+  kind** and **✦ Review flagged**; the set page's **✦ Fill skeleton
+  gaps**; Draft Lore from the Cards, the lore page's agent actions, Write
+  an Art Style from the Lore; **✦ Let AI Merge** on Resolve Changes.
+- **Image generation** (an image backend; with text AI on, only these
+  are marked, "Needs image generation"): Generate art, Generate Art for
+  Cards Without Art (cards with an `art_prompt`, or drawn from the card,
+  need no text AI; "Ask the agent to write them first" does), Draw All
+  Art in a Style, Art prompt + art. `generate-art` on the command line
+  exits 1 with one line saying so (`MTG_ART=placeholder` draws
+  placeholders).
 
 ## Workspace
 

@@ -682,11 +682,12 @@ on, saved with the chat, and as the default for new chats (the reasoning
 effort setting, `MTG_REASONING_EFFORT`; [settings.md](settings.md#every-setting)).
 Picking another model keeps the effort.
 
-While the stub answers, the panel shows a slim banner above the composer,
-"No AI connected — the built-in helper only understands simple commands.
-Set up an AI →", and each of the stub's replies ends with the same link;
-both open the Connect an AI page ([settings.md](settings.md#connecting-an-ai)).
-A real backend hides them (`agent/panel/setup_link.rs`).
+While the stub answers, the panel shows one line above the composer,
+"✦ AI off · simple commands only" with **Set up AI →**, and each of the
+stub's replies ends with the same link; both open the Connect an AI page
+([settings.md](settings.md#connecting-an-ai)). A real backend hides them
+(`agent/panel/setup_link.rs`). The actions that need an AI are locked
+meanwhile ([features.md](features.md#without-ai)).
 
 ### Codex CLI (`agent/codex_cli.rs`), the default
 
