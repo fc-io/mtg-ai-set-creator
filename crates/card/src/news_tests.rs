@@ -21,7 +21,14 @@ fn utc(_: i64) -> i64 {
 
 /// Each group's files, in order.
 fn summary(day: &Day) -> Vec<(Group, Vec<&str>)> {
-    day.groups.iter().map(|(group, list)| (*group, list.iter().map(|news| news.file.as_str()).collect())).collect()
+    let mut groups: Vec<(Group, Vec<&str>)> = Vec::new();
+    for group in Group::ALL {
+        let files: Vec<&str> = day.items().filter(|(g, _)| *g == group).map(|(_, news)| news.file.as_str()).collect();
+        if !files.is_empty() {
+            groups.push((group, files));
+        }
+    }
+    groups
 }
 
 #[test]
@@ -54,7 +61,7 @@ fn a_day_lists_added_changed_archived_and_restored_cards() {
         ]
     );
     assert_eq!(days[0].also, Also { art: 1 });
-    assert_eq!(days[0].groups[0].1[0].who, [Who::Agent]);
+    assert_eq!(days[0].by_group()[0].1[0].who, [Who::Agent]);
 }
 
 #[test]
@@ -79,7 +86,7 @@ fn commits_in_the_same_second_count_in_gits_order() {
         [(Group::Changed, vec!["card/alpha.toml"]), (Group::Archived, vec!["card/beta.toml"])]
     );
     // Read before the first and after the last, for its fields.
-    let alpha = &days[0].groups[0].1[0];
+    let alpha = days[0].by_group()[0].1[0].clone();
     assert_eq!((alpha.first_id.as_str(), alpha.last_id.as_str()), ("1", "2"));
 }
 
@@ -96,8 +103,8 @@ fn a_card_edited_many_times_shows_once_with_its_authors_deduped() {
         edit("1", 100, Who::Agent),
     ];
     let days = days(&commits, utc);
-    let (group, list) = &days[0].groups[0];
-    assert_eq!((*group, list.len()), (Group::Changed, 1));
+    let (group, list) = days[0].by_group()[0].clone();
+    assert_eq!((group, list.len()), (Group::Changed, 1));
     let news = &list[0];
     assert_eq!(news.edits, 4);
     assert_eq!(news.who, [Who::Agent, anna, Who::You], "each once, in the order they first edited");
@@ -115,7 +122,7 @@ fn a_card_added_then_edited_is_added_and_archived_last_is_archived() {
     ];
     let days = days(&commits, utc);
     assert_eq!(summary(&days[0]), [(Group::Added, vec!["card/a.toml"]), (Group::Archived, vec!["card/b.toml"])]);
-    assert_eq!(days[0].groups[0].1[0].edits, 2);
+    assert_eq!(days[0].by_group()[0].1[0].edits, 2);
 }
 
 #[test]
@@ -135,12 +142,12 @@ fn renames_show_under_changed_with_the_old_name() {
         commit("1", TUE + 100, "Edit card/b.toml", Who::You, &[(Modified, "card/b.toml")]),
     ];
     let days = days(&commits, utc);
-    let changed = &days[0].groups[0];
+    let changed = days[0].by_group()[0].clone();
     assert_eq!(changed.0, Group::Changed);
     let lines: Vec<(&str, Option<&str>, usize)> =
         changed.1.iter().map(|n| (n.file.as_str(), n.renamed_from.as_deref(), n.edits)).collect();
     assert_eq!(lines, [("card/c.toml", Some("card/b.toml"), 2), ("card/z.toml", Some("card/a.toml"), 1)]);
-    assert_eq!(days[0].groups.len(), 1, "no Added or Archived for a rename");
+    assert_eq!(days[0].by_group().len(), 1, "no Added or Archived for a rename");
 
     // Archiving one card and adding another isn't a rename.
     let commits =
@@ -160,7 +167,7 @@ fn days_follow_the_local_offset_newest_first() {
     let stockholm = |_: i64| 3600;
     let new_york = |_: i64| -5 * 3600;
     let days_of = |offset: &dyn Fn(i64) -> i64| -> Vec<(i64, usize)> {
-        days(&commits, offset).iter().map(|day| (day.day - TUE / DAY, day.groups[0].1[0].edits)).collect()
+        days(&commits, offset).iter().map(|day| (day.day - TUE / DAY, day.by_group()[0].1[0].edits)).collect()
     };
     assert_eq!(days_of(&utc), [(1, 1), (0, 1)]);
     assert_eq!(days_of(&stockholm), [(1, 2)]);
@@ -236,7 +243,7 @@ fn a_line_lists_each_requester_and_ai_once() {
     let commits =
         [edit("3", TUE + 300, via("second")), edit("2", TUE + 200, Who::Agent), edit("1", TUE + 100, via("first"))];
     let days = days(&commits, utc);
-    let labels: Vec<String> = days[0].groups[0].1[0].who.iter().map(Who::label).collect();
+    let labels: Vec<String> = days[0].by_group()[0].1[0].who.iter().map(Who::label).collect();
     assert_eq!(labels, ["You via Agent (Codex gpt-5.2)", "Agent"]);
 }
 
@@ -296,9 +303,10 @@ fn loads_the_log_with_statuses_renames_and_fields() {
         fields: Vec::new(),
         title: None,
     };
-    let mut days = vec![Day { day: 0, groups: vec![(Group::Changed, vec![news])], also: Also::default() }];
+    let kinds = vec![KindNews { kind: ItemKind::Card, groups: vec![(Group::Changed, vec![news])] }];
+    let mut days = vec![Day { day: 0, kinds, also: Also::default() }];
     fill_fields(&history, &mut days);
-    assert_eq!(days[0].groups[0].1[0].fields, ["rules"]);
+    assert_eq!(days[0].by_group()[0].1[0].fields, ["rules"]);
 }
 
 #[test]
@@ -376,13 +384,13 @@ fn lore_keywords_runs_and_the_template_are_listed_after_cards() {
             (Group::Archived, vec!["lore/old.md"]),
         ]
     );
-    let kinds: Vec<ItemKind> = days[0].groups[1].1.iter().map(|news| news.kind).collect();
+    let kinds: Vec<ItemKind> = days[0].by_group()[1].1.iter().map(|news| news.kind).collect();
     use ItemKind::*;
     assert_eq!(kinds, [Card, Lore, Lore, Keyword, PrintRun, Template]);
-    let renamed = &days[0].groups[1].1[1];
+    let renamed = days[0].by_group()[1].1[1].clone();
     assert_eq!(renamed.renamed_from.as_deref(), Some("lore/a.md"));
     // One line for the template, its files summed up.
-    let template = &days[0].groups[1].1[5];
+    let template = days[0].by_group()[1].1[5].clone();
     assert_eq!(template.fields, ["m15.toml, template.toml changed", "back.png added"]);
     assert_eq!((template.edits, template.who.clone()), (2, vec![Who::Agent, Who::You]));
     assert_eq!(days[0].also, Also { art: 0 });
@@ -414,7 +422,7 @@ fn lore_and_keywords_in_the_same_second_count_in_gits_order() {
         summary(&days[0]),
         [(Group::Changed, vec!["lore/world.md"]), (Group::Archived, vec!["keywords/pack.toml"])]
     );
-    let world = &days[0].groups[0].1[0];
+    let world = days[0].by_group()[0].1[0].clone();
     assert_eq!((world.first_id.as_str(), world.last_id.as_str()), ("1", "2"));
 }
 
@@ -423,7 +431,7 @@ fn the_template_is_added_or_removed_only_when_all_its_files_are() {
     use Change::*;
     let one = |files: &[(Change, &str)]| {
         let days = days(&[commit("1", TUE, "Edit", Who::You, files)], utc);
-        days[0].groups.iter().map(|(group, list)| (*group, list[0].fields.clone())).collect::<Vec<_>>()
+        days[0].by_group().iter().map(|(group, list)| (*group, list[0].fields.clone())).collect::<Vec<_>>()
     };
     let s = |items: &[&str]| items.iter().map(|item| item.to_string()).collect::<Vec<_>>();
     assert_eq!(
@@ -462,7 +470,7 @@ fn reads_lore_lines_keyword_fields_and_titles() {
     let mut edited = days(&edits, utc);
     fill_fields(&history, &mut edited);
     fill_titles(&history, &mut edited);
-    let changed = &edited[0].groups.iter().find(|(g, _)| *g == Group::Changed).unwrap().1;
+    let changed = edited[0].by_group().into_iter().find(|(g, _)| *g == Group::Changed).unwrap().1;
     let lines: Vec<(&str, Vec<String>, Option<&str>)> =
         changed.iter().map(|n| (n.file.as_str(), n.fields.clone(), n.title.as_deref())).collect();
     assert_eq!(
@@ -473,7 +481,7 @@ fn reads_lore_lines_keyword_fields_and_titles() {
         ]
     );
     // An archived page is named from the history.
-    let archived = &edited[0].groups.iter().find(|(g, _)| *g == Group::Archived).unwrap().1[0];
+    let archived = edited[0].by_group().into_iter().find(|(g, _)| *g == Group::Archived).unwrap().1[0].clone();
     assert_eq!((archived.file.as_str(), archived.title.as_deref()), ("lore/old.md", Some("Old Tales")));
 }
 
@@ -525,7 +533,7 @@ fn art_styles_are_listed_after_keywords_and_before_runs() {
             (Group::Archived, vec!["art styles/noir.toml"]),
         ]
     );
-    let changed = &days[0].groups[1].1;
+    let changed = days[0].by_group()[1].1.clone();
     use ItemKind::*;
     let kinds: Vec<ItemKind> = changed.iter().map(|news| news.kind).collect();
     assert_eq!(kinds, [Card, Lore, Keyword, ArtStyle, ArtStyle, PrintRun, Booster]);
@@ -540,7 +548,7 @@ fn a_day_with_only_an_art_style_change_has_news() {
         [commit("1", TUE, "Edit art styles/ink.toml", Who::You, &[(Change::Modified, "art styles/ink.toml")])];
     let days = days(&commits, utc);
     assert_eq!(summary(&days[0]), [(Group::Changed, vec!["art styles/ink.toml"])]);
-    assert_eq!(days[0].groups[0].1[0].kind, ItemKind::ArtStyle);
+    assert_eq!(days[0].by_group()[0].1[0].kind, ItemKind::ArtStyle);
 }
 
 #[test]
@@ -562,7 +570,7 @@ fn art_styles_in_the_same_second_count_in_gits_order() {
         summary(&days[0]),
         [(Group::Changed, vec!["art styles/ink.toml"]), (Group::Archived, vec!["art styles/noir.toml"])]
     );
-    let ink = &days[0].groups[0].1[0];
+    let ink = days[0].by_group()[0].1[0].clone();
     assert_eq!((ink.first_id.as_str(), ink.last_id.as_str()), ("1", "2"));
 }
 
@@ -593,8 +601,8 @@ fn reads_art_style_fields_and_names_also_when_archived_or_renamed() {
     fill_titles(&history, &mut news);
     type Line<'a> = (Group, &'a str, Option<&'a str>, Option<&'a str>, Vec<String>);
     // By file: the commits may share a second, which orders by file.
-    let mut lines: Vec<Line> = news[0]
-        .groups
+    let groups = news[0].by_group();
+    let mut lines: Vec<Line> = groups
         .iter()
         .flat_map(|(group, list)| {
             list.iter()
@@ -616,4 +624,51 @@ fn reads_art_style_fields_and_names_also_when_archived_or_renamed() {
 
 fn card_now() -> i64 {
     crate::archive::now()
+}
+
+#[test]
+fn a_day_lists_each_kind_with_its_own_groups() {
+    use Change::*;
+    // Forty card edits, a new keyword, an art style edited and a creature
+    // type archived: newest first, as git lists them.
+    let mut commits = vec![
+        commit("s", TUE + 900, "Edit art styles/ink.toml", Who::You, &[(Modified, "art styles/ink.toml")]),
+        commit("k", TUE + 800, "Agent: created keywords/ward.toml", Who::Agent, &[(Added, "keywords/ward.toml")]),
+        commit(
+            "t",
+            TUE + 700,
+            "Archive lore/creature types/elk.md",
+            Who::You,
+            &[(Deleted, "lore/creature types/elk.md")],
+        ),
+        commit("l", TUE + 600, "Edit lore/world.md", Who::You, &[(Modified, "lore/world.md")]),
+    ];
+    let files: Vec<String> = (0..40).map(|n| format!("card/c{n:02}.toml")).collect();
+    for (n, file) in files.iter().enumerate() {
+        commits.push(commit(&format!("c{n}"), TUE + n as i64, "Edit", Who::You, &[(Modified, file.as_str())]));
+    }
+    let days = days(&commits, utc);
+    // Each kind: its heading, its count and its groups' counts.
+    type Kind<'a> = (ItemKind, &'a str, usize, Vec<(Group, usize)>);
+    let kinds: Vec<Kind> = days[0]
+        .kinds
+        .iter()
+        .map(|k| (k.kind, k.kind.section_label(), k.len(), k.groups.iter().map(|(g, l)| (*g, l.len())).collect()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (ItemKind::Card, "Cards", 40, vec![(Group::Changed, 40)]),
+            (ItemKind::Lore, "Lore", 2, vec![(Group::Changed, 1), (Group::Archived, 1)]),
+            (ItemKind::Keyword, "Keywords", 1, vec![(Group::Added, 1)]),
+            (ItemKind::ArtStyle, "Art styles", 1, vec![(Group::Changed, 1)]),
+        ]
+    );
+    // The creature type is with the lore, still a creature type.
+    assert_eq!(days[0].kinds[1].groups[1].1[0].kind, ItemKind::CreatureType);
+    // Each kind's group collapses alone: 5 of the 40 cards, the style whole.
+    let shows: Vec<usize> =
+        days[0].kinds.iter().flat_map(|k| k.groups.iter().map(|(_, l)| shown(l.len(), false))).collect();
+    assert_eq!(shows, [5, 1, 1, 1, 1]);
+    assert_eq!(days[0].items().count(), 44, "the day counts every line");
 }

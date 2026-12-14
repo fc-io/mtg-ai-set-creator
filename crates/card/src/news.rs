@@ -1,8 +1,9 @@
 //! The News page's model: the set's history ([`crate::history`]) as days,
-//! newest first, each listing the cards, lore pages, keywords, art styles,
-//! print runs, boosters and the card template added, changed, archived and restored
-//! that day ([`ItemKind`]), each once, with who changed it, how often and
-//! when last. Read from `git log --name-status` alone ([`load`]), which
+//! newest first, each listing by kind ([`KindNews`]: cards, lore pages,
+//! keywords, art styles, print runs, boosters, the card template) what was
+//! added, changed, archived and restored that day, each once, with who
+//! changed it, how often and when last. Each kind has its own groups, so
+//! many card changes never hide an art style's. Read from `git log --name-status` alone ([`load`]), which
 //! needs no old file contents, so it is cheap in a partial clone too; which
 //! fields changed ([`fill_fields`]) reads two versions of a card and is
 //! only for sets whose history is all local.
@@ -228,11 +229,25 @@ impl ItemKind {
     }
 
     /// Kinds a file can be renamed between (a lore page moved into
-    /// `creature types/` is the same page).
-    fn family(self) -> ItemKind {
+    /// `creature types/` is the same page), and the kind a day lists it
+    /// under ([`KindNews`]: creature types with the lore).
+    pub fn family(self) -> ItemKind {
         match self {
             ItemKind::CreatureType => ItemKind::Lore,
             kind => kind,
+        }
+    }
+
+    /// Its heading on a day ([`KindNews`]).
+    pub fn section_label(self) -> &'static str {
+        match self.family() {
+            ItemKind::Card => "Cards",
+            ItemKind::Lore | ItemKind::CreatureType => "Lore",
+            ItemKind::Keyword => "Keywords",
+            ItemKind::ArtStyle => "Art styles",
+            ItemKind::PrintRun => "Print runs",
+            ItemKind::Booster => "Boosters",
+            ItemKind::Template => "Template",
         }
     }
 }
@@ -272,20 +287,63 @@ pub struct Also {
     pub art: usize,
 }
 
+/// One kind's news on a day: its groups with lines, in [`Group::ALL`]'s
+/// order, each newest change first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KindNews {
+    /// The kind ([`ItemKind::family`]: lore takes the creature types).
+    pub kind: ItemKind,
+    pub groups: Vec<(Group, Vec<NewsItem>)>,
+}
+
+impl KindNews {
+    /// How many lines it has.
+    pub fn len(&self) -> usize {
+        self.groups.iter().map(|(_, list)| list.len()).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
 /// One day of news.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Day {
     /// Days since 1970-01-01, local time.
     pub day: i64,
-    /// The groups with lines, in [`Group::ALL`]'s order, each by kind
-    /// ([`ItemKind`]'s order: cards first), then newest change first.
-    pub groups: Vec<(Group, Vec<NewsItem>)>,
+    /// The kinds with lines, in [`ItemKind`]'s order (cards first).
+    pub kinds: Vec<KindNews>,
     pub also: Also,
 }
 
-/// How many of a group's `len` lines a day shows: all of them when there
-/// are at most [`COLLAPSE_OVER`] or the group is `expanded`, else the first
-/// [`COLLAPSED`].
+impl Day {
+    /// Every line, in the page's order, with its group.
+    pub fn items(&self) -> impl Iterator<Item = (Group, &NewsItem)> {
+        self.kinds.iter().flat_map(|kind| kind.groups.iter()).flat_map(|(group, list)| list.iter().map(|n| (*group, n)))
+    }
+
+    fn items_mut(&mut self) -> impl Iterator<Item = (Group, &mut NewsItem)> {
+        self.kinds
+            .iter_mut()
+            .flat_map(|kind| kind.groups.iter_mut())
+            .flat_map(|(group, list)| list.iter_mut().map(|news| (*group, news)))
+    }
+
+    /// The lines by group alone, across kinds, in [`Group::ALL`]'s order
+    /// and kinds' order within each.
+    pub fn by_group(&self) -> Vec<(Group, Vec<NewsItem>)> {
+        Group::ALL
+            .into_iter()
+            .map(|group| (group, self.items().filter(|(g, _)| *g == group).map(|(_, n)| n.clone()).collect::<Vec<_>>()))
+            .filter(|(_, list)| !list.is_empty())
+            .collect()
+    }
+}
+
+/// How many of a kind's group's `len` lines a day shows: all of them when
+/// there are at most [`COLLAPSE_OVER`] or the group is `expanded`, else the
+/// first [`COLLAPSED`].
 pub fn shown(len: usize, expanded: bool) -> usize {
     if expanded || len <= COLLAPSE_OVER { len } else { COLLAPSED }
 }
@@ -503,7 +561,7 @@ fn one_day(day: i64, commits: &mut [&NewsCommit]) -> Day {
         news.fields = files;
         pending.push(Pending { news, group });
     }
-    let mut groups: Vec<(Group, Vec<NewsItem>)> = Vec::new();
+    let mut kinds: Vec<KindNews> = Vec::new();
     for group in Group::ALL {
         let mut list: Vec<NewsItem> =
             pending.iter().filter(|pending| pending.group == group).map(|pending| pending.news.clone()).collect();
@@ -512,11 +570,24 @@ fn one_day(day: i64, commits: &mut [&NewsCommit]) -> Day {
         if group != Group::Changed {
             list.iter_mut().for_each(|news| news.renamed_from = None);
         }
-        if !list.is_empty() {
-            groups.push((group, list));
+        // Each to its kind's own group.
+        for news in list {
+            let kind = news.kind.family();
+            let at = match kinds.iter().position(|k| k.kind == kind) {
+                Some(at) => at,
+                None => {
+                    kinds.push(KindNews { kind, groups: Vec::new() });
+                    kinds.len() - 1
+                }
+            };
+            match kinds[at].groups.last_mut().filter(|(g, _)| *g == group) {
+                Some((_, lines)) => lines.push(news),
+                None => kinds[at].groups.push((group, vec![news])),
+            }
         }
     }
-    Day { day, groups, also: Also { art: art.len() } }
+    kinds.sort_by_key(|kind| kind.kind);
+    Day { day, kinds, also: Also { art: art.len() } }
 }
 
 impl NewsItem {
@@ -619,9 +690,9 @@ pub fn fill_fields(history: &History, days: &mut [Day]) {
     }
     let changed = days
         .iter_mut()
-        .flat_map(|day| day.groups.iter_mut())
+        .flat_map(|day| day.items_mut())
         .filter(|(group, _)| *group == Group::Changed)
-        .flat_map(|(_, list)| list.iter_mut())
+        .map(|(_, news)| news)
         .filter(|news| news.renamed_from.is_none() && news.kind != ItemKind::Template);
     for news in changed.take(MAX_FIELD_DIFFS) {
         let read = |id: &str| String::from_utf8(history.file_at(id, &news.file).ok().flatten()?).ok();
@@ -646,7 +717,7 @@ pub fn fill_fields(history: &History, days: &mut [Day]) {
 /// gone since) from the history, unless it's a partial clone.
 pub fn fill_titles(history: &History, days: &mut [Day]) {
     let root = history.root();
-    let items = days.iter_mut().flat_map(|day| day.groups.iter_mut()).flat_map(|(_, list)| list.iter_mut());
+    let items = days.iter_mut().flat_map(|day| day.items_mut()).map(|(_, news)| news);
     for news in items.filter(|news| !matches!(news.kind, ItemKind::Card | ItemKind::Template)) {
         let at = |id: String| {
             let bytes = history.file_at(&id, &news.file).ok().flatten()?;

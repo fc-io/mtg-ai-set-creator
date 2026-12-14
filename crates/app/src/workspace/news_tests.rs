@@ -101,7 +101,7 @@ fn news_is_a_row_with_the_overviews_and_lists_the_days(cx: &mut TestAppContext) 
             .iter()
             .map(|day| {
                 let groups = day
-                    .groups
+                    .by_group()
                     .iter()
                     .map(|(group, list)| {
                         let files = list.iter().map(|news| news.file.clone()).collect();
@@ -136,7 +136,7 @@ fn news_is_a_row_with_the_overviews_and_lists_the_days(cx: &mut TestAppContext) 
         this.load_timeline(cx);
     });
     cx.run_until_parked();
-    let added = view.read_with(cx, |view, _| view.days()[0].groups[0].clone());
+    let added = view.read_with(cx, |view, _| view.days()[0].by_group()[0].clone());
     assert_eq!((added.0, added.1[0].file.as_str()), (Group::Added, "card/gamma.toml"));
 }
 
@@ -157,6 +157,9 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
     std::fs::write(root.join("set.toml"), "name = \"Test 2\"\ncode = \"TST\"\n").unwrap();
     commit_back(root, "Edit set.toml", 3);
     (0..12).for_each(|n| card(n, "Trample"));
+    // And an art style, the same day: under a heading of its own.
+    std::fs::create_dir(root.join("art styles")).unwrap();
+    std::fs::write(root.join("art styles/ink.toml"), "name = \"Ink\"\nprompt = \"Ink.\"\n").unwrap();
     commit_back(root, "Edit the cards", 1);
 
     let (workspace, cx) = open_on(root, cx);
@@ -173,9 +176,7 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
         .expect("the News tab");
     let today = card::news::local_day(card::archive::now(), &crate::news_view::local_offset);
     let listed = |cx: &mut VisualTestContext| -> Vec<(i64, usize)> {
-        view.read_with(cx, |view, _| {
-            view.days().iter().map(|day| (today - day.day, day.groups.iter().map(|(_, l)| l.len()).sum())).collect()
-        })
+        view.read_with(cx, |view, _| view.days().iter().map(|day| (today - day.day, day.items().count())).collect())
     };
     // The last 10 days: the set-up 15 days ago isn't listed yet.
     assert_eq!(view.read_with(cx, |view, _| view.span), 10);
@@ -183,23 +184,34 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
         crate::news_view::subtitle(10, false),
         "Cards, lore, keywords, art styles, print runs and the template, day by day: the last 10 days"
     );
-    assert_eq!(listed(cx), [(1, 12), (3, 0)]);
+    assert_eq!(listed(cx), [(1, 13), (3, 0)]);
     let day = view.read_with(cx, |view, _| view.days()[0].day);
+    // Each kind under its heading, with its own groups.
+    let kinds = view.read_with(cx, |view, _| {
+        view.days()[0].kinds.iter().map(|k| (k.kind.section_label(), k.len())).collect::<Vec<_>>()
+    });
+    assert_eq!(kinds, [("Cards", 12), ("Art styles", 1)]);
 
-    // 12 changed: 5 show until expanded, then all, then 5 again.
-    assert_eq!(view.read_with(cx, |view, _| view.shown(day, Group::Changed, 12)), 5);
-    view.update(cx, |view, cx| view.toggle(day, Group::Changed, cx));
+    // 12 cards changed: 5 show until expanded, then all, then 5 again;
+    // the art style shows whatever the cards do.
+    use card::news::ItemKind::{ArtStyle, Card};
+    let shown = |cx: &mut VisualTestContext, day, kind, len| {
+        view.read_with(cx, |view, _| view.shown(day, kind, Group::Changed, len))
+    };
+    assert_eq!((shown(cx, day, Card, 12), shown(cx, day, ArtStyle, 1)), (5, 1));
+    view.update(cx, |view, cx| view.toggle(day, Card, Group::Changed, cx));
     cx.update(|window, cx| window.render_frame(cx));
-    assert_eq!(view.read_with(cx, |view, _| view.shown(day, Group::Changed, 12)), 12);
-    assert_eq!(view.read_with(cx, |view, _| view.shown(day - 1, Group::Changed, 12)), 5, "per day");
-    view.update(cx, |view, cx| view.toggle(day, Group::Changed, cx));
-    assert_eq!(view.read_with(cx, |view, _| view.shown(day, Group::Changed, 12)), 5);
+    assert_eq!(shown(cx, day, Card, 12), 12);
+    assert_eq!(shown(cx, day - 1, Card, 12), 5, "per day");
+    assert_eq!(shown(cx, day, ArtStyle, 12), 5, "per kind");
+    view.update(cx, |view, cx| view.toggle(day, Card, Group::Changed, cx));
+    assert_eq!(shown(cx, day, Card, 12), 5);
 
     // "Show 10 more days" reaches the set-up.
     view.update(cx, |view, cx| view.show_more(cx));
     cx.run_until_parked();
     assert_eq!(view.read_with(cx, |view, _| view.span), 20);
-    assert_eq!(listed(cx), [(1, 12), (3, 0), (15, 12)]);
+    assert_eq!(listed(cx), [(1, 13), (3, 0), (15, 12)]);
 }
 
 #[gpui_kit::test]
@@ -263,11 +275,8 @@ fn news_lists_lore_keywords_runs_and_the_template_and_opens_them(cx: &mut TestAp
         view.days()
             .iter()
             .map(|day| {
-                day.groups
-                    .iter()
-                    .flat_map(|(group, list)| {
-                        list.iter().map(|n| (*group, n.kind, n.file.clone(), n.title.clone(), n.fields.clone()))
-                    })
+                day.items()
+                    .map(|(group, n)| (group, n.kind, n.file.clone(), n.title.clone(), n.fields.clone()))
                     .collect()
             })
             .collect()
@@ -276,21 +285,22 @@ fn news_lists_lore_keywords_runs_and_the_template_and_opens_them(cx: &mut TestAp
         (group, kind, file.into(), title.map(String::from), fields.iter().map(|f| f.to_string()).collect())
     };
     use ItemKind::*;
+    // By kind (creature types with the lore), each kind's groups in order.
     assert_eq!(
         days[0],
         [
             line(Group::Added, CreatureType, "lore/creature types/dragon.md", Some("Dragons"), &[]),
-            line(Group::Added, Keyword, "keywords/ward.toml", Some("Ward"), &[]),
-            line(Group::Added, Template, card::news::TEMPLATE_FILE, None, &["frame.png, template.toml added"]),
             line(Group::Changed, Lore, "lore/b.md", Some("The Keep"), &[]),
+            line(Group::Archived, Lore, "lore/old.md", Some("Old Tales"), &[]),
+            line(Group::Added, Keyword, "keywords/ward.toml", Some("Ward"), &[]),
             line(Group::Changed, Keyword, "keywords/pack.toml", Some("Pack"), &["reminder"]),
             line(Group::Changed, PrintRun, "print runs/default.toml", Some("Default"), &["seed"]),
-            line(Group::Archived, Lore, "lore/old.md", Some("Old Tales"), &[]),
+            line(Group::Added, Template, card::news::TEMPLATE_FILE, None, &["frame.png, template.toml added"]),
         ]
     );
     assert_eq!(days[1], [line(Group::Changed, Lore, "lore/world.md", Some("The World"), &["+1 \u{2212}0 lines"])]);
     assert_eq!(days.len(), 3, "today, the lore edit and the set-up");
-    let renamed = view.read_with(cx, |view, _| view.days()[0].groups[1].1[0].clone());
+    let renamed = view.read_with(cx, |view, _| view.days()[0].kinds[0].groups[1].1[0].clone());
     assert_eq!(renamed.renamed_from.as_deref(), Some("lore/a.md"));
 
     // Clicking a page opens it on its History, the template its main file.
@@ -304,11 +314,11 @@ fn news_lists_lore_keywords_runs_and_the_template_and_opens_them(cx: &mut TestAp
                 .collect()
         })
     };
-    let world = view.read_with(cx, |view, _| view.days()[1].groups[0].1[0].clone());
+    let world = view.read_with(cx, |view, _| view.days()[1].kinds[0].groups[0].1[0].clone());
     view.update(cx, |view, cx| view.open(Group::Changed, &world, cx));
     cx.run_until_parked();
     assert_eq!(tab_paths(cx), [root.join("lore/world.md")]);
-    let template = view.read_with(cx, |view, _| view.days()[0].groups[0].1[2].clone());
+    let template = view.read_with(cx, |view, _| view.days()[0].kinds[3].groups[0].1[0].clone());
     view.update(cx, |view, cx| view.open(Group::Added, &template, cx));
     cx.run_until_parked();
     assert_eq!(tab_paths(cx), [root.join("lore/world.md"), root.join("template/template.toml")]);
@@ -345,7 +355,7 @@ fn news_lists_an_art_style_edit_and_opens_it_on_its_history(cx: &mut TestAppCont
             })
         })
         .expect("the News tab");
-    let style = view.read_with(cx, |view, _| view.days()[0].groups[0].clone());
+    let style = view.read_with(cx, |view, _| view.days()[0].kinds[0].groups[0].clone());
     assert_eq!(style.0, Group::Changed);
     let style = style.1[0].clone();
     assert_eq!(

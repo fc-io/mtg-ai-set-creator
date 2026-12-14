@@ -1,6 +1,7 @@
 //! News (View ▸ News, or News in the tree): the cards, lore pages,
 //! keywords, art styles, print runs, boosters and card template added, changed,
-//! archived and restored, day by day, newest first ([`card::news`]). Each
+//! archived and restored, day by day, newest first ([`card::news`]), each
+//! kind under its own heading ("Art styles · 2") with its own groups. Each
 //! shows once a day, a card named as the app lists it
 //! ([`crate::card_names`]), the others by their title or name with a tag
 //! of their kind, with what changed (the fields or lines, when the history
@@ -9,12 +10,13 @@
 //! template its `template.toml`); an archived one opens the Archive. The workspace loads the
 //! days in the background ([`NewsView::set_news`]), again after each
 //! commit, and 10 more on "Show 10 more days" ([`NewsEvent::More`]). A
-//! day's group of more than 10 lines shows 5 until "Show all" expands it.
+//! kind's group of more than 10 lines shows 5 until "Show all" expands it,
+//! so 40 card changes never push a style's change out of view.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use card::news::{Day, Group, ItemKind, NewsItem, Who};
+use card::news::{Day, Group, ItemKind, KindNews, NewsItem, Who};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -54,9 +56,9 @@ pub struct NewsView {
     /// How many days back the tab lists.
     pub span: i64,
     loaded: bool,
-    /// The day groups expanded past their first few cards, by day number,
-    /// while the tab is open.
-    expanded: HashSet<(i64, Group)>,
+    /// The kinds' groups expanded past their first few lines, by day
+    /// number, kind and group, while the tab is open.
+    expanded: HashSet<(i64, ItemKind, Group)>,
     scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -184,15 +186,15 @@ impl NewsView {
         &self.news.days
     }
 
-    /// How many of the `len` cards in `day`'s `group` show.
-    pub fn shown(&self, day: i64, group: Group, len: usize) -> usize {
-        card::news::shown(len, self.expanded.contains(&(day, group)))
+    /// How many of the `len` lines in `day`'s `kind`'s `group` show.
+    pub fn shown(&self, day: i64, kind: ItemKind, group: Group, len: usize) -> usize {
+        card::news::shown(len, self.expanded.contains(&(day, kind, group)))
     }
 
-    /// Expands or collapses `day`'s `group`.
-    pub fn toggle(&mut self, day: i64, group: Group, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&(day, group)) {
-            self.expanded.insert((day, group));
+    /// Expands or collapses `day`'s `kind`'s `group`.
+    pub fn toggle(&mut self, day: i64, kind: ItemKind, group: Group, cx: &mut Context<Self>) {
+        if !self.expanded.remove(&(day, kind, group)) {
+            self.expanded.insert((day, kind, group));
         }
         cx.notify();
     }
@@ -275,7 +277,9 @@ impl NewsView {
                 let news = news.clone();
                 cx.listener(move |this, _, _, cx| this.open(group, &news, cx))
             })
-            .when(news.kind != ItemKind::Card, |el| {
+            // Its kind's heading names it, but for a creature type among
+            // the lore.
+            .when(news.kind != news.kind.family(), |el| {
                 el.child(
                     div()
                         .flex_none()
@@ -309,8 +313,8 @@ impl NewsView {
 
     fn render_day(&self, dx: usize, day: &Day, today: i64, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
-        let kinds = day.groups.iter().flat_map(|(_, list)| list.iter().map(|news| news.kind));
-        let count = kinds.clone().count();
+        let kinds: Vec<ItemKind> = day.items().map(|(_, news)| news.kind).collect();
+        let count = kinds.len();
         let mut el = div().flex().flex_col().child(
             div()
                 .pt_5()
@@ -332,7 +336,41 @@ impl NewsView {
                     div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(day_note(kinds)),
                 ),
         );
-        for (group, list) in &day.groups {
+        for kind in &day.kinds {
+            el = el.child(
+                div()
+                    .pt_3()
+                    .flex()
+                    .flex_row()
+                    .items_baseline()
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SIZE)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(kind.kind.section_label()),
+                    )
+                    .child(
+                        div()
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .text_color(colors.text_placeholder)
+                            .child(format!("\u{b7} {}", kind.len())),
+                    ),
+            );
+            el = self.render_groups(el, dx, day.day, kind, cx);
+        }
+        el.when_some(also_line(day.also), |el, line| {
+            el.child(
+                div().pt_1().pl_4().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(line),
+            )
+        })
+    }
+
+    /// A kind's groups under its heading, each collapsed on its own.
+    fn render_groups(&self, mut el: Div, dx: usize, day: i64, kind: &KindNews, cx: &mut Context<Self>) -> Div {
+        let colors = theme::colors(cx);
+        let section = kind.kind;
+        for (group, list) in &kind.groups {
             let color: Hsla = match group {
                 Group::Added => rgb(0xa1c181).into(),
                 Group::Changed => colors.text_accent,
@@ -341,7 +379,8 @@ impl NewsView {
             };
             el = el.child(
                 div()
-                    .pt_1p5()
+                    .pt_1()
+                    .pl_2()
                     .flex()
                     .flex_row()
                     .items_center()
@@ -351,36 +390,32 @@ impl NewsView {
                     .child(div().text_color(color).child(group.label().to_uppercase()))
                     .child(div().text_color(colors.text_placeholder).child(list.len().to_string())),
             );
-            let shown = self.shown(day.day, *group, list.len());
+            let shown = self.shown(day, section, *group, list.len());
             for (cx_ix, news) in list.iter().take(shown).enumerate() {
-                let key = format!("news-{dx}-{}-{cx_ix}", group.label());
+                let key = format!("news-{dx}-{}-{}-{cx_ix}", section.label(), group.label());
                 el = el.child(self.render_card(key, *group, news, cx));
             }
             if list.len() > card::news::COLLAPSE_OVER {
                 let label =
                     if shown < list.len() { format!("Show all {}", list.len()) } else { "Show fewer".to_string() };
-                let (day, group) = (day.day, *group);
+                let group = *group;
                 el = el.child(
                     div().pl_4().py_0p5().flex().child(
                         div()
-                            .id(SharedString::from(format!("news-expand-{dx}-{}", group.label())))
+                            .id(SharedString::from(format!("news-expand-{dx}-{}-{}", section.label(), group.label())))
                             .px_1()
                             .rounded(pt(4.))
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_accent)
                             .cursor_pointer()
                             .hover(|el| el.bg(colors.ghost_element_hover))
-                            .on_click(cx.listener(move |this, _, _, cx| this.toggle(day, group, cx)))
+                            .on_click(cx.listener(move |this, _, _, cx| this.toggle(day, section, group, cx)))
                             .child(label),
                     ),
                 );
             }
         }
-        el.when_some(also_line(day.also), |el, line| {
-            el.child(
-                div().pt_1().pl_4().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(line),
-            )
-        })
+        el
     }
 }
 
