@@ -42,11 +42,12 @@ pub fn cli_requester(root: &Path) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-/// An agent answer's mark: the chat's `choice` (`None`: a backend that
-/// isn't one of the CLIs, named `backend`), its model when the CLI's
+/// An agent answer's mark as asked for, before the run says what it
+/// really ran with ([`ran`]): the chat's `choice` (`None`: a backend
+/// that isn't one of the CLIs, named `backend`), its model when the CLI's
 /// default (`default_model`), its reasoning effort (Codex's from its
-/// config, `codex_effort`, when none was picked), `requester` and what
-/// they asked.
+/// config, `codex_effort`, when none was picked; "default" for a CLI
+/// given none), `requester` and what they asked.
 pub fn agent_mark(
     choice: Option<&Choice>,
     backend: &str,
@@ -63,7 +64,9 @@ pub fn agent_mark(
                 (_, model) => model,
             };
             let effort = match (choice.engine, choice.effort.as_str()) {
-                (Engine::Codex, "") => codex_effort.unwrap_or_default(),
+                (Engine::Stub, _) => "",
+                (Engine::Codex, "") => codex_effort.unwrap_or("default"),
+                (_, "") => "default",
                 (_, effort) => effort,
             };
             AgentMark::new(choice.engine.id(), model, requester).with_reasoning(effort)
@@ -71,6 +74,20 @@ pub fn agent_mark(
         None => AgentMark::new(backend, "", requester),
     };
     mark.with_prompt(asked)
+}
+
+/// `mark` with what the run reported it ran with: the model's real id,
+/// the effort and the CLI's version.
+pub fn ran(mut mark: AgentMark, ran: &crate::agent::ran::RanWith) -> AgentMark {
+    let take = |value: &str, old: &mut String| {
+        if !value.is_empty() {
+            *old = value.to_string();
+        }
+    };
+    take(&ran.model, &mut mark.model);
+    take(&ran.effort, &mut mark.reasoning);
+    take(&ran.tool, &mut mark.tool);
+    mark
 }
 
 /// An image backend's mark: "Codex image" with the Codex art model (the
@@ -92,7 +109,12 @@ pub fn art_mark(backend: &dyn ArtBackend, requester: &str) -> AgentMark {
         Kind::Mflux => ("mflux".into(), name.trim_start_matches("mflux").trim().to_string()),
         Kind::Other => (name.to_string(), String::new()),
     };
-    AgentMark::new(&agent, &model, requester)
+    // The CLI's version, for Codex: what drew it.
+    let tool = match Kind::of(name) {
+        Kind::Codex => crate::agent::codex_cli::find_codex().and_then(|bin| crate::agent::ran::version(&bin)),
+        _ => None,
+    };
+    AgentMark::new(&agent, &model, requester).with_tool(tool.as_deref().unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -112,9 +134,23 @@ mod tests {
         // The CLI's defaults, as they are.
         let default = Choice::new(Engine::Codex, "");
         let mark = agent_mark(Some(&default), "Codex", Some("gpt-5.3"), Some("medium"), me, "x");
-        assert_eq!(mark.ai_full(), "Codex · gpt-5.3, medium");
+        assert_eq!(mark.ai(), "Codex gpt-5.3 · medium");
+        // Claude given no effort: "default", said.
         let claude = Choice::new(Engine::Claude, "opus");
-        assert_eq!(agent_mark(Some(&claude), "Claude", None, Some("high"), me, "x").ai_full(), "Claude · opus");
+        let mark = agent_mark(Some(&claude), "Claude", None, Some("high"), me, "x");
+        assert_eq!(mark.reasoning, "default");
+        // Then what the run reported: the real model and the CLI's version.
+        let reported = crate::agent::ran::RanWith {
+            model: "claude-opus-4-5-20251101".into(),
+            effort: "default".into(),
+            tool: "Claude Code 2.1.311".into(),
+        };
+        let mark = ran(mark, &reported);
+        assert_eq!(mark.ai(), "Claude Opus 4.5 · thinking default");
+        assert!(
+            mark.trailers()
+                .contains("Model: claude-opus-4-5-20251101\nReasoning: default\nTool: Claude Code 2.1.311\n")
+        );
         let stub = Choice::new(Engine::Stub, "");
         assert_eq!(agent_mark(Some(&stub), "Helper", None, None, me, "x").ai(), "Built-in helper");
         assert_eq!(github("fc", 1, Some("Fredrik Carlsson")), me);

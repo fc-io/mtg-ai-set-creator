@@ -206,14 +206,16 @@ fn agent_changes_read_as_who_asked_via_which_ai() {
     let trailers = "Agent: codex\u{1d}Model: gpt-5.2-codex\u{1d}Reasoning: high\u{1d}\
                     Requested-by: Me Myself <1+me@users.noreply.github.com>\u{1d}Prompt: A white flyer";
     let mine = Who::of_commit("Me Myself", "1+me@users.noreply.github.com", me, trailers);
-    assert_eq!(mine.label(), "You via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(mine.label(), "You via Agent (Codex gpt-5.2-codex · high)");
     assert_eq!(
         mine.detail().unwrap(),
-        "Asked by Me Myself <1+me@users.noreply.github.com>\nAI: Codex · gpt-5.2-codex, high\n\
+        "Asked by Me Myself <1+me@users.noreply.github.com>\nAI: Codex · gpt-5.2-codex\nThinking: high\n\
          Asked: \u{201c}A white flyer\u{201d}"
     );
-    let anna = Who::of_commit("Anna B", "42+anna-b@users.noreply.github.com", me, "Agent: claude\u{1d}Model: opus");
-    assert_eq!(anna.label(), "@anna-b via Agent (Claude · opus)");
+    let claude =
+        "Agent: claude\u{1d}Model: claude-opus-4-5-20251101\u{1d}Reasoning: high\u{1d}Tool: Claude Code 2.1.311";
+    let anna = Who::of_commit("Anna B", "42+anna-b@users.noreply.github.com", me, claude);
+    assert_eq!(anna.label(), "@anna-b via Agent (Claude Opus 4.5 · thinking high)");
     assert_eq!(Who::of_commit("Bo", "bo@example.com", me, "Agent: stub").label(), "Bo via Agent (Built-in helper)");
     // Made before the set was shared, by the app's own name: who asked.
     let before = "Agent: codex\u{1d}Requested-by: Anna B <42+anna-b@users.noreply.github.com>";
@@ -235,7 +237,7 @@ fn a_line_lists_each_requester_and_ai_once() {
         [edit("3", TUE + 300, via("second")), edit("2", TUE + 200, Who::Agent), edit("1", TUE + 100, via("first"))];
     let days = days(&commits, utc);
     let labels: Vec<String> = days[0].groups[0].1[0].who.iter().map(Who::label).collect();
-    assert_eq!(labels, ["You via Agent (Codex · gpt-5.2)", "Agent"]);
+    assert_eq!(labels, ["You via Agent (Codex gpt-5.2)", "Agent"]);
 }
 
 #[test]
@@ -274,7 +276,7 @@ fn loads_the_log_with_statuses_renames_and_fields() {
     assert_eq!(files[1].2, [(Change::Renamed { from: "card/b.toml".into() }, "card/c.toml".to_string())]);
     assert_eq!(files[3].0, "Agent: created card/a.toml, card/b.toml", "the summary, without the trailers");
     assert_eq!(files[3].1, Who::ViaAgent { by: Box::new(Who::You), mark: mark.clone() });
-    assert_eq!(files[3].1.label(), "You via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(files[3].1.label(), "You via Agent (Codex gpt-5.2-codex)");
     assert_eq!(files[2].1, Who::You);
     assert!(load(&history, card_now() + DAY).unwrap().is_empty(), "nothing since tomorrow");
     assert!(has_older(&history, card_now() + DAY));

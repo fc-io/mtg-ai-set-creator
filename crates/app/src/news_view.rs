@@ -138,7 +138,7 @@ pub fn subtitle(span: i64, partial: bool) -> String {
     )
 }
 
-/// "@anna-b, You via Agent (Codex · gpt-5.2-codex)".
+/// "@anna-b, You via Agent (Codex gpt-5.2-codex · high)".
 pub fn authors(who: &[Who]) -> String {
     who.iter().map(Who::label).collect::<Vec<_>>().join(", ")
 }
@@ -491,7 +491,7 @@ mod tests {
         let mark = card::attribution::AgentMark::new("codex", "gpt-5.2-codex", "Me").with_prompt("A flyer");
         let mine = Who::ViaAgent { by: Box::new(Who::You), mark };
         let who = [mine, Who::Person("@anna-b".into()), Who::Agent];
-        assert_eq!(authors(&who), "You via Agent (Codex · gpt-5.2-codex), @anna-b, Agent");
+        assert_eq!(authors(&who), "You via Agent (Codex gpt-5.2-codex), @anna-b, Agent");
         assert_eq!(
             super::tooltip("card/a.toml: open its History".into(), &who),
             "card/a.toml: open its History\n\nAsked by Me\nAI: Codex · gpt-5.2-codex\nAsked: \u{201c}A flyer\u{201d}"

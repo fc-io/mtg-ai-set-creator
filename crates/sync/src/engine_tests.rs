@@ -301,7 +301,10 @@ fn agent_changes_keep_who_asked_and_the_ai_through_syncs_and_merges() {
     assert_eq!(pulled, ["card/shivan_dragon.toml"]);
     // His own agent answer after the merge; her sync merges it back.
     fredrik.write("card/llanowar_elves.toml", "name = \"Llanowar Elves\"\n");
-    let his = AgentMark::new("claude", "opus", "Fredrik <f@example.com>").with_prompt("An elf");
+    let his = AgentMark::new("claude", "claude-opus-4-5-20251101", "Fredrik <f@example.com>")
+        .with_reasoning("default")
+        .with_tool("Claude Code 2.1.311")
+        .with_prompt("An elf");
     fredrik.history.lock().unwrap().commit_as("Agent: created card/llanowar_elves.toml", Some(&his)).unwrap();
     anna.write("set.toml", "name = \"Test Set\"\ncode = \"TS2\"\n");
     fredrik.sync();
@@ -316,11 +319,11 @@ fn agent_changes_keep_who_asked_and_the_ai_through_syncs_and_merges() {
     // Each sees the other's by name, their own as You, the AI and the
     // trailers as written: nothing rewritten to the person syncing.
     let (label, who) = by(&fredrik, "card/shivan_dragon.toml");
-    assert_eq!(label, "Anna via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(label, "Anna via Agent (Codex gpt-5.2-codex · high)");
     assert_eq!(who, Who::ViaAgent { by: Box::new(Who::Person("Anna".into())), mark: mark.clone() });
-    assert_eq!(by(&anna, "card/shivan_dragon.toml").0, "You via Agent (Codex · gpt-5.2-codex)");
-    assert_eq!(by(&anna, "card/llanowar_elves.toml").0, "Fredrik via Agent (Claude · opus)");
-    assert_eq!(by(&fredrik, "card/llanowar_elves.toml").0, "You via Agent (Claude · opus)");
+    assert_eq!(by(&anna, "card/shivan_dragon.toml").0, "You via Agent (Codex gpt-5.2-codex · high)");
+    assert_eq!(by(&anna, "card/llanowar_elves.toml").0, "Fredrik via Agent (Claude Opus 4.5 · thinking default)");
+    assert_eq!(by(&fredrik, "card/llanowar_elves.toml").0, "You via Agent (Claude Opus 4.5 · thinking default)");
     let raw =
         fredrik.repo.git(&["log", "--format=%an <%ae>|%(trailers:only,unfold)", "-1", "--", "card/shivan_dragon.toml"]);
     assert_eq!(

@@ -191,6 +191,7 @@ Agent: created card/frost_kite.toml
 Agent: codex
 Model: gpt-5.2-codex
 Reasoning: high
+Tool: codex-cli 0.177.3
 Requested-by: Fredrik Carlsson <1+fc@users.noreply.github.com>
 Prompt: Make a white flyer for the common slot
 ```
@@ -198,11 +199,22 @@ Prompt: Make a white flyer for the common slot
 - **Agent**: `codex`, `claude` or `stub` (the built-in helper). For
   art it is the image backend: `Codex image`, `OpenAI image`, `fal.ai`,
   `mflux`, or the backend's name.
-- **Model**: the chat's model. With none picked, it is the CLI's
-  default as far as the app knows it (Codex's config). For art it is
-  the image model (`gpt-image-1`, Codex's art model).
-- **Reasoning**: the effort picked in the chat's header, else Codex's
-  configured one. It is left out when there is none.
+- **Model**: the exact model id the run used, never an alias. Claude's
+  stream-json `init` event names it (`--model opus` runs
+  `claude-opus-4-5-20251101`, say). `codex exec --json` doesn't, so it
+  comes from the run's rollout file
+  (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl`, its
+  last `turn_context`; `agent/ran.rs`). When the CLI doesn't say, it is
+  the model asked for (or Codex's configured one), and the `Tool`
+  trailer still makes it traceable. For art it is the image model
+  (`gpt-image-1`). For Codex art it is the model Codex runs with: Codex
+  doesn't report which image model its image tool uses.
+- **Reasoning**: the thinking level the run used: Codex's effort from
+  the rollout (the one picked in the chat's header, else Codex's
+  configured one), Claude's `--effort`. A CLI given none records
+  "default". The built-in helper has none.
+- **Tool**: the CLI and its version, from the run's events or
+  `<cli> --version`: `Claude Code 2.1.311`, `codex-cli 0.177.3`.
 - **Requested-by**: the GitHub account ("Name <id+login@users.noreply…>")
   when signed in, else the git user name in the set's folder, else the
   computer's user name.
@@ -217,9 +229,11 @@ batch and each later one), new cards copied from other sets, lore,
 dictionary, keyword and print-run changes, Fix with the agent, and art,
 both single images and batches (from the app or `generate-art`). Undo
 is your own change, so it is committed as yours: "Undo Agent: …". News
-and History show these commits as "You via Agent (Codex ·
-gpt-5.2-codex)", or with the person's name when someone else asked. A
-tooltip gives who asked, the AI with its reasoning, and the request
+and History show these commits as "You via Agent (Codex gpt-5.2-codex
+· high)" or "@anna-b via Agent (Claude Opus 4.5 · thinking high)": a
+Claude id is named by family and version, other models by their id. A
+tooltip gives who asked, the full model id, the thinking level, the
+tool's version and the request
 ([features.md](features.md#news-n)). Older agent commits, which have the
 author "Agent" and no trailers, still read "Agent".
 

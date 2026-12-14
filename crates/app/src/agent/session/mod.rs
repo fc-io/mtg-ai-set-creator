@@ -99,6 +99,8 @@ pub struct Turn {
     pub answer: String,
     /// The session's id as the CLI said it (a new one's).
     pub session: Option<String>,
+    /// What it ran with ([`super::ran`]).
+    pub ran: Option<super::ran::RanWith>,
 }
 
 /// A CLI that keeps sessions: the Claude CLI and the Codex CLI.
@@ -199,7 +201,9 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
         _ => {
             let input = prompt::user_prompt(&context, &history, &message);
             let turn = cli.run(&context.root, Mode::OneShot, input, stream).await?;
-            return Ok(actions::parse_reply(&context, &turn.answer));
+            let mut reply = actions::parse_reply(&context, &turn.answer);
+            reply.ran = turn.ran;
+            return Ok(reply);
         }
     };
     let new = ChatSession {
@@ -224,6 +228,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
                     ..session.clone()
                 };
                 let mut reply = actions::parse_reply(&context, &turn.answer);
+                reply.ran = turn.ran;
                 reply.session = Some(SessionOutcome { session, ..SessionOutcome::default() });
                 return Ok(reply);
             }
@@ -239,6 +244,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     let input = compaction::seed_prompt(&context, &seed, &message, chat_file.as_deref());
     let turn = cli.run(&context.root, Mode::New, input, stream).await?;
     let mut reply = actions::parse_reply(&context, &turn.answer);
+    reply.ran = turn.ran;
     let Some(id) = turn.session.filter(|id| !id.is_empty()) else {
         eprintln!("the {} CLI didn't say its session's id; the next message starts a new one", cli.label());
         return Ok(reply);

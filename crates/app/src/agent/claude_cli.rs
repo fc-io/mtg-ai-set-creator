@@ -248,6 +248,7 @@ async fn run(
 
     let (done_tx, done_rx) = oneshot::channel();
     let mode = mode.clone();
+    let (model, effort, bin) = (model.to_string(), effort.map(String::from), bin.to_path_buf());
     std::thread::Builder::new().name("claude-cli".into()).spawn(move || {
         let result = (|| {
             stdin.write_all(input.as_bytes())?;
@@ -265,7 +266,8 @@ async fn run(
             if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
                 child.wait().ok();
             }
-            events.finish(&mode, new_id, &errors)
+            let ran = std::mem::take(&mut events.seen).ran(&model, effort.as_deref(), &bin);
+            events.finish(&mode, new_id, &errors).map(|turn| Turn { ran: Some(ran), ..turn })
         })();
         done_tx.send(result).ok();
     })?;
@@ -283,12 +285,15 @@ struct Events {
     result: Option<Value>,
     /// The session id the events give (each has it; `system` `init` first).
     session: Option<String>,
+    /// The model and version they name ([`super::ran`]).
+    seen: super::ran::ClaudeSeen,
 }
 
 impl Events {
     /// Takes in one line of output; returns the text to stream, if any.
     fn take(&mut self, line: &str) -> Option<String> {
         let event = serde_json::from_str::<Value>(line).ok()?;
+        self.seen.take(&event);
         if let Some(id) = event["session_id"].as_str().filter(|id| !id.is_empty()) {
             self.session = Some(id.to_string());
         }
@@ -311,7 +316,7 @@ impl Events {
             Mode::New => self.session.or(Some(new_id)),
             Mode::Resume(id) => self.session.or_else(|| Some(id.clone())),
         };
-        Ok(Turn { answer, session })
+        Ok(Turn { answer, session, ran: None })
     }
 }
 
@@ -496,7 +501,7 @@ mod tests {
         assert_eq!(streamed, ["O", "K"]);
         assert_eq!(events.take("not json"), None);
         let turn = events.finish(&Mode::New, "passed".into(), "").unwrap();
-        assert_eq!(turn, Turn { answer: "OK".into(), session: Some(id.into()) });
+        assert_eq!(turn, Turn { answer: "OK".into(), session: Some(id.into()), ran: None });
         // Without ids in the events: the one passed, or resumed; none for a one-shot run.
         let bare = || {
             let mut events = Events::default();

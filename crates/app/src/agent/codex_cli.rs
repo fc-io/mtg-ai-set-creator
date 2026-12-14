@@ -301,6 +301,8 @@ async fn run(
 
     let (done_tx, done_rx) = oneshot::channel();
     let mode = mode.clone();
+    let (model, effort) = (options.model.map(String::from), options.effort.map(String::from));
+    let bin = bin.to_path_buf();
     std::thread::Builder::new().name("codex-cli".into()).spawn(move || {
         let result = (|| {
             stdin.write_all(input.as_bytes())?;
@@ -326,7 +328,16 @@ async fn run(
                 Mode::New => events.thread.clone(),
                 Mode::Resume(id) => events.thread.clone().or_else(|| Some(id.clone())),
             };
-            Ok(Turn { answer: events.finish(&errors)?, session })
+            // What it ran with, from its rollout file ([`super::ran`]).
+            let sessions = super::ran::codex_sessions();
+            let ran = super::ran::codex(
+                sessions.as_deref(),
+                events.thread.as_deref(),
+                model.as_deref(),
+                effort.as_deref(),
+                &bin,
+            );
+            Ok(Turn { answer: events.finish(&errors)?, session, ran: Some(ran) })
         })();
         done_tx.send(result).ok();
     })?;

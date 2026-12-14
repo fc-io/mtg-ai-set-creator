@@ -302,7 +302,7 @@ pub fn codex_effort_arg(picked: Option<&str>, configured: Option<&str>) -> Optio
     }
 }
 
-fn codex_home() -> Option<PathBuf> {
+pub(crate) fn codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|home| home.join(".codex")))
 }
 

@@ -80,7 +80,7 @@ impl Who {
         }
     }
 
-    /// "You", "Agent", "@anna-b", "You via Agent (Codex · gpt-5.2-codex)".
+    /// "You", "Agent", "@anna-b", "You via Agent (Codex gpt-5.2-codex · high)".
     pub fn label(&self) -> String {
         match self {
             Who::You => "You".into(),

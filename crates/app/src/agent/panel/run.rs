@@ -486,10 +486,16 @@ impl AgentPanel {
             true => Vec::new(),
             false => crate::agent::job::done_items(&actions, root.as_deref().unwrap_or(Path::new("")), &landing.folder),
         };
+        // What the run reported it ran with: the model's real id, the
+        // effort and the CLI's version.
+        let mark = match &reply.ran {
+            Some(ran) => crate::attribution::ran(landing.mark.clone(), ran),
+            None => landing.mark.clone(),
+        };
         if let Some(chat) = self.chat_mut(id) {
-            chat.mark = Some(landing.mark.clone());
+            chat.mark = Some(mark.clone());
         }
-        let delivered = self.deliver(message, actions, reply.errors.clone(), &landing.mark, window, cx);
+        let delivered = self.deliver(message, actions, reply.errors.clone(), &mark, window, cx);
         let Some(chat) = self.chat_mut(id) else { return };
         let at = chat.messages.len();
         let message = delivered.message;

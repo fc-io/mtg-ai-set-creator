@@ -401,7 +401,7 @@ fn an_answers_commit_says_who_asked_and_which_ai(cx: &mut TestAppContext) {
     let step =
         log.iter().find(|commit| commit.entry.message == "Agent: updated card/alpha.toml").expect("the answer's step");
     assert_eq!(step.entry.who, card::news::Who::ViaAgent { by: Box::new(card::news::Who::You), mark });
-    assert_eq!(step.entry.who.label(), "You via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(step.entry.who.label(), "You via Agent (Codex gpt-5.2-codex · high)");
 }
 
 #[gpui_kit::test]

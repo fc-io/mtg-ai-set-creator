@@ -32,6 +32,7 @@ pub mod panel;
 pub mod placement;
 pub mod print;
 pub mod prompt;
+pub mod ran;
 pub mod refs;
 pub mod rename;
 pub mod review;
@@ -181,6 +182,9 @@ pub struct AgentReply {
     /// The chat's CLI session after this answer, for the chat to keep
     /// ([`session`]); none for a one-shot answer.
     pub session: Option<session::SessionOutcome>,
+    /// The model, effort and CLI version the run reported ([`ran`]), for
+    /// the answer's history commit; none from a backend that doesn't say.
+    pub ran: Option<ran::RanWith>,
 }
 
 impl AgentReply {

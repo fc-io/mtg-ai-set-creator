@@ -213,7 +213,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   a commit a few seconds after each burst of edits, undo of an agent
   reply, and a History view on every text tab (cards, `set.toml`, the
   print run, template TOML, Markdown): its versions, who made them ("You",
-  "@anna-b", "You via Agent (Codex · gpt-5.2-codex)"; an agent change's
+  "@anna-b", "You via Agent (Codex gpt-5.2-codex · high)"; an agent change's
   tooltip says who asked, the AI and the request:
   [agent.md](agent.md#who-asked-and-which-ai)), a
   coloured line diff against the text now and "Restore this version".
@@ -706,11 +706,11 @@ The template is one **Card template** line a day, whatever files in
 `template/` changed, listing them ("frame.png, m15.toml changed;
 back.png added"; Added or Archived only when every file was). Then who:
 You, `@login` (or a git name) in a shared set, and agent changes as who
-asked them and which AI made them, "You via Agent (Codex ·
-gpt-5.2-codex)" or "@anna-b via Agent (Claude · opus)". Each appears
+asked them and which AI made them, "You via Agent (Codex gpt-5.2-codex
+· high)" or "@anna-b via Agent (Claude Opus 4.5 · thinking high)". Each appears
 once. Older agent commits read "Agent". Then the time of the day's last
-change. A line's tooltip adds each agent change's requester, AI with
-reasoning, and request ([agent.md](agent.md#who-asked-and-which-ai)). A line under the day counts the card art files
+change. A line's tooltip adds each agent change's requester, full model
+id, thinking level, CLI version and request ([agent.md](agent.md#who-asked-and-which-ai)). A line under the day counts the card art files
 it touched too (not style references). Applying a style to the filter's
 cards changes those cards, so it shows as card changes. A line opens its file on its History view at that day's
 last version (the template opens `template/template.toml`); an archived

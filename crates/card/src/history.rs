@@ -98,7 +98,7 @@ pub struct Entry {
     /// Who made the change: [`Author::Agent`] for an agent reply.
     pub author: Author,
     /// Who made it as News and History say it: "You", "@anna-b", "You
-    /// via Agent (Codex · gpt-5.2-codex)" ([`crate::news::Who`]).
+    /// via Agent (Codex gpt-5.2-codex · high)" ([`crate::news::Who`]).
     pub who: crate::news::Who,
 }
 
@@ -745,7 +745,7 @@ mod tests {
         let log = history.file_log("set.toml", 0, 10).unwrap();
         assert_eq!(log[0].message, "Agent: updated set.toml");
         assert_eq!(log[0].author, Author::Agent);
-        assert_eq!(log[0].who.label(), "You via Agent (Codex · gpt-5.2-codex)");
+        assert_eq!(log[0].who.label(), "You via Agent (Codex gpt-5.2-codex · high)");
         assert_eq!(log[1].who, crate::news::Who::Agent, "the old one still says Agent");
         assert_eq!(log[1].author, Author::Agent);
         assert_eq!(log[2].who, crate::news::Who::You);

@@ -361,11 +361,11 @@ Commits carry the GitHub account's name and its private email
 (`<id>+<login>@users.noreply.github.com`), set in the repository's own
 config (`user.name`, `user.email`). The agent's changes are committed
 under the name of the person who asked for them, with trailers naming
-the AI (`Agent: codex`, `Model: …`, `Reasoning: …`, `Requested-by: …`,
-`Prompt: …`; [agent.md](agent.md#who-asked-and-which-ai)). Syncing
+the AI (`Agent: codex`, `Model: …`, `Reasoning: …`, `Tool: …`,
+`Requested-by: …`, `Prompt: …`; [agent.md](agent.md#who-asked-and-which-ai)). Syncing
 merges and never rebases, so authors and trailers arrive unchanged: a
-collaborator's News and History show "Anna via Agent (Codex ·
-gpt-5.2-codex)" for an answer Anna asked for, and Anna sees "You via
+collaborator's News and History show "Anna via Agent (Codex
+gpt-5.2-codex · high)" for an answer Anna asked for, and Anna sees "You via
 Agent (…)". Agent commits from before this was recorded have the author
 "Agent" and read "Agent".
 

@@ -8,6 +8,7 @@
 //! Agent: codex
 //! Model: gpt-5.2-codex
 //! Reasoning: high
+//! Tool: codex-cli 0.177.3
 //! Requested-by: Fredrik Carlsson <1+fc@users.noreply.github.com>
 //! Prompt: Make a white flyer for the common slot
 //! ```
@@ -30,10 +31,15 @@ pub struct AgentMark {
     /// `codex`, `claude`, `stub` (the built-in helper), or an image
     /// backend as it names itself ("Codex image", "OpenAI image").
     pub agent: String,
-    /// The model, if known.
+    /// The model as the backend reported it (`claude-opus-5-5`, not the
+    /// alias `opus`), else as asked for.
     pub model: String,
-    /// The reasoning effort, if one was set.
+    /// The reasoning effort (thinking level) it ran with; "default" when
+    /// a CLI was given none.
     pub reasoning: String,
+    /// The program and its version: "Claude Code 2.1.311", "codex-cli
+    /// 0.177.3".
+    pub tool: String,
     /// The person who asked: "Name <email>", or a name.
     pub requested_by: String,
     /// The start of what they asked ([`prompt`]); empty for art.
@@ -50,6 +56,11 @@ impl AgentMark {
         self
     }
 
+    pub fn with_tool(mut self, tool: &str) -> Self {
+        self.tool = one_line(tool);
+        self
+    }
+
     pub fn with_prompt(mut self, request: &str) -> Self {
         self.prompt = prompt(request);
         self
@@ -62,6 +73,7 @@ impl AgentMark {
             ("Agent", agent),
             ("Model", &self.model),
             ("Reasoning", &self.reasoning),
+            ("Tool", &self.tool),
             ("Requested-by", &self.requested_by),
             ("Prompt", &self.prompt),
         ]
@@ -92,6 +104,7 @@ impl AgentMark {
                 }
                 "model" => mark.model = value,
                 "reasoning" => mark.reasoning = value,
+                "tool" => mark.tool = value,
                 "requested-by" => mark.requested_by = value,
                 "prompt" => mark.prompt = value,
                 _ => {}
@@ -112,35 +125,79 @@ impl AgentMark {
         }
     }
 
-    /// "Codex · gpt-5.2-codex", "Built-in helper", "OpenAI image ·
-    /// gpt-image-1": News's and History's short form.
-    pub fn ai(&self) -> String {
+    /// The model as people say it: Claude's ids by name and version
+    /// (`claude-opus-4-5-20251101` → "Claude Opus 4.5"), else "Codex
+    /// gpt-5.2-codex", "OpenAI image gpt-image-1", or the backend alone.
+    pub fn model_name(&self) -> String {
+        if let Some(name) = claude_name(&self.model) {
+            return name;
+        }
         match self.model.as_str() {
             "" => self.backend().to_string(),
-            model => format!("{} · {model}", self.backend()),
+            model => format!("{} {model}", self.backend()),
         }
     }
 
-    /// [`Self::ai`] with the reasoning: "Codex · gpt-5.2-codex, high".
-    pub fn ai_full(&self) -> String {
-        match self.reasoning.as_str() {
-            "" => self.ai(),
-            reasoning => format!("{}, {reasoning}", self.ai()),
+    /// News's and History's short form: the model, then the thinking
+    /// level, "Claude Opus 4.5 · thinking high", "Codex gpt-5.2-codex ·
+    /// high", "Built-in helper".
+    pub fn ai(&self) -> String {
+        match (self.reasoning.as_str(), self.agent.eq_ignore_ascii_case("claude")) {
+            ("", _) => self.model_name(),
+            (reasoning, true) => format!("{} · thinking {reasoning}", self.model_name()),
+            (reasoning, false) => format!("{} · {reasoning}", self.model_name()),
         }
     }
 
-    /// The tooltip's lines: who asked, the AI and what they asked.
+    /// The tooltip's lines: who asked, the model's full id, the thinking
+    /// level, the tool's version and what they asked.
     pub fn detail(&self) -> String {
         let mut lines = vec![];
         if !self.requested_by.is_empty() {
             lines.push(format!("Asked by {}", self.requested_by));
         }
-        lines.push(format!("AI: {}", self.ai_full()));
+        lines.push(match self.model.as_str() {
+            "" => format!("AI: {}", self.backend()),
+            model => format!("AI: {} · {model}", self.backend()),
+        });
+        if !self.reasoning.is_empty() {
+            lines.push(format!("Thinking: {}", self.reasoning));
+        }
+        if !self.tool.is_empty() {
+            lines.push(format!("Tool: {}", self.tool));
+        }
         if !self.prompt.is_empty() {
             lines.push(format!("Asked: \u{201c}{}\u{201d}", self.prompt));
         }
         lines.join("\n")
     }
+}
+
+/// "Claude Opus 4.5" for `claude-opus-4-5` or `claude-opus-4-5-20251101`,
+/// "Claude Sonnet 4" for `claude-sonnet-4-20250514`; `None` for anything
+/// that isn't a Claude model id (an alias such as `opus`).
+fn claude_name(id: &str) -> Option<String> {
+    let rest = id.strip_prefix("claude-")?;
+    let mut family = None;
+    let mut version = Vec::new();
+    for part in rest.split('-') {
+        match part.parse::<u32>() {
+            // A date (20251101) ends it.
+            Ok(_) if part.len() >= 6 => break,
+            Ok(_) => version.push(part),
+            Err(_) if family.is_none() && version.is_empty() => family = Some(part),
+            // `claude-3-5-sonnet`: the family after the version.
+            Err(_) if family.is_none() => family = Some(part),
+            Err(_) => break,
+        }
+    }
+    let family = family?;
+    let mut name = format!("Claude {}{}", family[..1].to_uppercase(), &family[1..]);
+    if !version.is_empty() {
+        name.push(' ');
+        name.push_str(&version.join("."));
+    }
+    Some(name)
 }
 
 /// `value` on one line, whitespace collapsed: a trailer can't hold more.
@@ -183,18 +240,41 @@ mod tests {
     fn writes_and_reads_its_trailers() {
         let mark = AgentMark::new("codex", "gpt-5.2-codex", "Fredrik Carlsson <1+fc@users.noreply.github.com>")
             .with_reasoning("high")
+            .with_tool("codex-cli 0.177.3")
             .with_prompt("Make a white\n  flyer");
         assert_eq!(
             mark.message("Agent: created card/x.toml"),
             "Agent: created card/x.toml\n\nAgent: codex\nModel: gpt-5.2-codex\nReasoning: high\n\
-             Requested-by: Fredrik Carlsson <1+fc@users.noreply.github.com>\nPrompt: Make a white flyer\n"
+             Tool: codex-cli 0.177.3\nRequested-by: Fredrik Carlsson <1+fc@users.noreply.github.com>\n\
+             Prompt: Make a white flyer\n"
         );
         assert_eq!(AgentMark::parse(&mark.trailers().replace('\n', "\u{1d}")), Some(mark.clone()));
-        assert_eq!(mark.ai(), "Codex · gpt-5.2-codex");
-        assert_eq!(mark.ai_full(), "Codex · gpt-5.2-codex, high");
+        assert_eq!(mark.ai(), "Codex gpt-5.2-codex · high");
         assert_eq!(AgentMark::parse("Signed-off-by: x <y>"), None);
         assert_eq!(AgentMark::new("stub", "", "Bo").ai(), "Built-in helper");
-        assert_eq!(AgentMark::new("OpenAI image", "gpt-image-1", "Bo").ai(), "OpenAI image · gpt-image-1");
+        assert_eq!(AgentMark::new("OpenAI image", "gpt-image-1", "Bo").ai(), "OpenAI image gpt-image-1");
+        let claude = AgentMark::new("claude", "claude-opus-4-5-20251101", "Bo")
+            .with_reasoning("high")
+            .with_tool("Claude Code 2.1.311");
+        assert_eq!(claude.ai(), "Claude Opus 4.5 · thinking high");
+        assert_eq!(
+            claude.detail(),
+            "Asked by Bo\nAI: Claude · claude-opus-4-5-20251101\nThinking: high\nTool: Claude Code 2.1.311"
+        );
+        assert_eq!(
+            AgentMark::new("claude", "opus", "Bo").with_reasoning("default").ai(),
+            "Claude opus · thinking default"
+        );
+    }
+
+    #[test]
+    fn names_claude_models_by_family_and_version() {
+        assert_eq!(claude_name("claude-opus-5-5").as_deref(), Some("Claude Opus 5.5"));
+        assert_eq!(claude_name("claude-sonnet-4-20250514").as_deref(), Some("Claude Sonnet 4"));
+        assert_eq!(claude_name("claude-3-5-haiku-20241022").as_deref(), Some("Claude Haiku 3.5"));
+        assert_eq!(claude_name("claude-fable-5-1").as_deref(), Some("Claude Fable 5.1"));
+        assert_eq!(claude_name("opus"), None);
+        assert_eq!(claude_name("gpt-5.2"), None);
     }
 
     #[test]
