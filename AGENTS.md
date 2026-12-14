@@ -197,3 +197,13 @@ TOML) are exempt.
 Commit straight to `main` in small, logical steps and push each one
 (`git push origin main`). Every pushed commit must build. Commit messages
 are imperative and descriptive ("Add loyalty box to the card preview").
+
+## Changing a set's own repository
+
+A change to a set that lives in its own repository (a set shared on
+GitHub, such as the maintainer's sets) always goes through the app's own
+code, never plain `git`: clone it with `sync::setup::clone`, write and
+commit through the set's history as the app does, and upload with
+`sync::engine::sync`, from a throwaway example that isn't committed.
+That way every such change also tests the app's syncing. Delete the
+clone and the example afterwards.
