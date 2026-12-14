@@ -155,7 +155,8 @@ Writing an answer's changes: a new card, then its art on the
 file it was written to; an update as the answer made it, over what the
 card holds then (through its tab when it is open, unsaved typing
 included). Each answer (each round of a big job) is one commit in the
-set's history ("Agent: …"). Archiving (a print file the agent archives)
+set's history ("Agent: …"), saying who asked and which AI answered
+([Who asked, and which AI](#who-asked-and-which-ai)). Archiving (a print file the agent archives)
 applies too and is listed ("print runs/proxies.toml · archived"):
 Undo, or the Archive, brings it back.
 
@@ -173,6 +174,54 @@ answer, aren't tied to one row), so Undo is answer-level only.
 "Suggest text for missing fields", Review Flagged Cards, Fix all of a
 lint and the balance check's suggestions come the same way: applied,
 with Undo.
+
+### Who asked, and which AI
+
+Every commit the agent makes records who asked for it and which AI made
+it, in the commit itself, so it goes to GitHub with the set's history
+and every collaborator sees it (`crate::attribution`,
+`card::attribution`). The commit's author is the person, the same as for
+their own edits: the GitHub account in a shared set, else the app's own
+name. The commit message is the summary, as before, followed by git
+trailers:
+
+```text
+Agent: created card/frost_kite.toml
+
+Agent: codex
+Model: gpt-5.2-codex
+Reasoning: high
+Requested-by: Fredrik Carlsson <1+fc@users.noreply.github.com>
+Prompt: Make a white flyer for the common slot
+```
+
+- **Agent**: `codex`, `claude` or `stub` (the built-in helper). For
+  art it is the image backend: `Codex image`, `OpenAI image`, `fal.ai`,
+  `mflux`, or the backend's name.
+- **Model**: the chat's model. With none picked, it is the CLI's
+  default as far as the app knows it (Codex's config). For art it is
+  the image model (`gpt-image-1`, Codex's art model).
+- **Reasoning**: the effort picked in the chat's header, else Codex's
+  configured one. It is left out when there is none.
+- **Requested-by**: the GitHub account ("Name <id+login@users.noreply…>")
+  when signed in, else the git user name in the set's folder, else the
+  computer's user name.
+- **Prompt**: the first 200 characters of the message, on one line, as
+  the chat shows it (a command's short text, not the whole request the
+  app builds). A round of a big job records the job's message. Anything
+  that looks like a key or token (`sk-…`, `ghp_…`, a long run of letters
+  and digits) becomes "[redacted]". It is left out for art.
+
+This covers every path where the agent commits: answers (the first
+batch and each later one), new cards copied from other sets, lore,
+dictionary, keyword and print-run changes, Fix with the agent, and art,
+both single images and batches (from the app or `generate-art`). Undo
+is your own change, so it is committed as yours: "Undo Agent: …". News
+and History show these commits as "You via Agent (Codex ·
+gpt-5.2-codex)", or with the person's name when someone else asked. A
+tooltip gives who asked, the AI with its reasoning, and the request
+([features.md](features.md#news-n)). Older agent commits, which have the
+author "Agent" and no trailers, still read "Agent".
 
 ## Big requests
 

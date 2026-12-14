@@ -249,6 +249,12 @@ with one line: "needs image generation: set it up in Settings ▸ AI (or
 MTG_ART=placeholder for placeholders)"; `--print-prompt`, `--dry-run`
 and `MTG_ART=placeholder` still work.
 
+What it writes is committed to the set's history: one commit for a single
+card, one for a batch ("Generate art for 12 cards"). Each is an agent
+change by the image backend and model, asked for by the git user name in
+the set's folder, else the computer's user name
+([agent.md](agent.md#who-asked-and-which-ai)).
+
 `--missing` draws one image for every card (and face) without real art
 (none, only placeholders, or a missing file; not cards with a
 `card_image`), `N` at a time (1 to 8, default `MTG_ART_PARALLEL` or 2;

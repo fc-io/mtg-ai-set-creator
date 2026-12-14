@@ -107,7 +107,9 @@ then, and changing the filter afterwards changes nothing
 `parallel` at a time, so an open card's sidebar shows its "Generating…"
 tile. Each finished image is written as the card's next version, made
 its art (shown and printed) and committed to the history on its own
-("Generate art for card/x.toml: card art/x.png"), as a single Generate art
+("Generate art for card/x.toml: card art/x.png", marked with who asked
+and the image backend and model:
+[agent.md](agent.md#who-asked-and-which-ai)), as a single Generate art
 is: a cancelled or half-failed batch keeps what it drew, and one bad
 image is undone alone. The status bar shows the progress ("Art 3/12 ·
 Counterspell…", then "Art: 11 done, 1 failed"), and so does the set
