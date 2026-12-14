@@ -219,7 +219,8 @@ impl Workspace {
                 self.write_all(cx);
                 let card = card::paths::rel(&root, &job.card);
                 let message = card::history::describe(&format!("Generate art for {card}:"), &written);
-                self.commit_history(Some(message), cx);
+                let mark = crate::attribution::art_mark(self.art_backend.as_ref(), &self.requester(cx));
+                self.commit_history_as(Some(message), Some(mark), cx);
             }
             Ok(_) => self.art_jobs[ix].error = Some("The art backend sent no images".into()),
             Err(err) => self.art_jobs[ix].error = Some(format!("{err:#}").into()),

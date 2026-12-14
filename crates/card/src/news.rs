@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 
 use crate::archive::Kind;
+use crate::attribution::{AgentMark, TRAILERS_FORMAT};
 use crate::history::{AGENT_NAME, DEFAULT_NAME, History};
 
 /// How many days the page lists at first, and how many more each "Show 10
@@ -29,13 +30,42 @@ const SECONDS_PER_DAY: i64 = 86_400;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Who {
     You,
+    /// An agent change from before they recorded who asked and which AI.
     Agent,
     /// Someone else in a shared set: `@login` for a GitHub account, else
     /// their git name.
     Person(String),
+    /// An agent change `by` asked for (you or someone else), with the AI
+    /// that made it ([`crate::attribution`]).
+    ViaAgent {
+        by: Box<Who>,
+        mark: AgentMark,
+    },
 }
 
 impl Who {
+    /// [`Self::of`], an agent change when the commit's `trailers`
+    /// ([`TRAILERS_FORMAT`]) say so. The person is the commit's author;
+    /// one by the app's own name in a shared set (made before it was
+    /// shared) is the GitHub account its `Requested-by` names, if any.
+    pub fn of_commit(name: &str, email: &str, me: Option<&str>, trailers: &str) -> Who {
+        let Some(mark) = AgentMark::parse(trailers) else { return Who::of(name, email, me) };
+        let mut by = Who::of(name, email, me);
+        if name == DEFAULT_NAME
+            && me.is_some()
+            && let Some((asked, address)) = mark.requested_by.rsplit_once('<')
+        {
+            let address = address.trim_end_matches('>');
+            if github_login(address).is_some() {
+                by = Who::of(asked.trim(), address, me);
+            }
+        }
+        if by == Who::Agent {
+            by = Who::You;
+        }
+        Who::ViaAgent { by: Box::new(by), mark }
+    }
+
     /// The commit's author from git's name and email, `me` being the set's
     /// own `user.email` (a shared set's GitHub account), if any.
     pub fn of(name: &str, email: &str, me: Option<&str>) -> Who {
@@ -50,12 +80,28 @@ impl Who {
         }
     }
 
-    pub fn label(&self) -> &str {
+    /// "You", "Agent", "@anna-b", "You via Agent (Codex · gpt-5.2-codex)".
+    pub fn label(&self) -> String {
         match self {
-            Who::You => "You",
-            Who::Agent => "Agent",
-            Who::Person(name) => name,
+            Who::You => "You".into(),
+            Who::Agent => "Agent".into(),
+            Who::Person(name) => name.clone(),
+            Who::ViaAgent { by, mark } => format!("{} via Agent ({})", by.label(), mark.ai()),
         }
+    }
+
+    /// An agent change's tooltip: who asked, the AI with its reasoning,
+    /// what was asked ([`AgentMark::detail`]); `None` for others.
+    pub fn detail(&self) -> Option<String> {
+        match self {
+            Who::ViaAgent { mark, .. } => Some(mark.detail()),
+            _ => None,
+        }
+    }
+
+    /// Whether the agent made it, old or new.
+    pub fn is_agent(&self) -> bool {
+        matches!(self, Who::Agent | Who::ViaAgent { .. })
     }
 }
 
@@ -495,7 +541,10 @@ impl NewsItem {
         self.edits += 1;
         self.last = commit.time;
         self.last_id = commit.id.clone();
-        if !self.who.contains(&commit.who) {
+        // Each once as the page says it: two requests to the same AI
+        // are one "You via Agent (…)".
+        let label = commit.who.label();
+        if !self.who.iter().any(|who| who.label() == label) {
             self.who.push(commit.who.clone());
         }
     }
@@ -506,17 +555,13 @@ impl NewsItem {
 /// Renames are git's, exact ones only in a partial clone (finding others
 /// would download old versions); [`days`] pairs the rest.
 pub fn load(history: &History, since: i64) -> anyhow::Result<Vec<NewsCommit>> {
-    let me = if history.is_shared() {
-        history.git(&["config", "user.email"]).ok().map(|email| email.trim().to_string())
-    } else {
-        None
-    };
+    let me = history.me();
     // git reads `@0` as no date at all.
     let since = format!("--since=@{}", since.max(1));
     let limit = format!("-n{MAX_COMMITS}");
     let renames = if history.is_partial() { "-M100%" } else { "-M" };
-    let format = "--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f%s%x1f";
-    let out = history.log_output(&["log", &since, &limit, format, "--name-status", renames, "-z"])?;
+    let format = format!("--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f{TRAILERS_FORMAT}%x1f%s%x1f");
+    let out = history.log_output(&["log", &since, &limit, &format, "--name-status", renames, "-z"])?;
     Ok(parse(&out, me.as_deref()))
 }
 
@@ -533,10 +578,10 @@ pub fn has_older(history: &History, since: i64) -> bool {
 fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
     out.split('\u{1e}')
         .filter_map(|chunk| {
-            let mut parts = chunk.splitn(6, '\u{1f}');
+            let mut parts = chunk.splitn(7, '\u{1f}');
             let id = parts.next()?.trim().to_string();
             let time = parts.next()?.parse().ok()?;
-            let (name, email) = (parts.next()?, parts.next()?);
+            let (name, email, trailers) = (parts.next()?, parts.next()?, parts.next()?);
             let message = parts.next()?.to_string();
             let mut fields = parts.next().unwrap_or_default().split('\0').map(str::trim).filter(|f| !f.is_empty());
             let mut files = Vec::new();
@@ -557,7 +602,7 @@ fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
                 let Some(path) = fields.next() else { break };
                 files.push((change, path.to_string()));
             }
-            Some(NewsCommit { id, time, message, who: Who::of(name, email, me), files })
+            Some(NewsCommit { id, time, message, who: Who::of_commit(name, email, me, trailers), files })
         })
         .collect()
 }

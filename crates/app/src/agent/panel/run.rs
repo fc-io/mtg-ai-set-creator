@@ -14,8 +14,11 @@ use std::time::{Duration, Instant};
 use futures::StreamExt as _;
 use gpui_kit::*;
 
+use card::attribution::AgentMark;
+
 use super::{AgentPanel, Chat, Message, apply, balance};
 use crate::agent::job::{Next, Stop};
+use crate::agent::models::{Choice, Engine};
 use crate::agent::{AgentAction, AgentContext, AgentReply, AgentRequest, Role, actions};
 use crate::art::gate::Hold;
 
@@ -77,6 +80,8 @@ pub(super) struct Request {
 struct Landing {
     /// The backend that answered.
     backend: String,
+    /// Who asked and which AI, for the answer's history commits.
+    mark: AgentMark,
     /// How many of the chat's messages its session has seen once it has
     /// this request: the ones before and the user's message (a round has
     /// none); the answer, when it lands right after, makes one more.
@@ -207,6 +212,7 @@ impl AgentPanel {
             None => self.chat.choice.clone(),
         };
         let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
+        let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
         let gate = self.art_gate.clone();
         let chat = match &id {
             Some(id) => self.chat_mut(id),
@@ -253,7 +259,8 @@ impl AgentPanel {
             }
             backend.reply(AgentRequest { context, message, history, stream: Some(stream), chat: session }).await
         });
-        let landing = Landing { backend: name, sent, round: request.round, fresh: request.fresh.is_some(), folder };
+        let landing =
+            Landing { backend: name, mark, sent, round: request.round, fresh: request.fresh.is_some(), folder };
         let track = request.track;
         let task = cx.spawn_in(window, {
             let id = id.clone();
@@ -299,6 +306,51 @@ impl AgentPanel {
         }
         self.start_dots(cx);
         cx.notify();
+    }
+
+    /// Who asks for `request` in chat `id` (the shown one if `None`) and
+    /// which AI answers: the chat's `choice`, else the default's, with the
+    /// CLI's default model and effort when none was picked
+    /// ([`crate::attribution::agent_mark`]). A round asks what the job's
+    /// message asked.
+    fn answer_mark(
+        &self,
+        id: Option<&str>,
+        choice: Option<Choice>,
+        backend: &str,
+        request: &Request,
+        cx: &App,
+    ) -> AgentMark {
+        let choice = choice.or_else(|| self.default_choice.clone());
+        let default_model = choice.as_ref().and_then(|choice| match choice.engine {
+            Engine::Codex => self
+                .models
+                .as_ref()
+                .and_then(|models| models.default_model(Engine::Codex).map(String::from))
+                .or_else(crate::agent::models::codex_default_model),
+            _ => None,
+        });
+        let chat = match id {
+            Some(id) => self.chat_ref(id),
+            None => Some(&self.chat),
+        };
+        let asked = match request.round {
+            false => request.shown.clone().unwrap_or_else(|| request.message.clone()),
+            true => chat
+                .and_then(|chat| chat.messages.iter().rev().find(|message| message.role == Role::User))
+                .map(|message| message.text.to_string())
+                .unwrap_or_default(),
+        };
+        let requester = crate::attribution::requester(self.root.as_deref().unwrap_or(Path::new("")), cx);
+        let effort = self.codex_effort();
+        crate::attribution::agent_mark(
+            choice.as_ref(),
+            backend,
+            default_model.as_deref(),
+            effort.as_deref(),
+            &requester,
+            &asked,
+        )
     }
 
     /// Moves the thinking dots while any chat waits for an answer, which
@@ -434,7 +486,10 @@ impl AgentPanel {
             true => Vec::new(),
             false => crate::agent::job::done_items(&actions, root.as_deref().unwrap_or(Path::new("")), &landing.folder),
         };
-        let delivered = self.deliver(message, actions, reply.errors.clone(), window, cx);
+        if let Some(chat) = self.chat_mut(id) {
+            chat.mark = Some(landing.mark.clone());
+        }
+        let delivered = self.deliver(message, actions, reply.errors.clone(), &landing.mark, window, cx);
         let Some(chat) = self.chat_mut(id) else { return };
         let at = chat.messages.len();
         let message = delivered.message;
@@ -523,6 +578,7 @@ impl AgentPanel {
         mut message: Message,
         actions: Vec<AgentAction>,
         errors: Vec<String>,
+        mark: &AgentMark,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Delivered {
@@ -534,7 +590,7 @@ impl AgentPanel {
         let mut batches = actions::batches(actions).into_iter();
         let now = batches.next().unwrap_or_default();
         let first = now.len();
-        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(now, window, cx));
+        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_actions(now, mark, window, cx));
         let failed = match result {
             Ok(Ok(applied)) => {
                 message.applied = applied;

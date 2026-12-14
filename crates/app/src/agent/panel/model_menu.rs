@@ -120,7 +120,7 @@ impl AgentPanel {
     }
 
     /// Codex's configured reasoning effort, as last asked.
-    fn codex_effort(&self) -> Option<String> {
+    pub(super) fn codex_effort(&self) -> Option<String> {
         self.models.as_ref().and_then(|models| models.codex_effort.clone())
     }
 

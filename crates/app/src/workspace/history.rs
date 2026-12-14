@@ -1,7 +1,8 @@
 //! The set's history (`card::history`, a git repository of the app's own
 //! in `<set>/.mtg/history.git`): a snapshot when the set opens, a commit
 //! after each agent reply that changed files ("Agent: created
-//! card/x.toml", by the agent), one after each burst of other changes
+//! card/x.toml", with who asked and which AI: `crate::attribution`), one
+//! after each burst of other changes
 //! ("Edit card/y.toml": `history::commit_due`, 5 s after the last change,
 //! 60 s after the first at most), one for each deletion, archive restore
 //! and version restore, and one on quit. Every text tab lists the versions
@@ -14,7 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use card::history::{self, Author, History};
+use card::attribution::AgentMark;
+use card::history::{self, History};
 use card::project as files;
 use gpui_kit::*;
 
@@ -23,12 +25,13 @@ use crate::agent::Applied;
 
 pub type SharedHistory = Arc<Mutex<History>>;
 
-/// Commits what changed: with `message`, or described from the files.
-pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::Result<Option<String>> {
-    let author = match message {
-        Some(message) if message.starts_with("Agent:") => Author::Agent,
-        _ => Author::You,
-    };
+/// Commits what changed: with `message`, or described from the files;
+/// an agent change when `agent` says who asked and which AI.
+pub(super) fn commit(
+    history: &SharedHistory,
+    message: Option<&str>,
+    agent: Option<&AgentMark>,
+) -> anyhow::Result<Option<String>> {
     let history = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
     let changed = history.changed_files()?;
     if changed.is_empty() {
@@ -36,7 +39,7 @@ pub(super) fn commit(history: &SharedHistory, message: Option<&str>) -> anyhow::
     }
     let message =
         message.map(String::from).unwrap_or_else(|| history::describe_changes(history.root(), "Edit", &changed));
-    history.commit_by(&message, author)
+    history.commit_as(&message, agent)
 }
 
 /// "Agent: created card/x.toml, updated card/y.toml".
@@ -64,6 +67,12 @@ pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
 }
 
 impl Workspace {
+    /// Who asks for the agent's and art's changes in this set
+    /// ([`crate::attribution::requester`]).
+    pub fn requester(&self, cx: &App) -> String {
+        crate::attribution::requester(&self.root(cx), cx)
+    }
+
     /// Opens the set's history and records the set as it is.
     pub(super) fn open_history(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.history_idle = None;
@@ -82,10 +91,20 @@ impl Workspace {
     /// Commits what changed in the background, then lists the versions in
     /// the card tabs again.
     pub(super) fn commit_history(&mut self, message: Option<String>, cx: &mut Context<Self>) {
+        self.commit_history_as(message, None, cx);
+    }
+
+    /// [`Self::commit_history`], an agent change when `agent` is given.
+    pub(super) fn commit_history_as(
+        &mut self,
+        message: Option<String>,
+        agent: Option<AgentMark>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(history) = self.history.clone() else { return };
         self.history_idle = None;
         self.history_first_change = None;
-        let task = cx.background_spawn(async move { commit(&history, message.as_deref()) });
+        let task = cx.background_spawn(async move { commit(&history, message.as_deref(), agent.as_ref()) });
         cx.spawn(async move |this, cx| {
             if let Err(err) = task.await {
                 eprintln!("mtg-ai-set-creator: history: {err:#}");
@@ -99,12 +118,18 @@ impl Workspace {
         .detach();
     }
 
-    /// [`Self::commit_history`] once `first` (files being written in the
-    /// background) is done.
-    pub(super) fn commit_history_after(&mut self, first: Task<()>, message: Option<String>, cx: &mut Context<Self>) {
+    /// [`Self::commit_history_as`] once `first` (files being written in
+    /// the background) is done.
+    pub(super) fn commit_history_after(
+        &mut self,
+        first: Task<()>,
+        message: Option<String>,
+        agent: Option<AgentMark>,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| {
             first.await;
-            this.update(cx, |this, cx| this.commit_history(message, cx)).ok();
+            this.update(cx, |this, cx| this.commit_history_as(message, agent, cx)).ok();
         })
         .detach();
     }
@@ -114,7 +139,7 @@ impl Workspace {
         self.history_idle = None;
         self.history_first_change = None;
         if let Some(history) = &self.history
-            && let Err(err) = commit(history, message)
+            && let Err(err) = commit(history, message, None)
         {
             eprintln!("mtg-ai-set-creator: history: {err:#}");
         }

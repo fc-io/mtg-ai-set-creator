@@ -21,6 +21,10 @@
 //!
 //! Both batches take `--only <card files>` (comma-separated) and, when
 //! cards fail, end with the command that draws just those again.
+//!
+//! What it writes is one commit in the set's history, as the app's art
+//! is: an agent change asked for by the CLI's user, with the image
+//! backend and model ([`record`], `crate::attribution`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -122,10 +126,14 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let generated = futures::executor::block_on(backend.generate(request))?;
     let base = art_versions::version_base_at(&root, &card, Some(&path));
     let first = art_versions::next_card_version_at(&root, &card, Some(&path));
+    let mut written = Vec::new();
     for (number, image) in (first..).zip(&generated.images) {
         let target = write_art(&root, &art_versions::numbered_path(&base, number, "png"), &image.bytes)?;
         println!("{target}");
+        written.push(target);
     }
+    let file = card::paths::rel(&root, &path);
+    record(&root, backend.as_ref(), &card::history::describe(&format!("Generate art for {file}:"), &written), &written);
     eprintln!("{} in {:.1} s", generated.images.len(), started.elapsed().as_secs_f32());
     if let Some(failures) = generated.failures() {
         eprintln!("{failures}");
@@ -402,6 +410,15 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
         }
     }));
     eprintln!("{}", summary(&batch, started.elapsed()));
+    // The images and the cards that took them, as one history step.
+    let done: Vec<&BatchItem> = batch.items.iter().filter(|item| matches!(item.status, Status::Done(_))).collect();
+    let mut files: Vec<String> = done.iter().map(|item| card::paths::rel(root, &item.card)).collect();
+    files.extend(done.iter().filter_map(|item| match &item.status {
+        Status::Done(art) => Some(art.clone()),
+        _ => None,
+    }));
+    let message = format!("Generate art for {} card{}", done.len(), plural(done.len()));
+    record(root, backend.as_ref(), &message, &files);
     // The pace, for the next estimate.
     crate::art::timing::record(backend.name(), batch.counts().done, args.parallel, started.elapsed());
     if let Some(command) = retry_command(args, &batch) {
@@ -493,6 +510,22 @@ async fn draw(
     let generated = backend.generate(request).await.map_err(|err| format!("{err:#}"))?;
     let image = generated.images.first().ok_or("the art backend sent no images")?;
     write_version(&root, &path, face, &image.bytes, adopt).map_err(|err| format!("{err:#}"))
+}
+
+/// Commits `files` (relative to the set at `root`) to its history with
+/// `message`, as an agent change the CLI's user asked `backend` for
+/// ([`crate::attribution::cli_requester`]). A failure is only a warning:
+/// the images are written.
+fn record(root: &Path, backend: &dyn ArtBackend, message: &str, files: &[String]) {
+    if files.is_empty() {
+        return;
+    }
+    let mark = crate::attribution::art_mark(backend, &crate::attribution::cli_requester(root));
+    let result =
+        card::history::History::open(root).and_then(|history| history.commit_files_as(message, files, Some(&mark)));
+    if let Err(err) = result {
+        eprintln!("generate-art: the set's history didn't record it: {err:#}");
+    }
 }
 
 /// Face `face` of the card at `path`, as a card of its own.

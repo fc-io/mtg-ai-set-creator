@@ -1,4 +1,5 @@
 use super::*;
+use crate::attribution::AgentMark;
 
 const DAY: i64 = 86_400;
 /// 2026-12-08 00:00 UTC, a Tuesday.
@@ -200,6 +201,44 @@ fn authors_read_as_you_agent_or_their_login() {
 }
 
 #[test]
+fn agent_changes_read_as_who_asked_via_which_ai() {
+    let me = Some("1+me@users.noreply.github.com");
+    let trailers = "Agent: codex\u{1d}Model: gpt-5.2-codex\u{1d}Reasoning: high\u{1d}\
+                    Requested-by: Me Myself <1+me@users.noreply.github.com>\u{1d}Prompt: A white flyer";
+    let mine = Who::of_commit("Me Myself", "1+me@users.noreply.github.com", me, trailers);
+    assert_eq!(mine.label(), "You via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(
+        mine.detail().unwrap(),
+        "Asked by Me Myself <1+me@users.noreply.github.com>\nAI: Codex · gpt-5.2-codex, high\n\
+         Asked: \u{201c}A white flyer\u{201d}"
+    );
+    let anna = Who::of_commit("Anna B", "42+anna-b@users.noreply.github.com", me, "Agent: claude\u{1d}Model: opus");
+    assert_eq!(anna.label(), "@anna-b via Agent (Claude · opus)");
+    assert_eq!(Who::of_commit("Bo", "bo@example.com", me, "Agent: stub").label(), "Bo via Agent (Built-in helper)");
+    // Made before the set was shared, by the app's own name: who asked.
+    let before = "Agent: codex\u{1d}Requested-by: Anna B <42+anna-b@users.noreply.github.com>";
+    let old = Who::of_commit(crate::history::DEFAULT_NAME, "history@x", me, before);
+    assert_eq!(old.label(), "@anna-b via Agent (Codex)");
+    // Older agent commits, and other people's own edits, as they were.
+    assert_eq!(Who::of_commit("Agent", "agent@x", me, ""), Who::Agent);
+    assert_eq!(Who::Agent.label(), "Agent");
+    assert_eq!(Who::of_commit("Anna B", "42+anna-b@users.noreply.github.com", me, "").label(), "@anna-b");
+    assert_eq!(Who::of_commit("Me", "1+me@users.noreply.github.com", me, "Signed-off-by: x").label(), "You");
+}
+
+#[test]
+fn a_line_lists_each_requester_and_ai_once() {
+    let mark = |prompt: &str| AgentMark::new("codex", "gpt-5.2", "Me").with_prompt(prompt);
+    let via = |prompt: &str| Who::ViaAgent { by: Box::new(Who::You), mark: mark(prompt) };
+    let edit = |id: &str, time: i64, who: Who| commit(id, time, "Edit", who, &[(Change::Modified, "card/a.toml")]);
+    let commits =
+        [edit("3", TUE + 300, via("second")), edit("2", TUE + 200, Who::Agent), edit("1", TUE + 100, via("first"))];
+    let days = days(&commits, utc);
+    let labels: Vec<String> = days[0].groups[0].1[0].who.iter().map(Who::label).collect();
+    assert_eq!(labels, ["You via Agent (Codex · gpt-5.2)", "Agent"]);
+}
+
+#[test]
 fn changed_fields_lists_top_level_keys_and_tables_one_down() {
     let parse = |text: &str| text.parse::<toml::Table>().unwrap();
     let before =
@@ -218,7 +257,8 @@ fn loads_the_log_with_statuses_renames_and_fields() {
     let history = History::open(root).unwrap();
     write("card/a.toml", "name = \"A\"\nrules = \"Flying\"\n");
     write("card/b.toml", "name = \"B\"\nrules = \"Long enough text to be found as a rename\"\n");
-    history.commit_by("Agent: created card/a.toml, card/b.toml", crate::history::Author::Agent).unwrap();
+    let mark = AgentMark::new("codex", "gpt-5.2-codex", "Fredrik Carlsson").with_prompt("Two cards");
+    history.commit_as("Agent: created card/a.toml, card/b.toml", Some(&mark)).unwrap();
     write("card/a.toml", "name = \"A\"\nrules = \"Trample\"\n");
     history.commit("Edit card/a.toml").unwrap();
     std::fs::rename(root.join("card/b.toml"), root.join("card/c.toml")).unwrap();
@@ -232,7 +272,9 @@ fn loads_the_log_with_statuses_renames_and_fields() {
     assert_eq!(files[0].0, "Archive card/a.toml");
     assert_eq!(files[0].2, [(Change::Deleted, "card/a.toml".to_string())]);
     assert_eq!(files[1].2, [(Change::Renamed { from: "card/b.toml".into() }, "card/c.toml".to_string())]);
-    assert_eq!(files[3].1, Who::Agent);
+    assert_eq!(files[3].0, "Agent: created card/a.toml, card/b.toml", "the summary, without the trailers");
+    assert_eq!(files[3].1, Who::ViaAgent { by: Box::new(Who::You), mark: mark.clone() });
+    assert_eq!(files[3].1.label(), "You via Agent (Codex · gpt-5.2-codex)");
     assert_eq!(files[2].1, Who::You);
     assert!(load(&history, card_now() + DAY).unwrap().is_empty(), "nothing since tomorrow");
     assert!(has_older(&history, card_now() + DAY));

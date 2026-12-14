@@ -245,6 +245,10 @@ fn using_the_new_art_right_away_makes_each_image_the_cards_art(cx: &mut TestAppC
     let files: Vec<&str> = step.files.iter().map(|(_, path)| path.as_str()).collect();
     assert!(step.entry.message.starts_with("Generate art for"), "{}", step.entry.message);
     assert!(files.contains(&"card/alpha.toml") && files.contains(&alpha.as_str()), "{files:?}");
+    // By the image backend, for whoever asked.
+    assert_eq!(step.entry.who.label(), "You via Agent (Ready art)");
+    let card::news::Who::ViaAgent { mark, .. } = &step.entry.who else { unreachable!() };
+    assert!(!mark.requested_by.is_empty() && mark.prompt.is_empty(), "{mark:?}");
     // Kept for next time.
     assert!(Session::load(&root).use_new_art);
     workspace.update(cx, |this, cx| {

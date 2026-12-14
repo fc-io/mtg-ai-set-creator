@@ -174,6 +174,7 @@ fn a_new_cards_art_is_drawn_for_the_file_it_was_written_to(cx: &mut TestAppConte
         .update_in(cx, |this, window, cx| {
             this.apply_agent_actions(
                 vec![AgentAction::CreateCard { card: new, art: vec![2], folder: String::new(), from: None }],
+                &Default::default(),
                 window,
                 cx,
             )
@@ -366,7 +367,9 @@ fn accepting_several_cards_opens_the_first_and_draws_placeholders_in_the_backgro
         AgentAction::UpdateCard { path: alpha.clone(), text: "name = \"alpha\"\ntype_line = \"Instant\"\n".into() },
         AgentAction::CreateCard { card: new("three"), art: vec![1], folder: String::new(), from: None },
     ];
-    let applied = workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(actions, window, cx)).unwrap();
+    let applied = workspace
+        .update_in(cx, |this, window, cx| this.apply_agent_actions(actions, &Default::default(), window, cx))
+        .unwrap();
     let chips: Vec<_> = applied.iter().map(|chip| chip.verb).collect();
     assert_eq!(chips, ["Created", "Created", "Updated", "Created", "Generating art for"]);
     // Only the first card opens; the others are chips.
@@ -381,6 +384,24 @@ fn accepting_several_cards_opens_the_first_and_draws_placeholders_in_the_backgro
     let mut names = workspace.read_with(cx, |this, _| this.search.cards().map(|c| c.name.clone()).collect::<Vec<_>>());
     names.sort();
     assert_eq!(names, ["alpha", "one", "three", "two"]);
+}
+
+#[gpui_kit::test]
+fn an_answers_commit_says_who_asked_and_which_ai(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let alpha = card(&workspace, "alpha", cx);
+    let mark = card::attribution::AgentMark::new("codex", "gpt-5.2-codex", "Fredrik Carlsson")
+        .with_reasoning("high")
+        .with_prompt("Make alpha an instant");
+    let actions =
+        vec![AgentAction::UpdateCard { path: alpha, text: "name = \"alpha\"\ntype_line = \"Instant\"\n".into() }];
+    workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(actions, &mark, window, cx)).unwrap();
+    cx.run_until_parked();
+    let log = workspace.read_with(cx, |this, _| this.history.clone().unwrap().lock().unwrap().log(0, 5).unwrap());
+    let step =
+        log.iter().find(|commit| commit.entry.message == "Agent: updated card/alpha.toml").expect("the answer's step");
+    assert_eq!(step.entry.who, card::news::Who::ViaAgent { by: Box::new(card::news::Who::You), mark });
+    assert_eq!(step.entry.who.label(), "You via Agent (Codex · gpt-5.2-codex)");
 }
 
 #[gpui_kit::test]

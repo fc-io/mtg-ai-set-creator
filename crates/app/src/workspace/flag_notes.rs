@@ -28,7 +28,7 @@ impl Workspace {
         let Some(history) = self.history.clone() else { return };
         let task = cx.background_spawn(async move {
             if let Some(message) = snapshot
-                && let Err(err) = super::history::commit(&history, Some(message))
+                && let Err(err) = super::history::commit(&history, Some(message), None)
             {
                 eprintln!("mtg-ai-set-creator: history: {err:#}");
             }

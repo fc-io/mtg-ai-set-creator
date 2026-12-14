@@ -94,7 +94,9 @@ fn renaming_a_card_takes_its_art_print_runs_and_tab_along_and_undo_brings_them_b
         AgentAction::UpdateCard { path: sveda.clone(), text: updated },
         AgentAction::Rename { from: singe.clone(), to: sveda.clone() },
     ];
-    let applied = workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(actions, window, cx)).unwrap();
+    let applied = workspace
+        .update_in(cx, |this, window, cx| this.apply_agent_actions(actions, &Default::default(), window, cx))
+        .unwrap();
     let chips: Vec<_> = applied.iter().map(|chip| (chip.verb, chip.path.clone())).collect();
     assert_eq!(chips, [("Updated", singe.clone()), ("Renamed", sveda.clone())]);
     assert_eq!(applied[1].changes, ["from card/singe.toml, with 2 art versions"]);
@@ -177,7 +179,9 @@ fn rename_many(n: usize, cx: &mut TestAppContext) {
     let (first, rest) = crate::agent::actions::batch(actions);
     assert!(rest.is_empty());
     let started = Instant::now();
-    let applied = workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(first, window, cx)).unwrap();
+    let applied = workspace
+        .update_in(cx, |this, window, cx| this.apply_agent_actions(first, &Default::default(), window, cx))
+        .unwrap();
     let took = started.elapsed();
     eprintln!("{n} agent renames (each card with its art, a print run, 3 open tabs) applied in {took:?}");
     assert_eq!(applied.len(), n);
@@ -240,7 +244,9 @@ fn accept(
 ) {
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
     let actions = review::decide(list, &root, chosen, false);
-    workspace.update_in(cx, |this, window, cx| this.apply_agent_actions(actions, window, cx)).unwrap();
+    workspace
+        .update_in(cx, |this, window, cx| this.apply_agent_actions(actions, &Default::default(), window, cx))
+        .unwrap();
 }
 
 #[gpui_kit::test]

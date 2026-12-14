@@ -348,6 +348,25 @@ fn missing_art_still_becomes_each_cards_art() {
 }
 
 #[test]
+fn the_batch_is_one_history_step_by_the_clis_user_and_the_image_backend() {
+    let dir = set();
+    let root = dir.path();
+    draw_batch(&batch_args(root, None), Arc::new(ReadyArt { fails: "" })).unwrap().expect("the batch");
+    let history = card::history::History::open(root).unwrap();
+    let log = history.log(0, 5).unwrap();
+    assert_eq!(log.len(), 1, "only what it wrote: {log:?}");
+    let commit = &log[0];
+    assert_eq!(commit.entry.message, "Generate art for 2 cards");
+    let files: Vec<&str> = commit.files.iter().map(|(_, file)| file.as_str()).collect();
+    assert_eq!(files, ["card art/beta.png", "card art/gamma.png", "card/beta.toml", "card/gamma.toml"]);
+    let card::news::Who::ViaAgent { by, mark } = &commit.entry.who else { panic!("{:?}", commit.entry.who) };
+    assert_eq!(**by, card::news::Who::You);
+    assert_eq!(mark.ai(), "Ready art");
+    assert_eq!(mark.requested_by, crate::attribution::cli_requester(root));
+    assert_eq!(commit.entry.who.label(), "You via Agent (Ready art)");
+}
+
+#[test]
 fn the_retry_command_quotes_what_a_shell_would_split() {
     assert_eq!(shell_quoted("card/beta.toml,card/x-2.toml"), "card/beta.toml,card/x-2.toml");
     assert_eq!(shell_quoted("/sets/My Set"), "'/sets/My Set'");

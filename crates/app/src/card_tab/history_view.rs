@@ -192,11 +192,18 @@ impl CardTab {
                     "{}{} · {} · {}",
                     ago(entry.time, now),
                     if ix == 0 { " · latest" } else { "" },
-                    entry.author.label(),
+                    entry.who.label(),
                     short(&entry.id)
                 );
+                // An agent change: who asked, the AI and what they asked.
+                let tip = entry.who.detail().map(SharedString::from);
                 div()
                     .id(SharedString::from(format!("version-{}", entry.id)))
+                    .when_some(tip, |el, tip| {
+                        el.tooltip(move |window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                        })
+                    })
                     .flex()
                     .flex_col()
                     .px_2()
@@ -379,7 +386,13 @@ mod tests {
     use super::{Entry, HistoryState, ago, summary};
 
     fn entry(time: i64) -> Entry {
-        Entry { id: time.to_string(), time, author: card::history::Author::You, message: String::new() }
+        Entry {
+            id: time.to_string(),
+            time,
+            author: card::history::Author::You,
+            who: card::news::Who::You,
+            message: String::new(),
+        }
     }
 
     #[test]

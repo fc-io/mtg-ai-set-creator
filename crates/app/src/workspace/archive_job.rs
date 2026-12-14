@@ -117,7 +117,7 @@ impl Workspace {
             let _running = running.lock();
             let commit = |message: Option<&str>| {
                 if let Some(history) = &history
-                    && let Err(err) = commit(history, message)
+                    && let Err(err) = commit(history, message, None)
                 {
                     eprintln!("mtg-ai-set-creator: history: {err:#}");
                 }

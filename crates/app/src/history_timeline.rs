@@ -125,13 +125,20 @@ impl Render for HistoryTimeline {
                             )
                             .child(
                                 div()
+                                    .id(SharedString::from(format!("by-{}", entry.id)))
                                     .flex_none()
                                     .text_size(theme::TEXT_UI_SM_SIZE)
                                     .text_color(colors.text_placeholder)
+                                    // An agent change: who asked, the AI and what they asked.
+                                    .when_some(entry.who.detail().map(SharedString::from), |el, tip| {
+                                        el.tooltip(move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                                        })
+                                    })
                                     .child(format!(
                                         "{} · {} · {}",
                                         crate::card_tab::ago(entry.time, now),
-                                        entry.author.label(),
+                                        entry.who.label(),
                                         &entry.id[..entry.id.len().min(7)]
                                     )),
                             ),

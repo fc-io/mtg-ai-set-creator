@@ -115,6 +115,9 @@ struct Chat {
     apply_queue: Vec<apply::Applying>,
     /// The backend and model its header picked; `None`: the default.
     choice: Option<super::models::Choice>,
+    /// Who asked for the answer being written and which AI made it, for
+    /// its history commits ([`crate::attribution`]).
+    mark: Option<card::attribution::AgentMark>,
     /// Its big job: running in rounds, or stopped for Continue ([`rounds`]).
     job: Option<super::job::Job>,
     /// The job's next round, once the last one's changes are written.
@@ -139,6 +142,7 @@ impl Chat {
             applying: None,
             apply_queue: Vec::new(),
             choice: None,
+            mark: None,
             job: None,
             deferred: None,
             queue: Vec::new(),

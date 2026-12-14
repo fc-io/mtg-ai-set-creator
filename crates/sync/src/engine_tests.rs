@@ -283,6 +283,65 @@ fn deleted_on_one_side_and_edited_on_the_other() {
 }
 
 #[test]
+fn agent_changes_keep_who_asked_and_the_ai_through_syncs_and_merges() {
+    use card::attribution::AgentMark;
+    use card::news::Who;
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    // Anna's agent answer, and an edit of Fredrik's at the same time: her
+    // sync pushes it, his merges it.
+    anna.write("card/shivan_dragon.toml", "name = \"Shivan Dragon\"\n");
+    let mark = AgentMark::new("codex", "gpt-5.2-codex", "Anna <a@example.com>")
+        .with_reasoning("high")
+        .with_prompt("A red dragon");
+    anna.history.lock().unwrap().commit_as("Agent: created card/shivan_dragon.toml", Some(&mark)).unwrap();
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Light."));
+    assert!(matches!(anna.sync(), Outcome::Synced { pushed: true, .. }));
+    let Outcome::Synced { pulled, pushed: true } = fredrik.sync() else { panic!("should sync") };
+    assert_eq!(pulled, ["card/shivan_dragon.toml"]);
+    // His own agent answer after the merge; her sync merges it back.
+    fredrik.write("card/llanowar_elves.toml", "name = \"Llanowar Elves\"\n");
+    let his = AgentMark::new("claude", "opus", "Fredrik <f@example.com>").with_prompt("An elf");
+    fredrik.history.lock().unwrap().commit_as("Agent: created card/llanowar_elves.toml", Some(&his)).unwrap();
+    anna.write("set.toml", "name = \"Test Set\"\ncode = \"TS2\"\n");
+    fredrik.sync();
+    assert!(matches!(anna.sync(), Outcome::Synced { pushed: true, .. }));
+    fredrik.sync();
+
+    let by = |person: &Person, file: &str| {
+        let history = person.history.lock().unwrap();
+        let log = history.file_log(file, 0, 1).unwrap();
+        (log[0].who.label(), log[0].who.clone())
+    };
+    // Each sees the other's by name, their own as You, the AI and the
+    // trailers as written: nothing rewritten to the person syncing.
+    let (label, who) = by(&fredrik, "card/shivan_dragon.toml");
+    assert_eq!(label, "Anna via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(who, Who::ViaAgent { by: Box::new(Who::Person("Anna".into())), mark: mark.clone() });
+    assert_eq!(by(&anna, "card/shivan_dragon.toml").0, "You via Agent (Codex · gpt-5.2-codex)");
+    assert_eq!(by(&anna, "card/llanowar_elves.toml").0, "Fredrik via Agent (Claude · opus)");
+    assert_eq!(by(&fredrik, "card/llanowar_elves.toml").0, "You via Agent (Claude · opus)");
+    let raw =
+        fredrik.repo.git(&["log", "--format=%an <%ae>|%(trailers:only,unfold)", "-1", "--", "card/shivan_dragon.toml"]);
+    assert_eq!(
+        raw.unwrap().trim(),
+        "Anna <a@example.com>|Agent: codex\nModel: gpt-5.2-codex\nReasoning: high\nRequested-by: Anna <a@example.com>\n\
+         Prompt: A red dragon"
+    );
+    // On GitHub too.
+    let remote = fredrik.repo.config("remote.origin.url").unwrap();
+    let on_github = fredrik.repo.git(&[
+        &format!("--git-dir={remote}"),
+        "log",
+        "main",
+        "--format=%an|%s|%(trailers:key=Agent,valueonly)",
+    ]);
+    let on_github = on_github.unwrap();
+    assert!(on_github.contains("Anna|Agent: created card/shivan_dragon.toml|codex"), "{on_github}");
+    assert!(on_github.contains("Fredrik|Agent: created card/llanowar_elves.toml|claude"), "{on_github}");
+}
+
+#[test]
 fn a_push_race_merges_and_pushes_again() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());

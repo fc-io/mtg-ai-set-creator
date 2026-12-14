@@ -1,10 +1,12 @@
 //! Carrying out an agent answer's actions: writing its new cards,
 //! updates, lore, print files and renames, starting its art, and its
-//! history commit (`docs/agent.md`, "Applied changes").
+//! history commit, marked with who asked and which AI (`crate::attribution`;
+//! `docs/agent.md`, "Applied changes").
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use card::attribution::AgentMark;
 use card::{Card, art_versions, project as files};
 use gpui_kit::*;
 
@@ -12,14 +14,16 @@ use super::{Workspace, history};
 use crate::agent::{AgentAction, Applied};
 
 impl Workspace {
-    /// Carries out what the agent's reply asks for, and says what it did.
+    /// Carries out what the agent's reply asks for, and says what it did;
+    /// its history commit carries `mark` (who asked, which AI).
     pub fn apply_agent_actions(
         &mut self,
         actions: Vec<AgentAction>,
+        mark: &AgentMark,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Vec<Applied>> {
-        self.apply_agent_batch(actions, true, window, cx)
+        self.apply_agent_batch(actions, true, mark, window, cx)
     }
 
     /// [`Self::apply_agent_actions`], opening the first card and lore page
@@ -28,6 +32,7 @@ impl Workspace {
         &mut self,
         actions: Vec<AgentAction>,
         open: bool,
+        mark: &AgentMark,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Vec<Applied>> {
@@ -145,7 +150,7 @@ impl Workspace {
         match history::describe_reply(&applied, &root) {
             Some(message) => {
                 self.write_all(cx);
-                self.commit_history_after(drawn, Some(message), cx);
+                self.commit_history_after(drawn, Some(message), Some(mark.clone()), cx);
             }
             None => drawn.detach(),
         }

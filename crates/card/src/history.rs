@@ -26,6 +26,8 @@ use std::sync::OnceLock;
 
 use anyhow::{Context as _, bail};
 
+use crate::attribution::AgentMark;
+
 /// The app's folder in a set.
 pub const APP_DIR: &str = ".mtg";
 /// What the history doesn't record (`info/exclude`).
@@ -95,6 +97,9 @@ pub struct Entry {
     pub message: String,
     /// Who made the change: [`Author::Agent`] for an agent reply.
     pub author: Author,
+    /// Who made it as News and History say it: "You", "@anna-b", "You
+    /// via Agent (Codex · gpt-5.2-codex)" ([`crate::news::Who`]).
+    pub who: crate::news::Who,
 }
 
 /// Who made a commit: the agent, or you (edits, restores, deletions).
@@ -113,7 +118,8 @@ impl Author {
     }
 }
 
-/// The author name agent commits carry.
+/// The author name agent commits carried before they recorded who asked
+/// and which AI ([`crate::attribution`]); still read.
 pub(crate) const AGENT_NAME: &str = "Agent";
 
 /// Who made a commit and when ([`History::introduced`]).
@@ -312,11 +318,20 @@ impl History {
     /// Commits everything that changed with `message`; the commit's id, or
     /// `None` when nothing changed.
     pub fn commit(&self, message: &str) -> anyhow::Result<Option<String>> {
-        self.commit_by(message, Author::You)
+        self.commit_as(message, None)
     }
 
-    /// [`Self::commit`] as `author`.
+    /// [`Self::commit`] as `author`: an agent change without a mark
+    /// records an unknown AI ([`Self::commit_as`]).
     pub fn commit_by(&self, message: &str, author: Author) -> anyhow::Result<Option<String>> {
+        let unknown = AgentMark::default();
+        self.commit_as(message, (author == Author::Agent).then_some(&unknown))
+    }
+
+    /// [`Self::commit`], an agent change when `agent` says who asked and
+    /// which AI: its trailers under `message` ([`crate::attribution`]),
+    /// by the same author as the person's own edits.
+    pub fn commit_as(&self, message: &str, agent: Option<&AgentMark>) -> anyhow::Result<Option<String>> {
         // Someone is merging or rebasing by hand in a shared set: their
         // half-done files aren't a version to record.
         if self.shared && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists()) {
@@ -331,13 +346,22 @@ impl History {
         if staged.status.success() && has_head {
             return Ok(None);
         }
-        let mut args = vec!["commit", "-q", "--allow-empty", "--no-verify", "-m", message];
-        let agent = format!("--author={AGENT_NAME} <agent@mtg-ai-set-creator.invalid>");
-        if author == Author::Agent {
-            args.push(&agent);
-        }
-        self.git(&args)?;
+        let message = match agent {
+            Some(mark) => mark.message(message),
+            None => message.to_string(),
+        };
+        self.git(&["commit", "-q", "--allow-empty", "--no-verify", "-m", &message])?;
         Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
+    }
+
+    /// The email of a shared set's commits (the GitHub account's), whose
+    /// changes are "You" ([`crate::news::Who::of`]); none in the app's own
+    /// history, where every commit is.
+    pub fn me(&self) -> Option<String> {
+        if !self.shared {
+            return None;
+        }
+        self.git(&["config", "user.email"]).ok().map(|email| email.trim().to_string()).filter(|e| !e.is_empty())
     }
 
     /// The held-back files ([`HELD`]); none outside a shared set.
@@ -363,8 +387,10 @@ impl History {
     /// first: `limit` of them after the newest `skip`.
     pub fn file_log(&self, file: &str, skip: usize, limit: usize) -> anyhow::Result<Vec<Entry>> {
         let (skip, limit) = (format!("--skip={skip}"), format!("-n{limit}"));
-        let out = self.log_output(&["log", &skip, &limit, LOG_FORMAT, "--", file])?;
-        Ok(out.lines().filter_map(parse_entry).collect())
+        let format = format!("--format=%x1e{}", &LOG_FORMAT["--format=".len()..]);
+        let out = self.log_output(&["log", &skip, &limit, &format, "--", file])?;
+        let me = self.me();
+        Ok(out.split('\u{1e}').filter_map(|record| parse_entry(record.trim_end_matches('\n'), me.as_deref())).collect())
     }
 
     /// How many commits changed `file` (relative to the set): its versions,
@@ -387,13 +413,24 @@ impl History {
         let (skip, limit) = (format!("--skip={skip}"), format!("-n{limit}"));
         let format = format!("--format=%x1e{}%x1f", &LOG_FORMAT["--format=".len()..]);
         let out = self.log_output(&["log", &skip, &limit, &format, "--name-status", "--no-renames", "-z"])?;
-        Ok(parse_log(&out))
+        Ok(parse_log(&out, self.me().as_deref()))
     }
 
     /// Commits `files` (relative to the set) alone with `message`, other
     /// changes left for the next commit; the commit's id, or `None` when
     /// they didn't change.
     pub fn commit_files(&self, message: &str, files: &[String]) -> anyhow::Result<Option<String>> {
+        self.commit_files_as(message, files, None)
+    }
+
+    /// [`Self::commit_files`], an agent change when `agent` is given
+    /// ([`Self::commit_as`]): `generate-art`'s images.
+    pub fn commit_files_as(
+        &self,
+        message: &str,
+        files: &[String],
+        agent: Option<&AgentMark>,
+    ) -> anyhow::Result<Option<String>> {
         let held = self.held();
         let specs: Vec<String> =
             files.iter().filter(|file| !held.contains(file)).map(|file| format!(":(literal){file}")).collect();
@@ -412,7 +449,11 @@ impl History {
         if self.has_head()? && self.run(&with(&["diff", "--cached", "--quiet", "HEAD", "--"]))?.status.success() {
             return Ok(None);
         }
-        let mut commit = vec!["commit", "-q", "--no-verify", "-m", message, "--"];
+        let message = match agent {
+            Some(mark) => mark.message(message),
+            None => message.to_string(),
+        };
+        let mut commit = vec!["commit", "-q", "--no-verify", "-m", &message, "--"];
         commit.extend(specs.iter().map(String::as_str));
         self.git(&commit)?;
         Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
@@ -533,15 +574,22 @@ impl History {
     }
 }
 
-const LOG_FORMAT: &str = "--format=%H%x1f%ct%x1f%an%x1f%s";
+/// A commit's id, time, author, trailers ([`crate::attribution`]) and
+/// subject.
+const LOG_FORMAT: &str = "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%(trailers:only,unfold,separator=%x1d)%x1f%s";
 
-/// One `LOG_FORMAT` line.
-fn parse_entry(line: &str) -> Option<Entry> {
-    let mut parts = line.splitn(4, '\u{1f}');
+/// One `LOG_FORMAT` record, `me` being the set's own email ([`History::me`]).
+fn parse_entry(record: &str, me: Option<&str>) -> Option<Entry> {
+    let mut parts = record.splitn(6, '\u{1f}');
+    let id = parts.next()?.trim().to_string();
+    let time = parts.next()?.parse().ok()?;
+    let (name, email, trailers) = (parts.next()?, parts.next()?, parts.next()?);
+    let who = crate::news::Who::of_commit(name, email, me, trailers);
     Some(Entry {
-        id: parts.next()?.trim().to_string(),
-        time: parts.next()?.parse().ok()?,
-        author: if parts.next()? == AGENT_NAME { Author::Agent } else { Author::You },
+        id,
+        time,
+        author: if who.is_agent() { Author::Agent } else { Author::You },
+        who,
         message: parts.next().unwrap_or_default().to_string(),
     })
 }
@@ -549,11 +597,11 @@ fn parse_entry(line: &str) -> Option<Entry> {
 /// `git log --name-status -z` with `%x1e` + `LOG_FORMAT` + `%x1f`: each
 /// commit starts with `\x1e`, its fields end in `\x1f`, then its files
 /// follow as `status\0path\0` pairs.
-fn parse_log(out: &str) -> Vec<Commit> {
+fn parse_log(out: &str, me: Option<&str>) -> Vec<Commit> {
     out.split('\u{1e}')
         .filter_map(|chunk| {
             let (header, files) = chunk.rsplit_once('\u{1f}')?;
-            let entry = parse_entry(header)?;
+            let entry = parse_entry(header, me)?;
             let mut fields = files.split('\0').map(|field| field.trim()).filter(|field| !field.is_empty());
             let mut commit = Commit { entry, files: Vec::new() };
             while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
@@ -661,9 +709,46 @@ mod tests {
         );
         // Paging.
         assert_eq!(history.log(1, 1).unwrap()[0].entry.message, "Agent: created cards/a.toml");
+        assert_eq!(log[1].entry.who.label(), "You via Agent (Agent)", "an agent change without a mark");
         let page = history.file_log("cards/a.toml", 1, 5).unwrap();
         assert_eq!(page.len(), 1);
         assert_eq!(page[0].author, Author::Agent);
+    }
+
+    #[test]
+    fn an_agent_change_records_who_asked_and_which_ai() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let history = History::open(root).unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"S\"\n").unwrap();
+        history.commit("Snapshot").unwrap();
+        // An agent change from before marks: by "Agent", no trailers.
+        std::fs::write(root.join("set.toml"), "name = \"S2\"\n").unwrap();
+        history.git(&["add", "-A"]).unwrap();
+        history.git(&["commit", "-q", "-m", "Agent: updated set.toml", "--author=Agent <agent@x.invalid>"]).unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"S3\"\n").unwrap();
+        let mark = AgentMark::new("codex", "gpt-5.2-codex", "Fredrik Carlsson <1+fc@users.noreply.github.com>")
+            .with_reasoning("high")
+            .with_prompt("Rename the set");
+        history.commit_as("Agent: updated set.toml", Some(&mark)).unwrap().unwrap();
+
+        // In the commit itself: the person's author and the trailers.
+        let raw = history.git(&["log", "-1", "--format=%an <%ae>%n%B"]).unwrap();
+        assert_eq!(
+            raw.trim_end(),
+            format!(
+                "{DEFAULT_NAME} <{DEFAULT_EMAIL}>\nAgent: updated set.toml\n\nAgent: codex\nModel: gpt-5.2-codex\n\
+                     Reasoning: high\nRequested-by: Fredrik Carlsson <1+fc@users.noreply.github.com>\n\
+                     Prompt: Rename the set"
+            )
+        );
+        let log = history.file_log("set.toml", 0, 10).unwrap();
+        assert_eq!(log[0].message, "Agent: updated set.toml");
+        assert_eq!(log[0].author, Author::Agent);
+        assert_eq!(log[0].who.label(), "You via Agent (Codex · gpt-5.2-codex)");
+        assert_eq!(log[1].who, crate::news::Who::Agent, "the old one still says Agent");
+        assert_eq!(log[1].author, Author::Agent);
+        assert_eq!(log[2].who, crate::news::Who::You);
     }
 
     #[test]

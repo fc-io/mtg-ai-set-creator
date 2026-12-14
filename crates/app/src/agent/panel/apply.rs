@@ -155,7 +155,9 @@ impl AgentPanel {
                 (batch, count)
             }
         };
-        let result = self.workspace.update(cx, |workspace, cx| workspace.apply_agent_batch(actions, false, window, cx));
+        let mark = self.chat_ref(id).and_then(|chat| chat.mark.clone()).unwrap_or_default();
+        let result =
+            self.workspace.update(cx, |workspace, cx| workspace.apply_agent_batch(actions, false, &mark, window, cx));
         let Some(chat) = self.chat_mut(id) else { return false };
         match result {
             Ok(Ok(applied)) => {

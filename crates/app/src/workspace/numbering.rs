@@ -121,7 +121,7 @@ fn renumber_files(root: &Path, history: Option<&SharedHistory>) -> Written {
     let Plan::Rewrite(rewrites) = numbering::plan_texts(&texts) else { return Written::default() };
     let snapshot = |message| {
         if let Some(history) = history
-            && let Err(err) = commit(history, message)
+            && let Err(err) = commit(history, message, None)
         {
             eprintln!("mtg-ai-set-creator: history: {err:#}");
         }

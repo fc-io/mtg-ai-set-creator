@@ -35,6 +35,7 @@ mod art_cli;
 mod art_progress;
 mod art_style_creator;
 mod art_styles_view;
+mod attribution;
 mod build_info;
 mod card_image;
 mod card_list;

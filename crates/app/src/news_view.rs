@@ -138,9 +138,15 @@ pub fn subtitle(span: i64, partial: bool) -> String {
     )
 }
 
-/// "@anna-b, Agent".
+/// "@anna-b, You via Agent (Codex · gpt-5.2-codex)".
 pub fn authors(who: &[Who]) -> String {
     who.iter().map(Who::label).collect::<Vec<_>>().join(", ")
+}
+
+/// A line's tooltip `tip`, then each agent change's who asked, AI and
+/// request ([`Who::detail`]).
+pub fn tooltip(tip: String, who: &[Who]) -> String {
+    who.iter().filter_map(Who::detail).fold(tip, |tip, detail| format!("{tip}\n\n{detail}"))
 }
 
 /// A day's "also" line: "Also 3 art files".
@@ -246,12 +252,13 @@ impl NewsView {
                 .join(" · ");
         let file = news.file.clone();
         let id = open_at(news);
-        let tip: SharedString = match gone {
-            true if group == Group::Archived => "In the Archive".into(),
-            true => format!("{file} isn't in the set now").into(),
-            false if id.is_none() => format!("{file}: open it").into(),
-            false => format!("{file}: open its History").into(),
+        let tip = match gone {
+            true if group == Group::Archived => "In the Archive".to_string(),
+            true => format!("{file} isn't in the set now"),
+            false if id.is_none() => format!("{file}: open it"),
+            false => format!("{file}: open its History"),
         };
+        let tip: SharedString = tooltip(tip, &news.who).into();
         div()
             .id(SharedString::from(key))
             .flex()
@@ -481,6 +488,14 @@ mod tests {
         assert_eq!(change_detail(&news(1, &[], None), Group::Added), None);
         assert_eq!(change_detail(&news(2, &[], None), Group::Added).as_deref(), Some("2 edits"));
         assert_eq!(authors(&news(1, &[], None).who), "@anna-b, Agent");
+        let mark = card::attribution::AgentMark::new("codex", "gpt-5.2-codex", "Me").with_prompt("A flyer");
+        let mine = Who::ViaAgent { by: Box::new(Who::You), mark };
+        let who = [mine, Who::Person("@anna-b".into()), Who::Agent];
+        assert_eq!(authors(&who), "You via Agent (Codex · gpt-5.2-codex), @anna-b, Agent");
+        assert_eq!(
+            super::tooltip("card/a.toml: open its History".into(), &who),
+            "card/a.toml: open its History\n\nAsked by Me\nAI: Codex · gpt-5.2-codex\nAsked: \u{201c}A flyer\u{201d}"
+        );
         assert_eq!(also_line(card::news::Also { art: 3 }).as_deref(), Some("Also 3 art files"));
         assert_eq!(also_line(card::news::Also::default()), None);
         assert_eq!(format!("Wed 9 Dec{}", day_note([])), "Wed 9 Dec, no updates");
