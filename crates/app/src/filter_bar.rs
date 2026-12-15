@@ -233,14 +233,27 @@ pub fn render<V: 'static>(
         .child(toggle)
         .when(filtered, |el| el.child(filter_row::clear_button(id, filters)))
         .child(filter_row::count(shown, total, filters, cx));
-    // A row per criterion.
-    let more =
-        open.then(|| {
-            let side = crate::zoom::scaled(px(24.), cx);
-            div().flex().flex_col().gap_1().px(side).pb_1p5().children(
-                more_groups(&filter, &words).into_iter().map(|group| render_group(id, group, filters, &colors)),
-            )
-        });
+    // A row per criterion, on an inset panel as the Filters tab's sections
+    // are (smaller, tighter).
+    let more = open.then(|| {
+        let side = crate::zoom::scaled(px(24.), cx);
+        div().px(side).pb_1p5().child(
+            div()
+                .debug_selector(move || format!("{id}-more-panel"))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .px_2()
+                .py_1p5()
+                .rounded(pt(6.))
+                .border_1()
+                .border_color(colors.border_variant)
+                .bg(colors.panel_background)
+                .children(
+                    more_groups(&filter, &words).into_iter().map(|group| render_group(id, group, filters, &colors)),
+                ),
+        )
+    });
     div().flex().flex_col().bg(colors.editor_background).child(first).children(more)
 }
 

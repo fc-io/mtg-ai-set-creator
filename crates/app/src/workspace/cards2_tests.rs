@@ -136,6 +136,14 @@ fn more_filters_hold_every_criterion_and_count_the_hidden_ones(cx: &mut gpui_kit
     for criterion in Criterion::ALL {
         assert!(shows(criterion, cx), "{criterion:?} isn't in the bar");
     }
+    // On a panel of its own, below the first row, holding every row.
+    let panel = bounds("cards-filter-more-panel", cx).expect("More filters' panel");
+    let toggle = bounds("cards-filter-more", cx).unwrap();
+    assert!(panel.origin.y >= toggle.origin.y + toggle.size.height, "{panel:?}");
+    for c in Criterion::ALL.into_iter().filter(|c| place(*c) != Place::Row) {
+        let row = bounds(&format!("cards-filter-more-{}", c.id()), cx).unwrap();
+        assert!(panel.contains(&row.origin) && panel.contains(&row.bottom_right()), "{c:?} outside the panel");
+    }
     // Each of More filters' criteria on a row of its own, one under another.
     let rows: Vec<_> = Criterion::ALL
         .into_iter()
