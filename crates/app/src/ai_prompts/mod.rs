@@ -583,7 +583,7 @@ pub fn all() -> Vec<PromptDoc> {
                 part(&mut out, "The default style (classic-painterly)", &art::prompt::default_style());
                 out
             },
-            dynamic: "The card's art_prompt (else its name, type line and flavor text); the framing: none for a written art_prompt or a style with composition notes; otherwise for each image a distance, angle, gaze (creatures only) and placement at random from the lists for the card's type line, each image a different one, leaving out what the style already says (close-up, looking…, centred) and clashing pairs (the example below shows the one the card's name picks); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
+            dynamic: "The card's art_prompt (of several, the one picked in the sidebar, else the first; without one, its name, type line and flavor text); the framing: none for a written art_prompt or a style with composition notes; otherwise for each image a distance, angle, gaze (creatures only) and placement at random from the lists for the card's type line, each image a different one, leaving out what the style already says (close-up, looking…, centred) and clashing pairs (the example below shows the one the card's name picks); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
             current: Some(|sample| current_style(sample)),
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
@@ -627,7 +627,7 @@ pub fn all() -> Vec<PromptDoc> {
                     .context
                     .cards
                     .iter()
-                    .filter(|(_, card)| card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty()))
+                    .filter(|(_, card)| card.default_art_prompt().is_none())
                     .map(|(path, card)| card::art_missing::MissingArt {
                         path: path.clone(),
                         name: card.name.clone(),

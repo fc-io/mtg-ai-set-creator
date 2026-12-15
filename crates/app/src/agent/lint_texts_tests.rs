@@ -72,6 +72,16 @@ fn fixing_style_words_asks_for_the_content_with_the_prompt_and_the_cards_style()
 }
 
 #[test]
+fn fixing_a_list_of_prompts_shows_the_list_and_asks_for_it_whole() {
+    let text = "name = \"Hook\"\nart_prompt = [\"A giant hurls a boulder\", \"A giant, watercolor\"]\n";
+    let (_dir, paths) = set(&[("hook.toml", text.to_string())]);
+    let message = fix_lints_request("art-prompt-style", &items(&paths, "art-prompt-style"));
+    assert!(message.contains("art_prompt = [\"A giant hurls a boulder\", \"A giant, watercolor\"]"), "{message}");
+    assert!(message.contains("fix each prompt the message names (\"Art prompt 2\" is the second)"), "{message}");
+    assert!(message.contains("write the whole list back with set_fields"), "{message}");
+}
+
+#[test]
 fn texts_past_the_budget_wait_for_the_next_round() {
     let long = "word ".repeat(400);
     let cards: Vec<(String, String)> =

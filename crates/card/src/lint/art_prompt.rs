@@ -91,16 +91,35 @@ pub(super) fn names(card: &Card) -> Vec<&str> {
     names
 }
 
+/// Each of the card's art prompts that says anything, with what a
+/// message calls it: "Art prompt", or "Art prompt 2" when there are
+/// several.
+pub(super) fn written(card: &Card) -> Vec<(String, &str)> {
+    let Some(prompts) = &card.art_prompt else { return Vec::new() };
+    let several = prompts.count() > 1;
+    let name = |ix: usize| if several { format!("Art prompt {}", ix + 1) } else { "Art prompt".to_string() };
+    prompts
+        .all()
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| !p.trim().is_empty())
+        .map(|(ix, p)| (name(ix), p.as_str()))
+        .collect()
+}
+
+/// One lint for each art prompt that isn't in English.
 pub(super) fn check(card: &Card, lints: &mut Vec<Lint>) {
-    let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty()) else { return };
-    if not_english(prompt, &names(card)) {
-        lints.push(Lint {
-            id: "art-prompt-language",
-            severity: Severity::Warn,
-            message: "Art prompt isn't in English: the image model follows English best; translate it, quoting \
-                      the card's names as they are."
-                .into(),
-            fix: None,
-        });
+    for (which, prompt) in written(card) {
+        if not_english(prompt, &names(card)) {
+            lints.push(Lint {
+                id: "art-prompt-language",
+                severity: Severity::Warn,
+                message: format!(
+                    "{which} isn't in English: the image model follows English best; translate it, quoting the \
+                     card's names as they are."
+                ),
+                fix: None,
+            });
+        }
     }
 }

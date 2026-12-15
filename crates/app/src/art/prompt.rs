@@ -103,9 +103,10 @@ pub fn aspect(card: &Card) -> f32 {
     window.w / window.h
 }
 
-/// The card's own `art_prompt`, written by a person or the agent.
+/// The card's own `art_prompt` (the first of several; pick another with
+/// [`Card::with_art_prompt`]), written by a person or the agent.
 fn written(card: &Card) -> Option<&str> {
-    card.art_prompt.as_deref().map(str::trim).filter(|p| !p.is_empty())
+    card.default_art_prompt()
 }
 
 /// The scene: the card's `art_prompt`, else what the card is.

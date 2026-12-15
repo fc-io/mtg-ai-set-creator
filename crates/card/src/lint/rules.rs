@@ -531,9 +531,19 @@ fn empty_rules(card: &Card, lints: &mut Vec<Lint>) {
     }
 }
 
+/// No art prompt, or (of several) a blank one, which "Generate art" would
+/// draw from the card's name.
 fn missing_art_prompt(card: &Card, lints: &mut Vec<Lint>) {
-    let empty = card.art_prompt.as_deref().is_none_or(|p| p.trim().is_empty());
-    if empty && card.card_image.is_none() {
+    if card.card_image.is_some() {
+        return;
+    }
+    let prompts = card.art_prompt.as_ref().map(|prompts| prompts.all()).unwrap_or_default();
+    if prompts.iter().all(|p| p.trim().is_empty()) {
         lints.push(lint("missing-art-prompt", Severity::Warn, "No art_prompt: say what the art should show.", None));
+        return;
+    }
+    for (ix, _) in prompts.iter().enumerate().filter(|(_, p)| p.trim().is_empty()) {
+        let message = format!("Art prompt {} is empty: say what the art should show, or remove it.", ix + 1);
+        lints.push(lint("missing-art-prompt", Severity::Warn, message, None));
     }
 }

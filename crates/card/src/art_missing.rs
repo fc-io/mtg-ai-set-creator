@@ -67,7 +67,7 @@ pub fn faces_without_art_in(folders: &ArtFolders, path: &Path, card: &Card) -> V
         .filter(|(_, face)| needs_art_in(folders, face))
         .map(|(ix, face)| MissingArt {
             path: path.to_path_buf(),
-            has_prompt: face.art_prompt.as_deref().is_some_and(|prompt| !prompt.trim().is_empty()),
+            has_prompt: face.default_art_prompt().is_some(),
             name: face.name,
             face: ix,
         })
@@ -104,7 +104,7 @@ pub fn all_art_faces(root: &Path) -> Vec<MissingArt> {
                 .filter_map(|ix| Some((ix, card.face(ix)?)))
                 .map(|(ix, face)| MissingArt {
                     path: path.clone(),
-                    has_prompt: face.art_prompt.as_deref().is_some_and(|prompt| !prompt.trim().is_empty()),
+                    has_prompt: face.default_art_prompt().is_some(),
                     name: face.name,
                     face: ix,
                 })

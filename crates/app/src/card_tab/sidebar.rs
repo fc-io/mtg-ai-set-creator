@@ -137,7 +137,7 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
          profile by default, written in English even in a set in another language. No medium, \
          technique, palette, lighting mood, rendering, artists or \"in the style of\": the card's \
          art style (shown under the open card) is the look, and the app adds it. Update the card's \
-         art_prompt.",
+         art_prompt (its first, the default, when it has several; keep the others).",
     ),
     (
         "Art prompt + art",

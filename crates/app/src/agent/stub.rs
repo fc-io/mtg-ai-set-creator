@@ -396,7 +396,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     };
     card.color = Some(frame_word.into());
     card.art_prompt =
-        Some(format!("{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting"));
+        Some(format!("{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting").into());
     let art_path = format!("{}/{}.png", card::folders::art_dir_name(&context.root), project::slug(&name));
     let target = context.root.join(&art_path);
     let art_note = if target.exists() { String::new() } else { format!(" with placeholder art in `{art_path}`") };

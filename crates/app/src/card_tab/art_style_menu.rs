@@ -1,6 +1,9 @@
 //! The art versions section's style menu (`docs/art-styles.md`): "Style ▾"
 //! sets the sidebar face's `art_style` (Set default, or one of the set's
-//! styles).
+//! styles). Beside it, for a face with several art prompts
+//! ([`card::art_prompts`]), "Prompt: 1 · A knight… ▾" picks the one
+//! Generate art and Generate 4 draw; the first by default, and no menu for
+//! one prompt.
 
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
@@ -50,7 +53,61 @@ impl ArtStyleChoices {
     }
 }
 
+/// The words of a prompt a picker label keeps.
+const LABEL_WORDS: usize = 6;
+
+/// The picker's labels for `card`'s (one face's) art prompts: empty for
+/// fewer than two, which shows no picker.
+pub fn prompt_choices(card: &card::Card) -> Vec<String> {
+    match &card.art_prompt {
+        Some(prompts) if prompts.count() > 1 => (0..prompts.count()).map(|ix| prompts.label(ix, LABEL_WORDS)).collect(),
+        _ => Vec::new(),
+    }
+}
+
 impl CardTab {
+    /// The art prompt Generate art draws for the sidebar face: the one
+    /// picked for it, else the first (0).
+    pub fn picked_art_prompt(&self) -> usize {
+        let (face, ix) = self.art_prompt_pick;
+        let count = self.sidebar_card().and_then(|card| card.art_prompt).map_or(0, |prompts| prompts.count());
+        if face == self.sidebar_face() && ix < count { ix } else { 0 }
+    }
+
+    /// Picks art prompt `ix` (0 the first) of the sidebar face.
+    pub fn pick_art_prompt(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.art_prompt_pick = (self.sidebar_face(), ix);
+        cx.notify();
+    }
+
+    /// "Prompt: 2 · …", when the sidebar face has several art prompts.
+    fn render_prompt_menu(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let choices = prompt_choices(&self.sidebar_card()?);
+        if choices.is_empty() {
+            return None;
+        }
+        let picked = self.picked_art_prompt();
+        let mut label = format!("Prompt: {}", choices[picked]);
+        if picked == 0 {
+            label.push_str(" (default)");
+        }
+        let this = cx.entity().downgrade();
+        Some(Button::new("card-art-prompt").label(label).outline().small().dropdown_caret(true).dropdown_menu(
+            move |mut menu, _, _| {
+                for (ix, choice) in choices.iter().enumerate() {
+                    let this = this.clone();
+                    let label = if ix == 0 { format!("{choice} (default)") } else { choice.clone() };
+                    menu = menu.item(dropdown::choice(label, ix == picked).on_click(
+                        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                            this.update(cx, |tab, cx| tab.pick_art_prompt(ix, cx)).ok();
+                        },
+                    ));
+                }
+                menu
+            },
+        ))
+    }
+
     /// The sidebar face's own `art_style`, if it has one.
     fn face_art_style(&self) -> Option<String> {
         let card = self.card.as_ref()?;
@@ -107,12 +164,26 @@ impl CardTab {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_muted)
             .child(style_menu)
+            .children(self.render_prompt_menu(cx))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ArtStyleChoices;
+    use super::{ArtStyleChoices, prompt_choices};
+
+    #[test]
+    fn only_a_face_with_several_prompts_gets_a_picker() {
+        let card = |prompt: &str| card::Card::from_toml(&format!("name = \"A\"\n{prompt}")).unwrap();
+        assert!(prompt_choices(&card("")).is_empty());
+        assert!(prompt_choices(&card("art_prompt = \"A knight\"\n")).is_empty());
+        assert_eq!(
+            prompt_choices(&card(
+                "art_prompt = [\"A knight holds the gate at dawn as raiders climb\", \"The gate\"]\n"
+            )),
+            ["1 · A knight holds the gate at…", "2 · The gate"]
+        );
+    }
 
     fn ids(choices: &ArtStyleChoices) -> Vec<String> {
         choices.styles.iter().map(|(id, _)| id.to_string()).collect()

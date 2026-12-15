@@ -74,7 +74,7 @@ pub fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
             "loyalty" => card.loyalty.as_deref(),
             "defense" => card.defense.as_deref(),
             "flavor_text" => card.flavor_text.as_deref(),
-            "art_prompt" => card.art_prompt.as_deref(),
+            "art_prompt" => crate::art_prompts::default_of(&card.art_prompt),
             _ => None,
         }
     } else {
@@ -89,7 +89,7 @@ pub fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
             "loyalty" => face.loyalty.as_deref(),
             "defense" => face.defense.as_deref(),
             "flavor_text" => face.flavor_text.as_deref(),
-            "art_prompt" => face.art_prompt.as_deref(),
+            "art_prompt" => crate::art_prompts::default_of(&face.art_prompt),
             _ => None,
         }
     };

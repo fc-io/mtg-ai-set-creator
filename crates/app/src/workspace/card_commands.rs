@@ -38,7 +38,8 @@ impl Workspace {
             CardCommand::TogglePrintedArt(number) => self.toggle_printed_art(&tab, face, *number, window, cx),
             CardCommand::AddArtVersion => self.add_art_version(&tab, face, window, cx),
             CardCommand::GenerateArt(n) => {
-                if let Err(err) = self.generate_face_art(&path, face, *n, window, cx) {
+                let prompt = tab.read(cx).picked_art_prompt();
+                if let Err(err) = self.generate_face_art(&path, face, prompt, *n, window, cx) {
                     self.notice = Some(format!("{err:#}").into());
                 }
                 cx.notify();

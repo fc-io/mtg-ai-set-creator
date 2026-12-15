@@ -75,7 +75,7 @@ Archive: .mtg/ in the set's folder is the app's internal folder, and .mtg/archiv
 
 These are the only actions. Never say you made a change that isn't in the actions block.
 
-Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colours as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own.
+Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colours as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own. An art_prompt can also be a list, art_prompt = ["…", "…"], whose first is the default (what batches use, and what Generate art draws unless the user picks another): add alternatives only when asked, keep each one content-only and in English, and write the whole list with set_fields or update_card; one art_prompt written as text replaces only the first and keeps the others.
 
 Card TOML (only `name` is required; leave out empty fields):
 name = "Dawnhelm Sentinel"
@@ -267,7 +267,11 @@ fn card_list(context: &AgentContext) -> String {
             pt,
             rules,
             if card.flavor_text.is_some() { "flavor" } else { "no flavor" },
-            if card.art_prompt.is_some() { "art_prompt" } else { "NO art_prompt" },
+            match card.art_prompt.as_ref().map(card::art_prompts::ArtPrompts::count) {
+                None | Some(0) => "NO art_prompt".to_string(),
+                Some(1) => "art_prompt".to_string(),
+                Some(n) => format!("{n} art_prompts"),
+            },
         );
         if card.is_flagged() {
             // The row's end: ` | FLAGGED`.
@@ -771,6 +775,19 @@ mod tests {
         let line = prompt.lines().find(|line| line.starts_with(&style)).unwrap_or_else(|| panic!("{prompt}"));
         assert!(line.contains("(ukiyo-e) — "), "{line}");
         assert!(prompt.find("# The open card").unwrap() < prompt.find(&style).unwrap());
+    }
+
+    #[test]
+    fn an_art_prompt_may_be_a_list_whose_first_is_the_default() {
+        assert!(
+            SYSTEM_PROMPT
+                .contains("An art_prompt can also be a list, art_prompt = [\"…\", \"…\"], whose first is the default")
+        );
+        assert!(SYSTEM_PROMPT.contains("add alternatives only when asked, keep each one content-only and in English"));
+        assert!(SYSTEM_PROMPT.contains("one art_prompt written as text replaces only the first"));
+        let card = Card::from_toml("name = \"Hook\"\nart_prompt = [\"A giant\", \"A boulder\"]\n").unwrap();
+        let context = AgentContext { cards: vec![(PathBuf::from("/set/card/hook.toml"), card)], ..Default::default() };
+        assert!(user_prompt(&context, &[], "hi").contains("| no flavor | 2 art_prompts"));
     }
 
     #[test]

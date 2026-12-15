@@ -7,7 +7,7 @@
 //! on the water" are content, "red ochre palette" and "moonlit palette"
 //! are style (by "palette").
 
-use super::art_prompt::{names, unquoted};
+use super::art_prompt::{names, unquoted, written};
 use super::{Lint, Severity};
 use crate::Card;
 
@@ -206,21 +206,23 @@ pub fn style_words(prompt: &str, names: &[&str]) -> Vec<&'static str> {
     out
 }
 
+/// One lint for each art prompt with style words in it.
 pub(super) fn check(card: &Card, lints: &mut Vec<Lint>) {
-    let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty()) else { return };
-    let found = style_words(prompt, &names(card));
-    if found.is_empty() {
-        return;
+    for (which, prompt) in written(card) {
+        let found = style_words(prompt, &names(card));
+        if found.is_empty() {
+            continue;
+        }
+        let quoted: Vec<String> = found.iter().map(|word| format!("\"{word}\"")).collect();
+        lints.push(Lint {
+            id: "art-prompt-style",
+            severity: Severity::Warn,
+            message: format!(
+                "{which} has style words ({}): an art prompt says only what is in the picture; the look comes \
+                 from the card's art style, which the app adds. Rewrite it to describe only the content.",
+                quoted.join(", ")
+            ),
+            fix: None,
+        });
     }
-    let quoted: Vec<String> = found.iter().map(|word| format!("\"{word}\"")).collect();
-    lints.push(Lint {
-        id: "art-prompt-style",
-        severity: Severity::Warn,
-        message: format!(
-            "Art prompt has style words ({}): an art prompt says only what is in the picture; the look comes \
-             from the card's art style, which the app adds. Rewrite it to describe only the content.",
-            quoted.join(", ")
-        ),
-        fix: None,
-    });
 }

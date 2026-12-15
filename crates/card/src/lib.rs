@@ -16,6 +16,7 @@ pub mod archive_fixups;
 pub mod art;
 pub mod art_match;
 pub mod art_missing;
+pub mod art_prompts;
 pub mod art_styles;
 pub mod art_versions;
 pub mod attribution;

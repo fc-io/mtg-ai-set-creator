@@ -329,3 +329,28 @@ fn an_art_prompt_with_style_words_gets_a_warning() {
     assert!(lint.fix.is_none());
     assert!(!ids(&card(BEAR)).contains(&"art-prompt-style"));
 }
+
+#[test]
+fn each_of_several_art_prompts_is_linted_by_number() {
+    let swedish = "En gammal druid står i en björkskog och ser mot himlen medan solen går upp över sjön";
+    let prompts = format!("art_prompt = [\"A bear\", \"A bear in the woods, oil painting\", \"{swedish}\", \" \"]");
+    let flagged = card(&BEAR.replace("art_prompt = \"A bear\"", &prompts));
+    let messages = |id| lint(&flagged).into_iter().filter(|l| l.id == id).map(|l| l.message).collect::<Vec<_>>();
+    let style = messages("art-prompt-style");
+    assert_eq!(style.len(), 1);
+    assert!(style[0].starts_with("Art prompt 2 has style words (\"oil painting\")"), "{style:?}");
+    let language = messages("art-prompt-language");
+    assert!(language.len() == 1 && language[0].starts_with("Art prompt 3 isn't in English"), "{language:?}");
+    let missing = messages("missing-art-prompt");
+    assert_eq!(missing, ["Art prompt 4 is empty: say what the art should show, or remove it."]);
+    // The first alone, clean: nothing.
+    assert!(
+        ids(&card(&BEAR.replace("art_prompt = \"A bear\"", "art_prompt = [\"A bear\", \"Two bears\"]"))).is_empty()
+    );
+    // A back face's second prompt names the face too.
+    let back = format!("{BEAR}\n[[faces]]\nname = \"Ursa\"\ntype_line = \"Creature — Bear\"\nart_prompt = [\"A bear\", \"Ursa, watercolor\"]\n")
+        .replace("name = \"Grizzly Bears\"", "name = \"Grizzly Bears\"\nlayout = \"transform\"");
+    let found: Vec<String> =
+        lint(&card(&back)).into_iter().filter(|l| l.id == "art-prompt-style").map(|l| l.message).collect();
+    assert!(found.len() == 1 && found[0].starts_with("Ursa: Art prompt 2 has style words"), "{found:?}");
+}

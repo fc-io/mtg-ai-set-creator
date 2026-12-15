@@ -119,6 +119,29 @@ fn set_fields_writes_booleans() {
     assert_eq!(card::Card::from_toml(text).unwrap().auto_reminder, Some(false));
 }
 
+/// set_fields and update_card write a list of art prompts; one written as
+/// text over several replaces only the first, the default.
+#[test]
+fn art_prompts_are_written_as_a_list_and_text_replaces_the_first() {
+    let (_dir, context) = project();
+    let list = r#"```actions
+{"actions": [{"type": "set_fields", "filename": "ember_hound", "fields": {"art_prompt": ["A hound of embers", "Embers in the snow"]}}]}
+```"#;
+    let reply = parse_reply(&context, list);
+    let [AgentAction::UpdateCard { path, text }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+    assert!(text.contains("art_prompt = [\"A hound of embers\", \"Embers in the snow\"]"), "{text}");
+    std::fs::write(path, text).unwrap();
+    let first = |text: &str| card::Card::from_toml(text).unwrap().art_prompt.unwrap();
+    for answer in [
+        r#"{"type": "set_fields", "filename": "ember_hound", "fields": {"art_prompt": "A hound leaps"}}"#,
+        r#"{"type": "update_card", "filename": "ember_hound", "toml": "art_prompt = \"A hound leaps\""}"#,
+    ] {
+        let reply = parse_reply(&context, &format!("```actions\n{{\"actions\": [{answer}]}}\n```"));
+        let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+        assert_eq!(first(text).all(), ["A hound leaps", "Embers in the snow"], "{text}");
+    }
+}
+
 #[test]
 fn a_reply_makes_all_its_cards_and_caps_only_images() {
     let (_dir, context) = project();
@@ -737,7 +760,7 @@ fn create_card_leaves_out_a_translated_art_prompt() {
     let reply = parse_reply(&context, answer);
     assert_eq!(reply.errors, [format!("create_card sky_kite.toml: {NOT_TRANSLATED}")]);
     let [AgentAction::CreateCard { card, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
-    assert_eq!(card.art_prompt.as_deref(), Some("A kite over the sea"), "the English one stays");
+    assert_eq!(card.default_art_prompt(), Some("A kite over the sea"), "the English one stays");
     assert_eq!(card.lang["sv"].name.as_deref(), Some("Himmelsdrake"));
     assert!(card.lang["sv"].extra.is_empty(), "{card:?}");
 }

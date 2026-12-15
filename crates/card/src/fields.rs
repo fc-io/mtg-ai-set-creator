@@ -76,7 +76,7 @@ fn every_card_field() -> Card {
         art: text(),
         printed_art: vec![1],
         card_image: text(),
-        art_prompt: text(),
+        art_prompt: text().map(Into::into),
         art_style: text(),
         artist: text(),
         rules_text: text(),
@@ -105,7 +105,7 @@ fn every_face_field() -> Face {
         type_line: text(),
         art: text(),
         printed_art: vec![1],
-        art_prompt: text(),
+        art_prompt: text().map(Into::into),
         art_style: text(),
         artist: text(),
         rules_text: text(),
@@ -153,7 +153,7 @@ pub fn kind(level: Level, key: &str) -> Option<Kind> {
     }
     Some(match key {
         "power" | "toughness" | "loyalty" | "defense" | "collector_number" => Kind::TextOrNumber,
-        "archetype" | "lore" => Kind::TextOrList,
+        "archetype" | "lore" | "art_prompt" => Kind::TextOrList,
         "auto_reminder" => Kind::Bool,
         "flag" => Kind::Flag,
         "printed_art" => Kind::Versions,
@@ -171,6 +171,11 @@ fn expected(kind: Kind, key: &str) -> String {
         Kind::TextOrNumber if key == "collector_number" => "a number or text in quotes, like \"7a\"".into(),
         Kind::TextOrNumber => "text like \"3\" or \"*\", or a number".into(),
         Kind::TextOrList if key == "archetype" => "a colour pair or a list of them, like [\"WU\", \"UB\"]".into(),
+        Kind::TextOrList if key == "art_prompt" => {
+            "text in quotes or a list of them, the first the default, like [\"A knight at the gate\", \"The gate \
+             from above\"]"
+                .into()
+        }
         Kind::TextOrList => "a lore page or a list of them, like [\"characters/keiga\"]".into(),
         Kind::Bool => "`true` or `false`".into(),
         Kind::Flag => "`true`, `false` or a note in quotes".into(),

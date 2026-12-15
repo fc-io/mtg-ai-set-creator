@@ -373,3 +373,68 @@ fn the_retry_command_quotes_what_a_shell_would_split() {
     assert_eq!(shell_quoted("it's"), r"'it'\''s'");
     assert_eq!(shell_quoted(""), "''");
 }
+
+/// Art that comes at once, keeping the prompts it was asked for.
+#[derive(Default)]
+struct Recording {
+    prompts: std::sync::Mutex<Vec<String>>,
+}
+
+impl ArtBackend for Recording {
+    fn name(&self) -> &str {
+        "Recording"
+    }
+
+    fn generate(
+        &self,
+        request: crate::art::ArtRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::art::Generated>> {
+        self.prompts.lock().unwrap().extend(request.prompts.clone());
+        ReadyArt { fails: "" }.generate(request)
+    }
+}
+
+const TWO_PROMPTS: &str = "name = \"delta\"\ntype_line = \"Creature\"\n\
+     art_prompt = [\"A knight holds the gate\", \"The gate from above\"]\n";
+
+#[test]
+fn prompt_n_draws_that_art_prompt_and_the_first_by_default() {
+    let dir = set();
+    let root = dir.path();
+    std::fs::write(root.join("card/delta.toml"), TWO_PROMPTS).unwrap();
+    let root_arg = root.to_string_lossy().into_owned(); // slash-ok: a real path, as a shell would pass it
+    let single = |extra: &[&str]| {
+        let mut args = vec![root_arg.clone(), "delta.toml".to_string()];
+        args.extend(strings(extra));
+        Single::parse(&args).unwrap()
+    };
+    assert_eq!(single(&[]).prompt, 0);
+    let second = single(&["--prompt", "2", "--print-prompt"]);
+    assert_eq!((second.prompt, second.print_prompt), (1, true));
+    let (card, which) = second.face(&second.path()).unwrap();
+    assert_eq!(which.as_deref(), Some("prompt 2"));
+    let set = card::project::load_set(root).unwrap_or_default();
+    let request = crate::art::prompt::request_in(&card, &set, root, None, 1);
+    assert!(request.prompts[0].starts_with("The gate from above. "), "{}", request.prompts[0]);
+    let (first, which) = single(&[]).face(&single(&[]).path()).unwrap();
+    assert_eq!((first.default_art_prompt(), which.as_deref()), (Some("A knight holds the gate"), Some("prompt 1")));
+    // No third prompt; a number is needed.
+    let third = single(&["--prompt", "3"]);
+    let err = third.face(&third.path()).unwrap_err().to_string();
+    assert_eq!(err, "--prompt 3: delta has 2 art prompts");
+    assert!(Single::parse(&strings(&[&root_arg, "delta.toml", "--prompt", "0"])).is_err());
+}
+
+#[test]
+fn a_batch_draws_each_cards_first_art_prompt() {
+    let dir = set();
+    let root = dir.path().to_path_buf();
+    std::fs::write(root.join("card/delta.toml"), TWO_PROMPTS).unwrap();
+    let backend = Arc::new(Recording::default());
+    let face = Face { root: root.clone(), path: root.join("card/delta.toml"), face: 0 };
+    let drawn = futures::executor::block_on(draw(backend.clone(), Default::default(), face, None, Adopt::Always));
+    assert!(drawn.is_ok(), "{drawn:?}");
+    let prompts = backend.prompts.lock().unwrap().clone();
+    assert!(prompts.len() == 1 && prompts[0].starts_with("A knight holds the gate. "), "{prompts:?}");
+    assert!(!prompts[0].contains("from above"), "{prompts:?}");
+}

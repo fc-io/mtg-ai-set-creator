@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::art_prompts::ArtPrompts;
+
 /// A card as its TOML file holds it. Every field but `name` may be left
 /// out. Fields this version doesn't know are kept in `extra` and written
 /// back after the known ones, so a newer file survives an older app.
@@ -68,9 +70,10 @@ pub struct Card {
     /// as the card instead of drawing a frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_image: Option<String>,
-    /// What an image generator should draw for `art`.
+    /// What an image generator should draw for `art`: one prompt, or a
+    /// list whose first is the default ([`crate::art_prompts`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub art_prompt: Option<String>,
+    pub art_prompt: Option<ArtPrompts>,
     /// The art style its art is drawn in, an id in `art styles/`
     /// (`crate::art_styles`); left out, the set's `art_style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -302,6 +305,24 @@ impl Card {
     /// it should be ([`crate::fields::clarify`]).
     pub fn from_toml(text: &str) -> Result<Card, toml::de::Error> {
         toml::from_str(text).map_err(|err| crate::fields::clarify(text, err))
+    }
+
+    /// The default `art_prompt` (the first of several), trimmed, when it
+    /// says anything.
+    pub fn default_art_prompt(&self) -> Option<&str> {
+        crate::art_prompts::default_of(&self.art_prompt)
+    }
+
+    /// The card with only its art prompt `ix` (0 the first), which
+    /// generating it then draws; `None` when it has no such prompt. Without
+    /// prompts, `ix` 0 is the card as it is.
+    pub fn with_art_prompt(&self, ix: usize) -> Option<Card> {
+        let only = match &self.art_prompt {
+            Some(prompts) => Some(prompts.only(ix)?),
+            None if ix == 0 => None,
+            None => return None,
+        };
+        Some(Card { art_prompt: only, ..self.clone() })
     }
 
     /// The card as a file's text: known fields first, in schema order, then

@@ -134,6 +134,9 @@ pub struct CardTab {
     art_lints: Vec<card::lint::Lint>,
     /// Art being generated for the card, shown after its versions.
     pending_art: Vec<PendingArt>,
+    /// The art prompt "Generate art" draws, as a face and the prompt's
+    /// index, picked when the face has several (`art_style_menu.rs`).
+    art_prompt_pick: (usize, usize),
     /// The card's template part overrides, for the sidebar.
     parts: card_parts::PartsState,
     /// The art or part version (a path in the project) whose delete
@@ -242,6 +245,7 @@ impl CardTab {
             art_versions: Vec::new(),
             art_lints: Vec::new(),
             pending_art: Vec::new(),
+            art_prompt_pick: (0, 0),
             parts: Default::default(),
             confirm_delete: None,
             run: None,

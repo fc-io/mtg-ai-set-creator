@@ -88,6 +88,11 @@ fn wrong_types_say_which_field_what_was_found_and_what_it_should_be() {
             2,
         ),
         (
+            "name = \"x\"\nart_prompt = [\"A knight\", 2]",
+            "`art_prompt` should be text in quotes or a list of them, the first the default, like [\"A knight at the gate\", \"The gate from above\"], found a list holding the number 2",
+            2,
+        ),
+        (
             "name = \"x\"\nprinted_art = [\"1\"]",
             "`printed_art` should be art version numbers, like [1, 3], found a list holding the text \"1\"",
             2,

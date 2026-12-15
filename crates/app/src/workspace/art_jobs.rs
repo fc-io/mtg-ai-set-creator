@@ -19,12 +19,14 @@ use super::{TabItem, Workspace};
 use crate::card_tab::PendingArt;
 
 /// How a job draws: in a one-off style (an art style id, over the card's
-/// and the set's), and whether its image becomes the card's art (a style
-/// batch's versions are only offered, unless the batch
+/// and the set's), from which of the face's art prompts (0 the first, the
+/// default; [`card::art_prompts`]), and whether its image becomes the
+/// card's art (a style batch's versions are only offered, unless the batch
 /// uses them right away).
 #[derive(Clone, Debug, Default)]
 pub struct ArtOptions {
     pub style: Option<String>,
+    pub prompt: usize,
     pub adopt: crate::art::batch::Adopt,
 }
 
@@ -47,6 +49,9 @@ pub struct ArtJob {
     pub face: usize,
     /// The versions it will write, relative to the project.
     pub targets: Vec<String>,
+    /// The art prompt it draws, when the face has several: "prompt 2",
+    /// for the history.
+    pub prompt: Option<String>,
     /// Why it failed; the job then stays until dismissed.
     pub error: Option<SharedString>,
     /// The work; dropping it cancels the backend.
@@ -71,21 +76,23 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
-        self.generate_face_art(path, 0, n, window, cx)
+        self.generate_face_art(path, 0, 0, n, window, cx)
     }
 
     /// [`Self::generate_art`] for face `face` of the card (0 the front),
-    /// whose versions match the face's name. The last image that comes
-    /// becomes the face's art, whatever it showed.
+    /// whose versions match the face's name, from its art prompt `prompt`
+    /// (0 the first). The last image that comes becomes the face's art,
+    /// whatever it showed.
     pub fn generate_face_art(
         &mut self,
         path: &Path,
         face: usize,
+        prompt: usize,
         n: u32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
-        let options = ArtOptions { adopt: crate::art::batch::Adopt::Always, ..Default::default() };
+        let options = ArtOptions { prompt, adopt: crate::art::batch::Adopt::Always, ..Default::default() };
         self.generate_face_art_with(path, face, n, options, window, cx)
     }
 
@@ -109,6 +116,10 @@ impl Workspace {
         };
         let card = Card::from_toml(&text).map_err(|err| anyhow::anyhow!("Fix the card's TOML first: {err}"))?;
         let card = card.face(face).ok_or_else(|| anyhow::anyhow!("The card has no face {}", face + 1))?;
+        let prompt = card.art_prompt.as_ref().and_then(|prompts| prompts.which(options.prompt));
+        let card = card
+            .with_art_prompt(options.prompt)
+            .ok_or_else(|| anyhow::anyhow!("The card has no art prompt {}", options.prompt + 1))?;
         let root = self.root(cx);
         let base = art_versions::version_base_at(&root, &card, Some(path));
         let reserved = self
@@ -142,7 +153,16 @@ impl Workspace {
             this.update_in(cx, |this, window, cx| this.finish_art_job(id, result, adopt, window, cx)).ok();
         });
         let started = Instant::now();
-        self.art_jobs.push(ArtJob { id, card: card_path, face, targets, error: None, task: Some(task), started });
+        self.art_jobs.push(ArtJob {
+            id,
+            card: card_path,
+            face,
+            targets,
+            prompt,
+            error: None,
+            task: Some(task),
+            started,
+        });
         self.sync_art_jobs(cx);
         self.watch_art_waits(cx);
         Ok(id)
@@ -218,7 +238,8 @@ impl Workspace {
                 // One step in the history, with the card's new art line.
                 self.write_all(cx);
                 let card = card::paths::rel(&root, &job.card);
-                let message = card::history::describe(&format!("Generate art for {card}:"), &written);
+                let from = job.prompt.map(|prompt| format!(" ({prompt})")).unwrap_or_default();
+                let message = card::history::describe(&format!("Generate art for {card}{from}:"), &written);
                 let mark = crate::attribution::art_mark(self.art_backend.as_ref(), &self.requester(cx));
                 self.commit_history_as(Some(message), Some(mark), cx);
             }

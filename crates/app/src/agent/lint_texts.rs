@@ -123,12 +123,19 @@ fn how_to_fix(id: &str) -> Option<String> {
         "art-prompt-style" => Some(format!(
             "Rewrite each card's art_prompt to describe only the content. {} Keep its people, creatures, \
              places, action and viewpoint; drop only the style words, and don't put the art style's words in \
-             their place.",
+             their place. {SEVERAL_PROMPTS}",
             super::prompt::ART_PROMPT_CONTENT
+        )),
+        "art-prompt-language" => Some(format!(
+            "Translate each card's art_prompt into English, quoting the card's names as they are. {SEVERAL_PROMPTS}"
         )),
         _ => None,
     }
 }
+
+/// For the lints on art prompts: a card may have several.
+const SEVERAL_PROMPTS: &str = "Where art_prompt is a list, fix each prompt the message names (\"Art prompt 2\" is \
+     the second) and write the whole list back with set_fields, in the same order, the others unchanged.";
 
 /// The set a card file at `path` is in: the nearest folder above it with
 /// a set.toml.

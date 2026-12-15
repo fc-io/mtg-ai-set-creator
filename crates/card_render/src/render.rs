@@ -286,7 +286,7 @@ impl Draw<'_> {
         let (light, dark) = card::texture::frame_colors(frame);
         let path = rounded(window, 0.);
         self.canvas.fill(&path, &vertical(window.y, window.bottom(), &[(0., light), (1., dark)]));
-        let Some(prompt) = card.art_prompt.as_deref().filter(|p| !p.trim().is_empty() && !soft) else {
+        let Some(prompt) = card.default_art_prompt().filter(|_| !soft) else {
             return;
         };
         let area = window.inset(48.);

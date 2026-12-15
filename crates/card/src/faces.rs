@@ -31,7 +31,7 @@ pub struct Face {
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many_versions")]
     pub printed_art: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub art_prompt: Option<String>,
+    pub art_prompt: Option<crate::art_prompts::ArtPrompts>,
     /// The face's art style; left out, the card's (then the set's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_style: Option<String>,

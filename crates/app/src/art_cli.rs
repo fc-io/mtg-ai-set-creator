@@ -5,7 +5,9 @@
 //! - `generate-art <set-dir> <card.toml> [n] [--face 2]`: `n` images of
 //!   one card, which keeps its art (`--face 2`: of its second face, a back
 //!   or a split card's right half, named after that face; `--style <id>`:
-//!   in that art style for this run, `docs/art-styles.md`);
+//!   in that art style for this run, `docs/art-styles.md`; `--prompt 2`:
+//!   from the face's second art prompt, `card::art_prompts`, the first by
+//!   default);
 //! - `generate-art <set-dir> --missing [--dry-run] [--parallel N]`: one
 //!   image for every card without art (`card::art_missing`), `N` at a time
 //!   ([`crate::art::batch`]); each new image becomes its card's art;
@@ -37,7 +39,7 @@ use card::{Card, art_versions, project};
 use crate::art::batch::{self, Adopt, Batch, BatchItem, Progress, Status};
 use crate::art::{ArtBackend, write_art};
 
-pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--style ID] [--print-prompt] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
+pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--prompt N] [--style ID] [--print-prompt] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
 
 /// How often a batch looks for a stalled run, to say when one begins.
 const STALL_TICK: Duration = Duration::from_secs(1);
@@ -53,51 +55,94 @@ pub fn run(args: &[String]) {
     }
 }
 
-fn try_run(args: &[String]) -> anyhow::Result<()> {
-    let mut args = args.to_vec();
-    let print_prompt = args.iter().any(|arg| arg == "--print-prompt");
-    args.retain(|arg| arg != "--print-prompt");
-    let style = match args.iter().position(|arg| arg == "--style") {
-        Some(at) => {
-            let id = args.get(at + 1).cloned().ok_or_else(|| anyhow::anyhow!("--style takes a style id"))?;
-            args.drain(at..at + 2);
-            Some(id)
-        }
-        None => None,
-    };
-    let face = match args.iter().position(|arg| arg == "--face") {
-        Some(at) => {
-            let n = args.get(at + 1).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n >= 1);
-            let n = n.ok_or_else(|| anyhow::anyhow!("--face takes a face number, 1 for the front"))?;
-            args.drain(at..at + 2);
-            n - 1
-        }
-        None => 0,
-    };
-    let [root, card_file, rest @ ..] = args.as_slice() else {
-        anyhow::bail!("usage: mtg-ai-set-creator {USAGE}");
-    };
-    if !print_prompt {
-        crate::set_lock::warn_if_open(std::path::Path::new(root));
+/// One card's `generate-art`, its flags read.
+#[derive(Debug, PartialEq)]
+struct Single {
+    root: PathBuf,
+    /// The card file as given: a path, an id or a file in the card folder.
+    card: String,
+    /// The face, 0 the front.
+    face: usize,
+    /// The face's art prompt, 0 the first.
+    prompt: usize,
+    style: Option<String>,
+    n: u32,
+    print_prompt: bool,
+}
+
+/// `--flag N` (1 or more) taken out of `args`, as an index from 0.
+fn take_number(args: &mut Vec<String>, flag: &str, what: &str) -> anyhow::Result<usize> {
+    let Some(at) = args.iter().position(|arg| arg == flag) else { return Ok(0) };
+    let n = args.get(at + 1).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n >= 1);
+    let n = n.ok_or_else(|| anyhow::anyhow!("{flag} takes {what}"))?;
+    args.drain(at..at + 2);
+    Ok(n - 1)
+}
+
+impl Single {
+    fn parse(args: &[String]) -> anyhow::Result<Single> {
+        let mut args = args.to_vec();
+        let print_prompt = args.iter().any(|arg| arg == "--print-prompt");
+        args.retain(|arg| arg != "--print-prompt");
+        let style = match args.iter().position(|arg| arg == "--style") {
+            Some(at) => {
+                let id = args.get(at + 1).cloned().ok_or_else(|| anyhow::anyhow!("--style takes a style id"))?;
+                args.drain(at..at + 2);
+                Some(id)
+            }
+            None => None,
+        };
+        let face = take_number(&mut args, "--face", "a face number, 1 for the front")?;
+        let prompt = take_number(&mut args, "--prompt", "an art prompt's number, 1 for the first")?;
+        let [root, card, rest @ ..] = args.as_slice() else {
+            anyhow::bail!("usage: mtg-ai-set-creator {USAGE}");
+        };
+        let n: u32 = match rest {
+            [] => 1,
+            [n] => n.parse().ok().filter(|n| (1..=4).contains(n)).ok_or_else(|| anyhow::anyhow!("n is 1 to 4"))?,
+            _ => anyhow::bail!("usage: mtg-ai-set-creator {USAGE}"),
+        };
+        Ok(Single { root: PathBuf::from(root), card: card.clone(), face, prompt, style, n, print_prompt })
     }
-    let n: u32 = match rest {
-        [] => 1,
-        [n] => n.parse().ok().filter(|n| (1..=4).contains(n)).ok_or_else(|| anyhow::anyhow!("n is 1 to 4"))?,
-        _ => anyhow::bail!("usage: mtg-ai-set-creator {USAGE}"),
-    };
-    let root = PathBuf::from(root);
-    let path = Some(PathBuf::from(card_file))
-        .filter(|path| path.is_file())
-        .or_else(|| card::card_ids::card_path(&root, card_file))
-        .unwrap_or_else(|| card::folders::cards_dir(&root).join(card_file));
-    let whole = Card::from_toml(&std::fs::read_to_string(&path)?)?;
-    let card = whole.face(face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;
+
+    /// The card file.
+    fn path(&self) -> PathBuf {
+        Some(PathBuf::from(&self.card))
+            .filter(|path| path.is_file())
+            .or_else(|| card::card_ids::card_path(&self.root, &self.card))
+            .unwrap_or_else(|| card::folders::cards_dir(&self.root).join(&self.card))
+    }
+
+    /// The face to draw, with only the art prompt picked; "prompt 2" when
+    /// it has several, for the history.
+    fn face(&self, path: &Path) -> anyhow::Result<(Card, Option<String>)> {
+        let whole = Card::from_toml(&std::fs::read_to_string(path)?)?;
+        let face =
+            whole.face(self.face).ok_or_else(|| anyhow::anyhow!("{} has {} faces", whole.name, whole.face_count()))?;
+        let count = face.art_prompt.as_ref().map_or(0, |prompts| prompts.count());
+        let which = face.art_prompt.as_ref().and_then(|prompts| prompts.which(self.prompt));
+        let card = face.with_art_prompt(self.prompt).ok_or_else(|| {
+            anyhow::anyhow!("--prompt {}: {} has {count} art prompt{}", self.prompt + 1, face.name, plural(count))
+        })?;
+        Ok((card, which))
+    }
+}
+
+fn try_run(args: &[String]) -> anyhow::Result<()> {
+    let single = Single::parse(args)?;
+    if !single.print_prompt {
+        crate::set_lock::warn_if_open(&single.root);
+    }
+    let (root, n) = (single.root.clone(), single.n);
+    let path = single.path();
+    let (card, which) = single.face(&path)?;
     let set = project::load_set(&root)?;
+    let style = single.style.clone();
     if let Some(id) = &style {
         check_style(&root, id)?;
     }
     let request = crate::art::prompt::request_in(&card, &set, &root, style.as_deref(), n);
-    if print_prompt {
+    if single.print_prompt {
         for prompt in &request.prompts {
             println!("{prompt}");
         }
@@ -133,7 +178,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
         written.push(target);
     }
     let file = card::paths::rel(&root, &path);
-    record(&root, backend.as_ref(), &card::history::describe(&format!("Generate art for {file}:"), &written), &written);
+    let from = which.map(|which| format!(" ({which})")).unwrap_or_default();
+    let message = card::history::describe(&format!("Generate art for {file}{from}:"), &written);
+    record(&root, backend.as_ref(), &message, &written);
     eprintln!("{} in {:.1} s", generated.images.len(), started.elapsed().as_secs_f32());
     if let Some(failures) = generated.failures() {
         eprintln!("{failures}");
