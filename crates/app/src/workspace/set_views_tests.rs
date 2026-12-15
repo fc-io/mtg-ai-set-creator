@@ -634,3 +634,61 @@ fn a_set_in_swedish_lints_missing_translations_and_set_toml_picks_the_language(c
     view.update(cx, |view, cx| view.pick_language("sv", cx));
     assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"\n");
 }
+
+#[gpui_kit::test]
+fn the_rules_text_filter_narrows_cards_and_shows_its_chip(cx: &mut TestAppContext) {
+    let bears = "name = \"Bears\"\ntype_line = \"Creature — Bear\"\nrarity = \"common\"\nmana_cost = \"{1}{G}\"\n\
+                 power = \"2\"\ntoughness = \"2\"\nflavor_text = \"Grr.\"\n";
+    let hawk = "name = \"Hawk\"\ntype_line = \"Creature — Bird\"\nrarity = \"common\"\nmana_cost = \"{W}\"\n\
+                power = \"1\"\ntoughness = \"1\"\nrules_text = \"Flying\"\n";
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", bears), ("hawk", hawk)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.open_cards(CardsFocus::Filter, window, cx));
+    cx.run_until_parked();
+    let cards = |cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, cx| {
+            let view = this.all_items().find_map(|tab| match tab {
+                TabItem::Cards(view) => Some(view.clone()),
+                _ => None,
+            });
+            view.map(|view| view.read(cx).counts())
+        })
+    };
+    assert_eq!(cards(cx), Some((3, 3)));
+    workspace.update_in(cx, |this, window, cx| this.open_filters(window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    // The section is below the fold: scroll the page to it.
+    let page = cx.debug_bounds("filters-rules-0").expect("the Rules text section");
+    cx.simulate_event(gpui_kit::ScrollWheelEvent {
+        position: gpui_kit::point(page.center().x, gpui_kit::px(500.)),
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-600.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let click = |selector: &'static str, cx: &mut VisualTestContext| {
+        let bounds = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't drawn"));
+        cx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+    };
+    let chips =
+        |cx: &mut VisualTestContext| workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().active_groups());
+    // Vanilla: Bears, with flavour text only.
+    click("filters-rules-2", cx);
+    assert_eq!(chips(cx), ["Rules text: Vanilla"]);
+    assert_eq!(cards(cx), Some((1, 3)));
+    // French vanilla: Hawk's Flying.
+    click("filters-rules-3", cx);
+    assert_eq!(chips(cx), ["Rules text: French vanilla"]);
+    assert_eq!(cards(cx), Some((1, 3)));
+    // Has rules text: Alpha and Hawk; kept for the set.
+    click("filters-rules-1", cx);
+    assert_eq!(cards(cx), Some((2, 3)));
+    let session = std::fs::read_to_string(dir.path().join(".mtg/session.toml")).unwrap();
+    assert!(session.contains("rules_text = \"has\""), "{session}");
+    click("filters-rules-0", cx);
+    assert!(chips(cx).is_empty());
+    assert_eq!(cards(cx), Some((3, 3)));
+}

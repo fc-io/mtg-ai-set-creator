@@ -85,8 +85,8 @@ fn mana_value_range() {
 #[test]
 fn lints_and_art_use_the_facts() {
     let angel = &cards()[0];
-    let error = Facts { worst: Some(Severity::Error), warnings: true, needs_art: true };
-    let info = Facts { worst: Some(Severity::Info), warnings: false, needs_art: false };
+    let error = Facts { worst: Some(Severity::Error), warnings: true, needs_art: true, rules: None };
+    let info = Facts { worst: Some(Severity::Info), warnings: false, needs_art: false, rules: None };
     let errors = CardFilter { lints: LintFilter::Errors, ..Default::default() };
     let warnings = CardFilter { lints: LintFilter::Warnings, ..Default::default() };
     let clean = CardFilter { lints: LintFilter::Clean, ..Default::default() };
@@ -240,4 +240,41 @@ fn the_costs_setting_round_trips_and_defaults_to_each_face() {
     assert_eq!(filter.costs, CostMode::Card);
     assert_eq!(toml::to_string(&filter).unwrap().trim(), "costs = \"card\"");
     assert_eq!(toml::to_string(&CardFilter::default()).unwrap().trim(), "");
+}
+
+#[test]
+fn rules_text_picks_vanilla_french_vanilla_or_any_text() {
+    let with = |name: &str, rules: &str| {
+        let mut card = card(name, "{1}{G}", "Creature — Bear", "common");
+        card.rules_text = (!rules.is_empty()).then(|| rules.to_string());
+        card.flavor_text = Some("Flavour never counts.".into());
+        card
+    };
+    let cards =
+        [with("Bears", ""), with("Hawk", "Flying"), with("Cub", "Pack 1 (Reminder.)"), with("Elder", "{T}: Add {G}.")];
+    let pack = vec![crate::keywords::Keyword { name: "Pack".into(), pattern: "Pack {N}".into(), ..Default::default() }];
+    let shown = |rules_text: RulesFilter| {
+        let filter = CardFilter { rules_text, ..Default::default() };
+        cards
+            .iter()
+            .filter(|card| {
+                let facts = Facts { rules: Some(crate::rules_text::kind_of(card, &pack)), ..Facts::default() };
+                filter.matches(card, facts)
+            })
+            .map(|card| card.name.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shown(RulesFilter::Any), ["Bears", "Hawk", "Cub", "Elder"]);
+    assert_eq!(shown(RulesFilter::Has), ["Hawk", "Cub", "Elder"]);
+    assert_eq!(shown(RulesFilter::Vanilla), ["Bears"]);
+    assert_eq!(shown(RulesFilter::FrenchVanilla), ["Hawk", "Cub"]);
+    // Without the set's facts, Magic's keywords alone: Pack is rules text.
+    let french = CardFilter { rules_text: RulesFilter::FrenchVanilla, ..Default::default() };
+    assert!(french.matches(&cards[1], Facts::default()) && !french.matches(&cards[2], Facts::default()));
+    let vanilla = CardFilter { rules_text: RulesFilter::Vanilla, ..Default::default() };
+    assert_eq!(vanilla.active_groups(), ["Rules text: Vanilla"]);
+    assert_eq!(vanilla.goal_unfiltered(), ["Rules text"]);
+    let saved = toml::to_string(&french).unwrap();
+    assert_eq!(saved.trim(), "rules_text = \"french_vanilla\"");
+    assert_eq!(toml::from_str::<CardFilter>(&saved).unwrap(), french);
 }

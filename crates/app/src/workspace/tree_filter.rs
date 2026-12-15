@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use card::art_match::{self, normalize};
-use card::filter::{ArtFilter, CardFilter, Facts, LintFilter};
+use card::filter::{ArtFilter, CardFilter, Facts, LintFilter, RulesFilter};
 use card::{Card, project as files};
 
 use crate::agent::card_links::LinkNames;
@@ -330,7 +330,8 @@ impl Index {
 
     /// Whether each card passes `filter` (its text aside), in `cards` order.
     fn passing(&self, filter: &CardFilter) -> Vec<bool> {
-        let needs_facts = filter.lints != LintFilter::Any || filter.art != ArtFilter::Any;
+        let needs_facts =
+            filter.lints != LintFilter::Any || filter.art != ArtFilter::Any || filter.rules_text != RulesFilter::Any;
         let facts = needs_facts.then(|| {
             self.facts.get_or_init(|| {
                 let art = card::art_match::ArtFolders::new(&self.root);

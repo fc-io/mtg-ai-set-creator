@@ -26,6 +26,8 @@ pub struct Cached {
     pub lints: Vec<Lint>,
     /// No real art yet (`card::art_missing::needs_art`).
     pub needs_art: bool,
+    /// What its rules text is, by the set's keywords (`card::rules_text`).
+    pub rules: card::rules_text::RulesKind,
 }
 
 impl Cached {
@@ -34,6 +36,7 @@ impl Cached {
             worst: self.lints.first().map(|lint| lint.severity),
             warnings: self.lints.iter().any(|lint| lint.severity == Severity::Warn),
             needs_art: self.needs_art,
+            rules: Some(self.rules),
         }
     }
 }
@@ -300,7 +303,8 @@ impl SetCards {
                             lints.extend(lint::art::card_art_lints_in(&art, &card));
                             lints.sort_by_key(|lint| lint.severity);
                             let needs_art = card::art_missing::needs_art_in(&art, &card);
-                            Read::Card(Cached { lints, card, needs_art })
+                            let rules = card::rules_text::kind_of(&card, &set.keywords);
+                            Read::Card(Cached { lints, card, needs_art, rules })
                         }
                     };
                     (path, read)

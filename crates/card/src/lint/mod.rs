@@ -13,6 +13,7 @@ pub mod art_prompt_style;
 mod faces;
 mod rename_key;
 mod rules;
+pub(crate) use rules::KEYWORD_ORDER;
 pub mod unknown_field;
 
 #[cfg(test)]

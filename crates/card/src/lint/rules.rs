@@ -23,7 +23,7 @@ const CARD_TYPES: [&str; 11] = [
 
 /// Evergreen keywords that share a line, in the order Oracle text lists
 /// them ("Flying, vigilance"; "Flying, deathtouch, lifelink").
-const KEYWORD_ORDER: [&str; 13] = [
+pub(crate) const KEYWORD_ORDER: [&str; 13] = [
     "defender",
     "flying",
     "menace",

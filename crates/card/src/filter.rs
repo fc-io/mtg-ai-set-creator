@@ -1,10 +1,14 @@
 //! The card filter every card view shares (the file tree, the set
-//! overview, Go to): colour, rarity, type, mana value, lints, art and flags, kept
+//! overview, Go to): colour, rarity, type, mana value, rules text, lints, art and flags, kept
 //! per set in `.mtg/session.toml`, plus the search box's text (never
 //! kept). Each part left at its default lets
 //! every card through; parts are AND-ed, the choices within a part OR-ed.
 //!
 //! Flagged keeps the cards flagged for review ([`crate::flags`]).
+//!
+//! Rules text keeps the cards with any, vanilla cards (none) or French
+//! vanilla ones (keyword abilities only), all faces together
+//! ([`crate::rules_text`]).
 //!
 //! Colours: the WUBRG toggles match by the mana cost's colours, either
 //! *including* (the card has any of the chosen colours) or *exactly* (its
@@ -35,6 +39,7 @@ use crate::Card;
 use crate::art_match::normalize;
 use crate::lint::Severity;
 use crate::mana::{self, ManaColor};
+use crate::rules_text::RulesKind;
 use crate::stats;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +88,32 @@ pub enum ArtFilter {
     Missing,
 }
 
+/// The Rules text part ([`crate::rules_text`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RulesFilter {
+    #[default]
+    Any,
+    /// Some face has rules text.
+    Has,
+    /// No face has rules text.
+    Vanilla,
+    /// Keyword abilities only.
+    FrenchVanilla,
+}
+
+impl RulesFilter {
+    /// The choice as the Filters tab and its chip name it.
+    pub fn label(self) -> &'static str {
+        match self {
+            RulesFilter::Any => "Any",
+            RulesFilter::Has => "Has rules text",
+            RulesFilter::Vanilla => "Vanilla",
+            RulesFilter::FrenchVanilla => "French vanilla",
+        }
+    }
+}
+
 /// The type words the overview always offers; others ("token", "saga",
 /// …) show once a card of the set has them ([`type_words`]).
 pub const MAIN_TYPES: [&str; 7] = ["creature", "instant", "sorcery", "enchantment", "artifact", "planeswalker", "land"];
@@ -113,6 +144,9 @@ pub struct Facts {
     pub worst: Option<Severity>,
     pub warnings: bool,
     pub needs_art: bool,
+    /// What its rules text is, by the set's keywords; left out, worked
+    /// out from Magic's keywords alone.
+    pub rules: Option<RulesKind>,
 }
 
 impl Facts {
@@ -131,6 +165,7 @@ impl Facts {
             worst: lints.iter().map(|lint| lint.severity).min(),
             warnings: lints.iter().any(|lint| lint.severity == Severity::Warn),
             needs_art: crate::art_missing::needs_art_in(art, card),
+            rules: Some(crate::rules_text::kind_of(card, &set.keywords)),
         }
     }
 }
@@ -161,6 +196,8 @@ pub struct CardFilter {
     pub mana_min: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mana_max: Option<u32>,
+    #[serde(skip_serializing_if = "is_default")]
+    pub rules_text: RulesFilter,
     #[serde(skip_serializing_if = "is_default")]
     pub lints: LintFilter,
     #[serde(skip_serializing_if = "is_default")]
@@ -301,6 +338,9 @@ impl CardFilter {
             (None, Some(max)) => groups.push(format!("Mana value: 0–{max}")),
             (Some(min), Some(max)) => groups.push(format!("Mana value: {min}–{max}")),
         }
+        if self.rules_text != RulesFilter::Any {
+            groups.push(format!("Rules text: {}", self.rules_text.label()));
+        }
         match self.lints {
             LintFilter::Any => {}
             LintFilter::Errors => groups.push("Lints: errors".into()),
@@ -331,9 +371,23 @@ impl CardFilter {
                 ArtFilter::Has => !facts.needs_art,
                 ArtFilter::Missing => facts.needs_art,
             }
+            && self.matches_rules(card, facts)
             && (!self.flagged || card.is_flagged())
             && self.matches_text(card)
             && !self.passing_parts(card).is_empty()
+    }
+
+    fn matches_rules(&self, card: &Card, facts: Facts) -> bool {
+        if self.rules_text == RulesFilter::Any {
+            return true;
+        }
+        let kind = facts.rules.unwrap_or_else(|| crate::rules_text::kind_of(card, &[]));
+        match self.rules_text {
+            RulesFilter::Any => true,
+            RulesFilter::Has => kind != RulesKind::Vanilla,
+            RulesFilter::Vanilla => kind == RulesKind::Vanilla,
+            RulesFilter::FrenchVanilla => kind == RulesKind::KeywordsOnly,
+        }
     }
 
     /// Whether type words pick faces ([`CostMode::EachFace`] with a type
@@ -372,7 +426,7 @@ impl CardFilter {
     /// Whether a goal preset's card ([`crate::compare::Sample`]) passes
     /// the parts it can be filtered by: colour, rarity, main type and mana
     /// value (a type word that isn't a main type, such as "token", and
-    /// lints, art, flags and the search, only filter the set's own cards;
+    /// rules text, lints, art, flags and the search, only filter the set's own cards;
     /// [`CardFilter::goal_unfiltered`]).
     pub fn matches_sample(&self, sample: &crate::compare::Sample) -> bool {
         self.matches_goal(sample, &sample.types, &mana::colors(&sample.cost))
@@ -413,6 +467,7 @@ impl CardFilter {
             parts.push(format!("Card type: {}", other.join(", ").replace('_', " ")));
         }
         for (on, name) in [
+            (self.rules_text != RulesFilter::Any, "Rules text"),
             (self.lints != LintFilter::Any, "Lints"),
             (self.art != ArtFilter::Any, "Art"),
             (self.flagged, "Review"),

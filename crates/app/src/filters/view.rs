@@ -1,5 +1,6 @@
 //! The Filters tab, laid out as the Settings tab: a section per part of
-//! the card filter (colour, rarity, card type, mana value, lints, art),
+//! the card filter (colour, rarity, card type, mana value, rules text,
+//! lints, art),
 //! each with a header, a line on what it does, its choices and a Reset,
 //! and "Clear All Filters" at the top. Every click changes the shared
 //! [`FilterState`] at once.
@@ -7,7 +8,7 @@
 use crate::zoom::pt;
 use std::path::PathBuf;
 
-use card::filter::{ArtFilter, CardFilter, ColorMode, CostMode, LintFilter};
+use card::filter::{ArtFilter, CardFilter, ColorMode, CostMode, LintFilter, RulesFilter};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -402,6 +403,42 @@ impl FiltersView {
         )
     }
 
+    fn rules_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
+        let mut row = chips();
+        for (ix, (value, tip)) in [
+            (RulesFilter::Any, None),
+            (RulesFilter::Has, Some("Rules text beyond flavour text, on any face")),
+            (RulesFilter::Vanilla, Some("No rules text, only flavor text if any")),
+            (RulesFilter::FrenchVanilla, Some("Only keyword abilities like Flying")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let label = match value {
+                RulesFilter::Vanilla => "Vanilla (none)",
+                RulesFilter::FrenchVanilla => "French vanilla (keywords only)",
+                value => value.label(),
+            };
+            let chip =
+                self.chip(("filters-rules", ix), label, filter.rules_text == value, move |f| f.rules_text = value, cx);
+            let chip = chip.debug_selector(move || format!("filters-rules-{ix}"));
+            row = row.child(chip.when_some(tip, |el, tip| {
+                el.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+            }));
+        }
+        self.section(
+            "rules",
+            "Rules text",
+            "By the card's rules text (not flavour text, type line or P/T). Vanilla: none on any face. French \
+             vanilla: only keyword abilities, Magic's or the set's, reminder text included. Has rules text: any face \
+             has some.",
+            filter.rules_text != RulesFilter::Any,
+            |f| f.rules_text = RulesFilter::Any,
+            row,
+            cx,
+        )
+    }
+
     fn lint_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
         let mut row = chips();
         for (ix, (value, label)) in [
@@ -485,6 +522,7 @@ impl Render for FiltersView {
             self.type_section(&filter, &words, cx),
             self.mana_section(&filter, cx),
             self.costs_section(&filter, cx),
+            self.rules_section(&filter, cx),
             self.lint_section(&filter, cx),
             self.art_section(&filter, cx),
             self.flag_section(&filter, cx),
