@@ -67,6 +67,22 @@ creates (by its `create_card` filename): the art waits with the new card
 its placeholder art drawn as for any new card
 ([agent.md](agent.md#the-protocol)).
 
+### Several art prompts
+
+A card (or face) whose `art_prompt` is a list
+([card-format.md](card-format.md#art-prompts)) gets a third menu beside
+Style ▾: **Prompt: 1 · A knight in plate holding the… (default) ▾**, one
+item per prompt, numbered, with the start of its first line. Generate art
+and Generate 4 draw the one picked; it starts at the first, the default,
+and goes back to it when the face's list no longer has the one picked.
+With one prompt (or none) there is no menu. The history step says which
+it drew: "Generate art for card/x.toml (prompt 2): …" (art versions are
+image files only, with nothing of their own to record it in). Draw All
+Art in a Style, Art for Cards Without Art, the agent's `generate_art` and
+`generate-art` without `--prompt` ([cli.md](cli.md#generate-art)) draw
+the first. The art lints check every prompt
+([Content, not style](#content-not-style)).
+
 ## Art for every card without art
 
 **Generate Art for Cards Without Art…** (Set menu, the set overview's
@@ -187,7 +203,8 @@ four with Codex), with the longer text in its tooltip.
 
 `art::prompt::art_prompt` joins:
 
-1. the card's `art_prompt` (in English, which the image model follows
+1. the card's `art_prompt` (the one picked of several, else the first;
+   in English, which the image model follows
    best: the agent writes it in English in any set, and the
    `art-prompt-language` lint flags one that isn't;
    [set-format.md](set-format.md#lints)), or without one its name, type

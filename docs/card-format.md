@@ -170,7 +170,7 @@ toughness = "4"
 | `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `card art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
 | `printed_art` | — | The art versions printed, by number: `[1, 3]`. A card's copies cycle through them in the PDF and the print preview (4 copies: v1, v3, v1, v3). One number works too: `printed_art = 2`. Left out, only the art shown is printed. |
 | `card_image` | The whole card | A finished card image (a scan, an MSE or Card Conjurer export), relative to the project folder. When set, the renderer shows it scaled to the card's size (744 × 1039, rounded corners) instead of drawing a frame, and exports it as the card; use it for frames we don't draw (showcase frames, flip cards). `art` stays the art window's picture. A missing file falls back to the drawn card. See `docs/card-rendering.md`. |
-| `art_prompt` | — | What an image generator should draw for `art`. |
+| `art_prompt` | — | What an image generator should draw for `art`: one prompt, or a list of them, the first the default ([Art prompts](#art-prompts)). |
 | `art_style` | — | The art style its generated art is drawn in: an id in `art styles/` (`"ukiyo-e"`); left out, the set's. In a `[[faces]]` table, that face's (left out, the card's). Set by the sidebar's Style ▾ ([art-styles.md](art-styles.md)). |
 | `artist` | Bottom line | `Illus. <artist>`. |
 | `rules_text` | Text box | One paragraph per line. Symbols in braces (`{T}: Add {G}.`) render as mana symbols. A paragraph starting with a loyalty cost (`+2:`, `−1:`, `0:`) gets a loyalty badge. Text in parentheses is reminder text, in italics; other italics go in `<i>…</i>` ([Italics](#italics)). |
@@ -199,6 +199,31 @@ rules_text = """
 +2: Look at the top card of target player's library.
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
+
+### Art prompts
+
+`art_prompt` says what the art shows, for the image model (in English,
+content only: [art.md](art.md#content-not-style)). A card may
+keep several ideas for its art as a list; the first is the default:
+
+```toml
+art_prompt = [
+  "A knight in plate holding a gate at dawn as raiders climb the road",
+  "The gate from above, the knight small among the raiders",
+]
+```
+
+The sidebar's Generate art and Generate 4 then show **Prompt: 1 · A
+knight in plate holding… (default) ▾** beside the style menu, to draw from
+another one ([art.md](art.md#several-art-prompts)); with one prompt there is no
+menu. Everything else uses the first: Draw All Art in a Style, Art for
+Cards Without Art, `generate-art` without `--prompt`
+([cli.md](cli.md#generate-art)), the placeholder drawn when there is no
+art, and the exports. The art lints check every prompt and name the one
+("Art prompt 2 has style words…"); a blank one in a list is a
+`missing-art-prompt`. A list of one is written back as text. A
+`[[faces]]` table has its own `art_prompt`, text or a list. In code:
+`card::art_prompts`.
 
 ### Italics
 
@@ -678,7 +703,8 @@ Magic Set Editor's import keeps. They work in `[[faces]]` and
 
 Each field takes one kind of TOML value, text in quotes for most. P/T,
 `loyalty`, `defense` and `collector_number` take a number too, `lore`
-and `archetype` one text instead of a list, and `printed_art` one number.
+and `archetype` one text instead of a list, `art_prompt` a list of text
+instead of one ([Art prompts](#art-prompts)), and `printed_art` one number.
 Anything else is an error saying which field, what it found and what it
 wants, at the value's line ([Invalid files](#invalid-files)):
 "line 2: `mana_cost` should be text in quotes, like "{2}{W}", found the

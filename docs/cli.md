@@ -223,7 +223,7 @@ The `run` and `pickorder` subcommands of earlier versions are gone.
 ## `generate-art`
 
 ```bash
-[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>] [--style <id>] [--print-prompt]
+[MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> <card.toml> [n] [--face <n>] [--prompt <n>] [--style <id>] [--print-prompt]
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only <files>]
 [MTG_ART=codex] mtg-ai-set-creator generate-art <set-dir> --all --style <id> [--use] [--filtered] [--only <files>] [--parallel N] [--dry-run]
 ```
@@ -239,6 +239,10 @@ file name in `card/` (`cards/` and `art/` in an older set:
 double-faced card's back, a split card's right half), named after that
 face ([card-format.md](card-format.md#layouts-and-faces)); the art's shape
 follows the face's layout (a saga's is tall, a battle's wide).
+`--prompt 2` draws from the face's second art prompt when its
+`art_prompt` is a list ([card-format.md](card-format.md#art-prompts));
+without it, the first, as the batches always do. A number past the
+list's end is an error ("--prompt 3: Ember Hound has 2 art prompts").
 `--print-prompt` draws nothing: it prints the exact prompt the image
 model would get, one line per image (each with its own framing when the
 app frames it), then any style reference images as `reference: <path>`

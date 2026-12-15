@@ -403,6 +403,10 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   style's name); the agent can write one from the lore, and edits a style
   in place when asked to change it (`update_art_style`, a built-in copied
   into the set first).
+- **Several art prompts**: `art_prompt` can be a list, the first the
+  default; the sidebar's Generate art then gets a **Prompt: 2 · …** menu
+  beside the style's to draw from another, and `generate-art --prompt 2`
+  does the same ([art.md](art.md#several-art-prompts)).
 - **Generate Art for Cards Without Art…** (Set menu, set page,
   command palette) draws one image for every card or face with no real
   art, after a confirmation with the count, backend, estimate and

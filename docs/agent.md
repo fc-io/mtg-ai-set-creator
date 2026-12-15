@@ -910,7 +910,7 @@ Every LLM backend shares two modules, so they behave the same:
   `user_prompt` adds `set.toml` and `goals.toml` (the goals, from that file
   or an older `set.toml`'s `[targets]`), one line per card
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
-  flavor text and an art prompt), when the set has goals or
+  flavor text and an art prompt, or "3 art_prompts" for a list), when the set has goals or
   archetypes the set's goals as counts (`card::design::goals_summary`:
   which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
@@ -1023,7 +1023,14 @@ flavor_text) go in `[lang.*]`: a `lang.sv.art_prompt` (or any other
 field), in `set_fields` or an `update_card`'s or `create_card`'s TOML, is
 an error naming the allowed ones, and the action's other fields still
 apply: a card has one art prompt, in its own field, in English for the
-image model. The chip lists such a
+image model. An `art_prompt` may be a list, the first the default
+([card-format.md](card-format.md#art-prompts)): `set_fields` writes one
+from a JSON list (`"art_prompt": ["…", "…"]`), as `update_card` does from
+TOML; one prompt written as text over a list replaces only the first and
+keeps the others (`actions::merge`), so "Suggest art prompt" rewrites
+the default. The system prompt tells the agent to add alternatives only
+when asked, each content-only and in English; it sees them all in the
+open card's TOML. The chip lists such a
 field by its path (`lang.sv.name: — → Fespejare`), and a table changed
 by `update_card` field by field too. `update_keyword` and
 `create_keyword` take `"lang": {"sv": {"name", "pattern", "reminder"}}`.
@@ -1356,7 +1363,10 @@ each card (`agent::lint_texts`): per card the fields the lint is about
 (`lint_texts::lint_fields`: `art_prompt` for `art-prompt-language` and
 `art-prompt-style`, each card's with the style it is drawn in as context
 and, for `art-prompt-style`, how to rewrite it to the content only
-(`lint_texts::how_to_fix`; [art.md](art.md#content-not-style)),
+(`lint_texts::how_to_fix`; [art.md](art.md#content-not-style)); a card
+with several prompts has one lint per prompt ("Art prompt 2 …"), shows
+its whole list, and is asked to fix the prompts named and write the list
+back in its order,
 `rules_text` for the templating lints, `type_line`, `mana_cost`, …) on
 the front and on each face that sets its own, or the whole file (cut at
 3,000 characters) for a lint with no clear field, the translation lints

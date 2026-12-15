@@ -331,8 +331,20 @@ printed_art = 2          # one version, the same as [2]
 ```
 
 `loyalty` and `defense` take a number too, and `archetype` one colour
-pair (`archetype = "RG"`). A value of the wrong kind says which field,
-what it found and what it wants, with its line:
+pair (`archetype = "RG"`). `art_prompt` takes a list too, for several
+ideas for the art; the first is the default, and the sidebar's Generate
+art offers the others ([card-format.md](card-format.md#art-prompts)):
+
+```toml
+name = "Ember Hound"
+art_prompt = [
+  "A dog made of glowing embers bounding through a burnt forest at dusk",
+  "Close on the hound's head, sparks trailing from its jaws",
+]
+```
+
+A value of the wrong kind says which field, what it found and what it
+wants, with its line:
 
 ```toml
 name = "Ember Hound"
