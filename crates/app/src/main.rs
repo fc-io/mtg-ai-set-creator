@@ -46,6 +46,7 @@ mod commands;
 mod compare_view;
 mod console;
 mod dropdown;
+mod filter_bar;
 mod filters;
 mod find_bin;
 mod github;

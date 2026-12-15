@@ -74,6 +74,41 @@ pub fn current() -> BuildInfo {
     }
 }
 
+/// Whether this build shows the dev-only pages (Cards overview 2;
+/// docs/development.md, "Dev-only pages"): a dev build, never a beta or a
+/// release. Tests pick the channel with [`TestChannel`].
+pub fn dev_pages() -> bool {
+    #[cfg(test)]
+    if let Some(channel) = TEST_CHANNEL.get() {
+        return channel == Channel::Dev;
+    }
+    current().channel() == Channel::Dev
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_CHANNEL: std::cell::Cell<Option<Channel>> = const { std::cell::Cell::new(None) };
+}
+
+/// While it lives, [`dev_pages`] answers as a build of this channel would
+/// on this thread (each test has its own).
+#[cfg(test)]
+pub struct TestChannel(Option<Channel>);
+
+#[cfg(test)]
+impl TestChannel {
+    pub fn new(channel: Channel) -> TestChannel {
+        TestChannel(TEST_CHANNEL.replace(Some(channel)))
+    }
+}
+
+#[cfg(test)]
+impl Drop for TestChannel {
+    fn drop(&mut self) {
+        TEST_CHANNEL.set(self.0);
+    }
+}
+
 impl BuildInfo {
     /// The tag, or "dev".
     pub fn tag_or_dev(&self) -> &'static str {

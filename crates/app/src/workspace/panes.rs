@@ -427,7 +427,7 @@ impl Workspace {
             }
             TabItem::Image(path) => TabItem::Image(path.clone()),
             TabItem::Overview(_) => self.new_overview(window, cx),
-            TabItem::Cards(_) => self.new_cards_view(window, cx),
+            TabItem::Cards(view) => self.new_cards_view(view.read(cx).compact_bar(), window, cx),
             TabItem::Issues(_) => self.new_issues_view(window, cx),
             TabItem::Compare(view) => self.new_compare_view(view.read(cx).kind(), window, cx),
             TabItem::Archive(_) => self.new_archive(window, cx),

@@ -1,0 +1,383 @@
+//! The compact filter bar: every part of the card filter the Filters tab
+//! has, in a line or two, for any view to embed ([`render`]; Cards
+//! overview 2, dev builds only, for now). Its first row is the filter
+//! row's controls ([`crate::cards_view::filter_row::controls`]): Type ▾,
+//! the colour toggles with their match mode and costs, Mana value ▾ and
+//! the rarities. "More filters ▾" opens a section with a row per other
+//! part ([`Place`]), drawn from the same criteria as the Filters tab
+//! ([`crate::filters::criteria`]), so a new one shows here too. Closed
+//! while a part only it shows filters, the toggle says so ("More filters
+//! · 2 active") and lists them on hover. Then Clear and "n of N cards".
+//!
+//! Labels only: what a criterion or choice means is the Filters tab's
+//! to say (`Criterion::help`, `Choice::tip`), never the bar's. The bar
+//! changes the shared [`FilterState`], so every other view follows it;
+//! whether More filters is open is kept there too, for every bar.
+
+use card::filter::CardFilter;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{Disableable as _, Sizable as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+
+use crate::cards_view::filter_row;
+use crate::filters::FilterState;
+use crate::filters::criteria::{Criterion, MAX_STEPS, MIN_STEPS};
+use crate::theme;
+use crate::zoom::pt;
+
+/// Where the bar shows a criterion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// In the first row, whole.
+    Row,
+    /// In the first row, with the rest in More filters: Colour's Land,
+    /// every type word (Type ▾ picks one), any mana value range.
+    RowAndMore,
+    /// In More filters only.
+    More,
+}
+
+pub fn place(criterion: Criterion) -> Place {
+    match criterion {
+        Criterion::Rarity | Criterion::Costs => Place::Row,
+        Criterion::Colour | Criterion::CardType | Criterion::ManaValue => Place::RowAndMore,
+        Criterion::RulesText | Criterion::Lints | Criterion::Art | Criterion::Review => Place::More,
+    }
+}
+
+/// What a control of More filters changes.
+#[derive(Clone, Copy, Debug)]
+pub enum Pick {
+    Change(fn(&mut CardFilter)),
+    /// Turns a type word on or off.
+    Type(&'static str),
+}
+
+impl Pick {
+    fn apply(self, filter: &mut CardFilter) {
+        match self {
+            Pick::Change(change) => change(filter),
+            Pick::Type(word) => match filter.types.iter().position(|t| t == word) {
+                Some(ix) => {
+                    filter.types.remove(ix);
+                }
+                None => filter.types.push(word.to_string()),
+            },
+        }
+    }
+}
+
+/// A control of More filters.
+#[derive(Clone, Debug)]
+pub enum Item {
+    Chip {
+        label: String,
+        on: bool,
+        pick: Pick,
+    },
+    /// A word or a value between controls: "from", "3", "any".
+    Text(String),
+    /// A − or + of the mana value range.
+    Step {
+        label: &'static str,
+        enabled: bool,
+        pick: Pick,
+    },
+}
+
+/// A row of More filters: a criterion's title and its controls.
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub criterion: Criterion,
+    pub items: Vec<Item>,
+}
+
+/// More filters' rows: every criterion not wholly in the first row.
+/// `words` are the type words the set offers.
+pub fn more_groups(filter: &CardFilter, words: &[&'static str]) -> Vec<Group> {
+    Criterion::ALL
+        .into_iter()
+        .filter(|c| place(*c) != Place::Row)
+        .map(|criterion| {
+            let items = match criterion {
+                // The colours, multicolour and colourless are in the row.
+                Criterion::Colour => {
+                    vec![Item::Chip { label: "Land".into(), on: filter.land, pick: Pick::Change(|f| f.land = !f.land) }]
+                }
+                Criterion::CardType => words
+                    .iter()
+                    .map(|&word| Item::Chip {
+                        label: crate::filters::type_label(word),
+                        on: filter.types.iter().any(|t| t == word),
+                        pick: Pick::Type(word),
+                    })
+                    .collect(),
+                Criterion::ManaValue => {
+                    let step = |s: &crate::filters::criteria::Step| Item::Step {
+                        label: s.label,
+                        enabled: (s.can)(filter),
+                        pick: Pick::Change(s.step),
+                    };
+                    vec![
+                        step(&MIN_STEPS[0]),
+                        Item::Text(filter.mana_min.unwrap_or(0).to_string()),
+                        step(&MIN_STEPS[1]),
+                        Item::Text("to".into()),
+                        step(&MAX_STEPS[0]),
+                        Item::Text(filter.mana_max.map_or("any".into(), |n| n.to_string())),
+                        step(&MAX_STEPS[1]),
+                    ]
+                }
+                Criterion::Rarity
+                | Criterion::Costs
+                | Criterion::RulesText
+                | Criterion::Lints
+                | Criterion::Art
+                | Criterion::Review => criterion
+                    .choices()
+                    .iter()
+                    .map(|c| Item::Chip { label: c.short.into(), on: (c.on)(filter), pick: Pick::Change(c.pick) })
+                    .collect(),
+            };
+            Group { criterion, items }
+        })
+        .collect()
+}
+
+/// What filters that the first row doesn't show: "Rules text: Vanilla",
+/// "Colour: land".
+pub fn hidden(filter: &CardFilter) -> Vec<String> {
+    Criterion::ALL
+        .into_iter()
+        .filter_map(|criterion| match place(criterion) {
+            Place::Row => None,
+            Place::More => criterion.summary(filter),
+            // Type ▾ and Mana value ▾ name what they filter by, any of it.
+            Place::RowAndMore => (criterion == Criterion::Colour && filter.land).then(|| "Colour: land".to_string()),
+        })
+        .collect()
+}
+
+/// The toggle's label: "More filters ▾", "More filters · 2 active ▾",
+/// "Fewer filters ▴".
+pub fn toggle_label(open: bool, hidden: usize) -> String {
+    match (open, hidden) {
+        (true, _) => "Fewer filters ▴".into(),
+        (false, 0) => "More filters ▾".into(),
+        (false, n) => format!("More filters · {n} active ▾"),
+    }
+}
+
+/// The bar on `filters`, saying "`shown` of `total` cards"; `id` keeps a
+/// page's elements apart (and names the debug selectors: `{id}-more`,
+/// `{id}-more-{criterion}`, `{id}-more-{criterion}-{n}`, and the row's).
+pub fn render<V: 'static>(
+    id: &'static str,
+    filters: &Entity<FilterState>,
+    shown: usize,
+    total: usize,
+    cx: &mut Context<V>,
+) -> Div {
+    let colors = theme::colors(cx);
+    let state = filters.read(cx);
+    let filter = state.filter().clone();
+    let open = state.more_open();
+    let words = state.type_words().to_vec();
+    let hidden = hidden(&filter);
+    let filtered = !filter.is_empty();
+    let marked = !open && !hidden.is_empty();
+    let toggle = div()
+        .id((id, 40usize))
+        .debug_selector(move || format!("{id}-more"))
+        .h(pt(20.))
+        .px_1p5()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .rounded(pt(4.))
+        .border_1()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .cursor_pointer()
+        .when(marked, |el| {
+            el.bg(Hsla { a: 0.18, ..colors.text_accent })
+                .border_color(colors.text_accent)
+                .text_color(colors.text)
+                .child(div().size(pt(6.)).rounded_full().bg(colors.text_accent))
+        })
+        .when(!marked, |el| {
+            el.border_color(colors.border_variant)
+                .text_color(colors.text_muted)
+                .hover(|el| el.bg(colors.ghost_element_hover))
+        })
+        .child(toggle_label(open, hidden.len()))
+        // The one hover: which hidden filters are on.
+        .when(marked, |el| {
+            let list = hidden.join(", ");
+            el.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(list.clone()).build(window, cx))
+        })
+        .on_click({
+            let filters = filters.clone();
+            move |_, _, cx| filters.update(cx, |state, cx| state.set_more_open(!open, cx))
+        });
+    let first = filter_row::row(cx)
+        .children(filter_row::controls(id, filters, false, cx))
+        .child(toggle)
+        .when(filtered, |el| el.child(filter_row::clear_button(id, filters)))
+        .child(filter_row::count(shown, total, filters, cx));
+    let more =
+        open.then(|| {
+            let side = crate::zoom::scaled(px(24.), cx);
+            div().flex().flex_row().flex_wrap().items_center().gap_x_4().gap_y_1p5().px(side).pb_1p5().children(
+                more_groups(&filter, &words).into_iter().map(|group| render_group(id, group, filters, &colors)),
+            )
+        });
+    div().flex().flex_col().bg(colors.editor_background).child(first).children(more)
+}
+
+fn render_group(id: &'static str, group: Group, filters: &Entity<FilterState>, colors: &theme::ThemeColors) -> Div {
+    let key = group.criterion.id();
+    let change = {
+        let filters = filters.clone();
+        move |pick: Pick| {
+            let filters = filters.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                filters.update(cx, |state, cx| state.change(|f| pick.apply(f), cx))
+            }
+        }
+    };
+    let name = SharedString::from(format!("{id}-more-{key}"));
+    let items = group.items.into_iter().enumerate().map(|(ix, item)| match item {
+        Item::Chip { label, on, pick } => crate::filters::chip((name.clone(), ix), label, on, true, colors)
+            .debug_selector(move || format!("{id}-more-{key}-{ix}"))
+            .on_click(change(pick))
+            .into_any_element(),
+        Item::Text(text) => div()
+            .min_w(pt(16.))
+            .flex()
+            .justify_center()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .child(text)
+            .into_any_element(),
+        Item::Step { label, enabled, pick } => Button::new((name.clone(), ix))
+            .label(label)
+            .outline()
+            .xsmall()
+            .disabled(!enabled)
+            .debug_selector(move || format!("{id}-more-{key}-{ix}"))
+            .on_click(change(pick))
+            .into_any_element(),
+    });
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .debug_selector(move || format!("{id}-more-{key}"))
+        .child(
+            div()
+                .mr_0p5()
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(colors.text_placeholder)
+                .child(group.criterion.title()),
+        )
+        .children(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CardFilter, Criterion, Item, Place, filter_row, hidden, more_groups, place, toggle_label};
+    use card::filter::{ArtFilter, RulesFilter};
+
+    #[test]
+    fn every_criterion_is_in_the_row_or_more_filters() {
+        let groups = more_groups(&CardFilter::default(), card::filter::MAIN_TYPES.as_slice());
+        for criterion in Criterion::ALL {
+            let in_more = groups.iter().any(|g| g.criterion == criterion);
+            assert_eq!(in_more, place(criterion) != Place::Row, "{criterion:?}");
+        }
+        // Every plain criterion's choices, by their short labels.
+        let rules = groups.iter().find(|g| g.criterion == Criterion::RulesText).unwrap();
+        let labels: Vec<_> = rules
+            .items
+            .iter()
+            .map(|i| match i {
+                Item::Chip { label, .. } => label.as_str(),
+                _ => "",
+            })
+            .collect();
+        assert_eq!(labels, ["Any", "Has rules text", "Vanilla", "French vanilla"]);
+    }
+
+    #[test]
+    fn hidden_filters_are_counted_and_listed() {
+        let mut filter = CardFilter { colors: "U".into(), rarities: vec!["rare".into()], ..Default::default() };
+        assert!(hidden(&filter).is_empty(), "the row shows these");
+        assert_eq!(toggle_label(false, 0), "More filters ▾");
+        filter.rules_text = RulesFilter::Vanilla;
+        assert_eq!(hidden(&filter), ["Rules text: Vanilla"]);
+        assert_eq!(toggle_label(false, 1), "More filters · 1 active ▾");
+        filter.art = ArtFilter::Missing;
+        filter.land = true;
+        assert_eq!(hidden(&filter), ["Colour: land", "Rules text: Vanilla", "Art: Missing art"]);
+        assert_eq!(toggle_label(true, 3), "Fewer filters ▴");
+    }
+
+    #[test]
+    fn more_filters_change_the_filter_as_the_filters_tab_does() {
+        let mut filter = CardFilter::default();
+        let pick = |filter: &CardFilter, criterion: Criterion, ix: usize| {
+            let group = more_groups(filter, &["creature", "token"]).into_iter().find(|g| g.criterion == criterion);
+            match &group.unwrap().items[ix] {
+                Item::Chip { pick, .. } | Item::Step { pick, .. } => *pick,
+                Item::Text(_) => panic!("text"),
+            }
+        };
+        pick(&filter, Criterion::CardType, 1).apply(&mut filter);
+        pick(&filter, Criterion::CardType, 0).apply(&mut filter);
+        assert_eq!(filter.types, ["token", "creature"]);
+        pick(&filter, Criterion::ManaValue, 2).apply(&mut filter);
+        pick(&filter, Criterion::ManaValue, 2).apply(&mut filter);
+        pick(&filter, Criterion::ManaValue, 4).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(2), Some(15)));
+        pick(&filter, Criterion::Colour, 0).apply(&mut filter);
+        assert!(filter.land);
+    }
+
+    /// Labels only: no criterion's help, no choice's tooltip, and the row's
+    /// pills without their explanations.
+    #[test]
+    fn the_bar_shows_no_help_text() {
+        let mut filter = CardFilter { land: true, rules_text: RulesFilter::Vanilla, ..Default::default() };
+        filter.types = vec!["creature".into()];
+        let mut texts: Vec<String> = Vec::new();
+        for group in more_groups(&filter, card::filter::MAIN_TYPES.as_slice()) {
+            texts.push(group.criterion.title().into());
+            for item in group.items {
+                texts.push(match item {
+                    Item::Chip { label, .. } | Item::Text(label) => label,
+                    Item::Step { label, .. } => label.into(),
+                });
+            }
+        }
+        texts.extend(hidden(&filter));
+        texts.push(toggle_label(false, 2));
+        let helps: Vec<String> = Criterion::ALL
+            .into_iter()
+            .map(Criterion::help)
+            .chain(Criterion::ALL.iter().flat_map(|c| c.choices()).filter_map(|c| c.tip.map(String::from)))
+            .collect();
+        for text in &texts {
+            assert!(text.len() <= 40, "more than a label: {text}");
+            assert!(!helps.contains(text), "help: {text}");
+            assert!(!text.contains(". ") && !text.ends_with('.'), "a sentence: {text}");
+        }
+        for on in [false, true] {
+            assert_eq!(filter_row::color_mode_tip(on, false), None);
+            assert_eq!(filter_row::costs_tip(on, false), None);
+            assert!(filter_row::color_mode_tip(on, true).is_some(), "Cards overview keeps its tooltips");
+        }
+    }
+}

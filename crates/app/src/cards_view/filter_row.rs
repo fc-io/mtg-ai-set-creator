@@ -171,7 +171,11 @@ pub(super) fn toggle_rarity(filter: &mut CardFilter, key: &str) {
 impl CardsView {
     /// The row; `id` keeps the pinned copy's elements apart from the
     /// list's.
+    /// The compact filter bar instead on Cards overview 2.
     pub(super) fn render_filter_row(&self, id: &'static str, cx: &mut Context<Self>) -> Div {
+        if self.compact_bar {
+            return crate::filter_bar::render(id, &self.filters, self.shown.len(), self.total, cx);
+        }
         render(id, &self.filters, self.shown.len(), self.total, cx)
     }
 }
@@ -186,10 +190,84 @@ pub fn render<V: 'static>(
     total: usize,
     cx: &mut Context<V>,
 ) -> Div {
+    let filtered = !filters.read(cx).filter().is_empty();
+    row(cx)
+        .children(controls(id, filters, true, cx))
+        .when(filtered, |el| el.child(clear_button(id, filters)))
+        .child(count(shown, total, filters, cx))
+}
+
+/// The row's box: one line, wrapping in a narrow pane.
+pub(crate) fn row<V: 'static>(cx: &mut Context<V>) -> Div {
+    let side = crate::zoom::scaled(px(24.), cx);
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_x_3()
+        .gap_y_1p5()
+        .px(side)
+        .py_1p5()
+        .bg(theme::colors(cx).editor_background)
+}
+
+/// Clear: every part of the filter.
+pub(crate) fn clear_button(id: &'static str, filters: &Entity<FilterState>) -> Button {
+    Button::new((id, 2usize)).label("Clear").ghost().xsmall().on_click({
+        let filters = filters.clone();
+        move |_, _, cx| filters.update(cx, |state, cx| state.clear(cx))
+    })
+}
+
+/// "`shown` of `total` cards", at the row's end.
+pub(crate) fn count<V: 'static>(shown: usize, total: usize, filters: &Entity<FilterState>, cx: &mut Context<V>) -> Div {
+    let colors = theme::colors(cx);
+    let filtered = !filters.read(cx).with_search().is_empty();
+    div()
+        .flex_1()
+        .flex()
+        .justify_end()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(if filtered { colors.text } else { colors.text_placeholder })
+        .child(format!("{shown} of {total} cards"))
+}
+
+/// The colour match mode pill's tooltip, with `helpers` (never in the
+/// compact filter bar, which shows labels only).
+pub(crate) fn color_mode_tip(exactly: bool, helpers: bool) -> Option<&'static str> {
+    helpers.then_some(if exactly {
+        "Exactly: the chosen colours and no others. Click for Including."
+    } else {
+        "Including: any of the chosen colours. Click for Exactly."
+    })
+}
+
+/// The costs pill's tooltip, with `helpers` ([`color_mode_tip`]).
+pub(crate) fn costs_tip(card_only: bool, helpers: bool) -> Option<&'static str> {
+    helpers.then_some(if card_only {
+        "Card's mana cost only: each card once, by its front's type and its own mana cost and mana \
+         value; no adventure or split-half costs. Click for Each face."
+    } else {
+        "Each face: with a card type chosen, an adventure, each split half and each modal face counts by \
+         its own type, colour and mana value. Click for Card's mana cost only."
+    })
+}
+
+/// The row's controls: Type ▾, the colour toggles with their match mode
+/// and costs, Mana value ▾ and the rarity toggles; the compact filter
+/// bar's default row too ([`crate::filter_bar`]). `helpers`: the mode and
+/// costs pills explain themselves on hover. Each has the debug selector
+/// `{id}-type`, `-colour`, `-mana`, `-costs`, `-rarity`.
+pub(crate) fn controls<V: 'static>(
+    id: &'static str,
+    filters: &Entity<FilterState>,
+    helpers: bool,
+    cx: &mut Context<V>,
+) -> [AnyElement; 4] {
     {
         let colors = theme::colors(cx);
         let filter = filters.read(cx).filter().clone();
-        let searching = !filters.read(cx).with_search().text.trim().is_empty();
         let change = {
             let filters = filters.clone();
             move |change: &dyn Fn(&mut CardFilter), cx: &mut App| {
@@ -263,11 +341,7 @@ pub fn render<V: 'static>(
             let exactly = filter.color_mode == ColorMode::Exactly;
             // Only the letters follow the mode: dimmed while none is on.
             let letters = !filter.colors.is_empty();
-            let tip = if exactly {
-                "Exactly: the chosen colours and no others. Click for Including."
-            } else {
-                "Including: any of the chosen colours. Click for Exactly."
-            };
+            let tip = color_mode_tip(exactly, helpers);
             div()
                 .id((id, 3usize))
                 .h(pt(20.))
@@ -289,7 +363,9 @@ pub fn render<V: 'static>(
                 } else {
                     colors.text_muted
                 })
-                .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                .when_some(tip, |el, tip| {
+                    el.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                })
                 .on_click({
                     let change = change.clone();
                     move |_, _, cx| change(&toggle_color_mode, cx)
@@ -298,13 +374,7 @@ pub fn render<V: 'static>(
         };
         let costs = {
             let card_only = filter.costs == CostMode::Card;
-            let tip = if card_only {
-                "Card's mana cost only: each card once, by its front's type and its own mana cost and mana \
-                 value; no adventure or split-half costs. Click for Each face."
-            } else {
-                "Each face: with a card type chosen, an adventure, each split half and each modal face counts by \
-                 its own type, colour and mana value. Click for Card's mana cost only."
-            };
+            let tip = costs_tip(card_only, helpers);
             div()
                 .id((id, 4usize))
                 .h(pt(20.))
@@ -320,7 +390,10 @@ pub fn render<V: 'static>(
                     el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover))
                 })
                 .text_color(if card_only { colors.text } else { colors.text_muted })
-                .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                .when_some(tip, |el, tip| {
+                    el.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+                })
+                .debug_selector(move || format!("{id}-costs"))
                 .on_click({
                     let change = change.clone();
                     move |_, _, cx| change(&toggle_costs, cx)
@@ -352,38 +425,17 @@ pub fn render<V: 'static>(
                 .child(letter)
         });
         let group = || div().flex().flex_row().items_center().gap_1();
-        let filtered = !filter.is_empty();
-        let count = format!("{shown} of {total} cards");
-        let side = crate::zoom::scaled(px(24.), cx);
-        div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_x_3()
-            .gap_y_1p5()
-            .px(side)
-            .py_1p5()
-            .bg(colors.editor_background)
-            .child(types)
-            .child(group().children(colour_toggles).child(color_mode).child(costs))
-            .child(mana)
-            .child(group().children(rarity_toggles))
-            .when(filtered, |el| {
-                el.child(Button::new((id, 2usize)).label("Clear").ghost().xsmall().on_click({
-                    let filters = filters.clone();
-                    move |_, _, cx| filters.update(cx, |state, cx| state.clear(cx))
-                }))
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .justify_end()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(if filtered || searching { colors.text } else { colors.text_placeholder })
-                    .child(count),
-            )
+        [
+            div().debug_selector(move || format!("{id}-type")).child(types).into_any_element(),
+            group()
+                .debug_selector(move || format!("{id}-colour"))
+                .children(colour_toggles)
+                .child(color_mode)
+                .child(costs)
+                .into_any_element(),
+            div().debug_selector(move || format!("{id}-mana")).child(mana).into_any_element(),
+            group().debug_selector(move || format!("{id}-rarity")).children(rarity_toggles).into_any_element(),
+        ]
     }
 }
 

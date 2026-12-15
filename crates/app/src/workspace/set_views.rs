@@ -22,7 +22,7 @@ use crate::project::Entry;
 use crate::set_cards::SetCards;
 use crate::set_overview::{CardsFocus, OverviewEvent, SetOverview};
 
-actions!(workspace, [OpenCards, OpenCreatures, OpenManaCosts, OpenIssues]);
+actions!(workspace, [OpenCards, OpenCards2, OpenCreatures, OpenManaCosts, OpenIssues]);
 
 /// A virtual entry of the file tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,9 @@ pub(super) enum Virtual {
     /// The set page.
     Overview,
     Cards,
+    /// Cards overview with the compact, complete filter bar: dev builds
+    /// only ([`Virtual::shown`]).
+    Cards2,
     Creatures,
     ManaCosts,
     Issues,
@@ -38,13 +41,28 @@ pub(super) enum Virtual {
 }
 
 impl Virtual {
-    pub const ALL: [Virtual; 6] =
-        [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues, Virtual::News];
+    pub const ALL: [Virtual; 7] = [
+        Virtual::Overview,
+        Virtual::Cards,
+        Virtual::Cards2,
+        Virtual::Creatures,
+        Virtual::ManaCosts,
+        Virtual::Issues,
+        Virtual::News,
+    ];
+
+    /// The entries this build shows: Cards overview 2 only in a dev build
+    /// ([`crate::build_info::dev_pages`]).
+    pub fn shown() -> impl Iterator<Item = Virtual> {
+        let dev = crate::build_info::dev_pages();
+        Virtual::ALL.into_iter().filter(move |v| dev || *v != Virtual::Cards2)
+    }
 
     pub fn rel(self) -> &'static str {
         match self {
             Virtual::Overview => crate::set_overview::TAB_FILE,
             Virtual::Cards => cards_view::TAB_FILE,
+            Virtual::Cards2 => cards_view::TAB_FILE_2,
             Virtual::Creatures => Kind::Creatures.tab_file(),
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
             Virtual::Issues => issues_view::TAB_FILE,
@@ -56,6 +74,7 @@ impl Virtual {
         match self {
             Virtual::Overview => "Set overview",
             Virtual::Cards => "Cards overview",
+            Virtual::Cards2 => "Cards overview 2",
             Virtual::Creatures => Kind::Creatures.title(),
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
@@ -67,7 +86,7 @@ impl Virtual {
         match self {
             // As `set.toml`'s row had it, when it opened the set page.
             Virtual::Overview => "⚙",
-            Virtual::Cards => "▦",
+            Virtual::Cards | Virtual::Cards2 => "▦",
             Virtual::Creatures => "⚔",
             Virtual::ManaCosts => "◈",
             Virtual::Issues => "⚠",
@@ -75,9 +94,10 @@ impl Virtual {
         }
     }
 
-    /// Which virtual entry `path` is, in the set at `root`.
+    /// Which virtual entry `path` is, in the set at `root`, of those this
+    /// build shows.
     pub fn of(root: &Path, path: &Path) -> Option<Virtual> {
-        Virtual::ALL.into_iter().find(|v| root.join(v.rel()) == path)
+        Virtual::shown().find(|v| root.join(v.rel()) == path)
     }
 }
 
@@ -86,7 +106,7 @@ impl Virtual {
 pub(super) fn with_virtual_rows(root: &Path, mut entries: Vec<Entry>) -> Vec<Entry> {
     let set_file = root.join(card::project::SET_FILE);
     let at = entries.iter().position(|entry| entry.path == set_file).map_or(entries.len(), |ix| ix + 1);
-    for (offset, v) in Virtual::ALL.into_iter().enumerate() {
+    for (offset, v) in Virtual::shown().enumerate() {
         entries.insert(at + offset, Entry { path: root.join(v.rel()), depth: 0, is_dir: false });
     }
     entries
@@ -149,7 +169,8 @@ impl Workspace {
     ) -> Option<TabItem> {
         Some(match Virtual::of(&self.root(cx), path)? {
             Virtual::Overview => self.new_overview(window, cx),
-            Virtual::Cards => self.new_cards_view(window, cx),
+            Virtual::Cards => self.new_cards_view(false, window, cx),
+            Virtual::Cards2 => self.new_cards_view(true, window, cx),
             Virtual::Creatures => self.new_compare_view(Kind::Creatures, window, cx),
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
@@ -202,10 +223,12 @@ impl Workspace {
         TabItem::Overview(overview)
     }
 
-    pub(super) fn new_cards_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
+    /// Cards overview, or with `compact_bar` Cards overview 2 (the
+    /// compact, complete filter bar; dev builds only).
+    pub(super) fn new_cards_view(&mut self, compact_bar: bool, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let set_cards = self.set_cards(cx);
         let filters = self.filters.clone();
-        let view = cx.new(|cx| CardsView::new(set_cards, filters, cx));
+        let view = cx.new(|cx| CardsView::new(set_cards, filters, compact_bar, cx));
         self.follow_set_view(&view, window, cx);
         TabItem::Cards(view)
     }
@@ -292,8 +315,18 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Shows Cards overview 2 (dev builds only), opening its tab if it
+    /// isn't open.
+    pub(super) fn open_cards2(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::build_info::dev_pages() {
+            let path = self.root(cx).join(cards_view::TAB_FILE_2);
+            self.open_path(path, window, cx);
+        }
+    }
+
     pub(super) fn set_view_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         el.on_action(cx.listener(|this, _: &OpenCards, window, cx| this.open_cards(CardsFocus::Filter, window, cx)))
+            .on_action(cx.listener(|this, _: &OpenCards2, window, cx| this.open_cards2(window, cx)))
             .on_action(cx.listener(|this, _: &OpenIssues, window, cx| this.open_issues(window, cx)))
             .on_action(
                 cx.listener(|this, _: &OpenCreatures, window, cx| this.open_compare(Kind::Creatures, window, cx)),
@@ -307,16 +340,25 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{ColorMode, Entry, Path, Virtual, cell_filter, with_virtual_rows};
+    use crate::build_info::{Channel, TestChannel};
 
     #[test]
     fn the_overviews_sit_right_under_set_toml() {
         let root = Path::new("/set");
         let row = |rel: &str, is_dir| Entry { path: root.join(rel), depth: 0, is_dir };
-        let rows = with_virtual_rows(
-            root,
-            vec![row("card", true), row("goals.toml", false), row("set.toml", false), row("z.md", false)],
-        );
-        let names: Vec<String> = rows.iter().map(|e| card::paths::rel(root, &e.path)).collect();
+        let files = || vec![row("card", true), row("goals.toml", false), row("set.toml", false), row("z.md", false)];
+        let names = |rows: Vec<Entry>| rows.iter().map(|e| card::paths::rel(root, &e.path)).collect::<Vec<_>>();
+        // A dev build has Cards overview 2 right below Cards overview.
+        {
+            let _dev = TestChannel::new(Channel::Dev);
+            let dev = names(with_virtual_rows(root, files()));
+            assert_eq!(dev[4..6], [".mtg/cards", ".mtg/cards2"]);
+            assert_eq!(Virtual::of(root, &root.join(".mtg/cards2")), Some(Virtual::Cards2));
+        }
+        let _release = TestChannel::new(Channel::Stable);
+        assert_eq!(Virtual::of(root, &root.join(".mtg/cards2")), None);
+        let rows = with_virtual_rows(root, files());
+        let names = names(rows.clone());
         assert_eq!(
             names,
             [

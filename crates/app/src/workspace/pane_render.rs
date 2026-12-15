@@ -82,7 +82,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         }
         TabItem::Image(path) => plain(file_name(path).into()),
         TabItem::Overview(_) => plain("Set Overview".into()),
-        TabItem::Cards(_) => plain("Cards overview".into()),
+        TabItem::Cards(view) => plain(view.read(cx).title().into()),
         TabItem::Issues(_) => plain("Issues".into()),
         TabItem::Compare(view) => plain(view.read(cx).kind().title().into()),
         TabItem::Archive(_) => plain("Archive".into()),

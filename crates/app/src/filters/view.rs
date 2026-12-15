@@ -1,6 +1,6 @@
 //! The Filters tab, laid out as the Settings tab: a section per part of
-//! the card filter (colour, rarity, card type, mana value, rules text,
-//! lints, art),
+//! the card filter ([`Criterion`]: colour, rarity, card type, mana value,
+//! costs, rules text, lints, art, review),
 //! each with a header, a line on what it does, its choices and a Reset,
 //! and "Clear All Filters" at the top. Every click changes the shared
 //! [`FilterState`] at once.
@@ -8,12 +8,13 @@
 use crate::zoom::pt;
 use std::path::PathBuf;
 
-use card::filter::{ArtFilter, CardFilter, ColorMode, CostMode, LintFilter, RulesFilter};
+use card::filter::{CardFilter, ColorMode};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::criteria::{Criterion, MAX_STEPS, MIN_STEPS, Step};
 use super::{FilterState, TAB_FILE};
 use crate::theme;
 
@@ -25,10 +26,6 @@ const COLORS: [(char, &str, u32, u32); 5] = [
     ('R', "Red", 0xd3202a, 0xffffff),
     ('G', "Green", 0x00733e, 0xffffff),
 ];
-const RARITIES: [(&str, &str); 5] =
-    [("common", "Common"), ("uncommon", "Uncommon"), ("rare", "Rare"), ("mythic", "Mythic"), ("special", "Special")];
-/// The highest mana value the range steps to before "any".
-const MANA_MAX: u32 = 16;
 
 pub struct FiltersView {
     path: PathBuf,
@@ -60,7 +57,7 @@ fn toggle(list: &mut Vec<String>, key: &str) {
 }
 
 /// A type word as a chip reads it.
-fn type_label(word: &str) -> String {
+pub(crate) fn type_label(word: &str) -> String {
     match word {
         "modal_dfc" => "Modal DFC".into(),
         "transform" => "Transform (DFC)".into(),
@@ -76,22 +73,22 @@ fn accent_tint(colors: &theme::ThemeColors, alpha: f32) -> Hsla {
     Hsla { a: alpha, ..colors.text_accent }
 }
 
-/// A choice that is on or off.
-fn chip(
+/// A choice that is on or off: the Filters tab's, or with `small` the
+/// compact filter bar's ([`crate::filter_bar`]).
+pub(crate) fn chip(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     on: bool,
+    small: bool,
     colors: &theme::ThemeColors,
 ) -> Stateful<Div> {
     div()
         .id(id.into())
-        .px_2p5()
-        .h(pt(26.))
+        .when(small, |el| el.px_1p5().h(pt(20.)).rounded(pt(4.)).text_size(theme::TEXT_UI_SM_SIZE))
+        .when(!small, |el| el.px_2p5().h(pt(26.)).rounded(pt(5.)).text_size(theme::TEXT_UI_SIZE))
         .flex()
         .items_center()
-        .rounded(pt(5.))
         .border_1()
-        .text_size(theme::TEXT_UI_SIZE)
         .cursor_pointer()
         .when(on, |el| el.bg(accent_tint(colors, 0.18)).border_color(accent_tint(colors, 0.6)).text_color(colors.text))
         .when(!on, |el| {
@@ -116,23 +113,22 @@ impl FiltersView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        chip(id, label, on, &colors).on_click(cx.listener(move |this, _, _, cx| this.change(&change, cx)))
+        chip(id, label, on, false, &colors).on_click(cx.listener(move |this, _, _, cx| this.change(&change, cx)))
     }
 
-    /// A section: its header with a Reset while it filters, what it does,
-    /// then its choices.
+    /// `criterion`'s section: its header with a Reset while it filters,
+    /// what it does, then its choices (`body`).
     fn section(
         &self,
-        id: &'static str,
-        title: &'static str,
-        help: impl Into<SharedString>,
-        active: bool,
-        reset: impl Fn(&mut CardFilter) + 'static,
+        criterion: Criterion,
+        filter: &CardFilter,
         body: impl IntoElement,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = theme::colors(cx);
+        let (id, title, active) = (criterion.id(), criterion.title(), criterion.active(filter));
         div()
+            .debug_selector(move || format!("filters-section-{id}"))
             .flex()
             .flex_col()
             .gap_2()
@@ -163,11 +159,11 @@ impl FiltersView {
                                 .label("Reset")
                                 .ghost()
                                 .xsmall()
-                                .on_click(cx.listener(move |this, _, _, cx| this.change(&reset, cx))),
+                                .on_click(cx.listener(move |this, _, _, cx| this.change(|f| criterion.reset(f), cx))),
                         )
                     }),
             )
-            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(help.into()))
+            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(criterion.help()))
             .child(div().pt_1().child(body))
             .into_any_element()
     }
@@ -239,40 +235,24 @@ impl FiltersView {
                 |f| f.color_mode = ColorMode::Exactly,
                 cx,
             ));
-        let active = !filter.colors.is_empty() || filter.multicolor || filter.colorless || filter.land;
-        self.section(
-            "colour",
-            "Colour",
-            "By the mana cost. Including: any of the chosen colours; exactly: those colours and no others. \
-             Multicolour, colourless and land add those cards.",
-            active,
-            |f| {
-                f.colors.clear();
-                f.color_mode = ColorMode::default();
-                f.multicolor = false;
-                f.colorless = false;
-                f.land = false;
-            },
-            div().flex().flex_col().gap_3().child(dots).child(mode),
-            cx,
-        )
+        self.section(Criterion::Colour, filter, div().flex().flex_col().gap_3().child(dots).child(mode), cx)
     }
 
-    fn rarity_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
+    /// A plain criterion's section: a chip per choice, with its tooltip
+    /// if it has one.
+    fn choice_section(&self, criterion: Criterion, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
         let mut row = chips();
-        for (ix, (key, label)) in RARITIES.into_iter().enumerate() {
-            let on = filter.rarities.iter().any(|r| r == key);
-            row = row.child(self.chip(("filters-rarity", ix), label, on, move |f| toggle(&mut f.rarities, key), cx));
+        let id = criterion.id();
+        for (ix, choice) in criterion.choices().iter().enumerate() {
+            let pick = choice.pick;
+            let chip = self
+                .chip((SharedString::from(format!("filters-{id}")), ix), choice.label, (choice.on)(filter), pick, cx)
+                .debug_selector(move || format!("filters-{id}-{ix}"));
+            row = row.child(chip.when_some(choice.tip, |el, tip| {
+                el.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
+            }));
         }
-        self.section(
-            "rarity",
-            "Rarity",
-            "Cards of any chosen rarity.",
-            !filter.rarities.is_empty(),
-            |f| f.rarities.clear(),
-            row,
-            cx,
-        )
+        self.section(criterion, filter, row, cx)
     }
 
     fn type_section(&self, filter: &CardFilter, words: &[&'static str], cx: &mut Context<Self>) -> AnyElement {
@@ -287,32 +267,18 @@ impl FiltersView {
                 cx,
             ));
         }
-        self.section(
-            "type",
-            "Card type",
-            "Cards with any chosen word in their type line (a face's too) or that layout. Tokens, sagas, \
-             double-faced cards and the like show once the set has one.",
-            !filter.types.is_empty(),
-            |f| f.types.clear(),
-            row,
-            cx,
-        )
+        self.section(Criterion::CardType, filter, row, cx)
     }
 
     fn mana_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let min = filter.mana_min.unwrap_or(0);
-        let max = filter.mana_max;
-        let step = |id: &'static str,
-                    label: &'static str,
-                    enabled: bool,
-                    change: fn(&mut CardFilter),
-                    cx: &mut Context<Self>| {
+        let step = |id: &'static str, step: &'static Step, cx: &mut Context<Self>| {
+            let change = step.step;
             Button::new(id)
-                .label(label)
+                .label(step.label)
                 .outline()
                 .small()
-                .disabled(!enabled)
+                .disabled(!(step.can)(filter))
                 .on_click(cx.listener(move |this, _, _, cx| this.change(change, cx)))
         };
         let value = |text: String| {
@@ -327,179 +293,15 @@ impl FiltersView {
             .items_center()
             .gap_2()
             .child(label("From"))
-            .child(step(
-                "filters-mv-min-down",
-                "−",
-                min > 0,
-                |f| f.mana_min = f.mana_min.and_then(|n| n.checked_sub(1)).filter(|&n| n > 0),
-                cx,
-            ))
-            .child(value(min.to_string()))
-            .child(step(
-                "filters-mv-min-up",
-                "+",
-                min < max.unwrap_or(MANA_MAX),
-                |f| f.mana_min = Some(f.mana_min.unwrap_or(0) + 1),
-                cx,
-            ))
+            .child(step("filters-mv-min-down", &MIN_STEPS[0], cx))
+            .child(value(filter.mana_min.unwrap_or(0).to_string()))
+            .child(step("filters-mv-min-up", &MIN_STEPS[1], cx))
             .child(div().w(pt(12.)))
             .child(label("to"))
-            .child(step(
-                "filters-mv-max-down",
-                "−",
-                max.unwrap_or(MANA_MAX) > min,
-                |f| f.mana_max = Some(f.mana_max.unwrap_or(MANA_MAX).saturating_sub(1)),
-                cx,
-            ))
-            .child(value(max.map_or("any".into(), |n| n.to_string())))
-            .child(step(
-                "filters-mv-max-up",
-                "+",
-                max.is_some(),
-                |f| f.mana_max = f.mana_max.map(|n| n + 1).filter(|&n| n < MANA_MAX),
-                cx,
-            ));
-        self.section(
-            "mana",
-            "Mana value",
-            "Cards whose mana value is in the range (lands and tokens count as 0).",
-            filter.mana_min.is_some() || filter.mana_max.is_some(),
-            |f| {
-                f.mana_min = None;
-                f.mana_max = None;
-            },
-            row,
-            cx,
-        )
-    }
-
-    fn costs_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
-        let row = chips()
-            .child(self.chip(
-                "filters-costs-each",
-                "Each face",
-                filter.costs == CostMode::EachFace,
-                |f| f.costs = CostMode::EachFace,
-                cx,
-            ))
-            .child(self.chip(
-                "filters-costs-card",
-                "Card's mana cost only",
-                filter.costs == CostMode::Card,
-                |f| f.costs = CostMode::Card,
-                cx,
-            ));
-        self.section(
-            "costs",
-            "Costs",
-            "What card type, colour and mana value judge, and the overviews count. Each face: with a card type \
-             chosen, an adventure, each half of a split card and each face of a modal double-faced card by its \
-             own type and cost (one face must match them all). Card's mana cost only: each card once, by its \
-             front's type and its own mana cost and mana value.",
-            filter.costs != CostMode::default(),
-            |f| f.costs = CostMode::default(),
-            row,
-            cx,
-        )
-    }
-
-    fn rules_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
-        let mut row = chips();
-        for (ix, (value, tip)) in [
-            (RulesFilter::Any, None),
-            (RulesFilter::Has, Some("Rules text beyond flavour text, on any face")),
-            (RulesFilter::Vanilla, Some("No rules text, only flavor text if any")),
-            (RulesFilter::FrenchVanilla, Some("Only keyword abilities like Flying")),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let label = match value {
-                RulesFilter::Vanilla => "Vanilla (none)",
-                RulesFilter::FrenchVanilla => "French vanilla (keywords only)",
-                value => value.label(),
-            };
-            let chip =
-                self.chip(("filters-rules", ix), label, filter.rules_text == value, move |f| f.rules_text = value, cx);
-            let chip = chip.debug_selector(move || format!("filters-rules-{ix}"));
-            row = row.child(chip.when_some(tip, |el, tip| {
-                el.tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
-            }));
-        }
-        self.section(
-            "rules",
-            "Rules text",
-            "By the card's rules text (not flavour text, type line or P/T). Vanilla: none on any face. French \
-             vanilla: only keyword abilities, Magic's or the set's, reminder text included. Has rules text: any face \
-             has some.",
-            filter.rules_text != RulesFilter::Any,
-            |f| f.rules_text = RulesFilter::Any,
-            row,
-            cx,
-        )
-    }
-
-    fn lint_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
-        let mut row = chips();
-        for (ix, (value, label)) in [
-            (LintFilter::Any, "Any"),
-            (LintFilter::Errors, "Has errors"),
-            (LintFilter::Warnings, "Has warnings"),
-            (LintFilter::Clean, "No issues"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            row =
-                row.child(self.chip(("filters-lints", ix), label, filter.lints == value, move |f| f.lints = value, cx));
-        }
-        self.section(
-            "lints",
-            "Lints",
-            "By the card's lint issues (rules, art and format checks). No issues allows suggestions.",
-            filter.lints != LintFilter::Any,
-            |f| f.lints = LintFilter::Any,
-            row,
-            cx,
-        )
-    }
-
-    fn art_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
-        let mut row = chips();
-        for (ix, (value, label)) in
-            [(ArtFilter::Any, "Any"), (ArtFilter::Has, "Has art"), (ArtFilter::Missing, "Missing art")]
-                .into_iter()
-                .enumerate()
-        {
-            row = row.child(self.chip(("filters-art", ix), label, filter.art == value, move |f| f.art = value, cx));
-        }
-        self.section(
-            "art",
-            "Art",
-            "Whether the card has real art yet (a placeholder counts as missing).",
-            filter.art != ArtFilter::Any,
-            |f| f.art = ArtFilter::Any,
-            row,
-            cx,
-        )
-    }
-
-    fn flag_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
-        let row = chips()
-            .child(self.chip("filters-flag-any", "Any", !filter.flagged, |f| f.flagged = false, cx))
-            .child(self.chip("filters-flag-on", "Flagged", filter.flagged, |f| f.flagged = true, cx));
-        self.section(
-            "flag",
-            "Review",
-            format!(
-                "Only the cards flagged for review (Card ▸ Flag for Review…, {}; `flag:` in the search box too).",
-                crate::keys::label("secondary-shift-l")
-            ),
-            filter.flagged,
-            |f| f.flagged = false,
-            row,
-            cx,
-        )
+            .child(step("filters-mv-max-down", &MAX_STEPS[0], cx))
+            .child(value(filter.mana_max.map_or("any".into(), |n| n.to_string())))
+            .child(step("filters-mv-max-up", &MAX_STEPS[1], cx));
+        self.section(Criterion::ManaValue, filter, row, cx)
     }
 }
 
@@ -516,17 +318,21 @@ impl Render for FiltersView {
         } else {
             format!("{active} filter{} · {shown} of {total} cards show", if active == 1 { "" } else { "s" })
         };
-        let sections = vec![
-            self.colour_section(&filter, cx),
-            self.rarity_section(&filter, cx),
-            self.type_section(&filter, &words, cx),
-            self.mana_section(&filter, cx),
-            self.costs_section(&filter, cx),
-            self.rules_section(&filter, cx),
-            self.lint_section(&filter, cx),
-            self.art_section(&filter, cx),
-            self.flag_section(&filter, cx),
-        ];
+        // A section per criterion, in their order.
+        let sections: Vec<AnyElement> = Criterion::ALL
+            .into_iter()
+            .map(|criterion| match criterion {
+                Criterion::Colour => self.colour_section(&filter, cx),
+                Criterion::CardType => self.type_section(&filter, &words, cx),
+                Criterion::ManaValue => self.mana_section(&filter, cx),
+                Criterion::Rarity
+                | Criterion::Costs
+                | Criterion::RulesText
+                | Criterion::Lints
+                | Criterion::Art
+                | Criterion::Review => self.choice_section(criterion, &filter, cx),
+            })
+            .collect();
         div().id("filters").size_full().overflow_y_scroll().bg(colors.editor_background).child(
             div()
                 .flex()

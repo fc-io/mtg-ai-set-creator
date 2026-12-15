@@ -775,6 +775,32 @@ first row of cards. On a generated 303-card set (debug build, scrolling
 average (p95 93 ms) against 137 ms (p95 144 ms) when the whole grid was
 laid out every frame.
 
+The filter's parts, as the UIs show them, are listed once in
+`filters::criteria::Criterion`: title, help, whether it filters, its
+reset, a hover summary and, for the plain ones, its choices. The Filters
+tab draws a section per criterion; the compact filter bar (below) a
+control or row per criterion. Add a criterion there and both show it (the
+matches on it are exhaustive, and `cards2_tests` checks the bar has every
+section of the Filters tab).
+
+### Dev-only pages: Cards overview 2 (filter bar prototype)
+
+A dev build (no release tag, "(Dev)" in the title;
+`build_info::dev_pages`) has pages that betas and releases never show.
+Tests pick the channel with `build_info::TestChannel`.
+
+- **Cards overview 2** (`.mtg/cards2`): the tree's row right below Cards
+  overview and "View: Cards Overview 2 (dev)" in the palette. It is
+  Cards overview's `CardsView` with the compact filter bar
+  (`filter_bar.rs`) in place of the filter row, to review before the bar
+  replaces the small filters elsewhere. The bar's first row is the filter
+  row's controls (`cards_view::filter_row::controls`, without their
+  explanatory tooltips); "More filters ▾" opens a row per other criterion
+  (`filter_bar::Place`), with small chips and steppers; closed, it says
+  "More filters · n active" and lists the hidden ones on hover. Labels
+  only: help stays on the Filters tab. Whether More filters is open is
+  kept in `FilterState` for the session, shared by every bar.
+
 ### Saving
 
 The files are the truth; there is no save command. A card tab writes its

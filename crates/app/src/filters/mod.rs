@@ -3,9 +3,11 @@
 //! made by the workspace and kept in `.mtg/session.toml` (`[filter]`), with
 //! the search box's text beside it (never kept). The Filters tab
 //! ([`FiltersView`], opened from the funnel in the search box) changes it;
-//! [`view`] draws it. Print runs and printing never filter: they draw
+//! [`view`] draws it, a section per [`criteria::Criterion`], which the
+//! compact filter bar ([`crate::filter_bar`]) draws from too. Print runs and printing never filter: they draw
 //! from the whole set.
 
+pub mod criteria;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -14,6 +16,7 @@ use card::filter::CardFilter;
 use gpui_kit::*;
 
 pub use view::FiltersView;
+pub(crate) use view::{chip, type_label};
 
 /// The Filters tab's path: no file, a name of its own in `.mtg/`.
 pub const TAB_FILE: &str = ".mtg/filters";
@@ -29,6 +32,9 @@ pub struct FilterState {
     type_words: Vec<&'static str>,
     /// How many cards the filter lets through, of how many.
     counts: (usize, usize),
+    /// The compact filter bar's More filters is open: one for every bar,
+    /// while the set is open (never kept).
+    more_open: bool,
 }
 
 impl FilterState {
@@ -41,6 +47,7 @@ impl FilterState {
             search_flagged: false,
             type_words: card::filter::MAIN_TYPES.to_vec(),
             counts: (0, 0),
+            more_open: false,
         }
     }
 
@@ -87,6 +94,18 @@ impl FilterState {
         if self.search != words || self.search_flagged != flagged {
             self.search = words;
             self.search_flagged = flagged;
+            cx.notify();
+        }
+    }
+
+    /// Whether the compact filter bar shows More filters.
+    pub fn more_open(&self) -> bool {
+        self.more_open
+    }
+
+    pub fn set_more_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.more_open != open {
+            self.more_open = open;
             cx.notify();
         }
     }

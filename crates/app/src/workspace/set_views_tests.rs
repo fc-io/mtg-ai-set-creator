@@ -72,6 +72,8 @@ const BETA: &str = "name = \"Beta\"\ntype_line = \"Instant\"\nrarity = \"rare\"\
 
 #[gpui_kit::test]
 fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut TestAppContext) {
+    // A release's rows (a dev build's have Cards overview 2 too: cards2_tests).
+    let _release = crate::build_info::TestChannel::new(crate::build_info::Channel::Stable);
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
     let (workspace, cx) = open_on(dir.path(), cx);
     // The set's folder as the workspace names its rows: resolved

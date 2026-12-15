@@ -141,6 +141,8 @@ pub struct MenuState {
     /// What of the AI is off ([`crate::ai_gate`]): the commands that need
     /// it are greyed out, and marked in the palette.
     pub ai_off: crate::ai_gate::AiOff,
+    /// A dev build: its dev-only pages ([`crate::build_info::dev_pages`]).
+    pub dev: bool,
 }
 
 impl MenuState {
@@ -539,6 +541,8 @@ pub static COMMANDS: &[Command] = &[
         .label("Show Card Names in {language}")
         .shown_if(|s| s.language.is_some() && s.names_in_english),
     command("View: Cards Overview", When::Always, || Box::new(OpenCards)).menu(ViewMenu, 31).separated(),
+    // Dev builds only (docs/development.md, "Dev-only pages"): the palette.
+    command("View: Cards Overview 2 (dev)", When::Always, || Box::new(OpenCards2)).shown_if(|s| s.dev),
     command("View: Creature Overview", When::Always, || Box::new(OpenCreatures)).menu(ViewMenu, 32),
     command("View: Mana Cost Overview", When::Always, || Box::new(OpenManaCosts)).menu(ViewMenu, 33),
     command("View: Issues", When::Always, || Box::new(OpenIssues)).menu(ViewMenu, 34),

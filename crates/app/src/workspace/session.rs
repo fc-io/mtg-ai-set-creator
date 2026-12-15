@@ -266,7 +266,9 @@ impl Workspace {
         Some(if rel == crate::set_overview::TAB_FILE {
             self.new_overview(window, cx)
         } else if rel == crate::cards_view::TAB_FILE {
-            self.new_cards_view(window, cx)
+            self.new_cards_view(false, window, cx)
+        } else if rel == crate::cards_view::TAB_FILE_2 && crate::build_info::dev_pages() {
+            self.new_cards_view(true, window, cx)
         } else if rel == crate::issues_view::TAB_FILE {
             self.new_issues_view(window, cx)
         } else if let Some(kind) = crate::compare_view::Kind::of_tab_file(rel) {

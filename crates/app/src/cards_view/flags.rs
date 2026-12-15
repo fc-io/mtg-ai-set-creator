@@ -120,7 +120,7 @@ impl CardsView {
                     .text_size(pt(22.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.text)
-                    .child("Cards overview"),
+                    .child(self.title()),
             )
             .child(div().text_color(colors.text_muted).child(name))
             .children(self.render_flag_links(cx))

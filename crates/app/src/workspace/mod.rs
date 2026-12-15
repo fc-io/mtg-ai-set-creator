@@ -20,6 +20,8 @@ mod art_batch_view;
 mod art_jobs;
 mod art_styles;
 mod card_commands;
+#[cfg(test)]
+mod cards2_tests;
 mod closed_tabs;
 #[cfg(test)]
 mod closed_tabs_tests;
@@ -150,7 +152,7 @@ pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
-pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts};
+pub use set_views::{OpenCards, OpenCards2, OpenCreatures, OpenIssues, OpenManaCosts};
 pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
