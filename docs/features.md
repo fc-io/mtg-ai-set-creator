@@ -778,7 +778,7 @@ adds 10 more, and it follows every new commit
   multicolour, colourless, land), rarity, card type (tokens, sagas,
   double-faced cards… once the set has them), a mana value range, costs
   (**Each face** or **Card's mana cost only**: what type, colour and
-  mana value judge, below), lints
+  mana value judge, below), rules text (below), lints
   (errors, warnings, none), art (has, missing) and review (flagged), each with a Reset, and
   Clear All Filters. While any part filters, the funnel is tinted with the
   number of parts on it, and its tooltip lists them. View ▸ Clear Filters
@@ -797,6 +797,24 @@ adds 10 more, and it follows every new commit
   judge the card whole (its colours a split card's halves together). The
   file tree, Cards overview and the overviews (both sides) follow
   it.
+- **Rules text**, in Magic's own terms: **Any**; **Has rules text**;
+  **Vanilla** (none: no rules text, only flavour text if any); **French
+  vanilla** (keyword abilities only, as "Flying", "Vigilance, lifelink",
+  "Ward {2}", "Protection from red", "Toxic 2", or the set's own
+  keywords, "Pack 1"). Only the card's English `rules_text` counts, never
+  flavour text, the type line or P/T. A line is keywords only when every
+  item on it (split at commas and semicolons) is a keyword with any
+  parameters it takes, reminder text in parentheses being part of its
+  keyword; Magic's keyword abilities and the set's `keywords/` count,
+  keyword actions ("Scry 1.") don't. A leveler's levels, a saga's
+  chapters, a class's levels and reminder text alone (a basic land's) are
+  rules text. Faces count together: a double-faced, split or adventure
+  card is vanilla only when every face is, has rules text when any face
+  has, and is French vanilla when every face is vanilla or keywords only
+  and some face has a keyword. Shown as "Rules text: Vanilla" in the
+  funnel's list; it filters the file tree, Cards, the Creature and Mana
+  cost overviews (your cards only), Draw All Art and applying an art
+  style, as the other parts do.
 
 ![The set page](screenshots/overview.jpg)
 

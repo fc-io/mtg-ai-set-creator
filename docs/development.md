@@ -733,7 +733,9 @@ line's words (a face's too) or the card's layout (`Card::card_layout`), so
 `token`, `saga` and `adventure` work, and the Filters tab offers the words
 some card has (`filter::type_words`); a mana value range; lints (the
 worst lint, or any warning); art (`card::art_missing::needs_art`, as the
-art batch decides); and text, every word in the name, type line or rules
+art batch decides); rules text (`RulesFilter`: vanilla, French vanilla or
+any, by `card::rules_text::kind_of` with the set's keywords, in
+`Facts::rules`); and text, every word in the name, type line or rules
 text as typed or as a name key (`art_match::normalize`). Parts are AND-ed,
 choices within a part OR-ed. Type, colour and mana value are judged
 together by `CardFilter::passing_parts`, by the `costs` setting
@@ -749,7 +751,7 @@ One `filters::FilterState` entity per set holds it, made by the workspace
 (`workspace/filters.rs`), with the Search box's words (its text is never
 kept) and what the workspace works out from the tree's index
 (`tree_filter::Index`: the type words, and how many cards pass). The file
-tree and Go to leave out `Index::hidden_cards` (lints and art are worked
+tree and Go to leave out `Index::hidden_cards` (lints, art and rules text are worked
 out once a filter needs them); the overview observes the state and
 filters by the parts and the search's words. Print runs, their tab and
 the PDF never filter: printing draws from the whole set.
