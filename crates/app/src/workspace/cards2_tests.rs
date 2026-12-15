@@ -104,12 +104,28 @@ fn the_compact_bar_starts_with_cards_overviews_row_but_mana_value(cx: &mut gpui_
     let row = drawn(cx);
     assert!(row.iter().all(Option::is_some), "{row:?}");
     assert!(bounds("cards-filter-more", cx).is_none(), "Cards overview has no More filters");
+    assert!(bounds("cards-filter-pip-L", cx).is_none(), "nor an L pip");
     workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
     draw(cx);
     let bar = drawn(cx);
-    // Cards overview's row minus MV ▾: Type ▾ and the colours where they
-    // were, the rarities after them.
-    assert_eq!(bar[..2], row[..2], "the same controls, the same size, in the same places");
+    // Cards overview's row minus MV ▾, with L for Land after C: Type ▾ and
+    // the colours where they were, the rarities after them.
+    assert_eq!(bar[0], row[0], "Type ▾ the same, in the same place");
+    let (colour_bar, colour_row) = (bar[1].unwrap(), row[1].unwrap());
+    assert_eq!((colour_bar.origin, colour_bar.size.height), (colour_row.origin, colour_row.size.height));
+    assert!(colour_bar.size.width > colour_row.size.width, "one pip more");
+    for key in "WUBRGMC".chars() {
+        assert!(bounds(&format!("cards-filter-pip-{key}"), cx).is_some(), "{key}");
+    }
+    let (c, l) = (bounds("cards-filter-pip-C", cx).unwrap(), bounds("cards-filter-pip-L", cx).expect("the L pip"));
+    assert_eq!((l.origin.y, l.size), (c.origin.y, c.size));
+    assert!(l.origin.x > c.origin.x, "L right after C");
+    // L is the Filters tab's Land.
+    click("cards-filter-pip-L", cx);
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    assert!(filters.read_with(cx, |state, _| state.filter().land));
+    click("cards-filter-pip-L", cx);
+    assert!(!filters.read_with(cx, |state, _| state.filter().land));
     assert_eq!(bar[2], None, "no MV ▾: the range is in More filters");
     let (rarity_bar, rarity_row) = (bar[3].unwrap(), row[3].unwrap());
     assert_eq!(rarity_bar.size, rarity_row.size);

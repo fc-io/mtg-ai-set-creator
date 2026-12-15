@@ -2,8 +2,8 @@
 //! has, in a line or two, for any view to embed ([`render`]; Cards
 //! overview 2, dev builds only, for now). Its first row is the filter
 //! row's controls ([`crate::cards_view::filter_row::controls`]) but Mana
-//! value ▾: Type ▾, the colour toggles with their match mode and costs, and
-//! the rarities. "More filters ▾" opens a section with a row of its own per
+//! value ▾: Type ▾, the colour toggles (with L for Land) with their match
+//! mode and costs, and the rarities. "More filters ▾" opens a section with a row of its own per
 //! other part ([`Place`]), its title on the left, drawn from the same criteria as the Filters tab
 //! ([`crate::filters::criteria`]), so a new one shows here too. Closed
 //! while a part only it shows filters, the toggle says so ("More filters
@@ -31,8 +31,8 @@ use crate::zoom::pt;
 pub enum Place {
     /// In the first row, whole.
     Row,
-    /// In the first row, with the rest in More filters: Colour's Land,
-    /// every type word (Type ▾ picks one).
+    /// In the first row, with the rest in More filters: every type word
+    /// (Type ▾ picks one).
     RowAndMore,
     /// In More filters only.
     More,
@@ -40,8 +40,8 @@ pub enum Place {
 
 pub fn place(criterion: Criterion) -> Place {
     match criterion {
-        Criterion::Rarity | Criterion::Costs => Place::Row,
-        Criterion::Colour | Criterion::CardType => Place::RowAndMore,
+        Criterion::Colour | Criterion::Rarity | Criterion::Costs => Place::Row,
+        Criterion::CardType => Place::RowAndMore,
         Criterion::ManaValue | Criterion::RulesText | Criterion::Lints | Criterion::Art | Criterion::Review => {
             Place::More
         }
@@ -103,10 +103,8 @@ pub fn more_groups(filter: &CardFilter, words: &[&'static str]) -> Vec<Group> {
         .filter(|c| place(*c) != Place::Row)
         .map(|criterion| {
             let items = match criterion {
-                // The colours, multicolour and colourless are in the row.
-                Criterion::Colour => {
-                    vec![Item::Chip { label: "Land".into(), on: filter.land, pick: Pick::Change(|f| f.land = !f.land) }]
-                }
+                // All in the row (`Place::Row`, left out above).
+                Criterion::Colour => Vec::new(),
                 Criterion::CardType => words
                     .iter()
                     .map(|&word| Item::Chip {
@@ -148,7 +146,7 @@ pub fn more_groups(filter: &CardFilter, words: &[&'static str]) -> Vec<Group> {
 }
 
 /// What filters that the first row doesn't show: "Rules text: Vanilla",
-/// "Colour: land".
+/// "Mana value: 2+".
 pub fn hidden(filter: &CardFilter) -> Vec<String> {
     Criterion::ALL
         .into_iter()
@@ -156,7 +154,7 @@ pub fn hidden(filter: &CardFilter) -> Vec<String> {
             Place::Row => None,
             Place::More => criterion.summary(filter),
             // Type ▾ names the types it filters by, any of them.
-            Place::RowAndMore => (criterion == Criterion::Colour && filter.land).then(|| "Colour: land".to_string()),
+            Place::RowAndMore => None,
         })
         .collect()
 }
@@ -225,7 +223,7 @@ pub fn render<V: 'static>(
         });
     // The filter row's controls without Mana value ▾: the range is in More
     // filters.
-    let [types, colours, _mana, rarities] = filter_row::controls(id, filters, false, cx);
+    let [types, colours, _mana, rarities] = filter_row::controls(id, filters, false, true, cx);
     let first = filter_row::row(cx)
         .child(types)
         .child(colours)
@@ -348,7 +346,7 @@ mod tests {
         assert_eq!(toggle_label(false, 1), "More filters · 1 active ▾");
         filter.art = ArtFilter::Missing;
         filter.land = true;
-        assert_eq!(hidden(&filter), ["Colour: land", "Rules text: Vanilla", "Art: Missing art"]);
+        assert_eq!(hidden(&filter), ["Rules text: Vanilla", "Art: Missing art"], "Land is the row's L pip");
         // Mana value is in More filters only.
         let mv = CardFilter { mana_min: Some(3), mana_max: Some(3), ..Default::default() };
         assert_eq!(hidden(&mv), ["Mana value: 3–3"]);
@@ -372,8 +370,10 @@ mod tests {
         pick(&filter, Criterion::ManaValue, 2).apply(&mut filter);
         pick(&filter, Criterion::ManaValue, 4).apply(&mut filter);
         assert_eq!((filter.mana_min, filter.mana_max), (Some(2), Some(15)));
-        pick(&filter, Criterion::Colour, 0).apply(&mut filter);
-        assert!(filter.land);
+        // Land is the row's L pip.
+        assert!(more_groups(&filter, &[]).iter().all(|g| g.criterion != Criterion::Colour));
+        filter_row::toggle_colour(&mut filter, 'L');
+        assert!(filter.land && filter_row::colour_on(&filter, 'L'));
     }
 
     /// Labels only: no criterion's help, no choice's tooltip, and the row's

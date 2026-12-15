@@ -60,6 +60,10 @@ const COLOURS: [(char, &str, u32, u32); 7] = [
     ('C', "Colourless", 0xa8a39d, 0x2a2a2a),
 ];
 
+/// The compact filter bar's Land toggle after them ([`controls`]'s
+/// `land`), as [`COLOURS`].
+const LAND: (char, &str, u32, u32) = ('L', "Land", 0x8a6d4b, 0xffffff);
+
 /// The rarity toggles: letter, key, name.
 const RARITIES: [(&str, &str, &str); 5] = [
     ("C", "common", "Common"),
@@ -104,19 +108,21 @@ pub(super) fn pick_mana(filter: &mut CardFilter, min: Option<u32>, max: Option<u
 }
 
 /// Whether colour toggle `key` is on.
-pub(super) fn colour_on(filter: &CardFilter, key: char) -> bool {
+pub(crate) fn colour_on(filter: &CardFilter, key: char) -> bool {
     match key {
         'M' => filter.multicolor,
         'C' => filter.colorless,
+        'L' => filter.land,
         letter => filter.colors.contains(letter),
     }
 }
 
 /// Turns colour toggle `key` on or off; the letters stay in WUBRG order.
-pub(super) fn toggle_colour(filter: &mut CardFilter, key: char) {
+pub(crate) fn toggle_colour(filter: &mut CardFilter, key: char) {
     match key {
         'M' => filter.multicolor = !filter.multicolor,
         'C' => filter.colorless = !filter.colorless,
+        'L' => filter.land = !filter.land,
         letter => {
             let on = !filter.colors.contains(letter);
             filter.colors =
@@ -192,7 +198,7 @@ pub fn render<V: 'static>(
 ) -> Div {
     let filtered = !filters.read(cx).filter().is_empty();
     row(cx)
-        .children(controls(id, filters, true, cx))
+        .children(controls(id, filters, true, false, cx))
         .when(filtered, |el| el.child(clear_button(id, filters)))
         .child(count(shown, total, filters, cx))
 }
@@ -257,12 +263,14 @@ pub(crate) fn costs_tip(card_only: bool, helpers: bool) -> Option<&'static str> 
 /// The row's controls: Type ▾, the colour toggles with their match mode
 /// and costs, Mana value ▾ and the rarity toggles; the compact filter
 /// bar's default row too ([`crate::filter_bar`]). `helpers`: the mode and
-/// costs pills explain themselves on hover. Each has the debug selector
-/// `{id}-type`, `-colour`, `-mana`, `-costs`, `-rarity`.
+/// costs pills explain themselves on hover. `land`: an L toggle for Land
+/// after C. Each has the debug selector `{id}-type`, `-colour`, `-mana`,
+/// `-costs`, `-rarity`, and each colour toggle `{id}-pip-{key}`.
 pub(crate) fn controls<V: 'static>(
     id: &'static str,
     filters: &Entity<FilterState>,
     helpers: bool,
+    land: bool,
     cx: &mut Context<V>,
 ) -> [AnyElement; 4] {
     {
@@ -311,10 +319,12 @@ pub(crate) fn controls<V: 'static>(
                 },
             )
         };
-        let colour_toggles = COLOURS.iter().enumerate().map(|(ix, &(key, name, fill, text))| {
+        let pips = COLOURS.iter().chain(land.then_some(&LAND));
+        let colour_toggles = pips.enumerate().map(|(ix, &(key, name, fill, text))| {
             let on = colour_on(&filter, key);
             div()
                 .id((id, 10 + ix))
+                .debug_selector(move || format!("{id}-pip-{key}"))
                 .size(pt(20.))
                 .flex()
                 .items_center()
