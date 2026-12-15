@@ -228,13 +228,13 @@ This covers every path where the agent commits: answers (the first
 batch and each later one), new cards copied from other sets, lore,
 dictionary, keyword and print-run changes, Fix with the agent, and art,
 both single images and batches (from the app or `generate-art`). Undo
-is your own change, so it is committed as yours: "Undo Agent: …". News
+is your own change, so it is committed as yours: "Undo Agent: …". Set News
 and History show these commits as "You via Agent (Codex gpt-5.2-codex
 · high)" or "@anna-b via Agent (Claude Opus 4.5 · thinking high)": a
 Claude id is named by family and version, other models by their id. A
 tooltip gives who asked, the full model id, the thinking level, the
 tool's version and the request
-([features.md](features.md#news-n)). Older agent commits, which have the
+([features.md](features.md#set-news-n)). Older agent commits, which have the
 author "Agent" and no trailers, still read "Agent".
 
 ## Big requests

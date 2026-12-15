@@ -215,7 +215,7 @@ aarch64); macOS signed and notarised; ⌘P Go to File…; text boxes that
 work like Zed's; the agent creating a card and editing it or copying
 another card's art in one answer; art styles that describe only the
 look, and art with no extra characters the scene doesn't name; "+" and
-right-click menus for lore folders and pages; News listing art styles;
+right-click menus for lore folders and pages; Set News listing art styles;
 a warning before opening a set that another copy of the app has open.
 
 </details>

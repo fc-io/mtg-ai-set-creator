@@ -528,7 +528,7 @@ committed for them; `Workspace::new_file_item` opens them, so Open, Open
 in New Tab, the tree's keys and the session (`session.toml` names them by
 those paths) all work as for files, and their menus have only Open and
 Open in New Tab. Issues' row shows the count of errors, else warnings.
-News (`.mtg/news`) is the last of them ([History](#history)).
+Set News (`.mtg/news`) is the last of them ([History](#history)).
 
 The set page's panels flow in columns (`set_overview/flow.rs`): the
 column count comes from the pane's width over the zoom; each panel has
@@ -689,7 +689,7 @@ crates/
     ├── setup/           getting started: the empty centre's welcome (welcome.rs) and the
     │                    Connect an AI / Connect GitHub tab (ai_page.rs, github_page.rs)
     ├── history_timeline.rs the set's History tab: commits and their files
-    ├── news_view.rs     the News tab: cards, lore, keywords, styles, runs, template per day
+    ├── news_view.rs     the Set News tab: cards, lore, keywords, styles, runs, template per day
     ├── live_image.rs    images of project files, reloaded when the files change
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
@@ -967,7 +967,7 @@ undoing commit what changed first, so nothing they replace is lost, and
 are commits themselves, so they can be undone the same way. To look by
 hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
 
-News (`news_view.rs`, `workspace/news.rs`, `⌥⌘N`) reads the same log as
+Set News (`news_view.rs`, `workspace/news.rs`, `⌥⌘N`) reads the same log as
 days: `card::news::load` runs one `git log --since --name-status -M`
 (`-M100%`, exact renames only, in a partial clone, so no old version is
 downloaded), and `card::news::days` groups it by local day (the offset

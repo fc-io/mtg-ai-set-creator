@@ -34,7 +34,7 @@ every subcommand in [cli.md](cli.md).
 
 Everything that isn't the AI works with no AI connected: cards, lore,
 keywords, art styles and art versions (copy, pick, print), lints with
-their one-click **Fix all**, the overviews, Issues, News, `⌘P` and the
+their one-click **Fix all**, the overviews, Issues, Set News, `⌘P` and the
 palette, History and the archive, print runs, PDFs and every export,
 GitHub sync and conflict picking by hand, placeholder art for new cards,
 and updates.
@@ -106,7 +106,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   opens the file, on its Preview ([below](#settoml)). Under it are rows
   that are no files: **Set overview** (the set page), **Cards overview**,
   **Creature overview**, **Mana cost overview**, **Issues** (with its
-  count of errors, else warnings) and **News** ([below](#news-n)), each opening its tab; searching finds
+  count of errors, else warnings) and **Set News** ([below](#set-news-n)), each opening its tab; searching finds
   them by name ("set" finds `set.toml` and Set overview, "overview" the
   overviews); their menus only open them, and nothing of them is written, synced
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
@@ -684,9 +684,9 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   summary adds "· 4 flagged"). It follows flags set or cleared anywhere
   at once.
 
-## News (`⌥⌘N`)
+## Set News (`⌥⌘N`)
 
-News (View ▸ News, or News under Issues in the tree) lists, per day and
+Set News (View ▸ Set News, or Set News under Issues in the tree) lists, per day and
 newest first ("Today", "Yesterday", "Mon 8 Dec", local time), what
 changed, read from the set's history, kind by kind: **Cards**, **Lore**
 (`lore/`, with the creature types in `lore/creature types/`, tagged

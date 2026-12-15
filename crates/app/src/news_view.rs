@@ -1,4 +1,4 @@
-//! News (View ▸ News, or News in the tree): the cards, lore pages,
+//! Set News (View ▸ Set News, or Set News in the tree): the cards, lore pages,
 //! keywords, art styles, print runs, boosters and card template added, changed,
 //! archived and restored, day by day, newest first ([`card::news`]), each
 //! kind under its own heading ("Art styles · 2") with its own groups. Each
@@ -454,7 +454,7 @@ impl Render for NewsView {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(div().pr_2().text_size(pt(22.)).font_weight(FontWeight::SEMIBOLD).child("News"))
+                            .child(div().pr_2().text_size(pt(22.)).font_weight(FontWeight::SEMIBOLD).child("Set News"))
                             .child(div().text_color(colors.text_muted).child(name)),
                     )
                     .child(

@@ -316,7 +316,7 @@ View
   Creature Overview
   Mana Cost Overview
   Issues
-  News
+  Set News
   ---
   Filters…
   Clear Filters

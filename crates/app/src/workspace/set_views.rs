@@ -59,7 +59,7 @@ impl Virtual {
             Virtual::Creatures => Kind::Creatures.title(),
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
-            Virtual::News => "News",
+            Virtual::News => "Set News",
         }
     }
 

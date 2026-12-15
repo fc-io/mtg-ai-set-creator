@@ -60,7 +60,7 @@ note what's left of it.
   new card's file and a card updated and renamed in one answer aren't
   tied to one row).
 
-- News overview: built (`docs/features.md`, "News"): the cards, lore
+- Set News overview: built (`docs/features.md`, "Set News"): the cards, lore
   pages, keywords, art styles, print runs, boosters and card template added,
   changed, archived and restored per day, from `git log --name-status`.
   Fredrik to try. Left: an archived card opens the Archive without

@@ -1,4 +1,4 @@
-//! News in a headless workspace: its row with the other overviews, and
+//! Set News in a headless workspace: its row with the other overviews, and
 //! its tab listing a small history's days and groups.
 
 use std::path::Path;
@@ -93,7 +93,7 @@ fn news_is_a_row_with_the_overviews_and_lists_the_days(cx: &mut TestAppContext) 
                 _ => None,
             })
         })
-        .expect("the News tab");
+        .expect("the Set News tab");
     type Line = (Group, Vec<String>, Vec<String>);
     let days: Vec<(i64, Vec<Line>)> = view.read_with(cx, |view, _| {
         let today = view.days().first().map_or(0, |day| day.day);
@@ -173,7 +173,7 @@ fn news_lists_ten_days_collapses_long_groups_and_loads_more(cx: &mut TestAppCont
                 _ => None,
             })
         })
-        .expect("the News tab");
+        .expect("the Set News tab");
     let today = card::news::local_day(card::archive::now(), &crate::news_view::local_offset);
     let listed = |cx: &mut VisualTestContext| -> Vec<(i64, usize)> {
         view.read_with(cx, |view, _| view.days().iter().map(|day| (today - day.day, day.items().count())).collect())
@@ -269,7 +269,7 @@ fn news_lists_lore_keywords_runs_and_the_template_and_opens_them(cx: &mut TestAp
                 _ => None,
             })
         })
-        .expect("the News tab");
+        .expect("the Set News tab");
     type Line = (Group, ItemKind, String, Option<String>, Vec<String>);
     let days: Vec<Vec<Line>> = view.read_with(cx, |view, _| {
         view.days()
@@ -354,7 +354,7 @@ fn news_lists_an_art_style_edit_and_opens_it_on_its_history(cx: &mut TestAppCont
                 _ => None,
             })
         })
-        .expect("the News tab");
+        .expect("the Set News tab");
     let style = view.read_with(cx, |view, _| view.days()[0].kinds[0].groups[0].clone());
     assert_eq!(style.0, Group::Changed);
     let style = style.1[0].clone();
