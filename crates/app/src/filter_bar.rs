@@ -270,9 +270,12 @@ fn render_group(id: &'static str, group: Group, filters: &Entity<FilterState>, c
             .on_click(change(pick))
             .into_any_element(),
     });
+    // A long row (every type word) wraps within the bar.
     div()
         .flex()
         .flex_row()
+        .flex_wrap()
+        .max_w_full()
         .items_center()
         .gap_1()
         .debug_selector(move || format!("{id}-more-{key}"))
