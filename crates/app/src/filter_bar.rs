@@ -1,10 +1,10 @@
 //! The compact filter bar: every part of the card filter the Filters tab
 //! has, in a line or two, for any view to embed ([`render`]; Cards
 //! overview 2, dev builds only, for now). Its first row is the filter
-//! row's controls ([`crate::cards_view::filter_row::controls`]): Type ▾,
-//! the colour toggles with their match mode and costs, Mana value ▾ and
-//! the rarities. "More filters ▾" opens a section with a row per other
-//! part ([`Place`]), drawn from the same criteria as the Filters tab
+//! row's controls ([`crate::cards_view::filter_row::controls`]) but Mana
+//! value ▾: Type ▾, the colour toggles with their match mode and costs, and
+//! the rarities. "More filters ▾" opens a section with a row of its own per
+//! other part ([`Place`]), its title on the left, drawn from the same criteria as the Filters tab
 //! ([`crate::filters::criteria`]), so a new one shows here too. Closed
 //! while a part only it shows filters, the toggle says so ("More filters
 //! · 2 active") and lists them on hover. Then Clear and "n of N cards".
@@ -32,7 +32,7 @@ pub enum Place {
     /// In the first row, whole.
     Row,
     /// In the first row, with the rest in More filters: Colour's Land,
-    /// every type word (Type ▾ picks one), any mana value range.
+    /// every type word (Type ▾ picks one).
     RowAndMore,
     /// In More filters only.
     More,
@@ -41,8 +41,10 @@ pub enum Place {
 pub fn place(criterion: Criterion) -> Place {
     match criterion {
         Criterion::Rarity | Criterion::Costs => Place::Row,
-        Criterion::Colour | Criterion::CardType | Criterion::ManaValue => Place::RowAndMore,
-        Criterion::RulesText | Criterion::Lints | Criterion::Art | Criterion::Review => Place::More,
+        Criterion::Colour | Criterion::CardType => Place::RowAndMore,
+        Criterion::ManaValue | Criterion::RulesText | Criterion::Lints | Criterion::Art | Criterion::Review => {
+            Place::More
+        }
     }
 }
 
@@ -153,7 +155,7 @@ pub fn hidden(filter: &CardFilter) -> Vec<String> {
         .filter_map(|criterion| match place(criterion) {
             Place::Row => None,
             Place::More => criterion.summary(filter),
-            // Type ▾ and Mana value ▾ name what they filter by, any of it.
+            // Type ▾ names the types it filters by, any of them.
             Place::RowAndMore => (criterion == Criterion::Colour && filter.land).then(|| "Colour: land".to_string()),
         })
         .collect()
@@ -221,15 +223,21 @@ pub fn render<V: 'static>(
             let filters = filters.clone();
             move |_, _, cx| filters.update(cx, |state, cx| state.set_more_open(!open, cx))
         });
+    // The filter row's controls without Mana value ▾: the range is in More
+    // filters.
+    let [types, colours, _mana, rarities] = filter_row::controls(id, filters, false, cx);
     let first = filter_row::row(cx)
-        .children(filter_row::controls(id, filters, false, cx))
+        .child(types)
+        .child(colours)
+        .child(rarities)
         .child(toggle)
         .when(filtered, |el| el.child(filter_row::clear_button(id, filters)))
         .child(filter_row::count(shown, total, filters, cx));
+    // A row per criterion.
     let more =
         open.then(|| {
             let side = crate::zoom::scaled(px(24.), cx);
-            div().flex().flex_row().flex_wrap().items_center().gap_x_4().gap_y_1p5().px(side).pb_1p5().children(
+            div().flex().flex_col().gap_1().px(side).pb_1p5().children(
                 more_groups(&filter, &words).into_iter().map(|group| render_group(id, group, filters, &colors)),
             )
         });
@@ -270,23 +278,26 @@ fn render_group(id: &'static str, group: Group, filters: &Entity<FilterState>, c
             .on_click(change(pick))
             .into_any_element(),
     });
-    // A long row (every type word) wraps within the bar.
+    // Its title on the left; its controls wrap within the row (every type
+    // word).
     div()
         .flex()
         .flex_row()
-        .flex_wrap()
-        .max_w_full()
-        .items_center()
-        .gap_1()
+        .items_start()
+        .gap_2()
         .debug_selector(move || format!("{id}-more-{key}"))
         .child(
             div()
-                .mr_0p5()
+                .flex_none()
+                .w(pt(76.))
+                .h(pt(20.))
+                .flex()
+                .items_center()
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.text_placeholder)
                 .child(group.criterion.title()),
         )
-        .children(items)
+        .child(div().flex_1().min_w_0().flex().flex_row().flex_wrap().items_center().gap_1().children(items))
 }
 
 #[cfg(test)]
@@ -325,6 +336,9 @@ mod tests {
         filter.art = ArtFilter::Missing;
         filter.land = true;
         assert_eq!(hidden(&filter), ["Colour: land", "Rules text: Vanilla", "Art: Missing art"]);
+        // Mana value is in More filters only.
+        let mv = CardFilter { mana_min: Some(3), mana_max: Some(3), ..Default::default() };
+        assert_eq!(hidden(&mv), ["Mana value: 3–3"]);
         assert_eq!(toggle_label(true, 3), "Fewer filters ▴");
     }
 

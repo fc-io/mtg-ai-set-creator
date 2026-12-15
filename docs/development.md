@@ -795,8 +795,9 @@ Tests pick the channel with `build_info::TestChannel`.
   (`filter_bar.rs`) in place of the filter row, to review before the bar
   replaces the small filters elsewhere. The bar's first row is the filter
   row's controls (`cards_view::filter_row::controls`, without their
-  explanatory tooltips); "More filters ▾" opens a row per other criterion
-  (`filter_bar::Place`), with small chips and steppers; closed, it says
+  explanatory tooltips) but MV ▾; "More filters ▾" opens a row of its own
+  per other criterion (`filter_bar::Place`, the mana value range among
+  them), its title on the left and small chips and steppers wrapping; closed, it says
   "More filters · n active" and lists the hidden ones on hover. Labels
   only: help stays on the Filters tab. Whether More filters is open is
   kept in `FilterState` for the session, shared by every bar.
