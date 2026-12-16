@@ -96,11 +96,9 @@ Read down a column to see what that editor can open.
 
 | Import from | Card Set Creator | Magic Set Editor | SetForger |
 | --- | --- | --- | --- |
-| Card Set Creator | Open the set folder | Open the exported `.mse-set` | Card images only |
-| Magic Set Editor | [Import an editable `.mse-set`](mse-guide.md#import-an-mse-set) | Open the original `.mse-set` | Card images only |
-| SetForger | No editable set import | No editable set import | Open online |
-| [Card Conjurer](https://cardconjurer.app/) | Card images only | Card images only | Card images only |
-| Cockatrice (custom set XML) | No | No | No |
+| Card Set Creator | | Open the exported `.mse-set` | Card images only |
+| Magic Set Editor | [Import an editable `.mse-set`](mse-guide.md#import-an-mse-set) | | Card images only |
+| SetForger | No editable set import | No editable set import | |
 
 **Card images only** means you get the finished face, not editable fields
 such as mana cost or rules text. Use [`card_image`](card-format.md#a-card)
@@ -113,11 +111,11 @@ in SetForger.
 
 | Destination or output | Card Set Creator | Magic Set Editor | SetForger |
 | --- | --- | --- | --- |
-| Card Set Creator | Share the set folder | Save as `.mse-set` | No |
-| Magic Set Editor | [Export an editable `.mse-set`](mse-guide.md#export-a-set-to-mse) | Save as `.mse-set` | No |
+| Card Set Creator | | Save as `.mse-set` | No |
+| Magic Set Editor | [Export an editable `.mse-set`](mse-guide.md#export-a-set-to-mse) | | No |
 | [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | No |
 | [Tabletop Simulator](https://steamcommunity.com/sharedfiles/filedetails/?id=2551006084) | No dedicated exporter | [Tabletop Sim template](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-tts.mse-export-template/export-template) and Workshop importer | No dedicated exporter |
-| SetForger | Card images only | Card images only | Share online |
+| SetForger | Card images only | Card images only | |
 | Individual card images in bulk | [PNG](cli.md#render) | PNG or JPEG | No |
 | Print-ready PDF | [Yes](print-runs.md#the-pdf) | System PDF printer, if available | [Yes](https://setforger.com/documentation#export) |
 
