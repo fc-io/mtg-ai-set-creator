@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24" role="img" aria-label="Yes (built-in)">
+  <style>
+    rect { fill: #d9f5e3; stroke: #94d5ab; }
+    text { fill: #116332; font: 600 14px system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #103d29; stroke: #257449; }
+      text { fill: #96edb6; }
+    }
+  </style>
+  <rect x=".5" y=".5" width="119" height="23" rx="6"/>
+  <text x="60" y="17" text-anchor="middle">Yes (built-in)</text>
+</svg>

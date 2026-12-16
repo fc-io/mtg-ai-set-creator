@@ -39,7 +39,7 @@ packages. Checked 16 December 2026.
 | Custom card frames and layouts | ![Yes] | ![Yes] | ![Partial] |
 | Keep [alternate art](card-format.md#art-versions) on the same card | ![Yes] | ![No] | ![Yes] |
 | Custom keywords and reminder text | ![Yes] | ![Yes] | ![Yes] |
-| Generate token cards from rules text | ![Yes] (via AI) | ![No] | ![Yes] (built-in) |
+| Generate token cards from rules text | ![Yes (via AI)](badges/yes-via-ai.svg) | ![No] | ![Yes (built-in)](badges/yes-built-in.svg) |
 
 ### Set planning
 
