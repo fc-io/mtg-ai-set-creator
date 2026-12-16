@@ -7,6 +7,8 @@
 Create custom cards, balance your set, generate realistically collated
 boosters and print everything you need for draft night. With optional AI assistance at every step.
 
+[Compare Card Set Creator with Magic Set Editor, SetForger and Multiverse](docs/compare.md)
+
 ![A card open in Preview, with the file tree, the card's commands and the agent panel](docs/screenshots/main.jpg)
 
 ## What it is
@@ -328,7 +330,7 @@ Every command is also in the command palette. All the keys are in
 
 ## Reporting bugs
 
-Bugs are welcome: [open an issue](https://github.com/fc-io/mtg-ai-set-creator/issues/new).
+Bug reports are welcome: [open an issue](https://github.com/fc-io/mtg-ai-set-creator/issues/new).
 Include the line from About ▸ **Copy details** (App ▸ About on macOS,
 Help ▸ About on Windows and Linux), what you did and what happened, and
 a screenshot if you can. Ideas for features are welcome too.

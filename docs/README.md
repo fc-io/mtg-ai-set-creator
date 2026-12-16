@@ -30,6 +30,7 @@ my-set/
   [sample-set.md](sample-set.md)), connect an AI (Help ▸ Set Up AI…), make
   a card (`⌘N`) or ask the agent (`⌘⇧A`) for one
   ([Getting started](../README.md#getting-started)).
+- [Compare Magic set editors](compare.md) by platform, features and booster support.
 - Coming from Magic Set Editor: [mse-guide.md](mse-guide.md).
 
 ## Writing cards
