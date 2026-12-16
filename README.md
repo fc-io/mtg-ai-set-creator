@@ -5,8 +5,7 @@
 **Design your own Magic expansion. Print it. Draft it.**
 
 Create custom cards, balance your set, generate realistically collated
-boosters and print everything you need for draft night. Use AI at any
-step, or skip it entirely.
+boosters and print everything you need for draft night. With optional AI assistance at every step.
 
 ![A card open in Preview, with the file tree, the card's commands and the agent panel](docs/screenshots/main.jpg)
 
