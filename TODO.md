@@ -7,6 +7,9 @@ note what's left of it.
 
 ## Now
 
+- [Draftmancer export and Cockatrice play](docs/draftmancer-plan.md):
+  plan ready. Choose public hosting or expiring links before implementation.
+  First verify a small draft and deck import on two machines.
 - Agent sessions and compaction: built
   (`docs/agent.md`, "Sessions and compaction"). Each chat goes on in a
   Claude (`--session-id`, `--resume`) or Codex (`codex exec resume`)

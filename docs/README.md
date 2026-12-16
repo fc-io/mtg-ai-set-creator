@@ -132,6 +132,7 @@ Details: [agent.md](agent.md).
   collated: [print-sheets.md](print-sheets.md).
 - **Cockatrice and images**: Print ▸ Export writes a Cockatrice database
   and 744 × 1039 card images: [features.md](features.md#export).
+- **Proposed:** [Draft a custom set in Draftmancer and play it in Cockatrice](draftmancer-plan.md).
 - **Magic Set Editor**: import and export `.mse-set` files, step by step
   in [mse-guide.md](mse-guide.md), field by field in [mse.md](mse.md).
 
