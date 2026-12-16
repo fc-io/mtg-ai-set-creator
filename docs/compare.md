@@ -106,16 +106,15 @@ packages. Checked 16 December 2026.
 
 | Destination or output | Card Set Creator | Magic Set Editor | SetForger |
 | --- | --- | --- | --- |
-| Card Set Creator | | Save as `.mse-set` | No |
-| Magic Set Editor | [Export an editable `.mse-set`](mse-guide.md#export-a-set-to-mse) | | No |
 | [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | No |
 | [Tabletop Simulator](https://steamcommunity.com/sharedfiles/filedetails/?id=2551006084) | No dedicated exporter | [Tabletop Sim template](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-tts.mse-export-template/export-template) and Workshop importer | No dedicated exporter |
-| SetForger | Card images only | Card images only | |
 | Individual card images in bulk | [PNG](cli.md#render) | PNG or JPEG | No |
 | Print-ready PDF | [Yes](print-runs.md#the-pdf) | System PDF printer, if available | [Yes](https://setforger.com/documentation#export) |
 
-The [MSE round trip](mse-guide.md#going-back-and-forth) can include
-art and custom keywords, but not every layout or styling option survives.
+Card Set Creator can also [export an editable set to Magic Set Editor (MSE)](mse-guide.md#export-a-set-to-mse).
+The `.mse-set` file can include art and custom keywords, but some layouts
+and styles may change [when moving between editors](mse-guide.md#going-back-and-forth).
+
 Magic Set Editor's export templates above come with the [Full Magic Pack](https://github.com/MagicSetEditorPacks/Full-Magic-Pack).
 SetForger documents [copying a deck list as text](https://setforger.com/documentation#decks),
 but not downloading an editable set or a batch of individual card images.
