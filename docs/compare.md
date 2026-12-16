@@ -35,7 +35,7 @@ packages. Checked 16 December 2026.
 | Custom card frames and layouts | Yes | Yes | Partial |
 | Keep [alternate art](card-format.md#art-versions) on the same card | Yes | No | Yes |
 | Custom keywords and reminder text | Yes | Yes | Yes |
-| Generate token cards from rules text | No | No | Yes |
+| Generate token cards from rules text | Yes (via AI) | No | Yes (built-in) |
 
 ### Set planning
 
@@ -108,7 +108,9 @@ packages. Checked 16 December 2026.
 
 - **Card Set Creator** stores [one text file per card](writing-toml.md).
   Its [set overview](features.md) highlights gaps against your goals.
-  [AI assistance](agent.md) is optional. You can [share a set on GitHub](github.md),
+  You can ask the optional [AI agent](agent.md) to read the set's rules
+  text and create any missing [token cards](card-types.md#token).
+  You can also [share a set on GitHub](github.md),
   [import or export an MSE set](mse-guide.md), or [export to Cockatrice](features.md#export) for play.
 - **Magic Set Editor** offers a large [template collection](https://github.com/MagicSetEditorPacks/Full-Magic-Pack)
   and [HTML and game exports](https://github.com/twanvl/MagicSetEditor2).
