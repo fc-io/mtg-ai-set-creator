@@ -7,7 +7,7 @@
 Create custom cards, balance your set, generate realistically collated
 boosters and print everything you need for draft night. With optional AI assistance at every step.
 
-[Compare Card Set Creator with Magic Set Editor, SetForger and Multiverse](docs/compare.md)
+[Compare Card Set Creator with Magic Set Editor and SetForger](docs/compare.md)
 
 ![A card open in Preview, with the file tree, the card's commands and the agent panel](docs/screenshots/main.jpg)
 
