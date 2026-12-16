@@ -2,8 +2,11 @@
 
 # Card Set Creator (with optional AI support)
 
-Design your own Magic: The Gathering–style card sets, with optional AI-support that can
-help you design, draw, check and translate cards.
+**Design your own Magic expansion. Print it. Draft it.**
+
+Create custom cards, balance your set, generate realistically collated
+boosters and print everything you need for draft night. Use AI at any
+step, or skip it entirely.
 
 ![A card open in Preview, with the file tree, the card's commands and the agent panel](docs/screenshots/main.jpg)
 
