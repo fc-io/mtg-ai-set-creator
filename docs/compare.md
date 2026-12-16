@@ -92,20 +92,15 @@ packages. Checked 16 December 2026.
 
 ### Import
 
-Read down a column to see what that editor can open.
-
-| Import from | Card Set Creator | Magic Set Editor | SetForger |
-| --- | --- | --- | --- |
-| Card Set Creator | | Open the exported `.mse-set` | Card images only |
-| Magic Set Editor | [Import an editable `.mse-set`](mse-guide.md#import-an-mse-set) | | Card images only |
-| SetForger | No editable set import | No editable set import | |
-
-**Card images only** means you get the finished face, not editable fields
-such as mana cost or rules text. Use [`card_image`](card-format.md#a-card)
-in Card Set Creator, the [Image Only style](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-m15-imageupload.mse-style/style)
-(listed under Deprecated)
-in Magic Set Editor or [Import Image](https://setforger.com/documentation#card-styles)
-in SetForger.
+- **Card Set Creator** can [import a Magic Set Editor `.mse-set`](mse-guide.md#import-an-mse-set)
+  to keep editing the cards in a new or existing set. To preserve a custom
+  frame when printing, use a finished card image with [`card_image`](card-format.md#a-card).
+- **Magic Set Editor** can open a [`.mse-set` exported by Card Set Creator](mse-guide.md#export-a-set-to-mse)
+  to edit the cards with MSE's templates. Its deprecated [Image Only style](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-m15-imageupload.mse-style/style)
+  lets you reuse a finished card face instead.
+- **SetForger** lets you [import card images](https://setforger.com/documentation#card-styles)
+  from either editor for drafting and playtesting. Enter the name, mana
+  cost and rules text separately. SetForger doesn't read them from the image.
 
 ### Export
 
