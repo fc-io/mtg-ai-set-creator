@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="24" viewBox="0 0 72 24" role="img" aria-label="No">
+  <style>
+    rect { fill: #ffe0e1; stroke: #f4acb1; }
+    text { fill: #a11e2a; font: 600 14px system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #4c1d26; stroke: #9f3c49; }
+      text { fill: #ffa9b1; }
+    }
+  </style>
+  <rect x=".5" y=".5" width="71" height="23" rx="6"/>
+  <text x="36" y="17" text-anchor="middle">No</text>
+</svg>

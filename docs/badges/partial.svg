@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="24" viewBox="0 0 72 24" role="img" aria-label="Partial">
+  <style>
+    rect { fill: #ffe7ca; stroke: #f7bc7c; }
+    text { fill: #8c3c05; font: 600 14px system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #4a290d; stroke: #a25818; }
+      text { fill: #ffbf79; }
+    }
+  </style>
+  <rect x=".5" y=".5" width="71" height="23" rx="6"/>
+  <text x="36" y="17" text-anchor="middle">Partial</text>
+</svg>
