@@ -108,7 +108,7 @@ packages. Checked 16 December 2026.
 
 | Destination or output | Card Set Creator | Magic Set Editor | SetForger |
 | --- | --- | --- | --- |
-| [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | No |
+| [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | Yes, [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | No |
 | [Tabletop Simulator](https://steamcommunity.com/sharedfiles/filedetails/?id=2551006084) | No dedicated exporter | [Tabletop Sim template](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-tts.mse-export-template/export-template) and Workshop importer | No dedicated exporter |
 | Individual card images in bulk | [PNG](cli.md#render) | PNG or JPEG | No |
 | Print-ready PDF | [Yes](print-runs.md#the-pdf) | System PDF printer, if available | [Yes](https://setforger.com/documentation#export) |
