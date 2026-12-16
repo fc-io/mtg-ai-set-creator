@@ -36,7 +36,7 @@ boosters and print everything you need for draft night. With optional AI assista
   mana_cost = "{3}{W}{W}"
   type_line = "Creature — Angel"
   rarity = "uncommon"
-  rules_text = "Flying\nVigilance"
+  rules_text = "Flying, vigilance"
   power = "4"
   toughness = "4"
   ```
