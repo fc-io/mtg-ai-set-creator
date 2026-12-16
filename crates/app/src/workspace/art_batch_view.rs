@@ -79,6 +79,9 @@ impl Workspace {
         let model_line = crate::art::model_line::for_backend(self.art_backend.as_ref());
 
         let names = confirm.listed();
+        // The bar counts cards like the other views. A matching card can
+        // have zero, one or several faces eligible for this job.
+        let bar = crate::filter_bar::inset("batch-filter", &self.filters, self.filters.read(cx).counts(), cx);
         let style_picker = confirm.style.clone().map(|style| self.render_style_picker(&style, cx));
         let radio = |id: &'static str, on: bool, label: String| {
             div()
@@ -143,8 +146,8 @@ impl Workspace {
         let title = if style.is_some() { "Draw All Art in a Style" } else { "Generate Art for Cards Without Art" };
         let plural = if count == 1 { "" } else { "s" };
         let intro = match &style {
-            Some(_) => format!("{count} card{plural} (faces with art of their own):"),
-            None => format!("{count} card{plural} without art (none, or only placeholder art):"),
+            Some(_) => format!("{count} card face{plural} to draw:"),
+            None => format!("{count} card face{plural} with missing or placeholder art:"),
         };
         let body = div()
             .flex()
@@ -153,10 +156,13 @@ impl Workspace {
             .p_4()
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
             .children(style_picker)
+            .child(bar)
             .children(filter_choice)
             .when(count == 0, |el| {
-                el.child(muted(if style.is_some() {
-                    "No cards to draw: none wants art, or the card filter hides them all.".into()
+                el.child(muted(if confirm.filter.is_some() {
+                    "No eligible faces match the filter. Change it or select all eligible faces above.".into()
+                } else if style.is_some() {
+                    "No cards to draw: none wants art.".into()
                 } else {
                     "Every card has art: none is left with only placeholder art or none at all.".into()
                 }))
@@ -239,6 +245,7 @@ impl Workspace {
                     }))
             });
         let buttons = div()
+            .flex_none()
             .flex()
             .flex_row()
             .justify_end()
@@ -281,7 +288,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .items_center()
-                .pt(px(80.))
+                .justify_center()
                 .bg(hsla(0., 0., 0., 0.35))
                 .occlude()
                 .on_mouse_down(
@@ -294,7 +301,9 @@ impl Workspace {
                 .child(
                     div()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .w(px(520.))
+                        .w(px(800.))
+                        .max_w(relative(0.94))
+                        .max_h(relative(0.92))
                         .flex()
                         .flex_col()
                         .bg(colors.panel_background)
@@ -304,7 +313,7 @@ impl Workspace {
                         .shadow_lg()
                         .text_size(theme::TEXT_UI_SIZE)
                         .text_color(colors.text)
-                        .child(body)
+                        .child(div().id("batch-confirm-scroll").min_h_0().overflow_y_scroll().child(body))
                         .child(buttons),
                 ),
         )

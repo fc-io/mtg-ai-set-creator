@@ -45,6 +45,21 @@ pub(crate) fn issues_status(counts: [usize; 3], flagged: usize) -> String {
 }
 
 impl SetOverview {
+    /// Match Cards overview, including the Search box. Statistics below
+    /// the bar always describe the whole set.
+    pub(super) fn card_filter(&self, cx: &mut Context<Self>) -> Div {
+        let state = self.filters.read(cx);
+        let filter = state.with_search();
+        let (shown, total) = if &filter == state.filter() {
+            state.counts()
+        } else {
+            let cards = self.set_cards.read(cx);
+            let shown = cards.in_order().filter(|(_, c)| filter.matches(&c.card, c.facts())).count();
+            (shown, cards.in_order().count())
+        };
+        crate::filter_bar::inset("set-filter", &self.filters, (shown, total), cx)
+    }
+
     pub(super) fn render_summary(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let (counts, flagged, cards, loaded) = {
@@ -79,6 +94,7 @@ impl SetOverview {
                 .child(div().text_color(colors.text_accent).child("→"))
         };
         let cards_line = match loaded {
+            true if !self.filters.read(cx).with_search().is_empty() => "View matching cards".into(),
             true => format!("{cards} cards in collector-number order"),
             false => "reading…".to_string(),
         };
@@ -97,7 +113,7 @@ impl SetOverview {
                     "summary-cards",
                     "CARDS OVERVIEW",
                     cards_line,
-                    "Every card, with the filter row: Cards overview in the file tree",
+                    "Open matching cards. Set statistics and goals always cover the whole set.",
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::OpenCards(CardsFocus::Filter)))),
             )

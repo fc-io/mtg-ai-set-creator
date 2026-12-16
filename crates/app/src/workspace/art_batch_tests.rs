@@ -80,9 +80,9 @@ fn the_style_batch_draws_the_filters_cards_or_all_of_them(cx: &mut TestAppContex
     workspace.update(cx, |this, _| this.batch.confirm = None);
     filter_types(&workspace, &["creature"], cx);
     workspace.update(cx, |this, cx| this.open_style_batch(None, cx));
-    let label = ("5 cards (the current filter: Card type: creature)".into(), "All 6 cards instead".into(), false);
+    let label = ("5 faces (the current filter: Card type: creature)".into(), "All 6 faces instead".into(), false);
     assert_eq!(shown(&workspace, cx), (Some(label.clone()), ["a", "b", "c", "d", "e"].map(String::from).to_vec()));
-    // "All 6 cards instead", and back; the filter itself stays.
+    // "All 6 faces instead", and back; the filter itself stays.
     workspace.update(cx, |this, cx| this.set_batch_all_cards(true, cx));
     assert_eq!(shown(&workspace, cx).1.len(), 6);
     assert!(shown(&workspace, cx).0.unwrap().2);
@@ -93,11 +93,21 @@ fn the_style_batch_draws_the_filters_cards_or_all_of_them(cx: &mut TestAppContex
     // filter's cards when it is pressed.
     filter_types(&workspace, &["instant"], cx);
     assert_eq!(shown(&workspace, cx).1, ["f"]);
-    // "Art for cards without art" doesn't follow the filter.
+    // The missing-art dialog uses the same filter and lets you recover from no matches.
     workspace.update(cx, |this, cx| {
         this.batch.confirm = None;
         this.open_missing_art(cx);
     });
+    assert_eq!(shown(&workspace, cx).1, ["f"]);
+    filter_types(&workspace, &["land"], cx);
+    assert!(shown(&workspace, cx).1.is_empty());
+    workspace.update(cx, |this, cx| this.set_batch_all_cards(true, cx));
+    assert_eq!(shown(&workspace, cx).1.len(), 6);
+    filter_types(&workspace, &["creature"], cx);
+    assert_eq!(shown(&workspace, cx).1.len(), 6);
+    workspace.update(cx, |this, cx| this.set_batch_all_cards(false, cx));
+    assert_eq!(shown(&workspace, cx).1.len(), 5);
+    filter_types(&workspace, &[], cx);
     assert_eq!(shown(&workspace, cx), (None, ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec()));
 }
 

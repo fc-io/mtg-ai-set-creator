@@ -34,12 +34,7 @@ impl Workspace {
         let colors = theme::colors(cx);
         let badge = match v {
             Virtual::Issues => self.issue_badge(cx),
-            Virtual::Overview
-            | Virtual::Cards
-            | Virtual::Cards2
-            | Virtual::Creatures
-            | Virtual::ManaCosts
-            | Virtual::News => None,
+            Virtual::Overview | Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts | Virtual::News => None,
         };
         // Set overview looks as it did as `set.toml`'s row: no tooltip, a
         // muted icon.
@@ -48,7 +43,6 @@ impl Workspace {
             Virtual::Cards => {
                 Some(format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into())
             }
-            Virtual::Cards2 => Some("Cards overview with the compact filter bar (dev builds only)".into()),
             Virtual::Creatures => Some(
                 format!(
                     "Creatures' power and toughness against the goal set's ({})",

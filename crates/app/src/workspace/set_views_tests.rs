@@ -72,8 +72,6 @@ const BETA: &str = "name = \"Beta\"\ntype_line = \"Instant\"\nrarity = \"rare\"\
 
 #[gpui_kit::test]
 fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut TestAppContext) {
-    // A release's rows (a dev build's have Cards overview 2 too: cards2_tests).
-    let _release = crate::build_info::TestChannel::new(crate::build_info::Channel::Stable);
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
     let (workspace, cx) = open_on(dir.path(), cx);
     // The set's folder as the workspace names its rows: resolved
@@ -284,7 +282,7 @@ fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContex
     assert_eq!(ours, 3);
     // The row's Including pill, clicked: Exactly, in the shared filter.
     workspace.update(cx, |this, cx| {
-        this.filters.update(cx, |state, cx| state.change(crate::cards_view::filter_row::toggle_color_mode, cx))
+        this.filters.update(cx, |state, cx| state.change(crate::filter_bar::row::toggle_color_mode, cx))
     });
     cx.update(|window, cx| window.render_frame(cx));
     cx.run_until_parked();
@@ -394,7 +392,7 @@ fn the_costs_setting_changes_what_the_overviews_count(cx: &mut TestAppContext) {
     let stomp = view.read_with(cx, |view, _| view.comparison().unwrap().ours[0].cost.clone());
     assert_eq!(stomp, "{1}{R}");
     // The row's pill: Card's mana cost only, in the shared filter.
-    change(&crate::cards_view::filter_row::toggle_costs, cx);
+    change(&crate::filter_bar::row::toggle_costs, cx);
     let costs = workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().costs);
     assert_eq!(costs, card::filter::CostMode::Card);
     let (shown_card, ours_card, goal_card) = counts(cx);

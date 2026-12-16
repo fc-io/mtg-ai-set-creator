@@ -544,9 +544,8 @@ note what's left of it.
   searchable; switching sets stops the answers chats wait for (they
   aren't kept per set); `⌘A` in the messages doesn't select them all; the
   stub's "wait 5" isn't stopped early by Stop (its thread sleeps on).
-- Set overview card list: built (`docs/features.md`, "Set overview"):
-  the filter row above the grid (Type, colours, mana value, rarity,
-  Clear, "n of N cards", pinned when scrolled), a card's right-click menu
+- Cards overview grid: built (`docs/features.md`, "Filters"):
+  the shared filter bar (pinned when scrolled), a card's right-click menu
   (Open in New Tab, Duplicate, Rename…, Flag, Move to Archive… with its
   art and part overrides as one restorable entry), the scroll position
   kept across reloads, and card types counted once per type (artifact

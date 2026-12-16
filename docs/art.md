@@ -97,8 +97,12 @@ Insectile Aberration gets one image, for the back, written into its
 `[[faces]]` table when it needs an `art` line. The selection is
 `card::art_missing` (`cards_without_art`), shared with the CLI.
 
-A confirmation comes first (Return generates, Escape cancels): the cards (the first four, then "…and N more"; all
-of them, whatever the card filter shows), the backend and the model that
+A confirmation comes first (Return generates, Escape cancels). The
+[card filter](features.md#filters) selects which of the cards missing art
+to draw. Refine it here, or choose all eligible cards without changing
+the filter. Search terms don't affect this selection. The bar counts
+cards; the batch counts faces that need their own art. The dialog lists
+the first four matching faces, then "…and N more", the backend and the model that
 draws ([The model line](#the-model-line)), the estimate ([Estimates](#estimates);
 with Codex and more than 5 images, a line under it
 says the ChatGPT image allowance may slow a long batch to a few images
@@ -115,9 +119,8 @@ about them:
   fallback, [below](#the-prompt)).
 - **Skip them**: they're listed as skipped when the batch ends.
 
-The batch's cards are fixed when **Generate** is pressed: a style batch
-takes the card filter's cards (or all of them) as the dialog shows them
-then, and changing the filter afterwards changes nothing
+Both missing-art and style batches use the selection shown when you press
+**Generate**. Changing the filter afterwards doesn't change the batch
 ([art-styles.md](art-styles.md#draw-all-art-in-a-style)). The queue
 (`art::batch::Batch`) runs the images as ordinary art jobs,
 `parallel` at a time, so an open card's sidebar shows its "Generating…"

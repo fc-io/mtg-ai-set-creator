@@ -134,6 +134,10 @@ impl ArtStylesView {
                         )
                     }),
             )
+            .children(self.workspace.as_ref().and_then(|w| w.upgrade()).map(|workspace| {
+                let filters = workspace.read(cx).card_filters();
+                crate::filter_bar::inset("style-filter", &filters, filters.read(cx).counts(), cx)
+            }))
             .child(
                 div()
                     .flex()

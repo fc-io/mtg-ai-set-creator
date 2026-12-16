@@ -194,8 +194,8 @@ that wants art of its own, with art or without (cards with a
 confirmation has a **Style ▾** (the set's default to start with), the
 count, the backend, the time estimate and how many draw at once. When the
 card filter (the Filters tab's, [features.md](features.md)) hides cards,
-two choices come right under the style: "12 cards (the current filter:
-Colour: G; Card type: creature)", picked, and "All 120 cards instead"
+two choices appear below the filter bar: "12 faces (the current filter:
+Colour: G; Card type: creature)", picked, and "All 120 faces instead"
 (the filter itself stays as it is). With no filter it is every card. The
 list names the first four cards, then "…and N more", so the dialog stays
 the same size however many there are.
@@ -225,7 +225,8 @@ right away**, `--dry-run` to list the cards and the estimate first
 
 ## Applying a style to the filter's cards
 
-A style's Preview has **Apply to the 37 cards in the filter** beside
+Use the [filter bar](features.md#filters) in a style's Preview to choose cards.
+The Preview has **Apply to the 37 cards in the filter** beside
 **Draw all art in this style…** ("Apply to all 120 cards" with no
 filter; the count follows the filter). It sets the style as the
 `art_style` of each of those cards, as the sidebar's **Style ▾** does for

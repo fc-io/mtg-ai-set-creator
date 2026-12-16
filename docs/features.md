@@ -94,7 +94,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   file name; cards also by name, type line and rules text; art also by its
   card; `art:`, `card:` and `template:` narrow it, `flag:` to the cards
   flagged for review, matched by the comments of their review thread too); its words narrow
-  Cards' cards too. The funnel at its end opens the Filters tab
+  Cards' cards too. **Card filters** next to **PROJECT** opens the compact
+  bar above the files. The funnel in Search opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file
   but `set.toml`, rename for art, part and art style files (a style's
@@ -395,7 +396,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   art style of the filter's cards in one step (**Apply to the N cards in
   the filter**, nothing drawn); Set ▸ Art ▸ Draw All Art in
   a Style… draws a new version of every card's art in one (the current
-  filter's cards by default, "All N cards instead" offered; the list is
+  filter's cards by default, "All N faces instead" offered; the list is
   fixed when it starts),
   leaving the art shown unless **Use the new art right away** is on
   ([art-styles.md](art-styles.md#draw-all-art-in-a-style)), with the set page's progress on the style's
@@ -408,8 +409,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   beside the style's to draw from another, and `generate-art --prompt 2`
   does the same ([art.md](art.md#several-art-prompts)).
 - **Generate Art for Cards Without Art…** (Set menu, set page,
-  command palette) draws one image for every card or face with no real
-  art, after a confirmation with the count, backend, estimate and
+  command palette) draws one image per matching card or face without real
+  art. Adjust the filter or choose all eligible cards in the confirmation,
+  which shows the count, backend, estimate and
   parallelism; cards without an `art_prompt` can get one from the agent
   first (Return generates, Escape cancels). Progress in the status bar
   and on the set page, a panel with Cancel all and Retry;
@@ -548,19 +550,8 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   basic lands last, tokens `T1`, `T2`, …
   ([set-format.md](set-format.md#collector-numbers)). The heading has
   **Flagged (n)** and **✦ Review flagged** ([below](#flags-for-review)).
-- **Filter row** right above the cards, on one line (wrapping in a
-  narrow pane): Type ▾ (All, Creature, Instant, Sorcery, Enchantment,
-  Artifact, Planeswalker, Land, Battle, Other), the colour toggles W U B
-  R G plus M (multicolour) and C (colourless), then the match mode pill
-  (**Including**: any of the chosen letters; click for **Exactly**: those
-  colours and no others, the Filters tab's same setting; M and C add
-  their cards in either mode), the costs pill (**Each face**; click for
-  **Card cost**, the Filters tab's Costs, [Filters](#filters)),
-  Mana value ▾ (Any, 0–6,
-  7+, 0–2, 5+), the rarity toggles C U R M S, Clear, and "n of N cards".
-  It changes the same card filter as the Filters tab, so the funnel's
-  count, the file tree and Go to follow it. Scrolled down into the cards,
-  the row stays pinned at the top.
+- The [compact filter bar](#filters) stays pinned above the cards as
+  you scroll. Its count includes the file tree's search terms.
 - **Right-click a card**: Open, Open in New Tab (a new tab in the
   background, as a browser's: Cards stays in front, with the keys
   and its scroll, and several open in the order you picked them; in the
@@ -773,6 +764,17 @@ adds 10 more, and it follows every new commit
 
 ## Filters
 
+- **Compact filter bar**: choose a type, colours (W U B R G), M for
+  multicolour, C for colourless, L for lands, or rarities (C U R M S).
+  Switch between **Including** and **Exactly**, or **Each face** and
+  **Card cost**. **More filters** opens the mana value range, multiple
+  types, rules text, lints, art and review flags. When closed it counts
+  active filters hidden inside; hover to see which ones. **Clear** resets
+  the card filter without clearing Search.
+- Use the bar in Cards, Creature, Mana cost and Set overviews, above the
+  file list (**Card filters**), in an art style's Preview or in either
+  art batch dialog. On Set overview, open **Cards overview** to see
+  matches. Statistics and goals still describe the whole set.
 - One card filter per set, for every card view: the file tree hides the
   cards it doesn't let through (other files stay; the `cards` folder shows
   "n of N") and Cards shows only its cards; Go to File (`⌘P`) still

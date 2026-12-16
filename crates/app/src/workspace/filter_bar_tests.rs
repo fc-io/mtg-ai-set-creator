@@ -1,16 +1,10 @@
-//! Cards overview 2 (dev builds only) in a headless workspace: the page
-//! in the tree and the palette by channel, its compact filter bar's first
-//! row against Cards overview's filter row, More filters, the hidden
-//! filters' count, the shared filter, and the bar against the Filters tab.
-
-use std::path::PathBuf;
+//! The shared compact card filter in a headless workspace.
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Bounds, Entity, Modifiers, Pixels, VisualTestContext};
+use gpui_kit::{Bounds, Modifiers, Pixels, VisualTestContext};
 
+use super::TabItem;
 use super::set_views_tests::{open_on, set_folder};
-use super::{TabItem, Workspace};
-use crate::build_info::{Channel, TestChannel};
 use crate::filter_bar::{Place, place};
 use crate::filters::criteria::Criterion;
 
@@ -39,81 +33,12 @@ fn click(selector: &str, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-fn rows(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<PathBuf> {
-    workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect())
-}
-
-/// Whether the palette offers "View: Cards Overview 2 (dev)".
-fn in_palette(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
-    let state = workspace.read_with(cx, |this, cx| this.menu_state(cx));
-    let command = crate::commands::COMMANDS.iter().find(|c| c.name == "View: Cards Overview 2 (dev)").unwrap();
-    command.applies(&state)
-}
-
-/// Open tabs' titles: "Cards overview", "Cards overview 2", "Filters", …
-fn card_tabs(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<&'static str> {
-    workspace.read_with(cx, |this, cx| {
-        this.all_items()
-            .filter_map(|tab| match tab {
-                TabItem::Cards(view) => Some(view.read(cx).title()),
-                _ => None,
-            })
-            .collect()
-    })
-}
-
 #[gpui_kit::test]
-fn cards_overview_2_shows_in_a_dev_build_only(cx: &mut gpui_kit::TestAppContext) {
-    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA)]);
-    let root = dir.path().canonicalize().unwrap();
-    {
-        let _dev = TestChannel::new(Channel::Dev);
-        let (workspace, cx) = open_on(dir.path(), cx);
-        let rows = rows(&workspace, cx);
-        let at = rows.iter().position(|path| *path == root.join(".mtg/cards")).expect("Cards overview's row");
-        assert_eq!(rows[at + 1], root.join(".mtg/cards2"), "right below Cards overview");
-        assert!(in_palette(&workspace, cx));
-        workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
-        draw(cx);
-        assert_eq!(card_tabs(&workspace, cx), ["Cards overview 2"]);
-        assert!(!root.join(".mtg/cards2").exists(), "no file");
-    }
-    for channel in [Channel::Beta, Channel::Stable] {
-        let _channel = TestChannel::new(channel);
-        let (workspace, cx) = open_on(dir.path(), cx);
-        assert!(!rows(&workspace, cx).contains(&root.join(".mtg/cards2")), "{channel:?}");
-        assert!(!in_palette(&workspace, cx), "{channel:?}");
-        // Not from the command, nor from the dev build's session.
-        workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
-        draw(cx);
-        assert!(card_tabs(&workspace, cx).is_empty(), "{channel:?}");
-    }
-}
-
-#[gpui_kit::test]
-fn the_compact_bar_starts_with_cards_overviews_row_but_mana_value(cx: &mut gpui_kit::TestAppContext) {
-    let _dev = TestChannel::new(Channel::Dev);
+fn the_compact_bar_includes_land_and_keeps_mana_in_more_filters(cx: &mut gpui_kit::TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
     let (workspace, cx) = open_on(dir.path(), cx);
-    let controls = ["type", "colour", "mana", "rarity"];
-    let drawn = |cx: &mut VisualTestContext| {
-        controls.iter().map(|c| bounds(&format!("cards-filter-{c}"), cx)).collect::<Vec<_>>()
-    };
     workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
     draw(cx);
-    let row = drawn(cx);
-    assert!(row.iter().all(Option::is_some), "{row:?}");
-    assert!(bounds("cards-filter-more", cx).is_none(), "Cards overview has no More filters");
-    assert!(bounds("cards-filter-pip-L", cx).is_none(), "nor an L pip");
-    workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
-    draw(cx);
-    let bar = drawn(cx);
-    // Cards overview's row minus MV ▾, with L for Land after C: Type ▾ and
-    // the colours where they were, the rarities after them.
-    assert_eq!(bar[0], row[0], "Type ▾ the same, in the same place");
-    let (colour_bar, colour_row) = (bar[1].unwrap(), row[1].unwrap());
-    assert_eq!((colour_bar.origin, colour_bar.size.height), (colour_row.origin, colour_row.size.height));
-    assert!(colour_bar.size.width > colour_row.size.width, "one pip more");
     for key in "WUBRGMC".chars() {
         assert!(bounds(&format!("cards-filter-pip-{key}"), cx).is_some(), "{key}");
     }
@@ -126,20 +51,15 @@ fn the_compact_bar_starts_with_cards_overviews_row_but_mana_value(cx: &mut gpui_
     assert!(filters.read_with(cx, |state, _| state.filter().land));
     click("cards-filter-pip-L", cx);
     assert!(!filters.read_with(cx, |state, _| state.filter().land));
-    assert_eq!(bar[2], None, "no MV ▾: the range is in More filters");
-    let (rarity_bar, rarity_row) = (bar[3].unwrap(), row[3].unwrap());
-    assert_eq!(rarity_bar.size, rarity_row.size);
-    assert!(rarity_bar.origin.x < rarity_row.origin.x, "moved left into MV ▾'s place");
+    assert!(bounds("cards-filter-mana", cx).is_none());
     assert!(bounds("cards-filter-more", cx).is_some());
-    assert_eq!(card_tabs(&workspace, cx), ["Cards overview", "Cards overview 2"]);
 }
 
 #[gpui_kit::test]
 fn more_filters_hold_every_criterion_and_count_the_hidden_ones(cx: &mut gpui_kit::TestAppContext) {
-    let _dev = TestChannel::new(Channel::Dev);
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
     let (workspace, cx) = open_on(dir.path(), cx);
-    workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
     draw(cx);
     let filters = workspace.read_with(cx, |this, _| this.filters.clone());
     let shows = |criterion: Criterion, cx: &mut VisualTestContext| match place(criterion) {
@@ -184,12 +104,12 @@ fn more_filters_hold_every_criterion_and_count_the_hidden_ones(cx: &mut gpui_kit
     let filter = filters.read_with(cx, |state, _| state.filter().clone());
     assert_eq!(crate::filter_bar::hidden(&filter), ["Mana value: 2+", "Rules text: Vanilla"]);
     filters.update(cx, |state, cx| state.change(|f| (f.mana_min, f.mana_max) = (None, None), cx));
-    // Remembered for the session: a new Cards overview 2 opens it as left.
+    // Remembered for the session: a new Cards overview opens it as left.
     click("cards-filter-more", cx);
     workspace.update_in(cx, |this, window, cx| {
         this.close_tab(0, window, cx);
         assert_eq!(this.pane().items().count(), 0);
-        this.open_cards2(window, cx)
+        this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx)
     });
     draw(cx);
     assert!(shows(Criterion::Art, cx), "More filters stayed open");
@@ -197,10 +117,9 @@ fn more_filters_hold_every_criterion_and_count_the_hidden_ones(cx: &mut gpui_kit
 
 #[gpui_kit::test]
 fn the_bar_changes_the_filters_tab_and_the_tree_count(cx: &mut gpui_kit::TestAppContext) {
-    let _dev = TestChannel::new(Channel::Dev);
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
     let (workspace, cx) = open_on(dir.path(), cx);
-    workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
     draw(cx);
     let filters = workspace.read_with(cx, |this, _| this.filters.clone());
     assert_eq!(filters.read_with(cx, |state, _| state.counts()), (2, 2));
@@ -230,7 +149,7 @@ fn the_bar_changes_the_filters_tab_and_the_tree_count(cx: &mut gpui_kit::TestApp
     draw(cx);
     click("filters-rules-0", cx);
     assert_eq!(filters.read_with(cx, |state, _| state.counts()), (2, 2));
-    workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
     draw(cx);
     let filter = filters.read_with(cx, |state, _| state.filter().clone());
     assert!(crate::filter_bar::hidden(&filter).is_empty());
@@ -240,7 +159,6 @@ fn the_bar_changes_the_filters_tab_and_the_tree_count(cx: &mut gpui_kit::TestApp
 /// criterion has a section: a criterion added to one shows in the other.
 #[gpui_kit::test]
 fn the_compact_bar_has_every_criterion_of_the_filters_tab(cx: &mut gpui_kit::TestAppContext) {
-    let _dev = TestChannel::new(Channel::Dev);
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA)]);
     let (workspace, cx) = open_on(dir.path(), cx);
     workspace.update_in(cx, |this, window, cx| this.open_filters(window, cx));
@@ -248,7 +166,7 @@ fn the_compact_bar_has_every_criterion_of_the_filters_tab(cx: &mut gpui_kit::Tes
     let on_page: Vec<Criterion> =
         Criterion::ALL.into_iter().filter(|c| bounds(&format!("filters-section-{}", c.id()), cx).is_some()).collect();
     assert_eq!(on_page, Criterion::ALL, "the Filters tab draws a section per criterion");
-    workspace.update_in(cx, |this, window, cx| this.open_cards2(window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
     draw(cx);
     click("cards-filter-more", cx);
     for criterion in on_page {
@@ -256,5 +174,61 @@ fn the_compact_bar_has_every_criterion_of_the_filters_tab(cx: &mut gpui_kit::Tes
         let in_more = bounds(&format!("cards-filter-more-{}", criterion.id()), cx).is_some();
         assert!(in_row || in_more, "the Filters tab's {} isn't in the compact bar", criterion.title());
         assert_eq!(in_more, place(criterion) != Place::Row, "{criterion:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_set_tree_comparisons_and_art_tools_share_the_bar(cx: &mut gpui_kit::TestAppContext) {
+    use crate::compare_view::Kind;
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\nsize = 60\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    workspace.update_in(cx, |this, window, cx| this.open_overview(window, cx));
+    draw(cx);
+    click("set-filter-more", cx);
+    click("set-filter-more-rules-2", cx);
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (1, 2));
+    click("set-filter-more", cx);
+    assert!(bounds("tree-filter-more", cx).is_none());
+    click("tree-filter-toggle", cx);
+    click("tree-filter-pip-L", cx);
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (0, 2));
+    click("tree-filter-pip-L", cx);
+    click("tree-filter-toggle", cx);
+    for kind in [Kind::Creatures, Kind::ManaCosts] {
+        workspace.update_in(cx, |this, window, cx| this.open_compare(kind, window, cx));
+        draw(cx);
+        click("compare-filter-more", cx);
+        assert!(bounds("compare-filter-more-panel", cx).is_some());
+        click("compare-filter-more", cx);
+    }
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    card::art_styles::copy_default(&root).unwrap();
+    let style_path = card::folders::art_styles_dir(&root).join("noir.toml");
+    workspace.update_in(cx, |this, window, cx| this.open_path(style_path, window, cx));
+    draw(cx);
+    assert!(bounds("style-filter-more", cx).is_some());
+    for style in [false, true] {
+        workspace.update(cx, |this, cx| {
+            if style {
+                this.open_style_batch(None, cx);
+            } else {
+                this.open_missing_art(cx);
+            }
+        });
+        draw(cx);
+        let count = |cx: &mut VisualTestContext| {
+            workspace.read_with(cx, |this, _| this.batch.confirm.as_ref().unwrap().missing.len())
+        };
+        assert_eq!(count(cx), 1);
+        click("batch-filter-pip-L", cx);
+        assert_eq!(count(cx), 0);
+        click("batch-filter-pip-L", cx);
+        assert_eq!(count(cx), 1);
+        workspace.update(cx, |this, cx| {
+            this.batch.confirm = None;
+            cx.notify();
+        });
     }
 }

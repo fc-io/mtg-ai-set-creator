@@ -1,8 +1,6 @@
 //! The compact filter bar: every part of the card filter the Filters tab
-//! has, in a line or two, for any view to embed ([`render`]; Cards
-//! overview 2, dev builds only, for now). Its first row is the filter
-//! row's controls ([`crate::cards_view::filter_row::controls`]) but Mana
-//! value ▾: Type ▾, the colour toggles (with L for Land) with their match
+//! has, for any view to embed. Its first row has Type ▾, the colour
+//! toggles (with L for Land) with their match
 //! mode and costs, and the rarities. "More filters ▾" opens a section with a row of its own per
 //! other part ([`Place`]), its title on the left, drawn from the same criteria as the Filters tab
 //! ([`crate::filters::criteria`]), so a new one shows here too. Closed
@@ -20,7 +18,7 @@ use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::cards_view::filter_row;
+pub(crate) mod row;
 use crate::filters::FilterState;
 use crate::filters::criteria::{Criterion, MAX_STEPS, MIN_STEPS};
 use crate::theme;
@@ -179,6 +177,39 @@ pub fn render<V: 'static>(
     total: usize,
     cx: &mut Context<V>,
 ) -> Div {
+    bar(id, filters, (shown, total), Layout::Page, cx)
+}
+
+/// Inside a panel or dialog that already has padding.
+pub fn inset<V: 'static>(
+    id: &'static str,
+    filters: &Entity<FilterState>,
+    counts: (usize, usize),
+    cx: &mut Context<V>,
+) -> Div {
+    bar(id, filters, counts, Layout::Inset, cx)
+}
+
+enum Layout {
+    Page,
+    Inset,
+    Sidebar,
+}
+
+/// The same controls in the narrow project dock, with labels above the choices.
+pub fn sidebar<V: 'static>(filters: &Entity<FilterState>, cx: &mut Context<V>) -> Div {
+    bar("tree-filter", filters, filters.read(cx).counts(), Layout::Sidebar, cx)
+}
+
+fn bar<V: 'static>(
+    id: &'static str,
+    filters: &Entity<FilterState>,
+    (shown, total): (usize, usize),
+    layout: Layout,
+    cx: &mut Context<V>,
+) -> Div {
+    let narrow = matches!(layout, Layout::Sidebar);
+    let side = crate::zoom::scaled(px(if matches!(layout, Layout::Page) { 24. } else { 8. }), cx);
     let colors = theme::colors(cx);
     let state = filters.read(cx);
     let filter = state.filter().clone();
@@ -223,18 +254,17 @@ pub fn render<V: 'static>(
         });
     // The filter row's controls without Mana value ▾: the range is in More
     // filters.
-    let [types, colours, _mana, rarities] = filter_row::controls(id, filters, false, true, cx);
-    let first = filter_row::row(cx)
+    let [types, colours, rarities] = row::controls(id, filters, cx);
+    let first = row::row(side)
         .child(types)
         .child(colours)
         .child(rarities)
         .child(toggle)
-        .when(filtered, |el| el.child(filter_row::clear_button(id, filters)))
-        .child(filter_row::count(shown, total, filters, cx));
+        .when(filtered, |el| el.child(row::clear_button(id, filters)))
+        .child(row::count(shown, total, filters, cx));
     // A row per criterion, on an inset panel as the Filters tab's sections
     // are (smaller, tighter).
     let more = open.then(|| {
-        let side = crate::zoom::scaled(px(24.), cx);
         div().px(side).pb_1p5().child(
             div()
                 .debug_selector(move || format!("{id}-more-panel"))
@@ -248,14 +278,22 @@ pub fn render<V: 'static>(
                 .border_color(colors.border_variant)
                 .bg(colors.panel_background)
                 .children(
-                    more_groups(&filter, &words).into_iter().map(|group| render_group(id, group, filters, &colors)),
+                    more_groups(&filter, &words)
+                        .into_iter()
+                        .map(|group| render_group(id, group, filters, &colors, narrow)),
                 ),
         )
     });
     div().flex().flex_col().bg(colors.editor_background).child(first).children(more)
 }
 
-fn render_group(id: &'static str, group: Group, filters: &Entity<FilterState>, colors: &theme::ThemeColors) -> Div {
+fn render_group(
+    id: &'static str,
+    group: Group,
+    filters: &Entity<FilterState>,
+    colors: &theme::ThemeColors,
+    narrow: bool,
+) -> Div {
     let key = group.criterion.id();
     let change = {
         let filters = filters.clone();
@@ -293,9 +331,7 @@ fn render_group(id: &'static str, group: Group, filters: &Entity<FilterState>, c
     // word).
     div()
         .flex()
-        .flex_row()
-        .items_start()
-        .gap_2()
+        .map(|el| if narrow { el.flex_col().gap_0p5() } else { el.flex_row().items_start().gap_2() })
         .debug_selector(move || format!("{id}-more-{key}"))
         .child(
             div()
@@ -308,12 +344,22 @@ fn render_group(id: &'static str, group: Group, filters: &Entity<FilterState>, c
                 .text_color(colors.text_placeholder)
                 .child(group.criterion.title()),
         )
-        .child(div().flex_1().min_w_0().flex().flex_row().flex_wrap().items_center().gap_1().children(items))
+        .child(
+            div()
+                .when(!narrow, |el| el.flex_1())
+                .min_w_0()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .children(items),
+        )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CardFilter, Criterion, Item, Place, filter_row, hidden, more_groups, place, toggle_label};
+    use super::{CardFilter, Criterion, Item, Place, hidden, more_groups, place, row, toggle_label};
     use card::filter::{ArtFilter, RulesFilter};
 
     #[test]
@@ -372,8 +418,8 @@ mod tests {
         assert_eq!((filter.mana_min, filter.mana_max), (Some(2), Some(15)));
         // Land is the row's L pip.
         assert!(more_groups(&filter, &[]).iter().all(|g| g.criterion != Criterion::Colour));
-        filter_row::toggle_colour(&mut filter, 'L');
-        assert!(filter.land && filter_row::colour_on(&filter, 'L'));
+        row::toggle_colour(&mut filter, 'L');
+        assert!(filter.land && row::colour_on(&filter, 'L'));
     }
 
     /// Labels only: no criterion's help, no choice's tooltip, and the row's
@@ -403,11 +449,6 @@ mod tests {
             assert!(text.len() <= 40, "more than a label: {text}");
             assert!(!helps.contains(text), "help: {text}");
             assert!(!text.contains(". ") && !text.ends_with('.'), "a sentence: {text}");
-        }
-        for on in [false, true] {
-            assert_eq!(filter_row::color_mode_tip(on, false), None);
-            assert_eq!(filter_row::costs_tip(on, false), None);
-            assert!(filter_row::color_mode_tip(on, true).is_some(), "Cards overview keeps its tooltips");
         }
     }
 }

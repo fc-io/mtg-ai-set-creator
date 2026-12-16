@@ -1,5 +1,6 @@
 //! Cards' scrolling content as a GPUI `list`: the heading as the first
-//! item, the filter row ([`super::filter_row`]) the second, then one item per row of cards ([`FIRST_ROW`] on). Only the
+//! item, the filter bar the second, then one item per row of cards
+//! ([`FIRST_ROW`] on). Only the
 //! items in view (and a screen's worth around them) are laid out and
 //! drawn, so a set of hundreds of cards scrolls as quickly as a small one.
 //! How many cards fit in a row follows the list's width.
@@ -114,8 +115,7 @@ impl CardsView {
         }
         if ix == FIRST_ROW - 1 {
             let width = self.list_width;
-            return self
-                .render_filter_row("cards-filter", cx)
+            return crate::filter_bar::render("cards-filter", &self.filters, self.shown.len(), self.total, cx)
                 .map(|el| if width > px(0.) { el.w(width) } else { el.w_full() })
                 .into_any_element();
         }
@@ -235,7 +235,7 @@ impl Render for CardsView {
         // Scrolled past the filter row: pinned over the grid's top.
         let pinned = self.list.logical_scroll_top().item_ix >= FIRST_ROW;
         let pinned_row = pinned.then(|| {
-            self.render_filter_row("cards-filter-pinned", cx)
+            crate::filter_bar::render("cards-filter-pinned", &self.filters, self.shown.len(), self.total, cx)
                 .absolute()
                 .top_0()
                 .left_0()

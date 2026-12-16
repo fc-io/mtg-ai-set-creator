@@ -415,6 +415,7 @@ impl SetOverview {
             )
             .children(progress)
             .child(self.render_summary(cx))
+            .child(self.card_filter(cx))
             .child(super::flow::flow(panels, columns).text_color(colors.text))
     }
 }

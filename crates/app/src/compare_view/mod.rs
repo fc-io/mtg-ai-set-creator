@@ -6,7 +6,7 @@
 //! `set.toml`, beside Cards overview and Issues, with a tab of its own;
 //! no file ([`Kind::tab_file`] is only a name). The filter row at the top
 //! is Cards overview's, on the same shared card filter
-//! ([`crate::cards_view::filter_row`]). A mana value bar filters Cards
+//! ([`crate::filter_bar`]). A mana value bar filters Cards
 //! overview to those cards and opens it; any other bar or cell lists its
 //! cards under its chart, a click on one opening its tab.
 
@@ -100,6 +100,9 @@ impl CompareView {
             cx.observe(&filters, |this: &mut Self, filters, cx| {
                 if filters.read(cx).with_search() != this.applied {
                     this.recompute(cx);
+                } else {
+                    // The shared bar expanded or its available types changed.
+                    cx.notify();
                 }
             }),
         ];
@@ -334,7 +337,7 @@ impl Render for CompareView {
         let Some(comparison) = self.comparison.clone() else {
             return div().id("compare-view").size_full().bg(colors.editor_background);
         };
-        let row = crate::cards_view::filter_row::render("compare-filter", &self.filters, self.shown, self.total, cx);
+        let row = crate::filter_bar::render("compare-filter", &self.filters, self.shown, self.total, cx);
         let body = match self.kind {
             Kind::Creatures => self.render_creatures(&comparison, cx),
             Kind::ManaCosts => self.render_mana_costs(&comparison, cx),
@@ -347,7 +350,7 @@ impl Render for CompareView {
             .flex_col()
             .bg(colors.editor_background)
             .child(self.render_heading(&comparison, cx))
-            .child(row)
+            .child(div().id("compare-filter-scroll").max_h(relative(0.55)).min_h_0().overflow_y_scroll().child(row))
             .child(
                 div()
                     .id("compare-scroll")

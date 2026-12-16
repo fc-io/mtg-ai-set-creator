@@ -505,7 +505,7 @@ made when one of them (or the tree's Issues count) first asks for it:
   per kind, drawing `card::compare` (the set's filtered cards beside the
   goal preset's `card::reference` cards at their real counts).
   `charts.rs` has the paired bars and share rows, `creatures.rs` and
-  `mana.rs` the pages. The filter row is `cards_view::filter_row::render`
+  `mana.rs` the pages. The filter row is `filter_bar::render`
   on the shared `FilterState`.
 - **Issues** (`issues_view/`, `⌘⇧I`): every lint grouped by id
   (`issues_view::groups`: worst severity first, then the biggest groups),
@@ -562,7 +562,7 @@ Collector numbers keep themselves in order (`workspace/numbering.rs` over
 [set-format.md](set-format.md#collector-numbers)).
 
 Cards' grid is a GPUI `list` (`cards_view/grid.rs`): item 0 the heading,
-item 1 the filter row (`cards_view/filter_row.rs`, drawn again pinned over
+item 1 the filter row (`filter_bar.rs`, drawn again pinned over
 the top, blocking clicks to the cards beneath, once scrolled past), then a
 row of cards per item. When cards change, `resize_rows` adds or takes
 away rows at the end and measures every row again in place; it never
@@ -762,15 +762,10 @@ filter under `[overview]` with an archetype pair and text:
 `Session::parse` takes it as the filter, without those (and ignores the
 overview's old `sort` and `stats_filtered` there).
 
-The overview shows the cards the filter lets through in collector-number
-order; the numbers above the grid (the header, the panels and the lint
-list) always count the whole set.
-
-The overview scrolls as a GPUI `list` (`set_overview/grid.rs`): the
-header and panels are its first item and each row of cards one more, so
-only the items in view are laid out and drawn. How many cards a row holds
-follows the list's width; when the filter changes, the list jumps to the
-first row of cards. On a generated 303-card set (debug build, scrolling
+Cards overview shows matches in collector-number order. Set overview's
+Cards link opens the matching cards; its panels, issues and goals always
+count the whole set. The grid lays out only the visible rows (see above).
+On a generated 303-card set (debug build, scrolling
 120 points a frame for 120 frames with `bench:120`) a frame took 40 ms on
 average (p95 93 ms) against 137 ms (p95 144 ms) when the whole grid was
 laid out every frame.
@@ -780,27 +775,22 @@ The filter's parts, as the UIs show them, are listed once in
 reset, a hover summary and, for the plain ones, its choices. The Filters
 tab draws a section per criterion; the compact filter bar (below) a
 control or row per criterion. Add a criterion there and both show it (the
-matches on it are exhaustive, and `cards2_tests` checks the bar has every
+matches on it are exhaustive, and `filter_bar_tests` checks the bar has every
 section of the Filters tab).
 
-### Dev-only pages: Cards overview 2 (filter bar prototype)
+### Compact card filters
 
-A dev build (no release tag, "(Dev)" in the title;
-`build_info::dev_pages`) has pages that betas and releases never show.
-Tests pick the channel with `build_info::TestChannel`.
+The four overviews, the project dock, art style previews and both batch
+confirmations share `filter_bar.rs` and `filter_bar/row.rs`. The dock
+stacks labels above their choices and scrolls independently of the files.
+The bar's first row includes L for Land. More filters shows the mana range
+and other criteria; when closed it counts active hidden criteria and
+lists them on hover. The full Filters tab retains the explanations.
+`FilterState` shares the expanded state for the session. Older sessions
+open the prototype's `.mtg/cards2` as `.mtg/cards`, once per pane.
 
-- **Cards overview 2** (`.mtg/cards2`): the tree's row right below Cards
-  overview and "View: Cards Overview 2 (dev)" in the palette. It is
-  Cards overview's `CardsView` with the compact filter bar
-  (`filter_bar.rs`) in place of the filter row, to review before the bar
-  replaces the small filters elsewhere. The bar's first row is the filter
-  row's controls (`cards_view::filter_row::controls`, without their
-  explanatory tooltips) but MV ▾, with an L pip for Land after C; "More filters ▾" opens a row of its own
-  per other criterion (`filter_bar::Place`, the mana value range among
-  them), its title on the left and small chips and steppers wrapping; closed, it says
-  "More filters · n active" and lists the hidden ones on hover. Labels
-  only: help stays on the Filters tab. Whether More filters is open is
-  kept in `FilterState` for the session, shared by every bar.
+Art confirmations filter their eligible faces, not the file search results.
+Changing a filter doesn't rescan the files or alter a running job.
 
 ### Saving
 

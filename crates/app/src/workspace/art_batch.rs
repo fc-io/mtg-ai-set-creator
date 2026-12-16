@@ -56,7 +56,7 @@ pub struct Confirm {
     pub prompts: PromptChoice,
     /// A style batch's style: every card, new versions only.
     pub style: Option<String>,
-    /// A style batch while the card filter hides cards: the filter's
+    /// While the card filter hides eligible cards: the filter's
     /// cards or all of them.
     pub filter: Option<FilterChoice>,
     /// A style batch: each image becomes its card's art (shown and
@@ -64,7 +64,7 @@ pub struct Confirm {
     pub use_now: bool,
 }
 
-/// A style batch's cards while the card filter hides some: the ones it
+/// Eligible cards while the card filter hides some: the ones it
 /// shows (the default) or every card.
 #[derive(Clone, Debug)]
 pub struct FilterChoice {
@@ -72,24 +72,24 @@ pub struct FilterChoice {
     pub label: String,
     pub shown: Vec<MissingArt>,
     pub all: Vec<MissingArt>,
-    /// "All N cards instead" is chosen.
+    /// "All N faces instead" is chosen.
     pub all_cards: bool,
 }
 
 impl FilterChoice {
-    /// "12 cards (the current filter: Colour: G)".
+    /// "12 faces (the current filter: Colour: G)".
     pub fn filtered_label(&self) -> String {
-        format!("{} (the current filter: {})", cards(self.shown.len()), self.label)
+        format!("{} (the current filter: {})", faces(self.shown.len()), self.label)
     }
 
-    /// "All 120 cards instead".
+    /// "All 120 faces instead".
     pub fn all_label(&self) -> String {
-        format!("All {} instead", cards(self.all.len()))
+        format!("All {} instead", faces(self.all.len()))
     }
 }
 
-fn cards(n: usize) -> String {
-    format!("{n} card{}", if n == 1 { "" } else { "s" })
+fn faces(n: usize) -> String {
+    format!("{n} face{}", if n == 1 { "" } else { "s" })
 }
 
 impl Confirm {
@@ -174,13 +174,14 @@ impl Workspace {
         } else {
             PromptChoice::FromCard
         };
-        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filter: None, use_now: false });
+        let (missing, filter) = self.batch_cards(missing, cx);
+        self.batch.confirm = Some(Confirm { missing, parallel, prompts, style: None, filter, use_now: false });
         cx.notify();
     }
 
     /// Opens the confirmation of a style batch in `style` (the set's
     /// default when `None`): every card face that wants art, those the
-    /// card filter shows unless "All N cards instead" is chosen.
+    /// card filter shows unless "All N faces instead" is chosen.
     pub(super) fn open_style_batch(&mut self, style: Option<String>, cx: &mut Context<Self>) {
         self.write_all(cx);
         if let Some(run) = self.batch.run.as_mut().filter(|run| !run.batch.is_finished() || run.waiting_for_agent) {
@@ -193,7 +194,7 @@ impl Workspace {
             let set = self.project.read(cx).set.art_style.clone();
             card::art_styles::resolve(&root, &set, &[]).id().unwrap_or(card::art_styles::DEFAULT_ID).to_string()
         });
-        let (missing, filter) = self.style_batch_cards(cx);
+        let (missing, filter) = self.batch_cards(art_missing::all_art_faces(&root), cx);
         let parallel = self.batch_parallel();
         // Most cards drawn again have a scene already; the rest from the card.
         let prompts = PromptChoice::FromCard;
@@ -202,13 +203,13 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A style batch's cards: every card face that wants art and the card
-    /// filter shows ([`batch::style_batch_faces`], as `generate-art --all
-    /// --filtered` picks them), and the choice of every card while the
-    /// filter hides some.
-    fn style_batch_cards(&self, cx: &App) -> (Vec<MissingArt>, Option<FilterChoice>) {
+    /// Intersect the eligible faces (all, or just those missing art)
+    /// with the shared filter. The file tree's text search is separate.
+    fn batch_cards(&self, all: Vec<MissingArt>, cx: &App) -> (Vec<MissingArt>, Option<FilterChoice>) {
         let filter = self.filters.read(cx).filter();
-        let all = art_missing::all_art_faces(&self.root(cx));
+        if filter.is_empty() {
+            return (all, None);
+        }
         let (shown, hidden) = batch::style_batch_faces(all.clone(), &self.search.hidden_cards(filter));
         if hidden == 0 {
             return (all, None);
@@ -217,22 +218,22 @@ impl Workspace {
         (shown.clone(), Some(FilterChoice { label, shown, all, all_cards: false }))
     }
 
-    /// While a style batch's confirmation is open, its cards follow the
-    /// card filter (keeping "All N cards instead" if chosen), so Generate
-    /// draws what the filter shows when it is pressed.
-    pub(super) fn refresh_style_confirm(&mut self, cx: &mut Context<Self>) {
-        if !self.batch.confirm.as_ref().is_some_and(|confirm| confirm.style.is_some()) {
-            return;
+    /// Refine the eligible faces captured on opening the dialog without
+    /// reading every card file again on each click. Never change a run.
+    pub(super) fn refresh_batch_confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(mut confirm) = self.batch.confirm.take() else { return };
+        let (all, all_cards) = match confirm.filter.take() {
+            Some(choice) => (choice.all, choice.all_cards),
+            None => (confirm.missing, false),
+        };
+        (confirm.missing, confirm.filter) = self.batch_cards(all, cx);
+        if all_cards {
+            confirm.set_all_cards(true);
         }
-        let (missing, filter) = self.style_batch_cards(cx);
-        let Some(confirm) = self.batch.confirm.as_mut() else { return };
-        let all_cards = confirm.filter.as_ref().is_some_and(|choice| choice.all_cards);
-        confirm.missing = missing;
-        confirm.filter = filter;
-        confirm.set_all_cards(all_cards);
+        self.batch.confirm = Some(confirm);
     }
 
-    /// The confirmation's "All N cards instead" (`all`) or the filter's.
+    /// The confirmation's "All N faces instead" (`all`) or the filter's.
     pub(super) fn set_batch_all_cards(&mut self, all: bool, cx: &mut Context<Self>) {
         if let Some(confirm) = self.batch.confirm.as_mut() {
             confirm.set_all_cards(all);

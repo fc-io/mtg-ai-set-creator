@@ -159,6 +159,28 @@ impl Session {
             let active = std::mem::take(&mut session.active);
             session.panes = vec![PaneSession { tabs, active, ..Default::default() }];
         }
+        // The prototype is now the normal Cards overview. A pane may
+        // have had both tabs; preserve its active tab and pinned prefix.
+        for pane in &mut session.panes {
+            let cards = crate::cards_view::TAB_FILE;
+            if let Some(old) = pane.tabs.iter().position(|path| path == ".mtg/cards2") {
+                if let Some(current) = pane.tabs.iter().position(|path| path == cards) {
+                    let (keep, drop) = (old.min(current), old.max(current));
+                    pane.tabs.remove(drop);
+                    if pane.active == drop {
+                        pane.active = keep;
+                    } else if pane.active > drop {
+                        pane.active -= 1;
+                    }
+                    if pane.pinned > drop {
+                        pane.pinned -= 1;
+                    }
+                    pane.tabs[keep] = cards.into();
+                } else {
+                    pane.tabs[old] = cards.into();
+                }
+            }
+        }
         Some(session)
     }
 
@@ -266,9 +288,7 @@ impl Workspace {
         Some(if rel == crate::set_overview::TAB_FILE {
             self.new_overview(window, cx)
         } else if rel == crate::cards_view::TAB_FILE {
-            self.new_cards_view(false, window, cx)
-        } else if rel == crate::cards_view::TAB_FILE_2 && crate::build_info::dev_pages() {
-            self.new_cards_view(true, window, cx)
+            self.new_cards_view(window, cx)
         } else if rel == crate::issues_view::TAB_FILE {
             self.new_issues_view(window, cx)
         } else if let Some(kind) = crate::compare_view::Kind::of_tab_file(rel) {
@@ -361,6 +381,29 @@ mod tests {
     use std::collections::HashSet;
 
     use super::{CardFilter, LayoutNode, PaneSession, Session, Widths, expanded_folders};
+
+    #[test]
+    fn restores_the_prototype_as_cards_without_duplicate_tabs() {
+        let session = Session::parse(
+            r#"
+            [[panes]]
+            tabs = [".mtg/cards2", "set.toml", ".mtg/cards"]
+            active = 2
+            pinned = 3
+            [[panes]]
+            tabs = [".mtg/cards2"]
+            [[panes]]
+            tabs = [".mtg/cards", ".mtg/cards2", "set.toml"]
+            active = 2
+        "#,
+        )
+        .unwrap();
+        let first = &session.panes[0];
+        assert_eq!(first.tabs, [".mtg/cards", "set.toml"]);
+        assert_eq!((first.active, first.pinned), (0, 2));
+        assert_eq!(session.panes[1].tabs, [".mtg/cards"]);
+        assert_eq!(session.panes[2].active, 1);
+    }
 
     #[test]
     fn round_trips_and_defaults_to_nothing_open() {

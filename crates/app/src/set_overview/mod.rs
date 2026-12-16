@@ -89,6 +89,7 @@ pub enum OverviewEvent {
 pub struct SetOverview {
     project: Entity<Project>,
     set_cards: Entity<SetCards>,
+    filters: Entity<crate::filters::FilterState>,
     /// The workspace, whose running actions the heading shows ([`progress`]).
     workspace: WeakEntity<crate::workspace::Workspace>,
     /// The card type the skeleton shows; none for all
@@ -111,6 +112,7 @@ impl EventEmitter<OverviewEvent> for SetOverview {}
 impl SetOverview {
     pub fn new(
         set_cards: Entity<SetCards>,
+        filters: Entity<crate::filters::FilterState>,
         workspace: &Entity<crate::workspace::Workspace>,
         _window: &mut Window,
         cx: &mut Context<Self>,
@@ -128,6 +130,7 @@ impl SetOverview {
         let mut overview = Self {
             project,
             set_cards,
+            filters,
             workspace: workspace.downgrade(),
             skeleton_type: crate::workspace::load_skeleton_type(&root),
             path: root.join(TAB_FILE),

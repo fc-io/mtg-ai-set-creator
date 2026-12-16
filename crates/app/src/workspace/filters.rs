@@ -14,12 +14,17 @@ use crate::theme;
 actions!(workspace, [OpenFilters, ClearFilters, FocusSearch]);
 
 impl Workspace {
+    pub(crate) fn card_filters(&self) -> Entity<FilterState> {
+        self.filters.clone()
+    }
+
     /// Makes the set's filter state, read from its `session.toml`.
     pub(super) fn load_filters(&mut self, root: &Path, cx: &mut Context<Self>) {
+        self.tree_filters_open = false;
         self.filters = cx.new(|_| FilterState::load(root));
         self.filters_subscription = Some(cx.observe(&self.filters, |this, _, cx| {
             this.sync_filter_facts(cx);
-            this.refresh_style_confirm(cx);
+            this.refresh_batch_confirm(cx);
             cx.notify();
         }));
         self.sync_filter_facts(cx);

@@ -759,7 +759,23 @@ impl Workspace {
                     .border_color(colors.border_variant)
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_muted)
-                    .child("PROJECT"),
+                    .justify_between()
+                    .child("PROJECT")
+                    .child(
+                        div()
+                            .id("tree-filter-toggle")
+                            .debug_selector(|| "tree-filter-toggle".into())
+                            .cursor_pointer()
+                            .hover(|el| el.text_color(colors.text))
+                            .when(self.tree_filters_open || card_counts.is_some(), |el| {
+                                el.text_color(colors.text_accent)
+                            })
+                            .child(if self.tree_filters_open { "Card filters ▴" } else { "Card filters ▾" })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.tree_filters_open = !this.tree_filters_open;
+                                cx.notify();
+                            })),
+                    ),
             )
             .child(
                 div()
@@ -792,6 +808,18 @@ impl Workspace {
                         ),
                     ),
             )
+            .when(self.tree_filters_open, |el| {
+                el.child(
+                    div()
+                        .id("tree-filter-scroll")
+                        .max_h(relative(0.45))
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .border_b_1()
+                        .border_color(colors.border_variant)
+                        .child(crate::filter_bar::sidebar(&self.filters, cx)),
+                )
+            })
             .child(
                 self.tree_key_handlers(div().id("file-tree"), cx)
                     .flex_1()

@@ -5,16 +5,11 @@
 //! right-clicking it shows its menu ([`card_menu`]). The heading has
 //! Flagged (n) and ✦ Review flagged ([`flags`]); the shared card filter
 //! and the search box ([`crate::filters`]), and the filter row above the
-//! grid ([`filter_row`]), narrow the cards. The grid draws only the rows in
+//! grid ([`crate::filter_bar`]), narrow the cards. The grid draws only the rows in
 //! view ([`grid`]), so large sets stay quick, and keeps its scroll position
 //! while cards change. The cards come from the workspace's [`SetCards`].
-//!
-//! Cards overview 2 ([`TAB_FILE_2`], dev builds only) is the same view
-//! with the compact, complete filter bar ([`crate::filter_bar`]) in place
-//! of the filter row: a prototype for review.
 
 mod card_menu;
-pub mod filter_row;
 mod flags;
 mod grid;
 
@@ -34,19 +29,14 @@ use crate::zoom::pt;
 
 /// Cards' tab path: no file, and the file tree's "Cards overview" row.
 pub const TAB_FILE: &str = ".mtg/cards";
-/// Cards overview 2's (dev builds only).
-pub const TAB_FILE_2: &str = ".mtg/cards2";
-
 /// How wide each card is drawn in the grid.
 const CARD_WIDTH: Pixels = px(176.);
 
 pub struct CardsView {
     set_cards: Entity<SetCards>,
-    /// The shared card filter, which the filter row changes ([`filter_row`]).
+    /// The shared card filter, which the filter row changes ([`crate::filter_bar`]).
     filters: Entity<FilterState>,
     path: PathBuf,
-    /// Cards overview 2: the compact filter bar for the filter row.
-    compact_bar: bool,
     /// The shared card filter and search as last applied.
     applied: CardFilter,
     /// The paths the filter lets through, in collector-number order.
@@ -69,13 +59,7 @@ pub struct CardsView {
 impl EventEmitter<OverviewEvent> for CardsView {}
 
 impl CardsView {
-    /// Cards overview, or with `compact_bar` Cards overview 2.
-    pub fn new(
-        set_cards: Entity<SetCards>,
-        filters: Entity<FilterState>,
-        compact_bar: bool,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(set_cards: Entity<SetCards>, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
         let root = set_cards.read(cx).project().read(cx).root.clone();
         let applied = filters.read(cx).with_search();
         let subscriptions = vec![
@@ -95,8 +79,7 @@ impl CardsView {
         let mut view = Self {
             set_cards,
             filters,
-            path: root.join(if compact_bar { TAB_FILE_2 } else { TAB_FILE }),
-            compact_bar,
+            path: root.join(TAB_FILE),
             applied,
             shown: Vec::new(),
             total: 0,
@@ -114,14 +97,9 @@ impl CardsView {
         &self.path
     }
 
-    /// Cards overview 2, with the compact filter bar.
-    pub fn compact_bar(&self) -> bool {
-        self.compact_bar
-    }
-
     /// Its tab's and heading's title.
     pub fn title(&self) -> &'static str {
-        if self.compact_bar { "Cards overview 2" } else { "Cards overview" }
+        "Cards overview"
     }
 
     /// Works out the cards shown. `to_cards` (scrolls to the cards) after

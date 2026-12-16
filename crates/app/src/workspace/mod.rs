@@ -20,8 +20,6 @@ mod art_batch_view;
 mod art_jobs;
 mod art_styles;
 mod card_commands;
-#[cfg(test)]
-mod cards2_tests;
 mod closed_tabs;
 #[cfg(test)]
 mod closed_tabs_tests;
@@ -30,6 +28,8 @@ mod export;
 mod file_delete;
 mod file_tree;
 mod fill_gaps;
+#[cfg(test)]
+mod filter_bar_tests;
 mod filters;
 mod finder;
 mod finder_rank;
@@ -152,7 +152,7 @@ pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
-pub use set_views::{OpenCards, OpenCards2, OpenCreatures, OpenIssues, OpenManaCosts};
+pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts};
 pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -363,6 +363,7 @@ pub struct Workspace {
     search_build: Option<Task<()>>,
     /// The card filter every card view shares ([`filters`]).
     filters: Entity<crate::filters::FilterState>,
+    tree_filters_open: bool,
     filters_subscription: Option<Subscription>,
     /// The row being renamed in the tree ([`tree_rename`]), and the
     /// preview tab the tree's arrows opened ([`tree_nav`]).
@@ -504,6 +505,7 @@ impl Workspace {
             search: tree_filter::Index::default(),
             search_build: None,
             filters: cx.new(|_| crate::filters::FilterState::load(&root)),
+            tree_filters_open: false,
             filters_subscription: None,
             renaming: None,
             tree_preview: None,
