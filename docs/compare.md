@@ -3,7 +3,7 @@
 [Card design](#card-design) · [Set planning](#set-planning) ·
 [Collaboration and publishing](#collaboration-and-publishing) · [AI assistance](#ai-assistance) ·
 [Boosters and drafting](#boosters-and-drafting) · [Deck building and playtesting](#deck-building-and-playtesting) ·
-[Printing and export](#printing-and-export)
+[Import](#import) · [Export](#export) · [Printing](#printing)
 
 | Editor | Release dates and history | Editing interface | Platform support |
 | --- | --- | --- | --- |
@@ -89,13 +89,48 @@ packages. Checked 16 December 2026.
 | Build and save Constructed and Commander decks | No | No | Yes |
 | Playtest a deck solo in the editor | No | No | Yes |
 | Play with friends on a shared board in real time | No | No | Yes |
-| Export a set to an external play client | Yes | Yes | No |
 
-### Printing and export
+### Import
+
+Read down a column to see what that editor can open.
+
+| Import from | Card Set Creator | Magic Set Editor | SetForger |
+| --- | --- | --- | --- |
+| Card Set Creator | Open the set folder | Open the exported `.mse-set` | Card images only |
+| Magic Set Editor | [Import an editable `.mse-set`](mse-guide.md#import-an-mse-set) | Open the original `.mse-set` | Card images only |
+| SetForger | No editable set import | No editable set import | Open online |
+| [Card Conjurer](https://cardconjurer.app/) | Card images only | Card images only | Card images only |
+| Cockatrice (custom set XML) | No | No | No |
+
+**Card images only** means you get the finished face, not editable fields
+such as mana cost or rules text. Use [`card_image`](card-format.md#a-card)
+in Card Set Creator, the [Image Only style](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-m15-imageupload.mse-style/style)
+(listed under Deprecated)
+in Magic Set Editor or [Import Image](https://setforger.com/documentation#card-styles)
+in SetForger.
+
+### Export
+
+| Destination or output | Card Set Creator | Magic Set Editor | SetForger |
+| --- | --- | --- | --- |
+| Card Set Creator | Share the set folder | Save as `.mse-set` | No |
+| Magic Set Editor | [Export an editable `.mse-set`](mse-guide.md#export-a-set-to-mse) | Save as `.mse-set` | No |
+| [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | No |
+| [Tabletop Simulator](https://steamcommunity.com/sharedfiles/filedetails/?id=2551006084) | No dedicated exporter | [Tabletop Sim template](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-tts.mse-export-template/export-template) and Workshop importer | No dedicated exporter |
+| SetForger | Card images only | Card images only | Share online |
+| Individual card images in bulk | [PNG](cli.md#render) | PNG or JPEG | No |
+| Print-ready PDF | [Yes](print-runs.md#the-pdf) | System PDF printer, if available | [Yes](https://setforger.com/documentation#export) |
+
+The [MSE round trip](mse-guide.md#going-back-and-forth) can include
+art and custom keywords, but not every layout or styling option survives.
+Magic Set Editor's export templates above come with the [Full Magic Pack](https://github.com/MagicSetEditorPacks/Full-Magic-Pack).
+SetForger documents [copying a deck list as text](https://setforger.com/documentation#decks),
+but not downloading an editable set or a batch of individual card images.
+
+### Printing
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Export individual card images in bulk | Yes | Yes | No |
 | Printable card sheets | Yes | Yes | Yes |
 | Print custom card backs | Yes | No | Yes |
 | [Ordered print runs](print-runs.md#print-run-files) | Yes | No | No |
@@ -110,11 +145,9 @@ packages. Checked 16 December 2026.
   Its [set overview](features.md) highlights gaps against your goals.
   You can ask the optional [AI agent](agent.md) to read the set's rules
   text and create any missing [token cards](card-types.md#token).
-  You can also [share a set on GitHub](github.md),
-  [import or export an MSE set](mse-guide.md), or [export to Cockatrice](features.md#export) for play.
-- **Magic Set Editor** offers a large [template collection](https://github.com/MagicSetEditorPacks/Full-Magic-Pack)
-  and [HTML and game exports](https://github.com/twanvl/MagicSetEditor2).
-  You can export a spoiler as HTML and host it yourself.
+  You can also [share a set on GitHub](github.md).
+- **Magic Set Editor** can [export a spoiler as HTML](https://github.com/twanvl/MagicSetEditor2)
+  for you to host yourself.
   Its [Skeleton Extractor](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-skeleton-extractor.mse-export-template/export-template)
   exports existing cards for planning. Its [pack generator](https://github.com/G-e-n-e-v-e-n-s-i-S/MagicSetEditor2/blob/main/src/data/pack.cpp)
   uses weighted pools and shuffles the cards when drawing without
@@ -123,5 +156,3 @@ packages. Checked 16 December 2026.
   and invite other designers to [work on your set](https://setforger.com/documentation#collaboration).
   You can [draft with friends or bots](https://setforger.com/documentation#drafting),
   build a deck from your picks and [play it in the browser](https://setforger.com/playtest).
-  Its [export guide](https://setforger.com/documentation#export) describes bulk
-  preview generation and printable PDFs, but not bulk downloads of individual images.
