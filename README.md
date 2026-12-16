@@ -49,6 +49,12 @@ boosters and print everything you need for draft night. With optional AI assista
 - **Real-looking cards.** Every card is drawn as a finished card from a
   card template you can change (frames, symbols, fonts). All the card
   types: [docs/card-types.md](docs/card-types.md).
+- **Lore is a first-class citizen.** The story behind your set can be
+  just as important as the cards themselves. Start with [templates for
+  characters, factions, places and events](docs/lore.md#new-lore-page),
+  then link your lore pages to your cards. Mention a character by name
+  in a card's flavour text and that card automatically appears on the
+  character's page.
 - **Cards overview and filters.** See every card at a glance, and filter
   by colour, type, rarity, mana value or warnings to find and work on
   just the cards you want ([docs/features.md](docs/features.md#filters)).
