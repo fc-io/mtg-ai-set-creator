@@ -8,15 +8,15 @@ not the project files, a GitHub account or an AI subscription.
 
 ## Decision before implementation
 
-**Start with a local export folder and an HTTPS image address.** Offer two
-short guides: Cloudflare Pages for drag and drop, GitHub Pages for people
-already using GitHub. Both use the same files. No provider account in the
-app, no automatic uploads and no change to how a set syncs.
+**Start with a local export folder and an HTTPS image address.** The
+[one-click GitHub Pages plan](draftmancer-github-pages-plan.md) adds an
+optional publishing step. Manual hosting uses the same rendered files
+without a provider account in the app. Neither route changes set sync.
 
 Decide whether public images are acceptable for the first version. If
 unreleased art must expire after a playtest, prioritise signed links instead.
 That changes the export: each image needs its own URL and expiry, not just
-a shared base address. Decide separately whether to automate publishing.
+a shared base address.
 
 ### Image hosting options
 
@@ -67,10 +67,10 @@ without reachable images.
    players drafting three packs each, check for 24 complete packs. Show
    missing art, stale runs, duplicate names and unsupported cards before
    rendering. Never regenerate a saved batch without asking.
-2. **Publish images only.** Review the rendered fronts and backs, upload
-   only the `publish/` folder to the chosen host and paste its HTTPS
-   address. Check the images without login. Keep separate **Prepare**
-   and **Finish** steps so a first-time host can get the URL after uploading.
+2. **Publish images only.** Review the rendered fronts and backs. Either
+   confirm publication to GitHub Pages or upload just the `publish/`
+   folder manually and paste its HTTPS address. Check that the images
+   load without signing in before finishing the export.
 3. **Start the draft.** In Draftmancer load `cards.txt` as the **Custom
    Card List** first. For a cube, choose pack size and let Draftmancer deal.
    For an exact batch, paste `packs.txt` into **Upload Boosters** next.
