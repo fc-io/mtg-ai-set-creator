@@ -53,7 +53,7 @@ impl AgentPanel {
     }
 }
 
-fn link(id: ElementId, cx: &App) -> impl IntoElement + use<> {
+pub(super) fn link(id: ElementId, cx: &App) -> impl IntoElement + use<> {
     let colors = theme::colors(cx);
     div()
         .id(id)

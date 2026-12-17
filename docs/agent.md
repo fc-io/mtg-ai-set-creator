@@ -53,6 +53,18 @@ theirs where its first answer did.
   that stop a run going nowhere and Continue ▸ to go on
   ([Big requests](#big-requests)).
 
+## Reconnecting Codex
+
+If Codex reports a revoked, expired or reused refresh token, click
+**Reconnect Codex** under the error. Complete the [Codex sign-in](https://developers.openai.com/codex/auth/)
+in your browser, then send the message again. For a stopped multi-round
+job, choose **Continue** instead. Reconnecting never replays a request.
+
+The button runs `codex login` with the configured Codex CLI. The CLI
+handles the credentials. If the browser doesn’t open, choose **Cancel
+sign-in** and run `codex login` in a terminal. The app stops waiting after
+five minutes. If the CLI is missing, **Set up AI** opens the setup guide.
+
 ## Referencing files
 
 Typing `@` in the composer opens a picker over the set's files above it

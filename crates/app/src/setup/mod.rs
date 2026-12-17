@@ -87,6 +87,18 @@ pub fn found(cx: &App) -> Found {
     cx.try_global::<Found>().cloned().unwrap_or_default()
 }
 
+/// A live refresh failure is more recent than the cached login check.
+/// Don't show a green tick until the next check (also run after login).
+pub(crate) fn codex_needs_login(cx: &mut App) {
+    let mut state = found(cx);
+    if let Some(codex) = state.report.as_mut().and_then(|report| report.codex.as_mut()).filter(|c| c.ok) {
+        codex.ok = false;
+        codex.text = "Codex needs a new sign-in. Choose Reconnect Codex in the agent chat.".into();
+        cx.set_global(state);
+        cx.refresh_windows();
+    }
+}
+
 /// Looks for the CLIs and mflux again, in the background.
 pub fn refresh(cx: &mut App) {
     if found(cx).checking {

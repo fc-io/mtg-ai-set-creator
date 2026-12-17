@@ -21,7 +21,7 @@ pub mod mflux;
 pub mod model_line;
 pub mod openai;
 pub mod placeholder;
-mod process;
+pub(crate) mod process;
 pub mod prompt;
 pub mod timing;
 

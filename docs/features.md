@@ -826,6 +826,9 @@ adds 10 more, and it follows every new commit
 
 ## Agent
 
+- If Codex can no longer refresh its sign-in, choose **Reconnect Codex**
+  under the error to [sign in again](agent.md#reconnecting-codex) without
+  leaving the chat.
 - A chat that designs new cards and reworks existing ones, through the
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
   **stub** that works without either. The panel's header switches the

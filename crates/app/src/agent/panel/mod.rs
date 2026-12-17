@@ -31,6 +31,7 @@ mod prompt_keys_tests;
 mod queue;
 #[cfg(test)]
 mod queue_tests;
+mod reconnect;
 mod review;
 mod review_print;
 mod rounds;
@@ -170,6 +171,7 @@ impl Chat {
 }
 
 pub struct AgentPanel {
+    reconnect: reconnect::Reconnect,
     /// The default backend: chats without a pick of their own ask it.
     backend: Arc<dyn AgentBackend>,
     /// What the default backend is, for the header ([`model_menu`]).
@@ -262,6 +264,7 @@ impl AgentPanel {
         let greeting = Message::new(Role::Agent, backend.greeting().to_string());
         Self {
             backend,
+            reconnect: Default::default(),
             default_choice: None,
             models: super::models::cached(),
             custom: None,
@@ -492,7 +495,7 @@ impl AgentPanel {
         })
     }
 
-    fn render_message(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> AnyElement {
+    fn render_message(&self, ix: usize, message: &Message, reconnect: bool, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         // An answer's changes list shows what its chips would.
         let shown = if message.review.is_empty() { message.applied.as_slice() } else { &[] };
@@ -550,7 +553,8 @@ impl AgentPanel {
             .children(message.note.as_ref().map(|note| {
                 div().mt_0p5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(note.clone())
             }))
-            .children(setup);
+            .children(setup)
+            .when(reconnect, |el| el.child(self.render_reconnect(cx)));
         text::with_menu(el, ix, cx)
     }
 
@@ -665,8 +669,9 @@ impl Render for AgentPanel {
         let waiting = self.chat.run.is_some() || self.chat.deferred.is_some();
         // While a request is under way, Send queues the message ([`queue`]).
         let queues = self.chat.answering();
+        let reconnect = reconnect::target(&self.chat.messages);
         let messages: Vec<_> = (0..self.chat.messages.len())
-            .map(|ix| self.render_message(ix, &self.chat.messages[ix], cx).into_any_element())
+            .map(|ix| self.render_message(ix, &self.chat.messages[ix], reconnect == Some(ix), cx).into_any_element())
             .collect();
         let button = |id: &'static str, label: &'static str| {
             div()

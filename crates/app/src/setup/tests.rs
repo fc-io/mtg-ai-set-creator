@@ -46,6 +46,18 @@ fn ai_line_names_the_tool_and_codex_sign_in() {
     assert_eq!(ai_line(Some("Codex CLI · default"), Some(&report(Some(false)))), None);
 }
 
+#[gpui_kit::test]
+fn a_live_codex_failure_clears_the_cached_signed_in_tick(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let signed_in = report(Some(true));
+        cx.set_global(super::Found { report: Some(signed_in.clone()), checking: false });
+        super::codex_needs_login(cx);
+        let found = super::found(cx).report.unwrap();
+        assert_eq!(found.claude, signed_in.claude);
+        assert!(ai_line(Some("Codex CLI · default"), Some(&found)).is_none());
+    });
+}
+
 #[test]
 fn options_have_steps_and_settings() {
     for option in AiOption::ALL {

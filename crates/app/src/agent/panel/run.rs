@@ -558,6 +558,7 @@ impl AgentPanel {
     /// The end of a request: `new` messages after its answer, the set
     /// page told and the chat saved.
     pub(super) fn land(&mut self, id: &str, new: Vec<Message>, window: &mut Window, cx: &mut Context<Self>) {
+        self.reconnect.on_reply(&new, cx);
         let root = self.root.clone();
         if let Some(chat) = self.chat_mut(id) {
             chat.messages.extend(new);
