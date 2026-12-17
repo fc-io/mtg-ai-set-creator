@@ -23,6 +23,7 @@ only part of the task, as explained [below](#how-the-editors-differ).
 **No** means we found no documented support in the editor or its standard
 packages. Checked 16 December 2026.
 
+<!-- The picture wrappers stop GitHub from linking each badge to its SVG. -->
 [Yes]: badges/yes.svg
 [Partial]: badges/partial.svg
 [No]: badges/no.svg
@@ -31,68 +32,68 @@ packages. Checked 16 December 2026.
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Create original cards | ![Yes] | ![Yes] | ![Yes] |
-| Edit fields directly on the card | ![No] | ![Yes] | ![Yes] |
-| Save card edits automatically | ![Yes] | ![No] | ![Yes] |
-| Built-in frames for planeswalkers, Sagas and Battles | ![Yes] | ![Yes] | ![Yes] |
-| Design double-faced cards | ![Yes] | ![Yes] | ![Yes] |
-| Custom card frames and layouts | ![Yes] | ![Yes] | ![Partial] |
-| Keep [alternate art](card-format.md#art-versions) on the same card | ![Yes] | ![No] | ![Yes] |
-| Custom keywords and reminder text | ![Yes] | ![Yes] | ![Yes] |
-| Generate token cards from rules text | ![Yes (via AI)](badges/yes-via-ai.svg) | ![No] | ![Yes (built-in)](badges/yes-built-in.svg) |
+| Create original cards | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Edit fields directly on the card | <picture>![No]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Save card edits automatically | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Built-in frames for planeswalkers, Sagas and Battles | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Design double-faced cards | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Custom card frames and layouts | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Partial]</picture> |
+| Keep [alternate art](card-format.md#art-versions) on the same card | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Custom keywords and reminder text | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Generate token cards from rules text | <picture>![Yes (via AI)](badges/yes-via-ai.svg)</picture> | <picture>![No]</picture> | <picture>![Yes (built-in)](badges/yes-built-in.svg)</picture> |
 
 ### Set planning
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Organise cards into sets | ![Yes] | ![Yes] | ![Yes] |
-| Assign card rarities | ![Yes] | ![Yes] | ![Yes] |
-| Use a [custom set symbol](templates.md#set-symbol) | ![Yes] | ![Yes] | ![Yes] |
-| Search and filter cards | ![Yes] | ![Yes] | ![Yes] |
-| Set statistics | ![Yes] | ![Yes] | ![Yes] |
-| Mana curve analysis | ![Yes] | ![Yes] | ![Yes] |
-| Set skeletons | ![Yes] | ![Partial] | ![No] |
-| Track progress against [numerical goals](set-format.md#goals) | ![Yes] | ![No] | ![No] |
+| Organise cards into sets | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Assign card rarities | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Use a [custom set symbol](templates.md#set-symbol) | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Search and filter cards | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Set statistics | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Mana curve analysis | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Set skeletons | <picture>![Yes]</picture> | <picture>![Partial]</picture> | <picture>![No]</picture> |
+| Track progress against [numerical goals](set-format.md#goals) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
 
 ### Collaboration and publishing
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Multiple designers can edit one set | ![Yes] | ![No] | ![Yes] |
-| [Comment on individual cards](card-format.md#review-threads) | ![Yes] | ![No] | ![Yes] |
-| Publish a visual spoiler on the web | ![No] | ![Partial] | ![Yes] |
-| Browse other designers' sets in a public gallery | ![No] | ![No] | ![Yes] |
-| Built-in Git version history | ![Yes] | ![No] | ![No] |
+| Multiple designers can edit one set | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| [Comment on individual cards](card-format.md#review-threads) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Publish a visual spoiler on the web | <picture>![No]</picture> | <picture>![Partial]</picture> | <picture>![Yes]</picture> |
+| Browse other designers' sets in a public gallery | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Built-in Git version history | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
 
 ### AI assistance
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| AI card design | ![Yes] | ![No] | ![No] |
-| AI artwork generation | ![Yes] | ![No] | ![No] |
-| AI balance checks | ![Yes] | ![No] | ![No] |
-| Automated set translation | ![Yes] | ![No] | ![No] |
+| AI card design | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| AI artwork generation | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| AI balance checks | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| Automated set translation | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
 
 ### Boosters and drafting
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Generate random boosters | ![Yes] | ![Yes] | ![Yes] |
-| Custom booster slots | ![Yes] | ![Yes] | ![Yes] |
-| Open a pack with animated card reveals | ![No] | ![No] | ![Yes] |
-| Generate Sealed pools | ![Yes] | ![Yes] | ![Yes] |
-| Draft online with friends | ![No] | ![No] | ![Yes] |
-| Draft against bots | ![No] | ![No] | ![Yes] |
-| Mix sets in a Chaos Draft | ![No] | ![No] | ![Yes] |
+| Generate random boosters | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Custom booster slots | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Open a pack with animated card reveals | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Generate Sealed pools | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Draft online with friends | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Draft against bots | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Mix sets in a Chaos Draft | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
 
 ### Deck building and playtesting
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Build a deck from a draft or Sealed pool | ![No] | ![No] | ![Yes] |
-| Build and save Constructed and Commander decks | ![No] | ![No] | ![Yes] |
-| Playtest a deck solo in the editor | ![No] | ![No] | ![Yes] |
-| Play with friends on a shared board in real time | ![No] | ![No] | ![Yes] |
+| Build a deck from a draft or Sealed pool | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Build and save Constructed and Commander decks | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Playtest a deck solo in the editor | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| Play with friends on a shared board in real time | <picture>![No]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
 
 ### Import
 
@@ -112,10 +113,12 @@ packages. Checked 16 December 2026.
 
 | Destination or output | Card Set Creator | Magic Set Editor | SetForger |
 | --- | --- | --- | --- |
-| [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | ![Yes], [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | ![No] |
-| [Draftmancer](https://draftmancer.com/cubeformat.html) | Not yet ([export plan](draftmancer-plan.md)) | ![Yes], with a [community export template](https://github.com/mse-cgs/mse-cgs.github.io#readme) | ![No] |
-| Individual card images in bulk | [PNG](cli.md#render) | PNG or JPEG | ![No] |
-| Print-ready PDF | [![Yes]](print-runs.md#the-pdf) | System PDF printer, if available | [![Yes]](https://setforger.com/documentation#export) |
+| [Cockatrice](https://github.com/Cockatrice/Cockatrice/wiki/Custom-Cards-%26-Sets) | <picture>![Yes]</picture>, [XML v4](development.md#exporting) and optional PNGs | [XML v4](https://github.com/MagicSetEditorPacks/Full-Magic-Pack/blob/main/data/magic-cockatrice-v2.mse-export-template/export-template) and optional images | <picture>![No]</picture> |
+| [Draftmancer](https://draftmancer.com/cubeformat.html) | Not yet ([export plan](draftmancer-plan.md)) | <picture>![Yes]</picture>, with a [community export template](https://github.com/mse-cgs/mse-cgs.github.io#readme) | <picture>![No]</picture> |
+| Individual card images in bulk | [PNG](cli.md#render) | PNG or JPEG | <picture>![No]</picture> |
+| Print-ready PDF | <picture>![Yes]</picture> | System PDF printer, if available | <picture>![Yes]</picture> |
+
+PDF guides: [Card Set Creator](print-runs.md#the-pdf) · [SetForger](https://setforger.com/documentation#export)
 
 Card Set Creator can also [export an editable set to Magic Set Editor (MSE)](mse-guide.md#export-a-set-to-mse).
 The `.mse-set` file can include art and custom keywords, but some layouts
@@ -131,13 +134,13 @@ but not downloading an editable set or a batch of individual card images.
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Printable card sheets | ![Yes] | ![Yes] | ![Yes] |
-| Print custom card backs | ![Yes] | ![No] | ![Yes] |
-| [Ordered print runs](print-runs.md#print-run-files) | ![Yes] | ![No] | ![No] |
-| [Deal from the same ordered runs across packs](print-runs.md#collation) | ![Yes] | ![No] | ![No] |
-| [Size print runs for a given number of packs](print-runs.md#sizing-size-runs-for-n-boosters) | ![Yes] | ![No] | ![No] |
-| [Report shortages and leftover copies](print-runs.md#warnings) | ![Yes] | ![No] | ![No] |
-| [Print a PDF with booster boundaries marked](print-runs.md#the-pdf) | ![Yes] | ![No] | ![No] |
+| Printable card sheets | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Print custom card backs | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![Yes]</picture> |
+| [Ordered print runs](print-runs.md#print-run-files) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| [Deal from the same ordered runs across packs](print-runs.md#collation) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| [Size print runs for a given number of packs](print-runs.md#sizing-size-runs-for-n-boosters) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| [Report shortages and leftover copies](print-runs.md#warnings) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
+| [Print a PDF with booster boundaries marked](print-runs.md#the-pdf) | <picture>![Yes]</picture> | <picture>![No]</picture> | <picture>![No]</picture> |
 
 ## How the editors differ
 
