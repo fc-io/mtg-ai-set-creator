@@ -311,6 +311,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   (they are then the last good text's: "out of date — fix the TOML error
   to re-check"); Issues does too, naming the cards
   whose TOML doesn't parse (their last cards and lints stay, marked).
+- **Move to Archive** at the bottom of the Commands sidebar archives the
+  open card. Restore it from **Set ▸ Archive…**.
 - Rendered images are cached in memory and on disk, so a set opens with
   its cards at once ([development.md](development.md#card-images)).
 

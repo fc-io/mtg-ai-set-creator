@@ -41,8 +41,8 @@ fn click(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) {
     let id = id.into();
     cx.update(|window, cx| {
         window.render_frame(cx);
-        // The sidebar's art rows are below the fold.
-        if id == gpui_kit::ElementId::from("generate-art-1") {
+        // The art rows and the Archive button are below the fold.
+        if id == gpui_kit::ElementId::from("generate-art-1") || id == gpui_kit::ElementId::from("archive-card") {
             let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-2000.)));
             window.scroll("Rotate clockwise", down, cx);
             window.render_frame(cx);
@@ -58,6 +58,27 @@ fn shown(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) -> bool
         window.render_frame(cx);
         window.try_find(id).is_some()
     })
+}
+
+#[gpui_kit::test]
+fn the_commands_sidebar_archives_the_open_card_without_ai(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha", "beta"], cx);
+    let alpha = card(&workspace, "alpha", cx);
+    let beta = card(&workspace, "beta", cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.right_open = false;
+        this.open_path(beta.clone(), window, cx);
+    });
+    cx.run_until_parked();
+    show_sidebar(&workspace, cx);
+    click("archive-card", cx);
+
+    assert!(alpha.exists());
+    assert!(!beta.exists());
+    assert!(workspace.read_with(cx, |this, cx| this.card_tab_for(&beta, cx).is_none()));
+    let entries = card::archive::Archive::new(dir.path()).list();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card.as_deref(), Some("beta"));
 }
 
 #[gpui_kit::test]

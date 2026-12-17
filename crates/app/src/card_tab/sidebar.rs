@@ -230,6 +230,32 @@ impl CardTab {
             .children(self.render_face_switcher(cx))
             .child(self.render_art_versions(cx))
             .child(self.render_card_parts(cx))
+            .when(!self.deleted, |el| {
+                el.child(
+                    div()
+                        .id("archive-card")
+                        .flex_none()
+                        .mx_2()
+                        .mt_3()
+                        .py_1()
+                        .rounded(pt(4.))
+                        .border_1()
+                        .border_color(colors.border)
+                        .bg(colors.element_background)
+                        .text_center()
+                        .text_size(theme::TEXT_UI_SIZE)
+                        .text_color(colors.text)
+                        .cursor_pointer()
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .active(|el| el.bg(colors.ghost_element_active))
+                        .tooltip(|window, cx| {
+                            Tooltip::new("You can restore the card from Set ▸ Archive…").build(window, cx)
+                        })
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::Delete)))
+                        .child("Move to Archive")
+                        .test_support(),
+                )
+            })
     }
 
     /// "Face": a button per face with art of its own (Front / Back for a
