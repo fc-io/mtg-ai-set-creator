@@ -27,6 +27,7 @@ pub mod card_parts;
 pub mod card_types;
 pub mod cockatrice;
 pub mod compare;
+pub mod completion;
 pub mod deleted;
 pub mod design;
 pub mod diff;

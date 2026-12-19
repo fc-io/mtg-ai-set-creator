@@ -201,6 +201,7 @@ pub fn bind_keys(cx: &mut App) {
     tree_nav::bind_keys(cx);
     crate::selectable::bind_keys(cx);
     crate::textarea_keys::bind_keys(cx);
+    cx.bind_keys([KeyBinding::new("ctrl-space", gpui_kit::component::input::ShowCompletions, Some("TomlEditor"))]);
     // Ctrl shortcuts as Zed's on macOS; elsewhere Ctrl is `secondary`,
     // where ⌃R and ⌃0 would clash with Ctrl+R and Ctrl+0.
     if cfg!(target_os = "macos") {

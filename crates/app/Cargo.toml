@@ -33,6 +33,8 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 # Smooth (Lanczos3, SIMD) downscaling of card images to a display's size.
 fast_image_resize = { version = "6.2", features = ["image"] }
 futures.workspace = true
+# Completion item and edit types used by gpui-kit’s editor.
+lsp-types = "0.97"
 # Card images: the cache's PNGs, scaling, exports.
 image.workspace = true
 # TOML highlighting in the card's TOML view; test-support for rendering

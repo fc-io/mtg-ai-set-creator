@@ -107,3 +107,66 @@ fn quotes_and_brackets_type_alone_in_the_toml_and_markdown_editors(cx: &mut Test
         assert_eq!(text, "\"([{'", "{language}: no closing pairs added");
     }
 }
+
+/// Send keys through the focused editor and its real popup, not the model.
+#[gpui_kit::test]
+fn card_completions_are_keyboard_accessible_and_saved(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    cx.update(|_, cx| super::bind_keys(cx));
+    let path = card(&workspace, "alpha", cx);
+    let tab = workspace.update_in(cx, |this, window, cx| {
+        this.open_path(path.clone(), window, cx);
+        let tab = this.active_card_tab().unwrap().clone();
+        tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Toml, window, cx));
+        tab
+    });
+    let draw = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.run_until_parked();
+    };
+    draw(cx);
+    let press = |key: &str, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.press(key, cx));
+        draw(cx);
+    };
+    let end = if cfg!(target_os = "macos") { "cmd-down" } else { "ctrl-end" };
+    let prefix = tab.read_with(cx, |tab, cx| tab.text(cx));
+    press(end, cx);
+    for ch in ["r", "a", "r"] {
+        cx.simulate_keystrokes(ch);
+        draw(cx);
+    }
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{prefix}rar"));
+    press("enter", cx);
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{prefix}rarity = "));
+    press("ctrl-space", cx);
+    press("escape", cx);
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{prefix}rarity = "));
+    press("ctrl-space", cx);
+    press("down", cx);
+    press("enter", cx);
+    let expected = format!("{prefix}rarity = \"uncommon\"");
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), expected);
+    assert_eq!(tab.read_with(cx, |tab, _| tab.card().unwrap().rarity.clone()).as_deref(), Some("uncommon"));
+    tab.update(cx, |tab, cx| tab.write_now(cx));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), expected);
+
+    // Typed values offer matches without the shortcut, with or without quotes.
+    for (start, typed, result) in [
+        ("rarity = ", "my", r#"rarity = "mythic""#),
+        ("type_line = 'Legendary ", "Cr", "type_line = 'Legendary Creature'"),
+        ("type_line = 'Creature — ", "Dra", "type_line = 'Creature — Dragon'"),
+    ] {
+        let name = "name = 'Björk'\n";
+        tab.update_in(cx, |tab, window, cx| tab.set_text(&format!("{name}{start}"), window, cx));
+        draw(cx);
+        press(end, cx);
+        for ch in typed.chars() {
+            cx.update(|window, cx| window.input(&ch.to_string(), cx));
+            draw(cx);
+        }
+        press("enter", cx);
+        assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{name}{result}"));
+    }
+}

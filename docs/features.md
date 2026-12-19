@@ -288,9 +288,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   one image. Cards marks double-faced cards with "⇋".
 - A card tab shows that image (Preview: 360 pt wide at 100%, smaller in a
   narrow pane, where the sidebar hides itself) or the card's TOML
-  (`⌘E`). The preview follows the TOML as you type; invalid TOML is
-  reported and the last good card stays on screen. The fields:
-  [card-format.md](card-format.md).
+  (`⌘E`), with [autocomplete](writing-toml.md#editing-in-the-app) for
+  [fields and values](card-format.md). The preview updates as you type;
+  invalid TOML shows an error and keeps the last good card on screen.
 - A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
   line, P/T, costs, keywords; [set-format.md](set-format.md#lints)) with
   one-click fixes that change only the field they fix; rotate the preview

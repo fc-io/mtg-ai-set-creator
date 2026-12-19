@@ -24,6 +24,7 @@ use editor::render_code_editor;
 mod art_style_menu;
 mod art_versions;
 mod card_parts;
+mod completion;
 mod editor;
 mod fit;
 mod flag;
@@ -214,7 +215,11 @@ impl CardTab {
         let is_toml = path.extension().is_some_and(|ext| ext == "toml");
         let editor = cx.new(|cx| {
             let editor = EditorState::new(window, cx);
-            let editor = if is_toml { editor.language("toml") } else { editor };
+            let mut editor = if is_toml { editor.language("toml") } else { editor };
+            if TabKind::of(&path) == TabKind::Card {
+                editor.lsp_mut().completion_provider =
+                    Some(std::rc::Rc::new(completion::CardCompletions(project.clone())));
+            }
             editor
                 .tab_size(TabSize { tab_size: 2, hard_tabs: false })
                 .soft_wrap(true)

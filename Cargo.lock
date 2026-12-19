@@ -204,6 +204,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "keyring",
+ "lsp-types",
  "mse",
  "notify",
  "objc2 0.6.5",

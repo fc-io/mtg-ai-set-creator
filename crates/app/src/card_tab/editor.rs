@@ -15,6 +15,7 @@ pub(super) fn render_code_editor(state: &Entity<EditorState>, read_only: bool, c
     let style_state = state.clone();
     div()
         .id("toml-editor")
+        .key_context("TomlEditor")
         .relative()
         .size_full()
         .bg(colors.editor_background)

@@ -362,6 +362,14 @@ Every field's kind: [card-format.md](card-format.md#value-types).
 - **The TOML view.** `⌘E` switches a card tab between Preview and TOML;
   a new card (`⌘N`) opens in the TOML view. The preview follows the text
   as you type.
+- **Autocomplete.** In a card file, type `rar` and press Enter to insert
+  `rarity = `, then type `my` and press Enter for `"mythic"`. Inside
+  quotes, suggestions keep the quotes you already have. For `type_line`,
+  complete one word at a time: `Legendary Cr` suggests Creature, and
+  `Creature — Dr` suggests Dragon. The editor knows the set's
+  [custom types](card-types.md#custom-card-types) and their counter fields.
+  Press Ctrl+Space to see choices, ↑/↓ to select, Enter to accept or Esc to
+  dismiss. Suggestions run locally, without AI.
 - **No saving.** Changes save themselves half a second after you stop
   typing (and when you switch tabs, close or quit).
 - **Errors.** A TOML error shows in the toolbar and the status bar, the
