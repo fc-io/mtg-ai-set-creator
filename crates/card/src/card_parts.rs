@@ -41,7 +41,7 @@ pub const PART_KEYWORDS: [(&str, &str); 15] = [
     ("type", "the type line plate"),
     ("textbox", "the rules text box"),
     ("pt", "the power/toughness plate"),
-    ("shield", "the planeswalker's loyalty shield"),
+    ("shield", "the loyalty or Rune strength shield"),
     ("loyaltyplus", "a planeswalker's +N badge"),
     ("loyaltyminus", "a planeswalker's −N badge"),
     ("loyaltyzero", "a planeswalker's 0 badge"),

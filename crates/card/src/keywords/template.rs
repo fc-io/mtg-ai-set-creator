@@ -267,7 +267,7 @@ fn this_or_that(type_line: &str, kind: &str, upper: bool) -> String {
     let has = |word: &str| types.split_whitespace().any(|w| w == word);
     let creaturish = has("creature") || type_line.to_lowercase().split_whitespace().any(|w| w == "vehicle");
     let spell = has("instant") || has("sorcery");
-    let main = ["creature", "planeswalker", "battle", "land", "artifact", "enchantment"]
+    let main = ["creature", "planeswalker", "battle", "rune", "land", "artifact", "enchantment"]
         .into_iter()
         .find(|word| has(word))
         .unwrap_or(if spell { "spell" } else { "permanent" });

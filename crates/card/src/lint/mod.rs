@@ -125,6 +125,7 @@ const FACE_FIELDS: &[&str] = &[
     "toughness",
     "loyalty",
     "defense",
+    "strength",
 ];
 
 /// Everything wrong with `card`, errors first: its layout and faces

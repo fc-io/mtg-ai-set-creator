@@ -257,7 +257,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box, the holo stamp
   on rares, the collector line as printed (with the set's `copyright`),
-  planeswalker loyalty abilities and shield, black/white/silver/borderless
+  planeswalker loyalty abilities, [Rune strength](card-types.md#rune) and shields, black/white/silver/borderless
   borders. Colours, shapes, fonts and line breaks are measured against
   printed cards ([templates.md](templates.md#the-defaults-colours)). Fonts are bundled, so a card renders the same on every
   machine ([card-rendering.md](card-rendering.md)).
@@ -300,7 +300,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   blank field the card's layout and types call for, face by face
   ([agent.md](agent.md#suggest-text-for-missing-fields)); **Suggest
   name**, type line, rules text, flavor text, rarity, mana cost and
-  power/toughness (loyalty, defense), each a fresh value for one field
+  power/toughness (loyalty, defense or strength), each a fresh value for one field
   made from the card's other fields, never from the field's current value
   ([agent.md](agent.md#suggest-a-fresh-value-for-one-field)); and agent quick
   actions (fix lint issues, write flavor text, suggest an art prompt,

@@ -102,6 +102,9 @@ pub struct Card {
     /// A battle's defense, shown in the shield at the bottom right.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub defense: Option<String>,
+    /// A Rune's starting strength, not loyalty or battle defense.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
+    pub strength: Option<String>,
     /// The draft archetypes the card is for, as colour pairs: `["WU"]`.
     /// A single string works too.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
@@ -392,6 +395,32 @@ impl Card {
     /// Whether the card shows a power/toughness box.
     pub fn has_power_toughness(&self) -> bool {
         self.power.is_some() || self.toughness.is_some()
+    }
+}
+
+/// Only a card type, never the existing subtype in “Enchantment — Rune”.
+pub(crate) fn rune_type(line: &str) -> bool {
+    line.split(['—', '–', '-'])
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("rune"))
+}
+
+impl Card {
+    /// A Rune enters with a positive whole number of counters.
+    pub fn valid_strength(value: &str) -> bool {
+        value.trim().parse::<u32>().is_ok_and(|n| n > 0)
+    }
+
+    /// Whether this face has the custom Rune card type.
+    pub fn is_rune(&self) -> bool {
+        self.type_line.as_deref().is_some_and(rune_type)
+    }
+
+    /// The two kinds of permanent share a printed shield, not a counter type.
+    pub fn shield_value(&self) -> Option<&str> {
+        if self.is_rune() { self.strength.as_deref() } else { self.loyalty.as_deref() }
     }
 }
 

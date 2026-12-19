@@ -606,7 +606,7 @@ fn placeholder(card: &Card, face: usize, field: &str, name: &str) -> String {
         "rules_text" if line.contains("Saga") => "I — Draw a card.\nII — Scry 2.\nIII — Draw a card.".into(),
         "rules_text" if line.contains("Planeswalker") => "+1: Draw a card.\n−2: Scry 2.".into(),
         "rules_text" => "When this enters, draw a card.".into(),
-        "power" | "toughness" | "loyalty" | "defense" => "3".into(),
+        "power" | "toughness" | "loyalty" | "defense" | "strength" => "3".into(),
         "flavor_text" => FLAVOR[name.len() % FLAVOR.len()].into(),
         "art_prompt" => format!("{name}, dramatic fantasy illustration in the style of Magic art"),
         _ => String::new(),
@@ -670,6 +670,7 @@ fn fresh_value(context: &AgentContext, request: card::fresh::FreshRequest) -> Ag
         }
         FreshField::Loyalty => vec![("loyalty", pick(&["4", "5"]))],
         FreshField::Defense => vec![("defense", pick(&["4", "5"]))],
+        FreshField::Strength => vec![("strength", pick(&["3", "4"]))],
     };
     let fields: serde_json::Map<String, serde_json::Value> =
         values.into_iter().map(|(key, value)| (key.to_string(), value.into())).collect();

@@ -93,9 +93,12 @@ flavor_text = "..."
 power = "3"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
+strength = "3"                   # Rune card type only, not Enchantment — Rune; no loyalty, defense or P/T
 archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
 The set's own keywords are files in keywords/ (the request lists them): write each as its pattern says ({N} a number, {mana} or {cost} a cost, {text} words: "Pack 2") and leave out its reminder text unless auto_reminder = false, because the app draws it after the keyword; use them where they fit and keep to their rules note. A card sets auto_reminder = false to show no reminders.
-Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. Level up cards are written as their Oracle text, which draws them as levelers: rules_text = "Level up {1}{W}\nLEVEL 2-6\n3/3\nFlying\nLEVEL 7+\n4/4\nFlying\nOther creatures you control get +1/+1." with each LEVEL line followed by that level's P/T and abilities, and power/toughness the P/T before any level. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense, art_prompt (and color for a costless back):
+For the custom Rune type (type_line = "Rune"), use positive starting strength. Either player may attack it; the other may block even if the attacker controls the Rune. Each point of damage removes one strength counter; at zero it goes to its owner’s graveyard. Include brief reminder text and write the individual Rune's effect in rules_text.
+
+Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. Level up cards are written as their Oracle text, which draws them as levelers: rules_text = "Level up {1}{W}\nLEVEL 2-6\n3/3\nFlying\nLEVEL 7+\n4/4\nFlying\nOther creatures you control get +1/+1." with each LEVEL line followed by that level's P/T and abilities, and power/toughness the P/T before any level. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense/strength, art_prompt (and color for a costless back):
 [[faces]]
 name = "Tidewatch Horror"
 type_line = "Creature — Human Horror"
@@ -252,6 +255,7 @@ fn card_list(context: &AgentContext) -> String {
         let pt = match (&card.power, &card.toughness, &card.loyalty) {
             (Some(p), Some(t), _) => format!("{p}/{t}"),
             (_, _, Some(l)) => format!("loyalty {l}"),
+            _ if card.is_rune() => format!("strength {}", field(&card.strength)),
             _ => String::new(),
         };
         let rules = cut(&field(&card.rules_text).replace('\n', " / "), RULES_CHARS);
@@ -814,7 +818,7 @@ mod tests {
         assert!(request.contains("(blue)") && request.contains("(uncommon)"));
         assert!(request.contains("set_fields"));
         // No other field is named.
-        for field in ["mana_cost", "rules_text", "power", "toughness", "loyalty", "defense", "name:"] {
+        for field in ["mana_cost", "rules_text", "power", "toughness", "loyalty", "defense", "strength", "name:"] {
             assert!(!lines.iter().any(|line| line.contains(field)), "{field} in {lines:?}");
         }
     }

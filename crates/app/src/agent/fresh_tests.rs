@@ -64,8 +64,28 @@ fn old_values(field: FreshField) -> Vec<&'static str> {
         FreshField::Rarity => vec!["rarity = \"mythic\"", "| mythic |"],
         FreshField::ManaCost => vec!["{3}{G}{U}"],
         FreshField::PowerToughness => vec!["power = \"7\"", "toughness = \"9\"", "7/9"],
-        FreshField::Loyalty | FreshField::Defense => vec![],
+        FreshField::Loyalty | FreshField::Defense | FreshField::Strength => vec![],
     }
+}
+
+#[test]
+fn a_rune_suggestion_replaces_only_a_valid_strength() {
+    let (_dir, context) = set_with("seal.toml", "name = 'Seal'\ntype_line = 'Rune'\nstrength = 27\n");
+    let request = FreshRequest::new(FreshField::Strength, 0);
+    assert!(!user_part(&context, request).contains("strength = 27"));
+    let suggest = |value: &str| {
+        super::check(
+            &context,
+            request,
+            &[serde_json::json!({
+                "type":"set_fields", "filename":"seal.toml", "fields":{"strength":value}
+            })],
+        )
+    };
+    for value in ["0", "-1", "1.5", "X"] {
+        assert!(suggest(value).is_err());
+    }
+    assert_eq!(suggest("3").unwrap()["fields"]["strength"], "3");
 }
 
 #[test]

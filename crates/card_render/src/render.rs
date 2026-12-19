@@ -64,7 +64,7 @@ pub(crate) fn draw_on(
         }
         if let Some(leveler) = layout.leveler.as_ref().filter(|_| layer.area.as_deref() == Some("pt")) {
             // A leveler's P/T boxes: one per band, none in the corner.
-            if card.loyalty.is_none() {
+            if card.shield_value().is_none() {
                 t.leveler_plates(card, leveler, &ctx, layer);
             }
             continue;
@@ -410,8 +410,8 @@ impl Draw<'_> {
             return;
         }
         let area = spec.text.inset(spec.padding);
-        let avoid =
-            (card.has_power_toughness() || card.loyalty.is_some() || card.defense.is_some()).then_some(layout.pt.plate);
+        let avoid = (card.has_power_toughness() || card.shield_value().is_some() || card.defense.is_some())
+            .then_some(layout.pt.plate);
         let laid = self.fonts.fit_rules(&paras, area, avoid, spec);
         // Planeswalker rows: shaded in turn, running the panel's width. A
         // saga's chapters are only ruled apart, as printed, with the spine
@@ -503,7 +503,7 @@ impl Draw<'_> {
         b
     }
 
-    /// The P/T or the starting loyalty, on the plate or shield the
+    /// The P/T, starting loyalty or Rune strength, on the plate or shield the
     /// template's layers drew.
     fn corner(&mut self, card: &Card) {
         let spec = &self.layout.pt;
@@ -513,10 +513,10 @@ impl Draw<'_> {
             self.line(Face::Loyalty, &label, shield.x + (shield.w - label.width()) / 2., shield);
             return;
         }
-        if let Some(loyalty) = card.loyalty.as_deref() {
+        if let Some(value) = card.shield_value() {
             let place = self.layout.shield();
             let shield = Box2 { h: place.h * 0.8, ..place };
-            let label = self.fonts.fit_line(loyalty.trim(), Face::Loyalty, spec.size + 2., 16., shield.w - 16.);
+            let label = self.fonts.fit_line(value.trim(), Face::Loyalty, spec.size + 2., 16., shield.w - 16.);
             self.line(Face::Loyalty, &label, shield.x + (shield.w - label.width()) / 2., shield);
             return;
         }

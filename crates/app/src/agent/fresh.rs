@@ -64,6 +64,7 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
              design norms"
         }
         FreshField::Loyalty => "a starting loyalty that fits its mana cost, rarity and loyalty abilities",
+        FreshField::Strength => "a positive whole number of starting strength counters for this Rune",
         FreshField::Defense => "a defense that fits its mana cost, rarity and what happens when it is defeated",
     };
     let colours = match field {
@@ -195,6 +196,11 @@ pub fn check(context: &AgentContext, request: FreshRequest, actions: &[Value]) -
         fields.iter().map(|(key, v)| (key.clone(), Value::String(value(v)))).collect();
     if let Some((key, _)) = values.iter().find(|(_, v)| v.as_str().is_none_or(str::is_empty)) {
         return fail(format!("{key} was blank"));
+    }
+    if let Some(strength) = values.get("strength").and_then(Value::as_str)
+        && !Card::valid_strength(strength)
+    {
+        return fail(format!("“{strength}” isn't a positive whole number of strength counters"));
     }
     if let Some(rarity) = values.get("rarity").and_then(Value::as_str)
         && card::Rarity::parse(rarity).is_none()

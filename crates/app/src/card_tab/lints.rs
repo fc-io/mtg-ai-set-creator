@@ -19,8 +19,15 @@ use crate::theme;
 
 /// Lints about a blank field, which "Suggest text for missing fields"
 /// fills: each gets a button for it.
-const MISSING_FIELD_LINTS: [&str; 6] =
-    ["missing-art-prompt", "empty-rules", "pt-missing", "loyalty-missing", "defense-missing", "face-name-missing"];
+const MISSING_FIELD_LINTS: [&str; 7] = [
+    "missing-art-prompt",
+    "empty-rules",
+    "pt-missing",
+    "loyalty-missing",
+    "defense-missing",
+    "strength-missing",
+    "face-name-missing",
+];
 
 fn severity_color(severity: Severity, colors: &theme::ThemeColors) -> Hsla {
     match severity {

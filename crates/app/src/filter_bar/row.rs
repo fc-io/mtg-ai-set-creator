@@ -12,7 +12,7 @@ use crate::filters::FilterState;
 use crate::{dropdown, theme};
 
 /// Type ▾'s choices: the type word and its label; "" is all types.
-pub(super) const TYPES: [(&str, &str); 10] = [
+pub(super) const TYPES: [(&str, &str); 11] = [
     ("", "All types"),
     ("creature", "Creature"),
     ("instant", "Instant"),
@@ -22,6 +22,7 @@ pub(super) const TYPES: [(&str, &str); 10] = [
     ("planeswalker", "Planeswalker"),
     ("land", "Land"),
     ("battle", "Battle"),
+    ("rune", "Rune"),
     (card::filter::OTHER_TYPE, "Other"),
 ];
 

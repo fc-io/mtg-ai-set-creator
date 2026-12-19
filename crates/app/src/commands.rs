@@ -606,6 +606,12 @@ pub static COMMANDS: &[Command] = &[
         .label("Defense")
         .enabled_if(|s| s.card.suggests(FreshField::Defense))
         .needs_ai(),
+    command("Card: Suggest Strength", When::Card, || Box::new(SuggestStrength))
+        .menu(CardMenu, 110)
+        .submenu("Suggest")
+        .label("Strength")
+        .enabled_if(|s| s.card.suggests(FreshField::Strength))
+        .needs_ai(),
     command("Card: Balance Check", When::Card, || Box::new(AgentBalanceCheck))
         .menu(CardMenu, 120)
         .separated()

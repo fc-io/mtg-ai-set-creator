@@ -55,7 +55,7 @@ pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 16;
+pub const RENDERER_VERSION: u32 = 17;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
@@ -145,6 +145,29 @@ pub fn render_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rune_strength_draws_a_shield_and_the_value_changes_only_inside_it() {
+        let mut card = Card::from_toml("name = 'Stone'\ntype_line = 'Rune'\nmana_cost = '{R}'").unwrap();
+        let draw = |card: &Card| render(card, &SetMeta::default(), Path::new("."), &RenderOptions::default()).unwrap();
+        let bare = draw(&card);
+        card.strength = Some("3".into());
+        let three = draw(&card);
+        card.strength = Some("5".into());
+        let five = draw(&card);
+        let b = Layout::m15().shield();
+        let mut shield = 0;
+        let mut number = 0;
+        for (x, y, p) in three.enumerate_pixels() {
+            if x >= b.x as u32 && x < (b.x + b.w) as u32 && y >= b.y as u32 && y < (b.y + b.h) as u32 {
+                shield += usize::from(p != bare.get_pixel(x, y));
+                number += usize::from(p != five.get_pixel(x, y));
+            } else {
+                assert_eq!(p, five.get_pixel(x, y));
+            }
+        }
+        assert!(shield > 1000 && number > 20, "shield: {shield}, number: {number}");
+    }
 
     #[test]
     fn renders_at_both_scales_with_clear_corners() {

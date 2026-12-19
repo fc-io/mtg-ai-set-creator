@@ -50,6 +50,9 @@ pub struct Face {
     pub loyalty: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub defense: Option<String>,
+    /// A Rune's starting strength, not loyalty or battle defense.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
+    pub strength: Option<String>,
     /// The face's part override versions, as the card's `[parts]`
     /// (`[faces.parts]` under its `[[faces]]`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -321,6 +324,7 @@ impl Card {
             toughness: face.toughness.clone(),
             loyalty: face.loyalty.clone(),
             defense: face.defense.clone(),
+            strength: face.strength.clone(),
             parts: face.parts.clone(),
             lang: face.lang.clone(),
             faces: Vec::new(),

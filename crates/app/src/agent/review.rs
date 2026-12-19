@@ -534,6 +534,7 @@ const ORDER: &[&str] = &[
     "toughness",
     "loyalty",
     "defense",
+    "strength",
     "rules_text",
     "flavor_text",
     "art_prompt",

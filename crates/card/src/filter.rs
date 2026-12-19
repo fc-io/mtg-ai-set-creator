@@ -119,8 +119,9 @@ impl RulesFilter {
 pub const MAIN_TYPES: [&str; 7] = ["creature", "instant", "sorcery", "enchantment", "artifact", "planeswalker", "land"];
 
 /// Words of type lines that are worth a filter beside [`MAIN_TYPES`].
-const OTHER_TYPES: [&str; 15] = [
+const OTHER_TYPES: [&str; 16] = [
     "battle",
+    "rune",
     "legendary",
     "token",
     "saga",
@@ -235,16 +236,18 @@ fn colors_of(card: &Card) -> Vec<ManaColor> {
     mana::colors(&costs)
 }
 
-/// The type word for a card with none of [`MAIN_TYPES`] and no battle:
+/// The type word for a card with none of [`MAIN_TYPES`] and no battle or Rune:
 /// the overview's Type ▾ "Other".
 pub const OTHER_TYPE: &str = "other";
 
 /// Whether `word` is one of the type words of the card (or of a face),
 /// or its layout ([`Card::card_layout`]); [`OTHER_TYPE`] for a card with
-/// no main type ([`stats::CardType::all_of`]) that isn't a battle.
+/// no main type ([`stats::CardType::all_of`]) that isn't a battle or Rune.
 fn has_type(card: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
-        return stats::CardType::all_of(card) == [stats::CardType::Other] && !has_type(card, "battle");
+        return stats::CardType::all_of(card) == [stats::CardType::Other]
+            && !has_type(card, "battle")
+            && !has_type(card, "rune");
     }
     let lines =
         std::iter::once(card.type_line.as_deref()).chain(card.faces.iter().map(|face| face.type_line.as_deref()));
@@ -261,16 +264,21 @@ fn front_has_type(card: &Card, word: &str) -> bool {
 }
 
 fn line_has(line: &str, word: &str) -> bool {
+    if word == "rune" {
+        return crate::card::rune_type(line);
+    }
     line.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|part| part == word)
 }
 
 /// Whether `word` is a type word of one face (a card from
 /// [`Card::face`]): its own type line, the layout left out, so an
 /// adventure card's Stomp is an instant and not a creature;
-/// [`OTHER_TYPE`] for a face with no main type that isn't a battle.
+/// [`OTHER_TYPE`] for a face with no main type that isn't a battle or Rune.
 pub(crate) fn face_has_type(face: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
-        return stats::CardType::all_of(face) == [stats::CardType::Other] && !face_has_type(face, "battle");
+        return stats::CardType::all_of(face) == [stats::CardType::Other]
+            && !face_has_type(face, "battle")
+            && !face.is_rune();
     }
     line_has(face.type_line.as_deref().unwrap_or(""), word)
 }

@@ -32,6 +32,7 @@ pub fn lint_fields(id: &str) -> &'static [&'static str] {
         "mana-cost-syntax" => &["mana_cost"],
         "pt-non-creature" => &["type_line", "power", "toughness"],
         "loyalty-hyphen" | "loyalty-non-planeswalker" => &["type_line", "loyalty"],
+        "strength-invalid" | "strength-non-rune" => &["type_line", "strength"],
         "defense-non-battle" => &["type_line", "defense"],
         "face-name-missing" => &["name", "type_line"],
         "lore-speaker-missing" => &["flavor_text"],

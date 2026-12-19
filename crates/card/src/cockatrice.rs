@@ -50,7 +50,7 @@ pub fn colors(cost: &str) -> String {
         .collect()
 }
 
-const MAIN_TYPES: [&str; 14] = [
+const MAIN_TYPES: [&str; 15] = [
     "Planeswalker",
     "Creature",
     "Land",
@@ -59,6 +59,7 @@ const MAIN_TYPES: [&str; 14] = [
     "Instant",
     "Sorcery",
     "Battle",
+    "Rune",
     "Conspiracy",
     "Phenomenon",
     "Plane",
@@ -80,11 +81,11 @@ pub fn main_type(type_line: &str) -> String {
 }
 
 /// Which row of the table a card goes to: lands 0, creatures,
-/// planeswalkers and battles 2, the rest 3.
+/// planeswalkers, Runes and battles 2, the rest 3.
 fn table_row(main_type: &str) -> u8 {
     match main_type {
         "Land" => 0,
-        "Creature" | "Planeswalker" | "Battle" => 2,
+        "Creature" | "Planeswalker" | "Battle" | "Rune" => 2,
         _ => 3,
     }
 }
@@ -187,16 +188,21 @@ struct Entry {
 /// `face` with the name, type line and texts it is drawn with in
 /// `locale` (as it is in English).
 fn shown(face: &Card, locale: &crate::lang::Locale) -> Card {
-    if locale.is_english() {
-        return face.clone();
+    let mut shown = face.clone();
+    if !locale.is_english() {
+        shown.name = locale.name(face).to_string();
+        shown.type_line = Some(locale.type_line(face)).filter(|t| !t.is_empty());
+        shown.rules_text = Some(locale.rules(face).to_string()).filter(|t| !t.is_empty());
+        shown.flavor_text = Some(locale.flavor(face).to_string()).filter(|t| !t.is_empty());
     }
-    Card {
-        name: locale.name(face).to_string(),
-        type_line: Some(locale.type_line(face)).filter(|t| !t.is_empty()),
-        rules_text: Some(locale.rules(face).to_string()).filter(|t| !t.is_empty()),
-        flavor_text: Some(locale.flavor(face).to_string()).filter(|t| !t.is_empty()),
-        ..face.clone()
+    // Cockatrice has no Rune counter field. Check the original type,
+    // then prepend the value to the translated text for image-free play.
+    if let Some(strength) = face.strength.as_deref().filter(|_| face.is_rune()) {
+        let label = locale.text("starting_strength", "Starting strength");
+        let rules = shown.rules_text.as_deref().unwrap_or("");
+        shown.rules_text = Some(format!("{label}: {}\n{rules}", strength.trim()));
     }
+    shown
 }
 
 /// The entries for `card`, as Cockatrice's own Oracle import makes them:
@@ -357,6 +363,19 @@ mod tests {
     }
 
     #[test]
+    fn rune_export_keeps_strength_readable_without_an_image() {
+        let card = Card::from_toml("name = 'Stone'\ntype_line = 'Rune'\nstrength = 3\nrules_text = 'Burn.'").unwrap();
+        let xml = to_xml(&SetMeta::default(), std::slice::from_ref(&card), |_| None);
+        assert!(xml.contains("<text>Starting strength: 3\nBurn.</text>"));
+        assert!(xml.contains("<tablerow>2</tablerow>"));
+        assert!(!xml.contains("<loyalty>3") && !xml.contains("<defense>3"));
+        let set = SetMeta { language: "sv".into(), locale: crate::lang::Locale::built_in("sv"), ..Default::default() };
+        let sv = to_xml(&set, &[card], |_| None);
+        assert!(sv.contains("<type>Runa</type>") && sv.contains("<maintype>Rune</maintype>"));
+        assert!(sv.contains("<text>Startstyrka: 3\nBurn.</text>"));
+    }
+
+    #[test]
     fn converts_fields() {
         assert_eq!(mana_cost("{2}{W}{U}"), "2WU");
         assert_eq!(mana_cost("{X}{G/W}"), "XG/W");
@@ -367,6 +386,8 @@ mod tests {
         assert_eq!(main_type("Basic Land — Island"), "Land");
         assert_eq!(main_type("Artifact"), "Artifact");
         assert_eq!(main_type("Kindred Instant"), "Instant");
+        assert_eq!(main_type("Legendary Rune"), "Rune");
+        assert_eq!(main_type("Enchantment — Rune"), "Enchantment");
     }
 
     #[test]

@@ -25,6 +25,7 @@ pub enum FreshField {
     PowerToughness,
     Loyalty,
     Defense,
+    Strength,
 }
 
 /// One "suggest a fresh value" request: the field, on face `face` (0 the
@@ -45,7 +46,7 @@ impl FreshRequest {
 
 impl FreshField {
     /// Every field, in the sidebar's order.
-    pub const ALL: [FreshField; 9] = [
+    pub const ALL: [FreshField; 10] = [
         FreshField::Name,
         FreshField::TypeLine,
         FreshField::RulesText,
@@ -55,6 +56,7 @@ impl FreshField {
         FreshField::PowerToughness,
         FreshField::Loyalty,
         FreshField::Defense,
+        FreshField::Strength,
     ];
 
     /// The card file's keys it sets.
@@ -69,6 +71,7 @@ impl FreshField {
             FreshField::PowerToughness => &["power", "toughness"],
             FreshField::Loyalty => &["loyalty"],
             FreshField::Defense => &["defense"],
+            FreshField::Strength => &["strength"],
         }
     }
 
@@ -84,13 +87,14 @@ impl FreshField {
             FreshField::PowerToughness => "power/toughness",
             FreshField::Loyalty => "loyalty",
             FreshField::Defense => "defense",
+            FreshField::Strength => "strength",
         }
     }
 
     /// Whether it can be asked for on face `face` of `card`: `Err` with
     /// why not. Always when the face has a value; otherwise mana costs
     /// only on faces that have one, power/toughness on creatures and
-    /// vehicles, loyalty on planeswalkers, defense on battles.
+    /// vehicles, loyalty on planeswalkers, defense on battles, strength on Runes.
     pub fn state(self, card: &Card, face: usize) -> Result<(), &'static str> {
         let face = if self == FreshField::Rarity { 0 } else { face };
         let wanted = missing::wanted(card, face);
@@ -104,14 +108,15 @@ impl FreshField {
             FreshField::PowerToughness if !wants("power") => Err("Not a creature"),
             FreshField::Loyalty if !wants("loyalty") => Err("Not a planeswalker"),
             FreshField::Defense if !wants("defense") => Err("Not a battle"),
+            FreshField::Strength if !wants("strength") => Err("Not a Rune"),
             _ => Ok(()),
         }
     }
 
     /// The field the sidebar's stats row asks for on face `face`: loyalty
-    /// for a planeswalker, defense for a battle, else power/toughness.
+    /// for a planeswalker, defense for a battle, strength for a Rune, else power/toughness.
     pub fn stats(card: &Card, face: usize) -> FreshField {
-        [FreshField::Loyalty, FreshField::Defense]
+        [FreshField::Strength, FreshField::Loyalty, FreshField::Defense]
             .into_iter()
             .find(|field| field.state(card, face).is_ok())
             .unwrap_or(FreshField::PowerToughness)

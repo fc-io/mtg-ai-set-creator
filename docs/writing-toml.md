@@ -330,7 +330,7 @@ lore = "world"           # one page, the same as ["world"]
 printed_art = 2          # one version, the same as [2]
 ```
 
-`loyalty` and `defense` take a number too, and `archetype` one colour
+`loyalty`, `defense` and `strength` take a number too, and `archetype` one colour
 pair (`archetype = "RG"`). `art_prompt` takes a list too, for several
 ideas for the art; the first is the default, and the sidebar's Generate
 art offers the others ([card-format.md](card-format.md#art-prompts)):

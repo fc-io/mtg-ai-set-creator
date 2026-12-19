@@ -145,7 +145,7 @@ pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
     RenameCard, SuggestDefense, SuggestFlavorText, SuggestLoyalty, SuggestManaCost, SuggestMissingFields, SuggestName,
-    SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine, ToggleCommandPalette,
+    SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestStrength, SuggestTypeLine, ToggleCommandPalette,
 };
 pub use panes::*;
 pub use print_page::Print;

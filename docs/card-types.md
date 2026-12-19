@@ -11,6 +11,7 @@ are in [templates.md](templates.md#layouts).
 | --- | --- | --- | --- |
 | Normal (creatures, spells, lands, artifacts) | `normal` or left out | Serra Angel | [Normal](#normal) |
 | Planeswalker | left out (type line) | Jace, the Mind Sculptor | [Planeswalker](#planeswalker) |
+| Rune (custom) | left out (type line) | Ember Seal | [Rune](#rune) |
 | Token | `token` or left out (type line) | Soldier | [Token](#token) |
 | Saga | `saga` or left out (type line) | History of Benalia | [Saga](#saga) |
 | Class | `class` or left out (type line) | Druid Class | [Class](#class) |
@@ -104,6 +105,38 @@ loyalty = "3"
 - Each line starting with a cost (`+2:`, `0:`, `−1:`, `-X:`) is an
   ability with a loyalty badge; a plain `-` works as a minus sign. Lines
   without a cost are static abilities.
+
+## Rune
+
+A custom permanent for two-player games. Put `Rune` before the dash on
+the type line. An `Enchantment — Rune` is still an enchantment with the
+Rune subtype and has no strength shield.
+
+```toml
+name = "Ember Seal"
+mana_cost = "{R}"
+type_line = "Rune"
+strength = 3
+rules_text = """
+(Either player may attack this Rune. The other may block. Remove one strength counter per point of damage. At zero strength, put it into its owner’s graveyard.)
+Whenever a source deals damage to this Rune, that source’s controller may exile the top card of their library. They may play it until the beginning of their next end step. If the source was a creature, this Rune deals 3 damage to it. Otherwise, that player loses 3 life."""
+```
+
+- **Strength.** The Rune enters with the positive number of strength
+  counters shown in its shield. Use `strength`, not loyalty or defense.
+  Damage removes counters, which do not reset at the end of the turn.
+- **Combat.** Either player can attack it, even its controller. The
+  attacking player's opponent can block as usual. Damage effects that
+  can hit any target can also hit a Rune.
+- **This example.** Each source that deals damage triggers the ability
+  once, even if the last counter comes off. A 2/2 hitting the Rune gives
+  its controller one chance to exile a card and takes 3 damage back.
+  A burn spell instead costs its controller 3 life. Declining to exile
+  does not prevent the penalty. Normal costs and timing apply.
+
+The editor draws the shield. Write the reminder and the individual
+Rune's abilities in `rules_text`; players resolve them at the table.
+Cockatrice exports include starting strength in the card text.
 
 ## Token
 

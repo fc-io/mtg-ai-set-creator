@@ -7,7 +7,7 @@ use crate::Rarity;
 use crate::mana::{self, Piece, SymbolKind};
 
 const SUPERTYPES: [&str; 5] = ["legendary", "basic", "snow", "world", "ongoing"];
-const CARD_TYPES: [&str; 11] = [
+const CARD_TYPES: [&str; 12] = [
     "artifact",
     "battle",
     "creature",
@@ -15,6 +15,7 @@ const CARD_TYPES: [&str; 11] = [
     "instant",
     "land",
     "planeswalker",
+    "rune",
     "sorcery",
     "kindred",
     "tribal",
@@ -92,12 +93,13 @@ const NON_EVERGREEN: [&str; 47] = [
 
 pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
-    let checks: [fn(&Card, &mut Vec<Lint>); 16] = [
+    let checks: [fn(&Card, &mut Vec<Lint>); 17] = [
         mana_cost_syntax,
         rules_symbols,
         type_line_dash,
         power_toughness,
         loyalty,
+        strength,
         self_name,
         cardname,
         etb_wording,
@@ -135,6 +137,9 @@ fn rules(card: &Card) -> &str {
 /// What the card calls itself in modern templating: "this creature",
 /// "this artifact", "this spell".
 fn self_noun(card: &Card) -> &'static str {
+    if card.is_rune() {
+        return "rune";
+    }
     for (word, noun) in [
         ("creature", "creature"),
         ("planeswalker", "planeswalker"),
@@ -309,6 +314,30 @@ fn loyalty(card: &Card, lints: &mut Vec<Lint>) {
             Severity::Warn,
             "Only planeswalkers have loyalty.",
             Some(Fix::remove("Remove loyalty", &["loyalty"])),
+        ));
+    }
+}
+
+fn strength(card: &Card, lints: &mut Vec<Lint>) {
+    if card.is_rune() {
+        match card.strength.as_deref().map(str::trim) {
+            None | Some("") => {
+                lints.push(lint("strength-missing", Severity::Error, "A Rune needs starting strength.", None))
+            }
+            Some(value) if !Card::valid_strength(value) => lints.push(lint(
+                "strength-invalid",
+                Severity::Error,
+                "Rune strength must be a positive whole number.",
+                None,
+            )),
+            _ => {}
+        }
+    } else if card.strength.is_some() && card.type_line.is_some() {
+        lints.push(lint(
+            "strength-non-rune",
+            Severity::Warn,
+            "Only Runes have strength.",
+            Some(Fix::remove("Remove strength", &["strength"])),
         ));
     }
 }
@@ -518,7 +547,8 @@ fn empty_rules(card: &Card, lints: &mut Vec<Lint>) {
     if !rules(card).trim().is_empty() || card.type_line.is_none() {
         return;
     }
-    let needs_text = ["instant", "sorcery", "enchantment", "planeswalker", "battle"].iter().any(|t| has_type(card, t))
+    let needs_text = card.is_rune()
+        || ["instant", "sorcery", "enchantment", "planeswalker", "battle"].iter().any(|t| has_type(card, t))
         || (has_type(card, "artifact") && !has_type(card, "creature"))
         || (has_type(card, "land") && !has_type(card, "basic"));
     if needs_text {

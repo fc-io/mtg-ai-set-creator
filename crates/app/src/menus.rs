@@ -254,9 +254,10 @@ mod tests {
     /// A card tab on a single-faced creature with nothing missing, signed
     /// out, the set not shared, with print runs.
     fn creature_tab() -> MenuState {
-        let mut fresh = [true; 9];
+        let mut fresh = [true; card::fresh::FreshField::ALL.len()];
         fresh[7] = false; // loyalty
         fresh[8] = false; // defense
+        fresh[9] = false; // strength
         MenuState {
             scope: Scope { card: true, legacy_folders: false },
             card: CardFacts { fresh, ..CardFacts::default() },
@@ -369,6 +370,7 @@ Card
     Power/Toughness
     (Loyalty)
     (Defense)
+    (Strength)
   ---
   Balance Check
 Set
@@ -485,11 +487,11 @@ Help
         let mut state = creature_tab();
         state.card.has_back = true;
         state.card.missing_fields = true;
-        state.card.fresh = [true, true, true, true, true, true, false, true, false];
+        state.card.fresh = [true, true, true, true, true, true, false, true, false, false];
         let card = menu(&dump(&state), "Card");
         assert!(card.contains("\nShow Back Side\n"), "{card}");
         assert!(card.contains("\nText for Missing Fields\n"));
-        assert!(card.contains("(Power/Toughness)\nLoyalty\n(Defense)\n"), "{card}");
+        assert!(card.contains("(Power/Toughness)\nLoyalty\n(Defense)\n(Strength)\n"), "{card}");
         state.card.shows_back = true;
         assert!(menu(&dump(&state), "Card").contains("\nShow Front Side\n"));
         // Both sides fit: both → the front only → the back only → both.

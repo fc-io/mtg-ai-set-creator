@@ -314,7 +314,8 @@ Each layer has these fields:
   that keep their size when the box isn't the image's shape (nine-slice).
   The middle stretches.
 - `when`: `always` (the default), `bordered`, `borderless`, `legendary`,
-  `pt` (the card has power and toughness and no loyalty), `loyalty`,
+  `pt` (power and toughness without a shield), `loyalty` (the shield for
+  planeswalker loyalty or [Rune strength](card-types.md#rune)),
   `defense` (a battle's), `adventure` or `hint` (the layout has an
   adventure page or an MDFC hint strip), or `text` (the card has rules or
   flavor text, or its layout keeps the text box without it: every layout
