@@ -128,6 +128,7 @@ pub fn repath(action: &mut AgentAction, map: &dyn Fn(&Path) -> Option<PathBuf>) 
         | AgentAction::WriteLore { path, .. }
         | AgentAction::Open(path) => path,
         AgentAction::CreateCard { .. }
+        | AgentAction::UpdateCardType { .. }
         | AgentAction::PrintFiles(_)
         | AgentAction::Rename { .. }
         | AgentAction::RestoreArchived { .. } => return,
@@ -171,7 +172,13 @@ pub fn order(actions: Vec<AgentAction>) -> Vec<Step> {
     }
     let back = back_map(&renames);
     let (before, after): (Vec<_>, Vec<_>) = rest.into_iter().partition(|action| {
-        matches!(action, AgentAction::UpdateCard { .. } | AgentAction::WriteLore { .. } | AgentAction::PrintFiles(_))
+        matches!(
+            action,
+            AgentAction::UpdateCard { .. }
+                | AgentAction::WriteLore { .. }
+                | AgentAction::UpdateCardType { .. }
+                | AgentAction::PrintFiles(_)
+        )
     });
     let mut steps: Vec<Step> = before
         .into_iter()

@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
+pub mod edit;
+
 pub const DIR: &str = "card types";
 pub const RUNE: &str = include_str!("rune.toml");
 

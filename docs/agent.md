@@ -1087,10 +1087,10 @@ message names, so it can edit them; asked to change a style it updates
 it rather than writing a new one
 ([art-styles.md](art-styles.md#the-agent)).
 
-`create_keyword` and `update_keyword` write a keyword file in
-`keywords/` (`agent::keyword`: a new `keywords/<slug>.toml`, or the file
-of the keyword named, by name or path, its other fields and comments
-kept; nothing outside the folder), as a review item; an update's
+`update_card_type` edits [existing type files](card-types.md#custom-card-types) by `path` and dotted `fields` (`null` removes an optional field).
+
+`create_keyword` and `update_keyword` write a reviewable file in `keywords/`
+(`agent::keyword`: `<slug>.toml` or an existing file by name or path, preserving other fields and comments); an update's
 `new_name` renames the keyword on the set's cards too, in the same item;
 the request lists every keyword file with how it's written, its reminder
 text and rules note ([keywords.md](keywords.md#the-agent)). In a set in

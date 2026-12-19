@@ -109,6 +109,11 @@ pub enum ReviewAction {
         file: String,
         text: String,
     },
+    CardType {
+        file: String,
+        before: String,
+        text: String,
+    },
     /// A print action's files ([`super::print::PrintChange`]).
     Print {
         title: String,
@@ -203,6 +208,9 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
         }
         ReviewAction::Art { file, n } => Some(AgentAction::GenerateArt { path: root.join(file), n: *n }),
         ReviewAction::Lore { file, text } => Some(AgentAction::WriteLore { path: root.join(file), text: text.clone() }),
+        ReviewAction::CardType { file, before, text } => {
+            Some(AgentAction::UpdateCardType { path: root.join(file), before: before.clone(), text: text.clone() })
+        }
         ReviewAction::Print { title, summary, writes } => Some(AgentAction::PrintFiles(super::print::PrintChange {
             title: title.clone(),
             summary: summary.clone(),
@@ -235,6 +243,9 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
             AgentAction::UpdateCard { path, text } => ReviewAction::Update { file: relative(path), text: text.clone() },
             AgentAction::GenerateArt { path, n } => ReviewAction::Art { file: relative(path), n: *n },
             AgentAction::WriteLore { path, text } => ReviewAction::Lore { file: relative(path), text: text.clone() },
+            AgentAction::UpdateCardType { path, before, text } => {
+                ReviewAction::CardType { file: relative(path), before: before.clone(), text: text.clone() }
+            }
             AgentAction::PrintFiles(change) => ReviewAction::Print {
                 title: change.title.clone(),
                 summary: change.summary.clone(),
@@ -331,6 +342,18 @@ pub fn split(
             AgentAction::WriteLore { path, text } => {
                 let old = path.exists().then(|| current(&path));
                 items.push(super::lore::review_item(relative(&path), old.as_deref(), text));
+            }
+            AgentAction::UpdateCardType { path, before, text } => {
+                let file = relative(&path);
+                items.push(ReviewItem {
+                    kind: ReviewKind::Update,
+                    title: format!("Card type: {file}"),
+                    file: file.clone(),
+                    changes: super::card_type::changes(&before, &text),
+                    art: 0,
+                    actions: vec![ReviewAction::CardType { file, before, text }],
+                    status: ReviewStatus::Pending,
+                });
             }
             AgentAction::PrintFiles(change) => items.push(print_item(change, root)),
             AgentAction::RestoreArchived { id, original } => items.push(ReviewItem {
@@ -539,7 +562,7 @@ const ORDER: &[&str] = &[
     "art_prompt",
 ];
 
-fn ordered(old: &toml::Table, new: &toml::Table, prefix: &str) -> Vec<FieldChange> {
+pub(super) fn ordered(old: &toml::Table, new: &toml::Table, prefix: &str) -> Vec<FieldChange> {
     let show = |value: Option<&toml::Value>| -> Option<String> {
         match value? {
             toml::Value::String(text) => Some(text.clone()),
@@ -587,6 +610,7 @@ mod tests {
                 }
                 AgentAction::Open(_) => done.push("open".into()),
                 AgentAction::WriteLore { path, .. } => done.push(format!("lore {}", path.display())),
+                AgentAction::UpdateCardType { path, .. } => done.push(format!("card type {}", path.display())),
                 AgentAction::PrintFiles(change) => done.push(change.title),
                 AgentAction::Rename { to, .. } => {
                     done.push(format!("renamed to {}", to.file_name().unwrap().to_string_lossy()))

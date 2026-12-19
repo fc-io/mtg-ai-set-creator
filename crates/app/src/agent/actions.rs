@@ -133,6 +133,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if kind == "update_card_type" {
+            if let Err(err) = super::card_type::add(context, action, &mut reply.actions) {
+                reply.errors.push(format!("update_card_type: {err:#}"));
+            }
+            continue;
+        }
         if kind == "update_dictionary" {
             if let Err(err) = super::dictionary::add(context, action, &mut reply.actions) {
                 reply.errors.push(format!("{err:#}"));
@@ -337,7 +343,9 @@ fn cost(action: &AgentAction) -> [usize; 4] {
         AgentAction::UpdateCard { .. } => [1, 0, 0, 0],
         AgentAction::GenerateArt { n, .. } => [0, *n as usize, 0, 0],
         AgentAction::WriteLore { .. } => [0, 0, 1, 0],
-        AgentAction::PrintFiles(_) | AgentAction::RestoreArchived { .. } => [0, 0, 0, 1],
+        AgentAction::UpdateCardType { .. } | AgentAction::PrintFiles(_) | AgentAction::RestoreArchived { .. } => {
+            [0, 0, 0, 1]
+        }
         // Renames always fit ([`batches`] puts them in the last batch).
         AgentAction::Open(_) | AgentAction::Rename { .. } => [0; 4],
     }

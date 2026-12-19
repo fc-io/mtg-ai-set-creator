@@ -332,6 +332,12 @@ impl Workspace {
         }
         self.refresh_entries_from(cx);
         let root = self.root(cx);
+        let type_dir = root.join(card::card_types::DIR);
+        let types: std::collections::HashSet<_> =
+            applied.iter().filter(|chip| chip.path.starts_with(&type_dir)).map(|chip| chip.path.clone()).collect();
+        if !types.is_empty() {
+            self.files_changed(types, window, cx);
+        }
         let message = describe_reply(applied, &root).map(|message| format!("Undo {message}"));
         self.commit_history(message, cx);
         cx.notify();

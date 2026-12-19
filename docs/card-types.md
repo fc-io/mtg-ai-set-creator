@@ -174,6 +174,13 @@ counter = "Galder"
   label. Use the same language codes as [card translations](languages.md).
   A type line translated on the card itself takes precedence.
 
+You can also ask the agent to edit a definition that already exists in
+your set. For example, “Remove `legacy_field` from `@card types/rune.toml`
+and keep `field = "galder"`.” The change list shows the field being
+removed. If a Rune still relies on `strength`, update that card first.
+The bundled definition and other sets are unaffected. Use **Undo** to
+restore the previous file.
+
 The **Type** filter lists a custom type once a card in the set uses it
 on either face. Choose **All custom types** to see them together. An
 unused definition or a subtype such as `Enchantment — Rune` doesn't count.

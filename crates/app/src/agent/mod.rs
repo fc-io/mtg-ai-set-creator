@@ -14,6 +14,7 @@ pub mod archived;
 pub mod art_style;
 pub mod card_history;
 pub mod card_links;
+pub mod card_type;
 pub mod claude_cli;
 pub mod codex_cli;
 pub mod dictionary;
@@ -141,6 +142,8 @@ pub enum AgentAction {
     /// Write `text` to the lore page at `path`, made or replaced; the
     /// path is inside `lore/` ([`lore::parse_action`]).
     WriteLore { path: PathBuf, text: String },
+    /// A set-owned definition. Keep the original for stale review checks.
+    UpdateCardType { path: PathBuf, before: String, text: String },
     /// Write (or archive) print runs and booster files, as one print
     /// action worked them out ([`print`]).
     PrintFiles(print::PrintChange),

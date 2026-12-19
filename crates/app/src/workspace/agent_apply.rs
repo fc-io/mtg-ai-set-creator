@@ -119,6 +119,39 @@ impl Workspace {
                     lore_opened = true;
                     created = true;
                 }
+                AgentAction::UpdateCardType { path, before, text } => {
+                    use card::card_types::{Definition, edit};
+                    let file = card::paths::try_rel(&root, &path).context("Not a set file")?;
+                    anyhow::ensure!(edit::existing(&root, &file)? == path, "Invalid type file");
+                    anyhow::ensure!(
+                        std::fs::read_to_string(&path)? == before
+                            && self.current_text(&path, cx).as_ref() == Some(&before),
+                        "{file} changed since the suggestion. Ask again."
+                    );
+                    let old = Definition::parse(&before)?;
+                    let new = Definition::parse(&text)?;
+                    anyhow::ensure!(old.name == new.name, "Cannot rename a card type");
+                    // Cards can change between the request and a saved review.
+                    if old.counter != new.counter {
+                        let set = &self.project.read(cx).set;
+                        for card in files::card_files(&root) {
+                            let source = self.current_text(&card, cx).context("Cannot read card")?;
+                            let card = set.parse_card(&source).with_context(|| {
+                                format!("Check {} before editing counters", card::paths::rel(&root, &card))
+                            })?;
+                            edit::check_card(&old, &new, &card)?;
+                        }
+                    }
+                    files::atomic_write(&path, &text)?;
+                    self.files_changed([path.clone()].into(), window, cx);
+                    let mut chip = Applied::new("Updated", path);
+                    chip.changes = crate::agent::card_type::changes(&before, &text)
+                        .into_iter()
+                        .map(|change| change.field)
+                        .collect();
+                    chip.before = Some(before);
+                    applied.push(chip);
+                }
                 AgentAction::PrintFiles(change) => applied.extend(self.write_agent_print(change, window, cx)?),
                 AgentAction::Open(path) => {
                     self.open_path(path.clone(), window, cx);
@@ -208,5 +241,54 @@ fn own_art_text(root: &Path, path: &Path, old: &str, text: String) -> anyhow::Re
     match own_art(root, &mut card, Some(path))? {
         Some(copy) => Ok((files::set_string_field(&text, "art", card.art.as_deref().unwrap_or_default()), Some(copy))),
         None => Ok((text, None)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::workspace;
+    use crate::agent::AgentAction;
+    use card::card_types::{DIR, RUNE};
+    use std::fs;
+
+    #[gpui_kit::test]
+    fn agent_card_type_checks_live_edits_reloads_and_undoes(cx: &mut gpui_kit::TestAppContext) {
+        let (workspace, cx, _dir) = workspace(&["stone"], cx);
+        let root = workspace.read_with(cx, |this, cx| this.root(cx));
+        let path = root.join("card types/rune.toml");
+        fs::create_dir_all(root.join(DIR)).unwrap();
+        fs::write(&path, RUNE).unwrap();
+        let stone = root.join("card/stone.toml");
+        let body = "name='Stone'\ntype_line='Rune'\ngalder=3\n";
+        fs::write(&stone, body).unwrap();
+        let text = RUNE.replace("legacy_field = \"strength\"\n", "");
+        let edit = AgentAction::UpdateCardType { path: path.clone(), before: RUNE.into(), text: text.clone() };
+        workspace.update_in(cx, |this, window, cx| {
+            this.files_changed([path.clone(), stone.clone()].into(), window, cx);
+            this.open_path(path.clone(), window, cx);
+            let newer = format!("{RUNE}# newer\n");
+            fs::write(&path, &newer).unwrap();
+            assert!(this.apply_agent_actions(vec![edit.clone()], &Default::default(), window, cx).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), newer);
+            fs::write(&path, RUNE).unwrap();
+            fs::write(&stone, body.replace("galder", "strength")).unwrap();
+            assert!(this.apply_agent_actions(vec![edit.clone()], &Default::default(), window, cx).is_err());
+            fs::write(&stone, body).unwrap();
+        });
+        let chips = workspace.update_in(cx, |this, window, cx| {
+            let chips = this.apply_agent_actions(vec![edit], &Default::default(), window, cx).unwrap();
+            assert_eq!(this.current_text(&path, cx).unwrap(), text);
+            assert!(!this.project.read(cx).set.card_types.has_field("strength"));
+            assert_eq!(chips[0].changes, ["counter.legacy_field"]);
+            chips
+        });
+        cx.run_until_parked();
+        workspace.update_in(cx, |this, window, cx| {
+            assert_eq!(this.undo_agent_reply(&chips, window, cx), 1);
+            assert_eq!(this.current_text(&path, cx).as_deref(), Some(RUNE));
+            assert!(this.project.read(cx).set.card_types.has_field("strength"));
+        });
+        assert_eq!(fs::read_to_string(stone).unwrap(), body);
+        assert_eq!(fs::read_to_string(path).unwrap(), RUNE);
     }
 }

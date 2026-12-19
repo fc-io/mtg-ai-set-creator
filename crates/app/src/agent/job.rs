@@ -55,6 +55,7 @@ pub enum What {
     Card,
     Art,
     Lore,
+    CardType,
     Print,
     Rename,
 }
@@ -66,6 +67,7 @@ impl What {
             What::Card => "card changed",
             What::Art => "art asked for",
             What::Lore => "lore page",
+            What::CardType => "card type",
             What::Print => "print files",
             What::Rename => "renamed",
         }
@@ -77,6 +79,7 @@ impl What {
             What::Card => ("card changed", "cards changed"),
             What::Art => ("card's art asked for", "cards' art asked for"),
             What::Lore => ("lore page", "lore pages"),
+            What::CardType => ("card type", "card types"),
             What::Print => ("print change", "print changes"),
             What::Rename => ("file renamed", "files renamed"),
         };
@@ -248,6 +251,9 @@ pub fn done_items(actions: &[AgentAction], root: &Path, folder: &str) -> Vec<Don
                 }
                 AgentAction::WriteLore { path, text } => {
                     Done { file: rel(path), what: What::Lore, name: String::new(), hash: hash(text) }
+                }
+                AgentAction::UpdateCardType { path, text, .. } => {
+                    Done { file: rel(path), what: What::CardType, name: name_of(text), hash: hash(text) }
                 }
                 AgentAction::PrintFiles(change) => {
                     let file = change.writes.first().map(|(path, _)| rel(path)).unwrap_or_else(|| change.title.clone());
