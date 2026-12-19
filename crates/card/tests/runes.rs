@@ -40,6 +40,22 @@ fn rune_round_trips_as_its_own_type_and_stat() {
 }
 
 #[test]
+fn planeswalker_frame_is_a_per_card_choice_not_a_type_change() {
+    let mut c = rune();
+    c.layout = Some("planeswalker".into());
+    c.rules_text =
+        Some("−1: Whenever a source deals damage to this Rune, remove that many Galder counters from it.".into());
+    assert_eq!(c.card_layout(), CardLayout::Planeswalker);
+    assert_eq!((c.sides(), c.views()), (1, 1));
+    assert!(!has_lint(&c, "layout-unknown"));
+    assert_eq!(c.shield_value().as_deref(), Some("3"));
+    assert_eq!(FreshField::stats(&c, 0), FreshField::Counter);
+    assert!(missing_fields(&c).is_empty());
+    assert_eq!(Card::from_toml(&c.to_toml()).unwrap(), c);
+    assert_eq!(rune().card_layout(), CardLayout::Normal);
+}
+
+#[test]
 fn rune_looks_for_a_positive_starting_galder_and_rules() {
     let mut c = rune();
     c.type_line = Some("Legendary Rune — Seal".into());

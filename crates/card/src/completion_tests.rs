@@ -34,6 +34,7 @@ fn rarity_preserves_quotes_comments_and_suffixes() {
     assert!(matches("rarity = 'rare'|", &set).is_empty());
     assert_eq!(pick("auto_reminder = f|", "false"), "auto_reminder = false");
     assert_eq!(pick("layout = \"mod|\"", "modal_dfc"), "layout = \"modal_dfc\"");
+    assert_eq!(pick("layout = pl|", "planeswalker"), "layout = \"planeswalker\"");
     assert_eq!(pick("color = \"gr|\"", "green"), "color = \"green\"");
 }
 

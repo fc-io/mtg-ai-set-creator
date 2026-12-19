@@ -256,9 +256,6 @@ impl Template {
     /// unless the layout is a token, saga, adventure, split or battle one,
     /// and tokens with no rules text their textless layout.
     pub fn layout_for(&self, card: &Card) -> &Layout {
-        let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        let planeswalker = types.contains("planeswalker")
-            || card.definition(0).is_some_and(|d| d.layout == card::card_types::Layout::Planeswalker);
         match card.card_layout() {
             CardLayout::Token => {
                 let textless = card.rules_text.as_deref().unwrap_or("").trim().is_empty()
@@ -274,7 +271,8 @@ impl Template {
             CardLayout::Battle => self.layout_named("battle"),
             CardLayout::Flip => self.layout_named("flip"),
             CardLayout::Class => self.layout_named("class"),
-            _ if planeswalker => &self.planeswalker,
+            CardLayout::Planeswalker => &self.planeswalker,
+            _ if Layout::defaults_to_planeswalker(card) => &self.planeswalker,
             CardLayout::Transform | CardLayout::Meld => self.layout_named("transform"),
             CardLayout::ModalDfc => self.layout_named("modal_dfc"),
             CardLayout::Leveler => self.layout_named("leveler"),

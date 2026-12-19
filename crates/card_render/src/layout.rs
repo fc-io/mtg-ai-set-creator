@@ -444,8 +444,18 @@ impl Layout {
     /// asked for: the planeswalker frame for planeswalkers drawn with the
     /// M15 frame. A set's own: [`crate::Template::layout_for`].
     pub fn for_card(&'static self, card: &card::Card) -> &'static Layout {
-        let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        if self.name == "m15" && types.contains("planeswalker") { Layout::planeswalker() } else { self }
+        if self.name == "m15"
+            && (card.card_layout() == card::CardLayout::Planeswalker || Self::defaults_to_planeswalker(card))
+        {
+            Layout::planeswalker()
+        } else {
+            self
+        }
+    }
+
+    pub(crate) fn defaults_to_planeswalker(card: &card::Card) -> bool {
+        card.type_line.as_deref().unwrap_or("").to_ascii_lowercase().contains("planeswalker")
+            || card.definition(0).is_some_and(|d| d.layout == card::card_types::Layout::Planeswalker)
     }
 
     /// The box a template layer names: `card`, `art`, `title`, `type`,

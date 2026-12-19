@@ -68,6 +68,8 @@ pub struct Face {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardLayout {
     Normal,
+    /// Use the planeswalker frame on this card, without changing its type or counter.
+    Planeswalker,
     Token,
     /// Chapter boxes down the left, the art on the right half.
     Saga,
@@ -118,8 +120,9 @@ pub enum MeldHalf {
 }
 
 impl CardLayout {
-    pub const ALL: [CardLayout; 12] = [
+    pub const ALL: [CardLayout; 13] = [
         CardLayout::Normal,
+        CardLayout::Planeswalker,
         CardLayout::Token,
         CardLayout::Saga,
         CardLayout::Adventure,
@@ -138,6 +141,7 @@ impl CardLayout {
     pub fn parse(text: &str) -> Option<CardLayout> {
         Some(match text.trim().to_ascii_lowercase().replace(['-', ' '], "_").as_str() {
             "" | "normal" => CardLayout::Normal,
+            "planeswalker" => CardLayout::Planeswalker,
             "token" | "double_faced_token" => CardLayout::Token,
             "saga" => CardLayout::Saga,
             "adventure" => CardLayout::Adventure,
@@ -156,6 +160,7 @@ impl CardLayout {
     pub fn name(self) -> &'static str {
         match self {
             CardLayout::Normal => "normal",
+            CardLayout::Planeswalker => "planeswalker",
             CardLayout::Token => "token",
             CardLayout::Saga => "saga",
             CardLayout::Adventure => "adventure",

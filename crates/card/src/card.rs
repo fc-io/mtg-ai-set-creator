@@ -11,9 +11,8 @@ use crate::art_prompts::ArtPrompts;
 pub struct Card {
     /// The title, in the title bar.
     pub name: String,
-    /// How the card's faces are laid out: normal, token, saga, adventure,
-    /// transform, modal_dfc, split, flip, meld, class or battle. Left out, it follows the type
-    /// line ([`Card::card_layout`], `faces.rs`).
+    /// The card's layout, including an optional single-face frame override
+    /// (see [`CardLayout`](crate::CardLayout) and [`Card::card_layout`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
     /// A split card's kind: `aftermath` (the second half turned on the

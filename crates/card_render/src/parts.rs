@@ -105,7 +105,7 @@ pub fn available(card: &Card, root: &Path) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
     for (keyword, _) in card::card_parts::PART_KEYWORDS {
         let wanted = match keyword {
-            "loyaltyplus" | "loyaltyminus" | "loyaltyzero" => card.loyalty.is_some(),
+            "loyaltyplus" | "loyaltyminus" | "loyaltyzero" => card.loyalty.is_some() || ctx.layout.loyalty.is_some(),
             "setsymbol" => true,
             "landsymbol" => crate::render::basic_land_symbol(card).is_some(),
             "mana" => false,

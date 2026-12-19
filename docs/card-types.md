@@ -153,8 +153,10 @@ counter = "Galder"
   English type line. A subtype with the same name does not count. Use
   only one custom type per face. The name, not the filename, identifies
   the type. Duplicate definitions and invalid files are reported.
-- **Layout:** `normal` (default) or `planeswalker`. This picks the template,
-  not a new game engine or a new type of multi-face card.
+- **Layout:** `normal` (default) or `planeswalker`. Set this in the type file
+  for the whole type, or put `layout = "planeswalker"` in a single card's
+  TOML to use that frame on just that card. It doesn't change the card's
+  type or how players use its counters. See the [Rune example](#rune).
 - **Shared use:** `shared = true` means both players may use the permanent
   on the same terms, regardless of who controls it.
 - **Combat:** for an attackable type choose `controller` (its controller
@@ -189,14 +191,18 @@ Rune subtype and has no Galder counters.
 
 ```toml
 name = "Ember Seal"
+layout = "planeswalker"
 mana_cost = "{R}"
 type_line = "Rune"
 galder = 3
 rules_text = """
 (Either player may use or attack this Rune. The other may block. At zero Galder counters, put it into its owner’s graveyard.)
-Whenever a source deals damage to this Rune, remove that many Galder counters from it. That source’s controller may exile the top card of their library and play it until the beginning of their next end step. If the source was a creature, this Rune deals 3 damage to it. Otherwise, that player loses 3 life."""
+−1: Whenever a source deals damage to this Rune, remove that many Galder counters from it. That source’s controller may exile the top card of their library and play it until the beginning of their next end step. If the source was a creature, this Rune deals 3 damage to it. Otherwise, that player loses 3 life."""
 ```
 
+- **Frame.** The `−1:` prefix draws a badge over the left edge beside the
+  damage trigger. Here it means one counter per point of damage, not an
+  activated loyalty ability. The bottom-right shield shows `galder = 3`.
 - **Galder.** The shield shows how many Galder counters the Rune enters
   with. Both players can use it on the same terms. Each Rune says how its
   counters are removed; damage does **not** remove them by default.

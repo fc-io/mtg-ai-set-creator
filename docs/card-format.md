@@ -180,7 +180,7 @@ toughness = "4"
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
 | `defense` | Defense shield, bottom right | For battles. |
 | `galder`, `durability`, … | Starting counter, bottom right | Use the field and minimum from the [custom type](card-types.md#custom-card-types). A [Rune](card-types.md#rune) uses `galder` (at least 1). |
-| `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` (or `aftermath`, `fuse`), `flip`, `meld`, `class`, `leveler` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga, Battle or Class picks that layout, else rules text with a `Level up` line followed by `LEVEL 2-6` lines picks `leveler`, else `normal`. |
+| `layout` | The whole card | `normal`, `planeswalker`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` (or `aftermath`, `fuse`), `flip`, `meld`, `class`, `leveler` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga, Battle or Class picks that layout, else rules text with a `Level up` line followed by `LEVEL 2-6` lines picks `leveler`, else `normal`. |
 | `split_kind` | — | A split card's kind: `aftermath` or `fuse` (or `plain`). Left out, `layout = "aftermath"` or `"fuse"` says, else the halves' text: a second half starting with "Aftermath", or a line starting with "Fuse" ([Split cards](#split-cards)). |
 | `meld_with`, `melds_into` | — | A meld card's partner and the card the two meld into ([Meld cards](#meld-cards)). |
 | `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
@@ -286,6 +286,7 @@ toughness = "2"
 | `layout` | Faces | Drawn as |
 | --- | --- | --- |
 | `normal` | 1 | The M15 frame (planeswalkers get theirs). |
+| `planeswalker` | 1 | Use the planeswalker frame on this card without changing its type. Lines starting with `−1:`, `+1:` or `0:` get a badge on the left. A [custom shield counter](card-types.md#rune) uses the starting loyalty shield. |
 | `token` | 1 | A token as printed: the art fills the frame inside the border, the name in small caps centred on a full-width plate (dark on black tokens), its rules centred on a see-through text box over the art; with no rules text the type line sits at the bottom. Picked by a type line with "Token" (`Token Creature — Soldier`). |
 | `saga` | 1 | Chapter rows down the left (`I — …`, `II, III — …` lines get a light hexagon badge with the numeral, on a ribbon down the frame's edge, the chapters ruled apart), the art on the right half. Picked by the Saga subtype. |
 | `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box, its name and type line in white on bars in the frame's darker colour, as printed. One art, the creature's. |

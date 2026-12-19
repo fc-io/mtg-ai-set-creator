@@ -260,7 +260,9 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
         image: card.clone(),
         card: joined,
         main,
-        layout: layout.name(),
+        // The frame override is visual. Even a real planeswalker is a
+        // normal single-sided card in Cockatrice.
+        layout: if layout == CardLayout::Planeswalker { "normal" } else { layout.name() },
         side: "front",
         related: None,
         token,
@@ -368,6 +370,15 @@ mod tests {
 
     fn card(toml: &str) -> Card {
         Card::from_toml(toml).unwrap()
+    }
+
+    #[test]
+    fn planeswalker_frame_does_not_change_a_runes_type_or_counter_in_cockatrice() {
+        let c = card("name='Stone'\ntype_line='Rune'\nlayout='planeswalker'\ngalder=3\nrules_text='−1: When hit.'");
+        let xml = to_xml(&SetMeta::default(), &[c], |_| None);
+        assert!(xml.contains("<layout>normal</layout>") && xml.contains("<maintype>Rune</maintype>"));
+        assert!(xml.contains("<text>Galder: 3\n−1: When hit.</text>"));
+        assert!(!xml.contains("<loyalty>3"));
     }
 
     #[test]

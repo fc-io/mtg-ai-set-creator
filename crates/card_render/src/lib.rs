@@ -55,7 +55,7 @@ pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
 /// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 17;
+pub const RENDERER_VERSION: u32 = 18;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
@@ -168,6 +168,43 @@ mod tests {
             }
         }
         assert!(shield > 1000 && number > 20, "shield: {shield}, number: {number}");
+    }
+
+    #[test]
+    fn planeswalker_frame_places_a_runes_trigger_badge_and_galder_like_loyalty() {
+        let root = tempfile::tempdir().unwrap();
+        let set = SetMeta::default();
+        let template = Template::for_set(root.path());
+        let mut rune = Card::from_toml(
+            "name='Stone'\ntype_line='Rune'\nmana_cost='{R}'\ngalder=3\nrules_text='−1: Whenever a source deals damage to this Rune, remove that many Galder counters from it.'"
+        ).unwrap();
+        assert!(template.layout_for(&rune).loyalty.is_none());
+        rune.layout = Some("planeswalker".into());
+        let mut walker = rune.clone();
+        walker.layout = None;
+        walker.type_line = Some("Planeswalker".into());
+        walker.extra.remove("galder");
+        walker.loyalty = Some("3".into());
+        let frame = template.layout_for(&walker);
+        assert!(std::ptr::eq(template.layout_for(&rune), frame));
+        assert!(frame.rules.rows && frame.loyalty.is_some());
+        assert!(Layout::m15().for_card(&rune).loyalty.is_some());
+        assert!(parts::available(&rune, root.path()).iter().any(|k| k == "loyaltyminus"));
+        let draw = |c| render(c, &set, root.path(), &RenderOptions::default()).unwrap();
+        let reference = draw(&walker);
+        let stone = draw(&rune);
+        let shield = frame.shield();
+        let panel = frame.rules.panel;
+        // Match the printed shield and the strip spanning both sides of the
+        // text panel's left edge, not just the layout name.
+        for (x, y, pixel) in stone.enumerate_pixels() {
+            let inside =
+                |b: layout::Box2| (b.x..b.x + b.w).contains(&(x as f32)) && (b.y..b.y + b.h).contains(&(y as f32));
+            if inside(shield) || ((panel.y..panel.y + panel.h).contains(&(y as f32)) && (x as f32) < frame.rules.text.x)
+            {
+                assert_eq!(pixel, reference.get_pixel(x, y), "at {x}, {y}");
+            }
+        }
     }
 
     #[test]
