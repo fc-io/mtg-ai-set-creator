@@ -593,16 +593,6 @@ fn parse_action(
                     Value::Null => String::new(),
                     other => other.to_string(),
                 };
-                // One art prompt over several replaces the first, the
-                // default, and keeps the others.
-                if let Some(prompts) = table.get_mut(key).and_then(toml_edit::Item::as_array_mut)
-                    && key == "art_prompt"
-                    && prompts.len() > 1
-                    && !value.is_empty()
-                {
-                    prompts.replace(0, value);
-                    continue;
-                }
                 if value.is_empty() {
                     table.remove(key);
                 } else {
@@ -773,19 +763,12 @@ fn face_table<'a>(table: &'a mut toml::Table, face: usize, filename: &str) -> an
 }
 
 /// `new`'s fields over `table`'s: "" removes a field, `faces` merges
-/// face by face (a face left out, or a field left out of one, is kept),
-/// and one `art_prompt` over several replaces only the first.
+/// face by face (a face left out, or a field left out of one, is kept).
+/// A supplied `art_prompt` replaces the whole value, whether text or a list.
 fn merge(table: &mut toml::Table, new: toml::Table) {
     for (key, value) in new {
         if value.as_str() == Some("") {
             table.remove(&key);
-            continue;
-        }
-        if let (toml::Value::String(_), Some(toml::Value::Array(prompts))) = (&value, table.get_mut(&key))
-            && key == "art_prompt"
-            && prompts.len() > 1
-        {
-            prompts[0] = value;
             continue;
         }
         if let (toml::Value::Array(new_faces), Some(toml::Value::Array(faces))) = (&value, table.get_mut(&key))

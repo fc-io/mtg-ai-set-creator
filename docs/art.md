@@ -69,6 +69,12 @@ its placeholder art drawn as for any new card
 
 ### Several art prompts
 
+Asking for a new prompt replaces the previous prompt or list on that face.
+**Suggest art prompt** and **Art prompt + art** do the same. Retrieve an
+older draft from **History**. To keep alternatives together, ask explicitly:
+“Keep this prompt and add a second option.” To change just one, ask
+“Revise prompt 2.” Generating several images doesn't add prompts.
+
 A card (or face) whose `art_prompt` is a list
 ([card-format.md](card-format.md#art-prompts)) gets a third menu beside
 Style ▾: **Prompt: 1 · A knight in plate holding the… (default) ▾**, one

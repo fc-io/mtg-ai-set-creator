@@ -1038,11 +1038,11 @@ apply: a card has one art prompt, in its own field, in English for the
 image model. An `art_prompt` may be a list, the first the default
 ([card-format.md](card-format.md#art-prompts)): `set_fields` writes one
 from a JSON list (`"art_prompt": ["…", "…"]`), as `update_card` does from
-TOML; one prompt written as text over a list replaces only the first and
-keeps the others (`actions::merge`), so "Suggest art prompt" rewrites
-the default. The system prompt tells the agent to add alternatives only
-when asked, each content-only and in English; it sees them all in the
-open card's TOML. The chip lists such a
+TOML. A new prompt replaces the whole value on that face with one string.
+Earlier prompts stay in History. Only ask for a list when you want
+[alternatives](art.md#several-art-prompts). To revise one numbered prompt,
+the agent writes the full list back with the other entries unchanged.
+The chip lists such a
 field by its path (`lang.sv.name: — → Fespejare`), and a table changed
 by `update_card` field by field too. `update_keyword` and
 `create_keyword` take `"lang": {"sv": {"name", "pattern", "reminder"}}`.

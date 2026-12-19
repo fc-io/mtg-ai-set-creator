@@ -119,10 +119,8 @@ fn set_fields_writes_booleans() {
     assert_eq!(card::Card::from_toml(text).unwrap().auto_reminder, Some(false));
 }
 
-/// set_fields and update_card write a list of art prompts; one written as
-/// text over several replaces only the first, the default.
 #[test]
-fn art_prompts_are_written_as_a_list_and_text_replaces_the_first() {
+fn one_art_prompt_replaces_the_whole_list_and_history_keeps_the_old_prompts() {
     let (_dir, context) = project();
     let list = r#"```actions
 {"actions": [{"type": "set_fields", "filename": "ember_hound", "fields": {"art_prompt": ["A hound of embers", "Embers in the snow"]}}]}
@@ -131,14 +129,54 @@ fn art_prompts_are_written_as_a_list_and_text_replaces_the_first() {
     let [AgentAction::UpdateCard { path, text }] = reply.actions.as_slice() else { panic!("{reply:?}") };
     assert!(text.contains("art_prompt = [\"A hound of embers\", \"Embers in the snow\"]"), "{text}");
     std::fs::write(path, text).unwrap();
-    let first = |text: &str| card::Card::from_toml(text).unwrap().art_prompt.unwrap();
+    let history = card::history::History::open(&context.root).unwrap();
+    let revision = history.commit("Original art directions").unwrap().unwrap();
+    let original = text.clone();
     for answer in [
         r#"{"type": "set_fields", "filename": "ember_hound", "fields": {"art_prompt": "A hound leaps"}}"#,
         r#"{"type": "update_card", "filename": "ember_hound", "toml": "art_prompt = \"A hound leaps\""}"#,
     ] {
         let reply = parse_reply(&context, &format!("```actions\n{{\"actions\": [{answer}]}}\n```"));
         let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
-        assert_eq!(first(text).all(), ["A hound leaps", "Embers in the snow"], "{text}");
+        let updated = card::Card::from_toml(text).unwrap();
+        assert_eq!(updated.art_prompt.unwrap().all(), ["A hound leaps"], "{text}");
+        assert_eq!(updated.art.as_deref(), Some("art/hound.png"));
+        assert!(text.contains("art_prompt = \"A hound leaps\""));
+        std::fs::write(path, text).unwrap();
+        history.commit("Replace the art prompt").unwrap();
+        let past = history.file_at(&revision, "card/ember_hound.toml").unwrap().unwrap();
+        assert_eq!(past, original.as_bytes());
+        std::fs::write(path, &original).unwrap();
+        history.commit("Restore the original prompts").unwrap();
+    }
+}
+
+#[test]
+fn art_prompt_updates_only_the_requested_face_and_honour_explicit_lists() {
+    let (dir, ctx) = delver();
+    let body = DELVER
+        .replace("layout =", "art_prompt = ['Front one', 'Front two']\nlayout =")
+        .replace("power =", "art_prompt = ['Back one', 'Back two']\npower =");
+    std::fs::write(dir.path().join("card/delver_of_secrets.toml"), body).unwrap();
+    for (edit, expected) in [
+        (r#"{"type":"set_fields","fields":{"art_prompt":"New scene"}}"#, vec!["New scene"]),
+        (r#"{"type":"update_card","toml":"art_prompt = 'New scene'"}"#, vec!["New scene"]),
+        (
+            r#"{"type":"set_fields","fields":{"art_prompt":["Back one","Revised two"]}}"#,
+            vec!["Back one", "Revised two"],
+        ),
+        (r#"{"type":"update_card","toml":"art_prompt = ['Back one','Revised two']"}"#, vec!["Back one", "Revised two"]),
+        (r#"{"type":"set_fields","fields":{"power":"4"}}"#, vec!["Back one", "Back two"]),
+    ] {
+        let mut action: serde_json::Value = serde_json::from_str(edit).unwrap();
+        action["filename"] = "delver_of_secrets".into();
+        action["face"] = "back".into();
+        let answer = format!("```actions\n{{\"actions\":[{action}]}}\n```");
+        let reply = parse_reply(&ctx, &answer);
+        let [AgentAction::UpdateCard { text, .. }] = &reply.actions[..] else { panic!("{reply:?}") };
+        let card = Card::from_toml(text).unwrap();
+        assert_eq!(card.art_prompt.unwrap().all(), ["Front one", "Front two"]);
+        assert_eq!(card.faces[0].art_prompt.as_ref().unwrap().all(), expected, "{edit}");
     }
 }
 

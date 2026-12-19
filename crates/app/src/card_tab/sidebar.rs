@@ -136,8 +136,8 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
          framing that suits it (how close, from where, where the subject looks) and not a side \
          profile by default, written in English even in a set in another language. No medium, \
          technique, palette, lighting mood, rendering, artists or \"in the style of\": the card's \
-         art style (shown under the open card) is the look, and the app adds it. Update the card's \
-         art_prompt (its first, the default, when it has several; keep the others).",
+         art style (shown under the open card) is the look, and the app adds it. \
+         Replace the entire art_prompt with one string, not a list. History keeps the previous text.",
     ),
     (
         "Art prompt + art",
@@ -145,7 +145,8 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
          in the picture, what is happening, where, the key moment), in English even in a set in \
          another language, with no medium, technique, palette, lighting mood, rendering, artists or \
          \"in the style of\": the card's art style (shown under the open card) is the look, and the \
-         app adds it. Update its art_prompt, then generate one version of its art (generate_art, n = 1).",
+         app adds it. Replace the entire art_prompt with one string, not a list, then generate one \
+         version of its art (generate_art, n = 1).",
     ),
     (
         "Make a variant",
