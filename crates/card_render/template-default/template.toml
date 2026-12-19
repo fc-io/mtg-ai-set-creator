@@ -22,6 +22,9 @@ size = [1488, 2078]
 [layouts]
 regular = "layouts/m15.toml"
 planeswalker = "layouts/planeswalker.toml"
+# Planeswalkers whose text fits it (at most three loyalty abilities): the
+# shorter frame, with more art.
+planeswalker_short = "layouts/planeswalker_short.toml"
 token = "layouts/token.toml"
 saga = "layouts/saga.toml"
 adventure = "layouts/adventure.toml"

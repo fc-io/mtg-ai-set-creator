@@ -102,6 +102,15 @@ loyalty = "3"
 ![Jace, the Mind Sculptor](screenshots/card-types/planeswalker.jpg)
 
 - `loyalty`: the starting loyalty, in the shield at the bottom right.
+- **Short or tall frame.** As printed, a planeswalker with three
+  abilities or fewer gets the shorter frame, its type line where a
+  regular card's is and 72 px more art. It is used when the text fits
+  there at 24 px or larger, in every language the card has; four
+  abilities, or more text, get the tall frame above. Nothing to set on
+  the card; a set's template can change the rule
+  ([templates.md](templates.md#short-and-tall-planeswalker-frames)).
+
+![Tezzeret the Seeker, three abilities in the short frame](screenshots/card-types/planeswalker-short.jpg)
 - Each line starting with a cost (`+2:`, `0:`, `−1:`, `-X:`) is an
   ability with a loyalty badge; a plain `-` works as a minus sign. Lines
   without a cost are static abilities.
@@ -208,7 +217,8 @@ rules_text = """
 ```
 
 - **Frame.** The `−1:` prefix draws a badge over the left edge beside the
-  damage trigger. Here it means one counter per point of damage, not an
+  damage trigger. With this little text the Rune gets the short
+  planeswalker frame and more art ([Planeswalker](#planeswalker)). Here it means one counter per point of damage, not an
   activated loyalty ability. The bottom-right shield shows `galder = 3`.
 - **Galder.** The shield shows how many Galder counters the Rune enters
   with. Both players can use it on the same terms. Each Rune says how its

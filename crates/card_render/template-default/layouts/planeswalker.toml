@@ -1,8 +1,11 @@
 # The M15 planeswalker frame, in canonical pixels on a 744 × 1039 card:
 # a shorter art window and a tall text box with one row per loyalty
 # ability, the cost badges on the frame's left edge and the starting
-# loyalty in a shield at the bottom right. Picked for any card whose type
-# line says Planeswalker. Boxes are [x, y, width, height], as in m15.toml.
+# loyalty in a shield at the bottom right, as printed on planeswalkers
+# with four loyalty abilities. Picked for a card whose type line says
+# Planeswalker (or with layout = "planeswalker") when its text doesn't fit
+# the shorter frame, planeswalker_short.toml. Boxes are [x, y, width,
+# height], as in m15.toml.
 
 name = "planeswalker"
 width = 744

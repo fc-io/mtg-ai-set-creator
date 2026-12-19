@@ -257,6 +257,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box, the holo stamp
   on rares, the collector line as printed (with the set's `copyright`),
+  the short and tall planeswalker frames, picked by how much text fits
+  ([templates.md](templates.md#short-and-tall-planeswalker-frames)),
   [planeswalker frames on custom cards](card-types.md#rune), [custom types and counters you can edit by hand or in chat](card-types.md#custom-card-types), black/white/silver/borderless
   borders. Colours, shapes, fonts and line breaks are measured against
   printed cards ([templates.md](templates.md#the-defaults-colours)). Fonts are bundled, so a card renders the same on every

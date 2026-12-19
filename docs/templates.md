@@ -55,7 +55,8 @@ template/
 ├── template.toml          the manifest: layers, masks, symbols, set symbol, text styles
 ├── layouts/
 │   ├── m15.toml           where everything goes on a regular card
-│   ├── planeswalker.toml  the planeswalker frame (used for any Planeswalker)
+│   ├── planeswalker.toml  the tall planeswalker frame (four abilities, or long text)
+│   ├── planeswalker_short.toml  the shorter one, more art (three abilities or fewer)
 │   ├── token.toml         tokens; saga.toml, adventure.toml, split.toml,
 │   └── …                  battle.toml, transform.toml, modal_dfc.toml, flip.toml,
 │                          class.toml, leveler.toml, aftermath.toml,
@@ -211,6 +212,7 @@ size = [1488, 2078]
 [layouts]
 regular = "layouts/m15.toml"
 planeswalker = "layouts/planeswalker.toml"
+planeswalker_short = "layouts/planeswalker_short.toml"
 token = "layouts/token.toml"
 saga = "layouts/saga.toml"
 adventure = "layouts/adventure.toml"
@@ -793,7 +795,38 @@ runs down behind the abilities, which sit on a see-through text box
 (`frames/{frame}/textbox-glass.png`) standing on the border, and the
 starting loyalty's shield is tucked into the bottom right corner.
 
-A double-faced card's planeswalker side uses `planeswalker.toml`, and a
+### Short and tall planeswalker frames
+
+Print has two planeswalker frames, and so does the template:
+`planeswalker.toml`, the tall one, and `planeswalker_short.toml`, the
+shorter one printed on planeswalkers with three abilities or fewer. The
+short frame's type line and ability box sit where a regular M15 card's
+do (the type plate at y 586, 72 px lower than the tall frame's 514), so
+72 px more of the art shows above them; the ability box ends where the
+tall one's does, and the cost badges, the loyalty shield, the see-through
+box (`frames/{frame}/textbox-glass-short.png`, its border
+`borders/planeswalker_short/`) and the art running behind it are the
+tall frame's.
+
+Every card drawn in a planeswalker frame (a Planeswalker, a card type
+with `layout = "planeswalker"`, or a card with `layout = "planeswalker"`)
+gets the short frame when
+
+- it has at most three loyalty abilities (lines starting with a cost),
+  and
+- its rules and flavor text fit the short frame's box at the short
+  layout's `rules.min_size` (24 px; the tall frame goes down to 14) or
+  larger, in English and in every language the card has a translation
+  for, so the frame doesn't change with the language drawn.
+
+Otherwise it gets the tall frame: Jace, the Mind Sculptor (four
+abilities) stays tall, Tezzeret the Seeker (three) is short. Raise or
+lower `[rules] min_size` in a set's `layouts/planeswalker_short.toml` to
+use the short frame for less or more text, or set `planeswalker_short =
+"layouts/planeswalker.toml"` under `[layouts]` in `template.toml` to draw
+every planeswalker tall.
+
+A double-faced card's planeswalker side uses a planeswalker frame too, and a
 battle's back and both sides of a meld card `transform.toml` (a meld
 card's back is the melded card drawn twice the size, this card's half of
 it turned sideways). Boxes in every layout:

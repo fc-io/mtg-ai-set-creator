@@ -12,6 +12,7 @@ mod files;
 pub mod manifest;
 mod place;
 pub mod stock;
+mod walker;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -26,14 +27,17 @@ use crate::layout::Layout;
 pub use files::{builtin as builtin_file, builtin_files, copy_default};
 use manifest::{Manifest, merge};
 pub(crate) use place::Placed;
+pub use walker::SHORT_MAX_ABILITIES;
 
 /// A set's template folder, under the set's root.
 pub const DIR: &str = "template";
 /// The manifest, in the template folder.
 pub const MANIFEST: &str = "template.toml";
 
-/// The layouts besides the regular and planeswalker ones, by kind.
-pub const OTHER_LAYOUTS: [&str; 12] = [
+/// The layouts besides the regular and planeswalker ones, by kind
+/// (`planeswalker_short`: the shorter planeswalker frame).
+pub const OTHER_LAYOUTS: [&str; 13] = [
+    "planeswalker_short",
     "token",
     "saga",
     "adventure",
@@ -115,6 +119,8 @@ pub struct Template {
     pub(crate) placed: place::Cache,
     pub(crate) symbols: Mutex<HashMap<(String, u32, bool), Pixmap>>,
     warned: Mutex<HashSet<String>>,
+    /// Whether a planeswalker's texts fit the shorter frame, by their hash.
+    walker_fits: Mutex<HashMap<blake3::Hash, bool>>,
 }
 
 static BUILTIN: LazyLock<Arc<Template>> = LazyLock::new(|| Arc::new(Template::load(None)));
@@ -171,6 +177,7 @@ impl Template {
             placed: Default::default(),
             symbols: Default::default(),
             warned: Default::default(),
+            walker_fits: Default::default(),
         };
         if template.dir.is_none() {
             template.finish();
@@ -207,7 +214,14 @@ impl Template {
             OTHER_LAYOUTS.iter().map(|&name| (name, template.manifest.layouts.file(name).to_string())).collect();
         for (name, file) in files {
             let size = layout_size(name);
-            match template.merged::<Layout>(&file) {
+            // A file of the default's the set doesn't have: another
+            // kind's layout (`planeswalker_short` set to the tall one).
+            let loaded = match template.merged::<Layout>(&file) {
+                Ok(None) if file != format!("layouts/{name}.toml") => Ok(files::builtin(&file)
+                    .and_then(|bytes| toml::from_str::<Layout>(std::str::from_utf8(bytes).ok()?).ok())),
+                loaded => loaded,
+            };
+            match loaded {
                 Ok(Some(layout)) if (layout.width, layout.height) == size => {
                     template.layouts.insert(name, layout);
                 }
@@ -252,7 +266,8 @@ impl Template {
     }
 
     /// The layout for `card` (one face, [`card::Card::face`]): by its
-    /// [`CardLayout`], planeswalkers getting the planeswalker layout
+    /// [`CardLayout`], planeswalkers getting a planeswalker layout (the
+    /// shorter one when their text fits it: [`Template::walker_layout`])
     /// unless the layout is a token, saga, adventure, split or battle one,
     /// and tokens with no rules text their textless layout.
     pub fn layout_for(&self, card: &Card) -> &Layout {
@@ -271,8 +286,8 @@ impl Template {
             CardLayout::Battle => self.layout_named("battle"),
             CardLayout::Flip => self.layout_named("flip"),
             CardLayout::Class => self.layout_named("class"),
-            CardLayout::Planeswalker => &self.planeswalker,
-            _ if Layout::defaults_to_planeswalker(card) => &self.planeswalker,
+            CardLayout::Planeswalker => self.walker_layout(card),
+            _ if Layout::defaults_to_planeswalker(card) => self.walker_layout(card),
             CardLayout::Transform | CardLayout::Meld => self.layout_named("transform"),
             CardLayout::ModalDfc => self.layout_named("modal_dfc"),
             CardLayout::Leveler => self.layout_named("leveler"),

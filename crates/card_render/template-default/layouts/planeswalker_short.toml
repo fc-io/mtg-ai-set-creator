@@ -1,0 +1,84 @@
+# The shorter M15 planeswalker frame, as printed on planeswalkers with
+# three loyalty abilities or fewer: the type line and ability box where a
+# regular M15 card has them (72 px lower than the tall frame's), so the
+# art shows 72 px more above them. Everything else is the tall frame's
+# (planeswalker.toml): the cost badges on the frame's left edge, the
+# loyalty shield at the bottom right, the see-through ability box with
+# the art running down behind it. Picked instead of the tall frame when
+# the card has at most three loyalty abilities and its text fits this
+# box at `rules.min_size` or larger (docs/templates.md).
+
+name = "planeswalker_short"
+width = 744
+height = 1039
+corner_radius = 37.2
+
+frame = [30, 30, 684, 900]
+frame_radius = 12
+frame_corners = [12, 12, 58, 58]
+# The tall frame's ability box, its top 72 px lower.
+frame_tab = [46, 632, 652, 336]
+layer_files = { border = "borders/planeswalker_short/{border}.png", textbox = "frames/{frame}/textbox-glass-short.png" }
+
+[title]
+plate = [43, 49, 658, 62]
+text = [62, 56, 620, 50]
+size = 36
+min_size = 22
+
+[cost]
+right = 688
+center_y = 80
+diameter = 34
+gap = 5
+shadow = [-1, 3]
+
+[art]
+window = [55, 115, 634, 845]
+borderless = [0, 0, 744, 1039]
+
+[type_line]
+plate = [43, 586, 658, 56]
+text = [62, 590, 620, 48]
+size = 31
+min_size = 18
+
+[set_symbol]
+right = 690
+center_y = 614
+height = 43
+max_width = 89
+
+[rules]
+panel = [55, 648, 634, 312]
+# Right of the cost badges.
+text = [104, 652, 580, 304]
+padding = 6
+size = 34
+# The smallest size the text may take in this frame: text that only
+# fits smaller gets the tall frame instead.
+min_size = 24
+line_height = 0.922
+paragraph_gap = 0.5
+flavor_gap = 0.7
+loyalty_indent = 0
+# Each paragraph gets a row of its own, the rows sharing the box's height.
+rows = true
+
+# Only used to keep text clear of the loyalty shield.
+[pt]
+plate = [604, 916, 94, 58]
+text = [606, 920, 90, 44]
+size = 38
+
+[loyalty]
+# The centre of the cost badges, on the frame's left edge.
+badge_x = 62
+badge_size = [72, 50]
+badge_text = 30
+# The starting loyalty, tucked into the bottom right corner, as printed.
+shield = [604, 916, 94, 58]
+
+[collector]
+box = [49, 971, 560, 34]
+size = 18

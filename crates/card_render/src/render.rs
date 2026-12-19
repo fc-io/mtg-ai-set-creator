@@ -109,6 +109,16 @@ pub(crate) fn draw_on(
     canvas.pix
 }
 
+/// What the rules text keeps clear of at the bottom right: the P/T
+/// plate's box, when the card has a P/T, a loyalty or another counter.
+pub(crate) fn rules_avoid(card: &Card, layout: &Layout) -> Option<Box2> {
+    (card.has_power_toughness()
+        || card.plate_value().is_some()
+        || card.shield_value().is_some()
+        || card.defense.is_some())
+    .then_some(layout.pt.plate)
+}
+
 /// `pix`, a landscape card turned upright, with `card`'s collector line
 /// drawn on it in `collector`'s box (on the upright card), as printed
 /// battles and split cards have it along the portrait card's bottom.
@@ -410,11 +420,7 @@ impl Draw<'_> {
             return;
         }
         let area = spec.text.inset(spec.padding);
-        let avoid = (card.has_power_toughness()
-            || card.plate_value().is_some()
-            || card.shield_value().is_some()
-            || card.defense.is_some())
-        .then_some(layout.pt.plate);
+        let avoid = rules_avoid(card, layout);
         let laid = self.fonts.fit_rules(&paras, area, avoid, spec);
         // Planeswalker rows: shaded in turn, running the panel's width. A
         // saga's chapters are only ruled apart, as printed, with the spine

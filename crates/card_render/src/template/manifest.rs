@@ -29,6 +29,10 @@ pub struct Manifest {
 pub struct Layouts {
     pub regular: String,
     pub planeswalker: String,
+    /// The shorter planeswalker frame, for planeswalkers whose text fits
+    /// it ([`super::Template::layout_for`]).
+    #[serde(default = "planeswalker_short")]
+    pub planeswalker_short: String,
     pub token: String,
     pub saga: String,
     pub adventure: String,
@@ -43,11 +47,17 @@ pub struct Layouts {
     pub aftermath_turned: String,
 }
 
+/// A manifest written before the shorter planeswalker frame: the default's.
+fn planeswalker_short() -> String {
+    "layouts/planeswalker_short.toml".into()
+}
+
 impl Layouts {
     /// The file of the layout of kind `name`.
     pub fn file(&self, name: &str) -> &str {
         match name {
             "planeswalker" => &self.planeswalker,
+            "planeswalker_short" => &self.planeswalker_short,
             "token" => &self.token,
             "saga" => &self.saga,
             "adventure" => &self.adventure,

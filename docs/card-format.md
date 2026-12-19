@@ -286,7 +286,7 @@ toughness = "2"
 | `layout` | Faces | Drawn as |
 | --- | --- | --- |
 | `normal` | 1 | The M15 frame (planeswalkers get theirs). |
-| `planeswalker` | 1 | Use the planeswalker frame on this card without changing its type. Lines starting with `−1:`, `+1:` or `0:` get a badge on the left. A [custom shield counter](card-types.md#rune) uses the starting loyalty shield. |
+| `planeswalker` | 1 | Use the planeswalker frame on this card without changing its type (the short or the tall one, by how much text fits: [Planeswalker](card-types.md#planeswalker)). Lines starting with `−1:`, `+1:` or `0:` get a badge on the left. A [custom shield counter](card-types.md#rune) uses the starting loyalty shield. |
 | `token` | 1 | A token as printed: the art fills the frame inside the border, the name in small caps centred on a full-width plate (dark on black tokens), its rules centred on a see-through text box over the art; with no rules text the type line sits at the bottom. Picked by a type line with "Token" (`Token Creature — Soldier`). |
 | `saga` | 1 | Chapter rows down the left (`I — …`, `II, III — …` lines get a light hexagon badge with the numeral, on a ribbon down the frame's edge, the chapters ruled apart), the art on the right half. Picked by the Saga subtype. |
 | `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box, its name and type line in white on bars in the frame's darker colour, as printed. One art, the creature's. |
