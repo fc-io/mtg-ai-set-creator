@@ -73,10 +73,11 @@ repo = "fc-io/mtg-sample-set"
 
 The app lists the repository's releases through the GitHub API, takes the
 newest `sample-set-v<N>` by number (not date; drafts and the app's own
-releases are skipped), downloads its manifest and zip by asset id, and
+releases are skipped), downloads its manifest and zip together by asset id, and
 sends the signed-in GitHub token with the requests when there is one (to
 the API only: the redirect to GitHub's storage doesn't get it). The
-default repository is public, so anyone can download without signing in.
+two files enter the cache only after the checksum passes. The default
+repository is public, so anyone can download without signing in.
 From a private repository only collaborators can; without a token GitHub
 answers 404, which the app takes as "sign in". To publish elsewhere:
 `MTG_SAMPLE_REPO=<owner>/<repo> script/publish-sample`, and point the

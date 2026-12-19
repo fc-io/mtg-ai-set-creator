@@ -250,6 +250,31 @@ fn downloads_checks_caches_and_unpacks_the_sample() {
 }
 
 #[test]
+fn incomplete_or_damaged_transfers_never_enter_the_cache() {
+    for failed in ["missing", "corrupt", "wrong-version"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut routes, mut manifest) = published(dir.path());
+        let meta = "/repos/fc/sample/releases/assets/22";
+        match failed {
+            "missing" => {
+                routes.remove(meta);
+            }
+            "corrupt" => {
+                routes.get_mut("/repos/fc/sample/releases/assets/21").unwrap().push(0);
+            }
+            _ => {
+                manifest.version += 1;
+                routes.insert(meta.into(), serde_json::to_vec(&manifest).unwrap());
+            }
+        }
+        let source = Source { api: stub(routes, None), repo: "fc/sample".into() };
+        let cache = Cache::new(dir.path().join("cache"));
+        assert!(fetch(&source, None, &cache, &|_, _| {}).is_err(), "{failed}");
+        assert_eq!(std::fs::read_dir(cache.dir).unwrap().count(), 0, "{failed}");
+    }
+}
+
+#[test]
 fn a_public_release_needs_no_sign_in() {
     let dir = tempfile::tempdir().unwrap();
     let (routes, manifest) = published(dir.path());

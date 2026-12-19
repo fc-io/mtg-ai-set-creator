@@ -1,6 +1,6 @@
 //! Downloading the sample set: the newest `sample-set-v<N>` release of
-//! the source repository (the `sample.repo` setting), its manifest, then
-//! its zip, checked against the manifest's SHA-256 and kept in a cache
+//! the source repository (the `sample.repo` setting), its manifest and
+//! its zip in parallel, checked against the manifest's SHA-256 and kept in a cache
 //! folder so a reset works offline after the first download. Through
 //! `curl`, as [`crate::github`]; the token (when signed in) goes on
 //! stdin, and only to the API: the asset's redirect to GitHub's storage
@@ -94,6 +94,10 @@ fn curl(
         config.push_str(&format!("output = {}\n", quote(&output.to_string_lossy())));
     }
     config.push_str("write-out = \"\\n%{http_code}\"\n");
+    if output.is_none() {
+        // A release list includes all builds and their notes, often over 1 MB.
+        config.push_str("compressed\n");
+    }
     let mut child = card::platform::command("curl")
         .args(["-K", "-"])
         .stdin(std::process::Stdio::piped())
@@ -102,37 +106,35 @@ fn curl(
         .spawn()
         .map_err(|err| FetchError::Other(anyhow::anyhow!("couldn't run curl: {err}")))?;
     child.stdin.take().expect("piped stdin").write_all(config.as_bytes())?;
-    // stdout is small (the listing, or only the status), so polling for the
-    // progress can't block curl on a full pipe for long.
-    let stdout = child.stdout.take().expect("piped stdout");
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        std::io::Read::read_to_end(&mut { stdout }, &mut out).ok();
-        out
-    });
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
+    // Wait for completion rather than rounding each request up to the
+    // next progress tick. Drain both pipes even on a large response.
+    let result = if let Some(path) = output {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(child.wait_with_output());
+        });
+        loop {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(result) => break result?,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    progress(std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0));
+                }
+                Err(_) => return Err(FetchError::Other(anyhow::anyhow!("the download stopped unexpectedly"))),
+            }
         }
-        if let Some(output) = output {
-            progress(std::fs::metadata(output).map(|meta| meta.len()).unwrap_or(0));
-        }
-        std::thread::sleep(Duration::from_millis(100));
+    } else {
+        child.wait_with_output()?
     };
-    let stdout = reader.join().unwrap_or_default();
-    let mut stderr = String::new();
-    if let Some(mut pipe) = child.stderr.take() {
-        std::io::Read::read_to_string(&mut pipe, &mut stderr).ok();
-    }
-    if !status.success() {
-        let detail = stderr.trim().trim_start_matches("curl: ").to_string();
-        let code = status.code().unwrap_or(-1);
+    if !result.status.success() {
+        let detail = String::from_utf8_lossy(&result.stderr).trim().trim_start_matches("curl: ").to_string();
+        let code = result.status.code().unwrap_or(-1);
         return Err(if offline_code(code) {
             FetchError::Offline(detail)
         } else {
             FetchError::Other(anyhow::anyhow!("the download failed: {detail}"))
         });
     }
+    let stdout = result.stdout;
     let split = stdout.iter().rposition(|&byte| byte == b'\n').unwrap_or(0);
     let code = String::from_utf8_lossy(&stdout[split..]).trim().parse().unwrap_or(0);
     let body = stdout[..split].to_vec();
@@ -164,7 +166,7 @@ pub fn latest(source: &Source, token: Option<&str>) -> Result<Release, FetchErro
         .ok_or_else(|| FetchError::Other(anyhow::anyhow!("No sample set has been published in {} yet", source.repo)))
 }
 
-/// Downloads an asset to `to` (through a `.partial` file).
+/// Downloads an asset into the temporary staging directory.
 fn download(
     source: &Source,
     token: Option<&str>,
@@ -173,13 +175,10 @@ fn download(
     progress: &dyn Fn(u64),
 ) -> Result<(), FetchError> {
     let url = format!("{}/repos/{}/releases/assets/{}", source.api, source.repo, asset.id);
-    let partial = to.with_file_name(format!("{}.partial", asset.name));
-    let (code, _) = curl(&url, token, "application/octet-stream", Some(&partial), progress)?;
+    let (code, _) = curl(&url, token, "application/octet-stream", Some(to), progress)?;
     if code != 200 {
-        std::fs::remove_file(&partial).ok();
         return Err(refused(code, source, token));
     }
-    std::fs::rename(&partial, to)?;
     Ok(())
 }
 
@@ -229,16 +228,27 @@ impl Cache {
             return Ok(cached);
         }
         std::fs::create_dir_all(&self.dir)?;
-        let manifest_path = self.dir.join(&release.manifest.name);
-        download(source, token, &release.manifest, &manifest_path, &|_| {})?;
+        // Both asset ids and the download size are in the release listing.
+        // Leave the cache untouched until both transfers and the checksum
+        // succeed. Staging beside the cache also keeps renames local.
+        let staging = tempfile::tempdir_in(&self.dir)?;
+        let manifest_path = staging.path().join(&release.manifest.name);
+        let archive = staging.path().join(&release.zip.name);
+        std::thread::scope(|scope| {
+            let metadata = scope.spawn(|| download(source, token, &release.manifest, &manifest_path, &|_| {}));
+            let transfer = download(source, token, &release.zip, &archive, &|done| progress(done, release.zip.size));
+            metadata.join().map_err(|_| FetchError::Other(anyhow::anyhow!("the manifest download stopped")))??;
+            transfer
+        })?;
         let manifest = Manifest::read(&manifest_path)?;
-        let total = manifest.size.max(release.zip.size);
-        let zip = self.dir.join(&release.zip.name);
-        download(source, token, &release.zip, &zip, &|done| progress(done, total))?;
-        if let Err(err) = pack::verify(&zip, &manifest) {
-            std::fs::remove_file(&zip).ok();
-            return Err(err.into());
+        if manifest.version != release.version {
+            return Err(FetchError::Other(anyhow::anyhow!("the sample set manifest has the wrong version")));
         }
+        pack::verify(&archive, &manifest)?;
+        let zip = self.dir.join(&release.zip.name);
+        std::fs::rename(archive, &zip)?;
+        std::fs::rename(manifest_path, self.dir.join(&release.manifest.name))?;
+        let total = manifest.size;
         progress(total, total);
         Ok((manifest, zip))
     }

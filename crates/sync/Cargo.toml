@@ -20,6 +20,4 @@ toml.workspace = true
 toml_edit.workspace = true
 # The downloadable sample set's zip (sample/pack.rs).
 zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2"] }
-
-[dev-dependencies]
 tempfile.workspace = true
