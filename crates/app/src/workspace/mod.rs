@@ -597,8 +597,8 @@ impl Workspace {
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;
         self.revealed = None;
-        self.refresh_entries_from(cx);
         self.load_filters(&root, cx);
+        self.refresh_entries_from(cx);
         self.open_history(&root, cx);
         self.github_project_opened(cx);
         let migrated = self.migrate_pick_order(&root, cx);
@@ -723,11 +723,12 @@ impl Workspace {
         }));
     }
 
-    fn refresh_entries_from(&mut self, cx: &App) {
+    fn refresh_entries_from(&mut self, cx: &mut Context<Self>) {
         self.refresh_tree_rows(cx);
         // One still being read would be older than this.
         self.search_build = None;
         self.search = tree_filter::Index::build(&self.root(cx));
+        self.sync_filter_facts(cx);
     }
 
     /// The tree's rows read again now, and its search index (which reads

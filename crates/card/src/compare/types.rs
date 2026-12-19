@@ -78,6 +78,7 @@ pub fn plural(word: &str) -> String {
         Some(CardType::Sorcery) => "Sorceries".into(),
         Some(CardType::Other) => "Other cards".into(),
         Some(kind) => format!("{}s", kind.label()),
+        None if word == crate::filter::ALL_CUSTOM_TYPES => "All custom types".into(),
         None if word == "battle" => "Battles".into(),
         None => {
             let word = word.replace('_', " ");

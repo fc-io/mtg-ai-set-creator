@@ -58,12 +58,7 @@ impl Pick {
     fn apply(&self, filter: &mut CardFilter) {
         match self {
             Pick::Change(change) => change(filter),
-            Pick::Type(word) => match filter.types.iter().position(|t| t == word) {
-                Some(ix) => {
-                    filter.types.remove(ix);
-                }
-                None => filter.types.push(word.to_string()),
-            },
+            Pick::Type(word) => filter.toggle_type(word),
         }
     }
 }

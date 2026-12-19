@@ -111,9 +111,11 @@ impl FilterState {
     }
 
     /// Takes in what the workspace worked out from the set's cards.
-    pub fn set_facts(&mut self, type_words: Vec<String>, counts: (usize, usize), cx: &mut Context<Self>) {
+    pub fn set_facts(&mut self, type_words: &[String], counts: (usize, usize), cx: &mut Context<Self>) {
         if self.type_words != type_words || self.counts != counts {
-            self.type_words = type_words;
+            if self.type_words != type_words {
+                self.type_words = type_words.to_vec();
+            }
             self.counts = counts;
             cx.notify();
         }

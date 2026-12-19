@@ -138,7 +138,7 @@ const OTHER_TYPES: [&str; 15] = [
 ];
 
 pub fn reserved_type(name: &str) -> bool {
-    MAIN_TYPES.contains(&name) || OTHER_TYPES.contains(&name) || name == OTHER_TYPE
+    MAIN_TYPES.iter().chain(&OTHER_TYPES).chain([&OTHER_TYPE]).any(|key| key.eq_ignore_ascii_case(name))
 }
 
 /// What a card is filtered by beside the card itself.
@@ -243,6 +243,10 @@ fn colors_of(card: &Card) -> Vec<ManaColor> {
 /// the overview's Type ▾ "Other".
 pub const OTHER_TYPE: &str = "other";
 
+/// Matches any set-defined type, including the default Rune. A type
+/// name is a single word, so it cannot collide with this filter key.
+pub const ALL_CUSTOM_TYPES: &str = "all_custom_types";
+
 /// Whether `word` is one of the type words of the card (or of a face),
 /// or its layout ([`Card::card_layout`]); [`OTHER_TYPE`] for a card with
 /// no main type ([`stats::CardType::all_of`]) that isn't a battle or custom type.
@@ -252,9 +256,11 @@ fn has_type(card: &Card, word: &str) -> bool {
             && !has_type(card, "battle")
             && !(0..card.face_count()).any(|ix| card.definition(ix).is_some());
     }
-    let lines =
-        std::iter::once(card.type_line.as_deref()).chain(card.faces.iter().map(|face| face.type_line.as_deref()));
-    lines.flatten().any(|line| line_has(card, line, word)) || card.card_layout().name() == word
+    type_lines(card).any(|line| line_has(card, line, word)) || card.card_layout().name() == word
+}
+
+fn type_lines(card: &Card) -> impl Iterator<Item = &str> {
+    card.type_line.iter().chain(card.faces.iter().filter_map(|face| face.type_line.as_ref())).map(String::as_str)
 }
 
 /// [`has_type`] by the front's type line only (and the layout), for
@@ -267,6 +273,9 @@ fn front_has_type(card: &Card, word: &str) -> bool {
 }
 
 fn line_has(card: &Card, line: &str, word: &str) -> bool {
+    if word == ALL_CUSTOM_TYPES {
+        return card.types.matching(line).is_some();
+    }
     if let Some(def) = card.types.get(word) {
         return card.types.matches(line).any(|found| found.name == def.name);
     }
@@ -292,20 +301,35 @@ pub fn type_words<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Vec<&'a str>
     let cards: Vec<&Card> = cards.into_iter().collect();
     let mut words: Vec<&'a str> = MAIN_TYPES.to_vec();
     words.extend(OTHER_TYPES.iter().filter(|word| cards.iter().any(|card| has_type(card, word))));
+    let mut custom = std::collections::BTreeSet::new();
     for card in cards {
-        for ix in 0..card.face_count() {
-            if let Some(def) = card.definition(ix)
-                && let Some(key) = card.types.key(&def.name)
-                && !words.contains(&key)
-            {
-                words.push(key);
-            }
+        for line in type_lines(card) {
+            custom.extend(card.types.matches(line).filter_map(|def| card.types.key(&def.name)));
         }
+    }
+    if !custom.is_empty() {
+        words.push(ALL_CUSTOM_TYPES);
+        words.extend(custom);
     }
     words
 }
 
 impl CardFilter {
+    /// The group and individual custom choices replace each other;
+    /// built-in types can be selected alongside either.
+    pub fn toggle_type(&mut self, word: &str) {
+        if let Some(ix) = self.types.iter().position(|key| key == word) {
+            self.types.remove(ix);
+            return;
+        }
+        if word == ALL_CUSTOM_TYPES {
+            self.types.retain(|key| reserved_type(key));
+        } else if !reserved_type(word) {
+            self.types.retain(|key| key != ALL_CUSTOM_TYPES);
+        }
+        self.types.push(word.to_owned());
+    }
+
     /// This filter with its type left out, counted the same way: what a
     /// type's share is out of. With [`CostMode::EachFace`] and a type
     /// chosen, every type is chosen instead, so each face that passes
@@ -313,9 +337,12 @@ impl CardFilter {
     /// as they are two instants) and a share stays within 100%.
     pub fn untyped(&self) -> CardFilter {
         let types = match (self.costs, self.types.is_empty()) {
-            (CostMode::EachFace, false) => {
-                crate::stats::CardType::ALL.iter().map(|kind| kind.key().to_string()).collect()
-            }
+            (CostMode::EachFace, false) => crate::stats::CardType::ALL
+                .iter()
+                .map(|kind| kind.key())
+                .chain(["battle", ALL_CUSTOM_TYPES])
+                .map(str::to_owned)
+                .collect(),
             _ => Vec::new(),
         };
         CardFilter { types, ..self.clone() }

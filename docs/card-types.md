@@ -172,8 +172,12 @@ counter = "Galder"
   label. Use the same language codes as [card translations](languages.md).
   A type line translated on the card itself takes precedence.
 
-The type appears in the Type filter. The editor checks its counter,
-offers a suggestion for it and includes the definition in the AI context.
+The **Type** filter lists a custom type once a card in the set uses it
+on either face. Choose **All custom types** to see them together. An
+unused definition or a subtype such as `Enchantment — Rune` doesn't count.
+
+The editor checks the counter, offers a suggestion for it and includes
+the definition in the AI context.
 Cockatrice exports put the starting value in the text as well as on
 the rendered card. Existing Runes work even without a type file.
 

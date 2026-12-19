@@ -784,7 +784,7 @@ adds 10 more, and it follows every new commit
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
   section for each part: colour (WUBRG with "including"/"exactly",
   multicolour, colourless, land), rarity, card type (tokens, sagas,
-  double-faced cards… once the set has them), a mana value range, costs
+  double-faced cards and [custom types](card-types.md#custom-card-types) used in the set), a mana value range, costs
   (**Each face** or **Card's mana cost only**: what type, colour and
   mana value judge, below), rules text (below), lints
   (errors, warnings, none), art (has, missing) and review (flagged), each with a Reset, and

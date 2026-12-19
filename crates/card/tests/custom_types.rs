@@ -1,7 +1,7 @@
 use card::{
     Card,
     card_types::{self, Catalog, Definition},
-    filter::{CardFilter, Facts, OTHER_TYPE},
+    filter::{ALL_CUSTOM_TYPES, CardFilter, CostMode, Facts, MAIN_TYPES, OTHER_TYPE, type_words},
     fresh::{FreshField, FreshRequest, strip_for},
     lint,
     missing::missing_fields,
@@ -117,4 +117,50 @@ fn definitions_are_checked_and_do_not_shadow_builtin_fields() {
     assert!(!has(&card, "counter-invalid"));
     assert!(!Catalog::default().get("Rune").unwrap().counter.as_ref().unwrap().valid("0"));
     assert!(has(&set.parse_card("name='Both'\ntype_line='Site Rune'").unwrap(), "counter-ambiguous"));
+}
+
+#[test]
+fn custom_choices_are_unique_and_come_from_used_types_on_any_face() {
+    let dir = tempfile::tempdir().unwrap();
+    card_types::create(dir.path()).unwrap();
+    fs::write(dir.path().join(card_types::DIR).join("quest.toml"), "name='Quest'").unwrap();
+    let set = load_set(dir.path()).unwrap();
+    let aura = set.parse_card("name='Mark'\ntype_line='Enchantment — Rune'").unwrap();
+    let gate = set.parse_card(GATE).unwrap();
+    let back = set
+        .parse_card(
+            "name='Map'\ntype_line='Artifact'\nlayout='modal_dfc'\n[[faces]]\nname='Stone'\ntype_line='Rune'\ngalder=3",
+        )
+        .unwrap();
+    assert_eq!(type_words([]), MAIN_TYPES);
+    assert_eq!(type_words([&aura]), MAIN_TYPES);
+    let words = type_words([&back, &gate, &gate, &aura]);
+    assert!(words.ends_with(&[ALL_CUSTOM_TYPES, "fortress", "rune"]));
+    assert!(!words.contains(&"quest"));
+    let all = filter(ALL_CUSTOM_TYPES);
+    assert!(all.matches(&gate, Facts::default()));
+    assert!(all.untyped().matches(&gate, Facts::default()));
+    assert!(!all.matches(&aura, Facts::default()));
+    // A costless back matches the card, but isn't counted as a separate spell.
+    assert_eq!(all.passing_parts(&back), [None]);
+    let mut back = back;
+    back.faces[0].mana_cost = Some("{R}".into());
+    assert_eq!(all.passing_parts(&back), [Some(1)]);
+    assert_eq!(filter("rune").passing_parts(&back), [Some(1)]);
+    assert!(!filter("fortress").matches(&back, Facts::default()));
+    assert!(!CardFilter { costs: CostMode::Card, ..all }.matches(&back, Facts::default()));
+}
+
+#[test]
+fn selecting_the_custom_group_replaces_only_individual_custom_choices() {
+    let mut f = filter("creature");
+    f.toggle_type("fortress");
+    f.toggle_type("rune");
+    assert_eq!(f.types, ["creature", "fortress", "rune"]);
+    f.toggle_type(ALL_CUSTOM_TYPES);
+    assert_eq!(f.types, ["creature", ALL_CUSTOM_TYPES]);
+    f.toggle_type("rune");
+    assert_eq!(f.types, ["creature", "rune"]);
+    f.toggle_type("rune");
+    assert_eq!(f.types, ["creature"]);
 }

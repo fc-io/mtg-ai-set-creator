@@ -48,17 +48,10 @@ impl FiltersView {
     }
 }
 
-fn toggle(list: &mut Vec<String>, key: &str) {
-    if let Some(ix) = list.iter().position(|item| item == key) {
-        list.remove(ix);
-    } else {
-        list.push(key.to_string());
-    }
-}
-
 /// A type word as a chip reads it.
 pub(crate) fn type_label(word: &str) -> String {
     match word {
+        card::filter::ALL_CUSTOM_TYPES => "All custom types".into(),
         "modal_dfc" => "Modal DFC".into(),
         "transform" => "Transform (DFC)".into(),
         word => {
@@ -259,13 +252,7 @@ impl FiltersView {
         let mut row = chips();
         for (ix, word) in words.iter().cloned().enumerate() {
             let on = filter.types.contains(&word);
-            row = row.child(self.chip(
-                ("filters-type", ix),
-                type_label(&word),
-                on,
-                move |f| toggle(&mut f.types, &word),
-                cx,
-            ));
+            row = row.child(self.chip(("filters-type", ix), type_label(&word), on, move |f| f.toggle_type(&word), cx));
         }
         self.section(Criterion::CardType, filter, row, cx)
     }

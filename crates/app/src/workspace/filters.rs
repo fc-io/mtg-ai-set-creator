@@ -27,21 +27,20 @@ impl Workspace {
             this.refresh_batch_confirm(cx);
             cx.notify();
         }));
-        self.sync_filter_facts(cx);
     }
 
     /// Gives the filter state what it offers and counts, from the tree's
     /// index of the set.
     pub(super) fn sync_filter_facts(&mut self, cx: &mut Context<Self>) {
-        let mut words: Vec<String> =
-            card::filter::type_words(self.search.cards()).into_iter().map(str::to_owned).collect();
-        for key in self.project.read(cx).set.card_types.keys() {
-            if !words.iter().any(|w| w == key) {
-                words.push(key.to_owned());
+        let words = self.search.type_words();
+        self.filters.update(cx, |state, cx| {
+            // A removed type must not leave a selected, invisible filter.
+            let available = |key: &String| card::filter::reserved_type(key) || words.contains(key);
+            if !state.filter().types.iter().all(available) {
+                state.change(|filter| filter.types.retain(available), cx);
             }
-        }
-        let counts = self.search.card_counts(self.filters.read(cx).filter());
-        self.filters.update(cx, |state, cx| state.set_facts(words, counts, cx));
+            state.set_facts(words, self.search.card_counts(state.filter()), cx);
+        });
     }
 
     /// Passes the search box's words on to the card views.

@@ -164,6 +164,8 @@ pub struct Index {
     /// What a flagged card's tree row says of its thread: the latest
     /// comment, `""` without one.
     flag_tips: HashMap<PathBuf, String>,
+    /// Choices depend on this snapshot, not the current search or other filters.
+    type_words: OnceLock<Vec<String>>,
     /// Each card's lints and art, worked out once a filter needs them.
     facts: OnceLock<Vec<Facts>>,
     /// The names the agent's answers link ([`crate::agent::card_links`]),
@@ -292,6 +294,7 @@ impl Index {
             cards,
             card_at,
             flag_tips,
+            type_words: OnceLock::new(),
             facts: OnceLock::new(),
             links: OnceLock::new(),
         }
@@ -315,6 +318,10 @@ impl Index {
     /// The set's cards that parse.
     pub fn cards(&self) -> impl Iterator<Item = &Card> {
         self.cards.iter().map(|(_, card)| card)
+    }
+
+    pub fn type_words(&self) -> &[String] {
+        self.type_words.get_or_init(|| card::filter::type_words(self.cards()).into_iter().map(str::to_owned).collect())
     }
 
     /// The card in the file at `path` as last read, if it parses.

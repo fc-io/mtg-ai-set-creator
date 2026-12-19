@@ -232,3 +232,52 @@ fn the_set_tree_comparisons_and_art_tools_share_the_bar(cx: &mut gpui_kit::TestA
         });
     }
 }
+
+#[gpui_kit::test]
+fn custom_type_choices_follow_the_whole_set_not_the_filtered_results(cx: &mut gpui_kit::TestAppContext) {
+    use card::filter::{ALL_CUSTOM_TYPES, reserved_type};
+
+    let dir = set_folder("name='Test'", &[("alpha", ALPHA)]);
+    card::card_types::create(dir.path()).unwrap(); // Unused Fortress definition.
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    let custom = |cx: &mut VisualTestContext| {
+        filters.read_with(cx, |state, _| {
+            state.type_words().iter().filter(|w| !reserved_type(w)).cloned().collect::<Vec<_>>()
+        })
+    };
+    let refresh = |cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, _, cx| this.refresh_entries_from(cx));
+        draw(cx);
+    };
+    assert!(custom(cx).is_empty());
+    let stone = dir.path().join("card/stone.toml");
+    std::fs::write(&stone, "name='Stone'\ntype_line='Rune'\ngalder=3").unwrap();
+    refresh(cx);
+    assert_eq!(custom(cx), [ALL_CUSTOM_TYPES, "rune"]);
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    draw(cx);
+    click("cards-filter-more", cx);
+    let group =
+        filters.read_with(cx, |state, _| state.type_words().iter().position(|w| w == ALL_CUSTOM_TYPES).unwrap());
+    click(&format!("cards-filter-more-type-{group}"), cx);
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (1, 2));
+    assert_eq!(crate::filters::FilterState::load(dir.path()).filter().types, [ALL_CUSTOM_TYPES]);
+    std::fs::write(dir.path().join("card/tower.toml"), "name='Tower'\ntype_line='Fortress'\ndurability=2").unwrap();
+    refresh(cx);
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (2, 3));
+    filters.update(cx, |state, cx| state.change(|f| f.toggle_type("rune"), cx));
+    draw(cx);
+    assert_eq!(custom(cx), [ALL_CUSTOM_TYPES, "fortress", "rune"]);
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (1, 3));
+    std::fs::write(&stone, "name='Mark'\ntype_line='Enchantment — Rune'").unwrap();
+    refresh(cx);
+    assert_eq!(custom(cx), [ALL_CUSTOM_TYPES, "fortress"]);
+    assert!(filters.read_with(cx, |state, _| state.filter().types.is_empty()));
+    filters.update(cx, |state, cx| state.change(|f| f.toggle_type(ALL_CUSTOM_TYPES), cx));
+    std::fs::remove_file(dir.path().join("card/tower.toml")).unwrap();
+    refresh(cx);
+    assert!(custom(cx).is_empty());
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (2, 2));
+    assert!(super::load_card_filter(dir.path()).types.is_empty());
+}
