@@ -32,12 +32,19 @@ pub fn lint_fields(id: &str) -> &'static [&'static str] {
         "mana-cost-syntax" => &["mana_cost"],
         "pt-non-creature" => &["type_line", "power", "toughness"],
         "loyalty-hyphen" | "loyalty-non-planeswalker" => &["type_line", "loyalty"],
-        "strength-invalid" | "strength-non-rune" => &["type_line", "strength"],
+        // The key can be any set-defined field, including a legacy spelling.
+        "counter-invalid" | "counter-wrong-type" | "counter-ambiguous" => &[],
         "defense-non-battle" => &["type_line", "defense"],
         "face-name-missing" => &["name", "type_line"],
         "lore-speaker-missing" => &["flavor_text"],
         _ => &[],
     }
+}
+
+#[test]
+fn counter_feedback_includes_the_actual_field() {
+    let source = "name='Tower'\ntype_line='Fortress'\ndurability=-2";
+    assert!(card_text(source, lint_fields("counter-invalid")).contains("durability=-2"));
 }
 
 /// What the agent sees of a card file's `text`: `fields` of the front and

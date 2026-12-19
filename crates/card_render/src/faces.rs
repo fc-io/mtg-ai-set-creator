@@ -228,8 +228,7 @@ impl Draw<'_> {
         let shaped = t.fonts.fit_line(&types, Face::Type, line.size, line.min_size, line.text.w);
         t.line(Face::Type, &shaped, line.text.x, line.text);
         t.night = false;
-        let text =
-            Card { power: None, toughness: None, loyalty: None, defense: None, strength: None, ..adventure.clone() };
+        let text = Card { power: None, toughness: None, loyalty: None, defense: None, ..adventure.clone() };
         t.rules(&text);
     }
 

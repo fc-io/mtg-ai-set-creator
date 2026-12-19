@@ -64,28 +64,54 @@ fn old_values(field: FreshField) -> Vec<&'static str> {
         FreshField::Rarity => vec!["rarity = \"mythic\"", "| mythic |"],
         FreshField::ManaCost => vec!["{3}{G}{U}"],
         FreshField::PowerToughness => vec!["power = \"7\"", "toughness = \"9\"", "7/9"],
-        FreshField::Loyalty | FreshField::Defense | FreshField::Strength => vec![],
+        FreshField::Loyalty | FreshField::Defense | FreshField::Counter => vec![],
     }
 }
 
 #[test]
-fn a_rune_suggestion_replaces_only_a_valid_strength() {
-    let (_dir, context) = set_with("seal.toml", "name = 'Seal'\ntype_line = 'Rune'\nstrength = 27\n");
-    let request = FreshRequest::new(FreshField::Strength, 0);
-    assert!(!user_part(&context, request).contains("strength = 27"));
+fn a_custom_counter_uses_its_own_name_and_minimum() {
+    let (dir, mut context) = set_with("gate.toml", "name='Gate'\ntype_line='Fortress'\ndurability=27\n");
+    let file = card::card_types::create(dir.path()).unwrap();
+    let source = std::fs::read_to_string(&file).unwrap().replace("minimum = 1", "minimum = 5");
+    std::fs::write(file, source).unwrap();
+    context.set = card::project::load_set(dir.path()).unwrap();
+    let request = FreshRequest::new(FreshField::Counter, 0);
+    let prompt = user_part(&context, request);
+    assert!(
+        prompt.contains("durability") && prompt.contains("at least 5") && prompt.contains("Opponents may attack"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("durability=27"));
+    let check = |fields| {
+        super::check(
+            &context,
+            request,
+            &[serde_json::json!({"type":"set_fields","filename":"gate.toml","fields":fields})],
+        )
+    };
+    assert!(check(serde_json::json!({"strength":6})).is_err());
+    assert!(check(serde_json::json!({"durability":4})).is_err());
+    assert!(check(serde_json::json!({"durability":6})).is_ok());
+}
+
+#[test]
+fn a_rune_suggestion_replaces_only_a_valid_galder() {
+    let (_dir, context) = set_with("seal.toml", "name = 'Seal'\ntype_line = 'Rune'\ngalder = 27\n");
+    let request = FreshRequest::new(FreshField::Counter, 0);
+    assert!(!user_part(&context, request).contains("galder = 27"));
     let suggest = |value: &str| {
         super::check(
             &context,
             request,
             &[serde_json::json!({
-                "type":"set_fields", "filename":"seal.toml", "fields":{"strength":value}
+                "type":"set_fields", "filename":"seal.toml", "fields":{"galder":value}
             })],
         )
     };
     for value in ["0", "-1", "1.5", "X"] {
         assert!(suggest(value).is_err());
     }
-    assert_eq!(suggest("3").unwrap()["fields"]["strength"], "3");
+    assert_eq!(suggest("3").unwrap()["fields"]["galder"], "3");
 }
 
 #[test]

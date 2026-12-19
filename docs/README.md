@@ -18,6 +18,7 @@ my-set/
 ├── card art/      # images named after the cards
 ├── lore/          # the world, characters, creature types (Markdown)
 ├── keywords/      # the set's own keywords
+├── card types/    # custom types and their counters
 ├── art styles/    # the styles art is drawn in
 ├── template/      # the card template: frames, symbols, fonts
 ├── print runs/    # physical cards on sheets
@@ -80,6 +81,9 @@ mistakes the app catches, your own fields like `notes` and `x_…`):
 and lints: [set-format.md](set-format.md).
 
 ## Card types
+
+[Define a custom type](card-types.md#custom-card-types) with a counter,
+layout, combat rules and translated names, without changing the app.
 
 Normal cards, planeswalkers, tokens, sagas, classes, levelers,
 adventures, transform and modal double-faced cards, battles, split,

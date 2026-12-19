@@ -267,10 +267,16 @@ fn this_or_that(type_line: &str, kind: &str, upper: bool) -> String {
     let has = |word: &str| types.split_whitespace().any(|w| w == word);
     let creaturish = has("creature") || type_line.to_lowercase().split_whitespace().any(|w| w == "vehicle");
     let spell = has("instant") || has("sorcery");
-    let main = ["creature", "planeswalker", "battle", "rune", "land", "artifact", "enchantment"]
+    let main = ["creature", "planeswalker", "battle", "land", "artifact", "enchantment"]
         .into_iter()
         .find(|word| has(word))
-        .unwrap_or(if spell { "spell" } else { "permanent" });
+        .unwrap_or_else(|| {
+            if spell {
+                "spell"
+            } else {
+                types.split_whitespace().rev().find(|word| !crate::lint::reserved_type(word)).unwrap_or("permanent")
+            }
+        });
     let kind = kind.trim().to_lowercase();
     let (wanted, that) = if kind == "creature" {
         let grants =

@@ -1569,7 +1569,7 @@ missing when it is left out or blank, per face (0 the front):
 | `rules_text` | instants, sorceries, enchantments, sagas (chapters `I — …`), planeswalkers (`+1: …`), battles, Runes, non-creature artifacts and non-basic lands; creatures may be vanilla |
 | `power`, `toughness` | creatures and vehicles |
 | `loyalty` | planeswalkers |
-| `defense` / `strength` | battles / [Runes](card-types.md#rune), respectively |
+| `defense` / configured counter | battles / [custom types](card-types.md#custom-card-types), e.g. `galder` on Runes |
 | `flavor_text` | the front and a double-faced card's back, but not planeswalkers, Runes, sagas, classes, levelers, tokens or basic lands, nor the second half of a split, flip or adventure card |
 | `art_prompt` | every face with art of its own, unless the card is a finished image (`card_image`) |
 
@@ -1581,7 +1581,7 @@ and the art files are never asked for.
 Under it, the Card section has **Suggest name**, **Suggest type line**,
 **Suggest rules text**, **Suggest flavor text**, **Suggest rarity**,
 **Suggest mana cost** and **Suggest power/toughness** (**Suggest
-loyalty** on a planeswalker, **Suggest defense** on a battle, **Suggest strength** on a Rune), also in
+loyalty** on a planeswalker, **Suggest defense** on a battle, **Suggest counter** for a custom type, named for its counter), also in
 the palette ("Card: Suggest Name", …, "Card: Suggest Loyalty", "Card:
 Suggest Defense"). Each asks for a new value of one field, made up from
 the card's other fields and the set, whether or not the field is set: the
@@ -1600,7 +1600,7 @@ modern Oracle templating, the colour pie and New World Order at its
 rarity; flavor text: under 25 words; a rarity: complexity, power for the
 cost, legendary, the set's rarity goals; a mana cost: rules, stats and
 rarity under modern norms, in the card's colours (the frame colour is
-named, not the cost); power/toughness, loyalty, defense, strength: cost, rarity
+named, not the cost); power/toughness, loyalty, defense, custom counters: cost, rarity
 and text), and asks for exactly one `set_fields` action with only that
 field (`power` and `toughness` together). Its prompt is the usual one
 (`prompt::user_prompt`, which hands it to `fresh::user_prompt` when

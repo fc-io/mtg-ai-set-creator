@@ -25,7 +25,7 @@ const MISSING_FIELD_LINTS: [&str; 7] = [
     "pt-missing",
     "loyalty-missing",
     "defense-missing",
-    "strength-missing",
+    "counter-missing",
     "face-name-missing",
 ];
 

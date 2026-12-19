@@ -462,6 +462,7 @@ pub static COMMANDS: &[Command] = &[
     // Keywords (docs/keywords.md)
     command("Set: Keywords…", When::Always, || Box::new(OpenKeywords)).menu(Set, 25).separated(),
     command("Set: New Keyword…", When::Always, || Box::new(NewKeyword)).menu(Set, 26),
+    command("Set: New Card Type…", When::Always, || Box::new(NewCardType)).menu(Set, 27),
     command("Keyword: Rename…", When::Always, || Box::new(RenameKeyword)),
     command("Set: Switch Set…", When::Always, || Box::new(SwitchSet)).menu(File, 40),
     command("Set: Open Set Folder…", When::Always, || Box::new(OpenFolder)).menu(File, 30).separated(),
@@ -606,11 +607,11 @@ pub static COMMANDS: &[Command] = &[
         .label("Defense")
         .enabled_if(|s| s.card.suggests(FreshField::Defense))
         .needs_ai(),
-    command("Card: Suggest Strength", When::Card, || Box::new(SuggestStrength))
+    command("Card: Suggest Counter", When::Card, || Box::new(SuggestCounter))
         .menu(CardMenu, 110)
         .submenu("Suggest")
-        .label("Strength")
-        .enabled_if(|s| s.card.suggests(FreshField::Strength))
+        .label("Counter")
+        .enabled_if(|s| s.card.suggests(FreshField::Counter))
         .needs_ai(),
     command("Card: Balance Check", When::Card, || Box::new(AgentBalanceCheck))
         .menu(CardMenu, 120)

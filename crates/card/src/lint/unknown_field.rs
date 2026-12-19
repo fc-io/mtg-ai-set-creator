@@ -16,17 +16,17 @@ pub(super) const ID: &str = "unknown-field";
 /// The unknown keys of `card`, in the file's order.
 pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
-    check(&card.extra, Level::Card, 0, None, &keys_of(card), "", &mut lints);
+    check(&card.types, &card.extra, Level::Card, 0, None, &keys_of(card), "", &mut lints);
     for (code, lang) in &card.lang {
         let prefix = format!("[lang.{code}]: ");
-        check(&lang.extra, Level::Lang, 0, Some(code), &keys_of(lang), &prefix, &mut lints);
+        check(&card.types, &lang.extra, Level::Lang, 0, Some(code), &keys_of(lang), &prefix, &mut lints);
     }
     for (ix, face) in card.faces.iter().enumerate() {
         let name = face.name.trim();
-        check(&face.extra, Level::Face, ix + 1, None, &keys_of(face), &format!("{name}: "), &mut lints);
+        check(&card.types, &face.extra, Level::Face, ix + 1, None, &keys_of(face), &format!("{name}: "), &mut lints);
         for (code, lang) in &face.lang {
             let prefix = format!("{name} [faces.lang.{code}]: ");
-            check(&lang.extra, Level::Lang, ix + 1, Some(code), &keys_of(lang), &prefix, &mut lints);
+            check(&card.types, &lang.extra, Level::Lang, ix + 1, Some(code), &keys_of(lang), &prefix, &mut lints);
         }
     }
     lints
@@ -35,6 +35,7 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
 /// The lints of the unknown keys in `extra` (a table at `level`, in face
 /// `face`, a language's when `lang`), `present` the keys the table has.
 fn check(
+    catalog: &crate::card_types::Catalog,
     extra: &toml::Table,
     level: Level,
     face: usize,
@@ -43,7 +44,7 @@ fn check(
     prefix: &str,
     lints: &mut Vec<Lint>,
 ) {
-    for key in extra.keys().filter(|key| !is_own(key)) {
+    for key in extra.keys().filter(|key| !is_own(key) && (level == Level::Lang || !catalog.has_field(key))) {
         let (message, fix) = match suggest(key, known(level)) {
             Some(to) if present.iter().any(|have| have == to) => (
                 format!(

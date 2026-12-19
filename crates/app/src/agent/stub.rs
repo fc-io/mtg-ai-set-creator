@@ -581,7 +581,7 @@ fn fill_missing(context: &AgentContext) -> AgentReply {
             let fields: serde_json::Map<String, serde_json::Value> = missing
                 .iter()
                 .filter(|m| m.face == face)
-                .map(|m| (m.field.to_string(), placeholder(&card, face, m.field, &name).into()))
+                .map(|m| (m.field.to_string(), placeholder(&card, face, &m.field, &name).into()))
                 .collect();
             serde_json::json!({"type": "set_fields", "filename": filename, "face": face + 1, "fields": fields})
         })
@@ -597,6 +597,11 @@ fn fill_missing(context: &AgentContext) -> AgentReply {
 
 /// The stub's text for `field` of face `face`, named `name`.
 fn placeholder(card: &Card, face: usize, field: &str, name: &str) -> String {
+    if let Some(c) = card.counter(face)
+        && c.accepts(field)
+    {
+        return c.minimum.to_string();
+    }
     let line = card.face(face).and_then(|face| face.type_line).unwrap_or_default();
     match field {
         "name" => format!("{} Reborn", card.name),
@@ -606,7 +611,7 @@ fn placeholder(card: &Card, face: usize, field: &str, name: &str) -> String {
         "rules_text" if line.contains("Saga") => "I — Draw a card.\nII — Scry 2.\nIII — Draw a card.".into(),
         "rules_text" if line.contains("Planeswalker") => "+1: Draw a card.\n−2: Scry 2.".into(),
         "rules_text" => "When this enters, draw a card.".into(),
-        "power" | "toughness" | "loyalty" | "defense" | "strength" => "3".into(),
+        "power" | "toughness" | "loyalty" | "defense" => "3".into(),
         "flavor_text" => FLAVOR[name.len() % FLAVOR.len()].into(),
         "art_prompt" => format!("{name}, dramatic fantasy illustration in the style of Magic art"),
         _ => String::new(),
@@ -670,7 +675,15 @@ fn fresh_value(context: &AgentContext, request: card::fresh::FreshRequest) -> Ag
         }
         FreshField::Loyalty => vec![("loyalty", pick(&["4", "5"]))],
         FreshField::Defense => vec![("defense", pick(&["4", "5"]))],
-        FreshField::Strength => vec![("strength", pick(&["3", "4"]))],
+        FreshField::Counter => {
+            let Some(c) = card.counter(request.face) else {
+                return AgentReply::text("No custom counter on this face.");
+            };
+            vec![(
+                card.counter_key(request.face).unwrap_or(&c.field),
+                pick(&[&c.minimum.to_string(), &c.minimum.saturating_add(1).to_string()]),
+            )]
+        }
     };
     let fields: serde_json::Map<String, serde_json::Value> =
         values.into_iter().map(|(key, value)| (key.to_string(), value.into())).collect();

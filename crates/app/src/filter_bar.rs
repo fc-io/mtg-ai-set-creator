@@ -47,15 +47,15 @@ pub fn place(criterion: Criterion) -> Place {
 }
 
 /// What a control of More filters changes.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Pick {
     Change(fn(&mut CardFilter)),
     /// Turns a type word on or off.
-    Type(&'static str),
+    Type(String),
 }
 
 impl Pick {
-    fn apply(self, filter: &mut CardFilter) {
+    fn apply(&self, filter: &mut CardFilter) {
         match self {
             Pick::Change(change) => change(filter),
             Pick::Type(word) => match filter.types.iter().position(|t| t == word) {
@@ -95,7 +95,7 @@ pub struct Group {
 
 /// More filters' rows: every criterion not wholly in the first row.
 /// `words` are the type words the set offers.
-pub fn more_groups(filter: &CardFilter, words: &[&'static str]) -> Vec<Group> {
+pub fn more_groups(filter: &CardFilter, words: &[&str]) -> Vec<Group> {
     Criterion::ALL
         .into_iter()
         .filter(|c| place(*c) != Place::Row)
@@ -108,7 +108,7 @@ pub fn more_groups(filter: &CardFilter, words: &[&'static str]) -> Vec<Group> {
                     .map(|&word| Item::Chip {
                         label: crate::filters::type_label(word),
                         on: filter.types.iter().any(|t| t == word),
-                        pick: Pick::Type(word),
+                        pick: Pick::Type(word.to_owned()),
                     })
                     .collect(),
                 Criterion::ManaValue => {
@@ -278,7 +278,7 @@ fn bar<V: 'static>(
                 .border_color(colors.border_variant)
                 .bg(colors.panel_background)
                 .children(
-                    more_groups(&filter, &words)
+                    more_groups(&filter, &words.iter().map(String::as_str).collect::<Vec<_>>())
                         .into_iter()
                         .map(|group| render_group(id, group, filters, &colors, narrow)),
                 ),
@@ -405,7 +405,7 @@ mod tests {
         let pick = |filter: &CardFilter, criterion: Criterion, ix: usize| {
             let group = more_groups(filter, &["creature", "token"]).into_iter().find(|g| g.criterion == criterion);
             match &group.unwrap().items[ix] {
-                Item::Chip { pick, .. } | Item::Step { pick, .. } => *pick,
+                Item::Chip { pick, .. } | Item::Step { pick, .. } => pick.clone(),
                 Item::Text(_) => panic!("text"),
             }
         };

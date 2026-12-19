@@ -257,7 +257,8 @@ impl Template {
     /// and tokens with no rules text their textless layout.
     pub fn layout_for(&self, card: &Card) -> &Layout {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
-        let planeswalker = types.contains("planeswalker");
+        let planeswalker = types.contains("planeswalker")
+            || card.definition(0).is_some_and(|d| d.layout == card::card_types::Layout::Planeswalker);
         match card.card_layout() {
             CardLayout::Token => {
                 let textless = card.rules_text.as_deref().unwrap_or("").trim().is_empty()

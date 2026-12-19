@@ -31,7 +31,11 @@ pub const NAME_STAND_IN: &str = "CARDNAME";
 pub fn request(card: &Card, request: FreshRequest) -> String {
     let field = request.field;
     let face = face_phrase(card, request);
-    let keys = field.keys().join(" and ");
+    let keys = request.keys(card).join(" and ");
+    let counter_hint = card
+        .counter(request.face)
+        .map(|c| format!("a whole number of starting {} counters (at least {})", c.name, c.minimum))
+        .unwrap_or_default();
     let what = match field {
         FreshField::Name => {
             "an evocative name in the style of Magic card names (one to four words) that fits its type line, rules \
@@ -64,7 +68,7 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
              design norms"
         }
         FreshField::Loyalty => "a starting loyalty that fits its mana cost, rarity and loyalty abilities",
-        FreshField::Strength => "a positive whole number of starting strength counters for this Rune",
+        FreshField::Counter => &counter_hint,
         FreshField::Defense => "a defense that fits its mana cost, rarity and what happens when it is defeated",
     };
     let colours = match field {
@@ -106,7 +110,8 @@ pub fn user_prompt(context: &AgentContext, request: FreshRequest, message: &str)
         return prompt_with(&scrubbed, &[], message, false);
     };
     scrubbed.cards.retain(|(card, _)| card != path);
-    let stripped = card::fresh::strip(text, request).unwrap_or_default();
+    let stripped =
+        context.active_card().and_then(|(_, card)| card::fresh::strip_for(text, request, &card)).unwrap_or_default();
     scrubbed.active = Some((path.with_file_name(OPEN_CARD_FILE), stripped));
     let mut out = prompt_with(&scrubbed, &[], message, false);
     if request.field == FreshField::Name {
@@ -144,11 +149,14 @@ fn replace_ignoring_case(text: &str, from: &str, to: &str) -> String {
 /// why not.
 pub fn check(context: &AgentContext, request: FreshRequest, actions: &[Value]) -> Result<Value, String> {
     let field = request.field;
+    let active = context.active_card();
+    let mut wanted = active.as_ref().map(|(_, card)| request.keys(card)).unwrap_or_default();
+    let keys_label = wanted.join(" and ");
     let fail = |why: String| {
         Err(format!(
             "The agent's {} wasn't one set_fields action with only {}: {why}. Nothing was changed.",
             field.label(),
-            field.keys().join(" and "),
+            keys_label.as_str(),
         ))
     };
     let Some((path, text)) = &context.active else {
@@ -182,7 +190,9 @@ pub fn check(context: &AgentContext, request: FreshRequest, actions: &[Value]) -
     };
     let mut keys: Vec<&str> = fields.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    let mut wanted = field.keys().to_vec();
+    if wanted.is_empty() {
+        return fail("no matching field".into());
+    }
     wanted.sort_unstable();
     if keys != wanted {
         return fail(format!("it set {}", keys.join(", ")));
@@ -197,10 +207,11 @@ pub fn check(context: &AgentContext, request: FreshRequest, actions: &[Value]) -
     if let Some((key, _)) = values.iter().find(|(_, v)| v.as_str().is_none_or(str::is_empty)) {
         return fail(format!("{key} was blank"));
     }
-    if let Some(strength) = values.get("strength").and_then(Value::as_str)
-        && !Card::valid_strength(strength)
+    if field == FreshField::Counter
+        && let Some(c) = active.as_ref().and_then(|(_, card)| card.counter(request.face))
+        && !values.get(wanted[0]).and_then(Value::as_str).is_some_and(|s| c.valid(s))
     {
-        return fail(format!("“{strength}” isn't a positive whole number of strength counters"));
+        return fail(format!("{} must be a whole number of at least {}", c.field, c.minimum));
     }
     if let Some(rarity) = values.get("rarity").and_then(Value::as_str)
         && card::Rarity::parse(rarity).is_none()

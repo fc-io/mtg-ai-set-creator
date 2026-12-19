@@ -106,37 +106,109 @@ loyalty = "3"
   ability with a loyalty badge; a plain `-` works as a minus sign. Lines
   without a cost are static abilities.
 
+## Custom card types
+
+Choose **Set ▸ New Card Type…**. The app creates and opens
+`card types/fortress.toml` in the set. Edit the example or keep it and
+try this card in `card/gate.toml`:
+
+```toml
+name = "North Gate"
+mana_cost = "{2}{W}"
+type_line = "Fortress"
+durability = 5
+rules_text = "When this fortress enters, create a 1/1 white Soldier creature token."
+```
+
+The number in the bottom-right shield is the starting durability. Change
+`display` to `"plate"` in the type file to draw it on a plate instead.
+You don't need to edit any cards or restart the app. Each set has its own
+definitions and shares them with the set, just like [keywords](keywords.md).
+
+Here is the [bundled Rune definition](../crates/card/src/rune.toml).
+To change Runes just in your set, copy it to `card types/rune.toml`:
+
+```toml
+name = "Rune"
+layout = "normal"
+shared = true
+attackable = true
+defender = "opponent_of_attacker"
+rules = "A Rune enters with the indicated number of Galder counters. Both players may use it on the same terms, regardless of who controls it. Either player may attack it; the other may block. The individual card specifies how Galder counters are removed. A Rune with no Galder counters is put into its owner's graveyard."
+
+[counter]
+name = "Galder"
+field = "galder"
+legacy_field = "strength"
+display = "shield"
+position = "bottom_right"
+minimum = 1
+
+[lang.sv]
+name = "Runa"
+counter = "Galder"
+```
+
+- **Name:** one word, case-insensitive. Use it before the dash on the
+  English type line. A subtype with the same name does not count. Use
+  only one custom type per face. The name, not the filename, identifies
+  the type. Duplicate definitions and invalid files are reported.
+- **Layout:** `normal` (default) or `planeswalker`. This picks the template,
+  not a new game engine or a new type of multi-face card.
+- **Shared use:** `shared = true` means both players may use the permanent
+  on the same terms, regardless of who controls it.
+- **Combat:** for an attackable type choose `controller` (its controller
+  defends) or `opponent_of_attacker` (either player can attack; the other
+  defends). Otherwise omit both settings. The AI reads these settings
+  and `rules`. Players resolve them at the table. Include any reminder
+  text you want printed in the card's `rules_text`.
+- **Counter:** optional. Use a new lowercase field like `durability`, not
+  `loyalty` or another existing card field. Set a whole number on each
+  matching face, at least `minimum` (default 1). The display is `shield`
+  (default) or `plate`, both at `bottom_right`. Removing or renaming a
+  definition does not rewrite existing cards. An optional `legacy_field`
+  accepts an older field name without converting files. Use one key only.
+- **Language:** `[lang.sv]` supplies the Swedish type name and counter
+  label. Use the same language codes as [card translations](languages.md).
+  A type line translated on the card itself takes precedence.
+
+The type appears in the Type filter. The editor checks its counter,
+offers a suggestion for it and includes the definition in the AI context.
+Cockatrice exports put the starting value in the text as well as on
+the rendered card. Existing Runes work even without a type file.
+
 ## Rune
 
 A custom permanent for two-player games. Put `Rune` before the dash on
 the type line. An `Enchantment — Rune` is still an enchantment with the
-Rune subtype and has no strength shield.
+Rune subtype and has no Galder counters.
 
 ```toml
 name = "Ember Seal"
 mana_cost = "{R}"
 type_line = "Rune"
-strength = 3
+galder = 3
 rules_text = """
-(Either player may attack this Rune. The other may block. Remove one strength counter per point of damage. At zero strength, put it into its owner’s graveyard.)
-Whenever a source deals damage to this Rune, that source’s controller may exile the top card of their library. They may play it until the beginning of their next end step. If the source was a creature, this Rune deals 3 damage to it. Otherwise, that player loses 3 life."""
+(Either player may use or attack this Rune. The other may block. At zero Galder counters, put it into its owner’s graveyard.)
+Whenever a source deals damage to this Rune, remove that many Galder counters from it. That source’s controller may exile the top card of their library and play it until the beginning of their next end step. If the source was a creature, this Rune deals 3 damage to it. Otherwise, that player loses 3 life."""
 ```
 
-- **Strength.** The Rune enters with the positive number of strength
-  counters shown in its shield. Use `strength`, not loyalty or defense.
-  Damage removes counters, which do not reset at the end of the turn.
+- **Galder.** The shield shows how many Galder counters the Rune enters
+  with. Both players can use it on the same terms. Each Rune says how its
+  counters are removed; damage does **not** remove them by default.
+  With none left, the Rune goes to its owner's graveyard.
 - **Combat.** Either player can attack it, even its controller. The
   attacking player's opponent can block as usual. Damage effects that
   can hit any target can also hit a Rune.
-- **This example.** Each source that deals damage triggers the ability
-  once, even if the last counter comes off. A 2/2 hitting the Rune gives
+- **This example only.** Each source that deals damage triggers the ability
+  once. A 2/2 hitting this Rune removes two Galder counters, gives
   its controller one chance to exile a card and takes 3 damage back.
   A burn spell instead costs its controller 3 life. Declining to exile
   does not prevent the penalty. Normal costs and timing apply.
 
 The editor draws the shield. Write the reminder and the individual
 Rune's abilities in `rules_text`; players resolve them at the table.
-Cockatrice exports include starting strength in the card text.
+Cockatrice exports include the starting Galder count in the card text.
 
 ## Token
 

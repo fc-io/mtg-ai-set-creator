@@ -257,7 +257,7 @@ mod tests {
         let mut fresh = [true; card::fresh::FreshField::ALL.len()];
         fresh[7] = false; // loyalty
         fresh[8] = false; // defense
-        fresh[9] = false; // strength
+        fresh[9] = false; // custom counter
         MenuState {
             scope: Scope { card: true, legacy_folders: false },
             card: CardFacts { fresh, ..CardFacts::default() },
@@ -370,7 +370,7 @@ Card
     Power/Toughness
     (Loyalty)
     (Defense)
-    (Strength)
+    (Counter)
   ---
   Balance Check
 Set
@@ -391,6 +391,7 @@ Set
   ---
   Keywords…
   New Keyword…
+  New Card Type…
   ---
   Copy Default Card Template into Set
   Copy Default Art Styles into Set
@@ -491,7 +492,7 @@ Help
         let card = menu(&dump(&state), "Card");
         assert!(card.contains("\nShow Back Side\n"), "{card}");
         assert!(card.contains("\nText for Missing Fields\n"));
-        assert!(card.contains("(Power/Toughness)\nLoyalty\n(Defense)\n(Strength)\n"), "{card}");
+        assert!(card.contains("(Power/Toughness)\nLoyalty\n(Defense)\n(Counter)\n"), "{card}");
         state.card.shows_back = true;
         assert!(menu(&dump(&state), "Card").contains("\nShow Front Side\n"));
         // Both sides fit: both → the front only → the back only → both.

@@ -114,7 +114,10 @@ impl Workspace {
         // (`locales/sv.toml`) are read with set.toml.
         let keywords_dir = card::folders::keywords_dir(&root);
         let locales_dir = root.join(card::lang::LOCALES_DIR);
-        let set_changed = paths.contains(&root.join(files::SET_FILE))
+        let type_dir = root.join(card::card_types::DIR);
+        let types_changed = paths.iter().any(|path| path.starts_with(&type_dir));
+        let set_changed = types_changed
+            || paths.contains(&root.join(files::SET_FILE))
             || paths.contains(&root.join(card::goals::GOALS_FILE))
             || paths.iter().any(|path| path.starts_with(&keywords_dir) || path.starts_with(&locales_dir));
         if set_changed {
@@ -167,6 +170,9 @@ impl Workspace {
                     // Every tab, not only those named: an event can name a
                     // folder (a whole `card/` moved away) or come late.
                     tab.reload_from_disk(window, cx);
+                    if types_changed {
+                        tab.reload_card_types(cx);
+                    }
                     // After the reload, so a card's lore lints are those of
                     // its new text.
                     if pages_changed || (cards_changed && tab.lore_follows_cards(cx)) {

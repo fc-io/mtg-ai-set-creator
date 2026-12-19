@@ -50,7 +50,7 @@ pub fn colors(cost: &str) -> String {
         .collect()
 }
 
-const MAIN_TYPES: [&str; 15] = [
+const MAIN_TYPES: [&str; 14] = [
     "Planeswalker",
     "Creature",
     "Land",
@@ -59,7 +59,6 @@ const MAIN_TYPES: [&str; 15] = [
     "Instant",
     "Sorcery",
     "Battle",
-    "Rune",
     "Conspiracy",
     "Phenomenon",
     "Plane",
@@ -72,6 +71,9 @@ const MAIN_TYPES: [&str; 15] = [
 /// Golem` → `Creature`.
 pub fn main_type(type_line: &str) -> String {
     let left = type_line.split(['—', '-']).next().unwrap_or("").trim();
+    if let Some(def) = crate::card_types::Catalog::default().matching(left) {
+        return def.name.clone();
+    }
     let words: Vec<&str> = left.split_whitespace().collect();
     MAIN_TYPES
         .iter()
@@ -81,11 +83,11 @@ pub fn main_type(type_line: &str) -> String {
 }
 
 /// Which row of the table a card goes to: lands 0, creatures,
-/// planeswalkers, Runes and battles 2, the rest 3.
+/// planeswalkers and battles 2, the rest 3.
 fn table_row(main_type: &str) -> u8 {
     match main_type {
         "Land" => 0,
-        "Creature" | "Planeswalker" | "Battle" | "Rune" => 2,
+        "Creature" | "Planeswalker" | "Battle" => 2,
         _ => 3,
     }
 }
@@ -156,6 +158,7 @@ pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card) -> Option<St
 
     for (ix, card) in cards.iter().enumerate() {
         // In the set's language: the names, types and texts drawn.
+        let card = &*set.bind(card);
         let card = &*crate::lang::shown::with_shown_rules(card, set);
         for entry in entries(card, &set.locale) {
             write_card(&mut out, &code, ix, &entry, &picurl);
@@ -195,12 +198,12 @@ fn shown(face: &Card, locale: &crate::lang::Locale) -> Card {
         shown.rules_text = Some(locale.rules(face).to_string()).filter(|t| !t.is_empty());
         shown.flavor_text = Some(locale.flavor(face).to_string()).filter(|t| !t.is_empty());
     }
-    // Cockatrice has no Rune counter field. Check the original type,
-    // then prepend the value to the translated text for image-free play.
-    if let Some(strength) = face.strength.as_deref().filter(|_| face.is_rune()) {
-        let label = locale.text("starting_strength", "Starting strength");
+    // A structured custom counter has no equivalent in Cockatrice XML.
+    if let Some(value) = face.counter_value(0)
+        && let Some(name) = face.definition(0).and_then(|d| d.counter_label(&locale.code))
+    {
         let rules = shown.rules_text.as_deref().unwrap_or("");
-        shown.rules_text = Some(format!("{label}: {}\n{rules}", strength.trim()));
+        shown.rules_text = Some(format!("{name}: {value}\n{rules}"));
     }
     shown
 }
@@ -213,7 +216,11 @@ fn shown(face: &Card, locale: &crate::lang::Locale) -> Card {
 fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
     let layout = card.card_layout();
     let token = layout == CardLayout::Token;
-    let main_of = |face: &Card| main_type(face.type_line.as_deref().unwrap_or("").trim());
+    let main_of = |face: &Card| {
+        face.definition(0)
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| main_type(face.type_line.as_deref().unwrap_or("").trim()))
+    };
     if layout.double_faced() && card.face_count() > 1 {
         let faces = card.face_cards();
         let names: Vec<String> = faces.iter().map(|face| locale.name(face).trim().to_string()).collect();
@@ -301,7 +308,8 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &i
     if entry.token {
         element(out, "      ", "token", "1");
     }
-    let table_row = table_row(&main).to_string();
+    let table_row =
+        if entry.image.definition(0).is_some_and(|d| d.attackable) { 2 } else { table_row(&main) }.to_string();
     element(out, "      ", "tablerow", &table_row);
     out.push_str("    </card>\n");
 }
@@ -363,16 +371,16 @@ mod tests {
     }
 
     #[test]
-    fn rune_export_keeps_strength_readable_without_an_image() {
+    fn legacy_rune_export_keeps_galder_readable_without_an_image() {
         let card = Card::from_toml("name = 'Stone'\ntype_line = 'Rune'\nstrength = 3\nrules_text = 'Burn.'").unwrap();
         let xml = to_xml(&SetMeta::default(), std::slice::from_ref(&card), |_| None);
-        assert!(xml.contains("<text>Starting strength: 3\nBurn.</text>"));
+        assert!(xml.contains("<text>Galder: 3\nBurn.</text>"));
         assert!(xml.contains("<tablerow>2</tablerow>"));
         assert!(!xml.contains("<loyalty>3") && !xml.contains("<defense>3"));
         let set = SetMeta { language: "sv".into(), locale: crate::lang::Locale::built_in("sv"), ..Default::default() };
         let sv = to_xml(&set, &[card], |_| None);
         assert!(sv.contains("<type>Runa</type>") && sv.contains("<maintype>Rune</maintype>"));
-        assert!(sv.contains("<text>Startstyrka: 3\nBurn.</text>"));
+        assert!(sv.contains("<text>Galder: 3\nBurn.</text>"));
     }
 
     #[test]

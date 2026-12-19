@@ -9,7 +9,7 @@ use gpui_kit::*;
 use super::*;
 use crate::keywords_view::{KeywordsEvent, KeywordsView};
 
-actions!(workspace, [OpenKeywords, NewKeyword]);
+actions!(workspace, [OpenKeywords, NewKeyword, NewCardType]);
 
 impl Workspace {
     /// Shows the Keywords page, opening it if it isn't open, with the
@@ -83,6 +83,19 @@ impl Workspace {
                 self.open_path(path, window, cx);
             }
             Err(err) => self.notice = Some(format!("Couldn't write a keyword file: {err}").into()),
+        }
+        cx.notify();
+    }
+
+    pub(super) fn new_card_type(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        match card::card_types::create(&root) {
+            Ok(path) => {
+                self.expanded.insert(root.join(card::card_types::DIR));
+                self.refresh_entries_from(cx);
+                self.open_path(path, window, cx);
+            }
+            Err(err) => self.notice = Some(format!("Couldn't create a card type: {err}").into()),
         }
         cx.notify();
     }

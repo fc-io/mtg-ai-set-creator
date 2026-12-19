@@ -409,6 +409,14 @@ impl CardTab {
         cx.notify();
     }
 
+    pub(crate) fn reload_card_types(&mut self, cx: &mut Context<Self>) {
+        let types = &self.project.read(cx).set.card_types;
+        for card in self.card.iter_mut().chain(self.preview_card.iter_mut()) {
+            card.types = types.clone();
+        }
+        cx.notify();
+    }
+
     fn parse(&mut self, text: &str, cx: &mut Context<Self>) {
         if self.is_run() {
             self.parse_run(text, cx);
@@ -428,7 +436,11 @@ impl CardTab {
         }
         if !self.is_card() {
             let name = self.path.file_name().unwrap_or_default();
-            self.parse_error = if name == project::SET_FILE {
+            self.parse_error = if self.path.starts_with(self.project.read(cx).root.join(card::card_types::DIR))
+                && self.path.extension().is_some_and(|ext| ext == "toml")
+            {
+                card::card_types::Definition::parse(text).err().map(|e| e.to_string())
+            } else if name == project::SET_FILE {
                 card::SetMeta::from_toml(text).err().map(|err| err.message().to_string())
             } else if self.path.extension().is_some_and(|ext| ext == "toml") {
                 toml::from_str::<toml::Table>(text).err().map(|err| describe_error(text, &err))
@@ -437,7 +449,7 @@ impl CardTab {
             };
             return;
         }
-        match Card::from_toml(text) {
+        match self.project.read(cx).set.parse_card(text) {
             Ok(card) => {
                 self.card = Some(card.clone());
                 self.parse_error = None;

@@ -224,7 +224,7 @@ impl Workspace {
             None => (String::new(), false),
         };
         let message = match (&project.set_error, &self.notice) {
-            (Some(err), _) => (format!("set.toml: {err}"), true),
+            (Some(err), _) => (err.clone(), true),
             (None, Some(notice)) => (notice.to_string(), false),
             _ => (message, error),
         };
@@ -485,6 +485,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &DrawAllArtInStyle, _, cx| this.open_style_batch(None, cx)))
             .on_action(cx.listener(|this, _: &OpenArtStyles, window, cx| this.open_art_styles(window, cx)))
             .on_action(cx.listener(|this, _: &OpenKeywords, window, cx| this.open_keywords(None, window, cx)))
+            .on_action(cx.listener(|this, _: &NewCardType, window, cx| this.new_card_type(window, cx)))
             .on_action(cx.listener(|this, _: &NewKeyword, window, cx| this.new_keyword(window, cx)))
             .on_action(cx.listener(|this, _: &RenameKeyword, window, cx| this.rename_active_keyword(window, cx)))
             .on_action(cx.listener(|this, _: &CopyDefaultArtStyles, _, cx| this.copy_default_art_styles(cx)))

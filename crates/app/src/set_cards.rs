@@ -168,11 +168,12 @@ impl SetCards {
 
     /// The set's cards that parse, in collector-number order, read now.
     pub fn read_cards(root: &Path) -> Vec<(PathBuf, Card)> {
+        let set = files::load_set(root).unwrap_or_default();
         let mut cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
             .filter_map(|path| {
                 let text = std::fs::read_to_string(&path).ok()?;
-                Some((path, Card::from_toml(&text).ok()?))
+                Some((path, set.parse_card(&text).ok()?))
             })
             .collect();
         cards.sort_by_cached_key(|(_, card)| stats::collector_key(card));
@@ -256,7 +257,8 @@ impl SetCards {
             }
             if files::is_card_file(path) {
                 changed.push(path.clone());
-            } else if *path == root
+            } else if path.starts_with(root.join(card::card_types::DIR))
+                || *path == root
                 || cards_dir.starts_with(path)
                 || (path.starts_with(&cards_dir) && path.extension().is_none())
             {
@@ -295,7 +297,7 @@ impl SetCards {
             paths
                 .into_iter()
                 .map(|path| {
-                    let read = match std::fs::read_to_string(&path).map(|text| Card::from_toml(&text)) {
+                    let read = match std::fs::read_to_string(&path).map(|text| set.parse_card(&text)) {
                         Err(_) => Read::Gone,
                         Ok(Err(_)) => Read::Unparsed,
                         Ok(Ok(card)) => {

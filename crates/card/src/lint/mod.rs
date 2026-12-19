@@ -14,6 +14,7 @@ mod faces;
 mod rename_key;
 mod rules;
 pub(crate) use rules::KEYWORD_ORDER;
+pub(crate) use rules::reserved_type;
 pub mod unknown_field;
 
 #[cfg(test)]
@@ -125,7 +126,6 @@ const FACE_FIELDS: &[&str] = &[
     "toughness",
     "loyalty",
     "defense",
-    "strength",
 ];
 
 /// Everything wrong with `card`, errors first: its layout and faces
@@ -176,6 +176,7 @@ pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Li
 /// set keyword its translation leaves out ([`crate::lang::keyword_lint`]). The other lints check the
 /// English, the card itself.
 pub fn lint_for_set(card: &Card, set: &crate::SetMeta) -> Vec<Lint> {
+    let card = &*set.bind(card);
     let mut lints = lint_in_set(card, &set.keywords);
     if !set.locale.is_english() {
         lints.extend(crate::lang::missing::lint(card, &set.locale, &set.keywords));

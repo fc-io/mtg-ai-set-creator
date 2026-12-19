@@ -79,7 +79,7 @@ impl<'a> Ctx<'a> {
             When::Borderless => card.border() == Border::Borderless,
             // Printed planeswalker frames have no crown.
             When::Legendary => types.contains("legendary") && self.layout.loyalty.is_none(),
-            When::Pt => card.has_power_toughness() && card.shield_value().is_none(),
+            When::Pt => (card.has_power_toughness() || card.plate_value().is_some()) && card.shield_value().is_none(),
             When::Loyalty => card.shield_value().is_some(),
             When::Defense => card.defense.is_some() && self.layout.defense.is_some(),
             When::Adventure => self.layout.adventure.is_some(),

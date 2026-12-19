@@ -176,10 +176,11 @@ impl Index {
     /// each image in `card art/` belongs to.
     pub fn build(root: &Path) -> Index {
         let entries = super::set_views::with_virtual_rows(root, project::entries(root, &|_| true));
+        let set = files::load_set(root).unwrap_or_default();
         let cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
             .filter_map(|path| {
-                let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
+                let card = set.parse_card(&std::fs::read_to_string(&path).ok()?).ok()?;
                 Some((path, card))
             })
             .collect();

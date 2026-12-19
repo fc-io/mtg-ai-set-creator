@@ -315,7 +315,7 @@ Each layer has these fields:
   The middle stretches.
 - `when`: `always` (the default), `bordered`, `borderless`, `legendary`,
   `pt` (power and toughness without a shield), `loyalty` (the shield for
-  planeswalker loyalty or [Rune strength](card-types.md#rune)),
+  planeswalker loyalty or a [custom counter](card-types.md#custom-card-types)),
   `defense` (a battle's), `adventure` or `hint` (the layout has an
   adventure page or an MDFC hint strip), or `text` (the card has rules or
   flavor text, or its layout keeps the text box without it: every layout

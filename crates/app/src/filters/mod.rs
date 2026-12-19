@@ -29,7 +29,7 @@ pub struct FilterState {
     /// The search box has `flag:`: only flagged cards, as `flagged`.
     search_flagged: bool,
     /// The type words to offer (`card::filter::type_words`).
-    type_words: Vec<&'static str>,
+    type_words: Vec<String>,
     /// How many cards the filter lets through, of how many.
     counts: (usize, usize),
     /// The compact filter bar's More filters is open: one for every bar,
@@ -45,7 +45,7 @@ impl FilterState {
             filter: crate::workspace::load_card_filter(root),
             search: String::new(),
             search_flagged: false,
-            type_words: card::filter::MAIN_TYPES.to_vec(),
+            type_words: card::filter::MAIN_TYPES.map(str::to_owned).to_vec(),
             counts: (0, 0),
             more_open: false,
         }
@@ -65,7 +65,7 @@ impl FilterState {
         }
     }
 
-    pub fn type_words(&self) -> &[&'static str] {
+    pub fn type_words(&self) -> &[String] {
         &self.type_words
     }
 
@@ -111,7 +111,7 @@ impl FilterState {
     }
 
     /// Takes in what the workspace worked out from the set's cards.
-    pub fn set_facts(&mut self, type_words: Vec<&'static str>, counts: (usize, usize), cx: &mut Context<Self>) {
+    pub fn set_facts(&mut self, type_words: Vec<String>, counts: (usize, usize), cx: &mut Context<Self>) {
         if self.type_words != type_words || self.counts != counts {
             self.type_words = type_words;
             self.counts = counts;

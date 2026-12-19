@@ -410,8 +410,11 @@ impl Draw<'_> {
             return;
         }
         let area = spec.text.inset(spec.padding);
-        let avoid = (card.has_power_toughness() || card.shield_value().is_some() || card.defense.is_some())
-            .then_some(layout.pt.plate);
+        let avoid = (card.has_power_toughness()
+            || card.plate_value().is_some()
+            || card.shield_value().is_some()
+            || card.defense.is_some())
+        .then_some(layout.pt.plate);
         let laid = self.fonts.fit_rules(&paras, area, avoid, spec);
         // Planeswalker rows: shaded in turn, running the panel's width. A
         // saga's chapters are only ruled apart, as printed, with the spine
@@ -503,7 +506,7 @@ impl Draw<'_> {
         b
     }
 
-    /// The P/T, starting loyalty or Rune strength, on the plate or shield the
+    /// The P/T, starting loyalty or custom counter, on the plate or shield the
     /// template's layers drew.
     fn corner(&mut self, card: &Card) {
         let spec = &self.layout.pt;
@@ -520,14 +523,13 @@ impl Draw<'_> {
             self.line(Face::Loyalty, &label, shield.x + (shield.w - label.width()) / 2., shield);
             return;
         }
-        if !card.has_power_toughness() || self.layout.leveler.is_some() {
+        let plate = card.plate_value();
+        if (plate.is_none() && !card.has_power_toughness()) || self.layout.leveler.is_some() {
             return;
         }
-        let text = format!(
-            "{}/{}",
-            card.power.as_deref().unwrap_or("").trim(),
-            card.toughness.as_deref().unwrap_or("").trim()
-        );
+        let text = plate.unwrap_or_else(|| {
+            format!("{}/{}", card.power.as_deref().unwrap_or("").trim(), card.toughness.as_deref().unwrap_or("").trim())
+        });
         let label = self.fonts.fit_line(&text, Face::Pt, spec.size, 16., spec.text.w);
         let middle = spec.plate.x + spec.plate.w / 2.;
         let text_box = spec.text;

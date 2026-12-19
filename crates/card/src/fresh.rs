@@ -25,7 +25,7 @@ pub enum FreshField {
     PowerToughness,
     Loyalty,
     Defense,
-    Strength,
+    Counter,
 }
 
 /// One "suggest a fresh value" request: the field, on face `face` (0 the
@@ -38,6 +38,14 @@ pub struct FreshRequest {
 }
 
 impl FreshRequest {
+    pub fn keys(self, card: &Card) -> Vec<&str> {
+        if self.field == FreshField::Counter {
+            card.counter_key(self.face).into_iter().collect()
+        } else {
+            self.field.keys().to_vec()
+        }
+    }
+
     pub fn new(field: FreshField, face: usize) -> Self {
         let face = if field == FreshField::Rarity { 0 } else { face };
         Self { field, face }
@@ -56,7 +64,7 @@ impl FreshField {
         FreshField::PowerToughness,
         FreshField::Loyalty,
         FreshField::Defense,
-        FreshField::Strength,
+        FreshField::Counter,
     ];
 
     /// The card file's keys it sets.
@@ -71,7 +79,7 @@ impl FreshField {
             FreshField::PowerToughness => &["power", "toughness"],
             FreshField::Loyalty => &["loyalty"],
             FreshField::Defense => &["defense"],
-            FreshField::Strength => &["strength"],
+            FreshField::Counter => &[],
         }
     }
 
@@ -87,14 +95,14 @@ impl FreshField {
             FreshField::PowerToughness => "power/toughness",
             FreshField::Loyalty => "loyalty",
             FreshField::Defense => "defense",
-            FreshField::Strength => "strength",
+            FreshField::Counter => "counter",
         }
     }
 
     /// Whether it can be asked for on face `face` of `card`: `Err` with
     /// why not. Always when the face has a value; otherwise mana costs
     /// only on faces that have one, power/toughness on creatures and
-    /// vehicles, loyalty on planeswalkers, defense on battles, strength on Runes.
+    /// vehicles, loyalty on planeswalkers, defense on battles, counters on custom types.
     pub fn state(self, card: &Card, face: usize) -> Result<(), &'static str> {
         let face = if self == FreshField::Rarity { 0 } else { face };
         let wanted = missing::wanted(card, face);
@@ -108,15 +116,15 @@ impl FreshField {
             FreshField::PowerToughness if !wants("power") => Err("Not a creature"),
             FreshField::Loyalty if !wants("loyalty") => Err("Not a planeswalker"),
             FreshField::Defense if !wants("defense") => Err("Not a battle"),
-            FreshField::Strength if !wants("strength") => Err("Not a Rune"),
+            FreshField::Counter if card.counter(face).is_none() => Err("No counter on this face"),
             _ => Ok(()),
         }
     }
 
     /// The field the sidebar's stats row asks for on face `face`: loyalty
-    /// for a planeswalker, defense for a battle, strength for a Rune, else power/toughness.
+    /// for a planeswalker, defense for a battle, a custom counter if defined, else power/toughness.
     pub fn stats(card: &Card, face: usize) -> FreshField {
-        [FreshField::Strength, FreshField::Loyalty, FreshField::Defense]
+        [FreshField::Counter, FreshField::Loyalty, FreshField::Defense]
             .into_iter()
             .find(|field| field.state(card, face).is_ok())
             .unwrap_or(FreshField::PowerToughness)
@@ -127,10 +135,20 @@ impl FreshField {
 /// goes with the art paths (`art`, `card_image`), which are named after
 /// it. `None` when `text` doesn't parse or has no such face.
 pub fn strip(text: &str, request: FreshRequest) -> Option<String> {
+    strip_for(text, request, &Card::from_toml(text).ok()?)
+}
+
+pub fn strip_for(text: &str, request: FreshRequest, card: &Card) -> Option<String> {
     let mut doc: DocumentMut = text.parse().ok()?;
     let table = crate::face_edit::table_mut(&mut doc, request.face).ok()?;
-    for key in request.field.keys() {
+    for key in &request.keys(card) {
         table.remove(key);
+    }
+    if request.field == FreshField::Counter
+        && let Some(c) = card.counter(request.face)
+        && let Some(old) = &c.legacy_field
+    {
+        table.remove(old);
     }
     if request.field == FreshField::Name {
         table.remove("art");
@@ -142,6 +160,9 @@ pub fn strip(text: &str, request: FreshRequest) -> Option<String> {
 /// The value(s) `request`'s field holds on `card` now, trimmed and not
 /// blank: what a request must not show.
 pub fn current_values(card: &Card, request: FreshRequest) -> Vec<String> {
+    if request.field == FreshField::Counter {
+        return card.counter_value(request.face).into_iter().collect();
+    }
     request
         .field
         .keys()

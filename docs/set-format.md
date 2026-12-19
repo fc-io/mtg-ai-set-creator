@@ -316,6 +316,10 @@ The set page's archetype panel shows, per pair:
 - how many **commons** are tagged for it (`archetype` naming the pair, in
   any order).
 
+## Custom card types
+
+Each file in `card types/` describes a [custom card type](card-types.md#custom-card-types).
+
 ## Keywords
 
 A set's own keywords are files, one per keyword in `keywords/`, with how
@@ -360,9 +364,10 @@ parse, keeping the last good text's lints until it does
 | `type-line-dash` | error | `Creature Angel`: no em dash before subtypes | adds it |
 | `pt-non-creature` | error | Power/toughness on a non-creature (Vehicles are fine) | removes them |
 | `pt-missing` | error | A creature without power or toughness | — |
-| `strength-missing` | error | A Rune without starting strength | — |
-| `strength-invalid` | error | Starting strength is not a positive whole number | — |
-| `strength-non-rune` | warn | Strength on anything but a Rune | removes it |
+| `counter-missing` | error | A custom card type without its required starting counter | — |
+| `counter-invalid` | error | Counter is not a whole number at or above the configured minimum | — |
+| `counter-wrong-type` | warn | Counter field on a face that does not use it | — |
+| `counter-ambiguous` | error | Multiple custom types or both a current and a legacy counter field on a face | — |
 | `loyalty-missing` | error | A planeswalker without loyalty | — |
 | `loyalty-non-planeswalker` | warn | Loyalty on anything else | removes it |
 | `self-name` | warn (info on instants/sorceries) | The card's name where modern text says "this creature", "this artifact", "this spell"; legendary cards keep their (short) name | replaces it |

@@ -16,7 +16,7 @@
 //!   battles, Runes, non-creature artifacts, non-basic lands); a creature may be
 //!   vanilla;
 //! - `power` and `toughness`: creatures and vehicles; `loyalty`:
-//!   planeswalkers; `defense`: battles; `strength`: Runes;
+//!   planeswalkers; `defense`: battles; the configured counter field: custom card types;
 //! - `flavor_text`: the front, and the back of a double-faced card, but
 //!   not planeswalkers, Runes, sagas, classes, levelers, tokens or basic lands (they rarely
 //!   have any), nor the second half of a split, flip or adventure card;
@@ -33,14 +33,14 @@ pub struct MissingField {
     /// The face: 0 the top-level fields, `n` the `n`th `[[faces]]`.
     pub face: usize,
     /// The field as the card file names it: `flavor_text`.
-    pub field: &'static str,
+    pub field: String,
     /// What to write, when there is more to say than the field: "keep
     /// “Creature” and add its subtypes".
     pub hint: Option<String>,
 }
 
 /// The fields in the order they are listed, as a card file has them.
-pub const FIELDS: [&str; 11] = [
+pub const FIELDS: [&str; 10] = [
     "name",
     "mana_cost",
     "type_line",
@@ -49,7 +49,6 @@ pub const FIELDS: [&str; 11] = [
     "toughness",
     "loyalty",
     "defense",
-    "strength",
     "flavor_text",
     "art_prompt",
 ];
@@ -74,7 +73,6 @@ pub fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
             "toughness" => card.toughness.as_deref(),
             "loyalty" => card.loyalty.as_deref(),
             "defense" => card.defense.as_deref(),
-            "strength" => card.strength.as_deref(),
             "flavor_text" => card.flavor_text.as_deref(),
             "art_prompt" => crate::art_prompts::default_of(&card.art_prompt),
             _ => None,
@@ -90,7 +88,6 @@ pub fn own<'a>(card: &'a Card, ix: usize, field: &str) -> Option<&'a str> {
             "toughness" => face.toughness.as_deref(),
             "loyalty" => face.loyalty.as_deref(),
             "defense" => face.defense.as_deref(),
-            "strength" => face.strength.as_deref(),
             "flavor_text" => face.flavor_text.as_deref(),
             "art_prompt" => crate::art_prompts::default_of(&face.art_prompt),
             _ => None,
@@ -118,7 +115,7 @@ fn wants(card: &Card, ix: usize) -> Vec<(&'static str, Option<String>)> {
     let creature = has("creature") || has("vehicle");
     let walker = has("planeswalker");
     let battle = has("battle") || (ix == 0 && layout == CardLayout::Battle);
-    let rune = own(card, ix, "type_line").is_some_and(crate::card::rune_type);
+    let custom = card.definition(ix).is_some();
     let saga = has("saga") || (ix == 0 && layout == CardLayout::Saga);
     let token = has("token") || layout == CardLayout::Token;
     // Classes and levelers: their text box is full of levels.
@@ -136,7 +133,7 @@ fn wants(card: &Card, ix: usize) -> Vec<(&'static str, Option<String>)> {
         || saga
         || walker
         || battle
-        || rune
+        || custom
         || (has("artifact") && !creature)
         || (land && !basic);
     if !words.is_empty() && needs_rules {
@@ -159,11 +156,8 @@ fn wants(card: &Card, ix: usize) -> Vec<(&'static str, Option<String>)> {
     if battle {
         wants.push(("defense", None));
     }
-    if rune {
-        wants.push(("strength", Some("a positive number of starting strength counters".into())));
-    }
     let flavored_face = ix == 0 || layout.double_faced();
-    if flavored_face && !rune && !walker && !saga && !token && !basic && !class {
+    if flavored_face && !custom && !walker && !saga && !token && !basic && !class {
         wants.push(("flavor_text", None));
     }
     if card.face_wants_art(ix) && card.card_image.is_none() {
@@ -180,19 +174,28 @@ fn face_missing(card: &Card, ix: usize) -> Vec<MissingField> {
     let mut missing: Vec<MissingField> = wants(card, ix)
         .into_iter()
         .filter(|(field, _)| own(card, ix, field).is_none())
-        .map(|(field, hint)| MissingField { face: ix, field, hint })
+        .map(|(field, hint)| MissingField { face: ix, field: field.into(), hint })
         .collect();
+    if let Some(c) = card.counter(ix)
+        && card.counter_value(ix).is_none_or(|v| v.is_empty())
+    {
+        missing.push(MissingField {
+            face: ix,
+            field: card.counter_key(ix).unwrap_or(&c.field).into(),
+            hint: Some(format!("starting {} counters (whole number, at least {})", c.name.to_lowercase(), c.minimum)),
+        });
+    }
     // A set type line can still miss its subtypes: a creature's, a
     // planeswalker's or a battle's.
     let subtyped = (has("creature") || walker || has("battle")) && !line.contains('—') && !line.contains(" - ");
     if line.is_empty() {
-        missing.push(MissingField { face: ix, field: "type_line", hint: None });
+        missing.push(MissingField { face: ix, field: "type_line".into(), hint: None });
     } else if subtyped {
         let hint = format!("keep “{line}” and add its subtypes after an em dash");
-        missing.push(MissingField { face: ix, field: "type_line", hint: Some(hint) });
+        missing.push(MissingField { face: ix, field: "type_line".into(), hint: Some(hint) });
     }
     let order = |field: &str| FIELDS.iter().position(|f| *f == field).unwrap_or(FIELDS.len());
-    missing.sort_by_key(|missing| order(missing.field));
+    missing.sort_by_key(|missing| order(&missing.field));
     missing
 }
 

@@ -79,7 +79,6 @@ pub fn plural(word: &str) -> String {
         Some(CardType::Other) => "Other cards".into(),
         Some(kind) => format!("{}s", kind.label()),
         None if word == "battle" => "Battles".into(),
-        None if word == "rune" => "Runes".into(),
         None => {
             let word = word.replace('_', " ");
             let mut chars = word.chars();

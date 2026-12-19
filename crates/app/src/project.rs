@@ -29,9 +29,10 @@ impl Project {
         match card::project::load_set(&self.root) {
             Ok(set) => {
                 self.set = set;
-                self.set_error = None;
+                let errors = self.set.card_types.errors();
+                self.set_error = (!errors.is_empty()).then(|| errors.join("\n"));
             }
-            Err(err) => self.set_error = Some(err.to_string()),
+            Err(err) => self.set_error = Some(format!("set.toml: {err}")),
         }
     }
 

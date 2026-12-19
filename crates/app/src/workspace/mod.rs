@@ -132,7 +132,7 @@ pub use github::{
 };
 pub use goals::EditGoals;
 pub use keyword_rename::RenameKeyword;
-pub use keywords::{NewKeyword, OpenKeywords};
+pub use keywords::{NewCardType, NewKeyword, OpenKeywords};
 pub use licenses::OpenLicenses;
 pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
@@ -144,8 +144,9 @@ pub use news::OpenNews;
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
-    RenameCard, SuggestDefense, SuggestFlavorText, SuggestLoyalty, SuggestManaCost, SuggestMissingFields, SuggestName,
-    SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestStrength, SuggestTypeLine, ToggleCommandPalette,
+    RenameCard, SuggestCounter, SuggestDefense, SuggestFlavorText, SuggestLoyalty, SuggestManaCost,
+    SuggestMissingFields, SuggestName, SuggestPowerToughness, SuggestRarity, SuggestRulesText, SuggestTypeLine,
+    ToggleCommandPalette,
 };
 pub use panes::*;
 pub use print_page::Print;
@@ -766,7 +767,7 @@ impl Workspace {
             .into_iter()
             .filter_map(|path| {
                 let text = std::fs::read_to_string(&path).ok()?;
-                Some((path, Card::from_toml(&text).ok()?))
+                Some((path, project.set.parse_card(&text).ok()?))
             })
             .collect();
         let active = self.active_card_tab().and_then(|tab| {

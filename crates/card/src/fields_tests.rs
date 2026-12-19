@@ -1,12 +1,15 @@
 use super::*;
 
-/// The `pub` fields of `pub struct <name>` in `source`, but `extra`.
+/// The serialised `pub` fields of `pub struct <name>`, except the flattened `extra`.
 fn struct_fields(source: &str, name: &str) -> Vec<String> {
     let start = source.find(&format!("pub struct {name} {{")).expect("the struct is there");
     let body = &source[start..];
     let body = &body[..body.find("\n}").expect("the struct ends")];
-    body.lines()
-        .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':').map(|(field, _)| field.to_string()))
+    std::iter::once("")
+        .chain(body.lines())
+        .zip(body.lines())
+        .filter(|(previous, _)| previous.trim() != "#[serde(skip)]")
+        .filter_map(|(_, line)| line.trim().strip_prefix("pub ")?.split_once(':').map(|(field, _)| field.to_string()))
         .filter(|field| field != "extra")
         .collect()
 }
@@ -31,6 +34,7 @@ fn every_field_is_known() {
         }
     }
     assert!(known(Level::Card).iter().any(|key| key == "rules_text"));
+    assert!(!known(Level::Card).iter().any(|key| key == "types"));
     assert!(!known(Level::Face).iter().any(|key| key == "flag"), "a flag is the card's");
 }
 

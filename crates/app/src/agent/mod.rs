@@ -119,7 +119,7 @@ impl AgentContext {
     /// The active card, parsed, if the active tab is a card that parses.
     pub fn active_card(&self) -> Option<(PathBuf, Card)> {
         let (path, text) = self.active.as_ref()?;
-        Some((path.clone(), Card::from_toml(text).ok()?))
+        Some((path.clone(), self.set.parse_card(text).ok()?))
     }
 }
 

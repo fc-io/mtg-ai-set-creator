@@ -41,6 +41,8 @@ pub struct SetMeta {
     /// [`load_set`] reads it for `language`. Not in set.toml.
     #[serde(skip)]
     pub locale: crate::lang::Locale,
+    #[serde(skip)]
+    pub card_types: crate::card_types::Catalog,
     /// What the set aims for, from `goals.toml` ([`crate::goals`]; [`load_set`]
     /// reads it), or an older `set.toml`'s `[targets]`; see [`crate::targets`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +98,8 @@ pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
         set.targets = Some(goals);
     }
     set.locale = crate::lang::Locale::load(root, &set.language);
+    set.card_types = crate::card_types::Catalog::load(root);
+    set.locale.add_types(&set.card_types);
     Ok(set)
 }
 

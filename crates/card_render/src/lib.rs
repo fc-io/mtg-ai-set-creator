@@ -121,6 +121,7 @@ pub fn render_with(
     template: &Template,
     opts: &RenderOptions,
 ) -> anyhow::Result<RgbaImage> {
+    let card = &*set.bind(card);
     let s = opts.scale.clamp(1, 4) as f32;
     let front = drawn_face(card, opts.face) == 0;
     let scan = card.card_image.as_deref().filter(|_| front).and_then(|path| art::load(&root.join(path)).ok());
@@ -147,13 +148,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rune_strength_draws_a_shield_and_the_value_changes_only_inside_it() {
+    fn rune_galder_draws_a_shield_and_the_value_changes_only_inside_it() {
         let mut card = Card::from_toml("name = 'Stone'\ntype_line = 'Rune'\nmana_cost = '{R}'").unwrap();
         let draw = |card: &Card| render(card, &SetMeta::default(), Path::new("."), &RenderOptions::default()).unwrap();
         let bare = draw(&card);
-        card.strength = Some("3".into());
+        card.extra.insert("galder".into(), 3i64.into());
         let three = draw(&card);
-        card.strength = Some("5".into());
+        card.extra.insert("galder".into(), 5i64.into());
         let five = draw(&card);
         let b = Layout::m15().shield();
         let mut shield = 0;
@@ -167,6 +168,28 @@ mod tests {
             }
         }
         assert!(shield > 1000 && number > 20, "shield: {shield}, number: {number}");
+    }
+
+    #[test]
+    fn changing_only_the_definition_invalidates_the_cache_and_updates_the_corner() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = card::card_types::create(root).unwrap();
+        let card = Card::from_toml("name='Gate'\ntype_line='Fortress'\ndurability=5").unwrap();
+        let options = RenderOptions::default();
+        let draw = |set: &SetMeta| render(&card, set, root, &options).unwrap();
+        let a = card::project::load_set(root).unwrap();
+        let shield = draw(&a);
+        let source = std::fs::read_to_string(&path).unwrap().replace("shield", "plate");
+        std::fs::write(&path, source).unwrap();
+        let b = card::project::load_set(root).unwrap();
+        assert_ne!(
+            crate::cache::cache_key(&card, &a, root, &options),
+            crate::cache::cache_key(&card, &b, root, &options)
+        );
+        let plate = draw(&b);
+        let blank = draw(&SetMeta::default());
+        assert!(shield != plate && plate != blank && shield != blank);
     }
 
     #[test]

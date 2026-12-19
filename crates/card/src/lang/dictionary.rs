@@ -36,6 +36,8 @@ pub struct Dictionary {
     #[serde(skip)]
     type_index: BTreeMap<String, String>,
     #[serde(skip)]
+    pub(super) custom_types: BTreeMap<String, String>,
+    #[serde(skip)]
     keyword_index: BTreeMap<String, String>,
 }
 
@@ -137,11 +139,16 @@ impl Dictionary {
     /// The words of a type line's part, each (or each run of up to
     /// [`MAX_PHRASE`] words the dictionary has) translated; unknown ones as
     /// they are.
-    fn words(&self, text: &str) -> String {
+    fn words(&self, text: &str, main: bool) -> String {
         let words: Vec<&str> = text.split_whitespace().collect();
         let mut out: Vec<String> = Vec::new();
         let mut at = 0;
         while at < words.len() {
+            if main && let Some(s) = self.custom_types.get(&words[at].to_lowercase()) {
+                out.push(s.clone());
+                at += 1;
+                continue;
+            }
             match longest(&self.type_index, &words[at..]) {
                 Some((translated, len)) => {
                     out.push(translated.to_string());
@@ -162,8 +169,10 @@ impl Dictionary {
     pub fn type_line(&self, type_line: &str) -> String {
         let (types, subtypes) = split_type_line(type_line);
         match subtypes {
-            Some(subtypes) => format!("{} — {}", self.words(types), self.words(subtypes)).trim().to_string(),
-            None => self.words(types),
+            Some(subtypes) => {
+                format!("{} — {}", self.words(types, true), self.words(subtypes, false)).trim().to_string()
+            }
+            None => self.words(types, true),
         }
     }
 
@@ -172,10 +181,14 @@ impl Dictionary {
     pub fn unknown_type_words(&self, type_line: &str) -> Vec<String> {
         let (types, subtypes) = split_type_line(type_line);
         let mut unknown = Vec::new();
-        for part in std::iter::once(types).chain(subtypes) {
+        for (i, part) in std::iter::once(types).chain(subtypes).enumerate() {
             let words: Vec<&str> = part.split_whitespace().collect();
             let mut at = 0;
             while at < words.len() {
+                if i == 0 && self.custom_types.contains_key(&words[at].to_lowercase()) {
+                    at += 1;
+                    continue;
+                }
                 match longest(&self.type_index, &words[at..]) {
                     Some((_, len)) => at += len,
                     None => {

@@ -179,7 +179,7 @@ toughness = "4"
 | `power`, `toughness` | P/T box, bottom right | Strings or numbers; `*` works. The box shows when either is set. |
 | `loyalty` | Loyalty box, bottom right | For planeswalkers; replaces the P/T box. |
 | `defense` | Defense shield, bottom right | For battles. |
-| `strength` | Starting strength, bottom right | Positive whole number of counters on a [Rune](card-types.md#rune), not the enchantment subtype. |
+| `galder`, `durability`, … | Starting counter, bottom right | Use the field and minimum from the [custom type](card-types.md#custom-card-types). A [Rune](card-types.md#rune) uses `galder` (at least 1). |
 | `layout` | The whole card | `normal`, `token`, `saga`, `adventure`, `transform`, `modal_dfc`, `split` (or `aftermath`, `fuse`), `flip`, `meld`, `class`, `leveler` or `battle` ([Layouts and faces](#layouts-and-faces)). Left out, a type line with Token, Saga, Battle or Class picks that layout, else rules text with a `Level up` line followed by `LEVEL 2-6` lines picks `leveler`, else `normal`. |
 | `split_kind` | — | A split card's kind: `aftermath` or `fuse` (or `plain`). Left out, `layout = "aftermath"` or `"fuse"` says, else the halves' text: a second half starting with "Aftermath", or a line starting with "Fuse" ([Split cards](#split-cards)). |
 | `meld_with`, `melds_into` | — | A meld card's partner and the card the two meld into ([Meld cards](#meld-cards)). |
@@ -250,7 +250,7 @@ keep the first face in the top-level fields (the front of a
 double-faced card, the left half of a split card, the creature of an
 adventure) and the others in `[[faces]]` tables at the end of the file,
 each with its own `name`, `mana_cost`, `color`, `type_line`,
-`rules_text`, `flavor_text`, `power`/`toughness`, `loyalty`, `defense`, `strength`,
+`rules_text`, `flavor_text`, `power`/`toughness`, `loyalty`, `defense`, `galder`,
 `art`, `printed_art`, `art_prompt`, `art_style` and `artist`, its own part
 override versions in a `[faces.parts]` table under it and its
 translations in `[faces.lang.sv]` ([languages.md](languages.md)). The card's
@@ -703,7 +703,7 @@ Magic Set Editor's import keeps. They work in `[[faces]]` and
 ### Value types
 
 Each field takes one kind of TOML value, text in quotes for most. P/T,
-`loyalty`, `defense`, `strength` and `collector_number` take a number too, `lore`
+`loyalty`, `defense`, `galder` and `collector_number` take a number too, `lore`
 and `archetype` one text instead of a list, `art_prompt` a list of text
 instead of one ([Art prompts](#art-prompts)), and `printed_art` one number.
 Anything else is an error saying which field, what it found and what it

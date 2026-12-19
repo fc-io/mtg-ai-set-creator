@@ -24,6 +24,7 @@ mod card;
 pub mod card_bundle;
 pub mod card_ids;
 pub mod card_parts;
+pub mod card_types;
 pub mod cockatrice;
 pub mod compare;
 pub mod deleted;

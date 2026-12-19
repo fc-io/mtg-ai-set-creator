@@ -119,9 +119,8 @@ impl RulesFilter {
 pub const MAIN_TYPES: [&str; 7] = ["creature", "instant", "sorcery", "enchantment", "artifact", "planeswalker", "land"];
 
 /// Words of type lines that are worth a filter beside [`MAIN_TYPES`].
-const OTHER_TYPES: [&str; 16] = [
+const OTHER_TYPES: [&str; 15] = [
     "battle",
-    "rune",
     "legendary",
     "token",
     "saga",
@@ -137,6 +136,10 @@ const OTHER_TYPES: [&str; 16] = [
     "room",
     "kindred",
 ];
+
+pub fn reserved_type(name: &str) -> bool {
+    MAIN_TYPES.contains(&name) || OTHER_TYPES.contains(&name) || name == OTHER_TYPE
+}
 
 /// What a card is filtered by beside the card itself.
 #[derive(Clone, Copy, Debug, Default)]
@@ -236,22 +239,22 @@ fn colors_of(card: &Card) -> Vec<ManaColor> {
     mana::colors(&costs)
 }
 
-/// The type word for a card with none of [`MAIN_TYPES`] and no battle or Rune:
+/// The type word for a card with none of [`MAIN_TYPES`] and no battle or custom type:
 /// the overview's Type ▾ "Other".
 pub const OTHER_TYPE: &str = "other";
 
 /// Whether `word` is one of the type words of the card (or of a face),
 /// or its layout ([`Card::card_layout`]); [`OTHER_TYPE`] for a card with
-/// no main type ([`stats::CardType::all_of`]) that isn't a battle or Rune.
+/// no main type ([`stats::CardType::all_of`]) that isn't a battle or custom type.
 fn has_type(card: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
         return stats::CardType::all_of(card) == [stats::CardType::Other]
             && !has_type(card, "battle")
-            && !has_type(card, "rune");
+            && !(0..card.face_count()).any(|ix| card.definition(ix).is_some());
     }
     let lines =
         std::iter::once(card.type_line.as_deref()).chain(card.faces.iter().map(|face| face.type_line.as_deref()));
-    lines.flatten().any(|line| line_has(line, word)) || card.card_layout().name() == word
+    lines.flatten().any(|line| line_has(card, line, word)) || card.card_layout().name() == word
 }
 
 /// [`has_type`] by the front's type line only (and the layout), for
@@ -260,12 +263,12 @@ fn front_has_type(card: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
         return card.face(0).is_some_and(|front| face_has_type(&front, word));
     }
-    line_has(card.type_line.as_deref().unwrap_or(""), word) || card.card_layout().name() == word
+    line_has(card, card.type_line.as_deref().unwrap_or(""), word) || card.card_layout().name() == word
 }
 
-fn line_has(line: &str, word: &str) -> bool {
-    if word == "rune" {
-        return crate::card::rune_type(line);
+fn line_has(card: &Card, line: &str, word: &str) -> bool {
+    if let Some(def) = card.types.get(word) {
+        return card.types.matches(line).any(|found| found.name == def.name);
     }
     line.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|part| part == word)
 }
@@ -273,22 +276,32 @@ fn line_has(line: &str, word: &str) -> bool {
 /// Whether `word` is a type word of one face (a card from
 /// [`Card::face`]): its own type line, the layout left out, so an
 /// adventure card's Stomp is an instant and not a creature;
-/// [`OTHER_TYPE`] for a face with no main type that isn't a battle or Rune.
+/// [`OTHER_TYPE`] for a face with no main type that isn't a battle or custom type.
 pub(crate) fn face_has_type(face: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
         return stats::CardType::all_of(face) == [stats::CardType::Other]
             && !face_has_type(face, "battle")
-            && !face.is_rune();
+            && face.definition(0).is_none();
     }
-    line_has(face.type_line.as_deref().unwrap_or(""), word)
+    line_has(face, face.type_line.as_deref().unwrap_or(""), word)
 }
 
 /// The type words to offer for these cards: [`MAIN_TYPES`], then the
 /// others some card has.
-pub fn type_words<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Vec<&'static str> {
+pub fn type_words<'a>(cards: impl IntoIterator<Item = &'a Card>) -> Vec<&'a str> {
     let cards: Vec<&Card> = cards.into_iter().collect();
-    let mut words: Vec<&'static str> = MAIN_TYPES.to_vec();
+    let mut words: Vec<&'a str> = MAIN_TYPES.to_vec();
     words.extend(OTHER_TYPES.iter().filter(|word| cards.iter().any(|card| has_type(card, word))));
+    for card in cards {
+        for ix in 0..card.face_count() {
+            if let Some(def) = card.definition(ix)
+                && let Some(key) = card.types.key(&def.name)
+                && !words.contains(&key)
+            {
+                words.push(key);
+            }
+        }
+    }
     words
 }
 

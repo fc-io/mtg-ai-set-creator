@@ -86,7 +86,7 @@ fn every_card_field() -> Card {
         toughness: text(),
         loyalty: text(),
         defense: text(),
-        strength: text(),
+        types: Default::default(),
         archetype: vec!["x".into()],
         lore: vec!["x".into()],
         flag: text(),
@@ -115,7 +115,6 @@ fn every_face_field() -> Face {
         toughness: text(),
         loyalty: text(),
         defense: text(),
-        strength: text(),
         parts: BTreeMap::from([("x".into(), 1)]),
         lang: BTreeMap::from([("x".into(), every_translation_field())]),
         extra: toml::Table::new(),
@@ -154,7 +153,7 @@ pub fn kind(level: Level, key: &str) -> Option<Kind> {
         return None;
     }
     Some(match key {
-        "power" | "toughness" | "loyalty" | "defense" | "strength" | "collector_number" => Kind::TextOrNumber,
+        "power" | "toughness" | "loyalty" | "defense" | "collector_number" => Kind::TextOrNumber,
         "archetype" | "lore" | "art_prompt" => Kind::TextOrList,
         "auto_reminder" => Kind::Bool,
         "flag" => Kind::Flag,

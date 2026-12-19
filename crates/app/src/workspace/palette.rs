@@ -32,7 +32,7 @@ actions!(
         SuggestPowerToughness,
         SuggestLoyalty,
         SuggestDefense,
-        SuggestStrength,
+        SuggestCounter,
         AgentFixLints,
         AgentWriteFlavorText,
         AgentSuggestArtPrompt,
@@ -220,7 +220,7 @@ impl Workspace {
             )
             .on_action(cx.listener(|this, _: &SuggestLoyalty, w, cx| this.on_active_card(fresh(Loyalty), w, cx)))
             .on_action(cx.listener(|this, _: &SuggestDefense, w, cx| this.on_active_card(fresh(Defense), w, cx)))
-            .on_action(cx.listener(|this, _: &SuggestStrength, w, cx| this.on_active_card(fresh(Strength), w, cx)))
+            .on_action(cx.listener(|this, _: &SuggestCounter, w, cx| this.on_active_card(fresh(Counter), w, cx)))
             .on_action(cx.listener(|this, _: &AgentFixLints, w, cx| this.on_active_card(ask(0), w, cx)))
             .on_action(cx.listener(|this, _: &AgentWriteFlavorText, w, cx| this.on_active_card(ask(1), w, cx)))
             .on_action(cx.listener(|this, _: &AgentSuggestArtPrompt, w, cx| this.on_active_card(ask(2), w, cx)))

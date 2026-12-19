@@ -1,0 +1,18 @@
+name = "Rune"
+layout = "normal"
+shared = true
+attackable = true
+defender = "opponent_of_attacker"
+rules = "A Rune enters with the indicated number of Galder counters. Both players may use it on the same terms, regardless of who controls it. Either player may attack it; the other may block. The individual card specifies how Galder counters are removed. A Rune with no Galder counters is put into its owner's graveyard."
+
+[counter]
+name = "Galder"
+field = "galder"
+legacy_field = "strength"
+display = "shield"
+position = "bottom_right"
+minimum = 1
+
+[lang.sv]
+name = "Runa"
+counter = "Galder"

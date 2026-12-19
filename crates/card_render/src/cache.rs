@@ -29,6 +29,7 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
     field(set.to_toml().as_bytes());
+    field(set.card_types.source().as_bytes());
     // The language's dictionary: the built-in one and the set's
     // `locales/<code>.toml` (the translations are in the card's TOML).
     field(set.locale.code.as_bytes());

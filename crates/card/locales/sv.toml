@@ -13,7 +13,6 @@ name = "Svenska"
 
 # Fixed text the renderer writes itself.
 [text]
-starting_strength = "Startstyrka"
 language_code = "SV"          # after the set code on the collector line
 level = "NIVÅ"                # a leveler's badge and its LEVEL 2-6 lines
 level_up = "Nivå upp"         # a leveler's Level up line

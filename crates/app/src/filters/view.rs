@@ -255,15 +255,15 @@ impl FiltersView {
         self.section(criterion, filter, row, cx)
     }
 
-    fn type_section(&self, filter: &CardFilter, words: &[&'static str], cx: &mut Context<Self>) -> AnyElement {
+    fn type_section(&self, filter: &CardFilter, words: &[String], cx: &mut Context<Self>) -> AnyElement {
         let mut row = chips();
-        for (ix, word) in words.iter().copied().enumerate() {
-            let on = filter.types.iter().any(|t| t == word);
+        for (ix, word) in words.iter().cloned().enumerate() {
+            let on = filter.types.contains(&word);
             row = row.child(self.chip(
                 ("filters-type", ix),
-                type_label(word),
+                type_label(&word),
                 on,
-                move |f| toggle(&mut f.types, word),
+                move |f| toggle(&mut f.types, &word),
                 cx,
             ));
         }

@@ -340,7 +340,14 @@ impl CardTab {
     /// sidebar's face, greyed out where the face can't have one; a back
     /// face's name shows on the right.
     fn fresh_row(&self, field: FreshField, cx: &App) -> Row {
-        let label = format!("Suggest {}", field.label());
+        let label = if field == FreshField::Counter
+            && let Some(def) = self.card.as_ref().and_then(|card| card.definition(self.sidebar_face()))
+            && let Some(name) = def.counter_label(&self.preview_set(cx).locale.code)
+        {
+            format!("Suggest {name}")
+        } else {
+            format!("Suggest {}", field.label())
+        };
         let Some(card) = &self.card else {
             return Row::disabled(label, "The card doesn't parse").needs(Need::Text, cx);
         };

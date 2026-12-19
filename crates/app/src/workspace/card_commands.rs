@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use card::card_parts::{self, PartIndex};
-use card::{Card, art, art_versions};
+use card::{art, art_versions};
 use gpui_kit::*;
 
 use super::{FlipCard, RotateClockwise, RotateCounterclockwise, ToggleCardSidebar, Workspace};
@@ -202,7 +202,9 @@ impl Workspace {
     /// the face: `card::art_versions::version_base`) and makes that the
     /// face's art; without art, draws a placeholder.
     fn add_art_version(&mut self, tab: &Entity<CardTab>, face: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(card) = Card::from_toml(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face)) else {
+        let Some(card) =
+            self.project.read(cx).set.parse_card(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face))
+        else {
             self.notice = Some("Fix the card's TOML before adding art".into());
             cx.notify();
             return;
@@ -259,7 +261,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(card) = Card::from_toml(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face)) else {
+        let Some(card) =
+            self.project.read(cx).set.parse_card(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face))
+        else {
             self.notice = Some("Fix the card's TOML before overriding a part".into());
             cx.notify();
             return;
@@ -296,7 +300,7 @@ impl Workspace {
     pub(super) fn export_card_image(&mut self, path: PathBuf, _: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let Ok(card) = Card::from_toml(&text) else {
+        let Ok(card) = self.project.read(cx).set.parse_card(&text) else {
             self.notice = Some("Fix the card's TOML before exporting it".into());
             cx.notify();
             return;

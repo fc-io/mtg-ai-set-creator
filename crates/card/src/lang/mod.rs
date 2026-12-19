@@ -144,6 +144,15 @@ pub struct Locale {
 }
 
 impl Locale {
+    pub fn add_types(&mut self, types: &crate::card_types::Catalog) {
+        self.dict.custom_types.clear();
+        for def in types.definitions() {
+            if let Some(name) = def.lang.get(&self.code).and_then(|entry| entry.name.as_ref()) {
+                self.dict.custom_types.insert(def.name.to_lowercase(), name.clone());
+            }
+        }
+    }
+
     /// English: the cards as they are.
     pub fn english() -> Locale {
         Locale { code: ENGLISH.into(), ..Default::default() }

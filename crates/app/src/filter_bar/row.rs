@@ -12,7 +12,7 @@ use crate::filters::FilterState;
 use crate::{dropdown, theme};
 
 /// Type ▾'s choices: the type word and its label; "" is all types.
-pub(super) const TYPES: [(&str, &str); 11] = [
+pub(super) const TYPES: [(&str, &str); 10] = [
     ("", "All types"),
     ("creature", "Creature"),
     ("instant", "Instant"),
@@ -22,7 +22,6 @@ pub(super) const TYPES: [(&str, &str); 11] = [
     ("planeswalker", "Planeswalker"),
     ("land", "Land"),
     ("battle", "Battle"),
-    ("rune", "Rune"),
     (card::filter::OTHER_TYPE, "Other"),
 ];
 
@@ -58,7 +57,10 @@ pub(super) fn type_label(filter: &CardFilter) -> String {
         return format!("Type: {} selected", filter.types.len());
     }
     let label = |word: &str| {
-        TYPES.iter().find(|(key, _)| *key == word).map_or_else(|| word.replace('_', " "), |(_, l)| l.to_string())
+        TYPES
+            .iter()
+            .find(|(key, _)| *key == word)
+            .map_or_else(|| crate::filters::type_label(word), |(_, l)| l.to_string())
     };
     format!("Type: {}", filter.types.iter().map(|word| label(word)).collect::<Vec<_>>().join(", "))
 }
@@ -185,14 +187,20 @@ pub(crate) fn controls<V: 'static>(
     };
     let types = {
         let current = filter.types.clone();
+        let custom: Vec<_> =
+            filters.read(cx).type_words().iter().filter(|w| !card::filter::reserved_type(w)).cloned().collect();
 
         Button::new((id, 0usize)).label(type_label(&filter)).outline().xsmall().dropdown_caret(true).dropdown_menu(
             move |mut menu, _, _| {
-                for (word, label) in TYPES {
+                for (word, label) in TYPES
+                    .iter()
+                    .map(|(k, l)| (k.to_string(), l.to_string()))
+                    .chain(custom.iter().map(|w| (w.clone(), crate::filters::type_label(w))))
+                {
                     let checked = if word.is_empty() { current.is_empty() } else { current == [word.to_string()] };
                     menu = menu.item(
                         dropdown::choice(label, checked)
-                            .on_click(menu_pick(Box::new(move |filter| pick_type(filter, word)))),
+                            .on_click(menu_pick(Box::new(move |filter| pick_type(filter, &word)))),
                     );
                 }
                 menu
