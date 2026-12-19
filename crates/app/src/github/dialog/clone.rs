@@ -11,6 +11,7 @@ use std::time::Duration;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::*;
+use sync::engine::Outcome;
 use sync::progress::Progress;
 use sync::setup::{self, Identity};
 
@@ -83,11 +84,20 @@ impl GithubDialog {
                     };
                     let auth = sync::git::Auth::new(&token);
                     let url = setup::github_url(&owner, &name);
+                    // Opened here before: bring that copy up to date
+                    // and open it, rather than refuse the folder.
+                    if let Some(existing) = setup::update_existing(&url, &target, Some(&auth), &identity)? {
+                        if !matches!(existing, setup::Existing::Copy | setup::Existing::Synced(Outcome::Synced { .. }))
+                        {
+                            eprintln!("mtg-ai-set-creator: syncing {} on opening: {existing:?}", target.display());
+                        }
+                        return Ok(());
+                    }
                     let mut on_progress = |progress| *latest.lock().unwrap_or_else(|e| e.into_inner()) = Some(progress);
-                    setup::clone_with(&url, &target, Some(&auth), &identity, &mut on_progress, &cancel)
+                    setup::clone_with(&url, &target, Some(&auth), &identity, &mut on_progress, &cancel).map(drop)
                 })();
                 finished.store(true, Ordering::Relaxed);
-                result.map(drop)
+                result
             }
         });
         // The progress, ten times a second, while it downloads.

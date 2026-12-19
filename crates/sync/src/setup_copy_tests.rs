@@ -190,3 +190,68 @@ fn a_shared_duplicate_gets_its_own_repository() {
     assert_eq!(git(dir.path(), &[&format!("--git-dir={first}"), "rev-parse", "main"]), before);
     assert!(std::fs::read_to_string(original.join("set.toml")).unwrap().contains("\"Draft Night\""));
 }
+
+/// "Open from GitHub…" again into the folder that has the set: its copy
+/// is synced (GitHub's newer commits come in) instead of the open failing
+/// because the folder isn't empty.
+#[test]
+fn opening_a_repository_again_brings_the_copy_there_up_to_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, copy) = remote_and_clone(dir.path());
+    let url = remote.to_string_lossy().into_owned();
+    let identity = Identity { name: "Anna".into(), email: "a@example.com".into() };
+    let history = Mutex::new(History::open(&copy).unwrap());
+    turn_on_with(&copy, &history, &url, &identity).unwrap();
+    assert!(matches!(engine::sync(&Repo::new(&copy), &history, None), Outcome::Synced { .. }));
+    drop(history);
+
+    // Someone pushes after the copy last synced.
+    let seed = dir.path().join("seed");
+    git(&seed, &["pull", "-q", "origin", "main"]);
+    std::fs::write(seed.join("card/dragon.toml"), "name = \"Shivan Dragon\"\n").unwrap();
+    git(&seed, &["add", "-A"]);
+    git(&seed, &["commit", "-q", "-m", "Dragon"]);
+    git(&seed, &["push", "-q", "origin", "main"]);
+    let theirs = git(&seed, &["rev-parse", "HEAD"]);
+
+    let existing = update_existing(&url, &copy, None, &identity).unwrap();
+    let Some(Existing::Synced(Outcome::Synced { pulled, .. })) = existing else { panic!("{existing:?}") };
+    assert_eq!(pulled, ["card/dragon.toml"]);
+    assert!(copy.join("card/dragon.toml").is_file());
+    assert_eq!(Repo::new(&copy).rev("HEAD"), Some(theirs.trim().to_string()));
+    assert!(clone(&url, &copy, None, &identity).is_err(), "a fresh download still wants an empty folder");
+}
+
+#[test]
+fn other_folders_are_left_to_the_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let (remote, copy) = remote_and_clone(dir.path());
+    let url = remote.to_string_lossy().into_owned();
+    let identity = Identity { name: "Anna".into(), email: "a@example.com".into() };
+    assert_eq!(update_existing(&url, &dir.path().join("missing"), None, &identity).unwrap(), None);
+    let other = dir.path().join("other");
+    repo_with_remote(&other, "https://github.com/fc-io/other-set.git");
+    assert_eq!(update_existing(&url, &other, None, &identity).unwrap(), None, "another repository");
+    std::fs::remove_file(copy.join("set.toml")).unwrap();
+    assert_eq!(update_existing(&url, &copy, None, &identity).unwrap(), None, "not a set");
+}
+
+#[test]
+fn a_plain_clone_of_the_repository_opens_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("swe");
+    repo_with_remote(&plain, "git@github.com:FC-IO/swe.git");
+    let identity = Identity { name: "Anna".into(), email: "a@example.com".into() };
+    let url = github_url("fc-io", "swe");
+    assert_eq!(update_existing(&url, &plain, None, &identity).unwrap(), Some(Existing::Copy));
+    assert!(!history::is_shared(&plain), "turning syncing on stays the person's choice");
+}
+
+#[test]
+fn the_same_repository_however_its_url_is_spelled() {
+    assert!(same_repository("git@github.com:fc-io/swe.git", "https://github.com/fc-io/swe.git"));
+    assert!(same_repository("https://github.com/FC-IO/Swe", "https://github.com/fc-io/swe.git"));
+    assert!(!same_repository("https://github.com/fc-io/swe2.git", "https://github.com/fc-io/swe.git"));
+    assert!(same_repository("/tmp/remote.git/", "/tmp/remote.git"));
+    assert!(!same_repository("/tmp/a.git", "/tmp/b.git"));
+}

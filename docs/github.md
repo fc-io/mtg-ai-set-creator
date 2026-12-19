@@ -85,6 +85,9 @@ try again.
 **GitHub ▸ Open from GitHub…** lists your repositories that hold a set (a
 `set.toml` at the top), newest first, and invitations waiting for you to
 sets (**Accept**). **Open…** asks where to put it, downloads it and opens it.
+Where that folder already has the set (opened there before), it isn't
+downloaded again: the copy there syncs first, so GitHub's newest commits
+come in, and opens.
 "Show all repositories" lists the others too, and a box takes
 `owner/name` or an address for one not listed.
 

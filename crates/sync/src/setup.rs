@@ -250,6 +250,54 @@ pub fn clone_with(
     Ok(repo)
 }
 
+/// Whether `remote` (a set's `origin`) is the repository at `url`: the
+/// same GitHub `owner/name` however it's spelled (`https`/`ssh`, `.git`
+/// or not, any case), else the same URL.
+fn same_repository(remote: &str, url: &str) -> bool {
+    match (github_slug(remote), github_slug(url)) {
+        (Some((o1, n1)), Some((o2, n2))) => o1.eq_ignore_ascii_case(&o2) && n1.eq_ignore_ascii_case(&n2),
+        _ => remote.trim_end_matches('/') == url.trim_end_matches('/'),
+    }
+}
+
+/// A copy of `url` already at `dest`, as "Open from GitHub…" finds it
+/// when the repository was opened there before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Existing {
+    /// A set syncing with `url`, synced just now: how it went.
+    Synced(engine::Outcome),
+    /// A plain clone of `url` (not syncing yet, [`github_copy`]): opened
+    /// as it is; the app offers to turn syncing on.
+    Copy,
+}
+
+/// "Open from GitHub…" into a folder that already has the repository:
+/// rather than refusing (the folder isn't empty) or downloading it again,
+/// the copy there is brought up to date with GitHub ([`engine::sync`])
+/// and opened. `None` when `dest` isn't a copy of `url` (missing, empty or
+/// something else: [`clone_with`] decides).
+pub fn update_existing(
+    url: &str,
+    dest: &Path,
+    auth: Option<&Auth>,
+    identity: &Identity,
+) -> anyhow::Result<Option<Existing>> {
+    if !dest.join(".git").join("HEAD").is_file() || !dest.join(card::project::SET_FILE).is_file() {
+        return Ok(None);
+    }
+    let repo = Repo::new(dest);
+    let Some(remote) = repo.config("remote.origin.url") else { return Ok(None) };
+    if !same_repository(&remote, url) {
+        return Ok(None);
+    }
+    if !history::is_shared(dest) {
+        return Ok(github_copy(dest).map(|_| Existing::Copy));
+    }
+    set_identity(&repo, identity)?;
+    let history = Mutex::new(History::open(dest)?);
+    Ok(Some(Existing::Synced(engine::sync(&repo, &history, auth))))
+}
+
 /// Copies the set at `from` to `to` (a new folder), its history and
 /// session too, without any `.git`.
 pub fn copy_set(from: &Path, to: &Path) -> anyhow::Result<()> {
