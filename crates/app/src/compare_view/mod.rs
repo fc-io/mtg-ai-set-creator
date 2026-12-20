@@ -6,9 +6,10 @@
 //! `set.toml`, beside Cards overview and Issues, with a tab of its own;
 //! no file ([`Kind::tab_file`] is only a name). The filter row at the top
 //! is Cards overview's, on the same shared card filter
-//! ([`crate::filter_bar`]). A mana value bar filters Cards
-//! overview to those cards and opens it; any other bar or cell lists its
-//! cards under its chart, a click on one opening its tab.
+//! ([`crate::filter_bar`]). A bar or cell (a mana value column too)
+//! lists its cards under its chart, outlined until a second click or
+//! the list's ✕, and never changes the filter; a click on a listed card
+//! opens its tab.
 
 mod charts;
 mod creatures;
@@ -25,7 +26,7 @@ use gpui_kit::*;
 
 use crate::filters::FilterState;
 use crate::set_cards::SetCards;
-use crate::set_overview::{CardsFocus, OverviewEvent};
+use crate::set_overview::OverviewEvent;
 use crate::theme;
 use crate::zoom::pt;
 
@@ -188,24 +189,19 @@ impl CompareView {
         cx.notify();
     }
 
-    /// Filters Cards overview to the cards of mana value column `v` (and
-    /// creatures, on the Creature overview) and opens it.
-    pub(crate) fn open_cards_at(&mut self, v: usize, creatures: bool, cx: &mut Context<Self>) {
-        self.filters.update(cx, |state, cx| {
-            state.change(
-                |filter| {
-                    let last = card::stats::CURVE_MAX as u32;
-                    let v = v as u32;
-                    filter.mana_min = Some(v);
-                    filter.mana_max = (v < last).then_some(v);
-                    if creatures {
-                        filter.types = vec!["creature".into()];
-                    }
-                },
-                cx,
-            )
-        });
-        cx.emit(OverviewEvent::OpenCards(CardsFocus::Filter));
+    /// The bar or cell whose cards are listed.
+    #[cfg(test)]
+    pub fn selection(&self) -> Option<&Selection> {
+        self.selection.as_ref()
+    }
+
+    /// The names of the cards listed under the selected bar or cell.
+    #[cfg(test)]
+    pub fn listed_names(&self) -> Vec<String> {
+        let (Some(selection), Some(comparison)) = (&self.selection, &self.comparison) else {
+            return Vec::new();
+        };
+        selection.ours(comparison).iter().filter_map(|id| self.listed.get(*id)).map(|l| l.name.clone()).collect()
     }
 
     /// The heading: the title, what it's compared with, the legend.

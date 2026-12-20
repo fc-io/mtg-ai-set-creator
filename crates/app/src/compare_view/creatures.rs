@@ -211,7 +211,8 @@ impl CompareView {
     }
 
     /// Each mana value's creatures and their average stats, against the
-    /// goal's; a row's mana value opens Cards overview at it.
+    /// goal's; a row, or a column of the P+T bars, lists that mana
+    /// value's creatures under the panel.
     fn render_by_mana_value(&self, stats: &CreatureStats, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let cell = |w: f32| div().w(pt(w)).flex_none().flex().flex_row().items_baseline().gap_1();
@@ -232,22 +233,32 @@ impl CompareView {
             let tint = avg_pair(a).map_or(colors.text, |pair| charts::verdict_color(pair, slack));
             figure(average(a.ours), average(a.goal), tint)
         };
+        let selected_mv = match &self.selection {
+            Some(Selection::CreatureMv(v)) => Some(*v),
+            _ => None,
+        };
         let rows = stats.by_mv.iter().enumerate().map(|(v, mv)| {
             let label = card::compare::mana_costs::mv_label(v);
             div()
                 .id(("creature-mv", v))
+                .debug_selector(move || format!("creature-mv-{v}"))
                 .flex()
                 .flex_row()
                 .py_0p5()
                 .rounded(pt(3.))
+                .border_1()
+                .border_color(if selected_mv == Some(v) {
+                    colors.text_accent
+                } else {
+                    colors.border_variant.opacity(0.)
+                })
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .cursor_pointer()
                 .hover(|el| el.bg(colors.ghost_element_hover))
                 .tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new("Show these creatures in Cards overview")
-                        .build(window, cx)
+                    gpui_kit::component::tooltip::Tooltip::new("List these creatures").build(window, cx)
                 })
-                .on_click(cx.listener(move |this, _, _, cx| this.open_cards_at(v, true, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.select(Selection::CreatureMv(v), cx)))
                 .child(cell(40.).text_color(colors.text_muted).child(label))
                 .child(cell(86.).children(figure(count(mv.count.ours), count(mv.count.goal), count_color(mv.count))))
                 .child(cell(84.).children(avg_figure(mv.power, AVERAGE_SLACK)))
@@ -260,15 +271,11 @@ impl CompareView {
             .map(|mv| Pair { ours: mv.sum.ours.unwrap_or(0.), goal: mv.sum.goal.unwrap_or(0.) })
             .collect();
         let labels: Vec<String> = (0..=CURVE_MAX).map(card::compare::mana_costs::mv_label).collect();
-        let on_mv: OnBar = Rc::new(|this, v, cx| this.open_cards_at(v, true, cx));
+        let on_mv: OnBar = Rc::new(|this, v, cx| this.select(Selection::CreatureMv(v), cx));
         panel("BY MANA VALUE · AVERAGE STATS, YOURS AND THE GOAL'S", 400., &colors)
             .child(div().flex().flex_col().child(header).children(rows))
             .child(note("Average P+T at each mana value (the vanilla test):", &colors).pt_2())
-            .child(average_bars(&labels, &sums, on_mv, cx))
+            .child(paired_bars("creature-sum", &labels, &sums, |v| selected_mv == Some(v), on_mv, cx))
+            .children(self.render_selection(|s| matches!(s, Selection::CreatureMv(_)), cx))
     }
-}
-
-/// [`paired_bars`] of averages: one decimal, and no column selected.
-fn average_bars(labels: &[String], sums: &[Pair], on_click: OnBar, cx: &mut Context<CompareView>) -> Div {
-    paired_bars("creature-sum", labels, sums, |_| false, on_click, cx)
 }

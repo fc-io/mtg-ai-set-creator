@@ -506,7 +506,14 @@ made when one of them (or the tree's Issues count) first asks for it:
   goal preset's `card::reference` cards at their real counts).
   `charts.rs` has the paired bars and share rows, `creatures.rs` and
   `mana.rs` the pages. The filter row is `filter_bar::render`
-  on the shared `FilterState`.
+  on the shared `FilterState`. A click on a bar, cell, shape or mana
+  value column (`card::compare::Selection`: `ManaValue` on the curve,
+  `CreatureMv` on the Creature overview's table and P+T bars) goes
+  through `CompareView::select`, which lists that selection's cards
+  under its chart and toggles off on a second click; no chart click
+  touches the filter. Chart columns have debug selectors
+  `<chart id>-<column>` (`mana-curve-3`, `creature-sum-3`) and the
+  table rows `creature-mv-<v>`, for tests that click them.
 - **Issues** (`issues_view/`, `⌘⇧I`): every lint grouped by id
   (`issues_view::groups`: worst severity first, then the biggest groups),
   the errors / warnings / suggestions filter, when they were checked,

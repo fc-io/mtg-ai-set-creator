@@ -254,6 +254,65 @@ fn the_creature_and_mana_cost_overviews_follow_the_shared_filter(cx: &mut TestAp
     assert_eq!(tabs(&again, cx), ["Creature overview", "Mana cost overview"]);
 }
 
+/// A mana value column lists its cards in place, as the other bars do:
+/// the filter stays as it was, and a second click lets go.
+#[gpui_kit::test]
+fn a_mana_value_column_lists_its_cards_and_leaves_the_filter(cx: &mut TestAppContext) {
+    use crate::compare_view::Kind;
+    use card::compare::Selection;
+    const GIANT: &str = "name = \"Giant\"\ntype_line = \"Creature — Giant\"\nrarity = \"common\"\n\
+                         mana_cost = \"{2}{R}\"\npower = \"3\"\ntoughness = \"3\"\n";
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA), ("giant", GIANT)]);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\nsize = 60\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    // Not the default filter, so a change to it would show.
+    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "RG".into(), cx)));
+    let filter = |cx: &mut VisualTestContext| workspace.read_with(cx, |this, cx| this.filters.read(cx).with_search());
+    let before = filter(cx);
+    let click = |selector: &'static str, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.run_until_parked();
+        let at = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't drawn"));
+        // Near its top: the P+T bars sit low on the page, by the status bar.
+        let point = gpui_kit::point(at.center().x, at.origin.y + gpui_kit::px(8.));
+        cx.simulate_click(point, gpui_kit::Modifiers::default());
+        cx.run_until_parked();
+    };
+    let compare = |kind: Kind, cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| this.open_compare(kind, window, cx));
+        workspace.read_with(cx, |this, cx| {
+            this.all_items()
+                .find_map(|tab| match tab {
+                    TabItem::Compare(view) if view.read(cx).kind() == kind => Some(view.clone()),
+                    _ => None,
+                })
+                .unwrap()
+        })
+    };
+    // Mana cost overview: column 1 is Alpha and Beta, any type.
+    let mana = compare(Kind::ManaCosts, cx);
+    click("mana-curve-1", cx);
+    let picked = mana.read_with(cx, |view, _| (view.selection().cloned(), view.listed_names()));
+    assert_eq!(picked, (Some(Selection::ManaValue(1)), vec!["Alpha".to_string(), "Beta".to_string()]));
+    assert_eq!(filter(cx), before, "the filter is as it was");
+    assert_eq!(tabs(&workspace, cx), ["Mana cost overview"], "Cards overview doesn't open");
+    click("mana-curve-3", cx);
+    assert_eq!(mana.read_with(cx, |view, _| view.listed_names()), ["Giant"]);
+    click("mana-curve-3", cx);
+    assert_eq!(mana.read_with(cx, |view, _| view.selection().cloned()), None, "a second click lets go");
+    // Creature overview: the creatures only, by a row or a P+T column.
+    let creatures = compare(Kind::Creatures, cx);
+    click("creature-mv-1", cx);
+    let picked = creatures.read_with(cx, |view, _| (view.selection().cloned(), view.listed_names()));
+    assert_eq!(picked, (Some(Selection::CreatureMv(1)), vec!["Alpha".to_string()]));
+    click("creature-sum-1", cx);
+    assert_eq!(creatures.read_with(cx, |view, _| view.selection().cloned()), None);
+    click("creature-sum-3", cx);
+    assert_eq!(creatures.read_with(cx, |view, _| view.listed_names()), ["Giant"]);
+    assert_eq!(filter(cx), before, "the filter is as it was");
+    assert_eq!(tabs(&workspace, cx), ["Mana cost overview", "Creature overview"]);
+}
+
 #[gpui_kit::test]
 fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContext) {
     use crate::compare_view::Kind;

@@ -145,6 +145,7 @@ fn bar_column(
     let ix = id.1;
     div()
         .id(id)
+        .debug_selector(move || format!("{}-{ix}", id.0))
         .flex()
         .flex_col()
         .items_center()

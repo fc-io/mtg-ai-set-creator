@@ -625,11 +625,15 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   mana (a hybrid or `{2/W}` is one pip) and X costs; and each colour
   group's cost shapes (`2W`, `1WW`, …), its eight most common.
 - Your bars and numbers are coloured as the set page colours goals: green
-  within half a card (or 15%) of the goal, red under, orange over. A mana
-  value bar, or a row of the creature table, opens Cards overview filtered
-  to that mana value (creatures only, from the Creature overview). Any
-  other bar, cell or shape lists your cards under its chart; click one to
-  open it.
+  within half a card (or 15%) of the goal, red under, orange over. A click
+  on any bar, cell or shape lists your cards under its chart and outlines
+  it; click a listed card to open it, and the bar again (or the list's ✕)
+  to close the list. That includes a mana value column: on the Mana cost
+  overview's curve it lists your nonland cards of that mana value (the
+  last column, 7+, that and up); on the Creature overview a row of the
+  table, or a column of the P+T bars, lists your creatures of that mana
+  value. A click never changes the filter or leaves the page. The set
+  page's MANA CURVE columns aren't clickable.
 - **Faces** follow the Type filter and the Costs setting
   ([Filters](#filters)). With Each face and a type picked, each face
   of that type that passes the colour and mana value filters counts, with its own cost, mana value, pips, cost shape,

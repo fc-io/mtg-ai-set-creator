@@ -230,6 +230,14 @@ fn a_selection_lists_its_cards() {
     assert_eq!(Selection::Cell(2, 2).ours(&cmp), [0]);
     assert_eq!(Selection::Power(VARIABLE).ours(&cmp), [2]);
     assert_eq!(Selection::CreatureMv(1).ours(&cmp), [2]);
+    // The curve's column: nonland cards of any type, the lands left out.
+    assert_eq!(Selection::ManaValue(1).ours(&cmp), [2, 4]);
+    assert_eq!(Selection::ManaValue(0).ours(&cmp), Vec::<usize>::new());
+    assert_eq!(Selection::ManaValue(5).ours(&cmp), [1]);
+    assert_eq!(
+        Selection::ManaValue(crate::stats::CURVE_MAX).label(),
+        format!("Mana value {}+", crate::stats::CURVE_MAX)
+    );
     assert_eq!(Selection::Pips(2).ours(&cmp), [1]);
     assert_eq!(Selection::X.ours(&cmp), [2]);
     assert_eq!(Selection::Shape(ColorGroup::Red, "R".into()).ours(&cmp), [4]);

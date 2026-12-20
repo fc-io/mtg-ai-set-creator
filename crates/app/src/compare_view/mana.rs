@@ -1,8 +1,8 @@
 //! The Mana cost overview's charts, under a summary of the type the
 //! filter picks (`card::compare::types`), for the nonland cards: the mana value
-//! curve (a bar opens Cards overview at that mana value), coloured pip
+//! curve, coloured pip
 //! intensity, generic against coloured mana and X costs, and each colour
-//! group's cost shapes.
+//! group's cost shapes. A bar lists its cards under its chart.
 
 use std::rc::Rc;
 
@@ -40,19 +40,24 @@ impl CompareView {
             };
         }
         let labels: Vec<String> = (0..=CURVE_MAX).map(mv_label).collect();
-        let on_mv: OnBar = Rc::new(|this, v, cx| this.open_cards_at(v, false, cx));
+        let selected_mv = match &self.selection {
+            Some(Selection::ManaValue(v)) => Some(*v),
+            _ => None,
+        };
+        let on_mv: OnBar = Rc::new(|this, v, cx| this.select(Selection::ManaValue(v), cx));
         let curve = panel("MANA VALUE · NONLAND", 340., &colors)
-            .child(paired_bars("mana-curve", &labels, &stats.curve, |_| false, on_mv, cx))
+            .child(paired_bars("mana-curve", &labels, &stats.curve, |v| selected_mv == Some(v), on_mv, cx))
             .child(note(
                 format!(
-                    "{} nonland cards (goal {}), average mana value {:.2} (goal {:.2}). A bar shows its cards in Cards overview.",
+                    "{} nonland cards (goal {}), average mana value {:.2} (goal {:.2}). A bar lists its cards.",
                     count(stats.cards.ours),
                     count(stats.cards.goal),
                     stats.average.ours,
                     stats.average.goal
                 ),
                 &colors,
-            ));
+            ))
+            .children(self.render_selection(|s| matches!(s, Selection::ManaValue(_)), cx));
         let selected_pips = match &self.selection {
             Some(Selection::Pips(k)) => Some(*k),
             _ => None,

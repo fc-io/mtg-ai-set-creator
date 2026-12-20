@@ -174,9 +174,9 @@ note what's left of it.
   type counts with its own cost (an adventure under Instant), and colour
   and mana value judge that face too (one face must pass all three);
   the Costs setting (Each face / Card's mana cost only) counts each card
-  once by its own cost instead. Fredrik to try. Left: a P/T cell or
-  cost shape lists its cards instead of filtering Cards overview (the
-  filter has no P/T or cost terms), and the goal's cards can't be filtered
+  once by its own cost instead. Fredrik to try. Every bar, mana value
+  columns included, lists its cards in place and leaves the filter as it
+  is (Fredrik didn't want a mana value click to change it). Left: the goal's cards can't be filtered
   by the search or by type words that aren't main types.
 - The agent sees cards' earlier versions: built (`docs/agent.md`,
   "Earlier versions"). A chat message carries the open card's last 12

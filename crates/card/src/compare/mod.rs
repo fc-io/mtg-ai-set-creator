@@ -276,6 +276,9 @@ pub enum Selection {
     Combo(u32, u32),
     /// Creatures of this mana value (the last counts it and up).
     CreatureMv(usize),
+    /// Nonland cards of this mana value (the last counts it and up), as
+    /// the mana value curve counts them.
+    ManaValue(usize),
     /// Nonland cards whose most pips of one colour are this many
     /// ([`mana_costs::intensity`]).
     Pips(usize),
@@ -295,6 +298,7 @@ impl Selection {
             Selection::Cell(p, t) => s.is_creature() && bucket(s.power) == Some(*p) && bucket(s.toughness) == Some(*t),
             Selection::Combo(p, t) => s.is_creature() && creatures::combo(s) == Some((*p, *t)),
             Selection::CreatureMv(v) => s.is_creature() && creatures::mv_column(s) == *v,
+            Selection::ManaValue(v) => !s.is_land() && creatures::mv_column(s) == *v,
             Selection::Pips(n) => !s.is_land() && mana_costs::intensity(&s.cost) == *n,
             Selection::X => !s.is_land() && mana_costs::has_x(&s.cost),
             Selection::Shape(group, shape) => !s.is_land() && s.group == *group && mana_costs::shape(&s.cost) == *shape,
@@ -310,6 +314,7 @@ impl Selection {
             Selection::Cell(p, t) => format!("{}/{} creatures", n(*p), n(*t)),
             Selection::Combo(p, t) => format!("{} creatures", creatures::combo_label((*p, *t))),
             Selection::CreatureMv(v) => format!("Creatures at mana value {}", mana_costs::mv_label(*v)),
+            Selection::ManaValue(v) => format!("Mana value {}", mana_costs::mv_label(*v)),
             Selection::Pips(k) => mana_costs::INTENSITY[*k].to_string(),
             Selection::X => "X costs".into(),
             Selection::Shape(group, shape) => format!("{} {}", group.letter(), shape),
