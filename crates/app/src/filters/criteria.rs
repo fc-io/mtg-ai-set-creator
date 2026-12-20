@@ -158,6 +158,32 @@ pub const MAX_STEPS: [Step; 2] = [
     },
 ];
 
+/// The values the compact bar's mana value selects offer (and Any for
+/// the high end).
+pub const MANA_CHOICES: std::ops::RangeInclusive<u32> = 0..=6;
+
+/// Sets the range's low end (0 or `None`: none). A low end above the
+/// high end takes the high end along, so the range never empties.
+pub fn set_mana_min(f: &mut CardFilter, min: Option<u32>) {
+    f.mana_min = min.filter(|&n| n > 0);
+    if let (Some(min), Some(max)) = (f.mana_min, f.mana_max)
+        && min > max
+    {
+        f.mana_max = Some(min);
+    }
+}
+
+/// Sets the range's high end (`None`: any). A high end below the low end
+/// takes the low end along.
+pub fn set_mana_max(f: &mut CardFilter, max: Option<u32>) {
+    f.mana_max = max;
+    if let (Some(min), Some(max)) = (f.mana_min, f.mana_max)
+        && max < min
+    {
+        f.mana_min = Some(max).filter(|&n| n > 0);
+    }
+}
+
 impl Criterion {
     /// In the Filters tab's order.
     pub const ALL: [Criterion; 9] = [

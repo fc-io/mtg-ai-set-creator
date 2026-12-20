@@ -13,16 +13,17 @@
 //! whether More filters is open is kept there too, for every bar.
 
 use card::filter::CardFilter;
+use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _};
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub(crate) mod row;
 use crate::filters::FilterState;
-use crate::filters::criteria::{Criterion, MAX_STEPS, MIN_STEPS};
-use crate::theme;
+use crate::filters::criteria::{self, Criterion, MANA_CHOICES};
 use crate::zoom::pt;
+use crate::{dropdown, theme};
 
 /// Where the bar shows a criterion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,10 @@ pub enum Pick {
     Change(fn(&mut CardFilter)),
     /// Turns a type word on or off.
     Type(String),
+    /// Sets the mana value range's low end ([`criteria::set_mana_min`]).
+    ManaMin(Option<u32>),
+    /// Sets its high end ([`criteria::set_mana_max`]).
+    ManaMax(Option<u32>),
 }
 
 impl Pick {
@@ -59,6 +64,8 @@ impl Pick {
         match self {
             Pick::Change(change) => change(filter),
             Pick::Type(word) => filter.toggle_type(word),
+            Pick::ManaMin(min) => criteria::set_mana_min(filter, *min),
+            Pick::ManaMax(max) => criteria::set_mana_max(filter, *max),
         }
     }
 }
@@ -71,14 +78,42 @@ pub enum Item {
         on: bool,
         pick: Pick,
     },
-    /// A word or a value between controls: "from", "3", "any".
+    /// A word between controls: "to".
     Text(String),
-    /// A − or + of the mana value range.
-    Step {
-        label: &'static str,
-        enabled: bool,
-        pick: Pick,
+    /// A dropdown showing the current value (an end of the mana value
+    /// range): its choices' labels, which is ticked, and what each does.
+    Select {
+        label: String,
+        choices: Vec<(String, bool, Pick)>,
     },
+}
+
+/// A mana value select's choices, as `(label, value)`: 0 to 6, where the
+/// low end's 0 is no bound, and Any for the high end. A value beyond 6
+/// (set on the Filters tab) is listed too, so it shows as itself.
+pub fn mana_choices(low: bool, current: Option<u32>) -> Vec<(String, Option<u32>)> {
+    let mut choices: Vec<_> = MANA_CHOICES.map(|n| (n.to_string(), Some(n).filter(|&n| n > 0 || !low))).collect();
+    let at = choices.len();
+    if !low {
+        choices.push(("Any".into(), None));
+    }
+    if let Some(n) = current.filter(|n| !MANA_CHOICES.contains(n)) {
+        choices.insert(at, (n.to_string(), Some(n)));
+    }
+    choices
+}
+
+/// The select for one end of the mana value range, on `current`.
+fn mana_select(low: bool, current: Option<u32>) -> Item {
+    // A saved low end of 0 is no bound.
+    let current = if low { current.filter(|&n| n > 0) } else { current };
+    let choices = mana_choices(low, current);
+    let label = choices.iter().find(|(_, v)| *v == current).map_or_else(String::new, |(l, _)| l.clone());
+    let choices = choices
+        .into_iter()
+        .map(|(l, v)| (l, v == current, if low { Pick::ManaMin(v) } else { Pick::ManaMax(v) }))
+        .collect();
+    Item::Select { label, choices }
 }
 
 /// A row of More filters: a criterion's title and its controls.
@@ -106,22 +141,11 @@ pub fn more_groups(filter: &CardFilter, words: &[&str]) -> Vec<Group> {
                         pick: Pick::Type(word.to_owned()),
                     })
                     .collect(),
-                Criterion::ManaValue => {
-                    let step = |s: &crate::filters::criteria::Step| Item::Step {
-                        label: s.label,
-                        enabled: (s.can)(filter),
-                        pick: Pick::Change(s.step),
-                    };
-                    vec![
-                        step(&MIN_STEPS[0]),
-                        Item::Text(filter.mana_min.unwrap_or(0).to_string()),
-                        step(&MIN_STEPS[1]),
-                        Item::Text("to".into()),
-                        step(&MAX_STEPS[0]),
-                        Item::Text(filter.mana_max.map_or("any".into(), |n| n.to_string())),
-                        step(&MAX_STEPS[1]),
-                    ]
-                }
+                Criterion::ManaValue => vec![
+                    mana_select(true, filter.mana_min),
+                    Item::Text("to".into()),
+                    mana_select(false, filter.mana_max),
+                ],
                 Criterion::Rarity
                 | Criterion::Costs
                 | Criterion::RulesText
@@ -164,7 +188,8 @@ pub fn toggle_label(open: bool, hidden: usize) -> String {
 
 /// The bar on `filters`, saying "`shown` of `total` cards"; `id` keeps a
 /// page's elements apart (and names the debug selectors: `{id}-more`,
-/// `{id}-more-{criterion}`, `{id}-more-{criterion}-{n}`, and the row's).
+/// `{id}-more-{criterion}`, `{id}-more-{criterion}-{n}`, a select's
+/// choices `{id}-more-{criterion}-{n}-{choice}`, and the row's).
 pub fn render<V: 'static>(
     id: &'static str,
     filters: &Entity<FilterState>,
@@ -313,14 +338,25 @@ fn render_group(
             .text_color(colors.text)
             .child(text)
             .into_any_element(),
-        Item::Step { label, enabled, pick } => Button::new((name.clone(), ix))
-            .label(label)
-            .outline()
-            .xsmall()
-            .disabled(!enabled)
-            .debug_selector(move || format!("{id}-more-{key}-{ix}"))
-            .on_click(change(pick))
-            .into_any_element(),
+        Item::Select { label, choices } => {
+            let change = change.clone();
+            Button::new((name.clone(), ix))
+                .label(label)
+                .outline()
+                .xsmall()
+                .dropdown_caret(true)
+                .debug_selector(move || format!("{id}-more-{key}-{ix}"))
+                .dropdown_menu(move |mut menu, _, _| {
+                    for (n, (label, on, pick)) in choices.iter().enumerate() {
+                        menu = menu.item(
+                            dropdown::tagged_choice(label.clone(), *on, move || format!("{id}-more-{key}-{ix}-{n}"))
+                                .on_click(change(pick.clone())),
+                        );
+                    }
+                    menu
+                })
+                .into_any_element()
+        }
     });
     // Its title on the left; its controls wrap within the row (every type
     // word).
@@ -354,7 +390,9 @@ fn render_group(
 
 #[cfg(test)]
 mod tests {
-    use super::{CardFilter, Criterion, Item, Place, hidden, more_groups, place, row, toggle_label};
+    use super::{
+        CardFilter, Criterion, Item, Pick, Place, hidden, mana_choices, more_groups, place, row, toggle_label,
+    };
     use card::filter::{ArtFilter, RulesFilter};
 
     #[test]
@@ -400,21 +438,96 @@ mod tests {
         let pick = |filter: &CardFilter, criterion: Criterion, ix: usize| {
             let group = more_groups(filter, &["creature", "token"]).into_iter().find(|g| g.criterion == criterion);
             match &group.unwrap().items[ix] {
-                Item::Chip { pick, .. } | Item::Step { pick, .. } => pick.clone(),
-                Item::Text(_) => panic!("text"),
+                Item::Chip { pick, .. } => pick.clone(),
+                _ => panic!("not a chip"),
             }
         };
         pick(&filter, Criterion::CardType, 1).apply(&mut filter);
         pick(&filter, Criterion::CardType, 0).apply(&mut filter);
         assert_eq!(filter.types, ["token", "creature"]);
-        pick(&filter, Criterion::ManaValue, 2).apply(&mut filter);
-        pick(&filter, Criterion::ManaValue, 2).apply(&mut filter);
-        pick(&filter, Criterion::ManaValue, 4).apply(&mut filter);
-        assert_eq!((filter.mana_min, filter.mana_max), (Some(2), Some(15)));
+        Pick::ManaMin(Some(2)).apply(&mut filter);
+        Pick::ManaMax(Some(4)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(2), Some(4)));
         // Land is the row's L pip.
         assert!(more_groups(&filter, &[]).iter().all(|g| g.criterion != Criterion::Colour));
         row::toggle_colour(&mut filter, 'L');
         assert!(filter.land && row::colour_on(&filter, 'L'));
+    }
+
+    /// The mana value selects: what each shows and offers, and what a pick
+    /// does to the other end.
+    fn selects(filter: &CardFilter) -> [(String, Vec<String>, Option<usize>); 2] {
+        let group = more_groups(filter, &[]).into_iter().find(|g| g.criterion == Criterion::ManaValue).unwrap();
+        assert!(matches!(&group.items[1], Item::Text(t) if t == "to"), "{:?}", group.items);
+        [0, 2].map(|ix| match &group.items[ix] {
+            Item::Select { label, choices } => (
+                label.clone(),
+                choices.iter().map(|(l, ..)| l.clone()).collect(),
+                choices.iter().position(|(_, on, _)| *on),
+            ),
+            other => panic!("not a select: {other:?}"),
+        })
+    }
+
+    #[test]
+    fn mana_value_ends_are_selects_from_0_to_6_and_any() {
+        let mut filter = CardFilter::default();
+        let [(min, min_choices, min_on), (max, max_choices, max_on)] = selects(&filter);
+        assert_eq!((min.as_str(), max.as_str()), ("0", "Any"));
+        assert_eq!(min_choices, ["0", "1", "2", "3", "4", "5", "6"]);
+        assert_eq!(max_choices, ["0", "1", "2", "3", "4", "5", "6", "Any"]);
+        assert_eq!((min_on, max_on), (Some(0), Some(7)), "0 and Any are ticked");
+        // Picking each end.
+        Pick::ManaMin(Some(2)).apply(&mut filter);
+        Pick::ManaMax(Some(5)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(2), Some(5)));
+        let [(min, _, min_on), (max, _, max_on)] = selects(&filter);
+        assert_eq!((min.as_str(), max.as_str(), min_on, max_on), ("2", "5", Some(2), Some(5)));
+        assert_eq!(hidden(&filter), ["Mana value: 2–5"]);
+        // Any and 0 are no bound.
+        Pick::ManaMax(None).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(2), None));
+        Pick::ManaMin(None).apply(&mut filter);
+        assert!(filter.is_empty());
+        Pick::ManaMax(Some(0)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (None, Some(0)), "0 is a real high end");
+        assert_eq!(hidden(&filter), ["Mana value: 0–0"]);
+    }
+
+    #[test]
+    fn a_mana_value_end_past_the_other_takes_it_along() {
+        let mut filter = CardFilter { mana_min: Some(2), mana_max: Some(3), ..Default::default() };
+        Pick::ManaMin(Some(5)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(5), Some(5)));
+        Pick::ManaMax(Some(1)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(1), Some(1)));
+        Pick::ManaMax(Some(0)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (None, Some(0)), "a low end of 0 is none");
+        // Within the range, the other end stays.
+        let mut filter = CardFilter { mana_min: Some(2), mana_max: Some(6), ..Default::default() };
+        Pick::ManaMin(Some(4)).apply(&mut filter);
+        Pick::ManaMax(Some(4)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(4), Some(4)));
+    }
+
+    #[test]
+    fn a_mana_value_beyond_6_shows_as_itself() {
+        // Set on the Filters tab, or saved: listed after 6, and ticked.
+        let filter = CardFilter { mana_min: Some(8), mana_max: Some(11), ..Default::default() };
+        let [(min, min_choices, min_on), (max, max_choices, max_on)] = selects(&filter);
+        assert_eq!((min.as_str(), max.as_str()), ("8", "11"));
+        assert_eq!(min_choices.last().map(String::as_str), Some("8"));
+        assert_eq!(max_choices[6..], ["6", "11", "Any"]);
+        assert_eq!((min_on, max_on), (Some(7), Some(7)));
+        assert_eq!(mana_choices(true, Some(3)).len(), 7, "nothing added within 0–6");
+        // A pick from 0–6 below it moves the low end down with it.
+        let mut filter = filter;
+        Pick::ManaMax(Some(4)).apply(&mut filter);
+        assert_eq!((filter.mana_min, filter.mana_max), (Some(4), Some(4)));
+        // A saved low end of 0 shows as 0, not as a value of its own.
+        let zero = CardFilter { mana_min: Some(0), ..Default::default() };
+        let [(min, min_choices, min_on), _] = selects(&zero);
+        assert_eq!((min.as_str(), min_choices.len(), min_on), ("0", 7, Some(0)));
     }
 
     /// Labels only: no criterion's help, no choice's tooltip, and the row's
@@ -427,10 +540,13 @@ mod tests {
         for group in more_groups(&filter, card::filter::MAIN_TYPES.as_slice()) {
             texts.push(group.criterion.title().into());
             for item in group.items {
-                texts.push(match item {
-                    Item::Chip { label, .. } | Item::Text(label) => label,
-                    Item::Step { label, .. } => label.into(),
-                });
+                match item {
+                    Item::Chip { label, .. } | Item::Text(label) => texts.push(label),
+                    Item::Select { label, choices } => {
+                        texts.push(label);
+                        texts.extend(choices.into_iter().map(|(l, ..)| l));
+                    }
+                }
             }
         }
         texts.extend(hidden(&filter));

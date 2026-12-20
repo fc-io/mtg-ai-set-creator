@@ -784,7 +784,9 @@ The four overviews, the project dock, art style previews and both batch
 confirmations share `filter_bar.rs` and `filter_bar/row.rs`. The dock
 stacks labels above their choices and scrolls independently of the files.
 The bar's first row includes L for Land. More filters shows the mana range
-and other criteria; when closed it counts active hidden criteria and
+(two dropdowns, `criteria::set_mana_min`/`set_mana_max`, which keep the
+range from emptying; the Filters tab keeps its − / + steps) and other
+criteria; when closed it counts active hidden criteria and
 lists them on hover. The full Filters tab retains the explanations.
 `FilterState` shares the expanded state for the session. Older sessions
 open the prototype's `.mtg/cards2` as `.mtg/cards`, once per pane.

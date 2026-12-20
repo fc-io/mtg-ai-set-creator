@@ -16,10 +16,20 @@ pub fn tick(checked: bool) -> &'static str {
 /// A dropdown item labelled `label`, ticked when it is the current
 /// choice; add the click with `.on_click`.
 pub fn choice(label: impl Into<SharedString>, checked: bool) -> PopupMenuItem {
+    tagged_choice(label, checked, String::new)
+}
+
+/// A [`choice`] with a debug selector, for tests to click.
+pub fn tagged_choice(
+    label: impl Into<SharedString>,
+    checked: bool,
+    selector: impl Fn() -> String + Clone + 'static,
+) -> PopupMenuItem {
     let label: SharedString = label.into();
     PopupMenuItem::element(move |_, cx| {
         let colors = theme::colors(cx);
         div()
+            .debug_selector(selector.clone())
             .flex()
             .flex_row()
             .items_center()

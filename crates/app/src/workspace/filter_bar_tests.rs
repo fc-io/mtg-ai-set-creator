@@ -115,6 +115,36 @@ fn more_filters_hold_every_criterion_and_count_the_hidden_ones(cx: &mut gpui_kit
     assert!(shows(Criterion::Art, cx), "More filters stayed open");
 }
 
+/// More filters' mana value ends are dropdowns: a click opens one, a
+/// choice sets that end.
+#[gpui_kit::test]
+fn the_mana_value_selects_set_the_range(cx: &mut gpui_kit::TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    draw(cx);
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    let range = |cx: &mut VisualTestContext| {
+        filters.read_with(cx, |state, _| (state.filter().mana_min, state.filter().mana_max))
+    };
+    click("cards-filter-more", cx);
+    // The high end, item 2 (after "to"): its 8th choice is Any, the 2nd 1.
+    assert!(bounds("cards-filter-more-mana-2-1", cx).is_none(), "closed at first");
+    click("cards-filter-more-mana-2", cx);
+    assert!(bounds("cards-filter-more-mana-2-7", cx).is_some(), "Any is offered");
+    click("cards-filter-more-mana-2-1", cx);
+    assert_eq!(range(cx), (None, Some(1)));
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (1, 2), "Alpha only");
+    // The low end above it takes it along.
+    click("cards-filter-more-mana-0", cx);
+    click("cards-filter-more-mana-0-2", cx);
+    assert_eq!(range(cx), (Some(2), Some(2)));
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (1, 2), "Bears only");
+    click("cards-filter-more-mana-2", cx);
+    click("cards-filter-more-mana-2-7", cx);
+    assert_eq!(range(cx), (Some(2), None));
+}
+
 #[gpui_kit::test]
 fn the_bar_changes_the_filters_tab_and_the_tree_count(cx: &mut gpui_kit::TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
