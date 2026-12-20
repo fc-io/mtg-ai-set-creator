@@ -192,13 +192,13 @@ versions in the background and installs them when you quit).
 `.deb`, `.rpm` and `.tar.gz` packages for Linux.
 
 - **Stable**:
-  [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6).
-  The links always fetch the newest stable release. The macOS app is
-  signed and notarised by Apple. Windows signing is on the to-do list;
+  [v0.1.7](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.7),
+  built as v0.1.7-beta.15. The links always fetch the newest stable
+  release. The macOS app is signed and notarised by Apple. Windows signing is on the to-do list;
   until then Windows says "Windows protected your PC" the first time
   you run a download: click More info ▸ Run anyway. Updates of an
   installed app don't ask again.
-- **Beta**: [v0.1.7-beta.15](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.7-beta.15). If you installed a
+- **Beta**: nothing newer than stable right now. If you installed a
   beta, you keep getting betas; switch with Settings ▸ Updates ▸
   Channel.
 
@@ -206,17 +206,20 @@ Older versions, checksums (`SHA256SUMS`) and release notes are on the
 [releases page](https://github.com/fc-io/mtg-ai-set-creator/releases).
 
 <details>
-<summary>What's new in v0.1.6</summary>
+<summary>What's new in v0.1.7</summary>
 
-Since the previous stable (v0.1.5, built as v0.1.5-beta.8): automatic
-updates (installers, on every platform, also through networks that
-inspect HTTPS); Linux packages (AppImage, `.deb`, `.rpm`, x86_64 and
-aarch64); macOS signed and notarised; ⌘P Go to File…; text boxes that
-work like Zed's; the agent creating a card and editing it or copying
-another card's art in one answer; art styles that describe only the
-look, and art with no extra characters the scene doesn't name; "+" and
-right-click menus for lore folders and pages; News listing art styles;
-a warning before opening a set that another copy of the app has open.
+Since the previous stable (v0.1.6, built as v0.1.5-beta.12): the agent
+reading your other sets and the Sample Set and copying cards from them;
+card names in the agent's answers that open the card; agent commits
+that record who asked and which AI and model; art prompts that describe
+only the scene, with a lint for style words; AI actions marked ✦ AI and
+locked when no AI is connected; the Rules text filter (vanilla, French
+vanilla); News grouped into cards, lore, keywords, art styles, print
+runs, boosters and the template; Reopen Closed Tab (⌘⇧T, Ctrl+Shift+T);
+the unknown-field lint, which spots typos in a card file's keys with a
+one-click fix, and card-file errors that say which field and what it
+wants; the `.zip`, `.dmg`, tarball, `.deb` and `.rpm` saying when a new
+version is out; the AppImage tested on NixOS.
 
 </details>
 
