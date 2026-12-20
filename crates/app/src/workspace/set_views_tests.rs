@@ -77,19 +77,20 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     // The set's folder as the workspace names its rows: resolved
     // (`/private/var/…` for a temporary folder on macOS).
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    // Right under set.toml, in this order, and no file on disk.
+    // Right under set.toml, by name, and no file on disk.
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == root.join("set.toml")).expect("set.toml's row");
-    assert_eq!(rows[at + 1], root.join(".set-overview"));
-    assert_eq!(rows[at + 2], root.join(".mtg/cards"));
-    assert_eq!(rows[at + 3], root.join(".mtg/creatures"));
+    assert_eq!(rows[at + 1], root.join(".mtg/cards"));
+    assert_eq!(rows[at + 2], root.join(".mtg/creatures"));
+    assert_eq!(rows[at + 3], root.join(".mtg/issues"));
     assert_eq!(rows[at + 4], root.join(".mtg/mana-costs"));
-    assert_eq!(rows[at + 5], root.join(".mtg/issues"));
+    assert_eq!(rows[at + 5], root.join(".mtg/news"));
+    assert_eq!(rows[at + 6], root.join(".set-overview"));
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items().iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
     // Opened from the tree's rows (as a click does) or the commands.
-    workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 2].clone(), window, cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 1].clone(), window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
     cx.update(|window, cx| window.render_frame(cx));
     cx.run_until_parked();
@@ -125,7 +126,8 @@ fn set_toml_and_set_overview_are_two_rows_with_tabs_of_their_own(cx: &mut TestAp
     let (set_toml, overview) = (root.join("set.toml"), root.join(".set-overview"));
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == set_toml).expect("set.toml's row");
-    assert_eq!(rows[at + 1], overview);
+    // Last of the overviews, which follow by name.
+    assert_eq!(rows[at + Virtual::ALL.len()], overview);
     assert_eq!(Virtual::of(&root, &overview).map(Virtual::label), Some("Set overview"));
     // The tree's search finds both by "set", and the overviews by theirs.
     let search = |query: &str| {

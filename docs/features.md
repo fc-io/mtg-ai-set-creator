@@ -105,9 +105,10 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   menu ends with Copy Path and Copy Relative Path (`card/serra_angel.toml`)
   ([development.md](development.md#the-file-tree)). `set.toml`'s row
   opens the file, on its Preview ([below](#settoml)). Under it are rows
-  that are no files: **Set overview** (the set page), **Cards overview**,
-  **Creature overview**, **Mana cost overview**, **Issues** (with its
-  count of errors, else warnings) and **Set News** ([below](#set-news-n)), each opening its tab; searching finds
+  that are no files, by name: **Cards overview**, **Creature overview**,
+  **Issues** (with its count of errors, else warnings), **Mana cost
+  overview**, **Set News** ([below](#set-news-n)) and **Set overview**
+  (the set page), each opening its tab; searching finds
   them by name ("set" finds `set.toml` and Set overview, "overview" the
   overviews); their menus only open them, and nothing of them is written, synced
   or archived ([development.md](development.md#the-set-page-cards-and-issues)). Every folder can have
@@ -547,7 +548,7 @@ rules with `update_dictionary`. ([languages.md](languages.md))
 
 ## Cards overview (`⌘⇧C`)
 
-- **Cards overview** in the file tree (after Set overview), View ▸ Cards Overview or the set
+- **Cards overview** in the file tree (first under `set.toml`), View ▸ Cards Overview or the set
   page's summary: every card in collector-number order, badged with its
   lints, its flag and "⇋" for a back face. The app keeps the numbers in
   order by itself as cards come, go and change: by colour, then name,

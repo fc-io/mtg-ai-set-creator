@@ -72,10 +72,11 @@ fn news_is_a_row_with_the_overviews_and_lists_the_days(cx: &mut TestAppContext) 
 
     let (workspace, cx) = open_on(root, cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    // Last of the overviews, right after Issues.
+    // With the overviews, by name: after Mana cost overview, before Set overview.
     let rows: Vec<_> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
-    let at = rows.iter().position(|path| *path == root.join(".mtg/issues")).expect("Issues' row");
+    let at = rows.iter().position(|path| *path == root.join(".mtg/mana-costs")).expect("Mana cost overview's row");
     assert_eq!(rows[at + 1], root.join(".mtg/news"));
+    assert_eq!(rows[at + 2], root.join(".set-overview"));
 
     // Today: Alpha edited, Beta archived.
     std::fs::write(root.join("card/alpha.toml"), "name = \"Alpha\"\nrules_text = \"Trample\"\n").unwrap();

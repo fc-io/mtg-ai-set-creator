@@ -520,7 +520,8 @@ made when one of them (or the tree's Issues count) first asks for it:
   the filter's "n flagged" and never counted as lints.
 
 Set overview, Cards overview, the Creature and Mana cost overviews and
-Issues are virtual rows of the file tree, right under `set.toml`
+Issues are virtual rows of the file tree, right under `set.toml` in
+lexical order (`Virtual::ALL`)
 (`set_views::with_virtual_rows`, drawn by `workspace/virtual_rows.rs`;
 Set overview drawn as `set.toml`'s row was when it opened the set page):
 their paths, `.set-overview`, `.mtg/cards`, …, name no file, so nothing is written, synced, archived or

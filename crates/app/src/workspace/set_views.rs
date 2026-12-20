@@ -38,8 +38,9 @@ pub(super) enum Virtual {
 }
 
 impl Virtual {
+    /// In the tree's order: by label, ignoring case.
     pub const ALL: [Virtual; 6] =
-        [Virtual::Overview, Virtual::Cards, Virtual::Creatures, Virtual::ManaCosts, Virtual::Issues, Virtual::News];
+        [Virtual::Cards, Virtual::Creatures, Virtual::Issues, Virtual::ManaCosts, Virtual::News, Virtual::Overview];
 
     pub fn rel(self) -> &'static str {
         match self {
@@ -324,12 +325,12 @@ mod tests {
                 "card",
                 "goals.toml",
                 "set.toml",
-                ".set-overview",
                 ".mtg/cards",
                 ".mtg/creatures",
-                ".mtg/mana-costs",
                 ".mtg/issues",
+                ".mtg/mana-costs",
                 ".mtg/news",
+                ".set-overview",
                 "z.md"
             ]
         );
@@ -342,6 +343,14 @@ mod tests {
         assert_eq!(Virtual::of(root, &root.join(".mtg/news")), Some(Virtual::News));
         assert_eq!(rows.len(), 7);
         assert!(rows[1..].iter().all(|e| Virtual::of(root, &e.path).is_some() && !e.is_dir));
+    }
+
+    #[test]
+    fn the_overviews_are_in_lexical_order() {
+        let labels: Vec<String> = Virtual::ALL.iter().map(|v| v.label().to_lowercase()).collect();
+        let mut sorted = labels.clone();
+        sorted.sort();
+        assert_eq!(labels, sorted);
     }
 
     #[test]
