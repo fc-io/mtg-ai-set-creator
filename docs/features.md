@@ -773,7 +773,7 @@ adds 10 more, and it follows every new commit
   Switch between **Including** and **Exactly**, or **Each face** and
   **Card cost**. **More filters** opens the mana value range, multiple
   types, rules text, lints, art and review flags. When closed it counts
-  active filters hidden inside; hover to see which ones. **Clear** resets
+  active filters hidden inside; hover to see which ones. **Clear all** resets
   the card filter without clearing Search.
 - Use the bar in Cards, Creature, Mana cost and Set overviews, above the
   file list (**Card filters**), in an art style's Preview or in either

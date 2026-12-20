@@ -142,9 +142,9 @@ pub(crate) fn row(side: Pixels) -> Div {
     div().flex().flex_row().flex_wrap().items_center().gap_x_3().gap_y_1p5().px(side).py_1p5()
 }
 
-/// Clear: every part of the filter.
+/// Clear all: every part of the filter.
 pub(crate) fn clear_button(id: &'static str, filters: &Entity<FilterState>) -> Button {
-    Button::new((id, 2usize)).label("Clear").ghost().xsmall().on_click({
+    Button::new((id, 2usize)).label("Clear all").ghost().xsmall().on_click({
         let filters = filters.clone();
         move |_, _, cx| filters.update(cx, |state, cx| state.clear(cx))
     })
