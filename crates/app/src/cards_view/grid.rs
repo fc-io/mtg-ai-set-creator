@@ -232,31 +232,11 @@ impl Render for CardsView {
         // The heading and the filter row change height as they wrap:
         // measure them again each frame.
         self.list.remeasure_items(0..FIRST_ROW);
-        // Scrolled past the filter row: pinned over the grid's top.
-        let pinned = self.list.logical_scroll_top().item_ix >= FIRST_ROW;
-        let pinned_row = pinned.then(|| {
-            crate::filter_bar::render("cards-filter-pinned", &self.filters, self.shown.len(), self.total, cx)
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .border_b_1()
-                .border_color(colors.border_variant)
-                .shadow_sm()
-                // Clicks stop here, not on the card beneath; the wheel
-                // still scrolls the grid.
-                .block_mouse_except_scroll()
-        });
-        div()
-            .id("cards-view")
-            .relative()
-            .size_full()
-            .bg(colors.editor_background)
-            .child(
-                list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx)))
-                    .size_full(),
-            )
-            .children(pinned_row)
+        // One page, as the Set overview: the heading and the filter row
+        // are the list's first items and scroll away with the cards.
+        div().id("cards-view").size_full().bg(colors.editor_background).child(
+            list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx))).size_full(),
+        )
     }
 }
 

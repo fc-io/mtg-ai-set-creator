@@ -555,8 +555,9 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   basic lands last, tokens `T1`, `T2`, …
   ([set-format.md](set-format.md#collector-numbers)). The heading has
   **Flagged (n)** and **✦ Review flagged** ([below](#flags-for-review)).
-- The [compact filter bar](#filters) stays pinned above the cards as
-  you scroll. Its count includes the file tree's search terms.
+- The heading and the [compact filter bar](#filters) scroll away with
+  the cards, as one page (so do the other overviews'). The bar's count
+  includes the file tree's search terms.
 - **Right-click a card**: Open, Open in New Tab (a new tab in the
   background, as a browser's: Cards stays in front, with the keys
   and its scroll, and several open in the order you picked them; in the

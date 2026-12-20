@@ -570,9 +570,8 @@ Collector numbers keep themselves in order (`workspace/numbering.rs` over
 [set-format.md](set-format.md#collector-numbers)).
 
 Cards' grid is a GPUI `list` (`cards_view/grid.rs`): item 0 the heading,
-item 1 the filter row (`filter_bar.rs`, drawn again pinned over
-the top, blocking clicks to the cards beneath, once scrolled past), then a
-row of cards per item. When cards change, `resize_rows` adds or takes
+item 1 the filter row (`filter_bar.rs`), then a row of cards per item,
+so the heading and the bar scroll away with the cards as one page. When cards change, `resize_rows` adds or takes
 away rows at the end and measures every row again in place; it never
 splices the rows already there, because GPUI's `splice` moves a scroll
 position inside the spliced range to its start, which made the grid jump
@@ -789,7 +788,14 @@ section of the Filters tab).
 ### Compact card filters
 
 The four overviews, the project dock, art style previews and both batch
-confirmations share `filter_bar.rs` and `filter_bar/row.rs`. The dock
+confirmations share `filter_bar.rs` and `filter_bar/row.rs`. On every
+full page (the four overviews and art style previews) the heading, the
+bar and its More filters scroll with the content as one page, nothing
+pinned: the Set and Cards overviews as items of their `list`, the
+Creature and Mana cost overviews and style previews inside their one
+scrolling div (`filter_bar_tests::pages_with_the_bar_scroll_whole`). A
+batch confirmation scrolls its title, bar and list together above its
+fixed buttons. The dock
 stacks labels above their choices and scrolls independently of the files.
 The bar's first row includes L for Land. More filters shows the mana range
 (two dropdowns, `criteria::set_mana_min`/`set_mana_max`, which keep the

@@ -311,3 +311,66 @@ fn custom_type_choices_follow_the_whole_set_not_the_filtered_results(cx: &mut gp
     assert_eq!(filters.read_with(cx, |state, _| state.counts()), (2, 2));
     assert!(super::load_card_filter(dir.path()).types.is_empty());
 }
+
+/// Every full page with the compact bar scrolls as one, as the Set
+/// overview does: the wheel over the bar (not only over the content)
+/// scrolls the page, and the bar goes up with the heading instead of
+/// staying put or coming back pinned.
+#[gpui_kit::test]
+fn pages_with_the_bar_scroll_whole(cx: &mut gpui_kit::TestAppContext) {
+    use crate::compare_view::Kind;
+    let many: Vec<(String, String)> = (0..40)
+        .map(|i| {
+            (format!("card{i:02}"), format!("name = \"Card {i}\"\n{}", &BEARS[BEARS.find("type_line").unwrap()..]))
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = many.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &files);
+    std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\nsize = 60\n").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(640.)));
+    type Open = fn(&mut super::Workspace, &mut gpui_kit::Window, &mut gpui_kit::Context<super::Workspace>);
+    // With a column's 40 cards listed under its chart, so the page is
+    // taller than the window.
+    let pages: [(&str, Open, Option<&str>); 4] = [
+        ("set-filter", |this, window, cx| this.open_overview(window, cx), None),
+        ("cards-filter", |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx), None),
+        ("compare-filter", |this, window, cx| this.open_compare(Kind::Creatures, window, cx), Some("creature-sum-2")),
+        ("compare-filter", |this, window, cx| this.open_compare(Kind::ManaCosts, window, cx), Some("mana-curve-2")),
+    ];
+    for (id, open, column) in pages {
+        workspace.update_in(cx, open);
+        draw(cx);
+        if let Some(column) = column {
+            click(column, cx);
+        }
+        let toggle = format!("{id}-more");
+        let before = bounds(&toggle, cx).unwrap_or_else(|| panic!("{toggle} isn't drawn"));
+        cx.simulate_event(gpui_kit::ScrollWheelEvent {
+            position: before.center(),
+            delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-120.))),
+            ..Default::default()
+        });
+        draw(cx);
+        // Up with the page, or out of a list's drawn items altogether.
+        let after = bounds(&toggle, cx);
+        let moved = after.is_none_or(|after| after.origin.y < before.origin.y - gpui_kit::px(20.));
+        assert!(moved, "{toggle}: {before:?} → {after:?}");
+        // Far down: the bar is gone, not pinned over the content. (This
+        // set's page is barely taller than the window.)
+        if id == "set-filter" {
+            continue;
+        }
+        for _ in 0..10 {
+            cx.simulate_event(gpui_kit::ScrollWheelEvent {
+                position: before.center(),
+                delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-400.))),
+                ..Default::default()
+            });
+            draw(cx);
+        }
+        // Above the window's top, where a pinned bar never is.
+        let gone = bounds(&toggle, cx).is_none_or(|b| b.bottom() <= gpui_kit::px(0.));
+        assert!(gone, "{toggle} stays on screen: {:?}", bounds(&toggle, cx));
+    }
+}

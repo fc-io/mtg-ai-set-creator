@@ -339,23 +339,18 @@ impl Render for CompareView {
             Kind::ManaCosts => self.render_mana_costs(&comparison, cx),
         };
         let side = crate::zoom::scaled(px(24.), cx);
-        div()
-            .id("compare-view")
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(colors.editor_background)
-            .child(self.render_heading(&comparison, cx))
-            .child(div().id("compare-filter-scroll").max_h(relative(0.55)).min_h_0().overflow_y_scroll().child(row))
-            .child(
+        // One page: the heading and the filter bar scroll away with the
+        // charts, as on the Set overview, and the wheel over them scrolls it.
+        div().id("compare-view").size_full().flex().flex_col().bg(colors.editor_background).child(
+            div().id("compare-scroll").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll).child(
                 div()
-                    .id("compare-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
+                    .flex()
+                    .flex_col()
+                    .child(self.render_heading(&comparison, cx))
+                    .child(row)
                     .child(div().px(side).pt_2().pb_6().child(body)),
-            )
+            ),
+        )
     }
 }
 
