@@ -11,16 +11,15 @@ use gpui_kit::*;
 use super::{FLAGGED, Flagged, Group, IssuesView, ROWS_SHOWN};
 use crate::cards_view::CardAction;
 use crate::set_overview::{OverviewEvent, severity_color};
+use crate::ui::{count, show_all_label, small_button, toggle_in};
 use crate::{icons, theme};
 
-fn severity_name(severity: Severity, n: usize) -> &'static str {
-    match (severity, n == 1) {
-        (Severity::Error, true) => "error",
-        (Severity::Error, false) => "errors",
-        (Severity::Warn, true) => "warning",
-        (Severity::Warn, false) => "warnings",
-        (Severity::Info, true) => "suggestion",
-        (Severity::Info, false) => "suggestions",
+/// "3 warnings": `n` lints of `severity`.
+fn severity_count(severity: Severity, n: usize) -> String {
+    match severity {
+        Severity::Error => count(n, "error", "errors"),
+        Severity::Warn => count(n, "warning", "warnings"),
+        Severity::Info => count(n, "suggestion", "suggestions"),
     }
 }
 
@@ -31,28 +30,38 @@ pub(super) fn group_counts(group: &Group) -> String {
         .into_iter()
         .filter_map(|severity| {
             let n = group.issues.iter().filter(|issue| issue.lint.severity == severity).count();
-            (n > 0).then(|| format!("{n} {}", severity_name(severity, n)))
+            (n > 0).then(|| severity_count(severity, n))
         })
         .collect::<Vec<_>>()
         .join(" · ")
 }
 
-/// A small bordered button.
-fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, colors: &theme::ThemeColors) -> Stateful<Div> {
+/// A filter's chip, tinted `color` while `on`: `lead` (a dot, an icon),
+/// then what the caller adds.
+fn toggle_chip(
+    id: impl Into<ElementId>,
+    on: bool,
+    color: Hsla,
+    lead: impl IntoElement,
+    colors: &theme::ThemeColors,
+) -> Stateful<Div> {
     div()
         .id(id.into())
-        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
         .px_2()
         .py_0p5()
         .rounded(pt(4.))
         .border_1()
-        .border_color(colors.border)
-        .bg(colors.element_background)
+        .border_color(if on { color.opacity(0.8) } else { colors.border_variant })
+        .when(on, |el| el.bg(color.opacity(0.12)))
         .text_size(theme::TEXT_UI_SM_SIZE)
-        .text_color(colors.text)
-        .hover(|el| el.bg(colors.ghost_element_hover))
+        .text_color(if on { colors.text } else { colors.text_placeholder })
         .cursor_pointer()
-        .child(label.into())
+        .hover(|el| el.bg(colors.ghost_element_hover))
+        .child(lead)
 }
 
 /// A section's title line.
@@ -68,30 +77,36 @@ fn section_title(text: String, colors: &theme::ThemeColors) -> Div {
 }
 
 impl IssuesView {
+    /// "Show all n" / "Show fewer" under a section cut short: shows all of
+    /// `key`'s rows, or its first few again.
+    fn show_all(
+        &self,
+        id: impl Into<ElementId>,
+        key: &'static str,
+        total: usize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(id.into())
+            .pl_5()
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(theme::colors(cx).border_focused)
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                toggle_in(&mut this.expanded, key);
+                cx.notify();
+            }))
+            .child(show_all_label(total, self.expanded.contains(key)))
+    }
+
     fn render_filter(&self, counts: [usize; 3], cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let chips = [Severity::Error, Severity::Warn, Severity::Info].into_iter().enumerate().map(|(ix, severity)| {
-            let on = self.shown.contains(&severity);
             let color = severity_color(severity, &colors);
-            div()
-                .id(("issues-severity", ix))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .px_2()
-                .py_0p5()
-                .rounded(pt(4.))
-                .border_1()
-                .border_color(if on { color.opacity(0.8) } else { colors.border_variant })
-                .when(on, |el| el.bg(color.opacity(0.12)))
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(if on { colors.text } else { colors.text_placeholder })
-                .cursor_pointer()
-                .hover(|el| el.bg(colors.ghost_element_hover))
+            let dot = div().size(pt(8.)).rounded_full().bg(color);
+            toggle_chip(("issues-severity", ix), self.shown.contains(&severity), color, dot, &colors)
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle(severity, cx)))
-                .child(div().size(pt(8.)).rounded_full().bg(color))
-                .child(format!("{} {}", counts[ix], severity_name(severity, counts[ix])))
+                .child(severity_count(severity, counts[ix]))
         });
         div().flex().flex_row().flex_wrap().gap_2().children(chips)
     }
@@ -133,7 +148,7 @@ impl IssuesView {
                         let tip: SharedString = fix.label.clone().into();
                         let path = issue.path.clone();
                         el.child(
-                            button(("issue-row-fix", gx * 10_000 + ix), "Fix", &colors)
+                            small_button(("issue-row-fix", gx * 10_000 + ix), "Fix", cx)
                                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.stop_propagation();
@@ -166,15 +181,16 @@ impl IssuesView {
                             .child(group_counts(group)),
                     )
                     .when(quick > 0, |el| {
-                        let label = group.issues.iter().find_map(|issue| issue.lint.fix.as_ref()).map(|fix| fix.label.clone());
+                        let label =
+                            group.issues.iter().find_map(|issue| issue.lint.fix.as_ref()).map(|fix| fix.label.clone());
                         let tip: SharedString = format!(
-                            "Apply the fix{} on the {quick} card{} that have one, in one step you can undo in History",
+                            "Apply the fix{} on the {} that have one, in one step you can undo in History",
                             label.map(|label| format!(" ({label})")).unwrap_or_default(),
-                            if quick == 1 { "" } else { "s" }
+                            count(quick, "card", "cards")
                         )
                         .into();
                         el.child(
-                            button(("issue-quick-fix", gx), format!("Fix all ({quick})"), &colors)
+                            small_button(("issue-quick-fix", gx), format!("Fix all ({quick})"), cx)
                                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::QuickFix(id, None))))
                                 .test_support(),
@@ -182,64 +198,32 @@ impl IssuesView {
                     })
                     .when(fixable && quick == 0, |el| {
                         let tip: SharedString = format!(
-                            "Ask the agent to fix the {cards} card{} with this lint; its changes apply at once (Undo in the chat)",
-                            if cards == 1 { "" } else { "s" }
+                            "Ask the agent to fix the {} with this lint; its changes apply at once (Undo in the chat)",
+                            count(cards, "card", "cards")
                         )
                         .into();
-                        let fix = button(("issue-fix", gx), "✦ Fix all of this kind", &colors);
-                        el.child(match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
-                            Some(hint) => crate::ai_gate::lock(fix, hint),
-                            None => fix
-                                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::FixLints(id)))),
-                        }
-                        .test_support())
+                        let fix = small_button(("issue-fix", gx), "✦ Fix all of this kind", cx);
+                        el.child(
+                            match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+                                Some(hint) => crate::ai_gate::lock(fix, hint),
+                                None => fix
+                                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::FixLints(id)))),
+                            }
+                            .test_support(),
+                        )
                     }),
             )
             .child(div().flex().flex_col().gap_1().pl_4().children(rows))
-            .when(total > ROWS_SHOWN, |el| {
-                let label = if all { "Show fewer".to_string() } else { format!("Show all {total}") };
-                el.child(
-                    div()
-                        .id(("issue-more", gx))
-                        .pl_5()
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.border_focused)
-                        .cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if !this.expanded.remove(id) {
-                                this.expanded.insert(id);
-                            }
-                            cx.notify();
-                        }))
-                        .child(label),
-                )
-            })
+            .when(total > ROWS_SHOWN, |el| el.child(self.show_all(("issue-more", gx), id, total, cx)))
     }
 
     /// The filter's "n flagged": shows or hides the flagged cards.
     fn render_flagged_chip(&self, count: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let on = self.show_flagged;
         let color: Hsla = rgb(icons::FLAG_COLOR).into();
-        div()
-            .id("issues-flagged")
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .px_2()
-            .py_0p5()
-            .rounded(pt(4.))
-            .border_1()
-            .border_color(if on { color.opacity(0.8) } else { colors.border_variant })
-            .when(on, |el| el.bg(color.opacity(0.12)))
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .text_color(if on { colors.text } else { colors.text_placeholder })
-            .cursor_pointer()
-            .hover(|el| el.bg(colors.ghost_element_hover))
+        toggle_chip("issues-flagged", self.show_flagged, color, icons::flag(px(10.)), &colors)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_flagged(cx)))
-            .child(icons::flag(px(10.)))
             .child(format!("{count} flagged"))
     }
 
@@ -252,8 +236,8 @@ impl IssuesView {
         let total = flagged.len();
         let all = self.expanded.contains(FLAGGED);
         let shown = if all { total } else { total.min(ROWS_SHOWN) };
-        let small = |id: (&'static str, usize), label: &'static str| {
-            button(id, label, &colors).px_1p5().py(px(0.)).justify_center()
+        let small = |id: (&'static str, usize), label: &'static str, cx: &App| {
+            small_button(id, label, cx).px_1p5().py(px(0.)).justify_center()
         };
         let rows = flagged.iter().take(shown).enumerate().map(|(ix, card)| {
             let (open, clear) = (card.path.clone(), card.path.clone());
@@ -266,12 +250,8 @@ impl IssuesView {
                     .child(div().flex_none().text_color(colors.text).child(format!("{}:", line.author)))
                     .child(crate::agent::mana_text::line(&line.text, px(11.)).min_w_0().text_color(colors.text_muted))
             });
-            let count = (card.count > 0).then(|| {
-                div().text_color(colors.text_placeholder).child(match card.count {
-                    1 => "1 comment".to_string(),
-                    n => format!("{n} comments"),
-                })
-            });
+            let count = (card.count > 0)
+                .then(|| div().text_color(colors.text_placeholder).child(count(card.count, "comment", "comments")));
             div()
                 .id(("flagged-row", ix))
                 .flex()
@@ -311,7 +291,7 @@ impl IssuesView {
                         .children(count),
                 )
                 .child(div().flex_none().flex().flex_col().items_stretch().gap_0p5().child(
-                    small(("flagged-clear", ix), "Clear flag").on_click(cx.listener(move |_, _, _, cx| {
+                    small(("flagged-clear", ix), "Clear flag", cx).on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
                         cx.emit(OverviewEvent::Card(CardAction::ClearFlag, clear.clone()));
                     })),
@@ -335,10 +315,10 @@ impl IssuesView {
                         div()
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_placeholder)
-                            .child(format!("{total} card{}", if total == 1 { "" } else { "s" })),
+                            .child(count(total, "card", "cards")),
                     )
                     .child({
-                        let review = button("issues-review-flagged", "✦ Review flagged", &colors);
+                        let review = small_button("issues-review-flagged", "✦ Review flagged", cx);
                         match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
                             Some(hint) => crate::ai_gate::lock(review, hint),
                             None => review
@@ -353,24 +333,7 @@ impl IssuesView {
                     }),
             )
             .child(div().flex().flex_col().gap_1().pl_4().children(rows.collect::<Vec<_>>()))
-            .when(total > ROWS_SHOWN, |el| {
-                let label = if all { "Show fewer".to_string() } else { format!("Show all {total}") };
-                el.child(
-                    div()
-                        .id("flagged-more")
-                        .pl_5()
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(colors.border_focused)
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if !this.expanded.remove(FLAGGED) {
-                                this.expanded.insert(FLAGGED);
-                            }
-                            cx.notify();
-                        }))
-                        .child(label),
-                )
-            })
+            .when(total > ROWS_SHOWN, |el| el.child(self.show_all("flagged-more", FLAGGED, total, cx)))
     }
 }
 
@@ -422,16 +385,7 @@ impl Render for IssuesView {
                     .px_6()
                     .py_5()
                     .text_color(colors.text)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(div().pr_2().text_size(pt(22.)).font_weight(FontWeight::SEMIBOLD).child("Issues"))
-                            .child(div().text_color(colors.text_muted).child(name)),
-                    )
+                    .child(crate::ui::page_heading("Issues", name, cx))
                     .child(
                         div()
                             .pt_2()

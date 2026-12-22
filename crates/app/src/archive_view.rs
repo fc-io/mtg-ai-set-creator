@@ -18,6 +18,7 @@ use gpui_kit::*;
 use crate::project::Project;
 use crate::selectable;
 use crate::theme;
+use crate::ui::small_button;
 
 const THUMB_WIDTH: Pixels = px(96.);
 /// The tab's path: no file, a name of its own in `.mtg/`.
@@ -129,23 +130,6 @@ fn with_files(with: &[String]) -> String {
     if with.is_empty() { String::new() } else { format!(" · with {}", card::card_bundle::describe_files(with)) }
 }
 
-fn button(id: impl Into<ElementId>, label: &'static str, cx: &App) -> Stateful<Div> {
-    let colors = theme::colors(cx);
-    div()
-        .id(id.into())
-        .flex_none()
-        .px_2()
-        .py(pt(2.))
-        .rounded(pt(4.))
-        .border_1()
-        .border_color(colors.border)
-        .bg(colors.element_background)
-        .text_size(theme::TEXT_UI_SM_SIZE)
-        .hover(|el| el.bg(colors.ghost_element_hover))
-        .cursor_pointer()
-        .child(label)
-}
-
 impl Render for ArchiveView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
@@ -211,7 +195,7 @@ impl Render for ArchiveView {
                             .flex()
                             .flex_row()
                             .gap_2()
-                            .child(button(SharedString::from(format!("restore-{id}")), "Restore", cx).on_click(
+                            .child(small_button(SharedString::from(format!("restore-{id}")), "Restore", cx).on_click(
                                 cx.listener({
                                     let id = id.clone();
                                     move |_, _, _, cx| cx.emit(ArchiveEvent::Restore { id: id.clone(), open: false })
@@ -220,14 +204,18 @@ impl Render for ArchiveView {
                             .when(is_card, |el| {
                                 let id = id.clone();
                                 el.child(
-                                    button(SharedString::from(format!("restore-open-{id}")), "Restore and Open", cx)
-                                        .on_click(cx.listener(move |_, _, _, cx| {
-                                            cx.emit(ArchiveEvent::Restore { id: id.clone(), open: true })
-                                        })),
+                                    small_button(
+                                        SharedString::from(format!("restore-open-{id}")),
+                                        "Restore and Open",
+                                        cx,
+                                    )
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.emit(ArchiveEvent::Restore { id: id.clone(), open: true })
+                                    })),
                                 )
                             })
                             .child(
-                                button(SharedString::from(format!("trash-{id}")), "Delete for Good", cx)
+                                small_button(SharedString::from(format!("trash-{id}")), "Delete for Good", cx)
                                     .text_color(colors.error)
                                     .on_click(
                                         cx.listener(move |_, _, _, cx| {
@@ -258,8 +246,7 @@ impl Render for ArchiveView {
                     .child(div().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child("Archive"))
                     .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(match count {
                         0 => "empty".to_string(),
-                        1 => "1 item".to_string(),
-                        n => format!("{n} items"),
+                        n => crate::ui::count(n, "item", "items"),
                     }))
                     .child(div().flex_1())
                     .child(
@@ -270,7 +257,7 @@ impl Render for ArchiveView {
                     )
                     .when(count > 0, |el| {
                         el.child(
-                            button("empty-archive", "Empty Archive…", cx)
+                            small_button("empty-archive", "Empty Archive…", cx)
                                 .on_click(cx.listener(|_, _, _, cx| cx.emit(ArchiveEvent::Empty))),
                         )
                     }),

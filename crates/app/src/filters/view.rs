@@ -303,7 +303,7 @@ impl Render for FiltersView {
         let status = if active == 0 {
             format!("No filter: all {total} cards show")
         } else {
-            format!("{active} filter{} · {shown} of {total} cards show", if active == 1 { "" } else { "s" })
+            format!("{} · {shown} of {total} cards show", crate::ui::count(active, "filter", "filters"))
         };
         // A section per criterion, in their order.
         let sections: Vec<AnyElement> = Criterion::ALL

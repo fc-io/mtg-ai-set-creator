@@ -218,9 +218,7 @@ impl NewsView {
 
     /// Expands or collapses `day`'s `kind`'s `group`.
     pub fn toggle(&mut self, day: i64, kind: ItemKind, group: Group, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&(day, kind, group)) {
-            self.expanded.insert((day, kind, group));
-        }
+        crate::ui::toggle_in(&mut self.expanded, (day, kind, group));
         cx.notify();
     }
 
@@ -446,8 +444,7 @@ impl NewsView {
                 el = el.child(self.render_card(key, *group, news, cx));
             }
             if list.len() > card::news::COLLAPSE_OVER {
-                let label =
-                    if shown < list.len() { format!("Show all {}", list.len()) } else { "Show fewer".to_string() };
+                let label = crate::ui::show_all_label(list.len(), shown == list.len());
                 let group = *group;
                 el = el.child(
                     div().pl_4().py_0p5().flex().child(
@@ -498,16 +495,7 @@ impl Render for NewsView {
                     .px_6()
                     .py_5()
                     .text_color(colors.text)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(div().pr_2().text_size(pt(22.)).font_weight(FontWeight::SEMIBOLD).child("Set News"))
-                            .child(div().text_color(colors.text_muted).child(name)),
-                    )
+                    .child(crate::ui::page_heading("Set News", name, cx))
                     .child(
                         div()
                             .pt_1()
@@ -522,19 +510,12 @@ impl Render for NewsView {
                     .when(self.news.older, |el| {
                         el.child(
                             div().pt_4().flex().child(
-                                div()
-                                    .id("news-older")
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(pt(4.))
-                                    .border_1()
-                                    .border_color(colors.border)
-                                    .bg(colors.element_background)
-                                    .text_size(theme::TEXT_UI_SM_SIZE)
-                                    .hover(|el| el.bg(colors.ghost_element_hover))
-                                    .cursor_pointer()
-                                    .child(format!("Show {} more days", card::news::DAYS))
-                                    .on_click(cx.listener(|this, _, _, cx| this.show_more(cx))),
+                                crate::ui::small_button(
+                                    "news-older",
+                                    format!("Show {} more days", card::news::DAYS),
+                                    cx,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.show_more(cx))),
                             ),
                         )
                     })

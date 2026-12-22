@@ -16,6 +16,7 @@ use gpui_kit::*;
 use super::goals::{goal_value, sum_note};
 use super::{OverviewEvent, ProgressAction, SetOverview};
 use crate::theme;
+use crate::ui::small_button;
 
 pub fn hex(rgb: u32) -> Hsla {
     rgba(rgb << 8 | 0xff).into()
@@ -130,21 +131,6 @@ impl SetOverview {
         let goals = project.set.targets.clone().unwrap_or_default();
         let report = &self.report;
         let targets = &report.targets;
-        let button = |id: &'static str, label: SharedString| {
-            div()
-                .id(id)
-                .px_2()
-                .py_0p5()
-                .rounded(pt(4.))
-                .border_1()
-                .border_color(colors.border)
-                .bg(colors.element_background)
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(colors.text)
-                .hover(|el| el.bg(colors.ghost_element_hover))
-                .cursor_pointer()
-                .child(label)
-        };
 
         // Basic lands count toward no goal.
         let counted = (report.cards - report.basics) as u32;
@@ -357,14 +343,7 @@ impl SetOverview {
                     .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .child(
-                        div()
-                            .pr_2()
-                            .text_size(pt(22.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(colors.text)
-                            .child(name),
-                    )
+                    .child(crate::ui::page_title(name, cx))
                     .when(!code.is_empty(), |el| {
                         el.child(
                             div()
@@ -377,7 +356,7 @@ impl SetOverview {
                         )
                     })
                     .child(
-                        button("overview-edit-goals", "◎ Edit Goals".into())
+                        small_button("overview-edit-goals", "◎ Edit Goals", cx)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditGoals))),
                     )
                     .child(match filling {
@@ -390,7 +369,12 @@ impl SetOverview {
                         ),
                         false => {
                             let on_click = cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::FillGaps));
-                            crate::ai_gate::gate(button("overview-fill-gaps", fill_label), Need::Text, cx, on_click)
+                            crate::ai_gate::gate(
+                                small_button("overview-fill-gaps", fill_label, cx),
+                                Need::Text,
+                                cx,
+                                on_click,
+                            )
                         }
                     })
                     .child(match drawing {
@@ -403,13 +387,13 @@ impl SetOverview {
                         ),
                         false => {
                             let on_click = cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::MissingArt));
-                            let missing_art = button("overview-missing-art", "✦ Art for cards without art".into());
+                            let missing_art = small_button("overview-missing-art", "✦ Art for cards without art", cx);
                             crate::ai_gate::gate(missing_art, Need::Image, cx, on_click)
                         }
                     })
                     .child(div().flex_1())
                     .child(
-                        button("overview-edit-set", "Edit set.toml".into())
+                        small_button("overview-edit-set", "Edit set.toml", cx)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::EditSet))),
                     ),
             )

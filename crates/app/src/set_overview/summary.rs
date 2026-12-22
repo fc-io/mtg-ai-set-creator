@@ -9,6 +9,7 @@ use gpui_kit::*;
 
 use super::{CardsFocus, OverviewEvent, SetOverview};
 use crate::theme;
+use crate::ui::count;
 
 /// "3 rarities, 2 colours under goal", or "on goal everywhere": how many
 /// of each area's rows are under their goals.
@@ -21,22 +22,18 @@ pub(crate) fn goals_status(report: &card::design::Report) -> String {
         (under(&report.types, &targets.types), "card type", "card types"),
         (under(&report.curve, &targets.curve), "mana value", "mana values"),
     ];
-    let parts: Vec<String> = areas
-        .iter()
-        .filter(|(n, _, _)| *n > 0)
-        .map(|(n, one, many)| format!("{n} {}", if *n == 1 { one } else { many }))
-        .collect();
+    let parts: Vec<String> =
+        areas.iter().filter(|(n, _, _)| *n > 0).map(|(n, one, many)| count(*n, one, many)).collect();
     if parts.is_empty() { "nothing under goal".into() } else { format!("{} under goal", parts.join(", ")) }
 }
 
 /// "0 errors · 137 warnings · 12 suggestions · 4 flagged".
 pub(crate) fn issues_status(counts: [usize; 3], flagged: usize) -> String {
-    let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut line = format!(
         "{} · {} · {}",
-        plural(counts[0], "error", "errors"),
-        plural(counts[1], "warning", "warnings"),
-        plural(counts[2], "suggestion", "suggestions")
+        count(counts[0], "error", "errors"),
+        count(counts[1], "warning", "warnings"),
+        count(counts[2], "suggestion", "suggestions")
     );
     if flagged > 0 {
         line.push_str(&format!(" · {flagged} flagged"));

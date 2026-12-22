@@ -91,6 +91,7 @@ mod shown_cards;
 mod symbol_preview;
 mod textarea_keys;
 mod theme;
+mod ui;
 mod updates;
 mod workspace;
 mod zoom;

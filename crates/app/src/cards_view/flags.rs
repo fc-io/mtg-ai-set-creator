@@ -103,26 +103,7 @@ impl CardsView {
     /// The heading over the filter row: "Cards overview", the set's name, and the
     /// flag links while any card is flagged.
     pub(super) fn render_heading(&self, cx: &mut Context<Self>) -> Div {
-        let colors = theme::colors(cx);
         let name = self.set_cards.read(cx).project().read(cx).display_name();
-        div()
-            .flex()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .px_6()
-            .pt_5()
-            .pb_2()
-            .child(
-                div()
-                    .pr_2()
-                    .text_size(pt(22.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(colors.text)
-                    .child(self.title()),
-            )
-            .child(div().text_color(colors.text_muted).child(name))
-            .children(self.render_flag_links(cx))
+        crate::ui::page_heading(self.title(), name, cx).px_6().pt_5().pb_2().children(self.render_flag_links(cx))
     }
 }
