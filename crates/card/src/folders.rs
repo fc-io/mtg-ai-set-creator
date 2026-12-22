@@ -88,7 +88,12 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, dirs: bool) {
             continue;
         }
         let path = entry.path();
-        if path.is_dir() {
+        // The entry's type costs no stat; only a symlink is followed.
+        let is_dir = match entry.file_type() {
+            Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+            _ => path.is_dir(),
+        };
+        if is_dir {
             if dirs {
                 out.push(path.clone());
             }
