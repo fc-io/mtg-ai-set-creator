@@ -99,6 +99,8 @@ mod tree_nav_tests;
 mod tree_rename;
 #[cfg(test)]
 mod typing_tests;
+#[cfg(test)]
+mod views_tests;
 mod virtual_rows;
 mod watch;
 mod window_menu;

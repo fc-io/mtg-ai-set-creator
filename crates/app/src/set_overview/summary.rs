@@ -48,16 +48,21 @@ impl SetOverview {
     /// Match Cards overview, including the Search box. Statistics below
     /// the bar always describe the whole set.
     pub(super) fn card_filter(&self, cx: &mut Context<Self>) -> Div {
+        let counts = self.filter_counts(cx);
+        crate::filter_bar::inset("set-filter", &self.filters, counts, cx)
+    }
+
+    /// (cards shown, cards in the set) by the filter and the search.
+    pub(crate) fn filter_counts(&self, cx: &App) -> (usize, usize) {
         let state = self.filters.read(cx);
         let filter = state.with_search();
-        let (shown, total) = if &filter == state.filter() {
+        if &filter == state.filter() {
             state.counts()
         } else {
             let cards = self.set_cards.read(cx);
             let shown = cards.in_order().filter(|(_, c)| filter.matches(&c.card, c.facts())).count();
             (shown, cards.in_order().count())
-        };
-        crate::filter_bar::inset("set-filter", &self.filters, (shown, total), cx)
+        }
     }
 
     pub(super) fn render_summary(&self, cx: &mut Context<Self>) -> Div {

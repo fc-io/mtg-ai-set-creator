@@ -374,3 +374,48 @@ fn news_lists_an_art_style_edit_and_opens_it_on_its_history(cx: &mut TestAppCont
         assert_eq!(tab.selected_version(), Some(style.last_id.as_str()));
     });
 }
+
+#[gpui_kit::test]
+fn a_line_whose_file_went_outside_the_app_says_so(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    std::fs::create_dir(root.join("card")).unwrap();
+    std::fs::write(root.join("card/alpha.toml"), "name = \"Alpha\"\n").unwrap();
+    std::fs::write(root.join("card/beta.toml"), "name = \"Beta\"\n").unwrap();
+    card::history::History::open(root).unwrap();
+    commit_back(root, "Set up", 1);
+
+    let (workspace, cx) = open_on(root, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(root.join(".mtg/news"), window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let view = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::News(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the Set News tab");
+    let lines = |cx: &mut VisualTestContext| {
+        let mut lines = view.read_with(cx, |view, cx| view.line_names(cx));
+        lines.sort();
+        lines
+    };
+    let line = |file: &str, name: &str, there: bool| (file.to_string(), (name.to_string(), there));
+    assert_eq!(lines(cx), [line("card/alpha.toml", "Alpha", true), line("card/beta.toml", "Beta", true)]);
+
+    // Beta deleted outside the app, nothing committed yet: its line says
+    // it isn't in the set now; Alpha renamed shows its new name.
+    std::fs::remove_file(root.join("card/beta.toml")).unwrap();
+    std::fs::write(root.join("card/alpha.toml"), "name = \"Alpha Prime\"\n").unwrap();
+    let changed = std::collections::HashSet::from([root.join("card/beta.toml"), root.join("card/alpha.toml")]);
+    workspace.update_in(cx, |this, window, cx| this.files_changed(changed, window, cx));
+    cx.run_until_parked();
+    let now = lines(cx);
+    assert_eq!(now[0], line("card/alpha.toml", "Alpha Prime", true));
+    assert_eq!((now[1].0.as_str(), now[1].1.1), ("card/beta.toml", false));
+    cx.update(|window, cx| window.render_frame(cx));
+}

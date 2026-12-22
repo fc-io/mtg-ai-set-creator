@@ -186,6 +186,14 @@ impl NewsView {
         &self.news.days
     }
 
+    /// Each line's file and what it shows: its name, and whether its file
+    /// is in the set.
+    #[cfg(test)]
+    pub fn line_names(&self, cx: &App) -> Vec<(String, (String, bool))> {
+        let items = self.news.days.iter().flat_map(|day| day.items().map(|(_, news)| news));
+        items.map(|news| (news.file.clone(), self.name(news, cx))).collect()
+    }
+
     /// How many of the `len` lines in `day`'s `kind`'s `group` show.
     pub fn shown(&self, day: i64, kind: ItemKind, group: Group, len: usize) -> usize {
         card::news::shown(len, self.expanded.contains(&(day, kind, group)))

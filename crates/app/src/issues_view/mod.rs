@@ -211,6 +211,11 @@ impl IssuesView {
     }
 
     #[cfg(test)]
+    pub fn set_cards_for_test(&self) -> &Entity<SetCards> {
+        &self.set_cards
+    }
+
+    #[cfg(test)]
     pub fn message(&self) -> Option<&SharedString> {
         self.message.as_ref()
     }
