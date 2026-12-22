@@ -124,16 +124,7 @@ pub fn merged(root: &Path, legacy: Vec<Keyword>) -> Vec<Keyword> {
 /// (`Letter of Marque` → `letter-of-marque`), accented letters as their
 /// plain ones ([`crate::fold`]: `Sköld` → `skold`).
 pub fn slug(name: &str) -> String {
-    let mut slug = String::new();
-    for ch in crate::fold::fold(name.trim()).chars().flat_map(char::to_lowercase) {
-        if ch.is_ascii_alphanumeric() {
-            slug.push(ch);
-        } else if !slug.ends_with('-') && !slug.is_empty() {
-            slug.push('-');
-        }
-    }
-    let slug = slug.trim_end_matches('-').to_string();
-    if slug.is_empty() { "keyword".into() } else { slug }
+    crate::fold::slug(name, '-', "keyword")
 }
 
 /// A free path in `dir` (`keywords/` or a subfolder) for a keyword named

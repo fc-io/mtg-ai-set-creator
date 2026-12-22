@@ -24,6 +24,27 @@ pub fn fold(text: &str) -> String {
     out
 }
 
+/// `name` as a file name or id: [`fold`]ed, its ASCII letters and digits
+/// in lower case, every run of anything else one `sep` (none at either
+/// end); `fallback` when nothing is left. A card's file is `bjara_s_gift`
+/// (`_`, [`crate::project::slug`]); a lore page's, a keyword's and an art
+/// style's use `-`. (A print run's keeps other scripts' letters,
+/// [`crate::print_run::slug`].)
+pub fn slug(name: &str, sep: char, fallback: &str) -> String {
+    let mut slug = String::new();
+    for ch in fold(name).chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with(sep) {
+            slug.push(sep);
+        }
+    }
+    if slug.ends_with(sep) {
+        slug.pop();
+    }
+    if slug.is_empty() { fallback.into() } else { slug }
+}
+
 /// `ch` as one plain letter: the first of [`fold`]'s (`ä` → `a`,
 /// `ß` → `s`, `Æ` → `A`), or `ch` itself. One character for one, for
 /// matchers that highlight by character position (the pickers' fuzzy

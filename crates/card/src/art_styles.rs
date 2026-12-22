@@ -484,16 +484,7 @@ pub fn reset_to_builtin(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
 /// An id from a name: lowercase letters, digits and dashes, accented
 /// letters as their plain ones ([`crate::fold`]: `Träsnitt` → `trasnitt`).
 pub fn slug(name: &str) -> String {
-    let mut slug = String::new();
-    for ch in crate::fold::fold(name.trim()).chars().flat_map(char::to_lowercase) {
-        if ch.is_ascii_alphanumeric() {
-            slug.push(ch);
-        } else if !slug.ends_with('-') && !slug.is_empty() {
-            slug.push('-');
-        }
-    }
-    let slug = slug.trim_end_matches('-').to_string();
-    if slug.is_empty() { "style".into() } else { slug }
+    crate::fold::slug(name, '-', "style")
 }
 
 /// Whether `id` is a valid style id: lowercase letters, digits and dashes.

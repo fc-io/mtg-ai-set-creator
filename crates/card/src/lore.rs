@@ -137,10 +137,7 @@ impl Template {
 /// A lore page's file name for `title`: lowercase words joined by `-`
 /// (`Gisela and Bruna` → `gisela-and-bruna`), as the sample set's pages.
 pub fn page_slug(title: &str) -> String {
-    match crate::fold::fold(title).chars().any(|ch| ch.is_ascii_alphanumeric()) {
-        true => crate::project::slug(title).replace('_', "-"),
-        false => "page".into(),
-    }
+    crate::fold::slug(title, '-', "page")
 }
 
 /// `<dir>/<stem>.md`, or `<stem>-2.md`, … past the files already there.

@@ -122,16 +122,7 @@ pub fn is_card_file(path: &Path) -> bool {
 /// ([`crate::fold`]: `Bjära` → `bjara`, `Straße` → `strasse`), lower case
 /// ASCII letters and digits, the rest (other scripts too) one underscore.
 pub fn slug(name: &str) -> String {
-    let mut slug = String::new();
-    for ch in crate::fold::fold(name).chars() {
-        if ch.is_ascii_alphanumeric() {
-            slug.push(ch.to_ascii_lowercase());
-        } else if !slug.ends_with('_') && !slug.is_empty() {
-            slug.push('_');
-        }
-    }
-    let slug = slug.trim_end_matches('_').to_string();
-    if slug.is_empty() { "card".into() } else { slug }
+    crate::fold::slug(name, '_', "card")
 }
 
 /// A path in the card folder for a new card named `name` whose file name
