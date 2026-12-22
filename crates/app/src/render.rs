@@ -28,9 +28,10 @@ pub fn render_set(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>> {
     let set = card::project::load_set(root)?;
     let opts = card_render::RenderOptions::default();
+    let art = card::art_match::ArtFolders::new(root);
     let images: Vec<(&Card, PathBuf, Option<String>, usize)> = cards
         .iter()
-        .flat_map(|card| images_of(root, card).into_iter().map(move |(path, art, face)| (card, path, art, face)))
+        .flat_map(|card| images_of(root, &art, card).into_iter().map(move |(path, art, face)| (card, path, art, face)))
         .collect();
     let results = card_render::parallel::map(&images, card_render::parallel::threads(), |(card, path, art, face)| {
         let opts = card_render::RenderOptions { art_override: art.clone(), face: *face, ..opts.clone() };
@@ -48,8 +49,9 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
 /// The images exported for `card`: its main image with the art it shows,
 /// a double-faced card's back as `<back face>.png` (where the Cockatrice
 /// database's back side points), then `<card>-<version>.png` for each
-/// other printed art version; with the side each is of.
-fn images_of(root: &Path, card: &Card) -> Vec<(PathBuf, Option<String>, usize)> {
+/// other printed art version; with the side each is of. `art` is the
+/// set's art folders, read once for the whole export.
+fn images_of(root: &Path, art: &card::art_match::ArtFolders, card: &Card) -> Vec<(PathBuf, Option<String>, usize)> {
     use card::art_versions;
     let main = cockatrice::image_path(root, card);
     let mut images = vec![(main.clone(), None, 0)];
@@ -58,15 +60,15 @@ fn images_of(root: &Path, card: &Card) -> Vec<(PathBuf, Option<String>, usize)> 
             images.push((cockatrice::image_path(root, &side), None, face));
         }
     }
-    let primary = art_versions::primary_art(root, card);
-    let versions = art_versions::card_versions(root, card);
-    for art in art_versions::printed_art(root, card) {
-        if Some(&art) == primary.as_ref() {
+    let primary = art_versions::primary_art_in(art, card);
+    let versions = art_versions::card_versions_in(art, card);
+    for printed in art_versions::printed_art_of(art, card, &versions) {
+        if Some(&printed) == primary.as_ref() {
             continue;
         }
-        let Some(version) = versions.iter().find(|v| v.path == art) else { continue };
+        let Some(version) = versions.iter().find(|v| v.path == printed) else { continue };
         let stem = main.file_stem().unwrap_or_default().to_string_lossy();
-        images.push((main.with_file_name(format!("{stem}-{}.png", version.number)), Some(art), 0));
+        images.push((main.with_file_name(format!("{stem}-{}.png", version.number)), Some(printed), 0));
     }
     images
 }
