@@ -190,25 +190,9 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                 // set_fields) builds on that change, in the same update.
                 if let AgentAction::UpdateCard { path, text } = &action {
                     edits.insert(path.clone(), text.clone());
-                    let earlier = reply.actions.iter_mut().find_map(|earlier| match earlier {
-                        AgentAction::UpdateCard { path: earlier, text } if earlier == path => Some(text),
-                        _ => None,
-                    });
-                    if let Some(earlier) = earlier {
-                        *earlier = text.clone();
-                        continue;
-                    }
                 }
-                // A later write to the same lore page replaces the earlier.
-                if let AgentAction::WriteLore { path, text } = &action {
-                    let earlier = reply.actions.iter_mut().find_map(|earlier| match earlier {
-                        AgentAction::WriteLore { path: earlier, text } if earlier == path => Some(text),
-                        _ => None,
-                    });
-                    if let Some(earlier) = earlier {
-                        *earlier = text.clone();
-                        continue;
-                    }
+                if merge_into_earlier(&mut reply.actions, &action) {
+                    continue;
                 }
                 if matches!(action, AgentAction::CreateCard { .. }) {
                     made.insert(ix, reply.actions.len());
@@ -804,6 +788,28 @@ pub(super) fn card_file_name(filename: &str) -> anyhow::Result<String> {
         bail!("“{filename}” isn't a card file name");
     }
     Ok(if name.ends_with(".toml") { name.to_string() } else { format!("{name}.toml") })
+}
+
+/// Puts `action`'s text into an earlier action of `actions` writing the
+/// same card or lore page, if there is one: a later write replaces the
+/// earlier, in its place. False for other actions, or none earlier.
+fn merge_into_earlier(actions: &mut [AgentAction], action: &AgentAction) -> bool {
+    let earlier = actions.iter_mut().find_map(|earlier| match (earlier, action) {
+        (AgentAction::UpdateCard { path, text }, AgentAction::UpdateCard { path: later, .. })
+        | (AgentAction::WriteLore { path, text }, AgentAction::WriteLore { path: later, .. })
+            if path == later =>
+        {
+            Some(text)
+        }
+        _ => None,
+    });
+    match (earlier, action) {
+        (Some(earlier), AgentAction::UpdateCard { text, .. } | AgentAction::WriteLore { text, .. }) => {
+            *earlier = text.clone();
+            true
+        }
+        _ => false,
+    }
 }
 
 /// The existing card file named `filename` in the card folder
