@@ -30,17 +30,22 @@ impl Workspace {
     }
 
     /// Gives the filter state what it offers and counts, from the tree's
-    /// index of the set.
+    /// index of the set, and works out the cards the tree hides; for each
+    /// change to the filter or the index.
     pub(super) fn sync_filter_facts(&mut self, cx: &mut Context<Self>) {
         let words = self.search.type_words();
-        self.filters.update(cx, |state, cx| {
+        let hidden = self.filters.update(cx, |state, cx| {
             // A removed type must not leave a selected, invisible filter.
             let available = |key: &String| card::filter::reserved_type(key) || words.contains(key);
             if !state.filter().types.iter().all(available) {
                 state.change(|filter| filter.types.retain(available), cx);
             }
-            state.set_facts(words, self.search.card_counts(state.filter()), cx);
+            let hidden = self.search.hidden_cards(state.filter());
+            let total = self.search.cards().count();
+            state.set_facts(words, (total - hidden.len(), total), cx);
+            hidden
         });
+        self.hidden_cards = hidden;
     }
 
     /// Passes the search box's words on to the card views.

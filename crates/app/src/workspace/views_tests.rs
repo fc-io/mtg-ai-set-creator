@@ -136,7 +136,7 @@ fn the_set_page_and_cards_count_the_search_and_follow_changed_cards(cx: &mut Tes
 /// beside the card folder.
 fn tree_cards(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Vec<String>, (usize, usize)) {
     workspace.read_with(cx, |this, cx| {
-        let (entries, _) = this.visible_entries(None, cx);
+        let (entries, _) = this.visible_entries(None);
         let cards = entries
             .iter()
             .filter(|entry| card::project::is_card_file(&entry.path))

@@ -336,17 +336,27 @@ impl Index {
         self.flag_tips.get(path).map(String::as_str)
     }
 
+    /// Each card's lints and art, in `cards` order: worked out (linting
+    /// every card) the first time a filter needs them.
+    fn facts(&self) -> &[Facts] {
+        self.facts.get_or_init(|| {
+            let art = card::art_match::ArtFolders::new(&self.root);
+            let set = card::project::load_set(&self.root).unwrap_or_default();
+            self.cards.iter().map(|(_, card)| Facts::of_in(&art, card, &set)).collect()
+        })
+    }
+
+    /// Works out now what `filter` will need, so an index read in the
+    /// background doesn't lint every card on the UI thread when it's taken in.
+    pub fn prepare(&self, filter: &CardFilter) {
+        if needs_facts(filter) {
+            self.facts();
+        }
+    }
+
     /// Whether each card passes `filter` (its text aside), in `cards` order.
     fn passing(&self, filter: &CardFilter) -> Vec<bool> {
-        let needs_facts =
-            filter.lints != LintFilter::Any || filter.art != ArtFilter::Any || filter.rules_text != RulesFilter::Any;
-        let facts = needs_facts.then(|| {
-            self.facts.get_or_init(|| {
-                let art = card::art_match::ArtFolders::new(&self.root);
-                let set = card::project::load_set(&self.root).unwrap_or_default();
-                self.cards.iter().map(|(_, card)| Facts::of_in(&art, card, &set)).collect()
-            })
-        });
+        let facts = needs_facts(filter).then(|| self.facts());
         let filter = CardFilter { text: String::new(), ..filter.clone() };
         self.cards
             .iter()
@@ -372,6 +382,7 @@ impl Index {
     }
 
     /// (cards `filter` lets through, cards in the set).
+    #[cfg(test)]
     pub fn card_counts(&self, filter: &CardFilter) -> (usize, usize) {
         let hidden = self.hidden_cards(filter).len();
         (self.cards.len() - hidden, self.cards.len())
@@ -405,6 +416,11 @@ impl Index {
             .collect();
         (rows, matched.len())
     }
+}
+
+/// Whether `filter` looks at the cards' lints, art or rules text.
+fn needs_facts(filter: &CardFilter) -> bool {
+    filter.lints != LintFilter::Any || filter.art != ArtFilter::Any || filter.rules_text != RulesFilter::Any
 }
 
 /// The card files of the set at `root` that `filter` hides, read afresh

@@ -7,6 +7,7 @@
 //! files get Delete too, and art and part files Rename
 //! ([`super::file_delete`]).
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use card::Card;
@@ -348,13 +349,15 @@ impl Workspace {
     /// The rows to show and, while searching, how many files match: the
     /// tree, or the matching files and the folders they are in, open;
     /// either without the cards the card filter hides.
-    pub(super) fn visible_entries(&self, query: Option<&tree_filter::Query>, cx: &App) -> (Vec<Entry>, Option<usize>) {
-        let hidden = self.search.hidden_cards(self.filters.read(cx).filter());
+    /// The tree's own rows, borrowed, while nothing is hidden.
+    pub(super) fn visible_entries(&self, query: Option<&tree_filter::Query>) -> (Cow<'_, [Entry]>, Option<usize>) {
+        let hidden = &self.hidden_cards;
         match query {
+            None if hidden.is_empty() => (Cow::Borrowed(&self.entries), None),
             None => (self.entries.iter().filter(|entry| !hidden.contains(&entry.path)).cloned().collect(), None),
             Some(query) => {
-                let (rows, count) = self.search.rows(query, &hidden);
-                (rows, Some(count))
+                let (rows, count) = self.search.rows(query, hidden);
+                (Cow::Owned(rows), Some(count))
             }
         }
     }
@@ -369,7 +372,7 @@ impl Workspace {
         let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
         let filtering = query.is_some();
-        let (entries, matches) = self.visible_entries(query.as_ref(), cx);
+        let (entries, matches) = self.visible_entries(query.as_ref());
         let card_counts = {
             let state = self.filters.read(cx);
             (!state.filter().active_groups().is_empty()).then(|| state.counts())

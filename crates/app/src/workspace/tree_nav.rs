@@ -121,12 +121,12 @@ impl Workspace {
     fn nav_rows(&self, cx: &App) -> (Vec<NavRow>, bool) {
         let query = self.filter_query(cx);
         let filtering = query.is_some();
-        let (entries, _) = self.visible_entries(query.as_ref(), cx);
+        let (entries, _) = self.visible_entries(query.as_ref());
         let rows = entries
-            .into_iter()
+            .iter()
             .map(|entry| NavRow {
                 open: entry.is_dir && (filtering || self.expanded.contains(&entry.path)),
-                path: entry.path,
+                path: entry.path.clone(),
                 is_dir: entry.is_dir,
                 depth: entry.depth,
             })

@@ -363,6 +363,10 @@ pub struct Workspace {
     filter: Entity<InputState>,
     /// What the filter matches in every file ([`tree_filter`]).
     search: tree_filter::Index,
+    /// The card files the card filter hides in the tree, by `search`:
+    /// worked out when either changes ([`Self::sync_filter_facts`]), not
+    /// on every draw.
+    hidden_cards: HashSet<PathBuf>,
     /// The index being read in the background ([`Self::refresh_entries_soon`]).
     search_build: Option<Task<()>>,
     /// The card filter every card view shares ([`filters`]).
@@ -507,6 +511,7 @@ impl Workspace {
             tree_scroll: ScrollHandle::new(),
             filter,
             search: tree_filter::Index::default(),
+            hidden_cards: HashSet::new(),
             search_build: None,
             filters: cx.new(|_| crate::filters::FilterState::load(&root)),
             tree_filters_open: false,
@@ -741,7 +746,12 @@ impl Workspace {
     fn refresh_entries_soon(&mut self, cx: &mut Context<Self>) {
         self.refresh_tree_rows(cx);
         let root = self.root(cx);
-        let index = cx.background_spawn(async move { tree_filter::Index::build(&root) });
+        let filter = self.filters.read(cx).filter().clone();
+        let index = cx.background_spawn(async move {
+            let index = tree_filter::Index::build(&root);
+            index.prepare(&filter);
+            index
+        });
         // Taking the place of one still being read, whose index is older.
         self.search_build = Some(cx.spawn(async move |this, cx| {
             let index = index.await;
