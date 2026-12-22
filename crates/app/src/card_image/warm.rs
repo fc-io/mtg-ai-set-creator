@@ -14,7 +14,7 @@ use futures::StreamExt as _;
 use gpui_kit::*;
 
 use super::queue::{Class, Spec};
-use super::{CardImages, FULL_BUDGET, Job, draw, log, options_for, pixel_size, store};
+use super::{CardImages, FULL_BUDGET, draw, log, options_for, pixel_size, store};
 
 /// At most this many cards are warmed, in file order.
 pub(super) const WARM_CAP: usize = 1000;
@@ -36,19 +36,8 @@ pub fn prefetch(card: &Card, set: &SetMeta, root: &Path, width: Pixels, face: us
             return;
         }
         state.pending.insert(wanted);
-        Job {
-            key,
-            opts,
-            size: (pw, ph),
-            card: card.clone(),
-            set: set.clone(),
-            root: root.to_path_buf(),
-            full: state.full.as_mut().and_then(|full| full.get(&key)),
-            disk: state.disk.clone(),
-            slot: format!("prefetch:{}", card.name).into(),
-            log: state.log,
-            class: super::queue::Class::Prefetch,
-        }
+        let slot = format!("prefetch:{}", card.name).into();
+        state.job(key, opts, (pw, ph), (card, set, root), slot, Class::Prefetch)
     };
     job.spawn(cx);
 }

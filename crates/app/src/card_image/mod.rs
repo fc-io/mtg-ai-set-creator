@@ -304,19 +304,7 @@ fn view_opts(
             if start {
                 state.pending.insert(wanted);
                 state.busy.insert(slot.clone());
-                job = Some(Job {
-                    key,
-                    opts,
-                    size: (pw, ph),
-                    card: card.clone(),
-                    set: set.clone(),
-                    root: root.to_path_buf(),
-                    full: state.full.as_mut().and_then(|full| full.get(&key)),
-                    disk: state.disk.clone(),
-                    slot: slot.clone(),
-                    log: state.log,
-                    class: queue::Class::View,
-                });
+                job = Some(state.job(key, opts, (pw, ph), (card, set, root), slot.clone(), queue::Class::View));
             }
         }
         let mut first_wait = false;
@@ -387,6 +375,32 @@ fn ease_out(t: f32) -> f32 {
 }
 
 impl State {
+    /// A job making `card`'s render `key` with `opts` and its copy at
+    /// `size`, for `slot`; with the full render if memory has it.
+    fn job(
+        &mut self,
+        key: blake3::Hash,
+        opts: RenderOptions,
+        size: (u32, u32),
+        (card, set, root): (&Card, &SetMeta, &Path),
+        slot: SharedString,
+        class: queue::Class,
+    ) -> Job {
+        Job {
+            key,
+            opts,
+            size,
+            card: card.clone(),
+            set: set.clone(),
+            root: root.to_path_buf(),
+            full: self.full.as_mut().and_then(|full| full.get(&key)),
+            disk: self.disk.clone(),
+            slot,
+            log: self.log,
+            class,
+        }
+    }
+
     /// The copy `key`, marked as just used.
     fn touch(&mut self, key: &SizedKey) -> Option<Arc<RenderImage>> {
         self.tick += 1;
