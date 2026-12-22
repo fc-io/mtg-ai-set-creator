@@ -245,24 +245,8 @@ impl History {
     }
 
     fn command(&self) -> Command {
-        let mut command = crate::platform::command("git");
-        command
-            .env("GIT_DIR", &self.git_dir)
-            .env("GIT_WORK_TREE", &self.root)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env_remove("GIT_INDEX_FILE")
-            .current_dir(&self.root)
-            .args([
-                "-c",
-                "core.hooksPath=/dev/null",
-                "-c",
-                "commit.gpgSign=false",
-                "-c",
-                "core.autocrlf=false",
-                "-c",
-                "core.quotePath=false",
-            ]);
+        let mut command = crate::git::command();
+        command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
         // A shared set's commits carry its config's name (the GitHub
         // account's); the app's own history, the app's.
         if !self.shared {
@@ -289,11 +273,7 @@ impl History {
 
     /// Runs git; its stdout, or an error with its stderr.
     pub(crate) fn git(&self, args: &[&str]) -> anyhow::Result<String> {
-        let output = self.run(args)?;
-        if !output.status.success() {
-            bail!("git {} failed: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&output.stderr).trim());
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        crate::git::check(self.run(args)?, args.first().unwrap_or(&""))
     }
 
     /// The files that changed since the last commit, relative to the set.

@@ -13,6 +13,7 @@ use std::process::{Command, Output, Stdio};
 
 use anyhow::{Context as _, bail};
 use base64::Engine as _;
+use card::git::check;
 
 /// What to tell a user whose computer has no git.
 #[cfg(target_os = "macos")]
@@ -80,10 +81,8 @@ impl std::fmt::Debug for Auth {
 /// hooks, no signing, no prompts, no credential helpers, no waiting
 /// forever on a stalled transfer; `auth` for github.com.
 pub fn command(auth: Option<&Auth>) -> Command {
-    let mut command = card::platform::command("git");
+    let mut command = card::git::command();
     command
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_TERMINAL_PROMPT", "0")
         // `git status` from the status bar mustn't take the index's lock
         // from under the history's commits.
@@ -92,17 +91,8 @@ pub fn command(auth: Option<&Auth>) -> Command {
         .env("SSH_ASKPASS", "/usr/bin/false")
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
         .stdin(Stdio::null())
         .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "commit.gpgSign=false",
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "core.quotePath=false",
             "-c",
             "credential.helper=",
             "-c",
@@ -129,13 +119,6 @@ pub fn command(auth: Option<&Auth>) -> Command {
 pub fn output(mut command: Command, what: &str) -> anyhow::Result<String> {
     let output = command.output().with_context(|| NO_GIT.to_string())?;
     check(output, what)
-}
-
-fn check(output: Output, what: &str) -> anyhow::Result<String> {
-    if !output.status.success() {
-        bail!("git {what} failed: {}", String::from_utf8_lossy(&output.stderr).trim());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// A shared set's repository: its folder and `.git`.
