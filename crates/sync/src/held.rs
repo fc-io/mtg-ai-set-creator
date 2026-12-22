@@ -23,11 +23,9 @@ pub(crate) fn write(root: &Path, path: &str, bytes: Option<&[u8]>) -> anyhow::Re
     let file = root.join(path);
     match bytes {
         Some(bytes) => {
+            // Atomically: the app's watcher may read it any moment.
             if std::fs::read(&file).ok().as_deref() != Some(bytes) {
-                if let Some(dir) = file.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                std::fs::write(&file, bytes)?;
+                card::project::atomic_write_bytes(&file, bytes)?;
             }
         }
         None => match std::fs::remove_file(&file) {

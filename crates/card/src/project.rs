@@ -158,12 +158,18 @@ pub fn new_card_path_in(root: &Path, dir: &Path, name: &str) -> PathBuf {
 /// Writes `text` to `path` through a temporary file beside it, so a reader
 /// never sees half a file.
 pub fn atomic_write(path: &Path, text: &str) -> std::io::Result<()> {
+    atomic_write_bytes(path, text.as_bytes())
+}
+
+/// [`atomic_write`] of any bytes (an image, a file of unknown kind): the
+/// temporary file is `.<name>.tmp`, which the watcher ignores.
+pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
-    std::fs::write(&tmp, text)?;
+    std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
 }
 

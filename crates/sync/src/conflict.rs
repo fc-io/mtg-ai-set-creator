@@ -133,7 +133,7 @@ impl MergeState {
         std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
         std::fs::rename(tmp, path)?;
         let held: String = self.files.iter().filter(|_| self.held).map(|file| format!("{}\n", file.path)).collect();
-        std::fs::write(root.join(card::history::HELD), held)?;
+        card::project::atomic_write(&root.join(card::history::HELD), &held)?;
         Ok(())
     }
 
