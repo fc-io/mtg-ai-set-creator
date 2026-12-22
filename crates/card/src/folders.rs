@@ -299,6 +299,35 @@ mod tests {
     }
 
     #[test]
+    fn walks_subfolders_skipping_hidden_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for folder in ["a/b", ".hidden", "c"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        for file in ["top.png", "a/one.png", "a/b/two.png", ".hidden/no.png", "a/.no.png"] {
+            std::fs::write(root.join(file), "").unwrap();
+        }
+        assert_eq!(files_under(root), [root.join("a/b/two.png"), root.join("a/one.png"), root.join("top.png")]);
+        assert_eq!(dirs_under(root), [root.join("a"), root.join("a/b"), root.join("c")]);
+        assert!(tree_stamp(root).is_some() && tree_stamp(&root.join("gone")).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn walks_into_symlinked_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, elsewhere) = (dir.path().join("art"), dir.path().join("elsewhere"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("one.png"), "").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root.join("linked")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("one.png"), root.join("file.png")).unwrap();
+        assert_eq!(files_under(&root), [root.join("file.png"), root.join("linked/one.png")]);
+        assert_eq!(dirs_under(&root), [root.join("linked")]);
+    }
+
+    #[test]
     fn strips_either_folder() {
         assert_eq!(strip_cards_dir("card/bolt.toml"), Some("bolt.toml"));
         assert_eq!(strip_cards_dir("cards/bolt.toml"), Some("bolt.toml"));

@@ -124,6 +124,21 @@ mod tests {
     }
 
     #[test]
+    fn art_added_in_a_nested_subfolder_changes_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("card art/red/old");
+        std::fs::create_dir_all(&nested).unwrap();
+        let card = Card::named("Lightning Bolt");
+        let (set, opts) = (SetMeta::default(), RenderOptions::default());
+        let none = cache_key(&card, &set, dir.path(), &opts);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(nested.join("Lightning Bolt.png"), b"one").unwrap();
+        let found = cache_key(&card, &set, dir.path(), &opts);
+        assert_ne!(none, found, "art in a nested subfolder is matched");
+        assert_eq!(crate::resolved_card(&card, dir.path(), &opts).art.as_deref(), Some("card art/red/old/Lightning Bolt.png"));
+    }
+
+    #[test]
     fn editing_a_template_file_changes_the_key() {
         let dir = tempfile::tempdir().unwrap();
         let card = Card::named("Bolt");
