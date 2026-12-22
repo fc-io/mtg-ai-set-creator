@@ -28,6 +28,8 @@ pub struct AiPromptsView {
     /// The card the examples are for: the card tab active before this one.
     card: Option<PathBuf>,
     docs: Vec<PromptDoc>,
+    /// Each doc's fixed text, made once: it is the same for every set.
+    fixed: Vec<SharedString>,
     /// The examples shown, by prompt id.
     examples: HashMap<&'static str, SharedString>,
     /// The section whose text was just copied.
@@ -38,11 +40,14 @@ pub struct AiPromptsView {
 
 impl AiPromptsView {
     pub fn new(root: &Path, card: Option<PathBuf>) -> Self {
+        let docs = super::all();
+        let fixed = docs.iter().map(|doc| (doc.fixed)().into()).collect();
         Self {
             root: root.to_path_buf(),
             path: root.join(TAB_FILE),
             card,
-            docs: super::all(),
+            docs,
+            fixed,
             examples: HashMap::new(),
             copied: None,
             scroll: ScrollHandle::new(),
@@ -138,7 +143,8 @@ fn label_line(label: &'static str, text: impl Into<SharedString>, cx: &App) -> D
 }
 
 impl AiPromptsView {
-    fn section(&self, doc: &PromptDoc, sample: Option<&Sample>, cx: &mut Context<Self>) -> AnyElement {
+    fn section(&self, ix: usize, sample: Option<&Sample>, cx: &mut Context<Self>) -> AnyElement {
+        let doc = &self.docs[ix];
         let colors = theme::colors(cx);
         let id = doc.id;
         let example = self.examples.get(id).cloned();
@@ -197,7 +203,7 @@ impl AiPromptsView {
                         .on_click(cx.listener(move |this, _, _, cx| this.toggle_example(id, cx))),
                     ),
             )
-            .child(text_block(SharedString::from(format!("fixed-{id}")), &(doc.fixed)(), cx))
+            .child(text_block(SharedString::from(format!("fixed-{id}")), &self.fixed[ix], cx))
             .when_some(example, |el, example| {
                 el.child(
                     div()
@@ -255,12 +261,7 @@ impl Render for AiPromptsView {
                     .into_any_element()
             })
             .collect();
-        let sections: Vec<AnyElement> = (0..self.docs.len())
-            .map(|ix| {
-                let doc = &self.docs[ix];
-                self.section(doc, sample.as_ref(), cx)
-            })
-            .collect();
+        let sections: Vec<AnyElement> = (0..self.docs.len()).map(|ix| self.section(ix, sample.as_ref(), cx)).collect();
         div()
             .size_full()
             .flex()
