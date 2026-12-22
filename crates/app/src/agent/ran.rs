@@ -234,6 +234,17 @@ mod tests {
             ran,
             RanWith { model: "gpt-5.2-codex".into(), effort: "high".into(), tool: "codex-cli 0.177.3".into() }
         );
+        // A later turn of the chat: its file, as it is now. A message that
+        // mentions turn_context is not one.
+        let more = [
+            json!({"type": "response_item", "payload": {"text": "a \"turn_context\" in a message"}}),
+            json!({"type": "turn_context", "payload": {"model": "gpt-5.3-codex", "effort": "xhigh"}}),
+        ];
+        let more: String = more.iter().map(|line| format!("{line}\n")).collect();
+        let file = day.join("rollout-2026-12-14T05-24-12-abc.jsonl");
+        std::fs::write(&file, std::fs::read_to_string(&file).unwrap() + &more).unwrap();
+        let ran = codex(Some(sessions), Some("abc"), None, None, Path::new("/nonexistent/codex"));
+        assert_eq!((ran.model.as_str(), ran.effort.as_str()), ("gpt-5.3-codex", "xhigh"));
         // No rollout: as asked.
         let ran = codex(Some(sessions), Some("gone"), Some("gpt-5.3"), None, Path::new("/nonexistent/codex"));
         assert_eq!((ran.model.as_str(), ran.effort.as_str()), ("gpt-5.3", "default"));
