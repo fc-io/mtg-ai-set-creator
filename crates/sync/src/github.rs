@@ -393,6 +393,22 @@ pub fn pending_invitations(token: &str, owner: &str, name: &str) -> anyhow::Resu
     Ok(parse_invitations(&api_ok("GET", &format!("/repos/{owner}/{name}/invitations"), token, None)?))
 }
 
+/// Who has the repository: its collaborators and its pending
+/// invitations, both asked at once (two requests side by side).
+pub fn people(token: &str, owner: &str, name: &str) -> (anyhow::Result<Vec<String>>, anyhow::Result<Vec<Invitation>>) {
+    std::thread::scope(|scope| {
+        let pending = scope.spawn(|| pending_invitations(token, owner, name));
+        let collaborators = collaborators(token, owner, name);
+        let pending = pending.join().unwrap_or_else(|_| Err(anyhow::anyhow!("listing the invitations failed")));
+        (collaborators, pending)
+    })
+}
+
+/// A GitHub username as a person typed it: no spaces around, no `@`.
+pub fn typed_login(typed: &str) -> String {
+    typed.trim().trim_start_matches('@').to_string()
+}
+
 pub fn cancel_invitation(token: &str, owner: &str, name: &str, id: u64) -> anyhow::Result<()> {
     api_ok("DELETE", &format!("/repos/{owner}/{name}/invitations/{id}"), token, None).map(drop)
 }
@@ -412,6 +428,13 @@ fn logins(value: &Value, key: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn typed_logins_lose_spaces_and_the_at() {
+        assert_eq!(super::typed_login("  @anna "), "anna");
+        assert_eq!(super::typed_login("anna-b"), "anna-b");
+        assert_eq!(super::typed_login(" "), "");
+    }
     use super::*;
 
     #[test]

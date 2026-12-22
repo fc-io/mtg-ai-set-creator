@@ -584,11 +584,7 @@ impl GithubDialog {
 
     fn load_people(&mut self, cx: &mut Context<Self>) {
         let (Some((owner, name)), Some(token)) = (self.slug(), account::token()) else { return };
-        let task = cx.background_spawn(async move {
-            let collaborators = github::collaborators(&token, &owner, &name);
-            let pending = github::pending_invitations(&token, &owner, &name);
-            (collaborators, pending)
-        });
+        let task = cx.background_spawn(async move { github::people(&token, &owner, &name) });
         cx.spawn(async move |this, cx| {
             let (collaborators, pending) = task.await;
             this.update(cx, |this, cx| {
@@ -609,7 +605,7 @@ impl GithubDialog {
     }
 
     fn invite(&mut self, cx: &mut Context<Self>) {
-        let username = self.invite_input.read(cx).value().trim().trim_start_matches('@').to_string();
+        let username = github::typed_login(&self.invite_input.read(cx).value());
         let (Some((owner, name)), Some(token)) = (self.slug(), account::token()) else { return };
         if username.is_empty() {
             self.error = Some("Type their GitHub username".into());

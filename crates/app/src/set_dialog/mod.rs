@@ -158,9 +158,9 @@ impl SetDialog {
         let me = account::get(cx).user.map(|user| user.login).unwrap_or_default();
         let (owner, name) = (owner.clone(), name.clone());
         let task = cx.background_spawn(async move {
-            let mut people = sync::github::collaborators(&token, &owner, &name).unwrap_or_default();
-            let pending = sync::github::pending_invitations(&token, &owner, &name).unwrap_or_default();
-            people.extend(pending.into_iter().map(|invitation| invitation.login));
+            let (people, pending) = sync::github::people(&token, &owner, &name);
+            let mut people = people.unwrap_or_default();
+            people.extend(pending.unwrap_or_default().into_iter().map(|invitation| invitation.login));
             people.retain(|login| !login.eq_ignore_ascii_case(&me));
             people
         });
@@ -184,7 +184,7 @@ impl SetDialog {
     }
 
     fn add_invite(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.invite_input.read(cx).value().trim().trim_start_matches('@').to_string();
+        let typed = sync::github::typed_login(&self.invite_input.read(cx).value());
         if typed.is_empty() {
             return;
         }
