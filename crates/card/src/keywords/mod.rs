@@ -359,15 +359,16 @@ pub(crate) fn expand_reminders(
     subject: Subject,
     words: Option<&crate::lang::dictionary::ReminderWords>,
 ) -> Option<String> {
-    let keywords: Vec<Keyword> =
-        keywords.iter().filter(|k| k.auto_reminder && !k.reminder.trim().is_empty()).cloned().collect();
-    let mut once = once::Once::new(text, &keywords);
+    let keywords: Vec<&Keyword> =
+        keywords.iter().filter(|k| k.auto_reminder && !k.reminder.trim().is_empty()).collect();
+    let actions = actions::Actions::new(keywords.iter().copied());
+    let mut once = once::Once::new(text, &keywords, &actions);
     let mut changed = false;
     let lines: Vec<String> = text
         .split('\n')
         .map(|line| {
             let line = ability_reminders(line, &keywords, subject, words, &mut once, &mut changed);
-            match actions::with_actions(&line, &keywords, subject, words, &mut once) {
+            match actions::with_actions(&line, &actions, subject, words, &mut once) {
                 Some(out) => {
                     changed = true;
                     out
@@ -384,7 +385,7 @@ pub(crate) fn expand_reminders(
 /// the face hasn't had it ([`once::Once`]); other lines as they are.
 fn ability_reminders(
     line: &str,
-    keywords: &[Keyword],
+    keywords: &[&Keyword],
     subject: Subject,
     words: Option<&crate::lang::dictionary::ReminderWords>,
     once: &mut once::Once,
@@ -394,10 +395,8 @@ fn ability_reminders(
     let found: Vec<_> = parts
         .iter()
         .map(|part| {
-            keywords
-                .iter()
-                .filter(|k| k.auto_reminder && !k.reminder.trim().is_empty())
-                .find_map(|k| Some((k, k.matches(part)?)))
+            // `keywords` are those with a reminder to give already.
+            keywords.iter().find_map(|k| Some((*k, k.matches(part)?)))
         })
         .collect();
     let written = line.find('(').map(|open| loose(&crate::rules_markup::plain(&line[open..])));

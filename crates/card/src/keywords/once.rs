@@ -35,7 +35,7 @@ impl Once {
     /// The uses of `keywords` in `text` (one face's rules text), as
     /// [`super::expand_reminders`] finds them, but those with the card's
     /// own reminder text after them.
-    pub(crate) fn new(text: &str, keywords: &[Keyword]) -> Once {
+    pub(crate) fn new(text: &str, keywords: &[&Keyword], actions: &actions::Actions) -> Once {
         let mut uses: HashMap<String, Vec<Vec<(String, String)>>> = HashMap::new();
         for line in text.split('\n') {
             let parts = keyword_abilities(line).unwrap_or_default();
@@ -45,7 +45,7 @@ impl Once {
             for (keyword, values) in found.into_iter().flatten().filter(|_| !own) {
                 uses.entry(key(keyword)).or_default().push(values);
             }
-            for found in actions::actions_in(line, keywords) {
+            for found in actions.find(line) {
                 if !line[found.end..].trim_start().starts_with('(') {
                     uses.entry(key(found.keyword)).or_default().push(found.values);
                 }

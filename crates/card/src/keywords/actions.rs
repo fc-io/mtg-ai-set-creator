@@ -65,42 +65,62 @@ fn sentence_end(line: &str, start: usize) -> (usize, usize) {
     if line[stop..].starts_with('.') { (stop, stop + 1) } else { (stop, line[..stop].trim_end().len()) }
 }
 
+/// The keyword actions among some keywords, each with the body it's
+/// matched by ([`Keyword::action_body`]), made once for many lines.
+pub(crate) struct Actions<'k>(Vec<(&'k Keyword, Keyword)>);
+
+impl<'k> Actions<'k> {
+    pub(crate) fn new(keywords: impl IntoIterator<Item = &'k Keyword>) -> Self {
+        Actions(
+            keywords
+                .into_iter()
+                .filter(|k| k.is_action() && !k.head().is_empty())
+                .map(|k| (k, k.action_body()))
+                .collect(),
+        )
+    }
+
+    /// [`actions_in`] with the actions made already.
+    pub(crate) fn find(&self, line: &str) -> Vec<Found<'k>> {
+        let actions = &self.0;
+        let mut out: Vec<Found> = Vec::new();
+        for (start, claactionstart) in word_starts(line) {
+            if out.last().is_some_and(|found| start < found.end) {
+                continue;
+            }
+            let (stop, end) = sentence_end(line, start);
+            let sentence = &line[start..stop];
+            for (keyword, body) in actions {
+                let starts = strip_prefix_ci(sentence, keyword.head())
+                    .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
+                if !starts {
+                    continue;
+                }
+                let values = body.matches(sentence).or_else(|| {
+                    // More words after it: only where a clause starts.
+                    claactionstart.then(|| {
+                        sentence
+                            .match_indices([' ', ',', ';'])
+                            .map(|(at, _)| at)
+                            .rev()
+                            .find_map(|at| body.matches(&sentence[..at]))
+                    })?
+                });
+                if let Some(values) = values {
+                    out.push(Found { keyword, values, start, end });
+                    break;
+                }
+            }
+        }
+        out
+    }
+}
+
 /// The keyword actions of `keywords` in `line`, in order: each whose words
 /// are the rest of a sentence (`… stonecast 3.`), or start a clause with
 /// more after them (`Stonecast 3 and draw a card.`).
 pub(crate) fn actions_in<'k>(line: &str, keywords: &'k [Keyword]) -> Vec<Found<'k>> {
-    let actions: Vec<(&Keyword, Keyword)> =
-        keywords.iter().filter(|k| k.is_action() && !k.head().is_empty()).map(|k| (k, k.action_body())).collect();
-    let mut out: Vec<Found> = Vec::new();
-    for (start, claactionstart) in word_starts(line) {
-        if out.last().is_some_and(|found| start < found.end) {
-            continue;
-        }
-        let (stop, end) = sentence_end(line, start);
-        let sentence = &line[start..stop];
-        for (keyword, body) in &actions {
-            let starts =
-                strip_prefix_ci(sentence, keyword.head()).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
-            if !starts {
-                continue;
-            }
-            let values = body.matches(sentence).or_else(|| {
-                // More words after it: only where a clause starts.
-                claactionstart.then(|| {
-                    sentence
-                        .match_indices([' ', ',', ';'])
-                        .map(|(at, _)| at)
-                        .rev()
-                        .find_map(|at| body.matches(&sentence[..at]))
-                })?
-            });
-            if let Some(values) = values {
-                out.push(Found { keyword, values, start, end });
-                break;
-            }
-        }
-    }
-    out
+    Actions::new(keywords).find(line)
 }
 
 /// `line` with the reminder text of the keyword actions in it (whose
@@ -111,12 +131,12 @@ pub(crate) fn actions_in<'k>(line: &str, keywords: &'k [Keyword]) -> Vec<Found<'
 /// any case), or a use followed by parentheses (the card's own reminder).
 pub(crate) fn with_actions(
     line: &str,
-    keywords: &[Keyword],
+    actions: &Actions,
     subject: Subject,
     words: Option<&ReminderWords>,
     once: &mut Once,
 ) -> Option<String> {
-    let found = actions_in(line, keywords);
+    let found = actions.find(line);
     if found.is_empty() {
         return None;
     }
