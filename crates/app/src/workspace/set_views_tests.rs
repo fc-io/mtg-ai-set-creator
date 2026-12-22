@@ -482,7 +482,7 @@ fn show_flagged_and_a_skeleton_cell_open_cards_filtered(cx: &mut TestAppContext)
                 TabItem::Cards(view) => Some(view.clone()),
                 _ => None,
             });
-            view.map(|view| view.read(cx).counts())
+            view.map(|view| view.read(cx).counts(cx))
         })
     };
     assert_eq!(cards(cx), Some((1, 2)), "only Beta, of two");
@@ -712,7 +712,7 @@ fn the_rules_text_filter_narrows_cards_and_shows_its_chip(cx: &mut TestAppContex
                 TabItem::Cards(view) => Some(view.clone()),
                 _ => None,
             });
-            view.map(|view| view.read(cx).counts())
+            view.map(|view| view.read(cx).counts(cx))
         })
     };
     assert_eq!(cards(cx), Some((3, 3)));

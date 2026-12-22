@@ -22,6 +22,8 @@ impl Workspace {
     pub(super) fn load_filters(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.tree_filters_open = false;
         self.filters = cx.new(|_| FilterState::load(root));
+        // Made again with the new filter when next asked for.
+        self.shown_cards = None;
         self.filters_subscription = Some(cx.observe(&self.filters, |this, _, cx| {
             this.sync_filter_facts(cx);
             this.refresh_batch_confirm(cx);

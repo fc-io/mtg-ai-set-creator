@@ -89,6 +89,9 @@ pub enum OverviewEvent {
 pub struct SetOverview {
     project: Entity<Project>,
     set_cards: Entity<SetCards>,
+    /// The cards the shared filter and search let through, which the
+    /// filter row counts.
+    shown_cards: Entity<crate::shown_cards::ShownCards>,
     filters: Entity<crate::filters::FilterState>,
     /// The workspace, whose running actions the heading shows ([`progress`]).
     workspace: WeakEntity<crate::workspace::Workspace>,
@@ -112,6 +115,7 @@ impl EventEmitter<OverviewEvent> for SetOverview {}
 impl SetOverview {
     pub fn new(
         set_cards: Entity<SetCards>,
+        shown_cards: Entity<crate::shown_cards::ShownCards>,
         filters: Entity<crate::filters::FilterState>,
         workspace: &Entity<crate::workspace::Workspace>,
         _window: &mut Window,
@@ -123,6 +127,7 @@ impl SetOverview {
             // A running action moved on.
             cx.observe(workspace, |_, _, cx| cx.notify()),
             cx.observe(&set_cards, |this: &mut Self, _, cx| this.take_report(cx)),
+            cx.observe(&shown_cards, |_, _, cx| cx.notify()),
             // The set's name, keywords and archetypes.
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
@@ -130,6 +135,7 @@ impl SetOverview {
         let mut overview = Self {
             project,
             set_cards,
+            shown_cards,
             filters,
             workspace: workspace.downgrade(),
             skeleton_type: crate::workspace::load_skeleton_type(&root),

@@ -48,7 +48,7 @@ impl CardsView {
         }
         let colors = theme::colors(cx);
         let amber: Hsla = rgb(icons::FLAG_COLOR).into();
-        let on = self.applied.flagged;
+        let on = self.shown_cards.read(cx).filter().flagged;
         let tip: SharedString = match on {
             true => "Showing only the flagged cards: click to show every card".into(),
             false => "Show only the cards flagged for review".into(),

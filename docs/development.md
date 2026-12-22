@@ -467,7 +467,12 @@ files.
 
 Three tabs show the set's cards, all reading one `set_cards::SetCards`
 that the workspace keeps for the open set (`workspace/set_views.rs`),
-made when one of them (or the tree's Issues count) first asks for it:
+made when one of them (or the tree's Issues count) first asks for it.
+The cards the shared filter and the search box let through are worked
+out once, when the cards or the filter change, in one
+`shown_cards::ShownCards` beside it, which Cards lists, the set page
+counts and the Creature and Mana cost overviews compare (the file
+tree hides cards by its own index, `workspace/tree_filter.rs`):
 
 - **The set page** (`set_overview/`, Set overview in the tree, `⌘⇧O`): the
   set's name, code and actions with their progress, a summary linking to

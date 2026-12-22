@@ -21,6 +21,7 @@ use crate::issues_view::{self, IssuesView};
 use crate::project::Entry;
 use crate::set_cards::SetCards;
 use crate::set_overview::{CardsFocus, OverviewEvent, SetOverview};
+use crate::shown_cards::ShownCards;
 
 actions!(workspace, [OpenCards, OpenCreatures, OpenManaCosts, OpenIssues]);
 
@@ -136,6 +137,19 @@ impl Workspace {
         set_cards
     }
 
+    /// The open set's cards that the card filter lets through, worked out
+    /// when first asked for.
+    pub(super) fn shown_cards(&mut self, cx: &mut Context<Self>) -> Entity<ShownCards> {
+        if let Some(shown) = &self.shown_cards {
+            return shown.clone();
+        }
+        let set_cards = self.set_cards(cx);
+        let filters = self.filters.clone();
+        let shown = cx.new(|cx| ShownCards::new(set_cards, filters, cx));
+        self.shown_cards = Some(shown.clone());
+        shown
+    }
+
     /// The tree's Issues count, while the set's cards are read.
     pub(super) fn issue_badge(&self, cx: &App) -> Option<(usize, card::lint::Severity)> {
         let (set_cards, _) = self.set_cards.as_ref()?;
@@ -199,23 +213,26 @@ impl Workspace {
     pub(super) fn new_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let workspace = cx.entity();
         let set_cards = self.set_cards(cx);
-        let overview = cx.new(|cx| SetOverview::new(set_cards, self.filters.clone(), &workspace, window, cx));
+        let shown = self.shown_cards(cx);
+        let overview = cx.new(|cx| SetOverview::new(set_cards, shown, self.filters.clone(), &workspace, window, cx));
         self.follow_set_view(&overview, window, cx);
         TabItem::Overview(overview)
     }
 
     pub(super) fn new_cards_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let set_cards = self.set_cards(cx);
+        let shown = self.shown_cards(cx);
         let filters = self.filters.clone();
-        let view = cx.new(|cx| CardsView::new(set_cards, filters, cx));
+        let view = cx.new(|cx| CardsView::new(set_cards, shown, filters, cx));
         self.follow_set_view(&view, window, cx);
         TabItem::Cards(view)
     }
 
     pub(super) fn new_compare_view(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let set_cards = self.set_cards(cx);
+        let shown = self.shown_cards(cx);
         let filters = self.filters.clone();
-        let view = cx.new(|cx| CompareView::new(kind, set_cards, filters, cx));
+        let view = cx.new(|cx| CompareView::new(kind, set_cards, shown, filters, cx));
         self.follow_set_view(&view, window, cx);
         TabItem::Compare(view)
     }

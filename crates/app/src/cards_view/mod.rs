@@ -17,13 +17,13 @@ pub use card_menu::CardAction;
 
 use std::path::{Path, PathBuf};
 
-use card::filter::CardFilter;
 use card::lint::Lint;
 use gpui_kit::*;
 
 use crate::filters::FilterState;
 use crate::set_cards::SetCards;
 use crate::set_overview::OverviewEvent;
+use crate::shown_cards::{ShownCards, ShownChanged};
 use crate::theme;
 use crate::zoom::pt;
 
@@ -37,12 +37,10 @@ pub struct CardsView {
     /// The shared card filter, which the filter row changes ([`crate::filter_bar`]).
     filters: Entity<FilterState>,
     path: PathBuf,
-    /// The shared card filter and search as last applied.
-    applied: CardFilter,
-    /// The paths the filter lets through, in collector-number order.
+    /// The cards the shared filter and search let through.
+    shown_cards: Entity<ShownCards>,
+    /// Their paths as last taken in, which the grid's rows index.
     pub(super) shown: Vec<PathBuf>,
-    /// How many cards the set has.
-    total: usize,
     /// The scrolling list: the heading, the filter row, then rows of cards.
     list: ListState,
     /// Cards per row, from the list's width.
@@ -59,37 +57,34 @@ pub struct CardsView {
 impl EventEmitter<OverviewEvent> for CardsView {}
 
 impl CardsView {
-    pub fn new(set_cards: Entity<SetCards>, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        set_cards: Entity<SetCards>,
+        shown_cards: Entity<ShownCards>,
+        filters: Entity<FilterState>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let root = set_cards.read(cx).project().read(cx).root.clone();
-        let applied = filters.read(cx).with_search();
         let subscriptions = vec![
-            cx.observe(&set_cards, |this: &mut Self, _, cx| this.apply_filter(false, cx)),
             // A changed filter shows its cards.
-            cx.observe(&filters, |this: &mut Self, filters, cx| {
-                let filter = filters.read(cx).with_search();
-                if filter != this.applied {
-                    this.applied = filter;
-                    this.apply_filter(true, cx);
-                } else {
-                    // More filters opened or closed.
-                    cx.notify();
-                }
+            cx.subscribe(&shown_cards, |this: &mut Self, _, event: &ShownChanged, cx| {
+                this.take_shown(event.filter, cx)
             }),
+            // More filters opened or closed.
+            cx.observe(&filters, |_, _, cx| cx.notify()),
         ];
         let mut view = Self {
             set_cards,
             filters,
             path: root.join(TAB_FILE),
-            applied,
+            shown_cards,
             shown: Vec::new(),
-            total: 0,
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
             card_width: CARD_WIDTH,
             list_width: px(0.),
             _subscriptions: subscriptions,
         };
-        view.apply_filter(false, cx);
+        view.take_shown(false, cx);
         view
     }
 
@@ -102,24 +97,17 @@ impl CardsView {
         "Cards overview"
     }
 
-    /// Works out the cards shown. `to_cards` (scrolls to the cards) after
+    /// Takes in the cards shown. `to_cards` (scrolls to the cards) after
     /// the filter changed.
-    fn apply_filter(&mut self, to_cards: bool, cx: &mut Context<Self>) {
-        let set_cards = self.set_cards.read(cx);
-        self.shown = set_cards
-            .in_order()
-            .filter(|(_, cached)| self.applied.matches(&cached.card, cached.facts()))
-            .map(|(path, _)| path.clone())
-            .collect();
-        self.total = set_cards.in_order().count();
+    fn take_shown(&mut self, to_cards: bool, cx: &mut Context<Self>) {
+        self.shown = self.shown_cards.read(cx).shown().to_vec();
         self.sync_list(to_cards);
         cx.notify();
     }
 
     /// How many cards are shown, of how many.
-    #[cfg(test)]
-    pub fn counts(&self) -> (usize, usize) {
-        (self.shown.len(), self.total)
+    pub fn counts(&self, cx: &App) -> (usize, usize) {
+        (self.shown.len(), self.shown_cards.read(cx).counts().1)
     }
 }
 

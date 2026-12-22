@@ -115,7 +115,8 @@ impl CardsView {
         }
         if ix == FIRST_ROW - 1 {
             let width = self.list_width;
-            return crate::filter_bar::render("cards-filter", &self.filters, self.shown.len(), self.total, cx)
+            let (shown, total) = self.counts(cx);
+            return crate::filter_bar::render("cards-filter", &self.filters, shown, total, cx)
                 .map(|el| if width > px(0.) { el.w(width) } else { el.w_full() })
                 .into_any_element();
         }

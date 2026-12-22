@@ -415,6 +415,9 @@ pub struct Workspace {
     /// The open set's cards, for the set page, Cards, Issues and the tree's
     /// Issues count ([`set_views`]); read when first asked for.
     set_cards: Option<(Entity<crate::set_cards::SetCards>, Subscription)>,
+    /// Its cards the card filter lets through, made with it
+    /// ([`Self::shown_cards`]).
+    shown_cards: Option<Entity<crate::shown_cards::ShownCards>>,
     /// What the menus know of the set's folder.
     menu_facts: menu_state::MenuFacts,
     focus_handle: FocusHandle,
@@ -538,6 +541,7 @@ impl Workspace {
             archive_count: 0,
             archive_jobs: Default::default(),
             set_cards: None,
+            shown_cards: None,
             menu_facts: Default::default(),
             focus_handle: cx.focus_handle(),
             notice: None,
@@ -601,6 +605,7 @@ impl Workspace {
         self.lock.opened(lock);
         self.project = cx.new(|_| Project::open(root.clone()));
         self.set_cards = None;
+        self.shown_cards = None;
         self.refresh_art_style_choices(cx);
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;

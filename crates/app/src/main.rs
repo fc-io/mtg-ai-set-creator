@@ -87,6 +87,7 @@ mod set_toml_view;
 mod settings;
 mod settings_view;
 mod setup;
+mod shown_cards;
 mod symbol_preview;
 mod textarea_keys;
 mod theme;

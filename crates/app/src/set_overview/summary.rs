@@ -54,15 +54,7 @@ impl SetOverview {
 
     /// (cards shown, cards in the set) by the filter and the search.
     pub(crate) fn filter_counts(&self, cx: &App) -> (usize, usize) {
-        let state = self.filters.read(cx);
-        let filter = state.with_search();
-        if &filter == state.filter() {
-            state.counts()
-        } else {
-            let cards = self.set_cards.read(cx);
-            let shown = cards.in_order().filter(|(_, c)| filter.matches(&c.card, c.facts())).count();
-            (shown, cards.in_order().count())
-        }
+        self.shown_cards.read(cx).counts()
     }
 
     pub(super) fn render_summary(&self, cx: &mut Context<Self>) -> Div {
@@ -99,7 +91,7 @@ impl SetOverview {
                 .child(div().text_color(colors.text_accent).child("→"))
         };
         let cards_line = match loaded {
-            true if !self.filters.read(cx).with_search().is_empty() => "View matching cards".into(),
+            true if !self.shown_cards.read(cx).filter().is_empty() => "View matching cards".into(),
             true => format!("{cards} cards in collector-number order"),
             false => "reading…".to_string(),
         };

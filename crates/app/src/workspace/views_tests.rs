@@ -107,7 +107,7 @@ fn the_set_page_and_cards_count_the_search_and_follow_changed_cards(cx: &mut Tes
     });
     let counts = |cx: &mut VisualTestContext| {
         let page = overview.read_with(cx, |view, cx| view.filter_counts(cx));
-        let grid = cards.read_with(cx, |view, _| view.counts());
+        let grid = cards.read_with(cx, |view, cx| view.counts(cx));
         assert_eq!(page, grid, "the set page and Cards agree");
         page
     };
@@ -199,7 +199,7 @@ fn the_tree_hides_what_the_filter_hides_and_follows_changed_cards(cx: &mut TestA
         });
         cx.run_until_parked();
         let (rows, counts) = tree_cards(&workspace, cx);
-        assert_eq!(counts, cards.read_with(cx, |view, _| view.counts()), "{lints:?} {art:?}");
+        assert_eq!(counts, cards.read_with(cx, |view, cx| view.counts(cx)), "{lints:?} {art:?}");
         assert_eq!(rows.len(), counts.0, "{lints:?} {art:?}");
     }
     // Beta a creature without power and toughness, an error: the only
@@ -212,6 +212,6 @@ fn the_tree_hides_what_the_filter_hides_and_follows_changed_cards(cx: &mut TestA
     });
     cx.run_until_parked();
     assert_eq!(tree_cards(&workspace, cx), (s(&["beta.toml"]), (1, 2)), "Beta has no power and toughness");
-    assert_eq!(cards.read_with(cx, |view, _| view.counts()), (1, 2));
+    assert_eq!(cards.read_with(cx, |view, cx| view.counts(cx)), (1, 2));
     cx.update(|window, cx| window.render_frame(cx));
 }

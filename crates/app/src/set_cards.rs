@@ -202,6 +202,11 @@ impl SetCards {
         &self.stats
     }
 
+    /// How many cards there are.
+    pub fn len(&self) -> usize {
+        self.order.len()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.cards.is_empty()
     }

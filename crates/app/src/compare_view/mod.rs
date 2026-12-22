@@ -27,6 +27,7 @@ use gpui_kit::*;
 use crate::filters::FilterState;
 use crate::set_cards::SetCards;
 use crate::set_overview::OverviewEvent;
+use crate::shown_cards::ShownCards;
 use crate::theme;
 use crate::zoom::pt;
 
@@ -69,6 +70,8 @@ pub(crate) struct Listed {
 pub struct CompareView {
     kind: Kind,
     set_cards: Entity<SetCards>,
+    /// The cards the shared filter and search let through.
+    shown_cards: Entity<ShownCards>,
     filters: Entity<FilterState>,
     path: PathBuf,
     /// The filter (and search) as last applied.
@@ -94,22 +97,24 @@ pub struct CompareView {
 impl EventEmitter<OverviewEvent> for CompareView {}
 
 impl CompareView {
-    pub fn new(kind: Kind, set_cards: Entity<SetCards>, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        kind: Kind,
+        set_cards: Entity<SetCards>,
+        shown_cards: Entity<ShownCards>,
+        filters: Entity<FilterState>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let root = set_cards.read(cx).project().read(cx).root.clone();
         let subscriptions = vec![
-            cx.observe(&set_cards, |this: &mut Self, _, cx| this.recompute(cx)),
-            cx.observe(&filters, |this: &mut Self, filters, cx| {
-                if filters.read(cx).with_search() != this.applied {
-                    this.recompute(cx);
-                } else {
-                    // The shared bar expanded or its available types changed.
-                    cx.notify();
-                }
-            }),
+            // The cards or the filter changed.
+            cx.observe(&shown_cards, |this: &mut Self, _, cx| this.recompute(cx)),
+            // The shared bar expanded or its available types changed.
+            cx.observe(&filters, |_, _, cx| cx.notify()),
         ];
         let mut view = Self {
             kind,
             set_cards,
+            shown_cards,
             filters,
             path: root.join(kind.tab_file()),
             applied: CardFilter::default(),
@@ -154,28 +159,33 @@ impl CompareView {
 
     /// Compares the cards the filter lets through with the goal's.
     fn recompute(&mut self, cx: &mut Context<Self>) {
-        self.applied = self.filters.read(cx).with_search();
+        let shown_cards = self.shown_cards.read(cx);
+        self.applied = shown_cards.filter().clone();
+        self.total = shown_cards.counts().1;
         let set_cards = self.set_cards.read(cx);
         let report = set_cards.report();
         self.has_goals = report.has_targets;
         let preset = report.targets.preset;
+        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
         let mut listed = Vec::new();
         let mut cards = Vec::new();
+        for (path, cached) in shown_cards.shown().iter().filter_map(|path| Some((path, set_cards.get(path)?))) {
+            cards.push((listed.len(), &cached.card));
+            listed.push(Listed { path: path.clone(), name: names.name(&cached.card).to_string() });
+        }
+        // The Mana cost overview's type summary: the cards the filter lets
+        // through whatever their type.
         let untyped_filter = self.applied.untyped();
         let summarised = self.kind == Kind::ManaCosts && !self.applied.types.is_empty();
-        let mut untyped = Vec::new();
-        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
-        self.total = 0;
-        for (ix, (path, cached)) in set_cards.in_order().enumerate() {
-            self.total += 1;
-            if summarised && untyped_filter.matches(&cached.card, cached.facts()) {
-                untyped.push((ix, &cached.card));
-            }
-            if self.applied.matches(&cached.card, cached.facts()) {
-                cards.push((listed.len(), &cached.card));
-                listed.push(Listed { path: path.clone(), name: names.name(&cached.card).to_string() });
-            }
-        }
+        let untyped: Vec<(usize, &card::Card)> = match summarised {
+            true => set_cards
+                .in_order()
+                .enumerate()
+                .filter(|(_, (_, cached))| untyped_filter.matches(&cached.card, cached.facts()))
+                .map(|(ix, (_, cached))| (ix, &cached.card))
+                .collect(),
+            false => Vec::new(),
+        };
         self.shown = listed.len();
         self.comparison = Some(Comparison::new(cards, &self.applied, preset));
         self.untyped = summarised.then(|| Comparison::new(untyped, &untyped_filter, preset));
