@@ -203,7 +203,7 @@ impl IssuesView {
         self.groups = groups(set_cards.issues(), &self.shown);
         let names = crate::card_names::locale(&set_cards.project().read(cx).set);
         self.flagged =
-            flagged(set_cards.flagged().map(|(path, cached)| (path, &cached.card, set_cards.thread(path))), names);
+            flagged(set_cards.flagged().map(|(path, cached)| (path, &*cached.card, set_cards.thread(path))), names);
         cx.notify();
     }
 
@@ -258,7 +258,7 @@ impl IssuesView {
     fn row_names<'a>(&self, issues: impl Iterator<Item = &'a Issue>, cx: &App) -> Vec<String> {
         let set_cards = self.set_cards.read(cx);
         let names = crate::card_names::locale(&set_cards.project().read(cx).set);
-        issues.map(|issue| row_name(issue, set_cards.get(&issue.path).map(|cached| &cached.card), names)).collect()
+        issues.map(|issue| row_name(issue, set_cards.get(&issue.path).map(|cached| &*cached.card), names)).collect()
     }
 }
 

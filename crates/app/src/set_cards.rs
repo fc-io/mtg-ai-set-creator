@@ -10,6 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use card::design::Report;
 use card::filter::Facts;
@@ -22,7 +23,8 @@ use crate::project::Project;
 
 /// A card as the set's views keep it: parsed, with its lints.
 pub struct Cached {
-    pub card: Card,
+    /// Shared, so a view can hold it while it draws without copying it.
+    pub card: Arc<Card>,
     pub lints: Vec<Lint>,
     /// No real art yet (`card::art_missing::needs_art`).
     pub needs_art: bool,
@@ -316,7 +318,7 @@ impl SetCards {
                             lints.sort_by_key(|lint| lint.severity);
                             let needs_art = card::art_missing::needs_art_in(&art, &card);
                             let rules = card::rules_text::kind_of(&card, &set.keywords);
-                            Read::Card(Cached { lints, card, needs_art, rules })
+                            Read::Card(Cached { lints, card: Arc::new(card), needs_art, rules })
                         }
                     };
                     (path, read)
@@ -394,7 +396,7 @@ impl SetCards {
         let mut order: Vec<PathBuf> = self.cards.keys().cloned().collect();
         order.sort_by_cached_key(|path| stats::collector_key(&self.cards[path].card));
         self.order = order;
-        let cards = self.order.iter().map(|path| &self.cards[path].card);
+        let cards = self.order.iter().map(|path| &*self.cards[path].card);
         self.report = Report::of(&self.project.read(cx).set, cards.clone());
         self.stats = SetStats::of(cards);
         let root = self.project.read(cx).root.clone();
@@ -435,7 +437,7 @@ fn severity_index(severity: Severity) -> usize {
 /// Every lint of `cards` (in collector-number order) and the set-wide art
 /// lints, worst first.
 fn issues_of(root: &Path, cards: Vec<(&PathBuf, &Cached)>) -> Vec<Issue> {
-    let plain: Vec<&Card> = cards.iter().map(|(_, cached)| &cached.card).collect();
+    let plain: Vec<&Card> = cards.iter().map(|(_, cached)| &*cached.card).collect();
     let shared = lint::art::shared_key_lints(&plain);
     let unmatched = lint::art::unmatched_art_lints(root, &plain);
     let issue =

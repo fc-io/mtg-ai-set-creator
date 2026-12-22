@@ -170,7 +170,7 @@ impl CompareView {
         let mut listed = Vec::new();
         let mut cards = Vec::new();
         for (path, cached) in shown_cards.shown().iter().filter_map(|path| Some((path, set_cards.get(path)?))) {
-            cards.push((listed.len(), &cached.card));
+            cards.push((listed.len(), &*cached.card));
             listed.push(Listed { path: path.clone(), name: names.name(&cached.card).to_string() });
         }
         // The Mana cost overview's type summary: the cards the filter lets
@@ -182,7 +182,7 @@ impl CompareView {
                 .in_order()
                 .enumerate()
                 .filter(|(_, (_, cached))| untyped_filter.matches(&cached.card, cached.facts()))
-                .map(|(ix, (_, cached))| (ix, &cached.card))
+                .map(|(ix, (_, cached))| (ix, &*cached.card))
                 .collect(),
             false => Vec::new(),
         };

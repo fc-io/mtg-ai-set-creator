@@ -10,6 +10,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use super::{CARD_WIDTH, CardsView, lint_badge};
 use crate::set_overview::OverviewEvent;
@@ -137,18 +138,18 @@ impl CardsView {
             };
             return div().px_6().py_4().text_color(colors.text_placeholder).child(message).into_any_element();
         }
-        let (set, root) = {
-            let project = self.set_cards.read(cx).project().read(cx);
-            (project.set.clone(), project.root.clone())
-        };
-        // The row's cards, so drawing them can borrow the window.
-        let row: Vec<(usize, PathBuf, card::Card, Vec<card::lint::Lint>)> = {
+        let (set, root) = (self.set.clone(), self.root.clone());
+        // The row's cards (shared, not copied), their lint count and worst
+        // lint, so drawing them can borrow the window.
+        type Row = (usize, PathBuf, Arc<card::Card>, usize, Option<card::lint::Severity>);
+        let row: Vec<Row> = {
             let set_cards = self.set_cards.read(cx);
             (start..end)
                 .filter_map(|card_ix| {
                     let path = self.shown[card_ix].clone();
                     let cached = set_cards.get(&path)?;
-                    Some((card_ix, path, cached.card.clone(), cached.lints.clone()))
+                    let worst = cached.lints.first().map(|lint| lint.severity);
+                    Some((card_ix, path, cached.card.clone(), cached.lints.len(), worst))
                 })
                 .collect()
         };
@@ -157,7 +158,7 @@ impl CardsView {
         let names = crate::card_names::locale(&set);
         let cards: Vec<AnyElement> = row
             .into_iter()
-            .map(|(card_ix, path, card, lints)| {
+            .map(|(card_ix, path, card, lints, worst)| {
                 let slot = format!("cards:{}", path.display());
                 let image = crate::card_image::view(&card, &set, &root, card_width, slot, window, cx);
                 let flagged = card.is_flagged();
@@ -183,7 +184,7 @@ impl CardsView {
                         cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone())))
                     })
                     .child(image)
-                    .children(lint_badge(&lints, &colors))
+                    .children(lint_badge(lints, worst, &colors))
                     .children(super::flags::flag_badge(&card, card_ix, &colors))
                     .children(faces_badge(&card, names, card_ix, &colors))
                     .map(|el| self.card_menu(el, path, flagged, cx))

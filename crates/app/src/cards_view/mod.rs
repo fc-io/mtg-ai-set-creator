@@ -16,8 +16,10 @@ mod grid;
 pub use card_menu::CardAction;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use card::lint::Lint;
+use card::SetMeta;
+use card::lint::Severity;
 use gpui_kit::*;
 
 use crate::filters::FilterState;
@@ -41,6 +43,10 @@ pub struct CardsView {
     shown_cards: Entity<ShownCards>,
     /// Their paths as last taken in, which the grid's rows index.
     pub(super) shown: Vec<PathBuf>,
+    /// The set's settings and folder as last taken in (with the cards:
+    /// `SetCards` follows the project), shared by the cards' images.
+    set: Arc<SetMeta>,
+    root: Arc<Path>,
     /// The scrolling list: the heading, the filter row, then rows of cards.
     list: ListState,
     /// Cards per row, from the list's width.
@@ -78,6 +84,8 @@ impl CardsView {
             path: root.join(TAB_FILE),
             shown_cards,
             shown: Vec::new(),
+            set: Arc::default(),
+            root: Arc::from(root.as_path()),
             list: ListState::new(1, ListAlignment::Top, px(600.)),
             columns: 0,
             card_width: CARD_WIDTH,
@@ -101,6 +109,10 @@ impl CardsView {
     /// the filter changed.
     fn take_shown(&mut self, to_cards: bool, cx: &mut Context<Self>) {
         self.shown = self.shown_cards.read(cx).shown().to_vec();
+        let set = &self.set_cards.read(cx).project().read(cx).set;
+        if *set != *self.set {
+            self.set = Arc::new(set.clone());
+        }
         self.sync_list(to_cards);
         cx.notify();
     }
@@ -111,9 +123,10 @@ impl CardsView {
     }
 }
 
-/// A small round count of a card's lints, coloured by the worst.
-fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
-    let worst = lints.first()?.severity;
+/// A small round count of a card's lints, coloured by the worst; none
+/// without a lint.
+fn lint_badge(count: usize, worst: Option<Severity>, colors: &theme::ThemeColors) -> Option<Div> {
+    let worst = worst?;
     let color = crate::set_overview::severity_color(worst, colors);
     Some(
         div()
@@ -133,6 +146,6 @@ fn lint_badge(lints: &[Lint], colors: &theme::ThemeColors) -> Option<Div> {
             .text_size(theme::TEXT_UI_SM_SIZE)
             .font_weight(FontWeight::BOLD)
             .text_color(hsla(0., 0., 0.08, 1.))
-            .child(lints.len().to_string()),
+            .child(count.to_string()),
     )
 }

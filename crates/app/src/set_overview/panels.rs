@@ -128,7 +128,7 @@ impl SetOverview {
         let (actual, targets) = match self.skeleton_type {
             Some(kind) => {
                 let set_cards = self.set_cards.read(cx);
-                let cards = set_cards.in_order().map(|(_, cached)| &cached.card);
+                let cards = set_cards.in_order().map(|(_, cached)| &*cached.card);
                 let goal = report.targets.types[kind.index()];
                 (type_skeleton::counts(cards, kind), type_skeleton::targets(&report.skeleton_targets, kind, goal))
             }
