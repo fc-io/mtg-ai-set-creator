@@ -21,16 +21,29 @@ pub struct Report {
     pub mflux: Option<Found>,
 }
 
+/// Each tool checked at once: each is a Node CLI or two that takes a
+/// moment to start, so they run side by side rather than one after
+/// another.
 pub fn detect() -> Report {
-    Report { codex: Some(codex()), claude: Some(claude()), mflux: Some(mflux()) }
+    std::thread::scope(|scope| {
+        let codex = scope.spawn(codex);
+        let claude = scope.spawn(claude);
+        let mflux = mflux();
+        Report { codex: codex.join().ok(), claude: claude.join().ok(), mflux: Some(mflux) }
+    })
 }
 
 fn codex() -> Found {
     let Some(bin) = crate::agent::codex_cli::find_codex() else {
         return Found { ok: false, text: "Codex CLI not found".into() };
     };
-    let version = version(&bin).map(|v| format!(" ({v})")).unwrap_or_default();
-    let login = crate::find_bin::command(&bin).args(["login", "status"]).stdin(Stdio::null()).output().ok();
+    let (version, login, images_on) = std::thread::scope(|scope| {
+        let login =
+            scope.spawn(|| crate::find_bin::command(&bin).args(["login", "status"]).stdin(Stdio::null()).output().ok());
+        let images_on = scope.spawn(|| crate::art::codex::image_generation_on(&bin));
+        (version(&bin), login.join().ok().flatten(), images_on.join().unwrap_or(false))
+    });
+    let version = version.map(|v| format!(" ({v})")).unwrap_or_default();
     let signed_in = match login {
         Some(out) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
@@ -38,11 +51,8 @@ fn codex() -> Found {
         }
         _ => "not signed in (run codex login)",
     };
-    let images = if crate::art::codex::image_generation_on(&bin) {
-        "image generation on"
-    } else {
-        "image generation off (codex features enable image_generation)"
-    };
+    let images =
+        if images_on { "image generation on" } else { "image generation off (codex features enable image_generation)" };
     Found { ok: !signed_in.starts_with("not"), text: format!("Codex CLI found{version}, {signed_in}, {images}") }
 }
 
