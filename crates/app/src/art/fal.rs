@@ -69,8 +69,8 @@ impl ArtBackend for FalBackend {
                 let headers = [format!("Authorization: Key {key}")];
                 let response =
                     process::post_json(&url, &headers, &body).await.map_err(|err| anyhow!("fal.ai: {err:#}"))?;
-                let mut images = Vec::new();
-                for url in urls(&response)? {
+                // Each image's download at once, in order.
+                let images = urls(&response)?.into_iter().map(|url| async move {
                     let bytes = if let Some(data) = url.strip_prefix("data:") {
                         use base64::Engine as _;
                         let b64 = data.split_once(',').map(|(_, b64)| b64).unwrap_or_default();
@@ -78,9 +78,9 @@ impl ArtBackend for FalBackend {
                     } else {
                         process::get(&url).await?
                     };
-                    images.push(GeneratedImage { bytes });
-                }
-                Ok(images)
+                    anyhow::Ok(GeneratedImage { bytes })
+                });
+                futures::future::try_join_all(images).await
             }
         });
         futures::future::join_all(calls).map(Generated::gather_calls).boxed()

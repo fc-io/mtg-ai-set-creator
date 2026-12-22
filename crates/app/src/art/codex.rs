@@ -116,12 +116,10 @@ fn codex_home() -> PathBuf {
 
 /// The shape to ask for: the image tool draws 3:2, 2:3 or square.
 fn shape(aspect: f32) -> &'static str {
-    if aspect > 1.2 {
-        "Landscape 3:2 image."
-    } else if aspect < 0.83 {
-        "Portrait 2:3 image."
-    } else {
-        "Square image."
+    match super::Orientation::of(aspect) {
+        super::Orientation::Landscape => "Landscape 3:2 image.",
+        super::Orientation::Portrait => "Portrait 2:3 image.",
+        super::Orientation::Square => "Square image.",
     }
 }
 

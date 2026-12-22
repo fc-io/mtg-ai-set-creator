@@ -246,6 +246,27 @@ pub fn missing_image_generation(backend: &dyn ArtBackend) -> Option<&'static str
         .then_some("needs image generation: set it up in Settings ▸ AI (or MTG_ART=placeholder for placeholders)")
 }
 
+/// Which of the shapes image models draw (3:2, 2:3 or square) suits an
+/// art window of `aspect` (width / height).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Orientation {
+    Landscape,
+    Portrait,
+    Square,
+}
+
+impl Orientation {
+    pub fn of(aspect: f32) -> Self {
+        if aspect > 1.2 {
+            Self::Landscape
+        } else if aspect < 0.83 {
+            Self::Portrait
+        } else {
+            Self::Square
+        }
+    }
+}
+
 /// A width and height near `aspect`, `long` pixels on the long side, both
 /// multiples of 16 (what diffusion models want).
 pub fn size_for(aspect: f32, long: u32) -> (u32, u32) {

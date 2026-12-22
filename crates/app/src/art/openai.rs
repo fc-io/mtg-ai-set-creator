@@ -37,12 +37,10 @@ impl OpenAiBackend {
 
 /// The supported size nearest `aspect`.
 fn size(aspect: f32) -> &'static str {
-    if aspect > 1.2 {
-        "1536x1024"
-    } else if aspect < 0.83 {
-        "1024x1536"
-    } else {
-        "1024x1024"
+    match super::Orientation::of(aspect) {
+        super::Orientation::Landscape => "1536x1024",
+        super::Orientation::Portrait => "1024x1536",
+        super::Orientation::Square => "1024x1024",
     }
 }
 
