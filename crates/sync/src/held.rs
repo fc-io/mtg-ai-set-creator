@@ -96,3 +96,23 @@ pub(crate) fn refresh(repo: &Repo, state: &mut MergeState, saved: &Saved) -> any
     state.files.retain(|file| !settled.contains(&file.path));
     Ok(settled)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_and_removes_files_leaving_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "card/åsa.toml", Some(b"name = \"\xc3\x85sa\"\n")).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("card/åsa.toml")).unwrap(), "name = \"Åsa\"\n");
+        write(root, "card/åsa.toml", Some(b"name = \"B\"\n")).unwrap();
+        assert_eq!(std::fs::read_to_string(root.join("card/åsa.toml")).unwrap(), "name = \"B\"\n");
+        let names: Vec<_> = std::fs::read_dir(root.join("card")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["åsa.toml"], "no temporary file left");
+        write(root, "card/åsa.toml", None).unwrap();
+        write(root, "card/none.toml", None).unwrap();
+        assert!(std::fs::read_dir(root.join("card")).unwrap().next().is_none());
+    }
+}
