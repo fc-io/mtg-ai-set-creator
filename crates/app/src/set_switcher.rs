@@ -56,6 +56,11 @@ impl EventEmitter<SwitcherEvent> for SetSwitcher {}
 
 impl SetSwitcher {
     pub fn new(current: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_recent(current, RecentSets::load(), window, cx)
+    }
+
+    /// [`Self::new`] over `recent` rather than the list on disk.
+    fn with_recent(current: PathBuf, recent: RecentSets, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("Switch to a set…"));
         let subscription = cx.subscribe_in(&query, window, |this, _, event: &InputEvent, _, cx| match event {
             InputEvent::Change => {
@@ -75,7 +80,7 @@ impl SetSwitcher {
             scroll: ScrollHandle::new(),
             _subscription: subscription,
         };
-        switcher.reload(RecentSets::load(), cx);
+        switcher.reload(recent, cx);
         // The set open now is first; start on the one before it, as Zed does.
         if switcher.items.first().is_some_and(|item| item.set.path == switcher.current) && switcher.items.len() > 1 {
             switcher.selected = 1;
@@ -322,6 +327,28 @@ impl SetSwitcher {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+impl SetSwitcher {
+    /// The rows shown, as text: a set's name, or a command's label.
+    fn shown(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                Row::Set(ix) => self.items[*ix].set.name.clone(),
+                Row::OpenFolder => "Open Folder…".into(),
+                Row::NewSet => "New Set…".into(),
+                Row::OpenSample => "Open Sample Set".into(),
+                Row::OpenFromGitHub => "Open from GitHub…".into(),
+                Row::ShareOnGitHub => "Share This Set on GitHub…".into(),
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+#[path = "set_switcher_tests.rs"]
+mod tests;
 
 impl Focusable for SetSwitcher {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
