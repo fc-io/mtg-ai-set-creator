@@ -593,10 +593,9 @@ impl Draw<'_> {
 /// A basic land whose text is only its mana ability's reminder (or
 /// nothing): the symbol of the one colour it makes.
 pub(crate) fn basic_land_symbol(card: &Card) -> Option<Symbol> {
-    let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
     let rules = card.rules_text.as_deref().unwrap_or("").trim();
     let reminder = rules.is_empty() || (rules.starts_with('(') && rules.ends_with(')'));
-    if !types.contains("basic") || !types.contains("land") || !reminder {
+    if !card::stats::is_basic_land(card) || !reminder {
         return None;
     }
     match look::land_colors(card).as_deref() {

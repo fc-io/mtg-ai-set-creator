@@ -33,6 +33,9 @@ pub(crate) struct Ctx<'a> {
     pub night: bool,
     /// A double-faced card's front whose back has power and toughness.
     pub back_pt: bool,
+    /// The card's type line says legendary, and land.
+    pub legendary: bool,
+    pub land: bool,
 }
 
 impl Ctx<'_> {
@@ -66,19 +69,20 @@ impl<'a> Ctx<'a> {
             parts: Parts::default(),
             night: false,
             back_pt: false,
+            legendary: card.type_line.as_deref().unwrap_or("").to_ascii_lowercase().contains("legendary"),
+            land: card::stats::is_land(card),
         }
     }
 
     /// Whether `layer` is drawn on this card.
     pub fn wants(&self, layer: &LayerSpec) -> bool {
         let card = self.card;
-        let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
         match layer.when {
             When::Always => true,
             When::Bordered => card.border() != Border::Borderless,
             When::Borderless => card.border() == Border::Borderless,
             // Printed planeswalker frames have no crown.
-            When::Legendary => types.contains("legendary") && self.layout.loyalty.is_none(),
+            When::Legendary => self.legendary && self.layout.loyalty.is_none(),
             When::Pt => (card.has_power_toughness() || card.plate_value().is_some()) && card.shield_value().is_none(),
             When::Loyalty => card.shield_value().is_some(),
             When::Defense => card.defense.is_some() && self.layout.defense.is_some(),
@@ -94,7 +98,7 @@ impl<'a> Ctx<'a> {
                 self.night
                     && self.layout.indicator.is_some()
                     && card.mana_cost.as_deref().unwrap_or("").trim().is_empty()
-                    && !types.contains("land")
+                    && !self.land
             }
             When::Backpt => self.back_pt && self.layout.back_pt_notch.is_some(),
             When::Rare => {
