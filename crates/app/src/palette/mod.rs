@@ -95,18 +95,23 @@ pub fn rank(items: &[PaletteItem], query: &str) -> Vec<Ranked> {
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
+            // Each name folded and compared whole once.
+            let (label_whole, mut alias_whole) = (whole(&item.label), 0);
             let alias = item
                 .aliases
                 .iter()
-                .filter_map(|alias| Some(fuzzy::fuzzy_match(query, alias)?.score + whole(alias)))
+                .filter_map(|alias| {
+                    let whole = whole(alias);
+                    alias_whole = alias_whole.max(whole);
+                    Some(fuzzy::fuzzy_match(query, alias)?.score + whole)
+                })
                 .max();
             // The label's match is shown (highlighted) unless another name
             // the query starts or is beats it; the better score counts.
-            let label = fuzzy::fuzzy_match(query, &item.label).map(|m| (m.score + whole(&item.label), m));
+            let label = fuzzy::fuzzy_match(query, &item.label).map(|m| (m.score + label_whole, m));
             let (score, positions) = match (label, alias) {
                 (Some((score, m)), alias) => {
-                    let alias_whole = item.aliases.iter().map(|name| whole(name)).max().unwrap_or(0);
-                    let positions = if alias_whole > whole(&item.label) { Vec::new() } else { m.positions };
+                    let positions = if alias_whole > label_whole { Vec::new() } else { m.positions };
                     (score.max(alias.unwrap_or(i32::MIN)), positions)
                 }
                 // Another of its names: as the label, nothing to highlight.
