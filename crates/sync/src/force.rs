@@ -7,6 +7,7 @@
 //! the other side's versions stay in the history. Everything that didn't
 //! conflict was already merged and stays.
 
+use std::path::Path;
 use std::sync::Mutex;
 
 use card::history::History;
@@ -86,16 +87,58 @@ impl Plan {
     }
 }
 
-/// How much `rev` changed since `base`, file by file.
+/// How much `rev` changed since `base`, file by file: one `git diff
+/// --raw` for the paths and their blobs, and one `cat-file --batch` for
+/// the files whose edits count (changed text, not images, and not files
+/// added or deleted whole, which [`edits_in`] counts as none).
 fn changes(repo: &Repo, base: &str, rev: &str) -> anyhow::Result<Changes> {
-    let out = repo.git(&["diff", "--name-only", "-z", "--no-renames", base, rev])?;
+    let out = repo.git(&["diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, rev])?;
+    let files = raw_diff(&out);
+    let wanted: Vec<&str> = files
+        .iter()
+        .filter(|file| file.edited() && !card::art_versions::is_image(Path::new(file.path)))
+        .flat_map(|file| [file.old, file.new])
+        .collect();
+    let blobs = repo.blobs(&wanted)?;
     let mut changes = Changes::default();
-    for path in out.split('\0').filter(|path| !path.is_empty()) {
-        let bytes = |rev: &str| repo.blob_at(rev, path).and_then(|oid| repo.blob(&oid).ok());
+    for file in &files {
         changes.files += 1;
-        changes.edits += edits_in(path, bytes(base).as_deref(), bytes(rev).as_deref());
+        let bytes = |oid: &str| blobs.get(oid).map(Vec::as_slice);
+        changes.edits += edits_in(file.path, bytes(file.old), bytes(file.new));
     }
     Ok(changes)
+}
+
+/// A file in `git diff --raw`: its blob before and after (all zeros when
+/// it was added or deleted).
+struct RawFile<'a> {
+    old: &'a str,
+    new: &'a str,
+    path: &'a str,
+}
+
+impl RawFile<'_> {
+    /// Whether it changed rather than came or went whole.
+    fn edited(&self) -> bool {
+        let none = |oid: &str| oid.bytes().all(|byte| byte == b'0');
+        !none(self.old) && !none(self.new)
+    }
+}
+
+/// `git diff --raw -z --no-renames` read: `:<mode> <mode> <old> <new>
+/// <status>` and the path, each ending in a NUL.
+fn raw_diff(out: &str) -> Vec<RawFile<'_>> {
+    let mut parts = out.split('\0');
+    let mut files = Vec::new();
+    while let (Some(meta), Some(path)) = (parts.next(), parts.next()) {
+        let mut fields = meta.trim_start_matches(':').split(' ');
+        let (Some(_), Some(_), Some(old), Some(new)) = (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        files.push(RawFile { old, new, path });
+    }
+    files
 }
 
 /// Counts both sides of `state` since their common ancestor (my commit

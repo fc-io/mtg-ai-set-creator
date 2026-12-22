@@ -243,6 +243,42 @@ impl Repo {
         Ok(output.stdout)
     }
 
+    /// The bytes of each blob of `oids` that exists, read through one
+    /// `git cat-file --batch` rather than a process per blob.
+    pub fn blobs(&self, oids: &[&str]) -> anyhow::Result<std::collections::HashMap<String, Vec<u8>>> {
+        use std::io::Write as _;
+        let mut found = std::collections::HashMap::new();
+        if oids.is_empty() {
+            return Ok(found);
+        }
+        let mut command = self.command(None);
+        command.args(["cat-file", "--batch"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().with_context(|| NO_GIT.to_string())?;
+        let mut stdin = child.stdin.take().expect("piped stdin");
+        let input: String = oids.iter().map(|oid| format!("{oid}\n")).collect();
+        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let output = child.wait_with_output()?;
+        writer.join().ok();
+        if !output.status.success() {
+            bail!("git cat-file failed: {}", String::from_utf8_lossy(&output.stderr).trim());
+        }
+        // "<oid> <type> <size>\n<bytes>\n" each, or "<oid> missing\n".
+        let mut rest = output.stdout.as_slice();
+        while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
+            let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+            rest = &rest[end + 1..];
+            let mut parts = header.split(' ');
+            let (Some(oid), Some(kind), Some(size)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let Ok(size) = size.parse::<usize>() else { bail!("git cat-file: unexpected \"{header}\"") };
+            let Some(bytes) = rest.get(..size) else { bail!("git cat-file: {oid} cut short") };
+            if kind == "blob" {
+                found.insert(oid.to_string(), bytes.to_vec());
+            }
+            rest = rest.get(size + 1..).unwrap_or_default();
+        }
+        Ok(found)
+    }
+
     /// The blob `path` has in commit `rev`, if any.
     pub fn blob_at(&self, rev: &str, path: &str) -> Option<String> {
         let out = self.git(&["rev-parse", "-q", "--verify", &format!("{rev}:{path}")]).ok()?;
