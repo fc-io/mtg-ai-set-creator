@@ -136,15 +136,13 @@ const DAYS_SEARCHED: usize = 400;
 /// The rollout of `thread`: its last `turn_context`'s model and effort
 /// and its `session_meta`'s `cli_version`.
 fn rollout(sessions: &Path, thread: &str) -> Option<Rollout> {
-    let suffix = format!("-{thread}.jsonl");
-    let file =
-        days(sessions).into_iter().take(DAYS_SEARCHED).find_map(|day| {
-            std::fs::read_dir(day).ok()?.flatten().map(|entry| entry.path()).find(|path| {
-                path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.ends_with(&suffix))
-            })
-        })?;
+    let file = rollout_file(sessions, thread)?;
     let mut found = Rollout::default();
     for line in std::fs::read_to_string(file).ok()?.lines() {
+        // Most lines are messages; only these two kinds are parsed.
+        if !line.contains("\"turn_context\"") && !line.contains("\"session_meta\"") {
+            continue;
+        }
         let Ok(event) = serde_json::from_str::<Value>(line) else { continue };
         let payload = &event["payload"];
         let text = |key: &str| payload[key].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
@@ -158,6 +156,27 @@ fn rollout(sessions: &Path, thread: &str) -> Option<Rollout> {
         }
     }
     Some(found)
+}
+
+/// The rollout file of `thread`, found once: a resumed chat's stays put.
+fn rollout_file(sessions: &Path, thread: &str) -> Option<PathBuf> {
+    static FOUND: Mutex<Option<HashMap<(PathBuf, String), PathBuf>>> = Mutex::new(None);
+    let key = (sessions.to_path_buf(), thread.to_string());
+    let known = FOUND.lock().ok().and_then(|found| found.as_ref()?.get(&key).cloned());
+    if let Some(file) = known.filter(|file| file.is_file()) {
+        return Some(file);
+    }
+    let suffix = format!("-{thread}.jsonl");
+    let file =
+        days(sessions).into_iter().take(DAYS_SEARCHED).find_map(|day| {
+            std::fs::read_dir(day).ok()?.flatten().map(|entry| entry.path()).find(|path| {
+                path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.ends_with(&suffix))
+            })
+        })?;
+    if let Ok(mut found) = FOUND.lock() {
+        found.get_or_insert_with(HashMap::new).insert(key, file.clone());
+    }
+    Some(file)
 }
 
 /// The `YYYY/MM/DD` folders under `sessions`, newest first.
