@@ -34,12 +34,18 @@ impl BarMenu {
     pub fn title(&self) -> &'static str {
         self.menu.title()
     }
+}
 
-    /// Alt and this letter opens it: its first, which no other menu's
-    /// title starts with.
-    pub fn mnemonic(&self) -> char {
-        self.title().chars().next().unwrap_or_default().to_ascii_lowercase()
-    }
+/// Alt and this letter opens `menu`: its title's first, which no other
+/// menu's title starts with.
+pub fn mnemonic(menu: MenuBar) -> char {
+    menu.title().chars().next().unwrap_or_default().to_ascii_lowercase()
+}
+
+/// The menus [`layout`] gives for `state`, without their items (no
+/// actions, no keymap lookups): all the title bar needs on every frame.
+pub fn titles(state: &MenuState) -> Vec<MenuBar> {
+    tree(state).into_iter().map(|(menu, _)| menu).filter(|menu| *menu != MenuBar::App).collect()
 }
 
 /// An item of a menu.
@@ -153,7 +159,7 @@ fn items(
 
 /// Roughly how wide the titles are drawn: whether they fit in `room`, or
 /// the bar folds them into one ☰ button.
-pub fn fits(menus: &[BarMenu], room: Pixels) -> bool {
+pub fn fits(menus: &[MenuBar], room: Pixels) -> bool {
     let width: f32 = menus.iter().map(|menu| menu.title().chars().count() as f32 * 7.5 + 18.).sum();
     px(width) <= room
 }
@@ -191,7 +197,7 @@ pub fn dump(menus: &[BarMenu]) -> String {
 mod tests {
     use gpui_kit::TestAppContext;
 
-    use super::{dump, fits, layout};
+    use super::{dump, fits, layout, mnemonic, titles};
     use crate::commands::{CardFacts, MenuState, Scope};
     use crate::recent::RecentSets;
 
@@ -219,7 +225,7 @@ mod tests {
         let bar = layout(&card_tab(), &RecentSets::default(), &none);
         let titles: Vec<&str> = bar.iter().map(|menu| menu.title()).collect();
         assert_eq!(titles, ["File", "Edit", "View", "Card", "Set", "Print", "GitHub", "Window", "Help"]);
-        let mnemonics: String = bar.iter().map(|menu| menu.mnemonic()).collect();
+        let mnemonics: String = bar.iter().map(|menu| mnemonic(menu.menu)).collect();
         assert_eq!(mnemonics, "fevcspgwh");
 
         let dump = dump(&bar);
@@ -263,8 +269,20 @@ mod tests {
 
     #[test]
     fn narrow_windows_fold_the_titles() {
-        let bar = layout(&card_tab(), &RecentSets::default(), &none);
+        let bar = titles(&card_tab());
         assert!(fits(&bar, gpui_kit::px(600.)));
         assert!(!fits(&bar, gpui_kit::px(300.)));
+    }
+
+    #[test]
+    fn titles_are_the_laid_out_menus() {
+        let mut states = vec![card_tab(), MenuState::default()];
+        let mut set = MenuState::default();
+        set.scope.legacy_folders = true;
+        states.push(set);
+        for state in states {
+            let laid_out: Vec<_> = layout(&state, &RecentSets::default(), &none).iter().map(|menu| menu.menu).collect();
+            assert_eq!(titles(&state), laid_out);
+        }
     }
 }

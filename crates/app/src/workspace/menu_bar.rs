@@ -115,16 +115,15 @@ fn fill(mut menu: PopupMenu, items: &[Item], window: &mut Window, cx: &mut Conte
 }
 
 impl Workspace {
-    /// The bar's menus for this window as it is now; `recent` reads File ▸
-    /// Open Recent's sets (only a dropdown needs them).
-    fn bar_menus(&self, recent: bool, cx: &App) -> Vec<BarMenu> {
-        let recent = if recent { RecentSets::load() } else { RecentSets::default() };
-        menu_bar::layout(&self.menu_state(cx), &recent, &|action| menu_bar::shortcut(action, cx))
+    /// The bar's menus for this window as it is now, with File ▸ Open
+    /// Recent's sets: built only as a dropdown opens.
+    fn bar_menus(&self, cx: &App) -> Vec<BarMenu> {
+        menu_bar::layout(&self.menu_state(cx), &RecentSets::load(), &|action| menu_bar::shortcut(action, cx))
     }
 
     /// Opens `open`'s dropdown, closing any other.
     pub(super) fn open_bar_menu(&mut self, open: Open, window: &mut Window, cx: &mut Context<Self>) {
-        let menus = self.bar_menus(true, cx);
+        let menus = self.bar_menus(cx);
         let items: Vec<Item> = match open {
             Open::Menu(of) => match menus.into_iter().find(|menu| menu.menu == of) {
                 Some(menu) => menu.items,
@@ -184,11 +183,11 @@ impl Workspace {
 
     /// The titles in the bar's order (one ☰ when they don't fit).
     fn bar_titles(&self, window: &Window, cx: &App) -> Vec<Open> {
-        let menus = self.bar_menus(false, cx);
+        let menus = menu_bar::titles(&self.menu_state(cx));
         let name = self.project.read(cx).display_name();
         let others = px(name.chars().count() as f32 * 7.5 + 300.);
         if menu_bar::fits(&menus, window.viewport_size().width - others) {
-            menus.iter().map(|menu| Open::Menu(menu.menu)).collect()
+            menus.into_iter().map(Open::Menu).collect()
         } else {
             vec![Open::All]
         }
@@ -224,12 +223,14 @@ impl Workspace {
     /// Alt and a title's letter, or the letter while the keyboard is on the
     /// bar: opens that menu.
     fn open_by_letter(&mut self, letter: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(menu) = self.bar_menus(false, cx).into_iter().find(|menu| menu.mnemonic().to_string() == letter)
+        let Some(menu) = menu_bar::titles(&self.menu_state(cx))
+            .into_iter()
+            .find(|menu| menu_bar::mnemonic(*menu).to_string() == letter)
         else {
             return false;
         };
         let titles = self.bar_titles(window, cx);
-        let open = if titles.contains(&Open::Menu(menu.menu)) { Open::Menu(menu.menu) } else { Open::All };
+        let open = if titles.contains(&Open::Menu(menu)) { Open::Menu(menu) } else { Open::All };
         self.open_bar_menu(open, window, cx);
         true
     }
