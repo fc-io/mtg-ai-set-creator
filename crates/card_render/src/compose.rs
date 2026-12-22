@@ -234,8 +234,24 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// `file`'s image in the scheme's looks, blended.
+    /// `file`'s image in the scheme's looks, blended; made once per
+    /// layer, file, looks, box and scale with the template.
     fn colors(&self, layer: &LayerSpec, file: &str) -> Option<Placed> {
+        let scheme = &self.scheme;
+        let key = format!(
+            "{file}\n{layer:?}\n{:?}\n{:?} {:?} {:?}\n{} {} {}",
+            self.rect(layer),
+            scheme.looks,
+            scheme.blend,
+            scheme.plates,
+            self.layout.width,
+            self.layout.height,
+            self.s
+        );
+        self.template.made(key, || self.blend_colors(layer, file))
+    }
+
+    fn blend_colors(&self, layer: &LayerSpec, file: &str) -> Option<Placed> {
         let looks = &self.scheme.looks;
         // A hybrid's P/T box: its last colour's.
         let looks = if layer.one_color { &looks[looks.len().saturating_sub(1)..] } else { looks };

@@ -117,6 +117,7 @@ pub struct Template {
     images: Mutex<HashMap<String, Option<Arc<Pixmap>>>>,
     svgs: Mutex<HashMap<String, Option<Arc<usvg::Tree>>>>,
     pub(crate) placed: place::Cache,
+    pub(crate) made: place::Made,
     pub(crate) symbols: Mutex<HashMap<(String, u32, bool), Pixmap>>,
     warned: Mutex<HashSet<String>>,
     /// Whether a planeswalker's texts fit the shorter frame, by their hash.
@@ -175,6 +176,7 @@ impl Template {
             images: Default::default(),
             svgs: Default::default(),
             placed: Default::default(),
+            made: Default::default(),
             symbols: Default::default(),
             warned: Default::default(),
             walker_fits: Default::default(),

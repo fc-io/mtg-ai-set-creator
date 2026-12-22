@@ -28,6 +28,13 @@ pub(crate) struct Cache(Mutex<(HashMap<Key, Arc<Pixmap>>, usize)>);
 
 const BUDGET: usize = 192 << 20;
 
+/// Images made from placed ones (a frame layer's colours blended), by a
+/// key naming everything they're made from; cleared past a budget.
+#[derive(Default)]
+pub(crate) struct Made(Mutex<(HashMap<String, Placed>, usize)>);
+
+const MADE_BUDGET: usize = 96 << 20;
+
 impl Template {
     /// The image `rel` scaled onto `rect` (canonical pixels, margin
     /// included) at scale `s`, its `slice` edges (canonical pixels) kept
@@ -52,6 +59,24 @@ impl Template {
         cache.1 += bytes;
         cache.0.insert(key, pix.clone());
         Some(Placed { pix, x: x0, y: y0 })
+    }
+
+    /// What `make` gives, made once per `key` (which names all it depends
+    /// on besides this template); `None` isn't kept.
+    pub(crate) fn made(&self, key: String, make: impl FnOnce() -> Option<Placed>) -> Option<Placed> {
+        if let Some(placed) = self.made.0.lock().unwrap().0.get(&key) {
+            return Some(placed.clone());
+        }
+        let placed = make()?;
+        let mut cache = self.made.0.lock().unwrap();
+        let bytes = placed.pix.data().len();
+        if cache.1 + bytes > MADE_BUDGET {
+            cache.0.clear();
+            cache.1 = 0;
+        }
+        cache.1 += bytes;
+        cache.0.insert(key, placed.clone());
+        Some(placed)
     }
 }
 
