@@ -281,7 +281,7 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &i
     element(out, "        ", "colors", colors);
     element(out, "        ", "coloridentity", colors);
     if card.has_power_toughness() {
-        let pt = format!("{}/{}", card.power.as_deref().unwrap_or(""), card.toughness.as_deref().unwrap_or(""));
+        let pt = card.pt_text();
         element(out, "        ", "pt", &pt);
     }
     element(out, "        ", "loyalty", card.loyalty.as_deref().unwrap_or(""));
@@ -431,6 +431,8 @@ mod tests {
         assert!(xml.contains("<colors>W</colors>"));
         assert!(xml.contains("<maintype>Creature</maintype>"));
         assert!(xml.contains("<pt>4/4</pt>"));
+        let spaced = card("name = \"Bear\"\ntype_line = \"Creature\"\npower = \" 2 \"\ntoughness = \"*\"\n");
+        assert!(to_xml(&set, &[spaced], |_| None).contains("<pt>2/*</pt>"), "trimmed, as drawn");
         assert!(xml.contains("<set rarity=\"uncommon\" num=\"2\">SMP</set>"));
         assert!(xml.contains("<loyalty>3</loyalty>"));
         assert!(xml.contains("<set rarity=\"mythic\" num=\"2\" picurl=\"file:///tmp/jace.png\">SMP</set>"));

@@ -431,6 +431,17 @@ impl Card {
     pub fn has_power_toughness(&self) -> bool {
         self.power.is_some() || self.toughness.is_some()
     }
+
+    /// Its power and toughness as printed: `2/3`, each side trimmed.
+    pub fn pt_text(&self) -> String {
+        pt_text(self.power.as_deref(), self.toughness.as_deref())
+    }
+}
+
+/// A power and toughness as printed: `2/3`, each side trimmed (and empty
+/// when missing: `2/`).
+pub fn pt_text(power: Option<&str>, toughness: Option<&str>) -> String {
+    format!("{}/{}", power.unwrap_or("").trim(), toughness.unwrap_or("").trim())
 }
 
 #[cfg(test)]

@@ -91,8 +91,7 @@ struct Plan {
 /// Each band's P/T, `None` for a band without one.
 fn pts(card: &Card, levels: &[Level]) -> Vec<Option<String>> {
     let pt = |power: Option<&str>, toughness: Option<&str>| {
-        (power.is_some() || toughness.is_some())
-            .then(|| format!("{}/{}", power.unwrap_or("").trim(), toughness.unwrap_or("").trim()))
+        (power.is_some() || toughness.is_some()).then(|| card::pt_text(power, toughness))
     };
     std::iter::once(pt(card.power.as_deref(), card.toughness.as_deref()))
         .chain(levels.iter().map(|level| pt(level.power.as_deref(), level.toughness.as_deref())))

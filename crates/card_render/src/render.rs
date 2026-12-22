@@ -224,23 +224,17 @@ impl Draw<'_> {
 
     /// [`Draw::rich`] in `face`'s style.
     pub(crate) fn rich_in(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32) {
-        self.rich_ringed(face, shaped, x, y, None);
+        self.rich_ringed(face, shaped, x, y, None, false);
     }
 
     /// [`Draw::rich_in`] in the style's `on_light` colour when `light`.
     pub(crate) fn rich_light(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32, light: bool) {
-        let cap = self.fonts.cap_height(face) * shaped.size;
-        let diameter = crate::text::inline_symbol(shaped.size).0 * shaped.symbol_scale;
-        let spots = self.text(face, shaped, x, y, light);
-        for spot in spots {
-            let cy = spot.baseline - cap * 0.44;
-            let left = spot.x + (spot.w - diameter) / 2.;
-            self.symbol(&shaped.symbols[spot.index], left, cy - diameter / 2., diameter, false);
-        }
+        self.rich_ringed(face, shaped, x, y, None, light);
     }
 
     /// [`Draw::rich_in`], each symbol on a disc `ring` (colour, width)
-    /// wider than it, to stand out on a dark ground.
+    /// wider than it, to stand out on a dark ground; in the style's
+    /// `on_light` colour when `light`.
     pub(crate) fn rich_ringed(
         &mut self,
         face: Face,
@@ -248,10 +242,11 @@ impl Draw<'_> {
         x: f32,
         y: f32,
         ring: Option<(u32, f32)>,
+        light: bool,
     ) {
         let cap = self.fonts.cap_height(face) * shaped.size;
         let diameter = crate::text::inline_symbol(shaped.size).0 * shaped.symbol_scale;
-        let spots = self.text(face, shaped, x, y, false);
+        let spots = self.text(face, shaped, x, y, light);
         for spot in spots {
             // A little below the capitals' middle, as printed.
             let cy = spot.baseline - cap * 0.44;
@@ -525,9 +520,7 @@ impl Draw<'_> {
         if (plate.is_none() && !card.has_power_toughness()) || self.layout.leveler.is_some() {
             return;
         }
-        let text = plate.unwrap_or_else(|| {
-            format!("{}/{}", card.power.as_deref().unwrap_or("").trim(), card.toughness.as_deref().unwrap_or("").trim())
-        });
+        let text = plate.unwrap_or_else(|| card.pt_text());
         let label = self.fonts.fit_line(&text, Face::Pt, spec.size, 16., spec.text.w);
         let middle = spec.plate.x + spec.plate.w / 2.;
         let text_box = spec.text;
@@ -540,8 +533,7 @@ impl Draw<'_> {
         if side.ix != 0 || !other.has_power_toughness() || side.kind == Some(card::CardLayout::Adventure) {
             return;
         }
-        let pt = |v: &Option<String>| v.as_deref().unwrap_or("").trim().to_string();
-        let text = format!("{}/{}", pt(&other.power), pt(&other.toughness));
+        let text = other.pt_text();
         let label = self.fonts.fit_line(&text, Face::BackPt, spec.size, 12., spec.text.w);
         self.line(Face::BackPt, &label, spec.text.right() - label.width(), spec.text);
     }
