@@ -131,3 +131,87 @@ fn the_set_page_and_cards_count_the_search_and_follow_changed_cards(cx: &mut Tes
     assert_eq!(counts(cx), (1, 2));
     cx.update(|window, cx| window.render_frame(cx));
 }
+
+/// The file tree's card rows, by file name, and the card count it shows
+/// beside the card folder.
+fn tree_cards(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (Vec<String>, (usize, usize)) {
+    workspace.read_with(cx, |this, cx| {
+        let (entries, _) = this.visible_entries(None, cx);
+        let cards = entries
+            .iter()
+            .filter(|entry| card::project::is_card_file(&entry.path))
+            .map(|entry| entry.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        (cards, this.filters.read(cx).counts())
+    })
+}
+
+#[gpui_kit::test]
+fn the_tree_hides_what_the_filter_hides_and_follows_changed_cards(cx: &mut TestAppContext) {
+    use card::filter::{ArtFilter, LintFilter};
+    let broken = BETA.replace("mana_cost = \"{R}\"", "mana_cost = \"{R\"");
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", &broken)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let cards = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                TabItem::Cards(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("Cards");
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    let s = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    assert_eq!(tree_cards(&workspace, cx), (s(&["alpha.toml", "beta.toml"]), (2, 2)));
+
+    // Creatures only: Beta's row goes.
+    filters.update(cx, |state, cx| state.change(|f| f.toggle_type("creature"), cx));
+    cx.run_until_parked();
+    assert_eq!(tree_cards(&workspace, cx), (s(&["alpha.toml"]), (1, 2)));
+    // Beta made a creature outside the app: its row comes back.
+    let beta = root.join("card/beta.toml");
+    std::fs::write(&beta, broken.replace("Instant", "Creature — Goblin")).unwrap();
+    workspace.update_in(cx, |this, window, cx| this.files_changed(HashSet::from([beta.clone()]), window, cx));
+    cx.run_until_parked();
+    assert_eq!(tree_cards(&workspace, cx), (s(&["alpha.toml", "beta.toml"]), (2, 2)));
+    filters.update(cx, |state, cx| state.clear(cx));
+    cx.run_until_parked();
+
+    // Lints and art, worked out by the tree and by Cards: the same cards.
+    for (lints, art) in [
+        (LintFilter::Errors, ArtFilter::Any),
+        (LintFilter::Clean, ArtFilter::Any),
+        (LintFilter::Any, ArtFilter::Missing),
+        (LintFilter::Any, ArtFilter::Has),
+    ] {
+        filters.update(cx, |state, cx| {
+            state.change(
+                |f| {
+                    f.lints = lints;
+                    f.art = art;
+                },
+                cx,
+            )
+        });
+        cx.run_until_parked();
+        let (rows, counts) = tree_cards(&workspace, cx);
+        assert_eq!(counts, cards.read_with(cx, |view, _| view.counts()), "{lints:?} {art:?}");
+        assert_eq!(rows.len(), counts.0, "{lints:?} {art:?}");
+    }
+    // Beta a creature without power and toughness, an error: the only
+    // card with one.
+    std::fs::write(&beta, BETA.replace("Instant", "Creature — Goblin")).unwrap();
+    workspace.update_in(cx, |this, window, cx| this.files_changed(HashSet::from([beta.clone()]), window, cx));
+    filters.update(cx, |state, cx| {
+        state.clear(cx);
+        state.change(|f| f.lints = LintFilter::Errors, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(tree_cards(&workspace, cx), (s(&["beta.toml"]), (1, 2)), "Beta has no power and toughness");
+    assert_eq!(cards.read_with(cx, |view, _| view.counts()), (1, 2));
+    cx.update(|window, cx| window.render_frame(cx));
+}
