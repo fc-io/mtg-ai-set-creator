@@ -401,6 +401,26 @@ impl Card {
 mod tests {
     use super::*;
 
+    #[test]
+    fn rarities_and_borders_have_one_name_each() {
+        let names = ["common", "uncommon", "rare", "mythic", "special"];
+        for (rarity, name) in crate::stats::RARITIES.into_iter().zip(names) {
+            assert_eq!(crate::filter::rarity_key(rarity), name);
+            assert_eq!(crate::design::rarity_name(rarity), name);
+            assert_eq!(Rarity::parse(name), Some(rarity));
+            assert_eq!(Rarity::parse(&name[..1]), Some(rarity), "its letter");
+        }
+        for (border, name) in [
+            (Border::Black, "black"),
+            (Border::White, "white"),
+            (Border::Silver, "silver"),
+            (Border::Borderless, "borderless"),
+        ] {
+            let card = Card { border: Some(name.into()), ..Card::named("X") };
+            assert_eq!(card.border(), border);
+        }
+    }
+
     const BOLT: &str = r#"name = "Lightning Bolt"
 mana_cost = "{R}"
 type_line = "Instant"
