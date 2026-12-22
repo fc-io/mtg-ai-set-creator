@@ -82,6 +82,29 @@ fn a_layer_override_replaces_the_layer() {
 }
 
 #[test]
+fn overrides_added_and_removed_between_renders_are_followed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut card = Card::from_toml("name = \"Shock\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\n").unwrap();
+    std::fs::create_dir_all(root.join("template/cards/red")).unwrap();
+    let before = middle(&card, root);
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
+    pause();
+    solid(&root.join("template/cards/red/textbox_Shock.png"), [10, 20, 30, 255]);
+    assert_eq!(middle(&card, root), [10, 20, 30, 255], "added in a subfolder after a render");
+    pause();
+    solid(&root.join("template/cards/red/textbox_Shock-2.png"), [40, 50, 60, 255]);
+    card.parts.insert("textbox".into(), 2);
+    assert_eq!(middle(&card, root), [40, 50, 60, 255], "a second version, chosen");
+    pause();
+    std::fs::remove_file(root.join("template/cards/red/textbox_Shock-2.png")).unwrap();
+    assert_eq!(middle(&card, root), [10, 20, 30, 255], "the chosen version removed");
+    pause();
+    std::fs::remove_file(root.join("template/cards/red/textbox_Shock.png")).unwrap();
+    assert_eq!(middle(&card, root), before);
+}
+
+#[test]
 fn available_parts_and_their_sources() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
