@@ -19,10 +19,7 @@ pub const USAGE: &str = "print <set-dir> [<file>] [--paper a4|letter] [--bleed m
 /// Runs the subcommand with the arguments after `print`, and exits on
 /// failure.
 pub fn run(args: &[String]) {
-    if let Err(err) = try_run(args) {
-        eprintln!("print: {err:#}");
-        std::process::exit(1);
-    }
+    crate::cli_args::exit_on_error("print", try_run(args));
 }
 
 /// The print file `name` names in the set at `root` (`boosters/<n>`,
@@ -50,25 +47,10 @@ pub fn pick_file(root: &Path, name: Option<&str>) -> anyhow::Result<PathBuf> {
         } else {
             (&[Folder::Boosters, Folder::Runs], name)
         };
-    // By its stem (`events/draft` in a subfolder), else a plain name that
-    // only one file in a subfolder has.
-    folders
-        .iter()
-        .map(|&folder| print_run::path(root, folder, stem))
-        .find(|path| path.is_file())
-        .or_else(|| {
-            let found: Vec<PathBuf> = folders
-                .iter()
-                .flat_map(|&folder| {
-                    print_run::stems(root, folder)
-                        .into_iter()
-                        .filter(|s| s.rsplit('/').next() == Some(stem))
-                        .map(move |s| print_run::path(root, folder, &s))
-                })
-                .collect();
-            (found.len() == 1).then(|| found[0].clone())
-        })
-        .ok_or_else(|| anyhow::anyhow!("no booster file or print run named {stem}"))
+    match crate::runs_cli::named(root, folders, stem).as_slice() {
+        [(folder, stem)] => Ok(print_run::path(root, *folder, stem)),
+        _ => anyhow::bail!("no booster file or print run named {stem}"),
+    }
 }
 
 fn try_run(args: &[String]) -> anyhow::Result<()> {

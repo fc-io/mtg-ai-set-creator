@@ -73,6 +73,22 @@ fn try_run(folder: Folder, args: &[String]) -> anyhow::Result<bool> {
     }
 }
 
+/// The print files `name` (a stem, without `.toml`) names among
+/// `folders`: the first with that stem (`events/draft` in a subfolder),
+/// else every file of that plain name in a subfolder.
+pub fn named(root: &Path, folders: &[Folder], name: &str) -> Vec<(Folder, String)> {
+    if let Some(&folder) = folders.iter().find(|&&folder| print_run::path(root, folder, name).is_file()) {
+        return vec![(folder, name.to_string())];
+    }
+    folders
+        .iter()
+        .flat_map(|&folder| {
+            let stems = print_run::stems(root, folder).into_iter();
+            stems.filter(|stem| stem.rsplit('/').next() == Some(name)).map(move |stem| (folder, stem))
+        })
+        .collect()
+}
+
 /// The file named `name` in `folder` (its stem, `events/draft` in a
 /// subfolder, or a plain name only one file has), or the only one: its
 /// stem.
@@ -83,19 +99,13 @@ pub fn pick(root: &Path, folder: Folder, name: Option<&str>) -> anyhow::Result<S
         Some(name) => {
             let name = name.trim_end_matches(".toml");
             let name = name.strip_prefix(&format!("{dir}/")).unwrap_or(name);
-            let plain: Vec<&String> = stems.iter().filter(|s| s.rsplit('/').next() == Some(name)).collect();
-            let stem = match plain.as_slice() {
-                _ if stems.iter().any(|s| s == name) => name.to_string(),
-                [only] => only.to_string(),
-                _ => name.to_string(),
-            };
-            if !stems.contains(&stem) {
-                anyhow::bail!(
-                    "no {dir}/{stem}.toml (there: {})",
+            match named(root, &[folder], name).as_slice() {
+                [(_, stem)] => Ok(stem.clone()),
+                _ => anyhow::bail!(
+                    "no {dir}/{name}.toml (there: {})",
                     if stems.is_empty() { "none".into() } else { stems.join(", ") }
-                );
+                ),
             }
-            Ok(stem)
         }
         None => match stems.as_slice() {
             [only] => Ok(only.clone()),
