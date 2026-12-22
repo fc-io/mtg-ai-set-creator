@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use card::Rarity;
 use card::watch::FileStamp;
+use card::{Rarity, SetMeta};
 use gpui_kit::*;
 
 use crate::theme;
@@ -80,18 +80,23 @@ pub(crate) fn images(root: &Path, path: &Path, cx: &mut App) -> Vec<Arc<RenderIm
     images
 }
 
-/// The Preview of the set symbol at `path`.
-pub fn view(root: &Path, path: &Path, cx: &mut App) -> AnyElement {
-    let colors = theme::colors(cx);
-    let images = images(root, path, cx);
-    let rel = card::paths::rel(root, path);
-    let set = card::project::load_set(root).ok();
-    let used = set.as_ref().and_then(|set| card::set_symbol::resolved(root, set));
-    let note = match used.as_deref() {
+/// Whether cards show the symbol at `path` (relative `rel`), for the
+/// Preview's note; `set` is the set's `set.toml`.
+fn note(root: &Path, rel: &str, set: &SetMeta) -> String {
+    match card::set_symbol::resolved(root, set) {
         Some(used) if used == rel => "The set's symbol, on every card without its own set_symbol.".to_string(),
         Some(used) => format!("Not shown on cards: they show {used}. Rename this file to symbol.svg to use it."),
         None => "Not shown on cards. Rename this file to symbol.svg to use it.".to_string(),
-    };
+    }
+}
+
+/// The Preview of the set symbol at `path`; `set` is the open set's
+/// `set.toml` (the project keeps it loaded).
+pub fn view(root: &Path, path: &Path, set: &SetMeta, cx: &mut App) -> AnyElement {
+    let colors = theme::colors(cx);
+    let images = images(root, path, cx);
+    let rel = card::paths::rel(root, path);
+    let note = note(root, &rel, set);
     let body = if images.len() == RARITIES.len() {
         div()
             .flex()
@@ -154,7 +159,30 @@ pub fn view(root: &Path, path: &Path, cx: &mut App) -> AnyElement {
 mod tests {
     use std::path::Path;
 
-    use super::is_symbol_file;
+    use super::{is_symbol_file, note};
+
+    #[test]
+    fn the_note_says_whether_cards_show_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut set = card::SetMeta::default();
+        let note = |set: &card::SetMeta, rel| note(root, rel, set);
+        assert_eq!(
+            note(&set, "template/set-symbol/x.svg"),
+            "Not shown on cards. Rename this file to symbol.svg to use it."
+        );
+        std::fs::create_dir_all(root.join("template/set-symbol")).unwrap();
+        std::fs::write(root.join("template/set-symbol/symbol.svg"), "<svg/>").unwrap();
+        assert_eq!(
+            note(&set, "template/set-symbol/symbol.svg"),
+            "The set's symbol, on every card without its own set_symbol."
+        );
+        set.extra.insert("symbol".into(), toml::Value::String("template/set-symbol/x.svg".into()));
+        assert_eq!(
+            note(&set, "template/set-symbol/symbol.svg"),
+            "Not shown on cards: they show template/set-symbol/x.svg. Rename this file to symbol.svg to use it."
+        );
+    }
 
     #[test]
     fn only_svgs_beside_the_gems_are_symbols() {

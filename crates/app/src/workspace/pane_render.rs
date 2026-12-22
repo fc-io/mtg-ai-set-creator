@@ -261,7 +261,8 @@ impl Workspace {
             TabItem::Print(view) => view.clone().into_any_element(),
             TabItem::Setup(view) => view.clone().into_any_element(),
             TabItem::Image(path) if crate::symbol_preview::is_symbol_file(&self.root(cx), path) => {
-                crate::symbol_preview::view(&self.root(cx), path, cx)
+                let set = self.project.read(cx).set.clone();
+                crate::symbol_preview::view(&self.root(cx), path, &set, cx)
             }
             TabItem::Image(path) => div()
                 .size_full()
