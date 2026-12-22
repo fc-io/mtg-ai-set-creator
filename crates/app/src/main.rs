@@ -42,6 +42,7 @@ mod card_list;
 mod card_names;
 mod card_tab;
 mod cards_view;
+mod cli_args;
 mod cli_process;
 mod commands;
 mod compare_view;
@@ -153,10 +154,16 @@ fn run_subcommand() -> bool {
                 eprintln!("{usage}");
                 std::process::exit(2);
             };
-            let flag =
-                |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).map(String::as_str);
+            let mut flags = cli_args::Args::new(&args[2..]);
+            let (name, code) = match (flags.value("--name"), flags.value("--code"), flags.positional()) {
+                (Ok(name), Ok(code), Ok(rest)) if rest.is_empty() => (name, code),
+                _ => {
+                    eprintln!("{usage}");
+                    std::process::exit(2);
+                }
+            };
             set_lock::warn_if_open(&PathBuf::from(dir));
-            match project::init(&PathBuf::from(dir), flag("--name"), flag("--code")) {
+            match project::init(&PathBuf::from(dir), name.as_deref(), code.as_deref()) {
                 Ok(made) => println!("{dir}: {} files and folders made", made.len()),
                 Err(err) => {
                     eprintln!("init failed: {err:#}");

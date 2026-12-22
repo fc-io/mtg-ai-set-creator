@@ -43,7 +43,10 @@ fn bad_flags_say_what_they_take() {
     let root = dir.path();
     let err = |rest: &[&str]| format!("{:#}", try_run(Folder::Runs, &args(root, rest)).unwrap_err());
     assert_eq!(err(&["new", "X", "--template", "rare-mythic", "--seed", "x"]), "--seed takes a whole number");
-    assert_eq!(err(&["new", "X", "--template", "rare-mythic", "--sheets", "0"]), "--sheets takes a number from 1 to 999");
+    assert_eq!(
+        err(&["new", "X", "--template", "rare-mythic", "--sheets", "0"]),
+        "--sheets takes a number from 1 to 999"
+    );
     assert!(err(&["new", "X"]).starts_with("say which template: --template "), "{}", err(&["new", "X"]));
     assert!(err(&["new", "X", "--template", "nope"]).starts_with("--template is one of "));
     assert!(err(&["frobnicate"]).starts_with("usage: mtg-ai-set-creator runs <set-dir>"));
@@ -86,7 +89,10 @@ fn print_picks_a_booster_file_first() {
     assert_eq!(pick(None), root.join("print runs/draft.toml"));
     touch(root, "boosters/draft.toml");
     touch(root, "print runs/events/sealed.toml");
-    assert_eq!(err(None), "the set has 3 print files; say which: print runs/draft.toml, print runs/events/sealed.toml, boosters/draft.toml");
+    assert_eq!(
+        err(None),
+        "the set has 3 print files; say which: print runs/draft.toml, print runs/events/sealed.toml, boosters/draft.toml"
+    );
     assert_eq!(pick(Some("draft")), root.join("boosters/draft.toml"));
     assert_eq!(pick(Some("print runs/draft")), root.join("print runs/draft.toml"));
     assert_eq!(pick(Some("sealed.toml")), root.join("print runs/events/sealed.toml"));

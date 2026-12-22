@@ -38,6 +38,7 @@ use card::{Card, art_versions, project};
 
 use crate::art::batch::{self, Adopt, Batch, BatchItem, Progress, Status};
 use crate::art::{ArtBackend, write_art};
+use crate::cli_args::Args;
 
 pub const USAGE: &str = "generate-art <set-dir> <card.toml> [n] [--face N] [--prompt N] [--style ID] [--print-prompt] | generate-art <set-dir> --missing [--dry-run] [--parallel N] [--only FILES] | generate-art <set-dir> --all --style ID [--use] [--filtered] [--only FILES] [--parallel N] [--dry-run]";
 
@@ -48,11 +49,7 @@ const STALL_TICK: Duration = Duration::from_secs(1);
 /// on failure.
 pub fn run(args: &[String]) {
     let batch = args.iter().any(|arg| arg == "--missing" || arg == "--all");
-    let result = if batch { run_batch(args) } else { try_run(args) };
-    if let Err(err) = result {
-        eprintln!("generate-art: {err:#}");
-        std::process::exit(1);
-    }
+    crate::cli_args::exit_on_error("generate-art", if batch { run_batch(args) } else { try_run(args) });
 }
 
 /// One card's `generate-art`, its flags read.
@@ -71,29 +68,18 @@ struct Single {
 }
 
 /// `--flag N` (1 or more) taken out of `args`, as an index from 0.
-fn take_number(args: &mut Vec<String>, flag: &str, what: &str) -> anyhow::Result<usize> {
-    let Some(at) = args.iter().position(|arg| arg == flag) else { return Ok(0) };
-    let n = args.get(at + 1).and_then(|n| n.parse::<usize>().ok()).filter(|n| *n >= 1);
-    let n = n.ok_or_else(|| anyhow::anyhow!("{flag} takes {what}"))?;
-    args.drain(at..at + 2);
-    Ok(n - 1)
+fn take_number(args: &mut Args, flag: &str, what: &str) -> anyhow::Result<usize> {
+    Ok(args.number(flag, 1..=usize::MAX, || format!("{flag} takes {what}"))?.map_or(0, |n| n - 1))
 }
 
 impl Single {
     fn parse(args: &[String]) -> anyhow::Result<Single> {
-        let mut args = args.to_vec();
-        let print_prompt = args.iter().any(|arg| arg == "--print-prompt");
-        args.retain(|arg| arg != "--print-prompt");
-        let style = match args.iter().position(|arg| arg == "--style") {
-            Some(at) => {
-                let id = args.get(at + 1).cloned().ok_or_else(|| anyhow::anyhow!("--style takes a style id"))?;
-                args.drain(at..at + 2);
-                Some(id)
-            }
-            None => None,
-        };
+        let mut args = Args::new(args);
+        let print_prompt = args.switch("--print-prompt");
+        let style = args.value("--style").map_err(|_| anyhow::anyhow!("--style takes a style id"))?;
         let face = take_number(&mut args, "--face", "a face number, 1 for the front")?;
         let prompt = take_number(&mut args, "--prompt", "an art prompt's number, 1 for the first")?;
+        let args = args.positional()?;
         let [root, card, rest @ ..] = args.as_slice() else {
             anyhow::bail!("usage: mtg-ai-set-creator {USAGE}");
         };

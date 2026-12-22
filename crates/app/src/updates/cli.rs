@@ -9,17 +9,24 @@ use super::*;
 
 pub const USAGE: &str = "update [--check] [--channel stable|beta]";
 
+/// `--check`, and the channel to look in (`--channel`, else the
+/// setting's); `None` for anything else, a channel missing or unknown.
+fn parse(args: &[String]) -> Option<(bool, String)> {
+    let mut args = crate::cli_args::Args::new(args);
+    let check_only = args.switch("--check");
+    let channel = args.value("--channel").ok()?.unwrap_or_else(|| settings::get(Key::UpdateChannel));
+    let known = matches!(channel.as_str(), "stable" | "beta");
+    (known && args.positional().ok()?.is_empty()).then_some((check_only, channel))
+}
+
 /// Runs `update` with the arguments after it. Exits 1 when the check or
 /// the download fails and 3 when this app doesn't update itself (and
 /// without `--check`, when it found a newer release it can't install).
 pub fn run(args: &[String]) {
-    let flag = |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).cloned();
-    let check_only = args.iter().any(|arg| arg == "--check");
-    let channel = flag("--channel").unwrap_or_else(|| settings::get(Key::UpdateChannel));
-    if !matches!(channel.as_str(), "stable" | "beta") {
+    let Some((check_only, channel)) = parse(args) else {
         eprintln!("usage: mtg-ai-set-creator {USAGE}");
         std::process::exit(2);
-    }
+    };
     let source = match mode() {
         Ok(Mode::Install(source)) => source,
         Ok(Mode::Notify(source, copy)) => notify(&source, copy, &channel, check_only),
@@ -104,4 +111,24 @@ fn notify(source: &Source, copy: CopyKind, channel: &str, check_only: bool) -> !
 fn fail(message: &str) -> ! {
     eprintln!("{message}");
     std::process::exit(1);
+}
+
+#[cfg(test)]
+mod parse_tests {
+    use super::parse;
+
+    fn parsed(args: &[&str]) -> Option<(bool, String)> {
+        parse(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn reads_check_and_the_channel() {
+        assert_eq!(parsed(&["--check", "--channel", "beta"]), Some((true, "beta".into())));
+        assert_eq!(parsed(&["--channel", "stable"]), Some((false, "stable".into())));
+        assert_eq!(parsed(&["--channel", "nightly"]), None);
+        // A channel missing its name, or anything else, is a usage error.
+        assert_eq!(parsed(&["--check", "--channel"]), None);
+        assert_eq!(parsed(&["--check", "--force"]), None);
+        assert_eq!(parsed(&["now"]), None);
+    }
 }

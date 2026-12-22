@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use anyhow::{anyhow, bail};
 use mse::{Conflict, ExportOptions, ImportOptions};
 
+use crate::cli_args::Args;
 use crate::mse_dialog::{Line, report_lines};
 
 pub const IMPORT_USAGE: &str = "import-mse <file.mse-set> <set-dir> [--conflict skip|rename|overwrite] [--no-art]";
@@ -22,43 +23,23 @@ pub const EXPORT_USAGE: &str = "export-mse <set-dir> <file.mse-set> [--styleshee
 
 /// Runs `import-mse` with the arguments after it, and exits on failure.
 pub fn run_import(args: &[String]) {
-    if let Err(err) = try_import(args) {
-        eprintln!("import-mse: {err:#}");
-        std::process::exit(1);
-    }
+    crate::cli_args::exit_on_error("import-mse", try_import(args));
 }
 
 /// Runs `export-mse` with the arguments after it, and exits on failure.
 pub fn run_export(args: &[String]) {
-    if let Err(err) = try_export(args) {
-        eprintln!("export-mse: {err:#}");
-        std::process::exit(1);
-    }
-}
-
-/// Takes `--name value` out of `args`.
-fn take_flag(args: &mut Vec<String>, name: &str) -> anyhow::Result<Option<String>> {
-    let Some(at) = args.iter().position(|arg| arg == name) else { return Ok(None) };
-    let value = args.get(at + 1).cloned().ok_or_else(|| anyhow!("{name} takes a value"))?;
-    args.drain(at..at + 2);
-    Ok(Some(value))
-}
-
-/// Takes the switch `name` out of `args`; whether it was there.
-fn take_switch(args: &mut Vec<String>, name: &str) -> bool {
-    let before = args.len();
-    args.retain(|arg| arg != name);
-    args.len() != before
+    crate::cli_args::exit_on_error("export-mse", try_export(args));
 }
 
 fn try_import(args: &[String]) -> anyhow::Result<()> {
-    let mut args = args.to_vec();
-    let conflict = match take_flag(&mut args, "--conflict")? {
+    let mut args = Args::new(args);
+    let conflict = match args.value("--conflict")? {
         Some(text) => Conflict::parse(&text).ok_or_else(|| anyhow!("--conflict is skip, rename or overwrite"))?,
         None => Conflict::Skip,
     };
-    let art = !take_switch(&mut args, "--no-art");
-    let [file, root] = args.as_slice() else { bail!("usage: mtg-ai-set-creator {IMPORT_USAGE}") };
+    let art = !args.switch("--no-art");
+    let words = args.positional()?;
+    let [file, root] = words.as_slice() else { bail!("usage: mtg-ai-set-creator {IMPORT_USAGE}") };
     let root = PathBuf::from(root);
     crate::set_lock::warn_if_open(&root);
     let report = mse::import(&PathBuf::from(file), &root, ImportOptions { conflict, art })?;
@@ -77,10 +58,11 @@ fn try_import(args: &[String]) -> anyhow::Result<()> {
 }
 
 fn try_export(args: &[String]) -> anyhow::Result<()> {
-    let mut args = args.to_vec();
-    let stylesheet = take_flag(&mut args, "--stylesheet")?;
-    let art = !take_switch(&mut args, "--no-art");
-    let [root, out] = args.as_slice() else { bail!("usage: mtg-ai-set-creator {EXPORT_USAGE}") };
+    let mut args = Args::new(args);
+    let stylesheet = args.value("--stylesheet")?;
+    let art = !args.switch("--no-art");
+    let words = args.positional()?;
+    let [root, out] = words.as_slice() else { bail!("usage: mtg-ai-set-creator {EXPORT_USAGE}") };
     let root = PathBuf::from(root);
     let set = card::project::load_set(&root)?;
     let options = ExportOptions { stylesheet: stylesheet.unwrap_or_else(|| mse::default_stylesheet(&set)), art };
@@ -93,4 +75,24 @@ fn try_export(args: &[String]) -> anyhow::Result<()> {
     }
     println!("{}: {}", report.path.display(), report.summary());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{try_export, try_import};
+
+    fn err(run: fn(&[String]) -> anyhow::Result<()>, args: &[&str]) -> String {
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        format!("{:#}", run(&args).unwrap_err())
+    }
+
+    #[test]
+    fn bad_arguments_say_what_is_wrong() {
+        assert_eq!(err(try_import, &["a.mse-set", "set", "--conflict"]), "--conflict takes a value");
+        assert_eq!(err(try_import, &["--conflict", "maybe", "a", "b"]), "--conflict is skip, rename or overwrite");
+        assert!(err(try_import, &["a.mse-set"]).starts_with("usage: mtg-ai-set-creator import-mse"));
+        assert_eq!(err(try_import, &["a.mse-set", "set", "--bogus"]), "unknown flag --bogus");
+        assert_eq!(err(try_export, &["set", "out.mse-set", "--stylesheet"]), "--stylesheet takes a value");
+        assert!(err(try_export, &["set"]).starts_with("usage: mtg-ai-set-creator export-mse"));
+    }
 }

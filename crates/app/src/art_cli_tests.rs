@@ -438,3 +438,25 @@ fn a_batch_draws_each_cards_first_art_prompt() {
     assert!(prompts.len() == 1 && prompts[0].starts_with("A knight holds the gate. "), "{prompts:?}");
     assert!(!prompts[0].contains("from above"), "{prompts:?}");
 }
+
+#[test]
+fn parses_one_cards_flags() {
+    let parsed =
+        Single::parse(&strings(&["set", "--face", "2", "card/a.toml", "3", "--style", "ink", "--print-prompt"]));
+    let expected = Single {
+        root: PathBuf::from("set"),
+        card: "card/a.toml".into(),
+        face: 1,
+        prompt: 0,
+        style: Some("ink".into()),
+        n: 3,
+        print_prompt: true,
+    };
+    assert_eq!(parsed.unwrap(), expected);
+    let err = |args: &[&str]| format!("{:#}", Single::parse(&strings(args)).unwrap_err());
+    assert_eq!(err(&["set", "a.toml", "--face", "0"]), "--face takes a face number, 1 for the front");
+    assert_eq!(err(&["set", "a.toml", "--prompt"]), "--prompt takes an art prompt's number, 1 for the first");
+    assert_eq!(err(&["set", "a.toml", "--style"]), "--style takes a style id");
+    assert_eq!(err(&["set", "a.toml", "5"]), "n is 1 to 4");
+    assert!(err(&["set"]).starts_with("usage: "));
+}

@@ -3,7 +3,9 @@
 The app's binary, `mtg-ai-set-creator`, opens a window unless its first
 argument names a subcommand; the subcommands work without a window.
 Arguments are parsed in `crates/app/src/main.rs` and the `*_cli.rs` files
-beside it. `mtg-ai-set-creator help` (or `-h`, `--help`) prints the usage
+beside it, all alike (`cli_args.rs`): flags go anywhere after the
+subcommand, a flag missing its value (or followed by another flag) is an
+error, and so is a flag the subcommand doesn't take. `mtg-ai-set-creator help` (or `-h`, `--help`) prints the usage
 line; `--version` (or `-V`) prints what the build is, on one line, as
 App ▸ About's Copy details button copies it for bug reports:
 

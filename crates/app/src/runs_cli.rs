@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 use card::print_run::{self, Folder, Kind, Run, Template, edit};
 
+use crate::cli_args::Args;
+
 pub const RUNS_USAGE: &str = "runs <set-dir> list | new <name> --template <template> [--sheets n] [--seed n] | generate [<run>] [--reshuffle] [--dry-run] | check [<run>] | migrate";
 pub const BOOSTERS_USAGE: &str = "boosters <set-dir> list | new <name> --kind <kind> [--boosters n | --fill] [--players n --per-player n] [--seed n] | generate [<file>] [--reshuffle] [--dry-run] | check [<file>] | size [<file>] <n>";
 
@@ -24,10 +26,7 @@ pub fn run(folder: Folder, args: &[String]) {
     match try_run(folder, args) {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),
-        Err(err) => {
-            eprintln!("{name}: {err:#}");
-            std::process::exit(1);
-        }
+        Err(err) => crate::cli_args::exit_on_error(name, Err(err)),
     }
 }
 
@@ -35,35 +34,17 @@ fn usage(folder: Folder) -> anyhow::Error {
     anyhow::anyhow!("usage: mtg-ai-set-creator {}", if folder == Folder::Runs { RUNS_USAGE } else { BOOSTERS_USAGE })
 }
 
-/// The value after `flag` in `args`.
-fn flag<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
-    args.iter().position(|arg| arg == flag).and_then(|ix| args.get(ix + 1)).map(String::as_str)
+fn number(args: &mut Args, name: &str, max: u32) -> anyhow::Result<Option<u32>> {
+    args.number(name, 1..=max, || format!("{name} takes a number from 1 to {max}"))
 }
 
-fn number(args: &[String], name: &str, max: u32) -> anyhow::Result<Option<u32>> {
-    match flag(args, name) {
-        None => Ok(None),
-        Some(value) => match value.parse::<u32>() {
-            Ok(n) if (1..=max).contains(&n) => Ok(Some(n)),
-            _ => anyhow::bail!("{name} takes a number from 1 to {max}"),
-        },
+/// The first positional argument, if any; no others, nor unknown flags.
+fn at_most_one(args: Args, folder: Folder) -> anyhow::Result<Option<String>> {
+    let mut words = args.positional()?;
+    if words.len() > 1 {
+        return Err(usage(folder));
     }
-}
-
-/// The positional arguments (not flags or their values).
-fn positional(args: &[String]) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut skip = false;
-    for arg in args {
-        if skip {
-            skip = false;
-        } else if arg.starts_with("--") {
-            skip = !matches!(arg.as_str(), "--reshuffle" | "--dry-run" | "--fill");
-        } else {
-            out.push(arg.as_str());
-        }
-    }
-    out
+    Ok(words.pop())
 }
 
 /// Whether all went well (for `check`: nothing blocks printing).
@@ -85,7 +66,7 @@ fn try_run(folder: Folder, args: &[String]) -> anyhow::Result<bool> {
         Some("new") if folder == Folder::Runs => new_run(&root, more),
         Some("new") => new_boosters(&root, more),
         Some("generate") => generate(&root, folder, more),
-        Some("check") => check(&root, folder, positional(more).first().copied()),
+        Some("check") => check(&root, folder, at_most_one(Args::new(more), folder)?.as_deref()),
         Some("size") if folder == Folder::Boosters => size(&root, more),
         Some("migrate") if folder == Folder::Runs => migrate(&root),
         _ => Err(usage(folder)),
@@ -170,21 +151,25 @@ fn list(root: &Path, folder: Folder) -> anyhow::Result<bool> {
     Ok(true)
 }
 
-fn seed(args: &[String]) -> anyhow::Result<u64> {
-    match flag(args, "--seed") {
-        Some(seed) => seed.parse::<u64>().map_err(|_| anyhow::anyhow!("--seed takes a whole number")),
+fn seed(args: &mut Args) -> anyhow::Result<u64> {
+    let whole = || anyhow::anyhow!("--seed takes a whole number");
+    match args.value("--seed").map_err(|_| whole())? {
+        Some(seed) => seed.parse::<u64>().map_err(|_| whole()),
         None => Ok(print_run::sheets::fresh_seed()),
     }
 }
 
 fn new_run(root: &Path, args: &[String]) -> anyhow::Result<bool> {
-    let name = positional(args).first().copied().ok_or_else(|| usage(Folder::Runs))?.to_string();
-    let template = flag(args, "--template")
-        .map(|t| Template::parse(t).ok_or_else(|| anyhow::anyhow!("--template is one of {}", Template::keys())))
-        .transpose()?
-        .ok_or_else(|| anyhow::anyhow!("say which template: --template {}", Template::keys()))?;
-    let sheets = number(args, "--sheets", print_run::MAX_SHEETS)?.unwrap_or(1);
-    let text = print_run::templates::run_text(&name, template, seed(args)?, sheets, &Default::default());
+    let mut args = Args::new(args);
+    let template = args
+        .value("--template")?
+        .map(|t| Template::parse(&t).ok_or_else(|| anyhow::anyhow!("--template is one of {}", Template::keys())))
+        .transpose()?;
+    let sheets = number(&mut args, "--sheets", print_run::MAX_SHEETS)?.unwrap_or(1);
+    let seed = seed(&mut args)?;
+    let name = at_most_one(args, Folder::Runs)?.ok_or_else(|| usage(Folder::Runs))?;
+    let template = template.ok_or_else(|| anyhow::anyhow!("say which template: --template {}", Template::keys()))?;
+    let text = print_run::templates::run_text(&name, template, seed, sheets, &Default::default());
     let stem = print_run::free_stem(root, Folder::Runs, &name);
     let path = print_run::run_path(root, &stem);
     std::fs::create_dir_all(print_run::dir(root, Folder::Runs))?;
@@ -197,21 +182,26 @@ fn new_run(root: &Path, args: &[String]) -> anyhow::Result<bool> {
 }
 
 fn new_boosters(root: &Path, args: &[String]) -> anyhow::Result<bool> {
-    let name = positional(args).first().copied().ok_or_else(|| usage(Folder::Boosters))?.to_string();
+    let mut args = Args::new(args);
     let kinds = || Kind::BOOSTERS.iter().map(|k| k.key()).collect::<Vec<_>>().join(", ");
-    let kind = flag(args, "--kind")
-        .map(|k| Kind::parse(k).filter(|k| k.boosters()).ok_or_else(|| anyhow::anyhow!("--kind is one of {}", kinds())))
-        .transpose()?
-        .ok_or_else(|| anyhow::anyhow!("say which kind: --kind {}", kinds()))?;
-    let fill = args.iter().any(|a| a == "--fill");
-    let count = number(args, "--boosters", print_run::MAX_BOOSTERS)?;
+    let kind = args
+        .value("--kind")?
+        .map(|k| {
+            Kind::parse(&k).filter(|k| k.boosters()).ok_or_else(|| anyhow::anyhow!("--kind is one of {}", kinds()))
+        })
+        .transpose()?;
+    let fill = args.switch("--fill");
+    let count = number(&mut args, "--boosters", print_run::MAX_BOOSTERS)?;
+    let players = number(&mut args, "--players", print_run::copy_line::MAX_COUNT)?;
+    let each = number(&mut args, "--per-player", print_run::copy_line::MAX_COUNT)?;
+    let seed = seed(&mut args)?;
+    let name = at_most_one(args, Folder::Boosters)?.ok_or_else(|| usage(Folder::Boosters))?;
+    let kind = kind.ok_or_else(|| anyhow::anyhow!("say which kind: --kind {}", kinds()))?;
     if fill && count.is_some() {
         anyhow::bail!("--boosters or --fill, not both");
     }
     let count = if fill { None } else { Some(count.unwrap_or(print_run::DEFAULT_BOOSTERS)) };
-    let mut text = print_run::templates::booster_text(&name, kind, seed(args)?, count, &[], &Default::default());
-    let players = number(args, "--players", print_run::copy_line::MAX_COUNT)?;
-    let each = number(args, "--per-player", print_run::copy_line::MAX_COUNT)?;
+    let mut text = print_run::templates::booster_text(&name, kind, seed, count, &[], &Default::default());
     if players.is_some() || each.is_some() {
         text = edit::set_value(&text, &["sealed", "players"], edit::int(players.unwrap_or(8)))
             .map_err(anyhow::Error::msg)?;
@@ -231,9 +221,11 @@ fn new_boosters(root: &Path, args: &[String]) -> anyhow::Result<bool> {
 }
 
 fn generate(root: &Path, folder: Folder, args: &[String]) -> anyhow::Result<bool> {
-    let stem = pick(root, folder, positional(args).first().copied())?;
+    let mut args = Args::new(args);
+    let (reshuffle, dry_run) = (args.switch("--reshuffle"), args.switch("--dry-run"));
+    let stem = pick(root, folder, at_most_one(args, folder)?.as_deref())?;
     let (path, mut text, _, _) = read(root, folder, &stem)?;
-    if args.iter().any(|arg| arg == "--reshuffle") {
+    if reshuffle {
         let seed = print_run::sheets::fresh_seed();
         text = edit::set_value(&text, &["seed"], edit::int(seed as i64)).map_err(anyhow::Error::msg)?;
         eprintln!("seed {seed}");
@@ -242,7 +234,7 @@ fn generate(root: &Path, folder: Folder, args: &[String]) -> anyhow::Result<bool
     for note in notes {
         eprintln!("note: {note}");
     }
-    if args.iter().any(|arg| arg == "--dry-run") {
+    if dry_run {
         print!("{text}");
         return Ok(true);
     }
@@ -276,10 +268,10 @@ fn check(root: &Path, folder: Folder, name: Option<&str>) -> anyhow::Result<bool
 }
 
 fn size(root: &Path, args: &[String]) -> anyhow::Result<bool> {
-    let words = positional(args);
+    let words = Args::new(args).positional()?;
     let (name, n) = match words.as_slice() {
-        [n] => (None, *n),
-        [name, n] => (Some(*name), *n),
+        [n] => (None, n.as_str()),
+        [name, n] => (Some(name.as_str()), n.as_str()),
         _ => return Err(usage(Folder::Boosters)),
     };
     let n: u32 = n
