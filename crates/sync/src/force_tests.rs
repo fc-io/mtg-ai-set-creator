@@ -137,3 +137,28 @@ fn a_kept_deletion_restores_with_use_mine_the_other_way() {
     force_and_converge(&fredrik, &anna, Side::Mine);
     assert!(anna.read("card/serra_angel.toml").contains("Light."), "the edit wins back the file");
 }
+
+#[test]
+fn counts_files_and_edits_with_images_added_and_deleted_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    let png = |n: u8| [0x89, b'P', b'N', b'G', 0, n];
+    fredrik.write("art/x.png", png(1));
+    fredrik.write("lore/old.md", "gone\n");
+    fredrik.sync();
+    anna.sync();
+    anna.write("card/serra_angel.toml", ANGEL.replace("vigilance", "first strike").replace("4\"\n", "5\"\n"));
+    anna.write("art/x.png", png(2));
+    anna.write("lore/new.md", "one\ntwo\n");
+    std::fs::remove_file(anna.root.join("lore/old.md")).unwrap();
+    assert!(matches!(anna.sync(), Outcome::Synced { pushed: true, .. }));
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
+    fredrik.write("lore/old.md", "gone\nstill here\nand more\n");
+    assert!(matches!(fredrik.sync(), Outcome::Conflicts { .. }));
+    let plan = force::plan(&fredrik.repo, &MergeState::load(&fredrik.root).unwrap()).unwrap();
+    // Theirs: the card (rules, power, toughness), the image (a file, no
+    // edits), a new and a deleted page (files only).
+    assert_eq!(plan.theirs, force::Changes { files: 4, edits: 3 }, "{plan:?}");
+    // Mine: the card's rules, and two lines added to the page.
+    assert_eq!(plan.mine, force::Changes { files: 2, edits: 3 }, "{plan:?}");
+}
