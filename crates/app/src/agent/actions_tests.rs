@@ -802,3 +802,22 @@ fn create_card_leaves_out_a_translated_art_prompt() {
     assert_eq!(card.lang["sv"].name.as_deref(), Some("Himmelsdrake"));
     assert!(card.lang["sv"].extra.is_empty(), "{card:?}");
 }
+
+#[test]
+fn a_later_write_to_the_same_lore_page_replaces_the_earlier() {
+    let (dir, context) = project();
+    std::fs::create_dir_all(dir.path().join("lore")).unwrap();
+    let answer = r##"```actions
+[{"type": "create_lore", "path": "kingdom.md", "markdown": "# Kingdom\n\nFirst."},
+ {"type": "create_lore", "path": "other.md", "markdown": "# Other"},
+ {"type": "create_lore", "path": "kingdom.md", "markdown": "# Kingdom\n\nSecond."}]
+```"##;
+    let reply = parse_reply(&context, answer);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let [AgentAction::WriteLore { path, text }, AgentAction::WriteLore { path: other, .. }] = reply.actions.as_slice()
+    else {
+        panic!("{reply:?}")
+    };
+    assert!(path.ends_with("lore/kingdom.md") && other.ends_with("lore/other.md"), "{path:?} {other:?}");
+    assert_eq!(text, "# Kingdom\n\nSecond.\n");
+}
