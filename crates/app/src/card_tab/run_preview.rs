@@ -72,6 +72,12 @@ impl CardTab {
             return div().p_6().text_color(colors.text_muted).child(self.run_missing_note()).into_any_element();
         };
         let places = state.places();
+        // Once for every card drawn: the cards' images borrow them.
+        let (set, root) = {
+            let project = self.project.read(cx);
+            (project.set.clone(), project.root.clone())
+        };
+        let set_and_root = (&set, root.as_path());
         let duplex = state.duplex();
         let print = &state.run.print;
         let width = self.sheet_width(cx);
@@ -105,6 +111,7 @@ impl CardTab {
                         let cell = match places.get(slot) {
                             Some(&place) => self.render_slot(
                                 state,
+                                set_and_root,
                                 &places,
                                 slot,
                                 place,
@@ -139,7 +146,9 @@ impl CardTab {
                         div().flex().flex_row().children((0..COLUMNS).map(|column| {
                             let slot = page * PER_PAGE + row * COLUMNS + (COLUMNS - 1 - column);
                             let cell = match places.get(slot) {
-                                Some(&place) => self.render_back(state, slot, place, width, height, window, cx),
+                                Some(&place) => {
+                                    self.render_back(state, set_and_root, slot, place, width, height, window, cx)
+                                }
                                 None => empty(),
                             };
                             div().flex_none().p(gap / 2.).child(cell)
@@ -219,6 +228,7 @@ impl CardTab {
     fn render_back(
         &self,
         state: &RunState,
+        (set, root): (&card::SetMeta, &std::path::Path),
         slot: usize,
         place: print::places::Place,
         width: Pixels,
@@ -227,15 +237,11 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let plan_card = &state.plan.cards[place.item];
-        let (set, root) = {
-            let project = self.project.read(cx);
-            (project.set.clone(), project.root.clone())
-        };
         let image = match (place.back, &state.plan.back) {
             (Some(side), _) => {
                 let art = state.plan.copies[place.copy].arts.get(side).cloned().flatten();
                 let id = format!("run-back:{slot}");
-                crate::card_image::view_side_with_art(&plan_card.card, &set, &root, width, art, side, id, window, cx)
+                crate::card_image::view_side_with_art(&plan_card.card, set, root, width, art, side, id, window, cx)
             }
             (None, Some(back)) => crate::live_image::file_img(back.clone(), cx)
                 .w(width)
@@ -261,6 +267,7 @@ impl CardTab {
     fn render_slot(
         &self,
         state: &RunState,
+        (set, root): (&card::SetMeta, &std::path::Path),
         places: &[print::places::Place],
         slot: usize,
         place: print::places::Place,
@@ -272,14 +279,10 @@ impl CardTab {
         let colors = theme::colors(cx);
         let copy = &state.plan.copies[place.copy];
         let plan_card = &state.plan.cards[place.item];
-        let (set, root) = {
-            let project = self.project.read(cx);
-            (project.set.clone(), project.root.clone())
-        };
         let art = copy.arts.get(place.side).cloned().flatten();
         let id = format!("run-sheet:{slot}");
         let image =
-            crate::card_image::view_side_with_art(&plan_card.card, &set, &root, width, art, place.side, id, window, cx);
+            crate::card_image::view_side_with_art(&plan_card.card, set, root, width, art, place.side, id, window, cx);
         let name: SharedString = plan_card.card.name.clone().into();
         let dragging = cx.has_active_drag();
         let hovered = self.sheet.hover == Some(slot) && !dragging;
