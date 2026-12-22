@@ -14,7 +14,7 @@
 
 mod render;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use card::Card;
@@ -125,13 +125,17 @@ impl Group {
 /// given (collector numbers).
 pub fn groups(issues: &[Issue], shown: &[Severity]) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
+    // Each id's place in `groups`, so an issue finds its group at once.
+    let mut at: HashMap<&'static str, usize> = HashMap::new();
     for issue in issues.iter().filter(|issue| shown.contains(&issue.lint.severity)) {
-        match groups.iter_mut().find(|group| group.id == issue.lint.id) {
-            Some(group) => {
+        match at.get(issue.lint.id) {
+            Some(&ix) => {
+                let group = &mut groups[ix];
                 group.severity = group.severity.min(issue.lint.severity);
                 group.issues.push(issue.clone());
             }
             None => {
+                at.insert(issue.lint.id, groups.len());
                 groups.push(Group { id: issue.lint.id, severity: issue.lint.severity, issues: vec![issue.clone()] })
             }
         }
@@ -163,6 +167,10 @@ pub struct IssuesView {
     expanded: HashSet<&'static str>,
     /// What the last one-click fix did: "Fixed 11 cards (etb-wording)".
     message: Option<SharedString>,
+    /// The groups and flagged cards shown, worked out again when the
+    /// cards or the severities shown change, not on every draw.
+    groups: Vec<Group>,
+    flagged: Vec<Flagged>,
     scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -172,17 +180,31 @@ impl EventEmitter<OverviewEvent> for IssuesView {}
 impl IssuesView {
     pub fn new(set_cards: Entity<SetCards>, cx: &mut Context<Self>) -> Self {
         let root = set_cards.read(cx).project().read(cx).root.clone();
-        let subscription = cx.observe(&set_cards, |_, _, cx| cx.notify());
-        Self {
+        let subscription = cx.observe(&set_cards, |this: &mut Self, _, cx| this.refresh(cx));
+        let mut this = Self {
             set_cards,
             path: root.join(TAB_FILE),
             shown: vec![Severity::Error, Severity::Warn, Severity::Info],
             show_flagged: true,
             expanded: HashSet::new(),
             message: None,
+            groups: Vec::new(),
+            flagged: Vec::new(),
             scroll: ScrollHandle::new(),
             _subscription: subscription,
-        }
+        };
+        this.refresh(cx);
+        this
+    }
+
+    /// Works out the groups and the flagged cards again.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let set_cards = self.set_cards.read(cx);
+        self.groups = groups(set_cards.issues(), &self.shown);
+        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
+        self.flagged =
+            flagged(set_cards.flagged().map(|(path, cached)| (path, &cached.card, set_cards.thread(path))), names);
+        cx.notify();
     }
 
     pub fn path(&self) -> &Path {
@@ -195,7 +217,7 @@ impl IssuesView {
             Some(ix) => drop(self.shown.remove(ix)),
             None => self.shown.push(severity),
         }
-        cx.notify();
+        self.refresh(cx);
     }
 
     /// Shows or hides the flagged cards.
@@ -221,15 +243,13 @@ impl IssuesView {
     }
 
     /// The groups shown now.
-    pub fn groups(&self, cx: &App) -> Vec<Group> {
-        groups(self.set_cards.read(cx).issues(), &self.shown)
+    pub fn groups(&self) -> &[Group] {
+        &self.groups
     }
 
     /// The flagged cards, in collector-number order.
-    pub fn flagged(&self, cx: &App) -> Vec<Flagged> {
-        let set_cards = self.set_cards.read(cx);
-        let names = crate::card_names::locale(&set_cards.project().read(cx).set);
-        flagged(set_cards.flagged().map(|(path, cached)| (path, &cached.card, set_cards.thread(path))), names)
+    pub fn flagged(&self) -> &[Flagged] {
+        &self.flagged
     }
 
     /// The names `issues`' rows show ([`row_name`]).

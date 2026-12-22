@@ -108,7 +108,7 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
             _ => None,
         })
     });
-    let ids: Vec<&str> = issues.unwrap().read_with(cx, |view, cx| view.groups(cx).iter().map(|g| g.id).collect());
+    let ids: Vec<&str> = issues.unwrap().read_with(cx, |view, _| view.groups().iter().map(|g| g.id).collect());
     assert!(ids.contains(&"etb-wording") && ids.contains(&"no-art"), "{ids:?}");
     let badge = workspace.read_with(cx, |this, cx| this.issue_badge(cx));
     assert!(matches!(badge, Some((n, card::lint::Severity::Warn)) if n >= 3), "{badge:?}");
@@ -583,8 +583,8 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
     });
     // (one-click fixes, fixable by the agent) by kind.
     let kinds = |cx: &mut VisualTestContext| {
-        issues.read_with(cx, |view, cx| {
-            view.groups(cx).iter().map(|g| (g.id, g.quick_fixes(), g.fixable())).collect::<Vec<_>>()
+        issues.read_with(cx, |view, _| {
+            view.groups().iter().map(|g| (g.id, g.quick_fixes(), g.fixable())).collect::<Vec<_>>()
         })
     };
     let before = kinds(cx);
@@ -676,7 +676,7 @@ fn a_set_in_swedish_lints_missing_translations_and_set_toml_picks_the_language(c
             _ => None,
         })
     });
-    let groups = issues.unwrap().read_with(cx, |view, cx| view.groups(cx));
+    let groups = issues.unwrap().read_with(cx, |view, _| view.groups().to_vec());
     let missing = groups.iter().find(|group| group.id == "translation-missing").expect("the lint's group");
     // Only Beta: Alpha has its name and rules text (and no flavor).
     assert_eq!(missing.severity, card::lint::Severity::Info);

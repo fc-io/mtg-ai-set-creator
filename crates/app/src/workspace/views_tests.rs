@@ -33,7 +33,7 @@ fn shown_groups(
     issues: &Entity<crate::issues_view::IssuesView>,
     cx: &mut VisualTestContext,
 ) -> Vec<(&'static str, Severity, usize)> {
-    issues.read_with(cx, |view, cx| view.groups(cx).iter().map(|g| (g.id, g.severity, g.issues.len())).collect())
+    issues.read_with(cx, |view, _| view.groups().iter().map(|g| (g.id, g.severity, g.issues.len())).collect())
 }
 
 #[gpui_kit::test]
@@ -67,7 +67,7 @@ fn issues_follow_the_severity_toggles_and_changed_cards(cx: &mut TestAppContext)
     cx.run_until_parked();
     let after = shown_groups(&issues, cx);
     assert!(!after.iter().any(|(id, ..)| *id == "etb-wording"), "{after:?}");
-    let flagged: Vec<String> = issues.read_with(cx, |view, cx| view.flagged(cx).into_iter().map(|f| f.name).collect());
+    let flagged: Vec<String> = issues.read_with(cx, |view, _| view.flagged().iter().map(|f| f.name.clone()).collect());
     assert_eq!(flagged, ["Alpha"]);
     let flagged_count = issues.read_with(cx, |view, cx| view.set_cards_for_test().read(cx).flagged_count());
     assert_eq!(flagged_count, 1);

@@ -96,7 +96,7 @@ impl IssuesView {
         div().flex().flex_row().flex_wrap().gap_2().children(chips)
     }
 
-    fn render_group(&self, gx: usize, group: Group, cx: &mut Context<Self>) -> Div {
+    fn render_group(&self, gx: usize, group: &Group, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let id = group.id;
         let total = group.issues.len();
@@ -163,7 +163,7 @@ impl IssuesView {
                         div()
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_placeholder)
-                            .child(group_counts(&group)),
+                            .child(group_counts(group)),
                     )
                     .when(quick > 0, |el| {
                         let label = group.issues.iter().find_map(|issue| issue.lint.fix.as_ref()).map(|fix| fix.label.clone());
@@ -247,7 +247,7 @@ impl IssuesView {
     /// flag, its count and ✦ Review flagged, then a row per card (its name
     /// and mana cost, the thread's last comments and Clear Flag) that opens
     /// it on its Review view.
-    fn render_flagged(&self, flagged: Vec<Flagged>, cx: &mut Context<Self>) -> Div {
+    fn render_flagged(&self, flagged: &[Flagged], cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let total = flagged.len();
         let all = self.expanded.contains(FLAGGED);
@@ -255,10 +255,10 @@ impl IssuesView {
         let small = |id: (&'static str, usize), label: &'static str| {
             button(id, label, &colors).px_1p5().py(px(0.)).justify_center()
         };
-        let rows = flagged.into_iter().take(shown).enumerate().map(|(ix, card)| {
-            let (open, clear) = (card.path.clone(), card.path);
+        let rows = flagged.iter().take(shown).enumerate().map(|(ix, card)| {
+            let (open, clear) = (card.path.clone(), card.path.clone());
             let cost = (!card.cost.is_empty()).then(|| crate::agent::mana_text::line(&card.cost, px(12.)).flex_none());
-            let comments = card.comments.into_iter().map(|line| {
+            let comments = card.comments.iter().map(|line| {
                 div()
                     .flex()
                     .flex_row()
@@ -294,7 +294,7 @@ impl IssuesView {
                         .flex_wrap()
                         .items_center()
                         .gap_1p5()
-                        .child(div().text_color(colors.text).font_weight(FontWeight::MEDIUM).child(card.name))
+                        .child(div().text_color(colors.text).font_weight(FontWeight::MEDIUM).child(card.name.clone()))
                         .children(cost),
                 )
                 .child(
@@ -382,11 +382,10 @@ impl Render for IssuesView {
             let name = set_cards.project().read(cx).display_name();
             (set_cards.counts(), set_cards.lint_freshness(), name, set_cards.loaded())
         };
-        let groups = self.groups(cx);
-        let shown: usize = groups.iter().map(|group| group.issues.len()).sum();
+        let shown: usize = self.groups.iter().map(|group| group.issues.len()).sum();
         let filter = self.render_filter(counts, cx);
         let lints: Vec<Div> =
-            groups.into_iter().enumerate().map(|(gx, group)| self.render_group(gx, group, cx)).collect();
+            self.groups.iter().enumerate().map(|(gx, group)| self.render_group(gx, group, cx)).collect();
         let empty = (lints.is_empty() && loaded).then(|| {
             let total: usize = counts.iter().sum();
             let (text, color) = match total {
@@ -395,15 +394,14 @@ impl Render for IssuesView {
             };
             div().pt_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(color).child(text)
         });
-        let flagged = self.flagged(cx);
-        let flagged_count = flagged.len();
+        let flagged_count = self.flagged.len();
         let flagged_chip = self.render_flagged_chip(flagged_count, cx);
         let flagged = (self.show_flagged && flagged_count > 0).then(|| {
             div()
                 .flex()
                 .flex_col()
                 .child(section_title(format!("FLAGGED FOR REVIEW · {flagged_count}"), &colors))
-                .child(self.render_flagged(flagged, cx))
+                .child(self.render_flagged(&self.flagged, cx))
         });
         let no_flags = (self.show_flagged && flagged_count == 0 && loaded).then(|| {
             div().pt_5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(

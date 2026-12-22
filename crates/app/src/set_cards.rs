@@ -75,6 +75,10 @@ pub struct SetCards {
     stats: SetStats,
     /// Every lint, the cards' and the set-wide ones, worst first.
     issues: Vec<Issue>,
+    /// `issues` by severity (errors, warnings, suggestions), and how many
+    /// cards are flagged: worked out with them, read by every view.
+    counts: [usize; 3],
+    flagged_count: usize,
     /// Whether the first read has come in.
     loaded: bool,
     /// Load generations: the latest whole-set read, and the latest read of
@@ -120,6 +124,8 @@ impl SetCards {
             report,
             stats: SetStats::default(),
             issues: Vec::new(),
+            counts: [0; 3],
+            flagged_count: 0,
             loaded: false,
             generation: 0,
             all_generation: 0,
@@ -227,8 +233,7 @@ impl SetCards {
 
     /// How many errors, warnings and suggestions there are.
     pub fn counts(&self) -> [usize; 3] {
-        [Severity::Error, Severity::Warn, Severity::Info]
-            .map(|s| self.issues.iter().filter(|issue| issue.lint.severity == s).count())
+        self.counts
     }
 
     /// The flagged cards in collector-number order.
@@ -237,7 +242,7 @@ impl SetCards {
     }
 
     pub fn flagged_count(&self) -> usize {
-        self.cards.values().filter(|cached| cached.card.is_flagged()).count()
+        self.flagged_count
     }
 
     /// Takes in a burst of changed paths: card files are read again; a
@@ -389,6 +394,11 @@ impl SetCards {
         self.stats = SetStats::of(cards);
         let root = self.project.read(cx).root.clone();
         self.issues = issues_of(&root, self.in_order().collect());
+        self.counts = [0; 3];
+        for issue in &self.issues {
+            self.counts[severity_index(issue.lint.severity)] += 1;
+        }
+        self.flagged_count = self.cards.values().filter(|cached| cached.card.is_flagged()).count();
         cx.notify();
     }
 
@@ -405,6 +415,15 @@ impl SetCards {
             .collect();
         names.sort();
         crate::lint_freshness::Freshness::of_set(self.pending > 0, &names, self.checked_at)
+    }
+}
+
+/// A severity's place in [`SetCards::counts`].
+fn severity_index(severity: Severity) -> usize {
+    match severity {
+        Severity::Error => 0,
+        Severity::Warn => 1,
+        Severity::Info => 2,
     }
 }
 

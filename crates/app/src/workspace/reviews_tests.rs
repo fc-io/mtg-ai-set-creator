@@ -123,7 +123,7 @@ fn issues_rows_show_the_cost_and_the_last_comments_cut(cx: &mut TestAppContext) 
             })
         })
         .unwrap();
-    let flagged = issues.read_with(cx, |view, cx| view.flagged(cx));
+    let flagged = issues.read_with(cx, |view, _| view.flagged().to_vec());
     assert_eq!(flagged.len(), 1);
     let row = &flagged[0];
     assert_eq!((row.cost.as_str(), row.count), ("{1}{U}{U}", 3));
