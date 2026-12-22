@@ -143,6 +143,11 @@ mod tests {
         assert_eq!(body["model"], "gpt-image-1");
         assert_eq!(size(0.7), "1024x1536");
         assert_eq!(size(1.0), "1024x1024");
+        // The thresholds themselves are square.
+        assert_eq!(size(1.2), "1024x1024");
+        assert_eq!(size(0.83), "1024x1024");
+        assert_eq!(size(1.21), "1536x1024");
+        assert_eq!(size(0.82), "1024x1536");
     }
 
     #[test]

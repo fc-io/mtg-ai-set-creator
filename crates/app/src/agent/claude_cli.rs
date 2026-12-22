@@ -376,15 +376,21 @@ pub(crate) fn last_lines(text: &str, count: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
     #[cfg(unix)]
     use std::process::Command;
 
+    /// [`kill_all`] kills every guarded child in the process: the test of
+    /// it takes this for writing, tests that run guarded children for
+    /// reading, so it never kills theirs.
+    pub(crate) static GUARDED_CHILDREN: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
     #[cfg(unix)]
     #[test]
     fn quitting_kills_the_guarded_children() {
+        let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
         let child = Command::new("sleep").arg("30").spawn().unwrap();
         let pid = child.id();
         let child = Arc::new(Mutex::new(Some(child)));
@@ -395,6 +401,67 @@ mod tests {
         let alive = Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().unwrap();
         assert!(!alive.success());
         drop(guard);
+    }
+
+    /// A fake `claude` at `dir/claude`: a shell script running `body`.
+    #[cfg(unix)]
+    pub(crate) fn fake_cli(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt as _;
+        let bin = dir.join(name);
+        std::fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        bin
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runs_the_cli_streams_its_text_and_reads_the_answer() {
+        let _children = GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_cli(
+            dir.path(),
+            "claude",
+            r#"case "$1" in --version) echo '9.9.9 (Claude Code)'; exit 0;; esac
+cat > got-input.txt
+echo '{"type":"system","subtype":"init","session_id":"s-1","model":"claude-test-1","claude_code_version":"9.9.9"}'
+echo '{"type":"stream_event","session_id":"s-1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"O"}}}'
+echo 'not json'
+echo '{"type":"stream_event","session_id":"s-1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"K"}}}'
+echo 'a warning' >&2
+echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","session_id":"s-1"}'"#,
+        );
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let run = run(&bin, "sonnet", Some("high"), &Mode::New, dir.path(), "the prompt".into(), Some(tx));
+        let turn = futures::executor::block_on(run).unwrap();
+        assert_eq!(turn.answer, "OK");
+        assert_eq!(turn.session.as_deref(), Some("s-1"));
+        let ran = turn.ran.unwrap();
+        assert_eq!(
+            (ran.model.as_str(), ran.effort.as_str(), ran.tool.as_str()),
+            ("claude-test-1", "high", "Claude Code 9.9.9")
+        );
+        let streamed: Vec<String> = futures::executor::block_on(futures::StreamExt::collect(rx));
+        assert_eq!(streamed, ["O", "K"]);
+        assert_eq!(std::fs::read_to_string(dir.path().join("got-input.txt")).unwrap(), "the prompt");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_that_fails_says_why() {
+        let _children = GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_cli(
+            dir.path(),
+            "claude",
+            "case \"$1\" in --version) exit 0;; esac\ncat > /dev/null\necho 'line 1' >&2\necho 'Not logged in' >&2\nexit 1",
+        );
+        let run = run(&bin, "sonnet", None, &Mode::OneShot, dir.path(), "x".into(), None);
+        let err = futures::executor::block_on(run).unwrap_err().to_string();
+        assert_eq!(err, "the Claude CLI failed: line 1\nNot logged in");
+        let missing = dir.path().join("no-such-claude");
+        let run = super::run(&missing, "sonnet", None, &Mode::OneShot, dir.path(), "x".into(), None);
+        let err = futures::executor::block_on(run).unwrap_err().to_string();
+        assert!(err.starts_with("couldn't start ") && err.contains("no-such-claude"), "{err}");
     }
 
     #[test]

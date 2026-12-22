@@ -514,6 +514,56 @@ mod tests {
         assert_eq!(parsed["x"].as_str(), Some("high"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn runs_the_cli_streams_each_message_and_answers_with_the_last() {
+        let _children = super::super::claude_cli::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let bin = super::super::claude_cli::tests::fake_cli(
+            dir.path(),
+            "codex",
+            r#"case "$1" in
+  features) echo 'plugins  stable  true'; exit 0;;
+  --version) echo 'codex-cli 0.0.1-test'; exit 0;;
+esac
+cat > got-input.txt
+printf '%s\n' "$@" > got-args.txt
+echo '{"type":"thread.started","thread_id":"thread-test-e2e"}'
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"Looking."}}'
+echo 'not json'
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}'
+echo '{"type":"turn.completed"}'"#,
+        );
+        let (tx, rx) = futures::channel::mpsc::unbounded();
+        let options = Options { model: Some("gpt-test"), effort: Some("low") };
+        let run = run(&bin, options, &Mode::New, dir.path(), "the prompt".into(), Some(tx));
+        let turn = futures::executor::block_on(run).unwrap();
+        assert_eq!(turn.answer, "Done.");
+        assert_eq!(turn.session.as_deref(), Some("thread-test-e2e"));
+        let ran = turn.ran.unwrap();
+        assert_eq!((ran.model.as_str(), ran.effort.as_str()), ("gpt-test", "low"));
+        let streamed: Vec<String> = futures::executor::block_on(futures::StreamExt::collect(rx));
+        assert_eq!(streamed, ["Looking.", "\n\nDone."]);
+        assert_eq!(std::fs::read_to_string(dir.path().join("got-input.txt")).unwrap(), "the prompt");
+        let args = std::fs::read_to_string(dir.path().join("got-args.txt")).unwrap();
+        assert!(args.starts_with("exec\n--json\n") && args.ends_with("\n-\n"), "{args}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_that_fails_says_why() {
+        let _children = super::super::claude_cli::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let bin = super::super::claude_cli::tests::fake_cli(
+            dir.path(),
+            "codex",
+            "case \"$1\" in features|--version) exit 0;; esac\ncat > /dev/null\necho 'boom' >&2\nexit 1",
+        );
+        let run = run(&bin, Options::default(), &Mode::OneShot, dir.path(), "x".into(), None);
+        let err = futures::executor::block_on(run).unwrap_err().to_string();
+        assert_eq!(err, "the Codex CLI failed: boom");
+    }
+
     #[test]
     fn says_when_the_set_folder_is_missing() {
         let dir = tempfile::tempdir().unwrap();

@@ -396,6 +396,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn asks_for_the_shape_of_the_aspect() {
+        assert_eq!(shape(1.5), "Landscape 3:2 image.");
+        assert_eq!(shape(0.7), "Portrait 2:3 image.");
+        assert_eq!(shape(1.0), "Square image.");
+        assert_eq!(shape(1.2), "Square image.");
+        assert_eq!(shape(0.83), "Square image.");
+        assert_eq!(shape(1.21), "Landscape 3:2 image.");
+        assert_eq!(shape(0.82), "Portrait 2:3 image.");
+    }
+
+    #[test]
     fn reads_the_features_list() {
         let list = "image_detail_original     removed   false\nimage_generation          stable    true\nview_image  stable  false\n";
         assert!(feature_enabled(list, "image_generation"));

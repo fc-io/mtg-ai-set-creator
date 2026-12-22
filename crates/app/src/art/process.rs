@@ -242,6 +242,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn collects_output_and_reports_failures() {
+        let _children = crate::agent::claude_cli::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
         let out = futures::executor::block_on(run(Command::new("cat"), b"hello".to_vec())).unwrap();
         assert_eq!(out, b"hello");
         let mut failing = Command::new("sh");
@@ -253,6 +254,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn kills_what_runs_too_long() {
+        let _children = crate::agent::claude_cli::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
         let mut slow = Command::new("sh");
         slow.args(["-c", "echo started; exec sleep 30"]);
         let started = Instant::now();
