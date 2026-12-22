@@ -125,18 +125,21 @@ fn names(card: &Card) -> Vec<String> {
 /// `red/bolt.toml`), each with the slugs of its file and names.
 fn set_cards(context: &AgentContext) -> Vec<(String, Vec<String>)> {
     let cards_dir = folders::cards_dir(&context.root);
-    let files: Vec<(PathBuf, Option<Card>)> = match context.cards.is_empty() {
-        true => project::card_files(&context.root).into_iter().map(|path| (path, None)).collect(),
-        false => context.cards.iter().map(|(path, card)| (path.clone(), Some(card.clone()))).collect(),
+    let entry = |path: &Path, card: Option<&Card>| {
+        let file = card::paths::try_rel(&cards_dir, path)?;
+        let mut keys = vec![key(&file)];
+        keys.extend(card.into_iter().flat_map(names).map(|name| project::slug(&name)));
+        Some((file, keys))
     };
-    files
+    // The request's cards, borrowed; without them, the files.
+    if !context.cards.is_empty() {
+        return context.cards.iter().filter_map(|(path, card)| entry(path, Some(card))).collect();
+    }
+    project::card_files(&context.root)
         .into_iter()
-        .filter_map(|(path, card)| {
-            let file = card::paths::try_rel(&cards_dir, &path)?;
-            let card = card.or_else(|| Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok());
-            let mut keys = vec![key(&file)];
-            keys.extend(card.iter().flat_map(names).map(|name| project::slug(&name)));
-            Some((file, keys))
+        .filter_map(|path| {
+            let card = std::fs::read_to_string(&path).ok().and_then(|text| Card::from_toml(&text).ok());
+            entry(&path, card.as_ref())
         })
         .collect()
 }
