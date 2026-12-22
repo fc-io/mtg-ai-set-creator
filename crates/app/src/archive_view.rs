@@ -8,7 +8,7 @@
 //! The entries' details are selectable text ([`crate::selectable`]).
 
 use crate::zoom::pt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use card::Card;
 use card::archive::{Archive, Entry, Kind};
@@ -102,19 +102,23 @@ impl ArchiveView {
         cx.notify();
     }
 
-    fn thumbnail(&self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// Entry `ix`'s picture: its card, its image, or its kind. `set`,
+    /// `root` and `archive` are the project's, read once for every entry.
+    fn thumbnail(
+        &self,
+        ix: usize,
+        (set, root, archive): (&card::SetMeta, &Path, &Archive),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = theme::colors(cx);
         let entry = &self.entries[ix];
-        let (root, set) = {
-            let project = self.project.read(cx);
-            (project.root.clone(), project.set.clone())
-        };
-        let file = Archive::new(&root).file_path(entry);
+        let file = archive.file_path(entry);
         let thumb = crate::zoom::scaled(THUMB_WIDTH, cx);
         let frame = div().w(thumb).h(thumb * 1.4).flex_none().flex().items_center().justify_center();
         if let Some(card) = &self.cards[ix] {
             let slot = format!("archive:{}", entry.id);
-            return frame.child(crate::card_image::view(card, &set, &root, thumb, slot, window, cx)).into_any_element();
+            return frame.child(crate::card_image::view(card, set, root, thumb, slot, window, cx)).into_any_element();
         }
         if card::art_versions::is_image(&file) {
             return frame
@@ -140,10 +144,16 @@ impl Render for ArchiveView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let now = card::archive::now();
-        let rows: Vec<AnyElement> = (0..self.entries.len())
+        let (set, root) = {
+            let project = self.project.read(cx);
+            (project.set.clone(), project.root.clone())
+        };
+        let archive = Archive::new(&root);
+        let this = &*self;
+        let rows: Vec<AnyElement> = (0..this.entries.len())
             .map(|ix| {
-                let entry = self.entries[ix].clone();
-                let thumb = self.thumbnail(ix, window, cx);
+                let entry = &this.entries[ix];
+                let thumb = this.thumbnail(ix, (&set, &root, &archive), window, cx);
                 let name = entry.card.clone().unwrap_or_else(|| entry.file_name().to_string());
                 let id = entry.id.clone();
                 let text_id = |part: &str| SharedString::from(format!("archived-{part}-{id}"));
