@@ -17,7 +17,7 @@ use crate::layout::{Box2, Layout};
 use crate::look::{Look, Scheme};
 use crate::parts::Parts;
 use crate::template::manifest::{LayerSpec, When};
-use crate::template::{Placed, Template, border_key};
+use crate::template::{Placed, Template};
 
 /// What a layer is drawn for.
 pub(crate) struct Ctx<'a> {
@@ -141,7 +141,7 @@ impl<'a> Ctx<'a> {
     pub fn art_clip(&self, canvas: &Canvas) -> Option<resvg::tiny_skia::Mask> {
         let layer = self.template.manifest.layers.iter().find(|l| l.name == "border" && self.wants(l))?;
         let own = self.layout.layer_files.get(&layer.name).map(String::as_str);
-        let file = own.or(layer.file.as_deref())?.replace("{border}", border_key(self.card.border()));
+        let file = own.or(layer.file.as_deref())?.replace("{border}", self.card.border().name());
         let placed = self.place(layer, &file)?;
         let mut mask = resvg::tiny_skia::Mask::new(canvas.pix.width(), canvas.pix.height())?;
         let w = canvas.pix.width() as usize;
@@ -204,7 +204,7 @@ impl<'a> Ctx<'a> {
         else {
             return;
         };
-        let file = file.replace("{border}", border_key(self.card.border()));
+        let file = file.replace("{border}", self.card.border().name());
         if !file.contains("{frame}") {
             if let Some(placed) = self.place(layer, &file) {
                 blit(canvas, &placed, 1.);

@@ -160,9 +160,8 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
                 let bytes = std::fs::read(root.join(path)).ok()?;
                 Some((bytes, "svg".into()))
             }
-            None => file(&template.manifest.set_symbol.symbol).or_else(|| {
-                file(&template.manifest.set_symbol.gem.replace("{rarity}", crate::template::rarity_key(card.rarity())))
-            }),
+            None => file(&template.manifest.set_symbol.symbol)
+                .or_else(|| file(&template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name()))),
         },
         _ if part.starts_with("mana-") => symbol_file(&part["mana-".len()..]),
         _ => layer_png(&template, card, part).map(|bytes| (bytes, "png".into())),

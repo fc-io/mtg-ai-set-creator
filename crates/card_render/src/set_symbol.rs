@@ -18,7 +18,7 @@ use resvg::usvg;
 
 use crate::canvas::{Canvas, rgb, rgba};
 use crate::layout::{Box2, SetSymbol};
-use crate::template::{Template, rarity_key};
+use crate::template::Template;
 
 /// The symbol file a card uses, relative to the set's folder, if any.
 pub fn symbol_path(card: &Card, set: &SetMeta) -> Option<String> {
@@ -95,7 +95,7 @@ pub fn draw(
     if let Some(tree) = template.has(symbol).then(|| template.svg(symbol)).flatten() {
         return draw_svg(canvas, template, spec, &tree, None, card.rarity());
     }
-    let gem = template.manifest.set_symbol.gem.replace("{rarity}", rarity_key(card.rarity()));
+    let gem = template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name());
     match template.svg(&gem) {
         Some(tree) => draw_tree(canvas, spec, &tree),
         None => spec.right,

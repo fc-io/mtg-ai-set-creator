@@ -359,7 +359,7 @@ impl Workspace {
                 PaletteItem {
                     label,
                     detail: names.type_line(&c.card),
-                    keys: card::filter::rarity_key(c.card.rarity()).to_string(),
+                    keys: c.card.rarity().name().to_string(),
                     extra: c.name.clone(),
                     boost: if Some(c.card.rarity()) == rarity { 50 } else { 0 },
                     aliases,

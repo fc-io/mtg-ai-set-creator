@@ -27,22 +27,11 @@ pub fn rarity_from_mse(rarity: &str) -> (Rarity, bool) {
     }
 }
 
-/// Our rarity's word in a card file.
-pub fn rarity_name(rarity: Rarity) -> &'static str {
-    match rarity {
-        Rarity::Common => "common",
-        Rarity::Uncommon => "uncommon",
-        Rarity::Rare => "rare",
-        Rarity::Mythic => "mythic",
-        Rarity::Special => "special",
-    }
-}
-
 /// Our rarity as MSE's choice.
 pub fn rarity_to_mse(rarity: Rarity) -> &'static str {
     match rarity {
         Rarity::Mythic => "mythic rare",
-        other => rarity_name(other),
+        other => other.name(),
     }
 }
 

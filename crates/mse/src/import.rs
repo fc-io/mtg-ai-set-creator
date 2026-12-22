@@ -163,9 +163,9 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
     }
 
     let (rarity, lossy) = fields::rarity_from_mse(get("rarity"));
-    card.rarity = Some(fields::rarity_name(rarity).to_string());
+    card.rarity = Some(rarity.name().to_string());
     if lossy {
-        out.warnings.push(format!("rarity “{}” is {} here", get("rarity").trim(), fields::rarity_name(rarity)));
+        out.warnings.push(format!("rarity “{}” is {} here", get("rarity").trim(), rarity.name()));
         used.remove("rarity");
     }
     card.collector_number = Some(get("custom_card_number").trim().to_string()).filter(|n| !n.is_empty());

@@ -219,17 +219,6 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 
-/// A rarity's key, as [`CardFilter::rarities`] holds it.
-pub fn rarity_key(rarity: crate::Rarity) -> &'static str {
-    match rarity {
-        crate::Rarity::Common => "common",
-        crate::Rarity::Uncommon => "uncommon",
-        crate::Rarity::Rare => "rare",
-        crate::Rarity::Mythic => "mythic",
-        crate::Rarity::Special => "special",
-    }
-}
-
 /// The card's colours: its mana cost's, a split card's halves together.
 fn colors_of(card: &Card) -> Vec<ManaColor> {
     let mut costs = card.mana_cost.clone().unwrap_or_default();
@@ -407,7 +396,7 @@ impl CardFilter {
     }
 
     pub fn matches(&self, card: &Card, facts: Facts) -> bool {
-        (self.rarities.is_empty() || self.rarities.iter().any(|r| r == rarity_key(card.rarity())))
+        (self.rarities.is_empty() || self.rarities.iter().any(|r| r == card.rarity().name()))
             && match self.lints {
                 LintFilter::Any => true,
                 LintFilter::Errors => facts.worst == Some(Severity::Error),
@@ -496,7 +485,7 @@ impl CardFilter {
             stats::CardType::from_key(word).is_none_or(|kind| types.contains(&kind))
         };
         self.matches_color_list(colors, types.contains(&stats::CardType::Land))
-            && (self.rarities.is_empty() || self.rarities.iter().any(|r| r == rarity_key(sample.rarity)))
+            && (self.rarities.is_empty() || self.rarities.iter().any(|r| r == sample.rarity.name()))
             && (self.types.is_empty() || self.types.iter().any(|word| has(word)))
             && self.matches_value(sample.mana_value)
     }

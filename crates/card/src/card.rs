@@ -252,6 +252,19 @@ pub enum Border {
     Borderless,
 }
 
+impl Border {
+    /// Its word in a card file and a template's `{border}`: `black`,
+    /// `white`, `silver`, `borderless`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Border::Black => "black",
+            Border::White => "white",
+            Border::Silver => "silver",
+            Border::Borderless => "borderless",
+        }
+    }
+}
+
 /// A frame drawn otherwise than its colour's plain one, as printed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameEffect {
@@ -284,6 +297,29 @@ pub enum Rarity {
 }
 
 impl Rarity {
+    /// Its word in a card file: `common`, `uncommon`, `rare`, `mythic`,
+    /// `special` (also a card filter's key and a template's `{rarity}`).
+    pub fn name(self) -> &'static str {
+        match self {
+            Rarity::Common => "common",
+            Rarity::Uncommon => "uncommon",
+            Rarity::Rare => "rare",
+            Rarity::Mythic => "mythic",
+            Rarity::Special => "special",
+        }
+    }
+
+    /// Its letter on the collector line: `C`, `U`, `R`, `M`, `S`.
+    pub fn letter(self) -> &'static str {
+        match self {
+            Rarity::Common => "C",
+            Rarity::Uncommon => "U",
+            Rarity::Rare => "R",
+            Rarity::Mythic => "M",
+            Rarity::Special => "S",
+        }
+    }
+
     pub fn parse(text: &str) -> Option<Rarity> {
         Some(match text.trim().to_ascii_lowercase().as_str() {
             "common" | "c" => Rarity::Common,
@@ -405,10 +441,10 @@ mod tests {
     fn rarities_and_borders_have_one_name_each() {
         let names = ["common", "uncommon", "rare", "mythic", "special"];
         for (rarity, name) in crate::stats::RARITIES.into_iter().zip(names) {
-            assert_eq!(crate::filter::rarity_key(rarity), name);
-            assert_eq!(crate::design::rarity_name(rarity), name);
-            assert_eq!(Rarity::parse(name), Some(rarity));
-            assert_eq!(Rarity::parse(&name[..1]), Some(rarity), "its letter");
+            assert_eq!(rarity.name(), name);
+            assert_eq!(Rarity::parse(rarity.name()), Some(rarity));
+            assert_eq!(Rarity::parse(rarity.letter()), Some(rarity), "its letter");
+            assert_eq!(rarity.letter(), name[..1].to_uppercase());
         }
         for (border, name) in [
             (Border::Black, "black"),
@@ -418,6 +454,7 @@ mod tests {
         ] {
             let card = Card { border: Some(name.into()), ..Card::named("X") };
             assert_eq!(card.border(), border);
+            assert_eq!(border.name(), name);
         }
     }
 

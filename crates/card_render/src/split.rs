@@ -14,7 +14,7 @@ use crate::canvas::{Canvas, rgba, solid};
 use crate::faces::{Side, turn, turn_right, with_art};
 use crate::layout::{Box2, Halves, Layout};
 use crate::render::{Draw, card_outline, draw_on, with_upright_collector};
-use crate::template::{Template, border_key};
+use crate::template::Template;
 use crate::text::Face;
 
 /// Draws a split card: its halves, the bar of a fuse card, the shared
@@ -187,7 +187,7 @@ pub(crate) fn fit_into(canvas: &mut Canvas, pix: &Pixmap, slot: Box2) {
 /// Fills `whole` with the colour of the card's border (the template's
 /// border image, sampled at its left edge), under the halves.
 pub(crate) fn fill_border(canvas: &mut Canvas, template: &Template, card: &Card, whole: Box2) {
-    let border = format!("borders/{}.png", border_key(card.border()));
+    let border = format!("borders/{}.png", card.border().name());
     let colour = template.place(&border, whole, [60., 60., 60., 90.], canvas.s).and_then(|placed| {
         let (x, y) = ((6. * canvas.s) as u32, placed.pix.height() / 2);
         placed.pix.pixel(x, y).map(|c| c.demultiply())

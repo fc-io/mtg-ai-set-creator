@@ -179,7 +179,7 @@ impl Report {
                 let (actual, target) = (self.skeleton[g][r], self.skeleton_targets[g][r]);
                 if actual != target {
                     gaps.push(Gap {
-                        what: format!("{} {}", group_name(*group), rarity_name(*rarity)),
+                        what: format!("{} {}", group_name(*group), rarity.name()),
                         actual: actual as i64,
                         target: target as i64,
                     });
@@ -263,16 +263,6 @@ pub fn group_name(group: ColorGroup) -> &'static str {
     }
 }
 
-pub fn rarity_name(rarity: Rarity) -> &'static str {
-    match rarity {
-        Rarity::Common => "common",
-        Rarity::Uncommon => "uncommon",
-        Rarity::Rare => "rare",
-        Rarity::Mythic => "mythic",
-        Rarity::Special => "special",
-    }
-}
-
 /// The goals in a few lines, for a prompt: where they come from, then
 /// rarities, colours, types and the curve as counts.
 pub fn goals_summary(goals: &Resolved) -> String {
@@ -282,8 +272,7 @@ pub fn goals_summary(goals: &Resolved) -> String {
         format!("goals based on {}", goals.preset.label())
     };
     let join = |parts: Vec<String>| parts.join(", ");
-    let rarities =
-        join(TARGET_RARITIES.iter().zip(goals.rarities).map(|(r, n)| format!("{n} {}", rarity_name(*r))).collect());
+    let rarities = join(TARGET_RARITIES.iter().zip(goals.rarities).map(|(r, n)| format!("{n} {}", r.name())).collect());
     let colors = join(
         ColorGroup::ALL
             .iter()

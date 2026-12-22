@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use card::mana::{self, Symbol};
-use card::{Border, Card, Frame, Rarity, SetMeta};
+use card::{Border, Card, Frame, SetMeta};
 use resvg::tiny_skia::{Path as SkPath, PathBuilder, Pixmap};
 
 use crate::art;
@@ -553,13 +553,7 @@ impl Draw<'_> {
     pub(crate) fn collector(&mut self, card: &Card, set: &SetMeta) {
         let spec = self.layout.collector.clone();
         let area = spec.area;
-        let rarity = match card.rarity() {
-            Rarity::Common => "C",
-            Rarity::Uncommon => "U",
-            Rarity::Rare => "R",
-            Rarity::Mythic => "M",
-            Rarity::Special => "S",
-        };
+        let rarity = card.rarity().letter();
         let number = card.collector_number.as_deref().unwrap_or("").trim();
         // Numbers are four digits, as printed.
         let number = match number.parse::<u32>() {

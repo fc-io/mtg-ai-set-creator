@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use card::{Border, Card, CardLayout, Frame, Rarity};
+use card::{Card, CardLayout, Frame};
 use resvg::tiny_skia::Pixmap;
 use resvg::usvg;
 
@@ -76,25 +76,6 @@ pub fn frame_key(frame: Frame) -> &'static str {
         Frame::Colorless => "colorless",
         Frame::Artifact => "artifact",
         Frame::Land => "land",
-    }
-}
-
-pub fn border_key(border: Border) -> &'static str {
-    match border {
-        Border::Black => "black",
-        Border::White => "white",
-        Border::Silver => "silver",
-        Border::Borderless => "borderless",
-    }
-}
-
-pub fn rarity_key(rarity: Rarity) -> &'static str {
-    match rarity {
-        Rarity::Common => "common",
-        Rarity::Uncommon => "uncommon",
-        Rarity::Rare => "rare",
-        Rarity::Mythic => "mythic",
-        Rarity::Special => "special",
     }
 }
 

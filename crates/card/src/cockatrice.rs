@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::mana::{self, ManaColor};
 use crate::project::{self, slug};
-use crate::{Card, CardLayout, Rarity, SetMeta};
+use crate::{Card, CardLayout, SetMeta};
 
 /// The folder exports go to: `<set>/export`.
 pub const EXPORT_DIR: &str = "export";
@@ -89,16 +89,6 @@ fn table_row(main_type: &str) -> u8 {
         "Land" => 0,
         "Creature" | "Planeswalker" | "Battle" => 2,
         _ => 3,
-    }
-}
-
-fn rarity_name(rarity: Rarity) -> &'static str {
-    match rarity {
-        Rarity::Common => "common",
-        Rarity::Uncommon => "uncommon",
-        Rarity::Rare => "rare",
-        Rarity::Mythic => "mythic",
-        Rarity::Special => "special",
     }
 }
 
@@ -299,7 +289,7 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &i
     out.push_str("      </prop>\n");
 
     let num = card.collector_number.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| (ix + 1).to_string());
-    let mut attrs = format!("rarity=\"{}\" num=\"{}\"", rarity_name(card.rarity()), escape(num.trim()));
+    let mut attrs = format!("rarity=\"{}\" num=\"{}\"", card.rarity().name(), escape(num.trim()));
     if let Some(url) = picurl(&entry.image) {
         attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
     }

@@ -11,7 +11,7 @@
 //! spreading a type over every cell would ask for cards that can't exist.
 
 use crate::Card;
-use crate::design::{Gap, Report, TARGET_RARITIES, group_name, rarity_name};
+use crate::design::{Gap, Report, TARGET_RARITIES, group_name};
 use crate::stats::{self, CardType, ColorGroup};
 use crate::targets;
 
@@ -62,7 +62,7 @@ pub fn gaps(report: &Report, cards: &[&Card], kind: CardType) -> Vec<Gap> {
         for (r, rarity) in TARGET_RARITIES.iter().enumerate() {
             if actual[g][r] != goal[g][r] {
                 gaps.push(Gap {
-                    what: format!("{} {} {}", group_name(*group), rarity_name(*rarity), kind.key()),
+                    what: format!("{} {} {}", group_name(*group), rarity.name(), kind.key()),
                     actual: actual[g][r] as i64,
                     target: goal[g][r] as i64,
                 });

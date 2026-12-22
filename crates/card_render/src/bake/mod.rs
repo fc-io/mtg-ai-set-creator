@@ -25,7 +25,7 @@ use resvg::tiny_skia::{IntRect, Pixmap};
 
 use crate::canvas::{Canvas, gradient_alpha, rounded};
 use crate::layout::{Box2, Layout};
-use crate::template::{self, Template, border_key, frame_key, rarity_key};
+use crate::template::{self, Template, frame_key};
 use frame::Pin;
 use look::Look;
 
@@ -63,16 +63,16 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             for border in [Border::Black, Border::White, Border::Silver] {
                 let mut canvas = Canvas::new(744, 1039, S);
                 frame::stamp_notch(&mut canvas, m15, area, border);
-                out.png(&file.replace("{border}", border_key(border)), &crop(&canvas.pix, rect))?;
+                out.png(&file.replace("{border}", border.name()), &crop(&canvas.pix, rect))?;
             }
             // A borderless card has no border to cut: nothing.
             let none = Canvas::new(744, 1039, S);
-            out.png(&file.replace("{border}", border_key(Border::Borderless)), &crop(&none.pix, rect))?;
+            out.png(&file.replace("{border}", Border::Borderless.name()), &crop(&none.pix, rect))?;
         } else if layer.name == "crown_border" {
             for border in [Border::Black, Border::White, Border::Silver] {
                 let mut canvas = Canvas::new(744, 1039, S);
                 frame::crown_border(&mut canvas, m15, border);
-                out.png(&file.replace("{border}", border_key(border)), &crop(&canvas.pix, rect))?;
+                out.png(&file.replace("{border}", border.name()), &crop(&canvas.pix, rect))?;
             }
         } else if file.contains("{border}") {
             borders(&mut out, file, m15)?;
@@ -275,7 +275,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         (Rarity::Mythic, &rarities.mythic),
         (Rarity::Special, &rarities.special),
     ] {
-        let file = manifest.set_symbol.gem.replace("{rarity}", rarity_key(rarity));
+        let file = manifest.set_symbol.gem.replace("{rarity}", rarity.name());
         out.text(&file, &gem::gem_svg(paint, m15.set_symbol.height))?;
     }
     Ok(written)
@@ -340,7 +340,7 @@ fn borders(out: &mut Out, file: &str, layout: &Layout) -> anyhow::Result<()> {
     for border in [Border::Black, Border::White, Border::Silver] {
         let mut canvas = Canvas::new(layout.width, layout.height, S);
         frame::border_with_hole(&mut canvas, layout, border);
-        out.png(&file.replace("{border}", border_key(border)), &canvas.pix)?;
+        out.png(&file.replace("{border}", border.name()), &canvas.pix)?;
     }
     Ok(())
 }

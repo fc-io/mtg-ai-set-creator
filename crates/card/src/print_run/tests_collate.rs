@@ -260,7 +260,7 @@ fn old_print_runs_migrate_keeping_their_boosters() {
     let cards = set(1, 2, 3, 6, true);
     for c in &cards {
         let types = c.card.type_line.clone().unwrap_or_default();
-        let rarity = crate::filter::rarity_key(c.card.rarity());
+        let rarity = c.card.rarity().name();
         std::fs::write(
             root.join(format!("card/{}.toml", c.name)),
             format!("name = \"{}\"\ntype_line = \"{types}\"\nrarity = \"{rarity}\"\n", c.card.name),
