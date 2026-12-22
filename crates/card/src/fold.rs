@@ -107,4 +107,44 @@ mod tests {
         // Other scripts and punctuation pass as they are.
         assert_eq!(fold("Serra Angel 2 — 竜"), "Serra Angel 2 — 竜");
     }
+
+    #[test]
+    fn slugs_of_the_same_names() {
+        let names = [
+            "Lightning Bolt",
+            "  Bjära's Gift — Part II  ",
+            "Straße der Æsir",
+            "竜 draft",
+            "竜",
+            "",
+            "--Flying--",
+            "Pack 2/3",
+            "UPPER_case mix9",
+        ];
+        let got: Vec<[String; 4]> = names
+            .iter()
+            .map(|name| {
+                [
+                    crate::project::slug(name),
+                    crate::lore::page_slug(name),
+                    crate::keywords::files::slug(name),
+                    crate::art_styles::slug(name),
+                ]
+            })
+            .collect();
+        let want = [
+            ["lightning_bolt", "lightning-bolt", "lightning-bolt", "lightning-bolt"],
+            ["bjara_s_gift_part_ii", "bjara-s-gift-part-ii", "bjara-s-gift-part-ii", "bjara-s-gift-part-ii"],
+            ["strasse_der_aesir", "strasse-der-aesir", "strasse-der-aesir", "strasse-der-aesir"],
+            ["draft", "draft", "draft", "draft"],
+            ["card", "page", "keyword", "style"],
+            ["card", "page", "keyword", "style"],
+            ["flying", "flying", "flying", "flying"],
+            ["pack_2_3", "pack-2-3", "pack-2-3", "pack-2-3"],
+            ["upper_case_mix9", "upper-case-mix9", "upper-case-mix9", "upper-case-mix9"],
+        ];
+        for (name, (got, want)) in names.iter().zip(got.iter().zip(want)) {
+            assert_eq!(got, &want.map(String::from), "{name:?}");
+        }
+    }
 }
