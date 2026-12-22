@@ -45,7 +45,7 @@ use serde_json::Value;
 
 use super::gate::ArtGate;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
-use crate::agent::codex_cli::{configured_mcp_servers, find_codex, isolation_args, known_features};
+use crate::agent::codex_cli::{configured_mcp_servers, features_list, find_codex, isolation_args, known_features};
 
 /// The most runs at once: more only wait longer for the ChatGPT image
 /// allowance (and once it is spent, each wait leaves more runs stalled).
@@ -100,16 +100,6 @@ pub(crate) fn image_generation_on(bin: &Path) -> bool {
     feature_enabled(&features_list(bin), "image_generation")
 }
 
-fn features_list(bin: &Path) -> String {
-    crate::find_bin::command(bin)
-        .args(["features", "list"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-        .unwrap_or_default()
-}
-
 /// Whether `codex features list` (`name  stage  true|false` rows) has
 /// `feature` turned on.
 fn feature_enabled(list: &str, feature: &str) -> bool {
@@ -121,9 +111,7 @@ fn feature_enabled(list: &str, feature: &str) -> bool {
 
 /// `$CODEX_HOME`, else `~/.codex`.
 fn codex_home() -> PathBuf {
-    std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".codex"))
+    crate::agent::models::codex_home().unwrap_or_else(|| PathBuf::from(".codex"))
 }
 
 /// The shape to ask for: the image tool draws 3:2, 2:3 or square.
@@ -282,7 +270,7 @@ async fn run_in_turn(
 async fn run_once(bin: &Path, model: Option<&str>, request: &ArtRequest) -> anyhow::Result<GeneratedImage> {
     let dir = tempdir()?;
     let known = known_features(bin);
-    let mut all = args(model, &dir.0, isolation_args(&configured_mcp_servers(), known), known);
+    let mut all = args(model, &dir.0, isolation_args(&configured_mcp_servers(), &known), &known);
     all.splice(1..1, image_args(&request.references));
     let mut command = crate::find_bin::command(bin);
     command.args(all).current_dir(&dir.0);

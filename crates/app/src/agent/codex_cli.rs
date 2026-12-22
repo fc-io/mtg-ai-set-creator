@@ -23,9 +23,10 @@
 //! executable (`MTG_CODEX_MODEL`, `MTG_REASONING_EFFORT`, `MTG_CODEX_BIN`;
 //! [`crate::settings`]).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use anyhow::bail;
 use futures::FutureExt as _;
@@ -168,12 +169,7 @@ const DISABLED_FEATURES: [&str; 9] = [
 /// else `~/.codex/config.toml`), so each can be turned off: `-c
 /// mcp_servers={}` merges with the config instead of replacing it.
 pub(crate) fn configured_mcp_servers() -> Vec<String> {
-    let home =
-        std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|home| home.join(".codex")));
-    let Some(text) = home.and_then(|home| std::fs::read_to_string(home.join("config.toml")).ok()) else {
-        return Vec::new();
-    };
-    mcp_server_names(&text)
+    super::models::codex_config().map(|text| mcp_server_names(&text)).unwrap_or_default()
 }
 
 fn mcp_server_names(config: &str) -> Vec<String> {
@@ -185,23 +181,35 @@ fn mcp_server_names(config: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The features this `codex` knows (`codex features list`), asked once.
-pub(crate) fn known_features(bin: &Path) -> &'static [String] {
-    static KNOWN: OnceLock<Vec<String>> = OnceLock::new();
-    KNOWN.get_or_init(|| {
-        crate::find_bin::command(bin)
-            .args(["features", "list"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map(|out| {
-                String::from_utf8_lossy(&out.stdout)
-                    .lines()
-                    .filter_map(|line| line.split_whitespace().next().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default()
-    })
+/// `codex features list`'s output: a `name  stage  true|false` row per
+/// feature; empty when it fails.
+pub(crate) fn features_list(bin: &Path) -> String {
+    crate::find_bin::command(bin)
+        .args(["features", "list"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// The feature names in [`features_list`]'s output.
+fn feature_names(list: &str) -> Vec<String> {
+    list.lines().filter_map(|line| line.split_whitespace().next().map(String::from)).collect()
+}
+
+/// The features this `codex` knows (`codex features list`), asked once
+/// per executable: they change only with the CLI.
+pub(crate) fn known_features(bin: &Path) -> Vec<String> {
+    static KNOWN: Mutex<BTreeMap<PathBuf, Vec<String>>> = Mutex::new(BTreeMap::new());
+    if let Some(known) = KNOWN.lock().ok().and_then(|known| known.get(bin).cloned()) {
+        return known;
+    }
+    let found = feature_names(&features_list(bin));
+    if let Ok(mut known) = KNOWN.lock() {
+        known.insert(bin.to_path_buf(), found.clone());
+    }
+    found
 }
 
 /// The overrides that isolate a run from the user's Codex setup: no notify
@@ -283,7 +291,7 @@ async fn run(
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<Turn> {
     set_folder_there(cwd)?;
-    let isolation = isolation_args(&configured_mcp_servers(), known_features(bin));
+    let isolation = isolation_args(&configured_mcp_servers(), &known_features(bin));
     let mut command = crate::find_bin::command(bin);
     command.args(args(options, cwd, isolation, mode)).current_dir(cwd);
     let mode = mode.clone();
@@ -545,6 +553,24 @@ echo '{"type":"turn.completed"}'"#,
         let reply = futures::executor::block_on(run);
         let err = reply.unwrap_err().to_string();
         assert!(err.contains("isn't there") && !err.contains("couldn't start"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn asks_each_codex_for_its_features_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let count = dir.path().join("asked");
+        let fake = |name: &str, features: &str| {
+            let body = format!("echo x >> '{}'\nprintf '{features}'", count.display());
+            crate::cli_process::tests::fake_cli(dir.path(), name, &body)
+        };
+        let old = fake("codex-old", "plugins  stable  true\\n");
+        let new = fake("codex-new", "plugins  stable  true\\napps  beta  false\\n");
+        assert_eq!(known_features(&old), ["plugins"]);
+        assert_eq!(known_features(&new), ["plugins", "apps"], "another codex is asked too");
+        assert_eq!(known_features(&old), ["plugins"]);
+        assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 2, "each asked once");
+        assert_eq!(feature_names("a  stable  true\n\nb x false\n"), ["a", "b"]);
     }
 
     #[test]
