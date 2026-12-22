@@ -18,16 +18,16 @@
 //! (`MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`, `MTG_CLAUDE_BIN`;
 //! [`crate::settings`]).
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
-use std::sync::{Arc, Mutex, Weak};
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::bail;
 use futures::FutureExt as _;
-use futures::channel::{mpsc::UnboundedSender, oneshot};
+use futures::channel::mpsc::UnboundedSender;
 use futures::future::BoxFuture;
 use serde_json::Value;
+
+pub use crate::cli_process::kill_all;
+use crate::cli_process::{last_lines, set_folder_there, stream_lines};
 
 use super::session::{Mode, SessionCli, Turn};
 use super::{AgentBackend, AgentReply, AgentRequest, prompt};
@@ -140,44 +140,6 @@ pub(crate) fn new_session_id() -> String {
     format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
 }
 
-/// Kills the child when the answer is dropped (cancelled) before it's done.
-pub(crate) struct KillOnDrop(Arc<Mutex<Option<Child>>>);
-
-/// Every child a [`KillOnDrop`] guards, so quitting can kill them all
-/// ([`kill_all`]): the app exits without dropping its tasks.
-static GUARDED: Mutex<Vec<Weak<Mutex<Option<Child>>>>> = Mutex::new(Vec::new());
-
-impl KillOnDrop {
-    pub(crate) fn new(child: Arc<Mutex<Option<Child>>>) -> Self {
-        if let Ok(mut guarded) = GUARDED.lock() {
-            guarded.retain(|child| child.strong_count() > 0);
-            guarded.push(Arc::downgrade(&child));
-        }
-        Self(child)
-    }
-}
-
-/// Kills every CLI child still running (the agent's and the art's), when
-/// the app quits.
-pub fn kill_all() {
-    let guarded = GUARDED.lock().map(|mut guarded| std::mem::take(&mut *guarded)).unwrap_or_default();
-    for child in guarded.iter().filter_map(Weak::upgrade) {
-        if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-            child.kill().ok();
-            child.wait().ok();
-        }
-    }
-}
-
-impl Drop for KillOnDrop {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.0.lock().ok().and_then(|mut child| child.take()) {
-            child.kill().ok();
-            child.wait().ok();
-        }
-    }
-}
-
 /// The command line, without the prompt (which goes on stdin): `effort`
 /// only when one is picked; for [`Mode::New`], `--session-id new_id`.
 fn args(model: &str, effort: Option<&str>, mode: &Mode, new_id: &str) -> Vec<String> {
@@ -231,49 +193,22 @@ async fn run(
 ) -> anyhow::Result<Turn> {
     set_folder_there(cwd)?;
     let new_id = new_session_id();
-    let mut child = crate::find_bin::command(bin)
-        .args(args(model, effort, mode, &new_id))
-        .current_dir(cwd)
-        .env_remove("CLAUDECODE")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("couldn't start {}", bin.display()))?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
-    let stdout = child.stdout.take().expect("piped stdout");
-    let mut stderr = child.stderr.take().expect("piped stderr");
-    let child = Arc::new(Mutex::new(Some(child)));
-    let guard = KillOnDrop::new(child.clone());
-
-    let (done_tx, done_rx) = oneshot::channel();
+    let mut command = crate::find_bin::command(bin);
+    command.args(args(model, effort, mode, &new_id)).current_dir(cwd).env_remove("CLAUDECODE");
     let mode = mode.clone();
-    let (model, effort, bin) = (model.to_string(), effort.map(String::from), bin.to_path_buf());
-    std::thread::Builder::new().name("claude-cli".into()).spawn(move || {
-        let result = (|| {
-            stdin.write_all(input.as_bytes())?;
-            drop(stdin);
-            let mut events = Events::default();
-            for line in BufReader::new(stdout).lines() {
-                if let Some(delta) = events.take(&line?)
-                    && let Some(stream) = &stream
-                {
-                    stream.unbounded_send(delta).ok();
-                }
-            }
-            let mut errors = String::new();
-            stderr.read_to_string(&mut errors).ok();
-            if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-                child.wait().ok();
-            }
-            let ran = std::mem::take(&mut events.seen).ran(&model, effort.as_deref(), &bin);
-            events.finish(&mode, new_id, &errors).map(|turn| Turn { ran: Some(ran), ..turn })
-        })();
-        done_tx.send(result).ok();
-    })?;
-    let answer = done_rx.await.map_err(|_| anyhow!("the Claude CLI thread stopped"))?;
-    drop(guard);
-    answer
+    let (model, effort, ran_bin) = (model.to_string(), effort.map(String::from), bin.to_path_buf());
+    let on_line = move |events: &mut Events, line: &str| {
+        if let Some(delta) = events.take(line)
+            && let Some(stream) = &stream
+        {
+            stream.unbounded_send(delta).ok();
+        }
+    };
+    let finish = move |mut events: Events, errors: &str| {
+        let ran = std::mem::take(&mut events.seen).ran(&model, effort.as_deref(), &ran_bin);
+        events.finish(&mode, new_id, errors).map(|turn| Turn { ran: Some(ran), ..turn })
+    };
+    stream_lines(command, bin, "Claude CLI", input, Events::default(), on_line, finish).await
 }
 
 /// What the stream-json events said so far.
@@ -360,58 +295,13 @@ fn finish(streamed: String, result: Option<Value>, stderr: &str) -> anyhow::Resu
     Ok(if text.is_empty() { streamed } else { text })
 }
 
-/// The CLIs run in the set's folder; when it isn't there, spawning fails
-/// with "No such file or directory", which reads as if the CLI were
-/// missing. Says what is.
-pub(crate) fn set_folder_there(cwd: &Path) -> anyhow::Result<()> {
-    if !cwd.is_dir() {
-        bail!("the set's folder {} isn't there; open a set with File ▸ Open Set Folder…", cwd.display());
-    }
-    Ok(())
-}
-
-pub(crate) fn last_lines(text: &str, count: usize) -> String {
-    let lines: Vec<_> = text.lines().collect();
-    lines[lines.len().saturating_sub(count)..].join("\n")
-}
-
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
     use serde_json::json;
-    #[cfg(unix)]
-    use std::process::Command;
-
-    /// [`kill_all`] kills every guarded child in the process: the test of
-    /// it takes this for writing, tests that run guarded children for
-    /// reading, so it never kills theirs.
-    pub(crate) static GUARDED_CHILDREN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
     #[cfg(unix)]
-    #[test]
-    fn quitting_kills_the_guarded_children() {
-        let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
-        let child = Command::new("sleep").arg("30").spawn().unwrap();
-        let pid = child.id();
-        let child = Arc::new(Mutex::new(Some(child)));
-        let guard = KillOnDrop::new(child.clone());
-        kill_all();
-        assert!(child.lock().unwrap().is_none());
-        // Gone: `kill -0` finds no such process.
-        let alive = Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().unwrap();
-        assert!(!alive.success());
-        drop(guard);
-    }
-
-    /// A fake `claude` at `dir/claude`: a shell script running `body`.
-    #[cfg(unix)]
-    pub(crate) fn fake_cli(dir: &Path, name: &str, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
-        let bin = dir.join(name);
-        std::fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        bin
-    }
+    use crate::cli_process::tests::{GUARDED_CHILDREN, fake_cli};
 
     #[cfg(unix)]
     #[test]
@@ -492,10 +382,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
     #[test]
     fn says_when_the_set_folder_is_missing() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(set_folder_there(dir.path()).is_ok());
         let gone = dir.path().join("gone");
-        let err = set_folder_there(&gone).unwrap_err().to_string();
-        assert!(err.contains("isn't there") && err.contains("gone"), "{err}");
         let run = run(Path::new("/bin/sh"), "sonnet", None, &Mode::OneShot, &gone, String::new(), None);
         let reply = futures::executor::block_on(run);
         assert!(reply.unwrap_err().to_string().contains("isn't there"));

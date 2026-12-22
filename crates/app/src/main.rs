@@ -42,6 +42,7 @@ mod card_list;
 mod card_names;
 mod card_tab;
 mod cards_view;
+mod cli_process;
 mod commands;
 mod compare_view;
 mod console;

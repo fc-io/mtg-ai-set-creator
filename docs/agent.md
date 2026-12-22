@@ -437,7 +437,7 @@ an empty one isn't saved at all.
 - Switching sets stops every chat's answer (each says "Stopped."): an
   answer applies its changes to the set that is open, so it can't finish
   in another. Quitting stops them too and kills every CLI the agent or the
-  art started (`claude_cli::kill_all`; quitting doesn't drop the tasks
+  art started (`cli_process::kill_all`; quitting doesn't drop the tasks
   that would kill them).
 - `.mtg/` is neither in the set's history nor shared on GitHub (it is in
   the set's `.gitignore` and the history's `info/exclude`), so chats stay
@@ -1659,8 +1659,9 @@ Claude and Codex CLIs do. Others ignore `chat`.
 
 `reply` runs on a background thread. Dropping the future means the user
 pressed Stop: release whatever is running (kill the process, abort the
-request) in a `Drop` impl, as `claude_cli::KillOnDrop` does (the Codex
-backend uses it too).
+request) in a `Drop` impl, as `cli_process::KillOnDrop` does (the Claude
+and Codex backends run their CLI through `cli_process::stream_lines`,
+which guards it, and the art backends through `art::process`).
 
 For example, an Anthropic API backend (`agent/anthropic_api.rs`) using
 `ANTHROPIC_API_KEY`:

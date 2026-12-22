@@ -23,20 +23,19 @@
 //! executable (`MTG_CODEX_MODEL`, `MTG_REASONING_EFFORT`, `MTG_CODEX_BIN`;
 //! [`crate::settings`]).
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::OnceLock;
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::bail;
 use futures::FutureExt as _;
-use futures::channel::{mpsc::UnboundedSender, oneshot};
+use futures::channel::mpsc::UnboundedSender;
 use futures::future::BoxFuture;
 use serde_json::Value;
 
-use super::claude_cli::{KillOnDrop, last_lines, set_folder_there};
 use super::session::{Mode, SessionCli, Turn};
 use super::{AgentBackend, AgentReply, AgentRequest, prompt};
+use crate::cli_process::{last_lines, set_folder_there, stream_lines};
 
 /// Where `codex` is often installed, for when the app is started from
 /// Finder or a Linux app menu with a short `PATH` (`~/.local/bin` is where
@@ -285,65 +284,39 @@ async fn run(
 ) -> anyhow::Result<Turn> {
     set_folder_there(cwd)?;
     let isolation = isolation_args(&configured_mcp_servers(), known_features(bin));
-    let mut child = crate::find_bin::command(bin)
-        .args(args(options, cwd, isolation, mode))
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("couldn't start {}", bin.display()))?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
-    let stdout = child.stdout.take().expect("piped stdout");
-    let mut stderr = child.stderr.take().expect("piped stderr");
-    let child = Arc::new(Mutex::new(Some(child)));
-    let guard = KillOnDrop::new(child.clone());
-
-    let (done_tx, done_rx) = oneshot::channel();
+    let mut command = crate::find_bin::command(bin);
+    command.args(args(options, cwd, isolation, mode)).current_dir(cwd);
     let mode = mode.clone();
     let (model, effort) = (options.model.map(String::from), options.effort.map(String::from));
-    let bin = bin.to_path_buf();
-    std::thread::Builder::new().name("codex-cli".into()).spawn(move || {
-        let result = (|| {
-            stdin.write_all(input.as_bytes())?;
-            drop(stdin);
-            let mut events = Events::default();
-            for line in BufReader::new(stdout).lines() {
-                let Ok(event) = serde_json::from_str::<Value>(&line?) else {
-                    continue;
-                };
-                if let Some(message) = events.take(&event) {
-                    if let Some(stream) = &stream {
-                        stream.unbounded_send(message).ok();
-                    }
-                }
-            }
-            let mut errors = String::new();
-            stderr.read_to_string(&mut errors).ok();
-            if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-                child.wait().ok();
-            }
-            let session = match &mode {
-                Mode::OneShot => None,
-                Mode::New => events.thread.clone(),
-                Mode::Resume(id) => events.thread.clone().or_else(|| Some(id.clone())),
-            };
-            // What it ran with, from its rollout file ([`super::ran`]).
-            let sessions = super::ran::codex_sessions();
-            let ran = super::ran::codex(
-                sessions.as_deref(),
-                events.thread.as_deref(),
-                model.as_deref(),
-                effort.as_deref(),
-                &bin,
-            );
-            Ok(Turn { answer: events.finish(&errors)?, session, ran: Some(ran) })
-        })();
-        done_tx.send(result).ok();
-    })?;
-    let answer = done_rx.await.map_err(|_| anyhow!("the Codex CLI thread stopped"))?;
-    drop(guard);
-    answer
+    let ran_bin = bin.to_path_buf();
+    let on_line = move |events: &mut Events, line: &str| {
+        let Ok(event) = serde_json::from_str::<Value>(line) else {
+            return;
+        };
+        if let Some(message) = events.take(&event)
+            && let Some(stream) = &stream
+        {
+            stream.unbounded_send(message).ok();
+        }
+    };
+    let finish = move |events: Events, errors: &str| {
+        let session = match &mode {
+            Mode::OneShot => None,
+            Mode::New => events.thread.clone(),
+            Mode::Resume(id) => events.thread.clone().or_else(|| Some(id.clone())),
+        };
+        // What it ran with, from its rollout file ([`super::ran`]).
+        let sessions = super::ran::codex_sessions();
+        let ran = super::ran::codex(
+            sessions.as_deref(),
+            events.thread.as_deref(),
+            model.as_deref(),
+            effort.as_deref(),
+            &ran_bin,
+        );
+        Ok(Turn { answer: events.finish(errors)?, session, ran: Some(ran) })
+    };
+    stream_lines(command, bin, "Codex CLI", input, Events::default(), on_line, finish).await
 }
 
 /// What the JSONL events said so far.
@@ -517,9 +490,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn runs_the_cli_streams_each_message_and_answers_with_the_last() {
-        let _children = super::super::claude_cli::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        let bin = super::super::claude_cli::tests::fake_cli(
+        let bin = crate::cli_process::tests::fake_cli(
             dir.path(),
             "codex",
             r#"case "$1" in
@@ -552,9 +525,9 @@ echo '{"type":"turn.completed"}'"#,
     #[cfg(unix)]
     #[test]
     fn a_cli_that_fails_says_why() {
-        let _children = super::super::claude_cli::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
-        let bin = super::super::claude_cli::tests::fake_cli(
+        let bin = crate::cli_process::tests::fake_cli(
             dir.path(),
             "codex",
             "case \"$1\" in features|--version) exit 0;; esac\ncat > /dev/null\necho 'boom' >&2\nexit 1",
