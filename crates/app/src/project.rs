@@ -82,7 +82,16 @@ fn walk(dir: &Path, depth: usize, expanded: &dyn Fn(&Path) -> bool, out: &mut Ve
             let name = name.to_string_lossy();
             !name.starts_with('.') && name != "target"
         })
-        .map(|entry| (entry.path().is_dir(), entry.path()))
+        .map(|entry| {
+            let path = entry.path();
+            // The listing tells the kind without a stat, but for a link,
+            // whose target's decides.
+            let is_dir = match entry.file_type() {
+                Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+                _ => path.is_dir(),
+            };
+            (is_dir, path)
+        })
         .collect();
     children.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     for (is_dir, path) in children {
@@ -191,10 +200,8 @@ mod tests {
         std::os::unix::fs::symlink(dir.path().join("note.md"), dir.path().join("a-link.md")).unwrap();
         std::os::unix::fs::symlink(dir.path().join("nowhere"), dir.path().join("broken")).unwrap();
         let all = entries(dir.path(), &|path| path.ends_with("linked"));
-        let rows: Vec<(String, usize, bool)> = all
-            .iter()
-            .map(|e| (card::paths::rel(dir.path(), &e.path), e.depth, e.is_dir))
-            .collect();
+        let rows: Vec<(String, usize, bool)> =
+            all.iter().map(|e| (card::paths::rel(dir.path(), &e.path), e.depth, e.is_dir)).collect();
         let row = |path: &str, depth, is_dir| (path.to_string(), depth, is_dir);
         assert_eq!(
             rows,
