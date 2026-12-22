@@ -259,3 +259,33 @@ fn a_back_faces_copies_cycle_through_its_own_printed_art() {
     let behind: Vec<_> = plan.back_images(&images).into_iter().map(|ix| images[ix.unwrap()].1).collect();
     assert_eq!(behind, [Some("art/aberration.png"), Some("art/aberration-2.png"), Some("art/aberration-2.png")]);
 }
+
+#[test]
+fn plans_say_which_cards_they_skip_and_find_cards_in_subfolders() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture_in(root, "card");
+    std::fs::write(root.join("card/broken.toml"), "name = \"Broken\nmana_cost = 1\n").unwrap();
+    std::fs::create_dir(root.join("card/extra")).unwrap();
+    std::fs::write(root.join("card/extra/deep.toml"), "name = \"Deep\"\ntype_line = \"Instant\"\n").unwrap();
+    let recipe = "kind = \"print-run\"\n";
+    let path = run_as(root, "list", recipe, &["2 bolt", "gone", "broken", "deep", "bolt"]);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let art = card::art_match::ArtFolders::new(root);
+    let cards = print_run::generate::set_cards_in(&art);
+    let plan = print::plan_text_with(&art, &cards, &path, &text, None).unwrap();
+    assert_eq!(plan.skipped.len(), 2, "{:?}", plan.skipped);
+    assert_eq!(plan.skipped[0], "gone: no file card/gone.toml");
+    assert!(plan.skipped[1].starts_with("broken: invalid TOML ("), "{:?}", plan.skipped);
+    let names: Vec<(&str, &Path, &str)> =
+        plan.cards.iter().map(|c| (c.name.as_str(), c.path.as_path(), c.card.name.as_str())).collect();
+    assert_eq!(
+        names,
+        [("bolt", root.join("card/bolt.toml").as_path(), "Bolt"), ("deep", &root.join("card/extra/deep.toml"), "Deep")]
+    );
+    let copies: Vec<usize> = plan.copies.iter().map(|c| c.card).collect();
+    assert_eq!(copies, [0, 0, 1, 0]);
+    // The same as planning from the file alone.
+    let alone = print::plan_text(root, &path, &text, None).unwrap();
+    assert_eq!((alone.skipped, alone.copies.len()), (plan.skipped.clone(), plan.copies.len()));
+}
