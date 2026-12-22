@@ -262,10 +262,33 @@ impl SetDialog {
     }
 }
 
-/// `path` with the home folder as `~`, as the dialog shows it.
+/// `path` with the home folder as `~`, as the dialog and the set switcher
+/// show it.
 pub fn tilde(path: &Path) -> String {
-    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
-        Some(rest) => format!("~/{}", card::paths::slashed(&rest)),
+    tilde_in(path, dirs::home_dir().as_deref())
+}
+
+/// [`tilde`] with `home` as the home folder: only whole folder names
+/// count, so `/Users/annabel` isn't `~bel` in `/Users/anna`.
+fn tilde_in(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) => format!("~/{}", card::paths::slashed(rest)),
         None => path.display().to_string(), // slash-ok: a real path, shown as is
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::tilde_in;
+
+    #[test]
+    fn the_home_folder_shows_as_a_tilde() {
+        let home = Path::new("/Users/anna");
+        assert_eq!(tilde_in(Path::new("/Users/anna/Sets/Bjära"), Some(home)), "~/Sets/Bjära");
+        assert_eq!(tilde_in(Path::new("/Users/annabel/Set"), Some(home)), "/Users/annabel/Set");
+        assert_eq!(tilde_in(Path::new("/Volumes/Set"), Some(home)), "/Volumes/Set");
+        assert_eq!(tilde_in(Path::new("/Volumes/Set"), None), "/Volumes/Set");
     }
 }

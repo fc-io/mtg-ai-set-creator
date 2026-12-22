@@ -119,34 +119,6 @@ pub fn ago(seconds: u64) -> String {
     format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
 }
 
-/// How well `query` matches `text`: `None` unless every character of the
-/// query appears in order (case-insensitive); higher is better, rewarding
-/// runs of consecutive characters and matches at word starts.
-pub fn fuzzy_score(query: &str, text: &str) -> Option<i64> {
-    let query: Vec<char> = query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
-    if query.is_empty() {
-        return Some(0);
-    }
-    let text: Vec<char> = text.to_lowercase().chars().collect();
-    let mut score = 0;
-    let mut qi = 0;
-    let mut last: Option<usize> = None;
-    for (ti, &c) in text.iter().enumerate() {
-        if qi < query.len() && c == query[qi] {
-            score += 1;
-            if last.is_some_and(|l| l + 1 == ti) {
-                score += 5;
-            }
-            if ti == 0 || !text[ti - 1].is_alphanumeric() {
-                score += 3;
-            }
-            last = Some(ti);
-            qi += 1;
-        }
-    }
-    (qi == query.len()).then(|| score - text.len() as i64 / 20)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,14 +158,5 @@ mod tests {
         }
         assert_eq!(recent.sets.len(), MAX);
         assert_eq!(recent.sets[0].path, Path::new(&format!("/s{}", MAX + 4)));
-    }
-
-    #[test]
-    fn fuzzy_matches_in_order() {
-        assert!(fuzzy_score("sec", "Second Set SEC").is_some());
-        assert!(fuzzy_score("xyz", "Second Set").is_none());
-        assert!(fuzzy_score("ss", "Second Set").is_some());
-        assert!(fuzzy_score("sam", "Sample Set") > fuzzy_score("sam", "Some Arcane Magic"));
-        assert_eq!(fuzzy_score("", "anything"), Some(0));
     }
 }

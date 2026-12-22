@@ -206,6 +206,14 @@ mod tests {
     }
 
     #[test]
+    fn word_starts_beat_scattered_letters() {
+        let score = |query, text| fuzzy_match(query, text).unwrap().score;
+        assert!(score("sam", "Sample Set") > score("sam", "Some Arcane Magic"));
+        assert!(fuzzy_match("ss", "Second Set").is_some());
+        assert!(fuzzy_match("xyz", "Second Set").is_none());
+    }
+
+    #[test]
     fn positions_are_char_indices() {
         let m = fuzzy_match("éc", "Æther Éclair").unwrap();
         assert_eq!(m.positions, vec![6, 7]);

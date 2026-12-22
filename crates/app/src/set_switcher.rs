@@ -10,6 +10,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::palette::fuzzy::fuzzy_match;
 use crate::recent::{self, RecentSet, RecentSets};
 use crate::{keys, theme};
 
@@ -103,13 +104,13 @@ impl SetSwitcher {
 
     fn filter(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).value().to_string();
-        let mut sets: Vec<(i64, usize)> = self
+        let mut sets: Vec<(i32, usize)> = self
             .items
             .iter()
             .enumerate()
             .filter_map(|(ix, item)| {
                 let haystack = format!("{} {} {}", item.set.name, item.set.code, item.set.path.display());
-                recent::fuzzy_score(&query, &haystack).map(|score| (score, ix))
+                fuzzy_match(&query, &haystack).map(|found| (found.score, ix))
             })
             .collect();
         if !query.trim().is_empty() {
@@ -124,7 +125,7 @@ impl SetSwitcher {
             (Row::ShareOnGitHub, "share on github"),
         ] {
             let no_set = matches!(row, Row::ShareOnGitHub) && self.current.as_os_str().is_empty();
-            if !no_set && recent::fuzzy_score(&query, label).is_some() {
+            if !no_set && fuzzy_match(&query, label).is_some() {
                 self.rows.push(row);
             }
         }
@@ -163,12 +164,13 @@ impl SetSwitcher {
         }
     }
 
-    /// Takes a set off the recent list.
+    /// Takes a set off the recent list (the others aren't read again).
     fn remove(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let item = self.items.remove(ix);
         let mut recent = RecentSets::load();
-        recent.remove(&self.items[ix].set.path);
+        recent.remove(&item.set.path);
         recent.save();
-        self.reload(recent, cx);
+        self.filter(cx);
         crate::menus::refresh(cx);
     }
 
@@ -201,11 +203,7 @@ impl SetSwitcher {
             (true, Some(n)) => format!("{n} cards"),
             (true, None) => String::new(),
         };
-        let home = dirs::home_dir().map(|home| home.to_string_lossy().into_owned());
-        let mut path = item.set.path.to_string_lossy().into_owned();
-        if let Some(home) = home.filter(|home| path.starts_with(home.as_str())) {
-            path = format!("~{}", &path[home.len()..]);
-        }
+        let path = crate::set_dialog::tilde(&item.set.path);
         let text = if item.exists { colors.text } else { colors.text_placeholder };
         let row = Row::Set(ix);
         div()

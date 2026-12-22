@@ -132,7 +132,19 @@ fn typing_filters_sets_and_commands(cx: &mut TestAppContext) {
     assert_eq!(selected(&switcher, cx), 0);
     cx.simulate_keystrokes("enter");
     assert_eq!(events.borrow().as_slice(), ["open bread new_window=false"]);
+    // Accents fold, as in the palette.
+    assert_eq!(type_query(&switcher, "jara brod", cx), ["Bjära Bröd"]);
     assert_eq!(type_query(&switcher, "sample", cx), ["Open Sample Set"]);
     assert_eq!(type_query(&switcher, "github", cx), ["Open from GitHub…", "Share This Set on GitHub…"]);
     assert!(type_query(&switcher, "zzzz", cx).is_empty());
+}
+
+#[gpui_kit::test]
+fn removing_a_set_keeps_the_others(cx: &mut TestAppContext) {
+    let (switcher, cx, _, _, _dir) = open(cx);
+    switcher.update(cx, |this, cx| this.remove(2, cx));
+    let shown = switcher.read_with(cx, |this, _| this.shown());
+    assert_eq!(shown[..3], ["Alpha", "Bjära Bröd", "Open Folder…"]);
+    let cards = switcher.read_with(cx, |this, _| this.items.iter().map(|item| item.cards).collect::<Vec<_>>());
+    assert_eq!(cards, [Some(2), Some(1)]);
 }
