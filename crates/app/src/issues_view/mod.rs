@@ -243,11 +243,13 @@ impl IssuesView {
     }
 
     /// The groups shown now.
+    #[cfg(test)]
     pub fn groups(&self) -> &[Group] {
         &self.groups
     }
 
     /// The flagged cards, in collector-number order.
+    #[cfg(test)]
     pub fn flagged(&self) -> &[Flagged] {
         &self.flagged
     }
