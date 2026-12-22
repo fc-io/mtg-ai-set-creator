@@ -138,6 +138,18 @@ fn one_sided_changes_travel_both_ways() {
 }
 
 #[test]
+fn a_staged_rename_counts_both_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, anna) = two_people(dir.path());
+    // A non-ASCII old name whose third byte is inside a letter.
+    anna.write("Äär.toml", "name = \"Äär\"\n");
+    assert!(matches!(anna.sync(), Outcome::Synced { pushed: true, .. }));
+    assert_eq!(status(&anna.repo).outgoing, 0);
+    anna.repo.git(&["mv", "Äär.toml", "card/åsa.toml"]).unwrap();
+    assert_eq!(status(&anna.repo).outgoing, 2, "the new name and the old one both go out");
+}
+
+#[test]
 fn different_fields_of_one_card_merge_by_themselves() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());

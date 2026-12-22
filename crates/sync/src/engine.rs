@@ -19,7 +19,7 @@
 //! from other threads; everything that changes the index, `HEAD` or the
 //! files holds its lock, the network doesn't.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -113,37 +113,27 @@ pub fn status(repo: &Repo) -> Status {
     let conflicts = state.as_ref().map_or(0, |state| state.files.len());
     let conflicts_since = state.as_ref().map_or(0, |state| state.since);
     let held = card::history::held(&repo.root);
-    let uncommitted = repo
+    // A rename changes two files: the new name and the old one.
+    let uncommitted: Vec<String> = repo
         .git(&["status", "--porcelain", "-z", "--untracked-files=all"])
         .map(|out| {
-            out.split('\0')
-                .filter(|entry| !entry.is_empty())
-                .filter(|entry| entry.len() > 3 && !entry.starts_with('R'))
-                .map(|entry| entry[3..].to_string())
+            card::git_status::parse(&out)
+                .into_iter()
+                .flat_map(|entry| std::iter::once(entry.path).chain(entry.from))
                 .filter(|file| !held.contains(file))
-                .collect::<Vec<_>>()
+                .collect()
         })
         .unwrap_or_default();
-    let names = |range: &str| -> Vec<String> {
-        repo.git(&["diff", "--name-only", "-z", "--no-renames", range])
-            .map(|out| out.split('\0').filter(|name| !name.is_empty()).map(String::from).collect())
-            .unwrap_or_default()
+    let names = |out: anyhow::Result<String>| -> BTreeSet<String> {
+        out.map(|out| out.split('\0').filter(|name| !name.is_empty()).map(String::from).collect()).unwrap_or_default()
     };
+    let diff = |range: &str| names(repo.git(&["diff", "--name-only", "-z", "--no-renames", range]));
     let (mut outgoing, incoming) = match (repo.rev("HEAD"), repo.rev(REMOTE_REF)) {
-        (Some(_), Some(_)) => (names(&format!("{REMOTE_REF}...HEAD")), names(&format!("HEAD...{REMOTE_REF}")).len()),
-        (Some(head), None) if shared => (
-            repo.git(&["ls-tree", "-r", "--name-only", "-z", &head])
-                .map(|out| out.split('\0').filter(|name| !name.is_empty()).map(String::from).collect())
-                .unwrap_or_default(),
-            0,
-        ),
-        _ => (Vec::new(), 0),
+        (Some(_), Some(_)) => (diff(&format!("{REMOTE_REF}...HEAD")), diff(&format!("HEAD...{REMOTE_REF}")).len()),
+        (Some(head), None) if shared => (names(repo.git(&["ls-tree", "-r", "--name-only", "-z", &head])), 0),
+        _ => (BTreeSet::new(), 0),
     };
-    for file in uncommitted {
-        if !outgoing.contains(&file) {
-            outgoing.push(file);
-        }
-    }
+    outgoing.extend(uncommitted);
     Status {
         outgoing: outgoing.len(),
         incoming,

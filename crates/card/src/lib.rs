@@ -42,6 +42,7 @@ pub mod fold;
 pub mod folders;
 pub mod frame_color;
 pub mod fresh;
+pub mod git_status;
 pub mod goals;
 pub mod history;
 pub mod image_file;
