@@ -36,27 +36,12 @@ fn is_word_start(text: &[char], ix: usize) -> bool {
     !previous.is_alphanumeric() || (previous.is_lowercase() && text[ix].is_uppercase())
 }
 
-/// `c` lowercased and without its diacritics (ä → a, Å → a, ø → o, é → e),
-/// one character for one, so indices stay aligned.
+/// `c` lowercased and without its diacritics (ä → a, Å → a, ø → o, é → e,
+/// ș → s), one character for one, so indices stay aligned: the set's own
+/// table ([`card::fold::fold_letter`]), so the pickers fold every letter
+/// file names do.
 pub fn fold(c: char) -> char {
-    let c = c.to_lowercase().next().unwrap_or(c);
-    match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ą' => 'a',
-        'ç' | 'ć' | 'č' => 'c',
-        'ð' | 'ď' => 'd',
-        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' => 'e',
-        'ì' | 'í' | 'î' | 'ï' | 'ī' => 'i',
-        'ł' | 'ľ' => 'l',
-        'ñ' | 'ń' | 'ň' => 'n',
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
-        'ř' => 'r',
-        'ś' | 'š' => 's',
-        'ť' => 't',
-        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
-        'ý' | 'ÿ' => 'y',
-        'ź' | 'ż' | 'ž' => 'z',
-        c => c,
-    }
+    card::fold::fold_letter(c.to_lowercase().next().unwrap_or(c))
 }
 
 /// `text` folded ([`fold`]), for comparing names whole.
@@ -214,6 +199,10 @@ mod tests {
         assert!(fuzzy_match("fargstark", "Färgstark").is_some());
         assert!(fuzzy_match("angsmoss", "Ängsmossa").is_some());
         assert_eq!(fuzzy_match("ang", "Ängel").unwrap().positions, [0, 1, 2]);
+        // Every letter the set's file names fold.
+        assert!(fuzzy_match("bucuresti", "București").is_some());
+        assert!(fuzzy_match("tirgu mures", "Țîrgu Mureş").is_some());
+        assert!(fuzzy_match("dogu", "Doğu").is_some());
     }
 
     #[test]

@@ -24,6 +24,14 @@ pub fn fold(text: &str) -> String {
     out
 }
 
+/// `ch` as one plain letter: the first of [`fold`]'s (`ä` → `a`,
+/// `ß` → `s`, `Æ` → `A`), or `ch` itself. One character for one, for
+/// matchers that highlight by character position (the pickers' fuzzy
+/// match).
+pub fn fold_letter(ch: char) -> char {
+    fold_char(ch).and_then(|plain| plain.chars().next()).unwrap_or(ch)
+}
+
 /// One letter without its accent (`ß` → `ss`), or `None` when it has no
 /// folding.
 fn fold_char(ch: char) -> Option<&'static str> {
@@ -72,7 +80,19 @@ fn fold_char(ch: char) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::fold;
+    use super::{fold, fold_letter};
+
+    #[test]
+    fn fold_letter_is_the_first_letter_of_fold() {
+        for ch in "àáâãäåāăąÄæÆçćčđðéėěğıįİłĺñöøőœŕřșşßẞțţþüųÿž".chars() {
+            let folded = fold(&ch.to_string());
+            assert_eq!(fold_letter(ch), folded.chars().next().unwrap(), "{ch}");
+            assert_ne!(fold_letter(ch), ch, "{ch} folds");
+        }
+        for ch in "aZ9 -竜".chars() {
+            assert_eq!(fold_letter(ch), ch);
+        }
+    }
 
     #[test]
     fn folds_accented_letters_and_keeps_the_rest() {
