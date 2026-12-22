@@ -129,6 +129,21 @@ pub(crate) fn alpha_at(mask: &Placed, x: i32, y: i32) -> u32 {
     mask.pix.data()[((my * mask.pix.width() as i32 + mx) * 4 + 3) as usize] as u32
 }
 
+/// The alpha of `mask` along the card's physical row `y` from `x`, `w`
+/// pixels: [`alpha_at`] for each, 0 outside it.
+pub(crate) fn alpha_row(mask: &Placed, x: i32, y: i32, w: usize) -> impl Iterator<Item = u8> + '_ {
+    let (mw, mh) = (mask.pix.width() as i32, mask.pix.height() as i32);
+    let my = y - mask.y;
+    let row = (0..mh).contains(&my).then(|| &mask.pix.data()[(my * mw * 4) as usize..((my + 1) * mw * 4) as usize]);
+    (0..w as i32).map(move |i| {
+        let mx = x + i - mask.x;
+        match row {
+            Some(row) if (0..mw).contains(&mx) => row[mx as usize * 4 + 3],
+            _ => 0,
+        }
+    })
+}
+
 /// The pixel of `image` at the card's physical pixel `x, y`
 /// (premultiplied RGBA; transparent outside it).
 fn pixel_at(image: &Placed, x: i32, y: i32) -> [u8; 4] {
@@ -259,6 +274,22 @@ mod tests {
         let at = [(5, 5), (95, 5), (95, 100), (50, 199), (5, 100)];
         let got: Vec<usize> = at.iter().map(|&(x, y)| main_color(&five, 5, x, y)).collect();
         assert_eq!(got, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_row_of_alphas_is_each_pixels() {
+        let mut pix = Pixmap::new(5, 3).unwrap();
+        for (i, px) in pix.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            *px = [0, 0, 0, (i * 17) as u8];
+        }
+        let mask = Placed { pix: Arc::new(pix), x: 2, y: 1 };
+        for y in -1..6 {
+            for x in -3..9 {
+                let row: Vec<u32> = alpha_row(&mask, x, y, 7).map(u32::from).collect();
+                let each: Vec<u32> = (0..7).map(|i| alpha_at(&mask, x + i, y)).collect();
+                assert_eq!(row, each, "from {x}, {y}");
+            }
+        }
     }
 
     #[test]

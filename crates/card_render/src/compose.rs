@@ -144,10 +144,14 @@ impl<'a> Ctx<'a> {
         let file = own.or(layer.file.as_deref())?.replace("{border}", border_key(self.card.border()));
         let placed = self.place(layer, &file)?;
         let mut mask = resvg::tiny_skia::Mask::new(canvas.pix.width(), canvas.pix.height())?;
-        let w = canvas.pix.width() as i32;
-        for (i, m) in mask.data_mut().iter_mut().enumerate() {
-            let (x, y) = (i as i32 % w, i as i32 / w);
-            *m = 255 - blend::alpha_at(&placed, x, y) as u8;
+        let w = canvas.pix.width() as usize;
+        let data = mask.data_mut();
+        // Clear outside the border's image, its alpha's inverse inside.
+        data.fill(255);
+        for (row, line) in data.chunks_exact_mut(w).enumerate() {
+            for (m, a) in line.iter_mut().zip(blend::alpha_row(&placed, 0, row as i32, w)) {
+                *m = 255 - a;
+            }
         }
         Some(mask)
     }
@@ -333,17 +337,15 @@ pub(crate) fn blit(canvas: &mut Canvas, placed: &Placed, opacity: f32) {
 /// too).
 fn masked(placed: &Placed, mask: &Placed) -> Placed {
     let mut pix = (*placed.pix).clone();
-    let (w, h) = (pix.width() as i32, pix.height() as i32);
-    let data = pix.data_mut();
-    for y in 0..h {
-        for x in 0..w {
-            let k = blend::alpha_at(mask, placed.x + x, placed.y + y);
+    let w = pix.width() as usize;
+    for (y, line) in pix.data_mut().chunks_exact_mut(w * 4).enumerate() {
+        let alphas = blend::alpha_row(mask, placed.x, placed.y + y as i32, w);
+        for (px, k) in line.as_chunks_mut::<4>().0.iter_mut().zip(alphas) {
             if k == 255 {
                 continue;
             }
-            let at = ((y * w + x) * 4) as usize;
-            for c in &mut data[at..at + 4] {
-                *c = ((*c as u32 * k + 127) / 255) as u8;
+            for c in px {
+                *c = ((*c as u32 * k as u32 + 127) / 255) as u8;
             }
         }
     }
