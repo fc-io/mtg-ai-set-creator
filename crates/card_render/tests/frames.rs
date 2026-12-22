@@ -133,3 +133,41 @@ fn lands_of_three_colours() {
         &[(TEXT_LEFT, gold), (TEXT_MIDDLE, gold), (TEXT_RIGHT, gold), (TITLE_MIDDLE, gold)],
     );
 }
+
+/// Blended frames drawn one after another with the same template (its
+/// caches warm) are the same as each drawn with a template just loaded.
+#[test]
+fn blends_drawn_in_turn_match_fresh_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let cards: Vec<Card> = [
+        ("white, blue", "Creature", "{W}{U}"),
+        ("white, blue, vertical", "Creature", "{W}{U}"),
+        ("white, blue, overlay", "Creature", "{W}{U}"),
+        ("green, white, blue, radial", "Legendary Creature", "{G}{W}{U}"),
+        ("artifact, blue", "Artifact Creature", "{2}{U}"),
+        ("land, red, green, white", "Land", ""),
+        ("blue, white", "Creature", "{W/U}{W/U}"),
+        ("white, blue", "Enchantment", "{W}{U}"),
+    ]
+    .iter()
+    .map(|(color, types, cost)| {
+        let mut card = Card::named("Blend");
+        card.color = Some((*color).into());
+        card.type_line = Some((*types).into());
+        card.mana_cost = Some((*cost).into());
+        card.rules_text = Some("Flying".into());
+        card.power = Some("2".into());
+        card.toughness = Some("2".into());
+        card
+    })
+    .collect();
+    let set = SetMeta::default();
+    let draw = |card: &Card| card_render::render(card, &set, root, &RenderOptions::default()).unwrap();
+    let in_turn: Vec<RgbaImage> = cards.iter().chain(&cards).map(draw).collect();
+    for (i, card) in cards.iter().enumerate() {
+        card_render::invalidate_template(root);
+        let fresh = draw(card);
+        assert!(fresh == in_turn[i] && fresh == in_turn[i + cards.len()], "card {i} differs");
+    }
+}
