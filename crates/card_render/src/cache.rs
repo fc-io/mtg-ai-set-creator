@@ -124,6 +124,27 @@ mod tests {
     }
 
     #[test]
+    fn key_follows_the_sets_keywords_and_metadata_both_ways() {
+        let dir = tempfile::tempdir().unwrap();
+        let card = Card::named("Bolt");
+        let opts = RenderOptions::default();
+        let key = |set: &SetMeta| cache_key(&card, set, dir.path(), &opts);
+        let keyword = card::keywords::Keyword { name: "Surge".into(), reminder: "Draw.".into(), ..Default::default() };
+        let one = SetMeta { keywords: vec![keyword.clone()], ..SetMeta::default() };
+        let mut two = one.clone();
+        two.keywords[0].reminder = "Draw two.".into();
+        let renamed = SetMeta { name: "Other".into(), ..one.clone() };
+        let (k1, k2, k3) = (key(&one), key(&two), key(&renamed));
+        assert_ne!(k1, k2, "a keyword's reminder");
+        assert_ne!(k1, k3, "the set's name");
+        assert_ne!(k2, k3);
+        // Alternating between sets gives each its own key again.
+        for _ in 0..2 {
+            assert_eq!((key(&one), key(&two), key(&renamed)), (k1, k2, k3));
+        }
+    }
+
+    #[test]
     fn art_added_in_a_nested_subfolder_changes_the_key() {
         let dir = tempfile::tempdir().unwrap();
         let nested = dir.path().join("card art/red/old");
