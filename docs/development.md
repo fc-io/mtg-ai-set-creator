@@ -1158,6 +1158,11 @@ puts it in a view at a given width. It is cached on two levels:
    memory, so showing it again (reopening a card) is instant.
 
 Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
+Making a key stamps files and serialises the card and the set (most of
+a millisecond), so each slot keeps its last key and uses it again while
+its card, set and options are the same (`card_image::State::key_for`),
+until the watcher sees the set's files change (`live_image::refresh`
+calls `card_image::files_changed`) or 500 ms pass.
 Drawing and scaling run on the render queue (`card_image/queue.rs`): a
 worker thread per core but two, drawing several cards at once, one job
 per slot at a time (zooming through sizes draws the last one). Workers

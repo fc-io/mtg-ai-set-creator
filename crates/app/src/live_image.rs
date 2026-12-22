@@ -40,6 +40,8 @@ pub fn file_img(path: PathBuf, cx: &App) -> Img {
 /// Drops the images of files that changed: those drawn whose stamp is new,
 /// and any image among `changed` (the watcher's paths). Returns how many.
 pub fn refresh(changed: &HashSet<PathBuf>, window: &mut Window, cx: &mut App) -> usize {
+    // The card images' keys stamp the files too.
+    crate::card_image::files_changed(cx);
     let mut paths = match cx.try_global::<Shown>() {
         Some(shown) => restamp(&mut shown.0.borrow_mut()),
         None => Vec::new(),

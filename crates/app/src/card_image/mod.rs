@@ -54,6 +54,12 @@ const FADE: Duration = Duration::from_millis(100);
 /// already in memory (about 1 ms each at 1×); the rest wait for a job.
 const SYNC_BUDGET: Duration = Duration::from_millis(4);
 const FRAME: Duration = Duration::from_millis(16);
+/// How long a view's cache key is used again for the same card, set and
+/// options ([`State::key_for`]) without asking the files: the watcher's
+/// [`files_changed`] makes it ask at once; this is in case it can't.
+const KEY_FRESH: Duration = Duration::from_millis(500);
+/// Views whose keys are kept; past this, all are made again.
+const KEYS_KEPT: usize = 4096;
 
 /// A display copy: the full render's key and its width in pixels.
 type SizedKey = (blake3::Hash, u32);
@@ -98,6 +104,36 @@ struct State {
     tick: u64,
     disk: Option<PathBuf>,
     log: bool,
+    /// Each view's last cache key ([`State::key_for`]).
+    keys: HashMap<SharedString, KeyMemo>,
+    /// The sets drawn lately, each with an id the keys name it by.
+    sets: Vec<(SetMeta, u64)>,
+    /// Bumped when the set's files change ([`files_changed`]).
+    files_epoch: u64,
+}
+
+/// A view's cache key and what it was made from.
+struct KeyMemo {
+    card: Card,
+    root: PathBuf,
+    scale: u32,
+    art: Option<String>,
+    face: usize,
+    set: u64,
+    files_epoch: u64,
+    at: Instant,
+    key: blake3::Hash,
+}
+
+/// How many sets [`State::sets`] keeps (a window or two each).
+const SETS_KEPT: usize = 4;
+
+/// Makes every view ask the files for its cache key again: the watcher
+/// saw files of the set change (art, a template, another card).
+pub fn files_changed(cx: &App) {
+    if let Some(images) = cx.try_global::<CardImages>() {
+        images.0.borrow_mut().files_epoch += 1;
+    }
 }
 
 struct Failed {
@@ -278,13 +314,13 @@ fn view_opts(
     let radius = corner_radius(width);
     let (width, height) = crate::card_tab::rotation::turned_size(width, height, turns);
     let opts = RenderOptions { art_override: art, face, ..options_for(pw) };
-    let key = card_render::cache_key(card, set, root, &opts);
     let slot = slot.into();
     let Some(images) = cx.try_global::<CardImages>() else {
         return skeleton(width, height, cx).into_any_element();
     };
     let (shown, to_drop, job, first_wait) = {
         let mut state = images.0.borrow_mut();
+        let key = state.key_for(&slot, card, set, root, &opts);
         let wanted = (key, pw);
         if let Some(ticket) = state.tickets.get(&wanted) {
             // Still on screen: its job keeps its place ahead of the rest.
@@ -375,6 +411,60 @@ fn ease_out(t: f32) -> f32 {
 }
 
 impl State {
+    /// [`card_render::cache_key`] of what `slot` draws. Making it reads the
+    /// card's art folders and stamps its files and serialises the card and
+    /// the set, so a view drawn again with the same card, set and options
+    /// uses its last key, until the set's files change ([`files_changed`])
+    /// or [`KEY_FRESH`] has passed.
+    fn key_for(
+        &mut self,
+        slot: &SharedString,
+        card: &Card,
+        set: &SetMeta,
+        root: &Path,
+        opts: &RenderOptions,
+    ) -> blake3::Hash {
+        let set_id = match self.sets.iter().find(|(known, _)| known == set) {
+            Some((_, id)) => *id,
+            None => {
+                self.tick += 1;
+                if self.sets.len() >= SETS_KEPT {
+                    self.sets.remove(0);
+                }
+                self.sets.push((set.clone(), self.tick));
+                self.tick
+            }
+        };
+        let now = Instant::now();
+        if let Some(memo) = self.keys.get(slot)
+            && memo.set == set_id
+            && memo.files_epoch == self.files_epoch
+            && now - memo.at < KEY_FRESH
+            && (memo.scale, memo.face, &memo.art) == (opts.scale, opts.face, &opts.art_override)
+            && memo.root == root
+            && memo.card == *card
+        {
+            return memo.key;
+        }
+        let key = card_render::cache_key(card, set, root, opts);
+        if self.keys.len() >= KEYS_KEPT {
+            self.keys.clear();
+        }
+        let memo = KeyMemo {
+            card: card.clone(),
+            root: root.to_path_buf(),
+            scale: opts.scale,
+            art: opts.art_override.clone(),
+            face: opts.face,
+            set: set_id,
+            files_epoch: self.files_epoch,
+            at: now,
+            key,
+        };
+        self.keys.insert(slot.clone(), memo);
+        key
+    }
+
     /// A job making `card`'s render `key` with `opts` and its copy at
     /// `size`, for `slot`; with the full render if memory has it.
     fn job(
@@ -772,7 +862,7 @@ mod tests {
     use gpui_kit::{RenderImage, SharedString};
     use image::RgbaImage;
 
-    use super::{FULL_BUDGET, SYNC_BUDGET, State, catching, closest_larger, render_image, store};
+    use super::{FULL_BUDGET, KEY_FRESH, SYNC_BUDGET, State, catching, closest_larger, render_image, store};
 
     fn state_with_full(key: blake3::Hash, width: u32) -> State {
         let mut full = store::FullImages::new(FULL_BUDGET);
@@ -791,6 +881,51 @@ mod tests {
         let err = catching::<()>(|| panic!("{} halves", 2)).unwrap_err();
         assert_eq!(err.to_string(), "the renderer panicked: 2 halves");
         assert_eq!(catching(|| Ok(3)).unwrap(), 3);
+    }
+
+    /// A view's key follows its card, set and options at once, and the
+    /// set's files once they change (or a moment later).
+    #[test]
+    fn a_views_key_follows_what_it_draws_and_the_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("card art")).unwrap();
+        let card = card::Card::from_toml("name = \"Bolt\"\nart = \"card art/bolt.png\"\n").unwrap();
+        let set = card::SetMeta::default();
+        let opts = card_render::RenderOptions::default();
+        let slot: SharedString = "preview:bolt".into();
+        let mut state = State::default();
+        let first = state.key_for(&slot, &card, &set, root, &opts);
+        assert_eq!(first, card_render::cache_key(&card, &set, root, &opts));
+        assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+
+        // The card, the set, the options: a new key at once.
+        let mut edited = card.clone();
+        edited.rules_text = Some("Deal 3.".into());
+        let key = state.key_for(&slot, &edited, &set, root, &opts);
+        assert_eq!(key, card_render::cache_key(&edited, &set, root, &opts));
+        assert_ne!(key, first);
+        let renamed = card::SetMeta { name: "Other".into(), ..set.clone() };
+        assert_eq!(
+            state.key_for(&slot, &card, &renamed, root, &opts),
+            card_render::cache_key(&card, &renamed, root, &opts)
+        );
+        let back = card_render::RenderOptions { face: 1, ..opts.clone() };
+        assert_eq!(state.key_for(&slot, &card, &set, root, &back), card_render::cache_key(&card, &set, root, &back));
+        assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+
+        // The art file comes: the same until the watcher says so.
+        image::RgbImage::new(4, 3).save(root.join("card art/bolt.png")).unwrap();
+        let drawn = card_render::cache_key(&card, &set, root, &opts);
+        assert_ne!(drawn, first);
+        assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+        state.files_epoch += 1;
+        assert_eq!(state.key_for(&slot, &card, &set, root, &opts), drawn);
+
+        // Without the watcher: once the key is a moment old.
+        std::fs::remove_file(root.join("card art/bolt.png")).unwrap();
+        state.keys.get_mut(&slot).unwrap().at -= KEY_FRESH;
+        assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
     }
 
     #[test]
