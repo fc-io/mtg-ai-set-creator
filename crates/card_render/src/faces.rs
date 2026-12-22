@@ -8,6 +8,7 @@
 
 use std::path::Path;
 
+use card::art_match::ArtFolders;
 use card::{Card, CardLayout, SetMeta};
 use resvg::tiny_skia::Pixmap;
 
@@ -43,10 +44,15 @@ impl Side {
 
 /// The art face `ix` of `card` shows: `art_override` (for the face the
 /// options draw), else the face's `art`, else the image matching its name.
-pub(crate) fn with_art(mut face: Card, root: &Path, art_override: Option<&str>) -> Card {
+pub(crate) fn with_art(face: Card, root: &Path, art_override: Option<&str>) -> Card {
+    with_art_in(face, &ArtFolders::new(root), art_override)
+}
+
+/// [`with_art`] with the set's art folders read once for every face.
+pub(crate) fn with_art_in(mut face: Card, art: &ArtFolders, art_override: Option<&str>) -> Card {
     face.art = match art_override {
         Some(art) => Some(art.to_string()),
-        None => card::art_versions::primary_art(root, &face),
+        None => card::art_versions::primary_art_in(art, &face),
     };
     face
 }
@@ -64,14 +70,20 @@ pub fn drawn_face(card: &Card, face: usize) -> usize {
 }
 
 /// Every face's art as drawn, with `art_override` on face `face`: what a
-/// render depends on besides the card's text.
-pub fn arts(card: &Card, root: &Path, face: usize, art_override: Option<&str>) -> Vec<Option<String>> {
+/// render depends on besides the card's text. `melded` is [`meld_back`].
+pub(crate) fn arts_in(
+    card: &Card,
+    art: &ArtFolders,
+    face: usize,
+    art_override: Option<&str>,
+    melded: Option<&Card>,
+) -> Vec<Option<String>> {
     let drawn = drawn_face(card, face);
     card.face_cards()
         .into_iter()
         .enumerate()
-        .map(|(ix, f)| with_art(f, root, if ix == drawn { art_override } else { None }).art)
-        .chain(meld_back(card, root, face).map(|melded| with_art(melded, root, None).art))
+        .map(|(ix, f)| with_art_in(f, art, if ix == drawn { art_override } else { None }).art)
+        .chain(melded.map(|melded| with_art_in(melded.clone(), art, None).art))
         .collect()
 }
 

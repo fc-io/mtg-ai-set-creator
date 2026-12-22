@@ -87,9 +87,18 @@ impl RenderOptions {
 /// else the card's `art`, else the image in `card art/` matching its name
 /// ([`card::art_versions::primary_art`]).
 pub fn resolved_card<'a>(card: &'a Card, root: &Path, opts: &RenderOptions) -> Cow<'a, Card> {
+    resolved_card_in(card, &card::art_match::ArtFolders::new(root), opts)
+}
+
+/// [`resolved_card`] with the set's art folders already at hand.
+pub(crate) fn resolved_card_in<'a>(
+    card: &'a Card,
+    folders: &card::art_match::ArtFolders,
+    opts: &RenderOptions,
+) -> Cow<'a, Card> {
     let art = match &opts.art_override {
         Some(art) => Some(art.clone()),
-        None => card::art_versions::primary_art(root, card),
+        None => card::art_versions::primary_art_in(folders, card),
     };
     if art == card.art {
         Cow::Borrowed(card)

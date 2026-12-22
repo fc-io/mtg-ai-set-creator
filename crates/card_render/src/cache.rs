@@ -1,7 +1,9 @@
 //! The render cache's key: a hash of everything a render depends on.
 
 use std::path::Path;
+use std::sync::Mutex;
 
+use card::art_match::ArtFolders;
 use card::{Card, SetMeta};
 
 use crate::{RENDERER_VERSION, RenderOptions, Template};
@@ -17,7 +19,9 @@ use crate::{RENDERER_VERSION, RenderOptions, Template};
 /// and [`RENDERER_VERSION`].
 /// Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
-    let card = &*crate::resolved_card(card, root, opts);
+    // The art folder is read (or its stamp checked) once for every face.
+    let folders = ArtFolders::new(root);
+    let card = &*crate::resolved_card_in(card, &folders, opts);
     let mut hasher = blake3::Hasher::new();
     let mut field = |bytes: &[u8]| {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
@@ -28,23 +32,15 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
     field(&(crate::drawn_face(card, opts.face) as u64).to_le_bytes());
     field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
-    field(set.to_toml().as_bytes());
-    field(set.card_types.source().as_bytes());
-    // The language's dictionary: the built-in one and the set's
-    // `locales/<code>.toml` (the translations are in the card's TOML).
-    field(set.locale.code.as_bytes());
-    field(set.locale.fingerprint.as_bytes());
-    // The set's keywords live in their own files, not in set.toml.
-    for keyword in &set.keywords {
-        field(keyword.to_toml().as_bytes());
-    }
+    field(set_fingerprint(set).as_bytes());
     // A meld card's back drawn from the card holding the melded card.
-    if let Some(melded) = crate::faces::meld_back(card, root, opts.face) {
+    let melded = crate::faces::meld_back(card, root, opts.face);
+    if let Some(melded) = &melded {
         field(melded.to_toml().as_bytes());
     }
     let symbol = crate::set_symbol::symbol_path(card, set);
     // The other faces' art too: a split card's right half, an MDFC's hint.
-    let arts = crate::faces::arts(card, root, opts.face, opts.art_override.as_deref());
+    let arts = crate::faces::arts_in(card, &folders, opts.face, opts.art_override.as_deref(), melded.as_ref());
     for path in [&card.art, &card.card_image, &symbol].into_iter().chain(arts.iter().skip(1)).flatten() {
         field(path.as_bytes());
         let stamp = std::fs::metadata(root.join(path)).ok().map(|meta| {
@@ -64,6 +60,40 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
         }
     }
     hasher.finalize()
+}
+
+/// The set's part of the key: its metadata, card types, the language's
+/// dictionary (the built-in one and the set's `locales/<code>.toml`; the
+/// translations are in the card's TOML) and its keywords (in their own
+/// files, not in set.toml). The same for every card, so it's kept for the
+/// last few sets hashed: comparing a set with an equal one costs a
+/// fraction of serialising it again.
+fn set_fingerprint(set: &SetMeta) -> blake3::Hash {
+    static SEEN: Mutex<Vec<(SetMeta, blake3::Hash)>> = Mutex::new(Vec::new());
+    /// A set and its English preview, and a set being edited.
+    const KEPT: usize = 4;
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((_, hash)) = seen.iter().find(|(seen, _)| seen == set) {
+        return *hash;
+    }
+    let mut hasher = blake3::Hasher::new();
+    let mut field = |bytes: &[u8]| {
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(bytes);
+    };
+    field(set.to_toml().as_bytes());
+    field(set.card_types.source().as_bytes());
+    field(set.locale.code.as_bytes());
+    field(set.locale.fingerprint.as_bytes());
+    for keyword in &set.keywords {
+        field(keyword.to_toml().as_bytes());
+    }
+    let hash = hasher.finalize();
+    if seen.len() == KEPT {
+        seen.remove(0);
+    }
+    seen.push((set.clone(), hash));
+    hash
 }
 
 #[cfg(test)]
@@ -156,7 +186,10 @@ mod tests {
         std::fs::write(nested.join("Lightning Bolt.png"), b"one").unwrap();
         let found = cache_key(&card, &set, dir.path(), &opts);
         assert_ne!(none, found, "art in a nested subfolder is matched");
-        assert_eq!(crate::resolved_card(&card, dir.path(), &opts).art.as_deref(), Some("card art/red/old/Lightning Bolt.png"));
+        assert_eq!(
+            crate::resolved_card(&card, dir.path(), &opts).art.as_deref(),
+            Some("card art/red/old/Lightning Bolt.png")
+        );
     }
 
     #[test]
