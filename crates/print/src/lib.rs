@@ -347,16 +347,24 @@ pub fn plan_text_with(
     let mut cards: Vec<PlanCard> = Vec::new();
     let mut index: HashMap<String, Option<usize>> = HashMap::new();
     let ids = card::card_ids::ids(root);
+    let by_id: HashMap<&str, &print_run::SetCard> = set_cards.iter().map(|card| (card.name.as_str(), card)).collect();
     let mut copies = Vec::new();
     let mut groups = Vec::new();
     for (g, group) in run.generated.iter().flat_map(|generated| generated.groups.iter()).enumerate() {
         groups.push(group.label.clone());
         for (l, line) in group.cards.iter().enumerate() {
             let card = *index.entry(line.card.clone()).or_insert_with(|| {
-                let path = match card::card_ids::lookup(&ids, &line.card) {
-                    card::card_ids::Lookup::Found(id) => id.path.clone(),
-                    _ => card::folders::cards_dir(root).join(format!("{}.toml", line.card)),
+                let (path, read) = match card::card_ids::lookup(&ids, &line.card) {
+                    card::card_ids::Lookup::Found(id) => (id.path.clone(), by_id.get(id.id.as_str())),
+                    _ => (card::folders::cards_dir(root).join(format!("{}.toml", line.card)), None),
                 };
+                // The caller read and parsed it already; the file only for
+                // one that didn't, to say why.
+                if let Some(set_card) = read {
+                    let card = set_card.card.clone();
+                    cards.push(PlanCard { path: path.clone(), ..PlanCard::read_in(art, &line.card, card) });
+                    return Some(cards.len() - 1);
+                }
                 match std::fs::read_to_string(&path) {
                     Err(_) => {
                         skipped.push(format!(
