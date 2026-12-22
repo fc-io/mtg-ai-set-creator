@@ -83,6 +83,12 @@ impl ArchiveView {
         &self.path
     }
 
+    /// The entries it lists.
+    #[cfg(test)]
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
     /// Reads the archive again.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         let listing = Listing::read(&self.project.read(cx).root);

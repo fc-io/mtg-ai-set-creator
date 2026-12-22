@@ -181,3 +181,31 @@ fn archiving_waits_its_turn_keeps_edits_typed_meanwhile_and_restores(cx: &mut Te
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
 }
+
+#[gpui_kit::test]
+fn the_archive_tab_lists_what_was_archived_with_its_thumbnails(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
+    for name in ["alpha", "beta"] {
+        let path = card(&workspace, name, cx);
+        workspace.update_in(cx, |this, window, cx| this.delete_card(path, window, cx));
+        cx.run_until_parked();
+    }
+    workspace.update_in(cx, |this, window, cx| this.open_archive(window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let view = workspace
+        .read_with(cx, |this, _| {
+            this.all_items().find_map(|tab| match tab {
+                super::TabItem::Archive(view) => Some(view.clone()),
+                _ => None,
+            })
+        })
+        .expect("the Archive tab");
+    let mut names: Vec<Option<String>> =
+        view.read_with(cx, |view, _| view.entries().iter().map(|entry| entry.card.clone()).collect());
+    names.sort();
+    assert_eq!(names, [Some("alpha".to_string()), Some("beta".to_string())]);
+    // Drawn again, thumbnails and all, without trouble.
+    cx.update(|window, cx| window.render_frame(cx));
+}
