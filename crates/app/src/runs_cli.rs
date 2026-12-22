@@ -337,3 +337,7 @@ fn migrate(root: &Path) -> anyhow::Result<bool> {
     }
     Ok(true)
 }
+
+#[cfg(test)]
+#[path = "runs_cli_tests.rs"]
+mod tests;
