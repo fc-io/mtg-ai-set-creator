@@ -180,6 +180,35 @@ mod tests {
         assert_eq!(entries(dir.path(), &|_| false).len(), 2);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_folder_lists_as_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("real/inner")).unwrap();
+        std::fs::write(dir.path().join("real/inner/x.md"), "x").unwrap();
+        std::fs::write(dir.path().join("note.md"), "n").unwrap();
+        std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("linked")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("note.md"), dir.path().join("a-link.md")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("nowhere"), dir.path().join("broken")).unwrap();
+        let all = entries(dir.path(), &|path| path.ends_with("linked"));
+        let rows: Vec<(String, usize, bool)> = all
+            .iter()
+            .map(|e| (card::paths::rel(dir.path(), &e.path), e.depth, e.is_dir))
+            .collect();
+        let row = |path: &str, depth, is_dir| (path.to_string(), depth, is_dir);
+        assert_eq!(
+            rows,
+            [
+                row("linked", 0, true),
+                row("linked/inner", 1, true),
+                row("real", 0, true),
+                row("a-link.md", 0, false),
+                row("broken", 0, false),
+                row("note.md", 0, false),
+            ]
+        );
+    }
+
     #[test]
     fn codes_come_from_names() {
         assert_eq!(set_code("Shadows over Lorwyn"), "SOL");
