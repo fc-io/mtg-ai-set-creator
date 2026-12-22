@@ -1,7 +1,9 @@
 //! Images: a card's art cover-fitted into its window, the placeholder for
 //! missing art, and conversions between `image` and tiny-skia.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use image::{RgbaImage, imageops::FilterType};
 use resvg::tiny_skia::Pixmap;
@@ -19,6 +21,46 @@ pub fn cover(image: &RgbaImage, w: u32, h: u32) -> RgbaImage {
     let (sw, sh) = (((iw * k).round() as u32).max(w), ((ih * k).round() as u32).max(h));
     let scaled = image::imageops::resize(image, sw, sh, FilterType::CatmullRom);
     image::imageops::crop_imm(&scaled, (sw - w) / 2, (sh - h) / 2, w, h).to_image()
+}
+
+/// The art at `path` cover-fitted to `w` × `h` as a pixmap (`soft`:
+/// drawn small and stretched back, a blur), or `None` if it doesn't load.
+/// The last few are kept by file (its size and modification time too, so
+/// an image overwritten is read again), size and softness: a card being
+/// edited is drawn again on every keystroke with the same art, and a
+/// devoid card draws its art twice.
+pub(crate) fn fitted(path: &Path, w: u32, h: u32, soft: bool) -> Option<Arc<Pixmap>> {
+    type Key = (PathBuf, u64, Option<SystemTime>, u32, u32, bool);
+    static KEPT: Mutex<Vec<(Key, Arc<Pixmap>)>> = Mutex::new(Vec::new());
+    /// About two cards' art at scale 2 each side of a double-faced card.
+    const BUDGET: usize = 64 << 20;
+    let meta = std::fs::metadata(path).ok()?;
+    let key = (path.to_path_buf(), meta.len(), meta.modified().ok(), w, h, soft);
+    let lock = || KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    {
+        let mut kept = lock();
+        if let Some(at) = kept.iter().position(|(seen, _)| *seen == key) {
+            let entry = kept.remove(at);
+            let pix = entry.1.clone();
+            kept.push(entry);
+            return Some(pix);
+        }
+    }
+    let image = load(path).ok()?;
+    let fitted = if soft {
+        let small = cover(&image, (w / 12).max(1), (h / 12).max(1));
+        image::imageops::resize(&small, w, h, FilterType::Triangle)
+    } else {
+        cover(&image, w, h)
+    };
+    let pix = Arc::new(to_pixmap(&fitted));
+    let mut kept = lock();
+    kept.retain(|(seen, _)| seen.0 != key.0 || (seen.3, seen.4, seen.5) != (w, h, soft));
+    kept.push((key, pix.clone()));
+    while kept.len() > 1 && kept.iter().map(|(_, pix)| pix.data().len()).sum::<usize>() > BUDGET {
+        kept.remove(0);
+    }
+    Some(pix)
 }
 
 /// An image as a premultiplied pixmap.

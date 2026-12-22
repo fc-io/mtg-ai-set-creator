@@ -280,16 +280,8 @@ impl Draw<'_> {
         let s = self.canvas.s;
         let (px, py) = ((window.x * s).round() as i32, (window.y * s).round() as i32);
         let (pw, ph) = ((window.w * s).round() as u32, (window.h * s).round() as u32);
-        let image = card.art.as_deref().and_then(|art| art::load(&root.join(art)).ok());
-        if let Some(image) = image {
-            let fitted = if soft {
-                // Drawn small and stretched back: a blur.
-                let small = art::cover(&image, (pw / 12).max(1), (ph / 12).max(1));
-                image::imageops::resize(&small, pw, ph, image::imageops::FilterType::Triangle)
-            } else {
-                art::cover(&image, pw, ph)
-            };
-            self.canvas.blit(&art::to_pixmap(&fitted), px, py, None);
+        if let Some(fitted) = card.art.as_deref().and_then(|art| art::fitted(&root.join(art), pw, ph, soft)) {
+            self.canvas.blit(&fitted, px, py, None);
             return;
         }
         let frame = card.frame();
