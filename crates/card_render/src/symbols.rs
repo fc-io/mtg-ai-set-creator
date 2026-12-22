@@ -4,6 +4,8 @@
 //! inside its edge (the template's `cost_shadow` and `text_rim`).
 //! Rasterised symbols are cached per template by symbol, size and kind.
 
+use std::sync::Arc;
+
 use card::mana::Symbol;
 use resvg::tiny_skia::{FilterQuality, Mask, MaskType, Pixmap, PixmapPaint, Transform};
 use resvg::usvg;
@@ -78,7 +80,7 @@ fn padding(template: &Template) -> [f32; 4] {
 
 /// The symbol rasterised `diameter` physical pixels across; returns the
 /// pixmap and the symbol's top left within it.
-pub fn render(template: &Template, symbol: &Symbol, diameter: f32, shadow: bool) -> (Pixmap, (f32, f32)) {
+pub fn render(template: &Template, symbol: &Symbol, diameter: f32, shadow: bool) -> (Arc<Pixmap>, (f32, f32)) {
     let pad = padding(template).map(|p| p * diameter);
     let origin = (pad[0], pad[1]);
     let key = (symbol.0.clone(), (diameter * 64.).round() as u32, shadow);
@@ -114,6 +116,7 @@ pub fn render(template: &Template, symbol: &Symbol, diameter: f32, shadow: bool)
         }
         _ => shape,
     };
+    let out = Arc::new(out);
     template.symbols.lock().unwrap().insert(key, out.clone());
     (out, origin)
 }

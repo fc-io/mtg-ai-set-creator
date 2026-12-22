@@ -99,7 +99,7 @@ pub struct Template {
     svgs: Mutex<HashMap<String, Option<Arc<usvg::Tree>>>>,
     pub(crate) placed: place::Cache,
     pub(crate) made: place::Made,
-    pub(crate) symbols: Mutex<HashMap<(String, u32, bool), Pixmap>>,
+    pub(crate) symbols: Mutex<HashMap<(String, u32, bool), Arc<Pixmap>>>,
     warned: Mutex<HashSet<String>>,
     /// Whether a planeswalker's texts fit the shorter frame, by their hash.
     walker_fits: Mutex<HashMap<blake3::Hash, bool>>,
