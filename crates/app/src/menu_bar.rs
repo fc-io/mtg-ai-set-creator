@@ -68,20 +68,7 @@ impl Clone for BoxedAction {
 /// The keys bound to `action` as Windows shows them ("Ctrl+Shift+P"), or
 /// "" when none are.
 pub fn shortcut(action: &dyn Action, cx: &App) -> String {
-    let keymap = cx.key_bindings();
-    let keymap = keymap.borrow();
-    keymap
-        .bindings_for_action(action)
-        .next()
-        .map(|binding| {
-            binding
-                .keystrokes()
-                .iter()
-                .map(|keys| crate::keys::keystroke_off_mac(keys.modifiers(), keys.key()))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .unwrap_or_default()
+    crate::keys::first_binding(action, cx, crate::keys::keystroke_off_mac)
 }
 
 /// The menus for `state`, in the bar's order, with File ▸ Open Recent's

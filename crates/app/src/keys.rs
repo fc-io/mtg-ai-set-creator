@@ -30,6 +30,26 @@ pub fn keystroke_off_mac(modifiers: &Modifiers, key: &str) -> String {
     parts(&modifiers, key, false)
 }
 
+/// The first binding of `action` in the keymap, each keystroke written
+/// by `keystroke` ([`keystroke`] or [`keystroke_off_mac`]); "" when
+/// nothing is bound to it.
+pub fn first_binding(
+    action: &dyn gpui_kit::Action,
+    cx: &gpui_kit::App,
+    keystroke: fn(&Modifiers, &str) -> String,
+) -> String {
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    keymap
+        .bindings_for_action(action)
+        .next()
+        .map(|binding| {
+            let keys = binding.keystrokes().iter().map(|keys| keystroke(keys.modifiers(), keys.key()));
+            keys.collect::<Vec<_>>().join(" ")
+        })
+        .unwrap_or_default()
+}
+
 /// `spec` for macOS (`mac`) or Windows and Linux.
 fn format(spec: &str, mac: bool) -> String {
     spec.split(' ').filter(|chord| !chord.is_empty()).map(|chord| chord_label(chord, mac)).collect::<Vec<_>>().join(" ")
