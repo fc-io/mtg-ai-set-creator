@@ -49,6 +49,15 @@ pub struct News {
     pub partial: bool,
 }
 
+/// A line's name and whether its file is in the set, for its kind and
+/// title (beside its file, which it's kept by).
+struct LineName {
+    kind: ItemKind,
+    title: Option<String>,
+    name: String,
+    exists: bool,
+}
+
 pub struct NewsView {
     path: PathBuf,
     set_cards: Entity<SetCards>,
@@ -59,6 +68,10 @@ pub struct NewsView {
     /// The kinds' groups expanded past their first few lines, by day
     /// number, kind and group, while the tab is open.
     expanded: HashSet<(i64, ItemKind, Group)>,
+    /// Each line's name and whether its file is in the set ([`Self::name`]),
+    /// by its file, then its kind and title: worked out when the news or
+    /// the cards change, not on every draw (it checks the disk).
+    names: HashMap<String, Vec<LineName>>,
     scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -164,7 +177,10 @@ impl NewsView {
     pub fn new(set_cards: Entity<SetCards>, cx: &mut Context<Self>) -> Self {
         let root = set_cards.read(cx).project().read(cx).root.clone();
         // Names follow the cards.
-        let subscription = cx.observe(&set_cards, |_, _, cx| cx.notify());
+        let subscription = cx.observe(&set_cards, |this: &mut Self, _, cx| {
+            this.refresh_names(cx);
+            cx.notify();
+        });
         Self {
             path: root.join(TAB_FILE),
             set_cards,
@@ -172,6 +188,7 @@ impl NewsView {
             span: card::news::DAYS,
             loaded: false,
             expanded: HashSet::new(),
+            names: HashMap::new(),
             scroll: ScrollHandle::new(),
             _subscription: subscription,
         }
@@ -225,13 +242,38 @@ impl NewsView {
     pub fn set_news(&mut self, news: News, cx: &mut Context<Self>) {
         self.news = news;
         self.loaded = true;
+        self.refresh_names(cx);
         cx.notify();
+    }
+
+    /// Works out every line's name and whether its file is there.
+    fn refresh_names(&mut self, cx: &App) {
+        let mut names: HashMap<String, Vec<LineName>> = HashMap::new();
+        for day in &self.news.days {
+            for (_, news) in day.items() {
+                let lines = names.entry(news.file.clone()).or_default();
+                if !lines.iter().any(|line| line.kind == news.kind && line.title == news.title) {
+                    let (name, exists) = self.look_up_name(news, cx);
+                    lines.push(LineName { kind: news.kind, title: news.title.clone(), name, exists });
+                }
+            }
+        }
+        self.names = names;
+    }
+
+    /// The line's name and whether its file is in the set, as last worked out.
+    fn name(&self, news: &NewsItem, cx: &App) -> (String, bool) {
+        let mut lines = self.names.get(news.file.as_str()).into_iter().flatten();
+        match lines.find(|line| line.kind == news.kind && line.title == news.title) {
+            Some(line) => (line.name.clone(), line.exists),
+            None => self.look_up_name(news, cx),
+        }
     }
 
     /// The line's name and whether its file is in the set: a card's as
     /// the app lists it (from the set's cards, the archive), another's
     /// title or name; else its file name.
-    fn name(&self, news: &NewsItem, cx: &App) -> (String, bool) {
+    fn look_up_name(&self, news: &NewsItem, cx: &App) -> (String, bool) {
         let file = news.file.as_str();
         let set_cards = self.set_cards.read(cx);
         let project = set_cards.project().read(cx);
@@ -433,10 +475,11 @@ impl Render for NewsView {
         let name = self.set_cards.read(cx).project().read(cx).display_name();
         let now = card::archive::now();
         let today = card::news::local_day(now, &local_offset);
-        let days: Vec<Day> = self.news.days.clone();
-        let rendered: Vec<Div> = days.iter().enumerate().map(|(dx, day)| self.render_day(dx, day, today, cx)).collect();
+        let this = &*self;
+        let rendered: Vec<Div> =
+            this.news.days.iter().enumerate().map(|(dx, day)| this.render_day(dx, day, today, cx)).collect();
         let span = self.span;
-        let note = match (self.loaded, days.is_empty()) {
+        let note = match (self.loaded, self.news.days.is_empty()) {
             (false, _) => Some("Reading the history…".to_string()),
             (true, true) => Some(format!("Nothing changed in the last {span} days.")),
             _ => None,
