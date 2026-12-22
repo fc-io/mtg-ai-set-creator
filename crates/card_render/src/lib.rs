@@ -157,6 +157,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn art_overwritten_between_renders_is_drawn_anew() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let art = root.join("card art/Bear.png");
+        std::fs::create_dir_all(art.parent().unwrap()).unwrap();
+        let paint = |rgb: [u8; 3]| image::RgbImage::from_pixel(60, 40, image::Rgb(rgb)).save(&art).unwrap();
+        let card = Card::from_toml("name = 'Bear'\ntype_line = 'Creature — Bear'\nmana_cost = '{1}{G}'").unwrap();
+        let window = Layout::m15().art.window;
+        let (x, y) = ((window.x + window.w / 2.) as u32, (window.y + window.h / 2.) as u32);
+        let middle = |scale: u32| {
+            let opts = RenderOptions { scale, ..RenderOptions::default() };
+            *render(&card, &SetMeta::default(), root, &opts).unwrap().get_pixel(x * scale, y * scale)
+        };
+        paint([200, 30, 30]);
+        assert_eq!(middle(1), image::Rgba([200, 30, 30, 255]));
+        assert_eq!(middle(1), image::Rgba([200, 30, 30, 255]), "drawn again");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        paint([30, 30, 200]);
+        assert_eq!(middle(1), image::Rgba([30, 30, 200, 255]), "overwritten");
+        assert_eq!(middle(2), image::Rgba([30, 30, 200, 255]), "at another scale");
+        std::fs::remove_file(&art).unwrap();
+        assert_ne!(middle(1), image::Rgba([30, 30, 200, 255]), "removed: the placeholder");
+    }
+
+    #[test]
     fn rune_galder_draws_a_shield_and_the_value_changes_only_inside_it() {
         let mut card = Card::from_toml("name = 'Stone'\ntype_line = 'Rune'\nmana_cost = '{R}'").unwrap();
         let draw = |card: &Card| render(card, &SetMeta::default(), Path::new("."), &RenderOptions::default()).unwrap();
