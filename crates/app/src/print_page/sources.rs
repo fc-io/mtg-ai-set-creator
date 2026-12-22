@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use card::art_match::ArtFolders;
+use card::print_run::generate::SetCard;
 use card::print_run::{self, Folder, PrintSettings, Run, Template};
 
 /// A thing to print.
@@ -34,10 +36,16 @@ pub struct SourceSummary {
 
 /// The set's booster files, then its runs (each by file name), then All
 /// cards.
+#[cfg(test)]
 pub fn read_sources(root: &Path) -> Vec<SourceSummary> {
-    // The cards and their art read once for every file.
-    let art = card::art_match::ArtFolders::new(root);
-    let cards = print_run::generate::set_cards_in(&art);
+    let art = ArtFolders::new(root);
+    read_sources_in(&art, &print_run::generate::set_cards_in(&art))
+}
+
+/// [`read_sources`] with the set's art folders and cards read once for
+/// every file (and the plan: [`plan_in`]).
+pub fn read_sources_in(art: &ArtFolders, cards: &[SetCard]) -> Vec<SourceSummary> {
+    let (root, cards) = (art.root(), cards);
     let mut files: Vec<SourceSummary> = print_run::all_paths(root)
         .into_iter()
         .filter_map(|path| {
@@ -45,11 +53,11 @@ pub fn read_sources(root: &Path) -> Vec<SourceSummary> {
             let text = std::fs::read_to_string(&path).ok()?;
             let (run, problems) = Run::parse(&text).ok()?;
             // Pages as the PDF prints them, double-faced cards' backs and all.
-            let pages = print::plan_text_with(&art, &cards, &path, &text, None).map_or(0, |plan| plan.pages());
+            let pages = print::plan_text_with(art, cards, &path, &text, None).map_or(0, |plan| plan.pages());
             let what = format!("{} · {}", print::describe(&run), pages_line(pages));
-            let runs = print::runs_of(root, &run, &cards);
+            let runs = print::runs_of(root, &run, cards);
             let stale = run.generated.is_none()
-                || print_run::check(&run, &problems, &cards, &runs).iter().any(print_run::Warning::stale);
+                || print_run::check(&run, &problems, cards, &runs).iter().any(print_run::Warning::stale);
             let boosters = print_run::folder_of(&path) == Some(Folder::Boosters);
             Some(SourceSummary { source: Source::File(path), name: run.title(&stem), what, stale, boosters })
         })
@@ -88,11 +96,26 @@ pub fn all_cards_text(root: &Path, print: &PrintSettings) -> Result<String, Stri
 
 /// The plan for `source`, its print setup `settings` (All cards' own).
 pub fn plan(root: &Path, source: &Source, settings: &PrintSettings) -> anyhow::Result<print::Plan> {
+    let art = ArtFolders::new(root);
+    plan_in(&art, &print_run::generate::set_cards_in(&art), source, settings)
+}
+
+/// [`plan`] with the set's art folders and cards read already.
+pub fn plan_in(
+    art: &ArtFolders,
+    cards: &[SetCard],
+    source: &Source,
+    settings: &PrintSettings,
+) -> anyhow::Result<print::Plan> {
+    let root = art.root();
     match source {
-        Source::File(path) => print::plan(root, path, None),
+        Source::File(path) => {
+            let text = std::fs::read_to_string(path).map_err(|err| anyhow::anyhow!("{}: {err}", path.display()))?;
+            print::plan_text_with(art, cards, path, &text, None)
+        }
         Source::AllCards => {
             let text = all_cards_text(root, settings).map_err(|err| anyhow::anyhow!(err))?;
-            print::plan_text(root, &all_cards_path(root), &text, None)
+            print::plan_text_with(art, cards, &all_cards_path(root), &text, None)
         }
     }
 }

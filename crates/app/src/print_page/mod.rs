@@ -144,8 +144,12 @@ impl PrintPage {
         let source = self.selected.clone();
         let settings = self.all_settings();
         let task = cx.background_spawn(async move {
-            let list = all.then(|| sources::read_sources(&root));
-            let plan = sources::plan(&root, &source, &settings).map(Arc::new).map_err(|err| format!("{err:#}"));
+            // The set's cards and art read once for the list and the plan.
+            let art = card::art_match::ArtFolders::new(&root);
+            let cards = card::print_run::generate::set_cards_in(&art);
+            let list = all.then(|| sources::read_sources_in(&art, &cards));
+            let plan =
+                sources::plan_in(&art, &cards, &source, &settings).map(Arc::new).map_err(|err| format!("{err:#}"));
             (list, plan)
         });
         cx.spawn(async move |this, cx| {
