@@ -9,6 +9,24 @@ fn p(part: &str, key: &str, number: u32) -> Option<(String, String, u32)> {
 }
 
 #[test]
+fn the_cached_index_follows_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(PartIndex::cached(dir.path()).files.is_empty(), "no folder");
+    let parts = dir.path().join("template/cards/blue");
+    std::fs::create_dir_all(&parts).unwrap();
+    std::fs::write(parts.join("landsymbol-Island.png"), b"").unwrap();
+    assert_eq!(PartIndex::cached(dir.path()).files.len(), 1);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(parts.join("landsymbol-Island-2.png"), b"").unwrap();
+    let index = PartIndex::cached(dir.path());
+    assert_eq!(index.files.len(), 2);
+    assert_eq!(index.files, PartIndex::scan(dir.path()).files);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::remove_dir_all(dir.path().join("template/cards")).unwrap();
+    assert!(PartIndex::cached(dir.path()).files.is_empty(), "removed");
+}
+
+#[test]
 fn keywords_take_any_dash_or_underscore() {
     assert_eq!(parsed("textbox – Island"), p("textbox", "island", 1));
     assert_eq!(parsed("landsymbol-island"), p("landsymbol", "island", 1));

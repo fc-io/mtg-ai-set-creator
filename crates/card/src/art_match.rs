@@ -17,7 +17,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::SystemTime;
 
 use crate::folders::{art_dir, art_dir_name};
 
@@ -196,20 +195,8 @@ impl ArtIndex {
     /// or one of its subfolders changed (their modification times,
     /// [`crate::folders::tree_stamp`]): cheap enough to call on every render.
     pub fn cached(root: &Path) -> Arc<ArtIndex> {
-        static CACHE: OnceLock<Mutex<HashMap<PathBuf, (SystemTime, Arc<ArtIndex>)>>> = OnceLock::new();
-        let dir = art_dir(root);
-        let Some(modified) = crate::folders::tree_stamp(&dir) else {
-            return Arc::new(ArtIndex::default());
-        };
-        let cache = CACHE.get_or_init(Default::default);
-        if let Some((stamp, index)) = cache.lock().unwrap().get(&dir)
-            && *stamp == modified
-        {
-            return index.clone();
-        }
-        let index = Arc::new(Self::scan(root));
-        cache.lock().unwrap().insert(dir, (modified, index.clone()));
-        index
+        static CACHE: crate::folders::StampedCache<ArtIndex> = crate::folders::StampedCache::new();
+        CACHE.get(&art_dir(root), || Self::scan(root)).unwrap_or_default()
     }
 
     /// Every file with `key`, duplicates included.

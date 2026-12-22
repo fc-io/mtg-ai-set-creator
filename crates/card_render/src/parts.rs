@@ -29,7 +29,7 @@ pub(crate) struct Parts(BTreeMap<String, String>);
 
 impl Parts {
     pub fn for_card(root: &Path, card: &Card) -> Parts {
-        let index = PartIndex::scan(root);
+        let index = PartIndex::cached(root);
         Parts(index.shown(card).into_iter().map(|(part, file)| (part, file.template_rel().to_string())).collect())
     }
 

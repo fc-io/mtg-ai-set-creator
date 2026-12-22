@@ -145,6 +145,14 @@ impl PartIndex {
         PartIndex { files }
     }
 
+    /// [`Self::scan`], read again only when a file was added, removed or
+    /// renamed under `template/cards/` ([`crate::folders::StampedCache`]):
+    /// cheap enough for every render.
+    pub fn cached(root: &Path) -> std::sync::Arc<PartIndex> {
+        static CACHE: crate::folders::StampedCache<PartIndex> = crate::folders::StampedCache::new();
+        CACHE.get(&root.join(PARTS_DIR), || Self::scan(root)).unwrap_or_default()
+    }
+
     /// The card's overrides: per part, its versions (one file per number,
     /// the first by path), lowest first; parts in name order.
     pub fn for_card(&self, card: &Card) -> Vec<(String, Vec<&PartFile>)> {

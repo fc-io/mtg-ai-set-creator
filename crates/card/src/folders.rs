@@ -7,8 +7,11 @@
 //! the new name if that exists, else the legacy name if that exists, else
 //! the new name (what a new set gets).
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 /// The card files' folder in a new set.
 pub const CARDS_DIR: &str = "card";
@@ -116,6 +119,41 @@ pub fn tree_stamp(dir: &Path) -> Option<std::time::SystemTime> {
         }
     }
     Some(stamp)
+}
+
+/// What was read from folders, per folder, kept while the folder's
+/// [`tree_stamp`] is the same: an index of file names (the set's art, its
+/// part overrides) that is cheap enough to ask for on every render. Hold
+/// one in a `static`.
+pub struct StampedCache<T> {
+    entries: Mutex<BTreeMap<PathBuf, (SystemTime, Arc<T>)>>,
+}
+
+impl<T> StampedCache<T> {
+    pub const fn new() -> Self {
+        StampedCache { entries: Mutex::new(BTreeMap::new()) }
+    }
+
+    /// What `read` gives for `dir`, read again only when a file was added,
+    /// removed or renamed under it since; `None` if `dir` isn't there.
+    pub fn get(&self, dir: &Path, read: impl FnOnce() -> T) -> Option<Arc<T>> {
+        let stamp = tree_stamp(dir)?;
+        let lock = || self.entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((seen, value)) = lock().get(dir)
+            && *seen == stamp
+        {
+            return Some(value.clone());
+        }
+        let value = Arc::new(read());
+        lock().insert(dir.to_path_buf(), (stamp, value.clone()));
+        Some(value)
+    }
+}
+
+impl<T> Default for StampedCache<T> {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// `path` relative to `dir`, `/`-separated and without its extension:
