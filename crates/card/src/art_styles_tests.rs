@@ -151,15 +151,15 @@ fn cards_in_a_style_are_those_drawn_in_it_by_default() {
     let row = |name: &str, faces: &[usize], by_set: bool| (name.to_string(), faces.to_vec(), by_set);
     // Its own style; another style or style text is left out.
     assert_eq!(
-        listed("watercolour", "noir"),
+        listed("watercolor", "noir"),
         [row("own", &[], false), row("dfc", &[1], false), row("adventure", &[], false)]
     );
     // The set's default: every card without a style of its own.
-    assert_eq!(listed("watercolour", "watercolour"), [row("plain", &[], true), row("dfc", &[0], true)]);
+    assert_eq!(listed("watercolor", "watercolor"), [row("plain", &[], true), row("dfc", &[0], true)]);
     // No art_style in set.toml is the built-in default.
     assert_eq!(listed("", DEFAULT_ID), [row("plain", &[], true), row("dfc", &[0], true)]);
     assert_eq!(listed("noir", "noir").len(), 4);
-    assert!(listed("watercolour", "theros").is_empty());
+    assert!(listed("watercolor", "theros").is_empty());
 }
 
 #[test]

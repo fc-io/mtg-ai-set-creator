@@ -393,7 +393,7 @@ fn applying_a_style_sets_it_on_the_filters_cards_in_one_step(cx: &mut TestAppCon
     let (workspace, cx, _dir) = six_cards(cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
     let c = card(&workspace, "c", cx);
-    std::fs::write(&c, "name = \"c\"\ntype_line = \"Creature\"\nart_style = \"watercolour\"\n").unwrap();
+    std::fs::write(&c, "name = \"c\"\ntype_line = \"Creature\"\nart_style = \"watercolor\"\n").unwrap();
     let a = card(&workspace, "a", cx);
     workspace.update_in(cx, |this, window, cx| {
         this.refresh_entries_from(cx);
@@ -409,7 +409,7 @@ fn applying_a_style_sets_it_on_the_filters_cards_in_one_step(cx: &mut TestAppCon
     let before = steps(cx).len();
     let apply = |cx: &mut VisualTestContext| {
         workspace.update_in(cx, |this, window, cx| {
-            this.run_art_styles_event(&ArtStylesEvent::ApplyToFiltered("watercolour".into()), window, cx)
+            this.run_art_styles_event(&ArtStylesEvent::ApplyToFiltered("watercolor".into()), window, cx)
         });
     };
     apply(cx);
@@ -417,13 +417,13 @@ fn applying_a_style_sets_it_on_the_filters_cards_in_one_step(cx: &mut TestAppCon
     filter_types(&workspace, &["instant"], cx);
     let style = |name: &str| read_card(&root, name).art_style;
     for name in ["a", "b", "d", "e"] {
-        assert_eq!(style(name).as_deref(), Some("watercolour"), "{name}");
+        assert_eq!(style(name).as_deref(), Some("watercolor"), "{name}");
     }
     assert_eq!(style("f"), None);
     // c had it: untouched, and not counted.
     assert_eq!(
         std::fs::read_to_string(&c).unwrap(),
-        "name = \"c\"\ntype_line = \"Creature\"\nart_style = \"watercolour\"\n"
+        "name = \"c\"\ntype_line = \"Creature\"\nart_style = \"watercolor\"\n"
     );
     let log = steps(cx);
     assert_eq!(log.len(), before + 1);

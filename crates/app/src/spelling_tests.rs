@@ -29,8 +29,8 @@ const BRITISH: &[&str] = &[
 
 /// String literals that may hold a British spelling on purpose, by the end
 /// of their file's path: input the app reads in either spelling, a
-/// misspelled key the lint corrects, and the built-in Watercolor style's
-/// id (its file name, which sets refer to).
+/// misspelled key the lint corrects, and the style words the art prompt
+/// lint looks for in either spelling.
 const ALLOWED: &[(&str, &str)] = &[
     ("app/src/agent/stub.rs", "colour to"),
     ("app/src/agent/stub.rs", "flavour:"),
@@ -41,7 +41,6 @@ const ALLOWED: &[(&str, &str)] = &[
     ("card/src/card.rs", "colourless"),
     ("card/src/lint/art_prompt_style.rs", "colour"),
     ("card/src/lint/unknown_field_tests.rs", "flavour_text"),
-    ("", "watercolour"),
 ];
 
 fn repo() -> PathBuf {

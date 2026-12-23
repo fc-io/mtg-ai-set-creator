@@ -32,7 +32,7 @@ pub const REFERENCES_DIR: &str = "references";
 /// those after Magic's planes.
 const ORDER: &[&str] = &[
     "classic-painterly",
-    "watercolour",
+    "watercolor",
     "ukiyo-e",
     "retro-90s",
     "comic",

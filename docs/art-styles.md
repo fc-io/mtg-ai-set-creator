@@ -311,7 +311,7 @@ General:
 | Id | Name |
 | --- | --- |
 | `classic-painterly` | Classic MTG painterly (the default) |
-| `watercolour` | Watercolor |
+| `watercolor` | Watercolor |
 | `ukiyo-e` | Ink and wash / ukiyo-e woodblock |
 | `retro-90s` | Retro 90s fantasy (gouache and oil on board) |
 | `comic` | Comic / graphic novel |
