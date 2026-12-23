@@ -64,6 +64,9 @@ pub struct SetTomlView {
     inputs: Option<Inputs>,
     archetypes: Vec<ArchetypeRow>,
     save_task: Option<Task<()>>,
+    /// The styles the art style picker offers: the window's set's, kept
+    /// by the tab from its project ([`Self::set_art_styles`]).
+    art_styles: crate::card_tab::ArtStyleChoices,
 }
 
 impl EventEmitter<SetTomlEvent> for SetTomlView {}
@@ -79,6 +82,7 @@ impl SetTomlView {
             inputs: None,
             archetypes: Vec::new(),
             save_task: None,
+            art_styles: crate::card_tab::ArtStyleChoices::read(root),
         };
         view.take_text(text);
         view
@@ -323,6 +327,18 @@ impl SetTomlView {
         // Its fields go with it: made again for the new count.
         self.apply(|text| set_edit::with_archetype_removed(text, ix), cx);
         self.archetypes.clear();
+    }
+}
+
+impl SetTomlView {
+    /// The styles the art style picker offers: this window's set's.
+    pub(crate) fn art_style_choices(&self) -> crate::card_tab::ArtStyleChoices {
+        self.art_styles.clone()
+    }
+
+    /// The set's styles, as the window's project has them now.
+    pub fn set_art_styles(&mut self, choices: crate::card_tab::ArtStyleChoices) {
+        self.art_styles = choices;
     }
 }
 

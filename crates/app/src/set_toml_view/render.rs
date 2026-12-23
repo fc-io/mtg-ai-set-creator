@@ -11,7 +11,6 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{SetTomlEvent, SetTomlView};
-use crate::card_tab::ArtStyleChoices;
 use crate::zoom::pt;
 use crate::{dropdown, theme};
 
@@ -155,7 +154,7 @@ impl SetTomlView {
     }
 
     fn render_art_style(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let choices = cx.try_global::<ArtStyleChoices>().cloned().unwrap_or_else(|| ArtStyleChoices::read(&self.root));
+        let choices = self.art_style_choices();
         let current = self.set.art_style.trim().to_string();
         let name = |id: &str| choices.styles.iter().find(|(style, _)| style == id).map(|(_, name)| name.clone());
         let label: SharedString = match current.as_str() {

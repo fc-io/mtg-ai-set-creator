@@ -14,8 +14,10 @@ use super::CardTab;
 use super::sidebar::CardCommand;
 use crate::{dropdown, theme};
 
-/// The set's styles for the menus, kept by the workspace from
-/// `art styles/` and the built-ins (`card::art_styles::list`). The menus
+/// The set's styles for the menus, kept on the window's
+/// [`Project`](crate::project::Project) from `art styles/` and the
+/// built-ins (`card::art_styles::list`); not a global, as two windows
+/// can be on two sets. The menus
 /// offer only the styles with a file in the set's `art styles/` (copies
 /// of the built-ins too); a built-in whose file was removed is on the Art
 /// Styles tab, for starting a new style.
@@ -29,8 +31,6 @@ pub struct ArtStyleChoices {
     /// What the set's `art_style` resolves to, for "Set default (…)".
     pub set_default: SharedString,
 }
-
-impl Global for ArtStyleChoices {}
 
 impl ArtStyleChoices {
     pub fn read(root: &std::path::Path) -> Self {
@@ -120,7 +120,7 @@ impl CardTab {
 
     pub(super) fn render_art_style_menus(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let choices = cx.try_global::<ArtStyleChoices>().cloned().unwrap_or_default();
+        let choices = self.art_style_choices(cx);
         let current = self.face_art_style();
         let label: SharedString = match &current {
             Some(id) => format!("Style: {}", choices.label(id)).into(),
@@ -165,6 +165,11 @@ impl CardTab {
             .text_color(colors.text_muted)
             .child(style_menu)
             .children(self.render_prompt_menu(cx))
+    }
+
+    /// The styles the menus offer: this window's set's.
+    pub(crate) fn art_style_choices(&self, cx: &App) -> ArtStyleChoices {
+        self.project.read(cx).art_styles.clone()
     }
 }
 

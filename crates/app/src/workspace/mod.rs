@@ -83,6 +83,8 @@ mod settings;
 mod setup;
 #[cfg(test)]
 mod style_cards_tests;
+#[cfg(test)]
+mod style_windows_tests;
 mod switcher;
 mod sync_access;
 mod sync_copy;
@@ -493,7 +495,6 @@ impl Workspace {
         let art_backend = crate::art::choose_backend();
         cx.set_global(crate::card_tab::ArtBackendName(art_backend.name().to_string().into()));
         cx.set_global(crate::card_tab::ArtBackendInfo::of(art_backend.as_ref()));
-        cx.set_global(crate::card_tab::ArtStyleChoices::read(&root));
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
@@ -606,7 +607,6 @@ impl Workspace {
         self.project = cx.new(|_| Project::open(root.clone()));
         self.set_cards = None;
         self.shown_cards = None;
-        self.refresh_art_style_choices(cx);
         self.expanded = session::expanded_folders(&root);
         self.tree_selected = None;
         self.revealed = None;

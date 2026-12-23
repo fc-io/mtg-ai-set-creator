@@ -3,7 +3,8 @@
 //! Set ▸ Copy Default Art Styles into Set, "Draw all art in this style…"
 //! and "Apply to the N cards in the filter" a style file's Preview asks
 //! for, and the style menus' list
-//! ([`crate::card_tab::ArtStyleChoices`]), read again when `art styles/`
+//! ([`crate::card_tab::ArtStyleChoices`], on the window's
+//! [`Project`](crate::project::Project)), read again when `art styles/`
 //! or `set.toml` changes.
 
 use std::path::Path;
@@ -219,7 +220,8 @@ impl Workspace {
     /// Reads the style menus' list again.
     pub(super) fn refresh_art_style_choices(&self, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        cx.set_global(ArtStyleChoices::read(&root));
+        let choices = ArtStyleChoices::read(&root);
+        self.project.update(cx, |project, _| project.art_styles = choices);
         for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
                 tab.update(cx, |_, cx| cx.notify());

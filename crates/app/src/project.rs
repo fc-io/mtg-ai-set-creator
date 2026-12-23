@@ -13,6 +13,10 @@ pub struct Project {
     /// The files opened in this window since the set opened, newest first,
     /// for Go to File (`workspace::finder`).
     pub recent_files: Vec<PathBuf>,
+    /// The set's art styles for the style menus, read again when
+    /// `art styles/` or `set.toml` changes (`workspace/art_styles.rs`).
+    /// Each window's own: two windows can be on two sets.
+    pub art_styles: crate::card_tab::ArtStyleChoices,
 }
 
 /// How many files [`Project::recent_files`] keeps.
@@ -20,7 +24,8 @@ const RECENT_FILES: usize = 50;
 
 impl Project {
     pub fn open(root: PathBuf) -> Self {
-        let mut project = Self { root, set: SetMeta::default(), set_error: None, recent_files: Vec::new() };
+        let art_styles = crate::card_tab::ArtStyleChoices::read(&root);
+        let mut project = Self { root, set: SetMeta::default(), set_error: None, recent_files: Vec::new(), art_styles };
         project.reload_set();
         project
     }

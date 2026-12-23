@@ -40,7 +40,11 @@ impl CardTab {
     pub(super) fn render_set_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let view = self.set_toml_view(window, cx);
         let text = self.text(cx);
-        view.update(cx, |view, cx| view.set_text(&text, window, cx));
+        let styles = self.project.read(cx).art_styles.clone();
+        view.update(cx, |view, cx| {
+            view.set_art_styles(styles);
+            view.set_text(&text, window, cx)
+        });
         div().size_full().child(view).into_any_element()
     }
 }
