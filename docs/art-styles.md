@@ -30,7 +30,7 @@ art styles/
   `mtg-ai-set-creator init`.
 - **A set's file overrides the built-in** of the same id. A built-in
   whose file is missing is used as it is, and a file that doesn't parse is
-  skipped (its Preview says so) in favour of the
+  skipped (its Preview says so) in favor of the
   built-in.
 - **Existing sets**: Set ▸ Copy Default Art Styles into Set copies in
   what's missing. It never overwrites a
@@ -50,11 +50,11 @@ checks; tested there) and `crates/app/src/art/prompt.rs` (the prompt).
 
 ```toml
 name = "Mirrodin"
-description = "The metal plane: chrome and brass landscapes under five coloured suns."
+description = "The metal plane: chrome and brass landscapes under five colored suns."
 prompt = """
 The metal plane of Mirrodin. Everything is metal: … Crisp painterly rendering with \
 strong specular highlights and environment reflections."""
-avoid = "Organic soft vegetation, cloudy grey skies with one sun, …"
+avoid = "Organic soft vegetation, cloudy gray skies with one sun, …"
 palette = "Polished silver, brass, copper and verdigris, …"
 mood = "Wondrous, gleaming and strange, with an undercurrent of menace."
 composition = "Wide vistas with reflective ground planes; …"
@@ -147,7 +147,7 @@ the set except as a copy:
   prompt = ""
   # What the picture must not have; ends the prompt as "Avoid: …".
   avoid = ""
-  # The colours, added after the prompt as "Palette: …".
+  # The colors, added after the prompt as "Palette: …".
   palette = ""
   # The feeling, added as "Mood: …".
   mood = ""
@@ -195,7 +195,7 @@ confirmation has a **Style ▾** (the set's default to start with), the
 count, the backend, the time estimate and how many draw at once. When the
 card filter (the Filters tab's, [features.md](features.md)) hides cards,
 two choices appear below the filter bar: "12 faces (the current filter:
-Colour: G; Card type: creature)", picked, and "All 120 faces instead"
+Color: G; Card type: creature)", picked, and "All 120 faces instead"
 (the filter itself stays as it is). With no filter it is every card. The
 list names the first four cards, then "…and N more", so the dialog stays
 the same size however many there are.
@@ -233,14 +233,14 @@ filter; the count follows the filter). It sets the style as the
 one (the card's line, which its faces follow unless they set their own),
 and draws nothing. The cards are the filter's when it is pressed; those
 that have the style already are left alone. It is one step in the
-history, "Apply art style Watercolour to 35 cards", undone in one; when
+history, "Apply art style Watercolor to 35 cards", undone in one; when
 every card has it already, a notice says so and nothing changes.
 
 While it draws, the style's page (and its file's Preview) shows how far
 it is, as the set page does: **Draw all art in this style…** turns into a
 pulsing dot, "Drawing…" and **Cancel**, and a strip under the style's name
-reads "Drawing art in Watercolour 3/12 · Counterspell…" over a filling
-bar and a tick per card (waiting, drawing, done, failed, cancelled), the
+reads "Drawing art in Watercolor 3/12 · Counterspell…" over a filling
+bar and a tick per card (waiting, drawing, done, failed, canceled), the
 failed count with **Retry failed**, **Cancel all** and **Details** (the
 batch's panel); ✕ hides it once it has ended. It reads the workspace's
 batch, so it shows however the batch was started (the menu, the palette,
@@ -311,7 +311,7 @@ General:
 | Id | Name |
 | --- | --- |
 | `classic-painterly` | Classic MTG painterly (the default) |
-| `watercolour` | Watercolour |
+| `watercolour` | Watercolor |
 | `ukiyo-e` | Ink and wash / ukiyo-e woodblock |
 | `retro-90s` | Retro 90s fantasy (gouache and oil on board) |
 | `comic` | Comic / graphic novel |

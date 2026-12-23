@@ -14,7 +14,7 @@ optional publishing step. Manual hosting uses the same rendered files
 without a provider account in the app. Neither route changes set sync.
 
 Decide whether public images are acceptable for the first version. If
-unreleased art must expire after a playtest, prioritise signed links instead.
+unreleased art must expire after a playtest, prioritize signed links instead.
 That changes the export: each image needs its own URL and expiry, not just
 a shared base address.
 
@@ -92,8 +92,8 @@ the parent folder. Keep previous versions usable until the host retires them.
 | File or folder | Who needs it | Contents |
 | --- | --- | --- |
 | `publish/<version>/` | Image host | Only selected rendered faces, with unique filenames based on their content. |
-| `host/cards.txt` | Draft organiser | UTF-8 Draftmancer list: `[CustomCards]` JSON first, then settings and draftable sheets. |
-| `host/packs.txt` | Draft organiser | Exact mode only: one pick per line, blank line between packs. |
+| `host/cards.txt` | Draft organizer | UTF-8 Draftmancer list: `[CustomCards]` JSON first, then settings and draftable sheets. |
+| `host/packs.txt` | Draft organizer | Exact mode only: one pick per line, blank line between packs. |
 | `players/01-SET.xml` | Each player | Cockatrice v4 custom database with the same names and HTTPS `picurl` values. |
 | `players/README.txt` | Each player | Set version, installation, deck import, sideboard and image troubleshooting. |
 | `manifest.json` | Local app only | Version, IDs, face hashes, counts and warnings. No secrets or signed links. |
@@ -115,7 +115,7 @@ Do not collect analytics or publish anything on save, sync or export.
 2. **Build a deterministic exporter.** Keep format mapping in a GPUI-free
    Rust module with tests. Use one snapshot of the set, its shown language,
    card IDs and template for both outputs. Map name, set code, collector
-   number, mana symbols, type, subtypes, colours, rarity, rules, stats,
+   number, mana symbols, type, subtypes, colors, rarity, rules, stats,
    loyalty, backs and optional bot ratings to the [custom card format](https://draftmancer.com/cubeformat.html).
    Use one draftable entry per physical card, not per face. Keep tokens
    available for play but out of packs unless explicitly selected.

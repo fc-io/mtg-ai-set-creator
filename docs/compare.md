@@ -46,7 +46,7 @@ packages. Checked 16 December 2026.
 
 | Feature | Card Set Creator | Magic Set Editor | SetForger |
 | --- | :---: | :---: | :---: |
-| Organise cards into sets | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
+| Organize cards into sets | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
 | Assign card rarities | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
 | Use a [custom set symbol](templates.md#set-symbol) | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |
 | Search and filter cards | <picture>![Yes]</picture> | <picture>![Yes]</picture> | <picture>![Yes]</picture> |

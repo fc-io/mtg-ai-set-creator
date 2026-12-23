@@ -18,7 +18,7 @@ GPUI's headers and libdbus's (Ubuntu/Debian).
 ```bash
 script/run                    # build and open examples/sample-set
 script/run ~/sets/my-set      # open another set folder (created if missing)
-script/run --release          # optimised build
+script/run --release          # optimized build
 cargo run -p app -- <folder>  # the same by hand
 ```
 
@@ -60,9 +60,9 @@ generated art come from the keys file there, not `~/.zshrc`
 Dock at launch (`src/app_icon.rs`).
 
 The icon is a Codex image (`resources/icon/source.jpg`: five landscape
-wedges in the colours of Magic (sun and clouds, a water drop on waves, a
+wedges in the colors of Magic (sun and clouds, a water drop on waves, a
 purple swirl, flame over lava, a leaf in a forest) radiating from a
-bright star at the centre out to the image's edges, in the sample set's
+bright star at the center out to the image's edges, in the sample set's
 `art_style`, with each symbol well inside the edges so the rounded
 corners don't cut it), masked edge to edge to a macOS rounded square on
 Apple's grid (824 px in 1024) by `uv run --with pillow script/make-icon.py`, which writes
@@ -88,7 +88,7 @@ opens from the set's name in the title bar, `⌃R` or `⌥⌘O` (Zed's keys;
 `⌘R` is taken by the agent dock, `⌘⇧O` by the overview), or File ▸
 Switch Set…. It fuzzy-matches name, code and path; rows show the card
 count and when the set was last opened, the open set is marked "open",
-and sets whose folders are gone are struck through and greyed with a ×
+and sets whose folders are gone are struck through and grayed with a ×
 to take them off the list (× shows on hover for the others). "Open
 Folder…" and "New Set…" come last. `↑`/`↓` (or `⌃N`/`⌃P`) choose, `↵`
 switches in this window, `⌘↵` (or ⌘-click) opens the set in a new
@@ -98,7 +98,7 @@ ten newest sets (the menus are set again when the list changes).
 Switching (`workspace/switcher.rs`, `Workspace::open_project`) closes the
 set cleanly first: every tab's edits are written, its tabs saved to
 `session.toml`, pending history committed, the watcher dropped, a running
-agent reply and art jobs cancelled (the status bar then says what was
+agent reply and art jobs canceled (the status bar then says what was
 stopped). The agent panel keeps each set's chat in memory, so switching
 back shows it again (until quit). A set already open in another window
 is brought to the front rather than opened twice; one open in another
@@ -179,7 +179,7 @@ The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
 
 The preview draws a card 360 points wide at 100%, about a real card's
-size on screen, centred, times the window's zoom ([Zoom](#zoom)), and
+size on screen, centered, times the window's zoom ([Zoom](#zoom)), and
 scrolls when zoomed past the pane. The card is `card_render`'s image of
 it ("Card images" below), drawn again 150 ms after the last keystroke in
 the TOML view.
@@ -238,9 +238,9 @@ comments and the rest of the file (`card_tab/lints.rs`). Then it lists
 what can be done with the card, with shortcuts: under "View", Rotate
 clockwise (`⌥⌘→`), Rotate counterclockwise (`⌥⌘←`) and Show back side /
 Show front side (`⌘⇧F`; Show front side only / Show back side / Show both
-sides when both sides fit the preview, `card_tab/sides.rs`; greyed out, "No back side", on a card with one
+sides when both sides fit the preview, `card_tab/sides.rs`; grayed out, "No back side", on a card with one
 side, and on a flip card, whose other half is read by rotating it);
-under "Card", **Suggest text for missing fields** with their count (greyed
+under "Card", **Suggest text for missing fields** with their count (grayed
 out, "No missing fields", when there are none; `docs/agent.md`), then
 Suggest name, Suggest type line, Suggest rules text, Suggest flavor text,
 Suggest rarity, Suggest mana cost and Suggest power/toughness (Suggest
@@ -401,12 +401,12 @@ same line:
   / Sign Out (`s.signed_in()`), Share on GitHub… / Open on GitHub
   (`s.shared()`), Resolve Changes… (`s.conflicts`), Reset Sample Set…
   (`s.sample_copy`);
-- `.enabled_if(|s| …)` greys it out (and leaves it out of the palette)
+- `.enabled_if(|s| …)` grays it out (and leaves it out of the palette)
   when it belongs here but doesn't apply to what is open: Show Back Side
   (`s.card.has_back`), Suggest ▸ fields (`s.card.suggests(…)`, the
   sidebar's own rules through `CardFacts::of`), Open Print Run or
   Boosters (`s.has_runs`);
-- a `When` that doesn't apply greys the item out too (View ▸ Toggle
+- a `When` that doesn't apply grays the item out too (View ▸ Toggle
   Preview / TOML off a card tab), and the Card menu as a whole shows only
   on a card tab (`MenuBar::context`), as Mac apps hide context menus.
 
@@ -430,7 +430,7 @@ them. Keep File short: a set's own commands go in Set, print runs and
 exports in Print, the active card's in Card, sharing in GitHub. `menus.rs` builds the menu bar
 from the table (`menus::tree`); the one item that isn't a command, File ▸
 Open Recent, goes in at File's order 35. A test dumps the generated menus
-for a card tab and compares them with the expected tree (greyed-out items
+for a card tab and compares them with the expected tree (grayed-out items
 in parentheses), so a moved item shows up there; others check the
 rules (card or not, signed in or out, shared or not) and that every menu
 command is in its menu once, in order.
@@ -478,11 +478,11 @@ tree hides cards by its own index, `workspace/tree_filter.rs`):
   set's name, code and actions with their progress, a summary linking to
   Cards, Issues and `goals.toml` (`set_overview/summary.rs`), its numbers
   against the set's goals (`docs/set-format.md`): card count, rarities,
-  colours, card types, the mana curve of non-land cards and creatures at
+  colors, card types, the mana curve of non-land cards and creatures at
   common, each marked ▼ under, ✓ on or ▲ over. Under them: the
-  **skeleton**, a colour × rarity grid of counts against goals (empty
+  **skeleton**, a color × rarity grid of counts against goals (empty
   slots outlined in red; a cell opens Cards with the filter set to its
-  colour, rarity and type, `set_views::cell_filter`), each colour's
+  color, rarity and type, `set_views::cell_filter`), each color's
   **common curve**, the **archetypes** and the **keywords**. "✦ Fill
   skeleton gaps" asks the agent for up to five cards for the biggest gaps
   (`workspace/fill_gaps.rs`), of the skeleton's card type when one is
@@ -498,7 +498,7 @@ tree hides cards by its own index, `workspace/tree_filter.rs`):
   as any edit is.
 - **Cards overview** (`cards_view/`, `⌘⇧C`; its tab's persisted path stays `.mtg/cards`): every card, small, in
   collector-number order, badged with its lint count in the worst lint's
-  colour, its flag and its back face; the heading's Flagged (n) and ✦
+  color, its flag and its back face; the heading's Flagged (n) and ✦
   Review flagged; the filter row; a card's right-click menu
   (`cards_view/card_menu.rs`, carried out by `workspace/overview_cards.rs`).
   The grid (`cards_view/grid.rs`) fits as many cards in a row as fit at
@@ -556,7 +556,7 @@ archetypes when two fit, the common curve across under them).
 
 The heading's progress (`set_overview/progress.rs`) draws state the
 workspace owns, read through a weak handle the set page observes: Fill
-skeleton gaps' `set_progress::FillGaps` (asking, ready, failed, cancelled;
+skeleton gaps' `set_progress::FillGaps` (asking, ready, failed, canceled;
 moved on by the agent panel's tracked request, `agent/panel/tracked.rs`,
 with a one-second tick for the elapsed time) and the art batch
 (`art::batch::Batch`, the same one the status bar and the batch panel
@@ -631,7 +631,7 @@ crates/
     ├── commands.rs      every command, for the command palette (COMMANDS)
     ├── dropdown.rs      dropdown items: every dropdown ticks its current choice
     ├── palette/         the fuzzy picker: command palette and go to (fuzzy.rs tested)
-    ├── theme.rs         One Dark colours and fonts, after Zed (and forska)
+    ├── theme.rs         One Dark colors and fonts, after Zed (and forska)
     ├── zoom.rs          the window-wide zoom: levels, settings, the rem-scaling element (tested)
     ├── project.rs       the open project (set.toml) and the file tree's rows
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
@@ -643,7 +643,7 @@ crates/
     │   ├── filters.rs   the shared card filter: its state, the Filters tab, the funnel
     │   ├── session.rs   panes, tabs, widths, folders and the filter, in <set>/.mtg/session.toml
     │   ├── pane.rs      a pane's tabs: closes, pins, Chrome's tab widths (no window, tested)
-    │   ├── pane_group.rs the split layout: split, remove, neighbours, resize (tested)
+    │   ├── pane_group.rs the split layout: split, remove, neighbors, resize (tested)
     │   ├── panes.rs     the workspace's panes: open, show, close, split, move tabs
     │   ├── pane_render.rs drawing panes: tab bars, the tab menu, dividers
     │   ├── resize.rs    the drag handle for docks, the card sidebar and dividers
@@ -698,7 +698,7 @@ crates/
     │                    ai_merge.rs (Let AI merge)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
-    ├── setup/           getting started: the empty centre's welcome (welcome.rs) and the
+    ├── setup/           getting started: the empty center's welcome (welcome.rs) and the
     │                    Connect an AI / Connect GitHub tab (ai_page.rs, github_page.rs)
     ├── history_timeline.rs the set's History tab: commits and their files
     ├── news_view.rs     the Set News tab: cards, lore, keywords, styles, runs, template per day
@@ -706,7 +706,7 @@ crates/
     ├── set_overview/    the set overview tab: numbers vs targets (header.rs),
     │                    skeleton, curves, archetypes, lints (panels.rs), the
     │                    panels in flowing columns (flow.rs, tested), the
-    │                    virtualised grid (grid.rs), the Goals page (goals_page.rs),
+    │                    virtualized grid (grid.rs), the Goals page (goals_page.rs),
     │                    the running actions' strip and buttons (progress.rs)
     ├── set_toml_view/   set.toml's Preview: its settings edited in place (render.rs)
     ├── set_progress.rs  Fill skeleton gaps' progress, no window (tested)
@@ -737,9 +737,9 @@ reused (a CLI, a server, an LLM tool) without a window.
 
 ### Card filters
 
-The filter is `card::filter::CardFilter` (no GPUI, tested): colours by
-the mana cost (`including`: any of the chosen colours; `exactly`: those
-colours and no others), the multicolour, colourless (nonland) and land
+The filter is `card::filter::CardFilter` (no GPUI, tested): colors by
+the mana cost (`including`: any of the chosen colors; `exactly`: those
+colors and no others), the multicolor, colorless (nonland) and land
 toggles OR-ed with them; rarities; type words, matched against the type
 line's words (a face's too) or the card's layout (`Card::card_layout`), so
 `token`, `saga` and `adventure` work, and the Filters tab offers the words
@@ -749,7 +749,7 @@ art batch decides); rules text (`RulesFilter`: vanilla, French vanilla or
 any, by `card::rules_text::kind_of` with the set's keywords, in
 `Facts::rules`); and text, every word in the name, type line or rules
 text as typed or as a name key (`art_match::normalize`). Parts are AND-ed,
-choices within a part OR-ed. Type, colour and mana value are judged
+choices within a part OR-ed. Type, color and mana value are judged
 together by `CardFilter::passing_parts`, by the `costs` setting
 (`CostMode`, kept as `costs = "card"`; Each face is the default): with
 Each face and a type word, the counted faces (`compare::counted_faces`)
@@ -823,7 +823,7 @@ quits. Writes go through a temporary file and a rename
 
 ### Tabs and panes
 
-The centre is a tree of panes (`workspace/pane_group.rs`, as Zed's
+The center is a tree of panes (`workspace/pane_group.rs`, as Zed's
 `PaneGroup`): splitting along the parent's axis adds a sibling, across it
 nests a new axis; closing a pane's last tab closes the pane (unless it is
 the only one). Each pane (`workspace/pane.rs`) has its tabs, pinned ones
@@ -876,7 +876,7 @@ The borders that drag (`workspace/resize.rs`) are one handle: a few
 points either side of the border, a resize cursor and a highlight on
 hover; a double-click resets it (docks 240 / 360, the sidebar 248, panes
 equal). Docks and the sidebar keep between 160 and 600 points and leave
-the centre 240; panes keep 160 wide, 120 high. The widths are the set's
+the center 240; panes keep 160 wide, 120 high. The widths are the set's
 (in `session.toml`, as Zed keeps dock sizes per workspace); the card
 sidebar's is shared by every card tab, kept at 100% and shown times the
 zoom.
@@ -904,7 +904,7 @@ buffer font zooms.
 So inside a tab, give sizes in rems: `zoom::pt(12.)` is 12 points at
 100% (`rems(12 / 16)`). A size that has to be pixels (a card image's
 width, which `card_image` draws at exactly that size so it stays sharp;
-the overview grid's column maths; the print preview's gaps) is the size
+the overview grid's column math; the print preview's gaps) is the size
 at 100% times `zoom::get(cx)` (`zoom::scaled`). The card preview is the
 fit to its pane (up to 360 pt) times the zoom (`card_tab::zoom::shown`),
 a print run's Preview a page across the pane times the zoom
@@ -1163,7 +1163,7 @@ puts it in a view at a given width. It is cached on two levels:
    memory, so showing it again (reopening a card) is instant.
 
 Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
-Making a key stamps files and serialises the card and the set (most of
+Making a key stamps files and serializes the card and the set (most of
 a millisecond), so each slot keeps its last key and uses it again while
 its card, set and options are the same (`card_image::State::key_for`),
 until the watcher sees the set's files change (`live_image::refresh`
@@ -1194,10 +1194,10 @@ memory has (`card_image::State::stand_in`):
 
 With none of those the view shows nothing for 180 ms, then a neutral
 outline of the card (the theme's element background and border; no
-colour or name, so nothing flashes), and when the card comes it fades in
+color or name, so nothing flashes), and when the card comes it fades in
 over 100 ms (over the outline if it was showing). A card that fails to
 draw (an error, or a panic in `card_render`, caught) never shows as a
-blank: its views show the outline in the theme's error colour with
+blank: its views show the outline in the theme's error color with
 "Couldn't draw this card" and the message, the message goes to stderr
 (`card image <slot>: could not draw the card: …`), and it is tried again
 after 30 s. To make waiting rare, the
@@ -1237,7 +1237,7 @@ first frame (the copy is made in about 0.5 ms); `warm` loads the sample
 set's cards from the disk cache in about 0.2 s, or draws them all in
 about 0.6 s on a set it hasn't seen (2.8 s when cards were drawn one at a
 time). Before, opening a card always showed
-the colour-and-name placeholder for at least a frame (about 11 ms of
+the color-and-name placeholder for at least a frame (about 11 ms of
 work from the disk cache, 60–130 ms for a card never drawn).
 
 Drawing cards in parallel and the render queue (November 2026, a
@@ -1292,7 +1292,7 @@ wait in the middle of a test (renumbering on opening did,
 `card_render`'s `sample_set` test runs `card-render` over
 `examples/sample-set` and fails unless every side of every card (split
 and aftermath halves, meld and other backs included) is drawn and isn't
-blank (see-through or one flat colour).
+blank (see-through or one flat color).
 
 `card_render`'s golden test draws every card in
 `crates/card_render/tests/golden/card` and compares it with
@@ -1477,7 +1477,7 @@ copies in order, 9 to an A4 or US Letter page at 63 × 88 mm
 `split_every` boosters, `split.rs`). Each card and art is drawn once per
 job at the run's quality (`render.rs`: 1488 × 2078 for `high`, 744 × 1039
 for `standard`, 496 × 693 for `draft`), on every core, given its bleed
-(edge pixels extended, rounded corners filled with the border colour) and
+(edge pixels extended, rounded corners filled with the border color) and
 embedded once per file as a JPEG (quality 92, 85 or 80, or
 `jpeg_quality`) that every copy draws. `print::Job` carries the
 progress callback and cancel flag the app's status bar uses. To look at a page
@@ -1513,7 +1513,7 @@ cargo run -p card --bin gen-placeholder-art -- examples/sample-set          # mi
 cargo run -p card --bin gen-placeholder-art -- examples/sample-set --force  # redraw all
 ```
 
-It draws an abstract gradient in the card's frame colours for every card
+It draws an abstract gradient in the card's frame colors for every card
 without art (its `art` file, or an image in `card art/` matching its name,
 written as `card::art_versions::version_base` names it), seeded by the
 card's name. `--versions N`

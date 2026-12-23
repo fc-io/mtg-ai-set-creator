@@ -98,7 +98,7 @@ as a whole word, any case (`card::lore::is_of_type`). Then:
 `lore/creature types/troll.md` (numbered past a page there): `# Troll`,
 `Creature type: Troll` (in a non-English set the English word through the
 dictionary, `Vätte` → Goblin, else the name as typed) and sections to fill
-in, **Look**, **Behaviour**, **Art direction** and **Example cards**
+in, **Look**, **Behavior**, **Art direction** and **Example cards**
 (`card::lore::new_type_page`), then opens it in Edit.
 
 A set made before the folder had a name keeps its pages in
@@ -224,7 +224,7 @@ the folder without the line; marked pages first, then creature-type
 pages, so the cap never drops them), at most 4,000 characters
 (then "… and N more pages"). When there are creature-type pages, a note
 above the list says "Lore pages marked 'Creature type: X' describe that
-creature type: follow them (look, behaviour, art direction) when writing
+creature type: follow them (look, behavior, art direction) when writing
 a card of that type and its art_prompt", and that a new creature takes
 its type from them (`card::lore::TYPE_NOTE`): the agent can't know a new
 card's type in advance, so it picks from the list. Then in full

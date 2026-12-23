@@ -186,11 +186,11 @@ art_prompt = "A dog made of glowing embers bounding through a burnt forest at du
 art_style = "classic-painterly"         # an id in art styles/; left out, the set's
 ```
 
-- The frame's colour follows `mana_cost` and `type_line`; `color` sets
+- The frame's color follows `mana_cost` and `type_line`; `color` sets
   it yourself.
 - One ability per line. Text in parentheses is reminder text, drawn in
   italics; other italics go in `<i>…</i>`.
-- A last flavour line starting with `—` is the speaker.
+- A last flavor line starting with `—` is the speaker.
 - No `art` line: the card shows the image in `card art/` named after it.
 - `collector_number` is kept in order by the app; leave it to it.
 
@@ -330,7 +330,7 @@ lore = "world"           # one page, the same as ["world"]
 printed_art = 2          # one version, the same as [2]
 ```
 
-`loyalty`, `defense` and `strength` take a number too, and `archetype` one colour
+`loyalty`, `defense` and `strength` take a number too, and `archetype` one color
 pair (`archetype = "RG"`). `art_prompt` takes a list too, for several
 ideas for the art; the first is the default, and the sidebar's Generate
 art offers the others ([card-format.md](card-format.md#art-prompts)):

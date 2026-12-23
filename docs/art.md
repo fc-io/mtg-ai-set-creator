@@ -135,14 +135,14 @@ its art (shown and printed) and committed to the history on its own
 ("Generate art for card/x.toml: card art/x.png", marked with who asked
 and the image backend and model:
 [agent.md](agent.md#who-asked-and-which-ai)), as a single Generate art
-is: a cancelled or half-failed batch keeps what it drew, and one bad
+is: a canceled or half-failed batch keeps what it drew, and one bad
 image is undone alone. The status bar shows the progress ("Art 3/12 ·
 Counterspell…", then "Art: 11 done, 1 failed"), and so does the set
 page, from the same batch: a bar, a tick per card, Retry failed and
 Cancel all under its heading ([features.md](features.md#set-page-o)); a click opens the
 batch's panel, with every card's result (its new art or its error; a
 click opens the card), **Cancel all**, **Retry** (the failed and
-cancelled ones) and **Hide** / **Done**. The batch belongs to the window,
+canceled ones) and **Hide** / **Done**. The batch belongs to the window,
 not a tab, so it keeps running while tabs change; switching sets cancels
 it with a notice ("Stopped the art batch (5 cards not drawn) in the last
 set"), as it does the other jobs. While a batch runs, the command opens
@@ -248,7 +248,7 @@ only the card's own.
 An `art_prompt` describes only the content: who and what is in the
 picture, what is happening, where, the key action or moment, and the
 viewpoint or framing when it matters to the story. How it looks
-(medium, technique, palette or colours as style, lighting mood,
+(medium, technique, palette or colors as style, lighting mood,
 rendering, artist names, "in the style of", texture, film or camera
 terms) is the art style's, which the app adds after it, so the cards of
 a style look alike and a style change reaches every card. A prompt that
@@ -274,7 +274,7 @@ So:
 - and the prompt puts the style after the scene as the look that
   overrides any style words left in it.
 
-Colours and light that are part of what happens are content: "a red
+Colors and light that are part of what happens are content: "a red
 cloak", "moonlight on the water", "a lantern in the dark". The same
 words as the look aren't: "a red ochre palette", "moonlit palette",
 "warm light", "golden hour".
@@ -316,10 +316,10 @@ is (a close-up, a medium shot, a full figure, a wide shot with the
 subject small in its world, a distant view), where it looks from (eye
 level, three-quarter, slightly below, slightly above, head-on), where the
 subject looks (at the viewer, away, up, down at something, mid-motion, at
-something out of frame) and where it sits (off-centre, framed by the
-foreground, low under a big sky, on a diagonal, centred), as "Framing: a
+something out of frame) and where it sits (off-center, framed by the
+foreground, low under a big sky, on a diagonal, centered), as "Framing: a
 wide shot, the subject small in a large environment; seen at eye level;
-looking away into the distance; placed off-centre on a rule-of-thirds
+looking away into the distance; placed off-center on a rule-of-thirds
 line; not a side-profile view."
 
 - A written `art_prompt` (by you or the agent) gets no framing: it says
@@ -336,7 +336,7 @@ line; not a side-profile view."
   ground, a foreground detail, one landmark, a path leading in). Only
   creatures get a gaze.
 - What an inline style already says is its own: "close-up", "low angle",
-  "looking …" or "centred" keep that part, and the others are still
+  "looking …" or "centered" keep that part, and the others are still
   picked. Choices that clash aren't put together (a small figure looking
   at the viewer or filling the frame).
 - The images of one "Generate 4" each get a different distance, angle,
@@ -397,7 +397,7 @@ setting (`MTG_ART` overrides it):
   model download (many GB) come first, and an image takes from seconds to
   minutes.
 - **Placeholder** (`art/placeholder.rs`): `card::art`'s gradients in the
-  card's colours, a different one each time, after a short pause. No
+  card's colors, a different one each time, after a short pause. No
   model, no cost; it shows how generation works.
 
 The HTTP backends run `curl` (on every Mac), with the API key passed as a
@@ -438,7 +438,7 @@ without `CODEX_HOME`), with `--ephemeral` too. A style's reference
 images go as `--image=<file>` right after `exec`, with a sentence before
 the prompt saying they show the style only. The backend reads it from
 there, removes the folder, crops it to the art window's shape around the
-centre (cover fit: 1536 × 1024 becomes 1383 × 1024 for M15), scales it up
+center (cover fit: 1536 × 1024 becomes 1383 × 1024 for M15), scales it up
 only if it is under 936 px tall (twice the 468 px window), and returns a
 PNG.
 
@@ -453,7 +453,7 @@ window opens again. The arrival times of every image drawn on one day
 showed it plainly: about 5 images, then nothing for about 8 minutes, then
 5 more, the same at 6 at once, at 2 at once and from the app. So a long
 run is throttled, not broken. A run is stopped only after 20 minutes (a
-dead process) or when its job is cancelled; one stopped after 20 minutes
+dead process) or when its job is canceled; one stopped after 20 minutes
 is tried once more, and the job's error then says "Codex: … took longer
 than 20 min and was stopped (tried twice)". A shorter limit would turn
 the throttled waits into failures. Other failures aren't retried. One failed run doesn't
@@ -472,7 +472,7 @@ same ChatGPT account, and art runs going at the same time slow an answer
 down a lot (a one-line edit took over six minutes with four runs going,
 15 seconds without). Runs already going finish; each next run (a retry
 too) waits for its turn and starts once no chat waits for an answer; the
-wait doesn't count against its 20 minutes, and cancelling the job ends it.
+wait doesn't count against its 20 minutes, and canceling the job ends it.
 The agent panel's status says what art does meanwhile ("Thinking… 0:42 ·
 art is generating (3 images)"; [agent.md](agent.md#art-waits-for-the-agent)).
 When Codex makes no image (a refusal, a usage limit), the job fails with

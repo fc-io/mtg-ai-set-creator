@@ -40,7 +40,7 @@ field-by-field mapping and the file format: [mse.md](mse.md).
 Each card becomes a TOML file in `card/`. Along with the cards come:
 
 - **The set symbol**: a new set gets MSE's symbol as
-  `template/set-symbol/symbol.svg`, drawn in the rarity colours on every
+  `template/set-symbol/symbol.svg`, drawn in the rarity colors on every
   card (open it in the tree to see all five rarities). Into a set with a
   symbol, it's saved as `template/set-symbol/symbol (imported).svg`
   beside the set's own (which stays); to switch, rename it to
@@ -50,8 +50,8 @@ Each card becomes a TOML file in `card/`. Along with the cards come:
   reminder text after them, as MSE does; MSE's reminder scripts (numbers
   in words, plurals, "this creature", costs) are translated
   ([mse.md](mse.md#keywords)).
-- **Frame colours**: `blue, red, multicolor` and the like draw the same
-  two-colour frame here (Rajang's back in the Monster Hunter set).
+- **Frame colors**: `blue, red, multicolor` and the like draw the same
+  two-color frame here (Rajang's back in the Monster Hunter set).
 - **Italics** (`<i>` in MSE's text) stay italics.
 
 MSE fields the app has no use for (notes, styling, …) are kept in the
@@ -67,7 +67,7 @@ card's `[mse]` table, so they go back to MSE unchanged when you export.
      saga, token, battle and planeswalker cards get MSE's own frames for
      them whatever you pick.
    - **Art**: include each card's art (the version the card shows).
-   The set symbol, keywords, frame colours and italics always go.
+   The set symbol, keywords, frame colors and italics always go.
 3. Pick where to save (`export/<Set>.mse-set` by default). The app says
    how many cards and images went out and anything MSE can't show.
 4. Open the file in MSE (File ▸ Open). MSE needs the stylesheet
@@ -89,7 +89,7 @@ What doesn't survive the trip:
   reminder scripts beyond the common functions (kept for export, not
   drawn: the keyword's Preview shows it without reminder text).
   MSE's set symbol comes in as an SVG; its outer border is the app's own
-  outline. Frame colours, blends included, come in as they were drawn.
+  outline. Frame colors, blends included, come in as they were drawn.
 - **App → MSE**: art prompts and art styles, archetypes, lore links,
   flags, extra art versions, borderless borders. Meld and class cards
   have no MSE frame; they go out in the set's frame with a warning. An
@@ -119,8 +119,8 @@ otherwise). Both print the same report as the app. More:
   written out and the set's keyword draws it too; remove it from the
   text, or set `auto_reminder = false` on the card.
 - **The set symbol looks different from MSE's**: the app draws it with
-  its own rarity colours and outline; lines inside it are drawn in the
-  outline colour, as MSE draws its borders.
+  its own rarity colors and outline; lines inside it are drawn in the
+  outline color, as MSE draws its borders.
 - **MSE says the stylesheet is missing**: install the Full Magic Pack, or
   export again with a stylesheet you have.
 - **The report lists a card file that didn't parse**: open it in the app

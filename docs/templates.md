@@ -77,8 +77,8 @@ template/
 │   └── *-nyx.jpg, *-snow.*        frame effects (Frame effects; devoid's in colorless/)
 ├── borders/               black.png white.png silver.png: the border round the frame
 ├── masks/
-│   ├── split.png          the two-colour blend, left colour → right colour
-│   ├── vertical.png       the same, top colour → bottom colour
+│   ├── split.png          the two-color blend, left color → right color
+│   ├── vertical.png       the same, top color → bottom color
 │   └── pinline/<part>.png where each part's pinline is
 ├── symbols/               one SVG per mana symbol (w.svg, 2.svg, wu.svg, …)
 │   └── small/             bolder versions of the line-drawn ones, for small sizes
@@ -90,15 +90,15 @@ template/
 │                          (an adventure's page), hint.png (an MDFC's strip),
 │                          level.png (a class's level bar), fuse.png (a fuse
 │                          card's bar)
-└── fonts/                 the TTFs and their licences
+└── fonts/                 the TTFs and their licenses
 ```
 
-**Frame keys** (`frames/<key>/`): `w u b r g` (the five colours), `gold`
-(multicolour), `colorless`, `artifact`, `land`; `land_w land_u land_b
-land_r land_g land_gold`, a land in a colour (every part but the body,
+**Frame keys** (`frames/<key>/`): `w u b r g` (the five colors), `gold`
+(multicolor), `colorless`, `artifact`, `land`; `land_w land_u land_b
+land_r land_g land_gold`, a land in a color (every part but the body,
 which is `land`'s), and `neutral`, hybrid cards' plates. A card's key is
 its frame: its `color` field if it has one, else `land` for lands, otherwise
-the colours of its mana cost (see `Card::frame`). Borders: `black`,
+the colors of its mana cost (see `Card::frame`). Borders: `black`,
 `white`, `silver`. A `borderless` card has no border layer, and the frame
 reaches to the card's edge.
 
@@ -146,8 +146,8 @@ left alone. The file tree's filter finds them by name (type `island`).
 | `pt` | the power/toughness plate | the `pt` layer's box |
 | `shield` | a planeswalker's loyalty shield | the `shield` layer's box |
 | `loyaltyplus`, `loyaltyminus`, `loyaltyzero` | the +N, −N and 0 loyalty badges | each badge |
-| `setsymbol` | the set symbol | right-aligned in the set symbol's box, drawn as it is (no rarity colours) |
-| `landsymbol` | the big emblem in a basic land's text box | three quarters of the text box's height, centred in it |
+| `setsymbol` | the set symbol | right-aligned in the set symbol's box, drawn as it is (no rarity colors) |
+| `landsymbol` | the big emblem in a basic land's text box | three quarters of the text box's height, centered in it |
 | `mana-<code>` | one mana symbol, wherever the card shows it (cost, rules text, a basic land's big symbol) | the symbol's square |
 
 The layer keywords are the default template's layer names
@@ -180,7 +180,7 @@ part with a thumbnail of each version; a click shows that version
 yet; a click copies the part as the card shows it now to
 `template/cards/<part>-<Card Name>.<ext>` (the next version if there is
 one) for you to edit. A frame layer is copied as the card's composite (two
-colours blended, a land's tint) at the template's image size; symbols as
+colors blended, a land's tint) at the template's image size; symbols as
 their SVG. A version's × (on hover, then "Move to Archive"), or the file
 tree, deletes an override; a card showing it moves to the next version
 ([card-format.md](card-format.md#deleting-a-version)).
@@ -228,7 +228,7 @@ vertical_mask = "masks/vertical.png"
 
 `version` is the manifest's format: 2 since the layouts of cards with more
 faces, 3 since a leveler's band and badge layers, 4 since the printed M15
-P/T box (no pinline, one colour on a hybrid, a drop shadow in its margin)
+P/T box (no pinline, one color on a hybrid, a drop shadow in its margin)
 and a leveler's `level_shade` layer, 5 since the frames as printed (the
 `crown_border`, `back_pt_notch`, `indicator`, `stamp_notch` and `stamp`
 layers).
@@ -243,7 +243,7 @@ default has had from `crates/card_render/stock/history.toml`, made from the
 repository's history by `card-render stock-history . crates/card_render/stock/history.toml`
 (run it after changing `template-default/`; a test fails if a default file
 is missing from it). Images are known by their pixels, so a copy that was
-saved again or optimised still counts. In `[[layers]]`, an entry the
+saved again or optimized still counts. In `[[layers]]`, an entry the
 default once had becomes the current default's layer of that name. If every
 entry is the default's, the default's whole list is used, new layers
 included. Files on disk aren't changed. A side effect: an image or value
@@ -274,16 +274,16 @@ uses the default's.
 | frame | `frames/{frame}/frame.png` | whole card | always | the marble body (nine-sliced on a battle) |
 | border | `borders/{border}.png` | whole card | bordered | the border, the frame's outline cut out of it (the layout's `frame_corners` and `frame_tab`) |
 | art | (the card's art) | `art` | always | cover-fitted into the art window |
-| window | `frames/{frame}/window.png` | `art` | bordered | the art window's edge: a near-black line round the art and the coloured band round that |
+| window | `frames/{frame}/window.png` | `art` | bordered | the art window's edge: a near-black line round the art and the colored band round that |
 | crown_border | `borders/crown-{border}.png` | `title` | legendary | the border above the crown's outline, where the crown dips to the plate |
 | crown | `frames/{frame}/crown.png` | `title` | legendary | the legendary crown: the frame's stone in a scalloped band over the border above the title plate and down its sides, as printed |
-| title | `frames/{frame}/title.png` | `title` | always | the title plate: flat, its ends rounded, lit along the top and shaded along the bottom, a near-black line and the coloured band round it |
+| title | `frames/{frame}/title.png` | `title` | always | the title plate: flat, its ends rounded, lit along the top and shaded along the bottom, a near-black line and the colored band round it |
 | type | `frames/{frame}/type.png` | `type` | always | the type line plate |
 | textbox | `frames/{frame}/textbox.png` | `rules` | text | the rules text box |
-| adventure | `frames/{frame}/adventure.png` | `adventure` | adventure | an adventure's page, its name's and type line's bars in the frame's night colour (white text), as printed |
+| adventure | `frames/{frame}/adventure.png` | `adventure` | adventure | an adventure's page, its name's and type line's bars in the frame's night color (white text), as printed |
 | hint | `frames/{frame}/hint.png` | `hint` | hint | an MDFC's pointed banner naming the other side (dark; the back's, light, from `[faces.night]`) |
 | back_pt_notch | `frames/{frame}/back-pt-notch.png` | `back_pt_notch` | backpt | the text box's band jutting out beside the back's P/T on a double-faced front |
-| indicator | `frames/{frame}/indicator.png` | `indicator` | indicator | a costless back's colour indicator |
+| indicator | `frames/{frame}/indicator.png` | `indicator` | indicator | a costless back's color indicator |
 | level_band | `frames/{frame}/level-band.png` | `level_band` | leveler | the shading over each of a leveler's level bands |
 | level_badge | `frames/{frame}/level-badge.png` | `level_badge` | leveler | a leveler's LEVEL badge on each level's band |
 | level_shade | `frames/{frame}/level-shade.png` | `level_shade` | leveler | what each level's band does to its badge and P/T box, drawn only over them |
@@ -328,71 +328,71 @@ Each layer has these fields:
   card, on a layout with a `stamp` box).
 - `pinline_mask`: an image the size of this layer's images whose alpha
   marks the pinline.
-- `land_tint`: how strongly (0 to 1) a land's colour shows over the land
+- `land_tint`: how strongly (0 to 1) a land's color shows over the land
   frame in this layer.
-- `trim = true`: on a coloured artifact, this layer is the artifact
-  frame's, with the colours only in its pinline (the default's `frame`
+- `trim = true`: on a colored artifact, this layer is the artifact
+  frame's, with the colors only in its pinline (the default's `frame`
   and `window`). Left out, the layers named `frame` and `window` are
   trim.
 - `neutral = true`: a plate. On a hybrid it is `neutral`'s image, on a
-  land of two colours `land`'s, with the colours in its pinline.
-- `gold_split = true`: on a two-colour gold card this layer is the two
-  colours' own images blended, not gold's (the text box and the crown).
-- `split_file`: the colours' images where a gold card's two are blended
+  land of two colors `land`'s, with the colors in its pinline.
+- `gold_split = true`: on a two-color gold card this layer is the two
+  colors' own images blended, not gold's (the text box and the crown).
+- `split_file`: the colors' images where a gold card's two are blended
   (`{frame}`), if the template has them, else `file`'s. The default's
-  text box has `frames/<key>/textbox-split.png`: printed two-colour gold
-  halves are lighter than one colour's text box (a hybrid's aren't) (measured on Niv-Mizzet, Parun, Lightning
+  text box has `frames/<key>/textbox-split.png`: printed two-color gold
+  halves are lighter than one color's text box (a hybrid's aren't) (measured on Niv-Mizzet, Parun, Lightning
   Helix, Rhythm of the Wild, Kolaghan's Command, Anguished Unmaking,
   Growth Spiral and Dovin's Veto: white `#f7f6f1`, blue `#e8eef8`, black
   `#eceae7`, red `#f4e2d8`, green `#e5eeec`).
 - `one_color = true`: on a hybrid, this layer is drawn in the card's last
-  colour (the right one) alone, not blended; the default's `level_badge`
+  color (the right one) alone, not blended; the default's `level_badge`
   and `level_shade` have it. (The P/T box is `neutral`: printed M15
   hybrids' are the neutral plate's silver, as on Kitchen Finks, Fireborn
   Knight, Alert Heedbonder, Ashenmoor Gouger and Blessed Ghoul.)
 
-### Colours, lands and artifacts
+### Colors, lands and artifacts
 
-How the layers' `{frame}` images combine depends on the card's colours
+How the layers' `{frame}` images combine depends on the card's colors
 (its `color`, else its mana cost and type line;
 [card-format.md](card-format.md)). They follow Magic Set Editor's M15
 frames, so an imported set looks as it did there.
 
-- **One colour**: the frame key's images.
-- **Gold** (two colours, not hybrid, or `multicolor` with colours):
-  `gold`'s images, with the colours blended over them through the
+- **One color**: the frame key's images.
+- **Gold** (two colors, not hybrid, or `multicolor` with colors):
+  `gold`'s images, with the colors blended over them through the
   layer's `pinline_mask`: gold plates with bands that run from one
-  colour to the next, in the order cards print them (WU, UB, BR, RG, GW;
+  color to the next, in the order cards print them (WU, UB, BR, RG, GW;
   WB, UR, BG, RW, GU). The `gold_split` layers (the text box and the
-  crown) are the two colours' own, blended, as printed two-colour gold
-  cards have them. Three colours from the mana cost are plain gold; a
-  `color` such as `white, blue, black, multicolor` gives three-colour
+  crown) are the two colors' own, blended, as printed two-color gold
+  cards have them. Three colors from the mana cost are plain gold; a
+  `color` such as `white, blue, black, multicolor` gives three-color
   bands.
-- **Hybrid** (every coloured symbol is a hybrid of the two, or a `color`
-  of colours without `multicolor`): every `{frame}` layer mixed from the
-  colours' own, but the `neutral` layers (the title and type plates
-  and the P/T box) are `neutral`'s with the colours in their bands, and
-  the `one_color` ones (a leveler's badges) in the last colour alone.
-- **Coloured artifacts** (`artifact, blue`): the `trim` layers (the
-  frame and the art window) are `artifact`'s with the colours in their
-  pinline, and the plates, text box and P/T box are the colours' (blended
+- **Hybrid** (every colored symbol is a hybrid of the two, or a `color`
+  of colors without `multicolor`): every `{frame}` layer mixed from the
+  colors' own, but the `neutral` layers (the title and type plates
+  and the P/T box) are `neutral`'s with the colors in their bands, and
+  the `one_color` ones (a leveler's badges) in the last color alone.
+- **Colored artifacts** (`artifact, blue`): the `trim` layers (the
+  frame and the art window) are `artifact`'s with the colors in their
+  pinline, and the plates, text box and P/T box are the colors' (blended
   if several; gold with `multicolor`), as on Kaladesh-era and later
-  coloured artifacts.
-- **Lands**: the land frame's body, and the rest in the colour of mana
-  the land makes: `land_<colour>`'s images (the colour's band, plates and
+  colored artifacts.
+- **Lands**: the land frame's body, and the rest in the color of mana
+  the land makes: `land_<color>`'s images (the color's band, plates and
   P/T box, and a land's text box, more strongly tinted than a spell's, as
-  printed lands have). A land of two colours blends theirs, with
-  `land`'s plates and the colours in their bands; one of three colours
-  or more, or that makes any colour, is `land_gold`; one that makes only
-  colourless mana is plain `land`. A land whose `color` names colours
+  printed lands have). A land of two colors blends theirs, with
+  `land`'s plates and the colors in their bands; one of three colors
+  or more, or that makes any color, is `land_gold`; one that makes only
+  colorless mana is plain `land`. A land whose `color` names colors
   (`land, red, green, white`) blends theirs; with `multicolor` too it is
-  plain `land` with the colours' bands. A template without
-  `land_<colour>` images tints `land`'s toward the colour's at the
-  layer's `land_tint`, with the colour's pinline at full strength.
-  A basic land's text box shows the colour's emblem, large
+  plain `land` with the colors' bands. A template without
+  `land_<color>` images tints `land`'s toward the color's at the
+  layer's `land_tint`, with the color's pinline at full strength.
+  A basic land's text box shows the color's emblem, large
   (`[symbols] land`).
 
-**Blends.** Colours (up to five) blend:
+**Blends.** Colors (up to five) blend:
 
 - `horizontal` (the default): left to right. Two meet through
   `split_mask`; three, four and five make equal bands whose edges fade
@@ -402,15 +402,15 @@ frames, so an imported set looks as it did there.
 - `radial`: round the card clockwise from the top left, as MSE's radial
   hybrids: two side by side, a third along the bottom (from 55–77% of
   the height), four in the corners, five with a middle band.
-- `overlay`: two colours laid over each other (MSE's symmetric overlay).
+- `overlay`: two colors laid over each other (MSE's symmetric overlay).
   With more it is `horizontal`.
 
 `masks/split.png` is a whole-card alpha mask: transparent where the left
-colour shows and opaque where the right colour does. The default fades
-across the middle eighth (about 90 px, as printed two-colour text boxes
+color shows and opaque where the right color does. The default fades
+across the middle eighth (about 90 px, as printed two-color text boxes
 and dual lands do). `masks/vertical.png` is the same from top to
 bottom. A template without one of them blends across the middle fifth;
-the bands of three colours or more and `radial` are drawn at MSE's places,
+the bands of three colors or more and `radial` are drawn at MSE's places,
 not from images.
 
 ### Frame effects
@@ -436,24 +436,24 @@ files = { frame = "", window = "frames/colorless/window-devoid.png", title = "fr
 ```
 
 An empty file leaves the layer out; a file with no `{frame}` is the same
-for every frame (baked in the colourless frame's look).
+for every frame (baked in the colorless frame's look).
 
-- **Nyx**: the frame body a dark night sky in the colour, with a print's
-  coarse colour grain, faint nebula clouds, thousands of pin-point stars
+- **Nyx**: the frame body a dark night sky in the color, with a print's
+  coarse color grain, faint nebula clouds, thousands of pin-point stars
   (some cyan, magenta or yellow), a few hundred large ones with soft
-  glows leaning to the colour's light, and thin constellation lines
+  glows leaning to the color's light, and thin constellation lines
   between some of them (`bake/nyx.rs`). The sky's 10th, 30th and 60th
-  percentile colours and the stars' brightness are measured beside the
+  percentile colors and the stars' brightness are measured beside the
   art on Ghostblade Eidolon, Bident of Thassa, Doomwake Giant, Anax and
   Noble Quarry; plates and text box as plain.
-- **Snow**: frost drifting over the colour's marble, about half the frame
-  white; the plates, P/T box and text box near white, the colour in their
+- **Snow**: frost drifting over the color's marble, about half the frame
+  white; the plates, P/T box and text box near white, the color in their
   bands (Search for Glory, Avalanche Caller, Draugr Necromancer, Tundra
   Fumarole, Blizzard Brawl).
 - **Devoid**: no frame body: the art shows through it unchanged. The
   bands round the plates, the art and the text box are cream (`#d3ccae`)
-  whatever the colour, the title plate is the colour's and the type plate
-  and text box light grey, the art showing through them all (their
+  whatever the color, the title plate is the color's and the type plate
+  and text box light gray, the art showing through them all (their
   insides 62 % opaque; the bands and lines solid). Tuned on the real art of Eldrazi Displacer, Benthic
   Infiltrator, Complete Disregard, Crumble to Dust, Brood Monitor,
   Kozilek's Return and Thought-Knot Seer.
@@ -466,15 +466,15 @@ The P/T box (`frames/<key>/pt.png`) and a leveler's badge
 (`level-badge.png`) are one element on printed M15 cards, the badge only
 pointed, and the default makes both the same way (`src/bake/m15box.rs`),
 from an average of 16 printed boxes and badges (8 M15 levelers on
-Scryfall, both level bands), each pixel over its face's colour:
+Scryfall, both level bands), each pixel over its face's color:
 
 - **The box**: x 582.5–703.5, 54 tall (`[pt] plate = [582.5, 929, 121,
-  54]` on a regular card; a leveler centres it in each band), straight
+  54]` on a regular card; a leveler centers it in each band), straight
   top and bottom, its ends bowed out 1.5, the top corners nearly square
   and the bottom ones rounder. No pinline: gold cards have a gold box.
-- **The badge**: x 44–141.5, 66 tall, centred in its band; square on the
+- **The badge**: x 44–141.5, 66 tall, centered in its band; square on the
   left, its point 0.48 of its height long (sides near 45°).
-- **Light**: a flat face in the frame's P/T colour inside a rim 1.05
+- **Light**: a flat face in the frame's P/T color inside a rim 1.05
   (top) to 1.17 (bottom) times as light (the badge's to 1.2); a soft
   shadow inside the face's top edge (6 wide, down to 0.4 of the face on
   the box, 0.35 on the badge's top) and inside its right edge or the
@@ -482,14 +482,14 @@ Scryfall, both level bands), each pixel over its face's colour:
   shadow falls below and a little left: the shape grown by 5, moved 4
   left and 7 down, blurred (σ 2.5) at 0.76 black; nothing above. The
   layer's margin (`[14, 4, 14, 22]`) holds it.
-- **Colour**: the face is the text box's colour times the frame's
-  measured ratio (median colours on the scans, P/T face over text box):
+- **Color**: the face is the text box's color times the frame's
+  measured ratio (median colors on the scans, P/T face over text box):
   white 0.966 0.932 0.893, blue 0.736 0.848 0.900, black 0.812 0.782
   0.784, red 0.969 0.881 0.845, green 0.893 0.909 0.905, gold 0.839
   0.759 0.527, artifact 0.896 0.910 0.922, land 1.015 0.970 1.014;
-  colourless (no clean sample) neutral at the artifact's lightness.
+  colorless (no clean sample) neutral at the artifact's lightness.
 - **The numbers**: the `pt` text style (Spectral Bold), as tall as
-  printed (30 px for the digits) and centred as printed. The printed
+  printed (30 px for the digits) and centered as printed. The printed
   font's digits are about 20% wider.
 
 ### Leveler bands and badges
@@ -513,24 +513,24 @@ Beastbreaker of Bala Ged; all measured on Scryfall's scans):
   starts at x 65, a level's at 152 (after its badge), and stops 8 before
   the P/T box. The same words end each line as on the printed cards.
 - **Badge text**: `LEVEL` (14 px) and the range (`2-6`, 31 px) in the
-  `pt` style, centred on x 82.5 with baselines 9.5 above and 19.5 below
+  `pt` style, centered on x 82.5 with baselines 9.5 above and 19.5 below
   the band's middle, as printed.
 
 Each level's band draws three frame layers, so they take the frame's
-colours as the other parts do, by the rules above (gold's on a gold card,
-a coloured artifact's colours, a land's tinted at `land_tint`; on a
+colors as the other parts do, by the rules above (gold's on a gold card,
+a colored artifact's colors, a land's tinted at `land_tint`; on a
 hybrid the band shading blended as the text box is, the badge and shade
-in the last colour as its P/T boxes are):
+in the last color as its P/T boxes are):
 
-- `frames/<key>/level-band.png`: see-through colour stretched over each
+- `frames/<key>/level-band.png`: see-through color stretched over each
   level's band, at 1/n, 2/n … n/n of its opacity for n levels, so the
   first band (the card's own text) is the plain text box and the last is
   the darkest. On a two-level card the last band is the first band's
-  colour times the frame's ratio (the text box shades darker lower down
-  by itself, so the image is made against the colour where the last band
+  color times the frame's ratio (the text box shades darker lower down
+  by itself, so the image is made against the color where the last band
   is).
-- `frames/<key>/level-badge.png`: the badge, in the P/T box's colour.
-- `frames/<key>/level-shade.png`: see-through colour drawn over each
+- `frames/<key>/level-badge.png`: the badge, in the P/T box's color.
+- `frames/<key>/level-shade.png`: see-through color drawn over each
   band's badge and P/T box only, at 1/n … n/n of its opacity: on printed
   levelers they darken with their band.
 
@@ -543,20 +543,20 @@ in the last colour as its P/T boxes are):
 | green | 0.773 0.831 0.767 | 0.770 0.833 0.774 | measured (3) |
 | black | 0.783 0.754 0.755 | as the band | derived |
 | red | 0.930 0.720 0.613 | as the band | derived |
-| gold, artifact, colourless, land | the P/T box's ratio at luminance 0.803 | as the band | derived |
+| gold, artifact, colorless, land | the P/T box's ratio at luminance 0.803 | as the band | derived |
 
 The middle band of a printed two-level card is about half as dark (0.35
 to 0.51 of the way), which 1/n … n/n draws.
 
 Black and red levelers were printed only in Rise of the Eldrazi's old
 frame. The same cards exist in both frames for white, blue and green, and
-M15 kept each colour's Rise of the Eldrazi darkness (darkest band
+M15 kept each color's Rise of the Eldrazi darkness (darkest band
 luminance 0.85, 0.83, 0.81 against 0.87, 0.83, 0.76) while moving its hue
-as far as that colour's P/T box moved between the frames; that predicts
+as far as that color's P/T box moved between the frames; that predicts
 M15 blue to 0.005 and green to 0.02 a channel. Black and red are made the
 same way from their Rise of the Eldrazi bands (black 0.806 0.749 0.713,
 red 0.926 0.725 0.601) and P/T boxes (0.813 0.756 0.719 and 0.976 0.899
-0.842) and their M15 P/T boxes. Gold, artifact, colourless and land
+0.842) and their M15 P/T boxes. Gold, artifact, colorless and land
 have no leveler in any frame: they take the five's mean darkness
 (luminance 0.803) in the hue of their own M15 P/T box, as black's band,
 whose hue didn't move, has. On white and green the P/T boxes and badges
@@ -578,7 +578,7 @@ badge_margin = [3, 10, 3, 10]
 ```
 
 The badge images are placed on the layout's badge box (`badge_size`,
-centred on `badge_x` and each ability's row) plus `badge_margin`. The cost
+centered on `badge_x` and each ability's row) plus `badge_margin`. The cost
 is drawn on the badge in the `loyalty` text style.
 
 ### Faces
@@ -597,7 +597,7 @@ brush = "faces/brush.svg"        # before the artist's name
 flavor_bar = "faces/flavor-bar.png" # between the rules and the flavor
 
 # A double-faced card's back, as printed: these layers from their night
-# images (plates and P/T box in the frame's darker colour, the text box
+# images (plates and P/T box in the frame's darker color, the text box
 # a little darker, the hint banner light), the title, type line and P/T
 # in `text`; `layers` can draw any layer at a brightness (1 as it is).
 [faces.night]
@@ -611,21 +611,21 @@ layers = {}
 The marks are placed on the layout's `face_icon` box, left of the name
 (a back's on `face_icon_back`, at the title's right end, where the
 layout has one; an MDFC's mark is a drop pointing left over the plate's
-end, rimmed in the band's colour, then a white ring between thin dark
+end, rimmed in the band's color, then a white ring between thin dark
 lines: the front's light with a dark triangle 27 × 23 px, the back's in
-the frame's darker colour with two white triangles, up then down, as on
+the frame's darker color with two white triangles, up then down, as on
 Valakut Awakening and Zendikar Rising's MDFCs; `{frame}` in a mark's
-file is the card's frame key, a one-colour land's its colour's). A
+file is the card's frame key, a one-color land's its color's). A
 transform card's disc is 58 px across over the plate's left end, as
 printed (Delver of Secrets, INR). The
-night colours are measured on Innistrad Remastered's and March of the
+night colors are measured on Innistrad Remastered's and March of the
 Machine's backs. A modal double-faced card's back has its own lighter
 text box (`[faces.night] mdfc`, over `files`): measured on Kaldheim's
 gods' backs (white `#e9e0dd`, blue `#d4ddf0`, black `#cac5c6`, red
 `#e2c3be`, green `#c8cdcd`, gold `#eee5d7`) and, for a land back, on
 Zendikar Rising's (white `#dcd4d6`, blue `#c1cbe4`, black `#bab6bd`, red
 `#d8c0bd`, green `#b8c0bf`). A chapter badge is
-placed on the saga layout's badge size, centred on `badge_x` and its
+placed on the saga layout's badge size, centered on `badge_x` and its
 row, with the numeral in the `type` text style (a `I, II —` line gets
 two badges), on the spine, nine-sliced from the first chapter down to
 the text box's bottom; the chapters are ruled apart with the flavor
@@ -636,7 +636,7 @@ a colon at the left in the rules text and `Level 2` at the right in the
 card's bar is nine-sliced to `split.toml`'s `[halves.fuse]` plate, with
 "Fuse" at its start in the `type` text style.
 A leveler's badges and band shading are frame layers, in the frame's
-colours ([Leveler bands and badges](#leveler-bands-and-badges)). How cards get these layouts: [card-format.md, "Layouts and
+colors ([Leveler bands and badges](#leveler-bands-and-badges)). How cards get these layouts: [card-format.md, "Layouts and
 faces"](card-format.md#layouts-and-faces).
 
 ### Mana symbols
@@ -668,9 +668,9 @@ larger side is the symbol's diameter.
 
 Leave out `cost_shadow` or `text_rim` to turn the effect off.
 
-A basic land's text box shows `land` with `{color}` its colour's letter
-(`symbols/land/u.svg`): the default's are the colour's emblem alone, in
-the colour, with a soft shadow, as printed basics have, drawn three
+A basic land's text box shows `land` with `{color}` its color's letter
+(`symbols/land/u.svg`): the default's are the color's emblem alone, in
+the color, with a soft shadow, as printed basics have, drawn three
 quarters of the text box's height.
 
 ### Set symbol
@@ -725,7 +725,7 @@ height.
 font = "fonts/Spectral-Bold.ttf"
 weight = 700
 color = "#111010"
-# on_light = "#…"                                 # colour on light backgrounds
+# on_light = "#…"                                 # color on light backgrounds
 # shadow = { color = "#00000080", offset = [1, 2] } # canonical pixels
 # tracking = -0.01                                 # extra space after each letter, in ems
 ```
@@ -736,8 +736,8 @@ There is one style per text element:
   toughness.
 - `loyalty`: the numbers on the loyalty shield and badges.
 - `rules`: rules text.
-- `rules_italic`: reminder text and flavour text. Its font gives the
-  italics; the colour is the rules text's.
+- `rules_italic`: reminder text and flavor text. Its font gives the
+  italics; the color is the rules text's.
 - `collector`: the collector line as printed: the rarity's letter and
   the number (`U 0740`, four digits) above the set code and language
   (`FDN • EN`, the set's `language`, else EN; in another language its
@@ -750,18 +750,18 @@ There is one style per text element:
 - `legal`: the set's `copyright` line at the right of the collector line
   (none without it; [set-format.md](set-format.md)).
 - `prompt`: the art prompt shown on a card without art.
-- `back_pt`: the back face's P/T on a double-faced card's front, grey as
+- `back_pt`: the back face's P/T on a double-faced card's front, gray as
   printed.
 
 A style's fields:
 
 - `font`: a TTF/OTF file in the template. It is italic if the font is.
 - `weight`: picks the weight in a variable font (or the nearest face).
-- `color`: the text colour.
+- `color`: the text color.
 - `tracking`: extra space after each letter, in ems (negative sets it
   tighter): the default's rules text is tracked in a little to match
   print's widths.
-- `on_light`: the colour on light backgrounds. This applies to the
+- `on_light`: the color on light backgrounds. This applies to the
   collector lines on white and silver borders and on light borderless
   frames, and to the prompt on light frames' art placeholders.
 - `shadow`: drawn under the text.
@@ -777,15 +777,15 @@ layouts are the same with what their kind changes. A card's layout
 
 | file | for | what's different |
 | --- | --- | --- |
-| `token.toml` | tokens | full-art (`art.window` is the frame; its own border, no art window edge), a full-width title plate with the name centred in small caps (`title.center`, `title.small_caps`: the `title_sc` text style, `on_dark` on a black token's dark plate, `frames/{frame}/title-token.png`), its rules centred (`rules.center`) on a see-through text box (`frames/{frame}/textbox-glass.png`); `[textless]` moves the type line down for a token with no text (the text box layer, `when = "text"`, is left out, unless `[textless] panel` gives the empty strip of text box printed tokens keep under the type line, the P/T box on it, as on Foundations Jumpstart's Soldier) |
+| `token.toml` | tokens | full-art (`art.window` is the frame; its own border, no art window edge), a full-width title plate with the name centered in small caps (`title.center`, `title.small_caps`: the `title_sc` text style, `on_dark` on a black token's dark plate, `frames/{frame}/title-token.png`), its rules centered (`rules.center`) on a see-through text box (`frames/{frame}/textbox-glass.png`); `[textless]` moves the type line down for a token with no text (the text box layer, `when = "text"`, is left out, unless `[textless] panel` gives the empty strip of text box printed tokens keep under the type line, the P/T box on it, as on Foundations Jumpstart's Soldier) |
 | `saga.toml` | sagas | the art on the right half, the text box on the left with one row per paragraph, the type line at the bottom; `[saga]` places the chapter badges (`badge_x`, `badge_size`, `badge_text`, and `badge_gap` between a `I, II —` line's two); the reminder text runs over the badges' column (`rules.lead_indent`) with room round it (`rules.lead_pad`), and the chapters' rows end well above the box's bottom, so the lines break and the rows fall where History of Benalia's do |
 | `adventure.toml` | adventurers | the creature's text on the right half; `[adventure]` has the `page` and the adventure's own `title`, `cost`, `type_line` and `rules` (smaller and tighter than the creature's, 34 px at 0.9, so Stomp's and Swift End's lines break as printed) |
 | `split.toml` | each half of a split card | **516 × 744**: a narrow M15 card at the printed half's size, its own border (`borders/split/`), its frame and tab put 1:1 at `[halves] first` and `second` on the sideways card (1039 × 744); the card has one border and one collector line (`[halves] collector`, a box on the card turned upright: along its bottom), and a fuse card a bar along the long side (`[halves.fuse]`: `plate`, `text`, `size`, `min_size`), the halves ending above it with a shorter art window |
 | `aftermath.toml` | an aftermath's first half | **744 × 639**: a whole card's top, its frame put on the card 1:1 at `[halves] first`; `[halves]` also places the second half and the collector line |
 | `aftermath_turned.toml` | an aftermath's second half | **448 × 779**: a narrow card as read with the card turned counter-clockwise, its frame turned a quarter to the right onto `[halves] second` (`turned = true`), as printed |
-| `flip.toml` | flip cards | the name, text box and type line (with the P/T at its right end) at the top, the art in the middle centred on the frame's middle; the second face is drawn on the same layout and turned upside down over the bottom, from the art window's bottom to the frame's |
+| `flip.toml` | flip cards | the name, text box and type line (with the P/T at its right end) at the top, the art in the middle centered on the frame's middle; the second face is drawn on the same layout and turned upside down over the bottom, from the art window's bottom to the frame's |
 | `class.toml` | classes | the art on the left, the text on the right; `[class]` (`bar`, `cost_diameter`, `text`, `gap`) sizes the level bars, one per `{2}{G}: Level 2` line |
-| `leveler.toml` | level up cards | the M15 regular layout with its text box in bands, as printed ([Leveler bands and badges](#leveler-bands-and-badges)); `[leveler]` places the badge (`badge_x`, `badge_size`), `LEVEL` and the range on it (`badge_label` and `badge_text` sizes, centred on `badge_text_x`, baselines `label_baseline` and `text_baseline` from the band's middle), where a level's text starts (`text_x`), the space before each band's P/T box (`pt_gap`), the bands of a two-level card (`bands`) and the smallest text they keep those proportions for (`fixed_min`). The `pt` layer is drawn on each band at the `[pt]` plate's x and size, not in the corner |
+| `leveler.toml` | level up cards | the M15 regular layout with its text box in bands, as printed ([Leveler bands and badges](#leveler-bands-and-badges)); `[leveler]` places the badge (`badge_x`, `badge_size`), `LEVEL` and the range on it (`badge_label` and `badge_text` sizes, centered on `badge_text_x`, baselines `label_baseline` and `text_baseline` from the band's middle), where a level's text starts (`text_x`), the space before each band's P/T box (`pt_gap`), the bands of a two-level card (`bands`) and the smallest text they keep those proportions for (`fixed_min`). The `pt` layer is drawn on each band at the `[pt]` plate's x and size, not in the corner |
 | `battle.toml` | a battle's front | **1039 × 744**, landscape, turned sideways on the printed card: the art fills the frame (`art.window` is the frame), its own border with a wide left side (`borders/battle/`, no art window edge), `defense` the spiked shield's box at the bottom right corner, `face_icon` the front's mark, `back_pt` the back's P/T, and the collector line `upright` |
 | `transform.toml` | transform sides | `face_icon`, the mark's box, and the title moved right of it |
 | `modal_dfc.toml` | MDFC sides | `face_icon`, and `[hint]` (`plate`, `text`, `size`): the strip at the bottom of the text box |
@@ -842,7 +842,7 @@ it turned sideways). Boxes in every layout:
   empty file leaves the layer out on this layout).
 - `face_icon_back`: the back's mark at the title plate's right end (the
   back's name then starts where a regular card's does); `indicator`: a
-  costless back's colour indicator (its type line starts after it);
+  costless back's color indicator (its type line starts after it);
   `back_pt_notch`: the notch in the text box's band beside `back_pt`.
 - `stamp`: where a rare's or mythic's holo stamp goes (the bottom
   middle of the text box).
@@ -850,12 +850,12 @@ it turned sideways). Boxes in every layout:
   right-aligned, in the `back_pt` text style.
 - `title`, `type_line`: each has a `plate`, a `text` box, a `size` and a
   `min_size` (and `center`, `small_caps`).
-- `cost`: the mana cost's right edge, centre line, symbol diameter, gap
+- `cost`: the mana cost's right edge, center line, symbol diameter, gap
   and shadow.
 - `art`: `window`, and `borderless` (the window on borderless cards).
-- `set_symbol`: its right edge, centre line, height and maximum width.
+- `set_symbol`: its right edge, center line, height and maximum width.
 - `rules`: the `panel`, the `text` box, padding, size, `min_size`, line
-  height, paragraph and flavour gaps, the loyalty indent, and `rows`
+  height, paragraph and flavor gaps, the loyalty indent, and `rows`
   (planeswalker rows).
 - `pt`: the plate, the text box and the size.
 - `loyalty` (planeswalkers): `badge_x`, `badge_size`, `badge_text` and
@@ -881,11 +881,11 @@ the boxes of the card's layout in the set's template.
 3. For the plates and the text box, keep each part image's size (its box
    plus margins, at 2×). Keep the transparent margin where the shadow
    goes, and keep the pinline where `masks/pinline/<part>.png` says it is,
-   or edit the mask too. Gold cards draw the colours' pinlines through
+   or edit the mask too. Gold cards draw the colors' pinlines through
    that mask.
-4. To change a colour everywhere, such as making every pinline in `r`
+4. To change a color everywhere, such as making every pinline in `r`
    orange, edit all of `frames/r/`. To change one thing for every
-   colour, such as the art window's edge, edit `window.png` in each
+   color, such as the art window's edge, edit `window.png` in each
    folder, or point the layer at one shared file (`file =
    "frames/window.png"`, with no `{frame}`).
 5. If you want a different stack (a full-art frame, a textless frame, an
@@ -909,20 +909,20 @@ Card Template into Set again.
 `template-default/` is the frame the renderer used to draw procedurally,
 drawn into files by `card-render bake-template`
 (`crates/card_render/src/bake/`). The procedural code lives only in the
-baker. The PNGs were then optimised with `oxipng -o 4 --strip safe -r`
-(27 MB in all, most of it the textured `frame.png` of each colour). The
+baker. The PNGs were then optimized with `oxipng -o 4 --strip safe -r`
+(27 MB in all, most of it the textured `frame.png` of each color). The
 default is built into the binary (`include_dir!`) as the fallback.
 
-### The default's colours
+### The default's colors
 
-The colours are measured on Scryfall's scans of printed M15 cards
-(`bake/look.rs`): six commons per colour from Core 2019, Dominaria, Core
+The colors are measured on Scryfall's scans of printed M15 cards
+(`bake/look.rs`): six commons per color from Core 2019, Dominaria, Core
 2020, Throne of Eldraine, Kaladesh and Zendikar Rising, the median of
 each part: the frame body at its 10th, 50th and 90th percentile of
 lightness, the band round the plates, art and text box, the plates and
-the text box. Gold's band, plates and text box are a three-colour
-card's (Korvold), the land's a colourless land's (Reliquary Tower);
-lands in a colour are measured on the Dominaria United basics and dual
+the text box. Gold's band, plates and text box are a three-color
+card's (Korvold), the land's a colorless land's (Reliquary Tower);
+lands in a color are measured on the Dominaria United basics and dual
 lands, hybrids' neutral plates (and P/T box) on Fireborn Knight and
 Kitchen Finks. Some were moved since toward the audit's current
 printings: blue's body is cyan as on Counterspell (FDC) and Delver of
@@ -933,32 +933,32 @@ Ritual, MSC) and gold's plates less saturated (Niv-Mizzet, OTC).
 The shapes are measured the same way: the frame starts 30 px in, its
 bottom corners curve in (58 px) to the text box, which stands on the
 border with its band; every plate, the art and the text box have a 2 px
-near-black line and a 6 px band of the colour round them; the crown is
+near-black line and a 6 px band of the color round them; the crown is
 traced from three printed legends.
 
 The frame body is a procedural marble (mottling and veins, our own)
-graded through its three colours, so it is as dark, light and contrasty
-as print's (each colour's grain is its own size: red's fine, blue's
+graded through its three colors, so it is as dark, light and contrasty
+as print's (each color's grain is its own size: red's fine, blue's
 broad). The artifact frame is grainy metal with long diagonal scratches
 instead, and black's clouded dark stone set with glossy beads, as
 printed (Sol Ring, Dark Ritual). Plates and the text box are flat, as printed, with a fainter
-grain of their own colour.
+grain of their own color.
 
-## Licences
+## Licenses
 
 - **Frames, borders, masks, loyalty badges, rarity gems** (PNG/SVG in
   `frames/`, `borders/`, `masks/`, `loyalty/`, `set-symbol/`): our own
-  work, generated by our code, under the project's Apache-2.0 licence. No
+  work, generated by our code, under the project's Apache-2.0 license. No
   Wizards of the Coast frame art is used.
 - **Fonts** (`fonts/`): Spectral (and Spectral SC), Petrona and Source Sans 3, all SIL
-  Open Font License 1.1, with their licences beside them (`OFL-*.txt`).
-- **Mana symbols** (`symbols/`): our coloured circles, with glyph outlines
+  Open Font License 1.1, with their licenses beside them (`OFL-*.txt`).
+- **Mana symbols** (`symbols/`): our colored circles, with glyph outlines
   from the Mana font by Andrew Gioia (SIL OFL 1.1,
   `crates/card_render/assets/mana/LICENSE.md`). The mana symbols
   themselves are Wizards of the Coast's, used under the Fan Content
   Policy.
 
-If you add your own files to a set's template, the licences are yours to
+If you add your own files to a set's template, the licenses are yours to
 check. Don't copy frame PNGs from Card Conjurer or MSE packs into a set
 you share: they carry Wizards of the Coast's frame art and have no
-licence.
+license.

@@ -278,7 +278,7 @@ dictionary is the machine-readable side the app and the agent use.
 ## What stays English
 
 - The card's own fields: everything the app works out from a card (its
-  frame and frame effect, layout, P/T, colours, mana value, card types
+  frame and frame effect, layout, P/T, colors, mana value, card types
   for goals and overviews, print runs, numbering) reads the English.
 - **File names, history, print runs and the agent's review** name cards
   in English; the rest of the app shows the Swedish names unless you ask
@@ -356,7 +356,7 @@ text, face by face). The open card and the cards referenced with `@` are
 left out (the request has them in full); cards whose rules text is
 translated come first (their wording is what the agent copies), then
 the most alike (words shared with the open card's rules text or the
-message count most, then a shared colour or card type), then the most
+message count most, then a shared color or card type), then the most
 recently changed, up
 to 5,000 characters (`WORDING_CHARS`); untranslated cards are left out.
 The section and the system prompt tell the agent to reuse that wording

@@ -45,7 +45,7 @@ theirs where its first answer did.
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
   Each goes on in a session of the Claude or Codex CLI, so a long chat
-  sends only what changed with each message, and is summarised when it
+  sends only what changed with each message, and is summarized when it
   must start over in a new session ([Sessions and compaction](#sessions-and-compaction)).
 - The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a job bigger than that ("translate all 380
@@ -463,7 +463,7 @@ for a chat over the budget gets a summary the model wrote instead of
 that mechanical one ([Compaction](#compaction)). Each answer goes
 to the model with its changes (`threads::changes_note`: from its list of
 changes with whole values cut at 300 characters, else from its chips).
-The app's errors go too, labelled "App (error): …" beside "User: …"
+The app's errors go too, labeled "App (error): …" beside "User: …"
 and "You: …" (`threads::speaker`), and count toward the budget like any
 message, so the agent can put right what didn't apply ("There is no card
 file x.toml. Did you mean …?"); the mechanical summary leaves them out.
@@ -572,42 +572,42 @@ them: a Claude session compacted four times (167,000 tokens to 36,000
 the first time) and a Codex one ran to 268,000 tokens and came back to
 105,000, each still knowing its first message. Codex keeps the user's
 messages word for word (256,000 characters of them, the newest first)
-and compacts its own side; Claude Code summarises both.
+and compacts its own side; Claude Code summarizes both.
 
 The chat's file is the full record; it keeps every message. When a
-seed doesn't fit the budget, the app compacts, modelled on OpenClaw's
+seed doesn't fit the budget, the app compacts, modeled on OpenClaw's
 (`agent/session/compaction.rs`):
 
 - The older messages, all but the newest that fit 104,000 characters
-  (the rest of the budget is the summary's), are summarised by one
+  (the rest of the budget is the summary's), are summarized by one
   one-shot call to the same CLI ([AI prompt: Chat
   summary](#the-ai-prompts-page)): each request with what came of it,
   card file names, exact field values, decisions and preferences, and
   the user's requests still open. It reads the app's errors too,
-  labelled as in the request ("App (error): …"). A request stays
+  labeled as in the request ("App (error): …"). A request stays
   together with its answer and the app's errors after either (up to the
-  next request), all summarised or all whole: the newest whole when it
+  next request), all summarized or all whole: the newest whole when it
   is the request the split falls in. The call reads the chat's
   summary so far and up to 300,000 characters of messages.
 - The summary is kept in the chat's file (`compaction`: the messages it
   stands for, its text, when, and the CLI that wrote it), and the new
   session gets it, then the newest messages whole. The answer's line
-  adds "· earlier messages summarised". The next new session reuses it
-  while the messages after it fit, and summarises again (from it) when
+  adds "· earlier messages summarized". The next new session reuses it
+  while the messages after it fit, and summarizes again (from it) when
   they don't.
 - When the summary call fails, or comes back empty, without its last
   line ("END OF SUMMARY": it was cut off) or with actions, the older
   messages go as the mechanical summary instead (a line per request,
   the fields changed), and nothing is kept: "· earlier messages
-  shortened (summarising them failed)".
-- When there is nothing older to summarise (the newest request, with
+  shortened (summarizing them failed)".
+- When there is nothing older to summarize (the newest request, with
   its answer and errors, is over 104,000 characters by itself), there is
   no summary call: the messages go as when it fails, the one over the
   budget cut ("… [cut: N more characters of this message not shown]"),
   the chat's summary kept as it was and nothing new kept: "· a long
   message cut to fit".
 - Codex can read the set's folder (read-only), so a seeded session that
-  had messages summarised is told the whole chat is in
+  had messages summarized is told the whole chat is in
   `.mtg/agent/chats/<id>.json`, the one file it may read, for the exact
   words of an earlier message. Claude has no tools.
 
@@ -924,7 +924,7 @@ Every LLM backend shares two modules, so they behave the same:
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
   flavor text and an art prompt, or "3 art_prompts" for a list), when the set has goals or
   archetypes the set's goals as counts (`card::design::goals_summary`:
-  which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
+  which set the goals are based on, rarities, colors, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
   (need 3)", "Instants: 2 of 7"), the open card's full TOML, the art style each of its faces
   is drawn in (name, id and a line, as context only for its art prompt:
@@ -938,7 +938,7 @@ Every LLM backend shares two modules, so they behave the same:
   (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and
   the set page's "✦ Fill skeleton gaps" (up to five cards for the biggest
   gaps, with the goals; with a card type picked in the skeleton, cards of
-  that type for that type's biggest colour × rarity gaps,
+  that type for that type's biggest color × rarity gaps,
   `card::type_skeleton`) are prompts that lean on these. The set page
   follows Fill skeleton gaps' request (`agent/panel/tracked.rs`): how
   much has streamed, then the new cards it created,
@@ -1309,7 +1309,7 @@ Deleted files live in the set's archive (`<set>/.mtg/archive/`,
 them alone (`agent/archived.rs`):
 
 - What the request holds never includes them: the card list and its
-  count, the goals' gaps, the colour, rarity and curve figures, lints,
+  count, the goals' gaps, the color, rarity and curve figures, lints,
   `@` references, lore, art styles, keywords, print runs and earlier
   versions all read the set's own folders (`card/`, `lore/`, …), and
   `.mtg/` is hidden from all of them.
@@ -1507,7 +1507,7 @@ sidebar is on) with similar real cards (`agent/scryfall.rs`,
 `agent/panel/balance.rs`):
 
 1. It searches [Scryfall](https://scryfall.com/docs/api) for cards in the
-   same colours (`c=`), of the same main type (creature, planeswalker,
+   same colors (`c=`), of the same main type (creature, planeswalker,
    battle, instant, sorcery, enchantment, artifact, land, in that order of
    preference), with a mana value within one and a rarity within one step
    (common to uncommon for a common, common to rare for an uncommon, …), in
@@ -1552,7 +1552,7 @@ missing fields (n)** (also the palette's "Card: Suggest Text for Missing
 Fields", and "✦ Suggest" on a lint about a blank field). It asks for all
 of them in one message (`prompt::missing_fields_request`): a line per
 face, `- face 2 (Insectile Aberration): flavor_text, art_prompt`, then
-modern Oracle templating, the card's colours and rarity, the set's goals
+modern Oracle templating, the card's colors and rarity, the set's goals
 and art style, and one `set_fields` action per face with only those
 fields. The answer's changes are written at once and listed under it,
 with "↶ Undo this reply" and a commit in the history. The stub fills the same fields with placeholder
@@ -1587,19 +1587,19 @@ Suggest Defense"). Each asks for a new value of one field, made up from
 the card's other fields and the set, whether or not the field is set: the
 model never sees the value it replaces. It works on the face the
 sidebar's Face switcher (and the preview's Flip) is on; "Back" shows on
-the right then. Rarity is the card's, whatever the face. A row is greyed
+the right then. Rarity is the card's, whatever the face. A row is grayed
 out only where the face can't have the field and has none: power/toughness
 ("Not a creature"), mana cost on a land, a token or a costless back ("This
 face has no mana cost"). `card::fresh` has the fields and those rules.
 
 The request (`agent/fresh.rs`) is one message, `Suggest a new <field>
 for the open card (open_card.toml, its back)…`, with what the value must
-fit (a name: the type line, rules, flavor, colours and art prompt, and no
+fit (a name: the type line, rules, flavor, colors and art prompt, and no
 other card's name; a type line: name, rules, cost, stats; rules text:
-modern Oracle templating, the colour pie and New World Order at its
+modern Oracle templating, the color pie and New World Order at its
 rarity; flavor text: under 25 words; a rarity: complexity, power for the
 cost, legendary, the set's rarity goals; a mana cost: rules, stats and
-rarity under modern norms, in the card's colours (the frame colour is
+rarity under modern norms, in the card's colors (the frame color is
 named, not the cost); power/toughness, loyalty, defense, custom counters: cost, rarity
 and text), and asks for exactly one `set_fields` action with only that
 field (`power` and `toughness` together). Its prompt is the usual one

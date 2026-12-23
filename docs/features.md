@@ -8,7 +8,7 @@ every subcommand in [cli.md](cli.md).
 
 ## Getting started
 
-- With no tab open, the centre shows **Get started**: a card to
+- With no tab open, the center shows **Get started**: a card to
   **Connect an AI** (the agent designs and edits cards, writes lore and
   draws art, through the Codex or Claude CLI you already pay for, or API
   keys) and one to **Connect GitHub** (back up, share and open sets),
@@ -40,7 +40,7 @@ GitHub sync and conflict picking by hand, placeholder art for new cards,
 and updates.
 
 What needs an AI stays where it is, dimmed and marked **✦**; its tooltip
-says "Needs an AI — Set Up AI…" and a click opens Set Up AI. Menus grey
+says "Needs an AI — Set Up AI…" and a click opens Set Up AI. Menus gray
 it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
 
 - **Text AI** (the Codex or Claude CLI): the agent chat beyond the
@@ -75,13 +75,13 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   draws the same menus in its title bar, left of the set switcher, as Zed
   does: File, Edit, View, Card, Set, Print, GitHub, Window and Help, with
   About last in Help and Settings… and Exit last in File (no app menu),
-  each item's keys as Ctrl+…, and greyed-out items as on macOS. Click a
+  each item's keys as Ctrl+…, and grayed-out items as on macOS. Click a
   title (then hover the others) or press Alt, or Alt and a title's first
   letter (Alt+G is GitHub); Escape or a click elsewhere closes it. In a
   narrow window the titles fold into one ☰ button. Empty title bar still
   moves the window.
 - The menus follow what's open: the Card menu shows only while a card
-  tab is active, and its items that don't fit the card are greyed out
+  tab is active, and its items that don't fit the card are grayed out
   (Show Back Side on a single-faced card, Suggest ▸ Power/Toughness on a
   non-creature), as in the card's sidebar. GitHub shows Sign In… or
   Sign Out (*you*), Share on GitHub… (Turn On Syncing… in a GitHub copy) or Open on GitHub, and Sync Now,
@@ -218,7 +218,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   "@anna-b", "You via Agent (Codex gpt-5.2-codex · high)"; an agent change's
   tooltip says who asked, the AI and the request:
   [agent.md](agent.md#who-asked-and-which-ai)), a
-  coloured line diff against the text now and "Restore this version".
+  colored line diff against the text now and "Restore this version".
   The tab says how many versions the file has ("History 12"), with "•"
   while it has changes not yet recorded and, in its tooltip, how many
   versions came since the tab opened.
@@ -246,14 +246,14 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
 ## Cards, preview and rendering
 
 - Every card is drawn as one finished image of a printed M15-style card by
-  `crates/card_render`: our own marble frames per colour, gold and
-  hybrid frames of up to five colours blended left to right, top to
-  bottom, round the card or overlaid, coloured artifact frames (picked by
+  `crates/card_render`: our own marble frames per color, gold and
+  hybrid frames of up to five colors blended left to right, top to
+  bottom, round the card or overlaid, colored artifact frames (picked by
   `color`: `blue, red`, `blue, red, multicolor`, `green, white, blue,
-  vertical`, `artifact, blue`; [templates.md](templates.md#colours-lands-and-artifacts)),
-  lands in the land frame with plates and text box in their colour, nyx,
+  vertical`, `artifact, blue`; [templates.md](templates.md#colors-lands-and-artifacts)),
+  lands in the land frame with plates and text box in their color, nyx,
   snow and devoid frames ([templates.md](templates.md#frame-effects)), mana symbols, the set
-  symbol in the rarity's colours (with outline lines inside it, as MSE
+  symbol in the rarity's colors (with outline lines inside it, as MSE
   symbols have; kept in `template/set-symbol/symbol.svg`, whose Preview
   shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box, the holo stamp
@@ -261,13 +261,13 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   the short and tall planeswalker frames, picked by how much text fits
   ([templates.md](templates.md#short-and-tall-planeswalker-frames)),
   [planeswalker frames on custom cards](card-types.md#rune), [custom types and counters you can edit by hand or in chat](card-types.md#custom-card-types), black/white/silver/borderless
-  borders. Colours, shapes, fonts and line breaks are measured against
-  printed cards ([templates.md](templates.md#the-defaults-colours)). Fonts are bundled, so a card renders the same on every
+  borders. Colors, shapes, fonts and line breaks are measured against
+  printed cards ([templates.md](templates.md#the-defaults-colors)). Fonts are bundled, so a card renders the same on every
   machine ([card-rendering.md](card-rendering.md)).
 - More card types, each on a layout of its own: tokens, sagas (chapter
   badges, art on the right), adventures (the adventure on a book page),
   transform and modal double-faced cards (two sides; an MDFC names its
-  other side's card type in a banner; backs have plates in the frame's darker colour, as printed), split cards (two halves
+  other side's card type in a banner; backs have plates in the frame's darker color, as printed), split cards (two halves
   one above the other, as printed; aftermath halves turned, fuse cards' fuse bar),
   flip cards (the second half upside down; Flip turns the card), meld
   cards (each back half of the melded card), classes (level bars),
@@ -326,7 +326,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
 ## Card templates
 
 - Every part of a card is a file in the set's `template/` folder: frame
-  PNGs per colour, borders, masks, mana symbol SVGs, rarity gems, loyalty
+  PNGs per color, borders, masks, mana symbol SVGs, rarity gems, loyalty
   badges, fonts, text styles and layouts. Replace one, for example
   `template/frames/r/frame.png` or `template/symbols/r.svg`, and every
   card that uses it redraws live. Missing files come from the built-in
@@ -384,7 +384,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   opens. The agent reads them and writes them (`create_keyword`,
   `update_keyword`); MSE's keywords import and export as them.
 - **Art styles** ([art-styles.md](art-styles.md)): one TOML file per
-  style in `art styles/` (24 built in: classic painterly, watercolour,
+  style in `art styles/` (24 built in: classic painterly, watercolor,
   ukiyo-e, retro 90s, comic, anime, pixel art, stained glass, noir,
   storybook and 14 after Magic's planes, from Alpha-era to Bloomburrow),
   copied into new sets and overridable per set. `set.toml`'s
@@ -446,32 +446,32 @@ settings on `goals.toml` (below).
   agent for 5 cards… (0:12)" with a sliding bar (and the characters the
   answer has streamed so far), then "5 cards created" with **Open
   agent panel →** (its chat and the answer's changes), or the error. The art:
-  "Art for cards without art" (or "Drawing art in Watercolour" for a
+  "Art for cards without art" (or "Drawing art in Watercolor" for a
   style batch), a filling bar, "3/12 · Counterspell…" and a tick per
-  card (waiting, drawing, done, failed, cancelled), the failed count with
+  card (waiting, drawing, done, failed, canceled), the failed count with
   **Retry failed**, **Cancel all** and **Details** (the batch's panel).
   The strip reads the same state as the status bar and the agent panel,
   so it shows however the action started (menu, palette) and survives
   switching tabs; ✕ hides a finished one.
 - A **summary** line each, linking on: CARDS OVERVIEW (how many; opens Cards overview),
   ISSUES ("0 errors · 137 warnings · 12 suggestions · 4 flagged"; opens
-  Issues) and GOALS (what they're based on and "2 rarities, 3 colours
+  Issues) and GOALS (what they're based on and "2 rarities, 3 colors
   under goal"; opens `goals.toml`).
-- Card count, rarities, colours (multicolour, colourless and lands too),
+- Card count, rarities, colors (multicolor, colorless and lands too),
   card types, the nonland mana curve and creatures at common against the
   goals, each marked under, on or over; the goals are read-only here, your
   own in blue. Card types count a card once per type it has (an artifact
   creature is an artifact and a creature), as the note under them and its
-  ⓘ tooltip say; colours are counted apart
+  ⓘ tooltip say; colors are counted apart
   ([set-format.md](set-format.md#goals)).
-- A colour × rarity skeleton with empty slots highlighted (a cell opens
-  Cards filtered to its colour, rarity and type), each colour's common
+- A color × rarity skeleton with empty slots highlighted (a cell opens
+  Cards filtered to its color, rarity and type), each color's common
   curve, the draft archetypes (signpost uncommon, commons tagged) and a
   **Keywords** panel summing up the set's own keywords: click one for the
   Keywords page on it, + New keyword. The skeleton's **Type** dropdown
   (All types, Creatures, Instants, Sorceries, Enchantments, Artifacts,
   Planeswalkers, Lands, Other types) shows only that type's cards per
-  colour × rarity, against the type's goal shared out over the cells
+  color × rarity, against the type's goal shared out over the cells
   ([set-format.md](set-format.md#goals)); the choice is kept per set in
   `.mtg/session.toml`. "✦ Fill skeleton gaps" asks the agent for cards
   for the biggest gaps, of the skeleton's type when one is picked ("✦
@@ -495,8 +495,8 @@ settings on `goals.toml` (below).
   targets for yours (your cards, name and frames are unaffected): Default,
   or the real numbers of Invasion, Mirrodin, Ravnica, Time Spiral,
   Zendikar, Rise of the Eldrazi or Bloomburrow, always at full size. Then
-  the size ("Default · 261 cards"), rarities, colours, card types, the
-  mana curve, creatures at common (%) and each colour's common curve,
+  the size ("Default · 261 cards"), rarities, colors, card types, the
+  mana curve, creatures at common (%) and each color's common curve,
   every goal a number field (type it, or − / +, ⇧ by 10; Enter or leaving
   the field writes it, Esc puts it back). Your own goals show in blue
   with a ↺ that puts the base back; Reset All to Base takes them all out.
@@ -551,7 +551,7 @@ rules with `update_dictionary`. ([languages.md](languages.md))
 - **Cards overview** in the file tree (first under `set.toml`), View ▸ Cards Overview or the set
   page's summary: every card in collector-number order, badged with its
   lints, its flag and "⇋" for a back face. The app keeps the numbers in
-  order by itself as cards come, go and change: by colour, then name,
+  order by itself as cards come, go and change: by color, then name,
   basic lands last, tokens `T1`, `T2`, …
   ([set-format.md](set-format.md#collector-numbers)). The heading has
   **Flagged (n)** and **✦ Review flagged** ([below](#flags-for-review)).
@@ -589,8 +589,8 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   ([set-format.md](set-format.md#goals-based-on-another-set)). A set
   without goals says so and offers Edit Goals.
 - **The filter row** is Cards overview's, on the same shared filter, so
-  W, U, B, R, G or a rarity there filters every page. Colour, rarity, main
-  type and mana value filter both sides, colour by the row's Including /
+  W, U, B, R, G or a rarity there filters every page. Color, rarity, main
+  type and mana value filter both sides, color by the row's Including /
   Exactly mode on both (Exactly W U: only white-blue cards, yours and the
   goal's, by the face's or the card's cost as the Costs setting says). Lints, art, flags, the search and
   other type words ("token") filter only your cards, and the page says
@@ -614,18 +614,18 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   picks, as the Creature overview's CREATURES panel: with Type: Instant
   it's **INSTANTS**, with your instants against the goal's under the same
   filter (real counts), their share of the cards shown with the type left
-  out (each side's own), average mana value and coloured pips per card. A
+  out (each side's own), average mana value and colored pips per card. A
   card of two types (an artifact creature) counts for each. With Type: All
   it's **NONLAND CARDS** (count, nonland share of everything shown,
   average mana value, pips per card). With Type: Land it shows the lands'
   count and share and says lands have no mana cost, over the page's empty
   state; a type the goal's cards can't be filtered by (Battle) shows
   "goal –". Below, for nonland cards: the mana value curve and
-  average; coloured pip intensity (the most pips of one colour: none,
-  one pip `W`, two of one colour `WW`, three or more `WWW`, whatever the generic part); generic against coloured
-  mana (a hybrid or `{2/W}` is one pip) and X costs; and each colour
+  average; colored pip intensity (the most pips of one color: none,
+  one pip `W`, two of one color `WW`, three or more `WWW`, whatever the generic part); generic against colored
+  mana (a hybrid or `{2/W}` is one pip) and X costs; and each color
   group's cost shapes (`2W`, `1WW`, …), its eight most common.
-- Your bars and numbers are coloured as the set page colours goals: green
+- Your bars and numbers are colored as the set page colors goals: green
   within half a card (or 15%) of the goal, red under, orange over. A click
   on any bar, cell or shape lists your cards under its chart and outlines
   it; click a listed card to open it, and the bar again (or the list's ✕)
@@ -637,8 +637,8 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   page's MANA CURVE columns aren't clickable.
 - **Faces** follow the Type filter and the Costs setting
   ([Filters](#filters)). With Each face and a type picked, each face
-  of that type that passes the colour and mana value filters counts, with its own cost, mana value, pips, cost shape,
-  colour group and power/toughness: under Type: Instant, Bonecrusher
+  of that type that passes the color and mana value filters counts, with its own cost, mana value, pips, cost shape,
+  color group and power/toughness: under Type: Instant, Bonecrusher
   Giant counts as its adventure Stomp (`{1}{R}`, mana value 2), not the
   creature; under Type: Creature as the creature. Each half of a split
   card counts for its own type, as does each face of a modal
@@ -646,7 +646,7 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   card's back, which has no cost, isn't counted. A card the filter
   matches only by a layout word ("split") counts as the whole card.
   With Type: All, each card counts once as the set page counts it: its
-  front's cost, types and power/toughness, its colour group from both
+  front's cost, types and power/toughness, its color group from both
   halves of a split or adventure card, and its mana value as the rules
   count it (an adventure card's is the creature's, a split card's both
   halves added together); so does every card with Card's mana cost only.
@@ -754,7 +754,7 @@ adds 10 more, and it follows every new commit
   signed in the same name the app writes) sit on the right, tinted like
   your messages to the agent, under "You"; others' sit on the left under
   their `@login`; a run of one person's comments shows the name once.
-  Resolve and Reopen comments are centred notices; the first comment, what
+  Resolve and Reopen comments are centered notices; the first comment, what
   to look at, is a bubble like the rest.
   The thread opens at the newest comment and follows each new one. Write in the
   box below: Enter or ⌘Enter sends, Shift+Enter starts a new line.
@@ -774,8 +774,8 @@ adds 10 more, and it follows every new commit
 
 ## Filters
 
-- **Compact filter bar**: choose a type, colours (W U B R G), M for
-  multicolour, C for colourless, L for lands, or rarities (C U R M S).
+- **Compact filter bar**: choose a type, colors (W U B R G), M for
+  multicolor, C for colorless, L for lands, or rarities (C U R M S).
   Switch between **Including** and **Exactly**, or **Each face** and
   **Card cost**. **More filters** opens the mana value range (two
   dropdowns, from 0–6 to 0–6 or Any; picking one end past the other moves
@@ -792,10 +792,10 @@ adds 10 more, and it follows every new commit
   "n of N") and Cards shows only its cards; Go to File (`⌘P`) still
   finds every file. Print runs and printing always use every card.
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
-  section for each part: colour (WUBRG with "including"/"exactly",
-  multicolour, colourless, land), rarity, card type (tokens, sagas,
+  section for each part: color (WUBRG with "including"/"exactly",
+  multicolor, colorless, land), rarity, card type (tokens, sagas,
   double-faced cards and [custom types](card-types.md#custom-card-types) used in the set), a mana value range, costs
-  (**Each face** or **Card's mana cost only**: what type, colour and
+  (**Each face** or **Card's mana cost only**: what type, color and
   mana value judge, below), rules text (below), lints
   (errors, warnings, none), art (has, missing) and review (flagged), each with a Reset, and
   Clear All Filters. While any part filters, the funnel is tinted with the
@@ -803,7 +803,7 @@ adds 10 more, and it follows every new commit
   clears the filter and the search. Each set keeps its filter
   ([development.md](development.md#card-filters)).
 - **Costs**: with **Each face** (the default) and a card type picked,
-  type, colour and mana value judge each face by its own type line and
+  type, color and mana value judge each face by its own type line and
   cost, and one face must meet all three: Type: Instant and MV 2 finds
   Bonecrusher Giant by Stomp (`{1}{R}`), but Instant, MV 2 and red
   wouldn't find a card whose only red face is its creature. Each half of
@@ -812,15 +812,15 @@ adds 10 more, and it follows every new commit
   by its front's type line and its own mana cost and mana value
   (Bonecrusher Giant is a creature at MV 3, a split card its halves added
   up, a modal card its front); no alternative costs. With Type: All, both
-  judge the card whole (its colours a split card's halves together). The
+  judge the card whole (its colors a split card's halves together). The
   file tree, Cards overview and the overviews (both sides) follow
   it.
 - **Rules text**, in Magic's own terms: **Any**; **Has rules text**;
-  **Vanilla** (none: no rules text, only flavour text if any); **French
+  **Vanilla** (none: no rules text, only flavor text if any); **French
   vanilla** (keyword abilities only, as "Flying", "Vigilance, lifelink",
   "Ward {2}", "Protection from red", "Toxic 2", or the set's own
   keywords, "Pack 1"). Only the card's English `rules_text` counts, never
-  flavour text, the type line or P/T. A line is keywords only when every
+  flavor text, the type line or P/T. A line is keywords only when every
   item on it (split at commas and semicolons) is a keyword with any
   parameters it takes, reminder text in parentheses being part of its
   keyword; Magic's keyword abilities and the set's `keywords/` count,
@@ -891,7 +891,7 @@ adds 10 more, and it follows every new commit
   Each chat goes on in a Claude or Codex CLI session, so a long chat
   sends only what changed with each message; when it must start over in
   a new session (another backend, a session gone or full) it is seeded
-  from the chat, its older messages summarised by the model when they
+  from the chat, its older messages summarized by the model when they
   don't fit ([agent.md](agent.md#sessions-and-compaction)).
   A message sent while the agent answers is queued (✎ edit, × remove)
   and goes when the answer is done; Stop pauses the queue
@@ -899,7 +899,7 @@ adds 10 more, and it follows every new commit
   Messages, diffs and a balance check's cards are selectable text (drag,
   double- and triple-click, `⌘C`, right-click Copy), symbols copy as
   `{W}`, and each message has **Copy** ([agent.md](agent.md#copying-text)).
-- **Balance check** finds similar real cards on Scryfall (same colours,
+- **Balance check** finds similar real cards on Scryfall (same colors,
   type, mana value ±1, nearby rarity, shared keywords and stats; text
   only, cached for a day) and asks the agent for a short verdict against
   them, with optional changes (applied, with Undo)
@@ -975,7 +975,7 @@ adds 10 more, and it follows every new commit
   tag it was built from (`dev` for a local build), the commit, the build
   date, the channel (stable or beta), the OS and architecture, and
   whether the app updates itself, with links to the GitHub repository,
-  the docs and the licences. **Copy details** puts all of it on one line for a bug report
+  the docs and the licenses. **Copy details** puts all of it on one line for a bug report
   (the same line as `--version`, [cli.md](cli.md)). Esc, a click outside
   or Close closes it.
 - A dev build (no release tag) and a beta name themselves: "Card Set
@@ -984,9 +984,9 @@ adds 10 more, and it follows every new commit
   title, the menus, About, `--version`, the macOS menu bar and the Dock
   ([production-builds.md](production-builds.md#the-apps-name)).
 - Help ▸ Open Source Licenses… (and About's Licenses link) opens a
-  read-only tab with the app's own licence (Apache-2.0) and every crate,
-  font and icon the app is built from, each licence's full text included
-  ([licences.md](licences.md#open-source-libraries)).
+  read-only tab with the app's own license (Apache-2.0) and every crate,
+  font and icon the app is built from, each license's full text included
+  ([licenses.md](licenses.md#open-source-libraries)).
 - Automatic updates (Velopack; on in the betas since v0.1.5-beta.9, not
   yet in Stable; [auto-updates.md](auto-updates.md)): an app installed with the installer looks for a new
   release at launch and every 6 hours, downloads it in the background
@@ -1075,7 +1075,7 @@ adds 10 more, and it follows every new commit
   of what was lossy; also `import-mse` and `export-mse`
   ([mse.md](mse.md)). The set symbol (converted to an SVG and back),
   custom keywords (keyword files, their reminder scripts translated),
-  two-colour frame colours and
+  two-color frame colors and
   italics come across both ways.
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
@@ -1113,7 +1113,7 @@ adds 10 more, and it follows every new commit
   cards, order, seed, print setup), each setting explained in a line, and
   Generate, Back and Discard Changes ([print-runs.md](print-runs.md#the-tabs));
   **List** shows each booster's (or the run's) cards small;
-  **Preview** the pages as they print, each booster labelled where it
+  **Preview** the pages as they print, each booster labeled where it
   starts, a page across the pane at 100% (cards at least 240 pt), sharp
   at any zoom. Right-click a card to replace it, add one, change its art or foil
   mark, or remove it; drag it to move it, in List or Preview, within a

@@ -158,8 +158,8 @@ table:
 | Flag | Meaning |
 | --- | --- |
 | `--paper a4\|letter` | Paper size |
-| `--bleed mm` | Bleed around each card, in millimetres |
-| `--gap mm` | Gap between cards, in millimetres |
+| `--bleed mm` | Bleed around each card, in millimeters |
+| `--gap mm` | Gap between cards, in millimeters |
 | `--crop-marks` / `--no-crop-marks` | Draw crop marks or not |
 | `--backs` | Add mirrored card-back pages for duplex printing (double-faced cards show their backs there) |
 | `--quality high\|standard\|draft` | 600, 300 or 200 dpi ([print-runs.md](print-runs.md#quality)); the file's `jpeg_quality`, if set, still applies |

@@ -63,10 +63,10 @@ Only `name` is required. The rules that matter most:
 - **"This creature"**: cards refer to themselves as modern cards do
   ("When this creature enters"), not by name; the `self-name` lint
   offers the fix.
-- **The frame follows the card**: the colour comes from `mana_cost` and
-  `type_line` (gold for two colours, land and artifact frames, a crown
+- **The frame follows the card**: the color comes from `mana_cost` and
+  `type_line` (gold for two colors, land and artifact frames, a crown
   for legendary). `color`, `border` and `frame_effect` override it.
-- **Flavour attribution**: a last flavour line starting with `—`
+- **Flavor attribution**: a last flavor line starting with `—`
   (`—Kessa, fire warden`) is the speaker.
 - **More faces** (transform, split, adventure…): `layout = "…"` and a
   `[[faces]]` table per extra face.
@@ -111,7 +111,7 @@ the Claude Code CLI you already have. It can:
 - write art prompts and draw art for one card or many;
 - fix issues across the set (Fix all) and check a card's balance against
   real cards;
-- write flavour text and draft and expand the set's lore;
+- write flavor text and draft and expand the set's lore;
 - translate the set, using the set's own dictionary.
 
 Details: [agent.md](agent.md).
@@ -172,7 +172,7 @@ people changed the same card: [github.md](github.md).
   cutting a release
 - [auto-updates.md](auto-updates.md): automatic updates and how releases
   reach users
-- [licences.md](licences.md): code, fonts, the Mana font, art, and the
+- [licenses.md](licenses.md): code, fonts, the Mana font, art, and the
   Wizards of the Coast notice
 - [AGENTS.md](../AGENTS.md): rules for contributors and coding agents;
   [TODO.md](../TODO.md): the roadmap

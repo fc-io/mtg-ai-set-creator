@@ -12,7 +12,7 @@ to keep.
 
 **GitHub ▸ Share on GitHub…**, **GitHub ▸ Open from GitHub…** or **Settings
 (`⌘,`) ▸ GitHub ▸ Sign In…** ask you to sign in first. Help ▸ **Set Up
-GitHub…** (or the empty centre's **Connect GitHub** card) is a page with
+GitHub…** (or the empty center's **Connect GitHub** card) is a page with
 these steps in order (sign in, share this set, open a set from GitHub),
 each with its status and button:
 
@@ -31,7 +31,7 @@ Settings (or **GitHub ▸ Sign Out (*you*)**) removes it.
 The GitHub menu shows what applies: **Sign In…** when signed out, **Sign
 Out (*you*)** when signed in; **Share on GitHub…** for a set not shared
 yet, **Open on GitHub**, **Invite People…**, **Sync Now**, **Force
-Sync…** (greyed out unless a conflict waits: [below](#force-sync-last-resort))
+Sync…** (grayed out unless a conflict waits: [below](#force-sync-last-resort))
 and **Update README** for one that is; **Resolve Changes…** while a merge
 waits for you.
 Last, for any set: **Show Set Folder in Finder** (Explorer on Windows) and

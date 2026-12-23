@@ -56,7 +56,7 @@ building. The run:
    run in Debian, Ubuntu, Fedora, openSUSE and Arch containers
    ([install-linux.md](install-linux.md#how-linux-is-built-and-tested)).
 3. **macOS (arm64)**: `script/bundle-mac --dist --velopack` (the `.dmg`
-   and Velopack's `Setup.pkg`, feed and package; signed and notarised when
+   and Velopack's `Setup.pkg`, feed and package; signed and notarized when
    the Apple secrets are set, [Signing](#signing), else ad hoc signed),
    and the app's subcommands smoke-tested (`script/smoke-linux cli`, which
    runs on macOS too).
@@ -69,14 +69,14 @@ building. The run:
    it again for a tag that has a release replaces its files.
 
 `script/release-mac-local` builds with `script/bundle-mac --dist
---velopack` (signed and notarised when `APPLE_SIGNING_IDENTITY` and the
-notarisation variables are set, using the identity in the login keychain;
+--velopack` (signed and notarized when `APPLE_SIGNING_IDENTITY` and the
+notarization variables are set, using the identity in the login keychain;
 [Signing](#signing)), and uploads the `.dmg` (also under its version-less
 name), the `osx` Velopack feed, package and `Setup.pkg`. Both it and the
 release job merge their checksums into the release's `SHA256SUMS` instead
 of replacing it, so either can run first, but not both at once. The
-release's notes say how the macOS app is signed: signed and notarised,
-signed with a Developer ID but not notarised yet, or not signed (the
+release's notes say how the macOS app is signed: signed and notarized,
+signed with a Developer ID but not notarized yet, or not signed (the
 release job from which secrets are set, the notary service's
 credentials too; `script/release-mac-local` adds the line if it's
 missing).
@@ -97,10 +97,10 @@ as the run's artifacts (`gh run download <run-id>`): `windows-x64`,
 
 | File | What it is |
 | --- | --- |
-| `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `Card Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarised ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
+| `mtg-ai-set-creator-<version>-macos-arm64.dmg` | `Card Set Creator.app` (Apple silicon, macOS 11+), signed with the Developer ID and notarized ([Signing](#signing); ad hoc signed without the secrets), and a link to `/Applications` to drag it onto |
 | `mtg-ai-set-creator-<version>-windows-x86_64.zip` | a folder with `MTG AI Set Creator.exe` (the app, the icon and version info embedded by `crates/app/build.rs`) and `mtg-ai-set-creator-cli.exe` (a small console program that runs it for the subcommands); unpack it anywhere and run it ([Windows](#windows)) |
 | `mtg-ai-set-creator-<version>-linux-<arch>.AppImage` | the Linux app in one file (`<arch>` is `x86_64` or `aarch64`), made by Velopack: it updates itself ([Automatic updates](#automatic-updates)); the same file as the feed's package |
-| `mtg-ai-set-creator-<version>-linux-<arch>.deb`, `….rpm` | packages (nfpm, `script/package-linux`): `/usr/bin/mtg-ai-set-creator`, the menu entry, the icons in the hicolor theme (16 to 512 px) and the licences in `/usr/share/doc/mtg-ai-set-creator`; they declare the libraries the app needs (the `.rpm` by soname, for Fedora and openSUSE alike) and update through the package manager, not by themselves. Their version is the tag's (`0.2.0~rc.1` for `v0.2.0-rc.1`) |
+| `mtg-ai-set-creator-<version>-linux-<arch>.deb`, `….rpm` | packages (nfpm, `script/package-linux`): `/usr/bin/mtg-ai-set-creator`, the menu entry, the icons in the hicolor theme (16 to 512 px) and the licenses in `/usr/share/doc/mtg-ai-set-creator`; they declare the libraries the app needs (the `.rpm` by soname, for Fedora and openSUSE alike) and update through the package manager, not by themselves. Their version is the tag's (`0.2.0~rc.1` for `v0.2.0-rc.1`) |
 | `mtg-ai-set-creator-<version>-linux-<arch>.tar.gz` | a folder with the binary, `mtg-ai-set-creator.desktop`, the icons and `install.sh`, which copies them to `~/.local` (no root; `--uninstall` removes them) |
 | `mtg-ai-set-creator-macos-arm64.dmg`, `…-windows-x86_64.zip`, `…-linux-<arch>.AppImage`, `.deb`, `.rpm`, `.tar.gz` | the same under version-less names, so `releases/latest/download/<name>` (the README's download links) is always the newest release's; pre-releases and `sample-set-v*` releases are never "latest" |
 | `MtgAiSetCreator-win-<channel>-Setup.exe` | the Windows installer (Velopack): installs for the user only (no admin rights) in `%LocalAppData%\MtgAiSetCreator`, adds a Start menu entry and an uninstaller (Settings ▸ Apps); the installed app updates itself ([Automatic updates](#automatic-updates)) |
@@ -109,7 +109,7 @@ as the run's artifacts (`gh run download <run-id>`): `windows-x64`,
 | `SHA256SUMS` | `sha256sum` of all of them (`sha256sum -c SHA256SUMS`, or `shasum -a 256 -c` on macOS) |
 
 Every package carries `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES.md`
-([licences.md](licences.md#open-source-libraries)): in the `.app`'s
+([licenses.md](licenses.md#open-source-libraries)): in the `.app`'s
 `Contents/Resources`, beside the app in the Windows and Linux folders
 (so in Velopack's installed app and the AppImage too), and in
 `/usr/share/doc/mtg-ai-set-creator` from the `.deb` and `.rpm`.
@@ -190,28 +190,28 @@ Keychain and Credential Manager entries, `Documents/MTG Sets`, a set's
 (`mtg-ai-set-creator-…`), the repository, and `MTG AI Set Creator.exe`
 (Velopack's main exe, which `mtg-ai-set-creator-cli.exe` starts too). A
 set's history commits as "MTG AI Set Creator"
-(`card::history::DEFAULT_NAME`), and the app recognises GitHub sets
+(`card::history::DEFAULT_NAME`), and the app recognizes GitHub sets
 shared under either description (`sync::github::SET_DESCRIPTION`).
 Files and data the app writes (a set's `README.md` and `.gitignore`, a
 PDF's creator, `settings.toml`'s header) name the app without a channel.
 
 ## Signing
 
-The macOS app is signed with the company's Developer ID and notarised by
+The macOS app is signed with the company's Developer ID and notarized by
 Apple once the secrets below are set (the repository's Settings ▸ Secrets
 and variables ▸ Actions); without them the release still builds, ad hoc
 signed. `script/bundle-mac` reads the same names from the environment, as
 `native-forska.ai`'s does, so the secrets can be the same. With an
 identity it signs the `.app` with the hardened runtime (no entitlements:
 the app loads only system libraries) and a secure timestamp, and signs
-the `.dmg`; with notarisation credentials too, `--dist` sends the `.dmg`
+the `.dmg`; with notarization credentials too, `--dist` sends the `.dmg`
 to Apple's notary service (`xcrun notarytool submit --wait`, a few
 minutes) and staples the ticket to it (`xcrun stapler staple`).
 
 The certificate alone (`APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`) is enough to sign: the app, in the `.dmg`,
 the `Setup.pkg` and the update package, and the `.dmg` are then signed
-with the Developer ID but not notarised, so Gatekeeper still asks on a
+with the Developer ID but not notarized, so Gatekeeper still asks on a
 download, and the `.pkg` itself stays unsigned without
 `APPLE_INSTALLER_IDENTITY`. vpk signs the app again after adding its
 updater, with `resources/macos/app.entitlements` (none), not its own
@@ -225,7 +225,7 @@ validation off).
 | `APPLE_CERTIFICATE` | the certificate and its private key exported as a `.p12`, base64 |
 | `APPLE_CERTIFICATE_PASSWORD` | the `.p12`'s export password |
 | `APPLE_INSTALLER_CERTIFICATE`, `APPLE_INSTALLER_CERTIFICATE_PASSWORD` | the installer certificate as a `.p12` of its own (base64) and its password, when it isn't in `APPLE_CERTIFICATE`'s |
-| `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | notarising with an App Store Connect API key: its key ID, the issuer ID and the `.p8` file's contents (locally `APPLE_API_KEY_PATH`, the `.p8`'s path, instead of `_P8`) |
+| `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | notarizing with an App Store Connect API key: its key ID, the issuer ID and the `.p8` file's contents (locally `APPLE_API_KEY_PATH`, the `.p8`'s path, instead of `_P8`) |
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | or with an Apple ID: the Apple ID, an app-specific password and the team ID |
 
 Setting it up, once: [Signing setup (macOS)](#signing-setup-macos). To
@@ -248,12 +248,12 @@ asks for its saved keys once, not after every update
 
 ## Signing setup (macOS)
 
-A checklist for signing and notarising the macOS app, the `.dmg` and the
+A checklist for signing and notarizing the macOS app, the `.dmg` and the
 Velopack `.pkg`. Until it's done, the release builds unsigned (ad hoc
 signed) apps.
 
 1. **Join the Apple Developer Program** (developer.apple.com/programs,
-   99 USD a year), as an organisation (needs a D-U-N-S number) or as an
+   99 USD a year), as an organization (needs a D-U-N-S number) or as an
    individual. Note the **team ID** (Membership details).
 2. **Two certificates**, made by the Account Holder: Xcode ▸ Settings ▸
    Accounts ▸ the team ▸ Manage Certificates… ▸ + ▸ **Developer ID
@@ -271,7 +271,7 @@ signed) apps.
    `.p12` each: the installer's then goes in
    `APPLE_INSTALLER_CERTIFICATE` (and its password in
    `APPLE_INSTALLER_CERTIFICATE_PASSWORD`).
-4. **An App Store Connect API key** for notarising: App Store Connect ▸
+4. **An App Store Connect API key** for notarizing: App Store Connect ▸
    Users and Access ▸ Integrations ▸ App Store Connect API ▸ Team Keys ▸
    + (Admin or Account Holder), access "Developer". Download the `.p8`
    (only once) and note its **key ID** and the **issuer ID** above the list.
@@ -295,12 +295,12 @@ signed) apps.
 6. **Check it** locally, with the certificates in the login keychain:
    [Signing](#signing) shows how to check the `.dmg`, and
    `script/bundle-mac --dist --velopack` with the variables set logs vpk
-   signing and notarising the app, then `productsign`, `notarytool` and
+   signing and notarizing the app, then `productsign`, `notarytool` and
    `stapler` on the `.pkg` (`script/pack-velopack` changes the `.pkg`
    after vpk, which would break vpk's signature, so it signs it itself);
    `spctl --assess --type install` ends with "accepted". All of it runs
    in `release.yml` with the repository's secrets since v0.1.5-beta.12:
-   its `.dmg`, the app in it and the `Setup.pkg` are signed, notarised
+   its `.dmg`, the app in it and the `Setup.pkg` are signed, notarized
    and stapled (`spctl`: "accepted, source=Notarized Developer ID";
    `pkgutil --check-signature`: "trusted by the Apple notary service"),
    the app with no entitlements. The macOS release files
@@ -326,7 +326,7 @@ about 10 USD a month, no hardware, instant SmartScreen reputation):
    **name** and its region's **endpoint** (e.g.
    `https://weu.codesigning.azure.net/`).
 4. **Identity validation** (the account ▸ Identity validations ▸ New):
-   as an organisation (registered at least 3 years ago in the US,
+   as an organization (registered at least 3 years ago in the US,
    Canada, the EU or the UK) or as an individual developer. Microsoft
    checks the documents; it can take days.
 5. **A certificate profile** (the account ▸ Certificate profiles ▸

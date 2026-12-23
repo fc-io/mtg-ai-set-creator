@@ -8,9 +8,9 @@ in [card-format.md](card-format.md).
 ## Goals
 
 A set says what it aims for in `goals.toml`, a file of its own in the
-set's folder beside `set.toml`: goals for its size, rarities, colours,
+set's folder beside `set.toml`: goals for its size, rarities, colors,
 mana curve and card types. The set page compares the cards with them
-(actual vs goal, the colour × rarity skeleton); its Edit Goals button
+(actual vs goal, the color × rarity skeleton); its Edit Goals button
 (and Set ▸ Edit Goals) opens `goals.toml`, whose Preview is the goal
 settings, where you base the goals on another set ("Goals based on")
 and edit each one; the agent sees the biggest gaps in its prompt.
@@ -37,9 +37,9 @@ curve = [0, 6, 13, 11, 9, 7, 4, 1]   # nonland cards by mana value 0 … 7+
 [types]                   # creature instant sorcery enchantment artifact
 planeswalker = 0          # planeswalker land other
 
-[common_curve]            # each colour's commons by mana value 0, 1, … 6+
+[common_curve]            # each color's commons by mana value 0, 1, … 6+
 default = [0, 2, 5, 5, 4, 2, 1]   # a shape (relative weights)
-r = [0, 3, 6, 4, 3, 1, 1]         # a colour's own shape instead
+r = [0, 3, 6, 4, 3, 1, 1]         # a color's own shape instead
 ```
 
 - **New sets** get a `goals.toml` with `preset = "default"` and a comment
@@ -72,7 +72,7 @@ name = "Sample Set"
 code = "SMP"
 
 [[archetypes]]
-pair = "WU"               # two colour letters, any order
+pair = "WU"               # two color letters, any order
 name = "Fliers"
 description = "Evasive creatures and tempo tricks."
 ```
@@ -86,7 +86,7 @@ How the goals become counts (`card::targets::Targets::resolve`):
   and frames are unaffected. The base set is always at its full size,
   never scaled: Zendikar is 229 cards (its 20 basics apart) and every
   goal is its real number (101 C / 60 U / 53 R / 15 M, 39 white, 20
-  lands, its curve, types and each colour's real common curve); the
+  lands, its curve, types and each color's real common curve); the
   default is 261. Picking one in the goal settings' "Goals based on" dropdown
   writes `preset = "…"` and removes `size` (and every explicit goal). The
   dropdown reads "Goals based on: Zendikar (229 cards)", its items
@@ -103,19 +103,19 @@ How the goals become counts (`card::targets::Targets::resolve`):
   Overridden goals no longer have to add up to the size; the set page
   shows when they don't. The goal settings call such goals "Custom (based
   on …)".
-- **The goal settings** (`goals.toml`'s Preview) write the same keys: a rarity, colour or type into
+- **The goal settings** (`goals.toml`'s Preview) write the same keys: a rarity, color or type into
   `rarities`, `colors` or `types` (`{ mythic = 3 }`), the curve as one
   `curve = [...]` list, creatures at common as `creature_share` (55% is
-  `0.55`), a colour's common curve as its own row in `common_curve`
+  `0.55`), a color's common curve as its own row in `common_curve`
   (`r = [0, 2, 5, 5, 4, 2, 1]`; an older `curve` table moves
   there first). Its ↺ takes that one key out again (the whole curve, or
-  the colour's row), and Reset All to Base writes `preset` and takes out
+  the color's row), and Reset All to Base writes `preset` and takes out
   `size` and every explicit goal.
 - **Size**: `size`; without it, the sum of all four `rarities`, else the
   base set's own size (the default's 261 when none is named).
 - **Rarities**: counts. Special cards count toward no goal.
-- **Colours**: counts per group. A land is in the `land` group whatever
-  its colour; any other card goes by its mana cost: one colour, several
+- **Colors**: counts per group. A land is in the `land` group whatever
+  its color; any other card goes by its mana cost: one color, several
   (multicolor, hybrid too) or none (colorless). `color_share` gives
   weights instead, split over the size; `colors` still wins where both
   give a group. (Before presets, `colors` held weights; move such a table
@@ -133,10 +133,10 @@ How the goals become counts (`card::targets::Targets::resolve`):
   and how the card filter's Type matches, so the Card types panel, the
   filter's count, the presets, the skeleton's type picker and the agent's
   goal summary all agree. The types therefore add up to more than the
-  set, and the set page doesn't flag that. Colours are counted apart: a
+  set, and the set page doesn't flag that. Colors are counted apart: a
   red artifact creature is red, an artifact and a creature.
-- **Skeleton** (colour × rarity): a rarity's count times the colour's
-  share of the colour goals. With one card type picked on the set page,
+- **Skeleton** (color × rarity): a rarity's count times the color's
+  share of the color goals. With one card type picked on the set page,
   each cell's goal for that type is the type's goal (`types`) shared out
   over the cells by their skeleton goals, rounded so they add up to the
   type's goal (`card::type_skeleton`): lands only over the Land row,
@@ -144,9 +144,9 @@ How the goals become counts (`card::targets::Targets::resolve`):
   the Land row. It's an estimate (the goals don't say how many red
   common creatures there should be), so it's only on the set page and in
   Fill skeleton gaps' prompt, not a goal of its own.
-- **Common curve**: each mono colour's commons (common count × colour
-  share) split by a shape: the colour's own list, `default`, or the
-  base set's real common curve for that colour. The older form,
+- **Common curve**: each mono color's commons (common count × color
+  share) split by a shape: the color's own list, `default`, or the
+  base set's real common curve for that color. The older form,
   `curve` as a table with `default = [...]`, is read as
   `common_curve`.
 - **Creature share**: among commons only; left out, the base set's.
@@ -166,24 +166,24 @@ play-booster-era set of 261 with a small gold section.
 
 The script also writes each set's cards beside its numbers,
 `crates/card/presets/<code>.cards.csv`: one row per card counted in
-its size, with only numbers and no names. Each row has the rarity, colour
+its size, with only numbers and no names. Each row has the rarity, color
 group, the main types it counts as, mana value, the front face's mana
 cost, and a creature's power and toughness (`*` for anything but a plain
 number). A split, adventure or modal double-faced card's other faces
 follow its row as face rows, `+` in the rarity column, each with its own
-colour group, types, mana value, cost and power and toughness (a
+color group, types, mana value, cost and power and toughness (a
 transform or flip card's back, which isn't cast, has none). The card's
 own row is unchanged, so a file without face rows still reads, every
 card as its front. With a type picked and Costs on Each face, the
 overviews judge and count the goal's faces of that type as they do yours
-(one face must pass type, colour and mana value); with Card's mana cost
-only, each card once by its own row (its front's types, its colours a
+(one face must pass type, color and mana value); with Card's mana cost
+only, each card once by its own row (its front's types, its colors a
 split card's halves together, its mana value as the rules count it)
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)). The Creature and Mana cost overviews compare against these
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)),
-filtered as the set's cards are: the colours by the mana cost's, with
-the filter's Including or Exactly mode, then M (two or more colours) and
-C (no colour, not a land) added in either mode, and by the filter's main
+filtered as the set's cards are: the colors by the mana cost's, with
+the filter's Including or Exactly mode, then M (two or more colors) and
+C (no color, not a land) added in either mode, and by the filter's main
 type (a card counts for each type it has; the Mana cost overview's type
 summary takes the type's share of the cards shown with the type left
 out, on each side). The
@@ -193,12 +193,12 @@ they add up to an average set of about 272 cards. Like any goal set, it
 shows its real counts (here the seven sets' average), not counts scaled
 to the goals' size.
 
-A card with two or more colours is multicolour, hybrid included (Ravnica's
-64 are 52 gold and 12 hybrid). Colourless means no colour and not a land,
-so Mirrodin's artifact creatures are colourless by colour and both
+A card with two or more colors is multicolor, hybrid included (Ravnica's
+64 are 52 gold and 12 hybrid). Colorless means no color and not a land,
+so Mirrodin's artifact creatures are colorless by color and both
 artifacts and creatures by type (its 142 artifacts include them; the
 types count once per type, so they add up to more than the size), and Rise of the Eldrazi's
-colourless Eldrazi are among its 25. Level-up cards are plain creatures.
+colorless Eldrazi are among its 25. Level-up cards are plain creatures.
 The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 306, Rise of the Eldrazi 248.
 
@@ -262,20 +262,20 @@ numbered by the next renumbering.
 
 The order:
 
-1. **Sections**: white, blue, black, red, green, multicolour,
-   colourless (not artifacts), colourless artifacts, non-basic lands,
+1. **Sections**: white, blue, black, red, green, multicolor,
+   colorless (not artifacts), colorless artifacts, non-basic lands,
    basic lands.
    - A basic land (`Basic` and `Land` in the type line) is always last.
    - Otherwise an explicit `color` naming a frame decides (`gold` →
-     multicolour, `artifact` → artifacts, `land` → lands, `colorless` →
-     colourless), as it does for the frame.
-   - Otherwise a land is a non-basic land, whatever its colour; any other
-     card goes by the colours of its front's mana cost: one colour is that
-     colour's section, two or more multicolour, none colourless (or
-     artifacts for an artifact). A hybrid symbol counts every colour in it
-     (`{G/W}` is multicolour, `{2/R}` red); Phyrexian `{W/P}` is white. A
-     coloured artifact goes with its colour.
-   - A split card's halves count together (Fire // Ice is multicolour);
+     multicolor, `artifact` → artifacts, `land` → lands, `colorless` →
+     colorless), as it does for the frame.
+   - Otherwise a land is a non-basic land, whatever its color; any other
+     card goes by the colors of its front's mana cost: one color is that
+     color's section, two or more multicolor, none colorless (or
+     artifacts for an artifact). A hybrid symbol counts every color in it
+     (`{G/W}` is multicolor, `{2/R}` red); Phyrexian `{W/P}` is white. A
+     colored artifact goes with its color.
+   - A split card's halves count together (Fire // Ice is multicolor);
      an adventure, transform, modal double-faced, flip or meld card goes
      by its front.
 2. Within a section, by **name** (the front's, ignoring case, then
@@ -301,7 +301,7 @@ nothing in them and makes no run or booster file out of date
 
 ## Archetypes
 
-Each `[[archetypes]]` entry is a two-colour draft archetype. Cards say
+Each `[[archetypes]]` entry is a two-color draft archetype. Cards say
 which they are for with `archetype`:
 
 ```toml
@@ -312,7 +312,7 @@ archetype = ["WU"]        # or archetype = "WU"
 The set page's archetype panel shows, per pair:
 
 - whether it has a **signpost uncommon**: an uncommon whose mana cost is
-  exactly the pair's two colours;
+  exactly the pair's two colors;
 - how many **commons** are tagged for it (`archetype` naming the pair, in
   any order).
 
@@ -389,7 +389,7 @@ parse, keeping the last good text's lints until it does
 | `art-duplicate-version` | warn | Two images are the same version of the card's art (`bolt.png` and `Bolt-1.jpg`) | — |
 | `printed-art-unknown` | warn | `printed_art` names a version with no image | — |
 | `art-extension-mismatch` | warn | An image of the card's isn't in the format its extension says (a JPEG named `.png`); it still renders, read by its content | Rename it to the right extension, and the `art`/`card_image` line naming it |
-| `art-key-shared` | warn | Two cards' names normalise to the same key, so they match the same images (Issues only) | — |
+| `art-key-shared` | warn | Two cards' names normalize to the same key, so they match the same images (Issues only) | — |
 | `keyword-translation` | warn | In a set whose `language` isn't English: the English rules text uses a set keyword that the translation doesn't write as that keyword, so it gets no reminder text (`Stenkast 4.` for a keyword with no `[lang.sv]` name; [languages.md](languages.md#keywords)) | — |
 | `translation-missing` | info | In a set whose `language` isn't English: a card (or face) with English text in a field and no translation of it in `[lang.sv]`; the type line only when the dictionary leaves a word untranslated, the rules text not when it is only keywords it translates ([languages.md](languages.md#what-stays-english)) | — |
 | `art-unmatched` | info | An image in `card art/` that matches no card and no card's `art` names (Issues only) | — |

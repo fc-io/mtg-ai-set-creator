@@ -1,4 +1,4 @@
-# Licences
+# Licenses
 
 The code is Apache-2.0: [`LICENSE`](../LICENSE), with the copyright in
 [`NOTICE`](../NOTICE).
@@ -7,20 +7,20 @@ The code is Apache-2.0: [`LICENSE`](../LICENSE), with the copyright in
 
 [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) credits every Rust
 crate the app ships (its normal dependencies on macOS, Windows and Linux),
-each licence once with the crates under it and its full text, and the
+each license once with the crates under it and its full text, and the
 fonts and icons built in. The app shows it, with `LICENSE` and `NOTICE`,
 in Help ▸ Open Source Licenses…, and every release package carries the
 three files ([production-builds.md](production-builds.md#the-artifacts)).
 
 Regenerate it after changing dependencies or bundled fonts with
 `script/third-party-licenses` (it needs `cargo install cargo-about
---locked --features cli`); `script/licenses/about.toml` lists the licences
+--locked --features cli`); `script/licenses/about.toml` lists the licenses
 accepted, `about.hbs` is the page. A test
 (`licenses_view::tests::third_party_licenses_match_cargo_lock`) fails when
 the file names a crate version no longer in `Cargo.lock` or misses one of
 the app's own dependencies.
 
-The crates are all under permissive licences (MIT, Apache-2.0, BSD, ISC,
+The crates are all under permissive licenses (MIT, Apache-2.0, BSD, ISC,
 Zlib, Unicode-3.0, CC0-1.0, 0BSD, CDLA-Permissive-2.0), except two under
 MPL-2.0, a file-level copyleft that only asks for those crates' own
 source files to stay open: `dwrote` (Windows fonts, via GPUI) and
@@ -37,14 +37,14 @@ Zed's GPL crates: GPUI and gpui-component are Apache-2.0.
   code (Apache-2.0; no WotC frame assets are used; how:
   [templates.md](templates.md#how-the-default-was-made)).
 - Spectral (and its small caps, Spectral SC), Petrona and Source Sans 3
-  are SIL OFL 1.1 (licences beside the fonts).
+  are SIL OFL 1.1 (licenses beside the fonts).
 - The mana symbol SVGs use glyphs of the [Mana font](https://github.com/andrewgioia/mana)
   by Andrew Gioia (SIL OFL 1.1, `crates/card_render/assets/mana/`); the
   symbol shapes are Wizards of the Coast's, used under the
   [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
 
-More on the template's files and their licences:
-[templates.md](templates.md#licences).
+More on the template's files and their licenses:
+[templates.md](templates.md#licenses).
 
 ## Sample cards and art
 

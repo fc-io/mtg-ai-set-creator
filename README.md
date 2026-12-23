@@ -41,7 +41,7 @@ boosters and print everything you need for draft night. With optional AI assista
   toughness = "4"
   ```
 
-  The frame colour follows the mana cost. All the fields are in
+  The frame color follows the mana cost. All the fields are in
   [docs/card-format.md](docs/card-format.md).
 
   </details>
@@ -53,10 +53,10 @@ boosters and print everything you need for draft night. With optional AI assista
   just as important as the cards themselves. Start with [templates for
   characters, factions, places and events](docs/lore.md#new-lore-page),
   then link your lore pages to your cards. Mention a character by name
-  in a card's flavour text and that card automatically appears on the
+  in a card's flavor text and that card automatically appears on the
   character's page.
 - **Cards overview and filters.** See every card at a glance, and filter
-  by colour, type, rarity, mana value or warnings to find and work on
+  by color, type, rarity, mana value or warnings to find and work on
   just the cards you want ([docs/features.md](docs/features.md#filters)).
 
   <details><summary>Screenshot</summary>
@@ -65,16 +65,16 @@ boosters and print everything you need for draft night. With optional AI assista
 
   </details>
 
-- **Stats at a glance.** The Set overview counts colours, rarities, card
+- **Stats at a glance.** The Set overview counts colors, rarities, card
   types and the mana curve; the Creature overview shows power and
   toughness by mana value, and the Mana cost overview the curve and
-  colour balance.
+  color balance.
 
   <details><summary>Screenshots</summary>
 
   ![The Creature overview: power, toughness and P/T against Zendikar](docs/screenshots/overview-creatures.jpg)
 
-  ![The Mana cost overview: mana values, coloured pips and cost shapes against Zendikar](docs/screenshots/overview-mana.jpg)
+  ![The Mana cost overview: mana values, colored pips and cost shapes against Zendikar](docs/screenshots/overview-mana.jpg)
 
   </details>
 
@@ -121,11 +121,11 @@ boosters and print everything you need for draft night. With optional AI assista
   Fix all repairs a kind of issue on every card.
 - **Balance check.** Compare a card with similar real cards and get a
   verdict.
-- **Flavour text and lore.** Write flavour text, draft the set's world
+- **Flavor text and lore.** Write flavor text, draft the set's world
   from the cards, expand lore pages and check them against the cards.
 - **Uses your own lore.** The agent reads the pages marked `Agent: always`
   (a wording guide, say) and the creature-type and linked pages of the
-  cards it works on, so cards, flavour text and art prompts fit your
+  cards it works on, so cards, flavor text and art prompts fit your
   world ([docs/lore.md](docs/lore.md#the-agent-and-lore)).
 - **Translate a set** (to Swedish, say), using the set's own dictionary.
   With `language = "sv"` in `set.toml` (or Language on its Preview),
@@ -204,7 +204,7 @@ versions in the background and installs them when you quit).
 - **Stable**:
   [v0.1.7](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.7),
   built as v0.1.7-beta.15. The links always fetch the newest stable
-  release. The macOS app is signed and notarised by Apple. Windows signing is on the to-do list;
+  release. The macOS app is signed and notarized by Apple. Windows signing is on the to-do list;
   until then Windows says "Windows protected your PC" the first time
   you run a download: click More info ▸ Run anyway. Updates of an
   installed app don't ask again.
@@ -374,7 +374,7 @@ platform. Linux needs `script/install-linux-deps`.
 
 ```bash
 script/run                   # build and open examples/sample-set
-script/run --release         # optimised build
+script/run --release         # optimized build
 script/run path/to/my-set    # open another set folder (created if missing)
 script/bundle-mac            # target/Card Set Creator (Dev).app, for the Finder and Dock
 ```
@@ -426,6 +426,6 @@ cutting a release), plus [docs/auto-updates.md](docs/auto-updates.md).
   also in the app under Help ▸ Open Source Licenses….
 - The bundled fonts and the mana symbols (from Andrew Gioia's Mana font)
   are SIL OFL 1.1. All art in the repo is generated. Details:
-  [docs/licences.md](docs/licences.md).
+  [docs/licenses.md](docs/licenses.md).
 - Magic: The Gathering is a trademark of Wizards of the Coast. This is
   unofficial fan content, not approved or endorsed by Wizards of the Coast.

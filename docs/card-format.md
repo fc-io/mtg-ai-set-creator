@@ -119,7 +119,7 @@ art_style = "classic-painterly"  # the default art style for generated art: an i
 ```
 
 All fields are optional; unknown fields are kept. A set can also have
-targets (size, rarities, colours, curve, creature share), draft
+targets (size, rarities, colors, curve, creature share), draft
 archetypes (see [set-format.md](set-format.md)); its own keywords are
 files in `keywords/` ([keywords.md](keywords.md)).
 
@@ -132,9 +132,9 @@ then wins; an older set's `symbol = "symbol.svg"` for a file in the
 set's folder moves into the template when the app opens it.
 
 The set symbol (the template's, `set.toml`'s `symbol`, or a card's `set_symbol`) is an SVG drawn as a
-silhouette: its shape filled with the rarity's colours inside an outline
-(the template's `[set_symbol.rarity]`), whatever colours the SVG has.
-Parts with `class="outline"` are drawn in the outline's colour instead of
+silhouette: its shape filled with the rarity's colors inside an outline
+(the template's `[set_symbol.rarity]`), whatever colors the SVG has.
+Parts with `class="outline"` are drawn in the outline's color instead of
 filled: lines inside the symbol. Magic Set Editor's symbols import this
 way ([mse.md](mse.md#the-set-symbol)).
 
@@ -148,7 +148,7 @@ border = "black"
 type_line = "Creature — Angel"
 rarity = "uncommon"
 collector_number = "002"
-art_prompt = "A radiant armoured angel with vast white wings descending through golden clouds"
+art_prompt = "A radiant armored angel with vast white wings descending through golden clouds"
 artist = "Placeholder"
 rules_text = "Flying\nVigilance"
 flavor_text = "Born with wings of light and a sword of faith, this angel embodies the virtues of the Serra."
@@ -159,12 +159,12 @@ toughness = "4"
 | Field | Card part | Notes |
 | --- | --- | --- |
 | `name` | Title bar | **Required.** |
-| `mana_cost` | Mana symbols, top right | Symbols in braces: `{2}{W}{U}`, `{X}{R}`, hybrids `{G/W}` and `{2/W}`, Phyrexian `{W/P}` and `{G/U/P}`, colourless `{C}`, snow `{S}`. Rules text also knows `{T}`, `{Q}` and `{E}`. |
-| `color` | Frame colour | `white`, `blue`, `black`, `red`, `green`, `multicolor` (or `gold`), `colorless`, `artifact`, `land`; or several, in Magic Set Editor's words: `blue, red` (a hybrid frame, blue on the left), `blue, red, multicolor` (gold with pinlines from blue to red), `green, white, blue` (three bands; up to five colours), `land, green` (a land tinted green), `land, white, blue`, `land, multicolor` (tinted gold), `artifact, blue` (an artifact frame with blue plates and pinlines; `artifact, blue, red` blends them, `artifact, blue, red, multicolor` makes them gold). Colours are drawn in the order written; `reversed` turns them round. Add `vertical` (top to bottom), `radial` (round the card) or `overlay` (two colours laid over each other) to change how they blend ([templates.md](templates.md#colours-lands-and-artifacts)). Left out, it follows the mana cost and type line: lands get the land frame tinted by the mana they make, two colours gold with their pinlines (hybrid when every coloured symbol is a hybrid), three or more plain gold, colourless artifacts the artifact frame. A costless back face takes the front's. |
+| `mana_cost` | Mana symbols, top right | Symbols in braces: `{2}{W}{U}`, `{X}{R}`, hybrids `{G/W}` and `{2/W}`, Phyrexian `{W/P}` and `{G/U/P}`, colorless `{C}`, snow `{S}`. Rules text also knows `{T}`, `{Q}` and `{E}`. |
+| `color` | Frame color | `white`, `blue`, `black`, `red`, `green`, `multicolor` (or `gold`), `colorless`, `artifact`, `land`; or several, in Magic Set Editor's words: `blue, red` (a hybrid frame, blue on the left), `blue, red, multicolor` (gold with pinlines from blue to red), `green, white, blue` (three bands; up to five colors), `land, green` (a land tinted green), `land, white, blue`, `land, multicolor` (tinted gold), `artifact, blue` (an artifact frame with blue plates and pinlines; `artifact, blue, red` blends them, `artifact, blue, red, multicolor` makes them gold). Colors are drawn in the order written; `reversed` turns them round. Add `vertical` (top to bottom), `radial` (round the card) or `overlay` (two colors laid over each other) to change how they blend ([templates.md](templates.md#colors-lands-and-artifacts)). Left out, it follows the mana cost and type line: lands get the land frame tinted by the mana they make, two colors gold with their pinlines (hybrid when every colored symbol is a hybrid), three or more plain gold, colorless artifacts the artifact frame. A costless back face takes the front's. |
 | `border` | Outer border | `black` (default), `white`, `silver`, `borderless` (the frame runs to the card's edge and the art to the frame's sides). |
-| `frame_effect` | Frame effect | `nyx` (a starry night sky in the frame, as on Theros's enchantment creatures), `snow` (frost over the frame, the plates and text box white, as on Kaldheim's snow cards), `devoid` (the art showing through the frame, with cream bands and see-through plates and text box, as on Battle for Zendikar's devoid cards and colourless Eldrazi) or `none`. Left out, it follows the card: `devoid` for a card whose rules text has a line starting with Devoid, or with a colourless frame; `snow` for a snow card; `nyx` for an enchantment creature or enchantment artifact ([templates.md](templates.md#frame-effects)). |
+| `frame_effect` | Frame effect | `nyx` (a starry night sky in the frame, as on Theros's enchantment creatures), `snow` (frost over the frame, the plates and text box white, as on Kaldheim's snow cards), `devoid` (the art showing through the frame, with cream bands and see-through plates and text box, as on Battle for Zendikar's devoid cards and colorless Eldrazi) or `none`. Left out, it follows the card: `devoid` for a card whose rules text has a line starting with Devoid, or with a colorless frame; `snow` for a snow card; `nyx` for an enchantment creature or enchantment artifact ([templates.md](templates.md#frame-effects)). |
 | `type_line` | Type line | Supertypes, types, an em dash, subtypes: `Legendary Creature — Dragon Wizard`. Legendary cards get a crown over the title bar. |
-| `rarity` | Set symbol colour | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
+| `rarity` | Set symbol color | `common` (black), `uncommon` (silver), `rare` (gold), `mythic` (orange-red), `special` (purple). Default `common`. |
 | `set_symbol` | Set symbol | A path ending in `.svg` draws that symbol on this card instead of the set's `symbol`. |
 | `collector_number` | Bottom line | A string or a number. The app keeps it in order by itself ([set-format.md](set-format.md#collector-numbers)). |
 | `art` | Art box | Image path relative to the project folder (PNG, JPEG, WebP, GIF). Usually left out: the card shows the image in `card art/` named after it (["Art versions"](#art-versions)); set it to show another version, or any image (it always wins). A missing file, or no matching image, shows `art_prompt` instead. |
@@ -186,7 +186,7 @@ toughness = "4"
 | `[[faces]]` | The other faces | A double-faced card's back, a split card's right half, an adventure ([Layouts and faces](#layouts-and-faces)). |
 | `parts` | — | A table: which version of each per-card template part override to show, `[parts]` `landsymbol = 2`. Left out, a part shows its lowest version. The overrides are images in `template/cards/` named `<part>-<Card Name>[-N].<ext>`, matched to the card by name as art is ([templates.md](templates.md#per-card-overrides)). |
 | `lore` | — | The lore pages the card is about, as ids (paths inside `lore/` without `.md`): `["characters/keiga"]` or `"world"` ([lore.md](lore.md)). The pages for its creature types (`lore/creature types/`) need no entry: they go by its type line ([lore.md](lore.md#creature-types)). |
-| `archetype` | — | The draft archetypes the card is for, as colour pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
+| `archetype` | — | The draft archetypes the card is for, as color pairs: `["WU"]` or `"WU"` ([set-format.md](set-format.md)). |
 | `[lang.sv]` | Title, type line, text box | The card in another language: `name`, `type_line`, `rules_text`, `flavor_text`, each optional, drawn when the set's `language` is that one (`sv`); left out, the type line is translated by the dictionary and the rest is the English. A face's is `[faces.lang.sv]` under its `[[faces]]`. The English fields stay the card ([languages.md](languages.md)). |
 | `flag` | — | Flagged for later review: `flag = true` (`false` or left out: not flagged). What to look at is the first comment of the card's review thread ([Review threads](#review-threads)); a note in the field from an older version (`flag = "Too strong?"`) is moved there ([Flags](#flags)). The whole card's, never a face's. |
 
@@ -287,10 +287,10 @@ toughness = "2"
 | --- | --- | --- |
 | `normal` | 1 | The M15 frame (planeswalkers get theirs). |
 | `planeswalker` | 1 | Use the planeswalker frame on this card without changing its type (the short or the tall one, by how much text fits: [Planeswalker](card-types.md#planeswalker)). Lines starting with `−1:`, `+1:` or `0:` get a badge on the left. A [custom shield counter](card-types.md#rune) uses the starting loyalty shield. |
-| `token` | 1 | A token as printed: the art fills the frame inside the border, the name in small caps centred on a full-width plate (dark on black tokens), its rules centred on a see-through text box over the art; with no rules text the type line sits at the bottom. Picked by a type line with "Token" (`Token Creature — Soldier`). |
+| `token` | 1 | A token as printed: the art fills the frame inside the border, the name in small caps centered on a full-width plate (dark on black tokens), its rules centered on a see-through text box over the art; with no rules text the type line sits at the bottom. Picked by a type line with "Token" (`Token Creature — Soldier`). |
 | `saga` | 1 | Chapter rows down the left (`I — …`, `II, III — …` lines get a light hexagon badge with the numeral, on a ribbon down the frame's edge, the chapters ruled apart), the art on the right half. Picked by the Saga subtype. |
-| `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box, its name and type line in white on bars in the frame's darker colour, as printed. One art, the creature's. |
-| `transform` | 2 | Two sides, as printed since March of the Machine: the front with a circled triangle by the name and the back's P/T at the right of its text box, the back (a second image) with the triangle pointing down at the right of its title. A costless back takes the front's colour unless it sets `color` or is a land, and shows a colour indicator by its type line. |
+| `adventure` | 2 | The creature, with the adventure (the second face: name, cost, type line, text) on a book page on the left of the text box, its name and type line in white on bars in the frame's darker color, as printed. One art, the creature's. |
+| `transform` | 2 | Two sides, as printed since March of the Machine: the front with a circled triangle by the name and the back's P/T at the right of its text box, the back (a second image) with the triangle pointing down at the right of its title. A costless back takes the front's color unless it sets `color` or is a land, and shows a color indicator by its type line. |
 | `modal_dfc` | 2 | Two sides with a triangle mark in a tab left of the name and, at the bottom left of the text box, a pointed banner naming the other side's card type with its cost (or, for a land, its mana ability): dark on the front, light on the back. |
 | `split` | 2 | Both halves one above the other, each turned sideways (turn the card clockwise to read them), with one border and one collector line along the bottom ([Split cards](#split-cards)). An aftermath's second half is turned on the bottom half; a fuse card gets a fuse bar. |
 | `flip` | 2 | Kamigawa's flip cards: the first face at the top (name, text, type line with its P/T), the art in the middle, the second face upside down at the bottom. One art, the first face's. **⇋ Flip** turns the card upside down. |
@@ -336,7 +336,7 @@ toughness = "1"
 
 It is drawn as printed M15 levelers are, its text box in fixed bands:
 the card's own text with its P/T box at the right, then one band per
-level, each a little darker in the frame's colour, with a `LEVEL 2-6`
+level, each a little darker in the frame's color, with a `LEVEL 2-6`
 badge at the left (the frame's P/T box, pointed), the level's abilities
 and its own P/T box, the badge and P/T box shaded with their band; there
 is no P/T box in the corner
@@ -401,8 +401,8 @@ With no melded card in the set, the back is a blank one named after
 `melds_into`. Lints: `meld-with-missing`, `melds-into-missing`.
 
 **Backs** of transform cards, modal double-faced cards, battles and meld
-cards are drawn as printed: the frame in its colour, the title and type
-plates and the P/T box in the frame's darker colour with white text, the
+cards are drawn as printed: the frame in its color, the title and type
+plates and the P/T box in the frame's darker color with white text, the
 text box a little darker (a modal double-faced card's back's less so,
 as printed; the template's `[faces.night]`;
 [templates.md](templates.md#faces)).
@@ -427,7 +427,7 @@ front, such as `rarity`, isn't offered). Layout lints: `layout-unknown`,
 
 **Counting** (the overview's numbers and the set's goals): a card counts
 once, as its front face's type (an adventure is a creature; an MDFC
-with a land back is a spell, not a land). Its colours are its front's
+with a land back is a spell, not a land). Its colors are its front's
 mana cost, or both halves' for split and adventure cards; its mana value
 is its front's, or the halves' sum for a split card, as the rules say.
 
@@ -468,7 +468,7 @@ equal. The key:
    aren't a suffix, nor is a dash with nothing before it (`-3`), nor
    `-0`. `-1` is version 1 written out; leading zeros are ignored
    (`-02` is 2).
-2. **Normalise what's left**: accented letters become their plain ones
+2. **Normalize what's left**: accented letters become their plain ones
    as in card file names (`ä` → `a`, `ö` → `o`, `ß` → `ss`, `Æ` →
    `AE`), `_` counts as a space (so snake_case files like
    `jace_the_mind_sculptor.png` match), every other character that isn't
@@ -669,7 +669,7 @@ Too strong at 3 mana? Maybe {3}{W}{W}.
 
 ### Unknown fields
 
-Fields the app doesn't know (a `watermark`, a misspelt `rules_txt`) are
+Fields the app doesn't know (a `watermark`, a misspelled `rules_txt`) are
 kept (a card imported from Magic Set Editor keeps MSE's own fields in an
 `[mse]` table, for export: [mse.md](mse.md#whats-kept)): the TOML view
 edits the file's text as it is, and when the agent rewrites a card it

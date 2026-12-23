@@ -36,7 +36,7 @@ and `crates/app/src/settings_view/` (the tab).
 
 ## Connecting an AI
 
-Help ▸ **Set Up AI…** (or the empty centre's **Connect an AI** card)
+Help ▸ **Set Up AI…** (or the empty center's **Connect an AI** card)
 opens a friendlier page for the Agent and Art backends: what an AI
 harness is, then the Codex CLI, the Claude Code CLI, API keys for art
 (OpenAI or fal.ai) and mflux, each with the same detection as the

@@ -59,18 +59,18 @@ toughness = "4"
 The frame follows the mana cost and type line by itself; `color`,
 `border` and `frame_effect` override it
 ([card-format.md](card-format.md#a-card),
-[templates.md](templates.md#colours-lands-and-artifacts)):
+[templates.md](templates.md#colors-lands-and-artifacts)):
 
 - **Legendary**: a crown over the title bar (`Legendary Creature — …`).
-- **Gold and hybrid**: two colours give gold with both pinlines
+- **Gold and hybrid**: two colors give gold with both pinlines
   (Niv-Mizzet, Parun); hybrid symbols only (`{R/G}`) a hybrid frame
-  split between the colours. `color = "blue, red"` picks one by hand.
-- **Artifact and colourless**: a colourless artifact gets the artifact
+  split between the colors. `color = "blue, red"` picks one by hand.
+- **Artifact and colorless**: a colorless artifact gets the artifact
   frame (Sol Ring).
 - **Lands**: the land frame, tinted by the mana it makes (Sunpetal Grove,
   green and white). Basic lands (`Basic Land — Island`) get the big mana
   symbol in the text box.
-- **Devoid**: a rules line starting with Devoid, or a colourless card
+- **Devoid**: a rules line starting with Devoid, or a colorless card
   with a cost, shows the art through the frame (Kozilek's Return).
 - **Snow**: a `Snow` type gets the frosted frame (Blizzard Brawl).
 - **Nyx**: an enchantment creature or artifact gets the starry frame
@@ -253,7 +253,7 @@ toughness = "1"
 ![Soldier token](screenshots/card-types/token.jpg)
 
 - Tokens have no mana cost, so set `color` for the frame.
-- With `rules_text`, the text sits centred on a see-through box over the
+- With `rules_text`, the text sits centered on a see-through box over the
   art; without it, the type line moves to the bottom.
 
 ## Saga
@@ -392,7 +392,7 @@ toughness = "2"
 ![Insectile Aberration, back](screenshots/card-types/transform-back.jpg)
 
 - The back is the `[[faces]]` table. With no `mana_cost` it takes the
-  front's colour and gets a colour indicator.
+  front's color and gets a color indicator.
 - The front shows a triangle mark and the back's P/T; the back is drawn
   darker, as printed. Each side is a separate image (`<card>-back.png`
   in exports), printed on the back of the front with `[print] backs =

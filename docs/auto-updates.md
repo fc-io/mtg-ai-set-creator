@@ -11,7 +11,7 @@ is the checklist.
 [v0.1.6](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.6),
 and for Beta since
 [v0.1.5-beta.9](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.5-beta.9)
-(the macOS builds signed and notarised since v0.1.5-beta.12; Windows
+(the macOS builds signed and notarized since v0.1.5-beta.12; Windows
 unsigned).** The switch is the repository variable
 `MTG_UPDATES_ENABLED`, set to `1` (it was `beta`, pre-releases only,
 until v0.1.6; `feed::enabled_at_build`). Stable's builds before v0.1.6
@@ -44,7 +44,7 @@ installer.
 - [x] An update from one release to the next, installed with its
   installer on a clean machine: v0.1.5-beta.9 to v0.1.5-beta.10,
   v0.1.5-beta.10 to v0.1.5-beta.11 and v0.1.5-beta.11 to v0.1.5-beta.12
-  (on macOS an unsigned install to the signed, notarised one) on
+  (on macOS an unsigned install to the signed, notarized one) on
   Windows, macOS (installed for the user) and Linux (x86_64 and aarch64)
   by the [Update test](#the-update-test)
   ([beta 10](https://github.com/fc-io/mtg-ai-set-creator/actions/runs/48950638844),
@@ -109,7 +109,7 @@ The [TLS proxy test](#the-tls-proxy-test) proves it on every platform.
 - **Windows**: SmartScreen's "Windows protected your PC" when they run
   `Setup.exe` (More info ▸ Run anyway). Updates install without asking:
   Velopack's updater replaces `%LocalAppData%\MtgAiSetCreator\current`.
-- **macOS**: signed and notarised since v0.1.5-beta.12 (the app, the
+- **macOS**: signed and notarized since v0.1.5-beta.12 (the app, the
   `.dmg` and the `.pkg`; [production-builds.md](production-builds.md#signing)),
   so Gatekeeper accepts a download and the bundle's seal verifies. An
   unsigned build (an older release, or one built without the secrets):
@@ -164,7 +164,7 @@ Needs the maintainer (accounts, money or a decision):
   Developer ID Application and Installer certificates, an App Store
   Connect API key, the repository secrets
   ([checklist](production-builds.md#signing-setup-macos)). Then the
-  `.pkg` opens without a warning and the app is notarised.
+  `.pkg` opens without a warning and the app is notarized.
 - [ ] **Windows signing**: Azure Artifact Signing (about 10 USD a month,
   identity validation can take days) and 6 secrets, or an OV/EV
   certificate and 2 secrets ([checklist](production-builds.md#signing-setup-windows)).

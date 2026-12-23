@@ -91,7 +91,7 @@ A number that isn't one (X) is plural and written as it is.
   instant or sorcery); `{this:type}` the card's own type ("this
   artifact", "this spell"); `{this:creature|that}` "that creature" on
   every card that isn't a creature, as MSE's `this_or_that("creature")`
-  writes it ([mse.md](mse.md#keywords)); `{This:…}` capitalised.
+  writes it ([mse.md](mse.md#keywords)); `{This:…}` capitalized.
 - `CARDNAME` and `~` are the card's name (older and imported text;
   write `{this:…}` in new reminders). Other braces are mana symbols
   (`{T}`, `{2}`) and stay.

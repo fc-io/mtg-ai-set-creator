@@ -22,7 +22,7 @@ How Wizards of the Coast made a booster set (sources and details:
    fixed sequence off a sheet. Each pack takes the next few cards from
    each run: one from the rare run, three from the uncommon run, ten
    from the common runs. Each card is in one pack at most, and the sheet
-   layout makes sure neighbours differ in card and colour.
+   layout makes sure neighbors differ in card and color.
 3. **Boosters**: what comes out. The number of packs is decided by how
    many cards were printed. Cards that don't fill a pack are left over.
 
@@ -96,7 +96,7 @@ special = 0
 basic_land = 0
 # part = 1                 # with parts: this run takes part 1 of 2 of those cards
 # parts = 2
-order = "sheets"           # "sheets" (striped by colour), "rarity", "name" or "list"
+order = "sheets"           # "sheets" (striped by color), "rarity", "name" or "list"
 cards = []                 # listed cards, copies per sheet: "4 counterspell" (any card, tokens too)
 
 [counts]                   # per card: copies on one sheet, overriding its rarity's
@@ -130,16 +130,16 @@ What a run prints:
 1. **The cards on its sheet**: every card of the set (not tokens, not
    `exclude`) whose rarity has copies on the sheet, or that `[counts]`
    names; then `cards`, listed cards of any kind. With `parts` > 1 the
-   cards its rarities select are sorted by rarity, colour and name and
+   cards its rarities select are sorted by rarity, color and name and
    dealt round robin into `parts` piles; the run keeps pile `part`. So
-   commons A and B each get half of each colour.
+   commons A and B each get half of each color.
 2. **Times `sheets`**: each card's copies on one sheet times the sheets.
 3. **Cut short by `total`**: when more than 0 and fewer than the sheets
    hold, the run prints exactly `total` copies, shared out over the cards
    in proportion to their copies (largest remainder). This is the
    partial last sheet that sizing writes.
 4. **In `order`**: `sheets` lays the copies out as print sheets, striped
-   by colour with each card's copies spread apart, from the seed
+   by color with each card's copies spread apart, from the seed
    ([print-sheets.md](print-sheets.md#what-the-app-does)), which is the
    order collation takes them in; `rarity` and `name` keep each card's
    copies together; `list` puts the listed cards first, in their order.
@@ -151,7 +151,7 @@ Templates (Print ▸ New Print Run…, `runs new --template`):
 | Rare/mythic sheet (`rare-mythic`) | each rare ×2, each mythic ×1 | sheets | the rare slot |
 | Uncommon sheet (`uncommon`) | each uncommon ×1 | sheets | the uncommon slot |
 | Common sheet (`common`) | each common ×1 | sheets | the common slot |
-| Commons split A/B (`common-a`, `common-b`) | half the commons each, mixed colours | sheets | the common slot, from both |
+| Commons split A/B (`common-a`, `common-b`) | half the commons each, mixed colors | sheets | the common slot, from both |
 | Basic lands (`basic-lands`) | each basic land ×1 | sheets | the land slot, land extras |
 | All cards N× (`all`) | every card ×4 (basics 0) | name | a playset, proxies |
 | Cube pool (`cube`) | 1 M · 1 R · 2 U · 6 C · 1 S | sheets | a cube or sealed pool |
@@ -277,7 +277,7 @@ every machine.
    dealt round robin, or a filter drawn by the seed), unlimited.
 10. **`count = "fill"`**: as many complete boosters as the runs fill
     (every slot and run extra filled); the rest is left over.
-11. **Sealed**: `players × boosters` boosters, labelled "Player 2 ·
+11. **Sealed**: `players × boosters` boosters, labeled "Player 2 ·
     Booster 3".
 
 Generation writes `[generated] runs = { … }`: each run's **content
@@ -454,7 +454,7 @@ order, groups one after another with **no page breaks**: cut the pages in
 order, keep the stack, and deal it into boosters by the footer (set,
 file, page n of m, the boosters on it and where those starting mid-page
 start, paper). A run prints in sheet order. Layout (9-up, 63 × 88 mm,
-centred), bleed, crop marks, backs pages (mirrored for duplex printing on
+centered), bleed, crop marks, backs pages (mirrored for duplex printing on
 the long edge) and double-faced cards' backs (behind their fronts with
 back pages, else a card of their own after each copy) are the same for
 both.
@@ -509,7 +509,7 @@ File ▸ Print… (`⌥⇧⌘P`, also "File: Print…" in the palette) opens the
 
 They are drawn and written in the background: the page and the status bar show "Drawing 12/30 cards…"
 then "Printing 120/329 pages…" with **✕ Cancel print**. Files are written
-as `.pdf.tmp` and renamed at the end, so a cancelled or failed job leaves
+as `.pdf.tmp` and renamed at the end, so a canceled or failed job leaves
 nothing behind. One PDF opens in Preview; a split job opens its folder.
 
 ## CLI

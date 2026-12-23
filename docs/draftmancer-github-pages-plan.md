@@ -1,17 +1,17 @@
 # Plan: one-click Draftmancer export with GitHub Pages
 
-**Proposal, not a shipped feature.** After a one-time setup, the organiser
+**Proposal, not a shipped feature.** After a one-time setup, the organizer
 clicks **Publish images & export**. Card Set Creator publishes only changed
 card faces, checks that the images are live and writes the matching
 Draftmancer and Cockatrice files. Players do not need a GitHub account.
 
 This is the publishing step of the [online draft plan](draftmancer-plan.md).
 That plan covers card mapping, exact boosters, the files each player needs
-and how to play a match. The organiser still starts the Draftmancer session
+and how to play a match. The organizer still starts the Draftmancer session
 and shares the Cockatrice XML. This feature does not create a room or
 submit the set to Draftmancer.
 
-## What the organiser sees
+## What the organizer sees
 
 1. **First export:** choose **Export to Draftmancer → GitHub Pages**.
    Sign in with the [existing GitHub account](github.md#sign-in). Show a
@@ -42,7 +42,7 @@ submit the set to Draftmancer.
   prompts, deck lists, XML, pack lists, credentials or local manifest.
 - **Set up a separate site.** Reuse the app's GitHub client and secure
   sign-in. [Create a public repository](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
-  owned by the organiser. If the name is taken, offer a new name. Never
+  owned by the organizer. If the name is taken, offer a new name. Never
   adopt an unrelated repository, change an existing repository's visibility
   or publish from the set's remote. Pin the new repository ID locally.
 - **Deploy one batch.** Use a clean, independent image repository. Push
@@ -71,7 +71,7 @@ submit the set to Draftmancer.
   fine-grained token may need repository creation rights, Contents write,
   and Pages and Administration write for setup. Explain the missing
   permission and offer manual hosting rather than silently asking for
-  broader access. If an organisation blocks public sites, respect that.
+  broader access. If an organization blocks public sites, respect that.
 - **Capacity:** [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
   include a 1 GB published site and soft limits of 100 GB per month and
   10 branch builds per hour. Count retained faces plus new unique bytes,
