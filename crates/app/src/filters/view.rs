@@ -9,6 +9,7 @@ use crate::zoom::pt;
 use std::path::PathBuf;
 
 use card::filter::{CardFilter, ColorMode};
+use card::stats::ColorGroup;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -203,8 +204,8 @@ impl FiltersView {
         }
         let dots = dots
             .child(div().w(pt(8.)))
-            .child(self.chip("filters-multi", "Multicolour", filter.multicolor, |f| f.multicolor = !f.multicolor, cx))
-            .child(self.chip("filters-colorless", "Colourless", filter.colorless, |f| f.colorless = !f.colorless, cx))
+            .child(self.chip("filters-multi", ColorGroup::Multicolor.label(), filter.multicolor, |f| f.multicolor = !f.multicolor, cx))
+            .child(self.chip("filters-colorless", ColorGroup::Colorless.label(), filter.colorless, |f| f.colorless = !f.colorless, cx))
             .child(self.chip("filters-land", "Land", filter.land, |f| f.land = !f.land, cx));
         let mode = chips()
             .child(

@@ -542,6 +542,6 @@ mod tests {
         assert_eq!(goals.len(), 1 + 4 + 8 + 8 + 8 + 1 + 35);
         assert!(goals.contains(&Goal::Color(7)) && goals.contains(&Goal::CommonCurve(4, 6)));
         let colours = &fields()[1];
-        assert_eq!(colours.rows[5].label, "Multicolour");
+        assert_eq!(colours.rows[5].label, "Multicolor");
     }
 }

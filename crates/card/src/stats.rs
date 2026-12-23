@@ -51,18 +51,18 @@ impl ColorGroup {
         }
     }
 
-    /// Its name as the app shows it, in British English as the rest of
-    /// the app: White … Green, Multicolour, Colourless, Land. The one
-    /// place these names are spelt.
-    pub fn label(self) -> &'static str {
+    /// Its name as the app shows it, in American English as the rest of
+    /// the app and Magic's own terms: White … Green, Multicolor,
+    /// Colorless, Land. The one place these names are spelled.
+    pub const fn label(self) -> &'static str {
         match self {
             ColorGroup::White => "White",
             ColorGroup::Blue => "Blue",
             ColorGroup::Black => "Black",
             ColorGroup::Red => "Red",
             ColorGroup::Green => "Green",
-            ColorGroup::Multicolor => "Multicolour",
-            ColorGroup::Colorless => "Colourless",
+            ColorGroup::Multicolor => "Multicolor",
+            ColorGroup::Colorless => "Colorless",
             ColorGroup::Land => "Land",
         }
     }

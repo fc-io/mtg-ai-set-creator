@@ -2,6 +2,7 @@
 
 use crate::zoom::pt;
 use card::filter::{CardFilter, ColorMode, CostMode};
+use card::stats::ColorGroup;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
@@ -28,14 +29,14 @@ pub(super) const TYPES: [(&str, &str); 10] = [
 /// The colour toggles: the key ('W'…'G', 'M' multicolour, 'C'
 /// colourless, L land), its name, fill and text colour.
 const COLOURS: [(char, &str, u32, u32); 8] = [
-    ('W', "White", 0xf8f6d8, 0x2a2a2a),
-    ('U', "Blue", 0x0e68ab, 0xffffff),
-    ('B', "Black", 0x3d3a36, 0xffffff),
-    ('R', "Red", 0xd3202a, 0xffffff),
-    ('G', "Green", 0x00733e, 0xffffff),
-    ('M', "Multicolour", 0xc9a227, 0x2a2a2a),
-    ('C', "Colourless", 0xa8a39d, 0x2a2a2a),
-    ('L', "Land", 0x8a6d4b, 0xffffff),
+    ('W', ColorGroup::White.label(), 0xf8f6d8, 0x2a2a2a),
+    ('U', ColorGroup::Blue.label(), 0x0e68ab, 0xffffff),
+    ('B', ColorGroup::Black.label(), 0x3d3a36, 0xffffff),
+    ('R', ColorGroup::Red.label(), 0xd3202a, 0xffffff),
+    ('G', ColorGroup::Green.label(), 0x00733e, 0xffffff),
+    ('M', ColorGroup::Multicolor.label(), 0xc9a227, 0x2a2a2a),
+    ('C', ColorGroup::Colorless.label(), 0xa8a39d, 0x2a2a2a),
+    ('L', ColorGroup::Land.label(), 0x8a6d4b, 0xffffff),
 ];
 
 /// The rarity toggles: letter, key, name.
