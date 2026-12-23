@@ -51,7 +51,7 @@ fn field_words(field: &str) -> &'static str {
         "name" => "name",
         "type_line" => "type line",
         "rules_text" => "rules text",
-        _ => "flavor text",
+        _ => "flavour text",
     }
 }
 

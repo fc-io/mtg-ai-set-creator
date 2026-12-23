@@ -92,7 +92,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Filters(_) => plain("Filters".into()),
         TabItem::Resolve(_) => plain("Resolve Changes".into()),
         TabItem::AiPrompts(_) => plain("AI Prompts".into()),
-        TabItem::Licenses(_) => plain("Open Source Licenses".into()),
+        TabItem::Licenses(_) => plain("Open Source Licences".into()),
         TabItem::ArtStyles(_) => plain("Create New Art Style".into()),
         TabItem::Keywords(_) => plain("Keywords".into()),
         TabItem::Print(_) => plain("Print".into()),

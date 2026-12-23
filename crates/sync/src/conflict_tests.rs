@@ -74,7 +74,7 @@ fn describes_what_each_side_did() {
     let mine = BASE.replace("vigilance", "lifelink");
     let theirs = BASE.replace("vigilance", "first strike").replace("Wings.", "Light.");
     let text = describe(&file(Kind::Fields), Some(BASE), Some(&mine), Some(&theirs), "Anna");
-    assert_eq!(text, "Serra Angel: you changed the rules text, Anna changed the rules text and the flavor text");
+    assert_eq!(text, "Serra Angel: you changed the rules text, Anna changed the rules text and the flavour text");
     assert_eq!(
         describe(&file(Kind::DeletedByThem), Some(BASE), Some(&mine), None, "Anna"),
         "Serra Angel: Anna deleted it, you changed it"
@@ -92,7 +92,7 @@ fn field_choices_settle_a_file() {
     let mut conflict = file(Kind::Fields);
     assert!(!conflict.is_resolved(Some(&merge)));
     conflict.fields.insert("rules_text".into(), Side::Theirs);
-    assert!(!conflict.is_resolved(Some(&merge)), "flavor text is still open");
+    assert!(!conflict.is_resolved(Some(&merge)), "flavour text is still open");
     conflict.fields.insert("flavor_text".into(), Side::Mine);
     assert!(conflict.is_resolved(Some(&merge)));
     let merged = conflict.merged_fields(&merge, &mine, &theirs).unwrap();

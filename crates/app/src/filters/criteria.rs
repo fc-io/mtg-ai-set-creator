@@ -83,7 +83,7 @@ const RULES: [Choice; 4] = [
         )
     },
     Choice {
-        tip: Some("No rules text, only flavor text if any"),
+        tip: Some("No rules text, only flavour text if any"),
         ..choice(
             "Vanilla (none)",
             "Vanilla",

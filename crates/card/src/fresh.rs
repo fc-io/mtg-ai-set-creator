@@ -83,6 +83,16 @@ impl FreshField {
         }
     }
 
+    /// Its name as the app shows it, in British English as the rest of the
+    /// app ("flavour text"); [`Self::label`] is the official one, for the
+    /// agent.
+    pub fn shown(self) -> &'static str {
+        match self {
+            FreshField::FlavorText => "flavour text",
+            other => other.label(),
+        }
+    }
+
     /// Its official name, lowercase: "type line", "power/toughness".
     pub fn label(self) -> &'static str {
         match self {

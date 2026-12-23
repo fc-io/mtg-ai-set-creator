@@ -2,7 +2,7 @@
 
 The panel in the right dock (`⌘R`, focus it with `⌘⇧A`) is a chat about
 the open set. The agent can design new cards, rework the open card, write
-flavor text, fill in art prompts across the set, and so on. Its changes
+flavour text, fill in art prompts across the set, and so on. Its changes
 are written to real files as soon as the answer arrives, the first of
 them opening in a tab, and listed under the answer, a row per card or
 file with its diff a click away, with **↶ Undo this reply**
@@ -491,7 +491,7 @@ has it:
 ```
 
 The system prompt tells the model to take an earlier value from there
-("bring back the previous flavor") and make it as any edit, rather than
+("bring back the previous flavour") and make it as any edit, rather than
 ask for it. The panel reads the versions with
 git off the main thread when the message is sent (`panel/run.rs`); a
 request for a fresh value of one field doesn't carry them.
@@ -750,7 +750,7 @@ submenu with the rest and **Custom…**.
 - **Codex CLI**: "gpt-6.2-astra (default)" (the `model` in
   `~/.codex/config.toml`; "Default" when it names none, and that model
   isn't listed a second time), then the models Codex lists: `codex debug
-  models` (its model catalog; hidden ones left out), else its
+  models` (its model catalogue; hidden ones left out), else its
   `models_cache.json`, else a curated list.
 - **Claude CLI**: the aliases `claude --help` names for `--model`
   (`fable`, `opus`, `sonnet`; each the latest of its family), then the
@@ -922,7 +922,7 @@ Every LLM backend shares two modules, so they behave the same:
   `user_prompt` adds `set.toml` and `goals.toml` (the goals, from that file
   or an older `set.toml`'s `[targets]`), one line per card
   (file, name, cost, type, rarity, number, P/T, rules, whether it has
-  flavor text and an art prompt, or "3 art_prompts" for a list), when the set has goals or
+  flavour text and an art prompt, or "3 art_prompts" for a list), when the set has goals or
   archetypes the set's goals as counts (`card::design::goals_summary`:
   which set the goals are based on, rarities, colours, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
@@ -1579,7 +1579,7 @@ and the art files are never asked for.
 ## Suggest a fresh value for one field
 
 Under it, the Card section has **Suggest name**, **Suggest type line**,
-**Suggest rules text**, **Suggest flavor text**, **Suggest rarity**,
+**Suggest rules text**, **Suggest flavour text**, **Suggest rarity**,
 **Suggest mana cost** and **Suggest power/toughness** (**Suggest
 loyalty** on a planeswalker, **Suggest defense** on a battle, **Suggest counter** for a custom type, named for its counter), also in
 the palette ("Card: Suggest Name", …, "Card: Suggest Loyalty", "Card:
@@ -1594,10 +1594,10 @@ face has no mana cost"). `card::fresh` has the fields and those rules.
 
 The request (`agent/fresh.rs`) is one message, `Suggest a new <field>
 for the open card (open_card.toml, its back)…`, with what the value must
-fit (a name: the type line, rules, flavor, colours and art prompt, and no
+fit (a name: the type line, rules, flavour, colours and art prompt, and no
 other card's name; a type line: name, rules, cost, stats; rules text:
 modern Oracle templating, the colour pie and New World Order at its
-rarity; flavor text: under 25 words; a rarity: complexity, power for the
+rarity; flavour text: under 25 words; a rarity: complexity, power for the
 cost, legendary, the set's rarity goals; a mana cost: rules, stats and
 rarity under modern norms, in the card's colours (the frame colour is
 named, not the cost); power/toughness, loyalty, defense, custom counters: cost, rarity

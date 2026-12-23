@@ -385,7 +385,7 @@ fn draw_batch(args: &BatchArgs, backend: Arc<dyn ArtBackend>) -> anyhow::Result<
     for item in &selection.items {
         let file = card::paths::rel(root, &item.path);
         let note =
-            if item.has_prompt { "" } else { " (no art_prompt: drawn from its name, type line and flavor text)" };
+            if item.has_prompt { "" } else { " (no art_prompt: drawn from its name, type line and flavour text)" };
         let face = if item.face > 0 { format!(" (face {})", item.face + 1) } else { String::new() };
         println!("{file}\t{}{face}{note}", item.name);
     }

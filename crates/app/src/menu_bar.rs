@@ -218,7 +218,7 @@ mod tests {
         let dump = dump(&bar);
         assert!(menu(&dump, "File").ends_with("Close All\n---\nPrint…\n---\nSettings…\n---\nExit\n"), "{dump}");
         let about =
-            format!("AI Prompts\nOpen Source Licenses…\n---\nAbout {}\n", crate::build_info::current().full_name());
+            format!("AI Prompts\nOpen Source Licences…\n---\nAbout {}\n", crate::build_info::current().full_name());
         assert!(menu(&dump, "Help").ends_with(&about), "{dump}");
         assert!(!dump.contains("Quit"));
         // Open Recent with no recent sets: More… alone.

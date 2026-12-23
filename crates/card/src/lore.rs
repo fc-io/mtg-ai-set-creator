@@ -70,7 +70,7 @@ impl Template {
         let body = match self {
             Template::Character => {
                 "Also known as: \n\n**Role:** \n**Faction:** \n**Home:** \n\n## Who they are\n\n\n## What they want\n\n\n## \
-                 Voice\n\nHow they speak, for flavor text quotes.\n\n## In the set\n\nThe cards they appear on or \
+                 Voice\n\nHow they speak, for flavour text quotes.\n\n## In the set\n\nThe cards they appear on or \
                  are quoted in.\n"
             }
             Template::Faction => {
@@ -565,7 +565,7 @@ pub fn lints(root: &Path, card: &Card, pages: &[Page]) -> Vec<Lint> {
         out.push(Lint {
             id: "lore-speaker-missing",
             severity: Severity::Info,
-            message: format!("The flavor text quotes {speaker}, who has no lore page (lore/characters/)"),
+            message: format!("The flavour text quotes {speaker}, who has no lore page (lore/characters/)"),
             fix: None,
         });
     }

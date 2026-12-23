@@ -9,7 +9,7 @@ The code is Apache-2.0: [`LICENSE`](../LICENSE), with the copyright in
 crate the app ships (its normal dependencies on macOS, Windows and Linux),
 each licence once with the crates under it and its full text, and the
 fonts and icons built in. The app shows it, with `LICENSE` and `NOTICE`,
-in Help ▸ Open Source Licenses…, and every release package carries the
+in Help ▸ Open Source Licences…, and every release package carries the
 three files ([production-builds.md](production-builds.md#the-artifacts)).
 
 Regenerate it after changing dependencies or bundled fonts with

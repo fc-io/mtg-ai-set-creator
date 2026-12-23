@@ -1,4 +1,4 @@
-//! The Open Source Licenses tab ([`crate::licenses_view`]): Help ▸ Open
+//! The Open Source Licences tab ([`crate::licenses_view`]): Help ▸ Open
 //! Source Licenses, the palette and About's Licenses link open it.
 
 use gpui_kit::*;
@@ -9,7 +9,7 @@ use crate::licenses_view::LicensesView;
 actions!(workspace, [OpenLicenses]);
 
 impl Workspace {
-    /// Shows the Open Source Licenses tab, opening it if it isn't open.
+    /// Shows the Open Source Licences tab, opening it if it isn't open.
     pub(super) fn open_licenses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.all_items().any(|tab| matches!(tab, TabItem::Licenses(_))) {
             self.show_existing(|tab, _| matches!(tab, TabItem::Licenses(_)), window, cx);
@@ -67,7 +67,7 @@ mod tests {
             cx.run_until_parked();
         }
         let tabs = workspace.read_with(cx, |this, _| licenses(this));
-        assert_eq!(tabs.len(), 1, "a second Open Source Licenses shows the open tab");
+        assert_eq!(tabs.len(), 1, "a second Open Source Licences shows the open tab");
         let TabItem::Licenses(view) = &tabs[0] else { unreachable!() };
         let (path, blocks) = view.read_with(cx, |view, _| (view.path().to_path_buf(), view.blocks().len()));
         assert!(path.ends_with(crate::licenses_view::TAB_FILE));

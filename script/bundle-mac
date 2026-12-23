@@ -87,7 +87,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$profile/$bin" "$app/Contents/MacOS/$bin"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
-# The licence and the open-source credits (Help ▸ Open Source Licenses).
+# The licence and the open-source credits (Help ▸ Open Source Licences).
 cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 # The Finder, the Dock and Spotlight show the .app's name, or its localized
 # CFBundleDisplayName when the plain one is the .app's name (so a user's

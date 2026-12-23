@@ -135,7 +135,7 @@ fn faces_merge_field_by_field() {
     let both = mine.replace("Bzzt.", "Zzz.");
     let merge = FieldMerge::new(Some(FACES), &both, &theirs).unwrap();
     assert_eq!(conflicts(&merge), ["faces[1].flavor_text"]);
-    assert_eq!(merge.conflicts().next().unwrap().path.label(), "the back face's flavor text");
+    assert_eq!(merge.conflicts().next().unwrap().path.label(), "the back face's flavour text");
     let taken = apply(&merge, &both, &theirs, |_| Some(Side::Theirs)).unwrap();
     assert!(taken.contains("Buzz.") && taken.contains("of your library"));
 }

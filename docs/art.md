@@ -121,7 +121,7 @@ about them:
   actions, so each image is drawn from a scene written for it). The batch
   waits for the reply, then draws; a card the agent skipped is drawn from
   its name, as below.
-- **Draw from the name, type line and flavor text** (the prompt's
+- **Draw from the name, type line and flavour text** (the prompt's
   fallback, [below](#the-prompt)).
 - **Skip them**: they're listed as skipped when the batch ends.
 
@@ -217,7 +217,7 @@ four with Codex), with the longer text in its tooltip.
    best: the agent writes it in English in any set, and the
    `art-prompt-language` lint flags one that isn't;
    [set-format.md](set-format.md#lints)), or without one its name, type
-   line and flavor text. An art prompt says only what is in the picture
+   line and flavour text. An art prompt says only what is in the picture
    ([Content, not style](#content-not-style));
 2. the art style ([art-styles.md](art-styles.md#picking-a-style)), after
    the scene and as the look that wins: "Draw it in this style, which
@@ -309,7 +309,7 @@ only for a scene the app built itself.
 
 Left to themselves, image models draw most cards as a figure in side
 profile at mid distance. So when a card has no `art_prompt` (the app
-builds the scene from its name, type line and flavor text) and its style
+builds the scene from its name, type line and flavour text) and its style
 has no `composition` notes, `art::framing` picks a framing for each
 image, at random, from short lists of calm options: how far the camera
 is (a close-up, a medium shot, a full figure, a wide shot with the
@@ -490,7 +490,7 @@ the backend and the estimate, and unless `--dry-run` draws one image
 each, `N` at a time (the "images at once" setting, else 2; nothing waits
 for an agent here), printing each result
 as it comes; each image becomes its card's art, as in the app. Cards with
-no `art_prompt` are drawn from their name, type line and flavor text (the
+no `art_prompt` are drawn from their name, type line and flavour text (the
 CLI has no agent). It exits with 1 if any card got no art, printing the
 command that draws just those again (`--only <card files>`). Two Codex
 images at once took 46 s in testing.

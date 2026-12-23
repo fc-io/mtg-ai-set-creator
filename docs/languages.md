@@ -1,7 +1,7 @@
 # Languages: a set in Swedish
 
 > The [AI agent](agent.md) can do this for you: ask it to "translate the
-> set", "translate this card's flavor text" or "always write 'enters
+> set", "translate this card's flavour text" or "always write 'enters
 > tapped' as 'kommer in tappat'", and it writes the translations and
 > records the word choices in the set's dictionary. The rest of this page
 > is for when you want to do it by hand.
@@ -18,7 +18,7 @@ the cards show:
   overviews and the pickers show the Swedish names
   ([Names in the app](#names-in-the-app)); file names stay as they are.
 - **A translation is text over it.** Each card (and each face) can have a
-  `[lang.sv]` table with its name, type line, rules text and flavor text
+  `[lang.sv]` table with its name, type line, rules text and flavour text
   in Swedish. What it leaves out falls back: the type line to the
   dictionary's word-by-word translation, the rest to English. The art
   prompt isn't printed and is for the image model, which follows
@@ -158,7 +158,7 @@ flavor_text = "Snabb."
 
 - `name`, `type_line`, `rules_text`, `flavor_text`: each optional. Left
   out, the type line is the English one translated word by word
-  ([Type lines](#type-lines)); the name, rules and flavor text are the
+  ([Type lines](#type-lines)); the name, rules and flavour text are the
   English (a rules text of only keywords translates by itself:
   [Keyword lines](#keyword-lines)).
 - A face's translation is a `[faces.lang.sv]` table under its `[[faces]]`
@@ -351,7 +351,7 @@ Fespejare`).
 So that new cards and translations say things the way the set already
 does, the request also has "# How this set's cards are worded in Swedish
 (match this phrasing)" (`agent/wording.rs`): the set's translated cards
-as English → Swedish pairs (name, type line as drawn, rules and flavor
+as English → Swedish pairs (name, type line as drawn, rules and flavour
 text, face by face). The open card and the cards referenced with `@` are
 left out (the request has them in full); cards whose rules text is
 translated come first (their wording is what the agent copies), then

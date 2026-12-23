@@ -454,7 +454,7 @@ mod tests {
         let items = [item("View: Zoom In", 0), item("View: Zoom Out", 12)];
         assert_eq!(labels(&items, "zoom"), ["View: Zoom Out", "View: Zoom In"]);
         // A boost doesn't rescue a poor match.
-        let items = [item("Card: Duplicate", 0), item("Agent: Write Flavor Text", 12)];
+        let items = [item("Card: Duplicate", 0), item("Agent: Write Flavour Text", 12)];
         assert_eq!(labels(&items, "dup"), ["Card: Duplicate"]);
     }
 

@@ -162,9 +162,9 @@ mod tests {
     fn finds_the_best_alignment_not_the_first() {
         let m = fuzzy_match("dup", "Card: Duplicate").unwrap();
         assert_eq!(m.positions, vec![6, 7, 8]);
-        let m = fuzzy_match("ft", "Agent: Write flavor text").unwrap();
-        // The F of "flavor" and the T of "text": both word starts.
-        assert_eq!(m.positions, vec![13, 20]);
+        let m = fuzzy_match("ft", "Agent: Write flavour text").unwrap();
+        // The F of "flavour" and the T of "text": both word starts.
+        assert_eq!(m.positions, vec![13, 21]);
     }
 
     #[test]

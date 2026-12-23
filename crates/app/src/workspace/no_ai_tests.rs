@@ -103,12 +103,12 @@ fn ai_actions_are_locked_and_open_set_up_ai(cx: &mut TestAppContext) {
         "Suggest name",
         "Suggest power/toughness",
         "Fix lint issues",
-        "Write flavor text",
+        "Write flavour text",
         "Suggest art prompt",
         "Art prompt + art",
         "Balance check",
         "Make a variant",
-        "Write flavor text from the lore",
+        "Write flavour text from the lore",
         "Link to lore",
         "generate-art-1",
         "generate-art-4",
@@ -117,7 +117,7 @@ fn ai_actions_are_locked_and_open_set_up_ai(cx: &mut TestAppContext) {
         assert!(cx.update(|window, _| window.within(row).try_find("ai-mark").is_some()), "{row} is marked ✦ AI");
     }
     assert!(cx.update(|window, _| window.within("Rotate clockwise").try_find("ai-mark").is_none()));
-    for row in ["Write flavor text", "Suggest name", "Balance check", "Art prompt + art", "generate-art-1"] {
+    for row in ["Write flavour text", "Suggest name", "Balance check", "Art prompt + art", "generate-art-1"] {
         assert!(shown(row, cx), "{row} stays visible");
         assert!(!setup_open(&workspace, cx));
         click(row, cx);

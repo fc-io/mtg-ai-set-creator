@@ -353,7 +353,7 @@ pub fn creature_types_request(
 /// The card sidebar's lore prompts.
 pub const CARD_PROMPTS: [(&str, &str); 2] = [
     (
-        "Write flavor text from the lore",
+        "Write flavour text from the lore",
         "Write flavor text for this card from the set's lore: a quote by one of the lore's characters or a \
          line about one of its places or factions that fits the card's name, colours and abilities (under 25 \
          words; a quote ends with a line \"—Name\"). Update the card's flavor_text, and link the page it draws \

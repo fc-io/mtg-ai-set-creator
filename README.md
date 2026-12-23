@@ -416,14 +416,14 @@ GitHub Actions: [docs/development.md](docs/development.md#ci) and
 [docs/production-builds.md](docs/production-builds.md) (builds, signing,
 cutting a release), plus [docs/auto-updates.md](docs/auto-updates.md).
 
-## License and acknowledgements
+## Licence and acknowledgements
 
 - Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
 - Built with [GPUI](https://www.gpui.rs),
   [gpui-component](https://github.com/longbridge/gpui-component),
   [Velopack](https://velopack.io) and many other open-source crates,
   fonts and icons: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md),
-  also in the app under Help ▸ Open Source Licenses….
+  also in the app under Help ▸ Open Source Licences….
 - The bundled fonts and the mana symbols (from Andrew Gioia's Mana font)
   are SIL OFL 1.1. All art in the repo is generated. Details:
   [docs/licences.md](docs/licences.md).

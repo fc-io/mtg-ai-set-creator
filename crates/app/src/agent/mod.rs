@@ -232,7 +232,7 @@ pub trait AgentBackend: Send + Sync + 'static {
 
     /// The panel's first message.
     fn greeting(&self) -> &str {
-        "Hi! Ask me to design new cards, rework the open card, write flavor text or fill in art prompts."
+        "Hi! Ask me to design new cards, rework the open card, write flavour text or fill in art prompts."
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>>;

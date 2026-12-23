@@ -218,7 +218,7 @@ impl Workspace {
                                 .child(choice(
                                     "batch-prompts-card",
                                     PromptChoice::FromCard,
-                                    "Draw from the name, type line and flavor text".into(),
+                                    "Draw from the name, type line and flavour text".into(),
                                 ))
                                 .child(choice("batch-prompts-skip", PromptChoice::Skip, "Skip them".into())),
                         )
