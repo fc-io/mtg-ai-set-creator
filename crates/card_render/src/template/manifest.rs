@@ -77,9 +77,9 @@ impl Layouts {
 
 /// The manifest version this app writes: 2 added the layers of cards with
 /// more faces, 3 a leveler's level bands and badges, 4 the M15 P/T box
-/// (one colour on a hybrid, no pinline) and a leveler's level shade, 5
+/// (one color on a hybrid, no pinline) and a leveler's level shade, 5
 /// the frames as printed: the crown's border, the back's P/T notch, the
-/// colour indicator and the holo stamp ([`Manifest::upgrade`]).
+/// color indicator and the holo stamp ([`Manifest::upgrade`]).
 pub const VERSION: u32 = 5;
 
 impl Manifest {
@@ -94,7 +94,7 @@ impl Manifest {
     /// way; from any older version, the `level_shade` layer, and the
     /// `pt` and `level_badge` layers drawn from the default's images (the
     /// set has no copy of its own, `own` says) take the default's whole:
-    /// the new images' placing, one colour on a hybrid and no pinline;
+    /// the new images' placing, one color on a hybrid and no pinline;
     /// from any older version, the `crown_border`, `back_pt_notch`,
     /// `indicator`, `stamp_notch` and `stamp` layers are added. (Layers
     /// the set kept as an old default had them are the default's now:
@@ -130,7 +130,7 @@ impl Manifest {
                 "textbox" if older && layer.when == When::Always => layer.when = theirs.when,
                 "frame" | "border" if older && layer.slice == [0.; 4] => layer.slice = theirs.slice,
                 // The old default's P/T box and badge: the new images, so
-                // their placing and colouring too.
+                // their placing and coloring too.
                 "pt" | "level_badge" if layer.file == theirs.file && !owns_any(layer, &own) => *layer = theirs.clone(),
                 _ => {}
             }
@@ -174,11 +174,11 @@ pub struct FacesSpec {
 }
 
 /// How a double-faced card's back is drawn: the layers drawn from other
-/// images (`files`: the night-coloured plates, P/T box and text box, the
+/// images (`files`: the night-colored plates, P/T box and text box, the
 /// light hint banner; `mdfc`: a modal double-faced card's back's own),
 /// any layer's brightness (1 as it is; older
 /// templates darkened the back this way), and the title, type line and
-/// P/T text's colour on the back's plates.
+/// P/T text's color on the back's plates.
 #[derive(Clone, Debug, Deserialize)]
 pub struct NightSpec {
     pub text: Rgba,
@@ -208,7 +208,7 @@ pub struct EffectSpec {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Frames {
     pub split_mask: String,
-    /// Two colours one above the other (`vertical`); without it they meet
+    /// Two colors one above the other (`vertical`); without it they meet
     /// across the middle eighth.
     #[serde(default = "vertical_mask")]
     pub vertical_mask: String,
@@ -258,7 +258,7 @@ pub enum When {
     /// A rare or mythic card (its holo stamp), where the layout has a
     /// `stamp` box.
     Rare,
-    /// A double-faced card's back with no mana cost (its colour
+    /// A double-faced card's back with no mana cost (its color
     /// indicator), where the layout has an `indicator` box.
     Indicator,
     /// A double-faced card's front whose back has power and toughness
@@ -295,35 +295,35 @@ pub struct LayerSpec {
     /// Where the pinline is in the image (its alpha).
     #[serde(default)]
     pub pinline_mask: Option<String>,
-    /// How strongly a land's colour shows over the land frame.
+    /// How strongly a land's color shows over the land frame.
     #[serde(default)]
     pub land_tint: f32,
-    /// On a coloured artifact, drawn from the artifact frame with the
-    /// colours in its pinline. Left out: the `frame` and `window` layers.
+    /// On a colored artifact, drawn from the artifact frame with the
+    /// colors in its pinline. Left out: the `frame` and `window` layers.
     #[serde(default)]
     pub trim: Option<bool>,
-    /// On a hybrid card, drawn in its last (right) colour alone, as
+    /// On a hybrid card, drawn in its last (right) color alone, as
     /// printed hybrids draw their P/T box.
     #[serde(default)]
     pub one_color: bool,
-    /// A plate: on a hybrid card (or a land of two colours) drawn from the
-    /// `neutral` frame (the land's) with the colours in its pinline, as
+    /// A plate: on a hybrid card (or a land of two colors) drawn from the
+    /// `neutral` frame (the land's) with the colors in its pinline, as
     /// printed.
     #[serde(default)]
     pub neutral: bool,
-    /// On a two-colour gold card, the colours' own images blended (not
+    /// On a two-color gold card, the colors' own images blended (not
     /// gold with their pinlines), as printed text boxes and crowns are.
     #[serde(default)]
     pub gold_split: bool,
-    /// The colours' images when a gold card's are blended (`{frame}`),
-    /// else `file`'s: a two-colour gold card's halves are lighter than one
-    /// colour's text box, as printed (a hybrid's aren't).
+    /// The colors' images when a gold card's are blended (`{frame}`),
+    /// else `file`'s: a two-color gold card's halves are lighter than one
+    /// color's text box, as printed (a hybrid's aren't).
     #[serde(default)]
     pub split_file: Option<String>,
 }
 
 impl LayerSpec {
-    /// Whether a coloured artifact draws this layer as artifact trim.
+    /// Whether a colored artifact draws this layer as artifact trim.
     pub fn is_trim(&self) -> bool {
         self.trim.unwrap_or(matches!(self.name.as_str(), "frame" | "window"))
     }
@@ -384,7 +384,7 @@ pub struct RarityColors {
 #[derive(Clone, Debug, Deserialize)]
 pub struct RarityPaint {
     pub fill: Vec<Rgba>,
-    /// Where each fill colour is, 0 to 1; evenly spread if left out.
+    /// Where each fill color is, 0 to 1; evenly spread if left out.
     #[serde(default)]
     pub stops: Vec<f32>,
     pub outline: Rgba,
@@ -416,7 +416,7 @@ pub struct TextStyle {
     pub color: Rgba,
     #[serde(default)]
     pub on_light: Option<Rgba>,
-    /// The colour on a dark plate (a black token's name).
+    /// The color on a dark plate (a black token's name).
     #[serde(default)]
     pub on_dark: Option<Rgba>,
     #[serde(default)]
@@ -431,7 +431,7 @@ fn normal_weight() -> u16 {
     400
 }
 
-/// A colour: `#rrggbb` or `#rrggbbaa`.
+/// A color: `#rrggbb` or `#rrggbbaa`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rgba {
     pub rgb: u32,

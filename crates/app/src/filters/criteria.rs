@@ -6,7 +6,7 @@
 //! for the Filters tab only: the compact bar shows labels, never help),
 //! whether it filters, its reset, a line for a hover list
 //! ([`Criterion::summary`]) and, for the plain ones, its [`Choice`]s.
-//! Colour, card type and mana value have controls of their own.
+//! Color, card type and mana value have controls of their own.
 
 use card::filter::{ArtFilter, CardFilter, ColorMode, CostMode, LintFilter, RulesFilter};
 
@@ -74,7 +74,7 @@ const COSTS: [Choice; 2] = [
 const RULES: [Choice; 4] = [
     choice("Any", "Any", |f| f.rules_text == RulesFilter::Any, |f| f.rules_text = RulesFilter::Any),
     Choice {
-        tip: Some("Rules text beyond flavour text, on any face"),
+        tip: Some("Rules text beyond flavor text, on any face"),
         ..choice(
             "Has rules text",
             "Has rules text",
@@ -201,7 +201,7 @@ impl Criterion {
     /// Its key in element ids and debug selectors: "rules", "art".
     pub fn id(self) -> &'static str {
         match self {
-            Criterion::Colour => "colour",
+            Criterion::Colour => "color",
             Criterion::Rarity => "rarity",
             Criterion::CardType => "type",
             Criterion::ManaValue => "mana",
@@ -215,7 +215,7 @@ impl Criterion {
 
     pub fn title(self) -> &'static str {
         match self {
-            Criterion::Colour => "Colour",
+            Criterion::Colour => "Color",
             Criterion::Rarity => "Rarity",
             Criterion::CardType => "Card type",
             Criterion::ManaValue => "Mana value",
@@ -231,21 +231,21 @@ impl Criterion {
     /// the compact bar.
     pub fn help(self) -> String {
         match self {
-            Criterion::Colour => "By the mana cost. Including: any of the chosen colours; exactly: those colours \
-                                  and no others. Multicolour, colourless and land add those cards."
+            Criterion::Colour => "By the mana cost. Including: any of the chosen colors; exactly: those colors \
+                                  and no others. Multicolor, colorless and land add those cards."
                 .into(),
             Criterion::Rarity => "Cards of any chosen rarity.".into(),
             Criterion::CardType => "Cards with any chosen word in their type line (a face's too) or that layout. \
                                     Tokens, sagas, double-faced cards and the like show once the set has one."
                 .into(),
             Criterion::ManaValue => "Cards whose mana value is in the range (lands and tokens count as 0).".into(),
-            Criterion::Costs => "What card type, colour and mana value judge, and the overviews count. Each face: \
+            Criterion::Costs => "What card type, color and mana value judge, and the overviews count. Each face: \
                                  with a card type chosen, an adventure, each half of a split card and each face of \
                                  a modal double-faced card by its own type and cost (one face must match them \
                                  all). Card's mana cost only: each card once, by its front's type and its own mana \
                                  cost and mana value."
                 .into(),
-            Criterion::RulesText => "By the card's rules text (not flavour text, type line or P/T). Vanilla: none \
+            Criterion::RulesText => "By the card's rules text (not flavor text, type line or P/T). Vanilla: none \
                                      on any face. French vanilla: only keyword abilities, Magic's or the set's, \
                                      reminder text included. Has rules text: any face has some."
                 .into(),
@@ -296,7 +296,7 @@ impl Criterion {
         }
     }
 
-    /// The plain criteria's choices, as chips; none for Colour, Card type
+    /// The plain criteria's choices, as chips; none for Color, Card type
     /// and Mana value, which have controls of their own.
     pub fn choices(self) -> &'static [Choice] {
         match self {
@@ -383,6 +383,6 @@ mod tests {
         (Criterion::Rarity.choices()[2].pick)(&mut filter);
         assert_eq!(filter.rarities, ["mythic"]);
         filter.land = true;
-        assert_eq!(Criterion::Colour.summary(&filter).as_deref(), Some("Colour: land"));
+        assert_eq!(Criterion::Colour.summary(&filter).as_deref(), Some("Color: land"));
     }
 }

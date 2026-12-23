@@ -1,6 +1,6 @@
 # A token, as modern printed tokens are (measured on Faerie Rogue WOC and
 # Soldier TFRC): the art fills the frame inside the border, the name in
-# small caps centred on a full-width plate, the type line on a full-width
+# small caps centered on a full-width plate, the type line on a full-width
 # plate, and the rules on a see-through text box over the art. With no
 # rules text the art runs down to the type line at the bottom. Boxes are
 # [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
@@ -57,7 +57,7 @@ line_height = 0.94
 paragraph_gap = 0.31
 flavor_gap = 0.72
 loyalty_indent = 70
-# Centred, as printed tokens' text is.
+# Centered, as printed tokens' text is.
 center = true
 
 [pt]

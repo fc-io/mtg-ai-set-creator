@@ -332,7 +332,7 @@ impl GithubDialog {
                         return;
                     }
                     Ok(Poll::Denied) => {
-                        this.update(cx, |this, cx| this.device_failed("Sign-in was cancelled on GitHub.", cx)).ok();
+                        this.update(cx, |this, cx| this.device_failed("Sign-in was canceled on GitHub.", cx)).ok();
                         return;
                     }
                     Ok(Poll::Token(token)) => {
@@ -643,7 +643,7 @@ impl GithubDialog {
     fn cancel_invite(&mut self, invitation: Invitation, window: &mut Window, cx: &mut Context<Self>) {
         let Some((owner, name)) = self.slug() else { return };
         self.run(
-            &format!("Cancelling {}'s invitation…", invitation.login),
+            &format!("Canceling {}'s invitation…", invitation.login),
             move |token| github::cancel_invitation(token, &owner, &name, invitation.id),
             |this, _, _, cx| this.load_people(cx),
             window,

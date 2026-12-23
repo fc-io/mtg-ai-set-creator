@@ -19,7 +19,7 @@ note what's left of it.
   the session hasn't seen of the chat. A new session (another backend,
   a moved set, new instructions, a resume failing because the session
   is gone or full, retried once) is seeded from the chat, its older
-  messages summarised by one call to the same CLI when over the budget
+  messages summarized by one call to the same CLI when over the budget
   (kept as `compaction`), else the mechanical summary. Smoke-tested by
   hand with haiku and gpt-6-luna, and the CLIs' own compaction in long
   sessions with haiku and gpt-6.2-astra. A message over 100,000
@@ -128,7 +128,7 @@ note what's left of it.
 
 - Automatic updates (Velopack) and About's build info: on for Beta
   since v0.1.5-beta.9 and for Stable since v0.1.6
-  (`MTG_UPDATES_ENABLED=1`; the macOS builds signed and notarised since
+  (`MTG_UPDATES_ENABLED=1`; the macOS builds signed and notarized since
   beta 12, Windows unsigned; `docs/auto-updates.md`: status, proofs, what's left;
   `docs/production-builds.md`, "Automatic updates"; `docs/features.md`,
   "About and updates"). Proven: beta 9 to 10, 10 to 11 and 11 to 12 (on
@@ -159,19 +159,19 @@ note what's left of it.
   scans, then its nits, compared with the prints' real art under ours;
   `docs/templates.md`). Left, small: the nyx starfield is procedural, so
   its stars aren't where print's are and its grain is a little less
-  colourful; the fuse bar's proportions are checked only against a
+  colorful; the fuse bar's proportions are checked only against a
   digital print.
 
 - Creature and Mana cost overviews: built (`docs/features.md`). The set's
   creatures (P/T, the P/T combination chart, the P/T grid, stats by mana
-  value) and mana costs (curve, pip intensity, generic against coloured,
+  value) and mana costs (curve, pip intensity, generic against colored,
   X, cost shapes; a summary of the picked type, or of the nonland cards)
   beside the goal preset's real cards and their real,
   unscaled counts, under the shared filter (its row's Including / Exactly
-  colour mode applies to both sides). Presets now carry per-card numbers
+  color mode applies to both sides). Presets now carry per-card numbers
   (`crates/card/presets/*.cards.csv`, with face rows for split,
   adventure and modal DFC cards); with a type picked, each face of that
-  type counts with its own cost (an adventure under Instant), and colour
+  type counts with its own cost (an adventure under Instant), and color
   and mana value judge that face too (one face must pass all three);
   the Costs setting (Each face / Card's mana cost only) counts each card
   once by its own cost instead. Fredrik to try. Every bar, mana value
@@ -269,8 +269,8 @@ note what's left of it.
   2.0.2: modal DFCs, sagas, planeswalkers, images) and a golden export of
   the sample set. Fredrik to try with MSE itself (not run here: no macOS
   build). The set symbol, custom keywords (keyword files, reminder
-  text drawn on cards, MSE's common reminder scripts translated), frame colours (blends,
-  three to five colours, coloured artifacts) and `<i>` italics convert
+  text drawn on cards, MSE's common reminder scripts translated), frame colors (blends,
+  three to five colors, colored artifacts) and `<i>` italics convert
   both ways. Left: meld and class cards have no MSE frame; export takes
   only the art shown, not other versions; keyword reminder scripts
   beyond those in `docs/mse.md`, "Keywords" (tests of the card such as
@@ -342,7 +342,7 @@ note what's left of it.
   shows one card type against its goal shared out over the cells, kept in
   `.mtg/session.toml`, and Fill skeleton gaps asks for that type. Fredrik
   to try. Left: a type's cell goals are an estimate (the goals have no
-  type per colour × rarity); the offscreen screenshots can't open the
+  type per color × rarity); the offscreen screenshots can't open the
   dropdown or click the art confirmation (it takes Return now).
 
 - The agent's print run and booster actions: built (`docs/agent.md`,
@@ -354,7 +354,7 @@ note what's left of it.
   exist, so the agent must make its own runs for separate physical cards.
 
 - Getting started: built (`docs/features.md`, "Getting started"): the
-  empty centre's Connect an AI / Connect GitHub cards, their pages
+  empty center's Connect an AI / Connect GitHub cards, their pages
   (Help ▸ Set Up AI… / Set Up GitHub…), and the agent panel's "No AI
   connected" banner while the stub answers. Fredrik to try. Left: the
   first launch is "no recent sets"; there is no way to dismiss the
@@ -493,9 +493,9 @@ note what's left of it.
   default, so anyone can download it without signing in.
 
 - Releases (`docs/production-builds.md`, "TODO"): macOS Developer ID
-  signing and notarisation are on since v0.1.5-beta.12
+  signing and notarization are on since v0.1.5-beta.12
   (`docs/production-builds.md`, "Signing": the release workflow's macOS
-  job signs and notarises the app, the `.dmg` and the `Setup.pkg` with
+  job signs and notarizes the app, the `.dmg` and the `Setup.pkg` with
   the repository's secrets; `script/release-mac-local` is the fallback).
   Left: Windows code signing; Intel Macs; an apt/dnf repository and
   signed Linux packages.
@@ -522,7 +522,7 @@ note what's left of it.
   is a face of one of the two (not exported to Cockatrice for the
   other); a flip card's second half has no legendary crown of its own
   drawn whole (it is cut at the frame's edge); a class's level bars are
-  dark, not in the frame's colour; the sidebar's Face
+  dark, not in the frame's color; the sidebar's Face
   switcher has no key; the Print preview's back pages don't drag or show
   − / +; the agent's update_card and the stub rewrite a whole card with
   `Card::to_toml`, so a short `printed_art = [1, 2]` comes back as a
@@ -576,14 +576,14 @@ note what's left of it.
   of double-faced cards and the 2× renders (zoom past 110%) aren't
   warmed; the Go to palette doesn't prefetch its selection.
 - Set design follow-ups: per-archetype common targets (not only a count),
-  a lint for colour-pie breaks, the keyword order beyond the common
+  a lint for color-pie breaks, the keyword order beyond the common
   evergreen pairs, and "Fill skeleton gaps" in rounds past five cards.
-- Goal follow-ups: the creature share and each colour's common curve can't be changed from the
+- Goal follow-ups: the creature share and each color's common curve can't be changed from the
   overview yet (only in `set.toml`); a custom size leaves the other
   goals at the preset's (no way to resize them together); more presets (Dominaria, Innistrad,
   a Foundations-style core set) are one `SETS` line in
   `script/presets-from-scryfall.py`; the skeleton's land row splits lands
-  by rarity like any colour, though real sets put most at common or rare.
+  by rarity like any color, though real sets put most at common or rare.
 - Print run and booster follow-ups (`docs/print-runs.md`): the 2027
   "Booster Pack" shape (no foil commons or uncommons, foil not
   guaranteed) as a type; runs of other sets' cards (a cube across sets);
@@ -593,7 +593,7 @@ note what's left of it.
   the others stale (it sizes for the one asking); collation's commons
   come out in the same order booster after booster when a set has few
   commons (the striped sheet repeats), and a booster's commons aren't
-  balanced by colour beyond what the sheets' striping gives; foil copies
+  balanced by color beyond what the sheets' striping gives; foil copies
   aren't a print run of their own (a foil wildcard takes any copy of its
   runs and marks it); wildcard odds are approximate and the same for both
   wildcards; the leftover and shortfall warnings count per run and slot,
@@ -641,7 +641,7 @@ note what's left of it.
   white/silver-border frame art and a borderless frame of its own (today
   borderless cards show `frame.png` to the edge); the planeswalker row
   shading and the flavor rule are still drawn in code; the default
-  template is 27 MB (an opaque, textured `frame.png` per colour), which could
+  template is 27 MB (an opaque, textured `frame.png` per color), which could
   shrink if the parts under the art and text box were left flat; a
   template picker (several templates per set, per-card `template =`).
 - Printed M15 follow-ups (`docs/templates.md`, "Leveler bands and
@@ -667,8 +667,8 @@ note what's left of it.
   second window's file tree and docks start as the first's defaults, not
   remembered; no "Clear Recent" (× per row in the switcher).
 - GitHub follow-ups (`docs/github.md`): Open from GitHub lists the
-  first 100 repositories only; no organisation picker when creating a
-  repository (it goes under the account; Link takes an organisation's);
+  first 100 repositories only; no organization picker when creating a
+  repository (it goes under the account; Link takes an organization's);
   syncing on quit waits 5 s at most and doesn't merge conflicts; the AI
   merge is offered for TOML files only (other text keeps mine or
   theirs); the Resolve page's text view shows the first 14 lines of each

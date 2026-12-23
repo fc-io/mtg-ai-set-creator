@@ -113,7 +113,7 @@ fn entry(locale: &Locale, path: &Path, card: &Card) -> String {
 }
 
 /// What the request is about, to find cards like it: the open card's
-/// colours, card types and words, else the message's.
+/// colors, card types and words, else the message's.
 struct Like {
     colors: BTreeSet<char>,
     types: BTreeSet<String>,
@@ -142,7 +142,7 @@ impl Like {
 
     /// Three points for each rules word shared with the request (up to
     /// five): the phrasing is what the section is for; one for a shared
-    /// colour, one for a shared card type.
+    /// color, one for a shared card type.
     fn score(&self, card: &Card) -> u32 {
         let colors = u32::from(!colors(card).is_disjoint(&self.colors));
         let types = u32::from(!types(card).is_disjoint(&self.types));
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn cards_with_translated_rules_come_before_flavor_only_ones() {
         // A green creature with only its flavor translated matches the
-        // request by colour and type; a red instant with translated rules
+        // request by color and type; a red instant with translated rules
         // still goes first, as its wording is what the agent copies.
         const GROVE: &str = "name = \"Grove\"\nmana_cost = \"{G}\"\ntype_line = \"Creature — Elf\"\n\
             flavor_text = \"Old trees.\"\n\n[lang.sv]\nname = \"Lund\"\nflavor_text = \"Gamla träd.\"\n";

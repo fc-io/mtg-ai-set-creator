@@ -1,10 +1,10 @@
 //! Whether a card has rules text, in Magic's own words: a *vanilla* card
-//! has none (flavour text at most), a *French vanilla* card only keyword
+//! has none (flavor text at most), a *French vanilla* card only keyword
 //! abilities ("Flying", "Vigilance, lifelink", "Ward {2}"), any other card
 //! has abilities. The card filter's Rules text part ([`crate::filter`])
 //! uses it.
 //!
-//! Only the English `rules_text` counts, never flavour text, the type
+//! Only the English `rules_text` counts, never flavor text, the type
 //! line or P/T. A line is keywords only when every item on it, split at
 //! commas and semicolons and with its reminder text in parentheses left
 //! out, is a keyword ability with any parameters it takes: one of Magic's
@@ -239,7 +239,7 @@ fn keyword_line(line: &str, keywords: &[Keyword]) -> bool {
     !bare.trim().is_empty() && items.iter().all(|item| !item.is_empty() && is_keyword(item, keywords))
 }
 
-/// `line` with its parenthesised reminder text left out.
+/// `line` with its parenthesized reminder text left out.
 fn without_reminders(line: &str) -> String {
     let mut depth = 0usize;
     let mut out = String::new();

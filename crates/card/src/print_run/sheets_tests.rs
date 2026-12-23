@@ -13,8 +13,8 @@ fn card(name: &str, rarity: &str, cost: &str, types: &str) -> Card {
 const COSTS: [&str; 7] = ["{W}", "{U}", "{B}", "{R}", "{G}", "{W}{U}", "{3}"];
 
 /// A limited pool like a small set's: `commons` commons ×6, `uncommons`
-/// ×2, `rares` ×1 and 2 mythics ×1, colours spread round WUBRG, gold and
-/// colourless, and a basic land ×0.
+/// ×2, `rares` ×1 and 2 mythics ×1, colors spread round WUBRG, gold and
+/// colorless, and a basic land ×0.
 fn pool(commons: usize, uncommons: usize, rares: usize) -> Vec<(u32, Card)> {
     let mut cards = Vec::new();
     let mut add = |n: usize, rarity: &str, count: u32| {
@@ -131,7 +131,7 @@ fn the_same_card_is_never_next_to_itself_when_avoidable() {
 
 #[test]
 fn colours_are_striped() {
-    // Colours spread evenly: no two of one colour side by side, even where
+    // Colors spread evenly: no two of one color side by side, even where
     // one rarity's run ends and the next begins.
     for seed in 0..100 {
         let pool = pool(21, 14, 7);
@@ -140,7 +140,7 @@ fn colours_are_striped() {
         let colors: Vec<usize> = slots.iter().map(|&s| color(items[s].1.unwrap())).collect();
         assert_eq!(longest_run(&colors), 1, "seed {seed}");
     }
-    // A colour with most of the copies: as few side by side as can be.
+    // A color with most of the copies: as few side by side as can be.
     let mut skewed: Vec<(u32, Card)> =
         (0..6).map(|i| (6, card(&format!("w{i}"), "common", "{W}", "Creature"))).collect();
     skewed.extend((0..2).map(|i| (6, card(&format!("u{i}"), "common", "{U}", "Creature"))));
@@ -156,7 +156,7 @@ fn colours_are_striped() {
 
 #[test]
 fn neighbours_on_a_page_differ_across_and_down() {
-    // Three commons of three colours, as the sample set has: a plain
+    // Three commons of three colors, as the sample set has: a plain
     // R, B, G cycle would put each card under itself on a 3-wide page.
     let three: Vec<(u32, Card)> = [("bolt", "{R}"), ("ritual", "{B}"), ("elves", "{G}")]
         .iter()
@@ -173,7 +173,7 @@ fn neighbours_on_a_page_differ_across_and_down() {
             }
         }
     }
-    // A set's worth: the card above is another colour too, across runs.
+    // A set's worth: the card above is another color too, across runs.
     for seed in 0..50 {
         let pool = pool(25, 15, 10);
         let items = items(&pool);

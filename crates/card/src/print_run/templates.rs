@@ -83,7 +83,7 @@ impl Template {
             Template::RareMythic => "each rare ×2, each mythic ×1 per sheet: the rare slot's sheet",
             Template::Uncommon => "each uncommon ×1 per sheet",
             Template::Common => "each common ×1 per sheet",
-            Template::CommonA => "half the commons, mixed colours (with Common sheet B)",
+            Template::CommonA => "half the commons, mixed colors (with Common sheet B)",
             Template::CommonB => "the other half of the commons (with Common sheet A)",
             Template::BasicLands => "each basic land ×1 per sheet: the land slot's",
             Template::All => "4 of every card: a playset or proxies; prints on its own",
@@ -172,11 +172,11 @@ pub fn sheet_table(template: Template, sheets: u32) -> String {
     );
     if let Some((part, parts)) = template.part() {
         text.push_str(&format!(
-            "part = {part}            # this run takes part {part} of {parts} of those cards (mixed colours)\nparts = {parts}\n"
+            "part = {part}            # this run takes part {part} of {parts} of those cards (mixed colors)\nparts = {parts}\n"
         ));
     }
     text.push_str(&format!(
-        "order = \"{}\"     # \"sheets\" (striped by colour), \"rarity\", \"name\" or \"list\"\n\
+        "order = \"{}\"     # \"sheets\" (striped by color), \"rarity\", \"name\" or \"list\"\n\
          cards = []          # listed cards, copies per sheet: \"4 counterspell\"\n",
         template.order().key()
     ));

@@ -106,7 +106,7 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let mm = |flag: &str, value: &str, max: f32| -> anyhow::Result<f32> {
         match value.parse::<f32>() {
             Ok(mm) if (0. ..=max).contains(&mm) => Ok(mm),
-            _ => anyhow::bail!("{flag} takes millimetres from 0 to {max}"),
+            _ => anyhow::bail!("{flag} takes millimeters from 0 to {max}"),
         }
     };
     for (flag, value) in flags {

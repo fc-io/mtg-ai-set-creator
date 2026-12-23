@@ -3,7 +3,7 @@
 //! indented `key: value` format ([`tree`]) and the card images
 //! ([`package`]). [`import`] reads its cards into a set folder (card
 //! files, art in `card art/`), [`export`] writes a set as one. Mana costs
-//! ([`mana`]), tagged rules text ([`tags`]) and frame colours ([`frame`])
+//! ([`mana`]), tagged rules text ([`tags`]) and frame colors ([`frame`])
 //! convert both ways; the fields in between are [`fields`].
 
 pub mod export;

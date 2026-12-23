@@ -131,7 +131,7 @@ mod tests {
         assert!(short.type_line.plate.bottom() <= short.rules.panel.y && short.rules.rows);
     }
 
-    /// The set at `root` with art one flat colour and, with `tall`, a
+    /// The set at `root` with art one flat color and, with `tall`, a
     /// template whose shorter planeswalker frame is the tall one.
     fn set_with_art(root: &Path, tall: bool) -> Card {
         let art = image::RgbaImage::from_pixel(64, 64, image::Rgba([20, 220, 40, 255]));

@@ -52,7 +52,7 @@ fn the_menu_item_is_enabled_only_while_a_conflict_waits(cx: &mut TestAppContext)
     assert_eq!(item(cx), (None, false), "hidden for a set that isn't shared");
 
     workspace.update(cx, |this, _| this.sync.remote = Some("https://github.com/fc-io/my-set.git".into()));
-    assert_eq!(item(cx), (Some(false), false), "greyed out, and out of the palette, with nothing waiting");
+    assert_eq!(item(cx), (Some(false), false), "grayed out, and out of the palette, with nothing waiting");
 
     workspace.update(cx, |this, _| this.sync.status.conflicts = 2);
     assert_eq!(item(cx), (Some(true), true));

@@ -589,7 +589,7 @@ fn reads_art_style_fields_and_names_also_when_archived_or_renamed() {
     history.commit("Edit art styles/ink.toml").unwrap();
     std::fs::rename(root.join("art styles/green.toml"), root.join("art styles/moss.toml")).unwrap();
     history.commit("Rename art styles/green.toml").unwrap();
-    write("art styles/ash.toml", "name = \"Ash Moor\"\nprompt = \"Grey.\"\n");
+    write("art styles/ash.toml", "name = \"Ash Moor\"\nprompt = \"Gray.\"\n");
     history.commit_by("Agent: New art style: Ash Moor", crate::history::Author::Agent).unwrap();
     std::fs::remove_file(root.join("art styles/noir.toml")).unwrap();
     history.commit("Archive art styles/noir.toml").unwrap();

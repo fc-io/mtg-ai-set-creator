@@ -1,6 +1,6 @@
 use super::*;
 
-/// The serialised `pub` fields of `pub struct <name>`, except the flattened `extra`.
+/// The serialized `pub` fields of `pub struct <name>`, except the flattened `extra`.
 fn struct_fields(source: &str, name: &str) -> Vec<String> {
     let start = source.find(&format!("pub struct {name} {{")).expect("the struct is there");
     let body = &source[start..];
@@ -88,7 +88,7 @@ fn wrong_types_say_which_field_what_was_found_and_what_it_should_be() {
         ),
         (
             "name = \"x\"\narchetype = [\"WU\", 2]",
-            "`archetype` should be a colour pair or a list of them, like [\"WU\", \"UB\"], found a list holding the number 2",
+            "`archetype` should be a color pair or a list of them, like [\"WU\", \"UB\"], found a list holding the number 2",
             2,
         ),
         (

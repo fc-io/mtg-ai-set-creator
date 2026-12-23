@@ -3,7 +3,7 @@ mana_cost = "{1}{W}{W}"
 type_line = "Enchantment — Saga"
 rarity = "mythic"
 collector_number = "004"
-art_prompt = "A tall stained-glass window in a cathedral shows a crowned knight leading a charge of armoured riders, lit from behind by golden sunlight, in a vertical composition"
+art_prompt = "A tall stained-glass window in a cathedral shows a crowned knight leading a charge of armored riders, lit from behind by golden sunlight, in a vertical composition"
 artist = "Codex (AI)"
 rules_text = """
 (As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)

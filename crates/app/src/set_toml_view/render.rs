@@ -104,7 +104,7 @@ impl SetTomlView {
             .child(label("Copyright: the legal line at the bottom right", cx))
             .child(Input::new(&inputs.copyright).small())
             .child(heading("Archetypes", cx))
-            .child(label("Draft archetypes, one per colour pair; cards say which they are for with archetype", cx))
+            .child(label("Draft archetypes, one per color pair; cards say which they are for with archetype", cx))
             .children(self.render_archetypes(cx))
             .child(
                 div().pt_1().child(

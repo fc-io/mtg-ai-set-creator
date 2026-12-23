@@ -92,7 +92,7 @@ fn booster_sections(
     let mut count = vec![setting(
         "Make",
         "A number: exactly that many. Fill: as many whole boosters as the print runs' cards make. \
-         Sealed: players × boosters each, labelled per player.",
+         Sealed: players × boosters each, labeled per player.",
         Control::Menu(run_menu::count_menu(recipe)),
     )];
     if recipe.sealed.is_some() {

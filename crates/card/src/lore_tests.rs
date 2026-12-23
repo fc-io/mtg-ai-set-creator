@@ -506,7 +506,7 @@ fn new_creature_type_pages_come_from_a_template() {
     let (path, text) = new_type_page(dir.path(), "troll", &Dictionary::default());
     assert_eq!(path, dir.path().join("lore/creature types/troll-2.md"));
     assert!(text.starts_with("# Troll\nCreature type: Troll\n\n"), "{text}");
-    for section in ["## Look", "## Behaviour", "## Art direction", "## Example cards"] {
+    for section in ["## Look", "## Behavior", "## Art direction", "## Example cards"] {
         assert!(text.contains(section), "{section}");
     }
     let page = Page::new(path, "creature types/troll-2".into(), text);

@@ -1,12 +1,12 @@
-//! A set's numbers, for the set overview: colours, rarities, the mana
+//! A set's numbers, for the set overview: colors, rarities, the mana
 //! curve, card types and creature count, and the order of collector
 //! numbers (assigned in [`crate::numbering`]).
 
 use crate::card::{Card, Rarity};
 use crate::mana::{self, ManaColor};
 
-/// A card's colour group, as a set's colour bar and goals count them:
-/// lands are a group of their own, whatever their colour.
+/// A card's color group, as a set's color bar and goals count them:
+/// lands are a group of their own, whatever their color.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ColorGroup {
     White,
@@ -32,7 +32,7 @@ impl ColorGroup {
     ];
 
     /// A land's group is [`ColorGroup::Land`]; any other card's is its
-    /// mana cost's: one colour, several, or none. A split or adventure
+    /// mana cost's: one color, several, or none. A split or adventure
     /// card's costs count together ([`Card::colour_costs`]); a
     /// double-faced card's is its front's.
     pub fn of(card: &Card) -> ColorGroup {
@@ -93,7 +93,7 @@ impl ColorGroup {
 /// type line has (an artifact creature is an artifact and a creature, a
 /// Dryad Arbor a land and a creature, a vehicle an artifact), as Scryfall's
 /// `t:artifact` and the card filter count; a card with none of them, such
-/// as a battle, is `Other`. Colours are counted apart: a red artifact is
+/// as a battle, is `Other`. Colors are counted apart: a red artifact is
 /// red as well. [`TYPE_RULE`] says it for the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CardType {
@@ -179,7 +179,7 @@ impl CardType {
 
 /// How cards are counted by type, for a tooltip, in short lines.
 pub const TYPE_RULE: &str = "A card counts once for each type it has:\nan artifact creature is an artifact and a creature,\n\
-     a vehicle an artifact. So the types can add up\nto more than the set. Colours are counted apart\n(a red artifact is red too).";
+     a vehicle an artifact. So the types can add up\nto more than the set. Colors are counted apart\n(a red artifact is red too).";
 
 pub const RARITIES: [Rarity; 5] = [Rarity::Common, Rarity::Uncommon, Rarity::Rare, Rarity::Mythic, Rarity::Special];
 
@@ -303,7 +303,7 @@ mod tests {
         // Subtypes don't count: a land named for an island isn't twice a land.
         assert_eq!(kinds("Creature - Island Land Spirit"), [Creature]);
         assert!(Artifact.is_of(&card("X", "", "Artifact Creature — Golem")));
-        // A coloured artifact counts in its colour and as an artifact.
+        // A colored artifact counts in its color and as an artifact.
         let stats = SetStats::of(&[card("Red Golem", "{2}{R}", "Artifact Creature — Golem")]);
         assert_eq!(stats.colors[ColorGroup::Red.index()], 1);
         assert_eq!(stats.types[Artifact.index()], 1);

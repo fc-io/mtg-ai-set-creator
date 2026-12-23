@@ -30,7 +30,7 @@ pub struct Side {
 
 impl Side {
     /// A double-faced card's back (transform, modal double-faced, battle
-    /// or meld): its plates, P/T box and text box in night colours, the
+    /// or meld): its plates, P/T box and text box in night colors, the
     /// title, type line and P/T in light text (the template's
     /// `[faces.night]`), as printed.
     pub fn night(&self) -> bool {
@@ -174,8 +174,8 @@ impl Draw<'_> {
 
     /// A double-faced card's mark by the name: a transform card's sun or
     /// moon, a modal double-faced card's triangle (`{frame}` in its file:
-    /// the card's frame key, a one-colour land's its colour's; the mark in
-    /// the frame's colours).
+    /// the card's frame key, a one-color land's its color's; the mark in
+    /// the frame's colors).
     pub(crate) fn face_icon(&mut self, card: &Card, side: &Side) {
         let back = side.ix > 0 && side.kind != Some(CardLayout::ModalDfc);
         let rect = if back { self.layout.face_icon_back.or(self.layout.face_icon) } else { self.layout.face_icon };
@@ -187,7 +187,7 @@ impl Draw<'_> {
             (_, 0) => spec.sun.clone(),
             _ => spec.moon.clone(),
         };
-        // A land of one colour (Valakut Stoneforge) has that colour's.
+        // A land of one color (Valakut Stoneforge) has that color's.
         let frame = match (card.frame(), crate::look::land_colors(card).as_deref()) {
             (card::Frame::Land, Some([color])) => card::frame_color::frame_of(*color),
             (frame, _) => frame,
@@ -196,7 +196,7 @@ impl Draw<'_> {
         self.place(&rel, rect);
     }
 
-    /// A chapter badge on the saga layout's edge, centred on `cy`, with
+    /// A chapter badge on the saga layout's edge, centered on `cy`, with
     /// its numerals.
     pub(crate) fn chapter(&mut self, saga: &Saga, cy: f32, numerals: &str) {
         let [w, h] = saga.badge_size;

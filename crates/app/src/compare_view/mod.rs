@@ -1,6 +1,6 @@
 //! The Creature overview and the Mana cost overview: the set's creatures
 //! (power, toughness, the P/T grid, stats by mana value) or its mana
-//! costs (curve, pip intensity, generic against coloured mana, X, cost
+//! costs (curve, pip intensity, generic against colored mana, X, cost
 //! shapes) beside its goal preset's real cards (`card::compare`), at
 //! their real counts. Each is a virtual row of the file tree under
 //! `set.toml`, beside Cards overview and Issues, with a tab of its own;

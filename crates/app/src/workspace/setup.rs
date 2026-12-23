@@ -1,5 +1,5 @@
 //! The setup tab ([`crate::setup`]): Help ▸ Set Up AI… and Set Up
-//! GitHub…, the empty centre's welcome cards and the agent panel's "Set up
+//! GitHub…, the empty center's welcome cards and the agent panel's "Set up
 //! an AI" link open it on their page.
 
 use gpui_kit::*;

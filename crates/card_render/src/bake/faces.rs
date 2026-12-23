@@ -53,10 +53,10 @@ pub(super) fn moon(d: f32) -> Pixmap {
 
 /// A modal double-faced card's mark, as printed (Valakut Awakening,
 /// Zendikar Rising's and Kaldheim's): a drop pointing left over the
-/// title plate's end, rimmed in the frame's band colour (`rim`) inside a
+/// title plate's end, rimmed in the frame's band color (`rim`) inside a
 /// near-black line, then a white ring between two thin dark lines; the
 /// front's light with a dark triangle, the back's in the frame's darker
-/// colour (`fill`) with two white triangles, one pointing up and one down.
+/// color (`fill`) with two white triangles, one pointing up and one down.
 pub(super) fn triangle([w, h]: [f32; 2], front: bool, rim: u32, fill: u32) -> Pixmap {
     let mut canvas = canvas(Box2 { x: 0., y: 0., w, h });
     // The drop inset by `d`: round at the right, its sides tangent to the
@@ -210,7 +210,7 @@ pub(super) fn defense(b: Box2) -> Pixmap {
 /// An adventure's page, as printed: parchment a little darker than the
 /// text box, its right edge curling to the book's spine, with the name's
 /// bar and the type line's bar across its top in the frame's night
-/// colour (the type line's darker), each with a dark edge.
+/// color (the type line's darker), each with a dark edge.
 pub(super) fn adventure_page(canvas: &mut Canvas, page: Box2, title: Box2, type_line: Box2, look: &Look) {
     let body = super::look::times(look.panel, [0.95, 0.95, 0.95]);
     let grain = super::texture::grained(body, 0.017, 0.12);
@@ -235,8 +235,8 @@ pub(super) fn adventure_page(canvas: &mut Canvas, page: Box2, title: Box2, type_
 
 /// A modal double-faced card's hint banner, as printed: pointed at the
 /// left, with a small triangle there, and at the right, finely grained,
-/// with a dark outline; on the front in the frame's night colour (the
-/// back's plates'), on the back in its plate colour. Drawn on the whole
+/// with a dark outline; on the front in the frame's night color (the
+/// back's plates'), on the back in its plate color. Drawn on the whole
 /// card at `plate`.
 pub(super) fn hint(canvas: &mut Canvas, plate: Box2, look: &Look, front: bool) {
     let (x0, y0, x1, y1, cy) = (plate.x, plate.y, plate.right(), plate.bottom(), plate.center_y());
@@ -278,8 +278,8 @@ pub(super) fn hint(canvas: &mut Canvas, plate: Box2, look: &Look, front: bool) {
     }
 }
 
-/// A back face's colour indicator, as printed: a disc in the band's
-/// colour with a dark ring, filling `b`.
+/// A back face's color indicator, as printed: a disc in the band's
+/// color with a dark ring, filling `b`.
 pub(super) fn indicator(canvas: &mut Canvas, b: Box2, pin: super::frame::Pin) {
     let (cx, cy, r) = (b.x + b.w / 2., b.center_y(), b.w.min(b.h) / 2. - 1.);
     canvas.fill(&ellipse(cx, cy, r, r), &solid(rgb(0x0d0c0c)));

@@ -26,8 +26,8 @@ pub fn rarity_bucket(card: &Card) -> u8 {
 }
 
 /// Where a card goes in rarity order: rarity (mythic, rare, uncommon,
-/// common, special, then basic lands), then colour (W, U, B, R, G,
-/// multicolour, colourless, land). Ties go by name.
+/// common, special, then basic lands), then color (W, U, B, R, G,
+/// multicolor, colorless, land). Ties go by name.
 pub fn rank(card: &Card) -> (u8, u8) {
     let rarity = if is_basic_land(card) {
         5

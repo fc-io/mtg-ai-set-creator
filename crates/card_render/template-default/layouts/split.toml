@@ -8,7 +8,7 @@ width = 516
 height = 744
 corner_radius = 25.8
 
-# The coloured frame inside the border; the text box stands on the border
+# The colored frame inside the border; the text box stands on the border
 # below it, where the frame's bottom corners curve in.
 frame = [30, 30, 456, 649]
 frame_radius = 9

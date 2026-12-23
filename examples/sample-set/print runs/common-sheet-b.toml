@@ -17,9 +17,9 @@ uncommon = 0
 common = 1
 special = 0
 basic_land = 0
-part = 2            # this run takes part 2 of 2 of those cards (mixed colours)
+part = 2            # this run takes part 2 of 2 of those cards (mixed colors)
 parts = 2
-order = "sheets"     # "sheets" (striped by colour), "rarity", "name" or "list"
+order = "sheets"     # "sheets" (striped by color), "rarity", "name" or "list"
 cards = []          # listed cards, copies per sheet: "4 counterspell"
 
 [counts]            # per card: copies on one sheet, overriding its rarity's

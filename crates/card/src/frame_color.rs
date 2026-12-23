@@ -1,6 +1,6 @@
-//! A card's frame colour in full ([`FrameColor`]): the frame key, the
-//! colours (up to five) a gold frame's pinlines, a hybrid frame's bands,
-//! a land's tint or a coloured artifact's plates run between, and which
+//! A card's frame color in full ([`FrameColor`]): the frame key, the
+//! colors (up to five) a gold frame's pinlines, a hybrid frame's bands,
+//! a land's tint or a colored artifact's plates run between, and which
 //! way they blend. A card's `color` field names one when the mana cost and
 //! type line wouldn't give it, in Magic Set Editor's words: `blue` (one
 //! frame), `blue, red` (a hybrid frame, blue on the left), `blue, red,
@@ -13,10 +13,10 @@
 use crate::mana::{self, ManaColor, SymbolKind};
 use crate::{Card, Frame};
 
-/// The most colours a frame blends.
+/// The most colors a frame blends.
 pub const MAX_COLORS: usize = 5;
 
-/// Which way a frame's colours run into each other (MSE's words).
+/// Which way a frame's colors run into each other (MSE's words).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Blend {
     /// Left to right, in equal bands.
@@ -24,11 +24,11 @@ pub enum Blend {
     Horizontal,
     /// Top to bottom, in equal bands.
     Vertical,
-    /// Round the card clockwise from the top left: two colours side by
+    /// Round the card clockwise from the top left: two colors side by
     /// side, a third along the bottom, a fourth bottom left, a fifth in a
     /// middle band (MSE's `radial`).
     Radial,
-    /// Two colours laid over each other (MSE's symmetric overlay).
+    /// Two colors laid over each other (MSE's symmetric overlay).
     Overlay,
 }
 
@@ -55,19 +55,19 @@ impl Blend {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FrameColor {
-    /// The frame key: a colour, multicolor (gold), colorless, artifact,
+    /// The frame key: a color, multicolor (gold), colorless, artifact,
     /// land.
     pub frame: Frame,
-    /// The colours drawn with it, first first (left, top, top left): a
-    /// gold or hybrid frame's, a land's, a coloured artifact's. Empty for
+    /// The colors drawn with it, first first (left, top, top left): a
+    /// gold or hybrid frame's, a land's, a colored artifact's. Empty for
     /// one plain frame (and a land whose tint comes from the mana it
     /// makes).
     pub colors: Vec<ManaColor>,
-    /// Gold plates: the colours only in the pinlines (a gold frame, a
-    /// land's or an artifact's with `multicolor`), or with no colours a
+    /// Gold plates: the colors only in the pinlines (a gold frame, a
+    /// land's or an artifact's with `multicolor`), or with no colors a
     /// land tinted gold.
     pub gold: bool,
-    /// How the colours blend.
+    /// How the colors blend.
     pub blend: Blend,
 }
 
@@ -77,7 +77,7 @@ impl FrameColor {
         FrameColor { frame, colors: Vec::new(), gold: false, blend: Blend::Horizontal }
     }
 
-    /// The colours split the whole frame (or a coloured artifact's
+    /// The colors split the whole frame (or a colored artifact's
     /// plates), not only the pinlines.
     pub fn hybrid(&self) -> bool {
         self.colors.len() >= 2 && !self.gold && matches!(self.frame, Frame::Multicolor | Frame::Artifact)
@@ -92,9 +92,9 @@ impl FrameColor {
         }
     }
 
-    /// [`FrameColor::parse`], drawing what it can: the frame colour and
-    /// the words left out (`overlay` with three colours; `blue` in
-    /// `colorless, blue`). `None` when no word names a frame. Colours
+    /// [`FrameColor::parse`], drawing what it can: the frame color and
+    /// the words left out (`overlay` with three colors; `blue` in
+    /// `colorless, blue`). `None` when no word names a frame. Colors
     /// keep the order written; `reversed` turns them round.
     pub fn parse_lenient(text: &str) -> Option<(FrameColor, Vec<String>)> {
         let words = Words::read(text);
@@ -133,7 +133,7 @@ impl FrameColor {
         Some((color.tidy(), dropped))
     }
 
-    /// The blend only where it shows: with two colours or more.
+    /// The blend only where it shows: with two colors or more.
     fn tidy(mut self) -> FrameColor {
         if self.colors.len() < 2 {
             self.blend = Blend::Horizontal;
@@ -161,10 +161,10 @@ impl FrameColor {
         words.join(", ")
     }
 
-    /// The frame colour `card`'s mana cost and type line give it: a land
+    /// The frame color `card`'s mana cost and type line give it: a land
     /// frame for lands (tinted by the mana it makes when drawn), gold or
-    /// hybrid for two colours (hybrid when every coloured symbol is a
-    /// hybrid of the two), plain gold for more, artifact or colourless for
+    /// hybrid for two colors (hybrid when every colored symbol is a
+    /// hybrid of the two), plain gold for more, artifact or colorless for
     /// none.
     pub fn derived(card: &Card) -> FrameColor {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
@@ -238,7 +238,7 @@ impl Words {
                     words.base = Some(frame)
                 }
                 Some(frame) if color_of(frame).is_some() => {
-                    let color = color_of(frame).expect("a colour");
+                    let color = color_of(frame).expect("a color");
                     if !words.colors.contains(&color) {
                         words.colors.push(color);
                     }
@@ -254,7 +254,7 @@ impl Words {
 }
 
 impl Card {
-    /// The frame colour drawn: its `color` field's ([`FrameColor::parse_lenient`]),
+    /// The frame color drawn: its `color` field's ([`FrameColor::parse_lenient`]),
     /// else the one its mana cost and type line give ([`FrameColor::derived`]).
     pub fn frame_color(&self) -> FrameColor {
         match self.color.as_deref().and_then(FrameColor::parse_lenient) {
@@ -264,8 +264,8 @@ impl Card {
     }
 }
 
-/// Two colours in the order cards print them: allied pairs round the
-/// colour wheel (WU, UB, BR, RG, GW), enemy pairs WB, UR, BG, RW, GU.
+/// Two colors in the order cards print them: allied pairs round the
+/// color wheel (WU, UB, BR, RG, GW), enemy pairs WB, UR, BG, RW, GU.
 pub fn pair_order(a: ManaColor, b: ManaColor) -> (ManaColor, ManaColor) {
     match print_order(&[a, b]).as_slice() {
         [a, b] => (*a, *b),
@@ -273,7 +273,7 @@ pub fn pair_order(a: ManaColor, b: ManaColor) -> (ManaColor, ManaColor) {
     }
 }
 
-/// Colours in the order cards print them, as MSE sorts them: round the
+/// Colors in the order cards print them, as MSE sorts them: round the
 /// wheel (WUBRG) from the one after the widest gap, so allied pairs and
 /// shards run WU, GW, BRG, and enemy pairs WB, RW; wedges go round the
 /// wheel of enemies (WBGUR): WBG, RWB, URG.

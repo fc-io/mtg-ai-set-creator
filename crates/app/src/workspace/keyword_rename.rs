@@ -20,7 +20,7 @@ actions!(workspace, [RenameKeyword]);
 
 /// A keyword's name from what was typed as its file's new name: as typed
 /// when it has capitals or spaces ("Letter of Marque"), else from the
-/// file name, its words capitalised but small ones (`letter-of-marque`
+/// file name, its words capitalized but small ones (`letter-of-marque`
 /// → "Letter of Marque").
 pub(super) fn name_from_file_name(typed: &str) -> String {
     let typed = typed.trim().trim_end_matches(".toml").trim();

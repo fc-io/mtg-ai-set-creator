@@ -1,5 +1,5 @@
 //! Mana costs both ways: MSE writes them without braces (`2WU`, hybrids
-//! `W/U` and `2/W`, Phyrexian `H/W` and `H/W/U`, colourless `C`, snow
+//! `W/U` and `2/W`, Phyrexian `H/W` and `H/W/U`, colorless `C`, snow
 //! `S`), as its symbol font (`magic-mana-*.mse-symbol-font`) reads them;
 //! a card file has them in braces (`{2}{W}{U}`, `{W/U}`, `{W/P}`).
 

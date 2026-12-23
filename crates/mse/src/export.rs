@@ -305,7 +305,7 @@ fn card_entry(
     // A battle's defense is MSE's loyalty.
     per_face(&mut out, "loyalty", &|face| face.loyalty.clone().or_else(|| face.defense.clone()).unwrap_or_default());
     per_face(&mut out, "illustrator", &|face| face.artist.clone().unwrap_or_default());
-    // Only colours set on the card: a back face's borrowed one isn't. In
+    // Only colors set on the card: a back face's borrowed one isn't. In
     // MSE's words and order (`frame::to_mse`), or as MSE wrote them if
     // they still say the same ("blue, red, multicolor, horizontal").
     let colors = std::iter::once(card.color.as_deref()).chain(card.faces.iter().map(|face| face.color.as_deref()));
@@ -330,7 +330,7 @@ fn card_entry(
     }
     match card.border() {
         card::Border::Black => {}
-        // MSE's border is a colour; its choices as it writes them.
+        // MSE's border is a color; its choices as it writes them.
         card::Border::White => out.push(Entry::text("border_color", "rgb(255,255,255)")),
         card::Border::Silver => out.push(Entry::text("border_color", "rgb(200,200,200)")),
         card::Border::Borderless => warn("MSE's Magic frames have no borderless border: exported black".into()),
@@ -342,7 +342,7 @@ fn card_entry(
         warn(format!("MSE cards have up to 4 faces: {} not exported", card.faces.len() - 3));
     }
 
-    // What an import kept, unless written above. A kept frame colour
+    // What an import kept, unless written above. A kept frame color
     // only while the face still shows it.
     for (key, value) in &card_stash {
         if matches!(key.as_str(), "stylesheet" | "styling_data" | "rarity" | "notes" | "has_styling") {
@@ -361,7 +361,7 @@ fn card_entry(
     Entry::block("card", out)
 }
 
-/// The face whose frame colour `key` is (`card_color_2` → 1).
+/// The face whose frame color `key` is (`card_color_2` → 1).
 fn color_face(key: &str) -> Option<usize> {
     let rest = key.strip_prefix("card_color")?;
     match rest {

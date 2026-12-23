@@ -1,6 +1,6 @@
 //! Printing at scale: quality sets the cards' pixels, each different card
 //! is embedded once per file, big runs split into files by boosters or
-//! pages, and a job can be cancelled.
+//! pages, and a job can be canceled.
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -168,7 +168,7 @@ fn other_runs_split_by_pages_and_a_job_cancels() {
     );
     assert_eq!(parts.iter().map(|p| p.plan.copies.len()).collect::<Vec<_>>(), [36, 36, 8]);
 
-    // Cancelled before it starts: an error saying so, and no file left.
+    // Canceled before it starts: an error saying so, and no file left.
     let cancel = AtomicBool::new(true);
     let job = print::Job { cancel: Some(&cancel), progress: None };
     let err = print::write_parts(&plan, &parts, &job).unwrap_err();

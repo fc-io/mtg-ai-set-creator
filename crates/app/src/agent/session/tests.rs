@@ -362,7 +362,7 @@ fn a_chat_over_the_budget_is_summarised_first_and_the_summary_kept() {
     // A request and its answer stay together: the summary ends after an answer.
     assert_eq!(history[kept.upto - 1].0, Role::Agent, "{}", kept.upto);
     assert!(asked.contains(&format!("You: {}", history[kept.upto - 1].1)));
-    assert!(!asked.contains(&history[kept.upto].1), "kept whole, not summarised");
+    assert!(!asked.contains(&history[kept.upto].1), "kept whole, not summarized");
     // The seed: the summary, then the newest whole, within the budget.
     let heading = format!("# Summary of this chat's first {} messages", kept.upto);
     assert!(
@@ -378,7 +378,7 @@ fn a_chat_over_the_budget_is_summarised_first_and_the_summary_kept() {
     assert!(seed.contains("The whole chat, word for word, is in .mtg/agent/chats/1765500000.json"), "{seed}");
     assert_eq!(
         outcome.notice.as_deref(),
-        Some("New Codex session, continued from this chat · earlier messages summarised")
+        Some("New Codex session, continued from this chat · earlier messages summarized")
     );
 }
 
@@ -426,7 +426,7 @@ fn a_failed_empty_or_cut_off_summary_falls_back_to_the_mechanical_one() {
         assert_eq!(outcome.compaction, None, "nothing kept");
         assert_eq!(
             outcome.notice.as_deref(),
-            Some("New Codex session, continued from this chat · earlier messages shortened (summarising them failed)")
+            Some("New Codex session, continued from this chat · earlier messages shortened (summarizing them failed)")
         );
     }
 }
@@ -443,7 +443,7 @@ fn a_newest_request_over_the_budget_by_itself_is_cut_without_a_summary_call() {
     assert!(runs[0].1.contains(&format!("You: {}{cut}\n", "a".repeat(HISTORY_CHARS))), "cut in the seed");
     assert!(runs[0].1.contains("word for word, is in .mtg/agent/chats/1765500000.json"), "the rest is there");
     let outcome = reply.session.unwrap();
-    assert_eq!(outcome.compaction, None, "nothing summarised, nothing kept");
+    assert_eq!(outcome.compaction, None, "nothing summarized, nothing kept");
     assert_eq!(
         outcome.notice.as_deref(),
         Some("New Codex session, continued from this chat · a long message cut to fit")
@@ -490,7 +490,7 @@ fn the_split_keeps_a_request_with_its_answer() {
     assert_eq!(compaction::split_at(&history, 0, 120), 2);
     // 60 fits only the newest answer: its request stays with it.
     assert_eq!(compaction::split_at(&history, 0, 60), 2);
-    // 160 fits three: the first answer would be split from its request, so it is summarised too.
+    // 160 fits three: the first answer would be split from its request, so it is summarized too.
     assert_eq!(compaction::split_at(&history, 0, 160), 2);
     // Over the budget by itself, the newest stays (cut when it is sent).
     assert_eq!(compaction::split_at(&[(Role::User, "x".repeat(500))], 0, 100), 0);
@@ -508,7 +508,7 @@ fn the_split_keeps_the_apps_errors_with_their_request() {
         (Role::Agent, "d".repeat(50)),
         (Role::Error, "f".repeat(10)),
     ];
-    // 125 fits back to the first answer's error: summarised with its request and answer.
+    // 125 fits back to the first answer's error: summarized with its request and answer.
     assert_eq!(compaction::split_at(&history, 0, 125), 3);
     // 70 fits the newest answer and its error: their request stays with them.
     assert_eq!(compaction::split_at(&history, 0, 70), 3);
@@ -544,7 +544,7 @@ fn errors_count_toward_a_seeds_budget_and_go_in_it() {
     ];
     let cli = Fake::new("claude", [answer(&format!("Made things.\n{SUMMARY_END}"), None)]);
     let seed = futures::executor::block_on(compaction::seed(&cli, Path::new("/set"), &history, None));
-    // Over the budget only with the error: the first request and its answer summarised.
+    // Over the budget only with the error: the first request and its answer summarized.
     let runs = cli.runs();
     assert_eq!(runs.len(), 1, "a summary call");
     assert!(runs[0].1.contains(&format!("User: first\nYou: {}\n", history[1].1)));
@@ -563,7 +563,7 @@ fn the_summary_call_reads_errors_labelled_as_the_prompt_has_them() {
     ];
     let input = compaction::summary_request(None, &older);
     let lines = "User: Give the tower Bolt's art\nYou: Done.\nApp (error): There is no card file the_tower.toml.\n";
-    assert!(input.ends_with(&format!("# The messages to summarise (3, oldest first)\n{lines}")), "{input}");
+    assert!(input.ends_with(&format!("# The messages to summarize (3, oldest first)\n{lines}")), "{input}");
 }
 
 #[test]

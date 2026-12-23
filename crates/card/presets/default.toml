@@ -1,5 +1,5 @@
 # The default goals: a play-booster-era set of 261 cards (101 C / 80 U /
-# 60 R / 20 M), even colours, a modest gold section and a common curve
+# 60 R / 20 M), even colors, a modest gold section and a common curve
 # peaking at two and three. Not a real set; written by hand (the other
 # presets are counted by script/presets-from-scryfall.py). A card counts once
 # per type it has, so artifact creatures are in both creature and artifact.
@@ -15,7 +15,7 @@ colors = { w = 44, u = 44, b = 44, r = 44, g = 44, multicolor = 26, colorless = 
 curve = [2, 25, 60, 55, 45, 35, 20, 10]   # nonland, mana value 0 to 7+
 types = { land = 9, creature = 152, planeswalker = 3, instant = 35, sorcery = 28, enchantment = 20, artifact = 20, other = 0 }
 
-[common_curve]   # each colour's commons as a shape (relative weights), 0 to 7+
+[common_curve]   # each color's commons as a shape (relative weights), 0 to 7+
 w = [0, 2, 5, 5, 4, 2, 1, 0]
 u = [0, 2, 5, 5, 4, 2, 1, 0]
 b = [0, 2, 5, 5, 4, 2, 1, 0]

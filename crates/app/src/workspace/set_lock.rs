@@ -20,7 +20,7 @@ use super::*;
 use crate::set_lock::{Claim, Shared, can_activate, describe};
 use crate::theme;
 
-/// The status bar's warning colour, as the sync status's.
+/// The status bar's warning color, as the sync status's.
 const WARN: u32 = 0xdec184;
 
 /// How a set opens: with its lock, or without (opened anyway, or a folder

@@ -53,7 +53,7 @@ impl Freshness {
         }
     }
 
-    /// The label, small: muted while fresh, in the warning colour when stale.
+    /// The label, small: muted while fresh, in the warning color when stale.
     pub fn element(&self, cx: &App) -> Div {
         let colors = theme::colors(cx);
         let color = match self {

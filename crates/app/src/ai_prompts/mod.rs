@@ -171,7 +171,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The user message of an agent request that starts a CLI session (a chat's first message, or the first in a new session), and of every request without one (the stub, a fresh value, a merge): the set as it is now and the message typed in the chat (or a button's request). Later messages of the chat send only what changed (Resumed session message).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); in a set not in English, its dictionary's words and how its translated cards are worded (English → translation pairs for the cards most like the open card or the message, then the most recently changed, up to 5,000 characters); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the thread: the newest messages whole, the app's errors among them (“App (error): …”, so the agent can put right what didn't apply), as many as fit 120,000 characters (only one over that by itself is cut, saying how many characters are missing), older ones as one summary of what the user asked and what the answers changed, with values; in a new session seeded from a chat that was summarised (Chat summary), that summary before the newest messages instead, and for Codex where the whole chat is (.mtg/agent/chats/<id>.json, the one file it may read); the message.",
+            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); in a set not in English, its dictionary's words and how its translated cards are worded (English → translation pairs for the cards most like the open card or the message, then the most recently changed, up to 5,000 characters); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the thread: the newest messages whole, the app's errors among them (“App (error): …”, so the agent can put right what didn't apply), as many as fit 120,000 characters (only one over that by itself is cut, saying how many characters are missing), older ones as one summary of what the user asked and what the answers changed, with values; in a new session seeded from a chat that was summarized (Chat summary), that summary before the newest messages instead, and for Codex where the whole chat is (.mtg/agent/chats/<id>.json, the one file it may read); the message.",
             current: Some(current_always),
             example: |sample| {
                 format!(
@@ -323,10 +323,10 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "agent-compaction",
             title: "Chat summary (compaction)",
-            purpose: "When a chat goes on in a new CLI session (another backend, the set folder moved, a newer app, its session gone or full) and its messages don't fit the thread's 120,000 characters, the older ones are summarised first, a request with its answer, keeping file names, exact values, decisions and open requests. The summary is kept in the chat's file and goes to the new session in their place, with the newest messages whole; the next new session reuses it while the rest fits.",
-            backend: "The chat's CLI (Claude or Codex), one call without a session, with the agent system prompt; the answer is kept, not shown (the answer under it says “earlier messages summarised”). When it fails, or comes back empty, without its last line or with actions, the older messages go as the thread's mechanical summary instead.",
+            purpose: "When a chat goes on in a new CLI session (another backend, the set folder moved, a newer app, its session gone or full) and its messages don't fit the thread's 120,000 characters, the older ones are summarized first, a request with its answer, keeping file names, exact values, decisions and open requests. The summary is kept in the chat's file and goes to the new session in their place, with the newest messages whole; the next new session reuses it while the rest fits.",
+            backend: "The chat's CLI (Claude or Codex), one call without a session, with the agent system prompt; the answer is kept, not shown (the answer under it says “earlier messages summarized”). When it fails, or comes back empty, without its last line or with actions, the older messages go as the thread's mechanical summary instead.",
             fixed: || compaction::SUMMARY_REQUEST.to_string(),
-            dynamic: "The chat's summary so far, when it has one; the messages to summarise, oldest first, labelled User, App (error) and You as in the request: all but the newest that fit 104,000 characters (the rest of the budget is the summary's), whole up to 300,000 characters, older ones as the mechanical summary.",
+            dynamic: "The chat's summary so far, when it has one; the messages to summarize, oldest first, labeled User, App (error) and You as in the request: all but the newest that fit 104,000 characters (the rest of the budget is the summary's), whole up to 300,000 characters, older ones as the mechanical summary.",
             current: None,
             example: |sample| {
                 let older = [
@@ -369,7 +369,7 @@ pub fn all() -> Vec<PromptDoc> {
                 }
                 out
             },
-            dynamic: "The card's colours (mana cost), which face (on a card with two), and the request context with the open card named open_card.toml, without the field's value; for a name, the old name replaced by CARDNAME everywhere.",
+            dynamic: "The card's colors (mana cost), which face (on a card with two), and the request context with the open card named open_card.toml, without the field's value; for a name, the old name replaced by CARDNAME everywhere.",
             current: None,
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
@@ -392,7 +392,7 @@ pub fn all() -> Vec<PromptDoc> {
                 let card = stand_in();
                 prompt::missing_fields_request("<card>.toml", &card, &card::missing::missing_fields(&card))
             },
-            dynamic: "The card's file and name, a line per face listing its missing fields (with hints), its colours and rarity; then the request context.",
+            dynamic: "The card's file and name, a line per face listing its missing fields (with hints), its colors and rarity; then the request context.",
             current: None,
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
@@ -400,7 +400,7 @@ pub fn all() -> Vec<PromptDoc> {
                 let mut out = which_card(sample);
                 if missing.is_empty() {
                     out.push_str(
-                        "It has no missing fields, so the menu item is greyed out. With the stand-in card:\n\n",
+                        "It has no missing fields, so the menu item is grayed out. With the stand-in card:\n\n",
                     );
                     let card = stand_in();
                     out.push_str(&prompt::missing_fields_request(
@@ -528,7 +528,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The set overview's “✦ Fill skeleton gaps”: up to five new cards for the biggest gaps against the goals.",
             backend: "The agent backend, as a message with the request context.",
             fixed: || prompt::fill_gaps_request(5, None, "<the goals>", "<the 8 biggest gaps>"),
-            dynamic: "How many cards (the cards missing, 1 to 5), the card type when the skeleton shows one (its gaps are then that type's per colour × rarity), the goals as counts and the 8 biggest gaps; then the request context.",
+            dynamic: "How many cards (the cards missing, 1 to 5), the card type when the skeleton shows one (its gaps are then that type's per color × rarity), the goals as counts and the 8 biggest gaps; then the request context.",
             current: None,
             example: |sample| {
                 let report =
@@ -583,7 +583,7 @@ pub fn all() -> Vec<PromptDoc> {
                 part(&mut out, "The default style (classic-painterly)", &art::prompt::default_style());
                 out
             },
-            dynamic: "The card's art_prompt (of several, the one picked in the sidebar, else the first; without one, its name, type line and flavor text); the framing: none for a written art_prompt or a style with composition notes; otherwise for each image a distance, angle, gaze (creatures only) and placement at random from the lists for the card's type line, each image a different one, leaving out what the style already says (close-up, looking…, centred) and clashing pairs (the example below shows the one the card's name picks); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
+            dynamic: "The card's art_prompt (of several, the one picked in the sidebar, else the first; without one, its name, type line and flavor text); the framing: none for a written art_prompt or a style with composition notes; otherwise for each image a distance, angle, gaze (creatures only) and placement at random from the lists for the card's type line, each image a different one, leaving out what the style already says (close-up, looking…, centered) and clashing pairs (the example below shows the one the card's name picks); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
             current: Some(|sample| current_style(sample)),
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };

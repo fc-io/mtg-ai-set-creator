@@ -49,7 +49,7 @@ fn the_goal_counts_are_real() {
     assert!((shares.ours - 4. / 6.).abs() < 1e-6 && (shares.goal - 112. / 229.).abs() < 1e-4);
 }
 
-/// How many of Invasion's cards (a set with gold cards) have colours
+/// How many of Invasion's cards (a set with gold cards) have colors
 /// that pass `colors` (a split card's halves together).
 fn goal_with(colors: impl Fn(&[crate::mana::ManaColor]) -> bool) -> usize {
     crate::reference::own_cards("invasion").iter().filter(|c| colors(&c.colors())).count()
@@ -76,12 +76,12 @@ fn the_goal_follows_the_colour_mode() {
     assert_eq!(pair, goal_with(|c| c.len() == 2 && c.contains(&White) && c.contains(&Blue)));
     assert!(pair > 0);
     // M and C add their cards whatever the mode, as on the set's side:
-    // Exactly W + M is mono-white or any multicolour.
+    // Exactly W + M is mono-white or any multicolor.
     filter = CardFilter { colors: "W".into(), color_mode: ColorMode::Exactly, multicolor: true, ..Default::default() };
     assert_eq!(goal(&filter), goal_with(|c| c == [White] || c.len() > 1));
     filter.color_mode = ColorMode::Including;
     assert_eq!(goal(&filter), goal_with(|c| c.contains(&White) || c.len() > 1));
-    // C alone: colourless nonlands, the same in either mode.
+    // C alone: colorless nonlands, the same in either mode.
     let colorless = CardFilter { colorless: true, ..Default::default() };
     let n = goal(&colorless);
     assert_eq!(n, goal(&CardFilter { color_mode: ColorMode::Exactly, ..colorless }));
@@ -467,7 +467,7 @@ fn a_split_card_counts_each_half() {
         "zendikar",
     );
     assert_eq!(Selection::Pips(1).ours(&cmp), [0]);
-    // Type: All: one multicoloured entry at the halves' mana value.
+    // Type: All: one multicolored entry at the halves' mana value.
     let all = entries(FIRE_ICE, &[]);
     assert_eq!((all.len(), all[0].mana_value, all[0].group), (1, 4, ColorGroup::Multicolor));
 }
@@ -591,7 +591,7 @@ fn the_goal_follows_the_costs_setting() {
     assert!(Sample::entries_of_reference(&cards[1], 1., &card_only).is_empty());
     let whole = CardFilter { mana_max: None, ..card_only };
     assert_eq!(Sample::entries_of_reference(&cards[1], 1., &whole)[0].mana_value, 4);
-    // Blue: only Ice by face; the whole split card by both halves' colours.
+    // Blue: only Ice by face; the whole split card by both halves' colors.
     let blue = CardFilter { types: vec!["instant".into()], colors: "U".into(), ..Default::default() };
     let ice = Sample::entries_of_reference(&cards[1], 1., &blue);
     assert_eq!(ice.iter().map(|s| s.cost.as_str()).collect::<Vec<_>>(), ["{1}{U}"]);

@@ -19,10 +19,10 @@ const STATUS_BAR_HEIGHT: Pixels = px(26.);
 #[derive(Debug, PartialEq, Eq)]
 enum TitleBarDoubleClick {
     /// The macOS setting (Desktop & Dock ▸ "Double-click a window's title
-    /// bar to"): zoom, minimise or nothing, read by
+    /// bar to"): zoom, minimize or nothing, read by
     /// `Window::titlebar_double_click`.
     System,
-    /// Maximise or restore (Linux).
+    /// Maximize or restore (Linux).
     Zoom,
 }
 
@@ -40,7 +40,7 @@ fn title_bar_double_click(click_count: usize) -> Option<TitleBarDoubleClick> {
     }
 }
 
-/// Windows' minimise, maximise and close buttons: the title bar is the
+/// Windows' minimize, maximize and close buttons: the title bar is the
 /// app's own there (`appears_transparent`), so it draws them, in Windows'
 /// icon font, and Windows takes their clicks (`WindowControlArea`), as in
 /// Zed.

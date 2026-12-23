@@ -36,7 +36,7 @@ pub fn mana_cost(cost: &str) -> String {
     mana::symbols(cost).into_iter().map(|s| s.0).collect()
 }
 
-/// The colours as Cockatrice writes them: `WU`.
+/// The colors as Cockatrice writes them: `WU`.
 pub fn colors(cost: &str) -> String {
     mana::colors(cost)
         .into_iter()
@@ -171,7 +171,7 @@ struct Entry {
     /// The other side's name, for `<related attach="transform">`.
     related: Option<String>,
     token: bool,
-    /// The colours: a double-faced card's back has its front's.
+    /// The colors: a double-faced card's back has its front's.
     colors: String,
     /// The main card type, from the English type line (`Creature`), for
     /// `maintype` and the table row whatever the language.

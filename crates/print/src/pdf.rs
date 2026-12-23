@@ -74,7 +74,7 @@ pub(crate) fn write(
     let fronts = crate::layout::pages(&slots);
     let total_pages = plan.pages();
     let (page_w, page_h) = (mm_to_pt(sheet.page_w), mm_to_pt(sheet.page_h));
-    // From millimetres down from the top to points up from the bottom.
+    // From millimeters down from the top to points up from the bottom.
     let to_pdf = |r: &MmRect| (mm_to_pt(r.x), page_h - mm_to_pt(r.bottom()), mm_to_pt(r.w), mm_to_pt(r.h));
 
     let mut page_ids = Vec::new();

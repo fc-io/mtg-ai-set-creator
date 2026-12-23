@@ -70,7 +70,7 @@ async fn login() -> Reconnect {
     let mut command = crate::find_bin::command(&bin);
     command.arg("login");
     // Login owns the browser and credential store. In particular don't
-    // show its stderr (which may contain an authorisation URL).
+    // show its stderr (which may contain an authorization URL).
     match crate::art::process::run_for(command, Vec::new(), Some(Duration::from_secs(300))).await {
         Ok(_) => Reconnect::Done,
         Err(_) => Reconnect::Failed,

@@ -58,7 +58,7 @@ pub(super) fn creature_types(text: &str) -> Vec<String> {
 /// `word` (a type in English or in the set's language) as the English
 /// type line word: a word of the dictionary's type tables (`Drake` in a
 /// Swedish set) gives its English key (`Dragon`), before an English word
-/// spelt the same (the Swedish set calls a Drake `Drakling`); a word it
+/// spelled the same (the Swedish set calls a Drake `Drakling`); a word it
 /// doesn't know stays.
 pub fn english_type(word: &str, dict: &Dictionary) -> String {
     let word = word.trim();
@@ -103,7 +103,7 @@ fn english_singulars(word: &str) -> Vec<String> {
 /// its plural, gives its English key through `dict` (`Drakar` → `Dragon`
 /// in a Swedish set); an English plural its singular when the dictionary
 /// has it (`Dragons` → `Dragon`), else the name with a plain `s` taken
-/// off; capitalised.
+/// off; capitalized.
 pub fn type_from_name(name: &str, dict: &Dictionary) -> String {
     let name = name.trim();
     let lower = name.to_lowercase();
@@ -350,7 +350,7 @@ pub fn new_type_page(root: &Path, name: &str, dict: &Dictionary) -> (PathBuf, St
     }
     let text = format!(
         "# {title}\n{TYPE_LINE} {english}\n\nWhat a {title} is in this set, in a sentence or two.\n\n## Look\n\nBuild, \
-         skin or scales, clothing, colours: what the art of every {title} card shows.\n\n## Behaviour\n\nHow they \
+         skin or scales, clothing, colors: what the art of every {title} card shows.\n\n## Behavior\n\nHow they \
          live, what they want and how they fight: for rules text and flavor text.\n\n## Art direction\n\nFor art \
          prompts: poses, settings, light and mood, and what to avoid.\n\n## Example cards\n\nThe set's {english} \
          cards show on this page by themselves; note ideas for more here.\n"

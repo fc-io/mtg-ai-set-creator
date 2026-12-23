@@ -1,5 +1,5 @@
 //! The card filter every card view shares (the file tree, the set
-//! overview, Go to): colour, rarity, type, mana value, rules text, lints, art and flags, kept
+//! overview, Go to): color, rarity, type, mana value, rules text, lints, art and flags, kept
 //! per set in `.mtg/session.toml`, plus the search box's text (never
 //! kept). Each part left at its default lets
 //! every card through; parts are AND-ed, the choices within a part OR-ed.
@@ -10,23 +10,23 @@
 //! vanilla ones (keyword abilities only), all faces together
 //! ([`crate::rules_text`]).
 //!
-//! Colours: the WUBRG toggles match by the mana cost's colours, either
-//! *including* (the card has any of the chosen colours) or *exactly* (its
-//! colours are the chosen ones, no more); the multicolour, colourless and
+//! Colors: the WUBRG toggles match by the mana cost's colors, either
+//! *including* (the card has any of the chosen colors) or *exactly* (its
+//! colors are the chosen ones, no more); the multicolor, colorless and
 //! land toggles add those cards. Types match a word of the type line
 //! ("creature", "token", "saga"), a face's, or the card's layout
 //! (`adventure`, `transform`, …).
 //!
-//! Type, colour and mana value judge a card together, by its costs
+//! Type, color and mana value judge a card together, by its costs
 //! ([`CostMode`]): with Each face and a type word chosen, a card passes when
 //! one face (one the overviews count, [`crate::compare::counted_faces`])
-//! has the type, the colour and the mana value by its own type line and
+//! has the type, the color and the mana value by its own type line and
 //! cost, so "Instant, mana value 2" finds Bonecrusher Giant by Stomp's
 //! {1}{R}; different faces can't each meet a different part. A card whose
 //! type comes from no counted face (a layout word, a transform card's
 //! back) is judged whole. With Type: All, or with Card's mana cost only,
 //! the card is judged whole: by its front's type line (any face's with
-//! Each face), its colours (a split card's halves together) and its mana
+//! Each face), its colors (a split card's halves together) and its mana
 //! value as the rules count it ([`Card::mana_value`]). The text matches
 //! every word in the name, type line or rules text (a face's too), as typed or as a name
 //! key ([`crate::art_match::normalize`], as the file tree's filter does).
@@ -50,7 +50,7 @@ pub enum ColorMode {
     Exactly,
 }
 
-/// Which costs the type, colour and mana value filters judge a card by,
+/// Which costs the type, color and mana value filters judge a card by,
 /// and the overviews count it with (module docs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -219,7 +219,7 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 
-/// The card's colours: its mana cost's, a split card's halves together.
+/// The card's colors: its mana cost's, a split card's halves together.
 fn colors_of(card: &Card) -> Vec<ManaColor> {
     let mut costs = card.mana_cost.clone().unwrap_or_default();
     if card.card_layout() == crate::faces::CardLayout::Split {
@@ -347,7 +347,7 @@ impl CardFilter {
         *self = CardFilter::default();
     }
 
-    /// The parts that filter (not the text), each as "Colour: U, R": for
+    /// The parts that filter (not the text), each as "Color: U, R": for
     /// the filter button's count and tooltip.
     pub fn active_groups(&self) -> Vec<String> {
         let mut groups = Vec::new();
@@ -355,13 +355,13 @@ impl CardFilter {
         if !colours.is_empty() && self.color_mode == ColorMode::Exactly {
             colours = vec![format!("exactly {}", self.colors)];
         }
-        for (on, name) in [(self.multicolor, "multicolour"), (self.colorless, "colourless"), (self.land, "land")] {
+        for (on, name) in [(self.multicolor, "multicolor"), (self.colorless, "colorless"), (self.land, "land")] {
             if on {
                 colours.push(name.into());
             }
         }
         if !colours.is_empty() {
-            groups.push(format!("Colour: {}", colours.join(", ")));
+            groups.push(format!("Color: {}", colours.join(", ")));
         }
         if !self.rarities.is_empty() {
             groups.push(format!("Rarity: {}", self.rarities.join(", ")));
@@ -433,7 +433,7 @@ impl CardFilter {
         self.costs == CostMode::EachFace && !self.types.is_empty()
     }
 
-    /// The parts of `card` that pass the type, colour and mana value
+    /// The parts of `card` that pass the type, color and mana value
     /// filters together (module docs), each a face index for
     /// [`Card::face`] or `None` for the whole card; none when it fails.
     /// The overviews count these.
@@ -461,7 +461,7 @@ impl CardFilter {
     }
 
     /// Whether a goal preset's card ([`crate::compare::Sample`]) passes
-    /// the parts it can be filtered by: colour, rarity, main type and mana
+    /// the parts it can be filtered by: color, rarity, main type and mana
     /// value (a type word that isn't a main type, such as "token", and
     /// rules text, lints, art, flags and the search, only filter the set's own cards;
     /// [`CardFilter::goal_unfiltered`]).
@@ -469,9 +469,9 @@ impl CardFilter {
         self.matches_goal(sample, &sample.types, &mana::colors(&sample.cost))
     }
 
-    /// [`CardFilter::matches_sample`] with the types and colours to judge
+    /// [`CardFilter::matches_sample`] with the types and colors to judge
     /// it by given: a goal card's whole, all its faces' types with
-    /// [`CostMode::EachFace`], a split card's halves' colours.
+    /// [`CostMode::EachFace`], a split card's halves' colors.
     pub fn matches_goal(
         &self,
         sample: &crate::compare::Sample,
@@ -517,7 +517,7 @@ impl CardFilter {
         parts
     }
 
-    /// Colour and mana value, by the card's (or a face's) own cost.
+    /// Color and mana value, by the card's (or a face's) own cost.
     fn matches_costs(&self, card: &Card) -> bool {
         self.matches_color_list(&colors_of(card), stats::is_land(card)) && self.matches_value(card.mana_value())
     }

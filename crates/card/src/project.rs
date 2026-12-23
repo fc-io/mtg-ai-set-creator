@@ -47,7 +47,7 @@ pub struct SetMeta {
     /// reads it), or an older `set.toml`'s `[targets]`; see [`crate::targets`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub targets: Option<Targets>,
-    /// Its draft archetypes (`[[archetypes]]`), one per colour pair.
+    /// Its draft archetypes (`[[archetypes]]`), one per color pair.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub archetypes: Vec<Archetype>,
     /// Its own keywords ([`crate::keywords`]): [`load_set`] reads them from
@@ -65,7 +65,7 @@ impl SetMeta {
     }
 
     pub fn to_toml(&self) -> String {
-        toml::to_string_pretty(self).expect("set metadata always serialises")
+        toml::to_string_pretty(self).expect("set metadata always serializes")
     }
 
     /// The set drawn in English: `language` and its locale cleared (the
@@ -379,9 +379,9 @@ mod tests {
 
     #[test]
     fn set_meta_reads_the_art_style() {
-        let text = "name = \"Alpha\"\ncode = \"LEA\"\nart_style = \"Watercolour\"\nrelease = 1993\n";
+        let text = "name = \"Alpha\"\ncode = \"LEA\"\nart_style = \"Watercolor\"\nrelease = 1993\n";
         let set = SetMeta::from_toml(text).unwrap();
-        assert_eq!(set.art_style, "Watercolour");
+        assert_eq!(set.art_style, "Watercolor");
         assert_eq!(set.to_toml(), text);
     }
 

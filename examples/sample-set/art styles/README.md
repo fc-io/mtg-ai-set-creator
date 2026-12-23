@@ -19,11 +19,11 @@ The file's name (without `.toml`) is the style's id.
 ## A style file
 
 ```toml
-name = "Watercolour"
+name = "Watercolor"
 description = "One line, shown in menus."
 prompt = "The style itself: medium, technique, lighting, era…"
 avoid = "What the picture must not have."
-palette = "Optional colour notes."
+palette = "Optional color notes."
 mood = "Optional mood notes."
 composition = "Optional composition notes."
 references = ["references/example.jpg"]   # optional, images in references/

@@ -1,8 +1,8 @@
 //! Which of a template's frames a card is drawn with (`Look`, by frame
 //! key) and how it combines them (`Scheme`): one look, a gold frame with
-//! its colours' pinlines, a hybrid frame blended between up to five
-//! looks, a coloured artifact (artifact trim round the colours' plates).
-//! Land frames are tinted by the colours of mana the land makes.
+//! its colors' pinlines, a hybrid frame blended between up to five
+//! looks, a colored artifact (artifact trim round the colors' plates).
+//! Land frames are tinted by the colors of mana the land makes.
 
 use card::frame_color::Blend;
 use card::mana::{self, ManaColor};
@@ -11,29 +11,29 @@ use card::{Card, Frame};
 use crate::template::frame_key;
 
 /// One frame's images: a frame folder's, or the land frame's tinted
-/// toward a colour's (the template's `land_tint`).
+/// toward a color's (the template's `land_tint`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Plain(&'static str),
     Land(&'static str),
 }
 
-/// How a card's frame is made of looks: the colours' looks blended
+/// How a card's frame is made of looks: the colors' looks blended
 /// (one look alone), drawn as they are or only in the pinlines of gold or
-/// plain land plates; and a coloured artifact's trim.
+/// plain land plates; and a colored artifact's trim.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scheme {
-    /// One per colour, first first; at least one.
+    /// One per color, first first; at least one.
     pub looks: Vec<Look>,
     pub blend: Blend,
     /// The plates' frame key when the looks show only in the pinlines:
-    /// `gold`, or `land` for a land with `multicolor` and colours.
+    /// `gold`, or `land` for a land with `multicolor` and colors.
     pub plates: Option<&'static str>,
     /// The frame key of the trim layers (`artifact`), the looks in their
     /// pinlines.
     pub trim: Option<&'static str>,
     /// The frame key the `neutral` layers (the plates) are drawn from,
-    /// the looks in their pinlines: a hybrid's `neutral`, a two-colour
+    /// the looks in their pinlines: a hybrid's `neutral`, a two-color
     /// land's `land`.
     pub neutral: Option<&'static str>,
 }
@@ -43,21 +43,21 @@ impl Scheme {
         Scheme { looks: vec![look], blend: Blend::Horizontal, plates: None, trim: None, neutral: None }
     }
 
-    /// The colours' own frames blended.
+    /// The colors' own frames blended.
     pub fn colors(looks: Vec<Look>, blend: Blend) -> Scheme {
         let neutral = (looks.len() > 1).then_some("neutral");
         Scheme { looks, blend, plates: None, trim: None, neutral }
     }
 
-    /// Gold plates with the colours' pinlines.
+    /// Gold plates with the colors' pinlines.
     pub fn gold(keys: &[&'static str], blend: Blend) -> Scheme {
         let looks = keys.iter().map(|key| Look::Plain(key)).collect();
         Scheme { plates: Some("gold"), neutral: None, ..Scheme::colors(looks, blend) }
     }
 }
 
-/// The frame key of a land in the colour of frame key `color` (`gold`
-/// too): `land_u`, its plates, band and text box the colour's.
+/// The frame key of a land in the color of frame key `color` (`gold`
+/// too): `land_u`, its plates, band and text box the color's.
 pub fn land_key(color: &str) -> &'static str {
     match color {
         "w" => "land_w",
@@ -75,8 +75,8 @@ fn key_of(color: ManaColor) -> &'static str {
 
 pub use card::frame_color::pair_order;
 
-/// The colours of mana a land makes, guessed from its basic land types
-/// and the symbols after "Add" in its rules text. `None` means any colour.
+/// The colors of mana a land makes, guessed from its basic land types
+/// and the symbols after "Add" in its rules text. `None` means any color.
 pub fn land_colors(card: &Card) -> Option<Vec<ManaColor>> {
     let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
     let rules = card.rules_text.as_deref().unwrap_or("");
@@ -107,16 +107,16 @@ pub fn land_colors(card: &Card) -> Option<Vec<ManaColor>> {
     Some(colors)
 }
 
-/// The scheme to draw `card` with, from its frame colour
+/// The scheme to draw `card` with, from its frame color
 /// ([`Card::frame_color`]: its `color` field, else its mana cost and type
-/// line). A land with no colours of its own is tinted by the mana it makes.
+/// line). A land with no colors of its own is tinted by the mana it makes.
 pub fn scheme(card: &Card) -> Scheme {
     let color = card.frame_color();
     let keys = || color.colors.iter().map(|color| key_of(*color)).collect::<Vec<_>>();
     match color.frame {
         Frame::Land => {
-            // Lands of three colours or more are gold, as printed
-            // (Jungle Shrine), however their colours are given.
+            // Lands of three colors or more are gold, as printed
+            // (Jungle Shrine), however their colors are given.
             if color.colors.len() > 2 && !color.gold {
                 return Scheme::one(Look::Land("gold"));
             }
@@ -140,7 +140,7 @@ pub fn scheme(card: &Card) -> Scheme {
                 })
             };
             match colors.as_deref() {
-                // Lands of three colours or more are gold, as printed.
+                // Lands of three colors or more are gold, as printed.
                 Some(many) if many.len() > 2 => Scheme::one(Look::Land("gold")),
                 Some([one]) => Scheme::one(Look::Land(key_of(*one))),
                 Some([a, b]) => Scheme {
@@ -200,7 +200,7 @@ mod tests {
         let dual = card("", "Land", "{T}: Add {G} or {W}.");
         assert_eq!(land_colors(&dual), Some(vec![White, Green]));
         let colors = Scheme::colors(vec![Look::Land("g"), Look::Land("w")], Blend::Horizontal);
-        // Its plates the land's, its colours in their bands.
+        // Its plates the land's, its colors in their bands.
         assert_eq!(scheme(&dual), Scheme { neutral: Some("land"), ..colors });
         let shrine = card("", "Land", "{T}: Add {R}, {G}, or {W}.");
         assert_eq!(scheme(&shrine), Scheme::one(Look::Land("gold")));
@@ -254,7 +254,7 @@ mod tests {
         let mut land = card.clone();
         land.type_line = Some("Land".into());
         land.color = Some("land, red, green, white".into());
-        // Three colours or more: gold, as printed.
+        // Three colors or more: gold, as printed.
         assert_eq!(scheme(&land), Scheme::one(Look::Land("gold")));
         land.color = Some("land, red, green, multicolor".into());
         assert_eq!(scheme(&land).plates, Some("land"));

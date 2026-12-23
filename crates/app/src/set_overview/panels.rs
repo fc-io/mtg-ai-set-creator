@@ -1,8 +1,8 @@
-//! The overview's design panels: the colour × rarity skeleton (counts vs
+//! The overview's design panels: the color × rarity skeleton (counts vs
 //! targets, empty slots highlighted; all cards or one card type,
-//! `card::type_skeleton`), each colour's common curve against
+//! `card::type_skeleton`), each color's common curve against
 //! its target and the archetypes (signpost uncommon? commons tagged?). A
-//! skeleton cell opens Cards filtered to its colour, rarity and type.
+//! skeleton cell opens Cards filtered to its color, rarity and type.
 
 use crate::zoom::pt;
 use card::design::TARGET_RARITIES;
@@ -226,7 +226,7 @@ impl SetOverview {
             )
         });
         let min_width = 92. + card::stats::CURVE_MAX as f32 * 34.;
-        stat_block("COMMON CURVE BY COLOUR (MANA VALUE)", colors).child(table(
+        stat_block("COMMON CURVE BY COLOR (MANA VALUE)", colors).child(table(
             "overview-common-curve",
             min_width,
             std::iter::once(header_row).chain(rows),

@@ -1,6 +1,6 @@
 [package]
 name = "card"
-description = "The card and set model: TOML (de)serialisation, set projects and placeholder art. No GPUI."
+description = "The card and set model: TOML (de)serialization, set projects and placeholder art. No GPUI."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

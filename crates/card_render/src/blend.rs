@@ -1,8 +1,8 @@
-//! A frame's colours blended into one image, as Magic Set Editor's M15
-//! frames blend them (docs/templates.md, "Colours, lands and artifacts"):
-//! up to five colours in bands left to right (`horizontal`) or top to
+//! A frame's colors blended into one image, as Magic Set Editor's M15
+//! frames blend them (docs/templates.md, "Colors, lands and artifacts"):
+//! up to five colors in bands left to right (`horizontal`) or top to
 //! bottom (`vertical`) with soft edges, round the card (`radial`), or two
-//! laid over each other (`overlay`). Two colours side by side meet
+//! laid over each other (`overlay`). Two colors side by side meet
 //! through the template's `split_mask`, one above the other through its
 //! `vertical_mask`; the edges of more bands are ramps at MSE's places.
 
@@ -13,7 +13,7 @@ use resvg::tiny_skia::Pixmap;
 
 use crate::template::Placed;
 
-/// Where one colour gives way to the next: a whole-card mask's alpha, or
+/// Where one color gives way to the next: a whole-card mask's alpha, or
 /// a ramp from `from` to `to` (fractions of the card's width, or height
 /// when `vertical`).
 #[derive(Clone)]
@@ -22,7 +22,7 @@ pub(crate) enum Edge {
     Ramp { vertical: bool, from: f32, to: f32 },
 }
 
-/// How the colours mix: one colour, or the first part giving way to the
+/// How the colors mix: one color, or the first part giving way to the
 /// second across an edge.
 #[derive(Clone)]
 pub(crate) enum Node {
@@ -30,7 +30,7 @@ pub(crate) enum Node {
     Mix(Box<Node>, Box<Node>, Edge),
 }
 
-/// The whole-card masks for two colours, where the template has them.
+/// The whole-card masks for two colors, where the template has them.
 pub(crate) struct Masks {
     pub split: Option<Placed>,
     pub vertical: Option<Placed>,
@@ -38,7 +38,7 @@ pub(crate) struct Masks {
     pub size: (f32, f32),
 }
 
-/// MSE's band edges for three, four and five colours in a row.
+/// MSE's band edges for three, four and five colors in a row.
 fn stops(n: usize) -> &'static [(f32, f32)] {
     match n {
         3 => &[(0.22, 0.4), (0.6, 0.78)],
@@ -55,13 +55,13 @@ fn ramp(vertical: bool, from: f32, to: f32) -> Edge {
     Edge::Ramp { vertical, from, to }
 }
 
-/// How `n` colours (1 to 5) mix in `blend`. Overlay is drawn on its own
-/// ([`overlay`]); here it is two colours side by side.
+/// How `n` colors (1 to 5) mix in `blend`. Overlay is drawn on its own
+/// ([`overlay`]); here it is two colors side by side.
 pub(crate) fn tree(blend: Blend, n: usize, masks: &Masks) -> Node {
     use Node::Color;
     let side_by_side = || masks.split.clone().map_or(ramp(false, 0.4, 0.6), Edge::Mask);
     let pair = |a, b| mix(Color(a), Color(b), side_by_side());
-    // Bands in a row: each colour gives way to the rest at its edge.
+    // Bands in a row: each color gives way to the rest at its edge.
     let bands = |vertical: bool| {
         let stops = stops(n);
         let mut node = Color(n - 1);
@@ -103,7 +103,7 @@ impl Edge {
 }
 
 impl Node {
-    /// Each colour's share at the physical pixel `x, y`, times `k`.
+    /// Each color's share at the physical pixel `x, y`, times `k`.
     fn weights(&self, x: i32, y: i32, size: (f32, f32), k: f32, out: &mut [f32]) {
         match self {
             Node::Color(i) => out[*i] += k,
@@ -155,7 +155,7 @@ fn pixel_at(image: &Placed, x: i32, y: i32) -> [u8; 4] {
     image.pix.data()[at..at + 4].try_into().expect("four bytes")
 }
 
-/// `images` (one per colour, placed for the same layer) mixed as `tree`
+/// `images` (one per color, placed for the same layer) mixed as `tree`
 /// says, on the first one's pixels.
 pub(crate) fn mix_images(images: &[Placed], tree: &Node, size: (f32, f32)) -> Placed {
     let first = &images[0];
@@ -180,7 +180,7 @@ pub(crate) fn mix_images(images: &[Placed], tree: &Node, size: (f32, f32)) -> Pl
                 sum[c] += p[c] as f32 * k;
             }
         }
-        // Premultiplied: a colour never above its alpha.
+        // Premultiplied: a color never above its alpha.
         let a = sum[3].round().clamp(0., 255.);
         *px = [sum[0].round().min(a) as u8, sum[1].round().min(a) as u8, sum[2].round().min(a) as u8, a as u8];
     }
@@ -252,10 +252,10 @@ mod tests {
             let across = tree(Blend::Horizontal, n, &masks());
             let down = tree(Blend::Vertical, n, &masks());
             for i in 0..n {
-                // The middle of each band is that colour alone.
+                // The middle of each band is that color alone.
                 let at = ((i as f32 + 0.5) / n as f32 * 100.) as i32;
-                assert_eq!(shares(&across, n, at, 100)[i], 1., "{n} colours, band {i}");
-                assert_eq!(shares(&down, n, 50, at * 2)[i], 1., "{n} colours, band {i} down");
+                assert_eq!(shares(&across, n, at, 100)[i], 1., "{n} colors, band {i}");
+                assert_eq!(shares(&down, n, 50, at * 2)[i], 1., "{n} colors, band {i} down");
             }
         }
     }

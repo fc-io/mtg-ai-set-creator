@@ -116,7 +116,7 @@ fn menu_entry(label: &'static str, action: Option<Box<dyn Action>>) -> PopupMenu
 }
 
 impl Workspace {
-    /// The centre: the panes as split, or the welcome and hints when
+    /// The center: the panes as split, or the welcome and hints when
     /// nothing is open ([`crate::setup::welcome`]).
     pub(super) fn render_center(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let nothing_open = self.panes.len() == 1 && self.panes[0].is_empty();
@@ -214,7 +214,7 @@ impl Workspace {
         let Some(pane) = self.pane_by_id(id) else { return div().into_any_element() };
         let content = match pane.active_item() {
             Some(item) => self.render_item(item, cx),
-            // Wraps in a narrow pane rather than running under its neighbours.
+            // Wraps in a narrow pane rather than running under its neighbors.
             None => div()
                 .size_full()
                 .overflow_hidden()

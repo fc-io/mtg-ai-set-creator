@@ -96,7 +96,7 @@ fn ai_actions_are_locked_and_open_set_up_ai(cx: &mut TestAppContext) {
 
     // The sidebar's AI rows: still there; a click opens Set Up AI and asks
     // nothing.
-    // Every AI row carries the ✦ AI mark, greyed out for another reason
+    // Every AI row carries the ✦ AI mark, grayed out for another reason
     // too (no missing fields, a field the card can't have).
     for row in [
         "Suggest text for missing fields",
@@ -132,14 +132,14 @@ fn ai_actions_are_locked_and_open_set_up_ai(cx: &mut TestAppContext) {
     let art = workspace.read_with(cx, |this, cx| this.root(cx).join("card art"));
     assert!(!art.exists() || std::fs::read_dir(&art).unwrap().next().is_none(), "no art drawn");
 
-    // The menus grey them out, the palette marks them; the rest is as it was.
+    // The menus gray them out, the palette marks them; the rest is as it was.
     let state = workspace.read_with(cx, |this, cx| this.menu_state(cx));
     let command = |name: &str| COMMANDS.iter().find(|command| command.name == name).unwrap();
     for name in
         ["Card: Suggest Name", "Card: Generate Art", "Agent: Fix Lint Issues", "Set: Fill Skeleton Gaps (Agent)"]
     {
         let command = command(name);
-        assert_eq!(command.menu_item_state(&state).filter(|on| *on), None, "{name} greyed out");
+        assert_eq!(command.menu_item_state(&state).filter(|on| *on), None, "{name} grayed out");
         assert!(command.palette_label(&state).ends_with(PALETTE_SUFFIX), "{name}");
         assert!(command.menu_label(&state).ends_with(PALETTE_SUFFIX), "{name}");
     }

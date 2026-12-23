@@ -34,7 +34,7 @@ fn choice(id: impl Into<ElementId>, label: &'static str, chosen: bool) -> Button
     if chosen { button.primary() } else { button.outline() }
 }
 
-/// A value in a box, coloured by side, selectable.
+/// A value in a box, colored by side, selectable.
 fn value_box(id: impl Into<ElementId>, text: String, color: u32, cx: &App) -> Div {
     let colors = theme::colors(cx);
     div()

@@ -13,7 +13,7 @@ use super::{Kind, SetDialog, SetDialogEvent, tilde};
 use crate::github::account;
 use crate::theme;
 
-/// A small grey line.
+/// A small gray line.
 fn note(text: impl Into<SharedString>, cx: &App) -> Div {
     div().text_size(theme::TEXT_UI_SM_SIZE).text_color(theme::colors(cx).text_muted).child(text.into())
 }

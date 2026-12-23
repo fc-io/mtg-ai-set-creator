@@ -22,7 +22,7 @@ pub enum GoalEdit {
     Size(u32),
     /// A rarity's count, by index in [`RARITY_KEYS`].
     Rarity(usize, u32),
-    /// A colour group's count, by index in `ColorGroup::ALL`.
+    /// A color group's count, by index in `ColorGroup::ALL`.
     Color(usize, u32),
     /// A card type's count, by index in [`CardType::ALL`].
     Type(usize, u32),
@@ -30,8 +30,8 @@ pub enum GoalEdit {
     Curve(usize, u32),
     /// The share of commons that are creatures, in percent.
     CreatureShare(u32),
-    /// A mono colour's (WUBRG) commons at mana value 0 to 6+; writes the
-    /// colour's whole row of `common_curve`.
+    /// A mono color's (WUBRG) commons at mana value 0 to 6+; writes the
+    /// color's whole row of `common_curve`.
     CommonCurve(usize, usize, u32),
     /// The goal back to the base: its explicit value taken out.
     Reset(Goal),
@@ -52,8 +52,8 @@ pub enum Goal {
     Curve(usize),
     /// Creatures among commons, in percent.
     CreatureShare,
-    /// A mono colour's commons at a mana value (0 to 6+); resetting it
-    /// resets the colour's row.
+    /// A mono color's commons at a mana value (0 to 6+); resetting it
+    /// resets the color's row.
     CommonCurve(usize, usize),
 }
 
@@ -210,7 +210,7 @@ fn reset(targets: &mut dyn TableLike, goal: Goal) {
         Goal::Color(ix) => remove_in(targets, "colors", &COLOR_KEYS[ix]),
         Goal::Type(ix) => remove_in(targets, "types", &[CardType::ALL[ix].key()]),
         Goal::Curve(_) => {
-            // The older per-colour table under `curve` is the common curve.
+            // The older per-color table under `curve` is the common curve.
             if targets.get("curve").is_some_and(|item| !item.is_table_like()) {
                 targets.remove("curve");
             }
@@ -452,7 +452,7 @@ name = "Skies"
         let targets = SetMeta::from_toml(&out).unwrap().targets.unwrap();
         assert!(!Goal::Rarity(3).is_explicit(&targets));
         assert!(Goal::Rarity(2).is_explicit(&targets));
-        // The last colour taken out takes `colors` with it.
+        // The last color taken out takes `colors` with it.
         let out = edit(&edit(SET, GoalEdit::Color(1, 9)), GoalEdit::Reset(Goal::Color(1)));
         assert!(!out.contains("colors ="), "{out}");
         let out = edit(SET, GoalEdit::Reset(Goal::CreatureShare));

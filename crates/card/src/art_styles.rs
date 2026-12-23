@@ -91,7 +91,7 @@ impl ArtStyle {
     }
 
     pub fn to_toml(&self) -> String {
-        toml::to_string_pretty(self).expect("an art style always serialises")
+        toml::to_string_pretty(self).expect("an art style always serializes")
     }
 }
 
@@ -454,7 +454,7 @@ description = ""
 prompt = ""
 # What the picture must not have; ends the prompt as "Avoid: …".
 avoid = ""
-# The colours, added after the prompt as "Palette: …".
+# The colors, added after the prompt as "Palette: …".
 palette = ""
 # The feeling, added as "Mood: …".
 mood = ""

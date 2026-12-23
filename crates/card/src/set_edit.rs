@@ -164,11 +164,11 @@ pub fn with_archetype_removed(text: &str, ix: usize) -> anyhow::Result<String> {
     Ok(doc.to_string())
 }
 
-/// The ten two-colour pairs: the allied, then the enemy ones.
+/// The ten two-color pairs: the allied, then the enemy ones.
 pub const PAIRS: [&str; 10] = ["WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU"];
 
 /// A pair the set has no archetype for yet, for a new one: the ten
-/// two-colour pairs in the usual order, `WU` if all are taken.
+/// two-color pairs in the usual order, `WU` if all are taken.
 pub fn free_pair(taken: &[crate::targets::Archetype]) -> &'static str {
     PAIRS
         .into_iter()

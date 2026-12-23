@@ -24,7 +24,7 @@ pub struct Cloning {
     pub slug: String,
     pub progress: Progress,
     /// Said instead of the progress's step: before git starts ("Checking
-    /// your access…"), when cancelled, once downloaded ("Opening the
+    /// your access…"), when canceled, once downloaded ("Opening the
     /// set…").
     pub note: Option<&'static str>,
     pub cancel: Arc<AtomicBool>,
@@ -108,7 +108,7 @@ impl GithubDialog {
                 let alive = this
                     .update(cx, |this, cx| {
                         if let Some(cloning) = &mut this.cloning
-                            && cloning.note != Some("Cancelling…")
+                            && cloning.note != Some("Canceling…")
                         {
                             cloning.progress = progress;
                             cloning.note = None;
@@ -139,7 +139,7 @@ impl GithubDialog {
                     Err(err) => {
                         this.cloning = None;
                         if err.is::<sync::clone::Cancelled>() {
-                            this.info = Some("Cancelled. Nothing was kept.".into());
+                            this.info = Some("Canceled. Nothing was kept.".into());
                         } else {
                             this.error = Some(format!("{err:#}"));
                         }
@@ -165,7 +165,7 @@ impl GithubDialog {
     pub(super) fn cancel_clone(&mut self, cx: &mut Context<Self>) {
         if let Some(cloning) = &mut self.cloning {
             cloning.cancel.store(true, Ordering::Relaxed);
-            cloning.note = Some("Cancelling…");
+            cloning.note = Some("Canceling…");
             cx.notify();
         }
     }
@@ -173,7 +173,7 @@ impl GithubDialog {
     /// The download's title, step, bar and Cancel.
     pub(super) fn render_cloning(&self, cloning: &Cloning, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let cancelling = cloning.note == Some("Cancelling…");
+        let cancelling = cloning.note == Some("Canceling…");
         let bar = div()
             .h(px(6.))
             .w_full()

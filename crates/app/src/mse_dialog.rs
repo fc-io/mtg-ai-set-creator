@@ -33,7 +33,7 @@ pub enum MseEvent {
 /// (from an import) is added when it isn't one of them.
 pub const STYLESHEETS: [&str; 6] = ["m15", "m15-altered", "m15-mainframe-planeswalker", "new", "old", "future"];
 
-/// Warnings' colour, as the status bar's sync warning.
+/// Warnings' color, as the status bar's sync warning.
 const WARNING: u32 = 0xdec184;
 
 /// What the dialog shows.

@@ -1,5 +1,5 @@
 The Mana font (mana.ttf) is by Andrew Gioia, https://github.com/andrewgioia/mana.
-Its README states the licence as follows:
+Its README states the license as follows:
 
 > All mana, tap, and card type symbol images are copyright Wizards of the Coast
 > (http://magicthegathering.com)

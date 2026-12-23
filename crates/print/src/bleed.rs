@@ -1,12 +1,12 @@
 //! A card's image as printed: opaque, its rounded corners filled with the
-//! card's border colour, and with `bleed` millimetres of its edge pixels
+//! card's border color, and with `bleed` millimeters of its edge pixels
 //! extended outward on every side; then JPEG.
 
 use image::{Rgb, RgbImage, RgbaImage};
 
 use crate::layout::CARD_W;
 
-/// The colour of `card`'s border: a pixel half a millimetre in from the
+/// The color of `card`'s border: a pixel half a millimeter in from the
 /// middle of its left edge; black if that is transparent.
 pub fn border_color(card: &RgbaImage) -> Rgb<u8> {
     let (w, h) = card.dimensions();
@@ -17,7 +17,7 @@ pub fn border_color(card: &RgbaImage) -> Rgb<u8> {
 
 /// The card's image `bleed_mm` larger on every side: each pixel outside
 /// the card repeats the nearest edge pixel, and transparent pixels (the
-/// rounded corners) are filled with the border colour.
+/// rounded corners) are filled with the border color.
 pub fn with_bleed(card: &RgbaImage, bleed_mm: f32) -> RgbImage {
     let (w, h) = card.dimensions();
     let px_per_mm = w as f32 / CARD_W;
@@ -54,7 +54,7 @@ pub fn size_with_bleed(card_w: u32, card_h: u32, bleed_mm: f32) -> (u32, u32) {
     (card_w + 2 * b, card_h + 2 * b)
 }
 
-/// How many pixels a millimetre is in a card image `card_w` wide: 23.6
+/// How many pixels a millimeter is in a card image `card_w` wide: 23.6
 /// for 1488-pixel renders (600 dpi), 11.8 for 744 (300 dpi).
 pub fn px_per_mm(card_w: u32) -> f32 {
     card_w as f32 / CARD_W
@@ -65,7 +65,7 @@ mod tests {
     use super::*;
     use image::Rgba;
 
-    /// A 63 × 88 "card": blue border, a red centre, transparent corners.
+    /// A 63 × 88 "card": blue border, a red center, transparent corners.
     fn card() -> RgbaImage {
         let mut card = RgbaImage::from_fn(126, 176, |x, y| {
             if (10..116).contains(&x) && (10..166).contains(&y) {
@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn bleed_extends_the_edges() {
         let card = card();
-        // 2 px a millimetre: 3 mm is 6 px each side.
+        // 2 px a millimeter: 3 mm is 6 px each side.
         let out = with_bleed(&card, 3.);
         assert_eq!(out.dimensions(), (138, 188));
         assert_eq!(size_with_bleed(126, 176, 3.), (138, 188));

@@ -50,7 +50,7 @@ cp "$exe" "$stage/MTG AI Set Creator.exe"
 # The app once: the CLI is a console stub that runs it (it used to be a
 # second copy of the app with the PE subsystem set to console).
 cp "$cli" "$stage/$bin-cli.exe"
-# The licence and the open-source credits beside the app (in the zip and,
+# The license and the open-source credits beside the app (in the zip and,
 # as this folder is what Velopack packs, the installed app).
 cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
 

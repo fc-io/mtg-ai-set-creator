@@ -18,7 +18,7 @@ const DEFAULT_DIR: &str = "crates/card_render/template-default";
 
 struct History {
     hashes: HashSet<String>,
-    /// Per TOML file, the values each dotted key has had (normalised);
+    /// Per TOML file, the values each dotted key has had (normalized);
     /// a `[[layers]]` entry is `layers.<name>`.
     values: HashMap<String, HashMap<String, Vec<toml::Value>>>,
 }
@@ -47,7 +47,7 @@ static HISTORY: LazyLock<History> = LazyLock::new(|| {
 });
 
 /// The hash a file is known by in the history: a PNG's by its pixels (so a
-/// copy saved again or optimised is still known), any other by its bytes.
+/// copy saved again or optimized is still known), any other by its bytes.
 fn hash(bytes: &[u8]) -> String {
     match png_pixels(bytes) {
         Some(image) => pixels_hash(&image),
@@ -226,7 +226,7 @@ pub fn history(repo: &Path) -> anyhow::Result<String> {
         .collect();
     table.insert("values".into(), toml::Value::Table(values));
     let header = "# Every file and TOML value the default card template has had, so a set's\n\
-                  # old copies of them are recognised (src/template/stock.rs). Made by\n\
+                  # old copies of them are recognized (src/template/stock.rs). Made by\n\
                   # `card-render stock-history`; run it after changing template-default/.\n\n";
     // One hash a line, so changes read as diffs.
     let hashes: String = hashes.iter().map(|hash| format!("    \"{hash}\",\n")).collect();

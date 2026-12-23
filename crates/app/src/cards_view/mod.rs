@@ -123,7 +123,7 @@ impl CardsView {
     }
 }
 
-/// A small round count of a card's lints, coloured by the worst; none
+/// A small round count of a card's lints, colored by the worst; none
 /// without a lint.
 fn lint_badge(count: usize, worst: Option<Severity>, colors: &theme::ThemeColors) -> Option<Div> {
     let worst = worst?;

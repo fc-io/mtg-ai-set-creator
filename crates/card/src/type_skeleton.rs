@@ -1,4 +1,4 @@
-//! The colour × rarity skeleton for one card type: the set overview's
+//! The color × rarity skeleton for one card type: the set overview's
 //! skeleton with a type picked, and "Fill skeleton gaps" for that type.
 //!
 //! The goals have no type per cell, only a goal per type
@@ -18,7 +18,7 @@ use crate::targets;
 /// The Land row of the skeleton.
 const LAND_ROW: usize = 7;
 
-/// `kind`'s cards per `[colour][rarity]`, as [`ColorGroup::ALL`] ×
+/// `kind`'s cards per `[color][rarity]`, as [`ColorGroup::ALL`] ×
 /// [`TARGET_RARITIES`]; basic lands left out, as in [`Report`]. A card
 /// counts for every type it has ([`CardType::all_of`]): an artifact
 /// creature is in both skeletons.

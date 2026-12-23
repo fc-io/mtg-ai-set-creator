@@ -99,7 +99,7 @@ fn pts(card: &Card, levels: &[Level]) -> Vec<Option<String>> {
 }
 
 /// The P/T box in `band`: the layout's `[pt]` plate at its x and size,
-/// centred in the band; and its text box moved with it.
+/// centered in the band; and its text box moved with it.
 fn pt_boxes(layout: &Layout, band: Box2) -> (Box2, Box2) {
     let plate = layout.pt.plate;
     let dy = band.center_y() - plate.center_y();
@@ -232,7 +232,7 @@ impl Draw<'_> {
         lit.pix.draw_pixmap(0, 0, shade.pix.as_ref(), &atop, Transform::identity(), None);
     }
 
-    /// `LEVEL` over `2-6` on a level's badge, each centred on the layout's
+    /// `LEVEL` over `2-6` on a level's badge, each centered on the layout's
     /// `badge_text_x` at its baseline.
     fn badge_text(&mut self, spec: &Leveler, level: &Level, band: Box2) {
         let badge = spec.badge(band);
@@ -322,7 +322,7 @@ mod tests {
         // One level, and three: the first band, middle levels and last.
         assert_eq!(proportions(spec, 1), vec![spec.bands[0], spec.bands[2]]);
         assert_eq!(proportions(spec, 3), vec![spec.bands[0], spec.bands[1], spec.bands[1], spec.bands[2]]);
-        // The P/T box is centred in its band.
+        // The P/T box is centered in its band.
         let (plate, _) = pt_boxes(&layout, bands[1]);
         assert!((plate.center_y() - bands[1].center_y()).abs() < 0.01);
         // Four bands of the badge's height still fit.

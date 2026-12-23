@@ -10,9 +10,9 @@
 //! Menus follow the window ([`MenuState`]): `.shown_if(…)` hides an item
 //! whose alternative applies instead (Sign In… / Sign Out, Share on
 //! GitHub… / Open on GitHub) or whose subject isn't there (Resolve
-//! Changes… without conflicts), `.enabled_if(…)` greys out one that
+//! Changes… without conflicts), `.enabled_if(…)` grays out one that
 //! doesn't apply to what is open (Show Back Side on a single-faced card),
-//! and an item whose [`When`] doesn't apply is greyed out too. The Card
+//! and an item whose [`When`] doesn't apply is grayed out too. The Card
 //! menu only shows while a card tab is active ([`MenuBar::context`]).
 //!
 //! Recently run commands float to the top of the palette ([`History`],
@@ -62,7 +62,7 @@ impl When {
 }
 
 /// What the active card tab's card allows, as its sidebar decides
-/// (`card_tab::sidebar`): the Card menu greys out the rest.
+/// (`card_tab::sidebar`): the Card menu grays out the rest.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CardFacts {
     /// A double-faced card: Show Back / Front Side.
@@ -139,7 +139,7 @@ pub struct MenuState {
     /// Cards are listed by their English names ([`crate::card_names::in_english`]).
     pub names_in_english: bool,
     /// What of the AI is off ([`crate::ai_gate`]): the commands that need
-    /// it are greyed out, and marked in the palette.
+    /// it are grayed out, and marked in the palette.
     pub ai_off: crate::ai_gate::AiOff,
 }
 
@@ -248,10 +248,10 @@ pub struct Command {
     pub menu: Option<MenuSpot>,
     /// When it is in the menus and the palette at all.
     pub shown: Rule,
-    /// When it can run: greyed out in the menus otherwise, and left out of
+    /// When it can run: grayed out in the menus otherwise, and left out of
     /// the palette.
     pub enabled: Rule,
-    /// The AI it needs: without it, greyed out in the menus and marked
+    /// The AI it needs: without it, grayed out in the menus and marked
     /// "(needs AI)" in the palette, which opens Set Up AI instead.
     pub needs: Option<crate::ai_gate::Need>,
 }

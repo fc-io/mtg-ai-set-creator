@@ -59,7 +59,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// About centred over a dimmed window; a click outside closes it.
+    /// About centered over a dimmed window; a click outside closes it.
     pub(super) fn render_about(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let dialog = self.about.clone()?;
         Some(

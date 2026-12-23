@@ -61,7 +61,7 @@ for icon in resources/icon/hicolor/*.png; do
   cp "$icon" "$stage/icons/$(basename "$icon" .png).png"
 done
 cp resources/icon/icon-512.png "$stage/icons/512.png"
-# The licence and the open-source credits beside the app.
+# The license and the open-source credits beside the app.
 cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
 cat > "$stage/$bin.desktop" <<EOF
 [Desktop Entry]

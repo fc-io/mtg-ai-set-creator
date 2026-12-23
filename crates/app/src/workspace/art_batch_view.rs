@@ -387,7 +387,7 @@ impl Workspace {
                 Status::Running => ("◌", wait, colors.text_accent),
                 Status::Done(art) => ("✓", art.clone(), colors.text_muted),
                 Status::Failed(err) => ("✕", err.clone(), colors.error),
-                Status::Cancelled => ("–", "cancelled".to_string(), colors.text_placeholder),
+                Status::Cancelled => ("–", "canceled".to_string(), colors.text_placeholder),
             };
             let path = item.card.clone();
             div()

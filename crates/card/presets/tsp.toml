@@ -13,7 +13,7 @@ colors = { w = 47, u = 47, b = 47, r = 47, g = 47, multicolor = 12, colorless = 
 curve = [6, 29, 50, 62, 43, 41, 23, 14]   # nonland, mana value 0 to 7+
 types = { creature = 165, instant = 40, sorcery = 32, enchantment = 17, artifact = 21, planeswalker = 0, land = 13, other = 0 }
 
-[common_curve]   # mono-coloured nonland commons, 0 to 7+
+[common_curve]   # mono-colored nonland commons, 0 to 7+
 w = [0, 4, 5, 7, 4, 1, 1, 1]
 u = [0, 4, 6, 5, 4, 1, 1, 2]
 b = [0, 2, 4, 7, 4, 3, 3, 0]

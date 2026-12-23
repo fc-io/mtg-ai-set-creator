@@ -158,9 +158,9 @@ fn form_meaning(kind: Param, form: &str) -> &'static str {
     match form {
         "" => "as written",
         "words" => "in words: two",
-        "Words" => "in words, capitalised: Two",
+        "Words" => "in words, capitalized: Two",
         "a" if kind == Param::Number => "in words, a for one",
-        "A" if kind == Param::Number => "in words, capitalised, A for one",
+        "A" if kind == Param::Number => "in words, capitalized, A for one",
         "a" | "A" => "after a or an",
         "multiple" => "in words, nothing for one",
         "ordinal" => "first, second…",

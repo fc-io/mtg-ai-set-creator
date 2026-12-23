@@ -116,7 +116,7 @@ fn reads_modal_double_faced_cards_and_sagas() {
     assert_eq!(back.color.as_deref(), Some("blue, red, multicolor"));
     assert_eq!(card.face(1).unwrap().frame_color(), card.frame_color());
     assert_eq!(card.extra["mse"]["card_color_2"].as_str(), Some("blue, red, multicolor, horizontal"));
-    assert!(rajang.warnings.iter().all(|warning| !warning.contains("frame colour")), "{:?}", rajang.warnings);
+    assert!(rajang.warnings.iter().all(|warning| !warning.contains("frame color")), "{:?}", rajang.warnings);
 
     let expedition = card_named(&package, "Expedition");
     assert_eq!(expedition.card_layout(), CardLayout::Saga);

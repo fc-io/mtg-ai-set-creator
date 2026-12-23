@@ -1,5 +1,5 @@
 //! Procedural frame textures, our own: a marble (mottled stone with
-//! veins) graded through a look's colours as light, dark and contrasty as
+//! veins) graded through a look's colors as light, dark and contrasty as
 //! printed frames measure, and the same finer and fainter for the plates'
 //! and the text box's grain. The noise fields are computed at the
 //! template's 2× (1488 × 2078), so baked frames have real detail there.
@@ -151,8 +151,8 @@ fn percentiles(field: &[f32]) -> [f32; 3] {
     [at(0.1), at(0.5), at(0.9)]
 }
 
-/// The marble in `look`'s stone colours: the field's 10th, 50th and 90th
-/// percentiles get the three colours, as printed frames' darkest tenth,
+/// The marble in `look`'s stone colors: the field's 10th, 50th and 90th
+/// percentiles get the three colors, as printed frames' darkest tenth,
 /// middle and lightest tenth measure, and the rest is graded between
 /// (and beyond) them, so the texture is as light, dark and contrasty as
 /// print's.
@@ -192,7 +192,7 @@ pub fn stone(look: &Look) -> Pixmap {
 }
 
 /// Frost drifting over the marble, as printed snow frames are: about
-/// half the frame white, the colour showing through between.
+/// half the frame white, the color showing through between.
 fn snow(look: &Look) -> Pixmap {
     let mut pixmap = graded(look.stone, look.grain);
     let unit = 90. * R;
@@ -257,7 +257,7 @@ fn beaded(look: &Look) -> Pixmap {
     pixmap
 }
 
-/// A plain colour's texture: `color` in the middle, `k` of it darker and
+/// A plain color's texture: `color` in the middle, `k` of it darker and
 /// lighter at the 10th and 90th percentiles, as printed plates and text
 /// boxes vary.
 pub fn grained(color: u32, k: f32, grain: f32) -> Pixmap {

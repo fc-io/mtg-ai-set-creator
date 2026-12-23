@@ -8,7 +8,7 @@ crisp edges and fine detail on the focal subject. Strong directional key light w
 light and cool bounce in the shadows; atmospheric perspective with haze and depth. Grounded, \
 believable anatomy, materials and costume design: worn leather, chased metal, weathered stone. \
 A single clear focal point, cinematic staging and a sense of a larger world beyond the frame."""
-avoid = "Flat vector shading, cel shading, photographic realism, 3D render look, cartoon proportions, chibi, oversaturated neon colours, cluttered composition with no focal point."
-palette = "Vivid but natural colour: saturated accents in the subject's colour identity against earthy mid-tones and deep shadows."
+avoid = "Flat vector shading, cel shading, photographic realism, 3D render look, cartoon proportions, chibi, oversaturated neon colors, cluttered composition with no focal point."
+palette = "Vivid but natural color: saturated accents in the subject's color identity against earthy mid-tones and deep shadows."
 mood = "Epic, heroic and dramatic, a moment of action or revelation."
 composition = "A clear focal subject that reads at thumbnail size through shape and value contrast; foreground, middle ground and background clearly separated."

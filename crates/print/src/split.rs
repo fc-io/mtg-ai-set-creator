@@ -91,7 +91,7 @@ pub fn parts(plan: &Plan, out: &Path) -> Vec<Part> {
 
 /// Writes every part, drawing each different card of `plan` once for all
 /// of them (each PDF embeds the images its pages use, once each).
-/// Nothing is left behind when it fails or is cancelled: the files are
+/// Nothing is left behind when it fails or is canceled: the files are
 /// written to `.pdf.tmp` and renamed at the end.
 pub fn write_parts(plan: &Plan, parts: &[Part], job: &Job) -> anyhow::Result<Vec<Written>> {
     let sheet = Sheet::new(&plan.settings).map_err(anyhow::Error::msg)?;

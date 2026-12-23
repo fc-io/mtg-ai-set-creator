@@ -566,7 +566,7 @@ fn ability_words(card: &Card, lints: &mut Vec<Lint>) {
         "ability-word",
         Severity::Info,
         format!("Ability words are printed in italics: write <i>{}</i>.", words.join("</i>, <i>")),
-        Some(Fix::set("Italicise", "rules_text", lines.join("\n"))),
+        Some(Fix::set("Italicize", "rules_text", lines.join("\n"))),
     ));
 }
 

@@ -1,11 +1,11 @@
 name = "Bloomburrow"
-description = "Storybook woodland animals: brave mice, rabbits, frogs and otters in a cosy wild."
+description = "Storybook woodland animals: brave mice, rabbits, frogs and otters in a cozy wild."
 prompt = """
 The plane of Bloomburrow: a world of small woodland animal folk with no humans: anyone the card \
-prompt names is one of them, in a cloak and leaf armour, at home in hollow trees and burrows. \
+prompt names is one of them, in a cloak and leaf armor, at home in hollow trees and burrows. \
 Everything is at a tiny scale: mushrooms are umbrellas, acorns are helmets. Rich painterly \
-storybook rendering with warm light and lush seasonal colour."""
+storybook rendering with warm light and lush seasonal color."""
 avoid = "Humans, gore, grim darkness, realistic predator violence, modern objects, text."
 palette = "Autumn ochres, moss greens, berry reds, warm firelight and dew-blue mornings."
-mood = "Heroic, cosy and charming."
+mood = "Heroic, cozy and charming."
 composition = "Low camera at a tiny creature's eye level, giant grass and flowers framing the subject."

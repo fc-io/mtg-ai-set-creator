@@ -168,7 +168,7 @@ pub(crate) fn crop(pix: &Pixmap, b: Box2, s: f32) -> Pixmap {
     IntRect::from_xywh(x, y, w, h).and_then(|rect| pix.clone_rect(rect)).unwrap_or_else(|| pix.clone())
 }
 
-/// `pix` (physical) scaled to fit canonical `slot`, centred in it.
+/// `pix` (physical) scaled to fit canonical `slot`, centered in it.
 pub(crate) fn fit_into(canvas: &mut Canvas, pix: &Pixmap, slot: Box2) {
     let s = canvas.s;
     let k = (slot.w * s / pix.width() as f32).min(slot.h * s / pix.height() as f32);
@@ -184,7 +184,7 @@ pub(crate) fn fit_into(canvas: &mut Canvas, pix: &Pixmap, slot: Box2) {
     canvas.blit(&crate::art::to_pixmap(&small), x, y, None);
 }
 
-/// Fills `whole` with the colour of the card's border (the template's
+/// Fills `whole` with the color of the card's border (the template's
 /// border image, sampled at its left edge), under the halves.
 pub(crate) fn fill_border(canvas: &mut Canvas, template: &Template, card: &Card, whole: Box2) {
     let border = format!("borders/{}.png", card.border().name());

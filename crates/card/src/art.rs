@@ -1,5 +1,5 @@
 //! Placeholder art: an abstract gradient with soft circles in the card's
-//! colours, the same for the same seed, until real art is drawn.
+//! colors, the same for the same seed, until real art is drawn.
 
 use std::path::Path;
 
@@ -12,7 +12,7 @@ use crate::Frame;
 pub const WIDTH: u32 = 548;
 pub const HEIGHT: u32 = 400;
 
-/// The two colours a frame's art leans to.
+/// The two colors a frame's art leans to.
 fn palette(frame: Frame) -> ([u8; 3], [u8; 3]) {
     match frame {
         Frame::White => ([250, 240, 205], [170, 160, 120]),
@@ -85,7 +85,7 @@ pub fn placeholder(seed: &str, frame: Frame) -> RgbImage {
 }
 
 /// Placeholder art for version `version` of a card's art: another
-/// picture from the same seed, its colours turned round the hue circle
+/// picture from the same seed, its colors turned round the hue circle
 /// (version 1 is [`placeholder`]).
 pub fn placeholder_version(seed: &str, frame: Frame, version: u32) -> RgbImage {
     if version <= 1 {

@@ -3,7 +3,7 @@
 //! diacritics folded, [`fuzzy::fold`]) is in one of its names, its path or
 //! its text as typed, or picks out word starts ("gohe" and "giant hest"
 //! find Giant of Hesterslid, "lcd" `lore/creature types/dragons.md`), as
-//! Zed's file finder favours them. Best first: a name that is the query,
+//! Zed's file finder favors them. Best first: a name that is the query,
 //! starts with it, has a word that starts with it, has it anywhere, has
 //! it as initials across words; then the path; then a card's type line or
 //! rules text. Letters scattered through a name

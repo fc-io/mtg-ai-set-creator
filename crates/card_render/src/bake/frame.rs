@@ -15,7 +15,7 @@ use crate::canvas::{Canvas, gradient, gradient_alpha, rgb, rgba, rounded, solid,
 use crate::layout::{Box2, Layout};
 use crate::render::card_outline;
 
-/// The colour of a pinline.
+/// The color of a pinline.
 #[derive(Clone, Copy, Debug)]
 pub struct Pin(pub u32);
 
@@ -106,13 +106,13 @@ fn ring(outer: Box2, inner: Box2) -> Path {
     p.finish().expect("a ring is a path")
 }
 
-/// How far the coloured band reaches round a plate, the art and the text
+/// How far the colored band reaches round a plate, the art and the text
 /// box, and the dark line on its outer side, as printed (6 px and 1.5).
 const BAND: f32 = 6.;
 const BAND_EDGE: f32 = 1.5;
 
 /// The art window's edge, as printed: a 2 px near-black line round the
-/// art, the coloured band round that, and a dark line on its outer side.
+/// art, the colored band round that, and a dark line on its outer side.
 pub fn art_edge(canvas: &mut Canvas, window: Box2, pin: Pin, _width: f32) {
     let line = window.inset(-2.);
     let band = line.inset(-BAND);
@@ -122,9 +122,9 @@ pub fn art_edge(canvas: &mut Canvas, window: Box2, pin: Pin, _width: f32) {
 }
 
 /// A title or type plate, as printed: flat and finely grained in
-/// `look`'s plate colour, its ends rounded, a light rim along its top and
+/// `look`'s plate color, its ends rounded, a light rim along its top and
 /// a dark one along its bottom, a near-black line round it, and the
-/// coloured band round that.
+/// colored band round that.
 pub fn plate(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
     let band = Box2 { x: b.x - 9., y: b.y - (BAND - 1.), w: b.w + 18., h: b.h + 2. * (BAND - 1.) };
     canvas.fill(&lens(band.inset(-BAND_EDGE), 18.), &solid(rgba(0x000000, 0.7)));
@@ -161,7 +161,7 @@ fn show_through(canvas: &mut Canvas, path: &Path, opacity: f32) {
 }
 
 /// The text box, as printed: flat, finely grained parchment in `look`'s
-/// panel colour with a thin dark line round it, the coloured band round
+/// panel color with a thin dark line round it, the colored band round
 /// that and a dark line on its outer side.
 pub fn panel(canvas: &mut Canvas, b: Box2, look: &Look, pin: Pin, _width: f32) {
     let band = b.inset(-BAND);
@@ -201,7 +201,7 @@ pub fn level_shade(canvas: &mut Canvas, b: Box2, look: &Look) {
     canvas.fill(&rounded(b, 0.), &solid(see_through(look.pt_face(), look.band_pt)));
 }
 
-/// A colour at a fixed opacity that, drawn over `under`, turns it into
+/// A color at a fixed opacity that, drawn over `under`, turns it into
 /// `under` times `k`.
 fn see_through(under: u32, k: [f32; 3]) -> Color {
     let alpha = 0.5;
@@ -213,7 +213,7 @@ fn see_through(under: u32, k: [f32; 3]) -> Color {
 }
 
 /// A planeswalker's loyalty: a dark shield with a silver rim filling `b`.
-/// Returns the box its number is centred in.
+/// Returns the box its number is centered in.
 pub fn loyalty_shield(canvas: &mut Canvas, b: Box2) -> Box2 {
     let (cx, w, h) = (b.x + b.w / 2., b.w, b.h);
     let (x0, y0) = (cx - w / 2., b.y);
@@ -231,7 +231,7 @@ pub fn loyalty_shield(canvas: &mut Canvas, b: Box2) -> Box2 {
 }
 
 /// A loyalty ability's cost badge: up for `+`, down for `−`, flat for 0.
-/// Returns the box the cost's text is centred in.
+/// Returns the box the cost's text is centered in.
 pub fn loyalty_badge(canvas: &mut Canvas, cx: f32, cy: f32, size: [f32; 2], cost: &str) -> Box2 {
     let ([w, h], tip) = (size, size[1] * 0.24);
     let (x0, y0) = (cx - w / 2., cy - h / 2.);
@@ -344,7 +344,7 @@ pub fn stamp_notch(canvas: &mut Canvas, layout: &Layout, b: Box2, border: Border
     );
 }
 
-/// A holo stamp, as printed: the coloured band round its arch (`b`, the
+/// A holo stamp, as printed: the colored band round its arch (`b`, the
 /// layout's stamp box) with a dark line outside it, and a silver oval,
 /// our own foil pattern of overlapping scales, in the arch.
 pub fn stamp(canvas: &mut Canvas, b: Box2, pin: Pin) {
@@ -446,7 +446,7 @@ fn crown_outline(plate: Box2) -> Path {
     p.finish().expect("the crown is a path")
 }
 
-/// The border's colour above the crown's outline, down to the title
+/// The border's color above the crown's outline, down to the title
 /// plate's band: where the crown dips, the border shows.
 pub fn crown_border(canvas: &mut Canvas, layout: &Layout, border: Border) {
     self::border(canvas, layout, border);

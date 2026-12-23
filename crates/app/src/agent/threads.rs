@@ -10,7 +10,7 @@
 //! [`capped_history`] is what goes to the model: the newest messages whole
 //! (the app's errors too), as many as fit [`HISTORY_CHARS`], and a short
 //! summary of the ones before them, with what their answers changed; each
-//! line labelled by [`speaker`].
+//! line labeled by [`speaker`].
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use super::Role;
 
 /// How many characters of a chat's messages go to the model whole, newest
-/// first; the ones before are summarised. The one place the thread is
+/// first; the ones before are summarized. The one place the thread is
 /// capped: the prompt shows what [`capped_history`] keeps as it is.
 pub const HISTORY_CHARS: usize = 120_000;
 /// The most characters of one message of the user's. A longer one isn't
@@ -32,7 +32,7 @@ pub const MESSAGE_CHARS: usize = 100_000;
 const _: () = assert!(MESSAGE_CHARS <= HISTORY_CHARS - super::session::compaction::SUMMARY_CHARS);
 /// How many older user messages the summary names.
 const SUMMARY_ITEMS: usize = 12;
-/// A summarised message's length, in characters.
+/// A summarized message's length, in characters.
 const SUMMARY_CHARS: usize = 90;
 /// How many changed fields of older answers the summary keeps.
 const SUMMARY_CHANGES: usize = 30;
@@ -240,7 +240,7 @@ pub fn verb_from(name: &str) -> &'static str {
 
 /// What goes to the model of `history` (oldest first): the newest messages
 /// whole, as many as fit [`HISTORY_CHARS`] together (any number of them),
-/// and before them, when there are more, one message summarising the older
+/// and before them, when there are more, one message summarizing the older
 /// ones ([`summary`]). Only a newest message over the budget by itself is
 /// cut, saying how much is missing ([`cut_message`]). The app's errors
 /// stay in and count like any message, so the agent can put right what
@@ -287,7 +287,7 @@ pub fn speaker(role: Role) -> &'static str {
 /// The message standing for `older` messages in the thread: what the user
 /// asked, briefly (the last [`SUMMARY_ITEMS`]), and the changes the answers
 /// made, with their values (the [`changes_note`] of each, the last
-/// [`SUMMARY_CHANGES`] lines). Errors aren't summarised.
+/// [`SUMMARY_CHANGES`] lines). Errors aren't summarized.
 fn summary(older: &[(Role, String)]) -> String {
     let asked: Vec<_> = older.iter().filter(|(role, _)| *role == Role::User).map(|(_, text)| text).collect();
     let skipped = asked.len().saturating_sub(SUMMARY_ITEMS);

@@ -34,7 +34,7 @@ pub struct Cancelled;
 
 impl std::fmt::Display for Cancelled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Cancelled")
+        f.write_str("Canceled")
     }
 }
 
@@ -58,7 +58,7 @@ pub fn partial(
     let existed = dest.exists();
     let result = steps(url, dest, auth, on_progress, cancel);
     if result.is_err() {
-        // Cancelled or failed: nothing half-downloaded stays behind.
+        // Canceled or failed: nothing half-downloaded stays behind.
         remove(dest, existed);
     }
     result

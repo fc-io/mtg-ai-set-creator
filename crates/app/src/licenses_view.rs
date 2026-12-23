@@ -1,7 +1,7 @@
 //! The Open Source Licenses tab (Help ▸ Open Source Licenses, and About's
-//! link): the app's own licence (`NOTICE`, `LICENSE`) and then
+//! link): the app's own license (`NOTICE`, `LICENSE`) and then
 //! `THIRD_PARTY_LICENSES.md` (`script/third-party-licenses`): every crate,
-//! font and icon the app is built from with its licence's text. All three
+//! font and icon the app is built from with its license's text. All three
 //! are built into the binary, shown as read-only Markdown ([`card::markdown`]
 //! blocks), one list item per block, as the file runs to thousands of lines.
 
@@ -26,7 +26,7 @@ const NOTICE: &str = include_str!("../../../NOTICE");
 const MAX_WIDTH: f32 = 760.;
 
 /// The page: the third-party file's title, the app's own name, notice and
-/// licence under it, the rest of the file, and the licence's full text last.
+/// license under it, the rest of the file, and the license's full text last.
 pub fn document() -> String {
     let (title, rest) = THIRD_PARTY.split_once('\n').unwrap_or(("# Open Source Licenses", THIRD_PARTY));
     let (name, notice) = NOTICE.split_once('\n').unwrap_or(("", NOTICE));
@@ -192,7 +192,7 @@ mod tests {
         for heading in ["Rust crates", "Fonts and icons", "MIT License (MIT)", "IBM Plex Sans", "Lucide icons"] {
             assert!(headings.iter().any(|(_, text)| text == heading), "{heading} in {headings:?}");
         }
-        // Every licence text is a whole code block: no fence inside one.
+        // Every license text is a whole code block: no fence inside one.
         assert!(blocks.iter().filter(|block| matches!(block, Block::Code(_))).count() > 100);
     }
 

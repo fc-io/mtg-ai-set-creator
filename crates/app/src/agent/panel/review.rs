@@ -196,7 +196,7 @@ impl AgentPanel {
     }
 }
 
-/// A row's name as a link to `rel`: the link colour, underlined on
+/// A row's name as a link to `rel`: the link color, underlined on
 /// hover, the file as its tooltip; a click opens it as the tree does and
 /// leaves the diff as it is.
 fn name_link(id: usize, name: String, rel: String, cx: &mut Context<AgentPanel>) -> impl IntoElement + use<> {

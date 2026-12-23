@@ -14,7 +14,7 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border.
+# The colored frame inside the border.
 frame = [30, 30, 684, 900]
 frame_radius = 12
 frame_corners = [12, 12, 58, 58]
@@ -80,10 +80,10 @@ box = [49, 971, 640, 34]
 size = 18
 
 [leveler]
-# The badge's box: its left edge and size, centred in its band.
+# The badge's box: its left edge and size, centered in its band.
 badge_x = 44
 badge_size = [97.5, 66]
-# "LEVEL" and "2-6" on the badge: their sizes, the x they are centred on
+# "LEVEL" and "2-6" on the badge: their sizes, the x they are centered on
 # and their baselines below the band's middle.
 badge_label = 14
 badge_text = 31
@@ -93,7 +93,7 @@ text_baseline = 19.5
 # Where a level band's text starts, right of its badge.
 text_x = 152
 # Space between a band's text and its P/T box (the layout's [pt] plate
-# size, at its x, centred in the band).
+# size, at its x, centered in the band).
 pt_gap = 8
 # The bands of a two-level card, as printed: the card's own text, the
 # first level, the last (they meet at y 747.5 and 847.5). The text is

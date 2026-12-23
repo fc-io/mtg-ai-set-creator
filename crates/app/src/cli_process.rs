@@ -1,6 +1,6 @@
 //! Running the CLIs the agent and the art backends use (`claude`,
 //! `codex`, `curl`, `mflux-generate`) as child processes: each guarded so
-//! it is killed when its answer is dropped (cancelled) or the app quits
+//! it is killed when its answer is dropped (canceled) or the app quits
 //! ([`KillOnDrop`], [`kill_all`]), and the agent's streamed line by line
 //! ([`stream_lines`]).
 
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, Weak};
 use anyhow::{Context as _, anyhow, bail};
 use futures::channel::oneshot;
 
-/// Kills the child when the answer is dropped (cancelled) before it's done.
+/// Kills the child when the answer is dropped (canceled) before it's done.
 pub(crate) struct KillOnDrop(Arc<Mutex<Option<Child>>>);
 
 /// Every child a [`KillOnDrop`] guards, so quitting can kill them all

@@ -331,14 +331,14 @@ distro() {
   esac
   if [ "$id" != arch ]; then
     # What the package installs (minimal images leave out /usr/share/doc
-    # on install, so the list, not the files, for the licences).
+    # on install, so the list, not the files, for the licenses).
     local want
     for want in /usr/bin/mtg-ai-set-creator /usr/share/applications/mtg-ai-set-creator.desktop \
       /usr/share/icons/hicolor/256x256/apps/mtg-ai-set-creator.png \
       /usr/share/doc/mtg-ai-set-creator/THIRD_PARTY_LICENSES.md /usr/share/doc/mtg-ai-set-creator/LICENSE; do
       grep -qxF "$want" <<<"$files" || fail "the package has no $want"
     done
-    echo "   ok: the binary, the menu entry, the icons and the licences"
+    echo "   ok: the binary, the menu entry, the icons and the licenses"
     nonempty /usr/share/applications/mtg-ai-set-creator.desktop
     cli "$exe"
     if [ "$id-$version_id" = ubuntu-24.04 ]; then

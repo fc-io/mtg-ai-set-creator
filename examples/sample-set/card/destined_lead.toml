@@ -12,7 +12,7 @@ rules_text = "Target creature gets +1/+0 and gains indestructible until end of t
 name = "Lead"
 mana_cost = "{3}{G}"
 type_line = "Sorcery"
-art_prompt = "A huge armoured crocodile strides through a desert river with a horde of jackal-headed warriors forced to charge at it"
+art_prompt = "A huge armored crocodile strides through a desert river with a horde of jackal-headed warriors forced to charge at it"
 rules_text = """
 Aftermath (Cast this spell only from your graveyard. Then exile it.)
 All creatures able to block target creature this turn do so."""

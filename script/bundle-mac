@@ -20,7 +20,7 @@
 #   APPLE_CERTIFICATE           base64 of the .p12, imported into a temporary
 #   APPLE_CERTIFICATE_PASSWORD  keychain (CI; locally the login keychain's
 #                               identity is used when these are unset)
-# Notarising the .dmg (--dist, with an identity): an App Store Connect API key,
+# Notarizing the .dmg (--dist, with an identity): an App Store Connect API key,
 #   APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_PATH (path to the .p8)
 # or an Apple ID,
 #   APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID
@@ -87,7 +87,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "target/$profile/$bin" "$app/Contents/MacOS/$bin"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
-# The licence and the open-source credits (Help ▸ Open Source Licenses).
+# The license and the open-source credits (Help ▸ Open Source Licenses).
 cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 # The Finder, the Dock and Spotlight show the .app's name, or its localized
 # CFBundleDisplayName when the plain one is the .app's name (so a user's
@@ -151,7 +151,7 @@ else
     security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
     rm "$certificate"
   fi
-  # The hardened runtime and a secure timestamp, which notarising needs.
+  # The hardened runtime and a secure timestamp, which notarizing needs.
   codesign --force --timestamp --options runtime --sign "$identity" "$app"
   codesign --verify --strict --verbose=2 "$app"
 fi
@@ -177,7 +177,7 @@ if [ -n "$identity" ]; then
     xcrun notarytool submit "$dmg" "${notary_args[@]}" --wait
     xcrun stapler staple "$dmg"
   else
-    echo "warning: no notarisation credentials; $dmg is signed but not notarised" >&2
+    echo "warning: no notarization credentials; $dmg is signed but not notarized" >&2
   fi
 fi
 echo "$dmg"

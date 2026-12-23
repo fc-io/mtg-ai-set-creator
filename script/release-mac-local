@@ -10,7 +10,7 @@
 # Run it from a clean checkout of the tag (git worktree add ../release v0.2.0
 # keeps your working tree out of it). It builds with
 # script/bundle-mac --dist --velopack, so signing works as there: set
-# APPLE_SIGNING_IDENTITY (and APPLE_INSTALLER_IDENTITY, notarisation
+# APPLE_SIGNING_IDENTITY (and APPLE_INSTALLER_IDENTITY, notarization
 # credentials) to sign with the identity in the login keychain; unset, the
 # app is ad hoc signed. It uploads the .dmg (also under its version-less
 # name), the osx Velopack feed, package and Setup.pkg, and merges their
@@ -82,9 +82,9 @@ awk 'FNR == NR { mine[substr($0, 67)] = 1; print; next } !(substr($0, 67) in min
   "$sums/ours" "$sums/SHA256SUMS" | sort -k2 > "$out/SHA256SUMS"
 
 if xcrun stapler validate "$out"/*-"$version"-macos-arm64.dmg >/dev/null 2>&1; then
-  signing="The macOS app is signed and notarised by Apple."
+  signing="The macOS app is signed and notarized by Apple."
 elif [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-  signing="The macOS app is signed with a Developer ID but not notarised by Apple yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
+  signing="The macOS app is signed with a Developer ID but not notarized by Apple yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
 else
   signing="The macOS app isn't signed yet: right-click the app ▸ Open (or System Settings ▸ Privacy & Security ▸ Open Anyway)."
 fi

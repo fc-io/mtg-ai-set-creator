@@ -1,7 +1,7 @@
 //! Print sheets: the order a pool's copies print in when it is laid out
 //! like Wizards' print runs (`docs/print-sheets.md`): one run per rarity
 //! (rares with mythics, uncommons, commons, special, basic lands), each
-//! striped by colour so neighbours differ, every card's copies spread as
+//! striped by color so neighbors differ, every card's copies spread as
 //! far apart as the run allows. Seeded, so the same counts and seed give
 //! the same order. Also the seeded random numbers every kind of run is
 //! generated with ([`Rng`]).
@@ -33,7 +33,7 @@ pub fn fresh_seed() -> u64 {
 /// item `i` `items[i].0` times. An item without a card (no file, or one
 /// that doesn't read) isn't printed, whatever its count. Not `striped`:
 /// each item's copies together, in the items' order; `striped`: print
-/// runs by rarity, striped by colour, from `seed`.
+/// runs by rarity, striped by color, from `seed`.
 pub fn sequence(items: &[(u32, Option<&Card>)], striped: bool, seed: u64) -> Vec<usize> {
     let count = |&(count, card): &(u32, Option<&Card>)| if card.is_some() { count as usize } else { 0 };
     if !striped {
@@ -53,8 +53,8 @@ pub fn sequence(items: &[(u32, Option<&Card>)], striped: bool, seed: u64) -> Vec
             }
             let mut rng = Rng::new(seed);
             let mut out = Vec::new();
-            // Each slot's colour so far: a run starts where the last ended,
-            // on the same page, and stays clear of its colours.
+            // Each slot's color so far: a run starts where the last ended,
+            // on the same page, and stays clear of its colors.
             let mut colors = Vec::new();
             for run in runs {
                 let color_of: std::collections::HashMap<usize, usize> = run.iter().map(|c| (c.item, c.color)).collect();
@@ -99,26 +99,26 @@ fn spread(cards: usize) -> usize {
 
 /// One layout of a run: the copies in `run` ordered as a striped print run.
 ///
-/// Each step picks a colour, then a card of it:
+/// Each step picks a color, then a card of it:
 ///
-/// - a card or colour with more than half the copies left goes now, or
+/// - a card or color with more than half the copies left goes now, or
 ///   two of it would have to sit side by side later (this rule alone keeps
-///   neighbours apart whenever that is possible at all);
-/// - otherwise not the colour just printed (nor a colour whose only card
+///   neighbors apart whenever that is possible at all);
+/// - otherwise not the color just printed (nor a color whose only card
 ///   left is the card just printed), and, if another is left, not the
-///   colour of the card above on the page ([`COLUMNS`] back), so stripes
+///   color of the card above on the page ([`COLUMNS`] back), so stripes
 ///   run across rows and down columns, and one with a card not printed in
 ///   the last [`PACK`]; among those, one with about as many copies left as the most
-///   (within a quarter), so no colour is left to clump at the end: the
-///   colour above the next slot if it is one of them (it can't go there),
-///   else, on a page's top row, not the colour before last; then by a
-///   seeded shuffle of the colours, reshuffled every eight cards;
-/// - within the colour, the card printed longest ago (never printed first,
+///   (within a quarter), so no color is left to clump at the end: the
+///   color above the next slot if it is one of them (it can't go there),
+///   else, on a page's top row, not the color before last; then by a
+///   seeded shuffle of the colors, reshuffled every eight cards;
+/// - within the color, the card printed longest ago (never printed first,
 ///   in a seeded shuffle), and not the card above on the page, so a
-///   colour's cards take turns and copies of a card are spread as far
+///   color's cards take turns and copies of a card are spread as far
 ///   apart as the run allows.
 ///
-/// A colour with more copies than all the others and one can't be kept
+/// A color with more copies than all the others and one can't be kept
 /// apart; it comes in stretches as short and even as can be.
 /// How many times [`stripe`] lays a run out before it takes the best.
 const ATTEMPTS: usize = 16;
@@ -127,7 +127,7 @@ const ATTEMPTS: usize = 16;
 pub const PACK: usize = 10;
 
 /// One run as a striped print run: the best of a few seeded layouts
-/// ([`stripe_once`]), by how few neighbours on the pages are alike.
+/// ([`stripe_once`]), by how few neighbors on the pages are alike.
 fn stripe(run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usize> {
     let color_of: std::collections::HashMap<usize, usize> = run.iter().map(|c| (c.item, c.color)).collect();
     let spread = spread(run.len());
@@ -145,9 +145,9 @@ fn stripe(run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usize> {
     best.map(|(_, out)| out).unwrap_or_default()
 }
 
-/// How alike neighbours are in a run printed after slots of the colours
+/// How alike neighbors are in a run printed after slots of the colors
 /// `before`: the same card side by side counts most, then the same card
-/// above, then a card again within `spread`, then the same colour side by
+/// above, then a card again within `spread`, then the same color side by
 /// side, then above.
 fn clashes(out: &[usize], before: &[usize], spread: usize, color: impl Fn(usize) -> usize) -> u64 {
     let start = before.len();
@@ -159,7 +159,7 @@ fn clashes(out: &[usize], before: &[usize], spread: usize, color: impl Fn(usize)
         if out[ix.saturating_sub(spread - 1)..ix].contains(&out[ix]) {
             score += 50;
         }
-        // Beside and above: the same card (only in this run), or colour.
+        // Beside and above: the same card (only in this run), or color.
         for (back, card, color) in [(1, 1000, 10), (COLUMNS, 100, 1)] {
             let on_page = if back == 1 { slot % COLUMNS > 0 } else { slot >= COLUMNS };
             if !on_page || at < back {
@@ -178,7 +178,7 @@ fn clashes(out: &[usize], before: &[usize], spread: usize, color: impl Fn(usize)
 fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usize> {
     let start = before.len();
     let total: usize = run.iter().map(|c| c.left).sum();
-    // The seeded shuffle that breaks ties: by card, and by colour.
+    // The seeded shuffle that breaks ties: by card, and by color.
     rng.shuffle(&mut run);
     let mut color_rank = [0usize; ColorGroup::ALL.len()];
     let mut colors: Vec<usize> = (0..color_rank.len()).collect();
@@ -186,7 +186,7 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
     for (rank, color) in colors.into_iter().enumerate() {
         color_rank[color] = rank;
     }
-    // A colour with more copies than all the others and one can't be kept
+    // A color with more copies than all the others and one can't be kept
     // apart; its stretches are then as short and as even as they can be.
     let mut by_color = [0usize; ColorGroup::ALL.len()];
     for copies in &run {
@@ -196,7 +196,7 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
     let max_streak = most.div_ceil(total - most + 1).max(1);
     let spread = spread(run.len());
     let mut last_used: Vec<Option<usize>> = vec![None; run.len()];
-    // Every slot's colour, from the runs before this one on.
+    // Every slot's color, from the runs before this one on.
     let mut recent: Vec<usize> = before.to_vec();
     let mut out = Vec::with_capacity(total);
     for position in 0..total {
@@ -207,19 +207,19 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
         let left = total - position;
         let streak = |c: usize| recent.iter().rev().take_while(|&&r| r == c).count();
         let before_last = recent.len().checked_sub(2).map(|ix| recent[ix]);
-        // The slot above this one on its page, and its colour and card
+        // The slot above this one on its page, and its color and card
         // (when that is of this run).
         let at = start + position;
         let above = (at % PER_PAGE >= COLUMNS).then(|| at - COLUMNS);
         let color_above = above.map(|slot| recent[slot]);
         let item_above = above.and_then(|slot| slot.checked_sub(start)).map(|ix| out[ix]);
-        // The colour above the next slot, which can't go there.
+        // The color above the next slot, which can't go there.
         let next_above = ((at + 1) % PER_PAGE >= COLUMNS).then(|| recent[at + 1 - COLUMNS]);
-        // Skipping a colour (or card) with more than half the copies left
+        // Skipping a color (or card) with more than half the copies left
         // would put two of it side by side later.
         let urgent = |n: usize| 2 * n > left;
         let last_item = out.last().copied();
-        // Whether the colour has a card other than the one just printed.
+        // Whether the color has a card other than the one just printed.
         let fresh = |c: usize| run.iter().any(|r| r.color == c && r.left > 0 && Some(r.item) != last_item);
         let streak_limit = |c: usize| if by_color[c] == most { max_streak } else { 1 };
         let urgent_card = (0..run.len()).find(|&ix| urgent(run[ix].left) && Some(run[ix].item) != last_item);
@@ -233,7 +233,7 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
                 match allowed.iter().copied().find(|&c| urgent(left_by_color[c])) {
                     Some(c) => c,
                     None => {
-                        // Not the colour above on the page, if there's another.
+                        // Not the color above on the page, if there's another.
                         let prefer = |choices: Vec<usize>, avoid: Option<usize>| {
                             let kept: Vec<usize> = choices.iter().copied().filter(|&c| Some(c) != avoid).collect();
                             if kept.is_empty() { choices } else { kept }
@@ -252,21 +252,21 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
                             })
                             .collect();
                         let choices = if spread_out.is_empty() { choices } else { spread_out };
-                        // Any colour with about as many left as the most;
+                        // Any color with about as many left as the most;
                         // the seed decides which.
-                        let most_left = choices.iter().map(|&c| left_by_color[c]).max().expect("a colour");
+                        let most_left = choices.iter().map(|&c| left_by_color[c]).max().expect("a color");
                         let slack = most_left / 4;
                         let choices: Vec<usize> =
                             choices.into_iter().filter(|&c| left_by_color[c] + slack >= most_left).collect();
-                        // In a page's lower rows, the colour above the next
+                        // In a page's lower rows, the color above the next
                         // slot goes now if it can, as it can't go there;
-                        // on a top row, not the colour before last, for variety.
+                        // on a top row, not the color before last, for variety.
                         let choices = match next_above {
                             Some(next) if choices.contains(&next) => vec![next],
                             Some(_) => choices,
                             None => prefer(choices, before_last),
                         };
-                        choices.into_iter().min_by_key(|&c| color_rank[c]).expect("a colour")
+                        choices.into_iter().min_by_key(|&c| color_rank[c]).expect("a color")
                     }
                 }
             }
@@ -286,14 +286,14 @@ fn stripe_once(mut run: Vec<Copies>, before: &[usize], rng: &mut Rng) -> Vec<usi
                         std::cmp::Reverse(ix),
                     )
                 })
-                .expect("a card of that colour")
+                .expect("a card of that color")
         });
         run[pick].left -= 1;
         last_used[pick] = Some(position);
         recent.push(run[pick].color);
         out.push(run[pick].item);
-        // The order rotates between colours tied on copies left, so that
-        // the stripes don't repeat one fixed colour pattern.
+        // The order rotates between colors tied on copies left, so that
+        // the stripes don't repeat one fixed color pattern.
         if position % (ColorGroup::ALL.len()) == ColorGroup::ALL.len() - 1 {
             let mut colors: Vec<usize> = (0..color_rank.len()).collect();
             rng.shuffle(&mut colors);

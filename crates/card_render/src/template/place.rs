@@ -28,7 +28,7 @@ pub(crate) struct Cache(Mutex<(HashMap<Key, Arc<Pixmap>>, usize)>);
 
 const BUDGET: usize = 192 << 20;
 
-/// Images made from placed ones (a frame layer's colours blended), by a
+/// Images made from placed ones (a frame layer's colors blended), by a
 /// key naming everything they're made from; cleared past a budget.
 #[derive(Default)]
 pub(crate) struct Made(Mutex<(HashMap<String, Placed>, usize)>);
@@ -143,7 +143,7 @@ pub(crate) fn resize(src: &Pixmap, w: u32, h: u32) -> Pixmap {
         ImageBuffer::from_raw(sw, sh, src.data().to_vec()).expect("pixmap bytes are RGBA");
     let filter = if w < sw { FilterType::Lanczos3 } else { FilterType::CatmullRom };
     let mut data = image::imageops::resize(&buffer, w, h, filter).into_raw();
-    // Resampling can overshoot: keep colours within their alpha.
+    // Resampling can overshoot: keep colors within their alpha.
     for px in data.chunks_exact_mut(4) {
         let a = px[3];
         px[0] = px[0].min(a);

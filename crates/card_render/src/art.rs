@@ -14,7 +14,7 @@ pub fn load(path: &Path) -> anyhow::Result<RgbaImage> {
     Ok(card::image_file::open(path)?.into_rgba8())
 }
 
-/// `image` scaled to cover `w` × `h` and cropped to it, centred.
+/// `image` scaled to cover `w` × `h` and cropped to it, centered.
 pub fn cover(image: &RgbaImage, w: u32, h: u32) -> RgbaImage {
     let (iw, ih) = (image.width().max(1) as f32, image.height().max(1) as f32);
     let k = (w as f32 / iw).max(h as f32 / ih);

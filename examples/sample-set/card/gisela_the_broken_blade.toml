@@ -5,7 +5,7 @@ mana_cost = "{2}{W}{W}"
 type_line = "Legendary Creature — Angel Horror"
 rarity = "mythic"
 collector_number = "003"
-art_prompt = "A corrupted archangel with one torn wing and a broken silver sword, her armour fused with pale writhing flesh, hovering over a ruined chapel under a blood-red moon"
+art_prompt = "A corrupted archangel with one torn wing and a broken silver sword, her armor fused with pale writhing flesh, hovering over a ruined chapel under a blood-red moon"
 artist = "Codex (AI)"
 rules_text = """
 Flying, first strike, lifelink
@@ -18,7 +18,7 @@ lore = ["characters/gisela-and-bruna", "places/bellwater"]
 [[faces]]
 name = "Brisela, Voice of Nightmares"
 type_line = "Legendary Creature — Eldrazi Angel"
-art_prompt = "A colossal two-headed angel of fused bone, silver armour and pale tentacles rises over a burning cathedral city, four ragged wings spread across a stormy night sky"
+art_prompt = "A colossal two-headed angel of fused bone, silver armor and pale tentacles rises over a burning cathedral city, four ragged wings spread across a stormy night sky"
 rules_text = """
 Flying, first strike, vigilance, lifelink
 Your opponents can't cast spells with mana value 3 or less."""

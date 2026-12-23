@@ -1,5 +1,5 @@
 //! Getting started: connecting an AI (the Codex or Claude CLI, API keys,
-//! mflux) and GitHub. The empty centre shows a welcome with a card for each
+//! mflux) and GitHub. The empty center shows a welcome with a card for each
 //! ([`welcome`]) until both are done, and always while no AI is connected;
 //! each card opens a page in a tab ([`SetupView`]: [`ai_page`],
 //! [`github_page`]) with the steps, what was found and buttons that set the
@@ -40,7 +40,7 @@ impl SetupPage {
     }
 }
 
-/// How the empty centre's welcome shows.
+/// How the empty center's welcome shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Welcome {
     /// Both cards, each with its reason, or its status once done.

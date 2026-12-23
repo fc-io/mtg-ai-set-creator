@@ -1,4 +1,4 @@
-//! The colours of the procedural frames the default template was baked
+//! The colors of the procedural frames the default template was baked
 //! from: one `Look` per frame (the marble, pinline, plates, edges,
 //! parchment, the P/T box and a leveler's band shading).
 
@@ -20,8 +20,8 @@ pub enum Body {
     Beaded,
 }
 
-/// One frame's colours, measured on Scryfall's scans of printed M15
-/// cards (docs/templates.md, "The default's colours").
+/// One frame's colors, measured on Scryfall's scans of printed M15
+/// cards (docs/templates.md, "The default's colors").
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub body: Body,
@@ -30,7 +30,7 @@ pub struct Look {
     pub stone: (u32, u32, u32),
     /// The size of the marble's features (1: about 100 canonical pixels).
     pub grain: f32,
-    /// The coloured band round the plates, the art and the text box.
+    /// The colored band round the plates, the art and the text box.
     pub pinline: u32,
     /// The title and type plates, top and bottom of their gradient.
     pub plate: (u32, u32),
@@ -61,9 +61,9 @@ pub struct Look {
 
 /// A back face's plates, P/T box and text box, measured on Innistrad
 /// Remastered's and March of the Machine's transform backs (white, blue,
-/// black, red, green and gold, two cards each); the artifact, colourless
+/// black, red, green and gold, two cards each); the artifact, colorless
 /// and land ones, which have no printed sample, take their frame's band
-/// colour darkened as the others are. The text box is the front's about
+/// color darkened as the others are. The text box is the front's about
 /// 0.85 as light. The last is a modal double-faced card's back's text
 /// box, lighter: measured on Kaldheim's gods' backs (Sword of the Realms,
 /// Hakka, Throne of Death, Toralf's Hammer, The Ringhart Crest, The
@@ -84,10 +84,10 @@ fn night(frame: Frame, panel: u32) -> (u32, u32, u32, u32) {
 }
 
 /// The P/T box's face over the text box, measured on printed M15 cards
-/// (the median colour of each, on Scryfall's scans; docs/templates.md,
+/// (the median color of each, on Scryfall's scans; docs/templates.md,
 /// "The P/T box and level badge"): white, blue and green over 7 to 9
 /// cards each, black and red over 2, gold over 3, artifact over 2 and
-/// land over 2. Colourless (the Eldrazi frame) has no clean sample: it is
+/// land over 2. Colorless (the Eldrazi frame) has no clean sample: it is
 /// neutral at the artifact's lightness.
 fn pt(frame: Frame) -> [f32; 3] {
     match frame {
@@ -103,16 +103,16 @@ fn pt(frame: Frame) -> [f32; 3] {
     }
 }
 
-/// Luminance of a colour ratio.
+/// Luminance of a color ratio.
 fn luma([r, g, b]: [f32; 3]) -> f32 {
     0.3 * r + 0.59 * g + 0.11 * b
 }
 
 /// A leveler's darkest band over the text box. White, blue and green are
 /// measured on the printed M15 levelers (3, 2 and 3 cards). Only Rise of
-/// the Eldrazi's old frame has black and red ones; M15 kept each colour's
+/// the Eldrazi's old frame has black and red ones; M15 kept each color's
 /// Rise of the Eldrazi darkness (luminance 0.85, 0.83, 0.81 against
-/// 0.87, 0.83, 0.76) and moved its hue as far as the colour's P/T box
+/// 0.87, 0.83, 0.76) and moved its hue as far as the color's P/T box
 /// moved between the frames, which predicts M15 blue and green to 0.02.
 /// Black and red are made that way from their Rise of the Eldrazi bands
 /// (0.806 0.749 0.713 and 0.926 0.725 0.601) and P/T boxes. The frames
@@ -147,12 +147,12 @@ fn band_pt(frame: Frame) -> [f32; 3] {
 }
 
 impl Look {
-    /// The look of a one-coloured (or colourless) frame. The frame body,
-    /// band, plate and text box colours are the median of six printed
-    /// commons per colour (M19, DOM, M20, ELD, KLD, ZNR), the body's at
+    /// The look of a one-colored (or colorless) frame. The frame body,
+    /// band, plate and text box colors are the median of six printed
+    /// commons per color (M19, DOM, M20, ELD, KLD, ZNR), the body's at
     /// its 10th, 50th and 90th percentile of lightness; gold's band and
-    /// text box are a three-colour card's (Korvold, ELD), the land's a
-    /// colourless land's (Reliquary Tower, M19). Moved since toward the
+    /// text box are a three-color card's (Korvold, ELD), the land's a
+    /// colorless land's (Reliquary Tower, M19). Moved since toward the
     /// audit's current printings (docs/templates.md): blue's body cyan as
     /// on Counterspell (FDC) and Delver of Secrets (INR), white's a little
     /// darker and yellower (Serra Angel, FDN), the artifact's bluer (Sol
@@ -208,7 +208,7 @@ impl Look {
     }
 
     /// This look on a double-faced card's back: plates, P/T box and text
-    /// box in their night colours.
+    /// box in their night colors.
     pub fn night(&self) -> Look {
         let ratio = |c: u32, of: u32| {
             let ch = |shift: u32| ((c >> shift) & 0xff) as f32 / ((of >> shift) & 0xff).max(1) as f32;
@@ -222,8 +222,8 @@ impl Look {
         }
     }
 
-    /// A land's look in a colour's (or gold's): the land frame's body
-    /// with the colour's band, plates and P/T box and a text box of its
+    /// A land's look in a color's (or gold's): the land frame's body
+    /// with the color's band, plates and P/T box and a text box of its
     /// own, as printed lands have (measured on the Dominaria United basics
     /// and Dominaria's and Core 2019's dual lands; gold's on Jungle
     /// Shrine).
@@ -241,7 +241,7 @@ impl Look {
         };
         let own = Look::of(color);
         let edge = super::super::canvas::mix(pinline, 0x000000, 0.85);
-        // A land's transform back has the colour's spell back's text box.
+        // A land's transform back has the color's spell back's text box.
         let night_panel = own.night_panel;
         Look {
             pinline,
@@ -256,23 +256,23 @@ impl Look {
         }
     }
 
-    /// The plates of hybrid cards: neutral, the colours in their band
+    /// The plates of hybrid cards: neutral, the colors in their band
     /// (measured on Fireborn Knight and Kitchen Finks).
     pub fn neutral() -> Look {
         Look { plate: (0xcfcac8, 0xcfcac8), ..Look::of(Frame::Colorless) }
     }
 
     /// This look with `effect`, for a card of `frame` (`None`: a land in
-    /// a colour, a hybrid's neutral plates). Measured on Scryfall's scans
-    /// of printed cards, one per colour: nyx on Ghostblade Eidolon, Bident
+    /// a color, a hybrid's neutral plates). Measured on Scryfall's scans
+    /// of printed cards, one per color: nyx on Ghostblade Eidolon, Bident
     /// of Thassa, Doomwake Giant, Anax and Noble Quarry (the body's 10th
     /// and 50th percentile, the stars apart); snow on Search for Glory,
     /// Avalanche Caller, Draugr Necromancer, Tundra Fumarole and Blizzard
-    /// Brawl (plates and text box near white, the colour in the band and
+    /// Brawl (plates and text box near white, the color in the band and
     /// showing through the frost); devoid (Eldrazi Displacer, Benthic
     /// Infiltrator, Complete Disregard, Crumble to Dust, Brood Monitor)
-    /// keeps the colour's frame, drawn see-through. The other frames take
-    /// their own colours the way the five's moved.
+    /// keeps the color's frame, drawn see-through. The other frames take
+    /// their own colors the way the five's moved.
     pub fn with_effect(self, effect: FrameEffect, frame: Option<Frame>) -> Look {
         match effect {
             FrameEffect::Nyx => {
@@ -301,8 +301,8 @@ impl Look {
             }
             // The art showing through the frame, as printed: no frame body
             // (template.toml leaves it out), cream bands whatever the
-            // colour, a title plate in the colour's and the type plate and
-            // text box light grey (template.toml's colourless files), the
+            // color, a title plate in the color's and the type plate and
+            // text box light gray (template.toml's colorless files), the
             // art showing through them all (Eldrazi Displacer, Benthic
             // Infiltrator, Complete Disregard, Crumble to Dust, Brood
             // Monitor: the band #d3ccae, the insides about 62 % opaque).
@@ -310,10 +310,10 @@ impl Look {
         }
     }
 
-    /// This look as one half of a two-colour card's text box: lighter
+    /// This look as one half of a two-color card's text box: lighter
     /// than its own, as printed. Measured on Niv-Mizzet, Parun, Lightning
     /// Helix, Rhythm of the Wild, Kolaghan's Command, Anguished Unmaking,
-    /// Growth Spiral and Dovin's Veto (two to four halves a colour).
+    /// Growth Spiral and Dovin's Veto (two to four halves a color).
     pub fn split_half(self, frame: Frame) -> Option<Look> {
         let panel = match frame {
             Frame::White => 0xf7f6f1,
@@ -326,7 +326,7 @@ impl Look {
         Some(Look { panel, ..self })
     }
 
-    /// The P/T box's face colour.
+    /// The P/T box's face color.
     pub fn pt_face(&self) -> u32 {
         times(self.panel, self.pt)
     }

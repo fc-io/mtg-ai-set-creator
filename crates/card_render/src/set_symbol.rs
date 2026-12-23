@@ -2,10 +2,10 @@
 //! symbol (a card's `set_symbol` ending in `.svg`, an SVG named by
 //! `symbol = "path.svg"` in set.toml, or the template's
 //! `set-symbol/symbol.svg`, where a set keeps it: `card::set_symbol`)
-//! drawn as a silhouette in the rarity's colours inside an outline (the
+//! drawn as a silhouette in the rarity's colors inside an outline (the
 //! template's `[set_symbol.rarity]`), or else the template's gem for the
 //! rarity, drawn as it is. Parts of the SVG with `class="outline"` are
-//! drawn in the outline's colour, not filled: the lines inside a symbol
+//! drawn in the outline's color, not filled: the lines inside a symbol
 //! converted from Magic Set Editor (`mse::symbol::svg`).
 
 use std::path::{Path, PathBuf};
@@ -59,7 +59,7 @@ fn rarity_paint(template: &Template, rarity: Rarity, b: Box2) -> (Paint<'static>
     (fill, paint.outline.rgb)
 }
 
-/// The class of an SVG symbol's parts drawn in the outline's colour.
+/// The class of an SVG symbol's parts drawn in the outline's color.
 const OUTLINE_CLASS: &str = "outline";
 
 /// An SVG symbol: all of it, and, when it has parts of
@@ -78,7 +78,7 @@ fn load_svg(path: &Path) -> Option<(usvg::Tree, Option<usvg::Tree>)> {
     Some((all, fill))
 }
 
-/// Draws the symbol right-aligned at `spec.right`, centred on
+/// Draws the symbol right-aligned at `spec.right`, centered on
 /// `spec.center_y`, and returns its left edge.
 pub fn draw(
     canvas: &mut Canvas,
@@ -103,7 +103,7 @@ pub fn draw(
 }
 
 /// The SVG at `svg` drawn as a regular card of the set at `root` draws
-/// it for `rarity` (the template's colours and outline), alone on a
+/// it for `rarity` (the template's colors and outline), alone on a
 /// transparent image `scale` times the size it has on the card (a card
 /// 744 pixels wide): what the symbol's Preview shows.
 pub fn preview(root: &Path, svg: &Path, rarity: Rarity, scale: f32) -> Option<image::RgbaImage> {
@@ -131,7 +131,7 @@ fn fit(spec: &SetSymbol, tree: &usvg::Tree) -> (Box2, f32) {
     (b, k)
 }
 
-/// The SVG as it is, in its own colours.
+/// The SVG as it is, in its own colors.
 fn draw_tree(canvas: &mut Canvas, spec: &SetSymbol, tree: &usvg::Tree) -> f32 {
     let s = canvas.s;
     let (b, k) = fit(spec, tree);
@@ -140,9 +140,9 @@ fn draw_tree(canvas: &mut Canvas, spec: &SetSymbol, tree: &usvg::Tree) -> f32 {
     b.x
 }
 
-/// The SVG's shape, scaled to fit, filled with the rarity's colours, in
+/// The SVG's shape, scaled to fit, filled with the rarity's colors, in
 /// an outline; `fill` (the SVG without its outline parts), if given, is
-/// the part filled, the rest of the shape drawn in the outline's colour.
+/// the part filled, the rest of the shape drawn in the outline's color.
 fn draw_svg(
     canvas: &mut Canvas,
     template: &Template,
@@ -170,7 +170,7 @@ fn draw_svg(
         None => Mask::from_pixmap(shape.as_ref(), MaskType::Alpha),
     };
     let (fill, outline) = rarity_paint(template, rarity, b);
-    // The outline: the silhouette nudged round, in the outline's colour
+    // The outline: the silhouette nudged round, in the outline's color
     // (and the silhouette itself, under the fill: its outline parts).
     let mut spread = Pixmap::new(cw, ch).expect("the symbol has a size");
     let r = (1.8 * s).round() as i32;
@@ -256,7 +256,7 @@ mod outline_tests {
         let at = |share: f32| canvas.pix.pixel(x, ((top + spec.height * share) * 2.) as u32).unwrap();
         let (fill, line) = (at(0.2), at(0.5));
         assert!(fill.red() > fill.blue() + 40 && fill.alpha() == 255, "gold: {fill:?}");
-        assert!(line.alpha() == 255 && line.red() < 80 && line.green() < 80, "the outline's colour: {line:?}");
+        assert!(line.alpha() == 255 && line.red() < 80 && line.green() < 80, "the outline's color: {line:?}");
     }
 }
 

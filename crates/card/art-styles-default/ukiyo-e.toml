@@ -1,12 +1,12 @@
 name = "Ink and wash / ukiyo-e woodblock"
-description = "Edo-period woodblock print look: bold carved outlines, flat colour, sumi ink washes."
+description = "Edo-period woodblock print look: bold carved outlines, flat color, sumi ink washes."
 prompt = """
 A Japanese woodblock print and sumi-e ink painting hybrid. Bold, calligraphic carved outlines of \
-varying weight; flat areas of colour printed with subtle wood-grain texture and slight \
-misregistration; gradated bokashi sky bands. Stylised waves, clouds and wind drawn as decorative \
-patterns. Elsewhere, loose sumi ink washes in greys and blacks with expressive single-stroke \
+varying weight; flat areas of color printed with subtle wood-grain texture and slight \
+misregistration; gradated bokashi sky bands. Stylized waves, clouds and wind drawn as decorative \
+patterns. Elsewhere, loose sumi ink washes in grays and blacks with expressive single-stroke \
 brushwork. Flattened perspective, layered planes, aged washi paper texture."""
 avoid = "Western oil-painting realism, soft airbrushed gradients, 3D render, photographic lighting, cast shadows, lens blur, any lettering, seals or signature stamps."
 palette = "Prussian blue, vermilion, ochre, soft pink and sage green on warm ivory paper, with deep sumi black."
 mood = "Elegant, poised, with sudden dynamic energy."
-composition = "Asymmetric, with diagonal movement and generous negative space; the subject framed by stylised natural forms."
+composition = "Asymmetric, with diagonal movement and generous negative space; the subject framed by stylized natural forms."

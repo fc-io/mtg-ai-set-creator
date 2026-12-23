@@ -55,7 +55,7 @@ impl Workspace {
                 }
                 NewRun::CommonsSplit => PaletteItem {
                     label: "Commons split A/B".into(),
-                    detail: "two runs, each half the commons in mixed colours, as C1/C2 sheets".into(),
+                    detail: "two runs, each half the commons in mixed colors, as C1/C2 sheets".into(),
                     ..Default::default()
                 },
             })

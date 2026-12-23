@@ -17,9 +17,9 @@ pub const CARD_SIDEBAR_DEFAULT: f32 = 248.;
 /// The narrowest and widest a dock or the sidebar gets.
 pub const MIN_WIDTH: f32 = 160.;
 pub const MAX_WIDTH: f32 = 600.;
-/// What a dock leaves the centre, at the least.
+/// What a dock leaves the center, at the least.
 const MIN_CENTER: f32 = 240.;
-/// The handle's grab area across, centred on the border.
+/// The handle's grab area across, centered on the border.
 const HANDLE_SIZE: Pixels = px(6.);
 
 /// What a handle being dragged resizes.
@@ -79,7 +79,7 @@ impl Widths {
 }
 
 /// A width dragged to `wanted`: within [`MIN_WIDTH`]..[`MAX_WIDTH`], and
-/// leaving the centre [`MIN_CENTER`] of a `window` wide window beside
+/// leaving the center [`MIN_CENTER`] of a `window` wide window beside
 /// `others` (the other dock).
 pub fn clamp_width(wanted: f32, window: f32, others: f32) -> f32 {
     let max = (window - others - MIN_CENTER).min(MAX_WIDTH).max(MIN_WIDTH);
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(clamp_width(100., 1440., 360.), MIN_WIDTH);
         assert_eq!(clamp_width(300., 1440., 360.), 300.);
         assert_eq!(clamp_width(900., 1440., 360.), MAX_WIDTH);
-        // A narrow window leaves the centre its room.
+        // A narrow window leaves the center its room.
         assert_eq!(clamp_width(600., 900., 360.), 300.);
         // Never under the minimum, however small the window.
         assert_eq!(clamp_width(600., 500., 360.), MIN_WIDTH);

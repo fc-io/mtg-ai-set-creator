@@ -1,6 +1,6 @@
 //! `goals.toml`: what the set aims for, in a file of its own in the set's
 //! folder: the goals [`crate::targets::Targets`] holds (what they are
-//! based on, the size, rarities, colours, types, curves, creatures at
+//! based on, the size, rarities, colors, types, curves, creatures at
 //! common) at its top level, so `[targets.rarities]` in an older
 //! `set.toml` is `[rarities]` here. [`crate::project::load_set`] reads it
 //! into `SetMeta::targets`; without it, an older `set.toml`'s `[targets]`

@@ -81,7 +81,7 @@ pub(crate) fn draw_on(
             let window = if card.border() == Border::Borderless { layout.art.borderless } else { layout.art.window };
             let clip = ctx.art_clip(t.canvas);
             if let Some(frame) = template.manifest.layers.iter().find(|l| l.name == "frame").filter(|_| full_art) {
-                // The art softened over the whole card, so its colours
+                // The art softened over the whole card, so its colors
                 // show through the frame, and as it is in the window.
                 let card_box = Box2 { x: 0., y: 0., w: layout.width as f32, h: layout.height as f32 };
                 t.art(card, root, card_box, clip.as_ref(), true);
@@ -150,7 +150,7 @@ pub(crate) struct Draw<'a> {
     pub layout: &'a Layout,
     pub parts: &'a Parts,
     /// A transform or meld card's back: the title, type line and P/T in
-    /// the template's night text colour.
+    /// the template's night text color.
     pub night: bool,
     /// The language drawn in: the name, type line, rules and flavor text
     /// and the fixed words (`card::lang`; the cards' English fields
@@ -170,7 +170,7 @@ fn light_under_collector(card: &Card) -> bool {
 }
 
 impl Draw<'_> {
-    /// Draws `shaped` in `face`'s style (its light colour if `light`),
+    /// Draws `shaped` in `face`'s style (its light color if `light`),
     /// shadow first, with its top left at (`x`, `y`).
     pub(crate) fn text(
         &mut self,
@@ -195,7 +195,7 @@ impl Draw<'_> {
         self.fonts.draw(self.canvas, shaped, x, y, color.rgb, color.alpha)
     }
 
-    /// Draws one shaped line with its caps centred in `b`'s height.
+    /// Draws one shaped line with its caps centered in `b`'s height.
     pub(crate) fn line(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, b: Box2) {
         let baseline = b.center_y() + self.fonts.cap_height(face) * shaped.size / 2.;
         self.text(face, shaped, x, baseline - shaped.baseline(), false);
@@ -217,7 +217,7 @@ impl Draw<'_> {
     }
 
     /// Shaped rules text with its top left at canonical (`x`, `y`) and its
-    /// symbols inline, centred on the capitals.
+    /// symbols inline, centered on the capitals.
     pub fn rich(&mut self, shaped: &crate::text::Shaped, x: f32, y: f32) {
         self.rich_in(Face::Rules, shaped, x, y);
     }
@@ -227,14 +227,14 @@ impl Draw<'_> {
         self.rich_ringed(face, shaped, x, y, None, false);
     }
 
-    /// [`Draw::rich_in`] in the style's `on_light` colour when `light`.
+    /// [`Draw::rich_in`] in the style's `on_light` color when `light`.
     pub(crate) fn rich_light(&mut self, face: Face, shaped: &crate::text::Shaped, x: f32, y: f32, light: bool) {
         self.rich_ringed(face, shaped, x, y, None, light);
     }
 
-    /// [`Draw::rich_in`], each symbol on a disc `ring` (colour, width)
+    /// [`Draw::rich_in`], each symbol on a disc `ring` (color, width)
     /// wider than it, to stand out on a dark ground; in the style's
-    /// `on_light` colour when `light`.
+    /// `on_light` color when `light`.
     pub(crate) fn rich_ringed(
         &mut self,
         face: Face,
@@ -292,7 +292,7 @@ impl Draw<'_> {
         let laid = self.fonts.fit_rules_in(&paras, area, None, &spec, Face::Prompt);
         let on_light = !matches!(frame, Frame::Black | Frame::Blue | Frame::Red | Frame::Green);
         for (shaped, _, x, y) in &laid.paras {
-            // Centre each line in the window.
+            // Center each line in the window.
             let left = x + (area.w - shaped.width()) / 2.;
             self.text(Face::Prompt, shaped, left, *y, on_light);
         }
@@ -354,7 +354,7 @@ impl Draw<'_> {
             Some(b) => b.x,
             None => set_symbol::draw(self.canvas, self.template, spec_symbol, card, set, root),
         };
-        // After a costless back's colour indicator.
+        // After a costless back's color indicator.
         let indicator = self.layout.indicator.filter(|_| {
             self.night
                 && card.mana_cost.as_deref().unwrap_or("").trim().is_empty()
@@ -374,7 +374,7 @@ impl Draw<'_> {
         let layout = self.layout;
         let spec = &layout.rules;
         if let Some(symbol) = basic_land_symbol(card) {
-            // As printed on basic lands: the colour's emblem, large, about
+            // As printed on basic lands: the color's emblem, large, about
             // three quarters of the text box's height.
             let h = spec.panel.h * 0.76;
             let rect = Box2 { x: spec.panel.x, y: spec.panel.center_y() - h / 2., w: spec.panel.w, h };
@@ -476,9 +476,9 @@ impl Draw<'_> {
         }
     }
 
-    /// A loyalty ability's cost badge centred on (`cx`, `cy`), the
+    /// A loyalty ability's cost badge centered on (`cx`, `cy`), the
     /// template's plus, minus or zero image; returns the box its text is
-    /// centred in.
+    /// centered in.
     fn badge(&mut self, cx: f32, cy: f32, [w, h]: [f32; 2], cost: &str) -> Box2 {
         let spec = &self.template.manifest.loyalty;
         let (file, part) = if cost.starts_with('+') {
@@ -591,7 +591,7 @@ impl Draw<'_> {
 }
 
 /// A basic land whose text is only its mana ability's reminder (or
-/// nothing): the symbol of the one colour it makes.
+/// nothing): the symbol of the one color it makes.
 pub(crate) fn basic_land_symbol(card: &Card) -> Option<Symbol> {
     let rules = card.rules_text.as_deref().unwrap_or("").trim();
     let reminder = rules.is_empty() || (rules.starts_with('(') && rules.ends_with(')'));

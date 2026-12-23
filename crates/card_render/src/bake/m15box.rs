@@ -1,10 +1,10 @@
 //! The M15 frame's P/T box and a leveler's LEVEL badge, as printed: one
 //! construction for both (they are the same element, and on a leveler
-//! the same colour). A flat face in the frame's P/T colour sits in a rim
+//! the same color). A flat face in the frame's P/T color sits in a rim
 //! a little lighter than it, a soft shadow lies inside its top and right
 //! edges, and a drop shadow falls below it, wider than the box. The
 //! numbers are measured on an average of 16 boxes and badges (8 printed
-//! M15 levelers, both level bands), each over its face's colour
+//! M15 levelers, both level bands), each over its face's color
 //! (docs/templates.md, "The P/T box and level badge").
 
 use resvg::tiny_skia::{
@@ -19,7 +19,7 @@ use crate::layout::Box2;
 struct Style {
     /// The rim's width: left, top, right (or the point's sides), bottom.
     rim: [f32; 4],
-    /// The rim's colour over the face's, at its top and at its bottom.
+    /// The rim's color over the face's, at its top and at its bottom.
     rim_light: (f32, f32),
     /// The darkness of the shadow inside the face's top edge, and inside
     /// its right edge (or the point's upper side) at the top and bottom.
@@ -111,7 +111,7 @@ fn draw(canvas: &mut Canvas, b: Box2, look: &Look, style: &Style, outline: impl 
     let grown = outline([-SPREAD; 4]);
     let mut shadow = alpha(w, h, &grown, Transform::from_scale(s, s).post_translate(DROP.0 * s, DROP.1 * s));
     blur(&mut shadow, BLUR * s);
-    paint_through(canvas, &shadow, Color::from_rgba(0., 0., 0., SHADOW).expect("a colour"));
+    paint_through(canvas, &shadow, Color::from_rgba(0., 0., 0., SHADOW).expect("a color"));
 
     // The rim, then the face.
     let face = look.pt_face();
@@ -139,7 +139,7 @@ fn draw(canvas: &mut Canvas, b: Box2, look: &Look, style: &Style, outline: impl 
         let keep = PixmapPaint { blend_mode: BlendMode::DestinationIn, ..Default::default() };
         band.draw_pixmap(0, 0, inside.as_ref(), &keep, Transform::identity(), None);
     }
-    paint_through(canvas, &top_band, Color::from_rgba(0., 0., 0., style.top_shadow).expect("a colour"));
+    paint_through(canvas, &top_band, Color::from_rgba(0., 0., 0., style.top_shadow).expect("a color"));
     let (r0, r1) = style.right_shadow;
     let paint = gradient_alpha((0., b.y), (0., b.bottom()), &[(0., 0, r0), (1., 0, r1)]);
     paint_through_with(canvas, &right_band, &paint);

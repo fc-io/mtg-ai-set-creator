@@ -73,7 +73,7 @@ pub(crate) enum RunAction {
 /// A line of a dropdown.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Row {
-    /// A section's name, greyed.
+    /// A section's name, grayed.
     Label(String),
     Separator,
     /// A choice, ticked when `checked`.
@@ -235,7 +235,7 @@ pub(super) fn foils_menu(recipe: &Recipe) -> Option<Menu> {
 }
 
 /// One dropdown per slot key ([`slot_keys`]): the set's runs to tick,
-/// and the default when the slot falls back; labelled `rare-sheet`,
+/// and the default when the slot falls back; labeled `rare-sheet`,
 /// `default (4 runs)`, `none ⚠`.
 pub(super) fn source_menus(recipe: &Recipe, runs: &[(String, String)]) -> Vec<(Slot, Menu)> {
     let mut menus = Vec::new();

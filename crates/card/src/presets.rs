@@ -30,7 +30,7 @@ pub struct Preset {
     /// Nonland cards by mana value 0 to 7+.
     pub curve: [u32; CURVE_MAX + 1],
     pub types: Types,
-    /// Each mono colour's nonland commons by mana value 0 to 7+.
+    /// Each mono color's nonland commons by mana value 0 to 7+.
     pub common_curve: CommonCurve,
 }
 
@@ -94,7 +94,7 @@ impl Preset {
         [t.creature, t.instant, t.sorcery, t.enchantment, t.artifact, t.planeswalker, t.land, t.other]
     }
 
-    /// A mono colour's commons by mana value (WUBRG index).
+    /// A mono color's commons by mana value (WUBRG index).
     pub fn common_curve(&self, color: usize) -> [u32; CURVE_MAX + 1] {
         let c = &self.common_curve;
         [c.w, c.u, c.b, c.r, c.g][color.min(4)]
@@ -158,7 +158,7 @@ mod tests {
         for preset in all() {
             let size = preset.size;
             assert_eq!(preset.rarities().iter().sum::<u32>(), size, "{} rarities", preset.id);
-            assert_eq!(preset.colors().iter().sum::<u32>(), size, "{} colours", preset.id);
+            assert_eq!(preset.colors().iter().sum::<u32>(), size, "{} colors", preset.id);
             // A card counts once per type it has, so at least once.
             assert!(preset.types().iter().sum::<u32>() >= size, "{} types", preset.id);
             let nonland = size - preset.colors.land;

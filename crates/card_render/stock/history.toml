@@ -1,5 +1,5 @@
 # Every file and TOML value the default card template has had, so a set's
-# old copies of them are recognised (src/template/stock.rs). Made by
+# old copies of them are recognized (src/template/stock.rs). Made by
 # `card-render stock-history`; run it after changing template-default/.
 
 hashes = [
@@ -39,6 +39,7 @@ hashes = [
     "0781e4b1a6170f2dba9c6056e28495ac",
     "078fe4029dbd5d613e25ee07e5aebfa0",
     "07acd667108ee7ed85d804dd2b4bd348",
+    "07cd7bff0bb629e736818478def35840",
     "080d79612765af80051af8139f246936",
     "082cae40a7a85ed7ca51e694ad6251a1",
     "08477e1ec3f96847cdd7c3b499e5599a",
@@ -202,6 +203,7 @@ hashes = [
     "29699d9b1b529f7f0518f56559409481",
     "29a9945e8e29d15f69d5282caea4ad63",
     "29cc339e293c400605fc6a68b33ea753",
+    "2a184e8202f1125db820783385af84c7",
     "2a30391a1075c432836aaba352b96f5b",
     "2a4f963162207fa2981e7f472593a058",
     "2a79a5eae63339534fd89284961d3064",
@@ -216,6 +218,7 @@ hashes = [
     "2d6f6d5db046495e60b3f27f868be503",
     "2d974ccd8592bb2e973c952161c86a95",
     "2d9d5df0ac03ecf867c5849381907160",
+    "2da3095285c0f3e532a3d96f73427816",
     "2da5b993ed77d6ae5a71558f7cdc94c1",
     "2df4cb8a0e45bc497925cd6413a94a69",
     "2e0a227455af20cce7276034f7125f12",
@@ -336,6 +339,7 @@ hashes = [
     "44f9f93502fc53e99345b34b0b3a7359",
     "452e0c88e980e02a87da2aa1e8ed0d78",
     "454b1ffe0a8050acacc47d9387917b2a",
+    "4574ca6c7b0184fd2ef5691349718314",
     "4593c3b9a2e376c66e44526c7e7c58d8",
     "45e1169e395e9222c01d8f035b19eb41",
     "466e7e3aca604ae390ffed1aca6e2d4c",
@@ -374,6 +378,7 @@ hashes = [
     "4cc377dba9c88c655fea19ab441a9bd5",
     "4cfde3127b61f1af6ef9151296ad3ebd",
     "4d3551a23efc77c446e2ab18439ed018",
+    "4d46abd875ec38d62b4c7e8a3af7e5d6",
     "4dc2d50716f73115492ab92c6814a426",
     "4dc4018045a3b2eebadab5284dfcbed6",
     "4e15791502c1d6611dd13503cbfb76a4",
@@ -576,6 +581,7 @@ hashes = [
     "7bee34d86e82bf6501b90cde64962322",
     "7cbb6171887ba7835340c38b53508614",
     "7cc69fcdf573db974637fc13e94efbf5",
+    "7d4db813f6bb7cfa804503bf50d3121f",
     "7dac392da4dd7e71a3600ddc6f8cd221",
     "7e09bf4b976df29624baeacdaccf8ee4",
     "7e6089e8a18b875c09df9902bc823203",
@@ -592,6 +598,7 @@ hashes = [
     "805bfff8dd475a0bfad3c0fc4ec8fd72",
     "80fb9e88ee78010c2f5c135f82b70be0",
     "813334a4398dfbf35eb89eabc59f65d6",
+    "817b722854fce8663cbc337e20702ffc",
     "818652f04db21b1f9cd841e360e94aa7",
     "82206493b60418b2287b1c816d5040ec",
     "8259937d3301d6d2213949a5642ce959",
@@ -609,6 +616,7 @@ hashes = [
     "86948036a1e899ee415a189de34b5dcb",
     "86b33d78090b334173b554b27b4a4280",
     "86e000214aa6522d3e582f0a2b9fee2b",
+    "86feb0a85cc7a921fac4e76c8cf78d72",
     "87398ca665dd8c989b590d3c932beb49",
     "875b53bbca478cba4381b1ae183bdb3f",
     "87a715cdac6e30e8a9141a0bcafe331b",
@@ -690,6 +698,7 @@ hashes = [
     "94f24e4fa52df37a5e4c12783d18b96f",
     "9546604f4ab9d0c4a7279832e3141701",
     "9573a42bb6dbcedaa911b13e4e8217af",
+    "968ad2940ea0f315c61c999f2592ae89",
     "96b0dbe717dd884755396c590ebc78ff",
     "9774145bf0b3f4cd8dbf700012273c8b",
     "97f3d45530d1abdd9e935e86745c37dd",
@@ -731,6 +740,7 @@ hashes = [
     "a02670360986a8a10a68c02b79868267",
     "a04f278a710699f98cd58d0907b82eb0",
     "a065e1674287e76440cec9fdab74cc18",
+    "a07d37ae2ee9200fa7845d5292a2e705",
     "a0f8e20705c5ed1834268664a58fec2d",
     "a17cf5a9bd006cc6436af053d7280fe1",
     "a1cab79ece8c3a28de7a30399c606953",
@@ -837,6 +847,7 @@ hashes = [
     "b8b7e612e7e6cb43b1a5eeabb64f3c73",
     "b8eddd1d443e939fff4e5e7a1e9987c2",
     "b9283e984552754d4a5f5d8b00061e5a",
+    "b99ff2779c2060f64018451802973aa2",
     "b9bb8eb52161097dfc5b5c5c512a4fff",
     "b9d782522cd58114e0ff5be7849878da",
     "b9e5d7d9202f7fa6cb2ee8033d96ffc5",
@@ -877,7 +888,10 @@ hashes = [
     "c1e0afe4e2d12e8eef17c8c8e9309a56",
     "c1fd02ba00d4a8e29c897b717a61f170",
     "c23cfbd81721107bd18031448f70ea0f",
+    "c249a107b1e25052e71ad542fb5a70d4",
     "c2513947e4dd5071a451e5d5efcc6a1b",
+    "c2ad34450532a4bcdd8ce69ea51b47ca",
+    "c3198b3eb7dc4aac40af5debac79cc37",
     "c3401205983a08177894b97a5d3b0b52",
     "c37685198eb3679d2c89f4ac90b19e31",
     "c3ae26e2692318daba5c5113faa7e6b7",
@@ -895,6 +909,7 @@ hashes = [
     "c65bc57cf55a6a083e4d1329bc0a9b28",
     "c6610aed3b07340e79d53cfe7104383a",
     "c6ca95d1e6f654bbb0ec9deb32c211b3",
+    "c728cf679a5c5d2dfd75ffc42d2928cf",
     "c728e6660a72f677b68d0179dc7a19d2",
     "c73753cf474073dfc5bcb5cb8709f0b4",
     "c76183d32fa37aae89b78e3701b0400f",
@@ -1152,6 +1167,7 @@ hashes = [
     "fc760babf94971567582e433830854dc",
     "fc94be32936443eb3066e4579069d48c",
     "fcf99ebeb4895d9ab1482ccf412fe011",
+    "fdc024477e258515078b21edbee3d9ba",
     "fdf509ebbbc3bdbaeb09a5379f51e130",
     "fdfb23994962bff81d377458129df4d5",
     "fe0ff780011ff939be9bdd87383bf7c5",
@@ -1614,7 +1630,7 @@ width = [744]
 [values."layouts/planeswalker.toml"]
 "art.borderless" = [[0, 0, 744, 546], [0, 0, 744, 1039]]
 "art.window" = [[55, 115, 634, 400], [55, 115, 634, 845], [56, 115, 632, 400]]
-"collector.box" = [[49, 970, 560, 34], [30, 984, 560, 34], [49, 971, 560, 34]]
+"collector.box" = [[49, 970, 560, 34], [49, 971, 560, 34], [30, 984, 560, 34]]
 "collector.size" = [18, 16]
 corner_radius = [37.2]
 "cost.center_y" = [80]
@@ -2060,7 +2076,7 @@ size = [[1488, 2078]]
 "text.type.color" = ["#111010"]
 "text.type.font" = ["fonts/Spectral-Bold.ttf"]
 "text.type.weight" = [700]
-version = [4, 2, 1, 5, 3]
+version = [4, 2, 5, 1, 3]
 
 [[values."template.toml"."layers.adventure"]]
 name = "adventure"
@@ -2297,26 +2313,6 @@ when = "text"
 name = "textbox"
 file = "frames/{frame}/textbox.png"
 box = "rules"
-margin = [10, 10, 10, 10]
-slice = [16, 16, 16, 16]
-pinline_mask = "masks/pinline/textbox.png"
-land_tint = 0.6
-when = "text"
-gold_split = true
-
-[[values."template.toml"."layers.textbox"]]
-name = "textbox"
-file = "frames/{frame}/textbox.png"
-box = "rules"
-margin = [10, 10, 10, 10]
-slice = [16, 16, 16, 16]
-pinline_mask = "masks/pinline/textbox.png"
-land_tint = 0.6
-
-[[values."template.toml"."layers.textbox"]]
-name = "textbox"
-file = "frames/{frame}/textbox.png"
-box = "rules"
 margin = [8, 8, 8, 8]
 slice = [16, 16, 16, 16]
 pinline_mask = "masks/pinline/textbox.png"
@@ -2324,6 +2320,26 @@ land_tint = 0.6
 when = "text"
 gold_split = true
 split_file = "frames/{frame}/textbox-split.png"
+
+[[values."template.toml"."layers.textbox"]]
+name = "textbox"
+file = "frames/{frame}/textbox.png"
+box = "rules"
+margin = [10, 10, 10, 10]
+slice = [16, 16, 16, 16]
+pinline_mask = "masks/pinline/textbox.png"
+land_tint = 0.6
+when = "text"
+gold_split = true
+
+[[values."template.toml"."layers.textbox"]]
+name = "textbox"
+file = "frames/{frame}/textbox.png"
+box = "rules"
+margin = [10, 10, 10, 10]
+slice = [16, 16, 16, 16]
+pinline_mask = "masks/pinline/textbox.png"
+land_tint = 0.6
 
 [[values."template.toml"."layers.title"]]
 name = "title"

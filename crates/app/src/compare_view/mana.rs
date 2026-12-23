@@ -1,7 +1,7 @@
 //! The Mana cost overview's charts, under a summary of the type the
 //! filter picks (`card::compare::types`), for the nonland cards: the mana value
-//! curve, coloured pip
-//! intensity, generic against coloured mana and X costs, and each colour
+//! curve, colored pip
+//! intensity, generic against colored mana and X costs, and each color
 //! group's cost shapes. A bar lists its cards under its chart.
 
 use std::rc::Rc;
@@ -18,12 +18,12 @@ use super::charts::{self, OnBar, average, count, count_color, note, paired_bars,
 use crate::theme;
 use crate::zoom::pt;
 
-/// How far an average mana value, or coloured pips per card, may be from
+/// How far an average mana value, or colored pips per card, may be from
 /// the goal's and still be on it.
 const MANA_VALUE_SLACK: f32 = 0.25;
 const PIPS_SLACK: f32 = 0.2;
 
-/// How many of a colour group's cost shapes are listed.
+/// How many of a color group's cost shapes are listed.
 const SHAPES_SHOWN: usize = 8;
 
 impl CompareView {
@@ -62,7 +62,7 @@ impl CompareView {
             Some(Selection::Pips(k)) => Some(*k),
             _ => None,
         };
-        let intensity = panel("COLOURED PIPS · MOST OF ONE COLOUR", 340., &colors)
+        let intensity = panel("COLORED PIPS · MOST OF ONE COLOR", 340., &colors)
             .children(INTENSITY.iter().enumerate().map(|(k, label)| {
                 let pair = stats.intensity[k];
                 let on: OnBar = Rc::new(|this, k, cx| this.select(Selection::Pips(k), cx));
@@ -96,7 +96,7 @@ impl CompareView {
         TypeSummary::of(comparison, self.untyped.as_ref().unwrap_or(comparison), &self.applied.types)
     }
 
-    /// Generic against coloured mana, and X costs.
+    /// Generic against colored mana, and X costs.
     fn render_mix(&self, stats: &ManaCostStats, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let share = stats.colored_share();
@@ -104,13 +104,13 @@ impl CompareView {
         let x_selected = self.selection == Some(Selection::X);
         let on_x: OnBar = Rc::new(|this, _, cx| this.select(Selection::X, cx));
         let per_card = |n: f32, cards: f32| if cards > 0. { n / cards } else { 0. };
-        panel("GENERIC AND COLOURED MANA · X COSTS", 340., &colors)
-            .child(share_row(("mana-mix", 0), "Coloured pips", share, stats.colored, false, None, cx))
+        panel("GENERIC AND COLORED MANA · X COSTS", 340., &colors)
+            .child(share_row(("mana-mix", 0), "Colored pips", share, stats.colored, false, None, cx))
             .child(share_row(("mana-mix", 1), "Generic mana", generic_share, stats.generic, false, None, cx))
             .child(share_row(("mana-mix", 2), "X costs", stats.x.shares(stats.cards), stats.x, x_selected, Some(on_x), cx))
             .child(note(
                 format!(
-                    "Per card: {:.1} coloured pips and {:.1} generic (goal {:.1} and {:.1}). A hybrid or {{2/W}} is one pip.",
+                    "Per card: {:.1} colored pips and {:.1} generic (goal {:.1} and {:.1}). A hybrid or {{2/W}} is one pip.",
                     per_card(stats.colored.ours, stats.cards.ours),
                     per_card(stats.generic.ours, stats.cards.ours),
                     per_card(stats.colored.goal, stats.cards.goal),
@@ -121,7 +121,7 @@ impl CompareView {
             .children(self.render_selection(|s| *s == Selection::X, cx))
     }
 
-    /// Each colour group's most common cost shapes, yours beside the
+    /// Each color group's most common cost shapes, yours beside the
     /// goal's.
     fn render_shapes(&self, stats: &ManaCostStats, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
@@ -206,7 +206,7 @@ impl CompareView {
                 .when(more > 0, |el| el.child(note(format!("+ {more} more"), &colors)))
         });
         let shown = stats.cards;
-        panel("COST SHAPES BY COLOUR · YOURS AND THE GOAL'S", 340., &colors)
+        panel("COST SHAPES BY COLOR · YOURS AND THE GOAL'S", 340., &colors)
             .child(div().flex().flex_row().flex_wrap().gap_x_5().gap_y_3().children(groups))
             .child(note(
                 format!(
@@ -222,7 +222,7 @@ impl CompareView {
 
 /// The summary panel at the top, as the Creature overview's: "INSTANTS"
 /// (or "NONLAND CARDS" with no type picked), its count, share of the
-/// cards shown, average mana value and coloured pips per card, each beside
+/// cards shown, average mana value and colored pips per card, each beside
 /// the goal's.
 fn render_type_summary(summary: &TypeSummary, colors: &theme::ThemeColors) -> Div {
     let known = summary.goal_known;
@@ -257,7 +257,7 @@ fn render_type_summary(summary: &TypeSummary, colors: &theme::ThemeColors) -> Di
     ];
     if !summary.lands_only() {
         figures.push(averaged("Average mana value", summary.average_mana_value, MANA_VALUE_SLACK));
-        figures.push(averaged("Coloured pips per card", summary.pips_per_card, PIPS_SLACK));
+        figures.push(averaged("Colored pips per card", summary.pips_per_card, PIPS_SLACK));
     }
     charts::summary(summary.heading.clone(), figures, colors).when(summary.lands_only(), |el| {
         el.child(note("Lands have no mana cost, so there's no mana value or pips to show.", colors))

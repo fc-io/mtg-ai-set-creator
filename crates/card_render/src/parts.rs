@@ -72,7 +72,7 @@ pub(crate) fn place(template: &Template, rel: &str, rect: Box2, slice: [f32; 4],
 }
 
 /// The box the part file `rel` fills inside `rect`, keeping its shape,
-/// centred on `rect`'s middle (and right-aligned when `right`).
+/// centered on `rect`'s middle (and right-aligned when `right`).
 pub(crate) fn contained(template: &Template, rel: &str, rect: Box2, right: bool) -> Option<Box2> {
     let (w, h) = natural_size(template, rel)?;
     let k = (rect.w / w).min(rect.h / h);
@@ -131,7 +131,7 @@ pub fn available(card: &Card, root: &Path) -> Vec<String> {
 /// The file a new override of `part` starts from, and its extension: the
 /// part as the card shows it now (its current override, else the set's
 /// template file, else the default's). A frame layer is the card's
-/// composite (two colours, land tint) at the template's image scale.
+/// composite (two colors, land tint) at the template's image scale.
 pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Vec<u8>, String)> {
     let template = Template::for_set(root);
     let parts = Parts::for_card(root, card);

@@ -116,7 +116,7 @@ struct Inner {
 
 impl Inner {
     /// The job to run next, taken from the queue, with the class it ran
-    /// as; dropping cancelled jobs on the way.
+    /// as; dropping canceled jobs on the way.
     fn take(&mut self, now: u64) -> Option<(Entry, Class)> {
         self.queued.retain(|entry| !entry.ticket.cancelled.load(Ordering::Relaxed));
         let background_ok = self.workers <= 1 || self.running_background + 1 < self.workers;

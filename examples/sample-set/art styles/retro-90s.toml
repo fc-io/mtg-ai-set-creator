@@ -4,10 +4,10 @@ prompt = """
 Mid-1990s fantasy card illustration painted traditionally in gouache, acrylic and oil on \
 illustration board, then scanned. Visible brush texture, slightly chalky opaque gouache passages, \
 modest detail and occasionally rough, hand-made rendering. Earnest sword-and-sorcery character \
-designs, practical armour, robes and creatures from classic bestiaries. Simple theatrical \
+designs, practical armor, robes and creatures from classic bestiaries. Simple theatrical \
 lighting, often a strong single light source. Backgrounds painted loosely, sometimes an abstract \
-colour field or a moody landscape."""
+color field or a moody landscape."""
 avoid = "Modern hyper-polished digital painting, photobash textures, lens flares, glossy highlights, anime styling, dynamic camera angles typical of 2020s art, smooth gradients."
 palette = "Slightly muted, earthy palette with saturated primaries in costumes; warm browns, olive greens, deep reds and twilight blues."
 mood = "Earnest, mysterious, a little strange: classic tabletop fantasy."
-composition = "Centred, straightforward framing; the subject often in three-quarter view, filling the frame."
+composition = "Centered, straightforward framing; the subject often in three-quarter view, filling the frame."

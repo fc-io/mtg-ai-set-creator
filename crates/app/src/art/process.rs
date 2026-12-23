@@ -1,6 +1,6 @@
 //! Running a command for a backend (`curl`, `mflux-generate`, `codex`) on a
 //! thread of its own: its input on stdin, its output collected, and the
-//! process killed when the future is dropped (cancelled) or, with
+//! process killed when the future is dropped (canceled) or, with
 //! [`run_for`], when it takes too long.
 
 use std::io::{Read as _, Write as _};
@@ -101,7 +101,7 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
                     Err(TimedOut { program, timeout: timeout.unwrap_or_default(), out }.into())
                 }
                 Some(status) if status.success() => Ok(out),
-                // Taken by the guard: cancelled.
+                // Taken by the guard: canceled.
                 None => bail!("{program} was stopped"),
                 Some(status) => {
                     let body = String::from_utf8_lossy(&out);

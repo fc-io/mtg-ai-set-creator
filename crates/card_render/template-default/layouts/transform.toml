@@ -1,7 +1,7 @@
 # A transforming double-faced card's sides: the M15 frame with a mark by
 # the name (the template's faces.sun on the front, faces.moon at the
 # right end of the back's title), the back's P/T on the front, and a
-# costless back's colour indicator. Planeswalker sides use planeswalker.toml. Boxes are
+# costless back's color indicator. Planeswalker sides use planeswalker.toml. Boxes are
 # [x, y, width, height] on a 744 × 1039 card, as in m15.toml.
 
 name = "transform"
@@ -10,7 +10,7 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border.
+# The colored frame inside the border.
 frame = [30, 30, 684, 900]
 frame_radius = 12
 frame_corners = [12, 12, 58, 58]
@@ -22,7 +22,7 @@ stamp = [322, 944, 100, 44]
 # right end, as printed since March of the Machine.
 face_icon = [42, 51, 58, 58]
 face_icon_back = [642, 51, 58, 58]
-# A costless back's colour indicator, left of the type line.
+# A costless back's color indicator, left of the type line.
 indicator = [60, 601, 27, 27]
 # The back's power and toughness on the front, and the notch in the text
 # box's band beside it.

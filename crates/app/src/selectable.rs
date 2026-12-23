@@ -24,7 +24,7 @@ use gpui_kit::*;
 use crate::theme;
 use crate::zoom::pt;
 
-/// Added and removed lines' colours.
+/// Added and removed lines' colors.
 pub const ADDED: u32 = 0xa1c181;
 pub const REMOVED: u32 = 0xd07277;
 /// The key context of a pane, for its ⌘C and ⌘A.
@@ -161,7 +161,7 @@ impl Pane {
     }
 
     /// `lines` (a diff, or plain text as `Same` lines) in the buffer font,
-    /// coloured as a diff, with a gutter of numbers and signs when
+    /// colored as a diff, with a gutter of numbers and signs when
     /// `gutter`; `name` tells the lines' views apart.
     pub fn lines(
         &self,

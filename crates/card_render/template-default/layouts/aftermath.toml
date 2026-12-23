@@ -12,7 +12,7 @@ height = 639
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border, its text box standing on the
+# The colored frame inside the border, its text box standing on the
 # border below it, as on a whole card (measured on Destined // Lead).
 frame = [30, 30, 684, 500]
 frame_radius = 12

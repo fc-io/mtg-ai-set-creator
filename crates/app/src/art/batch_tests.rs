@@ -45,11 +45,11 @@ fn cancel_all_stops_pending_and_running_and_retry_queues_them_again() {
     batch.finish(0, Ok("art/a.png".into()));
     assert_eq!(batch.start_next(), Some(1));
     assert_eq!(batch.cancel_all(), [1]);
-    // A job that ends after being cancelled doesn't count.
+    // A job that ends after being canceled doesn't count.
     batch.finish(1, Ok("art/b.png".into()));
     assert_eq!(batch.counts(), Counts { done: 1, cancelled: 3, ..Counts::default() });
     assert!(batch.is_finished());
-    assert_eq!(batch.status_line(), "Art: 1 done, 3 cancelled");
+    assert_eq!(batch.status_line(), "Art: 1 done, 3 canceled");
     assert_eq!(batch.retry_failed(), 3);
     assert_eq!(batch.counts(), Counts { done: 1, pending: 3, ..Counts::default() });
     assert_eq!(batch.start_next(), Some(1));
@@ -295,7 +295,7 @@ fn the_set_page_strip_says_how_far_the_batch_is() {
     assert_eq!(batch.fraction(), 0.5);
     batch.cancel_all();
     assert_eq!(batch.fraction(), 1.);
-    assert_eq!(batch.count_line(), "1 done, 1 failed, 2 cancelled");
+    assert_eq!(batch.count_line(), "1 done, 1 failed, 2 canceled");
     assert_eq!(batch.retry_failed(), 3);
     assert_eq!(batch.fraction(), 0.25);
 }

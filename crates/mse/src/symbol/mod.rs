@@ -1,7 +1,7 @@
 //! MSE's set symbols (`.mse-symbol` files, the same indented format as the
 //! `set` file): parts that are shapes (closed paths of control points,
 //! each segment a line or a cubic curve), symmetries (copies of their
-//! parts rotated or reflected round a centre) and groups, each shape
+//! parts rotated or reflected round a center) and groups, each shape
 //! combined with those under it (`merge`, `subtract`, `intersection`,
 //! `difference`, `overlap`, `border`). Read with [`parse`], drawn as an
 //! SVG with [`svg::to_svg`] (as MagicSetEditor2's `SymbolViewer` draws

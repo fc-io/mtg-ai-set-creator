@@ -28,7 +28,7 @@ impl AssetSource for Assets {
     }
 }
 
-/// The colour of a card's review flag: One Dark's yellow.
+/// The color of a card's review flag: One Dark's yellow.
 pub const FLAG_COLOR: u32 = 0xe5c07b;
 
 /// The flag of a card flagged for review (`card::flags`), as the file

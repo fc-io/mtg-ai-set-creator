@@ -2,7 +2,7 @@
 //! Art…" and "Draw All Art in a Style…" in the app
 //! (`workspace/art_batch.rs`), `generate-art --missing` and `--all`
 //! (`art_cli.rs`). [`Batch`] is the queue's state, with no window and no
-//! backend: each item is pending, running, done, failed or cancelled; at
+//! backend: each item is pending, running, done, failed or canceled; at
 //! most `parallel` run at once ([`Batch::start_next`]). [`run_all`] drives
 //! a batch to the end with any async job, as the CLI and the tests do; the
 //! workspace drives it with its own art jobs.
@@ -287,7 +287,7 @@ impl Batch {
     }
 
     /// Records a running item's result: the art written, or the error.
-    /// Items not running (cancelled meanwhile) keep their state.
+    /// Items not running (canceled meanwhile) keep their state.
     pub fn finish(&mut self, ix: usize, result: Result<String, String>) {
         let Some(item) = self.items.get_mut(ix).filter(|item| item.status == Status::Running) else { return };
         item.status = match result {
@@ -320,7 +320,7 @@ impl Batch {
         running
     }
 
-    /// Queues the failed (and cancelled) items again; returns how many.
+    /// Queues the failed (and canceled) items again; returns how many.
     pub fn retry_failed(&mut self) -> usize {
         let done = self.counts().done;
         let mut retried = 0;
@@ -358,7 +358,7 @@ impl Batch {
             parts.push(format!("{} failed", counts.failed));
         }
         if counts.cancelled > 0 {
-            parts.push(format!("{} cancelled", counts.cancelled));
+            parts.push(format!("{} canceled", counts.cancelled));
         }
         if counts.pending > 0 {
             parts.push(format!("{} waiting", counts.pending));
@@ -378,7 +378,7 @@ impl Batch {
         }
     }
 
-    /// How far it is, 0 to 1: the items done, failed or cancelled.
+    /// How far it is, 0 to 1: the items done, failed or canceled.
     pub fn fraction(&self) -> f32 {
         let counts = self.counts();
         let ended = counts.done + counts.failed + counts.cancelled;

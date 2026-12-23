@@ -129,7 +129,7 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
         }
         card.faces.push(face);
     }
-    // MSE writes the frame colour it shows; it's only kept where the
+    // MSE writes the frame color it shows; it's only kept where the
     // face's own mana cost and type line wouldn't give it.
     let derived = |name: &str, cost: &Option<String>, types: &Option<String>| {
         let card = Card { mana_cost: cost.clone(), type_line: types.clone(), ..Card::named(name) };
@@ -169,7 +169,7 @@ pub fn convert_card(entry: &Entry, package: &Package) -> Option<Converted> {
         used.remove("rarity");
     }
     card.collector_number = Some(get("custom_card_number").trim().to_string()).filter(|n| !n.is_empty());
-    // MSE's border is a colour, its choices written as rgb().
+    // MSE's border is a color, its choices written as rgb().
     match get("border_color").replace(' ', "").to_ascii_lowercase().as_str() {
         "" | "black" | "rgb(0,0,0)" => {}
         "white" | "rgb(255,255,255)" => card.border = Some("white".into()),
@@ -281,9 +281,9 @@ fn read_face(
     match &parsed {
         None if !color.is_empty() => out
             .warnings
-            .push(format!("frame colour “{color}”{} is drawn from the mana cost here (kept in [mse])", face_label(ix))),
+            .push(format!("frame color “{color}”{} is drawn from the mana cost here (kept in [mse])", face_label(ix))),
         Some((drawn, dropped)) if !dropped.is_empty() => out.warnings.push(format!(
-            "frame colour “{color}”{} is drawn as “{}” here, without {} (kept in [mse])",
+            "frame color “{color}”{} is drawn as “{}” here, without {} (kept in [mse])",
             face_label(ix),
             drawn.name(),
             dropped.join(", ")

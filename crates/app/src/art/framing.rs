@@ -9,7 +9,7 @@
 //! What's picked follows the card's type line ([`Subject`]): a creature or
 //! planeswalker gets a gaze, a land views of a place, an artifact or
 //! enchantment views of a thing. An axis the scene or the style already
-//! sets ("close-up", "from behind", "looking at…", "centred"; [`fixed`])
+//! sets ("close-up", "from behind", "looking at…", "centered"; [`fixed`])
 //! is left to them.
 
 use card::Card;
@@ -100,11 +100,11 @@ const GAZES: &[&str] = &[
     "turned toward something out of frame",
 ];
 const PLACEMENTS: &[&str] = &[
-    "placed off-centre on a rule-of-thirds line",
+    "placed off-center on a rule-of-thirds line",
     "framed by foreground shapes, with deep space behind",
     "low in the frame under a big sky",
     "on a strong diagonal that leads the eye",
-    "centred and filling the frame",
+    "centered and filling the frame",
 ];
 
 /// The choices for `subject` on `axis` (none: the axis isn't said).

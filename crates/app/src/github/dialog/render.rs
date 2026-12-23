@@ -15,7 +15,7 @@ use crate::theme;
 const OK: u32 = 0xa1c181;
 const WARN: u32 = 0xdec184;
 
-/// A small grey line.
+/// A small gray line.
 fn note(text: impl Into<SharedString>, cx: &App) -> Div {
     div().text_size(theme::TEXT_UI_SM_SIZE).text_color(theme::colors(cx).text_muted).child(text.into())
 }

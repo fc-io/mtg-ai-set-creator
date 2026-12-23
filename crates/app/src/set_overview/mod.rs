@@ -2,7 +2,7 @@
 //! its actions and their progress, a summary linking to Cards, Issues and
 //! the goals ([`summary`]), its numbers against its goals ([`header`];
 //! Edit Goals opens `goals.toml`, whose Preview edits them,
-//! [`crate::goals_view`]), the colour × rarity skeleton (a cell opens
+//! [`crate::goals_view`]), the color × rarity skeleton (a cell opens
 //! Cards filtered to it), the common curves, the archetypes and the set's
 //! keywords ([`panels`], [`keywords`]). Every card is on Cards
 //! ([`crate::cards_view`]), every lint and flag on Issues
@@ -42,7 +42,7 @@ pub enum CardsFocus {
     Filter,
     /// Only the flagged cards.
     Flagged,
-    /// A skeleton cell's cards: a colour group and a rarity (indices into
+    /// A skeleton cell's cards: a color group and a rarity (indices into
     /// `ColorGroup::ALL` and `TARGET_RARITIES`), of one type or all.
     Cell { group: usize, rarity: usize, kind: Option<CardType> },
 }

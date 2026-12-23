@@ -63,11 +63,11 @@ fn the_set_page_keeps_its_actions_numbers_skeleton_and_links() {
         at(label);
     }
     // The numbers against the goals.
-    for panel in ["\"CARDS\"", "\"RARITY\"", "\"COLOURS\"", "MANA CURVE", "\"CREATURES AT COMMON\"", "\"CARD TYPES\""] {
+    for panel in ["\"CARDS\"", "\"RARITY\"", "\"COLORS\"", "MANA CURVE", "\"CREATURES AT COMMON\"", "\"CARD TYPES\""] {
         assert!(all.contains(panel), "no {panel} panel");
     }
     // The skeleton (its cells open Cards), common curves, archetypes, keywords.
-    for text in ["SKELETON", "COMMON CURVE BY COLOUR", "ARCHETYPES", "render_keywords", "CardsFocus::Cell"] {
+    for text in ["SKELETON", "COMMON CURVE BY COLOR", "ARCHETYPES", "render_keywords", "CardsFocus::Cell"] {
         assert!(all.contains(text), "no {text}");
     }
     // The summary links to Cards, Issues and the goals.
@@ -86,5 +86,5 @@ fn the_summary_says_how_the_set_stands() {
     // An empty set is under its goals everywhere it has one.
     let report = card::design::Report::of(&set, std::iter::empty());
     let status = goals_status(&report);
-    assert!(status.starts_with("4 rarities, 8 colours") && status.ends_with("under goal"), "{status}");
+    assert!(status.starts_with("4 rarities, 8 colors") && status.ends_with("under goal"), "{status}");
 }

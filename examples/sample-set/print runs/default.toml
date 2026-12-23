@@ -17,7 +17,7 @@ uncommon = 0
 common = 0
 special = 0
 basic_land = 0
-order = "sheets"     # "sheets" (striped by colour), "rarity", "name" or "list"
+order = "sheets"     # "sheets" (striped by color), "rarity", "name" or "list"
 cards = ["1 jace_the_mind_sculptor", "1 history_of_benalia", "1 niv_mizzet_parun", "1 bitterblossom", "1 invasion_of_tarkir", "1 tezzeret_the_seeker", "1 gisela_the_broken_blade", "1 bruna_the_fading_light", "1 bonecrusher_giant", "2 druid_class", "1 cephalid_constable", "2 shivan_dragon", "4 lightning_bolt", "4 pacifism", "2 fire_ice", "1 valakut_awakening", "2 turn_burn", "2 destined_lead", "3 serra_angel", "4 counterspell", "3 avalanche_riders", "3 delver_of_secrets", "2 bushi_tenderfoot", "3 bonesplitter", "1 sol_ring", "4 llanowar_elves", "3 divination", "2 ornithopter", "4 dark_ritual", "4 soldier_token", "12 island"]          # listed cards, copies per sheet: "4 counterspell"
 
 [counts]            # per card: copies on one sheet, overriding its rarity's

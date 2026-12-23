@@ -26,8 +26,8 @@ pub(super) const TYPES: [(&str, &str); 10] = [
     (card::filter::OTHER_TYPE, "Other"),
 ];
 
-/// The colour toggles: the key ('W'…'G', 'M' multicolour, 'C'
-/// colourless, L land), its name, fill and text colour.
+/// The color toggles: the key ('W'…'G', 'M' multicolor, 'C'
+/// colorless, L land), its name, fill and text color.
 const COLOURS: [(char, &str, u32, u32); 8] = [
     ('W', ColorGroup::White.label(), 0xf8f6d8, 0x2a2a2a),
     ('U', ColorGroup::Blue.label(), 0x0e68ab, 0xffffff),
@@ -71,7 +71,7 @@ pub(super) fn pick_type(filter: &mut CardFilter, word: &str) {
     filter.types = if word.is_empty() { Vec::new() } else { vec![word.to_string()] };
 }
 
-/// Whether colour toggle `key` is on.
+/// Whether color toggle `key` is on.
 pub(crate) fn colour_on(filter: &CardFilter, key: char) -> bool {
     match key {
         'M' => filter.multicolor,
@@ -81,7 +81,7 @@ pub(crate) fn colour_on(filter: &CardFilter, key: char) -> bool {
     }
 }
 
-/// Turns colour toggle `key` on or off; the letters stay in WUBRG order.
+/// Turns color toggle `key` on or off; the letters stay in WUBRG order.
 pub(crate) fn toggle_colour(filter: &mut CardFilter, key: char) {
     match key {
         'M' => filter.multicolor = !filter.multicolor,
@@ -95,7 +95,7 @@ pub(crate) fn toggle_colour(filter: &mut CardFilter, key: char) {
     }
 }
 
-/// The colour match mode pill's label.
+/// The color match mode pill's label.
 pub(super) fn color_mode_label(filter: &CardFilter) -> &'static str {
     match filter.color_mode {
         ColorMode::Including => "Including",
@@ -103,8 +103,8 @@ pub(super) fn color_mode_label(filter: &CardFilter) -> &'static str {
     }
 }
 
-/// Switches the colour letters between Including and Exactly, as the
-/// Filters tab's Colour row does; M and C add their cards either way.
+/// Switches the color letters between Including and Exactly, as the
+/// Filters tab's Color row does; M and C add their cards either way.
 pub(crate) fn toggle_color_mode(filter: &mut CardFilter) {
     filter.color_mode = match filter.color_mode {
         ColorMode::Including => ColorMode::Exactly,
@@ -165,7 +165,7 @@ pub(crate) fn count<V: 'static>(shown: usize, total: usize, filters: &Entity<Fil
         .child(format!("{shown} of {total} cards"))
 }
 
-/// Type, colour pips (including L for land), cost modes and rarities.
+/// Type, color pips (including L for land), cost modes and rarities.
 pub(crate) fn controls<V: 'static>(
     id: &'static str,
     filters: &Entity<FilterState>,
@@ -314,7 +314,7 @@ pub(crate) fn controls<V: 'static>(
     [
         div().debug_selector(move || format!("{id}-type")).child(types).into_any_element(),
         group()
-            .debug_selector(move || format!("{id}-colour"))
+            .debug_selector(move || format!("{id}-color"))
             .children(colour_toggles)
             .child(color_mode)
             .child(costs)
@@ -337,7 +337,7 @@ mod tests {
         toggle_colour(&mut filter, 'U');
         assert_eq!((filter.types.clone(), filter.colors.clone()), (vec!["creature".to_string()], "U".to_string()));
         assert_eq!(type_label(&filter), "Type: Creature");
-        // Colours keep WUBRG order; M and C are their own toggles.
+        // Colors keep WUBRG order; M and C are their own toggles.
         toggle_colour(&mut filter, 'W');
         toggle_colour(&mut filter, 'M');
         assert_eq!(filter.colors, "WU");
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(color_mode_label(&filter), "Including");
         toggle_color_mode(&mut filter);
         assert_eq!((filter.color_mode, color_mode_label(&filter)), (ColorMode::Exactly, "Exactly"));
-        assert!(filter.active_groups().contains(&"Colour: exactly U, multicolour".to_string()));
+        assert!(filter.active_groups().contains(&"Color: exactly U, multicolor".to_string()));
         toggle_color_mode(&mut filter);
         assert_eq!(filter.color_mode, ColorMode::Including);
         toggle_rarity(&mut filter, "rare");

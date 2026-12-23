@@ -11,14 +11,14 @@ use super::{CardsFocus, OverviewEvent, SetOverview};
 use crate::theme;
 use crate::ui::count;
 
-/// "3 rarities, 2 colours under goal", or "on goal everywhere": how many
+/// "3 rarities, 2 colors under goal", or "on goal everywhere": how many
 /// of each area's rows are under their goals.
 pub(crate) fn goals_status(report: &card::design::Report) -> String {
     let targets = &report.targets;
     let under = |actual: &[u32], goals: &[u32]| actual.iter().zip(goals).filter(|(a, g)| a < g).count();
     let areas = [
         (under(&report.rarities, &targets.rarities), "rarity", "rarities"),
-        (under(&report.colors, &targets.colors), "colour", "colours"),
+        (under(&report.colors, &targets.colors), "color", "colors"),
         (under(&report.types, &targets.types), "card type", "card types"),
         (under(&report.curve, &targets.curve), "mana value", "mana values"),
     ];

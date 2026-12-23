@@ -8,7 +8,7 @@ use gpui_kit::*;
 use crate::theme;
 
 /// `state` in gpui-component's code editor, in the buffer font and One
-/// Dark's editor colours, as forska's editor tabs draw it; `read_only`
+/// Dark's editor colors, as forska's editor tabs draw it; `read_only`
 /// takes no edits (a read-only tab).
 pub(super) fn render_code_editor(state: &Entity<EditorState>, read_only: bool, cx: &App) -> Stateful<Div> {
     let colors = theme::colors(cx);

@@ -1,6 +1,6 @@
 //! `goals.toml`'s Preview: the set's goal settings ([`page`]), what the
-//! goals are based on, the size, the rarities, colours, card types, mana
-//! curve, creatures at common and each colour's common curve, every goal
+//! goals are based on, the size, the rarities, colors, card types, mana
+//! curve, creatures at common and each color's common curve, every goal
 //! a number field. It follows the tab's text as it parses (while it
 //! doesn't, the error shows over the last goals that did), and each change
 //! is the tab's text with a [`GoalEdit`] applied

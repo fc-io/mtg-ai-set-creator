@@ -95,8 +95,8 @@ pub(super) fn with_virtual_rows(root: &Path, mut entries: Vec<Entry>) -> Vec<Ent
     entries
 }
 
-/// `filter` showing only a skeleton cell's cards: the colour group (a mono
-/// colour exactly, multicolour, colourless or land), the rarity and the
+/// `filter` showing only a skeleton cell's cards: the color group (a mono
+/// color exactly, multicolor, colorless or land), the rarity and the
 /// type, if one; the rest of the filter cleared.
 pub(super) fn cell_filter(
     group: usize,

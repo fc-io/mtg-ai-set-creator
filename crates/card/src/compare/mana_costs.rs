@@ -1,7 +1,7 @@
 //! The Mana cost overview's numbers, for the set's nonland cards beside
-//! the goal's ([`super::Comparison`]): the mana value curve, coloured pip
-//! intensity (the most pips of one colour: `2W` single, `1WW` double),
-//! generic against coloured mana, X costs, and each colour group's cost
+//! the goal's ([`super::Comparison`]): the mana value curve, colored pip
+//! intensity (the most pips of one color: `2W` single, `1WW` double),
+//! generic against colored mana, X costs, and each color group's cost
 //! shapes (`2W`, `1WW`).
 
 use super::{Comparison, Pair};
@@ -10,10 +10,10 @@ use crate::stats::{CURVE_MAX, ColorGroup};
 
 /// [`intensity`]'s labels.
 pub const INTENSITY: [&str; 4] =
-    ["No coloured pips", "One coloured pip (W)", "Two of one colour (WW)", "Three or more (WWW)"];
+    ["No colored pips", "One colored pip (W)", "Two of one color (WW)", "Three or more (WWW)"];
 
-/// The colour groups whose cost shapes are listed: WUBRG, multicolour,
-/// colourless (lands have no cost).
+/// The color groups whose cost shapes are listed: WUBRG, multicolor,
+/// colorless (lands have no cost).
 pub const SHAPE_GROUPS: [ColorGroup; 7] = [
     ColorGroup::White,
     ColorGroup::Blue,
@@ -29,8 +29,8 @@ pub fn mv_label(v: usize) -> String {
     if v == CURVE_MAX { format!("{v}+") } else { v.to_string() }
 }
 
-/// The colours a symbol's pips count for: `{W}`, `{W/P}` and `{2/W}`
-/// white, a hybrid both its colours.
+/// The colors a symbol's pips count for: `{W}`, `{W/P}` and `{2/W}`
+/// white, a hybrid both its colors.
 fn pip_colors(kind: &SymbolKind) -> Vec<ManaColor> {
     match kind {
         SymbolKind::Color(c) | SymbolKind::TwoHybrid(c) | SymbolKind::Phyrexian(c) => vec![*c],
@@ -39,7 +39,7 @@ fn pip_colors(kind: &SymbolKind) -> Vec<ManaColor> {
     }
 }
 
-/// The most pips of one colour in `cost`, 3 for three or more: `{1}{W}{W}`
+/// The most pips of one color in `cost`, 3 for three or more: `{1}{W}{W}`
 /// is 2, `{2}{W}{U}` 1, `{4}` 0.
 pub fn intensity(cost: &str) -> usize {
     let mut counts = [0usize; 5];
@@ -55,7 +55,7 @@ pub fn has_x(cost: &str) -> bool {
     mana::symbols(cost).iter().any(|s| matches!(s.kind(), SymbolKind::Variable(_)))
 }
 
-/// The generic (and `{C}`) mana in `cost`, and its coloured pips (a
+/// The generic (and `{C}`) mana in `cost`, and its colored pips (a
 /// hybrid or `{2/W}` is one pip).
 pub fn generic_and_colored(cost: &str) -> (u32, u32) {
     mana::symbols(cost).iter().fold((0, 0), |(generic, colored), symbol| match symbol.kind() {
@@ -76,7 +76,7 @@ pub fn shape(cost: &str) -> String {
     if shape.is_empty() { "—".into() } else { shape }
 }
 
-/// One cost shape of a colour group.
+/// One cost shape of a color group.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeRow {
     pub group: ColorGroup,
@@ -94,7 +94,7 @@ pub struct ManaCostStats {
     pub average: Pair,
     /// Per [`INTENSITY`].
     pub intensity: [Pair; 4],
-    /// Generic mana summed over the cards, and coloured pips.
+    /// Generic mana summed over the cards, and colored pips.
     pub generic: Pair,
     pub colored: Pair,
     /// Cards with X in the cost.
@@ -147,7 +147,7 @@ impl ManaCostStats {
         stats
     }
 
-    /// The coloured pips' share of all mana in the costs, each side's own.
+    /// The colored pips' share of all mana in the costs, each side's own.
     pub fn colored_share(&self) -> Pair {
         let share = |c: f32, g: f32| if c + g > 0. { c / (c + g) } else { 0. };
         Pair { ours: share(self.colored.ours, self.generic.ours), goal: share(self.colored.goal, self.generic.goal) }

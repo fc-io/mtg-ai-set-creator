@@ -1,6 +1,6 @@
 //! Text: the embedded fonts, shaping with cosmic-text, fitting text to its
 //! box, and drawing glyphs on the canvas. Layout happens in canonical
-//! pixels; glyphs are rasterised at the canvas's scale.
+//! pixels; glyphs are rasterized at the canvas's scale.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -106,7 +106,7 @@ pub struct Fonts {
     faces: HashMap<Face, FontRef>,
     /// The template `faces` is for.
     template: Option<blake3::Hash>,
-    /// Shape lines centred (a token's rules text) while set.
+    /// Shape lines centered (a token's rules text) while set.
     center: bool,
 }
 
@@ -278,7 +278,7 @@ pub fn loyalty_cost(paragraph: &str) -> Option<(String, &str)> {
 }
 
 /// The text box's paragraphs: one per line of `rules` (loyalty abilities
-/// get their cost split off, parenthesised reminder text is italic), then
+/// get their cost split off, parenthesized reminder text is italic), then
 /// `flavor`'s lines in italics, a last line starting with a dash (`—`,
 /// `–` or `-`) as its attribution, with an em dash.
 pub fn paragraphs(rules: &str, flavor: &str) -> Vec<Para> {
@@ -615,8 +615,8 @@ impl Fonts {
         self.layout_rules(paras, area, avoid, spec, size_at(lo), face)
     }
 
-    /// The text box laid out at `size`, centred vertically (or from the
-    /// top if centring would run into `avoid`).
+    /// The text box laid out at `size`, centered vertically (or from the
+    /// top if centering would run into `avoid`).
     pub fn layout_rules(
         &mut self,
         paras: &[Para],
@@ -676,7 +676,7 @@ impl Fonts {
         let fits;
         if spec.rows {
             // Every paragraph a row; the space left over shared between
-            // them, each paragraph centred in its row. Reminder text
+            // them, each paragraph centered in its row. Reminder text
             // before abilities with a badge (a saga's) takes only its
             // own height.
             let heights: Vec<f32> = shaped.iter().map(|(text, ..)| text.height()).collect();

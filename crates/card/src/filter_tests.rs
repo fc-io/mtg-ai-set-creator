@@ -157,7 +157,7 @@ fn active_groups_name_each_part_that_filters() {
     assert_eq!(
         filter.active_groups(),
         [
-            "Colour: U, R, multicolour",
+            "Color: U, R, multicolor",
             "Rarity: rare, mythic",
             "Card type: modal dfc",
             "Mana value: 2+",
@@ -167,7 +167,7 @@ fn active_groups_name_each_part_that_filters() {
     );
     let exactly =
         CardFilter { colors: "WU".into(), color_mode: ColorMode::Exactly, mana_max: Some(3), ..Default::default() };
-    assert_eq!(exactly.active_groups(), ["Colour: exactly WU", "Mana value: 0–3"]);
+    assert_eq!(exactly.active_groups(), ["Color: exactly WU", "Mana value: 0–3"]);
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn other_is_a_card_with_no_main_type_and_no_battle() {
     }
 }
 
-/// A card whose instant face is MV 2 but colourless and whose creature
+/// A card whose instant face is MV 2 but colorless and whose creature
 /// face is red: no one face is an instant, MV 2 and red.
 const SPLIT_FACES: &str = "name = \"Trinket\"\nlayout = \"adventure\"\nmana_cost = \"{3}{R}\"\n\
     type_line = \"Creature — Giant\"\nrarity = \"common\"\npower = \"3\"\ntoughness = \"3\"\n\
@@ -218,7 +218,7 @@ fn one_face_must_meet_type_colour_and_mana_value() {
     assert_eq!(instant.passing_parts(&card), [Some(1)]);
     // Red comes from the creature face, MV 2 from the instant one.
     assert!(!pass(&CardFilter { colors: "R".into(), ..instant.clone() }));
-    // Colourless is the instant face's own colour.
+    // Colorless is the instant face's own color.
     assert!(pass(&CardFilter { colorless: true, ..instant.clone() }));
     // Instant or creature, red, MV 2: still no one face is all three.
     let either = CardFilter { types: vec!["creature".into(), "instant".into()], colors: "R".into(), ..instant.clone() };
@@ -247,7 +247,7 @@ fn rules_text_picks_vanilla_french_vanilla_or_any_text() {
     let with = |name: &str, rules: &str| {
         let mut card = card(name, "{1}{G}", "Creature — Bear", "common");
         card.rules_text = (!rules.is_empty()).then(|| rules.to_string());
-        card.flavor_text = Some("Flavour never counts.".into());
+        card.flavor_text = Some("Flavor never counts.".into());
         card
     };
     let cards =

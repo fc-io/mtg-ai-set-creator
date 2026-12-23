@@ -57,7 +57,7 @@ impl Keyword {
     }
 
     pub fn to_toml(&self) -> String {
-        toml::to_string_pretty(self).expect("a keyword always serialises")
+        toml::to_string_pretty(self).expect("a keyword always serializes")
     }
 }
 

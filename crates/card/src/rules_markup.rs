@@ -66,7 +66,7 @@ pub fn italic(text: &str) -> String {
 }
 
 /// An ability word at the start of `line` written without italics: the
-/// one to three capitalised words before ` — ` (`Landfall — Whenever …`,
+/// one to three capitalized words before ` — ` (`Landfall — Whenever …`,
 /// `Spell mastery — If …`), not a saga's chapter numerals or a keyword
 /// with a cost (`Dormant 3—{2}{G}`). The word and the rest of the line.
 pub fn bare_ability_word(line: &str) -> Option<(&str, &str)> {

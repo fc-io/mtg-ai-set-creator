@@ -22,7 +22,7 @@ pub const BUFFER_FONT_FAMILY: &str = "Lilex";
 pub const BUFFER_FONT_SIZE: Rems = rems(0.875);
 pub const BUFFER_LINE_HEIGHT: f32 = 1.618;
 
-/// The One Dark colours the shell uses, named after Zed's theme keys.
+/// The One Dark colors the shell uses, named after Zed's theme keys.
 #[derive(Clone, Copy, Debug)]
 pub struct ThemeColors {
     pub background: Hsla,

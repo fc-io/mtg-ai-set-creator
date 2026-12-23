@@ -8,7 +8,7 @@
 //! chat with messages needs a new session (another backend, the set
 //! folder moved, the app's instructions changed, or a resume failing
 //! because the session is gone or its context is full), the new one is
-//! seeded from the chat, summarised first when it is over the budget
+//! seeded from the chat, summarized first when it is over the budget
 //! ([`compaction`]); a failed resume is then tried once more that way.
 //!
 //! Requests for a fresh value of one field, merges and the stub stay
@@ -112,7 +112,7 @@ pub trait SessionCli: Send + Sync {
     /// The instructions every run gets (the system prompt).
     fn instructions(&self) -> String;
     /// It may read the set's files (Codex, in its read-only sandbox), so
-    /// a summarised chat can point it at the chat's file.
+    /// a summarized chat can point it at the chat's file.
     fn reads_files(&self) -> bool;
     /// Runs `input` in `cwd` as `mode` says, streaming the answer.
     fn run(
@@ -262,7 +262,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
 
 /// The line under an answer that went on in a new session seeded from
 /// the chat: "New Codex session, continued from this chat (the last one
-/// was full) · earlier messages summarised".
+/// was full) · earlier messages summarized".
 fn notice(label: &str, lost: Option<Lost>, seed: &compaction::Seed) -> String {
     use compaction::Shortened;
     let why = match lost {
@@ -270,11 +270,11 @@ fn notice(label: &str, lost: Option<Lost>, seed: &compaction::Seed) -> String {
         Some(Lost::Gone) => " (the last one was gone)",
         None => "",
     };
-    let summarised = match (&seed.compaction, seed.shortened) {
-        (Some(_), _) => " · earlier messages summarised",
-        (None, Some(Shortened::SummaryFailed)) => " · earlier messages shortened (summarising them failed)",
+    let summarized = match (&seed.compaction, seed.shortened) {
+        (Some(_), _) => " · earlier messages summarized",
+        (None, Some(Shortened::SummaryFailed)) => " · earlier messages shortened (summarizing them failed)",
         (None, Some(Shortened::Cut)) => " · a long message cut to fit",
         (None, None) => "",
     };
-    format!("New {label} session, continued from this chat{why}{summarised}")
+    format!("New {label} session, continued from this chat{why}{summarized}")
 }

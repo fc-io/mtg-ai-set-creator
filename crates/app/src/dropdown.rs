@@ -13,7 +13,7 @@ pub fn tick(checked: bool) -> &'static str {
     if checked { "✓" } else { "" }
 }
 
-/// A dropdown item labelled `label`, ticked when it is the current
+/// A dropdown item labeled `label`, ticked when it is the current
 /// choice; add the click with `.on_click`.
 pub fn choice(label: impl Into<SharedString>, checked: bool) -> PopupMenuItem {
     tagged_choice(label, checked, String::new)

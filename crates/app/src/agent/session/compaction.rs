@@ -1,21 +1,21 @@
-//! Seeding a new session from its chat, and compaction, modelled on
+//! Seeding a new session from its chat, and compaction, modeled on
 //! OpenClaw's: the chat's file keeps every message; a new session for a
 //! chat with messages gets them within the thread's budget
 //! ([`threads::HISTORY_CHARS`]): all of them when they fit; else the
 //! chat's summary of the older ones ([`Compaction`]) and the newest whole.
-//! When even that is over the budget, the older messages are summarised
+//! When even that is over the budget, the older messages are summarized
 //! first by one one-shot call to the same CLI ([`SUMMARY_REQUEST`]), a
 //! request and its answer together, and the summary is kept with the
 //! chat for the next new session. Only when that call fails, or comes
 //! back empty or cut off, does the mechanical summary
 //! ([`threads::capped_history`]: a line per request, the changed fields)
-//! stand in. When there is nothing older to summarise (the newest
+//! stand in. When there is nothing older to summarize (the newest
 //! request alone is over the budget) there is no call: what doesn't fit
 //! is cut ([`threads::capped_history_within`]).
 //!
 //! The app's errors are messages like any other here: they count toward
 //! the budget, a seed's newest messages include them, and the summary
-//! call reads them, labelled "App (error)" as the prompt has them
+//! call reads them, labeled "App (error)" as the prompt has them
 //! ([`prompt::thread_lines`]). An error goes with the request before it
 //! ([`split_at`]).
 //!
@@ -53,7 +53,7 @@ pub const SUMMARY_INPUT_CHARS: usize = 300_000;
 pub const SUMMARY_END: &str = "END OF SUMMARY";
 
 /// What the summary call asks. AI prompt: agent-compaction
-pub const SUMMARY_REQUEST: &str = "Summarise the earlier part of this chat for yourself. The chat goes on in a new \
+pub const SUMMARY_REQUEST: &str = "Summarize the earlier part of this chat for yourself. The chat goes on in a new \
      session that gets your summary instead of these messages, with the newest messages whole after it. This is not a \
      request to change the set: answer with the summary only, without an actions block.\n\
      Keep, in order:\n\
@@ -88,7 +88,7 @@ pub struct Seed {
 pub enum Shortened {
     /// The summary call failed, or came back empty or cut off.
     SummaryFailed,
-    /// There was nothing older to summarise: the newest request with its
+    /// There was nothing older to summarize: the newest request with its
     /// answer and errors was over the budget by itself.
     Cut,
 }
@@ -98,7 +98,7 @@ fn chars(messages: &[(Role, String)]) -> usize {
 }
 
 /// The thread for a new session of `history` (every message of the
-/// chat, oldest first), with the chat's summary `kept`, summarising with
+/// chat, oldest first), with the chat's summary `kept`, summarizing with
 /// `cli` in `root` when it is over the budget.
 pub async fn seed<C: SessionCli>(cli: &C, root: &Path, history: &[(Role, String)], kept: Option<&Compaction>) -> Seed {
     let kept = kept.filter(|kept| kept.upto <= history.len() && !kept.summary.trim().is_empty());
@@ -114,7 +114,7 @@ pub async fn seed<C: SessionCli>(cli: &C, root: &Path, history: &[(Role, String)
     }
     let split = split_at(history, start, threads::HISTORY_CHARS - SUMMARY_CHARS);
     if split <= start {
-        // The newest request alone is over the budget: nothing to summarise.
+        // The newest request alone is over the budget: nothing to summarize.
         let recent = threads::capped_history_within(tail, room(&summary));
         let shortened = (recent != tail).then_some(Shortened::Cut);
         return Seed { summary, recent, compaction: None, shortened };
@@ -136,12 +136,12 @@ pub async fn seed<C: SessionCli>(cli: &C, root: &Path, history: &[(Role, String)
     }
 }
 
-/// Where the summarised part of `history` (from `start`) ends: the
+/// Where the summarized part of `history` (from `start`) ends: the
 /// newest messages that fit `budget` stay whole (at least the newest),
 /// the app's errors counted like any message. A request stays together
 /// with what follows it up to the next request (its answer and the app's
 /// errors about either): when the split would fall inside one, the split
-/// moves to the next request, so it is summarised whole, or, being the
+/// moves to the next request, so it is summarized whole, or, being the
 /// newest, back to its request, so it is kept whole.
 pub fn split_at(history: &[(Role, String)], start: usize, budget: usize) -> usize {
     let mut left = budget;
@@ -155,7 +155,7 @@ pub fn split_at(history: &[(Role, String)], start: usize, budget: usize) -> usiz
         split = ix;
     }
     split = split.min(history.len().saturating_sub(1)).max(start);
-    // The first message kept whole: an answer or an error whose request is summarised?
+    // The first message kept whole: an answer or an error whose request is summarized?
     let asked = history[start..split].iter().rposition(|(role, _)| *role == Role::User).map(|ix| start + ix);
     if history.get(split).is_some_and(|(role, _)| *role != Role::User)
         && let Some(asked) = asked
@@ -177,7 +177,7 @@ pub fn summary_request(before: Option<&str>, older: &[(Role, String)]) -> String
             write!(out, "\n# The summary so far, of the messages before these (keep its facts)\n{}\n", before.trim());
     }
     let older = threads::capped_history_within(older, SUMMARY_INPUT_CHARS);
-    let _ = writeln!(out, "\n# The messages to summarise ({}, oldest first)", older.len());
+    let _ = writeln!(out, "\n# The messages to summarize ({}, oldest first)", older.len());
     out.push_str(&prompt::thread_lines(&older));
     out
 }
@@ -204,7 +204,7 @@ pub fn chat_file(id: &str) -> String {
 /// The full prompt a new session starts with: the request context, the
 /// summary of the older messages, the newest ones and `message`. A CLI
 /// that reads files is told where the whole chat is (`chat_file`) when
-/// part of it went summarised. AI prompt: agent-request
+/// part of it went summarized. AI prompt: agent-request
 pub fn seed_prompt(context: &AgentContext, seed: &Seed, message: &str, chat_file: Option<&str>) -> String {
     let mut out = prompt::joined(&prompt::sections(context, message, true));
     if let Some((summary, count)) = &seed.summary {

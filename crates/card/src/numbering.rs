@@ -53,11 +53,11 @@ pub enum Section {
     Black,
     Red,
     Green,
-    /// Two or more colours: gold and hybrid cards.
+    /// Two or more colors: gold and hybrid cards.
     Multicolor,
-    /// Colourless cards that aren't artifacts (Eldrazi, colourless spells).
+    /// Colorless cards that aren't artifacts (Eldrazi, colorless spells).
     Colorless,
-    /// Colourless artifacts; a coloured artifact goes with its colour.
+    /// Colorless artifacts; a colored artifact goes with its color.
     Artifact,
     /// Lands that aren't basic.
     Land,
@@ -67,9 +67,9 @@ pub enum Section {
 impl Section {
     /// A basic land is [`Section::BasicLand`]. Otherwise an explicit
     /// `color` that names a frame decides; else lands are lands, and any
-    /// other card goes by the colours of its front's mana cost (a split
-    /// card's halves count together, so Fire // Ice is multicolour),
-    /// hybrid symbols counting every colour in them.
+    /// other card goes by the colors of its front's mana cost (a split
+    /// card's halves count together, so Fire // Ice is multicolor),
+    /// hybrid symbols counting every color in them.
     pub fn of(card: &Card) -> Section {
         let types = card.type_line.as_deref().unwrap_or("").to_ascii_lowercase();
         let land = types.contains("land");
@@ -79,7 +79,7 @@ impl Section {
         if let Some((crate::frame_color::FrameColor { frame, colors, .. }, _)) =
             card.color.as_deref().and_then(crate::frame_color::FrameColor::parse_lenient)
         {
-            // A coloured artifact goes with its colours.
+            // A colored artifact goes with its colors.
             let frame = match colors.as_slice() {
                 [one] if frame == Frame::Artifact => crate::frame_color::frame_of(*one),
                 [_, _, ..] if frame == Frame::Artifact => Frame::Multicolor,

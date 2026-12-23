@@ -1,7 +1,7 @@
 //! The set page's header: the set's name and code with its buttons (Edit
 //! Goals opens `goals.toml`), the summary linking to Cards, Issues and the
 //! goals ([`super::summary`]), and its numbers against its goals: cards,
-//! rarities, colours, card types, the mana curve and creatures at common,
+//! rarities, colors, card types, the mana curve and creatures at common,
 //! each with an over/under mark. The goals are read-only here.
 
 use crate::ai_gate::Need;
@@ -22,7 +22,7 @@ pub fn hex(rgb: u32) -> Hsla {
     rgba(rgb << 8 | 0xff).into()
 }
 
-/// Colour groups as swatches. Black is a lighter warm grey than black
+/// Color groups as swatches. Black is a lighter warm gray than black
 /// mana's, so it shows on the dark theme; every swatch also has a rim.
 pub(super) fn group_color(group: ColorGroup) -> Hsla {
     hex(match group {
@@ -37,7 +37,7 @@ pub(super) fn group_color(group: ColorGroup) -> Hsla {
     })
 }
 
-/// A colour group's dot, rimmed so dark ones show on dark panels.
+/// A color group's dot, rimmed so dark ones show on dark panels.
 pub fn group_dot(group: ColorGroup) -> Div {
     div().flex_none().size(pt(9.)).rounded_full().bg(group_color(group)).border_1().border_color(hsla(0., 0., 1., 0.35))
 }
@@ -85,7 +85,7 @@ pub(super) fn mark(actual: u32, target: u32) -> Div {
     div().w(pt(34.)).text_size(theme::TEXT_UI_SM_SIZE).text_color(hex(color)).child(text)
 }
 
-/// A labelled block of the stats row.
+/// A labeled block of the stats row.
 pub fn stat_block(title: impl Into<SharedString>, colors: &theme::ThemeColors) -> Div {
     div()
         .flex()
@@ -184,7 +184,7 @@ impl SetOverview {
             targets.size,
         ));
 
-        // Colour distribution: one bar, a segment per group, then a table.
+        // Color distribution: one bar, a segment per group, then a table.
         let total = report.cards.max(1) as f32;
         let color_bar = div()
             .flex()
@@ -210,8 +210,8 @@ impl SetOverview {
                 target_row(group_dot(*group), group.label(), report.colors[ix], edit, goal, &colors)
             })
             .collect();
-        let colours = stat_block("COLOURS", &colors).child(color_bar).children(color_rows).children(sum_note(
-            "Colour",
+        let colours = stat_block("COLORS", &colors).child(color_bar).children(color_rows).children(sum_note(
+            "Color",
             targets.color_total(),
             targets.size,
         ));
@@ -404,7 +404,7 @@ impl SetOverview {
     }
 }
 
-/// The colour of a goal met (`✓`).
+/// The color of a goal met (`✓`).
 pub fn on_color() -> Hsla {
     hex(ON)
 }

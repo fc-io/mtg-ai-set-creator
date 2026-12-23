@@ -9,7 +9,7 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border.
+# The colored frame inside the border.
 frame = [30, 30, 684, 900]
 frame_radius = 12
 frame_corners = [12, 12, 58, 58]
@@ -19,7 +19,7 @@ stamp = [322, 944, 100, 44]
 
 # The mark: a drop over the title plate's left end, as printed.
 face_icon = [26, 52, 73, 56]
-# A costless back's colour indicator, left of the type line.
+# A costless back's color indicator, left of the type line.
 indicator = [60, 601, 27, 27]
 
 [title]

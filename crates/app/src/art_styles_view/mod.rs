@@ -13,7 +13,7 @@
 //! one draws in the style shown, "Draw all art in this style…" is a
 //! spinner and Cancel, and a strip under the style's name shows the batch
 //! ([`crate::art_progress`], as the set page does); a batch in another
-//! style, or the cards without art, shows there too, labelled.
+//! style, or the cards without art, shows there too, labeled.
 
 mod render;
 

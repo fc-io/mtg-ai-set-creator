@@ -1,7 +1,7 @@
 //! The Mana cost overview's summary of the type the filter picks
 //! ("INSTANTS: Instants 12, goal 14"), or of the nonland cards when it
 //! picks none: how many, their share of the cards shown with no type
-//! filter, their average mana value and coloured pips per card, each for
+//! filter, their average mana value and colored pips per card, each for
 //! the set beside the goal.
 
 use super::mana_costs::ManaCostStats;

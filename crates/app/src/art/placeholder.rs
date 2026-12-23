@@ -1,5 +1,5 @@
 //! The fallback when no image model is set up: `card::art`'s gradients in
-//! the card's colours, a new picture each time. Free and instant; it stands
+//! the card's colors, a new picture each time. Free and instant; it stands
 //! in for real art and shows how generation works.
 
 use std::io::Cursor;

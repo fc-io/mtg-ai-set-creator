@@ -151,7 +151,7 @@ pub fn fits(menus: &[MenuBar], room: Pixels) -> bool {
     px(width) <= room
 }
 
-/// The menus as text, one item a line, a greyed-out one in parentheses
+/// The menus as text, one item a line, a grayed-out one in parentheses
 /// and its keys after a tab: what the tests check.
 #[cfg(test)]
 pub fn dump(menus: &[BarMenu]) -> String {

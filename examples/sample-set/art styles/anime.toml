@@ -1,12 +1,12 @@
 name = "Anime"
 description = "Japanese animation key-visual look: clean line art, cel shading, luminous backgrounds."
 prompt = """
-An anime key visual. Clean, precise line art with thin coloured lines; cel shading with two or \
+An anime key visual. Clean, precise line art with thin colored lines; cel shading with two or \
 three tone steps and sharp shadow shapes; glossy highlights on hair and eyes. Characters with \
-expressive large eyes and stylised proportions, dynamic poses and flowing hair and cloth. \
+expressive large eyes and stylized proportions, dynamic poses and flowing hair and cloth. \
 Background painted in a detailed, luminous style with soft volumetric light, glowing particles \
 and lens bloom."""
 avoid = "Western comic inking, oil-painting texture, photorealism, chibi or super-deformed proportions unless asked, any text, logos or watermarks."
-palette = "Clean saturated colours, bright sky blues and sunset oranges, glowing magical effects."
+palette = "Clean saturated colors, bright sky blues and sunset oranges, glowing magical effects."
 mood = "Energetic, heartfelt and heroic."
 composition = "Dynamic camera angle, the character large in frame against a deep, detailed background."

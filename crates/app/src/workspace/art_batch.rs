@@ -68,7 +68,7 @@ pub struct Confirm {
 /// shows (the default) or every card.
 #[derive(Clone, Debug)]
 pub struct FilterChoice {
-    /// The filter's parts, "Colour: G; Card type: creature".
+    /// The filter's parts, "Color: G; Card type: creature".
     pub label: String,
     pub shown: Vec<MissingArt>,
     pub all: Vec<MissingArt>,
@@ -77,7 +77,7 @@ pub struct FilterChoice {
 }
 
 impl FilterChoice {
-    /// "12 faces (the current filter: Colour: G)".
+    /// "12 faces (the current filter: Color: G)".
     pub fn filtered_label(&self) -> String {
         format!("{} (the current filter: {})", faces(self.shown.len()), self.label)
     }
@@ -355,7 +355,7 @@ impl Workspace {
     }
 
     /// Told by [`super::art_jobs`] when a job ends: its first image, its
-    /// error, or `None` when it was cancelled. Returns whether the job
+    /// error, or `None` when it was canceled. Returns whether the job
     /// was the batch's.
     pub(super) fn batch_job_ended(
         &mut self,

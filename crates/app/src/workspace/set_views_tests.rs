@@ -353,7 +353,7 @@ fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContex
     assert_eq!(ours_exactly, 1, "only the white-blue card");
     assert!(0 < goal_exactly && goal_exactly < goal, "{goal_exactly} of {goal}");
     let white_blue = view.read_with(cx, |view, _| {
-        // A split card's cost is its front half's: one of its colours.
+        // A split card's cost is its front half's: one of its colors.
         view.comparison().unwrap().goal.iter().all(|s| {
             let colors = card::mana::colors(&s.cost);
             !colors.is_empty()
@@ -736,7 +736,7 @@ fn the_rules_text_filter_narrows_cards_and_shows_its_chip(cx: &mut TestAppContex
     };
     let chips =
         |cx: &mut VisualTestContext| workspace.read_with(cx, |this, cx| this.filters.read(cx).filter().active_groups());
-    // Vanilla: Bears, with flavour text only.
+    // Vanilla: Bears, with flavor text only.
     click("filters-rules-2", cx);
     assert_eq!(chips(cx), ["Rules text: Vanilla"]);
     assert_eq!(cards(cx), Some((1, 3)));

@@ -1,8 +1,8 @@
 //! The goal settings, `goals.toml`'s Preview (the set page's Edit Goals
 //! opens it): Settings-like, a section per goal group with a line of
 //! instructions: what the goals are based on (a preset), the size, the
-//! rarities, colours, card types, mana curve, creatures at common and
-//! each colour's common curve. Every goal is a number field (`− [n] +`,
+//! rarities, colors, card types, mana curve, creatures at common and
+//! each color's common curve. Every goal is a number field (`− [n] +`,
 //! ⇧ steps by ten): Enter or leaving the field writes a valid number into
 //! `goals.toml` ([`card::targets_edit::apply_goals`]), Esc or a bad one puts the goal
 //! back with a note. Your own goals, set over the base, show in blue with
@@ -40,7 +40,7 @@ pub(super) struct GoalSection {
 /// A row of number fields, with one ↺ for the lot.
 pub(super) struct GoalRow {
     pub label: String,
-    /// What the row is: a rarity's or colour group's dot.
+    /// What the row is: a rarity's or color group's dot.
     pub dot: Option<Dot>,
     /// Each field, with its label over it when the row has several.
     pub goals: Vec<(String, Goal)>,
@@ -92,8 +92,8 @@ pub(super) fn fields() -> Vec<GoalSection> {
     vec![
         GoalSection { title: "Rarity", help: "How many cards of each rarity.", rows: rarities },
         GoalSection {
-            title: "Colours",
-            help: "How many cards of each colour group: one colour, multicolour (two or more), colourless \
+            title: "Colors",
+            help: "How many cards of each color group: one color, multicolor (two or more), colorless \
                    (artifacts and the like) and lands. Basic lands count toward no goal.",
             rows: colors,
         },
@@ -115,9 +115,9 @@ pub(super) fn fields() -> Vec<GoalSection> {
             rows: vec![row("Creatures", None, Goal::CreatureShare)],
         },
         GoalSection {
-            title: "Common curve by colour",
-            help: "Each colour's commons by mana value. A row is the curve's shape: it is scaled to the \
-                   colour's commons, so it always adds up to them.",
+            title: "Common curve by color",
+            help: "Each color's commons by mana value. A row is the curve's shape: it is scaled to the \
+                   color's commons, so it always adds up to them.",
             rows: common_curves,
         },
     ]
@@ -443,7 +443,7 @@ impl GoalsView {
         for (s, section) in fields().into_iter().enumerate() {
             let note = match section.title {
                 "Rarity" => sum_note("Rarity", resolved.rarities.iter().sum(), resolved.size),
-                "Colours" => sum_note("Colour", resolved.color_total(), resolved.size),
+                "Colors" => sum_note("Color", resolved.color_total(), resolved.size),
                 "Mana curve" => {
                     sum_note("Curve", resolved.curve.iter().sum(), resolved.size.saturating_sub(resolved.colors[7]))
                 }
@@ -534,11 +534,11 @@ mod tests {
         let titles: Vec<&str> = fields().iter().map(|s| s.title).collect();
         assert_eq!(
             titles,
-            ["Rarity", "Colours", "Card types", "Mana curve", "Creatures at common", "Common curve by colour"]
+            ["Rarity", "Colors", "Card types", "Mana curve", "Creatures at common", "Common curve by color"]
         );
         let goals = all_goals();
-        // Size, 4 rarities, 8 colours, 8 types, 8 mana values, creatures,
-        // 5 colours × 7 mana values.
+        // Size, 4 rarities, 8 colors, 8 types, 8 mana values, creatures,
+        // 5 colors × 7 mana values.
         assert_eq!(goals.len(), 1 + 4 + 8 + 8 + 8 + 1 + 35);
         assert!(goals.contains(&Goal::Color(7)) && goals.contains(&Goal::CommonCurve(4, 6)));
         let colours = &fields()[1];

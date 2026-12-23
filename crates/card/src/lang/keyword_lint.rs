@@ -3,7 +3,7 @@
 //! action) that its translation doesn't, as the keyword is written in
 //! that language (its `[lang.<code>]` name) or in English. Such a face is
 //! drawn without the keyword's reminder text. The word the translation
-//! wrote instead is the capitalised word the keyword's pattern matches
+//! wrote instead is the capitalized word the keyword's pattern matches
 //! with it as the name (`Stenkast 4.` for `Stonecast {N}.`).
 
 use super::{Locale, shown::localized_keywords, translation};
@@ -23,7 +23,7 @@ fn uses(text: &str, keyword: &Keyword) -> bool {
     })
 }
 
-/// The capitalised word of `text` that the keyword's pattern matches
+/// The capitalized word of `text` that the keyword's pattern matches
 /// as its name: what the translation calls it.
 fn written_as(text: &str, keyword: &Keyword) -> Option<String> {
     let english = keyword.head();

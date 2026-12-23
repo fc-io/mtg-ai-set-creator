@@ -1,7 +1,7 @@
-//! Where things go on a sheet, in millimetres from the page's top-left
-//! corner: nine cards, 3 × 3, centred, each [`CARD_W`] × [`CARD_H`]; how
+//! Where things go on a sheet, in millimeters from the page's top-left
+//! corner: nine cards, 3 × 3, centered, each [`CARD_W`] × [`CARD_H`]; how
 //! far each card's image may run past its cut line (its bleed, cut back
-//! between cards so neighbours never overlap); crop marks in the margins
+//! between cards so neighbors never overlap); crop marks in the margins
 //! on every cut line; the footer.
 
 use card::print_run::PrintSettings;
@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(sheet.bleed, 3.);
         // Top-left card: 3 mm out on the left and top, none inside.
         assert_eq!(sheet.bleeds[0], Rect { x: 7.5, y: 13.5, w: 66., h: 91. });
-        // The centre card has none.
+        // The center card has none.
         assert_eq!(sheet.bleeds[4], sheet.cards[4]);
         assert_eq!(sheet.bleeds[8].right(), 199.5 + 3.);
         // With a 4 mm gap, 2 mm of bleed between cards.
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn print_sheets_stripe_the_same_grid() {
-        // `card::print_run::sheets` keeps neighbours apart on this page grid.
+        // `card::print_run::sheets` keeps neighbors apart on this page grid.
         assert_eq!((card::print_run::sheets::COLUMNS, card::print_run::sheets::PER_PAGE), (COLUMNS, PER_PAGE));
     }
 

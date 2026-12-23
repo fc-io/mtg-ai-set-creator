@@ -9,7 +9,7 @@ width = 448
 height = 779
 corner_radius = 22
 
-# The coloured frame inside the border.
+# The colored frame inside the border.
 frame = [28, 30, 377, 684]
 frame_radius = 10
 frame_corners = [10, 10, 30, 30]

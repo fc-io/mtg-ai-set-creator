@@ -297,7 +297,7 @@ fn an_art_prompt_with_style_words_gets_a_warning() {
     // fc-io/swe's Höök of Ekesberget, drawn in Red Ochre and Moonlight.
     let hook = "In fine sepia ink and red-ochre gouache, look east over Höök’s broad, wool-clad shoulder on \
                 Ekesberget, spruce tips level with his belt, as he squints along his outstretched tattooed arm to \
-                the far side of the blue-grey Klarälven, where his boulder sends Aurén’s felt hat spinning";
+                the far side of the blue-gray Klarälven, where his boulder sends Aurén’s felt hat spinning";
     assert_eq!(style_words(hook, &["Höök of Ekesberget"]), ["sepia ink", "gouache"]);
     assert_eq!(
         style_words("A tomte in a red ochre palette, watercolor, in the style of John Bauer, cinematic", &[]),
@@ -308,7 +308,7 @@ fn an_art_prompt_with_style_words_gets_a_warning() {
         style_words("Cel-shaded knight, 3D render, golden hour", &[]),
         ["cel shaded", "3d render", "golden hour"]
     );
-    // Content: colours of things, the moon in the scene, painted things, the framing.
+    // Content: colors of things, the moon in the scene, painted things, the framing.
     for content in [
         "A giant in a red cloak hurls a boulder across the river",
         "Moonlight on the water as a troll wades out to the ferry",

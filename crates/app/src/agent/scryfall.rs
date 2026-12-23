@@ -1,6 +1,6 @@
 //! Similar real cards from Scryfall, for the balance check: what a card
-//! looks for ([`Wanted`]: mana value, colours, main type, rarity,
-//! keywords, power and toughness), the search ([`query`]: same colours,
+//! looks for ([`Wanted`]: mana value, colors, main type, rarity,
+//! keywords, power and toughness), the search ([`query`]: same colors,
 //! the mana value ±1, the main type, the rarity and the ones beside it,
 //! in paper, most played first), a simple similarity score ([`score`])
 //! and the top few ([`most_similar`]).
@@ -71,7 +71,7 @@ impl RealCard {
 pub struct Wanted {
     pub name: String,
     pub mana_value: u32,
-    /// Its colours as Scryfall letters (`wu`), `c` for colourless.
+    /// Its colors as Scryfall letters (`wu`), `c` for colorless.
     pub colors: String,
     /// creature, planeswalker, instant, sorcery, enchantment, artifact,
     /// land or battle.
@@ -159,7 +159,7 @@ impl Wanted {
     pub fn describe(&self) -> String {
         let (low, high) = rarity_range(&self.rarity);
         let colors = match self.colors.as_str() {
-            "c" => "colourless".to_string(),
+            "c" => "colorless".to_string(),
             letters => letters
                 .chars()
                 .map(|c| match c {

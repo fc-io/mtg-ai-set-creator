@@ -11,7 +11,7 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border.
+# The colored frame inside the border.
 frame = [30, 30, 684, 946]
 frame_radius = 12
 

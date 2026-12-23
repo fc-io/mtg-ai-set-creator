@@ -109,7 +109,7 @@ impl Workspace {
         let tip: SharedString = if active {
             format!("Filters (click to edit)\n{}", groups.join("\n")).into()
         } else {
-            "Filters: by colour, rarity, type, mana value, rules text, lints, art and flags".into()
+            "Filters: by color, rarity, type, mana value, rules text, lints, art and flags".into()
         };
         let accent = colors.text_accent;
         div()

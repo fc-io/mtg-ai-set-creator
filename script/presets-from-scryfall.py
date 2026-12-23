@@ -15,8 +15,8 @@ How the numbers are counted (docs/set-format.md, "Presets"):
   are Scryfall's separate set TSB (a reprint sheet with its own rarity) and
   aren't searched.
 - Rarity: Scryfall's rarity; `special`/`bonus` cards count toward none.
-- Colour: lands (any card with Land in its type line) are `land`; other
-  cards go by their colours: none is `colorless`, one is that colour, two
+- Color: lands (any card with Land in its type line) are `land`; other
+  cards go by their colors: none is `colorless`, one is that color, two
   or more (hybrid too) is `multicolor`.
 - Curve: nonland cards by mana value, 0 to 7+.
 - Type: each card counted once per main type on its front face's type
@@ -25,10 +25,10 @@ How the numbers are counted (docs/set-format.md, "Presets"):
   as Scryfall's `t:` and the app's Card types panel count
   (`card::stats::CardType::all_of`); a card with none of them (a battle)
   is `other`. So the types add up to more than `size`.
-- Common curve per colour: mono-coloured nonland commons by mana value.
+- Common curve per color: mono-colored nonland commons by mana value.
 - Cards (`<key>.cards.csv`, beside the preset): one row per card counted
   in `size`, numbers only, no names, for the Creature and Mana cost
-  overviews (`card::reference`): rarity letter (c u r m s), colour group
+  overviews (`card::reference`): rarity letter (c u r m s), color group
   (W U B R G M C L, as above), the types it counts as (C creature,
   I instant, S sorcery, E enchantment, A artifact, P planeswalker, L land;
   `-` for none), mana value, the front face's mana cost (a split card's
@@ -37,7 +37,7 @@ How the numbers are counted (docs/set-format.md, "Presets"):
 - Face rows: a split, adventure or modal double-faced card's faces after
   the first (Scryfall's `card_faces`; each is cast or played from the
   hand) follow its row, one each, `+` for the rarity, then the face's own
-  colour group (from its cost; L for a land), type letters, mana value
+  color group (from its cost; L for a land), type letters, mana value
   (from its cost), cost and power and toughness. The card's row stays as
   it was (front types, the card's mana value), so older readers' counts
   and the preset's numbers don't change. A transform, flip or meld
@@ -230,7 +230,7 @@ def to_toml(key, t):
         f"curve = {t['curve']}   # nonland, mana value 0 to 7+",
         f"types = {inline(t['types'])}",
         "",
-        "[common_curve]   # mono-coloured nonland commons, 0 to 7+",
+        "[common_curve]   # mono-colored nonland commons, 0 to 7+",
     ]
     lines += [f"{c} = {v}" for c, v in t["common_curve"].items()]
     return "\n".join(lines) + "\n"

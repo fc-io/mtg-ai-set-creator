@@ -2,8 +2,8 @@
 //! used at most once, as a factory's collating machines do
 //! (`docs/print-runs.md`, "Collation"; `docs/print-sheets.md`).
 //!
-//! - Each run is a **pile** in sheet order (striped, so neighbours differ
-//!   in card and colour), starting at a point the seed picks, as a run
+//! - Each run is a **pile** in sheet order (striped, so neighbors differ
+//!   in card and color), starting at a point the seed picks, as a run
 //!   starts anywhere on its sheet.
 //! - A slot takes the next copy of its rarity from its runs
 //!   ([`sources_for`]): from the run with the most of its copies left (so

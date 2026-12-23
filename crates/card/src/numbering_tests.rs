@@ -21,9 +21,9 @@ fn sections_follow_the_frame_colour() {
     let section = |cost, types| Section::of(&card("X", cost, types));
     assert_eq!(section("{3}{W}", "Creature — Angel"), Section::White);
     assert_eq!(section("{W}{U}", "Instant"), Section::Multicolor);
-    assert_eq!(section("{G/W}{G/W}", "Creature — Elf"), Section::Multicolor, "hybrid is multicolour");
-    assert_eq!(section("{2/R}", "Sorcery"), Section::Red, "a single-colour hybrid is that colour");
-    assert_eq!(section("{1}{W/P}", "Artifact"), Section::White, "a coloured artifact goes with its colour");
+    assert_eq!(section("{G/W}{G/W}", "Creature — Elf"), Section::Multicolor, "hybrid is multicolor");
+    assert_eq!(section("{2/R}", "Sorcery"), Section::Red, "a single-color hybrid is that color");
+    assert_eq!(section("{1}{W/P}", "Artifact"), Section::White, "a colored artifact goes with its color");
     assert_eq!(section("{3}", "Artifact — Equipment"), Section::Artifact);
     assert_eq!(section("{7}", "Creature — Eldrazi"), Section::Colorless);
     assert_eq!(section("", "Land"), Section::Land);
@@ -38,7 +38,7 @@ fn sections_follow_the_frame_colour() {
     let mut gold = card("Gold", "{3}", "Artifact");
     gold.color = Some("gold".into());
     assert_eq!(Section::of(&gold), Section::Multicolor);
-    // A coloured artifact frame goes with its colours.
+    // A colored artifact frame goes with its colors.
     gold.color = Some("artifact, blue".into());
     assert_eq!(Section::of(&gold), Section::Blue);
     gold.color = Some("artifact, blue, red".into());

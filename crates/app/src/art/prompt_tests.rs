@@ -13,11 +13,11 @@ fn joins_the_scene_free_text_style_and_no_text() {
         "name = \"Ember Hound\"\ntype_line = \"Creature — Elemental Dog\"\nart_prompt = \"A hound of living embers.\"",
     )
     .unwrap();
-    let set = SetMeta { art_style: "Watercolour, muted palette".into(), ..Default::default() };
+    let set = SetMeta { art_style: "Watercolor, muted palette".into(), ..Default::default() };
     let prompt = art_prompt(&card, &set, dir.path());
     assert!(
         prompt.starts_with(&format!(
-            "A hound of living embers. {STYLE_OVERRIDES}: Watercolour, muted palette. Wide landscape"
+            "A hound of living embers. {STYLE_OVERRIDES}: Watercolor, muted palette. Wide landscape"
         )),
         "{prompt}"
     );
@@ -253,7 +253,7 @@ fn only_the_scenes_subjects_are_drawn() {
     // A style whose text gives people and animals as examples of its look.
     std::fs::write(
         dir.path().join("art styles/folk.toml"),
-        "name = \"Folk\"\nprompt = \"Watercolour\"\ncomposition = \"Look up as a tomte lifts a latch.\"\n",
+        "name = \"Folk\"\nprompt = \"Watercolor\"\ncomposition = \"Look up as a tomte lifts a latch.\"\n",
     )
     .unwrap();
     for set in [oil(), SetMeta { art_style: "folk".into(), ..Default::default() }, SetMeta::default()] {
@@ -293,7 +293,7 @@ fn no_creature_type_page_goes_into_a_prompt() {
     .unwrap();
     let knight = creature("A knight holding a gate at dawn.");
     let cat = Card::from_toml(
-        "name = \"Barn Cat\"\ntype_line = \"Creature — Cat\"\nart_prompt = \"A grey cat asleep on a sack of grain.\"",
+        "name = \"Barn Cat\"\ntype_line = \"Creature — Cat\"\nart_prompt = \"A gray cat asleep on a sack of grain.\"",
     )
     .unwrap();
     for card in [knight, cat] {
@@ -336,6 +336,6 @@ fn the_agent_is_told_the_style_each_face_is_drawn_in() {
     assert_eq!(style_context(&styles, &set, &plain, None).lines().count(), 1);
     assert!(style_context(&styles, &set, &plain, Some("anime")).contains("(anime)"));
     // Text that isn't a style id is shown as it is.
-    let inline = SetMeta { art_style: "Charcoal on grey paper".into(), ..Default::default() };
-    assert!(style_context(&styles, &inline, &plain, None).contains("text, not a style id — Charcoal on grey paper"));
+    let inline = SetMeta { art_style: "Charcoal on gray paper".into(), ..Default::default() };
+    assert!(style_context(&styles, &inline, &plain, None).contains("text, not a style id — Charcoal on gray paper"));
 }

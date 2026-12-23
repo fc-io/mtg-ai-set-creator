@@ -4,7 +4,7 @@
 #
 #   script/run                    # examples/sample-set
 #   script/run ~/sets/my-set      # another set folder
-#   script/run --release          # an optimised build
+#   script/run --release          # an optimized build
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

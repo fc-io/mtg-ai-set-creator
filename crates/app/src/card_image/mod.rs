@@ -412,7 +412,7 @@ fn ease_out(t: f32) -> f32 {
 
 impl State {
     /// [`card_render::cache_key`] of what `slot` draws. Making it reads the
-    /// card's art folders and stamps its files and serialises the card and
+    /// card's art folders and stamps its files and serializes the card and
     /// the set, so a view drawn again with the same card, set and options
     /// uses its last key, until the set's files change ([`files_changed`])
     /// or [`KEY_FRESH`] has passed.
@@ -817,7 +817,7 @@ pub fn log(message: std::fmt::Arguments) {
 }
 
 /// What a view shows while it waits for a card past [`HOLD`]: the card's
-/// outline in the theme's quiet colours, without its colour or name, so
+/// outline in the theme's quiet colors, without its color or name, so
 /// nothing flashes when the card comes.
 pub fn skeleton(width: Pixels, height: Pixels, cx: &App) -> impl IntoElement {
     let colors = crate::theme::colors(cx);

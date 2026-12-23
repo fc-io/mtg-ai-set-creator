@@ -1,5 +1,5 @@
 //! The compact filter bar: every part of the card filter the Filters tab
-//! has, for any view to embed. Its first row has Type ▾, the colour
+//! has, for any view to embed. Its first row has Type ▾, the color
 //! toggles (with L for Land) with their match
 //! mode and costs, and the rarities. "More filters ▾" opens a section with a row of its own per
 //! other part ([`Place`]), its title on the left, drawn from the same criteria as the Filters tab

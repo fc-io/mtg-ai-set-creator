@@ -468,7 +468,7 @@ fn summary(batch: &Batch, took: Duration) -> String {
     format!("{} done, {} failed in {}{rate}", counts.done, counts.failed, batch::describe_took(took))
 }
 
-/// The command that draws `batch`'s failed (and cancelled) cards again:
+/// The command that draws `batch`'s failed (and canceled) cards again:
 /// the same batch with `--only` their card files, and the art backend
 /// setting when it names one. `None` when none failed.
 fn retry_command(args: &BatchArgs, batch: &Batch) -> Option<String> {

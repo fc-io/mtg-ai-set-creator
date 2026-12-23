@@ -88,7 +88,7 @@ impl ArtGate {
 
     /// Waits until no agent request is in flight, then counts a run as
     /// going until the returned guard is dropped. Dropping the future
-    /// while it waits (the job was cancelled) just stops waiting.
+    /// while it waits (the job was canceled) just stops waiting.
     pub fn turn(self: &Arc<Self>) -> Turn {
         Turn { gate: self.clone(), key: None }
     }

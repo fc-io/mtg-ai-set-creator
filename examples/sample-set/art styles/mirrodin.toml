@@ -1,13 +1,13 @@
 name = "Mirrodin"
-description = "The metal plane: chrome and brass landscapes under five coloured suns."
+description = "The metal plane: chrome and brass landscapes under five colored suns."
 prompt = """
 The metal plane of Mirrodin. Everything is metal: forests of copper-leafed trees with bladed \
-branches, fields of steel grass, mountains of oxidised iron, shining chrome and brass plains, \
+branches, fields of steel grass, mountains of oxidized iron, shining chrome and brass plains, \
 geometric metal flora that grows in fractal facets. Mirror-bright reflective surfaces catch five \
-small coloured suns hanging in the sky (white, blue, black, red and green moons of light). \
+small colored suns hanging in the sky (white, blue, black, red and green moons of light). \
 Inhabitants have metal grafted into their flesh. Crisp painterly rendering with strong specular \
 highlights and environment reflections."""
-avoid = "Organic soft vegetation, cloudy grey skies with one sun, rust-free sterile sci-fi, glossy plastic look, Phyrexian oil and gore unless asked."
-palette = "Polished silver, brass, copper and verdigris, tinted by the coloured light of the five suns."
+avoid = "Organic soft vegetation, cloudy gray skies with one sun, rust-free sterile sci-fi, glossy plastic look, Phyrexian oil and gore unless asked."
+palette = "Polished silver, brass, copper and verdigris, tinted by the colored light of the five suns."
 mood = "Wondrous, gleaming and strange, with an undercurrent of menace."
 composition = "Wide vistas with reflective ground planes; subjects outlined by bright specular rims."

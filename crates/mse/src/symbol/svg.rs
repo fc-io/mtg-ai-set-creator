@@ -3,8 +3,8 @@
 //! first, each shape combined into a border region and an interior region
 //! by its combine mode; an `overlap` shape first puts what is under it on
 //! the picture (its border over what was there, its interior over that).
-//! MSE colours the interior with the rarity's fill and the border with the
-//! rarity's border colour; the app draws an SVG symbol's shape in the
+//! MSE colors the interior with the rarity's fill and the border with the
+//! rarity's border color; the app draws an SVG symbol's shape in the
 //! rarity's fill with an outline round it (`card_render::set_symbol`), so
 //! the SVG has the interior as its shape (black) and, as
 //! `class="outline"`, the border MSE draws inside the symbol: the lines
@@ -131,7 +131,7 @@ fn path(points: &[ControlPoint], at: &impl Fn(Vec2) -> Vec2) -> (String, Vec<Vec
 }
 
 /// Regions of the plane as SVG: each a `<g id>` in `<defs>` that paints
-/// it in the colour it's used with (`currentColor`), combined with masks.
+/// it in the color it's used with (`currentColor`), combined with masks.
 struct Regions {
     defs: String,
     next: usize,

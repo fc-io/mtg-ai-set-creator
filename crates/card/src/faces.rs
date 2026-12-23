@@ -17,8 +17,8 @@ pub struct Face {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_cost: Option<String>,
-    /// The frame colour, as the card's `color`. Left out on a face with no
-    /// mana cost (a transform card's back), the front's colour.
+    /// The frame color, as the card's `color`. Left out on a face with no
+    /// mana cost (a transform card's back), the front's color.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -288,8 +288,8 @@ impl Card {
     /// match art for: the face's fields over the card's shared ones
     /// (rarity, border, set symbol, collector number, artist, art style,
     /// archetypes),
-    /// with no faces. A back face with no mana cost and no colour takes
-    /// the front's frame colour, unless it is a land. A battle's back is
+    /// with no faces. A back face with no mana cost and no color takes
+    /// the front's frame color, unless it is a land. A battle's back is
     /// laid out as a transform card's back.
     pub fn face(&self, ix: usize) -> Option<Card> {
         if ix == 0 {
@@ -364,7 +364,7 @@ impl Card {
         }
     }
 
-    /// The mana costs that make the card's colours: every face's for split
+    /// The mana costs that make the card's colors: every face's for split
     /// and adventure cards (both halves are cast from the hand), else the
     /// front's.
     pub fn colour_costs(&self) -> String {

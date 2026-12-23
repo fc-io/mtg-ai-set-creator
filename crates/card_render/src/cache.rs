@@ -67,7 +67,7 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
 /// translations are in the card's TOML) and its keywords (in their own
 /// files, not in set.toml). The same for every card, so it's kept for the
 /// last few sets hashed: comparing a set with an equal one costs a
-/// fraction of serialising it again.
+/// fraction of serializing it again.
 fn set_fingerprint(set: &SetMeta) -> blake3::Hash {
     static SEEN: Mutex<Vec<(SetMeta, blake3::Hash)>> = Mutex::new(Vec::new());
     /// A set and its English preview, and a set being edited.

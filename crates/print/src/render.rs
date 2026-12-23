@@ -1,7 +1,7 @@
 //! Drawing a print job's cards: each different image ([`crate::Plan::images`])
 //! once, at the run's quality, on a thread per core but one
 //! ([`card_render::parallel::threads`]), reporting progress and stopping
-//! when cancelled ([`Job`]).
+//! when canceled ([`Job`]).
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -56,13 +56,13 @@ impl Job<'_> {
     }
 }
 
-/// The error a cancelled job ends with.
+/// The error a canceled job ends with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cancelled;
 
 impl std::fmt::Display for Cancelled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("cancelled")
+        f.write_str("canceled")
     }
 }
 

@@ -83,7 +83,7 @@ fn name_key(cards: &[SetCard], ix: usize) -> (String, &str) {
     (cards[ix].card.name.to_lowercase(), cards[ix].name.as_str())
 }
 
-/// Rarity, colour, then name.
+/// Rarity, color, then name.
 fn sort_by_rarity(cards: &[SetCard], ixs: &mut [usize]) {
     ixs.sort_by(|&a, &b| {
         rank(&cards[a].card).cmp(&rank(&cards[b].card)).then_with(|| name_key(cards, a).cmp(&name_key(cards, b)))

@@ -314,7 +314,7 @@ fn a_style_preview_shows_the_art_batch_however_it_was_started(cx: &mut TestAppCo
         this.run_art_styles_event(&ArtStylesEvent::Progress(ProgressAction::DismissArt), window, cx)
     });
     assert_eq!(shown(cx), None);
-    // Another style's batch shows, labelled; so does the cards without art.
+    // Another style's batch shows, labeled; so does the cards without art.
     draw("watercolour", &workspace, cx);
     let (title, drawing) = shown(cx).unwrap();
     assert!(title.ends_with("(another style)"), "{title}");

@@ -2,7 +2,7 @@
 # Only what the app ships: the app's normal dependencies (the CLI launcher
 # uses std only) on the platforms it's released for.
 
-# The licences the crates in use are under, picked from each crate's
+# The licenses the crates in use are under, picked from each crate's
 # choices in this order of preference. Add one only after checking it.
 accepted = [
     "MIT",
@@ -29,5 +29,5 @@ ignore-build-dependencies = true
 ignore-dev-dependencies = true
 # Our own crates (publish = false).
 private = { ignore = true }
-# Crates whose licence files cargo-about can't read by itself.
+# Crates whose license files cargo-about can't read by itself.
 workarounds = ["ring", "rustls", "chrono"]

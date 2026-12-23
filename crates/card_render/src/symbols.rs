@@ -1,8 +1,8 @@
 //! Mana symbols, from the template's SVGs (`symbols/<code>.svg`, bolder
-//! ones for small sizes in `symbols/small/`), rasterised with resvg. Costs
+//! ones for small sizes in `symbols/small/`), rasterized with resvg. Costs
 //! get a shadow of the symbol's shape, symbols in rules text a dark rim
 //! inside its edge (the template's `cost_shadow` and `text_rim`).
-//! Rasterised symbols are cached per template by symbol, size and kind.
+//! Rasterized symbols are cached per template by symbol, size and kind.
 
 use std::sync::Arc;
 
@@ -78,7 +78,7 @@ fn padding(template: &Template) -> [f32; 4] {
     [(0.01 - dx).max(0.04), (0.01 - dy).max(0.), (dx + 0.01).max(0.04), (dy + 0.02).max(0.1)]
 }
 
-/// The symbol rasterised `diameter` physical pixels across; returns the
+/// The symbol rasterized `diameter` physical pixels across; returns the
 /// pixmap and the symbol's top left within it.
 pub fn render(template: &Template, symbol: &Symbol, diameter: f32, shadow: bool) -> (Arc<Pixmap>, (f32, f32)) {
     let pad = padding(template).map(|p| p * diameter);

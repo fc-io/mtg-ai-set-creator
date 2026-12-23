@@ -14,7 +14,7 @@ fn sample_set() -> PathBuf {
 }
 
 /// Why `image` isn't a drawn card, if it isn't: the wrong size, see-through
-/// inside its corners, or one flat colour.
+/// inside its corners, or one flat color.
 fn not_a_card(image: &RgbaImage) -> Option<String> {
     let (w, h) = image.dimensions();
     if (w, h) != (744, 1039) {
@@ -36,7 +36,7 @@ fn not_a_card(image: &RgbaImage) -> Option<String> {
         n += 1.;
     }
     let spread = (squares / n - (sum / n).powi(2)).max(0.).sqrt();
-    (spread < 20.).then(|| format!("nearly one colour (spread {spread:.1})"))
+    (spread < 20.).then(|| format!("nearly one color (spread {spread:.1})"))
 }
 
 #[test]
@@ -82,6 +82,6 @@ fn a_blank_image_is_not_a_card() {
     let clear = RgbaImage::new(744, 1039);
     assert!(not_a_card(&clear).unwrap().starts_with("see-through"));
     let flat = RgbaImage::from_pixel(744, 1039, image::Rgba([30, 30, 30, 255]));
-    assert!(not_a_card(&flat).unwrap().starts_with("nearly one colour"));
+    assert!(not_a_card(&flat).unwrap().starts_with("nearly one color"));
     assert!(not_a_card(&RgbaImage::new(10, 10)).is_some());
 }

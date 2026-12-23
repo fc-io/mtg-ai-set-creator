@@ -1,11 +1,11 @@
 name = "Comic / graphic novel"
-description = "Inked line art with bold blacks and graphic flat colour, like a graphic novel panel."
+description = "Inked line art with bold blacks and graphic flat color, like a graphic novel panel."
 prompt = """
 A graphic novel panel: confident inked line art with tapered brush strokes, heavy spotted blacks \
-and crosshatching in the shadows. Colour laid in flat and cel-shaded areas with a few soft \
+and crosshatching in the shadows. Color laid in flat and cel-shaded areas with a few soft \
 gradients, crisp highlight shapes and a subtle halftone dot texture. Exaggerated but anatomically \
 solid figures, dynamic foreshortening, speed lines and impact effects where there is action."""
 avoid = "Speech balloons, captions, sound effects lettering, panel borders, painterly blending, photographic realism, 3D render look."
-palette = "Bold, punchy colours with a strong complementary contrast; deep blacks."
+palette = "Bold, punchy colors with a strong complementary contrast; deep blacks."
 mood = "Kinetic, punchy and dramatic."
 composition = "Low or high camera angle, strong diagonals, the subject breaking out toward the viewer."

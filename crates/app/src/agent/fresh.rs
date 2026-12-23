@@ -39,7 +39,7 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
     let what = match field {
         FreshField::Name => {
             "an evocative name in the style of Magic card names (one to four words) that fits its type line, rules \
-             text, flavor text, colours and art prompt, and is unlike every other card's name in the set. Only \
+             text, flavor text, colors and art prompt, and is unlike every other card's name in the set. Only \
              the name: the file keeps its name"
         }
         FreshField::TypeLine => {
@@ -48,12 +48,12 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
         }
         FreshField::RulesText => {
             "rules text in modern Oracle templating, one ability per line, that fits its name, type line, mana \
-             cost, stats, colours (the colour pie) and rarity under New World Order (a common has one or two \
+             cost, stats, colors (the color pie) and rarity under New World Order (a common has one or two \
              simple lines); a planeswalker's are loyalty abilities (“+1: …”), a saga's are chapters (“I — …”)"
         }
         FreshField::FlavorText => {
             "flavor text: one or two evocative sentences, under 25 words, that fit its name, type line, \
-             abilities, colours and art prompt, without restating its rules"
+             abilities, colors and art prompt, without restating its rules"
         }
         FreshField::Rarity => {
             "a rarity (common, uncommon, rare or mythic) that fits its complexity under New World Order, its \
@@ -61,7 +61,7 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
         }
         FreshField::ManaCost => {
             "a mana cost in braces ({2}{W}) that fits its rules text, stats, type line and rarity under modern \
-             design norms (rate it against recent cards at that rarity), in the card's colours"
+             design norms (rate it against recent cards at that rarity), in the card's colors"
         }
         FreshField::PowerToughness => {
             "power and toughness that fit its mana cost, rarity, rules text and creature types under modern \
@@ -71,8 +71,8 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
         FreshField::Counter => &counter_hint,
         FreshField::Defense => "a defense that fits its mana cost, rarity and what happens when it is defeated",
     };
-    let colours = match field {
-        FreshField::ManaCost => format!(" Keep the card's colours ({}).", card.frame().name()),
+    let colors = match field {
+        FreshField::ManaCost => format!(" Keep the card's colors ({}).", card.frame().name()),
         _ => String::new(),
     };
     let face_key = match request.face {
@@ -81,7 +81,7 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
     };
     format!(
         "{FRESH_REQUEST} {label} for the open card ({OPEN_CARD_FILE}{face}). Its current {label} is left out on \
-         purpose: make up {what}, from the card's other fields and the set, not from any earlier {label}.{colours} \
+         purpose: make up {what}, from the card's other fields and the set, not from any earlier {label}.{colors} \
          Answer with exactly one action, {{\"type\": \"set_fields\", \"filename\": \"{OPEN_CARD_FILE}\"{face_key}, \
          \"fields\": {{…}}}}, setting only {keys}, and change nothing else.",
         label = field.label(),

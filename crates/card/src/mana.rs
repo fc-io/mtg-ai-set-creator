@@ -11,7 +11,7 @@ pub enum ManaColor {
 }
 
 impl ManaColor {
-    /// The colour's letter: `W`, `U`, `B`, `R`, `G`.
+    /// The color's letter: `W`, `U`, `B`, `R`, `G`.
     pub fn letter(self) -> char {
         match self {
             ManaColor::White => 'W',
@@ -41,17 +41,17 @@ pub enum SymbolKind {
     Generic(u32),
     /// `{X}`, `{Y}`, `{Z}`: a variable amount.
     Variable(char),
-    /// `{W}`: one coloured mana.
+    /// `{W}`: one colored mana.
     Color(ManaColor),
-    /// `{G/W}`: either of two colours.
+    /// `{G/W}`: either of two colors.
     Hybrid(ManaColor, ManaColor),
-    /// `{2/W}`: two generic or one coloured.
+    /// `{2/W}`: two generic or one colored.
     TwoHybrid(ManaColor),
-    /// `{W/P}` (or `{P/W}`): one coloured or 2 life.
+    /// `{W/P}` (or `{P/W}`): one colored or 2 life.
     Phyrexian(ManaColor),
     /// `{G/W/P}`: a Phyrexian hybrid.
     PhyrexianHybrid(ManaColor, ManaColor),
-    /// `{C}`: colourless mana.
+    /// `{C}`: colorless mana.
     Colorless,
     /// `{S}`: snow mana.
     Snow,
@@ -70,7 +70,7 @@ pub enum SymbolKind {
 pub struct Symbol(pub String);
 
 impl Symbol {
-    /// The colours the symbol is, in WUBRG order: none for generic, `{C}`,
+    /// The colors the symbol is, in WUBRG order: none for generic, `{C}`,
     /// `{T}` and the like, two for hybrids.
     pub fn colors(&self) -> Vec<ManaColor> {
         let mut colors: Vec<_> = self
@@ -190,7 +190,7 @@ pub fn symbols(cost: &str) -> Vec<Symbol> {
         .collect()
 }
 
-/// The colours of a mana cost, in WUBRG order.
+/// The colors of a mana cost, in WUBRG order.
 pub fn colors(cost: &str) -> Vec<ManaColor> {
     let mut colors: Vec<_> = symbols(cost).iter().flat_map(Symbol::colors).collect();
     colors.sort();

@@ -1,5 +1,5 @@
 //! The AI on the Resolve page: offered only with an AI connected, and
-//! Merge All asks about the right files, two at a time, until cancelled,
+//! Merge All asks about the right files, two at a time, until canceled,
 //! leaving every answer for review.
 
 use std::sync::{Arc, Mutex};

@@ -72,7 +72,7 @@ text = [606, 920, 90, 44]
 size = 38
 
 [loyalty]
-# The centre of the cost badges, on the frame's left edge.
+# The center of the cost badges, on the frame's left edge.
 badge_x = 62
 badge_size = [72, 50]
 badge_text = 30

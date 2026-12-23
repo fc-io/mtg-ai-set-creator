@@ -17,7 +17,7 @@ uncommon = 0
 common = 0
 special = 0
 basic_land = 0
-order = "sheets"     # "sheets" (striped by colour), "rarity", "name" or "list"
+order = "sheets"     # "sheets" (striped by color), "rarity", "name" or "list"
 cards = []          # listed cards, copies per sheet: "4 counterspell"
 
 [counts]            # per card: copies on one sheet, overriding its rarity's

@@ -1,6 +1,6 @@
 //! What a set aims for (`[targets]` in `set.toml`): its size and goals
-//! for rarities, colours, the mana curve, card types, the common curve
-//! of each colour and the creature share at common; and its draft
+//! for rarities, colors, the mana curve, card types, the common curve
+//! of each color and the creature share at common; and its draft
 //! archetypes (`[[archetypes]]`). A `preset` (`crate::presets`, the
 //! default when none) fills in every goal not given, always with its
 //! real numbers; `size` only sets the card total.
@@ -26,10 +26,10 @@ pub struct Targets {
     /// Cards per rarity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rarities: Option<RarityTargets>,
-    /// Cards per colour group.
+    /// Cards per color group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colors: Option<ColorTargets>,
-    /// Relative weights (percentages, say) per colour group, split over
+    /// Relative weights (percentages, say) per color group, split over
     /// the size; `colors` still wins where it gives a count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_share: Option<ColorTargets>,
@@ -44,7 +44,7 @@ pub struct Targets {
     /// Cards per type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub types: Option<TypeTargets>,
-    /// The shape of each colour's common curve, as relative weights per
+    /// The shape of each color's common curve, as relative weights per
     /// mana value 0 to 6+.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub common_curve: Option<CurveTargets>,
@@ -66,7 +66,7 @@ pub struct RarityTargets {
     pub extra: toml::Table,
 }
 
-/// Per colour group: `w` (or `white`), `u`, `b`, `r`, `g`, `multicolor`,
+/// Per color group: `w` (or `white`), `u`, `b`, `r`, `g`, `multicolor`,
 /// `colorless`, `land`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ColorTargets {
@@ -113,7 +113,7 @@ pub struct TypeTargets {
     pub extra: toml::Table,
 }
 
-/// `curve`: a list of counts, or the older per-colour common table.
+/// `curve`: a list of counts, or the older per-color common table.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CurveGoal {
@@ -121,7 +121,7 @@ pub enum CurveGoal {
     Common(CurveTargets),
 }
 
-/// `[targets.common_curve]`: `default` for every colour, a colour's own
+/// `[targets.common_curve]`: `default` for every color, a color's own
 /// list (`r = [...]` or `red = [...]`) instead where given.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CurveTargets {
@@ -161,10 +161,10 @@ impl TypeTargets {
     }
 }
 
-/// `[[archetypes]]`: a two-colour draft archetype.
+/// `[[archetypes]]`: a two-color draft archetype.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Archetype {
-    /// Two colour letters, `WU`.
+    /// Two color letters, `WU`.
     pub pair: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
@@ -175,13 +175,13 @@ pub struct Archetype {
 }
 
 impl Archetype {
-    /// The pair's colours in WUBRG order; `None` unless exactly two.
+    /// The pair's colors in WUBRG order; `None` unless exactly two.
     pub fn colors(&self) -> Option<[ManaColor; 2]> {
         pair_colors(&self.pair)
     }
 }
 
-/// `"GW"` → `[White, Green]`; `None` unless two different colours.
+/// `"GW"` → `[White, Green]`; `None` unless two different colors.
 pub fn pair_colors(pair: &str) -> Option<[ManaColor; 2]> {
     let braced: String = pair.trim().chars().map(|ch| format!("{{{ch}}}")).collect();
     match mana::colors(&braced).as_slice() {
@@ -193,7 +193,7 @@ pub fn pair_colors(pair: &str) -> Option<[ManaColor; 2]> {
 /// The ten pairs, allies then enemies, as Wizards lists them.
 pub const PAIRS: [&str; 10] = ["WU", "UB", "BR", "RG", "GW", "WB", "UR", "BG", "RW", "GU"];
 
-/// A colour group's keys in `colors`, `color_share` and `common_curve`:
+/// A color group's keys in `colors`, `color_share` and `common_curve`:
 /// the short one written, then the long one read too.
 pub const COLOR_KEYS: [[&str; 2]; 8] = [
     ["w", "white"],
@@ -221,19 +221,19 @@ pub struct Resolved {
     pub rarities: [u32; 4],
     /// Cards per [`crate::stats::ColorGroup::ALL`].
     pub colors: [u32; 8],
-    /// Each colour group's share of the colour goals, summing to 1.
+    /// Each color group's share of the color goals, summing to 1.
     pub color_shares: [f32; 8],
     /// Nonland cards per mana value 0 to 7+.
     pub curve: [u32; CURVE_MAX + 1],
     /// Cards per [`crate::stats::CardType::ALL`].
     pub types: [u32; 8],
     pub creature_share: f32,
-    /// Commons per mana value 0 to 6+, for each mono colour (WUBRG).
+    /// Commons per mana value 0 to 6+, for each mono color (WUBRG).
     pub common_curve: [[u32; CURVE_MAX]; 5],
 }
 
 impl Resolved {
-    /// The colour goals' total, which explicit counts can take off `size`.
+    /// The color goals' total, which explicit counts can take off `size`.
     pub fn color_total(&self) -> u32 {
         self.colors.iter().sum()
     }
@@ -316,8 +316,8 @@ impl Targets {
             _ => preset.curve,
         };
         let mut common_curve = [[0; CURVE_MAX]; 5];
-        // With the preset's colours and commons, its real common curves;
-        // otherwise each colour's commons split by a shape.
+        // With the preset's colors and commons, its real common curves;
+        // otherwise each color's commons split by a shape.
         let real_commons = !self.explicit_rarity(0) && self.colors.is_none() && self.color_share.is_none();
         for (ix, row) in common_curve.iter_mut().enumerate() {
             let weights = self.common_curve_weights(ix, preset);
@@ -342,7 +342,7 @@ impl Targets {
         }
     }
 
-    /// A mono colour's common curve shape: its own list, `default`, then
+    /// A mono color's common curve shape: its own list, `default`, then
     /// the preset's (folded to 0 to 6+).
     fn common_curve_weights(&self, color: usize, preset: &Preset) -> Vec<f32> {
         let table = match (&self.common_curve, &self.curve) {

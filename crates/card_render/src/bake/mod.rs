@@ -1,7 +1,7 @@
 //! `card-render bake-template <dir>`: draws the procedural frame, symbols
 //! and gems the renderer used to draw itself into a template's files, at
 //! the template's 2×. This is how `template-default/` was made; the
-//! hand-written files (template.toml, layouts, fonts, licences) are copied
+//! hand-written files (template.toml, layouts, fonts, licenses) are copied
 //! from the built-in default first. The procedural drawing lives only
 //! here.
 
@@ -53,7 +53,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 out.png(&file.replace("{frame}", key), &crop(&pix, rect))?;
             }
             if let Some(mask) = &layer.pinline_mask {
-                // Where the pinline is: what changes with its colour.
+                // Where the pinline is: what changes with its color.
                 let look = Look::of(Frame::White);
                 let red = crop(&part(&layer.name, &look, Pin(0xff0000), area)?, rect);
                 let cyan = crop(&part(&layer.name, &look, Pin(0x00ffff), area)?, rect);
@@ -88,7 +88,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     }
 
     // A double-faced card's back: its plates, P/T box and text box in the
-    // night colours; its hint banner light (the front's is dark).
+    // night colors; its hint banner light (the front's is dark).
     for (name, file) in &manifest.faces.night.files {
         let Some(layer) = manifest.layers.iter().find(|layer| &layer.name == name) else { continue };
         let (_, area, rect) = placing(layer)?;
@@ -109,7 +109,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         }
     }
 
-    // A two-colour card's halves: each colour's lighter text box.
+    // A two-color card's halves: each color's lighter text box.
     for layer in manifest.layers.iter().filter(|layer| layer.split_file.is_some()) {
         let file = layer.split_file.as_deref().unwrap_or_default();
         let (_, area, rect) = placing(layer)?;
@@ -134,7 +134,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             let (_, area, rect) = placing(layer)?;
             let part_name = layer_name;
             // An empty file: the layer isn't drawn. One with no {frame}:
-            // the same for every frame, in the colourless frame's look.
+            // the same for every frame, in the colorless frame's look.
             let looks = match file.as_str() {
                 "" => Vec::new(),
                 f if !f.contains("{frame}") => vec![("colorless", Look::of(Frame::Colorless), Some(Frame::Colorless))],
@@ -198,7 +198,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     out.png(&faces_spec.sun, &faces::sun(icon.w))?;
     out.png(&faces_spec.moon, &faces::moon(icon.w))?;
     let tab = crate::layout::builtin_layout("modal_dfc").and_then(|l| l.face_icon).context("an MDFC mark box")?;
-    // A modal double-faced card's mark in each frame's colours.
+    // A modal double-faced card's mark in each frame's colors.
     for &frame in &Frame::ALL {
         let key = frame_key(frame);
         let look = Look::of(frame);
@@ -230,7 +230,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     frame::plate(&mut canvas, plate, &look, Pin(look.pinline), 744.);
     out.png(&faces_spec.fuse, &crop(&canvas.pix, Box2 { x: 8., y: 8., w: plate.w + 4., h: plate.h + 8. }))?;
 
-    // The two-colour blend: nothing on the left, all on the right, fading
+    // The two-color blend: nothing on the left, all on the right, fading
     // across the middle eighth (about 90 px, as printed).
     let mut canvas = Canvas::new(744, 1039, S);
     canvas.fill(
@@ -256,7 +256,7 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
             out.text(&format!("{dir_symbols}/small/{stem}.svg"), &symbols::symbol_svg(&symbol, 3.))?;
         }
     }
-    // A basic land's big symbol per colour.
+    // A basic land's big symbol per color.
     for color in [ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green] {
         let file = manifest.symbols.land.replace("{color}", &color.letter().to_ascii_lowercase().to_string());
         out.text(&file, &symbols::land_symbol_svg(color))?;
@@ -310,7 +310,7 @@ fn placing(layer: &crate::template::manifest::LayerSpec) -> anyhow::Result<(Layo
 }
 
 /// The frame keys a `{frame}` layer is baked for, each with its look:
-/// every frame, a land's in each colour (not its body, which is the
+/// every frame, a land's in each color (not its body, which is the
 /// land frame's), and hybrids' neutral plates for `neutral` layers.
 fn looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static str, Look)> {
     let mut looks: Vec<(&str, Look)> = Frame::ALL.iter().map(|&f| (frame_key(f), Look::of(f))).collect();
@@ -325,7 +325,7 @@ fn looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static str, Loo
     looks
 }
 
-/// [`looks`] with the frame each is of (`None`: a land's in a colour, a
+/// [`looks`] with the frame each is of (`None`: a land's in a color, a
 /// hybrid's neutral plates).
 fn effect_looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static str, Look, Option<Frame>)> {
     looks(layer)
@@ -334,7 +334,7 @@ fn effect_looks(layer: &crate::template::manifest::LayerSpec) -> Vec<(&'static s
         .collect()
 }
 
-/// `file` for each border colour: the border with `layout`'s frame cut
+/// `file` for each border color: the border with `layout`'s frame cut
 /// out, on the layout's card.
 fn borders(out: &mut Out, file: &str, layout: &Layout) -> anyhow::Result<()> {
     for border in [Border::Black, Border::White, Border::Silver] {

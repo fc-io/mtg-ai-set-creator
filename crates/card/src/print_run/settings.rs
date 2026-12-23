@@ -11,7 +11,7 @@ pub enum Paper {
 impl Paper {
     pub const ALL: [Paper; 2] = [Paper::A4, Paper::Letter];
 
-    /// Width and height in millimetres, portrait.
+    /// Width and height in millimeters, portrait.
     pub fn size_mm(self) -> (f32, f32) {
         match self {
             Paper::A4 => (210., 297.),
@@ -111,10 +111,10 @@ impl Quality {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrintSettings {
     pub paper: Paper,
-    /// Printed past each card's cut line, in millimetres (0, 1 or 3 are usual).
+    /// Printed past each card's cut line, in millimeters (0, 1 or 3 are usual).
     pub bleed_mm: f32,
     pub crop_marks: bool,
-    /// Between cards, in millimetres.
+    /// Between cards, in millimeters.
     pub gap_mm: f32,
     /// A page of card backs after each page of fronts (`back.png`).
     pub backs: bool,

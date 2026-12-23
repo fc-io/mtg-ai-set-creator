@@ -6,7 +6,7 @@
 //! AI and image generation are off; [`off`] is that for the app as it is.
 //! An action that needs one stays where it is, dimmed, marked ✦, with a
 //! few words' tooltip ([`hint`]); a click opens Settings ▸ AI's Set Up AI
-//! page ([`lock`]). The menus grey it out and the palette adds
+//! page ([`lock`]). The menus gray it out and the palette adds
 //! [`PALETTE_SUFFIX`] ([`crate::commands::Command::needs`]).
 
 use gpui_kit::component::tooltip::Tooltip;

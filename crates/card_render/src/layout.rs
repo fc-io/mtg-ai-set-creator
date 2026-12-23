@@ -80,7 +80,7 @@ pub struct Layout {
     /// starts where a regular card's does).
     #[serde(default)]
     pub face_icon_back: Option<Box2>,
-    /// A costless back's colour indicator, left of the type line (which
+    /// A costless back's color indicator, left of the type line (which
     /// then starts after it).
     #[serde(default)]
     pub indicator: Option<Box2>,
@@ -134,7 +134,7 @@ pub struct Class {
 }
 
 /// A leveler's level bands: the badge at the left (its box's left edge
-/// and size, centred in the band), `LEVEL` and `2-6` on it, where a level
+/// and size, centered in the band), `LEVEL` and `2-6` on it, where a level
 /// band's text starts, the space before each band's P/T box and how tall
 /// the bands are.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -144,7 +144,7 @@ pub struct Leveler {
     /// The `LEVEL` text's size, and the `2-6` text's.
     pub badge_label: f32,
     pub badge_text: f32,
-    /// Where `LEVEL` and `2-6` are centred across, and their baselines
+    /// Where `LEVEL` and `2-6` are centered across, and their baselines
     /// below the band's middle (above it if negative).
     #[serde(default = "badge_text_x")]
     pub badge_text_x: f32,
@@ -187,7 +187,7 @@ fn band_heights() -> [f32; 3] {
 }
 
 impl Leveler {
-    /// The badge on `band`: at `badge_x`, centred in it.
+    /// The badge on `band`: at `badge_x`, centered in it.
     pub fn badge(&self, band: Box2) -> Box2 {
         let [w, h] = self.badge_size;
         Box2 { x: self.badge_x, y: band.center_y() - h / 2., w, h }
@@ -229,7 +229,7 @@ pub struct Line {
     pub text: Box2,
     pub size: f32,
     pub min_size: f32,
-    /// Centred in `text`, not from its left (a token's name).
+    /// Centered in `text`, not from its left (a token's name).
     #[serde(default)]
     pub center: bool,
     /// In the `title_sc` text style's small caps (a token's name).
@@ -279,10 +279,10 @@ pub struct Rules {
     pub flavor_gap: f32,
     pub loyalty_indent: f32,
     /// One row per paragraph, the rows sharing the box's height (and
-    /// shaded in turn), instead of the text centred as a block.
+    /// shaded in turn), instead of the text centered as a block.
     #[serde(default)]
     pub rows: bool,
-    /// Each line centred (a token's text, as printed).
+    /// Each line centered (a token's text, as printed).
     #[serde(default)]
     pub center: bool,
     /// The reminder text before abilities with a badge (a saga's): how
@@ -309,7 +309,7 @@ pub struct BackPt {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Loyalty {
-    /// The centre x of the ability cost badges.
+    /// The center x of the ability cost badges.
     pub badge_x: f32,
     pub badge_size: [f32; 2],
     /// The cost's text size.
@@ -339,7 +339,7 @@ pub struct Hint {
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Saga {
-    /// The centre x of the chapter badges.
+    /// The center x of the chapter badges.
     pub badge_x: f32,
     pub badge_size: [f32; 2],
     pub badge_text: f32,
@@ -479,7 +479,7 @@ impl Layout {
             "indicator" => self.indicator?,
             "back_pt_notch" => self.back_pt_notch?,
             "adventure" => self.adventure.as_ref()?.page,
-            // A leveler's: the text box, and the badge centred in it at
+            // A leveler's: the text box, and the badge centered in it at
             // its left; drawn on each level's band in its place.
             "level_band" => self.leveler.as_ref().map(|_| self.rules.panel)?,
             "level_badge" => self.leveler.as_ref()?.badge(self.rules.panel),

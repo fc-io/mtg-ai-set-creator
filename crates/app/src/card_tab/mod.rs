@@ -755,7 +755,7 @@ impl CardTab {
                 ))
                 .into_any_element(),
         };
-        // The card at its size, centred in a box that is the pane's size or,
+        // The card at its size, centered in a box that is the pane's size or,
         // when the card is larger, the card's, so it scrolls rather than
         // being pushed off the top and left.
         div()

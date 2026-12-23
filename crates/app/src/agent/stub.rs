@@ -331,7 +331,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
         .find(|r| lower.contains(r))
         .unwrap_or(if colors.len() > 1 { "uncommon" } else { "common" });
 
-    // Mana cost: given in braces, or one symbol per colour plus generic
+    // Mana cost: given in braces, or one symbol per color plus generic
     // mana that follows the creature's size and keywords.
     let given = mana::symbols(message);
     card.mana_cost = if !given.is_empty() {

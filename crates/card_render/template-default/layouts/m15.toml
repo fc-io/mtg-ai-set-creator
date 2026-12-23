@@ -1,7 +1,7 @@
 # The M15 regular frame, in canonical pixels on a 744 × 1039 card (300 dpi).
 # Boxes are [x, y, width, height]. Measured on Scryfall's scans of printed
 # M15 cards (Serra Angel FDN, Lightning Bolt CLB, Llanowar Elves FDC and
-# six commons per colour; docs/templates.md); text sizes are the em size
+# six commons per color; docs/templates.md); text sizes are the em size
 # in px before shrinking to fit, chosen so our fonts' capitals are as
 # tall as Beleren's and MPlantin's.
 
@@ -11,7 +11,7 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border: its bottom corners curve in to
+# The colored frame inside the border: its bottom corners curve in to
 # meet the text box, which stands on the border below it (the tab: the
 # text box with its band).
 frame = [30, 30, 684, 900]

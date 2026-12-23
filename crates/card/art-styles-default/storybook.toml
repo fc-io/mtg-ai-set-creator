@@ -1,11 +1,11 @@
 name = "Storybook"
-description = "A classic children's book illustration: gouache and coloured pencil, warm and gentle."
+description = "A classic children's book illustration: gouache and colored pencil, warm and gentle."
 prompt = """
-A classic picture-book illustration in gouache and coloured pencil on textured paper. Soft \
-rounded shapes, gentle line work, cosy hand-made textures and visible pencil grain. Warm diffuse \
+A classic picture-book illustration in gouache and colored pencil on textured paper. Soft \
+rounded shapes, gentle line work, cozy hand-made textures and visible pencil grain. Warm diffuse \
 light, like late afternoon. Any characters charming and expressive, with simplified features; \
 detailed little props and plants that invite a closer look."""
 avoid = "Gore, harsh contrast, photorealism, glossy digital rendering, sharp vector shapes, any text on the page."
 palette = "Warm, soft palette: buttery yellows, sage, rose, sky blue and cream."
-mood = "Whimsical, cosy, wondrous."
+mood = "Whimsical, cozy, wondrous."
 composition = "Clear staging like a book spread, the subject framed by foliage or architecture."

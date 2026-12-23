@@ -318,11 +318,11 @@ pub(super) fn parse_print(doc: &DocumentMut, problems: &mut Problems) -> PrintSe
             },
             "bleed_mm" => match float {
                 Some(mm) if (0. ..=MAX_BLEED_MM as f64).contains(&mm) => print.bleed_mm = mm as f32,
-                _ => problems.add(full, "expected millimetres from 0 to 5"),
+                _ => problems.add(full, "expected millimeters from 0 to 5"),
             },
             "gap_mm" => match float {
                 Some(mm) if (0. ..=MAX_GAP_MM as f64).contains(&mm) => print.gap_mm = mm as f32,
-                _ => problems.add(full, "expected millimetres from 0 to 10"),
+                _ => problems.add(full, "expected millimeters from 0 to 10"),
             },
             "crop_marks" => {
                 if let Some(on) = boolean(value, problems, &full) {

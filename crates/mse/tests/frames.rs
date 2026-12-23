@@ -1,6 +1,6 @@
-//! Blended frame colours out to MSE and back: vertical, radial and
-//! overlay blends, three colours, coloured artifacts and lands of three
-//! colours go out as MSE's `card_color` words and come back as the same
+//! Blended frame colors out to MSE and back: vertical, radial and
+//! overlay blends, three colors, colored artifacts and lands of three
+//! colors go out as MSE's `card_color` words and come back as the same
 //! `color`, with no warnings.
 
 use card::Card;
@@ -40,7 +40,7 @@ fn blended_frames_go_out_and_come_back() {
 
     let again = dir.path().join("again");
     let report = mse::import(&out, &again, ImportOptions::default()).unwrap();
-    let frame_warnings: Vec<_> = report.warnings.iter().filter(|w| w.message.contains("frame colour")).collect();
+    let frame_warnings: Vec<_> = report.warnings.iter().filter(|w| w.message.contains("frame color")).collect();
     assert!(frame_warnings.is_empty(), "{frame_warnings:?}");
     let cards = card::cockatrice::load_cards(&again).0;
     for (name, color, _) in COLORS {

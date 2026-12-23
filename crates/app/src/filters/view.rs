@@ -1,5 +1,5 @@
 //! The Filters tab, laid out as the Settings tab: a section per part of
-//! the card filter ([`Criterion`]: colour, rarity, card type, mana value,
+//! the card filter ([`Criterion`]: color, rarity, card type, mana value,
 //! costs, rules text, lints, art, review),
 //! each with a header, a line on what it does, its choices and a Reset,
 //! and "Clear All Filters" at the top. Every click changes the shared
@@ -19,7 +19,7 @@ use super::criteria::{Criterion, MAX_STEPS, MIN_STEPS, Step};
 use super::{FilterState, TAB_FILE};
 use crate::theme;
 
-/// The colour toggles: letter, name, fill and text colour.
+/// The color toggles: letter, name, fill and text color.
 const COLORS: [(char, &str, u32, u32); 5] = [
     ('W', "White", 0xf8f6d8, 0x2a2a2a),
     ('U', "Blue", 0x0e68ab, 0xffffff),
@@ -204,8 +204,20 @@ impl FiltersView {
         }
         let dots = dots
             .child(div().w(pt(8.)))
-            .child(self.chip("filters-multi", ColorGroup::Multicolor.label(), filter.multicolor, |f| f.multicolor = !f.multicolor, cx))
-            .child(self.chip("filters-colorless", ColorGroup::Colorless.label(), filter.colorless, |f| f.colorless = !f.colorless, cx))
+            .child(self.chip(
+                "filters-multi",
+                ColorGroup::Multicolor.label(),
+                filter.multicolor,
+                |f| f.multicolor = !f.multicolor,
+                cx,
+            ))
+            .child(self.chip(
+                "filters-colorless",
+                ColorGroup::Colorless.label(),
+                filter.colorless,
+                |f| f.colorless = !f.colorless,
+                cx,
+            ))
             .child(self.chip("filters-land", "Land", filter.land, |f| f.land = !f.land, cx));
         let mode = chips()
             .child(
@@ -213,7 +225,7 @@ impl FiltersView {
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_placeholder)
                     .mr_1()
-                    .child("Colours match"),
+                    .child("Colors match"),
             )
             .child(self.chip(
                 "filters-including",

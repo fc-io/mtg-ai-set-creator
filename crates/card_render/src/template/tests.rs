@@ -34,7 +34,7 @@ fn the_default_has_every_file_its_manifest_names() {
             assert!(template.image(&rel).is_some(), "{rel}");
         }
     }
-    // Two colours' halves: the five colours'.
+    // Two colors' halves: the five colors'.
     for file in manifest.layers.iter().filter_map(|layer| layer.split_file.as_ref()) {
         for key in ["w", "u", "b", "r", "g"] {
             let rel = file.replace("{frame}", key);
@@ -212,7 +212,7 @@ fn a_version_2_manifest_gets_the_leveler_layers() {
     assert_eq!(template.manifest.layers[0].when, manifest::When::Always);
     assert_eq!(template.manifest.layers[4].when, manifest::When::Leveler);
     // Its P/T box draws the default's image: the default's placing, in one
-    // colour on a hybrid.
+    // color on a hybrid.
     let pt = &template.manifest.layers[6];
     assert!(pt.neutral);
     assert_eq!(pt.margin, Template::builtin().manifest.layers.iter().find(|l| l.name == "pt").unwrap().margin);
@@ -261,7 +261,7 @@ fn a_sets_old_copy_of_the_defaults_values_takes_the_defaults_now() {
     let tdir = dir.path().join(DIR);
     std::fs::create_dir_all(tdir.join("layouts")).unwrap();
     // Version 1's rules font and P/T layer (the default's then), the set's
-    // own title colour, and every layer as version 1 had it.
+    // own title color, and every layer as version 1 had it.
     let old = "version = 1\n[text.rules]\nfont = \"fonts/CrimsonPro-wght.ttf\"\nweight = 400\ncolor = \"#111010\"\n[text.title]\ncolor = \"#ff0000\"\n\n[[layers]]\nname = \"pt\"\nfile = \"frames/{frame}/pt.png\"\nbox = \"pt\"\nmargin = [2, 2, 2, 6]\nslice = [18, 18, 18, 18]\nwhen = \"pt\"\npinline_mask = \"masks/pinline/pt.png\"\nland_tint = 0.5\n";
     std::fs::write(tdir.join(MANIFEST), old).unwrap();
     // An old layout value, and one of the set's own.
@@ -281,7 +281,7 @@ fn a_sets_old_copy_of_the_defaults_values_takes_the_defaults_now() {
 
 #[test]
 fn the_stock_history_has_every_default_file() {
-    // Else a set's copy of it isn't recognised once it changes: run
+    // Else a set's copy of it isn't recognized once it changes: run
     // `card-render stock-history . crates/card_render/stock/history.toml`.
     for (rel, bytes) in builtin_files() {
         assert!(stock::is_stock(bytes), "{} isn't in stock/history.toml", rel.display());

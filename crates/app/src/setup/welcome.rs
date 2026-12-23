@@ -1,4 +1,4 @@
-//! The empty centre: a card each to connect an AI and GitHub, with why or
+//! The empty center: a card each to connect an AI and GitHub, with why or
 //! their status ([`super::welcome_state`]), above the shortcut hints.
 
 use gpui_kit::prelude::FluentBuilder as _;

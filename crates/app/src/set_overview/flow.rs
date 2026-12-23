@@ -15,7 +15,7 @@ use gpui_kit::*;
 /// The gap between panels and between columns, in points.
 pub(super) const GAP: f32 = 12.;
 
-/// How many columns of the compact panels (cards, rarity, colours, card
+/// How many columns of the compact panels (cards, rarity, colors, card
 /// types, creatures, mana curve) fit across a pane `width` points wide.
 pub(super) fn columns(width: f32) -> usize {
     match width {

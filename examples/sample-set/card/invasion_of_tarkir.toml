@@ -3,7 +3,7 @@ mana_cost = "{1}{R}"
 type_line = "Battle — Siege"
 rarity = "mythic"
 collector_number = "020"
-art_prompt = "A wide panorama of a storm-wracked highland where a flight of crimson dragons dives on a column of grey metallic invaders marching out of a glowing rift in the sky"
+art_prompt = "A wide panorama of a storm-wracked highland where a flight of crimson dragons dives on a column of gray metallic invaders marching out of a glowing rift in the sky"
 artist = "Codex (AI)"
 rules_text = """
 (As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)

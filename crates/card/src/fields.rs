@@ -49,7 +49,7 @@ pub fn is_own(key: &str) -> bool {
 
 /// The keys serde writes for `value`, every field set.
 fn keys(value: &impl serde::Serialize) -> Vec<String> {
-    let table = toml::Table::try_from(value).expect("a card part serialises");
+    let table = toml::Table::try_from(value).expect("a card part serializes");
     table.keys().cloned().collect()
 }
 
@@ -171,7 +171,7 @@ fn expected(kind: Kind, key: &str) -> String {
         Kind::Text => format!("text in quotes, like {}", example(key)),
         Kind::TextOrNumber if key == "collector_number" => "a number or text in quotes, like \"7a\"".into(),
         Kind::TextOrNumber => "text like \"3\" or \"*\", or a number".into(),
-        Kind::TextOrList if key == "archetype" => "a colour pair or a list of them, like [\"WU\", \"UB\"]".into(),
+        Kind::TextOrList if key == "archetype" => "a color pair or a list of them, like [\"WU\", \"UB\"]".into(),
         Kind::TextOrList if key == "art_prompt" => {
             "text in quotes or a list of them, the first the default, like [\"A knight at the gate\", \"The gate \
              from above\"]"

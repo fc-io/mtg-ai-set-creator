@@ -14,7 +14,7 @@ pub(crate) struct Canvas {
     pub s: f32,
 }
 
-/// `0xrrggbb` as a colour.
+/// `0xrrggbb` as a color.
 pub(crate) fn rgb(hex: u32) -> Color {
     Color::from_rgba8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 255)
 }
@@ -51,7 +51,7 @@ pub(crate) fn gradient(from: (f32, f32), to: (f32, f32), stops: &[(f32, u32)]) -
     gradient_alpha(from, to, &stops)
 }
 
-/// A gradient through stops of colour and alpha.
+/// A gradient through stops of color and alpha.
 pub(crate) fn gradient_alpha(from: (f32, f32), to: (f32, f32), stops: &[(f32, u32, f32)]) -> Paint<'static> {
     let stops = stops.iter().map(|&(at, color, alpha)| GradientStop::new(at, rgba(color, alpha))).collect();
     let shader = LinearGradient::new(

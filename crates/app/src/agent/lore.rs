@@ -268,7 +268,7 @@ pub const PAGE_PROMPTS: [(&str, &str); 3] = [
     ),
     (
         "Check consistency with the cards",
-        "Check the open lore page against the set's cards: names, colours, types, flavor text quotes and art \
+        "Check the open lore page against the set's cards: names, colors, types, flavor text quotes and art \
          prompts that contradict it, and cards that should mention it but don't. List what you find; don't \
          change any file unless a fix is plain, and then say what you changed.",
     ),
@@ -276,7 +276,7 @@ pub const PAGE_PROMPTS: [(&str, &str); 3] = [
 
 /// The set overview's "Draft the set's lore from its cards".
 pub const DRAFT_PROMPT: &str = "Draft the set's lore from its cards: read the card list (names, types, \
-    flavor text, art prompts, colours) and write an original world for it. Create lore/world.md (the plane, \
+    flavor text, art prompts, colors) and write an original world for it. Create lore/world.md (the plane, \
     its history, what makes it distinct), two or three factions in factions/, three to five characters in \
     characters/ (the legendary creatures and planeswalkers and the people flavor text quotes) and two or three \
     places in places/, and lore/story.md (the set's storyline in beats that point at its cards). Use \
@@ -355,7 +355,7 @@ pub const CARD_PROMPTS: [(&str, &str); 2] = [
     (
         "Write flavor text from the lore",
         "Write flavor text for this card from the set's lore: a quote by one of the lore's characters or a \
-         line about one of its places or factions that fits the card's name, colours and abilities (under 25 \
+         line about one of its places or factions that fits the card's name, colors and abilities (under 25 \
          words; a quote ends with a line \"—Name\"). Update the card's flavor_text, and link the page it draws \
          on in the card's lore field.",
     ),

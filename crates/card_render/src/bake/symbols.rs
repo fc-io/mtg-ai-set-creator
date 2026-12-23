@@ -1,5 +1,5 @@
 //! The mana symbols the default template was baked from, as SVG: our own
-//! coloured circles, with the glyphs of the Mana font (andrewgioia/mana,
+//! colored circles, with the glyphs of the Mana font (andrewgioia/mana,
 //! OFL) on top, as outlines.
 
 use std::fmt::Write;
@@ -9,7 +9,7 @@ use card::mana::{ManaColor, Symbol, SymbolKind};
 
 use crate::text::MANA_FONT;
 
-/// Circle colours, as printed.
+/// Circle colors, as printed.
 fn circle(color: ManaColor) -> &'static str {
     match color {
         ManaColor::White => "#fdfbe0",
@@ -87,7 +87,7 @@ fn outline(ch: char) -> Option<Outline> {
     Some(Outline { path: path.0, bbox })
 }
 
-/// `<path>` for the glyph of `code`, centred on (`cx`, `cy`) and scaled so
+/// `<path>` for the glyph of `code`, centered on (`cx`, `cy`) and scaled so
 /// its larger side is `size` (in the SVG's 0..100 units), emboldened by a
 /// stroke `bold` units wide.
 fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str, bold: f32) -> String {
@@ -111,7 +111,7 @@ fn glyph_svg(code: &str, cx: f32, cy: f32, size: f32, fill: &str, bold: f32) -> 
 }
 
 /// How big a glyph sits in its circle, as a share of the diameter: numbers
-/// and letters a little smaller than the colour emblems.
+/// and letters a little smaller than the color emblems.
 fn glyph_share(code: &str) -> f32 {
     match code {
         "W" => 0.74,
@@ -193,8 +193,8 @@ pub fn symbol_svg(symbol: &Symbol, bold: f32) -> String {
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{body}</svg>"#)
 }
 
-/// A basic land's big symbol, as printed: the colour's emblem alone, in
-/// the colour (white, blue, black, red, green, measured on the Dominaria
+/// A basic land's big symbol, as printed: the color's emblem alone, in
+/// the color (white, blue, black, red, green, measured on the Dominaria
 /// United basics), with a soft shadow below it. The SVG is the emblem's
 /// shape: 100 units tall.
 pub fn land_symbol_svg(color: ManaColor) -> String {

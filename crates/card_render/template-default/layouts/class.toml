@@ -11,7 +11,7 @@ height = 1039
 # 0.05 × width, as Cockatrice clips cards.
 corner_radius = 37.2
 
-# The coloured frame inside the border: on printed sagas and classes it
+# The colored frame inside the border: on printed sagas and classes it
 # reaches round the type line at the bottom, its corners rounded (measured
 # on History of Benalia and Druid Class).
 frame = [30, 30, 684, 924]

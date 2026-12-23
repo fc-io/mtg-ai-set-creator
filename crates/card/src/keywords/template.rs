@@ -20,7 +20,7 @@
 //! another (an Aura, Equipment, an instant); `{this:creature|that}` is
 //! "that creature" on every card that isn't a creature (MSE's
 //! `this_or_that`); `{this:type}` is the card's own type ("this
-//! artifact"); `{This:…}` capitalised. Anything else in
+//! artifact"); `{This:…}` capitalized. Anything else in
 //! braces (`{T}`, `{2}`) is a symbol and stays. A parameter's value after
 //! the word "a" turns it into "an" before a vowel ("an Elf"), as MSE does.
 //! `CARDNAME` and `~` are the card's name.

@@ -31,7 +31,7 @@ pub struct Card {
     /// Mana symbols in braces: `{2}{W}{U}`, `{X}{R}`, `{G/W}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_cost: Option<String>,
-    /// The frame colour: white, blue, black, red, green, multicolor,
+    /// The frame color: white, blue, black, red, green, multicolor,
     /// colorless, artifact or land. Left out, it follows the mana cost and
     /// type line ([`Card::frame`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -48,7 +48,7 @@ pub struct Card {
     /// `-`), then subtypes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_line: Option<String>,
-    /// common, uncommon, rare, mythic or special: the set symbol's colour.
+    /// common, uncommon, rare, mythic or special: the set symbol's color.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rarity: Option<String>,
     /// The set symbol's text; the set's code when left out.
@@ -104,7 +104,7 @@ pub struct Card {
     /// Definitions from this card's set. The actual counter lives in `extra`.
     #[serde(skip)]
     pub types: crate::card_types::Catalog,
-    /// The draft archetypes the card is for, as colour pairs: `["WU"]`.
+    /// The draft archetypes the card is for, as color pairs: `["WU"]`.
     /// A single string works too.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_many")]
     pub archetype: Vec<String>,
@@ -186,7 +186,7 @@ fn one_or_many<'de, D: Deserializer<'de>>(de: D) -> Result<Vec<String>, D::Error
     })
 }
 
-/// The frame colour of a card.
+/// The frame color of a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Frame {
     White,
@@ -265,7 +265,7 @@ impl Border {
     }
 }
 
-/// A frame drawn otherwise than its colour's plain one, as printed.
+/// A frame drawn otherwise than its color's plain one, as printed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameEffect {
     /// A starry night sky in the frame (Theros's enchantment creatures).
@@ -273,7 +273,7 @@ pub enum FrameEffect {
     /// Frost over the frame, the plates and text box white (Kaldheim).
     Snow,
     /// A see-through frame over the art, which fills the card (devoid
-    /// cards and colourless Eldrazi, Battle for Zendikar).
+    /// cards and colorless Eldrazi, Battle for Zendikar).
     Devoid,
 }
 
@@ -366,12 +366,12 @@ impl Card {
     /// The card as a file's text: known fields first, in schema order, then
     /// the unknown ones.
     pub fn to_toml(&self) -> String {
-        toml::to_string_pretty(self).expect("a card always serialises")
+        toml::to_string_pretty(self).expect("a card always serializes")
     }
 
     /// `color` if it names a frame; otherwise lands are land frames, cards
-    /// of two or more colours multicolor, of one colour that colour's, and
-    /// colourless ones artifact frames when they are artifacts.
+    /// of two or more colors multicolor, of one color that color's, and
+    /// colorless ones artifact frames when they are artifacts.
     /// The frame key: the `color` field's, else what the mana cost and
     /// type line give ([`Card::frame_color`]).
     pub fn frame(&self) -> Frame {
@@ -389,7 +389,7 @@ impl Card {
 
     /// The frame's effect: the `frame_effect` field's (`none` for none),
     /// else as printed: devoid for a card with devoid (a rules text line
-    /// starting with it) or a colourless frame and a mana cost, snow for a snow card, nyx
+    /// starting with it) or a colorless frame and a mana cost, snow for a snow card, nyx
     /// for an enchantment creature or enchantment artifact.
     pub fn frame_effect(&self) -> Option<FrameEffect> {
         if let Some(effect) = self.frame_effect.as_deref().map(|e| e.trim().to_ascii_lowercase()) {
@@ -406,7 +406,7 @@ impl Card {
             let word: String = line.trim_start().chars().take_while(|c| c.is_alphabetic()).collect();
             word.eq_ignore_ascii_case("devoid")
         });
-        // A colourless spell with a cost (an Eldrazi's), not a blank card.
+        // A colorless spell with a cost (an Eldrazi's), not a blank card.
         let costed = !self.mana_cost.as_deref().unwrap_or("").trim().is_empty();
         if devoid || (costed && self.frame() == Frame::Colorless) {
             return Some(FrameEffect::Devoid);

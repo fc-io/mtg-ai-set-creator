@@ -74,11 +74,11 @@ impl Template {
                  are quoted in.\n"
             }
             Template::Faction => {
-                "**Colours:** \n**Leader:** \n**Seat:** \n\n## Ideals\n\n\n## Members\n\n- \n\n## Rivals and \
+                "**Colors:** \n**Leader:** \n**Seat:** \n\n## Ideals\n\n\n## Members\n\n- \n\n## Rivals and \
                  allies\n\n\n## Mechanics\n\nWhat the faction does on the cards (its draft archetype).\n"
             }
             Template::Place => {
-                "**Region:** \n**Who lives here:** \n\n## What it looks like\n\nFor art prompts: light, colours, \
+                "**Region:** \n**Who lives here:** \n\n## What it looks like\n\nFor art prompts: light, colors, \
                  architecture, weather.\n\n## History\n\n\n## In the set\n\n\n"
             }
             Template::Event => {
@@ -529,7 +529,7 @@ pub fn references<'a>(
 
 /// Who a flavor text quotes: the name on its attribution line
 /// (`—Jace Beleren` or `—Tezzeret, to Jace`), when that is a proper
-/// name (at most four words, each capitalised: not "—Ancient proverb"
+/// name (at most four words, each capitalized: not "—Ancient proverb"
 /// or "—Observations of the Kami War").
 pub fn quoted_speaker(flavor: &str) -> Option<String> {
     let line = flavor.lines().rev().map(str::trim).find(|line| !line.is_empty())?;
@@ -681,7 +681,7 @@ pub fn in_full<'a>(pages: &'a [Page], open: Option<&str>, linked: &[String]) -> 
 /// What the digest says once a page names a creature type.
 /// AI prompt: agent-request
 pub const TYPE_NOTE: &str = "Lore pages marked 'Creature type: X' describe that creature type: follow them (look, \
-    behaviour, art direction) when writing a card of that type and its art_prompt. They are the set's creature types \
+    behavior, art direction) when writing a card of that type and its art_prompt. They are the set's creature types \
     (the pages in lore/creature types/ and those with the line): a new creature card takes its type from them when \
     one fits.";
 

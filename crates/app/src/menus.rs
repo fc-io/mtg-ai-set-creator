@@ -6,7 +6,7 @@
 //! recent sets ([`crate::recent`]), so the menus are set again
 //! ([`refresh`]) whenever that list changes.
 //!
-//! Which items show and which are greyed out follow the active window
+//! Which items show and which are grayed out follow the active window
 //! ([`MenuState`], `Command::shown_if`/`enabled_if`): its workspace sends
 //! its state each time it draws ([`update`]), and the menus are built
 //! again, a moment later, only when that state changed.
@@ -211,7 +211,7 @@ fn menus(recent: &RecentSets, state: &MenuState) -> Vec<Menu> {
         .collect()
 }
 
-/// The menus for `state` as text, one item a line, a greyed-out one in
+/// The menus for `state` as text, one item a line, a grayed-out one in
 /// parentheses: what a test checks, since the menu bar can't be captured
 /// offscreen.
 #[cfg(test)]
@@ -460,7 +460,7 @@ Help
         let other = MenuState { scope: Scope::default(), card: CardFacts::default(), ..creature_tab() };
         let other = dump(&other);
         assert!(!other.contains("\nCard\n"), "{other}");
-        // The View menu's card items stay, greyed out.
+        // The View menu's card items stay, grayed out.
         let view = menu(&other, "View");
         for item in ["(Toggle Preview / TOML)", "(Toggle Card Sidebar)"] {
             assert!(view.contains(item), "{item} in {view}");

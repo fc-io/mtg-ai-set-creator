@@ -352,7 +352,7 @@ impl Palette {
     }
 }
 
-/// `text` with the characters at `positions` bold and coloured.
+/// `text` with the characters at `positions` bold and colored.
 fn highlighted(text: &str, positions: &[usize], color: Hsla) -> StyledText {
     let mut highlights = Vec::new();
     let mut offsets = text.char_indices().map(|(offset, c)| (offset, offset + c.len_utf8()));

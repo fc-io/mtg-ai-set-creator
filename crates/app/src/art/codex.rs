@@ -214,7 +214,7 @@ fn images_in(dir: &Path) -> Vec<PathBuf> {
     files.into_iter().map(|(_, path)| path).collect()
 }
 
-/// `bytes` cropped to `aspect` around its centre (cover fit), scaled up if
+/// `bytes` cropped to `aspect` around its center (cover fit), scaled up if
 /// it is less than [`MIN_HEIGHT`] tall, as a PNG.
 pub fn cover_fit(bytes: &[u8], aspect: f32) -> anyhow::Result<Vec<u8>> {
     let image = image::load_from_memory(bytes).context("Codex's image can't be read")?;

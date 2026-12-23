@@ -1,5 +1,5 @@
 //! What both overviews draw with: the legend, bars of the set's count
-//! beside the goal's (the set's coloured as the set page colours a goal:
+//! beside the goal's (the set's colored as the set page colors a goal:
 //! under, on or over), share rows and the numbers' formats.
 
 use std::rc::Rc;
@@ -30,12 +30,12 @@ pub(super) fn verdict_color(pair: Pair, slack: f32) -> Hsla {
     })
 }
 
-/// A count's colour against its goal.
+/// A count's color against its goal.
 pub(super) fn count_color(pair: Pair) -> Hsla {
     verdict_color(pair, slack(pair.goal))
 }
 
-/// The goal's colour: a muted grey-blue, the same on every chart.
+/// The goal's color: a muted gray-blue, the same on every chart.
 pub(super) fn goal_color(colors: &theme::ThemeColors) -> Hsla {
     colors.text_muted.opacity(0.45)
 }
@@ -55,7 +55,7 @@ pub(super) fn average(value: Option<f32>) -> String {
     value.map_or("–".into(), |v| format!("{v:.1}"))
 }
 
-/// Your cards, coloured by the goal, and the goal's bar.
+/// Your cards, colored by the goal, and the goal's bar.
 pub(super) fn legend(colors: &theme::ThemeColors) -> Div {
     let swatch = |color: Hsla| div().flex_none().size(pt(9.)).rounded(pt(2.)).bg(color);
     let item = |swatches: Vec<Div>, text: &'static str| {
@@ -85,7 +85,7 @@ pub(super) fn panel(title: impl Into<SharedString>, min_width: f32, colors: &the
     crate::set_overview::stat_block(title, colors).flex_1().min_w(pt(min_width))
 }
 
-/// Columns of two bars, the set's (coloured by the goal) and the goal's,
+/// Columns of two bars, the set's (colored by the goal) and the goal's,
 /// with both counts over them ("12 / 14.3": yours, then the goal's) and
 /// the label under them. `selected` columns are outlined; `on_click` gets
 /// the column's index.
@@ -184,7 +184,7 @@ fn bar_column(
 }
 
 /// A row of shares: the label, the set's bar over the goal's (each its
-/// side's share), and both percentages; the set's coloured by the goal.
+/// side's share), and both percentages; the set's colored by the goal.
 pub(super) fn share_row(
     id: (&'static str, usize),
     label: impl Into<SharedString>,

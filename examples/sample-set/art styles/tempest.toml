@@ -2,12 +2,12 @@ name = "Tempest (Rath)"
 description = "Rath: a plane of flowstone and dread, biomechanical, under a dark, oppressive sky."
 prompt = """
 The artificial plane of Rath as in the Tempest block of the late 1990s: an oppressive, \
-claustrophobic world of flowstone, a slick grey-violet rock that shifts and grows like living \
+claustrophobic world of flowstone, a slick gray-violet rock that shifts and grows like living \
 tissue. Biomechanical, Phyrexian-tinged architecture: ribbed towers, sinew-like cables, organic \
 metal fused with bone. A dark, roiling sky that never clears, lit from below by sickly light. \
 Traditional painterly technique of that era, oil and acrylic, with strange, unsettling forms and \
 gritty texture."""
 avoid = "Bright blue skies, cheerful pastoral scenes, clean modern sci-fi, glossy digital rendering, cute creatures."
-palette = "Eerie greens and bruised purples, slate greys, rust and dried-blood accents."
+palette = "Eerie greens and bruised purples, slate grays, rust and dried-blood accents."
 mood = "Oppressive, alien, foreboding: a prison-world built by a dark lord."
 composition = "Low horizon, looming structures, figures dwarfed by an overbearing landscape."

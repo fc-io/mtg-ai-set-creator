@@ -3,7 +3,7 @@
 //! `<set>/template/`; any file it lacks, or that doesn't load, comes from
 //! the default template built into the binary (`template-default/`), and
 //! its `template.toml` and layout files are merged over the default's key
-//! by key. So a user can replace one frame, one symbol or one colour.
+//! by key. So a user can replace one frame, one symbol or one color.
 //! A file or value the default once had is an old copy of it, not the
 //! user's, and the current default's is used ([`stock`]).
 //! Folder structure: `docs/templates.md`.

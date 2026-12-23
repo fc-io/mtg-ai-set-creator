@@ -1,4 +1,4 @@
-//! The tree of split panes in the centre, as Zed's `PaneGroup` (and
+//! The tree of split panes in the center, as Zed's `PaneGroup` (and
 //! forska's, which this follows): splitting along an axis that matches the
 //! parent's adds a sibling; splitting across it nests a new axis. Removing
 //! a pane collapses an axis left with one member into that member. The
@@ -57,7 +57,7 @@ pub struct PaneGroup {
     pub root: Member,
 }
 
-/// A rectangle in the centre, its sides from 0 to 1.
+/// A rectangle in the center, its sides from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UnitRect {
     pub x: f32,
@@ -118,7 +118,7 @@ impl PaneGroup {
     }
 
     /// The pane just past `active`'s edge in `direction`, level with its
-    /// centre (as Zed's `find_pane_in_direction`).
+    /// center (as Zed's `find_pane_in_direction`).
     pub fn neighbour(&self, active: PaneId, direction: SplitDirection) -> Option<PaneId> {
         let rects = self.rects();
         let (_, rect) = rects.iter().find(|(id, _)| *id == active)?;
@@ -264,7 +264,7 @@ impl PaneAxis {
 
     /// Moves the divider after member `ix` to `cursor`, points from the
     /// axis's start, in an axis `length` points long. As in Zed (and
-    /// forska), the neighbour shrinks to the minimum and then the divider
+    /// forska), the neighbor shrinks to the minimum and then the divider
     /// pushes on, shrinking the members beyond it in turn, nearest first.
     pub fn resize(&mut self, ix: usize, cursor: f32, length: f32) {
         let min_size = match self.axis {

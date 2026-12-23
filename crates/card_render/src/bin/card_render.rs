@@ -14,13 +14,13 @@
 //! `card-render bake-template <dir>` writes the default template into
 //! `<dir>`: the procedural frame, symbols and gems drawn to PNG and SVG at
 //! 2× (how `template-default/` is made), and the hand-written files where
-//! `<dir>` lacks them. Then optimise the PNGs: `oxipng -o max --strip
+//! `<dir>` lacks them. Then optimize the PNGs: `oxipng -o max --strip
 //! safe -r <dir>`.
 //!
 //! `card-render stock-history <repo> <file>` writes every file and TOML
 //! value the default template has had in the repository's history (and
 //! has now) to `<file>`: `crates/card_render/stock/history.toml`, by which
-//! sets' old copies of the default are recognised. Run it after changing
+//! sets' old copies of the default are recognized. Run it after changing
 //! `template-default/`.
 
 use std::path::PathBuf;
@@ -155,7 +155,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 /// The images at half size in a grid `columns` wide (by default about as
-/// wide as it is tall), on dark grey.
+/// wide as it is tall), on dark gray.
 fn contact_sheet(images: &[image::RgbaImage], columns: Option<u32>) -> image::RgbaImage {
     let Some(first) = images.first() else {
         return image::RgbaImage::new(1, 1);

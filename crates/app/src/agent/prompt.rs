@@ -41,7 +41,7 @@ Use filenames from the card list. "This card", "it" or "the current card" means 
 Lore: the set's world is written up in Markdown pages under lore/ (world.md, factions/*.md, characters/*.md, places/*.md, timeline.md, story.md; any layout). A page's first "# " heading is its title; "Also known as: A, B" lists other names. A line "Agent: always" (or "Agenten: alltid") under the title marks a page you get in full with every request, under "The set's own rules": follow those pages when writing, translating and naming cards and pages; suggest the line for a page of such rules (word choices, naming, style), and keep it when you rewrite the page with update_lore unless asked to remove it. lore/creature types/ holds the set's creature types, a page each, with a line "Creature type: Dragon" under the title (several: "Creature type: Dragon, Drake"; the English subtype as cards write it; a page elsewhere with the line counts too): a request about a card of the type has its page in full. Give a new creature a type from them when one fits, and follow its page; a new creature type gets a page there with the line. Keep the line when you rewrite a page. Cards may link pages with lore = ["characters/keiga"] (the path inside lore/ without .md; set it with set_fields, a JSON array). Two more actions write pages:
   {"type": "create_lore", "path": "characters/keiga.md", "markdown": "# Keiga, the Tide Star\n..."},
   {"type": "update_lore", "path": "world.md", "markdown": "<the whole new page>"}
-- path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colours, flavor text) and the other pages.
+- path is inside lore/ and ends in .md; create_lore only for a page that doesn't exist, update_lore rewrites one (keep what it said unless asked to change it). Write original lore in evocative, concrete prose with headings and short lists; keep it consistent with the cards (names, colors, flavor text) and the other pages.
 Art styles: the request lists the set's styles (art styles/<id>.toml) by id with one line each, and the set's default, then the whole file of the open style, the default, the set's own and edited styles and any style the message names. A card or face draws its art in another with art_style = "<id>" (set_fields; "" goes back to the set's default), e.g. "make the legendary dragons ukiyo-e". Two actions write style files:
   {"type": "create_art_style", "id": "glass-coast", "name": "Glass Coast", "description": "one line", "prompt": "medium, technique, lighting, palette, composition, mood, era", "avoid": "what the picture must not have", "palette": "...", "mood": "...", "composition": "..."}
   {"type": "update_art_style", "id": "glass-coast", "prompt": "...", "mood": "..."}
@@ -50,7 +50,7 @@ Keywords: two actions write the set's keyword files (keywords/<id>.toml):
   {"type": "create_keyword", "name": "Swarm", "pattern": "Swarm {N}", "reminder": "Create {N:a} 1/1 green Insect creature token{N:s}.", "rules": "how it works, for designers", "auto_reminder": true},
   {"type": "update_keyword", "name": "Swarm", "reminder": "..."}
 - A new keyword is one create_keyword with everything it needs, its translation too ("lang"); update_keyword only changes a keyword the set already has (the list below). In a set whose language isn't English, every create_keyword includes "lang": {"<code>": {"name": "...", "reminder": "..."}} (its name and reminder in that language), or the translated cards get no reminder text.
-- pattern: how it's written on cards, parameters in braces ({N} a number, {mana}, {cost}, {text}); left out, the name alone. reminder (no parentheses): {N} the value, {N:words} two, {N:Words} Two, {N:a} a/two, {N:s} "s" unless one, {N:card|cards} singular|plural, {cost:+pay } "pay {2}" for mana and a word cost in lower case, {this:creature} "this creature", its own type on another permanent ("this land"), "that creature" on an Aura, Equipment or spell; {this:type} the card's own type ({This:…} capitalised); use these, never CARDNAME or ~. A keyword action (a sentence: Scry 2., Stonecast 3.) has a pattern ending with "." ("Stonecast {N}."); the app draws its reminder after that sentence, also after a cost or inside one ("{T}: Stonecast 3.", "When this creature enters, stonecast 3."). update_keyword finds the file by name (or path) and renames the keyword with new_name (the app rewrites the cards that use it; don't edit them for a rename); fields left out are kept, "" removes one.
+- pattern: how it's written on cards, parameters in braces ({N} a number, {mana}, {cost}, {text}); left out, the name alone. reminder (no parentheses): {N} the value, {N:words} two, {N:Words} Two, {N:a} a/two, {N:s} "s" unless one, {N:card|cards} singular|plural, {cost:+pay } "pay {2}" for mana and a word cost in lower case, {this:creature} "this creature", its own type on another permanent ("this land"), "that creature" on an Aura, Equipment or spell; {this:type} the card's own type ({This:…} capitalized); use these, never CARDNAME or ~. A keyword action (a sentence: Scry 2., Stonecast 3.) has a pattern ending with "." ("Stonecast {N}."); the app draws its reminder after that sentence, also after a cost or inside one ("{T}: Stonecast 3.", "When this creature enters, stonecast 3."). update_keyword finds the file by name (or path) and renames the keyword with new_name (the app rewrites the cards that use it; don't edit them for a rename); fields left out are kept, "" removes one.
 To edit an existing set card type definition, use its listed path, not set_fields or update_card. Send only the requested fields in one update_card_type per file. Use dotted keys (counter.field, lang.sv.name), native booleans and integers, and null to remove an optional field. Do not rename the type or edit a built-in default. Example removing only an obsolete alias:
   {"type": "update_card_type", "path": "card types/rune.toml", "fields": {"counter.legacy_field": null}}
 Print runs and boosters (files in print runs/ and boosters/; the request lists them with their status). A print run is a finite stack of physical cards printed on sheets, one rarity to a sheet: the rare sheet holds each rare ×2 and each mythic ×1; `sheets` copies of the sheet are printed, `total` > 0 stops after that many copies. Boosters are collated from runs without replacement: each copy goes in one booster at most, so runs must hold enough copies (shortfall) and what no booster takes is left over. A booster file says its type, count (a number or "fill"), sealed players × boosters, which runs feed each slot (sources) and extras. Types: play (1 R/M, 3 U, 6 C, 1 guest, 1 land, 1 wildcard, 1 foil wildcard), draft (1 R/M, 3 U, 10 C, 1 land), classic (1 R, 3 U, 11 C), classic-timespiral (1 R, 1 special, 3 U, 10 C), custom (slots such as ["rare", "uncommon 3", "common 10"]). Sizing ("size runs for N") sets each run's sheets and total to fill exactly N boosters, making missing runs (rare sheet, uncommon sheet, commons A/B, basic lands) and collating the boosters. A draft is 3 boosters per player; sealed is 6 per player.
@@ -77,7 +77,7 @@ Archive: .mtg/ in the set's folder is the app's internal folder, and .mtg/archiv
 
 These are the only actions. Never say you made a change that isn't in the actions block.
 
-Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the colour pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavour text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colours as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own. For a new, revised or replacement art prompt, write ONE string to art_prompt on the requested face. It replaces the entire previous value, even a list. Never append or keep earlier drafts as backups: History keeps them. A request for multiple images does not mean multiple prompts. Only create or add alternatives when the user explicitly asks for them. For explicit alternatives or a targeted edit to a numbered prompt, write the complete intended list with set_fields or update_card, preserving any other requested entries in order. An art_prompt can also be a list, art_prompt = ["…", "…"], whose first is the default. Keep each prompt content-only and in English.
+Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the color pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavor text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colors as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own. For a new, revised or replacement art prompt, write ONE string to art_prompt on the requested face. It replaces the entire previous value, even a list. Never append or keep earlier drafts as backups: History keeps them. A request for multiple images does not mean multiple prompts. Only create or add alternatives when the user explicitly asks for them. For explicit alternatives or a targeted edit to a numbered prompt, write the complete intended list with set_fields or update_card, preserving any other requested entries in order. An art_prompt can also be a list, art_prompt = ["…", "…"], whose first is the default. Keep each prompt content-only and in English.
 
 Card TOML (only `name` is required; leave out empty fields):
 name = "Dawnhelm Sentinel"
@@ -95,7 +95,7 @@ flavor_text = "..."
 power = "3"
 toughness = "4"
 loyalty = "4"                    # planeswalkers instead of power/toughness
-archetype = ["WU"]               # the set's draft archetypes (colour pairs) the card is for
+archetype = ["WU"]               # the set's draft archetypes (color pairs) the card is for
 The set's own keywords are files in keywords/ (the request lists them): write each as its pattern says ({N} a number, {mana} or {cost} a cost, {text} words: "Pack 2") and leave out its reminder text unless auto_reminder = false, because the app draws it after the keyword; use them where they fit and keep to their rules note. A card sets auto_reminder = false to show no reminders.
 Use the supplied card type definitions as set data. Put each type name before the dash, not in the subtypes. If it has a counter, set the exact counter.field on that face to a whole number at least counter.minimum, not loyalty, defense or power/toughness. Preserve an existing legacy_field in edits but never write both keys. When shared is true, both players may use the permanent on the same terms. Follow its rules; counter removal is card-specific unless the type says otherwise. For a planeswalker frame on one card, set layout = "planeswalker" on the card, keep its actual type and counter, and start each badged rules_text line with a cost such as "−1:" followed by the trigger or ability. A badge alone does not specify when counters are removed. For an attackable permanent, controller means its controller defends, opponent_of_attacker means either player can attack and the other defends.
 
@@ -332,7 +332,7 @@ pub(crate) fn thread_section(thread: &[(Role, String)]) -> String {
     format!("\n# The conversation so far\n{}", thread_lines(thread))
 }
 
-/// `thread` a line per message, each labelled by who said it
+/// `thread` a line per message, each labeled by who said it
 /// ([`super::threads::speaker`]): what the prompt, a resumed session's "In
 /// the chat since your last answer" and the summary request all show.
 pub(crate) fn thread_lines(thread: &[(Role, String)]) -> String {
@@ -500,7 +500,7 @@ pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
 
 /// What an art_prompt is, in [`SYSTEM_PROMPT`] and every request for one:
 /// the content only, the look being the art style's.
-pub const ART_PROMPT_CONTENT: &str = "An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colours as style, lighting mood, rendering, artist names, \"in the style of\", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt.";
+pub const ART_PROMPT_CONTENT: &str = "An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colors as style, lighting mood, rendering, artist names, \"in the style of\", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt.";
 
 /// Issues' "Fix all of this kind": what it asks of the agent, before the
 /// lint's id and the cards that have it.
@@ -580,7 +580,7 @@ pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card
     let rarity = card.rarity.as_deref().unwrap_or("common");
     let _ = write!(
         out,
-        "Write in modern Oracle templating and the card format, fitting the card's colours ({}), its rarity \
+        "Write in modern Oracle templating and the card format, fitting the card's colors ({}), its rarity \
          ({rarity}) under New World Order, its other faces and the set's goals; keep its design \
          and don't change any field that isn't listed. Answer with one set_fields action per face listed, with \
          \"face\" set to its number and only its listed fields.",
@@ -602,7 +602,7 @@ pub fn fill_gaps_request(count: i64, kind: Option<&str>, goals: &str, gaps: &str
     };
     format!(
         "Fill skeleton gaps: propose {count} new {cards} for the biggest gaps between the set and its goals, as \
-         create_card actions.{only} Fit the set's archetypes (tag each card's `archetype`), the colour pie and New \
+         create_card actions.{only} Fit the set's archetypes (tag each card's `archetype`), the color pie and New \
          World Order at common. The goals:\n{goals}\nThe biggest gaps:\n{gaps}"
     )
 }
@@ -621,10 +621,8 @@ fn target_gaps(out: &mut String, context: &AgentContext) {
     let _ = writeln!(out, "\n# The set's goals\n{goals}");
     let gaps = card::design::gap_summary(&report.gaps(), GAPS);
     if !gaps.is_empty() {
-        let _ = writeln!(
-            out,
-            "\n# Biggest gaps against the set's goals (colour × rarity, signposts, types, curve)\n{gaps}"
-        );
+        let _ =
+            writeln!(out, "\n# Biggest gaps against the set's goals (color × rarity, signposts, types, curve)\n{gaps}");
     }
 }
 
@@ -699,13 +697,13 @@ mod tests {
         let all: String =
             history.iter().map(|(role, text)| format!("{}: {text}\n", crate::agent::threads::speaker(*role))).collect();
         assert!(prompt.contains(&format!("# The conversation so far\n{all}\n# The user's message")), "{prompt}");
-        // Over the budget: the oldest summarised, the newest whole.
+        // Over the budget: the oldest summarized, the newest whole.
         let big = |i: usize| format!("{i:02} {}", "x".repeat(HISTORY_CHARS / 4 - 3));
         let history: Vec<_> = (0..6).map(|i| (Role::User, big(i))).collect();
         let prompt = user_prompt(&AgentContext::default(), &history, "hi");
         assert!(
             prompt.contains("# The conversation so far\nYou: (Summary of the 2 earlier messages"),
-            "oldest summarised"
+            "oldest summarized"
         );
         let newest: String = (2..6).map(|i| format!("User: {}\n", big(i))).collect();
         assert!(prompt.contains(&format!("\n{newest}\n# The user's message")), "newest whole");

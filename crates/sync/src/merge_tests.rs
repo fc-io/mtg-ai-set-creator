@@ -3,7 +3,7 @@ use super::*;
 const BASE: &str = r#"name = "Serra Angel"
 mana_cost = "{3}{W}{W}"
 type_line = "Creature — Angel"
-# Evasive and on defence.
+# Evasive and on defense.
 rules_text = "Flying, vigilance"
 flavor_text = "Born with wings of light."
 power = "4"
@@ -30,7 +30,7 @@ fn one_sided_changes_merge_by_themselves() {
     assert!(merged.contains("Flying, vigilance, lifelink"));
     assert!(merged.contains("Her wings shine."));
     assert!(merged.contains("power = \"5\""));
-    assert!(merged.contains("# Evasive and on defence."), "comments are kept");
+    assert!(merged.contains("# Evasive and on defense."), "comments are kept");
     assert!(card::Card::from_toml(&merged).is_ok());
 }
 

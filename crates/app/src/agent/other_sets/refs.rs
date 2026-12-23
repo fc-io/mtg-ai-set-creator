@@ -17,7 +17,7 @@ pub fn split(reference: &str) -> Option<(&str, &str)> {
 }
 
 /// The other sets' cards as the picker offers them: each set's in its
-/// order, labelled by the card's name (its translation in a set in another
+/// order, labeled by the card's name (its translation in a set in another
 /// language), its set and type beside it; found by `SWE:<file>` and
 /// "<set name>/<card name>" too.
 pub fn candidates(sets: &[OtherSet]) -> Vec<Candidate> {

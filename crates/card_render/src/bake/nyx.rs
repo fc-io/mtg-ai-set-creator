@@ -1,5 +1,5 @@
 //! A nyx frame's night sky, as printed on Theros enchantment creatures: a
-//! dark sky in the frame's colour with a print's coarse grain, faint
+//! dark sky in the frame's color with a print's coarse grain, faint
 //! nebula clouds, many pin-point stars (some cyan, magenta or yellow),
 //! fewer large ones with soft glows, and thin constellation lines between
 //! some of the large ones. The sky is a texture like the marble; the stars
@@ -16,7 +16,7 @@ pub fn sky(look: &Look) -> Pixmap {
     let width = pixmap.width();
     for (i, px) in pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = ((i as u32 % width) as i32, (i as u32 / width) as i32);
-        // Print's halftone: about 10 levels of light and 14 of colour.
+        // Print's halftone: about 10 levels of light and 14 of color.
         let light = (lattice(x, y, 131) - 0.5) * 36.;
         for (ch, value) in px.iter_mut().take(3).enumerate() {
             let tint = (lattice(x, y, 137 + ch as u32) - 0.5) * 50.;
@@ -26,7 +26,7 @@ pub fn sky(look: &Look) -> Pixmap {
     pixmap
 }
 
-/// A star: canonical centre, core radius, brightness, colour, and its
+/// A star: canonical center, core radius, brightness, color, and its
 /// glow's spread (canonical) and strength.
 struct Star {
     x: f32,
@@ -39,7 +39,7 @@ struct Star {
 }
 
 const WHITE: [f32; 3] = [255., 255., 250.];
-/// The small stars' colours: mostly white, some cyan, magenta and yellow.
+/// The small stars' colors: mostly white, some cyan, magenta and yellow.
 const TINTS: [[f32; 3]; 4] = [WHITE, [130., 232., 255.], [255., 122., 216.], [255., 226., 122.]];
 
 fn stars(glow: [f32; 3]) -> (Vec<Star>, Vec<(usize, usize)>) {
@@ -54,7 +54,7 @@ fn stars(glow: [f32; 3]) -> (Vec<Star>, Vec<(usize, usize)>) {
         let color = if lattice(i, 4, 151) < 0.5 { WHITE } else { glow };
         out.push(Star { x, y, r: 1.4 + size * 1.4, k: 1., color, spread: 3. + size * 3., glow: 0.9 });
     }
-    // Medium, coloured, with a little glow.
+    // Medium, colored, with a little glow.
     for i in 0..1800 {
         let (x, y) = at(i, 157);
         let pick = lattice(i, 3, 157);
@@ -69,7 +69,7 @@ fn stars(glow: [f32; 3]) -> (Vec<Star>, Vec<(usize, usize)>) {
         out.push(Star { x, y, r: 0.3 + 0.25 * lattice(i, 4, 163), k, color: WHITE, spread: 0., glow: 0. });
     }
     // Constellation lines: a third of the large stars to their nearest
-    // large neighbour, when it's not too far.
+    // large neighbor, when it's not too far.
     let mut lines = Vec::new();
     for i in 0..big as usize {
         if lattice(i as i32, 6, 151) > 0.35 {
@@ -103,7 +103,7 @@ fn screen(data: &mut [u8], i: usize, color: [f32; 3], alpha: f32) {
 
 /// Draws the stars and constellation lines on `pix`, a frame at `scale`
 /// pixels per canonical pixel; the large stars' glows lean to `look`'s
-/// lightest stone colour.
+/// lightest stone color.
 pub fn draw_stars(pix: &mut Pixmap, scale: f32, look: &Look) {
     let p90 = [(look.stone.2 >> 16) & 0xff, (look.stone.2 >> 8) & 0xff, look.stone.2 & 0xff].map(|c| c as f32);
     let max = p90.iter().copied().fold(1., f32::max);
@@ -149,7 +149,7 @@ pub fn draw_stars(pix: &mut Pixmap, scale: f32, look: &Look) {
                 let core = (star.r + 0.5 / scale - d).clamp(0., 1. / scale) * scale;
                 let halo =
                     if star.spread > 0. { star.glow * (-d * d / (2. * star.spread * star.spread)).exp() } else { 0. };
-                // The core white-hot, the halo in the star's colour.
+                // The core white-hot, the halo in the star's color.
                 let alpha = (core * star.k).max(halo);
                 let mix = if core * star.k >= halo { 0.25 } else { 1. };
                 let color = [0, 1, 2].map(|ch| WHITE[ch] + (star.color[ch] - WHITE[ch]) * mix);

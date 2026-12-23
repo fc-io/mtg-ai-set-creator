@@ -1,9 +1,9 @@
 //! The frame from the template's layers, bottom to top: each layer's
 //! image placed on its layout box, in the card's look (`look.rs`). A
-//! card's colours blend (`blend.rs`): a hybrid frame's every layer, a
+//! card's colors blend (`blend.rs`): a hybrid frame's every layer, a
 //! gold frame's pinlines (through each layer's `pinline_mask`), a
-//! coloured artifact's plates and its trim layers' pinlines; a land's
-//! colour shows over the land frame at the layer's `land_tint`.
+//! colored artifact's plates and its trim layers' pinlines; a land's
+//! color shows over the land frame at the layer's `land_tint`.
 
 use std::sync::Arc;
 
@@ -127,7 +127,7 @@ impl<'a> Ctx<'a> {
         placed
     }
 
-    /// The whole-card masks two colours blend through.
+    /// The whole-card masks two colors blend through.
     fn masks(&self) -> Masks {
         let card = Box2 { x: 0., y: 0., w: self.layout.width as f32, h: self.layout.height as f32 };
         let frames = &self.template.manifest.frames;
@@ -181,7 +181,7 @@ impl<'a> Ctx<'a> {
 
     fn draw_layer_lit(&self, canvas: &mut Canvas, layer: &LayerSpec) {
         if let Some(rel) = self.parts.get(&layer.name) {
-            // The card's own: as it is, in no colour scheme.
+            // The card's own: as it is, in no color scheme.
             if let Some(placed) =
                 self.rect(layer).and_then(|rect| crate::parts::place(self.template, rel, rect, layer.slice, self.s))
             {
@@ -218,10 +218,10 @@ impl<'a> Ctx<'a> {
         let of = |key: &str| file.replace("{frame}", key);
         let pinline = || layer.pinline_mask.as_deref().and_then(|mask| self.place(layer, mask));
         let scheme = &self.scheme;
-        // A coloured artifact's trim, gold (or plain land) plates, or a
-        // hybrid's neutral plates: that frame's image with the colours
-        // only in its pinline. A two-colour gold card's text box and crown
-        // are its colours' own, blended.
+        // A colored artifact's trim, gold (or plain land) plates, or a
+        // hybrid's neutral plates: that frame's image with the colors
+        // only in its pinline. A two-color gold card's text box and crown
+        // are its colors' own, blended.
         let blended = layer.gold_split && scheme.looks.len() > 1;
         let under = scheme
             .trim
@@ -261,10 +261,10 @@ impl<'a> Ctx<'a> {
 
     fn blend_colors(&self, layer: &LayerSpec, file: &str) -> Option<Placed> {
         let looks = &self.scheme.looks;
-        // A hybrid's P/T box: its last colour's.
+        // A hybrid's P/T box: its last color's.
         let looks = if layer.one_color { &looks[looks.len().saturating_sub(1)..] } else { looks };
-        // A gold card's two colours' own images blended: their split
-        // images, if any (a hybrid's halves are the colours' own).
+        // A gold card's two colors' own images blended: their split
+        // images, if any (a hybrid's halves are the colors' own).
         let gold = self.scheme.plates == Some("gold");
         let split = layer.split_file.as_deref().filter(|_| gold && looks.len() > 1);
         let images: Vec<Placed> = looks
@@ -289,13 +289,13 @@ impl<'a> Ctx<'a> {
     }
 
     /// `file`'s image in `look`: a frame's own, or the land frame's with
-    /// the colour's over it at `land_tint` and the colour's pinline.
+    /// the color's over it at `land_tint` and the color's pinline.
     fn look(&self, layer: &LayerSpec, file: &str, look: Look) -> Option<Placed> {
         let of = |key: &str| file.replace("{frame}", key);
         match look {
             Look::Plain(key) => self.place(layer, &of(key)),
             Look::Land(color) => {
-                // The template's land in the colour, if it has one.
+                // The template's land in the color, if it has one.
                 let own = of(crate::look::land_key(color));
                 if self.template.has(&own) {
                     return self.place(layer, &own);
@@ -318,7 +318,7 @@ impl<'a> Ctx<'a> {
     }
 }
 
-/// `pix`'s colours times `k`, its alpha as it is.
+/// `pix`'s colors times `k`, its alpha as it is.
 fn darken(pix: &mut Pixmap, k: f32) {
     let k = (k.clamp(0., 1.) * 256.) as u32;
     for px in pix.data_mut().as_chunks_mut::<4>().0 {

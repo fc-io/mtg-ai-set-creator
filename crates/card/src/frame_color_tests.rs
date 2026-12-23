@@ -55,14 +55,14 @@ fn reads_blend_directions() {
     assert!(vertical.hybrid());
     assert_eq!(parse("Black, Red, Radial").blend, Blend::Radial);
     assert_eq!(parse("blue, red, overlay").blend, Blend::Overlay);
-    // `reversed` turns the colours round; the name then says the order.
+    // `reversed` turns the colors round; the name then says the order.
     let reversed = parse("white, blue, reversed");
     assert_eq!(reversed.colors, [Blue, White]);
     assert_eq!(reversed.name(), "blue, white");
-    // Overlay is of two colours; with three it's dropped.
+    // Overlay is of two colors; with three it's dropped.
     let (three, dropped) = FrameColor::parse_lenient("white, blue, black, overlay").unwrap();
     assert_eq!((three.blend, dropped.as_slice()), (Blend::Horizontal, &["overlay".to_string()][..]));
-    // A blend of one colour shows nothing, and isn't named.
+    // A blend of one color shows nothing, and isn't named.
     assert_eq!(parse("red, vertical").name(), "red");
 }
 
@@ -80,7 +80,7 @@ fn reads_many_colours_and_coloured_artifacts() {
     assert_eq!(parse("blue, artifact").name(), "artifact, blue");
     let land = parse("land, white, blue, black");
     assert_eq!((land.frame, land.colors.len(), land.gold), (Frame::Land, 3, false));
-    // A colourless frame has no colours.
+    // A colorless frame has no colors.
     let (plain, dropped) = FrameColor::parse_lenient("colorless, blue").unwrap();
     assert_eq!((plain, dropped), (FrameColor::plain(Frame::Colorless), vec!["blue".to_string()]));
 }

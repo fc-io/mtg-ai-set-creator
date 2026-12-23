@@ -1,5 +1,5 @@
 //! Frame textures: the mottled, stone-like fill printed frames have, in
-//! each frame's colours. The preview lays it under the bars and boxes.
+//! each frame's colors. The preview lays it under the bars and boxes.
 
 use image::{Rgb, RgbImage};
 
@@ -10,8 +10,8 @@ use crate::Frame;
 pub const WIDTH: u32 = 315;
 pub const HEIGHT: u32 = 440;
 
-/// A frame's light and dark colours, as printed: gold for multicolor,
-/// grey-brown for artifacts, tan for lands.
+/// A frame's light and dark colors, as printed: gold for multicolor,
+/// gray-brown for artifacts, tan for lands.
 pub fn frame_colors(frame: Frame) -> (u32, u32) {
     match frame {
         Frame::White => (0xf3efdc, 0xc8c0a2),
@@ -69,7 +69,7 @@ fn fbm(x: f32, y: f32, seed: u32) -> f32 {
     sum / total
 }
 
-/// The texture of `frame`: its colours mottled with noise, lighter at the
+/// The texture of `frame`: its colors mottled with noise, lighter at the
 /// top left as if lit from there.
 pub fn frame_texture(frame: Frame) -> RgbImage {
     let (light, dark) = frame_colors(frame);

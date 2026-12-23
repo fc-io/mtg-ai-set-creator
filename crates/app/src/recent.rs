@@ -1,7 +1,7 @@
 //! The sets opened lately, newest first, for the set switcher and File ▸
 //! Open Recent: `~/Library/Application Support/mtg-ai-set-creator/recent.toml`.
 //! A set goes to the top each time it opens; its name and code are
-//! remembered from then, so sets whose folders are gone still show (greyed,
+//! remembered from then, so sets whose folders are gone still show (grayed,
 //! removable).
 
 use std::path::{Path, PathBuf};

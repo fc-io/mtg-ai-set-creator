@@ -127,7 +127,7 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     (
         "Write flavor text",
         "Write flavor text for this card: one or two evocative sentences that fit its name, \
-         colours and abilities. Update the card's flavor_text.",
+         colors and abilities. Update the card's flavor_text.",
     ),
     (
         "Suggest art prompt",
@@ -151,7 +151,7 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     (
         "Make a variant",
         "Make a variant of this card: a new card on the same idea with a twist (another \
-         colour, cost or rarity), as a new card file.",
+         color, cost or rarity), as a new card file.",
     ),
 ];
 
@@ -338,7 +338,7 @@ impl CardTab {
     }
 
     /// "Suggest name" and the like: a fresh value for `field` on the
-    /// sidebar's face, greyed out where the face can't have one; a back
+    /// sidebar's face, grayed out where the face can't have one; a back
     /// face's name shows on the right.
     fn fresh_row(&self, field: FreshField, cx: &App) -> Row {
         let label = if field == FreshField::Counter
@@ -415,7 +415,7 @@ impl CardTab {
 }
 
 /// A row of a sidebar section: its label and keys, and the command a click
-/// emits; without one it is greyed out, with `tooltip` saying why.
+/// emits; without one it is grayed out, with `tooltip` saying why.
 /// Flip's shortcut, as the sidebar's rows show it.
 fn flip_keys() -> String {
     crate::keys::label("secondary-shift-f")
@@ -442,7 +442,7 @@ impl Row {
     }
 
     /// Locked while the AI `need`s is off, marked ✦ AI in place of its
-    /// keys or count, greyed out for another reason or not: every AI row
+    /// keys or count, grayed out for another reason or not: every AI row
     /// looks the same without an AI.
     pub(super) fn needs(mut self, need: Need, cx: &App) -> Row {
         self.ai = crate::ai_gate::hint(need, cx);

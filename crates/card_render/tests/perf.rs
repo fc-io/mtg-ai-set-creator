@@ -1,7 +1,7 @@
 //! A perf guard, not run by default: times what a view of the sample set
 //! (`examples/sample-set`) costs, the render cache's key for 400 cards and
 //! drawing every side twice (the second time with the template's caches
-//! warm). Run it optimised and compare before and after a change:
+//! warm). Run it optimized and compare before and after a change:
 //!
 //! ```sh
 //! cargo test --release -p card_render --test perf -- --ignored --nocapture

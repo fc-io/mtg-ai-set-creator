@@ -56,7 +56,7 @@ pub fn from_svg(data: &[u8]) -> (Option<Symbol>, Vec<String>) {
         return (None, warnings);
     }
 
-    // Into MSE's box: the longer side 0.9, centred.
+    // Into MSE's box: the longer side 0.9, centered.
     let (mut min, mut max) = (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN));
     for subpath in paths.iter().flatten() {
         for p in &subpath.outline {

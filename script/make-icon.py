@@ -11,7 +11,7 @@ Writes resources/icon/icon-1024.png, AppIcon.icns (macOS), icon.ico
 hicolor/<n>.png (Linux: the hicolor theme's sizes from 16 to 256, with
 icon-512.png for 512, for the .deb, the .rpm and the tarball's install.sh). The
 illustration is masked to a macOS (Big Sur and later) rounded square on
-Apple's icon grid: 824 px of content centred in a 1024 px canvas, with
+Apple's icon grid: 824 px of content centered in a 1024 px canvas, with
 squircle corners and a soft shadow below. The .icns holds every size from
 16 to 1024 at 1x and 2x, made with `sips` and `iconutil` (macOS only).
 

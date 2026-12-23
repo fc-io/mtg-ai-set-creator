@@ -22,7 +22,7 @@ fn a_preset_is_always_its_real_set() {
     assert_eq!(zen.colors, [39, 39, 39, 38, 39, 0, 15, 20]);
     assert_eq!(zen.curve, zen.preset.curve);
     assert_eq!(zen.types, zen.preset.types());
-    // Each colour's common curve is the real one, 0 … 6+.
+    // Each color's common curve is the real one, 0 … 6+.
     for color in 0..5 {
         let real = zen.preset.common_curve(color);
         assert_eq!(zen.common_curve[color][..CURVE_MAX - 1], real[..CURVE_MAX - 1]);

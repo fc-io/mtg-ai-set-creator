@@ -319,7 +319,7 @@ fn same_author(a: &Comment, b: &Comment) -> bool {
     !a.is_system() && a.author().eq_ignore_ascii_case(&b.author())
 }
 
-/// A centred, muted line across the thread: Resolve and Reopen comments.
+/// A centered, muted line across the thread: Resolve and Reopen comments.
 fn notice(id: impl Into<ElementId>, color: Hsla) -> Stateful<Div> {
     div()
         .id(id)

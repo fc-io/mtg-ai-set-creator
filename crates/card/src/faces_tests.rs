@@ -95,7 +95,7 @@ fn faces_as_cards() {
     assert_eq!(back.rarity.as_deref(), Some("common"));
     assert_eq!(back.artist.as_deref(), Some("Someone"));
     assert_eq!(back.mana_cost, None);
-    // A costless back takes the front's colour.
+    // A costless back takes the front's color.
     assert_eq!(back.frame(), Frame::Blue);
     assert!(back.faces.is_empty());
     assert!(delver.face(0).unwrap().faces.is_empty());

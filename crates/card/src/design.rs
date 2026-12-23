@@ -1,5 +1,5 @@
-//! A set against its goals: actual vs goal counts for rarities, colours,
-//! the colour × rarity skeleton, card types, the mana curve, each colour's
+//! A set against its goals: actual vs goal counts for rarities, colors,
+//! the color × rarity skeleton, card types, the mana curve, each color's
 //! common curve and the creature share at common; how each archetype is
 //! doing; and the biggest gaps, for the overview and the agent's prompt.
 //! Basic lands count toward no goal, as presets leave them out.
@@ -18,7 +18,7 @@ pub struct ArchetypeStatus {
     pub pair: String,
     pub name: String,
     pub description: String,
-    /// The names of uncommons costing exactly the pair's colours.
+    /// The names of uncommons costing exactly the pair's colors.
     pub signposts: Vec<String>,
     /// Commons tagged `archetype = [pair]`.
     pub commons: usize,
@@ -59,10 +59,10 @@ pub struct Report {
     pub types: [u32; 8],
     /// Nonland cards per mana value 0 to 7+.
     pub curve: [u32; CURVE_MAX + 1],
-    /// `[colour][rarity]`, as [`ColorGroup::ALL`] × [`TARGET_RARITIES`].
+    /// `[color][rarity]`, as [`ColorGroup::ALL`] × [`TARGET_RARITIES`].
     pub skeleton: [[u32; 4]; 8],
     pub skeleton_targets: [[u32; 4]; 8],
-    /// Each mono colour's commons by mana value 0 to 6+ (lands left out).
+    /// Each mono color's commons by mana value 0 to 6+ (lands left out).
     pub common_curve: [[u32; CURVE_MAX]; 5],
     pub commons: u32,
     pub common_creatures: u32,
@@ -237,7 +237,7 @@ impl Report {
     }
 }
 
-/// A rarity's target times each colour's share, rounded so each rarity's
+/// A rarity's target times each color's share, rounded so each rarity's
 /// cells add up to its target.
 fn skeleton_targets(targets: &Resolved) -> [[u32; 4]; 8] {
     let mut out = [[0; 4]; 8];
@@ -251,7 +251,7 @@ fn skeleton_targets(targets: &Resolved) -> [[u32; 4]; 8] {
 }
 
 /// The goals in a few lines, for a prompt: where they come from, then
-/// rarities, colours, types and the curve as counts.
+/// rarities, colors, types and the curve as counts.
 pub fn goals_summary(goals: &Resolved) -> String {
     let source = if goals.custom {
         format!("custom goals based on {}", goals.preset.label())
@@ -273,7 +273,7 @@ pub fn goals_summary(goals: &Resolved) -> String {
     );
     let curve = goals.curve.map(|n| n.to_string()).join(" / ");
     format!(
-        "- {} cards ({source}), basic lands apart\n- Rarity: {rarities}\n- Colour: {colors}\n- Type (a card counts once per type it has, so an artifact creature is in both): {types}\n- Nonland curve, mana value 0 to 7+: {curve}\n- Creatures at common: {:.0}%",
+        "- {} cards ({source}), basic lands apart\n- Rarity: {rarities}\n- Color: {colors}\n- Type (a card counts once per type it has, so an artifact creature is in both): {types}\n- Nonland curve, mana value 0 to 7+: {curve}\n- Creatures at common: {:.0}%",
         goals.size,
         goals.creature_share * 100.
     )

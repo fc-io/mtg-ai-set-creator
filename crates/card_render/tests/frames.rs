@@ -1,7 +1,7 @@
 //! Blended frames drawn: each sampled spot of a card whose `color` blends
-//! colours looks most like the same spot on the card drawn in the colour
+//! colors looks most like the same spot on the card drawn in the color
 //! that should show there (left and right, top and bottom, round the
-//! card, three bands; a coloured artifact's trim and plates; a land's).
+//! card, three bands; a colored artifact's trim and plates; a land's).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -75,7 +75,7 @@ fn two_colours_left_and_right_or_top_and_bottom() {
         &[(FRAME_LEFT, "white"), (FRAME_RIGHT, "blue"), (TEXT_LEFT, "white"), (TEXT_RIGHT, "blue")],
     );
     // Its plates neutral, as printed: the same at both ends, and neither
-    // colour's.
+    // color's.
     assert!(refs.iter().all(|(_, image)| distance(&hybrid, image, TITLE_MIDDLE) > 12));
     let (left, right) = (hybrid.get_pixel(TITLE_LEFT.0, TITLE_LEFT.1), hybrid.get_pixel(TITLE_RIGHT.0, TITLE_RIGHT.1));
     assert!(left.0.iter().zip(right.0).all(|(a, b)| a.abs_diff(b) < 24), "{left:?} {right:?}");

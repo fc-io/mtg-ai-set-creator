@@ -319,5 +319,5 @@ fn copies_are_named_copy_then_copy_2() {
     // A copy of a copy takes the next number too.
     assert_eq!(name(&duplicate(root, "x-2").unwrap()), "X copy 3");
     assert_eq!(copy_name(root, "x COPY"), "x COPY copy");
-    assert_eq!(copy_name(root, "Watercolour"), "Watercolour copy");
+    assert_eq!(copy_name(root, "Watercolor"), "Watercolor copy");
 }

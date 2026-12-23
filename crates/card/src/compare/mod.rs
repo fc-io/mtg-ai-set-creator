@@ -4,7 +4,7 @@
 //!
 //! Both sides are [`Sample`]s: the set's cards that pass the main card
 //! filter, and the preset's cards ([`crate::reference`]) that pass the
-//! parts of it a preset's cards can be filtered by (colour, rarity, main
+//! parts of it a preset's cards can be filtered by (color, rarity, main
 //! type, mana value; [`CardFilter::matches_sample`]). The goal's counts
 //! are its real ones, not scaled to the goals' size: the aim is a set
 //! that looks like the goal set, and real counts are easier to reason
@@ -14,15 +14,15 @@
 //! What a card counts as depends on the filter's type words and its
 //! costs setting ([`CostMode`], [`Sample::entries_of_card`]). With no type
 //! word (Type: All), or with Card's mana cost only, one entry per
-//! card, as the set page's numbers count (`crate::stats`): the colour
+//! card, as the set page's numbers count (`crate::stats`): the color
 //! group is [`ColorGroup::of`] (a split or adventure card's costs
 //! together), the types and the power and toughness are the front's, the
 //! mana value is [`Card::mana_value`] as the rules count it (a split
 //! card's halves added up, an adventure card's the creature's) and the
 //! cost's symbols are the front face's mana cost. With type words and
 //! Each face, one entry per face that has one of them and passes the
-//! colour and mana value filters too, each with its own cost, mana
-//! value, colour group, types and power and toughness: under Instant an
+//! color and mana value filters too, each with its own cost, mana
+//! value, color group, types and power and toughness: under Instant an
 //! adventure card is its adventure (Stomp's {1}{R}), under Creature its
 //! creature, and each half of a split card or face of a modal
 //! double-faced card counts for its own type. The faces counted are
@@ -256,7 +256,7 @@ impl Pair {
     }
 }
 
-/// Over, on or under the goal, as the set page colours it.
+/// Over, on or under the goal, as the set page colors it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Under,
@@ -279,12 +279,12 @@ pub enum Selection {
     /// Nonland cards of this mana value (the last counts it and up), as
     /// the mana value curve counts them.
     ManaValue(usize),
-    /// Nonland cards whose most pips of one colour are this many
+    /// Nonland cards whose most pips of one color are this many
     /// ([`mana_costs::intensity`]).
     Pips(usize),
     /// Nonland cards with X in their cost.
     X,
-    /// Nonland cards of this colour group and cost shape
+    /// Nonland cards of this color group and cost shape
     /// ([`mana_costs::shape`]).
     Shape(ColorGroup, String),
 }

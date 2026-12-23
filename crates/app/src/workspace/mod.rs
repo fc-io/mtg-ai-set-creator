@@ -1,5 +1,5 @@
 //! The window's shell, after Zed's workspace: the file tree in the left
-//! dock, one tab per open file in the centre, the agent panel in the right
+//! dock, one tab per open file in the center, the agent panel in the right
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
@@ -294,7 +294,7 @@ pub enum TabItem {
     Resolve(Entity<crate::github::resolve::ResolveView>),
     /// Every prompt the app sends to an AI, read-only ([`ai_prompts`]).
     AiPrompts(Entity<crate::ai_prompts::view::AiPromptsView>),
-    /// The app's licence and its open-source credits ([`licenses`]).
+    /// The app's license and its open-source credits ([`licenses`]).
     Licenses(Entity<crate::licenses_view::LicensesView>),
     /// The set's art styles ([`art_styles`]).
     ArtStyles(Entity<crate::art_style_creator::ArtStyleCreator>),
@@ -590,7 +590,7 @@ impl Workspace {
         self.history_idle = None;
         // Watcher events name files by their real path (`/private/tmp/…`).
         let root = card::platform::canonical_or_same(&root);
-        // The last project's agent reply and art jobs are cancelled.
+        // The last project's agent reply and art jobs are canceled.
         let stopped = self.stop_jobs(cx);
         self._watcher = None;
         self._watch_task = None;

@@ -1,10 +1,10 @@
 //! The goal presets' cards, for the Creature and Mana cost overviews
 //! ([`crate::compare`]): each real preset's `<key>.cards.csv`, written by
 //! `script/presets-from-scryfall.py` beside its `.toml`, one row per card
-//! counted in its `size` (numbers only: rarity, colour group, types, mana
+//! counted in its `size` (numbers only: rarity, color group, types, mana
 //! value, front mana cost, power and toughness). A split, adventure or
 //! modal double-faced card's other faces follow its row as face rows,
-//! `+` for the rarity, each with its own colour group, types, mana value,
+//! `+` for the rarity, each with its own color group, types, mana value,
 //! cost and power and toughness, for the overviews' type filter
 //! ([`crate::compare`]); a file without them (older ones) reads as
 //! before, every card its front.
@@ -64,7 +64,7 @@ pub struct RefCard {
 }
 
 impl RefCard {
-    /// Its colours: its mana cost's, a split card's halves together (a
+    /// Its colors: its mana cost's, a split card's halves together (a
     /// split card is the one whose mana value is more than its front's).
     pub fn colors(&self) -> Vec<crate::mana::ManaColor> {
         let mut costs = self.cost.clone();

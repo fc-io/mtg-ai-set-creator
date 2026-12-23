@@ -107,8 +107,8 @@ impl Workspace {
     fn cancel_print(&mut self, cx: &mut Context<Self>) {
         if let Some(job) = &self.print_job {
             job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-            self.notice = Some("Cancelling the print…".into());
-            self.show_print_progress(Some("Cancelling…".into()), cx);
+            self.notice = Some("Canceling the print…".into());
+            self.show_print_progress(Some("Canceling…".into()), cx);
         }
         cx.notify();
     }
@@ -205,7 +205,7 @@ impl Workspace {
                     }
                     .into()
                 }
-                Err(err) if err.is::<print::Cancelled>() => "Printing cancelled: no PDF written".into(),
+                Err(err) if err.is::<print::Cancelled>() => "Printing canceled: no PDF written".into(),
                 Err(err) => format!("Print failed: {err:#}").into(),
             };
             this.update(cx, |this, cx| {
@@ -234,7 +234,7 @@ impl Workspace {
                 .hover(|el| el.bg(colors.ghost_element_hover))
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| this.cancel_print(cx)))
-                .child(if cancelling { "Cancelling…" } else { "✕ Cancel print" }),
+                .child(if cancelling { "Canceling…" } else { "✕ Cancel print" }),
         )
     }
 }

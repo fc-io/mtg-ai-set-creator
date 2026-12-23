@@ -1,5 +1,5 @@
-//! MSE's frame colour (`card_color`) and the card format's `color`. The
-//! words are the same (`blue, red, multicolor, vertical`); the colours'
+//! MSE's frame color (`card_color`) and the card format's `color`. The
+//! words are the same (`blue, red, multicolor, vertical`); the colors'
 //! order isn't: MSE writes them in its choice order (white, blue, black,
 //! red, green) and draws them in the order cards print them (GW, not WG;
 //! wedges round the enemy wheel), turned round by `reversed`, where a card
@@ -9,7 +9,7 @@ use card::Frame;
 use card::frame_color::{Blend, FrameColor, Words, color_name, print_order};
 use card::mana::ManaColor;
 
-/// MSE's `card_color` as the frame colour it draws, and the words left
+/// MSE's `card_color` as the frame color it draws, and the words left
 /// out ([`FrameColor::parse_lenient`]). `None` when no word names a frame.
 pub fn from_mse(text: &str) -> Option<(FrameColor, Vec<String>)> {
     let words = Words::read(text);
@@ -17,7 +17,7 @@ pub fn from_mse(text: &str) -> Option<(FrameColor, Vec<String>)> {
     if words.reversed {
         colors.reverse();
     }
-    // In our words, the colours in the order drawn.
+    // In our words, the colors in the order drawn.
     let mut ours: Vec<&str> = words.base.map(Frame::name).into_iter().collect();
     ours.extend(colors.iter().map(|color| color_name(*color)));
     if words.gold {
@@ -32,8 +32,8 @@ pub fn from_mse(text: &str) -> Option<(FrameColor, Vec<String>)> {
 }
 
 /// `color` in MSE's words, in its order (`blue, red, multicolor,
-/// horizontal`), and a warning when MSE can't draw its colours in that
-/// order (three colours or more, neither as cards print them nor the
+/// horizontal`), and a warning when MSE can't draw its colors in that
+/// order (three colors or more, neither as cards print them nor the
 /// reverse): they go out as cards print them.
 pub fn to_mse(color: &FrameColor) -> (String, Option<String>) {
     let mut words: Vec<&str> = Vec::new();
@@ -62,7 +62,7 @@ pub fn to_mse(color: &FrameColor) -> (String, Option<String>) {
                 words.push("reversed");
             } else {
                 warning = Some(format!(
-                    "frame colours {} go to MSE in the order it draws them, {}",
+                    "frame colors {} go to MSE in the order it draws them, {}",
                     letters(&color.colors),
                     letters(&printed)
                 ));

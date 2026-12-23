@@ -62,7 +62,7 @@ pub const DEFAULT_BOOSTERS: u32 = 24;
 pub const MAX_BOOSTERS: u32 = 999;
 /// The most sheets a run prints.
 pub const MAX_SHEETS: u32 = 999;
-/// The most bleed or gap the settings take, in millimetres.
+/// The most bleed or gap the settings take, in millimeters.
 pub const MAX_BLEED_MM: f32 = 5.;
 pub const MAX_GAP_MM: f32 = 10.;
 
@@ -159,11 +159,11 @@ impl Default for SealedParams {
 /// The order a print run's copies print in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Order {
-    /// Print sheets: rarity runs striped by colour, from the seed
+    /// Print sheets: rarity runs striped by color, from the seed
     /// ([`sheets`]), as boosters are collated from.
     #[default]
     Sheets,
-    /// Rarity, colour, name, as the overview groups; each card's copies together.
+    /// Rarity, color, name, as the overview groups; each card's copies together.
     Rarity,
     /// By card name.
     Name,
@@ -209,7 +209,7 @@ pub struct SheetParams {
     /// Copies of each card on one sheet, by rarity.
     pub copies: PoolCounts,
     /// With `parts` > 1: this run takes the `part`th of the cards its
-    /// rarities select, dealt round-robin in rarity and colour order
+    /// rarities select, dealt round-robin in rarity and color order
     /// (commons split over sheets A and B).
     pub part: u32,
     pub parts: u32,

@@ -1,6 +1,6 @@
 //! The rarity gems the default template was baked with, as SVG: a cut gem
 //! (a crown above the girdle, a pavilion to a point below) in the
-//! rarity's colours, its facets picked out in light and shade, on a view
+//! rarity's colors, its facets picked out in light and shade, on a view
 //! box as tall as the layout's set symbol so it is drawn at that size.
 
 use std::fmt::Write;

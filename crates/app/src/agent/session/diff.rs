@@ -4,7 +4,7 @@
 //! lints and the files referenced with @ every time; the chat's messages
 //! it hasn't seen (local notes, a balance check's cards, a message whose
 //! answer failed, the app's errors such as an action of its last answer
-//! that didn't apply), labelled as the prompt labels them
+//! that didn't apply), labeled as the prompt labels them
 //! ([`prompt::thread_lines`]); what became of its earlier answers' changes
 //! when that is new to it (applied, undone, rejected); then the message.
 //! Never the conversation so far: the session has it.
