@@ -5,7 +5,7 @@ Creator until beta 7) is a native Rust app on GPUI (`gpui-kit` 0.7.3)
 for designing Magic: The Gathering sets with AI. A set is a folder:
 `set.toml` plus one card per file in `card/*.toml` (format:
 `docs/card-format.md`). The window is a Zed-style workspace (file tree
-left, one tab per card, agent chat right), modelled on
+left, one tab per card, agent chat right), modeled on
 `../native-forska.ai`, which has the same owner; borrow its patterns, but
 keep this repo self-contained (no path dependencies on it).
 
@@ -34,12 +34,20 @@ download, getting started, reporting bugs, the docs index and a separate
 A new doc goes in the table of contents in `docs/README.md`. Say a thing
 once and link to it elsewhere; keep relative links working.
 
+User-facing text is American English, matching Magic's own terms (flavor
+text, colorless, multicolor): UI labels, menus, tooltips, lint messages,
+agent text, CLI output, docs and code comments alike (color, license,
+catalog, gray, center, behavior, -ize). Keys and file formats are
+American too; where the app reads input it also takes the British
+spelling (the stub agent's `flavour:`, a frame color of `colourless`),
+keep that.
+
 ## Where code goes
 
 The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
 `sync` ← `app`, `card` ← `mse` ← `app`).
 
-- `crates/card`: the model, with no GPUI. Card and set (de)serialisation,
+- `crates/card`: the model, with no GPUI. Card and set (de)serialization,
   mana symbols, the project folder layout, file writes, placeholder art,
   art matched to cards by name and its versions (`art_match.rs`,
   `art_versions.rs`) and which cards have none yet (`art_missing.rs`),
@@ -66,7 +74,7 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   model, sheets, collation, sizing, edits, checks and migration in
   `card::print_run` (tested there; `docs/print-runs.md`).
 - `crates/print`: print-ready PDFs of a run's generated print, 9-up at
-  63 × 88 mm with `pdf-writer`; the layout maths in `layout.rs`, tested in
+  63 × 88 mm with `pdf-writer`; the layout math in `layout.rs`, tested in
   mm; what each place prints (backs included) in `places.rs`, which the
   print run and booster tabs (`card_tab/run_*.rs`) and the `print`/`runs`/`boosters` CLIs count
   with too; drawing each different card once per job at the run's
@@ -89,7 +97,7 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   the app attaches to its console in `crates/app/src/console.rs`).
 - `crates/app`: the binary `mtg-ai-set-creator`.
   - Shell (docks, tabs, status bar, watcher, actions and keys):
-    `workspace/` (`mod.rs` state and behaviour, `render.rs` drawing).
+    `workspace/` (`mod.rs` state and behavior, `render.rs` drawing).
   - A tab's content: `card_tab/`. Cards on screen: `card_image/`
     (`card_image::view`: `card_render` images, cached and scaled per view;
     never draw a card any other way); exported images: `render.rs`.
@@ -106,14 +114,14 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
     Read a value with `settings::get(Key::…)`, never `std::env::var("MTG_…")`;
     a new setting is a `Key` in `settings/values.rs` and a row in
     `docs/settings.md`.
-  - Getting started: `setup/` (the empty centre's welcome, the Connect
+  - Getting started: `setup/` (the empty center's welcome, the Connect
     an AI and Connect GitHub pages; `docs/features.md`, "Getting
     started") and `workspace/setup.rs` (opening its tab).
   - GitHub: `github/` (the account, the sign-in/share/open/invite dialog,
     the Resolve changes page, the AI merge) and `workspace/github.rs`,
     `workspace/sync_run.rs` (commands, when syncs run, the status bar's
     cloud).
-  - Colours and fonts: `theme.rs` (One Dark, as Zed and forska).
+  - Colors and fonts: `theme.rs` (One Dark, as Zed and forska).
   - Read-only text people may want to copy (diffs, values, messages):
     `selectable.rs` (the agent panel has its own, `agent/panel/text.rs`).
   - Multi-line text boxes: draw a `TextareaState` with
@@ -169,6 +177,10 @@ TOML) are exempt.
   Windows. `card::paths::tests::set_relative_paths_use_paths_rel` scans the
   sources for it; a real filesystem path shown as is takes a
   `// slash-ok: <reason>` comment.
+- User-facing text in American English (see "Docs"):
+  `spelling_tests::the_apps_words_are_in_american_english` (crates/app)
+  scans the crates' string literals, `README.md`, `AGENTS.md` and
+  `docs/` for British spellings; a deliberate one goes in its `ALLOWED`.
 - For UI changes, look at the result: run `script/run`, or take offscreen
   screenshots with the `screenshot` feature (`docs/development.md`,
   "Tests") and look at the PNGs.
