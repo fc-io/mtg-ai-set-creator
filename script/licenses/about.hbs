@@ -1,4 +1,4 @@
-# Open Source Licences
+# Open Source Licenses
 
 Card Set Creator (with AI integration) is built on open-source software.
 Thank you to everyone who made it: [GPUI](https://www.gpui.rs) and the Zed

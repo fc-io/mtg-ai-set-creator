@@ -116,7 +116,7 @@ How the goals become counts (`card::targets::Targets::resolve`):
 - **Rarities**: counts. Special cards count toward no goal.
 - **Colours**: counts per group. A land is in the `land` group whatever
   its colour; any other card goes by its mana cost: one colour, several
-  (multicolour, hybrid too) or none (colourless). `color_share` gives
+  (multicolor, hybrid too) or none (colorless). `color_share` gives
   weights instead, split over the size; `colors` still wins where both
   give a group. (Before presets, `colors` held weights; move such a table
   to `color_share`.)
@@ -212,8 +212,8 @@ The sets' official sizes include their 20 basics: Mirrodin and Ravnica
 | Cards (+ basics) | 261 | 330 (+20) | 286 (+20) | 286 (+20) | 281 (+20) | 229 (+20) | 228 (+20) | 261 (+20) |
 | C / U / R / M | 101 / 80 / 60 / 20 | 110 / 110 / 110 / 0 | 110 / 88 / 88 / 0 | 110 / 88 / 88 / 0 | 121 / 80 / 80 / 0 | 101 / 60 / 53 / 15 | 100 / 60 / 53 / 15 | 81 / 100 / 60 / 20 |
 | W / U / B / R / G | 44 each | 45 each | 28 each | 37 / 39 / 37 / 39 / 37 | 47 each | 39 / 39 / 39 / 38 / 39 | 40 each | 40 / 41 / 40 / 41 / 41 |
-| Multicolour | 26 | 71 | 0 | 64 | 12 | 0 | 1 | 39 |
-| Colourless (nonland) | 6 | 22 | 137 | 21 | 21 | 15 | 25 | 9 |
+| Multicolor | 26 | 71 | 0 | 64 | 12 | 0 | 1 | 39 |
+| Colorless (nonland) | 6 | 22 | 137 | 21 | 21 | 15 | 25 | 9 |
 | Land (nonbasic) | 9 | 12 | 9 | 12 | 13 | 20 | 2 | 10 |
 | Curve 0 / 1 / 2 / 3 / 4 / 5 / 6 / 7+ | 2 / 25 / 60 / 55 / 45 / 35 / 20 / 10 | 0 / 30 / 81 / 87 / 57 / 34 / 21 / 8 | 4 / 36 / 55 / 73 / 45 / 31 / 17 / 16 | 0 / 22 / 56 / 55 / 55 / 38 / 29 / 19 | 6 / 29 / 50 / 62 / 43 / 41 / 23 / 14 | 1 / 35 / 46 / 40 / 34 / 30 / 18 / 5 | 0 / 40 / 46 / 46 / 31 / 26 / 14 / 23 | 0 / 30 / 82 / 65 / 38 / 26 / 8 / 2 |
 | Creature | 152 | 156 | 123 | 149 | 165 | 112 | 122 | 159 |

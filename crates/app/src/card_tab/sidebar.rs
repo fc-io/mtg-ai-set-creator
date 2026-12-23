@@ -125,7 +125,7 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
          lints that would change what the card does, and say which.",
     ),
     (
-        "Write flavour text",
+        "Write flavor text",
         "Write flavor text for this card: one or two evocative sentences that fit its name, \
          colours and abilities. Update the card's flavor_text.",
     ),
@@ -347,7 +347,7 @@ impl CardTab {
         {
             format!("Suggest {name}")
         } else {
-            format!("Suggest {}", field.shown())
+            format!("Suggest {}", field.label())
         };
         let Some(card) = &self.card else {
             return Row::disabled(label, "The card doesn't parse").needs(Need::Text, cx);

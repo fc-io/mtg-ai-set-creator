@@ -265,7 +265,7 @@ fn the_missing_translation_lint() {
     assert_eq!(lints.len(), 1);
     assert_eq!(lints[0].id, "translation-missing");
     assert_eq!(lints[0].severity, crate::lint::Severity::Info);
-    assert_eq!(lints[0].message, "No Swedish flavour text ([lang.sv]).");
+    assert_eq!(lints[0].message, "No Swedish flavor text ([lang.sv]).");
     assert!(missing::lint(&card, &Locale::english(), &keywords).is_empty());
     // A vanilla flier needs only its name: its keywords translate.
     let mut bird =

@@ -201,7 +201,7 @@ fn name_seed(name: &str) -> u64 {
 /// The prompt with its parts in angle brackets, for the AI Prompts page.
 pub fn template() -> String {
     assemble(
-        "<scene: the card's art_prompt, else its name, type line and “Mood:” its flavour text>",
+        "<scene: the card's art_prompt, else its name, type line and “Mood:” its flavor text>",
         Some(
             "<framing, only without an art_prompt and when the style has no composition notes: picked at random \
              for each image from the lists below, without the parts the style already sets: “Framing: \

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes THIRD_PARTY_LICENSES.md: the licences of every Rust crate the app
 # ships (cargo-about, with script/licenses/about.toml and about.hbs) and of
-# the fonts and icons built into it. Help ▸ Open Source Licences shows it,
+# the fonts and icons built into it. Help ▸ Open Source Licenses shows it,
 # and the release packages carry it. Run it after changing dependencies or
 # bundled fonts; `cargo test -p app licenses` checks it's current enough.
 #

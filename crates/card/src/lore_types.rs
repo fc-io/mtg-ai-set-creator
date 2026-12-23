@@ -351,7 +351,7 @@ pub fn new_type_page(root: &Path, name: &str, dict: &Dictionary) -> (PathBuf, St
     let text = format!(
         "# {title}\n{TYPE_LINE} {english}\n\nWhat a {title} is in this set, in a sentence or two.\n\n## Look\n\nBuild, \
          skin or scales, clothing, colours: what the art of every {title} card shows.\n\n## Behaviour\n\nHow they \
-         live, what they want and how they fight: for rules text and flavour text.\n\n## Art direction\n\nFor art \
+         live, what they want and how they fight: for rules text and flavor text.\n\n## Art direction\n\nFor art \
          prompts: poses, settings, light and mood, and what to avoid.\n\n## Example cards\n\nThe set's {english} \
          cards show on this page by themselves; note ideas for more here.\n"
     );

@@ -1,4 +1,4 @@
-//! The Open Source Licences tab (Help ▸ Open Source Licences, and About's
+//! The Open Source Licenses tab (Help ▸ Open Source Licenses, and About's
 //! link): the app's own licence (`NOTICE`, `LICENSE`) and then
 //! `THIRD_PARTY_LICENSES.md` (`script/third-party-licenses`): every crate,
 //! font and icon the app is built from with its licence's text. All three
@@ -28,7 +28,7 @@ const MAX_WIDTH: f32 = 760.;
 /// The page: the third-party file's title, the app's own name, notice and
 /// licence under it, the rest of the file, and the licence's full text last.
 pub fn document() -> String {
-    let (title, rest) = THIRD_PARTY.split_once('\n').unwrap_or(("# Open Source Licences", THIRD_PARTY));
+    let (title, rest) = THIRD_PARTY.split_once('\n').unwrap_or(("# Open Source Licenses", THIRD_PARTY));
     let (name, notice) = NOTICE.split_once('\n').unwrap_or(("", NOTICE));
     format!(
         "{title}\n\n## {name}\n\n```text\n{}\n```\n\nLicensed under the Apache License 2.0, in full at the end of \
@@ -185,7 +185,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(headings[0], (1, "Open Source Licences".to_string()));
+        assert_eq!(headings[0], (1, "Open Source Licenses".to_string()));
         assert_eq!(headings[1].0, 2);
         assert!(page.contains("Copyright 2026 Fredrik Carlsson"), "the NOTICE");
         assert!(page.contains("Apache License\n                           Version 2.0, January 2004"), "the LICENSE");

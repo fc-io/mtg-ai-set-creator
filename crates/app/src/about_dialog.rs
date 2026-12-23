@@ -2,7 +2,7 @@
 //! and version, what the build is ([`crate::build_info`]) and whether it
 //! updates itself, in a dialog over the window like the app's others.
 //! Copy details copies the line `--version` prints, for bug reports;
-//! Licences opens the Open Source Licences tab ([`crate::licenses_view`]).
+//! Licenses opens the Open Source Licenses tab ([`crate::licenses_view`]).
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -147,7 +147,7 @@ impl Render for AboutDialog {
             .child(Self::link("about-docs", "Docs", crate::workspace::DOCS_URL))
             .child(
                 Button::new("about-licenses")
-                    .label("Licences")
+                    .label("Licenses")
                     .ghost()
                     .small()
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AboutEvent::OpenLicenses))),

@@ -67,7 +67,7 @@ files are read in. Export writes as MSE 2 does: a byte order mark,
 | `super_type`, `sub_type` | `type_line` | `Legendary Creature — Human Wizard`. Export tags the super type `<word-list-type>` as MSE does. |
 | `rarity` | `rarity` | common, uncommon, rare, `mythic rare` ↔ `mythic`, special. MSE's `basic land` is common here and `masterpiece` special (a warning; the MSE rarity is kept and goes back out). A rarity of ours MSE lacks is exported as the nearest (a warning). |
 | `rule_text` | `rules_text` | `<i>` stays `<i>` (the card format's [italics](card-format.md#italics)), both ways; other tags dropped, text kept: `<kw-a>` keywords, `<atom-cardname>` (the card's name, as text), reminder text, spell-check and separator tags; `<sym>`/`<sym-auto>` symbols become braces (`<sym-auto>2R</sym-auto>` → `{2}{R}`), but only symbols: MSE sometimes saves `<sym>` the wrong way round (`cost </sym>0<sym>. Then mint`), so a `<sym>` ends at the first character that isn't a symbol, at a word or at another tag, the rest kept as text, and a stray `</sym>` is ignored; MSE's `\x01` is `<`. Export puts symbols in `<sym>`, italics in `<i>` and the card's name, `CARDNAME` and `~` in `<atom-cardname>`; MSE finds keywords itself. Lines stay lines. |
-| `flavor_text` | `flavor_text` | Without its `<i-flavor>` (an empty one is no flavour text); export wraps it again. |
+| `flavor_text` | `flavor_text` | Without its `<i-flavor>` (an empty one is no flavor text); export wraps it again. |
 | `power`, `toughness` | `power`, `toughness` | |
 | `loyalty` | `loyalty`, or a battle's `defense` | MSE's battle frame shows defense in `loyalty`. |
 | `loyalty_cost_1` … | the planeswalker's rules lines | `+2` in front of line 1 (`+2: …`); export takes each line's cost out into `loyalty_cost_N` (stylesheet `m15-planeswalker`). |
@@ -117,7 +117,7 @@ Which these are comes from the Full Magic Pack's English keyword list
 [MagicSetEditorPacks/Full-Magic-Pack](https://github.com/MagicSetEditorPacks/Full-Magic-Pack),
 380 keywords, read 2026-11-28): `this_or_that` is in 84 reminders,
 `{paramN}` 68, `english_number_a` 31, `for_mana_costs` 9, plural ifs and
-`english_number` a few each. The pack has no licence, so its file isn't
+`english_number` a few each. The pack has no license, so its file isn't
 in this repository; the tests (`crates/mse/src/keywords_tests.rs`) use
 keyword blocks written in its style, with Magic's reminder texts, and the
 fixtures' real keywords (Monster Hunter's Pack, the Pirate Set's Letter of

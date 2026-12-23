@@ -33,9 +33,8 @@ impl FieldPath {
         path
     }
 
-    /// A person's name for it: "rules text", "the back face's flavour
-    /// text", "face 3's name"; the keys' words in British English, as the
-    /// rest of the app ([`british`]).
+    /// A person's name for it: "rules text", "the back face's flavor
+    /// text", "face 3's name".
     pub fn label(&self) -> String {
         let mut face = None;
         let mut words = Vec::new();
@@ -47,7 +46,7 @@ impl FieldPath {
                         face = Some(*ix);
                     }
                 }
-                Seg::Key(key) => words.push(british(&key.replace('_', " "))),
+                Seg::Key(key) => words.push(key.replace('_', " ")),
                 Seg::Index(ix) => words.push(format!("#{}", ix + 1)),
             }
         }
@@ -59,23 +58,6 @@ impl FieldPath {
             Some(ix) => format!("face {}'s {field}", ix + 1),
         }
     }
-}
-
-/// A key's words as the app shows them: `flavor_text` is "flavour text",
-/// `color` "colour" (the keys themselves stay as they are).
-fn british(words: &str) -> String {
-    words
-        .split(' ')
-        .map(|word| match word {
-            "flavor" => "flavour",
-            "color" => "colour",
-            "colors" => "colours",
-            "colorless" => "colourless",
-            "multicolor" => "multicolour",
-            other => other,
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 impl fmt::Display for FieldPath {

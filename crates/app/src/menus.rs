@@ -364,7 +364,7 @@ Card
     Name
     Type Line
     Rules Text
-    Flavour Text
+    Flavor Text
     Rarity
     Mana Cost
     Power/Toughness
@@ -426,7 +426,7 @@ Help
   Set Up GitHub…
   ---
   AI Prompts
-  Open Source Licences…
+  Open Source Licenses…
 ";
 
     #[test]

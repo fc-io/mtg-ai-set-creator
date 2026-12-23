@@ -571,10 +571,10 @@ pub static COMMANDS: &[Command] = &[
         .label("Rules Text")
         .enabled_if(|s| s.card.suggests(FreshField::RulesText))
         .needs_ai(),
-    command("Card: Suggest Flavour Text", When::Card, || Box::new(SuggestFlavorText))
+    command("Card: Suggest Flavor Text", When::Card, || Box::new(SuggestFlavorText))
         .menu(CardMenu, 104)
         .submenu("Suggest")
-        .label("Flavour Text")
+        .label("Flavor Text")
         .enabled_if(|s| s.card.suggests(FreshField::FlavorText))
         .needs_ai(),
     command("Card: Suggest Rarity", When::Card, || Box::new(SuggestRarity))
@@ -624,11 +624,11 @@ pub static COMMANDS: &[Command] = &[
     command("Card: Add Art Version", When::Card, || Box::new(AddArtVersion)).menu(CardMenu, 90),
     // Agent
     command("Agent: Fix Lint Issues", When::Card, || Box::new(AgentFixLints)).needs_ai(),
-    command("Agent: Write Flavour Text", When::Card, || Box::new(AgentWriteFlavorText)).needs_ai(),
+    command("Agent: Write Flavor Text", When::Card, || Box::new(AgentWriteFlavorText)).needs_ai(),
     command("Agent: Suggest Art Prompt", When::Card, || Box::new(AgentSuggestArtPrompt)).needs_ai(),
     command("Agent: Art Prompt + Art", When::Card, || Box::new(AgentArtPromptAndArt)).needs_both(),
     command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)).needs_ai(),
-    command("Agent: Write Flavour Text from the Lore", When::Card, || Box::new(AgentLoreFlavorText)).needs_ai(),
+    command("Agent: Write Flavor Text from the Lore", When::Card, || Box::new(AgentLoreFlavorText)).needs_ai(),
     command("Agent: Link Card to Lore", When::Card, || Box::new(AgentLinkToLore)).needs_ai(),
     command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
     // View
@@ -703,9 +703,9 @@ pub static COMMANDS: &[Command] = &[
     command("Help: Set Up AI", When::Always, || Box::new(SetUpAi)).menu(Help, 25).separated().label("Set Up AI…"),
     command("Help: Set Up GitHub", When::Always, || Box::new(SetUpGitHub)).menu(Help, 26).label("Set Up GitHub…"),
     command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
-    command("Help: Open Source Licences", When::Always, || Box::new(OpenLicenses))
+    command("Help: Open Source Licenses", When::Always, || Box::new(OpenLicenses))
         .menu(Help, 35)
-        .label("Open Source Licences…"),
+        .label("Open Source Licenses…"),
     // Only in an app that updates itself (crate::updates).
     command("Help: Check for Updates", When::Always, || Box::new(crate::updates::CheckForUpdates))
         .menu(Help, 40)

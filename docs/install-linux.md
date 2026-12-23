@@ -122,7 +122,7 @@ started", to connect an AI agent and GitHub.
 | New sets | `~/Documents/MTG Sets` (your Documents folder, `xdg-user-dir DOCUMENTS`) |
 | API keys and the GitHub sign-in | your keyring, through the Secret Service ([Keys and the keyring](#keys-and-the-keyring)) |
 | The app | AppImage: where you put it; `.deb`/`.rpm`: `/usr/bin/mtg-ai-set-creator`; `.tar.gz`: `~/.local/bin/mtg-ai-set-creator` |
-| `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` | `/usr/share/doc/mtg-ai-set-creator/` (`.deb`/`.rpm`), beside the app (`.tar.gz`, AppImage); Help ▸ Open Source Licences… shows them too |
+| `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` | `/usr/share/doc/mtg-ai-set-creator/` (`.deb`/`.rpm`), beside the app (`.tar.gz`, AppImage); Help ▸ Open Source Licenses… shows them too |
 
 ## Updates
 

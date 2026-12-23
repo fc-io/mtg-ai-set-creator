@@ -237,7 +237,7 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
   output is the same on every machine. Rules text wraps and shrinks until
   it fits and keeps clear of the P/T box; short text is centred
   vertically; reminder text in parentheses is italic; `+1/+0` doesn't
-  break; flavour text is italic after a thin line, its attribution (`—Name`)
+  break; flavor text is italic after a thin line, its attribution (`—Name`)
   right-aligned; title and type line
   shrink to one line beside the cost and set symbol. Basic lands
   whose text is just the mana reminder show the mana symbol, large.
@@ -256,7 +256,7 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
   colour, shadow), loaded into the font system once per file. The default:
   Spectral Bold for title, type and P/T (its wedge serifs are the nearest
   OFL match to Beleren that has lower case; Cinzel is caps only), Petrona
-  regular and italic for rules and flavour (of the OFL serifs measured,
+  regular and italic for rules and flavor (of the OFL serifs measured,
   the nearest to print's MPlantin in cap height, x-height and width:
   printed lines break where ours do; set a little lighter, and tracked
   in a little, the italic more, to match), Source Sans 3 for the

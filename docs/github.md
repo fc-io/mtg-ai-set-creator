@@ -222,12 +222,12 @@ the sync merges them as one, with no conflict
 ### When you both changed the same thing
 
 Most of the time nothing needs doing: if you changed a card's rules text
-and Anna changed its flavour text, both changes are kept. Only when you
+and Anna changed its flavor text, both changes are kept. Only when you
 both changed **the same field** (or the same image) does the app ask,
 in **Resolve changes**, which opens by itself:
 
 > **Serra Angel**: you changed the rules text and the toughness, Anna
-> changed the rules text, the flavour text and the power
+> changed the rules text, the flavor text and the power
 
 - For a card, each field you both changed shows **yours** beside
   **Anna's**: **Keep Mine** or **Keep Theirs**, field by field. The

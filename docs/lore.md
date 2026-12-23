@@ -12,7 +12,7 @@ A set has a world: its plane, factions, characters, places and the story
 its cards tell. The `lore/` folder is where you write about it, alone or
 with the agent. It holds free-form Markdown; the app reads it to link
 pages and cards, and the agent reads it when it designs cards or writes
-flavour text.
+flavor text.
 
 ## The folder
 
@@ -132,7 +132,7 @@ A lore page's Preview has a sidebar (`⌘⇧K` toggles it, as on cards):
 
 - **Cards that reference this**: every card that links the page in its
   `lore` field (*linked*), then every card whose name, rules text or
-  flavour text, on any face, names the page by its title, its title before
+  flavor text, on any face, names the page by its title, its title before
   a comma ("Keiga" for "Keiga, the Tide Star"), its file name or one of
   its other names, as whole words (*mentions*); on a creature-type page
   the cards of its type come between (*by type*). Click one to open it.
@@ -188,10 +188,10 @@ lore = ["characters/keiga", "places/kamigawa"]
 (also `lore = "world"`; `lore/` and `.md` may be written too). The card's
 sidebar has a **Lore** section listing the pages it links, then the
 creature-type pages for its type marked *by type* (click to open), and
-two agent actions: **Write flavour text from the lore** and **Link to
+two agent actions: **Write flavor text from the lore** and **Link to
 lore**.
 
-Lint (info) `lore-speaker-missing`: the card's flavour text quotes someone
+Lint (info) `lore-speaker-missing`: the card's flavor text quotes someone
 (its last line is `—Name`, or `—Name, title`, a proper name) and no lore
 page is about them (none of the page's names holds the speaker's name or
 the other way round). It shows only once the set has a `lore/` folder.
@@ -279,8 +279,8 @@ Quick actions:
 | A lore page's sidebar, palette "Lore: …" | Expand this page | Fill in the page, keeping what it says |
 | | Suggest related characters/places | Ideas, with pages for the best two or three, linked from this page |
 | | Check consistency with the cards | What contradicts the page or should mention it |
-| Set ▸ Draft Lore from the Cards (Agent) | Draft the set's lore | `world.md`, factions, characters, places and `story.md` from the cards' names, types, flavour and art prompts, and links on the cards |
-| A card's sidebar, palette "Agent: …" | Write flavour text from the lore | A quote or line drawn from the lore, and a link to its page |
+| Set ▸ Draft Lore from the Cards (Agent) | Draft the set's lore | `world.md`, factions, characters, places and `story.md` from the cards' names, types, flavor and art prompts, and links on the cards |
+| A card's sidebar, palette "Agent: …" | Write flavor text from the lore | A quote or line drawn from the lore, and a link to its page |
 | | Link to lore | The card's `lore` field, with short pages for what has none |
 
 ## Search

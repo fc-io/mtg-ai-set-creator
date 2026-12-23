@@ -242,12 +242,12 @@ sides when both sides fit the preview, `card_tab/sides.rs`; greyed out, "No back
 side, and on a flip card, whose other half is read by rotating it);
 under "Card", **Suggest text for missing fields** with their count (greyed
 out, "No missing fields", when there are none; `docs/agent.md`), then
-Suggest name, Suggest type line, Suggest rules text, Suggest flavour text,
+Suggest name, Suggest type line, Suggest rules text, Suggest flavor text,
 Suggest rarity, Suggest mana cost and Suggest power/toughness (Suggest
 loyalty on a planeswalker, Suggest defense on a battle), each a fresh
 value for one field on the sidebar's face ("Back" on the right when it is
 the back; `docs/agent.md`, "Suggest a fresh value for one field"); and agent
-quick actions (Fix lint issues, Write flavour text, Suggest art prompt,
+quick actions (Fix lint issues, Write flavor text, Suggest art prompt,
 Make a variant), which send a prompt about the card to the agent panel,
 and Balance check, which first finds similar real cards on Scryfall
 (`docs/agent.md`, "Balance check"). A lint about a blank field (no art prompt, no rules text, no
@@ -1433,7 +1433,7 @@ mtg-ai-set-creator render <set-dir>                        # card images, then t
 `export-cockatrice` writes `<set>/export/<CODE>.xml`, a Cockatrice custom
 card database (`<cockatrice_carddatabase version="4">`; drop it into
 Cockatrice's `customsets` folder). The fields follow `mse_to_cockatrice.py`:
-the rules text with the flavour text after a blank line, costs without braces
+the rules text with the flavor text after a blank line, costs without braces
 (`3WW`), `cmc`, `colors`, the main type, `pt` and `loyalty`
 (`card::cockatrice`). `render` draws every card with `card_render`, as the preview
 does, at 744 × 1039 (about 300 dpi), to `<set>/export/images/<card>.png`

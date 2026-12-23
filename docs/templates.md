@@ -320,7 +320,7 @@ Each layer has these fields:
   planeswalker loyalty or a [custom counter](card-types.md#custom-card-types)),
   `defense` (a battle's), `adventure` or `hint` (the layout has an
   adventure page or an MDFC hint strip), or `text` (the card has rules or
-  flavour text, or its layout keeps the text box without it: every layout
+  flavor text, or its layout keeps the text box without it: every layout
   but a token's), or `leveler` (the layout has level bands: drawn once on
   each level's band, the `level_band` box's layer at 1/n, 2/n … n/n of
   its opacity for n levels, the `level_shade` box's the same way but
@@ -628,7 +628,7 @@ Zendikar Rising's (white `#dcd4d6`, blue `#c1cbe4`, black `#bab6bd`, red
 placed on the saga layout's badge size, centred on `badge_x` and its
 row, with the numeral in the `type` text style (a `I, II —` line gets
 two badges), on the spine, nine-sliced from the first chapter down to
-the text box's bottom; the chapters are ruled apart with the flavour
+the text box's bottom; the chapters are ruled apart with the flavor
 bar, as printed. A level bar is nine-sliced to the class layout's bar
 (`[class] bar` tall, the text panel's width), with the level's cost and
 a colon at the left in the rules text and `Level 2` at the right in the
@@ -814,7 +814,7 @@ gets the short frame when
 
 - it has at most three loyalty abilities (lines starting with a cost),
   and
-- its rules and flavour text fit the short frame's box at the short
+- its rules and flavor text fit the short frame's box at the short
   layout's `rules.min_size` (24 px; the tall frame goes down to 14) or
   larger, in English and in every language the card has a translation
   for, so the frame doesn't change with the language drawn.

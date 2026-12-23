@@ -54,7 +54,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • make a blue instant called Mana Leak\n\
 • make it green / set power to 5 / set toughness to 2\n\
 • add flying / rename it to Storm Hound / rarity mythic\n\
-• flavour: The hound never sleeps. (back flavour: … for a back face)\n\
+• flavor: The hound never sleeps. (back flavor: … for a back face)\n\
 • list cards / open shivan / review this card\n\
 • generate art / generate 3 arts (for the open card), or “… with art” on a new card\n\
 • create print runs for 24 draft boosters / make a sealed event for 8 players\n\
@@ -470,7 +470,7 @@ fn review(context: &AgentContext) -> AgentReply {
         });
     }
     if card.flavor_text.is_none() && card.rules_text.as_deref().unwrap_or("").len() < 80 {
-        notes.push("There's room in the text box for flavour text.".into());
+        notes.push("There's room in the text box for flavor text.".into());
     }
     if card.art.is_none() {
         notes.push("It has no art yet; set `art` and `art_prompt`.".into());
@@ -540,11 +540,11 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
             match card.faces.first_mut().filter(|_| lower[..start].contains("back")) {
                 Some(back) => {
                     back.flavor_text = Some(text);
-                    changes.push(format!("rewrote {}'s flavour text", back.name));
+                    changes.push(format!("rewrote {}'s flavor text", back.name));
                 }
                 None => {
                     card.flavor_text = Some(text);
-                    changes.push("rewrote the flavour text".into());
+                    changes.push("rewrote the flavor text".into());
                 }
             }
             break;
@@ -694,7 +694,7 @@ fn fresh_value(context: &AgentContext, request: card::fresh::FreshRequest) -> Ag
     }
     let answer = format!(
         "Here's a new {} (I'm only a stub).\n```actions\n{}\n```",
-        request.field.shown(),
+        request.field.label(),
         serde_json::json!({ "actions": [action] }),
     );
     super::actions::parse_reply(context, &answer)
@@ -769,7 +769,7 @@ mod tests {
         let [AgentAction::UpdateCard { text: new, .. }] = reply.actions.as_slice() else {
             panic!("{reply:?}");
         };
-        assert_eq!(reply.text, "Done: rewrote Aberration's flavour text.");
+        assert_eq!(reply.text, "Done: rewrote Aberration's flavor text.");
         assert_eq!(super::super::actions::field_changes(text, new), ["Aberration: flavor_text: — → Bzzt."]);
     }
 

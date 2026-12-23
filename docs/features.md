@@ -45,7 +45,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
 
 - **Text AI** (the Codex or Claude CLI): the agent chat beyond the
   built-in helper's simple commands; Card ▸ Suggest; the sidebar's Agent
-  and Lore actions (Fix lint issues, Write flavour text, Suggest art
+  and Lore actions (Fix lint issues, Write flavor text, Suggest art
   prompt, Balance check, Make a variant); Issues' **✦ Fix all of this
   kind** and **✦ Review flagged**; the set page's **✦ Fill skeleton
   gaps**; Draft Lore from the Cards, the lore page's agent actions, Write
@@ -223,7 +223,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   while it has changes not yet recorded and, in its tooltip, how many
   versions came since the tab opened.
   The agent reads these versions too: ask it to "bring back the previous
-  flavour" and it proposes the old text
+  flavor" and it proposes the old text
   ([agent.md](agent.md#earlier-versions)).
   The diff is selectable text: drag across lines, double-click a word,
   triple-click a line, `⌘A` in the diff for all of it, `⌘C` or
@@ -302,11 +302,11 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   text for missing fields**, which asks the agent in one request for every
   blank field the card's layout and types call for, face by face
   ([agent.md](agent.md#suggest-text-for-missing-fields)); **Suggest
-  name**, type line, rules text, flavour text, rarity, mana cost and
+  name**, type line, rules text, flavor text, rarity, mana cost and
   power/toughness (loyalty, defense or a custom counter), each a fresh value for one field
   made from the card's other fields, never from the field's current value
   ([agent.md](agent.md#suggest-a-fresh-value-for-one-field)); and agent quick
-  actions (fix lint issues, write flavour text, suggest an art prompt,
+  actions (fix lint issues, write flavor text, suggest an art prompt,
   balance check, make a variant)
   ([development.md](development.md#the-card-sidebar)). The LINTS header
   says when they were checked ("checked just now"; they run on every
@@ -534,7 +534,7 @@ error shows above the last values that did.
 A set can be in Swedish: `language = "sv"` (set.toml's Preview,
 Language). Cards keep their English fields, which decide everything about
 them, and a `[lang.sv]` table each with their Swedish name, type line,
-rules and flavour text; every card image is drawn in Swedish, type lines
+rules and flavor text; every card image is drawn in Swedish, type lines
 translated word by word and keyword reminders in Swedish where the card
 leaves them out. Card tabs, Issues, the overviews and the pickers name
 the cards in Swedish too (file names stay; View ▸ Show Card Names in
@@ -938,7 +938,7 @@ adds 10 more, and it follows every new commit
   ([lore.md](lore.md#new-lore-page)).
 - Cards link pages with `lore = ["characters/keiga"]`; a page's sidebar
   lists the cards that link it or name it, a card's sidebar its linked
-  pages, and a lint notes flavour text quoting someone without a page.
+  pages, and a lint notes flavor text quoting someone without a page.
 - Creature types: each page in `lore/creature types/` (or any page with a
   line `Creature type: Dragon`) describes a creature type; its Preview
   lists the set's cards of the type, their sidebars list the page *by
@@ -953,7 +953,7 @@ adds 10 more, and it follows every new commit
   (`create_lore`, `update_lore`; chips with Undo) and has lore quick
   actions: expand a page, suggest related characters and places, check a
   page against the cards, draft the set's lore from its cards, write
-  flavour text from the lore, link a card to lore. The tree's search covers
+  flavor text from the lore, link a card to lore. The tree's search covers
   lore pages' text (`lore:`). Details: [lore.md](lore.md).
 
 ## Settings (`⌘,`)
@@ -983,7 +983,7 @@ adds 10 more, and it follows every new commit
   blue for beta; a release shows nothing there), and in the window
   title, the menus, About, `--version`, the macOS menu bar and the Dock
   ([production-builds.md](production-builds.md#the-apps-name)).
-- Help ▸ Open Source Licences… (and About's Licences link) opens a
+- Help ▸ Open Source Licenses… (and About's Licenses link) opens a
   read-only tab with the app's own licence (Apache-2.0) and every crate,
   font and icon the app is built from, each licence's full text included
   ([licences.md](licences.md#open-source-libraries)).
