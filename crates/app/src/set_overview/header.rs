@@ -7,7 +7,7 @@
 use crate::ai_gate::Need;
 use crate::zoom::pt;
 use card::Rarity;
-use card::design::{self, TARGET_RARITIES};
+use card::design::TARGET_RARITIES;
 use card::lint::Severity;
 use card::stats::{self, ColorGroup};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -207,7 +207,7 @@ impl SetOverview {
             .map(|(ix, group)| {
                 let goal = targets.colors[ix];
                 let edit = goal_value(goal, goals.explicit_color(ix), &colors);
-                target_row(group_dot(*group), design::group_name(*group), report.colors[ix], edit, goal, &colors)
+                target_row(group_dot(*group), group.label(), report.colors[ix], edit, goal, &colors)
             })
             .collect();
         let colours = stat_block("COLOURS", &colors).child(color_bar).children(color_rows).children(sum_note(

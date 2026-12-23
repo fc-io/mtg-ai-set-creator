@@ -179,7 +179,7 @@ impl Report {
                 let (actual, target) = (self.skeleton[g][r], self.skeleton_targets[g][r]);
                 if actual != target {
                     gaps.push(Gap {
-                        what: format!("{} {}", group_name(*group), rarity.name()),
+                        what: format!("{} {}", group.label(), rarity.name()),
                         actual: actual as i64,
                         target: target as i64,
                     });
@@ -225,7 +225,7 @@ impl Report {
                 if actual < target {
                     let mv = if value == CURVE_MAX - 1 { format!("{value}+") } else { value.to_string() };
                     gaps.push(Gap {
-                        what: format!("{} common at mana value {mv}", group_name(ColorGroup::ALL[g])),
+                        what: format!("{} common at mana value {mv}", ColorGroup::ALL[g].label()),
                         actual: actual as i64,
                         target: target as i64,
                     });
@@ -250,19 +250,6 @@ fn skeleton_targets(targets: &Resolved) -> [[u32; 4]; 8] {
     out
 }
 
-pub fn group_name(group: ColorGroup) -> &'static str {
-    match group {
-        ColorGroup::White => "White",
-        ColorGroup::Blue => "Blue",
-        ColorGroup::Black => "Black",
-        ColorGroup::Red => "Red",
-        ColorGroup::Green => "Green",
-        ColorGroup::Multicolor => "Multicolor",
-        ColorGroup::Colorless => "Colorless",
-        ColorGroup::Land => "Land",
-    }
-}
-
 /// The goals in a few lines, for a prompt: where they come from, then
 /// rarities, colours, types and the curve as counts.
 pub fn goals_summary(goals: &Resolved) -> String {
@@ -274,11 +261,7 @@ pub fn goals_summary(goals: &Resolved) -> String {
     let join = |parts: Vec<String>| parts.join(", ");
     let rarities = join(TARGET_RARITIES.iter().zip(goals.rarities).map(|(r, n)| format!("{n} {}", r.name())).collect());
     let colors = join(
-        ColorGroup::ALL
-            .iter()
-            .zip(goals.colors)
-            .map(|(g, n)| format!("{n} {}", group_name(*g).to_lowercase()))
-            .collect(),
+        ColorGroup::ALL.iter().zip(goals.colors).map(|(g, n)| format!("{n} {}", g.label().to_lowercase())).collect(),
     );
     let types = join(
         CardType::ALL

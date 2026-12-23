@@ -5,7 +5,7 @@
 //! skeleton cell opens Cards filtered to its colour, rarity and type.
 
 use crate::zoom::pt;
-use card::design::{self, TARGET_RARITIES};
+use card::design::TARGET_RARITIES;
 use card::stats::{CardType, ColorGroup};
 use card::type_skeleton;
 use gpui_kit::component::Sizable as _;
@@ -78,7 +78,7 @@ fn row_label(group: ColorGroup, colors: &theme::ThemeColors) -> Div {
         .text_size(theme::TEXT_UI_SM_SIZE)
         .text_color(colors.text_muted)
         .child(group_dot(group))
-        .child(design::group_name(group))
+        .child(group.label())
 }
 
 /// A table at least `min_width` wide that scrolls sideways inside its

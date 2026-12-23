@@ -9,7 +9,7 @@ use std::rc::Rc;
 use card::compare::mana_costs::{INTENSITY, ManaCostStats, SHAPE_GROUPS, mv_label};
 use card::compare::types::TypeSummary;
 use card::compare::{Comparison, Pair, Selection};
-use card::stats::{CURVE_MAX, ColorGroup};
+use card::stats::CURVE_MAX;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -199,10 +199,7 @@ impl CompareView {
                         .pb_0p5()
                         .child(crate::set_overview::group_dot(group))
                         .child(
-                            div()
-                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                .text_color(colors.text_muted)
-                                .child(group_name(group)),
+                            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(group.label()),
                         ),
                 )
                 .children(lines)
@@ -265,17 +262,4 @@ fn render_type_summary(summary: &TypeSummary, colors: &theme::ThemeColors) -> Di
     charts::summary(summary.heading.clone(), figures, colors).when(summary.lands_only(), |el| {
         el.child(note("Lands have no mana cost, so there's no mana value or pips to show.", colors))
     })
-}
-
-fn group_name(group: ColorGroup) -> &'static str {
-    match group {
-        ColorGroup::White => "White",
-        ColorGroup::Blue => "Blue",
-        ColorGroup::Black => "Black",
-        ColorGroup::Red => "Red",
-        ColorGroup::Green => "Green",
-        ColorGroup::Multicolor => "Multicolour",
-        ColorGroup::Colorless => "Colourless",
-        ColorGroup::Land => "Land",
-    }
 }

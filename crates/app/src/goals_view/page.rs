@@ -12,7 +12,7 @@
 use crate::zoom::pt;
 use std::collections::HashMap;
 
-use card::design::{self, TARGET_RARITIES};
+use card::design::TARGET_RARITIES;
 use card::stats::{self, CardType, ColorGroup};
 use card::targets_edit::{Goal, GoalEdit};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -70,7 +70,7 @@ pub(super) fn fields() -> Vec<GoalSection> {
     let colors = ColorGroup::ALL
         .iter()
         .enumerate()
-        .map(|(ix, g)| row(design::group_name(*g), Some(Dot::Color(ix)), Goal::Color(ix)))
+        .map(|(ix, g)| row(g.label(), Some(Dot::Color(ix)), Goal::Color(ix)))
         .collect();
     let types = CardType::ALL.iter().enumerate().map(|(ix, t)| row(t.label(), None, Goal::Type(ix))).collect();
     let curve = GoalRow {
@@ -82,7 +82,7 @@ pub(super) fn fields() -> Vec<GoalSection> {
         .iter()
         .enumerate()
         .map(|(c, g)| GoalRow {
-            label: design::group_name(*g).into(),
+            label: g.label().into(),
             dot: Some(Dot::Color(c)),
             goals: (0..stats::CURVE_MAX)
                 .map(|v| (value_label(v, stats::CURVE_MAX - 1), Goal::CommonCurve(c, v)))
@@ -542,6 +542,6 @@ mod tests {
         assert_eq!(goals.len(), 1 + 4 + 8 + 8 + 8 + 1 + 35);
         assert!(goals.contains(&Goal::Color(7)) && goals.contains(&Goal::CommonCurve(4, 6)));
         let colours = &fields()[1];
-        assert_eq!(colours.rows[5].label, "Multicolor");
+        assert_eq!(colours.rows[5].label, "Multicolour");
     }
 }

@@ -51,6 +51,22 @@ impl ColorGroup {
         }
     }
 
+    /// Its name as the app shows it, in British English as the rest of
+    /// the app: White … Green, Multicolour, Colourless, Land. The one
+    /// place these names are spelt.
+    pub fn label(self) -> &'static str {
+        match self {
+            ColorGroup::White => "White",
+            ColorGroup::Blue => "Blue",
+            ColorGroup::Black => "Black",
+            ColorGroup::Red => "Red",
+            ColorGroup::Green => "Green",
+            ColorGroup::Multicolor => "Multicolour",
+            ColorGroup::Colorless => "Colourless",
+            ColorGroup::Land => "Land",
+        }
+    }
+
     /// Its letter in a legend: W, U, B, R, G, M, C, L.
     pub fn letter(self) -> &'static str {
         match self {
