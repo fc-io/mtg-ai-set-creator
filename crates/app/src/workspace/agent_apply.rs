@@ -3,14 +3,15 @@
 //! history commit, marked with who asked and which AI (`crate::attribution`;
 //! `docs/agent.md`, "Applied changes").
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Context as _;
 use card::attribution::AgentMark;
-use card::{Card, art_versions, project as files};
+use card::project as files;
 use gpui_kit::*;
 
 use super::{Workspace, history};
+use crate::agent::apply_files::{own_art, own_art_text};
 use crate::agent::{AgentAction, Applied};
 
 impl Workspace {
@@ -208,39 +209,6 @@ impl Workspace {
         let mut chip = Applied::new("Generating art for", path.to_path_buf());
         chip.changes = vec![format!("{n} image{} with {}", if n == 1 { "" } else { "s" }, self.art_backend.name())];
         Ok(chip)
-    }
-}
-
-/// Copies the image the new card's `art` names to the card's own art, when
-/// it is another card's ([`art_versions::own_copy`]: the agent reusing a
-/// card's image), and points `art` at the copy: the copy's path. So each
-/// card owns its art: its versions go beside its own, and Undo archives
-/// the copy (its "Copied" chip).
-fn own_art(root: &Path, card: &mut Card, file: Option<&Path>) -> anyhow::Result<Option<PathBuf>> {
-    let Some((from, to)) = art_versions::own_copy(root, card, file) else {
-        return Ok(None);
-    };
-    let target = root.join(&to);
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::copy(root.join(&from), &target).with_context(|| format!("couldn't copy {from} to {to}"))?;
-    card.art = Some(to);
-    Ok(Some(target))
-}
-
-/// [`own_art`] for an update to the card file at `path` from `old` to
-/// `text`, when it changes the card's `art`: the text pointing at the copy.
-fn own_art_text(root: &Path, path: &Path, old: &str, text: String) -> anyhow::Result<(String, Option<PathBuf>)> {
-    let Ok(mut card) = Card::from_toml(&text) else {
-        return Ok((text, None));
-    };
-    if Card::from_toml(old).is_ok_and(|old| old.art == card.art) {
-        return Ok((text, None));
-    }
-    match own_art(root, &mut card, Some(path))? {
-        Some(copy) => Ok((files::set_string_field(&text, "art", card.art.as_deref().unwrap_or_default()), Some(copy))),
-        None => Ok((text, None)),
     }
 }
 
