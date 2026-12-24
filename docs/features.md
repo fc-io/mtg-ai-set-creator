@@ -875,6 +875,12 @@ adds 10 more, and it follows every new commit
   text (any face's, translated ones, file names like `card/x.toml`;
   lore page titles and keywords too) are links that open the card
   ([agent.md](agent.md#card-links)).
+  The app checks each answer's changes once written (the card parses,
+  new lint errors and warnings, art prompts, text that doesn't fit the
+  card at a readable size) and sends the agent one repair round for
+  what it got wrong: "Checked the changes: 2 problems, asking the agent
+  to fix them", then "Fixed 2 problems"; Settings ▸ Agent turns it off
+  ([agent.md](agent.md#checking-the-agents-changes)).
   The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a big job ("translate all 380 cards to
   Swedish") goes on in rounds by itself until it is done ("Round 7 · 68

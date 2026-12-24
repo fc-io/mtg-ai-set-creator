@@ -241,6 +241,10 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
   right-aligned; title and type line
   shrink to one line beside the cost and set symbol. Basic lands
   whose text is just the mana reminder show the mana symbol, large.
+  `fit.rs` asks the same fitting without drawing whether a card's name,
+  type line and text fit at a readable size (60% of the normal size, not
+  the layout's smallest), for the agent's check of its changes
+  ([agent.md](agent.md#checking-the-agents-changes)).
 - **Symbols** (`symbols.rs`): the template's SVGs, one per symbol
   (`symbols/w.svg`, `2.svg`, `wu.svg`, `2r.svg`, `gp.svg`, `t.svg`, …),
   rasterized by resvg; bolder ones from `symbols/small/` when drawn under

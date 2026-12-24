@@ -30,6 +30,15 @@ note what's left of it.
   chat's summary is only written when a new session is seeded; a
   summary written before a turn that then fails is not kept.
 
+- The agent checks its changes and repairs them: built
+  (`docs/agent.md`, "Checking the agent's changes"). After an answer (each
+  round of a big job too) the files it wrote are checked: cards parse,
+  new lint errors and warnings, text that doesn't fit at a readable size;
+  problems the answer brought go back to the chat in one repair round.
+  Fredrik to try it with Codex and Claude. Left: the readable size (60% of
+  the normal size) is a guess to tune on real sets; lore pages and print
+  files are only parsed, not checked further.
+
 - A set open in two apps (the dev build and the installed beta): built
   (`docs/development.md`, "A set open in two apps"). A window holds
   `<set>/.mtg/open.lock` (the system's advisory lock) while its set is

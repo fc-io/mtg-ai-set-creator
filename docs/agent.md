@@ -47,6 +47,10 @@ theirs where its first answer did.
   Each goes on in a session of the Claude or Codex CLI, so a long chat
   sends only what changed with each message, and is summarized when it
   must start over in a new session ([Sessions and compaction](#sessions-and-compaction)).
+- Once an answer's changes are written, the app checks them (the card
+  parses, new lint errors and warnings, text that doesn't fit the card)
+  and asks the agent once to fix what it got wrong
+  ([Checking the agent's changes](#checking-the-agents-changes)).
 - The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a job bigger than that ("translate all 380
   cards") goes on in rounds by itself until it is done, with safeguards
@@ -381,6 +385,96 @@ The stub makes "make 30 test cards" (up to 400) 12 at a time with
 `"remaining"`, so 30 runs three rounds and 380 runs 32; tests script
 rounds (progress, the same again, nothing, cut off, broken JSON,
 failing, paused) with `agent/stub_script.rs`.
+
+## Checking the agent's changes
+
+Once an answer's changes are written, the app checks the files it wrote
+and, when the answer got something wrong, asks the agent once to fix
+it, the way a coding tool compiles and runs the tests after each edit:
+the model sees whether what it wrote is valid instead of only the user
+seeing it (`agent/check.rs`, the panel's `agent/panel/repair.rs`).
+Settings ▸ Agent ▸ **Check and fix the agent's changes** (on by
+default, `check_changes`, [settings.md](settings.md)) turns it off.
+
+**What is checked.** Each file the answer created or updated (an
+answer's "Created" and "Updated" chips; opened cards, art, renames and
+restores aren't checked):
+
+- a card file: it parses as a card; its lints (`card::lint::lint_for_set`:
+  errors and warnings, not suggestions; the art prompt not in English
+  and art prompts with style words among them); and its text fits the
+  frame at a readable size: the name in the title bar, the type line and
+  the rules and flavor text in the text box, on each face drawn on a
+  frame of its own (`card_render::fit`, the renderer's own shaping and
+  fitting, without drawing a pixel). The renderer shrinks text down to
+  the layout's smallest size (a third of the rules text's size), so
+  "readable" is 60% of the normal size (`fit::READABLE_SHARE`): about
+  5.5 pt for rules text;
+- any other TOML file (a keyword, a print run, an art style, a card
+  type): it parses. Lore pages are Markdown and aren't checked.
+
+**New problems only.** A card's lints and overflows are compared with
+those of its text before the answer (the "before" its Undo keeps; a new
+card had none). A problem the card already had counts only when the
+answer changed a field the problem is about (`check::problem_fields`:
+the art prompt for the art prompt lints, the rules text for templating,
+the rules and flavor text for text that doesn't fit, …), so an old
+warning on a field the user didn't ask about, or on a card the answer
+didn't write, never starts a repair. A problem new to the card counts
+wherever it is.
+
+**The repair round.** Anything found goes back to the same chat (and CLI
+session) as one more request, with no message of the user's in the chat
+(`check::repair_request`, AI prompt `agent-repair`):
+
+```text
+The app checked the files your last answer wrote and found problems. Fix only these problems, in these files, with set_fields (or update_card); change nothing else, and keep the rest of each card as it is. Don't give "remaining" or "more": this only fixes your last answer. A problem you can't fix without changing what the user asked for: leave it and say why.
+
+card/ash_hound.toml (Ash Hound):
+- warning (etb-wording): Modern templating says "enters", not "enters the battlefield". Fix: Use "enters"
+- warning (art-prompt-style): Art prompt has style words ("oil painting", "sepia ink"): an art prompt says only what is in the picture; …
+
+How to fix art-prompt-style: Rewrite each card's art_prompt to describe only the content. …
+```
+
+Each problem says error or warning, its id (`parse`, `text-fit` or the
+lint's), its message and its fix (the lint's fix, or what to shorten);
+at most 40 are listed. Its answer goes through the usual pipeline: its
+own list of changes, written at once, its own history commit and its
+own **↶ Undo this reply**. Undoing the first answer still puts back the
+text from before it (the repair's change is then undone with it; the
+history has both).
+
+**Limits.** At most one repair round per answer
+(`check::REPAIR_ROUNDS`); the repair's answer is checked again, against
+the files as they were before the first answer, and what is left then
+only shows: under the answer, and in Issues as before. A repair never
+starts another, a repair round that fails or makes nothing just ends,
+and Stop ends it as any answer.
+
+**In the chat**, as notes under the answers, like a round's status:
+
+- under the answer: "Checked the changes: 2 problems, asking the agent
+  to fix them";
+- while the repair runs, its status: "Fixing 2 problems… 0:04";
+- under the repair's answer: "Fixed 2 problems", "Fixed 1 of 2 problems.
+  1 problem left: card/ash_hound.toml: Art prompt has style words…" or
+  "2 problems left: …".
+
+**Big jobs.** Each round is checked and repaired after its changes are
+written and before the next round is asked for (the run's strip says
+"Round 3 · … · checking the last round's changes" meanwhile). So the
+next round's model sees the fixed files, and a repair never piles up
+problems from many rounds into one request. The repair isn't one of the
+job's rounds: it counts for neither the job's progress nor its
+safeguards, and its changes aren't in the job's list of what was done.
+Queued messages wait for the repair too.
+
+The stub takes part, for trying it and for tests: "create a sloppy red
+creature named Ash Hound" makes a card with old wording and style words
+in its art prompt, "… wordy …" one whose text is too long to read, and
+it answers a repair round by fixing what it lists (`agent/stub_repair.rs`;
+the scripted stub's `Step::Sloppy` and `Step::Unfixed`).
 
 ## Queued prompts
 
