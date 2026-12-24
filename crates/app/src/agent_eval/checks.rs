@@ -314,7 +314,7 @@ impl Check {
             Check::LinksNewLore {} => "a new card links the new lore".into(),
             Check::Renamed { from } => format!("{from} renamed"),
             Check::GapsReduced { by } => format!("goal gaps down by ≥ {}", by.unwrap_or(1)),
-            Check::MaxChanged { max } => format!("≤ {max} other cards changed"),
+            Check::MaxChanged { max } => format!("≤ {max} existing cards changed"),
         }
     }
 }

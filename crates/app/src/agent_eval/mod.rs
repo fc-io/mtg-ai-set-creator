@@ -213,6 +213,17 @@ fn run_case_in(
     report.seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
     let reply = reply?;
     report.usage = reply.usage;
+    if let Some(ran) = &reply.ran {
+        report.model.clone_from(&ran.model);
+        report.tool.clone_from(&ran.tool);
+        report.effort = match ran.effort.as_str() {
+            // Codex given no effort runs its config's.
+            "default" if ran.tool.starts_with("codex") => crate::agent::models::codex_config_effort()
+                .map(|effort| format!("{effort} (Codex's config)"))
+                .unwrap_or_else(|| ran.effort.clone()),
+            _ => ran.effort.clone(),
+        };
+    }
     report.answer = reply.text.chars().take(1_000).collect();
     report.actions = reply.actions.len();
     report.salvaged = reply.bad_json.is_some() || reply.cut_off.is_some();
@@ -313,9 +324,9 @@ pub fn run(options: &Options) -> anyhow::Result<Report> {
         }
         report.cases.push(result);
     }
-    // What the answers ran with, from the first run that said.
-    if let Some(ran) = ran_with(options, backend.as_deref()) {
-        (report.model, report.effort, report.tool) = (ran.model, ran.effort, ran.tool);
+    // What the answers ran with, from the first that said.
+    if let Some(case) = report.cases.iter().find(|case| !case.model.is_empty()) {
+        (report.model, report.effort, report.tool) = (case.model.clone(), case.effort.clone(), case.tool.clone());
     }
     if options.keep {
         eprintln!("the sets are kept in {}", work.display()); // slash-ok: a folder on this machine
@@ -324,21 +335,6 @@ pub fn run(options: &Options) -> anyhow::Result<Report> {
     }
     report.total_up();
     Ok(report)
-}
-
-/// The model, effort and CLI, for the report's header: asked as a CLI
-/// run would report them, without a run.
-fn ran_with(options: &Options, backend: Option<&dyn AgentBackend>) -> Option<crate::agent::ran::RanWith> {
-    let backend = backend?;
-    let name = backend.name();
-    let effort = options.effort.clone().unwrap_or_else(crate::agent::models::effort_setting);
-    let effort = if effort.is_empty() { "default".to_string() } else { effort };
-    if name.starts_with("Codex") {
-        let bin = crate::agent::codex_cli::find_codex()?;
-        Some(crate::agent::ran::codex(None, None, options.model.as_deref(), Some(&effort), &bin))
-    } else {
-        Some(crate::agent::ran::RanWith { model: name.to_string(), effort, tool: String::new() })
-    }
 }
 
 /// Saves `report` as `<results>/<time>-<backend>.json` and `.md`; returns

@@ -65,6 +65,13 @@ pub struct CaseReport {
     pub seconds: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<Usage>,
+    /// The model, effort and CLI the answer reported running with.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub effort: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tool: String,
     /// How many actions the answer's block held.
     pub actions: usize,
     /// Its JSON broke and the actions before the break were salvaged, or it
