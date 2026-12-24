@@ -1,18 +1,93 @@
 //! Drawing one pixmap over another at whole-pixel offsets, as card layers,
 //! symbols and art are composed.
 
+use std::sync::LazyLock;
+
 use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 /// Draws `src` over `dst` with its top left at (`x`, `y`) in `dst`, its
 /// alpha times `opacity` (source-over, premultiplied).
+///
+/// Byte for byte what tiny-skia's `draw_pixmap` draws (the tests check
+/// every pixel value), without its pipeline: a pixmap pattern samples with
+/// a `gather` stage its fast integer pipeline lacks, so tiny-skia draws
+/// every pixel in f32 through a chain of stage calls, most of a card's
+/// render time. This does the same f32 arithmetic in the same order (each
+/// channel `d × (1 − sa) + s`, clamped, `× 255`, rounded half to even, as
+/// its SIMD and plain paths round), and skips clear source pixels and
+/// copies opaque ones at full opacity, which the tests show are the same.
 pub(crate) fn draw(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32) {
-    let paint = PixmapPaint { opacity, ..Default::default() };
-    dst.draw_pixmap(x, y, src.as_ref(), &paint, Transform::identity(), None);
+    // tiny-skia takes opacity as a NormalizedF32, clamped to 0..=1; at 0
+    // it draws nothing.
+    let opacity = if opacity.is_nan() { 0. } else { opacity.clamp(0., 1.) };
+    if opacity == 0. {
+        return;
+    }
+    let (dw, dh) = (dst.width() as i64, dst.height() as i64);
+    let (sw, sh) = (src.width() as i64, src.height() as i64);
+    // tiny-skia rounds a negative edge toward zero and makes the rect at
+    // least a pixel, so a line one pixel wide (or high) just off the left
+    // (or top) edge still draws column (or row) 0, from its clamped
+    // pattern; and it tiles pixmaps over 8191 pixels. Leave those to it.
+    if (sw == 1 && x == -1) || (sh == 1 && y == -1) || dw > 8191 || dh > 8191 {
+        let paint = PixmapPaint { opacity, ..Default::default() };
+        dst.draw_pixmap(x, y, src.as_ref(), &paint, Transform::identity(), None);
+        return;
+    }
+    let (x0, x1) = ((x as i64).max(0), (x as i64 + sw).min(dw));
+    let (y0, y1) = ((y as i64).max(0), (y as i64 + sh).min(dh));
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let unit = &*UNIT;
+    let n = (x1 - x0) as usize;
+    let src_data = src.data();
+    let dst_w = dw as usize;
+    let dst_data = dst.data_mut();
+    for dy in y0..y1 {
+        let sy = (dy - y as i64) as usize;
+        let sx = (x0 - x as i64) as usize;
+        let from = (sy * sw as usize + sx) * 4;
+        let to = (dy as usize * dst_w + x0 as usize) * 4;
+        let row_src = &src_data[from..from + n * 4];
+        let row_dst = &mut dst_data[to..to + n * 4];
+        let pairs = row_src.as_chunks::<4>().0.iter().zip(row_dst.as_chunks_mut::<4>().0);
+        if opacity == 1. {
+            for (s, d) in pairs {
+                match s[3] {
+                    0 => {}
+                    255 => *d = *s,
+                    _ => over(unit, s, d, |c| c),
+                }
+            }
+        } else {
+            for (s, d) in pairs {
+                if s[3] != 0 {
+                    over(unit, s, d, |c| c * opacity);
+                }
+            }
+        }
+    }
+}
+
+/// `c / 255` as tiny-skia loads a channel: `c as f32 * (1.0 / 255.0)`.
+static UNIT: LazyLock<[f32; 256]> = LazyLock::new(|| std::array::from_fn(|c| c as f32 * (1.0 / 255.0)));
+
+/// One pixel of source-over in tiny-skia's highp arithmetic; `scale` is
+/// its opacity stage, applied to the source before blending.
+#[inline(always)]
+fn over(unit: &[f32; 256], s: &[u8; 4], d: &mut [u8; 4], scale: impl Fn(f32) -> f32) {
+    let sa = scale(unit[s[3] as usize]);
+    let inv = 1.0 - sa;
+    for i in 0..4 {
+        let v = unit[d[i] as usize] * inv + scale(unit[s[i] as usize]);
+        d[i] = (v.clamp(0.0, 1.0) * 255.0).round_ties_even() as u8;
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use resvg::tiny_skia::{PremultipliedColorU8, Transform};
+    use resvg::tiny_skia::{PixmapPaint, PremultipliedColorU8, Transform};
 
     use super::*;
 
@@ -60,8 +135,8 @@ mod tests {
         }
     }
 
-    /// Every source color and alpha over every destination value, at full
-    /// opacity: a row per source value, a column per destination value.
+    /// Every source color and alpha over every destination value: a row
+    /// per source value, a column per destination value.
     #[test]
     fn matches_tiny_skia_for_every_pixel_value() {
         for sa in 0..=255u8 {
@@ -70,11 +145,14 @@ mod tests {
                 [s, sa - s, s / 2, sa]
             });
             let dst = pixmap(256, 256, |d, _| [d as u8, d as u8 / 3, d as u8, d as u8]);
-            let mut ours = dst.clone();
-            let mut theirs = dst;
-            draw(&mut ours, &src, 0, 0, 1.);
-            reference(&mut theirs, &src, 0, 0, 1.);
-            assert!(ours.data() == theirs.data(), "source alpha {sa}");
+            // Full opacity, and the effects' and land tints' partial ones.
+            for opacity in [1., 0.6, 0.35] {
+                let mut ours = dst.clone();
+                let mut theirs = dst.clone();
+                draw(&mut ours, &src, 0, 0, opacity);
+                reference(&mut theirs, &src, 0, 0, opacity);
+                assert!(ours.data() == theirs.data(), "source alpha {sa}, opacity {opacity}");
+            }
         }
     }
 
@@ -83,11 +161,14 @@ mod tests {
     #[test]
     fn matches_tiny_skia_at_any_offset_and_opacity() {
         let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
-        for case in 0..400 {
+        for case in 0..2000 {
             let (dw, dh) = (1 + rng.below(40), 1 + rng.below(40));
             let (sw, sh) = (1 + rng.below(40), 1 + rng.below(40));
             let x = rng.below(dw + sw + 10) as i32 - sw as i32 - 5;
             let y = rng.below(dh + sh + 10) as i32 - sh as i32 - 5;
+            // Lines just off the edges, as tiny-skia rounds them.
+            let (sw, x) = if case % 20 == 0 { (1, -1) } else { (sw, x) };
+            let (sh, y) = if case % 20 == 10 { (1, -1) } else { (sh, y) };
             let opacity = match rng.below(5) {
                 0 => 1.,
                 1 => 0.6,

@@ -175,7 +175,7 @@ fn draw_svg(
     let mut spread = Pixmap::new(cw, ch).expect("the symbol has a size");
     let r = (1.8 * s).round() as i32;
     for (dx, dy) in [(0, 0), (-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, r), (-r, r), (r, -r)] {
-        spread.draw_pixmap(dx, dy, shape.as_ref(), &Default::default(), Transform::identity(), None);
+        crate::over::draw(&mut spread, &shape, dx, dy, 1.);
     }
     let mut edge = Pixmap::new(cw, ch).expect("the symbol has a size");
     edge.fill(rgb(outline));

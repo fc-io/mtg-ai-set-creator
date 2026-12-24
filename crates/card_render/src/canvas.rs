@@ -121,7 +121,12 @@ impl Canvas {
     /// Draws `other` (physical pixels) with its top left at physical
     /// (`x`, `y`).
     pub fn blit(&mut self, other: &Pixmap, x: i32, y: i32, mask: Option<&Mask>) {
-        self.pix.draw_pixmap(x, y, other.as_ref(), &Default::default(), Transform::identity(), mask);
+        match mask {
+            None => crate::over::draw(&mut self.pix, other, x, y, 1.),
+            Some(mask) => {
+                self.pix.draw_pixmap(x, y, other.as_ref(), &Default::default(), Transform::identity(), Some(mask))
+            }
+        }
     }
 
     /// Blends one physical pixel of `color` (straight alpha) over the canvas,
