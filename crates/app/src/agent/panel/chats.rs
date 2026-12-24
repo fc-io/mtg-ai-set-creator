@@ -126,6 +126,7 @@ impl AgentPanel {
             self.unread.remove(id);
         }
         self.chat_list = None;
+        self.reset_messages_list();
         self.scroll_to_bottom();
         cx.notify();
     }
@@ -183,6 +184,7 @@ impl AgentPanel {
         self.unread.remove(id);
         if self.chat.is(id) {
             self.chat = Chat::new(self.greeting());
+            self.reset_messages_list();
         }
         if !self.is_busy() {
             self._dots_task = None;

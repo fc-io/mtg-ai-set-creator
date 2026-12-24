@@ -102,3 +102,15 @@ fn a_new_chat_shows_its_greeting(cx: &mut TestAppContext) {
     assert_eq!(count(&panel, cx), 1);
     assert!(in_view(0, cx));
 }
+
+/// Only the messages in view (and a little around) are laid out and
+/// painted: with every message drawn each frame, a chat of 144 messages
+/// made every redraw of the window take 19 ms.
+#[gpui_kit::test]
+fn only_the_messages_in_view_are_drawn(cx: &mut TestAppContext) {
+    let (panel, cx, _dir) = long_chat(cx);
+    let all = count(&panel, cx);
+    let drawn = (0..all).filter(|ix| message(*ix, cx).is_some()).count();
+    assert!(drawn < all / 2, "{drawn} of {all} messages drawn");
+    assert!(message(0, cx).is_none(), "not the greeting, far above");
+}

@@ -31,6 +31,7 @@ mod memory;
 #[cfg(test)]
 mod memory_tests;
 mod mention;
+mod messages_list;
 mod model_menu;
 #[cfg(test)]
 mod prompt_keys_tests;
@@ -227,7 +228,8 @@ pub struct AgentPanel {
     /// The messages, focused by a click in them so ⌘C copies what is
     /// selected there (not the composer's selection).
     messages_focus: FocusHandle,
-    scroll: ScrollHandle,
+    /// The chat's messages, drawn as far as they're in view ([`messages_list`]).
+    messages_list: ListState,
     dots: usize,
     _dots_task: Option<Task<()>>,
     /// The message whose Copy was just clicked, for a moment.
@@ -312,7 +314,7 @@ impl AgentPanel {
             composer,
             too_long: None,
             messages_focus: cx.focus_handle(),
-            scroll: ScrollHandle::new(),
+            messages_list: messages_list::new_state(),
             dots: 0,
             _dots_task: None,
             copied: None,
@@ -536,7 +538,7 @@ impl AgentPanel {
     /// Shows the end of the chat: its latest message, and the answer
     /// being written.
     pub(super) fn scroll_to_bottom(&self) {
-        self.scroll.scroll_to_bottom();
+        self.messages_list.scroll_to_end();
     }
 
     fn render_message(&self, ix: usize, message: &Message, reconnect: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -724,10 +726,6 @@ impl Render for AgentPanel {
         let waiting = self.chat.run.is_some() || self.chat.deferred.is_some();
         // While a request is under way, Send queues the message ([`queue`]).
         let queues = self.chat.answering();
-        let reconnect = reconnect::target(&self.chat.messages);
-        let messages: Vec<_> = (0..self.chat.messages.len())
-            .map(|ix| self.render_message(ix, &self.chat.messages[ix], reconnect == Some(ix), cx).into_any_element())
-            .collect();
         let button = |id: &'static str, label: &'static str| {
             div()
                 .id(id)
@@ -806,14 +804,7 @@ impl Render for AgentPanel {
                     })
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .p_3()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .children(messages)
-                    .when_some(self.chat.run.as_ref(), |el, run| el.child(self.render_pending(run, cx))),
+                    .child(self.render_messages_list(cx)),
             )
             .children(self.render_job(cx))
             .children(self.render_setup_banner(cx))
