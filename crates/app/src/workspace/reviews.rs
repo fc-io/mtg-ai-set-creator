@@ -38,11 +38,97 @@ pub fn is_own(comment: &Comment, me: &Author) -> bool {
 }
 
 /// `git config user.name` in the set's folder, unless it is the app's
-/// default for shared sets.
+/// default for shared sets. Asked again only when a config file git reads
+/// it from has changed ([`config_stamp`]): running git takes tens of
+/// milliseconds, and every message to the agent asks who sends it.
 pub fn git_user_name(root: &Path) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    /// Each folder's name, with the config it was read from.
+    type Known = HashMap<PathBuf, (ConfigStamp, Option<String>)>;
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+    let stamp = config_stamp(root);
+    if let Some(stamp) = &stamp
+        && let Some((known, name)) = KNOWN.lock().ok().and_then(|known| known.as_ref()?.get(root).cloned())
+        && known == *stamp
+    {
+        return name;
+    }
+    let name = ask_git_user_name(root);
+    if let (Some(stamp), Ok(mut known)) = (stamp, KNOWN.lock()) {
+        known.get_or_insert_with(HashMap::new).insert(root.to_path_buf(), (stamp, name.clone()));
+    }
+    name
+}
+
+/// The folders git was asked in, for tests to count.
+#[cfg(test)]
+pub(super) static ASKED_GIT: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+fn ask_git_user_name(root: &Path) -> Option<String> {
+    #[cfg(test)]
+    ASKED_GIT.lock().unwrap().push(root.to_path_buf());
     let output = std::process::Command::new("git").args(["config", "user.name"]).current_dir(root).output().ok()?;
     let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
     (output.status.success() && !name.is_empty() && name != card::history::DEFAULT_NAME).then_some(name)
+}
+
+/// The environment git reads its config by, and each config file's size and
+/// time.
+#[derive(Clone, PartialEq)]
+struct ConfigStamp {
+    env: Vec<Option<std::ffi::OsString>>,
+    files: Vec<(PathBuf, Option<(std::time::SystemTime, u64)>)>,
+}
+
+/// What `git config user.name` in `root` would read, to tell when to ask
+/// again: the repository's config (the first `.git` folder up from
+/// `root`), the global ones, the system one and the variables that move
+/// them. `None` (always ask) for a repository whose `.git` is a file (a
+/// worktree or submodule, whose config is elsewhere). A file another
+/// includes isn't followed.
+fn config_stamp(root: &Path) -> Option<ConfigStamp> {
+    const VARS: [&str; 8] = [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_NOSYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+    ];
+    let env: Vec<_> = VARS.iter().map(std::env::var_os).collect();
+    let mut paths = Vec::new();
+    for dir in root.ancestors() {
+        let git = dir.join(".git");
+        match std::fs::metadata(&git) {
+            Ok(meta) if meta.is_dir() => {
+                paths.push(git.join("config"));
+                break;
+            }
+            Ok(_) => return None,
+            Err(_) => {}
+        }
+    }
+    let home = dirs::home_dir().unwrap_or_default();
+    match std::env::var_os("GIT_CONFIG_GLOBAL") {
+        Some(global) => paths.push(PathBuf::from(global)),
+        None => {
+            paths.push(home.join(".gitconfig"));
+            let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+            paths.push(xdg.join("git/config"));
+        }
+    }
+    paths.push(std::env::var_os("GIT_CONFIG_SYSTEM").map(PathBuf::from).unwrap_or_else(|| "/etc/gitconfig".into()));
+    let files = paths
+        .into_iter()
+        .map(|path| {
+            let meta = std::fs::metadata(&path).ok().and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+            (path, meta)
+        })
+        .collect();
+    Some(ConfigStamp { env, files })
 }
 
 impl Workspace {

@@ -804,15 +804,30 @@ impl Workspace {
     }
 
     /// What the agent knows: the set, its cards and the active card.
+    #[cfg(test)]
     pub fn agent_context(&self, cx: &App) -> AgentContext {
-        let project = self.project.read(cx);
-        let cards = files::card_files(&project.root)
+        let mut context = self.agent_context_without_cards(cx);
+        context.cards = Self::agent_cards(&context.root, &context.set);
+        context
+    }
+
+    /// Every card file of the set at `root` that parses, read now: the
+    /// cards of [`Self::agent_context`]. Reading and parsing a big set's
+    /// takes tens of milliseconds, so a message reads them off the main
+    /// thread, as it is sent.
+    pub fn agent_cards(root: &Path, set: &card::SetMeta) -> Vec<(PathBuf, card::Card)> {
+        files::card_files(root)
             .into_iter()
             .filter_map(|path| {
                 let text = std::fs::read_to_string(&path).ok()?;
-                Some((path, project.set.parse_card(&text).ok()?))
+                Some((path, set.parse_card(&text).ok()?))
             })
-            .collect();
+            .collect()
+    }
+
+    /// [`Self::agent_context`] without its cards ([`Self::agent_cards`]).
+    pub fn agent_context_without_cards(&self, cx: &App) -> AgentContext {
+        let project = self.project.read(cx);
         let active = self.active_card_tab().and_then(|tab| {
             let tab = tab.read(cx);
             tab.is_card().then(|| (tab.path().to_path_buf(), tab.text(cx)))
@@ -839,7 +854,7 @@ impl Workspace {
         AgentContext {
             root: project.root.clone(),
             set: project.set.clone(),
-            cards,
+            cards: Vec::new(),
             active: active.clone(),
             open_tabs,
             fresh: None,

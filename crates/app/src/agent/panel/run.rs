@@ -196,10 +196,12 @@ impl AgentPanel {
     /// Sends `request` in the chat `id` (the shown one for `None`), streams
     /// its answer into that chat and carries out the answer's actions.
     pub(super) fn start(&mut self, id: Option<String>, request: Request, window: &mut Window, cx: &mut Context<Self>) {
-        let mut context = self
-            .workspace
-            .read_with(cx, |workspace, cx| workspace.agent_context(cx))
-            .unwrap_or_else(|_| AgentContext { root: self.root.clone().unwrap_or_default(), ..Default::default() });
+        // The cards are read with the rest in the background, below.
+        let (mut context, read_cards) =
+            match self.workspace.read_with(cx, |workspace, cx| workspace.agent_context_without_cards(cx)) {
+                Ok(context) => (context, true),
+                Err(_) => (AgentContext { root: self.root.clone().unwrap_or_default(), ..Default::default() }, false),
+            };
         context.fresh = request.fresh;
         // The files referenced with @, read now (a round reads them again).
         if let Some(root) = self.root.as_deref().filter(|_| !request.references.is_empty()) {
@@ -279,6 +281,9 @@ impl AgentPanel {
         let reply = cx.background_spawn(async move {
             if let Some(delay) = delay {
                 delay.await;
+            }
+            if read_cards {
+                context.cards = crate::workspace::Workspace::agent_cards(&context.root, &context.set);
             }
             if context.fresh.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);

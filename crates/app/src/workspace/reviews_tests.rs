@@ -253,7 +253,10 @@ fn the_git_user_name_follows_the_sets_git_config() {
     git(&["init", "-q"]);
     git(&["config", "user.name", "Ada"]);
     assert_eq!(super::reviews::git_user_name(root).as_deref(), Some("Ada"));
+    let asked = || super::reviews::ASKED_GIT.lock().unwrap().iter().filter(|dir| *dir == root).count();
+    let before = asked();
     assert_eq!(super::reviews::git_user_name(root).as_deref(), Some("Ada"), "asked again");
+    assert_eq!(asked(), before, "kept while the config is as it was: git isn't run again");
     git(&["config", "user.name", "Grace Hopper"]);
     assert_eq!(super::reviews::git_user_name(root).as_deref(), Some("Grace Hopper"));
     git(&["config", "user.name", card::history::DEFAULT_NAME]);
