@@ -69,6 +69,7 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         div()
             .id(("tree-virtual", ix))
+            .w_full()
             .relative()
             .flex()
             .flex_row()

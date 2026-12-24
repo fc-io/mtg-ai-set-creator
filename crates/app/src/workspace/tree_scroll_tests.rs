@@ -83,6 +83,8 @@ fn end_and_home_scroll_the_selected_row_into_view(cx: &mut TestAppContext) {
     assert!(!in_view(&last, cx), "the last doesn't fit");
 
     let bounds = row(&first, cx).unwrap();
+    // A row is as wide as the tree (240 points), whatever its name.
+    assert!(bounds.size.width > px(220.), "{bounds:?}");
     cx.simulate_click(bounds.center(), Modifiers::default());
     draw(cx);
     cx.simulate_keystrokes("end");
@@ -154,8 +156,7 @@ fn renaming_a_row_below_the_fold_shows_its_field_and_error(cx: &mut TestAppConte
     draw(cx);
     draw(cx);
     assert!(in_view(&file, cx));
-    let below = format!("{}.toml", name(CARDS - 1));
-    let before = row(&below, cx).unwrap();
+    let before = row(&file, cx).unwrap();
 
     workspace.update_in(cx, |this, window, cx| this.start_rename(path, window, cx));
     draw(cx);
@@ -167,7 +168,7 @@ fn renaming_a_row_below_the_fold_shows_its_field_and_error(cx: &mut TestAppConte
     let field = cx.debug_bounds("tree-rename-field").expect("the rename field is drawn");
     let height = cx.update(|window, _| window.viewport_size().height);
     assert!(field.top() >= px(0.) && field.bottom() <= height, "in view: {field:?}");
-    // The error under the field makes its row taller: the next row moves down.
-    let after = row(&below, cx).unwrap();
-    assert!(after.top() > before.top(), "{before:?} → {after:?}");
+    // The error under the field makes its row taller.
+    let after = row(&file, cx).unwrap();
+    assert!(after.size.height > before.size.height, "{before:?} → {after:?}");
 }

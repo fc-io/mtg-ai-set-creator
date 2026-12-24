@@ -523,7 +523,7 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h_0()
                     .when(self.left_open, |el| {
-                        el.child(self.render_file_tree(window, cx)).child(self.dock_handle(resize::Drag::LeftDock, cx))
+                        el.child(self.render_file_tree(cx)).child(self.dock_handle(resize::Drag::LeftDock, cx))
                     })
                     .child(self.render_center(window, cx))
                     .when(self.right_open, |el| {

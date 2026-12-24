@@ -28,6 +28,7 @@ mod duplicate_set;
 mod export;
 mod file_delete;
 mod file_tree;
+mod file_tree_row;
 mod fill_gaps;
 #[cfg(test)]
 mod filter_bar_tests;
@@ -368,7 +369,9 @@ pub struct Workspace {
     revealed: Option<PathBuf>,
     /// The file tree's rows' focus (they take the keys) and scroll.
     tree_focus: FocusHandle,
-    tree_scroll: ScrollHandle,
+    /// The tree's rows as a `list`, which lays out only those in view
+    /// (kept as long as the rows by [`Self::sync_tree_list`]).
+    tree_list: ListState,
     /// The file tree's filter box.
     filter: Entity<InputState>,
     /// What the filter matches in every file ([`tree_filter`]).
@@ -520,7 +523,7 @@ impl Workspace {
             tree_selected: None,
             revealed: None,
             tree_focus: cx.focus_handle(),
-            tree_scroll: ScrollHandle::new(),
+            tree_list: ListState::new(0, ListAlignment::Top, px(240.)),
             filter,
             search: tree_filter::Index::default(),
             hidden_cards: HashSet::new(),

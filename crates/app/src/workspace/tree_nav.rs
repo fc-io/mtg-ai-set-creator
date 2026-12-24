@@ -191,7 +191,8 @@ impl Workspace {
         self.revealed = Some(path.clone());
         let (rows, _) = self.nav_rows(cx);
         if let Some(ix) = rows.iter().position(|row| row.path == path) {
-            self.tree_scroll.scroll_to_item(ix);
+            self.sync_tree_list(rows.len());
+            self.tree_list.scroll_to_reveal_item(ix);
             self.tree_selected = Some(path);
         }
     }
@@ -200,7 +201,8 @@ impl Workspace {
     pub(super) fn select_tree_row(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let (rows, _) = self.nav_rows(cx);
         if let Some(ix) = rows.iter().position(|row| row.path == path) {
-            self.tree_scroll.scroll_to_item(ix);
+            self.sync_tree_list(rows.len());
+            self.tree_list.scroll_to_reveal_item(ix);
         }
         self.tree_selected = Some(path);
         cx.notify();
