@@ -32,6 +32,7 @@ pub mod completion;
 pub mod deleted;
 pub mod design;
 pub mod diff;
+pub mod draft;
 pub mod duplicate;
 pub mod face_edit;
 pub mod faces;
