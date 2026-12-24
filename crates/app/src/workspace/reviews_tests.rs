@@ -239,3 +239,27 @@ fn own_comments_sit_right_and_others_left(cx: &mut TestAppContext) {
     assert!(own.left() > other.left(), "own {own:?}, other {other:?}");
     assert!(own.right() > other.right(), "own {own:?}, other {other:?}");
 }
+
+/// The git user name comes from the set's git config as it is now: set,
+/// changed, and the app's default for shared sets (no name).
+#[test]
+fn the_git_user_name_follows_the_sets_git_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git").args(args).current_dir(root).output().unwrap().status;
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["config", "user.name", "Ada"]);
+    assert_eq!(super::reviews::git_user_name(root).as_deref(), Some("Ada"));
+    assert_eq!(super::reviews::git_user_name(root).as_deref(), Some("Ada"), "asked again");
+    git(&["config", "user.name", "Grace Hopper"]);
+    assert_eq!(super::reviews::git_user_name(root).as_deref(), Some("Grace Hopper"));
+    git(&["config", "user.name", card::history::DEFAULT_NAME]);
+    assert_eq!(super::reviews::git_user_name(root), None);
+    // A folder of its own in the set, as git finds the set's repository from it.
+    std::fs::create_dir(root.join("card")).unwrap();
+    git(&["config", "user.name", "Lin"]);
+    assert_eq!(super::reviews::git_user_name(&root.join("card")).as_deref(), Some("Lin"));
+}

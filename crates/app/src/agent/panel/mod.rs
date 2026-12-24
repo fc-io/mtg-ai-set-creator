@@ -48,6 +48,8 @@ mod run;
 #[cfg(test)]
 mod self_review_tests;
 #[cfg(test)]
+mod sent_cards_tests;
+#[cfg(test)]
 mod session_tests;
 mod setup_link;
 #[cfg(test)]
