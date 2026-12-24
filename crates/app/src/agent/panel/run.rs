@@ -528,6 +528,7 @@ impl AgentPanel {
         }
         let mut message = Message::new(Role::Agent, reply.text.clone());
         message.backend = landing.backend.clone();
+        message.plan = reply.plan.clone();
         // What reviewing it before writing it did, under it.
         message.note = match (notice, reply.review.as_ref().map(|review| review.note())) {
             (Some(notice), Some(review)) => Some(format!("{notice}\n{review}")),

@@ -19,6 +19,9 @@ mod applied_tests;
 mod apply;
 mod balance;
 mod chats;
+mod context;
+#[cfg(test)]
+mod context_tests;
 #[cfg(test)]
 mod job_tests;
 mod links;
@@ -85,6 +88,8 @@ struct Message {
     /// A small note under it (kept from chats saved before: a queued
     /// message that started while changes waited for review).
     note: Option<String>,
+    /// What its request carried, for an answer ([`context`]); not saved.
+    plan: Option<Arc<crate::agent::prompt::Plan>>,
 }
 
 impl Message {
@@ -101,6 +106,7 @@ impl Message {
             sent: None,
             references: Vec::new(),
             note: None,
+            plan: None,
         }
     }
 }
@@ -555,6 +561,7 @@ impl AgentPanel {
         let copy = self.render_copy(ix, format!("message-{ix}").into(), cx);
         let setup = self.render_reply_setup_link(ix, message, cx);
         let references = self.render_references(ix, message, cx);
+        let context = self.render_context(ix, message, cx);
         // A big answer carried out directly, while it is written.
         let applying = self
             .applying_label(ix)
@@ -573,6 +580,7 @@ impl AgentPanel {
                 div().mt_0p5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(note.clone())
             }))
             .children(setup)
+            .children(context)
             .when(reconnect, |el| el.child(self.render_reconnect(cx)));
         text::with_menu(el, ix, cx)
     }
