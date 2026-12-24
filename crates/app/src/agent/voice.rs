@@ -14,11 +14,11 @@ use std::path::PathBuf;
 use super::AgentContext;
 
 /// How many flavor texts go in.
-pub const FLAVOR_TEXTS: usize = 5;
+pub const FLAVOR_TEXTS: usize = 3;
 /// How many names go in besides.
-pub const NAMES: usize = 12;
+pub const NAMES: usize = 8;
 /// The most characters the part takes.
-pub const VOICE_CHARS: usize = 1_600;
+pub const VOICE_CHARS: usize = 1_000;
 /// A flavor text longer than this is cut.
 const FLAVOR_MAX: usize = 220;
 

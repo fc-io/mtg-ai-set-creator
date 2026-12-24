@@ -4,8 +4,6 @@
 
 use std::path::PathBuf;
 
-use card::Card;
-
 use super::prompt::{Plan, plan, user_prompt};
 use super::scryfall::RealCard;
 use super::{AgentContext, Role};
@@ -150,10 +148,7 @@ fn real_cards_go_in_compactly_for_design_requests_only() {
     let cards: Vec<RealCard> =
         ["Bolt", "Goblin A", "Goblin B", "Goblin C", "Goblin D", "Goblin E", "Goblin F"].map(real).into();
     let picked = pick(&wanted, cards);
-    assert_eq!(
-        picked.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
-        ["Goblin A", "Goblin B", "Goblin C", "Goblin D", "Goblin E"]
-    );
+    assert_eq!(picked.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Goblin A", "Goblin B", "Goblin C"]);
     assert!(pick(&wanted, ["Goblin A", "Goblin B"].map(real).into()).is_empty(), "too few: none");
     let mut context = sample(None);
     context.examples = picked;
@@ -269,5 +264,4 @@ fn a_reply_says_what_its_request_carried() {
     let fresh =
         AgentContext { fresh: Some(card::fresh::FreshRequest::new(card::fresh::FreshField::Name, 0)), ..context };
     assert!(super::session::plan_of(&fresh, &[], "name", None).is_none());
-    let _ = Card::named("unused");
 }

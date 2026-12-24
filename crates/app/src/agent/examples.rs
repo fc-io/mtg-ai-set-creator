@@ -1,5 +1,5 @@
 //! Real Magic cards as worked examples for a request that designs or
-//! reworks cards ([`super::request_kind::Setup::examples`]): 3 to 5 cards
+//! reworks cards ([`super::request_kind::Setup::examples`]): 3 cards
 //! of the same colors, card type, rarity and about the same mana value
 //! from Scryfall, most played first, each as its name, cost, type, stats
 //! and Oracle text. They show the model how such a card is costed and
@@ -21,14 +21,15 @@ use std::time::Duration;
 use super::AgentContext;
 use super::scryfall::RealCard;
 
-/// How many real cards go in, at most.
-pub const EXAMPLES: usize = 5;
+/// How many real cards go in, at most (5 measured no better than 3 in
+/// the evals, `docs/agent-evals.md`).
+pub const EXAMPLES: usize = 3;
 /// The fewest worth sending: fewer found, none go.
 pub const MIN_EXAMPLES: usize = 3;
 /// How long the lookup may take before the request goes without it.
 pub const TIMEOUT: Duration = Duration::from_secs(4);
 /// An Oracle text longer than this is cut.
-const ORACLE_MAX: usize = 320;
+const ORACLE_MAX: usize = 240;
 
 /// What a request's examples are looked for by.
 #[derive(Clone, Debug, PartialEq)]

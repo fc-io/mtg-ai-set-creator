@@ -164,8 +164,35 @@ pub fn by_words(message: &str) -> Kind {
     let has = |words: &[&str]| words.iter().any(|word| card::lore::mentions(&lower, word));
     let within = |parts: &[&str]| parts.iter().any(|part| lower.contains(part));
     // Asks for new cards: never just flavor, lore or a translation.
+    // A kind of card, as a request to make one names it.
+    let card_kinds = [
+        "creature",
+        "creatures",
+        "instant",
+        "instants",
+        "sorcery",
+        "sorceries",
+        "enchantment",
+        "enchantments",
+        "artifact",
+        "artifacts",
+        "planeswalker",
+        "saga",
+        "token",
+        "land",
+        "lands",
+        "common",
+        "commons",
+        "uncommon",
+        "uncommons",
+        "rare",
+        "rares",
+        "mythic",
+        "mythics",
+    ];
     let creates = has(&["design", "create", "new card", "new cards", "redesign", "variant", "signpost", "skeleton"])
-        || within(&["-drop", " drop", "a card", "two cards", "three cards", "cards for"]);
+        || within(&["-drop", " drop", "a card", "two cards", "three cards", "cards for"])
+        || (has(&["make", "add", "give me", "i want", "i need"]) && has(&card_kinds));
     let designs = creates
         || has(&["make", "add", "rework", "archetype", "commons", "uncommons", "rares", "mythics"])
         || has(&["common", "uncommon", "rare", "mythic", "creature", "planeswalker", "saga", "token"]);
@@ -177,7 +204,9 @@ pub fn by_words(message: &str) -> Kind {
         || within(&["print run", "draft night"])
     {
         Kind::Print
-    } else if has(&["rename", "renamed", "renaming", "new name", "file names", "filenames"]) {
+    } else if has(&["rename", "renamed", "renaming", "new name", "file names", "filenames", "now called"])
+        || (has(&["change", "replace"]) && within(&["creature type", "subtype"]) && has(&["to"]))
+    {
         Kind::Rename
     } else if has(&["lint", "lints", "templating", "oracle wording", "warnings"]) {
         Kind::FixLints
