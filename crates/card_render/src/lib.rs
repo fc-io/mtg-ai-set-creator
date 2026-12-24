@@ -25,6 +25,7 @@ mod canvas;
 mod class;
 mod compose;
 mod faces;
+pub mod fit;
 mod flip;
 pub mod layout;
 mod leveler;
