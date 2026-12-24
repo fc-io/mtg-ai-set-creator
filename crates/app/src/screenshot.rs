@@ -15,7 +15,8 @@
 //!   (macOS and Windows; on Linux it says so and waits a second, for a
 //!   screen grab instead),
 //! - `frames:<ms>` draws a frame every 16 ms for that long without saving
-//!   it, as a window on screen would (for timing with the render log),
+//!   it, as a window on screen would, and writes the draw times to the
+//!   render log,
 //! - `mark:<text>` writes a line to the render log (`MTG_RENDER_LOG`),
 //! - `bench:<n>` scrolls 120 points down at the mouse and draws, `n` times,
 //!   and prints the draw times (mean, 95th percentile, max),
@@ -25,6 +26,8 @@
 //! - `mse-import-to:<dir>` imports the file shown into the set at `dir`
 //!   (a new set if it has no `set.toml`) and shows the report,
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
+//!   and writes how long each key took to the render log (to type in a
+//!   card's TOML, click its TOML tab and take a shot first),
 //! - `size:<WxH>` resizes the window, such as `size:1024x768`,
 //! - `info` prints the window's bounds and scale factor,
 //! - `inline-prompts` draws later prompts (confirmations) in the
@@ -38,6 +41,26 @@
 use std::{env, time::Duration};
 
 use gpui_kit::*;
+
+/// The mean, 95th percentile and slowest of some times in ms.
+struct Timings(Vec<f64>);
+
+impl Timings {
+    fn of(mut times: Vec<f64>) -> Self {
+        times.sort_by(f64::total_cmp);
+        Self(times)
+    }
+}
+
+impl std::fmt::Display for Timings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let times = &self.0;
+        let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
+        let p95 = times.get(times.len() * 95 / 100).copied().unwrap_or_default();
+        let max = times.last().copied().unwrap_or_default();
+        write!(f, "mean {mean:.1} ms, p95 {p95:.1} ms, max {max:.1} ms")
+    }
+}
 
 fn parse_point(arg: &str) -> Option<Point<Pixels>> {
     let (x, y) = arg.split_once('x')?;
@@ -136,14 +159,18 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                 }
                 ("frames", _) => {
                     let until = std::time::Instant::now() + Duration::from_millis(arg.parse().unwrap_or(1000));
+                    let mut times = Vec::new();
                     while std::time::Instant::now() < until {
+                        let start = std::time::Instant::now();
                         cx.update_window(window, |_, window, cx| {
                             window.refresh();
                             window.draw(cx).clear(cx);
                         })
                         .ok();
+                        times.push(start.elapsed().as_secs_f64() * 1000.);
                         cx.background_executor().timer(Duration::from_millis(16)).await;
                     }
+                    crate::card_image::log(format_args!("frames: {}", Timings::of(times)));
                 }
                 ("mark", _) => crate::card_image::log(format_args!("mark: {arg}")),
                 ("bench", _) => {
@@ -166,11 +193,7 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         .ok();
                         times.push(start.elapsed().as_secs_f64() * 1000.);
                     }
-                    times.sort_by(f64::total_cmp);
-                    let mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
-                    let p95 = times.get(times.len() * 95 / 100).copied().unwrap_or_default();
-                    let max = times.last().copied().unwrap_or_default();
-                    eprintln!("screenshot: bench {frames} frames: mean {mean:.1} ms, p95 {p95:.1} ms, max {max:.1} ms");
+                    eprintln!("screenshot: bench {frames} frames: {}", Timings::of(times));
                 }
                 ("shot", _) => {
                     let path = arg.to_string();
@@ -225,6 +248,7 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     .ok();
                 }
                 ("type", _) => {
+                    let mut times = Vec::new();
                     for ch in arg.chars() {
                         let key = match ch {
                             ' ' => "space".to_string(),
@@ -234,12 +258,15 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         };
                         if let Ok(keystroke) = Keystroke::parse(&key) {
                             let keystroke = Keystroke { key_char: (ch != '_').then(|| ch.to_string()), ..keystroke };
+                            let start = std::time::Instant::now();
                             cx.update_window(window, |_, window, cx| {
                                 window.dispatch_keystroke(keystroke, cx);
                             })
                             .ok();
+                            times.push(start.elapsed().as_secs_f64() * 1000.);
                         }
                     }
+                    crate::card_image::log(format_args!("typed {} keys: {}", times.len(), Timings::of(times)));
                 }
                 ("size", Some(to)) => {
                     cx.update_window(window, |_, window, _| window.resize(size(to.x, to.y))).ok();
