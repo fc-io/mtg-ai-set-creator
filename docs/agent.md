@@ -1004,7 +1004,8 @@ A message costs about one cent with Sonnet and takes 10–40 seconds.
 
 ## The protocol
 
-Every LLM backend shares two modules, so they behave the same:
+Every LLM backend shares two modules, so they behave the same (the eval
+suite measures how well a model follows them: [agent-evals.md](agent-evals.md)):
 
 - `agent/prompt.rs` — what the model is told. `SYSTEM_PROMPT` explains the
   card TOML (a compact form of `docs/card-format.md`: tokens, sagas,
@@ -1804,6 +1805,9 @@ For example, an Anthropic API backend (`agent/anthropic_api.rs`) using
 3. Return `actions::parse_reply(&context, &answer)`.
 4. In `choose_backend`, return it when `MTG_AGENT=api` (or when
    `ANTHROPIC_API_KEY` is set and there is no `codex` or `claude`).
+
+To see whether a new backend (or a prompt change) answers well, run the
+eval suite against it ([agent-evals.md](agent-evals.md)).
 
 A backend may also answer without the text protocol (tool use, structured
 output); it then builds the `AgentReply` itself, but should still validate

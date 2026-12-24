@@ -167,6 +167,8 @@ people changed the same card: [github.md](github.md).
 
 - [development.md](development.md): setup, running, the architecture,
   tests and golden images
+- [agent-evals.md](agent-evals.md): the agent's eval suite: running it,
+  adding a case, reading the results
 - [card-rendering.md](card-rendering.md): how cards are drawn, and why
 - [production-builds.md](production-builds.md): the downloadable apps and
   cutting a release

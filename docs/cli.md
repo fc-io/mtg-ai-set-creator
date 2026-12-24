@@ -355,6 +355,20 @@ use it ([auto-updates.md](auto-updates.md)). It goes through
 `HTTPS_PROXY` and trusts the system's certificates, or `SSL_CERT_FILE` /
 `SSL_CERT_DIR`'s ([auto-updates.md](auto-updates.md#networks-that-inspect-https)).
 
+## `agent-eval`
+
+```bash
+mtg-ai-set-creator agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>]
+  [--cases <id>,…] [--tag <tag>] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>]
+  [--timeout <s>] [--keep] [--list]
+```
+
+Runs the agent's eval suite: each case in `evals/cases/` sends a request
+to the agent backend on a copy of a fixture set and scores the answer;
+prints a table and saves a JSON and a Markdown report in
+`evals/results/`. A developer tool, for a checkout; real backends cost
+money. Details: [agent-evals.md](agent-evals.md).
+
 ## Developer binaries
 
 ### `card-render`

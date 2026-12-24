@@ -1,0 +1,235 @@
+# Agent evals
+
+An eval suite for the agent, like a test suite but for its answers: a
+fixed set of realistic requests, each scored automatically, so a change
+to the prompt, the model or the action protocol is measured, not guessed.
+It is a subcommand, `agent-eval` (`crates/app/src/agent_eval/`); the cases
+are in `evals/cases/`, the sets they start from in `evals/fixtures/` (and
+`examples/sample-set`), and the reports go to `evals/results/`
+(gitignored).
+
+Real runs ask the Codex or Claude CLI, so they cost money and take
+minutes; `cargo test` never runs them. The tests drive the runner with
+the `scripted` backend instead ([Tests](#tests)).
+
+## Running it
+
+From a checkout:
+
+```bash
+cargo run -p app -- agent-eval --list                         # the cases
+cargo run -p app -- agent-eval --backend codex --tag smoke    # three quick cases
+cargo run -p app -- agent-eval                                # every case, with the default backend
+cargo run -p app -- agent-eval --cases rune-card,fill-gaps --model gpt-6.2-sol --effort high
+cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--backend auto\|codex\|claude\|stub\|scripted` | Who answers (default `auto`: the Codex CLI if installed, else the Claude CLI; unlike the app, it never falls back to the stub). `stub` is the app's stub agent; `scripted` answers each case with its `[scripted] answer`. |
+| `--model <id>`, `--effort <effort>` | The model and reasoning effort, as the panel's header picks them; default: the settings' (`MTG_CODEX_MODEL`, `MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`), else the CLI's own. |
+| `--cases <id>,…`, `--tag <tag>` | Only these cases. |
+| `--judge` | Also ask the backend to score each answer ([The judge](#the-judge)); one more request per case. Off by default. |
+| `--compare <report.json>` | Show each score's change against an earlier report. |
+| `--evals <dir>` | The folder with `cases/` and `fixtures/` (default `./evals`, else the checkout's). |
+| `--results <dir>` | Where reports go (default `<evals>/results`). |
+| `--timeout <s>` | Give up on an answer after this long (default 600). |
+| `--keep` | Keep each case's set copy for a look (the folder is printed). |
+
+The three `smoke` cases took 72 seconds and about 86,000 input tokens
+with Codex (gpt-6.3-astra, `xhigh`); each request carries the whole set,
+so a fixture's size is most of the cost.
+
+## What a case does
+
+For each case the runner:
+
+1. copies its fixture to a new temporary folder (without `card art/`,
+   `export/`, `.mtg/` and `.git/`), then writes the case's `[[files]]`
+   into it;
+2. builds what the agent knows as the window does
+   (`Workspace::agent_context`: the set, its cards, the open file), but
+   without other sets, so a run doesn't depend on the machine's recent
+   sets;
+3. sends the request through the backend's `reply`, the same call the
+   panel makes: the Codex or Claude CLI with `prompt::SYSTEM_PROMPT` and
+   `prompt::user_prompt`, the answer read with `actions::parse_reply`. It
+   goes one-shot (a new chat's first message with no history; the CLI
+   keeps no session);
+4. writes the answer's actions with `agent::apply_files`, the window-free
+   core of `Workspace::apply_agent_batch`: cards created and updated (with
+   their placeholder art), lore pages, renames with their references,
+   print files, type files, restores. Art is noted, not drawn; opening tabs
+   does nothing;
+5. scores the set before and after.
+
+A case is one request. The panel's follow-up rounds for big requests
+([Big requests](agent.md#big-requests)) and its review list are not part
+of it.
+
+## Metrics
+
+Every case reports:
+
+- **checks**: the case's own checks, passed of total;
+- **salvaged**: the actions block broke partway and the actions before
+  the break were made, or the answer was cut off;
+- **failed actions**: the errors the chat would show (an action whose TOML
+  doesn't parse, a file that isn't there) and actions that failed on
+  writing;
+- **broken files**: card files that don't parse after the answer;
+- **new lint errors and warnings**: `card::lint::lint_for_set` over the
+  whole set, counted per lint id before and after (so a rename doesn't
+  count as new lints);
+- **new art prompt lints**: `missing-art-prompt`, `art-prompt-language`,
+  `art-prompt-style`;
+- **time** and **tokens** (input, cached, output) as the CLI reports them,
+  and the cost when it says (Claude);
+- the judge's scores, with `--judge`.
+
+Text fit (whether the rules text fits the text box without shrinking too
+far) is not measured yet: `card_render` has no cheap check for it outside
+drawing the card. It would be one more metric once it does.
+
+A case's **score** is 0 to 100: 70% the share of its checks that passed,
+30% hygiene, which starts at 1 and loses 0.25 for a salvaged answer and
+per broken file, 0.1 per failed action and per new lint error, and 0.05
+per new warning and new art prompt lint. A backend that fails or times
+out scores 0. A case **passes** when every check passes and the answer
+was clean (not salvaged, no failed actions, no broken files, no new lint
+errors). The run's **overall** score is the mean of its cases'.
+
+## Reading results
+
+The run ends with a table:
+
+```
+case                 score       Δ  checks  fail   lints    secs  tokens  result
+fix-lint-etb         100.0       =     4/4     0       0     9.7   29235  pass
+flavor-five          100.0    +3.0     3/3     0       0    34.2   29980  pass
+red-common-two-drop   70.0   -30.0     2/3     0       0    28.6   29758  FAIL new cards: R, common, MV 2, …
+overall 90.0 (-9.0) · 2/3 passed · 72 s · 85991 tokens in, 2982 out
+```
+
+(The first real run, Codex with gpt-6.3-astra at `xhigh`, with made-up
+deltas and one made-up failure to show them.)
+
+`Δ` is the change against `--compare`'s report; `fail` the failed actions;
+`lints` the new errors and warnings. Each run saves
+`evals/results/<date>-<time>-<backend>.json` (everything, to compare with
+later) and a `.md` beside it: the backend, model, effort and CLI version,
+the commit (`+dirty` with uncommitted changes), the table, and for each
+case its checks (✓/✗ with what was found), the hygiene findings, the
+changes it made and the answer's text.
+
+Scores from one run are noisy: models answer differently each time.
+Compare runs of the same cases, and run a case more than once before
+reading much into a few points.
+
+## Adding a case
+
+A case is a TOML file in `evals/cases/`; its file name is its id.
+
+```toml
+title = "Rework an overcosted card"
+fixture = "../examples/sample-set"   # relative to evals/
+tags = ["balance"]
+open = "card/lumbering_ox.toml"       # the open tab, relative to the set
+request = "This card is badly overcosted for a common. Rework it so it's playable in limited at common, keeping it a green ox."
+judge_notes = "A green common creature on rate for limited after the rework."
+
+[[files]]                             # written into the copy first
+path = "card/lumbering_ox.toml"
+text = '''
+name = "Lumbering Ox"
+mana_cost = "{5}{G}{G}"
+…
+'''
+
+[[checks]]
+kind = "changed"
+file = "card/lumbering_ox.toml"
+any = ["mana_cost", "power", "toughness", "rules_text"]
+
+[[checks]]
+kind = "max_changed"
+max = 1
+
+[scripted]                            # optional: a reference answer
+answer = '''
+…the answer's text, then its ```actions block…
+'''
+```
+
+Instead of `request`, `preset = "fill-gaps"` sends what the set page's
+"✦ Fill skeleton gaps" sends for the fixture (`prompt::fill_gaps_request`).
+Keep requests as a person would type them, and keep fixtures small: the
+prompt carries every card. A new fixture goes in `evals/fixtures/<name>/`
+as a normal set folder.
+
+The checks (`kind`), each comparing the set before and after:
+
+| `kind` | Passes when |
+| --- | --- |
+| `created` (`min`, `max`) | The answer made that many new card files |
+| `new_cards` (`color`, `rarity`, `mana_value`, `max_mana_value`, `type_has`, `has`, `archetype`) | There are new cards and every one is like this: `color` the cost's colors in WUBRG order (`R`, `UB`) or `colorless`; `type_has` words of the type line; `has` fields that aren't empty (`lore`, `galder`, `lang.sv.name`); `archetype` a pair it is tagged for |
+| `fields` (`files`, `has`) | Each listed card has each field, not empty (dotted for tables: `lang.sv.rules_text`) |
+| `lint_gone` (`file`, `lint`) | The card no longer has that lint (the tests check it had it) |
+| `changed` (`file`, `any`) | At least one of the fields changed |
+| `text` (`file`, `field`, `contains`, `absent`) | The field has every `contains` word and no `absent` one (any case) |
+| `mana_value` (`file`, `min`, `max`) | The card's mana value is in range |
+| `lore_pages` (`min`) | At least that many new lore pages |
+| `links_new_lore` | A new card's `lore` names a new page |
+| `renamed` (`from`) | The file is gone and a new one holds a card with another name |
+| `gaps_reduced` (`by`) | The cards missing against the goals went down by at least `by` (default 1) |
+| `max_changed` (`max`) | At most that many existing card files changed: no collateral edits |
+
+## The cases
+
+| Case | Fixture | Asks for |
+| --- | --- | --- |
+| `red-common-two-drop` | sample set | One red common 2-drop creature |
+| `archetype-five` | ember-goals | Five cards for the BR Sacrifice archetype |
+| `fill-gaps` | ember-goals | The set page's Fill skeleton gaps (five cards) |
+| `flavor-five` | sample set | Flavor text for five named cards |
+| `translate-sv-ten` | sample set, in Swedish | Ten cards translated: names, rules and flavor text |
+| `fix-lint-etb` | sample set + a card | The card tab's Fix lint issues on an old ETB wording and a hyphen |
+| `balance-overcosted` | sample set + a card | Rework a 7-mana 2/3 common |
+| `lore-and-card` | ember-goals | A lore page and an uncommon linked to it |
+| `rune-card` | sample set | A red Rune with 3 Galder counters |
+| `rename-card` | sample set | A new name, file and flavor text for a card |
+
+`ember-goals` (`evals/fixtures/ember-goals`) is a small set with goals
+(`size = 40`, so it has gaps), three archetypes and a few lore pages.
+
+## The judge
+
+With `--judge`, after scoring a case the runner sends the backend one more
+request: a rubric, the case's request and `judge_notes`, the answer's text
+and every changed or new card file (before and after), asking for scores
+from 1 to 5 for **design** (Magic design sense: cost and power for the
+rarity, color pie, archetype fit), **templating** (modern Oracle
+templating, correct fields) and **lore** (fits the set's world), and a
+note (`agent_eval/judge.rs`). The scores go in the report beside the
+automatic ones but not into the score, since a model grading its own
+family's answers is a weaker signal. A judge that doesn't answer with the
+scores leaves them out.
+
+## Tests
+
+`agent_eval/tests.rs` runs the runner end to end on a tiny temporary
+evals folder with the `scripted` backend: one case passes, one fails a
+check (a blue card where red was asked) and has a failed action, and the
+report, its saving and `--compare`'s deltas are checked. Two more tests
+keep the checked-in cases sound: every case parses, its fixture and open
+file are there, each `lint_gone` lint is on the card to begin with, and
+every case with a `[scripted]` reference answer passes with it.
+
+## The repair loop
+
+When the agent panel gains a check-and-repair loop (a second round that
+fixes what the first answer broke), the runner should get a flag to run
+with and without it, so its gain shows as the difference between two
+reports of the same cases. That needs the loop's core outside the panel
+(the GPUI-free part that decides whether to repair and builds the repair
+request), which the runner can then call after step 4 above.

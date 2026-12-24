@@ -1271,7 +1271,9 @@ uses the locally installed Codex CLI when there is one, else the Claude
 Code CLI, else the stub (the agent backend setting, [settings.md](settings.md),
 or `MTG_AGENT=codex|claude|stub`, forces one). How it works,
 the prompt and action protocol, and how to add a backend (such as the
-Anthropic API): `docs/agent.md`.
+Anthropic API): `docs/agent.md`. A prompt or model change is measured
+with the eval suite, `agent-eval` (real CLI runs, never in `cargo test`):
+[agent-evals.md](agent-evals.md).
 
 ## Tests
 
