@@ -61,6 +61,9 @@ pub struct SetupFile {
 pub struct Scripted {
     /// The whole answer, text and actions block, as a model would write it.
     pub answer: String,
+    /// The answer to a repair round (`--repair on`), if any.
+    #[serde(default)]
+    pub repair: Option<String>,
 }
 
 impl Case {

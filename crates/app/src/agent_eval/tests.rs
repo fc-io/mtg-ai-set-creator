@@ -20,6 +20,7 @@ fn options(evals: &Path, results: &Path) -> Options {
         cases: Vec::new(),
         tag: None,
         judge: false,
+        repair: false,
         compare: None,
         timeout: Duration::from_secs(30),
         keep: false,
@@ -208,4 +209,42 @@ fn the_scripted_reference_answers_pass() {
     for case in &report.cases {
         assert!(case.passed, "{case:#?}");
     }
+}
+
+/// A first answer with an old ETB wording, and a repair round that fixes
+/// it: run with and without the repair, the difference is its gain.
+#[test]
+fn measures_the_repair_round() {
+    let dir = tiny_evals();
+    let cases = dir.path().join("cases");
+    std::fs::remove_file(cases.join("b-fail.toml")).unwrap();
+    let text = std::fs::read_to_string(cases.join("a-pass.toml")).unwrap();
+    let text = text.replace(
+        r#"power = \"2\""#,
+        r#"rules_text = \"When Hound enters the battlefield, draw a card.\"\npower = \"2\""#,
+    );
+    let text = text.trim_end().to_string()
+        + r###"
+repair = '''
+Fixed the wording.
+
+```actions
+{"actions": [{"type": "set_fields", "filename": "hound.toml", "fields": {"rules_text": "When this creature enters, draw a card."}}]}
+```
+'''
+"###;
+    std::fs::write(cases.join("a-pass.toml"), text).unwrap();
+    let mut options = options(dir.path(), &dir.path().join("results"));
+    let without = run(&options).unwrap();
+    let case = without.case("a-pass").unwrap();
+    assert!(case.repair.is_none());
+    assert!(case.new_warnings.iter().any(|lint| lint.starts_with("etb-wording")), "{case:#?}");
+    options.repair = true;
+    let with = run(&options).unwrap();
+    let case = with.case("a-pass").unwrap();
+    let repair = case.repair.as_ref().unwrap();
+    assert!(repair.asked >= 1 && repair.left == 0, "{repair:?}");
+    assert!(case.new_warnings.is_empty(), "{case:#?}");
+    assert!(with.repair && with.overall.score > without.overall.score);
+    assert!(with.table(Some(&without)).contains("→0"), "{}", with.table(Some(&without)));
 }

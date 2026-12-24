@@ -24,13 +24,14 @@ use anyhow::{Context as _, bail};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 
+use crate::agent::ran::Usage;
 use crate::agent::{AgentBackend, AgentContext, AgentReply, AgentRequest};
 use case::Case;
 use report::{CaseReport, Report};
 use snapshot::Snapshot;
 
 pub const USAGE: &str = "agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>] \
-[--cases <id>,…] [--tag <tag>] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
+[--cases <id>,…] [--tag <tag>] [--repair on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
 [--keep] [--list]";
 
 /// Which backend answers.
@@ -82,6 +83,9 @@ pub struct Options {
     pub cases: Vec<String>,
     pub tag: Option<String>,
     pub judge: bool,
+    /// Check the answer's changes and send one repair round for the
+    /// problems it brought, as the panel does (`agent/check.rs`).
+    pub repair: bool,
     pub compare: Option<PathBuf>,
     pub timeout: Duration,
     /// Keep each case's set copy (its path is printed).
@@ -113,8 +117,9 @@ fn backend(options: &Options) -> anyhow::Result<Option<Arc<dyn AgentBackend>>> {
     })
 }
 
-/// A case's scripted answer, read as an LLM's would be.
-struct Scripted(String);
+/// A case's scripted answers (the first, and a repair round's), read as
+/// an LLM's would be.
+struct Scripted(case::Scripted);
 
 impl AgentBackend for Scripted {
     fn name(&self) -> &str {
@@ -122,7 +127,10 @@ impl AgentBackend for Scripted {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        let answer = self.0.clone();
+        let answer = match request.message.starts_with(crate::agent::check::REPAIR_REQUEST) {
+            true => self.0.repair.clone().unwrap_or_else(|| "Nothing to fix.".into()),
+            false => self.0.answer.clone(),
+        };
         async move { Ok(crate::agent::actions::parse_reply(&request.context, &answer)) }.boxed()
     }
 }
@@ -196,7 +204,7 @@ fn run_case_in(
         Some(backend) => backend,
         None => {
             let answer = case.scripted.as_ref().context("the case has no [scripted] answer")?;
-            scripted = Scripted(answer.answer.clone());
+            scripted = Scripted(answer.clone());
             &scripted
         }
     };
@@ -228,8 +236,11 @@ fn run_case_in(
     report.actions = reply.actions.len();
     report.salvaged = reply.bad_json.is_some() || reply.cut_off.is_some();
     report.failed_actions = reply.errors.clone();
-    let outcome = crate::agent::apply_files::apply(&root, reply.actions.clone());
-    report.failed_actions.extend(outcome.failed);
+    let mut outcome = crate::agent::apply_files::apply(&root, reply.actions.clone());
+    report.failed_actions.extend(std::mem::take(&mut outcome.failed));
+    if options.repair {
+        repair(case, options, backend, &root, (&message, &reply), &mut outcome, report)?;
+    }
     report.changes = outcome
         .applied
         .iter()
@@ -249,6 +260,7 @@ fn run_case_in(
     report.new_errors = after.new_lints(&before, |id, severity| severity == Severity::Error && !art(id));
     report.new_warnings = after.new_lints(&before, |id, severity| severity == Severity::Warn && !art(id));
     report.new_art_prompt_lints = after.new_lints(&before, |id, severity| severity != Severity::Info && art(id));
+    report.new_overflows = after.new_overflows(&before);
     report.checks = case.checks.iter().map(|check| check.run(&before, &after)).collect();
     if options.judge {
         let message = judge::message(&message, &reply.text, case.judge_notes.as_deref(), &before, &after);
@@ -260,6 +272,73 @@ fn run_case_in(
         }
     }
     Ok(())
+}
+
+/// The panel's check-and-repair step (`agent/panel/repair.rs`): checks
+/// what the answer wrote (`check::check`) and, when it brought problems,
+/// sends one repair round (`check::repair_request`) with the request and
+/// the answer as the chat's history, writes its answer, and checks again
+/// against the files as they were before the first answer.
+fn repair(
+    case: &Case,
+    options: &Options,
+    backend: &dyn AgentBackend,
+    root: &Path,
+    (message, reply): (&str, &AgentReply),
+    outcome: &mut crate::agent::apply_files::Outcome,
+    report: &mut CaseReport,
+) -> anyhow::Result<()> {
+    use crate::agent::{Role, check};
+    let found = check::check(root, &outcome.applied);
+    let asked = check::count(&found);
+    if asked == 0 {
+        return Ok(());
+    }
+    let request = AgentRequest {
+        context: context(root, case.open.as_deref())?,
+        message: check::repair_request(&found),
+        history: vec![(Role::User, message.to_string()), (Role::Agent, reply.text.clone())],
+        stream: None,
+        chat: None,
+    };
+    let started = Instant::now();
+    let answer = ask(backend, request, options.timeout);
+    let seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+    report.seconds += seconds;
+    let mut repair = report::Repair { asked, left: asked, seconds, ..Default::default() };
+    match answer {
+        Ok(answer) => {
+            repair.usage = answer.usage;
+            report.usage = add_usage(report.usage, answer.usage);
+            report.failed_actions.extend(answer.errors.iter().map(|err| format!("repair: {err}")));
+            report.salvaged |= answer.bad_json.is_some() || answer.cut_off.is_some();
+            report.actions += answer.actions.len();
+            let more = crate::agent::apply_files::apply(root, answer.actions);
+            report.failed_actions.extend(more.failed.into_iter().map(|err| format!("repair: {err}")));
+            outcome.applied.extend(more.applied);
+            outcome.art.extend(more.art);
+            repair.left = check::count(&check::check(root, &outcome.applied));
+        }
+        Err(err) => repair.error = Some(format!("{err:#}")),
+    }
+    report.repair = Some(repair);
+    Ok(())
+}
+
+/// Two runs' tokens together.
+fn add_usage(a: Option<Usage>, b: Option<Usage>) -> Option<Usage> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(Usage {
+            input_tokens: a.input_tokens + b.input_tokens,
+            cached_input_tokens: a.cached_input_tokens + b.cached_input_tokens,
+            output_tokens: a.output_tokens + b.output_tokens,
+            cost_usd: match (a.cost_usd, b.cost_usd) {
+                (None, None) => None,
+                (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+            },
+        }),
+        (a, b) => a.or(b),
+    }
 }
 
 /// The checkout's short commit, `+dirty` with uncommitted changes; the
@@ -314,6 +393,7 @@ pub fn run(options: &Options) -> anyhow::Result<Report> {
         backend: name,
         commit: commit(&options.evals),
         judge: options.judge,
+        repair: options.repair,
         ..Default::default()
     };
     for (n, case) in cases.iter().enumerate() {
@@ -367,6 +447,12 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         .value("--cases")?
         .map(|list| list.split(',').map(|id| id.trim().to_string()).filter(|id| !id.is_empty()).collect())
         .unwrap_or_default();
+    let repair = match flags.value("--repair")?.as_deref() {
+        None => crate::settings::get_bool(crate::settings::Key::CheckChanges),
+        Some("on") => true,
+        Some("off") => false,
+        Some(other) => bail!("--repair takes on or off, not {other}"),
+    };
     let timeout = flags.number("--timeout", 1..=7200u64, || "--timeout takes seconds, 1 to 7200".into())?;
     let options = Options {
         model: flags.value("--model")?,
@@ -374,6 +460,7 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         tag: flags.value("--tag")?,
         compare: flags.value("--compare")?.map(PathBuf::from),
         judge: flags.switch("--judge"),
+        repair,
         keep: flags.switch("--keep"),
         timeout: Duration::from_secs(timeout.unwrap_or(600)),
         evals,

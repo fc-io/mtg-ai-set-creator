@@ -30,6 +30,9 @@ pub struct Report {
     /// The checkout's commit, `+dirty` when it has changes.
     pub commit: String,
     pub judge: bool,
+    /// The app's check-and-repair round ran after each answer.
+    #[serde(default)]
+    pub repair: bool,
     pub cases: Vec<CaseReport>,
     pub overall: Overall,
 }
@@ -48,6 +51,20 @@ pub struct Overall {
     /// The judge's mean, 1–5, over the cases it scored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judge: Option<f64>,
+}
+
+/// What the app's check-and-repair step did after the answer
+/// (`agent/check.rs`): the problems it found, how many were left after
+/// the one repair round, and what the round cost.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct Repair {
+    pub asked: usize,
+    pub left: usize,
+    pub seconds: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -84,6 +101,13 @@ pub struct CaseReport {
     pub new_errors: Vec<String>,
     pub new_warnings: Vec<String>,
     pub new_art_prompt_lints: Vec<String>,
+    /// Cards whose text doesn't fit at a readable size any more (or new
+    /// cards whose text doesn't).
+    #[serde(default)]
+    pub new_overflows: Vec<String>,
+    /// The repair round, when one ran ([`Repair`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repair: Option<Repair>,
     pub checks: Vec<CheckResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judge: Option<JudgeScore>,
@@ -96,7 +120,8 @@ pub struct CaseReport {
 /// A case's score, 0–100: 70% the share of its checks that passed, 30%
 /// hygiene, which starts at 1 and loses 0.25 for a salvaged or cut-off
 /// answer and per broken file, 0.1 per failed action and new lint error,
-/// and 0.05 per new warning and new art prompt lint. A failed run is 0.
+/// and 0.05 per new warning, new art prompt lint and card whose text no
+/// longer fits. A failed run is 0.
 pub fn score(case: &CaseReport) -> f64 {
     if case.error.is_some() {
         return 0.0;
@@ -110,7 +135,8 @@ pub fn score(case: &CaseReport) -> f64 {
         - 0.1 * case.failed_actions.len() as f64
         - 0.1 * n(&case.new_errors)
         - 0.05 * n(&case.new_warnings)
-        - 0.05 * n(&case.new_art_prompt_lints);
+        - 0.05 * n(&case.new_art_prompt_lints)
+        - 0.05 * case.new_overflows.len() as f64;
     let score = 100.0 * (0.7 * checks + 0.3 * hygiene.clamp(0.0, 1.0));
     (score * 10.0).round() / 10.0
 }
@@ -155,8 +181,8 @@ impl Report {
         let width = self.cases.iter().map(|case| case.id.chars().count()).max().unwrap_or(4).max(4);
         let _ = writeln!(
             out,
-            "{:<width$}  {:>5}  {:>6}  {:>6}  {:>4}  {:>6}  {:>6}  {:>6}  result",
-            "case", "score", "Δ", "checks", "fail", "lints", "secs", "tokens"
+            "{:<width$}  {:>5}  {:>6}  {:>6}  {:>4}  {:>5}  {:>3}  {:>6}  {:>6}  {:>6}  result",
+            "case", "score", "Δ", "checks", "fail", "lints", "fit", "repair", "secs", "tokens"
         );
         for case in &self.cases {
             let passed = case.checks.iter().filter(|check| check.passed).count();
@@ -167,6 +193,7 @@ impl Report {
                 .and_then(|before| before.case(&case.id))
                 .map(|was| delta(case.score - was.score))
                 .unwrap_or_default();
+            let repair = case.repair.as_ref().map(|repair| format!("{}→{}", repair.asked, repair.left));
             let result = match (&case.error, case.passed) {
                 (Some(err), _) => format!("ERROR {}", first_line(err)),
                 (None, true) => "pass".into(),
@@ -174,13 +201,15 @@ impl Report {
             };
             let _ = writeln!(
                 out,
-                "{:<width$}  {:>5.1}  {:>6}  {:>6}  {:>4}  {:>6}  {:>6.1}  {:>6}  {result}",
+                "{:<width$}  {:>5.1}  {:>6}  {:>6}  {:>4}  {:>5}  {:>3}  {:>6}  {:>6.1}  {:>6}  {result}",
                 case.id,
                 case.score,
                 delta,
                 format!("{passed}/{}", case.checks.len()),
                 case.failed_actions.len(),
                 lints,
+                case.new_overflows.len(),
+                repair.unwrap_or("–".into()),
                 case.seconds,
                 tokens,
             );
@@ -217,6 +246,7 @@ impl Report {
         }
         let _ = writeln!(out, "- Commit: {}", self.commit);
         let _ = writeln!(out, "- Judge: {}", if self.judge { "on" } else { "off" });
+        let _ = writeln!(out, "- Check and repair: {}", if self.repair { "on" } else { "off" });
         if let Some((_, path)) = before {
             let _ = writeln!(out, "- Compared with: {path}");
         }
@@ -243,6 +273,15 @@ impl Report {
             list(&mut out, "New lint errors", &case.new_errors);
             list(&mut out, "New warnings", &case.new_warnings);
             list(&mut out, "New art prompt lints", &case.new_art_prompt_lints);
+            list(&mut out, "Text that doesn't fit", &case.new_overflows);
+            if let Some(repair) = &case.repair {
+                let error = repair.error.as_deref().map(|err| format!(" (failed: {err})")).unwrap_or_default();
+                let _ = writeln!(
+                    out,
+                    "- Repair round: {} problems asked, {} left, {:.1} s{error}",
+                    repair.asked, repair.left, repair.seconds
+                );
+            }
             if case.salvaged {
                 let _ = writeln!(out, "- The actions block was salvaged or cut off");
             }

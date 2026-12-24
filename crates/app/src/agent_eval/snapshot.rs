@@ -1,6 +1,7 @@
 //! The set as the checks see it, before and after the answer: each card
-//! file's text and card, the lints (`card::lint::lint_for_set`), the goal
-//! gaps (`card::design`) and the lore pages.
+//! file's text and card, the lints (`card::lint::lint_for_set`), the text
+//! that doesn't fit at a readable size (`card_render::fit`), the goal gaps
+//! (`card::design`) and the lore pages.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -28,6 +29,8 @@ pub struct CardFile {
     pub card: Card,
     /// Its lint ids.
     pub lints: Vec<&'static str>,
+    /// What of it doesn't fit at a readable size ("rules_text", "name").
+    pub overflows: Vec<&'static str>,
 }
 
 impl CardFile {
@@ -57,6 +60,7 @@ impl Snapshot {
     pub fn take(root: &Path) -> anyhow::Result<Snapshot> {
         let set = card::project::load_set(root)?;
         let mut snapshot = Snapshot::default();
+        let template = card_render::Template::for_set(root);
         for path in card::project::card_files(root) {
             let file = card::paths::rel(root, &path);
             let text = std::fs::read_to_string(&path)?;
@@ -69,7 +73,11 @@ impl Snapshot {
                 *snapshot.lints.entry((lint.id.to_string(), lint.severity)).or_default() += 1;
             }
             let lints = lints.iter().map(|lint| lint.id).collect();
-            snapshot.cards.insert(file, CardFile { text, card, lints });
+            let overflows = card_render::fit::overflows_with(&card, &set, &template)
+                .iter()
+                .map(|overflow| overflow.part.field())
+                .collect();
+            snapshot.cards.insert(file, CardFile { text, card, lints, overflows });
         }
         let report = card::design::Report::of(&set, snapshot.cards.values().map(|file| &file.card));
         snapshot.gap_total = report.gaps().iter().map(|gap| gap.missing().max(0)).sum();
@@ -95,6 +103,16 @@ impl Snapshot {
             }
         }
         out
+    }
+
+    /// Card files with more text that doesn't fit than `before` (new ones
+    /// with any): "card/x.toml: rules_text".
+    pub fn new_overflows(&self, before: &Snapshot) -> Vec<String> {
+        self.cards
+            .iter()
+            .filter(|(path, now)| now.overflows.len() > before.cards.get(*path).map_or(0, |was| was.overflows.len()))
+            .map(|(path, now)| format!("{path}: {}", now.overflows.join(", ")))
+            .collect()
     }
 
     /// The card files that are new since `before` (by path).
