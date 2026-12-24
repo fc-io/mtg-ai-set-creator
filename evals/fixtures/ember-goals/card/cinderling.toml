@@ -1,0 +1,10 @@
+name = "Cinderling"
+mana_cost = "{R}"
+type_line = "Creature — Elemental"
+rarity = "common"
+collector_number = "002"
+art_prompt = "A small crackling elemental of fresh lava scrambling over black glass rocks"
+rules_text = "Haste\nSacrifice this creature: It deals 1 damage to any target."
+power = "1"
+toughness = "1"
+archetype = ["BR"]

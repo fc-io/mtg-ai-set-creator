@@ -4,3 +4,6 @@ examples/sample-set/export/
 # The app's history of a set (card::history).
 .mtg/
 __pycache__/
+
+# Agent eval reports (docs/agent-evals.md).
+evals/results/

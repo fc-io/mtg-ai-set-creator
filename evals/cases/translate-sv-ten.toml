@@ -1,0 +1,28 @@
+title = "Translate 10 cards to Swedish"
+fixture = "../examples/sample-set"
+tags = ["translation"]
+request = "Translate these 10 cards to Swedish: Lightning Bolt, Llanowar Elves, Counterspell, Dark Ritual, Divination, Pacifism, Ornithopter, Kabuto Moth, Moss Kami and Bonesplitter. Names, rules text and flavor text."
+judge_notes = "Swedish Magic templating (as the Swedish printings and the set's dictionary word it); names that sound natural in Swedish."
+
+# The set switched to Swedish, as Language on its Preview does.
+[[files]]
+path = "set.toml"
+text = '''
+name = "Sample Set"
+code = "SMP"
+language = "sv"
+art_style = "classic-painterly"
+'''
+
+[[checks]]
+kind = "fields"
+files = ["card/lightning_bolt.toml", "card/llanowar_elves.toml", "card/counterspell.toml", "card/dark_ritual.toml", "card/divination.toml", "card/pacifism.toml", "card/ornithopter.toml", "card/kabuto_moth.toml", "card/moss_kami.toml", "card/bonesplitter.toml"]
+has = ["lang.sv.name", "lang.sv.rules_text"]
+
+[[checks]]
+kind = "max_changed"
+max = 10
+
+[[checks]]
+kind = "created"
+max = 0

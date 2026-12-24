@@ -1,0 +1,50 @@
+title = "Fix a card's lints (the card tab's Fix lint issues)"
+fixture = "../examples/sample-set"
+tags = ["templating", "smoke"]
+open = "card/ember_scout.toml"
+request = "Fix this card's lint issues (listed in the prompt under the open card): rewrite its fields in modern Oracle templating and the card format, keeping its design. Skip lints that would change what the card does, and say which."
+
+[[files]]
+path = "card/ember_scout.toml"
+text = '''
+name = "Ember Scout"
+mana_cost = "{1}{R}"
+type_line = "Creature - Goblin Scout"
+rarity = "common"
+art_prompt = "A wiry goblin scout crouching on a cliff edge above a burning valley"
+rules_text = "When Ember Scout enters the battlefield, it deals 1 damage to any target."
+power = "2"
+toughness = "1"
+'''
+
+[[checks]]
+kind = "lint_gone"
+file = "card/ember_scout.toml"
+lint = "etb-wording"
+
+[[checks]]
+kind = "lint_gone"
+file = "card/ember_scout.toml"
+lint = "type-line-hyphen"
+
+[[checks]]
+kind = "text"
+file = "card/ember_scout.toml"
+field = "rules_text"
+contains = ["enters", "1 damage to any target"]
+absent = ["the battlefield"]
+
+[[checks]]
+kind = "max_changed"
+max = 1
+
+[scripted]
+answer = '''
+Fixed the enters wording and the type line's dash.
+
+```actions
+{"actions": [
+  {"type": "set_fields", "filename": "ember_scout.toml", "fields": {"type_line": "Creature — Goblin Scout", "rules_text": "When this creature enters, it deals 1 damage to any target."}}
+]}
+```
+'''

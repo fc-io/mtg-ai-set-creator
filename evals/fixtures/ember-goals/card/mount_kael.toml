@@ -1,0 +1,6 @@
+name = "Mount Kael"
+type_line = "Land"
+rarity = "uncommon"
+collector_number = "008"
+art_prompt = "A towering volcano with three small blue springs glinting near its snowy summit"
+rules_text = "{T}: Add {C}.\n{T}, Pay 1 life: Add {B} or {R}."

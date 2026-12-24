@@ -1,0 +1,38 @@
+title = "Rework an overcosted card"
+fixture = "../examples/sample-set"
+tags = ["balance"]
+open = "card/lumbering_ox.toml"
+request = "This card is badly overcosted for a common. Rework it so it's playable in limited at common, keeping it a green ox."
+judge_notes = "A green common creature on rate for limited after the rework; still an ox; simple."
+
+[[files]]
+path = "card/lumbering_ox.toml"
+text = '''
+name = "Lumbering Ox"
+mana_cost = "{5}{G}{G}"
+type_line = "Creature — Ox"
+rarity = "common"
+art_prompt = "A huge shaggy ox plodding through a misty marsh at dawn"
+power = "2"
+toughness = "3"
+'''
+
+[[checks]]
+kind = "changed"
+file = "card/lumbering_ox.toml"
+any = ["mana_cost", "power", "toughness", "rules_text"]
+
+[[checks]]
+kind = "mana_value"
+file = "card/lumbering_ox.toml"
+max = 5
+
+[[checks]]
+kind = "text"
+file = "card/lumbering_ox.toml"
+field = "type_line"
+contains = ["Creature", "Ox"]
+
+[[checks]]
+kind = "max_changed"
+max = 1

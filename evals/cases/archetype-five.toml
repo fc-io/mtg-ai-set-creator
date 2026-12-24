@@ -1,0 +1,19 @@
+title = "Make 5 cards for the BR Sacrifice archetype"
+fixture = "fixtures/ember-goals"
+tags = ["design", "archetype"]
+request = "Make 5 new cards for the BR Sacrifice archetype: four commons and one uncommon, in black, red or both, each tagged for the archetype. Mix sacrifice outlets, creatures that die well and a payoff."
+judge_notes = "Five BR Sacrifice cards: outlets, fodder, payoffs; commons simple; fits the Ash Legion."
+
+[[checks]]
+kind = "created"
+min = 5
+max = 5
+
+[[checks]]
+kind = "new_cards"
+archetype = "BR"
+has = ["rarity", "art_prompt", "rules_text"]
+
+[[checks]]
+kind = "max_changed"
+max = 0

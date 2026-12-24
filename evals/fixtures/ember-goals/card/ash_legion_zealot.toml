@@ -1,0 +1,12 @@
+name = "Ash Legion Zealot"
+mana_cost = "{B}"
+type_line = "Creature — Human Cleric"
+rarity = "common"
+collector_number = "001"
+art_prompt = "A gaunt cultist in soot-black robes walking toward a river of lava, arms open"
+rules_text = "When this creature dies, each opponent loses 1 life."
+flavor_text = "\"The mountain is hungry. I am the meal.\""
+power = "1"
+toughness = "1"
+archetype = ["BR"]
+lore = ["factions/ash-legion"]

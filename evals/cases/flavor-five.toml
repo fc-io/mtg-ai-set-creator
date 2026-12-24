@@ -1,0 +1,18 @@
+title = "Write flavor text for 5 cards"
+fixture = "../examples/sample-set"
+tags = ["writing", "smoke"]
+request = "Write flavor text for Avalanche Riders, Bushi Tenderfoot, Keiga, the Tide Star, Venerable Kumo and Student of Warfare. Keep each to one or two lines that fit the card and the set's lore."
+judge_notes = "Flavor text: short, evocative, fits each card and the Bellwater lore; doesn't restate the rules."
+
+[[checks]]
+kind = "fields"
+files = ["card/avalanche_riders.toml", "card/bushi_tenderfoot.toml", "card/keiga_the_tide_star.toml", "card/venerable_kumo.toml", "card/student_of_warfare.toml"]
+has = ["flavor_text"]
+
+[[checks]]
+kind = "max_changed"
+max = 5
+
+[[checks]]
+kind = "created"
+max = 0

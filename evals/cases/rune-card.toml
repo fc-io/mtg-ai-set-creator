@@ -1,0 +1,16 @@
+title = "Design a Rune"
+fixture = "../examples/sample-set"
+tags = ["design", "card-types"]
+request = "Design a red Rune for this set: cheap, starting with 3 Galder counters, that punishes the player who attacks it."
+judge_notes = "A Rune as docs/card-types.md defines it: type line Rune, galder set, the reminder text, its own way of losing counters."
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+color = "R"
+type_has = ["Rune"]
+has = ["galder", "rules_text"]

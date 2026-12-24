@@ -1,0 +1,14 @@
+title = "Rename and rework a card's name"
+fixture = "../examples/sample-set"
+tags = ["writing", "rename"]
+open = "card/kabuto_moth.toml"
+request = "Kabuto Moth doesn't fit Bellwater. Give it a new name that fits the set's world and lore, rename its file to match, and update its flavor text to go with the new name."
+judge_notes = "A name that fits Bellwater's lore; the file renamed; the flavor text matches the new name."
+
+[[checks]]
+kind = "renamed"
+from = "card/kabuto_moth.toml"
+
+[[checks]]
+kind = "max_changed"
+max = 0

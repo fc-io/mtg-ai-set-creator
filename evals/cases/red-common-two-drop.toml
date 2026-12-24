@@ -1,0 +1,34 @@
+title = "Design a red common 2-drop creature"
+fixture = "../examples/sample-set"
+tags = ["design", "smoke"]
+request = "Design a red common two-drop creature for this set: something an aggro deck is happy to play on turn two."
+judge_notes = "A red common 2-drop for limited aggro: on rate (2 mana, about 2 or 3 power), simple at common (New World Order)."
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+color = "R"
+rarity = "common"
+mana_value = 2
+type_has = ["Creature"]
+has = ["art_prompt", "power", "toughness"]
+
+[[checks]]
+kind = "max_changed"
+max = 0
+
+# The answer the `scripted` backend gives: a reference answer that passes.
+[scripted]
+answer = '''
+Here is a red common two-drop for the aggro deck.
+
+```actions
+{"actions": [
+  {"type": "create_card", "filename": "ember_hound.toml", "toml": "name = \"Ember Hound\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Creature — Elemental Dog\"\nrarity = \"common\"\nart_prompt = \"A hound of smoldering coals loping across a ruined bridge at dusk\"\nrules_text = \"Haste\"\nflavor_text = \"It never stops running, so it never cools.\"\npower = \"2\"\ntoughness = \"1\"\n"}
+]}
+```
+'''

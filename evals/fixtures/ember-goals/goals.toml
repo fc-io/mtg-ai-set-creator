@@ -1,0 +1,3 @@
+# The set's goals: a small 40-card cube-sized set.
+preset = "default"
+size = 40

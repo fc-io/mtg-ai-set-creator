@@ -1,0 +1,17 @@
+title = "Fill skeleton gaps (the set page's ✦ Fill skeleton gaps)"
+fixture = "fixtures/ember-goals"
+tags = ["design", "goals"]
+preset = "fill-gaps"
+
+[[checks]]
+kind = "created"
+min = 5
+max = 5
+
+[[checks]]
+kind = "gaps_reduced"
+by = 4
+
+[[checks]]
+kind = "new_cards"
+has = ["archetype", "art_prompt"]

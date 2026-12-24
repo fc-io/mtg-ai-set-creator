@@ -1,0 +1,9 @@
+name = "Smoke Reading"
+mana_cost = "{1}{B}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "004"
+art_prompt = "A priest peering into a column of dark smoke rising from a brazier of bones"
+rules_text = "As an additional cost to cast this spell, sacrifice a creature.\nDraw three cards."
+archetype = ["BR"]
+lore = ["factions/ash-legion"]

@@ -1,0 +1,8 @@
+name = "Kite-Shield Charge"
+mana_cost = "{W}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "007"
+art_prompt = "A line of shield-bearers charging downhill through falling ash"
+rules_text = "Target creature gets +1/+2 until end of turn."
+archetype = ["RW"]

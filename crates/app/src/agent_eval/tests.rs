@@ -1,0 +1,211 @@
+//! The runner, end to end with the scripted backend (no LLM), and the
+//! checked-in cases (`evals/cases`).
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use super::*;
+
+fn evals() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../evals")
+}
+
+fn options(evals: &Path, results: &Path) -> Options {
+    Options {
+        evals: evals.to_path_buf(),
+        results: results.to_path_buf(),
+        backend: Choice::Scripted,
+        model: None,
+        effort: None,
+        cases: Vec::new(),
+        tag: None,
+        judge: false,
+        compare: None,
+        timeout: Duration::from_secs(30),
+        keep: false,
+    }
+}
+
+const SET: &str = "name = \"Tiny\"\ncode = \"TNY\"\n";
+const BEAR: &str = "name = \"Grizzly Bears\"\nmana_cost = \"{1}{G}\"\ntype_line = \"Creature — Bear\"\nrarity = \"common\"\nart_prompt = \"A brown bear in a pine forest\"\npower = \"2\"\ntoughness = \"2\"\n";
+
+/// A red common two-drop, as the case asks; or a blue one, which fails
+/// its color check; or an action on a card that isn't there.
+fn case(id: &str, cost: &str, extra: &str) -> String {
+    format!(
+        r###"title = "Make a red two-drop ({id})"
+fixture = "fixtures/tiny"
+tags = ["test"]
+request = "Design a red common two-drop creature."
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+color = "R"
+mana_value = 2
+
+[scripted]
+answer = '''
+Here it is.
+
+```actions
+{{"actions": [
+  {{"type": "create_card", "filename": "hound.toml", "toml": "name = \"Hound\"\nmana_cost = \"{cost}\"\ntype_line = \"Creature — Dog\"\nrarity = \"common\"\nart_prompt = \"A dog by a fire\"\npower = \"2\"\ntoughness = \"2\"\n"}}{extra}
+]}}
+```
+'''
+"###
+    )
+}
+
+fn tiny_evals() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture = dir.path().join("fixtures/tiny");
+    std::fs::create_dir_all(fixture.join("card")).unwrap();
+    std::fs::write(fixture.join("set.toml"), SET).unwrap();
+    std::fs::write(fixture.join("card/grizzly_bears.toml"), BEAR).unwrap();
+    let cases = dir.path().join("cases");
+    std::fs::create_dir_all(&cases).unwrap();
+    std::fs::write(cases.join("a-pass.toml"), case("pass", "{1}{R}", "")).unwrap();
+    let missing = r#",
+  {"type": "set_fields", "filename": "nowhere.toml", "fields": {"flavor_text": "Hm."}}"#;
+    std::fs::write(cases.join("b-fail.toml"), case("fail", "{1}{U}", missing)).unwrap();
+    dir
+}
+
+#[test]
+fn the_runner_scores_a_passing_and_a_failing_case() {
+    let dir = tiny_evals();
+    let results = dir.path().join("results");
+    let options = options(dir.path(), &results);
+    let report = run(&options).unwrap();
+    assert_eq!(report.cases.len(), 2);
+    let pass = report.case("a-pass").unwrap();
+    assert!(pass.passed, "{pass:#?}");
+    assert_eq!(pass.score, 100.0);
+    assert_eq!(pass.actions, 1);
+    assert!(pass.changes.iter().any(|change| change == "Created card/hound.toml"), "{:?}", pass.changes);
+    let fail = report.case("b-fail").unwrap();
+    assert!(!fail.passed);
+    let color = fail.checks.iter().find(|check| check.check.starts_with("new cards")).unwrap();
+    assert!(!color.passed && color.detail.contains("color U (want R)"), "{color:?}");
+    // The action on a card that isn't there failed, the others were made.
+    assert_eq!(fail.failed_actions.len(), 1, "{:?}", fail.failed_actions);
+    assert!(fail.score < pass.score);
+    assert_eq!((report.overall.passed, report.overall.total), (1, 2));
+    // The fixture itself is untouched: each case works on a copy.
+    assert!(!dir.path().join("fixtures/tiny/card/hound.toml").exists());
+
+    // Saved, and compared with on the next run.
+    let json = save(&report, &options, None).unwrap();
+    assert!(json.with_extension("md").is_file());
+    let before: Report = serde_json::from_str(&std::fs::read_to_string(&json).unwrap()).unwrap();
+    let mut better = before.clone();
+    better.cases[1].score += 10.0;
+    better.total_up();
+    let table = better.table(Some(&before));
+    assert!(table.contains("+10.0"), "{table}");
+    assert!(table.contains("overall") && table.contains("(+5.0)"), "{table}");
+    let markdown = better.markdown(Some((&before, "before.json")));
+    assert!(markdown.contains("## b-fail") && markdown.contains("✗ new cards"), "{markdown}");
+}
+
+#[test]
+fn picks_cases_by_id_and_tag() {
+    let dir = tiny_evals();
+    let mut options = options(dir.path(), &dir.path().join("results"));
+    options.cases = vec!["b-fail".into()];
+    assert_eq!(run(&options).unwrap().cases.len(), 1);
+    options.cases = vec!["nope".into()];
+    assert!(run(&options).is_err());
+    options.cases.clear();
+    options.tag = Some("other".into());
+    assert!(run(&options).is_err(), "no cases");
+}
+
+#[test]
+fn a_case_without_a_scripted_answer_is_an_error_not_a_crash() {
+    let dir = tiny_evals();
+    let cases = dir.path().join("cases");
+    let text = std::fs::read_to_string(cases.join("a-pass.toml")).unwrap();
+    let text = &text[..text.find("[scripted]").unwrap()];
+    std::fs::write(cases.join("a-pass.toml"), text).unwrap();
+    let report = run(&options(dir.path(), &dir.path().join("results"))).unwrap();
+    let case = report.case("a-pass").unwrap();
+    assert!(case.error.as_deref().is_some_and(|err| err.contains("no [scripted] answer")), "{case:?}");
+    assert_eq!(case.score, 0.0);
+}
+
+#[test]
+fn parses_the_flags() {
+    let args: Vec<String> =
+        ["--backend", "codex", "--cases", "a, b", "--judge", "--timeout", "90"].iter().map(|s| s.to_string()).collect();
+    let (options, list) = parse_args(&args).unwrap();
+    assert_eq!(options.backend, Choice::Codex);
+    assert_eq!(options.cases, vec!["a".to_string(), "b".to_string()]);
+    assert!(options.judge && !list && !options.keep);
+    assert_eq!(options.timeout, Duration::from_secs(90));
+    assert!(parse_args(&["--backend".into(), "gpt".into()]).is_err());
+    assert!(parse_args(&["--bogus".into()]).is_err());
+}
+
+/// Every checked-in case parses, its fixture and open file are there, the
+/// lints it wants gone are there to begin with, and a fill-gaps preset
+/// has gaps to fill.
+#[test]
+fn the_checked_in_cases_are_sound() {
+    let evals = evals();
+    let cases = case::load_all(&evals.join("cases")).unwrap();
+    assert!(cases.len() >= 8, "{} cases", cases.len());
+    let work = tempfile::tempdir().unwrap();
+    for case in &cases {
+        let root = work.path().join(&case.id);
+        case::copy_set(&case.fixture_dir(&evals), &root).unwrap();
+        case::write_files(&root, &case.files).unwrap();
+        let before = Snapshot::take(&root).unwrap();
+        assert!(before.broken.is_empty(), "{}: {:?}", case.id, before.broken);
+        if let Some(open) = &case.open {
+            assert!(root.join(open).is_file(), "{}: {open}", case.id);
+        }
+        case.message(&root).unwrap();
+        for check in &case.checks {
+            match check {
+                checks::Check::LintGone { file, lint } => {
+                    let lints = &before.cards.get(file).unwrap_or_else(|| panic!("{}: {file}", case.id)).lints;
+                    assert!(lints.contains(&lint.as_str()), "{}: {file} has no {lint} to fix: {lints:?}", case.id);
+                }
+                checks::Check::Fields { files, .. } => {
+                    for file in files {
+                        assert!(before.cards.contains_key(file), "{}: {file}", case.id);
+                    }
+                }
+                checks::Check::Changed { file, .. } | checks::Check::Renamed { from: file } => {
+                    assert!(before.cards.contains_key(file), "{}: {file}", case.id);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The checked-in cases' reference answers pass their own checks.
+#[test]
+fn the_scripted_reference_answers_pass() {
+    let results = tempfile::tempdir().unwrap();
+    let mut options = options(&evals(), results.path());
+    options.cases = case::load_all(&evals().join("cases"))
+        .unwrap()
+        .into_iter()
+        .filter(|case| case.scripted.is_some())
+        .map(|case| case.id)
+        .collect();
+    assert!(!options.cases.is_empty());
+    let report = run(&options).unwrap();
+    for case in &report.cases {
+        assert!(case.passed, "{case:#?}");
+    }
+}

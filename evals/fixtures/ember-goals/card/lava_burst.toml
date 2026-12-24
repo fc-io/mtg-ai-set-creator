@@ -1,0 +1,8 @@
+name = "Lava Burst"
+mana_cost = "{1}{R}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "005"
+art_prompt = "A geyser of molten rock erupting beneath a charging rider"
+rules_text = "Lava Burst deals 3 damage to target creature."
+flavor_text = "Emberfall settles its arguments from below."

@@ -1,0 +1,12 @@
+name = "Spring Warden"
+mana_cost = "{1}{W}"
+type_line = "Creature — Human Soldier"
+rarity = "common"
+collector_number = "003"
+art_prompt = "A stern warrior with a fired-clay kite shield standing before a steaming mountain spring"
+rules_text = "Vigilance"
+flavor_text = "Nine generations, and not one drop given up."
+power = "2"
+toughness = "3"
+archetype = ["WB"]
+lore = ["places/the-cool-springs"]

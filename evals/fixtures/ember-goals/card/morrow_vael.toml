@@ -1,0 +1,11 @@
+name = "Morrow Vael, Smoke Priest"
+mana_cost = "{1}{B}{R}"
+type_line = "Legendary Creature — Human Cleric"
+rarity = "rare"
+collector_number = "006"
+art_prompt = "A tall priest on a throne of cooled lava wreathed in smoke, eyes glowing like embers"
+rules_text = "Whenever another creature you control dies, Morrow Vael deals 1 damage to each opponent and you gain 1 life."
+power = "2"
+toughness = "3"
+archetype = ["BR"]
+lore = ["factions/ash-legion"]

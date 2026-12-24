@@ -14,7 +14,8 @@
 //! without any and `generate-art <set-dir> --all --style <id>` every card's
 //! art in a style ([`art_cli`]), `mtg-ai-set-creator update [--check]` an
 //! update without the window ([`updates::cli`]), `mtg-ai-set-creator init <dir> [--name <name>] [--code <code>]` a new
-//! set project with the default card template in `<dir>/template/`.
+//! set project with the default card template in `<dir>/template/`,
+//! `mtg-ai-set-creator agent-eval` the agent's eval suite ([`agent_eval`]).
 //!
 //! On Windows the release build is a GUI program, so no console window
 //! opens with it; the Windows zip's `mtg-ai-set-creator-cli.exe` is a small
@@ -26,6 +27,7 @@
 
 mod about_dialog;
 mod agent;
+mod agent_eval;
 mod ai_gate;
 mod ai_prompts;
 mod app_icon;
@@ -144,13 +146,14 @@ fn run_subcommand() -> bool {
         "<set-dir> | --version | init <dir> [--name <name>] [--code <code>] | export-cockatrice <set-dir> [out.xml] | render <set-dir>",
         print_cli::USAGE
     ) + &format!(
-        " | {} | {} | {} | {} | {} | {}]",
+        " | {} | {} | {} | {} | {} | {} | {}]",
         updates::cli::USAGE,
         runs_cli::RUNS_USAGE,
         runs_cli::BOOSTERS_USAGE,
         art_cli::USAGE,
         mse_cli::IMPORT_USAGE,
-        mse_cli::EXPORT_USAGE
+        mse_cli::EXPORT_USAGE,
+        agent_eval::USAGE
     );
     match args.first().map(String::as_str) {
         Some("init") => {
@@ -232,6 +235,10 @@ fn run_subcommand() -> bool {
         }
         Some("export-mse") => {
             mse_cli::run_export(&args[1..]);
+            true
+        }
+        Some("agent-eval") => {
+            agent_eval::run_cli(&args[1..]);
             true
         }
         Some("update") => {
