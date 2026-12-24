@@ -23,35 +23,14 @@ pub(crate) fn draw(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32)
     if opacity == 0. {
         return;
     }
-    let (dw, dh) = (dst.width() as i64, dst.height() as i64);
-    let (sw, sh) = (src.width() as i64, src.height() as i64);
-    // tiny-skia rounds a negative edge toward zero and makes the rect at
-    // least a pixel, so a line one pixel wide (or high) just off the left
-    // (or top) edge still draws column (or row) 0, from its clamped
-    // pattern; and it tiles pixmaps over 8191 pixels. Leave those to it.
-    if (sw == 1 && x == -1) || (sh == 1 && y == -1) || dw > 8191 || dh > 8191 {
+    if !plain(dst, src, x, y) {
         let paint = PixmapPaint { opacity, ..Default::default() };
         dst.draw_pixmap(x, y, src.as_ref(), &paint, Transform::identity(), None);
         return;
     }
-    let (x0, x1) = ((x as i64).max(0), (x as i64 + sw).min(dw));
-    let (y0, y1) = ((y as i64).max(0), (y as i64 + sh).min(dh));
-    if x0 >= x1 || y0 >= y1 {
-        return;
-    }
     let unit = &*UNIT;
-    let n = (x1 - x0) as usize;
-    let src_data = src.data();
-    let dst_w = dw as usize;
-    let dst_data = dst.data_mut();
-    for dy in y0..y1 {
-        let sy = (dy - y as i64) as usize;
-        let sx = (x0 - x as i64) as usize;
-        let from = (sy * sw as usize + sx) * 4;
-        let to = (dy as usize * dst_w + x0 as usize) * 4;
-        let row_src = &src_data[from..from + n * 4];
-        let row_dst = &mut dst_data[to..to + n * 4];
-        let pairs = row_src.as_chunks::<4>().0.iter().zip(row_dst.as_chunks_mut::<4>().0);
+    for_rows(dst, src, x, y, |_, row_src, row_dst| {
+        let pairs = row_src.iter().zip(row_dst);
         if opacity == 1. {
             for (s, d) in pairs {
                 match s[3] {
@@ -67,17 +46,79 @@ pub(crate) fn draw(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32)
                 }
             }
         }
-    }
+    });
 }
 
 /// Draws `src` over `dst` at (`x`, `y`) where `mask` (in `dst`'s pixels)
-/// lets it show, its alpha times the mask's.
+/// lets it show, its alpha times the mask's: tiny-skia's `draw_pixmap`
+/// with a mask, which scales the source by `m / 255.0` before blending
+/// (where a mask value is 255, that's the plain draw's arithmetic).
 pub(crate) fn draw_masked(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, mask: &Mask) {
-    dst.draw_pixmap(x, y, src.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(mask));
+    if !plain(dst, src, x, y) || (mask.width(), mask.height()) != (dst.width(), dst.height()) {
+        dst.draw_pixmap(x, y, src.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(mask));
+        return;
+    }
+    let unit = &*UNIT;
+    let coverage = &*COVERAGE;
+    let (mask_w, values) = (mask.width() as usize, mask.data());
+    for_rows(dst, src, x, y, |(dx, dy), row_src, row_dst| {
+        let row_mask = &values[dy * mask_w + dx..][..row_src.len()];
+        for ((s, d), &m) in row_src.iter().zip(row_dst).zip(row_mask) {
+            match (m, s[3]) {
+                (0, _) | (_, 0) => {}
+                (255, 255) => *d = *s,
+                (255, _) => over(unit, s, d, |c| c),
+                _ => {
+                    let k = coverage[m as usize];
+                    over(unit, s, d, |c| c * k)
+                }
+            }
+        }
+    });
+}
+
+/// Whether tiny-skia draws `src` at (`x`, `y`) on `dst` as a plain
+/// whole-pixel copy of the overlap. It rounds a negative edge toward
+/// zero and makes the rect at least a pixel, so a line one pixel wide (or
+/// high) just off the left (or top) edge still draws column (or row) 0
+/// from its clamped pattern; and it tiles pixmaps over 8191 pixels.
+fn plain(dst: &Pixmap, src: &Pixmap, x: i32, y: i32) -> bool {
+    !((src.width() == 1 && x == -1) || (src.height() == 1 && y == -1) || dst.width() > 8191 || dst.height() > 8191)
+}
+
+/// Calls `row` with each row of the overlap of `src` at (`x`, `y`) with
+/// `dst`: where it starts in `dst`, and the pixels of both.
+fn for_rows(
+    dst: &mut Pixmap,
+    src: &Pixmap,
+    x: i32,
+    y: i32,
+    mut row: impl FnMut((usize, usize), &[[u8; 4]], &mut [[u8; 4]]),
+) {
+    let (dw, dh) = (dst.width() as i64, dst.height() as i64);
+    let (sw, sh) = (src.width() as i64, src.height() as i64);
+    let (x0, x1) = ((x as i64).max(0), (x as i64 + sw).min(dw));
+    let (y0, y1) = ((y as i64).max(0), (y as i64 + sh).min(dh));
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let n = (x1 - x0) as usize;
+    let src_pixels = src.data().as_chunks::<4>().0;
+    let dst_pixels = dst.data_mut().as_chunks_mut::<4>().0;
+    let sx = (x0 - x as i64) as usize;
+    for dy in y0..y1 {
+        let sy = (dy - y as i64) as usize;
+        let from = sy * sw as usize + sx;
+        let to = dy as usize * dw as usize + x0 as usize;
+        row((x0 as usize, dy as usize), &src_pixels[from..from + n], &mut dst_pixels[to..to + n]);
+    }
 }
 
 /// `c / 255` as tiny-skia loads a channel: `c as f32 * (1.0 / 255.0)`.
 static UNIT: LazyLock<[f32; 256]> = LazyLock::new(|| std::array::from_fn(|c| c as f32 * (1.0 / 255.0)));
+
+/// A mask value as tiny-skia's mask stage takes it: `m as f32 / 255.0`.
+static COVERAGE: LazyLock<[f32; 256]> = LazyLock::new(|| std::array::from_fn(|m| m as f32 / 255.0));
 
 /// One pixel of source-over in tiny-skia's highp arithmetic; `scale` is
 /// its opacity stage, applied to the source before blending.
