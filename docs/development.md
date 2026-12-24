@@ -996,7 +996,11 @@ in the history, and git stores a restored file's blob once) and
 
 An agent reply that changed cards has an "↶ Undo this reply" chip: it
 writes the updated cards' text from before the reply back and moves the
-cards it created to the archive ("Undo Agent: …"). Agent replies are
+cards it created to the archive ("Undo Agent: …"). The agent reads the
+history too: its recent changes with the request each came from, who
+wrote each field of a card, and the agent's changes the user undid or
+rewrote soon after, which it records in `.mtg/agent/memory.json`
+([agent.md](agent.md#memory)). Agent replies are
 committed with the author "Agent", so History shows "agent" or "you".
 
 Every text tab (`card_tab/history_view.rs`: cards, `set.toml`,

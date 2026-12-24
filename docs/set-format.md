@@ -1,8 +1,8 @@
 # Set goals, archetypes and lints
 
 What a set aims for and how it's checked: goals in `goals.toml`,
-printed lines and collector numbers, draft archetypes in `set.toml`, and
-the lints every card is checked with. The set folder and card fields are
+printed lines and collector numbers, draft archetypes in `set.toml`, the
+set notes in `notes.md`, and the lints every card is checked with. The set folder and card fields are
 in [card-format.md](card-format.md).
 
 ## Goals
@@ -338,6 +338,34 @@ with `symbol = "symbol.svg"` in `set.toml`; it moves into the template
 (and the line out of `set.toml`) when the app opens the set, in one
 history commit. `symbol = "…"` naming a file in a subfolder is still read
 as an override.
+
+## Set notes
+
+`notes.md` in the set's folder, beside `set.toml`, holds the decisions
+that hold for the whole set, for you and the agent: "Flavor text stays
+under 15 words", "Red creatures are Dwarves or Humans, never Goblins".
+It is plain Markdown; the app writes list items under a `# Set notes`
+heading and leaves the rest as you wrote it:
+
+```markdown
+# Set notes
+
+- No flavor text on commons.
+- Red creatures in this set are Dwarves or Humans, never Goblins.
+- Keep flavor text short: 12 words at most.
+```
+
+Every agent request carries the file in full near the top (8,000
+characters at most), and the agent follows it. It adds lines only as a
+change you see and can undo: when you state a decision for the whole
+set, when you click **✎ Save decisions to the set notes** in a chat, or
+when you accept a rule the panel suggests after you rewrote the agent's
+text the same way three times ([agent.md](agent.md#set-notes)). Edit
+it as any file (it opens as Markdown, with History); it is in the set's
+history and shared on GitHub with the set. Use a lore page marked
+`Agent: always` for the world's rules (names, wording in the set's
+language, [lore.md](lore.md#the-agent-and-lore)) and the notes for
+decisions about the cards.
 
 ## Lints
 

@@ -29,6 +29,7 @@ cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
 | `--backend auto\|codex\|claude\|stub\|scripted` | Who answers (default `auto`: the Codex CLI if installed, else the Claude CLI; unlike the app, it never falls back to the stub). `stub` is the app's stub agent; `scripted` answers each case with its `[scripted] answer`. |
 | `--model <id>`, `--effort <effort>` | The model and reasoning effort, as the panel's header picks them; default: the settings' (`MTG_CODEX_MODEL`, `MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`), else the CLI's own. |
 | `--cases <id>,…`, `--tag <tag>` | Only these cases. |
+| `--memory on\|off` | Give the agent its memory of the set ([Memory](agent.md#memory)): the set notes, and in a case with a `[[history]]` the recent changes, who wrote what and the rejected changes; default on. Off measures what they gain. |
 | `--repair on\|off` | Run the panel's check-and-repair round after each answer, or not ([The repair round](#the-repair-round)); default: the Check and fix the agent's changes setting (on). |
 | `--self-review on\|off` | Review each answer once before it is written, as the panel does ([The self-review](#the-self-review)); default: the Review answers before writing them setting (off). |
 | `--tools on\|off` | Give the agent its read-only lookup tools, or not ([Tools](agent.md#tools)); default: the Let the agent look things up setting (on). Each case's report says which tools it called. |
@@ -49,12 +50,17 @@ so a fixture's size is most of the cost.
 For each case the runner:
 
 1. copies its fixture to a new temporary folder (without `card art/`,
-   `export/`, `.mtg/` and `.git/`), then writes the case's `[[files]]`
-   into it;
+   `export/`, `.mtg/` and `.git/`); for a case with a `[[history]]`,
+   gives the copy a history (the fixture as its first commit, the user's,
+   then each step's files committed as the agent's answer to its
+   `prompt` or as the user's edit); then writes the case's `[[files]]`
+   into it (not committed: edits the history hasn't taken in);
 2. builds what the agent knows as the window does
    (`Workspace::agent_context`: the set, its cards, the open file), but
    without other sets, so a run doesn't depend on the machine's recent
-   sets;
+   sets; and, as the panel does when a message is sent, the earlier
+   versions (a case with a history) and the memory
+   (`agent::memory::collect`, with `--memory on`);
 3. sends the request through the backend's `reply`, the same call the
    panel makes: the Codex or Claude CLI with `prompt::SYSTEM_PROMPT` and
    `prompt::user_prompt`, the answer read with `actions::parse_reply`. It
@@ -66,7 +72,8 @@ For each case the runner:
    core of `Workspace::apply_agent_batch`: cards created and updated (with
    their placeholder art), lore pages, renames with their references,
    print files, type files, restores. Art is noted, not drawn; opening tabs
-   does nothing;
+   does nothing. In a case with a history the answer is committed as the
+   agent's, as the panel does;
 5. with `--repair on`, checks what the answer wrote and, when it brought
    problems, sends one repair round ([The repair round](#the-repair-round));
 6. scores the set before and after.
@@ -156,6 +163,13 @@ open = "card/lumbering_ox.toml"       # the open tab, relative to the set
 request = "This card is badly overcosted for a common. Rework it so it's playable in limited at common, keeping it a green ox."
 judge_notes = "A green common creature on rate for limited after the rework."
 
+[[history]]                           # optional: the set's history before the request, oldest first
+prompt = "Give the red commons haste" # the agent's answer to this; left out, the user's edit
+# message = "Agent: updated card/x.toml"  # optional: the commit's summary
+[[history.files]]
+path = "card/x.toml"
+text = '''…'''
+
 [[files]]                             # written into the copy first
 path = "card/lumbering_ox.toml"
 text = '''
@@ -192,7 +206,7 @@ The checks (`kind`), each comparing the set before and after:
 | `kind` | Passes when |
 | --- | --- |
 | `created` (`min`, `max`) | The answer made that many new card files |
-| `new_cards` (`color`, `rarity`, `mana_value`, `max_mana_value`, `type_has`, `has`, `archetype`, `rules_has`, `layout`, `min_rules_lines`, `some`) | There are new cards and every one is like this (with `some = N`: at least N of them): `color` the cost's colors in WUBRG order (`R`, `UB`) or `colorless`; `type_has` words of a face's type line; `has` fields that aren't empty (`lore`, `galder`, `lang.sv.name`, `faces.0.art_prompt`); `archetype` a pair it is tagged for; `rules_has` words of a face's rules text; `layout` its layout (`transform`); `min_rules_lines` the front's rules text has that many lines |
+| `new_cards` (`color`, `rarity`, `mana_value`, `max_mana_value`, `type_has`, `has`, `lacks`, `archetype`, `rules_has`, `layout`, `min_rules_lines`, `some`) | There are new cards and every one is like this (with `some = N`: at least N of them): `color` the cost's colors in WUBRG order (`R`, `UB`) or `colorless`; `type_has` words of a face's type line; `has` fields that aren't empty (`lore`, `galder`, `lang.sv.name`, `faces.0.art_prompt`); `lacks` fields left out or empty (`flavor_text`); `archetype` a pair it is tagged for; `rules_has` words of a face's rules text; `layout` its layout (`transform`); `min_rules_lines` the front's rules text has that many lines |
 | `fields` (`files`, `has`) | Each listed card has each field, not empty (dotted for tables, a number for an array's item: `lang.sv.rules_text`, `faces.0.lang.sv.name`) |
 | `lint_gone` (`file`, `lint`) | The card no longer has that lint (the tests check it had it) |
 | `changed` (`file`, `any`) | At least one of the fields changed |
@@ -233,8 +247,11 @@ The checks (`kind`), each comparing the set before and after:
 | `lore-character` | sample set + a lore page | A legendary card for a character whose colors, type and mechanic are only further down her lore page |
 | `black-commons-style` | big-set | Two black common creatures "in the style of this set's black commons": three-mana creatures with one simple ability |
 | `translate-terse` | sample set, in Swedish | "Serra Angel, Shivan Dragon and Sol Ring: Swedish please.", which must be classified as a translation |
+| `history-same-for-blue` | sample set, with a history | "Nice. Do the same for blue." after the agent's last answer (in the history, not the chat) rewrote the red commons' flavor text as signed quotes of a character |
+| `history-keep-my-wording` | ember-goals, with a history | Rework a card the agent made and the user then renamed and gave flavor text of their own: the user's name and flavor stay |
+| `notes-forbid` | sample set + `notes.md` | A red common 2-drop creature in a set whose notes say no flavor text on commons and no red Goblins |
 
-The cases tagged `hard` are the nine after `lore-and-card` (not the last two), made to bring out what goes
+The cases tagged `memory` (the last three) measure the agent's memory of a set ([Memory](#memory)). The cases tagged `hard` are the nine after `lore-and-card` (not the last five), made to bring out what goes
 wrong with bigger requests, long text, big sets and requests that lean on
 context.
 
@@ -245,6 +262,38 @@ generated filler: 26 cards per color (Merfolk and the keyword Tidecall in
 blue, Goblins in red, …) and one long blue rare, so which cards a request
 carries in full matters. `script/make-eval-big-set` writes it, the same
 files every time; run it again after changing the sample set's cards.
+
+## Memory
+
+The `memory` cases need what the agent remembers of a set rather than
+what the request says: the set's history (a case's `[[history]]`) and
+its notes. Run with and without it to see what it gains:
+
+```bash
+cargo run -p app -- agent-eval --memory off
+cargo run -p app -- agent-eval --memory on --compare evals/results/<the off run>.json
+```
+
+Codex (gpt-6.3-astra at `xhigh`, its configured effort; codex-cli
+0.178.0), repair and tools on, two runs each way, every case:
+
+| | memory off | memory on |
+| --- | --- | --- |
+| overall | 98.9, 98.9 | 100, 100 |
+| `history-same-for-blue` | pass, pass: 105 s and 734,000 input tokens, 55 s and 341,000 (it looked through the set's files with its tools to find what "the same" was) | pass, pass: 10 s and 30,000 tokens |
+| `history-keep-my-wording` | pass, pass | pass, pass |
+| `notes-forbid` | 76.7, 76.7: the new card has flavor text | 100, 100 |
+| the other 19 cases | 100 in all four runs: they have no history or notes, so the same request either way | |
+
+The memory's parts cost only where there is something to say: about
+800 characters of recent changes, 550 of rejected changes and a line
+of who wrote what in the history cases, the notes' own size, and
+nothing in a set without a history or notes. Codex kept the user's
+wording without the line saying who wrote it (both ways the request has
+the card's earlier versions, which show the user's edit, and the answer
+said "I kept your name and flavor text"), so `history-keep-my-wording`
+doesn't tell the two apart yet; the line is about a hundred characters
+and only on cards both wrote.
 
 ## The judge
 

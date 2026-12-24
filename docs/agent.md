@@ -695,6 +695,128 @@ ask for it. The panel reads the versions with
 git off the main thread when the message is sent (`panel/run.rs`); a
 request for a fresh value of one field doesn't carry them.
 
+## Memory
+
+Besides the chat, the agent remembers a set through its history and two
+files of its own (`agent/memory/`): what changed lately and why, who
+wrote each field, which of its changes the user rejected, and the set
+notes. The panel reads them with git off the main thread when a message
+is sent, with the [earlier versions](#earlier-versions)
+(`memory::collect`); each is a part of the request
+([Choosing what goes in full](#choosing-what-goes-in-full)) only when it
+has something to say, so a set without a history or notes pays nothing
+for it. The system prompt says what each means.
+
+### Recent changes
+
+The set's last 8 history commits of the past 7 days that touched cards,
+lore pages, keywords, art styles or the set notes, newest first
+(`memory/recent.rs`, from the commits [Set News](features.md#set-news-n)
+reads): when, who (the user, a collaborator, or the agent's answer to
+the request in its `Prompt` trailer, [Who asked, and which
+AI](#who-asked-and-which-ai)), and per file (4 at most) whether it was
+new, archived or renamed and the fields it changed, before → after
+(values cut at 120 characters). An Undo says so; a commit that only
+adds many files (the set's first snapshot, an import) is left out. At
+most 4,000 characters:
+
+```
+# Recent changes (the set's history, newest first: when, who, the request each came from, and what it changed, before → after; a follow-up such as "do the same for blue" means the latest of these)
+- 5 min ago, your answer to "Rewrite the red commons' flavor text as quotes from Ysolde, the harbor warden" (asked by the user):
+  - card/lightning_bolt.toml (Lightning Bolt): flavor_text: "The sparkmage shrieked, …" → "\"The storm keeps no ledger. I keep it for her.\"\n—Ysolde, harbor warden"
+```
+
+So "Nice. Do the same for blue." works in a new chat, or after the
+chat that made the red change is gone. What a commit changed is read
+once per process (a commit never changes); a resumed session gets the
+part again only when a commit changed it (it is hashed without its
+times).
+
+### Who wrote what
+
+For the open card and each card the request carries whole, the app
+works out who wrote each field's current text from the card's last 20
+versions (`memory/authorship.rs`): the author of the newest version
+that changed it, else of the card's first version. Edits not yet
+committed are the user's, and so is the text an Undo puts back. A card
+both wrote some of gets a line under its TOML naming the user's fields
+(a card only one of them wrote gets none):
+
+```
+Written by the user (keep their text unless the request asks to change these fields): name, flavor_text
+```
+
+The system prompt asks the model to keep that text exactly unless the
+request asks to change the field (by name, or the whole card: "rework
+this card") and to make its change in the other fields. The result is
+kept per card version (its newest commit and its text now), so a
+message costs one `git log` per card. The [repair
+round](#checking-the-agents-changes) says the same for each file with
+problems ("(Written by the user: flavor_text. Leave these as they are
+unless the problem is in one of them; fix it in your own fields
+first.)"), so fixing text that doesn't fit shortens the agent's own
+rules text before the user's flavor text.
+
+### Rejected changes
+
+An agent change the user undid (↶ Undo this reply, an "Undo Agent: …"
+commit), or a field of it the user rewrote within two hours, is recorded
+as a negative example in `.mtg/agent/memory.json` (on this computer
+only, as the chats are): the card, the field, what the agent wrote, what
+the user kept, how (undone or rewritten) and the request it came from
+(`memory/rejected.rs`). It is found in the set's history, so an Undo,
+an edit in the card's tab and one in another program all count; each
+commit is read once (the file keeps the commits it read and the last
+100 rejections). The request carries the 3 most relevant: those of the
+open card and the cards in full, then those of a field the message
+names ("flavor", "rules", "art prompt", "name"), newest first; others
+only from the past day:
+
+```
+# Rejected before (your changes the user undid or rewrote soon after: don't make them again; follow what the user kept)
+- Kilnbound Acolyte (card/gravecall_acolyte.toml) flavor_text, asked "Make a black common creature for the BR sacrifice deck": you wrote "The acolytes sing as they fall."; the user kept "\"Kneel, and the kiln will remember your name.\""
+```
+
+When the same kind of edit comes up 3 times (the same field shortened,
+lengthened, emptied, undone or reworded), the panel suggests a rule for
+the [set notes](#set-notes) above the composer: "You shortened the
+agent's flavor text 3 times. Add to the set notes: “Keep flavor text
+short: 12 words at most.”" with **Add to set notes** and **Not now**
+(`panel/memory.rs`). Nothing is added by itself; either answer is
+recorded, and that rule isn't suggested again. The panel looks again
+after each history commit. Added, the rule is a line in `notes.md`, a
+history step of its own ("Add a rule to notes.md"), and a note in the
+chat.
+
+### Set notes
+
+`notes.md` in the set's folder holds the user's standing decisions for
+the set ([set-format.md](set-format.md#set-notes)). Every request
+carries it in full near the top, right after the set's own rules (lore
+pages marked `Agent: always`, [lore.md](lore.md#the-agent-and-lore)),
+where it changes least, for the prompt caches; cut at 8,000 characters
+with a note. The system prompt asks the model to follow it and, when
+the user states a decision for the whole set ("from now on…") or asks
+to save the chat's decisions, to propose lines with an action:
+
+```json
+{"type": "update_notes", "add": ["Flavor text stays under 15 words."], "remove": ["an outdated line, as written"]}
+```
+
+`add` appends list items (a line the file already has, in any case,
+isn't added twice), `remove` takes lines out by their text; the user's
+own text and order stay. It is written as the dictionary is: a review
+item ("Update notes.md", "1 note added" and each line), a chip and
+**↶ Undo this reply**; no tab opens. A chat with three messages of the
+user's offers **✎ Save decisions to the set notes** above the composer:
+it asks the agent to draft the chat's decisions as one `update_notes`
+([AI prompt: Save decisions to the set notes](#the-ai-prompts-page)),
+shown in the chat as "Save this chat's decisions to the set notes", and
+the answer is written with Undo like any other. The notes are the
+user's file, in the set's history and shared on GitHub with the set.
+Lore pages marked `Agent: always` stay the place for the world's rules
+(names, wording); the notes are for decisions about the cards.
+
 ## Sessions and compaction
 
 Each chat goes on in a session of the CLI that answers it, as a
@@ -1219,7 +1341,9 @@ suite measures how well a model follows them: [agent-evals.md](agent-evals.md)):
   is drawn in (name, id and a line, as context only for its art prompt:
   "don't repeat or contradict it"; [art.md](art.md#content-not-style)) and its lints
   (`card::lint`, one line each with its fix), the earlier versions of
-  the cards the message is about ([Earlier versions](#earlier-versions)), the cards the
+  the cards the message is about ([Earlier versions](#earlier-versions)), the set
+  notes, the recent changes, who wrote the cards' fields and the changes the user
+  rejected ([Memory](#memory)), the cards the
   request is most about in full ([below](#choosing-what-goes-in-full)),
   the last dozen messages of the thread, the lore pages marked `Agent: always` in full near the
   top ([lore.md](lore.md#the-agent-and-lore)), a digest of the set's lore (creature-type pages marked) and, in full, the open lore page and the pages the request is about
@@ -1256,7 +1380,8 @@ suite measures how well a model follows them: [agent-evals.md](agent-evals.md)):
     {"type": "update_lore", "path": "world.md", "markdown": "<the whole page>"},
     {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"},
     {"type": "restore_archived", "id": "20261211-080102-1"},
-    {"type": "update_dictionary", "lang": "sv", "set": {"glossary": {"enters tapped": "kommer in tappat"}}}
+    {"type": "update_dictionary", "lang": "sv", "set": {"glossary": {"enters tapped": "kommer in tappat"}}},
+    {"type": "update_notes", "add": ["Flavor text stays under 15 words."]}
   ],
    "remaining": 9, "more": "9 more cards from the notes: A Sip of Lampblack, …"}
   ```
@@ -1463,11 +1588,11 @@ The request is a list of named parts (`prompt::all_sections`, each a
 `prompt_parts::Section` with a key, label, text, size and priority), in
 an order that puts what changes least first, for the backends' prompt
 caches: the system prompt; `set.toml`, the goals and card types; the
-set's own rules (lore always); the keywords, language and dictionary;
+set's own rules (lore always) and the set notes; the keywords, language and dictionary;
 print runs and other sets; the set facts; the set map; the goals and gaps; the card
-list; the lore digest. Then what depends on the message: art styles,
+list; the lore digest; the recent changes. Then what depends on the message: art styles,
 wording, other sets' cards, the archive, the set's voice, real cards as
-examples, the lore pages in full, what you're working on, the
+examples, the changes the user rejected, the lore pages in full, what you're working on, the
 cards chosen in full, the `@` files, the open card, its earlier
 versions, the thread and the message, last. Which of them go in depends
 on the request's kind ([A setup per kind of
@@ -1480,8 +1605,8 @@ sample set's request takes about a third of its 109,000. When the parts
 outgrow it, `prompt_parts::fit` trims by fixed priority from the bottom:
 the rest (art styles, wording, print runs, other sets, the archive, the
 voice, real cards), then
-the lore digest, the card list, the lore pages in full, the lore always
-pages, the goals and gaps (and the set map), the set facts. A part goes in a smaller form
+the lore digest, the card list, the lore pages in full with the recent
+and rejected changes, the lore always pages with the set notes, the goals and gaps (and the set map), the set facts. A part goes in a smaller form
 when it has one (the card list grouped by color and rarity as "file
 Name {cost}", then file names only, `card_map::smaller`), else it is left
 out with a note naming it and its size. The thread, the message and the
