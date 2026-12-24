@@ -1200,7 +1200,8 @@ suite measures how well a model follows them: [agent-evals.md](agent-evals.md)):
   and the action protocol (print runs and boosters too: [Print runs and
   boosters](#print-runs-and-boosters)), and that its actions are all the
   agent can do: it never claims a change that isn't in the actions block.
-  `user_prompt` adds `set.toml` and `goals.toml` (the goals, from that file
+  `user_prompt` adds, in the order and within the budget of [Choosing what
+  goes in full](#choosing-what-goes-in-full), `set.toml` and `goals.toml` (the goals, from that file
   or an older `set.toml`'s `[targets]`), one line per card
   (file, name, cost with its mana value as the rules count it, `{1}{R} (2)`, type, rarity, number, P/T, rules, whether it has
   flavor text and an art prompt, or "3 art_prompts" for a list), the
@@ -1212,10 +1213,11 @@ suite measures how well a model follows them: [agent-evals.md](agent-evals.md)):
   is drawn in (name, id and a line, as context only for its art prompt:
   "don't repeat or contradict it"; [art.md](art.md#content-not-style)) and its lints
   (`card::lint`, one line each with its fix), the earlier versions of
-  the cards the message is about ([Earlier versions](#earlier-versions)),
+  the cards the message is about ([Earlier versions](#earlier-versions)), the cards the
+  request is most about in full ([below](#choosing-what-goes-in-full)),
   the last dozen messages of the thread, the lore pages marked `Agent: always` in full near the
-  top ([lore.md](lore.md#the-agent-and-lore)), a digest of the set's lore (creature-type pages marked) with the pages linked to the
-  open card and the `@`-referenced cards, and the creature-type pages for their types (or the open lore page), in full ([lore.md](lore.md#the-agent-and-lore),
+  top ([lore.md](lore.md#the-agent-and-lore)), a digest of the set's lore (creature-type pages marked) and, in full, the open lore page and the pages the request is about
+  (linked to its cards, of their creature types, named in the message; [below](#choosing-what-goes-in-full)) ([lore.md](lore.md#the-agent-and-lore),
   `agent/lore.rs`), the print runs and booster files with their status
   (`agent/print/prompt.rs`), and the new message. The card tab's "Fix lint issues" and
   the set page's "✦ Fill skeleton gaps" (up to five cards for the biggest
@@ -1412,6 +1414,80 @@ Magic's evergreen ones; a card counts once per keyword. A "Duplicate
 names" line (`Shock ×2`, any case, basic lands apart) shows only when
 two cards share a name, and the art prompt count names the first five
 cards without one.
+
+### Choosing what goes in full
+
+The card list gives every card a line, its rules cut at 160 characters
+and its flavor text only as "flavor". So the request also gives in full
+the cards it is most about (`agent/relevance.rs`, `agent/card_map.rs`),
+under "The cards this request is most about, in full", each with why it
+was chosen. The app scores each card against the message and the open
+card, deterministically and without an embeddings service:
+
+| Signal | Score |
+| --- | --- |
+| Named in the message: its name, a face's or its translation (a one-word name only as written, so "turn" isn't Turn // Burn), its file (`bolt.toml`, `fire_ice`) | 100 |
+| Open in another tab ("the cards I'm working on"; `AgentContext::open_tabs`) | 80 |
+| Linked to the open card: a token it makes (or that makes it), its meld partner | 40 |
+| Shares a lore page with the open card | 25 |
+| Of a creature type the message names ("Spirits") | 30 |
+| Has a keyword the message names (evergreen or the set's) | 20 |
+| Tagged for an archetype the message names (`BR`, "Sacrifice") | 10 |
+| The colors the message names, else the open card's: the same (8) or one shared (3) | 8 / 3 |
+| The rarity, and the card types (creature, Saga, Equipment, …), the message names, else the open card's | 3, 4 each (2 at most) |
+| A keyword (2 at most) or a creature type shared with the open card | 8 each / 6 |
+| Words of its name, type and rules that few cards have and the message has (weighted by rarity) | up to 12 |
+
+A card needs 12 to go (more than a shared color and rarity); the best
+`relevance::top_k` go (6 in a small set, one more per 12 cards, 16 at
+most), and those scoring 40 or more (named, in a tab, linked) beyond
+that up to `refs::MAX_FILES` (20). The open card and the `@`-referenced
+files are whole already and aren't ranked.
+
+Lore pages are chosen the same way (`relevance::rank_lore`): the pages
+the message names (a title or an "Also known as" name), those linked to
+the open card, the referenced cards and the cards scoring 40 or more,
+the creature-type pages of the types the message names and of those
+cards, then up to two pages sharing two or more rare words with the
+message. They go in full after the pages marked `Agent: always`, within
+`lore::FULL_CHARS` (12,000 characters, 6,000 a page, with
+`lore::cut_note` under a cut one); the digest lists every page.
+
+The request is a list of named parts (`prompt::all_sections`, each a
+`prompt_parts::Section` with a key, label, text, size and priority), in
+an order that puts what changes least first, for the backends' prompt
+caches: the system prompt; `set.toml`, the goals and card types; the
+set's own rules (lore always); the keywords, language and dictionary;
+print runs and other sets; the set facts; the goals and gaps; the card
+list; the lore digest. Then what depends on the message: art styles,
+wording, other sets' cards, the archive, the lore pages in full, the
+cards chosen in full, the `@` files, the open card, its earlier
+versions, the thread and the message, last.
+
+The budget (`prompt_parts::budget_chars`) is 100,000 characters plus
+250 a card, at most 400,000 (about four characters to a token); the
+sample set's request takes about a third of its 109,000. When the parts
+outgrow it, `prompt_parts::fit` trims by fixed priority from the bottom:
+the rest (art styles, wording, print runs, other sets, the archive), then
+the lore digest, the card list, the lore pages in full, the lore always
+pages, the goals and gaps, the set facts. A part goes in a smaller form
+when it has one (the card list grouped by color and rarity as "file
+Name {cost}", then file names only, `card_map::smaller`), else it is left
+out with a note naming it and its size. The thread, the message and the
+cards the request is about (open card, `@` files, the chosen cards,
+earlier versions) are never trimmed. `prompt::plan` gives the parts with
+their sizes and what was trimmed (`Plan::summary`, which the eval
+reports show for each case).
+
+To add a part: build its text in its own module, push a `Section::new(key,
+label, text)` in `prompt::all_sections` where it belongs in the order
+(above the per-message parts if it changes only with the set), give it
+`.priority(…)` (a new `Priority` if none fits), `.per_message()` when it
+depends on the message (`.always()` when a resumed session must get it
+every time), and `.smaller(vec![…])` when it has smaller forms; then a
+test in `agent/prompt_tests.rs` for where it goes and how it trims. A
+resumed session compares parts by key ([Sessions and
+compaction](#sessions-and-compaction)), so a key is never reused.
 
 ### Cards an answer creates
 

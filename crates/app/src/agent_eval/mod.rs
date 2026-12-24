@@ -242,6 +242,7 @@ fn run_case_in(
         stream: Some(stream),
         chat: None,
     };
+    report.prompt = crate::agent::prompt::plan(&request.context, &request.history, &request.message).summary();
     let started = Instant::now();
     let reply = ask(backend, request, options.self_review, options.timeout);
     report.seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;

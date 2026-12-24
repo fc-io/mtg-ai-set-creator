@@ -68,12 +68,12 @@ pub fn always_section(context: &AgentContext) -> String {
     lore::always_section(&pages, open.as_deref())
 }
 
-/// The prompt's lore: the digest of the pages, and the open lore page and
-/// the pages linked to the open card in full ([`lore::in_full`]); empty
-/// when there is none.
-pub fn prompt_section(context: &AgentContext) -> String {
-    let (pages, open, linked) = shown_pages(context);
-    let digest = lore::digest(&pages, &context.set.locale.dict, open.as_deref(), &linked);
+/// The prompt's lore list: a line per page ([`lore::digest`] without
+/// pages in full), or that there are none; stable from one message to
+/// the next. The pages in full go in [`pages_section`].
+pub fn digest_section(context: &AgentContext) -> String {
+    let (pages, _, _) = shown_pages(context);
+    let digest = lore::digest(&pages, &context.set.locale.dict, None, &[]);
     let mut out = String::new();
     match (digest.is_empty(), &context.open_lore) {
         (true, None) => {
@@ -84,12 +84,38 @@ pub fn prompt_section(context: &AgentContext) -> String {
                 if has_folder { " (lore/ has only its README)" } else { "" }
             );
         }
-        (true, Some(_)) | (false, _) => {
+        (true, Some(_)) => {}
+        (false, _) => {
             let _ = writeln!(out, "\n# Lore pages (lore/<id>.md: title — first line)\n{}", digest.trim_end());
         }
     }
+    out
+}
+
+/// The lore pages the request `message` is about, in full
+/// ([`lore::in_full`]): the open lore page, then those
+/// [`super::relevance::rank_lore`] picks for it and the `cards` chosen
+/// for it (the pages linked to them and to the open card, creature-type
+/// pages, the pages it names), each with a note when cut; and which page
+/// is open. Empty when there are none.
+/// AI prompt: agent-request
+pub fn pages_section(context: &AgentContext, message: &str, cards: &[super::relevance::Ranked]) -> String {
+    let (pages, open, _) = shown_pages(context);
+    let linked = super::relevance::rank_lore(context, message, cards, &pages);
+    let mut out = String::new();
+    let shown = lore::in_full(&pages, open.as_deref(), &linked);
+    if !shown.is_empty() {
+        out.push_str("\n# Lore pages in full (the open page and those this request is about)\n");
+    }
+    for shown in shown {
+        let _ = write!(out, "\n## lore/{}.md (in full)\n{}\n", shown.page.id, shown.text);
+        if let Some(len) = shown.cut_from {
+            let _ = writeln!(out, "{}", lore::cut_note(shown.text.chars().count(), len));
+        }
+    }
+    // An open page that isn't on disk yet goes in full on its own.
     if let Some((path, text)) = &context.open_lore
-        && digest.is_empty()
+        && !pages.iter().any(|page| &page.path == path)
     {
         let whole = text.trim();
         let len = whole.chars().count();
@@ -104,6 +130,13 @@ pub fn prompt_section(context: &AgentContext) -> String {
             writeln!(out, "\n# The open lore page: {}\n\"This page\" means it.", card::paths::rel(&context.root, path));
     }
     out
+}
+
+/// The prompt's lore without a message: [`digest_section`] and
+/// [`pages_section`] for the open card and lore page alone.
+#[cfg(test)]
+fn prompt_section(context: &AgentContext) -> String {
+    format!("{}{}", digest_section(context), pages_section(context, "", &[]))
 }
 
 /// How much of the lore page at `path` (its text now `current`) the

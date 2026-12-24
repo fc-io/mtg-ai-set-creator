@@ -154,6 +154,10 @@ pub struct CaseReport {
     pub changes: Vec<String>,
     /// The answer's text, without its actions block (cut at 1,000 characters).
     pub answer: String,
+    /// The request's parts and their sizes in characters, as the budget
+    /// left them (`prompt::plan`'s summary), without the system prompt.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub prompt: String,
 }
 
 /// A case's score, 0–100: 70% the share of its checks that passed, 30%
@@ -340,6 +344,9 @@ impl Report {
                 );
             }
             let _ = writeln!(out, "- {} actions in {:.1} s", case.actions, case.seconds);
+            if !case.prompt.is_empty() {
+                let _ = writeln!(out, "\nThe request's parts (characters):\n\n```\n{}```", case.prompt);
+            }
             if !case.changes.is_empty() {
                 let _ = writeln!(out, "\nChanges:\n");
                 for change in &case.changes {

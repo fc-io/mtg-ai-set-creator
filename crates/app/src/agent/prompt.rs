@@ -126,66 +126,65 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
 }
 
 /// [`user_prompt`]'s text, with the open card's lints or without: the
-/// request context's [`sections`], the thread within its budget and the
-/// message.
+/// request context's parts within the budget ([`plan`]), the thread within
+/// its budget and the message.
 pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], message: &str, lints: bool) -> String {
-    let mut out = joined(&sections(context, message, lints));
     // The thread within its budget, each message whole; the only place it
     // is capped. The app's errors too ("There is no card file x.toml. Did
     // you mean …?"), so the agent can put right what didn't apply.
-    out.push_str(&thread_section(&super::threads::capped_history(history)));
-    out.push_str(&message_section(message));
+    let thread = thread_section(&super::threads::capped_history(history));
+    let message = message_section_for(message);
+    let plan = plan_with(context, &message.1, lints, thread.chars().count() + message.0.chars().count());
+    let mut out = joined(&plan.sections);
+    out.push_str(&thread);
+    out.push_str(&message.0);
     out
 }
 
-/// One part of the request context, as [`sections`] gives them. A
-/// resumed session gets a section again only when it changed
-/// ([`super::session::diff`]).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Section {
-    /// Its name in a session's record of what it saw.
-    pub key: &'static str,
-    /// What it is, for the line that says it is unchanged.
-    pub label: &'static str,
-    pub text: String,
-    /// What its hash is taken of when not `text`: the earlier versions
-    /// without their times ("5 min ago"), which change by themselves.
-    pub stable: Option<String>,
-    /// Sent with every message, changed or not: the files referenced
-    /// with @, the open card and its lints.
-    pub always: bool,
-    /// What it holds depends on the message (the styles it names, the
-    /// archive, the cards it is about): empty, it says nothing about the
-    /// copy the session has.
-    pub per_message: bool,
+/// The message's section and the message itself.
+fn message_section_for(message: &str) -> (String, String) {
+    (message_section(message), message.to_string())
 }
 
-impl Section {
-    fn new(key: &'static str, label: &'static str, text: String) -> Self {
-        Self { key, label, text, stable: None, always: false, per_message: false }
-    }
-
-    fn always(self) -> Self {
-        Self { always: true, ..self }
-    }
-
-    fn per_message(self) -> Self {
-        Self { per_message: true, ..self }
-    }
+/// The request's parts for `message` after the budget
+/// ([`super::prompt_parts::fit`]), with what the thread `history` and
+/// the message take: what a context inspector shows.
+pub fn plan(context: &AgentContext, history: &[(Role, String)], message: &str) -> Plan {
+    let thread = thread_section(&super::threads::capped_history(history));
+    plan_with(context, message, true, thread.chars().count() + message_section(message).chars().count())
 }
+
+fn plan_with(context: &AgentContext, message: &str, lints: bool, request_chars: usize) -> Plan {
+    let budget = super::prompt_parts::budget_chars(context.cards.len());
+    super::prompt_parts::fit(all_sections(context, message, lints), request_chars, budget)
+}
+
+pub use super::prompt_parts::{Plan, Priority, Section};
 
 /// The sections' text, in order.
 pub fn joined(sections: &[Section]) -> String {
     sections.iter().map(|section| section.text.as_str()).collect()
 }
 
-/// The request context for `message`, section by section: set.toml and
-/// the goals, the set's own rules, the card list, the gaps, the language,
-/// the dictionary, the wording, the lore, the art styles, the keywords,
-/// the print files, the archive (for a message about it), the files
-/// referenced with @, the open card (with its lints when `lints`) and the
-/// earlier versions.
+/// The request context for `message`, section by section, after the
+/// budget ([`plan`]; the message alone counted for the request): see
+/// [`all_sections`].
 pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Section> {
+    plan_with(context, message, lints, message_section(message).chars().count()).sections
+}
+
+/// The request context for `message`, section by section, in the
+/// prompt's order: first what changes least, for the backends' prompt
+/// caches (set.toml and the goals, the card types, the set's own rules,
+/// the keywords and the set's own checks, the language and the dictionary, the print files, the
+/// other sets, the facts, the goals and gaps, the card list, the lore
+/// digest), then what depends on the message (the art styles, the
+/// wording, other sets' cards, the archive for a message about it, the
+/// lore pages in full, the cards chosen for it in full, the files
+/// referenced with @, the open card with its lints when `lints`, the
+/// earlier versions). Each has its [`Priority`] for the budget.
+pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Section> {
+    use Priority::*;
     let mut out = Vec::new();
     // The goals are in goals.toml (or an older set.toml's [targets]).
     let mut set = context.set.clone();
@@ -199,31 +198,48 @@ pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Secti
     for file in super::card_type::editable_files(&context.root) {
         let _ = writeln!(text, "Editable card type file: {file}");
     }
-    out.push(Section::new("set", "set.toml and goals.toml", text));
+    out.push(Section::new("set", "set.toml and goals.toml", text).priority(SetFacts));
     // The set's own rules come before the cards they rule.
     let rules = super::lore::always_section(context);
     let rules = if rules.is_empty() { String::new() } else { format!("{}\n\n", rules.trim()) };
-    out.push(Section::new("rules", "The set's own rules", rules));
-    out.push(Section::new("cards", "The card list", card_list(context)));
-    out.push(Section::new("facts", "The set's facts", facts_section(context)));
-    let mut gaps = String::new();
-    target_gaps(&mut gaps, context);
-    out.push(Section::new("goals", "The set's goals and biggest gaps", gaps));
-    out.push(Section::new("language", "The language", language_section(&context.set, &context.cards)));
-    out.push(Section::new("dictionary", "The set's dictionary", super::dictionary::own_section(context)));
-    let wording = super::wording::prompt_section(context, message);
-    out.push(Section::new("wording", "How this set's cards are worded", wording).per_message());
-    out.push(Section::new("lore", "The lore", super::lore::prompt_section(context)));
-    if !context.root.as_os_str().is_empty() {
-        let styles = super::art_style::prompt_section(context, message);
-        out.push(Section::new("art styles", "The art styles", styles).per_message());
-        out.push(Section::new("keywords", "The set's keywords", super::keyword::prompt_section(context)));
-        out.push(Section::new("checks", "The set's own checks", super::custom_checks::prompt_section(context)));
+    out.push(Section::new("rules", "The set's own rules", rules).priority(LoreAlways));
+    let has_root = !context.root.as_os_str().is_empty();
+    if has_root {
+        let keywords = super::keyword::prompt_section(context);
+        out.push(Section::new("keywords", "The set's keywords", keywords).priority(SetFacts));
+        let checks = super::custom_checks::prompt_section(context);
+        out.push(Section::new("checks", "The set's own checks", checks).priority(SetFacts));
+    }
+    out.push(
+        Section::new("language", "The language", language_section(&context.set, &context.cards)).priority(SetFacts),
+    );
+    let dictionary = super::dictionary::own_section(context);
+    out.push(Section::new("dictionary", "The set's dictionary", dictionary).priority(SetFacts));
+    if has_root {
         let print = super::print::prompt::prompt_section(&context.root);
         out.push(Section::new("print", "The print runs and boosters", print));
         // Other sets: a line each, their cards only for a message about them.
         let others = super::other_sets::summary_section(context);
         out.push(Section::new("other sets", "The other sets", others));
+    }
+    out.push(Section::new("facts", "The set's facts", facts_section(context)).priority(SetFacts));
+    let mut gaps = String::new();
+    target_gaps(&mut gaps, context);
+    out.push(Section::new("goals", "The set's goals and biggest gaps", gaps).priority(Goals));
+    out.push(
+        Section::new("cards", "The card list", card_list(context))
+            .priority(SetMap)
+            .smaller(super::card_map::smaller(context)),
+    );
+    out.push(Section::new("lore", "The lore", super::lore::digest_section(context)).priority(LoreDigest));
+    // What depends on the message, after what doesn't.
+    if has_root {
+        let styles = super::art_style::prompt_section(context, message);
+        out.push(Section::new("art styles", "The art styles", styles).per_message());
+    }
+    let wording = super::wording::prompt_section(context, message);
+    out.push(Section::new("wording", "How this set's cards are worded", wording).per_message());
+    if has_root {
         let other_cards = super::other_sets::cards_section(context, message);
         out.push(Section::new("other cards", "Other sets' cards", other_cards).per_message());
         // The deleted files, only for a message about them.
@@ -232,14 +248,19 @@ pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Secti
             out.push(Section::new("archive", "The archive", archive).per_message());
         }
     }
+    let chosen = super::relevance::top_cards(context, message);
+    let pages = super::lore::pages_section(context, message, &chosen);
+    out.push(Section::new("lore pages", "The lore pages in full", pages).per_message().priority(LorePages));
+    let relevant = super::card_map::relevant_section(context, &chosen);
+    out.push(Section::new("relevant", "The cards for this request", relevant).per_message().priority(Relevant));
     // Files referenced with @, ahead of the open card. AI prompt: agent-references
     let references = super::refs::prompt_section(&context.references);
-    out.push(Section::new("references", "Files referenced with @", references).always());
-    out.push(Section::new("open card", "The open card", open_card(context, lints)).always());
+    out.push(Section::new("references", "Files referenced with @", references).always().priority(Relevant));
+    out.push(Section::new("open card", "The open card", open_card(context, lints)).always().priority(Relevant));
     let versions = super::card_history::prompt_section(&context.versions, super::threads::now() as i64);
     out.push(Section {
         stable: Some(super::card_history::prompt_section(&context.versions, 0)),
-        ..Section::new("versions", "The earlier versions", versions).per_message()
+        ..Section::new("versions", "The earlier versions", versions).per_message().priority(Relevant)
     });
     out
 }

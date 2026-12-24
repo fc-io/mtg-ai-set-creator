@@ -315,3 +315,123 @@ fn prompt_has_the_set_facts_the_app_computed() {
     assert!(SYSTEM_PROMPT.contains("don't count, average or number cards yourself"));
     assert!(SYSTEM_PROMPT.contains("Leave collector_number out"));
 }
+
+/// A part for the budget tests.
+fn part(key: &'static str, priority: Priority, chars: usize) -> Section {
+    Section::new(key, key, "x".repeat(chars)).priority(priority)
+}
+
+#[test]
+fn the_budget_trims_from_the_lowest_priority_up() {
+    use super::super::prompt_parts::fit;
+    let parts = || {
+        vec![
+            part("set", Priority::SetFacts, 1_000),
+            part("rules", Priority::LoreAlways, 1_000),
+            part("goals", Priority::Goals, 1_000),
+            part("cards", Priority::SetMap, 5_000).smaller(vec!["g".repeat(2_000), "n".repeat(500)]),
+            part("lore", Priority::LoreDigest, 1_000),
+            part("art styles", Priority::Rest, 3_000),
+            part("wording", Priority::Rest, 1_000),
+            part("relevant", Priority::Relevant, 4_000),
+            part("open card", Priority::Relevant, 1_000),
+        ]
+    };
+    let size = |plan: &Plan, key: &str| plan.sections.iter().find(|s| s.key == key).unwrap().chars();
+    let trimmed =
+        |plan: &Plan| -> Vec<&str> { plan.sections.iter().filter(|s| s.trimmed.is_some()).map(|s| s.key).collect() };
+    // Within the budget: nothing changes.
+    let plan = fit(parts(), 500, 20_000);
+    assert!(trimmed(&plan).is_empty() && plan.used() == 18_500);
+    // A little over: the last of the rest goes first, with a note.
+    let plan = fit(parts(), 500, 18_000);
+    assert_eq!(trimmed(&plan), ["wording"]);
+    assert!(plan.sections.iter().find(|s| s.key == "wording").unwrap().text.contains("left out to fit"));
+    // More: all the rest, then the lore digest, then the card list's
+    // grouped form, which fits.
+    let plan = fit(parts(), 500, 12_000);
+    assert_eq!(trimmed(&plan), ["cards", "lore", "art styles", "wording"]);
+    assert_eq!(size(&plan, "cards"), 2_000);
+    // More still: the card list's names only.
+    let plan = fit(parts(), 500, 9_500);
+    assert_eq!(size(&plan, "cards"), 500, "{}", plan.summary());
+    assert!(!trimmed(&plan).contains(&"goals"));
+    // Much more: the card list, the goals and the rules go too; never the
+    // request's own cards.
+    let plan = fit(parts(), 500, 7_000);
+    assert_eq!(size(&plan, "relevant"), 4_000);
+    assert_eq!(size(&plan, "open card"), 1_000);
+    assert!(trimmed(&plan).contains(&"rules") && trimmed(&plan).contains(&"goals"), "{}", plan.summary());
+    assert!(plan.summary().contains("cards [card list]"), "{}", plan.summary());
+}
+
+/// The sample set as the evals load it, with `open` open.
+fn sample(open: Option<&str>) -> AgentContext {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    crate::agent_eval::context(&root, open, &[]).unwrap()
+}
+
+#[test]
+fn stable_parts_come_first_and_the_request_and_its_cards_last() {
+    let context = sample(Some("card/shivan_dragon.toml"));
+    let prompt = user_prompt(&context, &[], "Make Lightning Bolt cost {1}{R}");
+    let at = |needle: &str| prompt.find(needle).unwrap_or_else(|| panic!("no {needle}"));
+    let order = [
+        "# set.toml",
+        "# Card type definitions",
+        "# Set facts",
+        "# Cards (",
+        "# Lore pages (lore/<id>.md",
+        "# The cards this request is most about, in full",
+        "## lightning_bolt.toml (named in the message",
+        "# The open card: shivan_dragon.toml",
+        "# The user's message",
+    ];
+    for pair in order.windows(2) {
+        assert!(at(pair[0]) < at(pair[1]), "{} before {}", pair[0], pair[1]);
+    }
+    // The same prefix for two messages, up to the parts about the message.
+    let other = user_prompt(&context, &[], "Write flavor text for Serra Angel");
+    let stable = at("# Lore pages (lore/<id>.md");
+    let end = stable + prompt[stable..].find("\n# ").unwrap_or(0);
+    assert_eq!(prompt[..end], other[..end]);
+}
+
+#[test]
+fn a_small_set_still_gets_everything() {
+    let context = sample(None);
+    let plan = plan(&context, &[], "Design a red common 2-drop creature");
+    assert!(plan.used() < plan.budget / 2, "{}", plan.summary());
+    assert!(plan.sections.iter().all(|s| s.trimmed.is_none()), "{}", plan.summary());
+    let prompt = user_prompt(&context, &[], "Design a red common 2-drop creature");
+    for (path, card) in &context.cards {
+        assert!(prompt.contains(&format!("{} | {}", file_name(path), card.full_name())), "{}", card.name);
+    }
+    assert!(!prompt.contains("left out to fit"));
+}
+
+#[test]
+fn a_huge_set_gets_its_card_list_grouped() {
+    let colors = ["W", "U", "B", "R", "G"];
+    let cards: Vec<(PathBuf, Card)> = (0..3_000)
+        .map(|i| {
+            let mut card = Card::named(format!("Generated Card Number {i}"));
+            card.mana_cost = Some(format!("{{2}}{{{}}}", colors[i % 5]));
+            card.type_line = Some("Creature — Elemental Warrior".into());
+            card.rarity = Some(["common", "uncommon", "rare"][i % 3].into());
+            card.rules_text = Some("When this creature enters, look at the top three cards of your library.".into());
+            card.power = Some("2".into());
+            card.toughness = Some("2".into());
+            (PathBuf::from(format!("/set/card/generated_card_number_{i}.toml")), card)
+        })
+        .collect();
+    let context = AgentContext { root: PathBuf::from("/set"), cards, ..Default::default() };
+    let plan = plan(&context, &[], "Make a red rare dragon");
+    let cards = plan.sections.iter().find(|s| s.key == "cards").unwrap();
+    assert!(cards.trimmed.is_some_and(|t| !t.left_out), "{}", plan.summary());
+    assert!(cards.text.contains("grouped by color and rarity"), "{}", &cards.text[..200]);
+    assert!(cards.text.contains("Red rare (200): "), "{}", &cards.text[..300]);
+    assert!(plan.used() <= plan.budget, "{}", plan.summary());
+    let prompt = user_prompt(&context, &[], "Make a red rare dragon");
+    assert!(prompt.contains("generated_card_number_2999.toml Generated Card Number 2999 {2}{G}"));
+}
