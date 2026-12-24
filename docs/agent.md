@@ -47,6 +47,11 @@ theirs where its first answer did.
   Each goes on in a session of the Claude or Codex CLI, so a long chat
   sends only what changed with each message, and is summarized when it
   must start over in a new session ([Sessions and compaction](#sessions-and-compaction)).
+- The agent can look things up while it answers, with read-only tools
+  the app provides: a card's whole file, searches of the set's cards and
+  lore, lint and fit checks of its drafts, real cards on Scryfall; the
+  status line says what it looks up, "Looking up 3 cards…"
+  ([Tools](#tools)). Its changes still come only from the answer.
 - Once an answer's changes are written, the app checks them (the card
   parses, new lint errors and warnings, text that doesn't fit the card)
   and asks the agent once to fix what it got wrong
@@ -1006,6 +1011,8 @@ codex exec --json --skip-git-repo-check --sandbox read-only \
   -c approval_policy="never" -c notify=[] \
   -c mcp_servers.<each configured server>.enabled=false \
   --disable plugins --disable apps --disable hooks --disable computer_use … \
+  [-c mcp_servers.mtg_set.command="<this app>" -c mcp_servers.mtg_set.args=["mcp","--set","<set folder>"] \
+   -c mcp_servers.mtg_set.enabled_tools=[…] -c mcp_servers.mtg_set.default_tools_approval_mode="approve" …] \
   -c developer_instructions=<prompt::SYSTEM_PROMPT + "don't use tools"> \
   -C <set folder> [-m <Codex model>] [-c model_reasoning_effort="<effort>"] -
 ```
@@ -1036,6 +1043,12 @@ reasoning effort, but the run is isolated from the rest of it:
   doesn't work: overrides merge into the config's table). A server whose
   name needs quoting can't be named in a `-c` path, so it stays on, with a
   note on stderr;
+- with the [tools](#tools) on, the app's own read-only server, `mtg_set`,
+  is the one MCP server, with only its tools enabled and no approval
+  asked for them (`agent::tools::codex_args`), and the developer
+  instructions say to look things up with those tools only, not the
+  shell; without them, they say not to run commands or read files at
+  all;
 - plugins (and the MCP servers they bring), apps, hooks, browser and
   computer use, sub-agents and memories are disabled with `--disable`.
   Codex refuses to start on a feature name it doesn't know, so only the
@@ -1077,6 +1090,8 @@ folder:
 claude -p --output-format stream-json --verbose --include-partial-messages \
   --model sonnet --system-prompt <prompt::SYSTEM_PROMPT> --tools "" \
   --setting-sources "" --strict-mcp-config --disable-slash-commands \
+  [--mcp-config '{"mcpServers":{"mtg_set":{"type":"stdio","command":"<this app>","args":["mcp","--set","<set folder>"]}}}' \
+   --allowedTools mcp__mtg_set__read_card,mcp__mtg_set__search_cards,…] \
   --session-id <a new UUID> | --resume <the chat's session id> | --no-session-persistence \
   [--effort <effort>]
 ```
@@ -1087,9 +1102,13 @@ compaction](#sessions-and-compaction)), `--no-session-persistence` for a
 fresh value of one field or a merge. Every flag but those goes every
 time; the system prompt too, though a session keeps the one it started
 with (a new one starts a new session). `--fork-session` (a new id for
-each resumed turn) and `--name` aren't used: the chat keeps one id. Every tool is off and no settings, hooks,
+each resumed turn) and `--name` aren't used: the chat keeps one id. Every built-in tool is off and no settings, hooks,
 MCP servers or `CLAUDE.md` files are loaded: the CLI only produces text,
-and the app makes the changes. The process runs on a thread of its own, so
+and the app makes the changes. With the [tools](#tools) on, the app's
+own read-only server is the one MCP server (`--mcp-config`, with
+`--strict-mcp-config` keeping out every other), `--allowedTools` allows
+its tools and nothing else, and the system prompt gets the tools'
+paragraph. The process runs on a thread of its own, so
 the window never waits for it.
 
 - The Claude model setting (`MTG_CLAUDE_MODEL`) picks the model (default
@@ -1101,6 +1120,65 @@ the window never waits for it.
   `claude`.
 
 A message costs about one cent with Sonnet and takes 10–40 seconds.
+
+## Tools
+
+With Settings ▸ Agent ▸ **Let the agent look things up** on (the
+default; `tools` in `[agent]`, `MTG_AGENT_TOOLS`;
+[settings.md](settings.md#every-setting)), the agent has read-only
+tools while it answers, so it can look things up instead of relying only
+on what the request carries. They come from a small MCP server that is
+part of the app (`agent/tools/`): the CLI starts it as
+`mtg-ai-set-creator mcp --set <set folder>` (the same executable, a
+hidden subcommand; [cli.md](cli.md#mcp)), and it speaks the MCP stdio
+protocol (JSON-RPC, a message per line: `initialize`, `tools/list`,
+`tools/call`, `ping`; `agent/tools/server.rs`, no SDK). Each tool is
+marked read-only:
+
+| Tool | What it answers |
+| --- | --- |
+| `read_card` | A card's whole TOML, by file (`bolt.toml`, `red/bolt.toml`) or name |
+| `search_cards` | The set's cards matching every filter given (`text`, `name`, `type`, `color` as WUBRG letters, `colorless` or `multicolor`, `rarity`, `mana_value`, `keyword`), a line each as the card list has them |
+| `read_lore` | A lore page, whole (`characters/keiga.md`) |
+| `search_lore` | The lore pages whose path or text mentions the words, with up to three of their lines |
+| `lint_card` | The app's lints (`card::lint::lint_for_set`) for a card of the set or for proposed TOML |
+| `check_fit` | Whether the name, type line and rules and flavor text fit at a readable size (`card_render::fit`), for a card or proposed TOML |
+| `scryfall_search` | Real cards for a Scryfall query, most played first, as compact Oracle lines (name, cost, type, rarity, P/T, text) |
+| `set_facts` | The [set facts](#set-facts) |
+
+Limits (`agent/tools/calls.rs`):
+
+- Only the open set: cards are found among the set's card files, lore
+  pages through `card::lore::checked_path` (nothing outside `lore/`, no
+  `..`, no hidden files), and a file whose real path (a symlink
+  followed) leaves the set folder is not read. Nothing is ever written.
+- The only network is `scryfall_search`, through `agent/scryfall.rs`, as
+  the balance check uses it: its User-Agent, at most 10 requests a
+  second, answers cached for a day (offline, a stale one). A query is at
+  most 300 characters.
+- Every answer is at most 24,000 characters (longer ones are cut, saying
+  how much was left out); searches give 15 lines unless `limit` asks for
+  up to 40; proposed TOML is at most 40,000 characters; a request line
+  over 256 KB gets an error.
+- A tool that fails (no such card, TOML that doesn't parse) answers with
+  an MCP tool error the model reads.
+
+The system prompt says what the tools are for (`agent::tools::TOOLS_PROMPT`,
+"AI prompt: agent-tools" on the AI Prompts page): look up cards, lore and
+real-card precedent when the request doesn't carry enough, check a draft
+with `lint_card` and `check_fit` before answering with it, a few calls
+rather than every card, and that the tools never change the set:
+changes still go only through the [actions block](#the-protocol), so
+Undo, the history and the review rows work as before. The request still
+carries everything it did; the tools add to it.
+
+While the agent calls tools, the status line says what it looks up so
+far, "Looking up 3 cards, 1 Scryfall search… 0:12", until its text
+starts (`agent::tools::Calls`): from Claude's `tool_use` stream events
+and Codex's `mcp_tool_call` items. Changing the setting starts a new CLI
+session for each chat (its instructions changed).
+
+Turned off, both CLIs run as before: no MCP server, no tools.
 
 ## The protocol
 

@@ -359,7 +359,7 @@ use it ([auto-updates.md](auto-updates.md)). It goes through
 
 ```bash
 mtg-ai-set-creator agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>]
-  [--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>]
+  [--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>]
   [--timeout <s>] [--keep] [--list]
 ```
 
@@ -368,6 +368,18 @@ to the agent backend on a copy of a fixture set and scores the answer;
 prints a table and saves a JSON and a Markdown report in
 `evals/results/`. A developer tool, for a checkout; real backends cost
 money. Details: [agent-evals.md](agent-evals.md).
+
+## `mcp`
+
+```bash
+mtg-ai-set-creator mcp --set <set-dir>
+```
+
+The agent's read-only tools for one set, as an MCP server on stdin and
+stdout (JSON-RPC, a message per line), until stdin closes. The Codex and
+Claude CLIs start it themselves when Let the agent look things up is on;
+it isn't meant to be run by hand. Exits with 2 when the folder has no
+`set.toml`. Details: [agent.md](agent.md#tools).
 
 ## Developer binaries
 
@@ -433,6 +445,7 @@ value an environment variable overrides.
 | `MTG_AGENT` | Agent backend: `auto`, `codex`, `claude` or `stub` | [agent.md](agent.md) |
 | `MTG_CODEX_BIN`, `MTG_CODEX_MODEL` | The Codex CLI and its model | [agent.md](agent.md) |
 | `MTG_CLAUDE_BIN`, `MTG_CLAUDE_MODEL` | The Claude CLI and its model | [agent.md](agent.md) |
+| `MTG_AGENT_TOOLS` | Let the agent look things up (`true` or `false`): its read-only tools | [agent.md](agent.md#tools) |
 | `MTG_REASONING_EFFORT` | The agent's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (Codex's `model_reasoning_effort`, Claude's `--effort`) | [agent.md](agent.md#reasoning-effort) |
 | `MTG_ART` | Art backend: `auto`, `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
 | `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs; Codex at most 3) | [settings.md](settings.md#every-setting) |

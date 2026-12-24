@@ -847,6 +847,11 @@ adds 10 more, and it follows every new commit
 - If Codex can no longer refresh its sign-in, choose **Reconnect Codex**
   under the error to [sign in again](agent.md#reconnecting-codex) without
   leaving the chat.
+- The agent looks things up while it answers, with read-only tools the
+  app provides (cards, lore, lint and fit checks of its drafts, set
+  facts, real cards on Scryfall), "Looking up 3 cards…" in its status
+  line; Settings ▸ Agent ▸ Let the agent look things up turns them off
+  ([agent.md](agent.md#tools)).
 - A chat that designs new cards and reworks existing ones, through the
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
   **stub** that works without either. The panel's header switches the

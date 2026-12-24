@@ -31,6 +31,7 @@ cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
 | `--cases <id>,…`, `--tag <tag>` | Only these cases. |
 | `--repair on\|off` | Run the panel's check-and-repair round after each answer, or not ([The repair round](#the-repair-round)); default: the Check and fix the agent's changes setting (on). |
 | `--self-review on\|off` | Review each answer once before it is written, as the panel does ([The self-review](#the-self-review)); default: the Review answers before writing them setting (off). |
+| `--tools on\|off` | Give the agent its read-only lookup tools, or not ([Tools](agent.md#tools)); default: the Let the agent look things up setting (on). Each case's report says which tools it called. |
 | `--judge` | Also ask the backend to score each answer ([The judge](#the-judge)); one more request per case. Off by default. |
 | `--compare <report.json>` | Show each score's change against an earlier report. |
 | `--evals <dir>` | The folder with `cases/` and `fixtures/` (default `./evals`, else the checkout's). |
