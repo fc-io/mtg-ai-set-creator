@@ -1,0 +1,216 @@
+//! The set notes (`docs/set-format.md`, "Set notes"): `notes.md` in the
+//! set's folder, the decisions that hold for the whole set ("flavor text
+//! stays under 15 words", "no new keywords at common"). Every request
+//! carries it in full near the top, before the cards ([`prompt_section`]),
+//! where it changes least, for the prompt caches. It is the user's file:
+//! the agent proposes additions with `update_notes` ([`add`]), written as
+//! other files are, with a review item and Undo; a rule a repeated edit
+//! suggests goes in with one click ([`super::rejected::Suggestion`]).
+//! Unlike the chats, it is in the set's history and shared on GitHub.
+
+use std::path::Path;
+
+use anyhow::bail;
+use serde_json::Value;
+
+use super::super::print::PrintChange;
+use super::super::{AgentAction, AgentContext};
+
+/// The file, in the set's folder.
+pub const NOTES_FILE: &str = "notes.md";
+/// The most of it a request carries.
+pub const MAX_CHARS: usize = 8_000;
+/// A new file's first line.
+pub const HEADING: &str = "# Set notes";
+/// The start of the action's title, `Update notes.md`.
+pub const TITLE: &str = "Update ";
+
+/// The chat's "Save decisions to the set notes" request.
+/// AI prompt: agent-save-decisions
+pub const SAVE_DECISIONS: &str = "Save this chat's decisions to the set notes: go through our conversation above \
+     and propose, with one update_notes action, a short line for each decision or preference I stated or agreed to \
+     that should hold for the whole set (style, wording, mechanics, what to avoid). Leave out one-off requests, \
+     anything the set notes already say, and anything I didn't decide. If there is nothing to save, say so and \
+     change nothing.";
+/// How the chat shows that request.
+pub const SAVE_DECISIONS_SHOWN: &str = "Save this chat's decisions to the set notes";
+
+pub fn path(root: &Path) -> std::path::PathBuf {
+    root.join(NOTES_FILE)
+}
+
+/// Whether `path` is the set notes of the set at `root`.
+pub fn is_notes(root: &Path, path: &Path) -> bool {
+    path == self::path(root)
+}
+
+/// The set's notes, empty when it has none.
+pub fn read(root: &Path) -> String {
+    if root.as_os_str().is_empty() {
+        return String::new();
+    }
+    std::fs::read_to_string(path(root)).unwrap_or_default()
+}
+
+/// The notes of the set at `root` in full for the request (the AI Prompts
+/// page's example).
+pub fn prompt_section(root: &Path) -> String {
+    prompt_section_of(&read(root))
+}
+
+/// The notes `text` in full for the request, under their heading; empty
+/// for none. AI prompt: agent-notes
+pub fn prompt_section_of(text: &str) -> String {
+    let text = text.trim();
+    if text.is_empty() {
+        return String::new();
+    }
+    let len = text.chars().count();
+    let shown: String = text.chars().take(MAX_CHARS).collect();
+    let mut out = format!(
+        "# The set notes ({NOTES_FILE}: the user's decisions for this set; follow them in every answer, over your \
+         own taste and the design guidelines)\n{shown}\n"
+    );
+    if len > MAX_CHARS {
+        out.push_str(&format!("(Cut: only the first {MAX_CHARS} of its {len} characters are here.)\n"));
+    }
+    out.push('\n');
+    out
+}
+
+/// `text` with `add` appended as list items (a line already there, any
+/// case, isn't added again) and the lines of `remove` taken out; a new
+/// file starts with [`HEADING`].
+pub fn edited(text: &str, add: &[String], remove: &[String]) -> String {
+    let norm = |line: &str| line.trim().trim_start_matches(['-', '*']).trim().to_lowercase();
+    let removed: Vec<String> = remove.iter().map(|line| norm(line)).filter(|line| !line.is_empty()).collect();
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|line| norm(line).is_empty() || !removed.contains(&norm(line)))
+        .map(str::to_string)
+        .collect();
+    if lines.iter().all(|line| line.trim().is_empty()) {
+        lines = vec![HEADING.to_string(), String::new()];
+    }
+    while lines.last().is_some_and(|line| line.trim().is_empty()) {
+        lines.pop();
+    }
+    let had: Vec<String> = lines.iter().map(|line| norm(line)).collect();
+    let mut added = false;
+    for line in add {
+        let line = line.trim().trim_start_matches(['-', '*']).trim();
+        if line.is_empty() || had.contains(&norm(line)) {
+            continue;
+        }
+        // A list after the heading starts after a blank line.
+        if !added && lines.last().is_some_and(|last| last.starts_with('#')) {
+            lines.push(String::new());
+        }
+        added = true;
+        lines.push(format!("- {line}"));
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
+/// Reads an `update_notes` action (`"add"`: lines to add, `"remove"`:
+/// lines to take out, each a string or a list) and adds it to `actions`
+/// as the file's new text; a later one builds on an earlier. Nothing is
+/// added when it changes nothing.
+pub fn add(context: &AgentContext, action: &Value, actions: &mut Vec<AgentAction>) -> anyhow::Result<()> {
+    let lines = |key: &str| -> Vec<String> {
+        match action.get(key) {
+            Some(Value::String(text)) => text.lines().map(str::to_string).collect(),
+            Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let (add, remove) = (lines("add"), lines("remove"));
+    if add.is_empty() && remove.is_empty() {
+        bail!("update_notes needs \"add\" (lines for the set notes) or \"remove\" (lines to take out)");
+    }
+    if context.root.as_os_str().is_empty() {
+        bail!("update_notes needs a set folder");
+    }
+    let path = path(&context.root);
+    let disk = std::fs::read_to_string(&path).unwrap_or_default();
+    let earlier = actions.iter().position(
+        |action| matches!(action, AgentAction::PrintFiles(change) if change.writes.len() == 1 && change.writes[0].0 == path),
+    );
+    let old = match earlier.map(|ix| &actions[ix]) {
+        Some(AgentAction::PrintFiles(change)) => change.writes[0].1.clone().unwrap_or_default(),
+        _ => disk.clone(),
+    };
+    let text = edited(&old, &add, &remove);
+    let summary = summary(&disk, &text);
+    let action = (text != disk).then(|| {
+        AgentAction::PrintFiles(PrintChange {
+            title: format!("{TITLE}{NOTES_FILE}"),
+            summary,
+            writes: vec![(path, Some(text))],
+        })
+    });
+    match (earlier, action) {
+        (Some(ix), Some(action)) => actions[ix] = action,
+        (Some(ix), None) => drop(actions.remove(ix)),
+        (None, Some(action)) => actions.push(action),
+        (None, None) => {}
+    }
+    Ok(())
+}
+
+/// The review list's lines: "2 notes added, 1 removed", then each line.
+fn summary(before: &str, after: &str) -> Vec<String> {
+    let old: Vec<&str> = before.lines().collect();
+    let new: Vec<&str> = after.lines().collect();
+    let added: Vec<&str> = new.iter().filter(|line| !line.trim().is_empty() && !old.contains(line)).copied().collect();
+    let removed: Vec<&str> =
+        old.iter().filter(|line| !line.trim().is_empty() && !new.contains(line)).copied().collect();
+    let count = |n: usize, what: &str| format!("{n} note{} {what}", if n == 1 { "" } else { "s" });
+    let head = match (added.len(), removed.len()) {
+        (a, 0) => count(a, "added"),
+        (0, r) => count(r, "removed"),
+        (a, r) => format!("{}, {r} removed", count(a, "added")),
+    };
+    let mut out = vec![head];
+    out.extend(added.iter().map(|line| format!("+ {}", line.trim())));
+    out.extend(removed.iter().map(|line| format!("− {}", line.trim())));
+    out
+}
+
+/// The stub's answer to [`SAVE_DECISIONS`]: each message of the user's in
+/// `history` that states a decision ("always", "never", "from now on",
+/// "don't") as a line for the notes; nothing when there are none.
+pub fn stub_answer(context: &AgentContext, history: &[(super::super::Role, String)]) -> super::super::AgentReply {
+    use super::super::{AgentReply, Role};
+    let decisions: Vec<String> = history
+        .iter()
+        .filter(|(role, _)| *role == Role::User)
+        .map(|(_, text)| text.trim())
+        .filter(|text| {
+            let lower = text.to_lowercase();
+            ["always", "never", "from now on", "don't", "no more"].iter().any(|word| lower.contains(word))
+                && !text.starts_with(SAVE_DECISIONS_SHOWN)
+        })
+        .map(|text| text.strip_prefix("From now on, ").map(capitalized).unwrap_or_else(|| text.to_string()))
+        .collect();
+    if decisions.is_empty() {
+        return AgentReply::text("I found no decisions for the whole set in this chat, so the notes stay as they are.");
+    }
+    let saved = match decisions.len() {
+        1 => "a decision".to_string(),
+        n => format!("{n} decisions"),
+    };
+    let mut reply = AgentReply::text(format!("I saved {saved} to the set notes."));
+    let action = serde_json::json!({"type": "update_notes", "add": decisions});
+    if let Err(err) = add(context, &action, &mut reply.actions) {
+        reply.errors.push(format!("{err:#}"));
+    }
+    reply
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}

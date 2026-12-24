@@ -8,6 +8,7 @@
 //! call site carries an `AI prompt: <id>` comment; a test checks that each
 //! marker is registered and that every place that sends to an AI has one.
 
+mod memory;
 pub mod view;
 
 use std::fmt::Write as _;
@@ -326,6 +327,7 @@ pub fn all() -> Vec<PromptDoc> {
                     file: "<card file>".into(),
                     name: Some("<card name>".into()),
                     problems: vec![problem("<lint id>", "<the lint's message>", "<the lint's fix>")],
+                    user_written: vec!["<a field the user wrote>".into()],
                 }])
             },
             dynamic: "Per file the answer created or updated that has problems: its path and card name, then each problem: error or warning, the lint's id (parse, text-fit or a lint's), its message and its fix; at most 40 problems. Then, once per kind of lint whose fix the agent writes (art prompts), how to fix it. Then the request context.",
@@ -345,6 +347,7 @@ pub fn all() -> Vec<PromptDoc> {
                             message: "Modern templating says \"enters\", not \"enters the battlefield\".".into(),
                             fix: Some("Use \"enters\"".into()),
                         }],
+                        user_written: Vec::new(),
                     })
                     .collect::<Vec<_>>();
                 let message = crate::agent::check::repair_request(&found);
@@ -766,6 +769,9 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
     ]
+    .into_iter()
+    .chain(memory::docs())
+    .collect()
 }
 
 /// A section's text as Copy copies it.

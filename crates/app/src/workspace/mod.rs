@@ -845,6 +845,7 @@ impl Workspace {
             open_style,
             references: Vec::new(),
             versions: Vec::new(),
+            memory: Default::default(),
             other_sets: crate::agent::other_sets::discover(&project.root),
             recent: project
                 .recent_files

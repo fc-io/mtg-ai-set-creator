@@ -27,6 +27,9 @@ mod job_tests;
 mod links;
 #[cfg(test)]
 mod links_tests;
+mod memory;
+#[cfg(test)]
+mod memory_tests;
 mod mention;
 mod model_menu;
 #[cfg(test)]
@@ -241,6 +244,9 @@ pub struct AgentPanel {
     /// Whether answers are reviewed before they are written, over the
     /// setting (tests; [`crate::agent::self_review`]).
     review: Option<bool>,
+    /// The rule for the set notes a repeated rejection suggests
+    /// ([`memory`]).
+    suggestion: Option<crate::agent::memory::rejected::Suggestion>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -313,6 +319,7 @@ impl AgentPanel {
             art_gate: crate::art::gate::global(),
             checks: None,
             review: None,
+            suggestion: None,
             _subscriptions: subscriptions,
         }
     }
@@ -423,6 +430,8 @@ impl AgentPanel {
             Some(chat) => self.open_chat(&chat.id, cx),
             None => self.new_chat(cx),
         }
+        self.suggestion = None;
+        self.refresh_memory(cx);
     }
 
     fn relative<'a>(&self, path: &'a Path) -> std::borrow::Cow<'a, str> {
@@ -798,6 +807,7 @@ impl Render for AgentPanel {
             .children(self.render_job(cx))
             .children(self.render_setup_banner(cx))
             .children(self.render_queue(cx))
+            .children(self.render_memory(cx))
             .child(
                 div()
                     .p_2()

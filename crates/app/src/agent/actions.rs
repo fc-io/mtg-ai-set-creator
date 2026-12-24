@@ -146,6 +146,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if kind == "update_notes" {
+            if let Err(err) = super::memory::notes::add(context, action, &mut reply.actions) {
+                reply.errors.push(format!("{err:#}"));
+            }
+            continue;
+        }
         if kind == "update_dictionary" {
             if let Err(err) = super::dictionary::add(context, action, &mut reply.actions) {
                 reply.errors.push(format!("{err:#}"));

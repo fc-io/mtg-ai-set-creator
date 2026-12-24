@@ -32,6 +32,7 @@ pub mod keyword;
 pub mod lint_texts;
 pub mod lore;
 pub mod mana_text;
+pub mod memory;
 pub mod models;
 pub mod new_cards;
 pub mod numbers;
@@ -131,6 +132,10 @@ pub struct AgentContext {
     /// set's history ([`card_history`]); the chat fills them in off the
     /// main thread.
     pub versions: Vec<card_history::CardVersions>,
+    /// The set's recent changes, who wrote the cards' fields and the
+    /// changes the user rejected, from its history ([`memory`]); the chat
+    /// fills them in off the main thread with the earlier versions.
+    pub memory: memory::Memory,
     /// The other sets on disk the agent may read and copy cards from
     /// ([`other_sets`]).
     pub other_sets: Vec<other_sets::OtherSet>,

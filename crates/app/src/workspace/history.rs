@@ -288,6 +288,22 @@ impl Workspace {
         }
     }
 
+    /// Adds `rule` to the set notes (`notes.md`, made when missing), as
+    /// one history step: a rule the agent panel suggested, accepted.
+    pub fn add_set_note(&mut self, rule: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root(cx);
+        let path = crate::agent::memory::notes::path(&root);
+        let now = self.current_text(&path, cx).unwrap_or_default();
+        let text = crate::agent::memory::notes::edited(&now, &[rule.to_string()], &[]);
+        if text == now {
+            return;
+        }
+        self.write_text(&path, &text, window, cx);
+        self.refresh_entries_from(cx);
+        self.commit_history(Some(format!("Add a rule to {}", crate::agent::memory::notes::NOTES_FILE)), cx);
+        cx.notify();
+    }
+
     /// Undoes what an agent reply changed, last first: updated cards get
     /// their text from before the reply back, created cards go to the
     /// archive, renamed files go back (a run of renames together). Changes

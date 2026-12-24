@@ -287,6 +287,7 @@ impl AgentPanel {
                 if examples && context.round.is_none() {
                     context.examples = crate::agent::examples::collect(&context, &message);
                 }
+                context.memory = crate::agent::memory::collect(&context, &message);
             }
             let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
             crate::agent::self_review::reply(&*backend, request, review).await

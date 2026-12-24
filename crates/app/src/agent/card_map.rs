@@ -31,6 +31,9 @@ pub fn relevant_section(context: &AgentContext, chosen: &[Ranked]) -> String {
         let len = text.chars().count();
         let shown: String = text.chars().take(super::refs::MAX_FILE_CHARS).collect();
         let _ = writeln!(out, "\n## {} ({})\n```toml\n{shown}\n```", file_name(path), ranked.why.join(", "));
+        if let Some(user) = context.memory.user_fields(path) {
+            out.push_str(&super::memory::authorship::line(user));
+        }
         if len > super::refs::MAX_FILE_CHARS {
             let _ = writeln!(
                 out,

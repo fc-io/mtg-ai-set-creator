@@ -59,6 +59,10 @@ pub struct FileProblems {
     /// The card's name, when it is a card that parses.
     pub name: Option<String>,
     pub problems: Vec<Problem>,
+    /// The card's fields the user wrote, when the agent wrote others
+    /// ([`super::memory::authorship`]): the repair leaves them alone
+    /// unless the problem is in them.
+    pub user_written: Vec<String>,
 }
 
 /// How many problems `found` has.
@@ -98,13 +102,25 @@ pub fn check(root: &Path, applied: &[Applied]) -> Vec<FileProblems> {
         return Vec::new();
     }
     let set = card::project::load_set(root).unwrap_or_default();
-    files
+    let mut found: Vec<FileProblems> = files
         .into_iter()
         .filter_map(|(path, before)| {
             let path = if path.is_absolute() { path } else { root.join(path) };
             check_file(root, &set, &path, before.as_deref())
         })
-        .collect()
+        .collect();
+    // Who wrote the fields of the cards with problems, from the history.
+    if let Some(history) = super::memory::history_of(root) {
+        for file in found.iter_mut().filter(|file| file.name.is_some()) {
+            let Ok(text) = std::fs::read_to_string(root.join(&file.file)) else { continue };
+            if let Some(authorship) = super::memory::authorship::of(&history, &file.file, &text)
+                .filter(super::memory::authorship::Authorship::is_mixed)
+            {
+                file.user_written = authorship.user;
+            }
+        }
+    }
+    found
 }
 
 /// The problems the answer brought to the file at `path`, whose text was
@@ -115,7 +131,9 @@ fn check_file(root: &Path, set: &SetMeta, path: &Path, before: Option<&str>) -> 
     }
     let text = std::fs::read_to_string(path).ok()?;
     let file = card::paths::rel(root, path);
-    let found = |name, problems: Vec<Problem>| (!problems.is_empty()).then_some(FileProblems { file, name, problems });
+    let found = |name, problems: Vec<Problem>| {
+        (!problems.is_empty()).then_some(FileProblems { file, name, problems, user_written: Vec::new() })
+    };
     if !card::project::is_card_file(path) {
         let mut problem = text.parse::<toml::Table>().err().map(|err| parse_problem("TOML", &err.to_string()));
         if problem.is_none() && path == root.join(card::checks::CHECKS_FILE) {
@@ -287,6 +305,14 @@ pub fn repair_request(found: &[FileProblems]) -> String {
         }
         let name = file.name.as_ref().map(|name| format!(" ({name})")).unwrap_or_default();
         let _ = write!(out, "\n{}{name}:\n", file.file);
+        if !file.user_written.is_empty() {
+            let _ = writeln!(
+                out,
+                "(Written by the user: {}. Leave these as they are unless the problem is in one of them; fix it in \
+                 your own fields first.)",
+                file.user_written.join(", ")
+            );
+        }
         for problem in &file.problems {
             if listed >= MAX_LISTED {
                 break;

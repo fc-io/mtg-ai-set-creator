@@ -49,8 +49,12 @@ impl Workspace {
 
     /// Lists the set's commits in the History tab, if it is open.
     pub(super) fn load_timeline(&mut self, cx: &mut Context<Self>) {
-        // News follows the history too.
+        // News follows the history too, and the agent's memory of it.
         self.load_news(cx);
+        let agent = self.agent.downgrade();
+        cx.defer(move |cx| {
+            agent.update(cx, |agent, cx| agent.refresh_memory(cx)).ok();
+        });
         let Some(history) = self.history.clone() else { return };
         let views: Vec<_> = self
             .all_items()

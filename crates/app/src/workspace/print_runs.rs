@@ -287,13 +287,15 @@ impl Workspace {
             }
             // A dictionary (`update_dictionary`) says what it set and opens no tab.
             let is_dictionary = crate::agent::dictionary::is_dictionary(&root, &path);
-            if is_dictionary {
+            // The set notes (`update_notes`) too.
+            let is_notes = crate::agent::memory::notes::is_notes(&root, &path);
+            if is_dictionary || is_notes {
                 chip.changes = change.summary.first().cloned().into_iter().collect();
             }
             chip.before = old;
             applied.push(chip);
             dictionary |= is_dictionary;
-            if !is_dictionary {
+            if !is_dictionary && !is_notes {
                 last = Some(path);
             }
         }

@@ -67,6 +67,7 @@ Print runs and boosters (files in print runs/ and boosters/; the request lists t
 - update_* change only the fields given and don't regenerate: add a generate. generate collates boosters or lays out a run again (it discards hand edits; "reshuffle": true takes a new seed). check reports the warnings to the user and changes nothing.
 - "Print runs for 24 draft boosters" is create_boosters + size_runs + generate + check in one answer; "regenerate X" is generate + check. Size or generate the boosters after changing their runs. Sizing changes runs other booster files use too (they then need regenerating): for an event with its own physical cards, make its runs with create_print_run and list them in sources.
 Earlier versions: the request lists the recent versions of the open card (and of cards referenced with @ or named in the message) from the set's history, each with the fields it changed, before → after, whether you or the user made it. To bring back an earlier value ("the previous flavor", "undo the rename"), take it from there and propose it with set_fields as any edit; don't ask the user to paste it. Only when the value isn't there, say so.
+Memory: "Recent changes" lists the set's last changes, newest first, with the request each came from: a follow-up ("do the same for blue", "now the uncommons") repeats the latest matching change on the new cards, the same fields changed the same way, without asking what was meant. "Written by the user: …" under a card names the fields the user wrote: keep their text exactly unless the request asks to change that field (by its name, or the whole card: "rework this card"); make the change in the other fields. "Rejected before" lists changes of yours the user undid or rewrote soon after: don't make them again, and write like what the user kept. "The set notes" (notes.md) are the user's standing decisions for the set: follow them. When the user states a decision for the whole set ("from now on…", "always…", "never…"), or asks to save the chat's decisions, propose it for the notes: {"type": "update_notes", "add": ["Flavor text stays under 15 words."], "remove": ["an outdated line, as written"]}, a short line per decision, only what the user decided.
 Flags: a card flagged for review has flag = true; the card list shows it as FLAGGED, its row ending with "comments:", the last comments of its review thread (what to look at and people's discussion of what to change), when it has any. Flag a card you think needs a person's look with set_fields {"flag": "short note"}: the app sets flag = true and posts the note to the thread as your comment. Clear the flag once its issue is fixed with {"flag": ""}. A flag is the card's, never a face's (no face).
 Renaming files: {"type": "rename_card", "filename": "singe.toml", "to": "sveda.toml"} renames a card file; the app renames its art versions and part overrides with it and updates its art path, the print runs and the open tabs (don't edit those yourself). "to" is a new file name: snake_case of a name (lowercase a-z, digits and _; write accented letters plain: å and ä as a, ö and ø as o, é as e, ü as u, æ as ae, ß as ss, as the app names new files) plus .toml; a plain name stays in the card's folder, "red/sveda.toml" puts it in card/red/. It must not be a file in the card list nor another rename's new name in the same answer. When asked for file names in the set's language ("rename the card files to the Swedish names"), use the snake_case of each card's name in that language, and only rename files whose name differs. Other actions in the answer may name a renamed card by its old or new file name. Up to 500 renames an answer, apart from the 200 actions. {"type": "rename_lore", "path": "characters/keiga.md", "to": "keiga-tidvatten.md"} renames a lore page the same way (the cards' lore links follow): a plain name keeps the page in its folder; to move it, give its path from lore/'s top ("places/keiga.md", or "lore/keiga.md" for the top of lore/ itself).
 Other sets: the request names the user's other sets ("Other sets") and lists one's cards when the message is about it; @SWE:card/x.toml references are their cards, whole. They are read-only sources: never edit them. To bring a card over, use {"type": "copy_card_from_set", "set": "SWE", "card": "giant_of_hesterslid.toml", "as": "a new name (optional)", "with_art": true, "with_keywords": false, "with_style": false}: the app copies its TOML and translations, and with_art (the default) the image it shows; it gets a new collector number. with_keywords copies set keywords it uses that this set lacks; with_style its art style, else it draws in this set's default. Name the copy in later actions of the same answer by its file (the slug of its name, or of "as") to adapt it to this set when asked ("copy X from SWE and make it blue": copy_card_from_set, then set_fields on it).
@@ -205,6 +206,9 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     let rules = super::lore::always_section(context);
     let rules = if rules.is_empty() { String::new() } else { format!("{}\n\n", rules.trim()) };
     out.push(Section::new("rules", "The set's own rules", rules).priority(LoreAlways));
+    // The user's decisions for the set, in full: as stable as the rules.
+    let notes = super::memory::notes::prompt_section_of(&context.memory.notes);
+    out.push(Section::new("notes", "The set notes", notes).priority(LoreAlways));
     let has_root = !context.root.as_os_str().is_empty();
     if has_root {
         let keywords = super::keyword::prompt_section(context);
@@ -240,6 +244,14 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     };
     out.push(Section::new("cards", "The card list", list).priority(SetMap).smaller(smaller));
     out.push(Section::new("lore", "The lore", super::lore::digest_section(context)).priority(LoreDigest));
+    // The set's last changes: new with each commit, the same for every
+    // message between them.
+    let recent = &context.memory.recent;
+    out.push(Section {
+        stable: Some(super::memory::recent::prompt_section(recent, 0)),
+        ..Section::new("recent", "The recent changes", super::memory::recent::prompt_section(recent, now()))
+            .priority(LorePages)
+    });
     // What depends on the message, after what doesn't.
     if has_root {
         let styles = super::art_style::prompt_section(context, message);
@@ -267,6 +279,8 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     let examples = super::examples::section(&context.examples);
     out.push(Section::new("examples", "Real cards as examples", examples).per_message());
     let chosen = super::relevance::top_cards(context, message);
+    let rejected = rejected_section(context, message, &chosen);
+    out.push(Section::new("rejected", "Changes the user rejected", rejected).per_message().priority(LorePages));
     let pages = super::lore::pages_section(context, message, &chosen);
     out.push(Section::new("lore pages", "The lore pages in full", pages).per_message().priority(LorePages));
     let working = super::working_on::section(context, message, &chosen);
@@ -289,6 +303,29 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
         section.skip("left out by --without");
     }
     out
+}
+
+fn now() -> i64 {
+    super::threads::now() as i64
+}
+
+/// The few changes of the agent's the user rejected that matter most for
+/// `message` about the open card and the `chosen` ones
+/// ([`super::memory::rejected::relevant`]).
+fn rejected_section(context: &AgentContext, message: &str, chosen: &[super::relevance::Ranked]) -> String {
+    let rejected = &context.memory.rejected;
+    if rejected.is_empty() {
+        return String::new();
+    }
+    let files: Vec<String> = context
+        .active
+        .iter()
+        .map(|(path, _)| path.clone())
+        .chain(chosen.iter().map(|ranked| ranked.path.clone()))
+        .filter_map(|path| card::paths::try_rel(&context.root, &path))
+        .collect();
+    let shown = super::memory::rejected::relevant(rejected, &files, message, now());
+    super::memory::rejected::prompt_section(&shown)
 }
 
 /// The card list: a line per card, a flagged card's with the last
@@ -353,6 +390,9 @@ fn open_card(context: &AgentContext, lints: bool) -> String {
     match &context.active {
         Some((path, text)) => {
             let _ = writeln!(out, "\n# The open card: {}\n```toml\n{}\n```", file_name(path), text.trim());
+            if let Some(user) = context.memory.user_fields(path) {
+                out.push_str(&super::memory::authorship::line(user));
+            }
             let card = context.set.parse_card(text).ok();
             if let Some(card) = &card {
                 let styles = match context.root.as_os_str().is_empty() {
