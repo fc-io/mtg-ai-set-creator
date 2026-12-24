@@ -279,11 +279,14 @@ Codex (gpt-6.3-astra at `xhigh`, its configured effort; codex-cli
 
 | | memory off | memory on |
 | --- | --- | --- |
-| overall | 98.9, 98.9 | 100, 100 |
-| `history-same-for-blue` | pass, pass: 105 s and 734,000 input tokens, 55 s and 341,000 (it looked through the set's files with its tools to find what "the same" was) | pass, pass: 10 s and 30,000 tokens |
+| overall | 99.0, 98.1 | 100, 100 |
+| `history-same-for-blue` | pass in 44 s with 373,000 input tokens; 76.7 in 82 s with 579,000 (it gave the quote to the uncommon Counterspell, not the blue commons: the cards don't say the change was for commons). It looked through the set's cards with its tools to guess what "the same" was | pass, pass: 13 s and 31,000 tokens each |
 | `history-keep-my-wording` | pass, pass | pass, pass |
 | `notes-forbid` | 76.7, 76.7: the new card has flavor text | 100, 100 |
-| the other 19 cases | 100 in all four runs: they have no history or notes, so the same request either way | |
+| the other 21 cases | 100 in all four runs: they have no history or notes, so the same request either way | |
+
+(Two runs each way before the set map and the setup per kind of request
+landed gave the same picture: 98.9 and 98.9 against 100 and 100.)
 
 The memory's parts cost only where there is something to say: about
 800 characters of recent changes, 550 of rejected changes and a line

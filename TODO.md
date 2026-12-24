@@ -57,9 +57,9 @@ note what's left of it.
   (recorded in `.mtg/agent/memory.json`, the most relevant few sent;
   three of a kind suggest a rule), and the set notes (`notes.md`, in
   full near the top; `update_notes`, Save decisions to the set notes).
-  With Codex the eval suite went from 98.9 to 100 (`docs/agent-evals.md`,
-  "Memory"); "do the same for blue" from 537,000 input tokens on average
-  to 30,000. Fredrik to try. Left: a keep-my-wording case Codex fails
+  With Codex the eval suite went from 99.0 and 98.1 to 100 and 100
+  (`docs/agent-evals.md`, "Memory"); "do the same for blue" from 476,000
+  input tokens on average (and one failure in two) to 31,000. Fredrik to try. Left: a keep-my-wording case Codex fails
   without the marker; suggestions for a rewrite that isn't shorter,
   longer, emptied or undone only quote the user's latest text; a fresh
   value of one field gets no memory.
