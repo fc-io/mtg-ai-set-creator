@@ -326,8 +326,20 @@ repair round on, 5 cases (`archetype-five`, `balance-overcosted`,
 | input tokens | 126,678, 126,678 | 256,486, 256,451 | +102% |
 | output tokens | 6,239, 5,365 | 7,025, 7,454 | +25% |
 
-All 10 reviews answered `NO CHANGES`: these cases already score 100
+Then once each way on 5 of the `hard` cases (`match-color-big`,
+`planeswalker-three`, `rename-creature-type`, `saga-and-dfc`,
+`translate-tricky`):
+
+| | off | on | change |
+| --- | --- | --- | --- |
+| score | 100.0 | 100.0 | none |
+| passed | 5/5 | 5/5 | none |
+| time (5 cases) | 194 s | 255 s | +31% (the review 5–17 s a case) |
+| input tokens | 136,144 | 304,330 | +124% |
+| output tokens | 11,687 | 14,795 | +27% |
+
+All 15 reviews answered `NO CHANGES`: every case already scored 100
 without a review, so there was nothing for it to gain, and it cost about
-twice the input tokens and 40% more time. It stays off by default.
-Measuring it on harder cases (where answers still fail checks) is what
-would show whether it is worth turning on.
+twice the input tokens and a third more time. It stays off by default.
+Cases where Codex's answers still fail checks are what would show
+whether it is worth turning on.

@@ -571,9 +571,10 @@ text fit).
 Stop ends the review with the answer (nothing is written). The stub
 answers a review with `NO CHANGES`. The eval suite measures what it
 gains: `agent-eval --self-review on|off`
-([agent-evals.md](agent-evals.md#the-self-review)). On five cases that
-already scored 100 without it, every review kept the answer, at about
-twice the input tokens and 40% more time; hence off by default.
+([agent-evals.md](agent-evals.md#the-self-review)). On ten cases (five
+of them the hard ones) that already scored 100 without it, every review
+kept the answer, at about twice the input tokens and a third more time;
+hence off by default.
 
 ## Queued prompts
 
