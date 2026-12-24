@@ -77,15 +77,11 @@ pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &
     let executor = cx.background_executor().clone();
     cx.spawn(async move |cx| {
         let started = Instant::now();
-        let read_root = root.clone();
+        let (read_root, read_set, read_opts) = (root.clone(), set.clone(), opts.clone());
+        // Their keys too: the first loads and fingerprints the template,
+        // tens of milliseconds the window shouldn't wait for as it opens.
         let cards = executor
-            .spawn_with_priority(Priority::Low, async move {
-                warm_order(card::project::card_files(&read_root), WARM_CAP)
-                    .into_iter()
-                    .filter_map(|path| std::fs::read_to_string(&path).ok())
-                    .filter_map(|text| Card::from_toml(&text).ok())
-                    .collect::<Vec<_>>()
-            })
+            .spawn_with_priority(Priority::Low, async move { keyed_cards(&read_root, &read_set, &read_opts) })
             .await;
         // Whether memory has room for more: renders on disk are loaded
         // only while it has.
@@ -101,8 +97,8 @@ pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &
             let full = state.full.as_mut()?;
             room.store(full.has_room(w as usize * h as usize * 4, FULL_BUDGET / 4), Ordering::Relaxed);
             let mut queued = 0;
-            for card in &cards {
-                let key = card_render::cache_key(card, &set, &root, &opts);
+            for (card, key) in &cards {
+                let key = *key;
                 if full.contains(&key) {
                     continue;
                 }
@@ -158,6 +154,20 @@ pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &
     .detach();
 }
 
+/// The cards [`warm`] goes through ([`warm_order`]) that parse, each with
+/// its image's key at `opts`, as a view asks for it.
+fn keyed_cards(root: &Path, set: &SetMeta, opts: &RenderOptions) -> Vec<(Card, blake3::Hash)> {
+    warm_order(card::project::card_files(root), WARM_CAP)
+        .into_iter()
+        .filter_map(|path| std::fs::read_to_string(&path).ok())
+        .filter_map(|text| Card::from_toml(&text).ok())
+        .map(|card| {
+            let key = card_render::cache_key(&card, set, root, opts);
+            (card, key)
+        })
+        .collect()
+}
+
 /// The card files [`warm`] goes through: the first `cap`, in file order.
 pub(super) fn warm_order(mut paths: Vec<PathBuf>, cap: usize) -> Vec<PathBuf> {
     paths.sort();
@@ -204,7 +214,33 @@ fn warm_one(
 mod tests {
     use std::path::PathBuf;
 
-    use super::warm_order;
+    use super::{keyed_cards, warm_order};
+
+    /// What warm queues is keyed as a view of the card at that size asks.
+    #[test]
+    fn warm_keys_each_card_as_a_view_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+        std::fs::create_dir(root.join("card")).unwrap();
+        for name in ["beta", "alpha"] {
+            std::fs::write(
+                root.join(format!("card/{name}.toml")),
+                format!("name = \"{name}\"\ntype_line = \"Creature\"\n"),
+            )
+            .unwrap();
+        }
+        std::fs::write(root.join("card/broken.toml"), "name = ").unwrap();
+        let set = card::project::load_set(root).unwrap();
+        let opts = super::options_for(720);
+        let keyed = keyed_cards(root, &set, &opts);
+        let names: Vec<&str> = keyed.iter().map(|(card, _)| card.name.as_str()).collect();
+        assert_eq!(names, ["alpha", "beta"]);
+        for (card, key) in &keyed {
+            assert_eq!(*key, card_render::cache_key(card, &set, root, &opts));
+        }
+        assert_ne!(keyed[0].1, keyed[1].1);
+    }
 
     #[test]
     fn warm_goes_through_files_in_order_up_to_the_cap() {
