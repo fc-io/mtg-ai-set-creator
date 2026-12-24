@@ -29,6 +29,7 @@ cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
 | `--backend auto\|codex\|claude\|stub\|scripted` | Who answers (default `auto`: the Codex CLI if installed, else the Claude CLI; unlike the app, it never falls back to the stub). `stub` is the app's stub agent; `scripted` answers each case with its `[scripted] answer`. |
 | `--model <id>`, `--effort <effort>` | The model and reasoning effort, as the panel's header picks them; default: the settings' (`MTG_CODEX_MODEL`, `MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`), else the CLI's own. |
 | `--cases <id>,…`, `--tag <tag>` | Only these cases. |
+| `--repair on\|off` | Run the panel's check-and-repair round after each answer, or not ([The repair round](#the-repair-round)); default: the Check and fix the agent's changes setting (on). |
 | `--judge` | Also ask the backend to score each answer ([The judge](#the-judge)); one more request per case. Off by default. |
 | `--compare <report.json>` | Show each score's change against an earlier report. |
 | `--evals <dir>` | The folder with `cases/` and `fixtures/` (default `./evals`, else the checkout's). |
@@ -61,7 +62,9 @@ For each case the runner:
    their placeholder art), lore pages, renames with their references,
    print files, type files, restores. Art is noted, not drawn; opening tabs
    does nothing;
-5. scores the set before and after.
+5. with `--repair on`, checks what the answer wrote and, when it brought
+   problems, sends one repair round ([The repair round](#the-repair-round));
+6. scores the set before and after.
 
 A case is one request. The panel's follow-up rounds for big requests
 ([Big requests](agent.md#big-requests)) and its review list are not part
@@ -83,18 +86,20 @@ Every case reports:
   count as new lints);
 - **new art prompt lints**: `missing-art-prompt`, `art-prompt-language`,
   `art-prompt-style`;
+- **text fit**: cards whose name, type line or rules and flavor text no
+  longer fits at a readable size (`card_render::fit`, as the repair
+  check measures it), or new cards whose text doesn't;
+- **repair**: with `--repair on`, the problems the check found and how
+  many were left after the repair round (`2→0`);
 - **time** and **tokens** (input, cached, output) as the CLI reports them,
   and the cost when it says (Claude);
 - the judge's scores, with `--judge`.
 
-Text fit (whether the rules text fits the text box without shrinking too
-far) is not measured yet: `card_render` has no cheap check for it outside
-drawing the card. It would be one more metric once it does.
-
 A case's **score** is 0 to 100: 70% the share of its checks that passed,
 30% hygiene, which starts at 1 and loses 0.25 for a salvaged answer and
 per broken file, 0.1 per failed action and per new lint error, and 0.05
-per new warning and new art prompt lint. A backend that fails or times
+per new warning, new art prompt lint and card whose text no longer
+fits. A backend that fails or times
 out scores 0. A case **passes** when every check passes and the answer
 was clean (not salvaged, no failed actions, no broken files, no new lint
 errors). The run's **overall** score is the mean of its cases'.
@@ -104,10 +109,10 @@ errors). The run's **overall** score is the mean of its cases'.
 The run ends with a table:
 
 ```
-case                 score       Δ  checks  fail   lints    secs  tokens  result
-fix-lint-etb         100.0       =     4/4     0       0     9.7   29235  pass
-flavor-five          100.0    +3.0     3/3     0       0    34.2   29980  pass
-red-common-two-drop   70.0   -30.0     2/3     0       0    28.6   29758  FAIL new cards: R, common, MV 2, …
+case                 score       Δ  checks  fail  lints  fit  repair    secs  tokens  result
+fix-lint-etb         100.0       =     4/4     0      0    0       –     9.7   29235  pass
+flavor-five          100.0    +3.0     3/3     0      0    0       –    34.2   29980  pass
+red-common-two-drop   70.0   -30.0     2/3     0      0    0       –    28.6   29758  FAIL new cards: R, common, MV 2, …
 overall 90.0 (-9.0) · 2/3 passed · 72 s · 85991 tokens in, 2982 out
 ```
 
@@ -115,7 +120,9 @@ overall 90.0 (-9.0) · 2/3 passed · 72 s · 85991 tokens in, 2982 out
 deltas and one made-up failure to show them.)
 
 `Δ` is the change against `--compare`'s report; `fail` the failed actions;
-`lints` the new errors and warnings. Each run saves
+`lints` the new errors and warnings; `fit` the cards whose text no longer
+fits; `repair` the problems the repair round was asked to fix and how
+many were left (`–`: none ran). Each run saves
 `evals/results/<date>-<time>-<backend>.json` (everything, to compare with
 later) and a `.md` beside it: the backend, model, effort and CLI version,
 the commit (`+dirty` with uncommitted changes), the table, and for each
@@ -159,6 +166,7 @@ max = 1
 answer = '''
 …the answer's text, then its ```actions block…
 '''
+# repair = '''…'''                   # optional: its answer to a repair round
 ```
 
 Instead of `request`, `preset = "fill-gaps"` sends what the set page's
@@ -223,13 +231,33 @@ check (a blue card where red was asked) and has a failed action, and the
 report, its saving and `--compare`'s deltas are checked. Two more tests
 keep the checked-in cases sound: every case parses, its fixture and open
 file are there, each `lint_gone` lint is on the card to begin with, and
-every case with a `[scripted]` reference answer passes with it.
+every case with a `[scripted]` reference answer passes with it. A fourth
+runs a case with and without the repair round: its scripted first
+answer has an old ETB wording, its `[scripted] repair` answer fixes it,
+and the run with the repair scores higher.
 
-## The repair loop
+## The repair round
 
-When the agent panel gains a check-and-repair loop (a second round that
-fixes what the first answer broke), the runner should get a flag to run
-with and without it, so its gain shows as the difference between two
-reports of the same cases. That needs the loop's core outside the panel
-(the GPUI-free part that decides whether to repair and builds the repair
-request), which the runner can then call after step 4 above.
+The panel checks the files each answer wrote and, when the answer
+brought problems (a card that doesn't parse, new lint errors or warnings,
+text that doesn't fit), asks the agent once to fix them
+([Checking the agent's changes](agent.md#checking-the-agents-changes)).
+With `--repair on` the runner does the same, with the same code
+(`agent::check::check` and `check::repair_request`): one repair round
+whose history is the case's request and the answer's text, its answer
+written as the first, then the files checked again against how they
+were before the first answer. Its time and tokens count in the case's.
+A scripted case answers the repair round with its `[scripted] repair`.
+
+To measure what the repair round gains, run the same cases both ways and
+compare:
+
+```bash
+cargo run -p app -- agent-eval --repair off
+cargo run -p app -- agent-eval --repair on --compare evals/results/<the off run>.json
+```
+
+The difference in scores (and in `lints`, `fit` and `fail`) is its
+gain; the difference in time and tokens is its cost. Unlike the panel,
+the repair goes one-shot rather than in the chat's CLI session, so the
+model sees its first answer's text but not its actions block.

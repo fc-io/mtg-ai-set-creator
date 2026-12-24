@@ -394,7 +394,9 @@ it, the way a coding tool compiles and runs the tests after each edit:
 the model sees whether what it wrote is valid instead of only the user
 seeing it (`agent/check.rs`, the panel's `agent/panel/repair.rs`).
 Settings ▸ Agent ▸ **Check and fix the agent's changes** (on by
-default, `check_changes`, [settings.md](settings.md)) turns it off.
+default, `check_changes`, [settings.md](settings.md)) turns it off. The
+eval suite measures what it gains: `agent-eval --repair on|off`
+([agent-evals.md](agent-evals.md#the-repair-round)).
 
 **What is checked.** Each file the answer created or updated (an
 answer's "Created" and "Updated" chips; opened cards, art, renames and
