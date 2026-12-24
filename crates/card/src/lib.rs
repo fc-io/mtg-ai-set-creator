@@ -69,6 +69,7 @@ pub mod reviews;
 pub mod rules_markup;
 pub mod rules_text;
 pub mod set_edit;
+pub mod set_facts;
 pub mod set_lock;
 pub mod set_symbol;
 pub mod stats;
