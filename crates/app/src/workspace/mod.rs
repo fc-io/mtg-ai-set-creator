@@ -507,9 +507,8 @@ impl Workspace {
                 this.settings_changed(window, cx)
             }),
         ];
-        let art_backend = crate::art::choose_backend();
-        cx.set_global(crate::card_tab::ArtBackendName(art_backend.name().to_string().into()));
-        cx.set_global(crate::card_tab::ArtBackendInfo::of(art_backend.as_ref()));
+        // Picked in the background ([`Self::pick_art_backend`], below).
+        let art_backend: Arc<dyn crate::art::ArtBackend> = Arc::new(crate::art::placeholder::PlaceholderBackend);
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
@@ -580,6 +579,7 @@ impl Workspace {
             names_in_english: crate::card_names::in_english(),
             _subscriptions: subscriptions,
         };
+        workspace.pick_art_backend(cx);
         workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));
         workspace.watch_tree_focus(window, cx);
         workspace.retake_lock_when_active(window, cx);

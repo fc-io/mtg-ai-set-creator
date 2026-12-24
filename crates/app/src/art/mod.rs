@@ -13,6 +13,7 @@
 
 pub mod batch;
 pub mod codex;
+pub mod deferred;
 pub mod fal;
 pub mod framing;
 pub mod gate;

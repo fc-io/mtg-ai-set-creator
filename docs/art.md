@@ -366,8 +366,13 @@ crops the rest (the Codex backend crops its images itself).
 
 `art::choose_backend` picks one when the workspace opens, and again when
 the Settings tab's Art section or a key changes (`⌘,`,
-[settings.md](settings.md); the sidebar's "with …" follows). The backend
-setting (`MTG_ART` overrides it):
+[settings.md](settings.md); the sidebar's "with …" follows). It picks in
+the background (`Workspace::pick_art_backend`): asking Codex whether it
+draws (`codex features list`, `codex login status`) takes about a quarter
+of a second, which the window no longer waits for before its first frame
+(startup on a 400-card set went from about 0.52 to 0.25 s). Until the pick
+is in, `art::deferred::Deferred` stands in and waits for it only if it's
+asked to draw. The backend setting (`MTG_ART` overrides it):
 
 | Art backend | Backend |
 | --- | --- |

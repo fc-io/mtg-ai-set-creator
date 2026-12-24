@@ -123,26 +123,44 @@ impl Workspace {
         let art = fingerprint(Key::affects_art, true);
         if art != self.art_fingerprint {
             self.art_fingerprint = art;
-            let task = cx.background_spawn(async { crate::art::choose_backend() });
-            cx.spawn(async move |this, cx| {
-                let backend = task.await;
-                this.update(cx, |this, cx| {
-                    cx.set_global(crate::card_tab::ArtBackendName(backend.name().to_string().into()));
-                    cx.set_global(crate::card_tab::ArtBackendInfo::of(backend.as_ref()));
-                    let takes = backend.takes_references();
-                    this.art_backend = backend;
-                    for tab in this.all_items() {
-                        if let TabItem::Card(tab) = tab {
-                            tab.update(cx, |tab, cx| tab.set_takes_references(takes, cx));
-                        }
-                    }
-                    cx.refresh_windows();
-                    cx.notify();
-                })
-                .ok();
-            })
-            .detach();
+            self.pick_art_backend(cx);
         }
         cx.notify();
+    }
+
+    /// Picks the art backend from the settings in the background (it asks
+    /// the CLIs: a quarter of a second, which opening a window shouldn't
+    /// wait for), then names it in the app's globals and tells the card
+    /// tabs. Until then the window draws with a stand-in that waits for the
+    /// pick if it's asked to draw ([`crate::art::deferred`]). A backend set
+    /// since (a newer pick, a test's) stays.
+    pub(super) fn pick_art_backend(&mut self, cx: &mut Context<Self>) {
+        let standin = Arc::new(crate::art::deferred::Deferred::new(crate::art::choose_backend));
+        self.art_backend = standin.clone();
+        let task = cx.background_spawn({
+            let standin = standin.clone();
+            async move { standin.pick() }
+        });
+        cx.spawn(async move |this, cx| {
+            let backend = task.await;
+            this.update(cx, |this, cx| {
+                if !std::ptr::addr_eq(Arc::as_ptr(&this.art_backend), Arc::as_ptr(&standin)) {
+                    return;
+                }
+                cx.set_global(crate::card_tab::ArtBackendName(backend.name().to_string().into()));
+                cx.set_global(crate::card_tab::ArtBackendInfo::of(backend.as_ref()));
+                let takes = backend.takes_references();
+                this.art_backend = backend;
+                for tab in this.all_items() {
+                    if let TabItem::Card(tab) = tab {
+                        tab.update(cx, |tab, cx| tab.set_takes_references(takes, cx));
+                    }
+                }
+                cx.refresh_windows();
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }

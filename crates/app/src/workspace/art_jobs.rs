@@ -293,9 +293,17 @@ impl Workspace {
         use crate::art::batch::{self, Wait};
         let now = Instant::now();
         let gate_waiting = crate::art::gate::global().waiting();
-        let threshold = batch::stall_after(self.art_backend.seconds_per_image());
-        let parallel = batch::parallel_from_settings().min(self.art_backend.max_parallel());
-        let backend = self.art_backend.name().to_string();
+        // Asked of the backend only with jobs to show: with none (a set
+        // opening), its pick isn't waited for.
+        let (threshold, parallel, backend) = if self.art_jobs.is_empty() {
+            Default::default()
+        } else {
+            (
+                batch::stall_after(self.art_backend.seconds_per_image()),
+                batch::parallel_from_settings().min(self.art_backend.max_parallel()),
+                self.art_backend.name().to_string(),
+            )
+        };
         for tab in self.all_items() {
             let TabItem::Card(tab) = tab else { continue };
             let path = tab.read(cx).path().to_path_buf();
