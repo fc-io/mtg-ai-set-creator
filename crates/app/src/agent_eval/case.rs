@@ -36,6 +36,10 @@ pub struct Case {
     /// relative to the set.
     #[serde(default)]
     pub open: Option<String>,
+    /// Other card files open in tabs, relative to the set ("the cards I'm
+    /// working on").
+    #[serde(default)]
+    pub tabs: Vec<String>,
     /// Free labels (`design`, `translation`), for `--tag`.
     #[serde(default)]
     pub tags: Vec<String>,

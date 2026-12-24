@@ -801,11 +801,23 @@ impl Workspace {
             let tab = tab.read(cx);
             card::art_styles::is_style_file(tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
+        let mut open_tabs: Vec<PathBuf> = Vec::new();
+        for tab in self.all_items() {
+            if let TabItem::Card(tab) = tab {
+                let tab = tab.read(cx);
+                let path = tab.path().to_path_buf();
+                let active = active.as_ref().is_some_and(|(open, _)| *open == path);
+                if tab.is_card() && !active && !open_tabs.contains(&path) {
+                    open_tabs.push(path);
+                }
+            }
+        }
         AgentContext {
             root: project.root.clone(),
             set: project.set.clone(),
             cards,
             active,
+            open_tabs,
             fresh: None,
             open_lore,
             open_style,

@@ -97,6 +97,9 @@ pub struct AgentContext {
     pub cards: Vec<(PathBuf, Card)>,
     /// The active tab's card file and its text as the editor has it.
     pub active: Option<(PathBuf, String)>,
+    /// The other card files open in tabs ("the cards I'm working on"),
+    /// in the tabs' order, without the active one.
+    pub open_tabs: Vec<PathBuf>,
     /// The message asks for a fresh value of one field of the active card
     /// (the sidebar's "Suggest name", …): the prompt leaves the field's
     /// value out, and the answer may only set it ([`fresh`]).

@@ -138,7 +138,7 @@ impl AgentBackend for Scripted {
 /// What the agent knows, as `Workspace::agent_context` builds it: the set,
 /// its cards on disk and the open file. No other sets (a run must not
 /// depend on the machine's recent sets).
-pub fn context(root: &Path, open: Option<&str>) -> anyhow::Result<AgentContext> {
+pub fn context(root: &Path, open: Option<&str>, tabs: &[String]) -> anyhow::Result<AgentContext> {
     let set = card::project::load_set(root)?;
     let cards = card::project::card_files(root)
         .into_iter()
@@ -148,6 +148,11 @@ pub fn context(root: &Path, open: Option<&str>) -> anyhow::Result<AgentContext> 
         })
         .collect();
     let mut context = AgentContext { root: root.to_path_buf(), set, cards, ..Default::default() };
+    for tab in tabs {
+        let path = root.join(tab);
+        anyhow::ensure!(path.is_file(), "the tab {tab} isn't there");
+        context.open_tabs.push(path);
+    }
     if let Some(open) = open {
         let path = root.join(open);
         let text = std::fs::read_to_string(&path).with_context(|| format!("the open file {open} isn't there"))?;
@@ -210,7 +215,7 @@ fn run_case_in(
     };
     let message = case.message(&root)?;
     let request = AgentRequest {
-        context: context(&root, case.open.as_deref())?,
+        context: context(&root, case.open.as_deref(), &case.tabs)?,
         message: message.clone(),
         history: Vec::new(),
         stream: None,
@@ -264,8 +269,13 @@ fn run_case_in(
     report.checks = case.checks.iter().map(|check| check.run(&before, &after)).collect();
     if options.judge {
         let message = judge::message(&message, &reply.text, case.judge_notes.as_deref(), &before, &after);
-        let request =
-            AgentRequest { context: context(&root, None)?, message, history: Vec::new(), stream: None, chat: None };
+        let request = AgentRequest {
+            context: context(&root, None, &[])?,
+            message,
+            history: Vec::new(),
+            stream: None,
+            chat: None,
+        };
         match ask(backend, request, options.timeout) {
             Ok(answer) => report.judge = judge::parse(&answer.text),
             Err(err) => eprintln!("{}: the judge failed: {err:#}", case.id),
@@ -295,7 +305,7 @@ fn repair(
         return Ok(());
     }
     let request = AgentRequest {
-        context: context(root, case.open.as_deref())?,
+        context: context(root, case.open.as_deref(), &case.tabs)?,
         message: check::repair_request(&found),
         history: vec![(Role::User, message.to_string()), (Role::Agent, reply.text.clone())],
         stream: None,
