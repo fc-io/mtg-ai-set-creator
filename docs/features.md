@@ -852,6 +852,15 @@ adds 10 more, and it follows every new commit
   facts, real cards on Scryfall), "Looking up 3 cards…" in its status
   line; Settings ▸ Agent ▸ Let the agent look things up turns them off
   ([agent.md](agent.md#tools)).
+- Each request carries what its kind needs: a design gets a map of what
+  each color is made of, a few of the set's own flavor texts and names,
+  and 3 real Magic cards like the one asked for from Scryfall; a
+  translation the dictionary and wording but not the goals; fixing lints
+  the checks; and every request the text selected in the open card and
+  the cards you opened and edited lately. A big job's rounds get only
+  what is left. **Context ▸** under an answer shows what its request
+  carried, part by part with sizes
+  ([agent.md](agent.md#a-setup-per-kind-of-request), [the inspector](agent.md#the-context-inspector)).
 - A chat that designs new cards and reworks existing ones, through the
   local **Codex CLI** (the default), the **Claude Code CLI**, or a
   **stub** that works without either. The panel's header switches the

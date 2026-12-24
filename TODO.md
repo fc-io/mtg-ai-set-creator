@@ -41,11 +41,14 @@ note what's left of it.
   first for prompt caches, and a size budget trims by fixed priority
   (`agent/prompt_parts.rs`, a list of named parts with sizes). With Codex
   the eval suite went from 96.1 to 100 with repair on, for about 1.3k
-  more input tokens per request (`docs/agent-evals.md`). Left: a context
-  inspector in the panel (`prompt::plan`); a system prompt line asking
-  Sagas, Classes and Runes for their reminder text (without repair the
-  Rune case still fails); maybe a higher `relevance::MIN_SCORE` if the
-  extra tokens matter.
+  more input tokens per request (`docs/agent-evals.md`). Then a set map,
+  the set's voice, real cards as examples, what you're working on
+  (selection, recent cards), a setup per kind of request (parts and
+  effort), focused rounds, the Context inspector and a system prompt
+  line on reminder text: the suite at 100 for 7% fewer input tokens and
+  10% less time (`docs/agent-evals.md`, "The context parts"). Left: the
+  design parts showed no gain at the suite's ceiling (kept small); a
+  harder design case would tell; `relevance::MIN_SCORE` unchanged.
 
 - The agent checks its changes and repairs them: built
   (`docs/agent.md`, "Checking the agent's changes"). After an answer (each

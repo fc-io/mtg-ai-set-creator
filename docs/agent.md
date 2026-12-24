@@ -986,6 +986,12 @@ app turns off).
   flag.
 - **Built-in helper**: no button.
 
+With no pick (Default, and the reasoning effort setting empty), a request
+of some kinds asks for its own effort: `high` to translate and for flavor
+text, `medium` to fix lints, rename and for print runs; design, balance,
+lore and other requests leave it to the CLI ([A setup per kind of
+request](#a-setup-per-kind-of-request)). A pick always wins.
+
 A pick is kept as a model is: for the shown chat from its next request
 on, saved with the chat, and as the default for new chats (the reasoning
 effort setting, `MTG_REASONING_EFFORT`; [settings.md](settings.md#every-setting)).
@@ -1458,24 +1464,29 @@ The request is a list of named parts (`prompt::all_sections`, each a
 an order that puts what changes least first, for the backends' prompt
 caches: the system prompt; `set.toml`, the goals and card types; the
 set's own rules (lore always); the keywords, language and dictionary;
-print runs and other sets; the set facts; the goals and gaps; the card
+print runs and other sets; the set facts; the set map; the goals and gaps; the card
 list; the lore digest. Then what depends on the message: art styles,
-wording, other sets' cards, the archive, the lore pages in full, the
+wording, other sets' cards, the archive, the set's voice, real cards as
+examples, the lore pages in full, what you're working on, the
 cards chosen in full, the `@` files, the open card, its earlier
-versions, the thread and the message, last.
+versions, the thread and the message, last. Which of them go in depends
+on the request's kind ([A setup per kind of
+request](#a-setup-per-kind-of-request)) and, in a big job, on the round
+([A focused context per round](#a-focused-context-per-round)).
 
 The budget (`prompt_parts::budget_chars`) is 100,000 characters plus
 250 a card, at most 400,000 (about four characters to a token); the
 sample set's request takes about a third of its 109,000. When the parts
 outgrow it, `prompt_parts::fit` trims by fixed priority from the bottom:
-the rest (art styles, wording, print runs, other sets, the archive), then
+the rest (art styles, wording, print runs, other sets, the archive, the
+voice, real cards), then
 the lore digest, the card list, the lore pages in full, the lore always
-pages, the goals and gaps, the set facts. A part goes in a smaller form
+pages, the goals and gaps (and the set map), the set facts. A part goes in a smaller form
 when it has one (the card list grouped by color and rarity as "file
 Name {cost}", then file names only, `card_map::smaller`), else it is left
 out with a note naming it and its size. The thread, the message and the
 cards the request is about (open card, `@` files, the chosen cards,
-earlier versions) are never trimmed. `prompt::plan` gives the parts with
+earlier versions, what you're working on) are never trimmed. `prompt::plan` gives the parts with
 their sizes and what was trimmed (`Plan::summary`, which the eval
 reports show for each case).
 
@@ -1488,6 +1499,146 @@ every time), and `.smaller(vec![…])` when it has smaller forms; then a
 test in `agent/prompt_tests.rs` for where it goes and how it trims. A
 resumed session compares parts by key ([Sessions and
 compaction](#sessions-and-compaction)), so a key is never reused.
+
+### The set map
+
+The set facts count the set as a whole; the set map (`card::set_map`,
+`agent/set_map.rs`) says what it is made of, a line per color group
+(rarities, card types, creature types, keywords, mana values and a few
+cards, commons first), the cards tagged for each archetype, and the
+set's mechanics by rarity (the set's own keywords first: New World Order
+shows in how much of a mechanic is at common). It stays within 3,000
+characters however big the set is (fewer names, then fewer types and
+keywords a line, then whole lines). From the big eval set:
+
+```
+# Set map (computed by the app: what each color is made of; the commons first in each e.g.)
+- Blue 34 (C24 U5 R3 M2): creature 26, instant 3, sorcery 3, planeswalker 2 · types Merfolk 16, Wizard 11, Bird 7, Illusion 7 · keywords Tidecall 10, Flying 7 · mana value 1–6 · e.g. Brinewise Mystic, Brinewise Navigator, Brinewise Seer, Deepcurrent Cartographer
+- Black 28 (C23 U4 R0 M1): creature 22, instant 3, sorcery 2, enchantment 1 · types Zombie 8, Human 7, Rogue 7, Vampire 7 · keywords Menace 5, Deathtouch 4, Lifelink 4 · mana value 1–4 · e.g. Ashen Embalmer, Ashen Leech, Ashen Stalker, Bonechill Embalmer
+- …
+- Mechanics by rarity (common/uncommon/rare/mythic): Tidecall 10 (7/2/1/0; set keyword), Flying 19 (10/2/5/2), Lifelink 10 (7/2/0/1), …
+```
+
+It changes only with the set, so it goes with the set's parts, and the
+budget trims it with the goals.
+
+### The set's voice
+
+A few of the set's own flavor texts and card names, as tone examples
+(`agent/voice.rs`): 3 flavor texts and 8 names, 1,000 characters at
+most. The choice is deterministic: the cards the request is most about
+first (`relevance::rank_cards`), then the rest by file, flavor texts of a
+usual length (40 to 160 characters) before others; never the open
+card's, which is whole already. The set's history doesn't say who wrote
+a line, so the user's own aren't told apart from the agent's. Fixing
+lints, translating, print runs and balance checks go without it.
+
+### Real cards as examples
+
+A request that designs or reworks cards (the design and balance kinds)
+gets 3 real Magic cards like the one it asks for, from Scryfall, most
+played first, a line each: name, cost, type, P/T, rarity and Oracle text
+(`agent/examples.rs`), as worked examples of cost and templating that the
+model is told not to copy. What is looked for comes from the message
+(its colors or an archetype it names, the card type, creature by
+default, the rarity and the mana value: "a red common 2-drop creature"
+is `c=r t:creature r:common mv=2`), or for a rework from the card it is
+about (named in the message, else the open card), without that card. A
+request naming no color and no card looks nothing up. The lookup is the
+balance check's (`scryfall::search`: the cache, the rate limit, the
+User-Agent), runs off the main thread before the request goes, and gives
+up after 4 seconds: offline, with nothing cached, the request goes
+without, as it does when fewer than 3 are found. Settings ▸ Agent ▸ Show
+the agent real cards as examples turns it off (`MTG_AGENT_EXAMPLES`).
+The stub never looks them up, so tests don't touch the network.
+
+### What you're working on
+
+Besides the open card (whole) and the other tabs (chosen in full, "open
+in a tab" in the table above), the request says what you're working on
+(`agent/working_on.rs`): the text selected in the open card's editor,
+whole up to 2,000 characters ("this" may mean it), and the cards opened
+lately in the window and edited lately (the card files of the set
+history's latest commits, read off the main thread), five of each, a
+line each. When the message points at them ("the cards I just edited",
+"these", "the last ones"), they go whole, within 8,000 characters. Cards
+already whole in the request aren't repeated. The budget never trims it.
+
+### A setup per kind of request
+
+Each request is classified, without a model, into one of nine kinds
+(`agent/request_kind.rs`): **design**, **translate**, **flavor**, **fix
+lints**, **balance**, **lore**, **rename**, **print** and **general**.
+The app's own requests are classified by the command that sent them,
+which starts its message the same way every time: Fix all lints of a
+kind, the repair round and the card's Fix lint issues are fix lints;
+the balance check is balance; Write flavor text, the art prompt quick
+actions and the art batch's prompts are flavor; Fill skeleton gaps,
+Suggest text for missing fields, Review flagged and Make a variant are
+design; the lore actions and Add creature types to pages are lore; a
+fresh value of one field goes by its field (flavor text: flavor; name:
+rename; others: design); a big job's round by the request it carries on
+with. A message you type is classified by its words, the first that
+fits: translate (translate, or a language named without names or new
+cards), print (print runs, boosters, sheets, sealed), rename (rename,
+"now called", a creature type changed), fix lints (lints, templating),
+balance (overcosted, power level, playable…), lore (lore, world,
+story… with no card asked for), flavor (flavor text, art prompts, with
+no new card asked for), design (design, create, a kind of card to make:
+"make a red creature…", a rarity, a 2-drop…), else general.
+
+The kind's setup (`request_kind::setup`) says which parts it leaves out
+(`Section::skip`: no text, and a resumed session keeps its last copy),
+which it keeps whatever the budget, whether it looks up real cards, and
+the reasoning effort it asks for when none was picked:
+
+| Kind | Leaves out | Keeps whatever the budget | Real cards | Effort |
+| --- | --- | --- | --- | --- |
+| design | nothing | | yes | the CLI's |
+| balance | voice, print runs, lore digest | facts, set map | yes | the CLI's |
+| translate | real cards, voice, set map, goals, facts, print runs, art styles, lore digest | language, dictionary, wording, the set's rules | | high |
+| flavor | real cards, set map, goals, facts, print runs, other sets | voice | | high |
+| fix lints | real cards, voice, set map, goals, facts, print runs, other sets, art styles, lore digest and pages | the set's checks, keywords | | medium |
+| lore | real cards, set map, goals, print runs, facts | voice | | the CLI's |
+| rename | real cards, set map, goals, facts, print runs | | | medium |
+| print | real cards, voice, set map, goals, art styles, wording, lore digest and pages, other sets | print runs | | medium |
+| general | real cards | | | the CLI's |
+
+The open card, the `@` files, the chosen cards, the earlier versions,
+what you're working on, the thread and the message always go. The
+classifier's tests are `agent/request_kind_tests.rs`; the eval reports
+name each case's kind.
+
+### A focused context per round
+
+A big job's round ([Big requests](#big-requests)) has the job, what is
+left and what was done in its message, so its request carries only what
+the round's own items need (`agent/round_scope.rs`): the set's rules
+(set.toml, the card types, the lore always pages, the keywords, the
+language, the dictionary and the wording: the decisions so far), the
+card list without the cards the job did already (a line says how many
+are left out), the cards chosen in full among those left (the ranker
+skips the done ones), and the open card and `@` files. The facts, the
+set map, the goals, the lore digest, the other sets, the voice, real
+cards and what you're working on are left out, and print runs unless the
+job is about them. In the chat's session these parts are skipped
+without a word, and the session keeps its copy: the next message of your
+own sends them again only if they changed. On the 168-card eval set a
+round's request is 19% smaller after 12 cards are done and 47% smaller
+after 84 (51,782 characters, then 41,717 and 27,409).
+
+### The context inspector
+
+Under each answer, **Context ▸** opens what its request carried
+(`agent/panel/context.rs`, from `AgentReply::plan`, which the CLI
+backends and the stub fill in): the characters it took of the budget
+(and about how many tokens), its kind and the effort that kind asks for,
+what the thread and message took, and a row per part with its priority,
+its size and what happened to it: smaller to fit, left out to fit,
+skipped for the kind or a big job's round, or, in a resumed session,
+unchanged and sent as one line. A row opens to the part's text as it
+went (the first 20,000 characters). It is read-only and kept only while
+the chat is in memory: a chat opened again shows no Context.
 
 ### Cards an answer creates
 

@@ -32,6 +32,7 @@ cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
 | `--repair on\|off` | Run the panel's check-and-repair round after each answer, or not ([The repair round](#the-repair-round)); default: the Check and fix the agent's changes setting (on). |
 | `--self-review on\|off` | Review each answer once before it is written, as the panel does ([The self-review](#the-self-review)); default: the Review answers before writing them setting (off). |
 | `--tools on\|off` | Give the agent its read-only lookup tools, or not ([Tools](agent.md#tools)); default: the Let the agent look things up setting (on). Each case's report says which tools it called. |
+| `--without <part>,…` | Leave these parts of the request out, by key (`set map`, `voice`, `examples`, …: the keys `Plan::summary` shows), to measure what they bring. |
 | `--judge` | Also ask the backend to score each answer ([The judge](#the-judge)); one more request per case. Off by default. |
 | `--compare <report.json>` | Show each score's change against an earlier report. |
 | `--evals <dir>` | The folder with `cases/` and `fixtures/` (default `./evals`, else the checkout's). |
@@ -230,8 +231,10 @@ The checks (`kind`), each comparing the set before and after:
 | `rename-creature-type` | sample set | Spirit renamed Wisp on four cards, a rules text mention too |
 | `working-on-tabs` | big-set, four cards in tabs | Flavor text for "the cards I'm working on": the open card and three more tabs |
 | `lore-character` | sample set + a lore page | A legendary card for a character whose colors, type and mechanic are only further down her lore page |
+| `black-commons-style` | big-set | Two black common creatures "in the style of this set's black commons": three-mana creatures with one simple ability |
+| `translate-terse` | sample set, in Swedish | "Serra Angel, Shivan Dragon and Sol Ring: Swedish please.", which must be classified as a translation |
 
-The cases tagged `hard` are the last nine, made to bring out what goes
+The cases tagged `hard` are the nine after `lore-and-card` (not the last two), made to bring out what goes
 wrong with bigger requests, long text, big sets and requests that lean on
 context.
 
@@ -397,3 +400,58 @@ The tools stay on by default: no case scored lower with them, one hard
 case went from failing to passing every time, and they cost little when
 a request carries what it needs. A request that leaves the agent
 guessing costs more with them.
+
+## The context parts
+
+Measured on 2026-12-24 with Codex (gpt-6.3-astra, its config's `xhigh`
+unless a request's kind asks for less), repair and tools on, every case
+(21), 2 runs each, before (`origin/main` 8e4178f) and after the set map,
+the set's voice, real cards as examples, what you're working on, the
+setup per kind of request, the focused rounds and the system prompt's
+line on reminder text ([agent.md](agent.md#a-setup-per-kind-of-request)):
+
+| | before | after | change |
+| --- | --- | --- | --- |
+| score | 99.2, 99.2 | 99.2, 100.0 | `black-commons-style` failed all four on a wrong check (see below); with it fixed, 100 both ways |
+| passed | 20/21, 20/21 | 20/21, 21/21 | |
+| time (21 cases) | 758 s, 720 s | 698 s, 625 s | −10% |
+| input tokens | 745,596, 622,697 | 578,392, 579,798 | −7% against the second run (the first had a 154k `flavor-five` outlier) |
+
+By what changed, from the per-case numbers (after against before):
+
+- **The kind's setup**: `fix-lint-etb` 22.0k input tokens against 28.1k
+  (−22%) and 4.4–4.9 s against 5.6–6.9 s; `translate-sv-ten` 24.5k
+  against 30.4k (−19%) and 25 s against 40–44 s (effort high);
+  `translate-tricky` 25.5k against 30.9–31.5k (−18%), 26–28 s against
+  34–43 s; `rename-card` 27.8k against 29.2–29.4k and 5–7 s against
+  15–18 s (effort medium); `rename-creature-type`, a rename once
+  "now called" counted, 26.4k against 27.7k and 7 s against 9–10 s.
+  Every one still scored 100.
+- **The reminder text line**: `rune-card` needed a repair round in both
+  runs before (55k tokens) and in neither after (29.4k, −47%).
+- **The design parts** (set map, voice, real cards): the design cases
+  take about 1–3k more input tokens (`red-common-two-drop` 29.3k against
+  27.9k, `black-commons-style` 33.3–34.6k against 31.6–32.2k). With the
+  judge, 8 design and rework cases with them and with `--without "set
+  map,voice,examples"`: 100.0 and 4.9/5 both ways, 217,899 against
+  210,487 input tokens (+3.5%), 298 s against 287 s. Every case was at
+  100 without them, so they had nothing to gain here; they were made
+  smaller (3 real cards rather than 5, 3 flavor texts and 8 names, 1,000
+  characters) and stay on, about 0.8k tokens a design request.
+- **What you're working on** and **the focused rounds** don't show in
+  the suite: its cases have no selection, recent cards or rounds. A
+  round's request on the big set is 19% smaller after 12 cards are done
+  and 47% after 84 (`agent/context_parts_tests.rs`).
+- `working-on-tabs` took 32.0k input tokens (33.0–33.3k before) and
+  called no tool: the other tabs' cards are in the request in full.
+- `saga-and-dfc` was classified as flavor in the two runs above (with
+  `high` effort: 21–31 s against 61–78 s before); classified as design,
+  as it is now, it took 73–83 s and 32.9–33.3k tokens, at 100 both ways.
+
+`black-commons-style` first checked that the new cards were Zombies, but
+the big set's black commons are Zombies, Vampire Rogues and Human
+Warlocks alike; every answer before and after made fitting cards
+(Gravemoss Dredger, Hollow Bonecaller). It now checks what they share:
+black common creatures of mana value 3. `relevance::MIN_SCORE` stays at
+12: no case had cards in full it didn't need.
+
