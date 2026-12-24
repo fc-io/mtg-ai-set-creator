@@ -3,7 +3,8 @@
 //! the image's shape, and cached.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::hash::Hash;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use image::{ImageBuffer, Rgba, imageops::FilterType};
 use resvg::tiny_skia::{IntRect, IntSize, Pixmap};
@@ -23,17 +24,72 @@ pub(crate) struct Placed {
 type Key = (String, [i32; 4], [u32; 4]);
 
 /// Placed images, by file, physical box and slice; cleared past a budget.
-#[derive(Default)]
-pub(crate) struct Cache(Mutex<(HashMap<Key, Arc<Pixmap>>, usize)>);
+pub(crate) type Cache = Memo<Key, Arc<Pixmap>>;
 
 const BUDGET: usize = 192 << 20;
 
 /// Images made from placed ones (a frame layer's colors blended), by a
 /// key naming everything they're made from; cleared past a budget.
-#[derive(Default)]
-pub(crate) struct Made(Mutex<(HashMap<String, Placed>, usize)>);
+pub(crate) type Made = Memo<String, Placed>;
 
 const MADE_BUDGET: usize = 96 << 20;
+
+/// Values made once per key and kept until their bytes pass a budget,
+/// when all are let go. Render threads asking for a key another is making
+/// wait for it rather than make it again (eight threads warming a set's
+/// cards all start on the same frames), and each value is counted once.
+pub(crate) struct Memo<K, T>(Mutex<Slots<K, T>>);
+
+/// The slots by key, and the bytes of the values made in them.
+type Slots<K, T> = (HashMap<K, Arc<OnceLock<Option<T>>>>, usize);
+
+impl<K, T> Default for Memo<K, T> {
+    fn default() -> Self {
+        Self(Mutex::new((HashMap::new(), 0)))
+    }
+}
+
+impl<K: Eq + Hash + Clone, T: Clone> Memo<K, T> {
+    /// The value for `key`, made by `make` if no thread has made it (or
+    /// it was let go); `None` isn't kept. `bytes` is a value's size.
+    fn get_or_make(
+        &self,
+        key: K,
+        budget: usize,
+        bytes: impl Fn(&T) -> usize,
+        make: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        let slot = self.0.lock().unwrap_or_else(|e| e.into_inner()).0.entry(key.clone()).or_default().clone();
+        let mut made = false;
+        let value = slot
+            .get_or_init(|| {
+                made = true;
+                make()
+            })
+            .clone();
+        if !made {
+            return value;
+        }
+        let mut slots = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // Counted only while the slot is still the key's (not let go
+        // since).
+        if !slots.0.get(&key).is_some_and(|kept| Arc::ptr_eq(kept, &slot)) {
+            return value;
+        }
+        let Some(value) = value else {
+            slots.0.remove(&key);
+            return None;
+        };
+        let size = bytes(&value);
+        if slots.1 + size > budget {
+            slots.0.clear();
+            slots.0.insert(key, slot);
+            slots.1 = 0;
+        }
+        slots.1 += size;
+        Some(value)
+    }
+}
 
 impl Template {
     /// The image `rel` scaled onto `rect` (canonical pixels, margin
@@ -44,39 +100,22 @@ impl Template {
         let (x1, y1) = ((rect.right() * s).round() as i32, (rect.bottom() * s).round() as i32);
         let (w, h) = ((x1 - x0).max(1) as u32, (y1 - y0).max(1) as u32);
         let key = (rel.to_string(), [x0, y0, x1, y1], slice.map(f32::to_bits));
-        if let Some(pix) = self.placed.0.lock().unwrap().0.get(&key) {
-            return Some(Placed { pix: pix.clone(), x: x0, y: y0 });
-        }
-        let source = self.image(rel)?;
-        let k = self.asset_scale();
-        let pix = Arc::new(fit(&source, w, h, slice, k, s));
-        let mut cache = self.placed.0.lock().unwrap();
-        let bytes = pix.data().len();
-        if cache.1 + bytes > BUDGET {
-            cache.0.clear();
-            cache.1 = 0;
-        }
-        cache.1 += bytes;
-        cache.0.insert(key, pix.clone());
+        let pix = self.placed.get_or_make(
+            key,
+            BUDGET,
+            |pix| pix.data().len(),
+            || {
+                let source = self.image(rel)?;
+                Some(Arc::new(fit(&source, w, h, slice, self.asset_scale(), s)))
+            },
+        )?;
         Some(Placed { pix, x: x0, y: y0 })
     }
 
     /// What `make` gives, made once per `key` (which names all it depends
     /// on besides this template); `None` isn't kept.
     pub(crate) fn made(&self, key: String, make: impl FnOnce() -> Option<Placed>) -> Option<Placed> {
-        if let Some(placed) = self.made.0.lock().unwrap().0.get(&key) {
-            return Some(placed.clone());
-        }
-        let placed = make()?;
-        let mut cache = self.made.0.lock().unwrap();
-        let bytes = placed.pix.data().len();
-        if cache.1 + bytes > MADE_BUDGET {
-            cache.0.clear();
-            cache.1 = 0;
-        }
-        cache.1 += bytes;
-        cache.0.insert(key, placed.clone());
-        Some(placed)
+        self.made.get_or_make(key, MADE_BUDGET, |placed| placed.pix.data().len(), make)
     }
 }
 
@@ -173,6 +212,15 @@ fn halve(src: &Pixmap) -> Pixmap {
 }
 
 #[cfg(test)]
+impl<K, T> Memo<K, T> {
+    /// The keys with a value or being made, and the bytes counted.
+    fn usage(&self) -> (usize, usize) {
+        let slots = self.0.lock().unwrap();
+        (slots.0.len(), slots.1)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use resvg::tiny_skia::Color;
@@ -210,13 +258,11 @@ mod tests {
 
     /// The placed cache's entries and the bytes it counts.
     fn placed_use(template: &Template) -> (usize, usize) {
-        let cache = template.placed.0.lock().unwrap();
-        (cache.0.len(), cache.1)
+        template.placed.usage()
     }
 
     fn made_use(template: &Template) -> (usize, usize) {
-        let cache = template.made.0.lock().unwrap();
-        (cache.0.len(), cache.1)
+        template.made.usage()
     }
 
     fn card_box() -> Box2 {
@@ -283,5 +329,47 @@ mod tests {
                 "after {i}: {entries} entries, {bytes} bytes"
             );
         }
+    }
+
+    /// Eight render threads starting on the same frame: it's resized once,
+    /// all get that one, and its bytes count once.
+    #[test]
+    fn threads_placing_one_image_share_it() {
+        let template = Template::load(None);
+        let start = std::sync::Barrier::new(8);
+        let placed: Vec<Placed> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        template.place("frames/g/frame.png", card_box(), [0.; 4], 1.).unwrap()
+                    })
+                })
+                .collect();
+            threads.into_iter().map(|thread| thread.join().unwrap()).collect()
+        });
+        assert!(placed.iter().all(|other| Arc::ptr_eq(&other.pix, &placed[0].pix)));
+        assert_eq!(placed_use(&template), (1, placed[0].pix.data().len()));
+    }
+
+    #[test]
+    fn threads_asking_for_one_made_image_make_it_once() {
+        let template = Template::load(None);
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    template.made("blend".into(), || {
+                        calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        made_pixmap(64)
+                    })
+                });
+            }
+        });
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(made_use(&template), (1, 64 * 64 * 4));
     }
 }
