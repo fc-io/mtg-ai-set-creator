@@ -184,29 +184,40 @@ impl AgentPanel {
     }
 
     /// Chat `id`'s answer is written: saves the chat; writes the next
-    /// answer's changes, or starts the job's next round that waited for
-    /// these, or puts the chat back to its file if it isn't shown and
-    /// waits for nothing else.
+    /// answer's changes, or checks the files it wrote ([`super::repair`]),
+    /// then [`Self::after_check`].
     fn done_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let root = self.root.clone();
-        let mut next_round = None;
+        let mut written = None;
         if let Some(chat) = self.chat_mut(id) {
-            chat.applying = None;
+            written = chat.applying.take().map(|applying| applying.ix);
             super::chats::save(root.as_deref(), chat);
             if !chat.apply_queue.is_empty() {
                 chat.applying = Some(chat.apply_queue.remove(0));
                 self.spawn_applying(id, window, cx);
                 return false;
             }
-            next_round = chat.deferred.as_ref().map(|deferred| deferred.delay);
         }
+        // What comes next waits for the check, and a repair round.
+        if written.is_some_and(|ix| self.check_written(id, ix, window, cx)) {
+            cx.notify();
+            return false;
+        }
+        self.after_check(id, window, cx);
+        false
+    }
+
+    /// Chat `id`'s answer is written and checked: starts the job's next
+    /// round that waited for it, or the next queued message, or puts the
+    /// chat back to its file if it isn't shown and waits for nothing else.
+    pub(super) fn after_check(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let next_round = self.chat_ref(id).and_then(|chat| chat.deferred.as_ref().map(|deferred| deferred.delay));
         if let Some(delay) = next_round {
             self.start_round(id, delay, window, cx);
         }
         self.queue_next(id, window, cx);
         self.background.retain(|chat| !chat.is(id) || chat.busy());
         cx.notify();
-        false
     }
 
     /// Writes every item of message `ix` of chat `id` not written yet,

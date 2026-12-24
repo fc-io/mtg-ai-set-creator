@@ -33,8 +33,10 @@ fn reply(text: &str, actions: Vec<AgentAction>) -> AgentReply {
 }
 
 /// Sends `message` in the agent panel and lets the answer land and be
-/// written; the answer's message index.
+/// written; the answer's message index. Without checking the changes:
+/// these answers' cards are bare on purpose (`repair_tests` checks).
 fn ask(agent: &Entity<AgentPanel>, message: &str, cx: &mut VisualTestContext) -> usize {
+    agent.update(cx, |panel, _| panel.set_checks(false));
     agent.update_in(cx, |panel, window, cx| panel.start(None, Request::new(message), window, cx));
     cx.run_until_parked();
     agent.read_with(cx, |panel, _| panel.chat.messages.iter().rposition(|m| m.role == Role::Agent).unwrap())

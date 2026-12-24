@@ -32,6 +32,9 @@ mod queue;
 #[cfg(test)]
 mod queue_tests;
 mod reconnect;
+mod repair;
+#[cfg(test)]
+mod repair_tests;
 mod review;
 mod review_print;
 mod rounds;
@@ -123,6 +126,10 @@ struct Chat {
     job: Option<super::job::Job>,
     /// The job's next round, once the last one's changes are written.
     deferred: Option<rounds::Deferred>,
+    /// The files an answer wrote are being checked ([`repair`]).
+    checking: bool,
+    /// The repair round of the last answer's problems, while it goes.
+    repair: Option<repair::Repair>,
     /// Messages sent while it waited, to send in turn ([`queue`]).
     queue: Vec<super::threads::QueuedPrompt>,
     /// The queue waits for Resume queue (after Stop, or reopened).
@@ -146,6 +153,8 @@ impl Chat {
             mark: None,
             job: None,
             deferred: None,
+            checking: false,
+            repair: None,
             queue: Vec::new(),
             queue_paused: false,
             session: None,
@@ -166,7 +175,7 @@ impl Chat {
     /// A request of its own is under way, follow-up rounds and writing
     /// its changes included: a message sent now is queued.
     fn answering(&self) -> bool {
-        self.run.is_some() || self.applying.is_some() || self.deferred.is_some()
+        self.run.is_some() || self.applying.is_some() || self.deferred.is_some() || self.checking
     }
 }
 
@@ -218,6 +227,9 @@ pub struct AgentPanel {
     tracked: Option<tracked::Tracked>,
     /// Held while a request is on its way ([`run::Run::hold`]).
     art_gate: Arc<crate::art::gate::ArtGate>,
+    /// Whether answers' changes are checked ([`repair`]); `None`: as the
+    /// setting says (tests set it).
+    checks: Option<bool>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -288,6 +300,7 @@ impl AgentPanel {
             links: Default::default(),
             tracked: None,
             art_gate: crate::art::gate::global(),
+            checks: None,
             _subscriptions: subscriptions,
         }
     }
@@ -570,6 +583,8 @@ impl AgentPanel {
             "Looking for similar real cards on Scryfall"
         } else if let Some(round) = &run.round {
             round.as_str()
+        } else if let Some(repair) = &run.repair {
+            repair.as_str()
         } else if text.is_empty() && run.streamed.is_empty() {
             "Thinking"
         } else if text.len() < run.streamed.trim().len() {

@@ -96,6 +96,7 @@ pub enum Key {
     CodexModel,
     ClaudeModel,
     ReasoningEffort,
+    CheckChanges,
     ArtBackend,
     ArtParallel,
     OpenAiImageModel,
@@ -146,13 +147,14 @@ const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("eng
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 30] = [
+    pub const ALL: [Key; 31] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
         Key::CodexModel,
         Key::ClaudeModel,
         Key::ReasoningEffort,
+        Key::CheckChanges,
         Key::ArtBackend,
         Key::ArtParallel,
         Key::OpenAiImageModel,
@@ -183,7 +185,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom | CardNames => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -205,6 +207,7 @@ impl Key {
             CodexModel => "codex_model",
             ClaudeModel => "claude_model",
             ReasoningEffort => "reasoning_effort",
+            CheckChanges => "check_changes",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
             ArtQuality => "openai_quality",
@@ -246,6 +249,7 @@ impl Key {
             CodexModel => "MTG_CODEX_MODEL",
             ClaudeModel => "MTG_CLAUDE_MODEL",
             ReasoningEffort => "MTG_REASONING_EFFORT",
+            CheckChanges => "MTG_CHECK_CHANGES",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
             OpenAiImageModel => "MTG_OPENAI_IMAGE_MODEL",
@@ -290,7 +294,7 @@ impl Key {
             MfluxModel => "schnell",
             MfluxSteps => "4",
             RenderLog | LayoutOverlay => "false",
-            ReopenLast => "true",
+            ReopenLast | CheckChanges => "true",
             RecentMax => "20",
             // The OAuth App's client ID: `MTG_GITHUB_CLIENT_ID` at build time
             // (a fork's own app), else the project's.
@@ -320,9 +324,8 @@ impl Key {
             MfluxSteps => Kind::Number { min: 1, max: 50 },
             RecentMax => Kind::Number { min: 1, max: 100 },
             SyncDelay => Kind::Number { min: 1, max: 60 },
-            RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate | CheckUpdates | OfferInstaller => {
-                Kind::Bool
-            }
+            RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate | CheckUpdates | OfferInstaller
+            | CheckChanges => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
@@ -342,6 +345,7 @@ impl Key {
             CodexModel => "Codex model",
             ClaudeModel => "Claude model",
             ReasoningEffort => "Reasoning effort",
+            CheckChanges => "Check and fix the agent's changes",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
             OpenAiImageModel => "OpenAI model",
@@ -390,6 +394,10 @@ impl Key {
             ReasoningEffort => {
                 "How long the agent thinks: lower answers sooner. Default: Codex's model_reasoning_effort \
                  (else xhigh), Claude's own."
+            }
+            CheckChanges => {
+                "After each answer, check the files it wrote (lints, art prompts, text that doesn't fit) and ask \
+                 the agent once to fix what it got wrong."
             }
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",

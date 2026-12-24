@@ -329,7 +329,13 @@ impl AgentPanel {
                 .children(resume)
                 .children(round.map(|round| div().text_color(colors.text_placeholder).child(round)))
                 .when(self.chat.deferred.is_some(), |el| {
-                    let status = format!("{} · writing the last round's changes", job.status(false));
+                    let repairing =
+                        self.chat.checking || self.chat.run.as_ref().is_some_and(|run| run.repair.is_some());
+                    let what = match repairing {
+                        true => "checking the last round's changes",
+                        false => "writing the last round's changes",
+                    };
+                    let status = format!("{} · {what}", job.status(false));
                     el.child(div().text_color(colors.text_placeholder).child(status))
                 })
                 .test_support()

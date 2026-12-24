@@ -37,6 +37,8 @@ pub(super) struct Run {
     pub(super) searching: bool,
     /// A big job's round's status ("Round 7 · 68 done · about 312 left").
     pub(super) round: Option<String>,
+    /// A repair round's status ("Fixing 2 problems", [`super::repair`]).
+    pub(super) repair: Option<String>,
     /// When the request started (its first round, for a follow-up round).
     pub(super) started: Instant,
     /// Holds new art runs back while an agent request is on its way
@@ -52,6 +54,7 @@ impl Run {
             streamed: String::new(),
             searching: false,
             round: None,
+            repair: None,
             started: Instant::now(),
             hold: None,
         }
@@ -74,6 +77,10 @@ pub(super) struct Request {
     pub(super) round: bool,
     /// It waits this long before it goes (a failed round tried again).
     pub(super) delay: Option<Duration>,
+    /// It asks to fix the problems the last answer brought, and says
+    /// this while it runs ([`super::repair`]): no message of the user's
+    /// in the chat, and no round of a job.
+    pub(super) repair: Option<String>,
 }
 
 /// How an answer is taken in, besides the answer.
@@ -92,6 +99,8 @@ struct Landing {
     fresh: bool,
     /// The subfolder of `card/` the answer's new cards go in.
     folder: String,
+    /// It answers a repair round ([`super::repair`]).
+    repair: bool,
 }
 
 impl Request {
@@ -227,8 +236,8 @@ impl AgentPanel {
             None => chat.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect(),
         };
         let message = request.message;
-        // A job's round has no message of the user's in the chat.
-        if !request.round {
+        // A job's round and a repair have no message of the user's in the chat.
+        if !request.round && request.repair.is_none() {
             let mut user = Message::new(Role::User, request.shown.clone().unwrap_or_else(|| message.clone()));
             if request.shown.is_some() {
                 user.sent = Some(message.clone());
@@ -259,8 +268,15 @@ impl AgentPanel {
             }
             backend.reply(AgentRequest { context, message, history, stream: Some(stream), chat: session }).await
         });
-        let landing =
-            Landing { backend: name, mark, sent, round: request.round, fresh: request.fresh.is_some(), folder };
+        let landing = Landing {
+            backend: name,
+            mark,
+            sent,
+            round: request.round,
+            fresh: request.fresh.is_some(),
+            folder,
+            repair: request.repair.is_some(),
+        };
         let track = request.track;
         let task = cx.spawn_in(window, {
             let id = id.clone();
@@ -293,6 +309,7 @@ impl AgentPanel {
         chat.run = Some(Run {
             _stream_task: Some(stream_task),
             round: round_status,
+            repair: request.repair,
             started,
             hold: Some(gate.hold()),
             ..Run::new(task)
@@ -334,7 +351,7 @@ impl AgentPanel {
             Some(id) => self.chat_ref(id),
             None => Some(&self.chat),
         };
-        let asked = match request.round {
+        let asked = match request.round || request.repair.is_some() {
             false => request.shown.clone().unwrap_or_else(|| request.message.clone()),
             true => chat
                 .and_then(|chat| chat.messages.iter().rev().find(|message| message.role == Role::User))
@@ -453,6 +470,11 @@ impl AgentPanel {
             Ok(reply) => reply,
             // A job's round is tried again once.
             Err(err) if landing.round && self.round_failed(id, &err, hold, window, cx) => return,
+            // A repair that failed: what is left shows, and the request goes on.
+            Err(err) if landing.repair => {
+                let error = Message::new(Role::Error, format!("The agent failed: {err:#}"));
+                return self.repair_failed(id, error, window, cx);
+            }
             Err(err) => {
                 let error = Message::new(Role::Error, format!("The agent failed: {err:#}"));
                 return self.land(id, vec![error], window, cx);
@@ -468,7 +490,7 @@ impl AgentPanel {
         let made = reply.actions.iter().any(|action| !matches!(action, AgentAction::Open(_)));
         // Cut off or broken before any change: the round again, asking for
         // fewer, or saying where the JSON broke.
-        if !landing.fresh && (reply.cut_off.is_some() || reply.bad_json.is_some()) && !made {
+        if !landing.fresh && !landing.repair && (reply.cut_off.is_some() || reply.bad_json.is_some()) && !made {
             return self.retry_answer(id, &reply, job, started, hold, window, cx);
         }
         let mut message = Message::new(Role::Agent, reply.text.clone());
@@ -518,6 +540,10 @@ impl AgentPanel {
         // Its changes are written at once, a batch at a time.
         if let Some(at) = at {
             self.apply_items(id, at, window, cx);
+        }
+        // A repair's answer: checked once written, or now when it wrote nothing.
+        if landing.repair {
+            return self.repair_answered(id, at, extra, window, cx);
         }
         // Something left: the next round, at once, unless the run stops.
         let next = match landing.fresh {
@@ -644,6 +670,9 @@ fn keep_failed(root: &Path, raw: &str, errors: &mut [String]) {
 /// Stops `chat`'s answer, keeping what it had written, and its big job's
 /// run (`why`: Stop, or interrupted), and saves it.
 pub(super) fn stop_chat(root: Option<&Path>, chat: &mut Chat, why: Stop) {
+    // A check under way, or its repair round, ends with it.
+    chat.checking = false;
+    chat.repair = None;
     let deferred = chat.deferred.take().is_some();
     let Some(run) = chat.run.take() else {
         // Between rounds, while the last one's changes are written.
