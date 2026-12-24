@@ -83,6 +83,8 @@ mod set_views_tests;
 mod settings;
 mod setup;
 #[cfg(test)]
+mod status_bar_tests;
+#[cfg(test)]
 mod style_cards_tests;
 #[cfg(test)]
 mod style_windows_tests;
@@ -100,6 +102,8 @@ mod tree_nav;
 #[cfg(test)]
 mod tree_nav_tests;
 mod tree_rename;
+#[cfg(test)]
+mod tree_scroll_tests;
 #[cfg(test)]
 mod typing_tests;
 #[cfg(test)]
@@ -781,6 +785,11 @@ impl Workspace {
         let root = self.root(cx);
         let expanded = &self.expanded;
         self.entries = set_views::with_virtual_rows(&root, project::entries(&root, &|path| expanded.contains(path)));
+    }
+
+    /// How many card files the set has, as the status bar says.
+    pub(super) fn card_count(&self, cx: &App) -> usize {
+        files::card_files(&self.root(cx)).len()
     }
 
     /// What the agent knows: the set, its cards and the active card.

@@ -207,8 +207,8 @@ impl Workspace {
                 .cursor_pointer()
                 .child(label)
         };
+        let cards = self.card_count(cx);
         let project = self.project.read(cx);
-        let cards = files::card_files(&project.root).len();
         let update = crate::updates::status_item(&project.root, cx);
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
             Some(tab) if tab.is_deleted() => (format!("{} was deleted outside the app", file_name(tab.path())), true),
