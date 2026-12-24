@@ -207,4 +207,81 @@ mod tests {
         assert_eq!(out.pixel(20, 10).unwrap().blue(), 255);
         assert_eq!(out.pixel(38, 10).unwrap().red(), 255);
     }
+
+    /// The placed cache's entries and the bytes it counts.
+    fn placed_use(template: &Template) -> (usize, usize) {
+        let cache = template.placed.0.lock().unwrap();
+        (cache.0.len(), cache.1)
+    }
+
+    fn made_use(template: &Template) -> (usize, usize) {
+        let cache = template.made.0.lock().unwrap();
+        (cache.0.len(), cache.1)
+    }
+
+    fn card_box() -> Box2 {
+        Box2 { x: 0., y: 0., w: 744., h: 1039. }
+    }
+
+    #[test]
+    fn placing_again_is_a_hit() {
+        let template = Template::load(None);
+        let a = template.place("frames/r/frame.png", card_box(), [0.; 4], 1.).unwrap();
+        let b = template.place("frames/r/frame.png", card_box(), [0.; 4], 1.).unwrap();
+        assert!(Arc::ptr_eq(&a.pix, &b.pix));
+        assert_eq!(placed_use(&template), (1, a.pix.data().len()));
+    }
+
+    #[test]
+    fn other_files_and_boxes_are_placed_apart() {
+        let template = Template::load(None);
+        let red = template.place("frames/r/frame.png", card_box(), [0.; 4], 1.).unwrap();
+        let blue = template.place("frames/u/frame.png", card_box(), [0.; 4], 1.).unwrap();
+        let small = template.place("frames/r/frame.png", Box2 { w: 372., h: 520., ..card_box() }, [0.; 4], 1.).unwrap();
+        assert!(!Arc::ptr_eq(&red.pix, &blue.pix));
+        assert_eq!((small.pix.width(), small.pix.height()), (372, 520));
+        let bytes = red.pix.data().len() + blue.pix.data().len() + small.pix.data().len();
+        assert_eq!(placed_use(&template), (3, bytes));
+    }
+
+    fn made_pixmap(side: u32) -> Option<Placed> {
+        Some(Placed { pix: Arc::new(Pixmap::new(side, side).unwrap()), x: 1, y: 2 })
+    }
+
+    #[test]
+    fn made_keeps_what_it_makes_but_not_nothing() {
+        let template = Template::load(None);
+        let calls = std::cell::Cell::new(0);
+        let make = || {
+            calls.set(calls.get() + 1);
+            made_pixmap(10)
+        };
+        let a = template.made("a".into(), make).unwrap();
+        let b = template.made("a".into(), make).unwrap();
+        assert!(Arc::ptr_eq(&a.pix, &b.pix));
+        assert_eq!((b.x, b.y), (1, 2));
+        assert_eq!(calls.get(), 1);
+        let none = || {
+            calls.set(calls.get() + 1);
+            None
+        };
+        assert!(template.made("n".into(), none).is_none());
+        assert!(template.made("n".into(), none).is_none());
+        assert_eq!(calls.get(), 3);
+        assert_eq!(made_use(&template), (1, 400));
+    }
+
+    #[test]
+    fn made_stays_within_its_budget() {
+        let template = Template::load(None);
+        // 16 MiB each: six fit in the 96 MiB budget.
+        for i in 0..20 {
+            template.made(format!("{i}"), || made_pixmap(2048)).unwrap();
+            let (entries, bytes) = made_use(&template);
+            assert!(
+                bytes <= MADE_BUDGET && entries * (16 << 20) == bytes,
+                "after {i}: {entries} entries, {bytes} bytes"
+            );
+        }
+    }
 }
