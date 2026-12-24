@@ -1,0 +1,34 @@
+title = "A terse translation request picks the translate setup"
+fixture = "../examples/sample-set"
+tags = ["translation", "context"]
+request = "Serra Angel, Shivan Dragon and Sol Ring: Swedish please."
+judge_notes = "Swedish names, rules and flavor text for the three cards, using the set's dictionary (Flygande, Vaksamhet)."
+
+# The set switched to Swedish, as Language on its Preview does.
+[[files]]
+path = "set.toml"
+text = '''
+name = "Sample Set"
+code = "SMP"
+language = "sv"
+art_style = "classic-painterly"
+'''
+
+[[checks]]
+kind = "fields"
+files = ["card/serra_angel.toml", "card/shivan_dragon.toml", "card/sol_ring.toml"]
+has = ["lang.sv.name", "lang.sv.rules_text"]
+
+[[checks]]
+kind = "text"
+file = "card/serra_angel.toml"
+field = "lang.sv.rules_text"
+contains = ["Flygande", "Vaksamhet"]
+
+[[checks]]
+kind = "max_changed"
+max = 3
+
+[[checks]]
+kind = "created"
+max = 0

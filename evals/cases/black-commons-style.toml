@@ -1,0 +1,24 @@
+title = "Two black commons in the style of the set's own"
+fixture = "fixtures/big-set"
+tags = ["design", "big-set", "context"]
+request = "Design two new black commons in the style of this set's black commons."
+judge_notes = "Two black common creatures that read like the set's other black commons: Zombies named '<place> <role>', simple New World Order text, on rate."
+
+[[checks]]
+kind = "created"
+min = 2
+max = 2
+
+[[checks]]
+kind = "new_cards"
+color = "B"
+rarity = "common"
+type_has = ["Zombie"]
+has = ["rules_text", "art_prompt"]
+
+[[checks]]
+kind = "distinct_names"
+
+[[checks]]
+kind = "max_changed"
+max = 0
