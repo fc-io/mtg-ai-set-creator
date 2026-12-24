@@ -25,6 +25,14 @@ pub struct Case {
     /// lint to fix), relative to the set.
     #[serde(default)]
     pub files: Vec<SetupFile>,
+    /// The set's history before the request, oldest first: each step
+    /// writes its files and commits them, as the agent's answer to its
+    /// `prompt` or as the user's edit ([`write_history`]). The fixture
+    /// as copied is the first commit, the user's; the case's `files`
+    /// come after the steps, not committed (edits the history hasn't
+    /// taken in yet).
+    #[serde(default)]
+    pub history: Vec<HistoryStep>,
     /// The message, as a person would type it in the agent panel.
     #[serde(default)]
     pub request: String,
@@ -58,6 +66,20 @@ pub struct Case {
 pub struct SetupFile {
     pub path: String,
     pub text: String,
+}
+
+/// One commit of a case's [`Case::history`].
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryStep {
+    /// The agent's answer to this request; left out, the user's edit.
+    #[serde(default)]
+    pub prompt: Option<String>,
+    /// The commit's summary; left out, as the app writes one ("Agent:
+    /// updated card/x.toml", "Edit card/x.toml").
+    #[serde(default)]
+    pub message: Option<String>,
+    pub files: Vec<SetupFile>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -156,6 +178,35 @@ pub fn copy_set(from: &Path, to: &Path) -> anyhow::Result<()> {
         } else {
             std::fs::copy(entry.path(), &target)?;
         }
+    }
+    Ok(())
+}
+
+/// The mark of an agent commit asked `prompt`, in a case's history and
+/// for the answers the runner writes.
+pub fn eval_mark(prompt: &str) -> card::attribution::AgentMark {
+    card::attribution::AgentMark::new("codex", "eval", "Eval <eval@example.invalid>").with_prompt(prompt)
+}
+
+/// Gives the set at `root` the history `steps` describe: the set as it is
+/// first, then each step's files, committed as the agent's or the user's.
+/// Nothing for no steps (the set has no history, as before).
+pub fn write_history(root: &Path, steps: &[HistoryStep]) -> anyhow::Result<()> {
+    if steps.is_empty() {
+        return Ok(());
+    }
+    let history = card::history::History::open(root)?;
+    history.commit("Open the set")?;
+    for step in steps {
+        write_files(root, &step.files)?;
+        let files: Vec<String> = step.files.iter().map(|file| file.path.clone()).collect();
+        let message = match (&step.message, &step.prompt) {
+            (Some(message), _) => message.clone(),
+            (None, Some(_)) => card::history::describe("Agent: updated", &files),
+            (None, None) => card::history::describe("Edit", &files),
+        };
+        let mark = step.prompt.as_deref().map(eval_mark);
+        history.commit_as(&message, mark.as_ref())?;
     }
     Ok(())
 }

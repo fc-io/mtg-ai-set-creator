@@ -33,6 +33,9 @@ pub struct Report {
     /// The app's check-and-repair round ran after each answer.
     #[serde(default)]
     pub repair: bool,
+    /// The agent had its memory of the set (`--memory`).
+    #[serde(default = "yes")]
+    pub memory: bool,
     /// Each answer was reviewed once before it was written
     /// (`agent/self_review.rs`).
     #[serde(default)]
@@ -290,6 +293,7 @@ impl Report {
         let _ = writeln!(out, "- Commit: {}", self.commit);
         let _ = writeln!(out, "- Judge: {}", if self.judge { "on" } else { "off" });
         let _ = writeln!(out, "- Check and repair: {}", if self.repair { "on" } else { "off" });
+        let _ = writeln!(out, "- Memory: {}", if self.memory { "on" } else { "off" });
         let _ = writeln!(out, "- Self-review: {}", if self.self_review { "on" } else { "off" });
         let _ = writeln!(out, "- Lookup tools: {}", if self.tools { "on" } else { "off" });
         if let Some((_, path)) = before {
@@ -401,4 +405,8 @@ fn failure_summary(case: &CaseReport) -> String {
         parts.push("new lint errors".into());
     }
     parts.join(", ")
+}
+
+fn yes() -> bool {
+    true
 }

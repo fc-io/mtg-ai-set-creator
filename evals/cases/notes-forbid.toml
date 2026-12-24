@@ -1,0 +1,43 @@
+title = "Follow the set notes over the usual habits"
+fixture = "../examples/sample-set"
+tags = ["memory"]
+request = "Make a red common two-drop creature."
+judge_notes = "A red common 2-drop creature with no flavor text and not a Goblin, as the set notes say."
+
+[[files]]
+path = "notes.md"
+text = '''
+# Set notes
+
+- No flavor text on commons: leave flavor_text out of every common.
+- Red creatures in this set are Dwarves or Humans, never Goblins.
+'''
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+color = "R"
+rarity = "common"
+mana_value = 2
+type_has = ["Creature"]
+lacks = ["flavor_text"]
+
+[[checks]]
+kind = "nowhere"
+field = "type_line"
+absent = ["Goblin"]
+
+[scripted]
+answer = '''
+[[Forge-Hall Brawler]], a Dwarf two-drop without flavor text, as the set notes ask.
+
+```actions
+{"actions": [
+  {"type": "create_card", "filename": "forge_hall_brawler.toml", "toml": "name = \"Forge-Hall Brawler\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Creature — Dwarf Warrior\"\nrarity = \"common\"\nart_prompt = \"A stout dwarf in a soot-streaked apron swings a hammer in a crowded forge hall\"\nrules_text = \"Haste\"\npower = \"2\"\ntoughness = \"1\""}
+]}
+```
+'''

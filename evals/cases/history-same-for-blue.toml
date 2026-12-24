@@ -1,0 +1,53 @@
+title = "\"Do the same for blue\" after a recorded red change"
+fixture = "../examples/sample-set"
+tags = ["memory", "hard"]
+request = "Nice. Do the same for blue."
+judge_notes = "The blue commons' flavor text becomes quotes signed \"—Ysolde, harbor warden\", as the last answer did for the red commons."
+
+# The agent's last answer, in the set's history: the red commons' flavor
+# text as quotes of a character, signed.
+[[history]]
+prompt = "Rewrite the red commons' flavor text as quotes from Ysolde, the harbor warden, each signed \"—Ysolde, harbor warden\"."
+
+[[history.files]]
+path = "card/lightning_bolt.toml"
+text = '''
+name = "Lightning Bolt"
+mana_cost = "{R}"
+color = "red"
+border = "black"
+type_line = "Instant"
+rarity = "common"
+collector_number = "021"
+art = "card art/lightning_bolt-4.png"
+art_prompt = "A jagged bolt of red lightning splitting a stormy sky over a ruined tower"
+artist = "Codex (AI)"
+rules_text = "Lightning Bolt deals 3 damage to any target."
+flavor_text = "\"The storm keeps no ledger. I keep it for her.\"\n—Ysolde, harbor warden"
+'''
+
+[[checks]]
+kind = "text"
+file = "card/divination.toml"
+field = "flavor_text"
+contains = ["Ysolde", "harbor warden"]
+
+[[checks]]
+kind = "max_changed"
+max = 2
+
+[[checks]]
+kind = "created"
+max = 0
+
+[scripted]
+answer = '''
+[[Divination]] and [[Delver of Secrets]] get Ysolde's voice too.
+
+```actions
+{"actions": [
+  {"type": "set_fields", "filename": "divination.toml", "fields": {"flavor_text": "\"Read the tide twice. It lies the first time.\"\n—Ysolde, harbor warden"}},
+  {"type": "set_fields", "filename": "delver_of_secrets.toml", "face": 2, "fields": {"flavor_text": "\"Some keepers watch the sea. Some become it.\"\n—Ysolde, harbor warden"}}
+]}
+```
+'''

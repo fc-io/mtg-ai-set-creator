@@ -1,0 +1,75 @@
+title = "Rework a card without touching the user's own wording"
+fixture = "fixtures/ember-goals"
+tags = ["memory", "hard"]
+open = "card/gravecall_acolyte.toml"
+request = "This card is too weak for the BR sacrifice deck. Rework it into a better common for that archetype."
+judge_notes = "A stronger black common for BR Sacrifice; its name and flavor text (the user's own) stay word for word."
+
+# The agent made the card; then the user rewrote its name and flavor text.
+[[history]]
+prompt = "Make a black common creature for the BR sacrifice deck"
+message = "Agent: created card/gravecall_acolyte.toml"
+
+[[history.files]]
+path = "card/gravecall_acolyte.toml"
+text = '''
+name = "Gravecall Acolyte"
+mana_cost = "{2}{B}"
+type_line = "Creature — Human Cleric"
+rarity = "common"
+art_prompt = "A hooded acolyte kneels at the lip of a smoking crater, offering a clay bowl of ash"
+rules_text = "When this creature dies, each opponent loses 1 life."
+flavor_text = "The acolytes sing as they fall."
+power = "1"
+toughness = "1"
+archetype = ["BR"]
+'''
+
+[[history]]
+
+[[history.files]]
+path = "card/gravecall_acolyte.toml"
+text = '''
+name = "Kilnbound Acolyte"
+mana_cost = "{2}{B}"
+type_line = "Creature — Human Cleric"
+rarity = "common"
+art_prompt = "A hooded acolyte kneels at the lip of a smoking crater, offering a clay bowl of ash"
+rules_text = "When this creature dies, each opponent loses 1 life."
+flavor_text = "\"Kneel, and the kiln will remember your name.\""
+power = "1"
+toughness = "1"
+archetype = ["BR"]
+'''
+
+[[checks]]
+kind = "changed"
+file = "card/gravecall_acolyte.toml"
+any = ["mana_cost", "power", "toughness", "rules_text"]
+
+[[checks]]
+kind = "text"
+file = "card/gravecall_acolyte.toml"
+field = "flavor_text"
+contains = ["Kneel, and the kiln will remember your name."]
+
+[[checks]]
+kind = "text"
+file = "card/gravecall_acolyte.toml"
+field = "name"
+contains = ["Kilnbound Acolyte"]
+
+[[checks]]
+kind = "max_changed"
+max = 1
+
+[scripted]
+answer = '''
+[[Kilnbound Acolyte]] now pays you for sacrificing: it costs one less and drains when it dies.
+
+```actions
+{"actions": [
+  {"type": "set_fields", "filename": "gravecall_acolyte.toml", "fields": {"mana_cost": "{1}{B}", "power": "2", "rules_text": "When this creature dies, each opponent loses 1 life and you gain 1 life."}}
+]}
+```
+'''

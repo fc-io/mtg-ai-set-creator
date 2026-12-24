@@ -31,7 +31,7 @@ use report::{CaseReport, Report};
 use snapshot::Snapshot;
 
 pub const USAGE: &str = "agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>] \
-[--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--without <part>,…] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
+[--cases <id>,…] [--tag <tag>] [--repair on|off] [--memory on|off] [--self-review on|off] [--tools on|off] [--without <part>,…] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
 [--keep] [--list]";
 
 /// Which backend answers.
@@ -86,6 +86,10 @@ pub struct Options {
     /// Check the answer's changes and send one repair round for the
     /// problems it brought, as the panel does (`agent/check.rs`).
     pub repair: bool,
+    /// Give the agent its memory of the set: the set notes, and in a case
+    /// with a history the recent changes, who wrote what and the rejected
+    /// changes (`agent/memory`); off, to measure what they gain.
+    pub memory: bool,
     /// Review each answer once before writing it, as the panel does with
     /// Settings ▸ Agent ▸ Review answers before writing them
     /// (`agent/self_review.rs`).
@@ -223,6 +227,7 @@ fn run_case_in(
 ) -> anyhow::Result<()> {
     let root = work.join(&case.id);
     case::copy_set(&case.fixture_dir(&options.evals), &root)?;
+    case::write_history(&root, &case.history)?;
     case::write_files(&root, &case.files)?;
     let root = card::platform::canonical_or_same(&root);
     let before = Snapshot::take(&root)?;
@@ -245,7 +250,7 @@ fn run_case_in(
         start.examples = crate::agent::examples::collect(&start, &message);
     }
     let request = AgentRequest {
-        context: start,
+        context: remembering(start, case, &message, options.memory),
         message: message.clone(),
         history: Vec::new(),
         stream: Some(stream),
@@ -280,6 +285,7 @@ fn run_case_in(
     report.failed_actions = reply.errors.clone();
     let mut outcome = crate::agent::apply_files::apply(&root, reply.actions.clone());
     report.failed_actions.extend(std::mem::take(&mut outcome.failed));
+    commit_answer(&root, case, &message, &outcome.applied);
     if options.repair {
         repair(case, options, backend, &root, (&message, &reply), &mut outcome, report)?;
     }
@@ -342,7 +348,7 @@ fn repair(
         return Ok(());
     }
     let request = AgentRequest {
-        context: context(root, case.open.as_deref(), &case.tabs)?,
+        context: remembering(context(root, case.open.as_deref(), &case.tabs)?, case, message, options.memory),
         message: check::repair_request(&found),
         history: vec![(Role::User, message.to_string()), (Role::Agent, reply.text.clone())],
         stream: None,
@@ -370,6 +376,33 @@ fn repair(
     }
     report.repair = Some(repair);
     Ok(())
+}
+
+/// `context` with what the panel reads from the set's history when a
+/// message is sent (the earlier versions, the memory), for a case with a
+/// history; as it is for one without.
+fn remembering(mut context: AgentContext, case: &Case, message: &str, memory: bool) -> AgentContext {
+    if !case.history.is_empty() {
+        context.versions = crate::agent::card_history::collect(&context, message);
+    }
+    if memory {
+        context.memory = crate::agent::memory::collect(&context, message);
+    }
+    context
+}
+
+/// Commits what an answer wrote as the agent's, as the panel does, in a
+/// case with a history (so the repair round sees who wrote what).
+fn commit_answer(root: &Path, case: &Case, message: &str, applied: &[crate::agent::Applied]) {
+    if case.history.is_empty() || applied.is_empty() {
+        return;
+    }
+    let Ok(history) = card::history::History::open(root) else { return };
+    let files: Vec<String> = applied.iter().map(|chip| card::paths::rel(root, &chip.path)).collect();
+    let summary = card::history::describe("Agent: updated", &files);
+    if let Err(err) = history.commit_as(&summary, Some(&case::eval_mark(message))) {
+        eprintln!("{}: couldn't commit the answer: {err:#}", case.id);
+    }
 }
 
 /// Two runs' tokens together.
@@ -441,6 +474,7 @@ pub fn run(options: &Options) -> anyhow::Result<Report> {
         commit: commit(&options.evals),
         judge: options.judge,
         repair: options.repair,
+        memory: options.memory,
         self_review: options.self_review,
         tools: options.tools,
         ..Default::default()
@@ -506,6 +540,11 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         Some("off") => false,
         Some(other) => bail!("--repair takes on or off, not {other}"),
     };
+    let memory = match flags.value("--memory")?.as_deref() {
+        None | Some("on") => true,
+        Some("off") => false,
+        Some(other) => bail!("--memory takes on or off, not {other}"),
+    };
     let self_review = match flags.value("--self-review")?.as_deref() {
         None => crate::settings::get_bool(crate::settings::Key::ReviewAnswers),
         Some("on") => true,
@@ -526,6 +565,7 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         compare: flags.value("--compare")?.map(PathBuf::from),
         judge: flags.switch("--judge"),
         repair,
+        memory,
         self_review,
         tools,
         keep: flags.switch("--keep"),

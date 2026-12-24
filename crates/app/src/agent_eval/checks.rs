@@ -34,6 +34,9 @@ pub enum Check {
         /// Fields each has, not empty (`flavor_text`, `lore`, `galder`).
         #[serde(default)]
         has: Vec<String>,
+        /// Fields each leaves out or empty (`flavor_text`).
+        #[serde(default)]
+        lacks: Vec<String>,
         /// Tagged for this archetype pair (`archetype = ["BR"]`).
         #[serde(default)]
         archetype: Option<String>,
@@ -174,6 +177,7 @@ impl Check {
             max_mana_value,
             type_has,
             has,
+            lacks,
             archetype,
             rules_has,
             layout,
@@ -204,6 +208,9 @@ impl Check {
         }
         for field in missing_fields(file, has) {
             wrong.push(format!("no {field}"));
+        }
+        for field in lacks.iter().filter(|field| file.field(field).is_some_and(|value| !value.trim().is_empty())) {
+            wrong.push(format!("has {field}"));
         }
         if let Some(pair) = archetype.as_deref().filter(|pair| !card::design::tagged_for(card, pair)) {
             wrong.push(format!("not tagged {pair}"));
@@ -433,6 +440,7 @@ impl Check {
                 max_mana_value,
                 type_has,
                 has,
+                lacks,
                 archetype,
                 rules_has,
                 layout,
@@ -447,6 +455,7 @@ impl Check {
                 parts.extend(type_has.iter().cloned());
                 parts.extend(archetype.iter().map(|pair| format!("tagged {pair}")));
                 parts.extend(has.iter().map(|field| format!("has {field}")));
+                parts.extend(lacks.iter().map(|field| format!("no {field}")));
                 parts.extend(rules_has.iter().map(|word| format!("rules “{word}”")));
                 parts.extend(layout.iter().map(|layout| format!("layout {layout}")));
                 parts.extend(min_rules_lines.map(|n| format!("≥ {n} rules lines")));

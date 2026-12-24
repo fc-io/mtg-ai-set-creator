@@ -20,6 +20,7 @@ fn options(evals: &Path, results: &Path) -> Options {
         cases: Vec::new(),
         tag: None,
         judge: false,
+        memory: true,
         repair: false,
         self_review: false,
         tools: false,
@@ -169,6 +170,7 @@ fn the_checked_in_cases_are_sound() {
     for case in &cases {
         let root = work.path().join(&case.id);
         case::copy_set(&case.fixture_dir(&evals), &root).unwrap();
+        case::write_history(&root, &case.history).unwrap();
         case::write_files(&root, &case.files).unwrap();
         let before = Snapshot::take(&root).unwrap();
         assert!(before.broken.is_empty(), "{}: {:?}", case.id, before.broken);
@@ -327,4 +329,38 @@ fn measures_the_self_review() {
     assert!(case.new_warnings.is_empty(), "{case:#?}");
     assert!(with.self_review && with.overall.score > without.overall.score);
     assert!(with.markdown(None).contains("- Self-review: corrected"), "{}", with.markdown(None));
+}
+
+/// A case's history is the fixture's first commit, then each step's, as
+/// the agent's answer to its prompt or the user's edit.
+#[test]
+fn a_cases_history_is_committed_step_by_step() {
+    let evals = evals();
+    let cases = case::load_all(&evals.join("cases")).unwrap();
+    let case = cases.iter().find(|case| case.id == "history-keep-my-wording").unwrap();
+    let work = tempfile::tempdir().unwrap();
+    let root = work.path().join(&case.id);
+    case::copy_set(&case.fixture_dir(&evals), &root).unwrap();
+    case::write_history(&root, &case.history).unwrap();
+    let history = card::history::History::open(&root).unwrap();
+    let log = history.log(0, 10).unwrap();
+    let messages: Vec<&str> = log.iter().map(|commit| commit.entry.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        ["Edit card/gravecall_acolyte.toml", "Agent: created card/gravecall_acolyte.toml", "Open the set"]
+    );
+    assert_eq!(log[1].entry.author, card::history::Author::Agent);
+    assert_eq!(log[0].entry.author, card::history::Author::You);
+    // What the agent is told about it.
+    let context = super::context(&root, case.open.as_deref(), &case.tabs).unwrap();
+    let memory = crate::agent::memory::collect(&context, &case.request);
+    let user = memory.user_fields(&root.join("card/gravecall_acolyte.toml")).unwrap();
+    assert!(user.contains(&"name".to_string()) && user.contains(&"flavor_text".to_string()), "{user:?}");
+    assert!(memory.recent[1].asked.as_deref() == Some("Make a black common creature for the BR sacrifice deck"));
+    // A case without one has no history at all.
+    let plain = cases.iter().find(|case| case.history.is_empty()).unwrap();
+    let root = work.path().join(&plain.id);
+    case::copy_set(&plain.fixture_dir(&evals), &root).unwrap();
+    case::write_history(&root, &plain.history).unwrap();
+    assert!(!root.join(".mtg").exists());
 }
