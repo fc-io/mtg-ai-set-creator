@@ -13,6 +13,8 @@ mod archive;
 mod archive_job;
 #[cfg(test)]
 mod archive_tests;
+#[cfg(test)]
+mod art_backend_tests;
 mod art_batch;
 #[cfg(test)]
 mod art_batch_tests;

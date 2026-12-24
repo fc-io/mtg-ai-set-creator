@@ -141,6 +141,12 @@ impl CardTab {
         cx.notify();
     }
 
+    /// What [`Self::set_takes_references`] last said.
+    #[cfg(test)]
+    pub fn takes_references(&self) -> bool {
+        self.takes_references
+    }
+
     pub(super) fn render_style_preview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         let Some(view) = self.style_view(cx) else {
