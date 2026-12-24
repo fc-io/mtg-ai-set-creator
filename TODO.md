@@ -34,6 +34,19 @@ note what's left of it.
   chat's summary is only written when a new session is seeded; a
   summary written before a turn that then fails is not kept.
 
+- The agent's context, chosen per request: built (`docs/agent.md`,
+  "Choosing what goes in full"). The cards and lore pages a request is
+  about go in full (named, open in tabs, linked to the open card, alike
+  in color, type or mechanics), the request is ordered stable parts
+  first for prompt caches, and a size budget trims by fixed priority
+  (`agent/prompt_parts.rs`, a list of named parts with sizes). With Codex
+  the eval suite went from 96.1 to 100 with repair on, for about 1.3k
+  more input tokens per request (`docs/agent-evals.md`). Left: a context
+  inspector in the panel (`prompt::plan`); a system prompt line asking
+  Sagas, Classes and Runes for their reminder text (without repair the
+  Rune case still fails); maybe a higher `relevance::MIN_SCORE` if the
+  extra tokens matter.
+
 - The agent checks its changes and repairs them: built
   (`docs/agent.md`, "Checking the agent's changes"). After an answer (each
   round of a big job too) the files it wrote are checked: cards parse,
