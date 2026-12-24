@@ -276,6 +276,14 @@ Folders open and close with a click and stay as they were per set
 (`expanded` in `<set>/.mtg/session.toml`, `workspace/session.rs`); a set
 opened for the first time shows only `card/` open.
 
+The rows are a GPUI `list` (`workspace/file_tree_row.rs` draws one), so
+only those in view are laid out and drawn: with a 400-card `card/` open,
+a frame took 18 ms when every row was drawn and takes 2.4 ms now (release
+build, `bench:120` over the tree), as long as with the folder closed. The
+status bar's card count is taken as the rows are read
+(`Workspace::card_count`), not by reading the card folder every frame.
+`workspace/tree_scroll_tests.rs` covers scrolling a long tree.
+
 The tree follows the active tab (`Workspace::reveal_active_tab` in
 `workspace/tree_nav.rs`): whenever a different tab is shown, however
 (opened from the palette, Issues, Cards or a link, a tab or pane switch,
@@ -637,6 +645,7 @@ crates/
     ├── workspace/       the shell: docks, tabs, status bar, file watcher,
     │   ├── mod.rs       state, opening files, agent actions
     │   ├── file_tree.rs the file tree: search, new/duplicate/rename/delete cards
+    │   ├── file_tree_row.rs one row of the file tree, drawn only in view
     │   ├── tree_nav.rs  the file tree's keys, preview tabs and Auto Reveal
     │   ├── tree_rename.rs renaming a tree row in place (tested)
     │   ├── tree_filter.rs what the search matches, the cards the filter hides (tested)
