@@ -1745,8 +1745,9 @@ card list without the cards the job did already (a line says how many
 are left out), the cards chosen in full among those left (the ranker
 skips the done ones), and the open card and `@` files. The facts, the
 set map, the goals, the lore digest, the other sets, the voice, real
-cards and what you're working on are left out, and print runs unless the
-job is about them. In the chat's session these parts are skipped
+cards, what you're working on and the recent changes (the job's own
+earlier rounds, which its message lists as done) are left out, and print
+runs unless the job is about them. In the chat's session these parts are skipped
 without a word, and the session keeps its copy: the next message of your
 own sends them again only if they changed. On the 168-card eval set a
 round's request is 19% smaller after 12 cards are done and 47% smaller

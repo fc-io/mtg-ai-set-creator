@@ -27,8 +27,20 @@ pub struct Round {
 }
 
 /// The parts a round leaves out, by key.
-pub const SKIPPED: [&str; 10] =
-    ["facts", "set map", "goals", "lore", "other sets", "voice", "examples", "working on", "archive", "other cards"];
+pub const SKIPPED: [&str; 11] = [
+    "facts",
+    "set map",
+    "goals",
+    "lore",
+    "other sets",
+    "voice",
+    "examples",
+    "working on",
+    "archive",
+    "other cards",
+    // The job's own earlier rounds, which its message lists as done.
+    "recent",
+];
 
 impl Round {
     /// The done files as paths in the set at `root`.
