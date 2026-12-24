@@ -1,0 +1,13 @@
+name = "Keiga, the Tide Star"
+mana_cost = "{5}{U}"
+color = "blue"
+border = "black"
+type_line = "Legendary Creature — Dragon Spirit"
+rarity = "rare"
+collector_number = "014"
+art_prompt = "A vast serpentine sea dragon spirit coiling up out of a moonlit ocean, its long translucent body trailing tidal spray and drifting stars, a cluster of tiny fishing boats far below caught in the pull of the waves"
+artist = "Codex (AI)"
+rules_text = "Flying\nWhen Keiga dies, gain control of target creature."
+power = "5"
+toughness = "5"
+lore = ["characters/keiga", "places/bellwater"]

@@ -1,0 +1,7 @@
+name = "Kiln Fury"
+mana_cost = "{1}{R}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "135"
+art_prompt = "A moment of kiln fury on a battlefield"
+rules_text = "Target creature gets +2/+0 and gains haste until end of turn."

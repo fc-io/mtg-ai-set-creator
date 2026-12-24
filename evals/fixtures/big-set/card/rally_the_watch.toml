@@ -1,0 +1,7 @@
+name = "Rally the Watch"
+mana_cost = "{W}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "056"
+art_prompt = "A moment of rally the watch on a battlefield"
+rules_text = "You gain 1 life."

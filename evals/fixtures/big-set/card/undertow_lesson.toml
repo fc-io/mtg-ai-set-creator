@@ -1,0 +1,7 @@
+name = "Undertow Lesson"
+mana_cost = "{1}{U}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "083"
+art_prompt = "A moment of undertow lesson on a battlefield"
+rules_text = "Return target creature to its owner's hand."

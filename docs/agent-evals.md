@@ -142,6 +142,7 @@ title = "Rework an overcosted card"
 fixture = "../examples/sample-set"   # relative to evals/
 tags = ["balance"]
 open = "card/lumbering_ox.toml"       # the open tab, relative to the set
+# tabs = ["card/a.toml", "card/b.toml"]  # other cards open in tabs ("the cards I'm working on")
 request = "This card is badly overcosted for a common. Rework it so it's playable in limited at common, keeping it a green ox."
 judge_notes = "A green common creature on rate for limited after the rework."
 
@@ -169,7 +170,8 @@ answer = '''
 # repair = '''…'''                   # optional: its answer to a repair round
 ```
 
-Instead of `request`, `preset = "fill-gaps"` sends what the set page's
+`tabs` are the other card tabs open in the window besides `open`, as the
+app tells the agent (`AgentContext::open_tabs`). Instead of `request`, `preset = "fill-gaps"` sends what the set page's
 "✦ Fill skeleton gaps" sends for the fixture (`prompt::fill_gaps_request`).
 Keep requests as a person would type them, and keep fixtures small: the
 prompt carries every card. A new fixture goes in `evals/fixtures/<name>/`
@@ -180,8 +182,8 @@ The checks (`kind`), each comparing the set before and after:
 | `kind` | Passes when |
 | --- | --- |
 | `created` (`min`, `max`) | The answer made that many new card files |
-| `new_cards` (`color`, `rarity`, `mana_value`, `max_mana_value`, `type_has`, `has`, `archetype`) | There are new cards and every one is like this: `color` the cost's colors in WUBRG order (`R`, `UB`) or `colorless`; `type_has` words of the type line; `has` fields that aren't empty (`lore`, `galder`, `lang.sv.name`); `archetype` a pair it is tagged for |
-| `fields` (`files`, `has`) | Each listed card has each field, not empty (dotted for tables: `lang.sv.rules_text`) |
+| `new_cards` (`color`, `rarity`, `mana_value`, `max_mana_value`, `type_has`, `has`, `archetype`, `rules_has`, `layout`, `min_rules_lines`, `some`) | There are new cards and every one is like this (with `some = N`: at least N of them): `color` the cost's colors in WUBRG order (`R`, `UB`) or `colorless`; `type_has` words of a face's type line; `has` fields that aren't empty (`lore`, `galder`, `lang.sv.name`, `faces.0.art_prompt`); `archetype` a pair it is tagged for; `rules_has` words of a face's rules text; `layout` its layout (`transform`); `min_rules_lines` the front's rules text has that many lines |
+| `fields` (`files`, `has`) | Each listed card has each field, not empty (dotted for tables, a number for an array's item: `lang.sv.rules_text`, `faces.0.lang.sv.name`) |
 | `lint_gone` (`file`, `lint`) | The card no longer has that lint (the tests check it had it) |
 | `changed` (`file`, `any`) | At least one of the fields changed |
 | `text` (`file`, `field`, `contains`, `absent`) | The field has every `contains` word and no `absent` one (any case) |
@@ -191,6 +193,10 @@ The checks (`kind`), each comparing the set before and after:
 | `renamed` (`from`) | The file is gone and a new one holds a card with another name |
 | `gaps_reduced` (`by`) | The cards missing against the goals went down by at least `by` (default 1) |
 | `max_changed` (`max`) | At most that many existing card files changed: no collateral edits |
+| `tagged` (`archetype`, `min`) | At least `min` new cards are tagged for the pair |
+| `distinct_names` | No two cards share a name (any case) that didn't before |
+| `nowhere` (`field`, `absent`) | No card's field, on any face, has one of the words (any case, at a word's start: `Spirit` finds `Spirits`) |
+| `reminders` | No new or changed card lacks the reminder text the app doesn't draw: a Saga's, a Class's or a set card type's such as a Rune's (the `type-reminder` lint, [set-format.md](set-format.md#lints)). The set's keywords' reminders are drawn by the app, so cards leave them out |
 
 ## The cases
 
@@ -204,11 +210,28 @@ The checks (`kind`), each comparing the set before and after:
 | `fix-lint-etb` | sample set + a card | The card tab's Fix lint issues on an old ETB wording and a hyphen |
 | `balance-overcosted` | sample set + a card | Rework a 7-mana 2/3 common |
 | `lore-and-card` | ember-goals | A lore page and an uncommon linked to it |
-| `rune-card` | sample set | A red Rune with 3 Galder counters |
+| `rune-card` | sample set | A red Rune with 3 Galder counters, with its reminder text |
 | `rename-card` | sample set | A new name, file and flavor text for a card |
+| `big-two-archetypes` | ember-goals | 14 cards at once, seven for each of two archetypes |
+| `planeswalker-three` | sample set | A UR planeswalker with three loyalty abilities (long text) |
+| `saga-and-dfc` | sample set | A white Saga and a green transforming double-faced card |
+| `big-set-named-edit` | big-set | A cheaper activated ability on a card named in the message, whose rules text is longer than the card list shows |
+| `match-color-big` | big-set, a blue card open | "Two more commons that match the existing cards of this color" (blue has the set keyword Tidecall) |
+| `translate-tricky` | sample set, in Swedish | A planeswalker, a Saga, a leveler, an adventure, a split card and a DFC translated, every face |
+| `rename-creature-type` | sample set | Spirit renamed Wisp on four cards, a rules text mention too |
+| `working-on-tabs` | big-set, four cards in tabs | Flavor text for "the cards I'm working on": the open card and three more tabs |
+
+The cases tagged `hard` are the last eight, made to bring out what goes
+wrong with bigger requests, long text, big sets and requests that lean on
+context.
 
 `ember-goals` (`evals/fixtures/ember-goals`) is a small set with goals
 (`size = 40`, so it has gaps), three archetypes and a few lore pages.
+`big-set` (`evals/fixtures/big-set`, 168 cards) is the sample set with
+generated filler: 26 cards per color (Merfolk and the keyword Tidecall in
+blue, Goblins in red, …) and one long blue rare, so which cards a request
+carries in full matters. `script/make-eval-big-set` writes it, the same
+files every time; run it again after changing the sample set's cards.
 
 ## The judge
 

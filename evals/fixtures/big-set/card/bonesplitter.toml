@@ -1,0 +1,11 @@
+name = "Bonesplitter"
+mana_cost = "{1}"
+type_line = "Artifact — Equipment"
+rarity = "common"
+collector_number = "033"
+art_prompt = "A brutal bone-hilted axe with a jagged obsidian blade lies on a blood-red war banner in a dim tent, lit by a single shaft of light"
+artist = "Codex (AI)"
+rules_text = """
+Equipped creature gets +2/+0.
+Equip {1}"""
+flavor_text = "\"It puts an end to what ails you.\"\n—Jeorg, Valla battlemaster"

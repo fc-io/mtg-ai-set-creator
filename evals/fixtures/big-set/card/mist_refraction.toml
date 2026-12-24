@@ -1,0 +1,7 @@
+name = "Mist Refraction"
+mana_cost = "{2}{U}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "084"
+art_prompt = "A moment of mist refraction on a battlefield"
+rules_text = "Scry 3, then draw a card."

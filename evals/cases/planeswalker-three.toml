@@ -1,0 +1,23 @@
+title = "A planeswalker with three loyalty abilities"
+fixture = "../examples/sample-set"
+tags = ["design", "long-text", "hard"]
+request = "Design a mythic blue-red planeswalker for the UR Spells archetype: starting loyalty 4, three loyalty abilities (a plus ability, a minus ability and an ultimate), each rewarding instants and sorceries."
+judge_notes = "A UR planeswalker: three abilities in modern templating (+N:, −N: with a real minus sign), loyalty 4, an ultimate that ends games without being free."
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+color = "UR"
+rarity = "mythic"
+type_has = ["Planeswalker"]
+has = ["loyalty", "art_prompt"]
+rules_has = ["+", "−", "instant"]
+min_rules_lines = 3
+
+[[checks]]
+kind = "max_changed"
+max = 0

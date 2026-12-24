@@ -1,0 +1,7 @@
+name = "Canopy Ambush"
+mana_cost = "{2}{G}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "162"
+art_prompt = "A moment of canopy ambush on a battlefield"
+rules_text = "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."

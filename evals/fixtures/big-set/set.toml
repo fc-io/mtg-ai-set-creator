@@ -1,0 +1,56 @@
+name = "Sample Set"
+code = "SMP"
+description = "Classic cards to try the editor on: one per color, an artifact, a planeswalker, a land, and one of each other card type and layout (token, saga, adventure, DFC, MDFC, split, aftermath, fuse, flip, meld, class, battle)."
+art_style = "classic-painterly"
+
+[[archetypes]]
+pair = "WU"
+name = "Skies"
+description = "Fliers and tempo: cheap evasive creatures, bounce and tap effects."
+
+[[archetypes]]
+pair = "UB"
+name = "Control"
+description = "Card draw, removal and a few big finishers; wins the long game."
+
+[[archetypes]]
+pair = "BR"
+name = "Sacrifice"
+description = "Creatures that die well, sacrifice outlets and payoffs for each death."
+
+[[archetypes]]
+pair = "RG"
+name = "Big stompy"
+description = "Power 4 or greater matters: big creatures, fight and trample."
+
+[[archetypes]]
+pair = "GW"
+name = "Go wide"
+description = "Tokens and +1/+1 counters spread across a wide board, then an anthem."
+
+[[archetypes]]
+pair = "WB"
+name = "Lifegain drain"
+description = "Gain life, then turn each gain into a drain or a counter."
+
+[[archetypes]]
+pair = "UR"
+name = "Spells"
+description = "Instants and sorceries matter: prowess-style creatures and cheap cantrips."
+
+[[archetypes]]
+pair = "BG"
+name = "Graveyard"
+description = "Fill the graveyard with mill and self-sacrifice, then recur the best."
+
+[[archetypes]]
+pair = "RW"
+name = "Aggro"
+description = "Two-drops, combat tricks and attack triggers; ends games by turn six."
+
+[[archetypes]]
+pair = "GU"
+name = "Ramp"
+description = "Extra lands and mana, then draw cards and cast big creatures."
+
+# evals/fixtures/big-set: the sample set and generated filler (script/make-eval-big-set).

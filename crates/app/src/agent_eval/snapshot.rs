@@ -34,13 +34,17 @@ pub struct CardFile {
 }
 
 impl CardFile {
-    /// The value at `path` (`flavor_text`, `lang.sv.name`) as text: a
-    /// string as is, anything else as TOML; none when absent or empty.
+    /// The value at `path` (`flavor_text`, `lang.sv.name`; a number
+    /// picks from an array: `faces.0.lang.sv.name`) as text: a string as
+    /// is, anything else as TOML; none when absent or empty.
     pub fn field(&self, path: &str) -> Option<String> {
         let table: toml::Table = self.text.parse().ok()?;
         let mut value = toml::Value::Table(table);
         for key in path.split('.') {
-            value = value.get(key)?.clone();
+            value = match (&value, key.parse::<usize>()) {
+                (toml::Value::Array(items), Ok(ix)) => items.get(ix)?.clone(),
+                _ => value.get(key)?.clone(),
+            };
         }
         let text = match value {
             toml::Value::String(text) => text,

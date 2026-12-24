@@ -1,0 +1,4 @@
+name = "Tidecall"
+pattern = "Tidecall {N}"
+reminder = "When {this:creature} enters, look at the top {N} card{N:s} of your library. You may put any number of them on the bottom of your library."
+rules = "Blue's mechanic in this set: card selection on creatures. Common at 1-2, uncommon up to 3."

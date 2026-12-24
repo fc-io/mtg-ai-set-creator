@@ -37,7 +37,26 @@ pub enum Check {
         /// Tagged for this archetype pair (`archetype = ["BR"]`).
         #[serde(default)]
         archetype: Option<String>,
+        /// Words the rules text has, on any face (any case).
+        #[serde(default)]
+        rules_has: Vec<String>,
+        /// The card's `layout` (`transform`, `planeswalker`).
+        #[serde(default)]
+        layout: Option<String>,
+        /// The front's rules text has at least this many lines.
+        #[serde(default)]
+        min_rules_lines: Option<usize>,
+        /// At least this many new cards are like this, rather than every one.
+        #[serde(default)]
+        some: Option<usize>,
     },
+    /// At least `min` new cards are tagged for `archetype`.
+    Tagged { archetype: String, min: usize },
+    /// No two cards of the set share a name after the answer (when they
+    /// didn't before).
+    DistinctNames {},
+    /// No card's `field` has any of `absent` (any case, whole words).
+    Nowhere { field: String, absent: Vec<String> },
     /// Each of `files` has every field in `has`, not empty.
     Fields { files: Vec<String>, has: Vec<String> },
     /// The lint `lint` is gone from `file` (and the file still parses).
@@ -76,6 +95,10 @@ pub enum Check {
     },
     /// At most `max` existing card files changed (no collateral edits).
     MaxChanged { max: usize },
+    /// No new or changed card lacks the reminder text the app doesn't
+    /// draw: a Saga's, a Class's or a set card type's (a Rune's), the
+    /// `type-reminder` lint. The set's keywords' reminders are the app's.
+    Reminders {},
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -107,7 +130,99 @@ fn missing_fields(file: &CardFile, has: &[String]) -> Vec<String> {
     has.iter().filter(|field| file.field(field).is_none()).cloned().collect()
 }
 
+/// The names more than one card of `snapshot` has (any case).
+fn duplicate_names(snapshot: &Snapshot) -> Vec<String> {
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    for file in snapshot.cards.values() {
+        *seen.entry(file.card.name.trim().to_lowercase()).or_default() += 1;
+    }
+    seen.into_iter().filter(|(_, n)| *n > 1).map(|(name, _)| name).collect()
+}
+
+/// `field` of every face of the card, a line each.
+fn all_faces(file: &CardFile, field: &str) -> String {
+    let mut out = file.field(field).unwrap_or_default();
+    for face in file.card.face_cards().iter().skip(1) {
+        let value = match field {
+            "rules_text" => face.rules_text.clone(),
+            "type_line" => face.type_line.clone(),
+            "flavor_text" => face.flavor_text.clone(),
+            "name" => Some(face.name.clone()),
+            _ => None,
+        };
+        out.push('\n');
+        out.push_str(&value.unwrap_or_default());
+    }
+    out
+}
+
+/// Whether `word` (any case) is in `text` (lower case) as a whole word
+/// or the start of one ("Spirit" in "Spirits").
+fn has_word(text: &str, word: &str) -> bool {
+    let word = word.to_lowercase();
+    text.match_indices(&word).any(|(at, _)| text[..at].chars().next_back().is_none_or(|c| !c.is_alphanumeric()))
+}
+
 impl Check {
+    /// What a new card lacks of a `new_cards` check's wants; empty when
+    /// it is like that (or for any other check).
+    fn unlike(&self, file: &CardFile) -> Vec<String> {
+        let Check::NewCards {
+            color,
+            rarity,
+            mana_value: mv,
+            max_mana_value,
+            type_has,
+            has,
+            archetype,
+            rules_has,
+            layout,
+            min_rules_lines,
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        let card = &file.card;
+        let mut wrong = Vec::new();
+        if let Some(color) = color.as_deref().filter(|want| !colors_of(card).eq_ignore_ascii_case(want)) {
+            wrong.push(format!("color {} (want {color})", colors_of(card)));
+        }
+        let got = card.rarity.as_deref().unwrap_or_default();
+        if let Some(rarity) = rarity.as_deref().filter(|want| !got.eq_ignore_ascii_case(want)) {
+            wrong.push(format!("rarity {got:?} (want {rarity})"));
+        }
+        if let Some(want) = mv.filter(|want| mana_value(card) != *want) {
+            wrong.push(format!("mana value {} (want {want})", mana_value(card)));
+        }
+        if let Some(max) = max_mana_value.filter(|max| mana_value(card) > *max) {
+            wrong.push(format!("mana value {} (max {max})", mana_value(card)));
+        }
+        let type_line = all_faces(file, "type_line").to_lowercase();
+        for word in type_has.iter().filter(|word| !type_line.contains(&word.to_lowercase())) {
+            wrong.push(format!("type line has no {word}"));
+        }
+        for field in missing_fields(file, has) {
+            wrong.push(format!("no {field}"));
+        }
+        if let Some(pair) = archetype.as_deref().filter(|pair| !card::design::tagged_for(card, pair)) {
+            wrong.push(format!("not tagged {pair}"));
+        }
+        let rules = all_faces(file, "rules_text").to_lowercase();
+        for word in rules_has.iter().filter(|word| !rules.contains(&word.to_lowercase())) {
+            wrong.push(format!("rules have no “{word}”"));
+        }
+        let got = file.field("layout").unwrap_or_default();
+        if let Some(layout) = layout.as_deref().filter(|want| !got.eq_ignore_ascii_case(want)) {
+            wrong.push(format!("layout {got:?} (want {layout})"));
+        }
+        let lines = card.rules_text.as_deref().unwrap_or_default().lines().filter(|l| !l.trim().is_empty()).count();
+        if let Some(min) = min_rules_lines.filter(|min| lines < *min) {
+            wrong.push(format!("{lines} rules lines (want {min})"));
+        }
+        wrong
+    }
+
     /// Runs the check on the set `before` and `after` the answer.
     pub fn run(&self, before: &Snapshot, after: &Snapshot) -> CheckResult {
         let name = self.describe();
@@ -120,42 +235,56 @@ impl Check {
                 }
                 CheckResult { detail: format!("made {n}"), ..result(name, failures) }
             }
-            Check::NewCards { color, rarity, mana_value: mv, max_mana_value, type_has, has, archetype } => {
+            Check::NewCards { some, .. } => {
                 let mut failures = Vec::new();
                 let new: Vec<_> = after.created(before).collect();
                 if new.is_empty() {
                     failures.push("no new cards".into());
                 }
-                for (path, file) in new {
-                    let card = &file.card;
-                    let mut wrong = Vec::new();
-                    if let Some(color) = color.as_deref().filter(|want| !colors_of(card).eq_ignore_ascii_case(want)) {
-                        wrong.push(format!("color {} (want {color})", colors_of(card)));
-                    }
-                    let got = card.rarity.as_deref().unwrap_or_default();
-                    if let Some(rarity) = rarity.as_deref().filter(|want| !got.eq_ignore_ascii_case(want)) {
-                        wrong.push(format!("rarity {got:?} (want {rarity})"));
-                    }
-                    if let Some(want) = mv.filter(|want| mana_value(card) != *want) {
-                        wrong.push(format!("mana value {} (want {want})", mana_value(card)));
-                    }
-                    if let Some(max) = max_mana_value.filter(|max| mana_value(card) > *max) {
-                        wrong.push(format!("mana value {} (max {max})", mana_value(card)));
-                    }
-                    let type_line = card.type_line.as_deref().unwrap_or_default().to_lowercase();
-                    for word in type_has.iter().filter(|word| !type_line.contains(&word.to_lowercase())) {
-                        wrong.push(format!("type line has no {word}"));
-                    }
-                    for field in missing_fields(file, has) {
-                        wrong.push(format!("no {field}"));
-                    }
-                    if let Some(pair) = archetype.as_deref().filter(|pair| !card::design::tagged_for(card, pair)) {
-                        wrong.push(format!("not tagged {pair}"));
-                    }
-                    if !wrong.is_empty() {
-                        failures.push(format!("{path}: {}", wrong.join(", ")));
+                let mut matching = 0;
+                let mut unlike = Vec::new();
+                for (path, file) in &new {
+                    let wrong = self.unlike(file);
+                    if wrong.is_empty() {
+                        matching += 1;
+                    } else {
+                        unlike.push(format!("{path}: {}", wrong.join(", ")));
                     }
                 }
+                match some {
+                    Some(n) if matching >= *n => {}
+                    Some(n) => failures.push(format!("{matching} of {n} like this; {}", unlike.join("; "))),
+                    None => failures.extend(unlike),
+                }
+                result(name, failures)
+            }
+            Check::Tagged { archetype, min } => {
+                let n =
+                    after.created(before).filter(|(_, file)| card::design::tagged_for(&file.card, archetype)).count();
+                let failures = if n < *min { vec![format!("{n} tagged")] } else { Vec::new() };
+                CheckResult { detail: format!("{n} tagged"), ..result(name, failures) }
+            }
+            Check::DistinctNames {} => {
+                let failures = duplicate_names(after)
+                    .into_iter()
+                    .filter(|name| !duplicate_names(before).contains(name))
+                    .map(|name| format!("“{name}” twice"))
+                    .collect();
+                result(name, failures)
+            }
+            Check::Nowhere { field, absent } => {
+                let failures = after
+                    .cards
+                    .iter()
+                    .filter_map(|(path, file)| {
+                        let text = all_faces(file, field).to_lowercase();
+                        let found: Vec<&String> = absent.iter().filter(|word| has_word(&text, word)).collect();
+                        (!found.is_empty()).then(|| {
+                            let words: Vec<&str> = found.iter().map(|word| word.as_str()).collect();
+                            format!("{path}: {}", words.join(", "))
+                        })
+                    })
+                    .collect();
                 result(name, failures)
             }
             Check::Fields { files, has } => {
@@ -263,6 +392,14 @@ impl Check {
                     ..result(name, failures)
                 }
             }
+            Check::Reminders {} => {
+                let touched = after.created(before).chain(after.changed(before));
+                let failures = touched
+                    .filter(|(_, file)| file.lints.contains(&"type-reminder"))
+                    .map(|(path, _)| format!("{path}: no reminder text"))
+                    .collect();
+                result(name, failures)
+            }
             Check::MaxChanged { max } => {
                 let changed: Vec<&String> = after.changed(before).map(|(path, _)| path).collect();
                 let failures = if changed.len() > *max {
@@ -289,7 +426,19 @@ impl Check {
                 (None, Some(max)) => format!("created ≤ {max}"),
                 (None, None) => "created".into(),
             },
-            Check::NewCards { color, rarity, mana_value, max_mana_value, type_has, has, archetype } => {
+            Check::NewCards {
+                color,
+                rarity,
+                mana_value,
+                max_mana_value,
+                type_has,
+                has,
+                archetype,
+                rules_has,
+                layout,
+                min_rules_lines,
+                some,
+            } => {
                 let mut parts = Vec::new();
                 parts.extend(color.iter().cloned());
                 parts.extend(rarity.iter().cloned());
@@ -298,7 +447,13 @@ impl Check {
                 parts.extend(type_has.iter().cloned());
                 parts.extend(archetype.iter().map(|pair| format!("tagged {pair}")));
                 parts.extend(has.iter().map(|field| format!("has {field}")));
-                format!("new cards: {}", parts.join(", "))
+                parts.extend(rules_has.iter().map(|word| format!("rules “{word}”")));
+                parts.extend(layout.iter().map(|layout| format!("layout {layout}")));
+                parts.extend(min_rules_lines.map(|n| format!("≥ {n} rules lines")));
+                match some {
+                    Some(n) => format!("≥ {n} new cards: {}", parts.join(", ")),
+                    None => format!("new cards: {}", parts.join(", ")),
+                }
             }
             Check::Fields { files, has } => format!("{} cards have {}", files.len(), has.join(", ")),
             Check::LintGone { file, lint } => format!("{lint} gone from {file}"),
@@ -315,6 +470,10 @@ impl Check {
             Check::Renamed { from } => format!("{from} renamed"),
             Check::GapsReduced { by } => format!("goal gaps down by ≥ {}", by.unwrap_or(1)),
             Check::MaxChanged { max } => format!("≤ {max} existing cards changed"),
+            Check::Tagged { archetype, min } => format!("≥ {min} new cards tagged {archetype}"),
+            Check::DistinctNames {} => "no two cards share a name".into(),
+            Check::Nowhere { field, absent } => format!("no card's {field} has {}", absent.join(", ")),
+            Check::Reminders {} => "Sagas, Classes and set card types have reminder text".into(),
         }
     }
 }

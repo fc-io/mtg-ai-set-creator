@@ -1,0 +1,7 @@
+name = "Ebb and Flow"
+mana_cost = "{U}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "085"
+art_prompt = "A moment of ebb and flow on a battlefield"
+rules_text = "Draw a card."

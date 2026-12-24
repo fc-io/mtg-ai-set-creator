@@ -1,0 +1,7 @@
+name = "Dusk Harvest"
+mana_cost = "{1}{B}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "109"
+art_prompt = "A moment of dusk harvest on a battlefield"
+rules_text = "Each opponent loses 2 life and you gain 2 life."

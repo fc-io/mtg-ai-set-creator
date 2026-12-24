@@ -1,0 +1,7 @@
+name = "Grave Whisper"
+mana_cost = "{B}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "108"
+art_prompt = "A moment of grave whisper on a battlefield"
+rules_text = "Target creature gets -1/-1 until end of turn."

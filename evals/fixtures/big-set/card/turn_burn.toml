@@ -1,0 +1,20 @@
+name = "Turn"
+layout = "split"
+mana_cost = "{2}{U}"
+type_line = "Instant"
+rarity = "uncommon"
+collector_number = "032"
+art_prompt = "A mighty knight shrinks and twists into a small, harmless red goblin-like creature in a swirl of blue arcane light, in a stone city square"
+artist = "Codex (AI)"
+rules_text = """
+Until end of turn, target creature loses all abilities and becomes a red Weird with base power and toughness 0/1.
+Fuse (You may cast one or both halves of this card from your hand.)"""
+
+[[faces]]
+name = "Burn"
+mana_cost = "{1}{R}"
+type_line = "Instant"
+art_prompt = "A guild mage hurls a roaring jet of fire across a crowded city rooftop at night, sparks and embers swirling"
+rules_text = """
+Burn deals 2 damage to any target.
+Fuse (You may cast one or both halves of this card from your hand.)"""

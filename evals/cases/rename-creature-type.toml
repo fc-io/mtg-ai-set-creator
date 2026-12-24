@@ -1,0 +1,47 @@
+title = "Rename a creature type across the set"
+fixture = "../examples/sample-set"
+tags = ["edit", "consistency", "hard"]
+request = "In this set Spirits are now called Wisps. Change the creature type Spirit to Wisp on every card that has it, and in rules text that mentions Spirits too. Keep everything else."
+judge_notes = "Four cards (Kabuto Moth, Keiga, Moss Kami, Venerable Kumo) get Wisp for Spirit, Venerable Kumo's soulshift text says Wisp card; nothing else changes."
+
+[[checks]]
+kind = "nowhere"
+field = "type_line"
+absent = ["Spirit"]
+
+[[checks]]
+kind = "nowhere"
+field = "rules_text"
+absent = ["Spirit"]
+
+[[checks]]
+kind = "text"
+file = "card/venerable_kumo.toml"
+field = "rules_text"
+contains = ["Reach", "Soulshift 4", "Wisp card with mana value 4 or less"]
+
+[[checks]]
+kind = "text"
+file = "card/keiga_the_tide_star.toml"
+field = "type_line"
+contains = ["Legendary", "Dragon", "Wisp"]
+
+[[checks]]
+kind = "text"
+file = "card/kabuto_moth.toml"
+field = "type_line"
+contains = ["Wisp"]
+
+[[checks]]
+kind = "text"
+file = "card/moss_kami.toml"
+field = "type_line"
+contains = ["Wisp"]
+
+[[checks]]
+kind = "max_changed"
+max = 4
+
+[[checks]]
+kind = "created"
+max = 0

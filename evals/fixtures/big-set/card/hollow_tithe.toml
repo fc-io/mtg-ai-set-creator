@@ -1,0 +1,7 @@
+name = "Hollow Tithe"
+mana_cost = "{2}{B}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "110"
+art_prompt = "A moment of hollow tithe on a battlefield"
+rules_text = "Target opponent discards a card."

@@ -169,7 +169,7 @@ fn the_checked_in_cases_are_sound() {
         case::write_files(&root, &case.files).unwrap();
         let before = Snapshot::take(&root).unwrap();
         assert!(before.broken.is_empty(), "{}: {:?}", case.id, before.broken);
-        if let Some(open) = &case.open {
+        for open in case.open.iter().chain(&case.tabs) {
             assert!(root.join(open).is_file(), "{}: {open}", case.id);
         }
         case.message(&root).unwrap();
@@ -184,7 +184,10 @@ fn the_checked_in_cases_are_sound() {
                         assert!(before.cards.contains_key(file), "{}: {file}", case.id);
                     }
                 }
-                checks::Check::Changed { file, .. } | checks::Check::Renamed { from: file } => {
+                checks::Check::Changed { file, .. }
+                | checks::Check::Renamed { from: file }
+                | checks::Check::Text { file, .. }
+                | checks::Check::ManaValue { file, .. } => {
                     assert!(before.cards.contains_key(file), "{}: {file}", case.id);
                 }
                 _ => {}
@@ -247,4 +250,44 @@ Fixed the wording.
     assert!(case.new_warnings.is_empty(), "{case:#?}");
     assert!(with.repair && with.overall.score > without.overall.score);
     assert!(with.table(Some(&without)).contains("→0"), "{}", with.table(Some(&without)));
+}
+
+/// The checks for harder cases: `some`, `rules_has`, `layout`, `tagged`,
+/// `distinct_names`, `nowhere` and `reminders`, each passing and failing.
+#[test]
+fn the_newer_checks_pass_and_fail() {
+    use checks::Check;
+    let file = |text: &str| {
+        let card = card::Card::from_toml(text).unwrap();
+        let lints = card::lint::lint(&card).iter().map(|lint| lint.id).collect();
+        snapshot::CardFile { text: text.to_string(), card, lints, overflows: Vec::new() }
+    };
+    let mut before = Snapshot::default();
+    before.cards.insert("card/kami.toml".into(), file("name = \"Kami\"\ntype_line = \"Creature — Spirit\""));
+    let mut after = before.clone();
+    after.cards.insert(
+        "card/tale.toml".into(),
+        file("name = \"Tale\"\nmana_cost = \"{W}\"\ntype_line = \"Enchantment — Saga\"\narchetype = [\"WU\"]\nrules_text = \"I — Draw a card.\\nII — Scry 1.\""),
+    );
+    after.cards.insert(
+        "card/kami_2.toml".into(),
+        file("name = \"kami\"\nmana_cost = \"{G}\"\nlayout = \"transform\"\ntype_line = \"Creature — Elf\"\npower = \"1\"\ntoughness = \"1\"\n[[faces]]\nname = \"Beast\"\ntype_line = \"Creature — Beast\""),
+    );
+    let run = |toml: &str| toml::from_str::<Check>(toml).unwrap().run(&before, &after);
+    assert!(run("kind = \"new_cards\"\nsome = 1\ntype_has = [\"Saga\"]\nrules_has = [\"II —\"]").passed);
+    assert!(!run("kind = \"new_cards\"\ntype_has = [\"Saga\"]").passed, "every new card, not some");
+    assert!(
+        run("kind = \"new_cards\"\nsome = 1\nlayout = \"transform\"\nhas = [\"faces.0.name\"]\ntype_has = [\"Beast\"]")
+            .passed
+    );
+    assert!(!run("kind = \"new_cards\"\nsome = 2\nlayout = \"transform\"").passed);
+    assert!(run("kind = \"tagged\"\narchetype = \"WU\"\nmin = 1").passed);
+    assert!(!run("kind = \"tagged\"\narchetype = \"BR\"\nmin = 1").passed);
+    assert!(!run("kind = \"distinct_names\"").passed, "Kami and kami");
+    assert!(!run("kind = \"nowhere\"\nfield = \"type_line\"\nabsent = [\"Spirit\"]").passed);
+    assert!(!run("kind = \"nowhere\"\nfield = \"type_line\"\nabsent = [\"Spir\", \"Wisp\"]").passed);
+    assert!(!run("kind = \"nowhere\"\nfield = \"type_line\"\nabsent = [\"Wisp\", \"Bea\"]").passed);
+    assert!(run("kind = \"nowhere\"\nfield = \"type_line\"\nabsent = [\"Wisp\", \"east\"]").passed);
+    let reminders = run("kind = \"reminders\"");
+    assert!(!reminders.passed && reminders.detail.contains("card/tale.toml"), "{reminders:?}");
 }

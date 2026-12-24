@@ -1,0 +1,7 @@
+name = "Cinder Burst"
+mana_cost = "{R}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "134"
+art_prompt = "A moment of cinder burst on a battlefield"
+rules_text = "This spell deals 1 damage to any target."

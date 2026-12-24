@@ -1,0 +1,33 @@
+title = "A Saga and a transforming double-faced card"
+fixture = "../examples/sample-set"
+tags = ["design", "long-text", "layouts", "hard"]
+request = "Make two rares: a white Saga with three chapters about the founding of a knightly order, and a green double-faced creature that transforms: a druid by day who becomes a great beast at night. Give both faces of the double-faced card their own art prompt."
+judge_notes = "A Saga with its reminder text and chapters I, II, III; a transform DFC with layout = \"transform\", a [[faces]] back with its own name, type, P/T and art prompt, and a way to transform."
+
+[[checks]]
+kind = "created"
+min = 2
+max = 2
+
+[[checks]]
+kind = "new_cards"
+some = 1
+color = "W"
+rarity = "rare"
+type_has = ["Saga"]
+rules_has = ["I —", "II —", "III —"]
+
+[[checks]]
+kind = "new_cards"
+some = 1
+color = "G"
+rarity = "rare"
+layout = "transform"
+has = ["faces.0.name", "faces.0.type_line", "faces.0.power", "faces.0.art_prompt", "art_prompt"]
+
+[[checks]]
+kind = "reminders"
+
+[[checks]]
+kind = "max_changed"
+max = 0

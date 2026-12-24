@@ -1,0 +1,7 @@
+name = "Tidal Insight"
+mana_cost = "{U}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "082"
+art_prompt = "A moment of tidal insight on a battlefield"
+rules_text = "Draw a card."

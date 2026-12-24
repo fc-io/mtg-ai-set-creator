@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Writes evals/fixtures/big-set: the sample set (its set.toml, cards and
+lore) plus generated filler cards, about 170 in all, so the agent evals
+have a set where choosing which cards a request carries matters
+(docs/agent-evals.md). Deterministic: the same files every run, no
+randomness. Run it from the checkout; it replaces the folder.
+
+    script/make-eval-big-set
+"""
+
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SAMPLE = ROOT / "examples" / "sample-set"
+OUT = ROOT / "evals" / "fixtures" / "big-set"
+
+# Per color: its letter, frame color, creature types, the nouns and
+# adjectives its names are made of, and what its spells do.
+COLORS = [
+    ("W", "white", ["Human Soldier", "Human Cleric", "Bird Soldier"],
+     ["Dawnward", "Lantern", "Gatewatch", "Sunlit", "Oathbound", "Hearthguard"],
+     ["Pikeman", "Acolyte", "Warden", "Sentry", "Herald", "Lancer"],
+     ["You gain {n} life.", "Tap target creature an opponent controls.", "Target creature gets +{n}/+{n} until end of turn."]),
+    ("U", "blue", ["Merfolk Wizard", "Merfolk Scout", "Bird Illusion"],
+     ["Tidebound", "Brinewise", "Undertow", "Mistveil", "Saltglass", "Deepcurrent"],
+     ["Diver", "Seer", "Navigator", "Mystic", "Tidecaller", "Cartographer"],
+     ["Draw a card.", "Return target creature to its owner's hand.", "Scry {n}, then draw a card."]),
+    ("B", "black", ["Zombie", "Vampire Rogue", "Human Warlock"],
+     ["Gravemoss", "Duskfang", "Hollow", "Ashen", "Bonechill", "Mirebound"],
+     ["Ghoul", "Cutthroat", "Mourner", "Stalker", "Embalmer", "Leech"],
+     ["Target creature gets -{n}/-{n} until end of turn.", "Each opponent loses {n} life and you gain {n} life.", "Target opponent discards a card."]),
+    ("R", "red", ["Goblin Warrior", "Human Berserker", "Elemental"],
+     ["Cinder", "Sparkfist", "Kilnborn", "Ashwild", "Embercrest", "Scorchline"],
+     ["Raider", "Brawler", "Firestarter", "Skirmisher", "Hurler", "Reveler"],
+     ["This spell deals {n} damage to any target.", "Target creature gets +{n}/+0 and gains haste until end of turn.", "Discard a card, then draw two cards."]),
+    ("G", "green", ["Elf Druid", "Beast", "Elf Ranger"],
+     ["Mossback", "Thornwood", "Wildgrove", "Rootsong", "Briarhide", "Canopy"],
+     ["Tracker", "Grazer", "Shaman", "Stalker", "Forager", "Trampler"],
+     ["Put a +1/+1 counter on each of up to {n} target creatures.", "Target creature you control fights target creature you don't control.", "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."]),
+]
+
+# What a creature does, by color: (text, rarity floor) pairs, cycled.
+ABILITIES = {
+    "W": ["Vigilance", "Lifelink", "When this creature enters, you gain 2 life.", "Flying",
+          "Whenever this creature attacks, another target attacking creature gets +1/+1 until end of turn."],
+    "U": ["Flying", "Tidecall 2", "When this creature enters, draw a card, then discard a card.", "Tidecall 1",
+          "This creature can't be blocked."],
+    "B": ["Deathtouch", "When this creature dies, each opponent loses 1 life.", "Menace",
+          "When this creature enters, target creature an opponent controls gets -1/-1 until end of turn.", "Lifelink"],
+    "R": ["Haste", "First strike", "When this creature enters, it deals 1 damage to any target.", "Menace",
+          "Whenever this creature attacks, it gets +1/+0 until end of turn."],
+    "G": ["Trample", "Reach", "When this creature enters, put a +1/+1 counter on target creature.", "Trample",
+          "When this creature enters, you gain 3 life."],
+}
+
+SPELL_NAMES = {
+    "W": ["Rally the Watch", "Sanctuary Light", "Shieldwall Hymn", "Dawn Vigil"],
+    "U": ["Tidal Insight", "Undertow Lesson", "Mist Refraction", "Ebb and Flow"],
+    "B": ["Grave Whisper", "Dusk Harvest", "Hollow Tithe", "Mire Grasp"],
+    "R": ["Cinder Burst", "Kiln Fury", "Scorchline Volley", "Ember Surge"],
+    "G": ["Rootbound Growth", "Wild Pursuit", "Canopy Ambush", "Briar Call"],
+}
+
+
+def toml_string(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def slug(name):
+    return "".join(c if c.isalnum() else "_" for c in name.lower()).strip("_").replace("__", "_")
+
+
+def cost(mv, letter, pips):
+    generic = mv - pips
+    return (f"{{{generic}}}" if generic > 0 else "") + f"{{{letter}}}" * pips
+
+
+def card_text(fields):
+    lines = []
+    for key, value in fields:
+        if value is None:
+            continue
+        lines.append(f"{key} = {toml_string(str(value))}")
+    return "\n".join(lines) + "\n"
+
+
+def generated():
+    """The filler cards: (file name, text), in collector order."""
+    out = []
+    names = set()
+    for ci, (letter, frame, types, adjectives, nouns, spells) in enumerate(COLORS):
+        abilities = ABILITIES[letter]
+        # 18 creatures and 4 spells per color, then 4 uncommons.
+        for i in range(22):
+            if i < 18:
+                adjective = adjectives[i % len(adjectives)]
+                noun = nouns[(i + i // len(adjectives)) % len(nouns)]
+                name = f"{adjective} {noun}"
+                mv = 1 + (i * 5 + ci) % 5
+                pips = 1 if mv < 4 else 2
+                ability = abilities[i % len(abilities)]
+                power = max(1, mv - (1 if "Flying" in ability or "Tidecall" in ability else 0))
+                toughness = max(1, mv + (1 if i % 3 == 0 else 0) - (1 if letter == "R" else 0))
+                rarity = "common"
+                fields = [
+                    ("name", name),
+                    ("mana_cost", cost(mv, letter, pips)),
+                    ("type_line", f"Creature — {types[i % len(types)]}"),
+                    ("rarity", rarity),
+                    ("art_prompt", f"A {types[i % len(types)].split()[-1].lower()} of the {adjective.lower()} lands, a {noun.lower()} at work"),
+                    ("rules_text", ability),
+                    ("power", power),
+                    ("toughness", toughness),
+                ]
+            else:
+                name = SPELL_NAMES[letter][i - 18]
+                n = 1 + i % 3
+                mv = 1 + (i % 3)
+                kind = "Instant" if i % 2 == 0 else "Sorcery"
+                fields = [
+                    ("name", name),
+                    ("mana_cost", cost(mv, letter, 1)),
+                    ("type_line", kind),
+                    ("rarity", "common"),
+                    ("art_prompt", f"A moment of {name.lower()} on a battlefield"),
+                    ("rules_text", spells[i % len(spells)].replace("{n}", str(n))),
+                ]
+            assert name not in names, name
+            names.add(name)
+            out.append((slug(name) + ".toml", fields))
+        for u in range(4):
+            adjective = adjectives[(u + 2) % len(adjectives)]
+            noun = nouns[(u + 4) % len(nouns)]
+            name = f"{adjective} {noun} Captain" if u % 2 == 0 else f"Elder {noun} of {adjective}"
+            mv = 3 + u % 2
+            ability = abilities[(u + 1) % len(abilities)]
+            fields = [
+                ("name", name),
+                ("mana_cost", cost(mv, letter, 2)),
+                ("type_line", f"Creature — {types[u % len(types)]}"),
+                ("rarity", "uncommon"),
+                ("art_prompt", f"A {noun.lower()} leading others through the {adjective.lower()} country"),
+                ("rules_text", f"{ability}\nOther {types[u % len(types)].split()[0]} creatures you control get +1/+1."),
+                ("power", mv - 1),
+                ("toughness", mv),
+            ]
+            assert name not in names, name
+            names.add(name)
+            out.append((slug(name) + ".toml", fields))
+    # One long card, whose rules text is longer than the card list shows.
+    out.append(("archivist_of_the_drowned_stacks.toml", [
+        ("name", "Archivist of the Drowned Stacks"),
+        ("mana_cost", "{2}{U}{U}"),
+        ("type_line", "Creature — Merfolk Wizard"),
+        ("rarity", "rare"),
+        ("art_prompt", "A merfolk archivist reading a waterlogged scroll among sunken shelves"),
+        ("rules_text", "Flying\nTidecall 2\nWhenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature, then draw a card, then discard a card.\n{4}{U}{U}: Return up to two target nonland permanents to their owners' hands. Activate only once each turn."),
+        ("flavor_text", "Every tide brings her another page."),
+        ("power", 2),
+        ("toughness", 3),
+    ]))
+    return out
+
+
+TIDECALL = '''name = "Tidecall"
+pattern = "Tidecall {N}"
+reminder = "When {this:creature} enters, look at the top {N} card{N:s} of your library. You may put any number of them on the bottom of your library."
+rules = "Blue's mechanic in this set: card selection on creatures. Common at 1-2, uncommon up to 3."
+'''
+
+
+def main():
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    (OUT / "card").mkdir(parents=True)
+    shutil.copy(SAMPLE / "set.toml", OUT / "set.toml")
+    with open(OUT / "set.toml", "a") as f:
+        f.write("\n# evals/fixtures/big-set: the sample set and generated filler (script/make-eval-big-set).\n")
+    shutil.copytree(SAMPLE / "lore", OUT / "lore")
+    (OUT / "keywords").mkdir()
+    (OUT / "keywords" / "tidecall.toml").write_text(TIDECALL)
+    sample = sorted((SAMPLE / "card").glob("*.toml"))
+    for path in sample:
+        shutil.copy(path, OUT / "card" / path.name)
+    number = len(sample)
+    for file, fields in generated():
+        number += 1
+        fields = fields[:4] + [("collector_number", f"{number:03}")] + fields[4:]
+        (OUT / "card" / file).write_text(card_text(fields))
+    print(f"wrote {OUT.relative_to(ROOT)}: {number} cards", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

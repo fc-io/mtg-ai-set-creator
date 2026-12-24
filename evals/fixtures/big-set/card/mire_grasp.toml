@@ -1,0 +1,7 @@
+name = "Mire Grasp"
+mana_cost = "{B}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "111"
+art_prompt = "A moment of mire grasp on a battlefield"
+rules_text = "Target creature gets -1/-1 until end of turn."

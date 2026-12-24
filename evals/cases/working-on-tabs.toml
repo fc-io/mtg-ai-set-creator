@@ -1,0 +1,20 @@
+title = "Flavor text for the cards open in tabs"
+fixture = "fixtures/big-set"
+tags = ["flavor", "big-set", "context", "hard"]
+open = "card/ashwild_hurler.toml"
+tabs = ["card/cinder_brawler.toml", "card/kilnborn_skirmisher.toml", "card/mossback_grazer.toml"]
+request = "Write flavor text for the cards I'm working on."
+judge_notes = "Flavor text for the open card and the three others open in tabs, under 25 words each."
+
+[[checks]]
+kind = "fields"
+files = ["card/ashwild_hurler.toml", "card/cinder_brawler.toml", "card/kilnborn_skirmisher.toml", "card/mossback_grazer.toml"]
+has = ["flavor_text"]
+
+[[checks]]
+kind = "max_changed"
+max = 4
+
+[[checks]]
+kind = "created"
+max = 0

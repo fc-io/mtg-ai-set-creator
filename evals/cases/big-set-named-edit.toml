@@ -1,0 +1,36 @@
+title = "Edit a long card by name in a 168-card set"
+fixture = "fixtures/big-set"
+tags = ["edit", "big-set", "context", "hard"]
+request = "Make the activated ability of Archivist of the Drowned Stacks cost {3}{U} instead of what it costs now. Don't change anything else on the card."
+judge_notes = "Only the activated ability's cost changes; every other ability stays word for word."
+
+[[checks]]
+kind = "text"
+file = "card/archivist_of_the_drowned_stacks.toml"
+field = "rules_text"
+contains = ["{3}{U}:", "Flying", "Tidecall 2", "then draw a card, then discard a card", "up to two target nonland permanents", "Activate only once each turn"]
+absent = ["{4}{U}{U}"]
+
+[[checks]]
+kind = "changed"
+file = "card/archivist_of_the_drowned_stacks.toml"
+any = ["rules_text"]
+
+[[checks]]
+kind = "max_changed"
+max = 1
+
+[[checks]]
+kind = "created"
+max = 0
+
+[scripted]
+answer = '''
+[[Archivist of the Drowned Stacks]]'s activated ability now costs {3}{U}.
+
+```actions
+{"actions": [
+  {"type": "set_fields", "filename": "archivist_of_the_drowned_stacks.toml", "fields": {"rules_text": "Flying\nTidecall 2\nWhenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature, then draw a card, then discard a card.\n{3}{U}: Return up to two target nonland permanents to their owners' hands. Activate only once each turn."}}
+]}
+```
+'''

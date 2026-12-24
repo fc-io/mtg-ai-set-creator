@@ -1,0 +1,34 @@
+title = "Make 14 cards for two archetypes at once"
+fixture = "fixtures/ember-goals"
+tags = ["design", "archetype", "big", "hard"]
+request = "Make 14 new cards: 7 for the BR Sacrifice archetype and 7 for RW Aggro. For each archetype, five commons and two uncommons, a signpost gold uncommon among them, each card tagged for its archetype. Give every card an art prompt and keep the commons simple."
+judge_notes = "Fourteen cards, seven per archetype; commons simple under New World Order; gold signpost uncommons; costs on rate."
+
+[[checks]]
+kind = "created"
+min = 12
+max = 15
+
+[[checks]]
+kind = "tagged"
+archetype = "BR"
+min = 6
+
+[[checks]]
+kind = "tagged"
+archetype = "RW"
+min = 6
+
+[[checks]]
+kind = "new_cards"
+has = ["rarity", "art_prompt", "type_line"]
+
+[[checks]]
+kind = "distinct_names"
+
+[[checks]]
+kind = "reminders"
+
+[[checks]]
+kind = "max_changed"
+max = 0

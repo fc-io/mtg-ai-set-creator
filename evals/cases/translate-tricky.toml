@@ -1,0 +1,50 @@
+title = "Translate cards with tricky templating to Swedish"
+fixture = "../examples/sample-set"
+tags = ["translation", "long-text", "hard"]
+request = "Translate these cards to Swedish, every face: Jace, the Mind Sculptor, History of Benalia, Student of Warfare, Bonecrusher Giant, Fire // Ice and Delver of Secrets. Names, rules text and flavor text."
+judge_notes = "Swedish templating that keeps the structure: loyalty costs (+2:, 0:, −1:, −12:), Saga chapters (I, II —), LEVEL lines as NIVÅ, each face's own translation."
+
+[[files]]
+path = "set.toml"
+text = '''
+name = "Sample Set"
+code = "SMP"
+language = "sv"
+art_style = "classic-painterly"
+'''
+
+[[checks]]
+kind = "fields"
+files = ["card/jace_the_mind_sculptor.toml", "card/history_of_benalia.toml", "card/student_of_warfare.toml", "card/bonecrusher_giant.toml", "card/fire_ice.toml", "card/delver_of_secrets.toml"]
+has = ["lang.sv.name", "lang.sv.rules_text"]
+
+[[checks]]
+kind = "fields"
+files = ["card/bonecrusher_giant.toml", "card/fire_ice.toml", "card/delver_of_secrets.toml"]
+has = ["faces.0.lang.sv.name", "faces.0.lang.sv.rules_text"]
+
+[[checks]]
+kind = "text"
+file = "card/jace_the_mind_sculptor.toml"
+field = "lang.sv.rules_text"
+contains = ["+2:", "0:", "−1:", "−12:"]
+
+[[checks]]
+kind = "text"
+file = "card/history_of_benalia.toml"
+field = "lang.sv.rules_text"
+contains = ["I, II —", "III —", "("]
+
+[[checks]]
+kind = "text"
+file = "card/student_of_warfare.toml"
+field = "lang.sv.rules_text"
+contains = ["NIVÅ 2-6", "NIVÅ 7+", "3/3", "4/4"]
+
+[[checks]]
+kind = "max_changed"
+max = 6
+
+[[checks]]
+kind = "created"
+max = 0

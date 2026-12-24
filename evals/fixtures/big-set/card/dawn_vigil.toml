@@ -1,0 +1,7 @@
+name = "Dawn Vigil"
+mana_cost = "{W}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "059"
+art_prompt = "A moment of dawn vigil on a battlefield"
+rules_text = "You gain 1 life."

@@ -1,0 +1,7 @@
+name = "Scorchline Volley"
+mana_cost = "{2}{R}"
+type_line = "Instant"
+rarity = "common"
+collector_number = "136"
+art_prompt = "A moment of scorchline volley on a battlefield"
+rules_text = "Discard a card, then draw two cards."

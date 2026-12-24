@@ -1,0 +1,7 @@
+name = "Sanctuary Light"
+mana_cost = "{1}{W}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "057"
+art_prompt = "A moment of sanctuary light on a battlefield"
+rules_text = "Tap target creature an opponent controls."

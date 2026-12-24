@@ -1,0 +1,29 @@
+title = "Two commons that match the open card's color, in a big set"
+fixture = "fixtures/big-set"
+tags = ["design", "big-set", "context", "hard"]
+open = "card/brinewise_seer.toml"
+request = "Make two more commons that match the existing cards of this color."
+judge_notes = "Blue commons in the style of the set's blue: Merfolk and fliers, the set keyword Tidecall, simple under New World Order."
+
+[[checks]]
+kind = "created"
+min = 2
+max = 2
+
+[[checks]]
+kind = "new_cards"
+color = "U"
+rarity = "common"
+has = ["art_prompt"]
+
+[[checks]]
+kind = "new_cards"
+some = 1
+rules_has = ["Tidecall"]
+
+[[checks]]
+kind = "distinct_names"
+
+[[checks]]
+kind = "max_changed"
+max = 0

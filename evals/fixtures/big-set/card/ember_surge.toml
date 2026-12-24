@@ -1,0 +1,7 @@
+name = "Ember Surge"
+mana_cost = "{R}"
+type_line = "Sorcery"
+rarity = "common"
+collector_number = "137"
+art_prompt = "A moment of ember surge on a battlefield"
+rules_text = "This spell deals 1 damage to any target."

@@ -14,3 +14,6 @@ kind = "new_cards"
 color = "R"
 type_has = ["Rune"]
 has = ["galder", "rules_text"]
+
+[[checks]]
+kind = "reminders"
