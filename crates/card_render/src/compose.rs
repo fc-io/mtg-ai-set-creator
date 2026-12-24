@@ -9,12 +9,13 @@ use std::sync::Arc;
 
 use card::frame_color::Blend;
 use card::{Border, Card};
-use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
+use resvg::tiny_skia::Pixmap;
 
 use crate::blend::{self, Masks};
 use crate::canvas::Canvas;
 use crate::layout::{Box2, Layout};
 use crate::look::{Look, Scheme};
+use crate::over::draw;
 use crate::parts::Parts;
 use crate::template::manifest::{LayerSpec, When};
 use crate::template::{Placed, Template};
@@ -326,11 +327,6 @@ fn darken(pix: &mut Pixmap, k: f32) {
             *c = ((*c as u32 * k) >> 8) as u8;
         }
     }
-}
-
-fn draw(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32) {
-    let paint = PixmapPaint { opacity, ..Default::default() };
-    dst.draw_pixmap(x, y, src.as_ref(), &paint, Transform::identity(), None);
 }
 
 pub(crate) fn blit(canvas: &mut Canvas, placed: &Placed, opacity: f32) {
