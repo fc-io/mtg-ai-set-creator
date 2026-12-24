@@ -2,7 +2,8 @@
 //! [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
 //! Creature and Mana cost overviews ([`crate::compare_view`]), Issues
 //! ([`crate::issues_view`]) and News ([`crate::news_view`]), all reading one [`SetCards`] the
-//! workspace keeps for the open set. They are "virtual" entries of the
+//! workspace keeps for the open set. Together with Drafts
+//! ([`crate::draft_view`]) they are "virtual" entries of the
 //! file tree, right under `set.toml`: no file on disk (their paths,
 //! `.set-overview`, `.mtg/cards`, …, are only names, as the other pages'
 //! are), so never synced, archived or in the history; their menus only
@@ -23,7 +24,7 @@ use crate::set_cards::SetCards;
 use crate::set_overview::{CardsFocus, OverviewEvent, SetOverview};
 use crate::shown_cards::ShownCards;
 
-actions!(workspace, [OpenCards, OpenCreatures, OpenManaCosts, OpenIssues]);
+actions!(workspace, [OpenCards, OpenCreatures, OpenDrafts, OpenManaCosts, OpenIssues]);
 
 /// A virtual entry of the file tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub(super) enum Virtual {
     Overview,
     Cards,
     Creatures,
+    Drafts,
     ManaCosts,
     Issues,
     /// The cards added, changed and archived, day by day.
@@ -40,14 +42,22 @@ pub(super) enum Virtual {
 
 impl Virtual {
     /// In the tree's order: by label, ignoring case.
-    pub const ALL: [Virtual; 6] =
-        [Virtual::Cards, Virtual::Creatures, Virtual::Issues, Virtual::ManaCosts, Virtual::News, Virtual::Overview];
+    pub const ALL: [Virtual; 7] = [
+        Virtual::Cards,
+        Virtual::Creatures,
+        Virtual::Drafts,
+        Virtual::Issues,
+        Virtual::ManaCosts,
+        Virtual::News,
+        Virtual::Overview,
+    ];
 
     pub fn rel(self) -> &'static str {
         match self {
             Virtual::Overview => crate::set_overview::TAB_FILE,
             Virtual::Cards => cards_view::TAB_FILE,
             Virtual::Creatures => Kind::Creatures.tab_file(),
+            Virtual::Drafts => crate::draft_view::TAB_FILE,
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
             Virtual::Issues => issues_view::TAB_FILE,
             Virtual::News => crate::news_view::TAB_FILE,
@@ -59,6 +69,7 @@ impl Virtual {
             Virtual::Overview => "Set overview",
             Virtual::Cards => "Cards overview",
             Virtual::Creatures => Kind::Creatures.title(),
+            Virtual::Drafts => "Drafts",
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
             Virtual::News => "Set News",
@@ -71,6 +82,7 @@ impl Virtual {
             Virtual::Overview => "⚙",
             Virtual::Cards => "▦",
             Virtual::Creatures => "⚔",
+            Virtual::Drafts => "▥",
             Virtual::ManaCosts => "◈",
             Virtual::Issues => "⚠",
             Virtual::News => "✦",
@@ -167,6 +179,7 @@ impl Workspace {
             Virtual::Overview => self.new_overview(window, cx),
             Virtual::Cards => self.new_cards_view(window, cx),
             Virtual::Creatures => self.new_compare_view(Kind::Creatures, window, cx),
+            Virtual::Drafts => self.new_drafts(window, cx)?,
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
             Virtual::News => self.new_news(window, cx),
@@ -313,6 +326,7 @@ impl Workspace {
 
     pub(super) fn set_view_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         el.on_action(cx.listener(|this, _: &OpenCards, window, cx| this.open_cards(CardsFocus::Filter, window, cx)))
+            .on_action(cx.listener(|this, _: &OpenDrafts, window, cx| this.open_drafts(window, cx)))
             .on_action(cx.listener(|this, _: &OpenIssues, window, cx| this.open_issues(window, cx)))
             .on_action(
                 cx.listener(|this, _: &OpenCreatures, window, cx| this.open_compare(Kind::Creatures, window, cx)),
@@ -344,6 +358,7 @@ mod tests {
                 "set.toml",
                 ".mtg/cards",
                 ".mtg/creatures",
+                ".mtg/drafts-view",
                 ".mtg/issues",
                 ".mtg/mana-costs",
                 ".mtg/news",
@@ -353,12 +368,13 @@ mod tests {
         );
         assert_eq!(Virtual::of(root, &root.join(".set-overview")), Some(Virtual::Overview));
         assert_eq!(Virtual::of(root, &root.join(".mtg/cards")), Some(Virtual::Cards));
+        assert_eq!(Virtual::of(root, &root.join(".mtg/drafts-view")), Some(Virtual::Drafts));
         assert_eq!(Virtual::of(root, &root.join(".mtg/issues")), Some(Virtual::Issues));
         assert_eq!(Virtual::of(root, &root.join("set.toml")), None);
         // No set.toml listed: at the end.
         let rows = with_virtual_rows(root, vec![row("card", true)]);
         assert_eq!(Virtual::of(root, &root.join(".mtg/news")), Some(Virtual::News));
-        assert_eq!(rows.len(), 7);
+        assert_eq!(rows.len(), Virtual::ALL.len() + 1);
         assert!(rows[1..].iter().all(|e| Virtual::of(root, &e.path).is_some() && !e.is_dir));
     }
 

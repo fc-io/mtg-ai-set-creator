@@ -40,6 +40,10 @@ impl Workspace {
     pub(super) fn open_in_new_tab(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let in_active = self.pane().position(|tab| tab.path(cx) == path).is_some();
         let Some(item) = self.new_file_item(path.clone(), window, cx) else {
+            // A single-instance tab (Drafts) can only be shown where it is.
+            if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
+                return;
+            }
             self.notice = Some(format!("Can't open {} here", path.display()).into());
             cx.notify();
             return;

@@ -1103,6 +1103,14 @@ adds 10 more, and it follows every new commit
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
 
+## Booster draft simulator
+
+**View ▸ Drafts**: draft from the set's print runs against seven LLM or
+local opponents. Build during and after the draft, compare decks, replay
+pick explanations and strategy changes, and use human and LLM pick orders
+in future drafts. Drafts are stored in the set repository. See
+[Booster draft simulator](booster-draft-plan.md) for costs and privacy.
+
 ## Print runs, boosters and printing
 
 - Made as a factory makes them: first **print runs** (`print runs/<run>.toml`),

@@ -192,6 +192,16 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
+            id: "draft-bots",
+            title: "Draft opponents",
+            purpose: "Choose a card, explain the choice and update the seat’s strategy. At the end build a deck and assess how that strategy worked.",
+            backend: "A separate, tool-free Codex or Claude CLI request per seat and decision. Local bots send nothing.",
+            fixed: || crate::draft_view::bots::INSTRUCTIONS.into(),
+            dynamic: "The seat’s own pool, visible rules and keywords, draft style, strategy, pack and any guide ranks for this pack. Builds include that seat’s pick history.",
+            current: None,
+            example: |sample| crate::draft_view::bots::example(&sample.card().map(|(_, c)| c).unwrap_or_else(stand_in)),
+        },
+        PromptDoc {
             id: "agent-references",
             title: "Files referenced with @",
             purpose: "The files a chat message references with @ (cards, lore pages, art styles, print runs, boosters, set.toml, art images), sent with the request ahead of the open card, so “@card/serra_angel.toml make a variant” needn't open the card first.",

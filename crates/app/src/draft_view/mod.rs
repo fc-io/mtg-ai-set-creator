@@ -1,0 +1,264 @@
+//! A draft stays in one tab from opening the first pack to comparing decks.
+//! All mutations, including asynchronous bot replies, go through `change`.
+use crate::{theme, ui, zoom::pt};
+use anyhow::{Result, ensure};
+use card::draft::{
+    self, Build, Deal, Draft, Id, SEATS, Source, deck,
+    ranking::{self, Filter},
+    store,
+};
+use gpui_kit::*;
+use std::path::{Path, PathBuf};
+
+pub(crate) mod bots;
+mod jobs;
+mod pages;
+mod play;
+mod review;
+
+pub const TAB_FILE: &str = ".mtg/drafts-view";
+pub enum DraftEvent {
+    Changed(String),
+    Open(PathBuf),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    History,
+    Setup,
+    Table,
+    Results,
+    Replay,
+    Rank,
+    Analytics,
+}
+
+pub struct DraftView {
+    root: PathBuf,
+    path: PathBuf,
+    set: card::SetMeta,
+    page: Page,
+    history: Vec<Draft>,
+    current: Option<Draft>,
+    sources: Vec<(String, bool)>,
+    selected: Option<(String, bool)>,
+    preview: Option<Deal>,
+    size: usize,
+    filter: Filter,
+    guided: bool,
+    model: Option<String>,
+    local: bool,
+    job: Option<Task<()>>,
+    busy: bool,
+    paused: bool,
+    epoch: u64,
+    error: Option<String>,
+    notice: String,
+    focus: Option<Id>,
+    back: bool,
+    seat: usize,
+    compare: usize,
+    pos: usize,
+    version: Option<usize>,
+    hand: Vec<String>,
+    scroll: ScrollHandle,
+}
+impl EventEmitter<DraftEvent> for DraftView {}
+
+impl DraftView {
+    pub fn new(root: PathBuf, _cx: &mut Context<Self>) -> Self {
+        let model = bots::model();
+        let mut view = Self {
+            path: root.join(TAB_FILE),
+            set: card::project::load_set(&root).unwrap_or_default(),
+            root,
+            page: Page::History,
+            history: vec![],
+            current: None,
+            sources: vec![],
+            selected: None,
+            preview: None,
+            size: 15,
+            filter: Filter::Human,
+            guided: false,
+            local: model.is_none(),
+            model,
+            job: None,
+            busy: false,
+            paused: false,
+            epoch: 0,
+            error: None,
+            notice: String::new(),
+            focus: None,
+            back: false,
+            seat: 0,
+            compare: 1,
+            pos: 0,
+            version: None,
+            hand: vec![],
+            scroll: ScrollHandle::new(),
+        };
+        view.refresh();
+        view
+    }
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+    pub(crate) fn files_changed(&mut self, paths: &std::collections::HashSet<PathBuf>, cx: &mut Context<Self>) {
+        let folder = self.root.join("drafts");
+        let logs = paths.iter().any(|p| p.starts_with(&folder) || folder.starts_with(p));
+        if let Some(d) = &self.current {
+            if logs && !matches!(store::read(&self.root,&d.id),Ok(ref disk) if disk==d) {
+                self.job = None;
+                self.epoch += 1;
+                self.busy = false;
+                self.paused = true;
+                self.error = Some("Draft changed outside this tab. Reopen it from History before continuing.".into());
+            }
+        } else if logs || self.page == Page::Setup {
+            self.refresh();
+            if self.page == Page::Setup && self.selected.is_some() && !logs {
+                self.prepare(self.preview.as_ref().map(|d| d.seed));
+            }
+        }
+        cx.notify();
+    }
+    fn refresh(&mut self) {
+        self.sources = card::print_run::booster_files(&self.root)
+            .into_iter()
+            .map(|s| (s, true))
+            .chain(card::print_run::runs(&self.root).into_iter().map(|s| (s, false)))
+            .collect();
+        match store::load(&self.root) {
+            Ok(drafts) => self.history = drafts,
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+    fn navigate(&mut self, page: Page) {
+        self.page = page;
+        self.scroll = ScrollHandle::new();
+        self.focus = None;
+        self.back = false;
+        self.notice.clear();
+        self.error = None;
+        self.hand.clear();
+        self.version = None;
+        if matches!(page, Page::History | Page::Setup | Page::Rank | Page::Analytics) {
+            self.job = None;
+            self.epoch += 1;
+            self.busy = false;
+            self.current = None;
+            self.refresh();
+        }
+        if page == Page::Setup {
+            self.model = bots::model();
+            self.local = self.model.is_none();
+            self.guided = false;
+            self.selected = self.sources.first().cloned();
+            self.preview = None;
+            if self.selected.is_some() {
+                self.prepare(None);
+            }
+        }
+    }
+    pub fn setup(&mut self, stem: String, recipe: bool, cx: &mut Context<Self>) {
+        self.navigate(Page::Setup);
+        self.selected = Some((stem, recipe));
+        self.prepare(None);
+        cx.notify();
+    }
+    fn prepare(&mut self, seed: Option<u64>) {
+        self.error = None;
+        self.preview = None;
+        if let Some((name, recipe)) = &self.selected {
+            match draft::supply::deal(&self.root, name, *recipe, seed, self.size) {
+                Ok(d) => self.preview = Some(d),
+                Err(e) => self.error = Some(format!("{e:#}")),
+            }
+        }
+    }
+    fn changed(&self, cx: &mut Context<Self>) {
+        if let Some(d) = &self.current {
+            cx.emit(DraftEvent::Changed(format!("drafts/{}.json", d.id)));
+        }
+    }
+    fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let deal = self.preview.clone().ok_or_else(|| anyhow::anyhow!("Select a print run first."))?;
+        let guide = if self.guided { self.guide(&deal) } else { vec![] };
+        let model = if self.local {
+            "Local".to_owned()
+        } else {
+            bots::model().ok_or_else(|| anyhow::anyhow!("Connect an AI before starting."))?
+        };
+        let d = Draft { id: store::new_id(), deal, local: self.local, model, guide, ..Draft::default() };
+        draft::validate(&d)?;
+        store::save(&self.root, &d)?;
+        self.activate(d, false);
+        self.changed(cx);
+        self.drive(cx);
+        Ok(())
+    }
+    fn activate(&mut self, d: Draft, resuming: bool) {
+        self.job = None;
+        self.epoch += 1;
+        self.busy = false;
+        self.paused = resuming && !d.local && (!d.complete() || (1..SEATS).any(|s| d.latest(s).is_none()));
+        self.seat = 0;
+        self.compare = 1;
+        self.pos = 0;
+        self.navigate(if d.revealed { Page::Results } else { Page::Table });
+        self.current = Some(d);
+    }
+    fn change(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
+        let old = self.current.as_ref().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
+        let mut d = old.clone();
+        edit(&mut d)?;
+        draft::validate(&d)?;
+        ensure!(
+            store::read(&self.root, &d.id)? == *old,
+            "Another editor changed this draft. Reopen it from History before continuing."
+        );
+        store::save(&self.root, &d)?;
+        self.current = Some(d);
+        self.changed(cx);
+        Ok(())
+    }
+    fn choose(&mut self, id: Id, main: bool, cx: &mut Context<Self>) -> Result<()> {
+        self.change(cx, |d| {
+            let t = d.turn(0).ok_or_else(|| anyhow::anyhow!("Your pick is already locked."))?;
+            d.lock(0, t, id, Source::Human, String::new(), String::new())?;
+            if main {
+                d.working.main.push(id);
+            }
+            Ok(())
+        })?;
+        self.focus = None;
+        self.back = false;
+        self.hand.clear();
+        self.drive(cx);
+        Ok(())
+    }
+    fn edit_deck(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Build)) -> Result<()> {
+        self.hand.clear();
+        self.notice.clear();
+        self.change(cx, |d| {
+            edit(&mut d.working);
+            Ok(())
+        })
+    }
+    fn finish(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        self.change(cx, |d| {
+            ensure!(d.complete(), "Finish drafting before saving a build.");
+            let mut b = d.working.clone();
+            deck::validate(d, &b)?;
+            b.assessment = deck::assess(d, &b);
+            d.builds.push(b);
+            Ok(())
+        })?;
+        self.notice = "Build saved. You can keep editing or reveal the table.".into();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

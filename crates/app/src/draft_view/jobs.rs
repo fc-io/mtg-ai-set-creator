@@ -1,0 +1,118 @@
+//! Run at most three CLI requests concurrently. A failed seat doesn't
+//! invalidate successful replies. Pausing discards outstanding replies.
+use super::*;
+use card::draft::Turn;
+
+enum Reply {
+    Pick(Turn, Id, String, String),
+    Build(Build),
+}
+
+async fn decide(d: &Draft, seat: usize) -> Result<Reply> {
+    if let Some(turn) = d.turn(seat) {
+        let (id, why, plan) =
+            if d.local { deck::local_pick(d, seat, &turn.offered) } else { bots::pick(d, seat, &turn.offered).await? };
+        Ok(Reply::Pick(turn, id, why, plan))
+    } else {
+        ensure!(d.complete(), "The pack has moved.");
+        let b = if d.local { deck::local_build(d, seat) } else { bots::build(d, seat).await? };
+        ensure!(b.seat == seat, "Invalid deck owner.");
+        deck::validate(d, &b)?;
+        Ok(Reply::Build(b))
+    }
+}
+fn apply(d: &mut Draft, seat: usize, reply: Reply) -> Result<()> {
+    let source = if d.local { Source::Local } else { Source::Llm(d.model.clone()) };
+    match reply {
+        Reply::Pick(turn, id, why, plan) => d.lock(seat, turn, id, source, why, plan),
+        Reply::Build(b) => {
+            ensure!(b.source == source && b.seat == seat, "Wrong model or seat in deck response.");
+            deck::validate(d, &b)?;
+            d.builds.push(b);
+            Ok(())
+        }
+    }
+}
+
+impl DraftView {
+    pub(super) fn drive(&mut self, cx: &mut Context<Self>) {
+        if self.busy || self.paused {
+            return;
+        }
+        let Some(d) = &self.current else { return };
+        let todo = (1..SEATS)
+            .filter(|&s| if d.complete() { d.latest(s).is_none() } else { d.turn(s).is_some() })
+            .collect::<Vec<_>>();
+        if !todo.is_empty() {
+            self.run(todo, cx);
+        }
+    }
+    pub(super) fn run(&mut self, todo: Vec<usize>, cx: &mut Context<Self>) {
+        if self.busy || self.paused {
+            return;
+        }
+        let Some(d) = self.current.clone() else { return };
+        if !d.local && bots::model().as_ref() != Some(&d.model) {
+            self.paused = true;
+            self.error = Some(format!("Reconnect {} to resume this draft, or finish with local bots.", d.model));
+            return;
+        }
+        self.busy = true;
+        self.error = None;
+        let epoch = self.epoch;
+        self.job = Some(cx.spawn(async move |this, cx| {
+            let shared = std::sync::Arc::new(d);
+            for batch in todo.chunks(3) {
+                let mut tasks = vec![];
+                for &seat in batch {
+                    let d = shared.clone();
+                    tasks.push((seat, cx.background_spawn(async move { decide(&d, seat).await })));
+                }
+                let mut answers = vec![];
+                let mut errors = vec![];
+                for (seat, task) in tasks {
+                    match task.await {
+                        Ok(reply) => answers.push((seat, reply)),
+                        Err(e) => errors.push(format!("Seat {}: {e:#}", seat + 1)),
+                    }
+                }
+                let ok = this.update(cx, |this, cx| {
+                    if epoch != this.epoch {
+                        return false;
+                    }
+                    if !answers.is_empty()
+                        && let Err(e) = this.change(cx, |d| {
+                            for (seat, reply) in answers {
+                                if let Err(e) = apply(d, seat, reply) {
+                                    errors.push(format!("Seat {}: {e}", seat + 1));
+                                }
+                            }
+                            Ok(())
+                        })
+                    {
+                        errors.push(e.to_string());
+                    }
+                    if !errors.is_empty() {
+                        this.error = Some(errors.join(" · "));
+                        this.busy = false;
+                        this.paused = true;
+                    }
+                    cx.notify();
+                    !this.paused
+                });
+                if !matches!(ok, Ok(true)) {
+                    return;
+                }
+            }
+            this.update(cx, |this, cx| {
+                if epoch != this.epoch {
+                    return;
+                }
+                this.busy = false;
+                this.drive(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+}

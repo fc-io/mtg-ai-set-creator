@@ -519,8 +519,8 @@ pub static COMMANDS: &[Command] = &[
         .shown_if(|s| s.signed_in()),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
-    command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 36).separated(),
-    command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 37),
+    command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 37).separated(),
+    command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 38),
     // Card
     command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)).menu(ViewMenu, 45).separated(),
     command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)).menu(CardMenu, 10),
@@ -529,14 +529,14 @@ pub static COMMANDS: &[Command] = &[
     command("Card: Export as PNG", When::Card, || Box::new(ExportCardImage)).menu(CardMenu, 40),
     command("Card: Flag for Review…", When::Card, || Box::new(FlagForReview)).menu(CardMenu, 45).separated(),
     command("Card: Clear Flag", When::Card, || Box::new(ClearFlag)).menu(CardMenu, 46).enabled_if(|s| s.card.flagged),
-    command("View: Show Flagged Cards", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 38),
+    command("View: Show Flagged Cards", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 39),
     // Card names in a set in another language (docs/languages.md): one of
     // the two shows, none for a set in English.
     command("View: Show Card Names in English", When::Always, || Box::new(ToggleCardNames))
-        .menu(ViewMenu, 39)
+        .menu(ViewMenu, 40)
         .shown_if(|s| s.language.is_some() && !s.names_in_english),
     command("View: Show Card Names in the Set's Language", When::Always, || Box::new(ToggleCardNames))
-        .menu(ViewMenu, 40)
+        .menu(ViewMenu, 41)
         .label("Show Card Names in {language}")
         .shown_if(|s| s.language.is_some() && s.names_in_english),
     command("View: Cards Overview", When::Always, || Box::new(OpenCards)).menu(ViewMenu, 31).separated(),
@@ -544,6 +544,7 @@ pub static COMMANDS: &[Command] = &[
     command("View: Mana Cost Overview", When::Always, || Box::new(OpenManaCosts)).menu(ViewMenu, 33),
     command("View: Issues", When::Always, || Box::new(OpenIssues)).menu(ViewMenu, 34),
     command("View: Set News", When::Always, || Box::new(OpenNews)).menu(ViewMenu, 35),
+    command("View: Drafts", When::Always, || Box::new(OpenDrafts)).menu(ViewMenu, 36),
     command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai(),
     command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
         .menu(CardMenu, 100)

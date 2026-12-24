@@ -64,6 +64,7 @@ impl Workspace {
             CardCommand::Keyword(event) => self.run_keywords_event(event, window, cx),
             CardCommand::PickCard(pick) => self.pick_card_for(&tab, *pick, window, cx),
             CardCommand::SizeRuns(n) => self.size_runs(&tab, *n, window, cx),
+            CardCommand::SimulateDraft => self.simulate_draft(&path, window, cx),
             CardCommand::RestoreVersion(id) => self.restore_version(&path, id, window, cx),
             CardCommand::LoadVersion(id) => self.load_version(tab.clone(), id, cx),
             CardCommand::MoreHistory => self.sync_history(cx),

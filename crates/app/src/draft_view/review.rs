@@ -1,0 +1,309 @@
+//! The reveal, timeline and pick order are read from recorded decisions,
+//! not re-created by a model when the user opens a historical draft.
+use super::{pages::*, play::stats, *};
+
+fn owner(s: &Source) -> String {
+    match s {
+        Source::Human => "Human".into(),
+        Source::Local => "Local bot".into(),
+        Source::Llm(model) => format!("LLM · {model}"),
+    }
+}
+fn seat_name(s: usize) -> String {
+    if s == 0 { "Human".into() } else { format!("Seat {}", s + 1) }
+}
+impl DraftView {
+    fn seats(&self, cx: &Context<Self>, compare: bool) -> Div {
+        let prefix = if compare { "compare" } else { "seat" };
+        let chosen = if compare { self.compare } else { self.seat };
+        row().child(note(if compare { "Compare" } else { "Player" }, cx)).children((0..SEATS).map(|s| {
+            button(cx, (prefix, s), seat_name(s), chosen == s, move |v, _| {
+                if compare {
+                    v.compare = s;
+                } else {
+                    v.seat = s;
+                    v.version = None;
+                    v.focus = None;
+                    v.back = false;
+                }
+                Ok(())
+            })
+        }))
+    }
+    fn deck_panel(&self, d: &Draft, seat: usize, primary: bool, cx: &Context<Self>) -> Div {
+        let mut pane = panel(cx).flex_1().min_w(pt(210.)).child(heading(seat_name(seat)));
+        let builds = d.builds.iter().filter(|b| b.seat == seat).collect::<Vec<_>>();
+        let selected = if primary { self.version.and_then(|i| builds.get(i)) } else { None };
+        let b = selected.or_else(|| builds.last()).copied();
+        let Some(b) = b else {
+            return pane.child(if seat == 0 {
+                "No saved build. Use Save build in the deck builder."
+            } else {
+                "No completed build yet."
+            });
+        };
+        if primary && builds.len() > 1 {
+            pane = pane.child(row().children((0..builds.len()).map(|i| {
+                button(
+                    cx,
+                    ("version", i),
+                    format!("Build {}", i + 1),
+                    self.version.unwrap_or(builds.len() - 1) == i,
+                    move |v, _| {
+                        v.version = Some(i);
+                        Ok(())
+                    },
+                )
+            })));
+        }
+        let text = deck::list(d, b);
+        let export = text.clone();
+        let mut actions =
+            row().child(button(cx, ("copy-deck", usize::from(primary)), "Copy deck", false, move |v, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(export.clone()));
+                v.notice = "Deck and sideboard copied.".into();
+                Ok(())
+            }));
+        if primary && seat == 0 {
+            let mut work = b.clone();
+            work.assessment.clear();
+            work.strategy_review.clear();
+            actions = actions.child(button(cx, "restore", "Edit this build", false, move |v, cx| {
+                v.change(cx, |d| {
+                    d.working = work.clone();
+                    Ok(())
+                })?;
+                v.navigate(Page::Table);
+                Ok(())
+            }));
+        } else if primary && !self.busy && !self.paused && seat != 0 {
+            actions = actions.child(button(
+                cx,
+                "rebuild",
+                if d.local { "Rebuild" } else { "Rebuild · 1 AI call" },
+                false,
+                move |v, cx| {
+                    v.version = None;
+                    v.run(vec![seat], cx);
+                    Ok(())
+                },
+            ));
+        }
+        pane = pane
+            .child(note(owner(&b.source), cx))
+            .child(note(stats(d, b), cx))
+            .child(actions)
+            .child(heading("Deck assessment"))
+            .child(b.assessment.clone());
+        if !b.strategy_review.is_empty() {
+            pane = pane.child(heading("How the strategy worked")).child(b.strategy_review.clone());
+        }
+        pane.child(note(text, cx))
+    }
+    pub(super) fn results(&self, d: &Draft, cx: &Context<Self>) -> Div {
+        let done = (0..SEATS).filter(|&s| d.latest(s).is_some()).count();
+        stack()
+            .gap_3()
+            .child(row().child(heading(format!("{} · {done} of 8 decks", d.deal.name))).child(self.controls(d, cx)))
+            .child(self.seats(cx, false))
+            .child(self.seats(cx, true))
+            .child(row().items_start().child(self.deck_panel(d, self.seat, true, cx)).child(self.deck_panel(
+                d,
+                self.compare,
+                false,
+                cx,
+            )))
+    }
+    pub(super) fn follow(&mut self, id: Id) {
+        if let Some(d) = &self.current
+            && let Some(p) = d.picks.iter().find(|p| p.chosen == id)
+        {
+            self.seat = p.seat;
+            self.pos = p.round * d.deal.size() + p.number;
+            self.focus = None;
+            self.back = false;
+            let visits = d
+                .picks
+                .iter()
+                .filter(|p| p.offered.contains(&id))
+                .map(|p| format!("{} ({})", seat_name(p.seat), p.number + 1))
+                .collect::<Vec<_>>();
+            let status = d
+                .latest(p.seat)
+                .map_or("No saved build", |b| if b.main.contains(&id) { "Main deck" } else { "Sideboard" });
+            self.notice = format!("{} · {} · {status}", d.deal.card(id).full_name(), visits.join(" → "));
+        }
+    }
+    pub(super) fn replay(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let mut page = stack().gap_3().child(self.seats(cx, false));
+        let picks = d.picks.iter().filter(|p| p.seat == self.seat).collect::<Vec<_>>();
+        let Some(p) = picks.get(self.pos) else { return page };
+        let mut nav = row();
+        let max = picks.len() - 1;
+        for (i, (label, pos)) in [
+            ("←", self.pos.saturating_sub(1)),
+            ("Pack 1", 0),
+            ("Pack 2", d.deal.size()),
+            ("Pack 3", d.deal.size() * 2),
+            ("→", (self.pos + 1).min(max)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            nav = nav.child(button(cx, ("seek", i), label, false, move |v, _| {
+                v.pos = pos;
+                v.focus = None;
+                v.back = false;
+                Ok(())
+            }));
+        }
+        page = page
+            .child(nav.child(note(format!("Pack {} · Pick {} · {}", p.round + 1, p.number + 1, owner(&p.source)), cx)));
+        let mut report = panel(cx).child(heading(format!(
+            "{}{}",
+            d.deal.card(p.chosen).full_name(),
+            if p.offered.len() == 1 { " · forced" } else { "" }
+        )));
+        if p.seat != 0 {
+            report = report.child(note("Why this pick", cx)).child(p.reason.clone());
+            if let Some(prev) = self.pos.checked_sub(1).and_then(|i| picks.get(i)) {
+                report = report.child(note(format!("Before: {}", prev.strategy), cx));
+            }
+            report = report.child(note("Strategy after this pick", cx)).child(p.strategy.clone());
+        }
+        page = page.child(report);
+        if !d.watched.is_empty() {
+            page = page.child(row().child(note("Follow", cx)).children(d.watched.iter().map(|&id| {
+                button(cx, ("trace", id), d.deal.card(id).full_name(), false, move |v, _| {
+                    v.follow(id);
+                    Ok(())
+                })
+            })));
+        }
+        if let Some(id) = self.focus {
+            page = page.child(self.inspector(d, id, window, cx));
+        }
+        page.child(self.grid(d, &p.offered, Some(p.chosen), window, cx))
+    }
+    pub(super) fn guide(&self, deal: &Deal) -> Vec<String> {
+        ranking::rank(&self.history, self.filter)
+            .into_iter()
+            .filter(|r| deal.cards.get(&r.stem).is_some_and(|c| ranking::revision(c, &deal.keywords) == r.revision))
+            .map(|r| r.stem)
+            .collect()
+    }
+    pub(super) fn ranks(&self, cx: &Context<Self>) -> Div {
+        let analytics = self.page == Page::Analytics;
+        let mut page = stack().gap_3().child(ui::page_heading(
+            if analytics { "Set analytics" } else { "Pick order" },
+            self.set.name.clone(),
+            cx,
+        ));
+        page = page.child(
+            row().children(
+                [
+                    (Filter::Human, "Human"),
+                    (Filter::Llm, "LLMs"),
+                    (Filter::Both, "Human + LLM"),
+                    (Filter::Local, "Local bots"),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(i, (f, label))| {
+                    button(cx, ("filter", i), label, self.filter == f, move |v, _| {
+                        v.filter = f;
+                        Ok(())
+                    })
+                }),
+            ),
+        );
+        let mut rows = ranking::rank(&self.history, self.filter);
+        if rows.is_empty() {
+            return page.child(note(
+                "No recorded comparisons for this group yet. Complete a blind draft to populate the ranking.",
+                cx,
+            ));
+        }
+        if analytics {
+            let mut colors = std::collections::BTreeMap::<String, usize>::new();
+            for d in self.history.iter().filter(|d| d.complete() && !d.excluded && d.guide.is_empty()) {
+                for b in (0..SEATS).filter_map(|s| d.latest(s)) {
+                    if !matches!(
+                        (&b.source, self.filter),
+                        (Source::Human, Filter::Human | Filter::Both)
+                            | (Source::Local, Filter::Local)
+                            | (Source::Llm(_), Filter::Llm | Filter::Both)
+                    ) {
+                        continue;
+                    }
+                    let mut counts = [0usize; 5];
+                    for &id in &b.main {
+                        for c in card::mana::colors(d.deal.card(id).mana_cost.as_deref().unwrap_or("")) {
+                            if let Some(i) = "WUBRG".find(c.letter()) {
+                                counts[i] += 1;
+                            }
+                        }
+                    }
+                    let mut pair = "WUBRG".chars().zip(counts).filter(|(_, n)| *n > 0).collect::<Vec<_>>();
+                    pair.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+                    let mut key = pair.iter().take(2).map(|(c, _)| *c).collect::<Vec<_>>();
+                    key.sort();
+                    *colors
+                        .entry(if key.is_empty() { "Colorless".into() } else { key.into_iter().collect() })
+                        .or_default() += 1;
+                }
+            }
+            page = page.child(
+                panel(cx)
+                    .child(heading("Top colors by finished deck"))
+                    .child(colors.into_iter().map(|(s, n)| format!("{s}  {n}")).collect::<Vec<_>>().join("   ·   ")),
+            );
+            rows.sort_by_key(|r| std::cmp::Reverse(r.built - r.played));
+            page = page.child(heading("Most often left in the sideboard"));
+        } else {
+            let text = rows
+                .iter()
+                .enumerate()
+                .map(|(i, r)| format!("{}\t{}\t{:.1}%\t{}", i + 1, r.name, r.score * 100., r.revision))
+                .collect::<Vec<_>>()
+                .join("\n");
+            page = page.child(
+                row()
+                    .child(button(cx, "copy-rank", "Copy pick order", false, move |v, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                        v.notice = "Ranking copied.".into();
+                        Ok(())
+                    }))
+                    .child(note("Choose this guide in New draft. Human and LLM groups have equal weight.", cx)),
+            );
+        }
+        page=page.child(note("* Small sample. Forced picks, assisted drafts and excluded drafts don’t affect ranking. Revisions are scored separately.",cx));
+        for (i, r) in rows.into_iter().enumerate() {
+            let stem = r.stem;
+            let avg = if r.picked > 0 { format!("{:.1}", r.average) } else { "—".to_string() };
+            let name = format!("{}. {}{}", i + 1, r.name, if r.provisional { " *" } else { "" });
+            page = page.child(
+                row()
+                    .child(button(cx, ("rank", i), name, false, move |v, cx| {
+                        let p = card::card_ids::card_path(&v.root, &stem)
+                            .ok_or_else(|| anyhow::anyhow!("Card no longer in this set."))?;
+                        cx.emit(DraftEvent::Open(p));
+                        Ok(())
+                    }))
+                    .child(note(
+                        format!(
+                            "{:.0}%   ·   {} picks / {} offers   ·   Avg {avg}   ·   Main {}/{}   ·   rev {}",
+                            r.score * 100.,
+                            r.picked,
+                            r.offered,
+                            r.played,
+                            r.built,
+                            &r.revision[..6]
+                        ),
+                        cx,
+                    )),
+            );
+        }
+        page
+    }
+}

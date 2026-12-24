@@ -7,13 +7,10 @@ note what's left of it.
 
 ## Now
 
-- [Booster draft simulator](docs/booster-draft-plan.md) (proposed): draft
-  from the open set's print runs against seven LLM opponents. Build
-  during and after the draft, compare all eight decks and use pick
-  history to rank cards for future drafts. The existing collator
-  reproduced all 24 sample packs from five runs.
-  Next: test a single mixed run without a booster file and the eight-seat
-  draft with scripted picks.
+- [Booster draft simulator](docs/booster-draft-plan.md): built. Try a
+  live provider draft and review latency, usage and strategy quality.
+  Later: per-seat model selection, named guide snapshots, and separate
+  foil and art versions in the draft preview.
 - [Draftmancer export and Cockatrice play](docs/draftmancer-plan.md):
   [One-click GitHub Pages publishing](docs/draftmancer-github-pages-plan.md)
   proposed alongside manual HTTPS hosting. Confirm the hosting choice.

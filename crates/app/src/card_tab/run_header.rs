@@ -2,7 +2,7 @@
 //! Preview: the file's name with, beside it, the cog button that opens
 //! the configuration page ([`super::run_config_view`], where the recipe's
 //! choices are) and Generate/Regenerate when the print is missing or out
-//! of date, then its totals (printing is File ▸ Print…, the Print page);
+//! of date, Simulate Draft, then its totals (printing is File ▸ Print…, the Print page);
 //! below them the warnings strip (out of
 //! date, a run changed since the boosters were collated, edited, missing
 //! cards, shortfalls, leftovers, short boosters, bad values) and, for a
@@ -106,7 +106,19 @@ impl CardTab {
                                 })
                                 .on_click(cx.listener(|this, _, window, cx| this.generate(window, cx))),
                         )
-                    }),
+                    })
+                    .child(
+                        Button::new("run-simulate-draft")
+                            .label("Simulate Draft")
+                            .outline()
+                            .small()
+                            .tooltip(if boosters {
+                                "Set up a draft with this booster file"
+                            } else {
+                                "Set up a draft with this print run"
+                            })
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::SimulateDraft))),
+                    ),
             )
             .child(div().min_w_0().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(totals))
             .child(self.render_warnings(state, cx))

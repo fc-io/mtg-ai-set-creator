@@ -23,6 +23,7 @@ mod card_commands;
 mod closed_tabs;
 #[cfg(test)]
 mod closed_tabs_tests;
+mod drafts;
 mod duplicate_set;
 mod export;
 mod file_delete;
@@ -157,7 +158,7 @@ pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
-pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts};
+pub use set_views::{OpenCards, OpenCreatures, OpenDrafts, OpenIssues, OpenManaCosts};
 pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet, register_window};
@@ -276,6 +277,8 @@ pub enum TabItem {
     Overview(Entity<SetOverview>),
     /// Every card ([`set_views`]).
     Cards(Entity<crate::cards_view::CardsView>),
+    /// Simulating and reviewing booster drafts ([`drafts`]).
+    Drafts(Entity<crate::draft_view::DraftView>),
     /// Every lint and flagged card ([`set_views`]).
     Issues(Entity<crate::issues_view::IssuesView>),
     /// The Creature or Mana cost overview ([`set_views`]).
@@ -313,6 +316,7 @@ impl TabItem {
             TabItem::Image(path) => path,
             TabItem::Overview(overview) => overview.read(cx).path(),
             TabItem::Cards(view) => view.read(cx).path(),
+            TabItem::Drafts(view) => view.read(cx).path(),
             TabItem::Issues(view) => view.read(cx).path(),
             TabItem::Compare(view) => view.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),

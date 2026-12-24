@@ -318,6 +318,7 @@ View
   Mana Cost Overview
   Issues
   Set News
+  Drafts
   ---
   Filters…
   Clear Filters

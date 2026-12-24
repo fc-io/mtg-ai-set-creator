@@ -49,6 +49,7 @@ mod cli_process;
 mod commands;
 mod compare_view;
 mod console;
+mod draft_view;
 mod dropdown;
 mod filter_bar;
 mod filters;

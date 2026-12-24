@@ -1,4 +1,4 @@
-//! Drawing the file tree's virtual rows, Set overview, Cards, Issues and News
+//! Drawing the file tree's virtual rows, including Drafts, Issues and News
 //! under `set.toml` ([`super::set_views`]): an icon of their own, Issues'
 //! count of errors (else warnings), no drag and drop, and a menu that only
 //! opens them.
@@ -34,7 +34,7 @@ impl Workspace {
         let colors = theme::colors(cx);
         let badge = match v {
             Virtual::Issues => self.issue_badge(cx),
-            Virtual::Overview | Virtual::Cards | Virtual::Creatures | Virtual::ManaCosts | Virtual::News => None,
+            _ => None,
         };
         // Set overview looks as it did as `set.toml`'s row: no tooltip, a
         // muted icon.
@@ -50,6 +50,7 @@ impl Workspace {
                 )
                 .into(),
             ),
+            Virtual::Drafts => Some("Simulate a booster draft or return to a saved draft".into()),
             Virtual::ManaCosts => {
                 Some(format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into())
             }

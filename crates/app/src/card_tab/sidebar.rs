@@ -97,6 +97,8 @@ pub enum CardCommand {
     /// Sizes the booster file's print runs for this many boosters and
     /// collates the boosters from them (the booster tab's Size runs).
     SizeRuns(u32),
+    /// Opens draft setup with this print run or booster file selected.
+    SimulateDraft,
     /// Puts the file back as this history commit had it.
     RestoreVersion(String),
     /// Loads the file's text at this history commit, for the diff.
