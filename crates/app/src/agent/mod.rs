@@ -190,6 +190,8 @@ pub struct AgentReply {
     /// The model, effort and CLI version the run reported ([`ran`]), for
     /// the answer's history commit; none from a backend that doesn't say.
     pub ran: Option<ran::RanWith>,
+    /// The tokens the run used, when the backend says ([`ran::Usage`]).
+    pub usage: Option<ran::Usage>,
 }
 
 impl AgentReply {

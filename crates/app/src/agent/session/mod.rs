@@ -101,6 +101,8 @@ pub struct Turn {
     pub session: Option<String>,
     /// What it ran with ([`super::ran`]).
     pub ran: Option<super::ran::RanWith>,
+    /// The tokens it used, when the CLI said.
+    pub usage: Option<super::ran::Usage>,
 }
 
 /// A CLI that keeps sessions: the Claude CLI and the Codex CLI.
@@ -203,6 +205,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
             let turn = cli.run(&context.root, Mode::OneShot, input, stream).await?;
             let mut reply = actions::parse_reply(&context, &turn.answer);
             reply.ran = turn.ran;
+            reply.usage = turn.usage;
             return Ok(reply);
         }
     };
@@ -229,6 +232,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
                 };
                 let mut reply = actions::parse_reply(&context, &turn.answer);
                 reply.ran = turn.ran;
+                reply.usage = turn.usage;
                 reply.session = Some(SessionOutcome { session, ..SessionOutcome::default() });
                 return Ok(reply);
             }
@@ -245,6 +249,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     let turn = cli.run(&context.root, Mode::New, input, stream).await?;
     let mut reply = actions::parse_reply(&context, &turn.answer);
     reply.ran = turn.ran;
+    reply.usage = turn.usage;
     let Some(id) = turn.session.filter(|id| !id.is_empty()) else {
         eprintln!("the {} CLI didn't say its session's id; the next message starts a new one", cli.label());
         return Ok(reply);

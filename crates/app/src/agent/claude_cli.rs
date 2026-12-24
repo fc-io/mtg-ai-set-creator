@@ -245,13 +245,14 @@ impl Events {
     /// The answer, and the session it is in (`new_id` passed for a new
     /// one, when the events didn't say); a one-shot run's names none.
     fn finish(self, mode: &Mode, new_id: String, stderr: &str) -> anyhow::Result<Turn> {
+        let usage = self.result.as_ref().and_then(super::ran::Usage::of_event);
         let answer = finish(self.answer, self.result, stderr)?;
         let session = match mode {
             Mode::OneShot => None,
             Mode::New => self.session.or(Some(new_id)),
             Mode::Resume(id) => self.session.or_else(|| Some(id.clone())),
         };
-        Ok(Turn { answer, session, ran: None })
+        Ok(Turn { answer, session, ran: None, usage })
     }
 }
 
@@ -455,7 +456,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         assert_eq!(streamed, ["O", "K"]);
         assert_eq!(events.take("not json"), None);
         let turn = events.finish(&Mode::New, "passed".into(), "").unwrap();
-        assert_eq!(turn, Turn { answer: "OK".into(), session: Some(id.into()), ran: None });
+        assert_eq!(turn, Turn { answer: "OK".into(), session: Some(id.into()), ran: None, usage: None });
         // Without ids in the events: the one passed, or resumed; none for a one-shot run.
         let bare = || {
             let mut events = Events::default();

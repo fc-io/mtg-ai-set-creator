@@ -30,6 +30,36 @@ pub struct RanWith {
     pub tool: String,
 }
 
+/// What a run used, as the CLI reported it: tokens, and (Claude) the cost.
+/// The eval runner reports it ([`crate::agent_eval`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Usage {
+    pub input_tokens: u64,
+    /// Of `input_tokens`, read from the provider's cache.
+    pub cached_input_tokens: u64,
+    pub output_tokens: u64,
+    /// In US dollars, when the CLI says (Claude's `total_cost_usd`).
+    pub cost_usd: Option<f64>,
+}
+
+impl Usage {
+    /// From Codex's `turn.completed` event or Claude's `result` event: its
+    /// `usage` (and `total_cost_usd`); none when it has no `usage`.
+    pub fn of_event(event: &Value) -> Option<Usage> {
+        let usage = event.get("usage").filter(|usage| usage.is_object())?;
+        let n = |key: &str| usage[key].as_u64().unwrap_or(0);
+        // Claude counts cached input apart from `input_tokens`.
+        let cached = n("cached_input_tokens") + n("cache_read_input_tokens");
+        let claude_extra = n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+        Some(Usage {
+            input_tokens: n("input_tokens") + claude_extra,
+            cached_input_tokens: cached,
+            output_tokens: n("output_tokens"),
+            cost_usd: event["total_cost_usd"].as_f64(),
+        })
+    }
+}
+
 /// The effort a CLI was given, else "default".
 fn effort_or_default(effort: Option<&str>) -> String {
     effort.map(str::trim).filter(|effort| !effort.is_empty()).unwrap_or("default").to_string()
@@ -202,6 +232,22 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn usage_from_codex_and_claude_events() {
+        let codex = json!({"type": "turn.completed", "usage": {"input_tokens": 900, "cached_input_tokens": 600, "output_tokens": 80}});
+        assert_eq!(
+            Usage::of_event(&codex),
+            Some(Usage { input_tokens: 900, cached_input_tokens: 600, output_tokens: 80, cost_usd: None })
+        );
+        let claude = json!({"type": "result", "total_cost_usd": 0.012, "usage": {"input_tokens": 10,
+            "cache_read_input_tokens": 500, "cache_creation_input_tokens": 90, "output_tokens": 40}});
+        assert_eq!(
+            Usage::of_event(&claude),
+            Some(Usage { input_tokens: 600, cached_input_tokens: 500, output_tokens: 40, cost_usd: Some(0.012) })
+        );
+        assert_eq!(Usage::of_event(&json!({"type": "turn.completed"})), None);
+    }
 
     #[test]
     fn claude_says_the_model_behind_its_alias_and_its_version() {

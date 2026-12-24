@@ -322,7 +322,8 @@ async fn run(
             effort.as_deref(),
             &ran_bin,
         );
-        Ok(Turn { answer: events.finish(errors)?, session, ran: Some(ran) })
+        let usage = events.usage;
+        Ok(Turn { answer: events.finish(errors)?, session, ran: Some(ran), usage })
     };
     stream_lines(command, bin, "Codex CLI", input, Events::default(), on_line, finish).await
 }
@@ -336,6 +337,8 @@ struct Events {
     completed: bool,
     /// The session's id, from `thread.started`.
     thread: Option<String>,
+    /// The tokens, from `turn.completed`.
+    usage: Option<super::ran::Usage>,
 }
 
 impl Events {
@@ -354,6 +357,7 @@ impl Events {
             }
             "turn.completed" => {
                 self.completed = true;
+                self.usage = super::ran::Usage::of_event(event).or(self.usage);
                 None
             }
             "turn.failed" => {

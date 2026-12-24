@@ -36,7 +36,7 @@ impl Fake {
 }
 
 fn answer(text: &str, session: Option<&str>) -> Result<Turn, String> {
-    Ok(Turn { answer: text.into(), session: session.map(String::from), ran: None })
+    Ok(Turn { answer: text.into(), session: session.map(String::from), ran: None, usage: None })
 }
 
 impl SessionCli for Fake {
