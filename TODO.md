@@ -485,6 +485,12 @@ note what's left of it.
 
 ## Later
 
+- The agent's lookup tools (`docs/agent.md`, "Tools";
+  `docs/agent-evals.md`, "The lookup tools"): more eval cases that need a
+  lookup (real-card precedent, a draft that only fits after `check_fit`),
+  and a cheaper answer when the request leaves the agent searching
+  (`working-on-tabs`: about 315,000 input tokens with the tools, mostly
+  cached, for the same score).
 - Main-thread work after changes on a big set (`docs/development.md`,
   "Watching files"): a watcher batch's search index, renumbering and an
   agent answer's placeholders are off the main thread now, and a burst that
