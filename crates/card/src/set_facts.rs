@@ -22,7 +22,7 @@ pub const NAMED: usize = 5;
 
 /// Magic's evergreen keyword abilities the facts count: the ones the lints
 /// know ([`crate::lint::KEYWORD_ORDER`]), flash and ward.
-fn evergreen() -> impl Iterator<Item = &'static str> {
+pub(crate) fn evergreen() -> impl Iterator<Item = &'static str> {
     crate::lint::KEYWORD_ORDER.into_iter().chain(["flash", "ward"])
 }
 
@@ -120,7 +120,7 @@ pub fn creature_stats(cards: &[&Card]) -> Option<String> {
 }
 
 /// The subtypes after the dash of a type line.
-fn subtypes(type_line: &str) -> Vec<String> {
+pub(crate) fn subtypes(type_line: &str) -> Vec<String> {
     let after = type_line
         .split_once(['—', '–'])
         .map(|(_, rest)| rest)
@@ -149,7 +149,7 @@ pub fn creature_types(cards: &[&Card], top: usize) -> Option<String> {
 
 /// Whether a face's keyword lines have the evergreen keyword `keyword`
 /// (lower case): "Flying", "Ward {2}", "Vigilance, lifelink".
-fn has_evergreen(face: &Card, keyword: &str) -> bool {
+pub(crate) fn has_evergreen(face: &Card, keyword: &str) -> bool {
     let rules = crate::rules_markup::plain(face.rules_text.as_deref().unwrap_or(""));
     rules.split('\n').filter_map(keywords::keyword_abilities).flatten().any(|part| {
         let part = part.to_lowercase();
