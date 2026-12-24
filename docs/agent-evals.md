@@ -290,3 +290,44 @@ The difference in scores (and in `lints`, `fit` and `fail`) is its
 gain; the difference in time and tokens is its cost. Unlike the panel,
 the repair goes one-shot rather than in the chat's CLI session, so the
 model sees its first answer's text but not its actions block.
+
+## The self-review
+
+With Settings ▸ Agent ▸ Review answers before writing them on, the
+panel sends each answer back once before writing it
+([Reviewing answers before writing them](agent.md#reviewing-answers-before-writing-them)).
+With `--self-review on` the runner does the same, with the same code
+(`agent::self_review::reply`): an answer that changes something, parsed
+whole and leaving nothing `"remaining"`, is reviewed, and the correction
+(if any) is what is written and scored. The review's time and tokens
+count in the case's; the report's case details say what it did
+("Self-review: kept, 6.1 s"). A scripted case answers the review with its
+`[scripted] review`, else `NO CHANGES`. Unlike the panel, the review goes
+one-shot, with the whole request context again, rather than in the
+chat's CLI session (where only the review's message is new), so the
+runner's token cost is an upper bound.
+
+To measure it, run the same cases both ways and compare:
+
+```bash
+cargo run -p app -- agent-eval --self-review off
+cargo run -p app -- agent-eval --self-review on --compare evals/results/<the off run>.json
+```
+
+**Measured on 2026-12-24** with Codex (gpt-6.3-astra, `xhigh`), the
+repair round on, 5 cases (`archetype-five`, `balance-overcosted`,
+`fix-lint-etb`, `red-common-two-drop`, `rune-card`), 2 runs each way:
+
+| | off | on | change |
+| --- | --- | --- | --- |
+| score | 100.0, 100.0 | 100.0, 100.0 | none |
+| passed | 5/5, 5/5 | 5/5, 5/5 | none |
+| time (5 cases) | 124 s, 113 s | 164 s, 171 s | +41% (the review itself 4–10 s a case, 6.4 s on average) |
+| input tokens | 126,678, 126,678 | 256,486, 256,451 | +102% |
+| output tokens | 6,239, 5,365 | 7,025, 7,454 | +25% |
+
+All 10 reviews answered `NO CHANGES`: these cases already score 100
+without a review, so there was nothing for it to gain, and it cost about
+twice the input tokens and 40% more time. It stays off by default.
+Measuring it on harder cases (where answers still fail checks) is what
+would show whether it is worth turning on.
