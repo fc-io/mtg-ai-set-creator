@@ -207,7 +207,7 @@ impl Workspace {
                 .cursor_pointer()
                 .child(label)
         };
-        let cards = self.card_count(cx);
+        let cards = self.card_count();
         let project = self.project.read(cx);
         let update = crate::updates::status_item(&project.root, cx);
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {

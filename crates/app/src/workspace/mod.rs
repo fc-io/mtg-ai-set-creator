@@ -362,6 +362,8 @@ pub struct Workspace {
     expanded: HashSet<PathBuf>,
     /// The file tree's rows, read again when files change.
     entries: Vec<Entry>,
+    /// The set's card files ([`Self::card_count`]).
+    card_count: usize,
     /// The file tree's selected row ([`tree_nav`]), which the keys move;
     /// not the active tab's.
     tree_selected: Option<PathBuf>,
@@ -520,6 +522,7 @@ impl Workspace {
             right_open: true,
             expanded: HashSet::new(),
             entries: Vec::new(),
+            card_count: 0,
             tree_selected: None,
             revealed: None,
             tree_focus: cx.focus_handle(),
@@ -788,11 +791,14 @@ impl Workspace {
         let root = self.root(cx);
         let expanded = &self.expanded;
         self.entries = set_views::with_virtual_rows(&root, project::entries(&root, &|path| expanded.contains(path)));
+        self.card_count = files::card_files(&root).len();
     }
 
-    /// How many card files the set has, as the status bar says.
-    pub(super) fn card_count(&self, cx: &App) -> usize {
-        files::card_files(&self.root(cx)).len()
+    /// How many card files the set has, as the status bar says: counted
+    /// as the tree's rows are read (on every change to the files), not
+    /// each frame.
+    pub(super) fn card_count(&self) -> usize {
+        self.card_count
     }
 
     /// What the agent knows: the set, its cards and the active card.

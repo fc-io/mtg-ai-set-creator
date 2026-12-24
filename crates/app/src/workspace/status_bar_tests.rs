@@ -8,7 +8,7 @@ use super::tests::workspace;
 #[gpui_kit::test]
 fn the_card_count_follows_the_card_files(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
-    let count = |cx: &mut gpui_kit::VisualTestContext| workspace.read_with(cx, |this, cx| this.card_count(cx));
+    let count = |cx: &mut gpui_kit::VisualTestContext| workspace.read_with(cx, |this, _| this.card_count());
     let changed = |paths: Vec<std::path::PathBuf>, cx: &mut gpui_kit::VisualTestContext| {
         workspace.update_in(cx, |this, window, cx| this.files_changed(paths.into_iter().collect(), window, cx));
         cx.run_until_parked();
