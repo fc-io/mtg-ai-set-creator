@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
+use resvg::tiny_skia::{Mask, Pixmap, PixmapPaint, Transform};
 
 /// Draws `src` over `dst` with its top left at (`x`, `y`) in `dst`, its
 /// alpha times `opacity` (source-over, premultiplied).
@@ -68,6 +68,12 @@ pub(crate) fn draw(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, opacity: f32)
             }
         }
     }
+}
+
+/// Draws `src` over `dst` at (`x`, `y`) where `mask` (in `dst`'s pixels)
+/// lets it show, its alpha times the mask's.
+pub(crate) fn draw_masked(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, mask: &Mask) {
+    dst.draw_pixmap(x, y, src.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(mask));
 }
 
 /// `c / 255` as tiny-skia loads a channel: `c as f32 * (1.0 / 255.0)`.
@@ -188,6 +194,68 @@ mod tests {
         }
     }
 
+    fn mask(w: u32, h: u32, mut value: impl FnMut(u32, u32) -> u8) -> Mask {
+        let mut mask = Mask::new(w, h).unwrap();
+        for y in 0..h {
+            for x in 0..w {
+                mask.data_mut()[(y * w + x) as usize] = value(x, y);
+            }
+        }
+        mask
+    }
+
+    fn reference_masked(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, mask: &Mask) {
+        dst.draw_pixmap(x, y, src.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(mask));
+    }
+
+    /// Every source value over every destination value, each pair under
+    /// a different mask value for each source alpha.
+    #[test]
+    fn masked_matches_tiny_skia_for_every_pixel_value() {
+        for sa in 0..=255u8 {
+            let src = pixmap(256, 256, |_, s| {
+                let s = (s as u8).min(sa);
+                [s, sa - s, s / 2, sa]
+            });
+            let dst = pixmap(256, 256, |d, _| [d as u8, d as u8 / 3, d as u8, d as u8]);
+            let shade = mask(256, 256, |x, y| match (x + y) % 5 {
+                0 => 0,
+                1 => 255,
+                _ => ((x * 7 + y * 13 + sa as u32 * 3) % 256) as u8,
+            });
+            let mut ours = dst.clone();
+            let mut theirs = dst;
+            draw_masked(&mut ours, &src, 0, 0, &shade);
+            reference_masked(&mut theirs, &src, 0, 0, &shade);
+            assert!(ours.data() == theirs.data(), "source alpha {sa}");
+        }
+    }
+
+    #[test]
+    fn masked_matches_tiny_skia_at_any_offset() {
+        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        for case in 0..2000 {
+            let (dw, dh) = (1 + rng.below(40), 1 + rng.below(40));
+            let (sw, sh) = (1 + rng.below(40), 1 + rng.below(40));
+            let x = rng.below(dw + sw + 10) as i32 - sw as i32 - 5;
+            let y = rng.below(dh + sh + 10) as i32 - sh as i32 - 5;
+            let (sw, x) = if case % 20 == 0 { (1, -1) } else { (sw, x) };
+            let (sh, y) = if case % 20 == 10 { (1, -1) } else { (sh, y) };
+            let src = pixmap(sw, sh, |_, _| rng.pixel());
+            let dst = pixmap(dw, dh, |_, _| rng.pixel());
+            let shade = mask(dw, dh, |_, _| match rng.below(3) {
+                0 => 0,
+                1 => 255,
+                _ => rng.below(256) as u8,
+            });
+            let mut ours = dst.clone();
+            let mut theirs = dst;
+            draw_masked(&mut ours, &src, x, y, &shade);
+            reference_masked(&mut theirs, &src, x, y, &shade);
+            assert!(ours.data() == theirs.data(), "case {case}: {sw}×{sh} at ({x}, {y}) on {dw}×{dh}");
+        }
+    }
+
     /// Card-sized layers: a frame over a background, as most draws are.
     #[test]
     fn matches_tiny_skia_on_a_card_sized_layer() {
@@ -201,5 +269,17 @@ mod tests {
             reference(&mut theirs, &src, x, y, opacity);
             assert!(ours.data() == theirs.data(), "at ({x}, {y}), opacity {opacity}");
         }
+        // The art under a frame's window, as Draw::art clips it.
+        let window =
+            mask(
+                744,
+                1039,
+                |x, y| if (40..700).contains(&x) && (80..560).contains(&y) { 255 } else { (x % 3) as u8 * 60 },
+            );
+        let mut ours = dst.clone();
+        let mut theirs = dst;
+        draw_masked(&mut ours, &src, 0, 0, &window);
+        reference_masked(&mut theirs, &src, 0, 0, &window);
+        assert!(ours.data() == theirs.data(), "masked");
     }
 }

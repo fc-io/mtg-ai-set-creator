@@ -123,9 +123,7 @@ impl Canvas {
     pub fn blit(&mut self, other: &Pixmap, x: i32, y: i32, mask: Option<&Mask>) {
         match mask {
             None => crate::over::draw(&mut self.pix, other, x, y, 1.),
-            Some(mask) => {
-                self.pix.draw_pixmap(x, y, other.as_ref(), &Default::default(), Transform::identity(), Some(mask))
-            }
+            Some(mask) => crate::over::draw_masked(&mut self.pix, other, x, y, mask),
         }
     }
 
