@@ -1,8 +1,8 @@
 title = "Two black commons in the style of the set's own"
 fixture = "fixtures/big-set"
 tags = ["design", "big-set", "context"]
-request = "Design two new black commons in the style of this set's black commons."
-judge_notes = "Two black common creatures that read like the set's other black commons: Zombies named '<place> <role>', simple New World Order text, on rate."
+request = "Design two new black common creatures in the style of this set's black commons."
+judge_notes = "Two black common creatures that read like the set's other black commons: three-mana 3/3 or 3/4 Zombies, Vampire Rogues or Human Warlocks named '<place> <role>' (Gravemoss Ghoul, Duskfang Mourner), with one simple ability."
 
 [[checks]]
 kind = "created"
@@ -13,7 +13,8 @@ max = 2
 kind = "new_cards"
 color = "B"
 rarity = "common"
-type_has = ["Zombie"]
+type_has = ["Creature"]
+mana_value = 3
 has = ["rules_text", "art_prompt"]
 
 [[checks]]

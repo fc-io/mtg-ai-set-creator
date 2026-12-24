@@ -285,6 +285,9 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     // The parts its kind and a big job's round leave out.
     super::request_kind::shape(&setup, &mut out);
     super::round_scope::shape(context, kind == super::request_kind::Kind::Print, &mut out);
+    for section in out.iter_mut().filter(|section| context.without.iter().any(|key| key == section.key)) {
+        section.skip("left out by --without");
+    }
     out
 }
 

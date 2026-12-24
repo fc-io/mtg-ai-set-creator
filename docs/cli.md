@@ -359,7 +359,7 @@ use it ([auto-updates.md](auto-updates.md)). It goes through
 
 ```bash
 mtg-ai-set-creator agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>]
-  [--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>]
+  [--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--without <part>,…] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>]
   [--timeout <s>] [--keep] [--list]
 ```
 

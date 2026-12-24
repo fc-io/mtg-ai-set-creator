@@ -148,6 +148,9 @@ pub struct AgentContext {
     /// The request is a round of a big job: only its own items go in
     /// ([`round_scope`]).
     pub round: Option<round_scope::Round>,
+    /// Parts to leave out by key, whatever the request (the evals'
+    /// `--without`, to measure what a part brings).
+    pub without: Vec<String>,
 }
 
 impl AgentContext {

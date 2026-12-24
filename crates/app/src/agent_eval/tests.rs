@@ -26,6 +26,7 @@ fn options(evals: &Path, results: &Path) -> Options {
         compare: None,
         timeout: Duration::from_secs(30),
         keep: false,
+        without: Vec::new(),
     }
 }
 

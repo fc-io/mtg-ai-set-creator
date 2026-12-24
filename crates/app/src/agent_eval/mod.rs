@@ -31,7 +31,7 @@ use report::{CaseReport, Report};
 use snapshot::Snapshot;
 
 pub const USAGE: &str = "agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>] \
-[--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
+[--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--without <part>,…] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
 [--keep] [--list]";
 
 /// Which backend answers.
@@ -96,6 +96,9 @@ pub struct Options {
     pub timeout: Duration,
     /// Keep each case's set copy (its path is printed).
     pub keep: bool,
+    /// Parts of the request to leave out, by key (`set map`, `voice`,
+    /// `examples`), to measure what they bring.
+    pub without: Vec<String>,
 }
 
 /// The backend `choice` stands for (none for `scripted`, which is per case).
@@ -236,6 +239,7 @@ fn run_case_in(
     // The stream only for the tool calls' status (`agent::tools::Calls`).
     let (stream, mut chunks) = futures::channel::mpsc::unbounded();
     let mut start = context(&root, case.open.as_deref(), &case.tabs)?;
+    start.without.clone_from(&options.without);
     // Real cards as examples, as the panel looks them up for a model.
     if backend.wants_examples() {
         start.examples = crate::agent::examples::collect(&start, &message);
@@ -492,6 +496,10 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         .value("--cases")?
         .map(|list| list.split(',').map(|id| id.trim().to_string()).filter(|id| !id.is_empty()).collect())
         .unwrap_or_default();
+    let without = flags
+        .value("--without")?
+        .map(|list| list.split(',').map(|key| key.trim().to_string()).filter(|key| !key.is_empty()).collect())
+        .unwrap_or_default();
     let repair = match flags.value("--repair")?.as_deref() {
         None => crate::settings::get_bool(crate::settings::Key::CheckChanges),
         Some("on") => true,
@@ -526,6 +534,7 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         results,
         backend,
         cases,
+        without,
     };
     let list = flags.switch("--list");
     let rest = flags.positional()?;
