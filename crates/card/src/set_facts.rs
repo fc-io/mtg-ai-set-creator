@@ -57,7 +57,8 @@ pub fn counts(report: &Report) -> String {
     };
     let rarities: Vec<String> =
         TARGET_RARITIES.iter().zip(report.rarities).map(|(rarity, n)| format!("{n} {}", rarity.name())).collect();
-    format!("- {} cards{basics}: {}", report.cards, rarities.join(", "))
+    let cards = if report.cards == 1 { "1 card".to_string() } else { format!("{} cards", report.cards) };
+    format!("- {cards}{basics}: {}", rarities.join(", "))
 }
 
 /// Each color group's cards and its split by rarity, groups with none left

@@ -28,7 +28,7 @@ Answer in two parts:
 ]}
 ```
 The block must be strict JSON: inside every string (toml text and flavor text too) escape each " as \" and each \ as \\, and write line breaks as \n.
-- create_card: a new card; filename is the English card name in snake_case plus .toml (accented letters plain: å and ä as a, ö as o), the file the app writes it to (with _2 when that file is taken). Other actions in the same answer (set_fields, update_card, copy_art, generate_art) can change the new card by that filename. Leave out `art` (the app draws placeholder art) but always write an `art_prompt` (in English). Number new cards after the set's highest collector_number.
+- create_card: a new card; filename is the English card name in snake_case plus .toml (accented letters plain: å and ä as a, ö as o), the file the app writes it to (with _2 when that file is taken). Other actions in the same answer (set_fields, update_card, copy_art, generate_art) can change the new card by that filename. Leave out `art` (the app draws placeholder art) but always write an `art_prompt` (in English). Leave collector_number out: the app numbers new cards and keeps the set in order.
 - update_card: rewrite a card. Fields you leave out are kept as they are (art, artist, collector_number, unknown fields); "" removes a field.
 - set_fields: change only some fields of an existing card; values are strings, "" removes a field. Prefer it for small edits and for edits to many cards.
 - face (set_fields and update_card, optional): which face of a card with [[faces]] to change: 1 the front (the default, the top-level fields), 2 the first [[faces]] table (a double-faced card's back, a split card's right half, an adventure), and so on, or the face's name. With face, update_card's toml holds only that face's fields. Use it for "the back", "the adventure", "Ice", ….
@@ -76,6 +76,8 @@ Dictionary: the set's locales/<code>.toml holds its words for Magic's terms, whi
 Archive: .mtg/ in the set's folder is the app's internal folder, and .mtg/archive/ holds the files deleted (archived) in the app. Never read, count, reference, copy from or edit them, and never treat an archived card as part of the set, unless the user asks about archived or deleted cards or wants one back. Then the request lists the archive ("# Archive"), and {"type": "restore_archived", "id": "<the entry's id>"} brings an entry back to where it was (with its art), as File ▸ Archive… does.
 
 These are the only actions. Never say you made a change that isn't in the actions block.
+
+The app counts for you: the card list shows each cost's mana value, and "Set facts" and the goals and gaps sections are computed from the cards. Use those numbers as they are; don't count, average or number cards yourself.
 
 Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the color pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavor text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colors as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own. For a new, revised or replacement art prompt, write ONE string to art_prompt on the requested face. It replaces the entire previous value, even a list. Never append or keep earlier drafts as backups: History keeps them. A request for multiple images does not mean multiple prompts. Only create or add alternatives when the user explicitly asks for them. For explicit alternatives or a targeted edit to a numbered prompt, write the complete intended list with set_fields or update_card, preserving any other requested entries in order. An art_prompt can also be a list, art_prompt = ["…", "…"], whose first is the default. Keep each prompt content-only and in English.
 
@@ -203,6 +205,7 @@ pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Secti
     let rules = if rules.is_empty() { String::new() } else { format!("{}\n\n", rules.trim()) };
     out.push(Section::new("rules", "The set's own rules", rules));
     out.push(Section::new("cards", "The card list", card_list(context)));
+    out.push(Section::new("facts", "The set's facts", facts_section(context)));
     let mut gaps = String::new();
     target_gaps(&mut gaps, context);
     out.push(Section::new("goals", "The set's goals and biggest gaps", gaps));
@@ -246,7 +249,7 @@ fn card_list(context: &AgentContext) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "# Cards ({}): file | name | cost | type | rarity | #number | P/T | rules | has flavor? | has art_prompt? [| FLAGGED [| comments: the review thread's last]]",
+        "# Cards ({}): file | name | cost (mana value) | type | rarity | #number | P/T | rules | has flavor? | has art_prompt? [| FLAGGED [| comments: the review thread's last]]",
         context.cards.len()
     );
     // Flagged cards' review threads (`card::reviews`), read once.
@@ -269,7 +272,7 @@ fn card_list(context: &AgentContext) -> String {
             "{} | {} | {} | {} | {} | #{} | {} | {} | {} | {}",
             file_name(path),
             shown_name(card, &context.set),
-            field(&card.mana_cost),
+            cost_with_value(card),
             field(&card.type_line),
             field(&card.rarity),
             field(&card.collector_number),
@@ -605,6 +608,26 @@ pub fn fill_gaps_request(count: i64, kind: Option<&str>, goals: &str, gaps: &str
          create_card actions.{only} Fit the set's archetypes (tag each card's `archetype`), the color pie and New \
          World Order at common. The goals:\n{goals}\nThe biggest gaps:\n{gaps}"
     )
+}
+
+/// A card's mana cost with its mana value, as the rules count it: "{1}{R}
+/// (2)"; nothing for no cost.
+fn cost_with_value(card: &card::Card) -> String {
+    match card.mana_cost.as_deref().map(str::trim) {
+        None | Some("") => String::new(),
+        Some(cost) => format!("{cost} ({})", card.mana_value()),
+    }
+}
+
+/// The facts the app computes about the set (`card::set_facts`), so the
+/// model doesn't count; nothing for a set with no cards.
+fn facts_section(context: &AgentContext) -> String {
+    let cards: Vec<&card::Card> = context.cards.iter().map(|(_, card)| card).collect();
+    let facts = card::set_facts::summary(&context.set, &cards);
+    if facts.is_empty() {
+        return String::new();
+    }
+    format!("\n# Set facts (computed by the app; don't recount)\n{facts}\n")
 }
 
 /// How many target gaps go in the prompt.

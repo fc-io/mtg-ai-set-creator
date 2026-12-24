@@ -286,3 +286,32 @@ fn prompt_lists_target_gaps() {
     assert!(prompt.contains("# Biggest gaps against the set's goals"));
     assert!(prompt.contains("common: 0 of"));
 }
+
+#[test]
+fn prompt_has_the_set_facts_the_app_computed() {
+    let mut hound = Card::named("Ember Hound");
+    hound.mana_cost = Some("{1}{R}".into());
+    hound.type_line = Some("Creature — Elemental Dog".into());
+    hound.rarity = Some("common".into());
+    hound.power = Some("2".into());
+    hound.toughness = Some("1".into());
+    hound.rules_text = Some("Haste".into());
+    let context = AgentContext {
+        root: PathBuf::from("/set"),
+        cards: vec![(PathBuf::from("/set/card/ember_hound.toml"), hound)],
+        ..Default::default()
+    };
+    let prompt = user_prompt(&context, &[], "what next?");
+    assert!(prompt.contains("ember_hound.toml | Ember Hound | {1}{R} (2) | Creature"), "{prompt}");
+    let facts = "\n# Set facts (computed by the app; don't recount)\n\
+                 - 1 card: 1 common, 0 uncommon, 0 rare, 0 mythic\n\
+                 - Color (common/uncommon/rare/mythic): Red 1 (1/0/0/0)\n";
+    assert!(prompt.contains(facts), "{prompt}");
+    assert!(prompt.contains("- Creatures by mana value (count, average P/T): 2: 1 (2.0/1.0)"));
+    assert!(prompt.contains("- Keywords: Haste 1 (R1)"));
+    // An empty set has no facts to give.
+    let empty = user_prompt(&AgentContext::default(), &[], "hi");
+    assert!(!empty.contains("# Set facts"));
+    assert!(SYSTEM_PROMPT.contains("don't count, average or number cards yourself"));
+    assert!(SYSTEM_PROMPT.contains("Leave collector_number out"));
+}
