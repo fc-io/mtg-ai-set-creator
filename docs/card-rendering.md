@@ -296,3 +296,21 @@ is the same bytes drawn alone or beside others (tested in `parallel.rs`).
 and an ordered parallel map, which the `render` export uses; print jobs
 draw on as many threads, at most 6 at once at high quality (2×), for
 memory.
+
+A placed frame or a blended one (the template's `placed` and `made`
+caches, `template/place.rs`) is made once: a thread asking for one
+another thread is making waits for it, rather than making it again, and
+its bytes count once toward the cache's budget. Before, eight threads
+warming a set each resized the same frames, and the doubled count cleared
+the cache at half its budget.
+
+Layers, symbols and the art are drawn over the card by `over.rs`, not
+tiny-skia's `draw_pixmap`: a pixmap pattern samples with a `gather` stage
+tiny-skia's integer pipeline lacks, so it drew every pixel in f32 through
+its stage chain, over half a card's render time. `over::draw` and
+`draw_masked` do the same f32 arithmetic in the same order and give the
+same bytes (tested against `draw_pixmap` for every pixel value; the few
+cases they don't cover go to tiny-skia). On the sample set (the
+`card_render` perf guard, warm) a side took 33.5 ms before both and
+11 ms after; `render` of a 400-card set took 18.3 s of CPU before and
+7.3 s after.
