@@ -1,6 +1,6 @@
 //! Card images at print size, drawn by `card_render` (the same drawing
 //! the app shows) without a window: 744 × 1039, about 300 dpi, to
-//! `<set>/export/images/<card>.png` (`card::cockatrice::image_path`),
+//! `<set>/export/images/<card>.png` (`card::cockatrice::ImagePaths`),
 //! with the art the card shows; its other printed art versions
 //! (`printed_art`) go beside it as `<card>-<version>.png`.
 //! These are blocking; the app runs them on a background thread.
@@ -17,21 +17,22 @@ pub fn render_set(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
     for (path, err) in &errors {
         eprintln!("render: skipped {}: {err}", path.display());
     }
-    let written = render_cards(root, &cards)?;
+    let written = render_cards(root, &cards, &cockatrice::ImagePaths::new(root, &cards))?;
     cockatrice::export(root, None)?;
     Ok(written)
 }
 
 /// Renders `cards` of the set at `root` to `export/images/`, several at
 /// once ([`card_render::parallel`]), and returns the images written (each
-/// card's main image first).
-pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>> {
+/// card's main image first). `paths` names the images, made from the
+/// whole set so a back named like another image gets a name of its own.
+pub fn render_cards(root: &Path, cards: &[Card], paths: &cockatrice::ImagePaths) -> anyhow::Result<Vec<PathBuf>> {
     let set = card::project::load_set(root)?;
     let opts = card_render::RenderOptions::default();
     let art = card::art_match::ArtFolders::new(root);
     let images: Vec<(&Card, PathBuf, Option<String>, usize)> = cards
         .iter()
-        .flat_map(|card| images_of(root, &art, card).into_iter().map(move |(path, art, face)| (card, path, art, face)))
+        .flat_map(|card| images_of(paths, &art, card).into_iter().map(move |(path, art, face)| (card, path, art, face)))
         .collect();
     let results = card_render::parallel::map(&images, card_render::parallel::threads(), |(card, path, art, face)| {
         let opts = card_render::RenderOptions { art_override: art.clone(), face: *face, ..opts.clone() };
@@ -51,13 +52,17 @@ pub fn render_cards(root: &Path, cards: &[Card]) -> anyhow::Result<Vec<PathBuf>>
 /// database's back side points), then `<card>-<version>.png` for each
 /// other printed art version; with the side each is of. `art` is the
 /// set's art folders, read once for the whole export.
-fn images_of(root: &Path, art: &card::art_match::ArtFolders, card: &Card) -> Vec<(PathBuf, Option<String>, usize)> {
+fn images_of(
+    paths: &cockatrice::ImagePaths,
+    art: &card::art_match::ArtFolders,
+    card: &Card,
+) -> Vec<(PathBuf, Option<String>, usize)> {
     use card::art_versions;
-    let main = cockatrice::image_path(root, card);
+    let main = paths.side(card, 0);
     let mut images = vec![(main.clone(), None, 0)];
     for face in 1..card.sides() {
-        if let Some(side) = card.face(face) {
-            images.push((cockatrice::image_path(root, &side), None, face));
+        if card.face(face).is_some() {
+            images.push((paths.side(card, face), None, face));
         }
     }
     let primary = art_versions::primary_art_in(art, card);
@@ -105,5 +110,45 @@ mod tests {
         let written = render_set(root).unwrap();
         let names: Vec<_> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["bolt.png", "bolt-3.png"]);
+    }
+
+    /// Two cards that transform into faces of the same name (copies of a
+    /// card, or two cards making the same creature) export a back image
+    /// each, and the database points each back at its own. They used to
+    /// be drawn at once to one `<back>.png`, so which one was left there
+    /// was down to the threads.
+    #[test]
+    fn backs_that_share_a_name_get_an_image_each() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+        std::fs::create_dir(root.join("card")).unwrap();
+        for (file, front, back_text) in [("delver", "Delver", "Flying."), ("pupil", "Pupil", "Trample.")] {
+            std::fs::write(
+                root.join(format!("card/{file}.toml")),
+                format!(
+                    "name = \"{front}\"\nlayout = \"transform\"\nmana_cost = \"{{U}}\"\ntype_line = \"Creature\"\n\n\
+                     [[faces]]\nname = \"Insectile Aberration\"\ntype_line = \"Creature\"\nrules_text = \"{back_text}\"\n"
+                ),
+            )
+            .unwrap();
+        }
+        // A third card whose front has the back's name: it keeps the name.
+        std::fs::write(
+            root.join("card/aberration.toml"),
+            "name = \"Insectile Aberration\"\ntype_line = \"Creature\"\nrules_text = \"Hexproof.\"\n",
+        )
+        .unwrap();
+        let written = render_set(root).unwrap();
+        assert_eq!(written.len(), 5, "{written:?}");
+        let unique: std::collections::BTreeSet<_> = written.iter().collect();
+        assert_eq!(unique.len(), written.len(), "every image is a file of its own: {written:?}");
+        let names: Vec<_> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert!(names.contains(&"insectile_aberration.png".to_string()), "the front keeps its name: {names:?}");
+        let xml = std::fs::read_to_string(root.join("export/TST.xml")).unwrap();
+        let urls: std::collections::BTreeSet<String> =
+            xml.split("picurl=\"").skip(1).map(|rest| rest.split('"').next().unwrap().to_string()).collect();
+        let files: std::collections::BTreeSet<String> = written.iter().map(|p| card::cockatrice::file_url(p)).collect();
+        assert_eq!(urls, files, "each entry points at its own image");
     }
 }

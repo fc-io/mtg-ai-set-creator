@@ -20,6 +20,47 @@ pub fn image_path(root: &Path, card: &Card) -> PathBuf {
     root.join(EXPORT_DIR).join(IMAGES_DIR).join(format!("{}.png", slug(&card.name)))
 }
 
+/// The images an export of a set's cards writes, side by side: a card's
+/// front at `<card>.png` ([`image_path`]), a double-faced card's back at
+/// `<back>.png` (where the database's back side points), or at
+/// `<card>-<back>.png` when another image of the export has that name too
+/// (two cards transforming into faces of the same name, or a card named
+/// as another's back), so each back is a file of its own.
+pub struct ImagePaths {
+    dir: PathBuf,
+    /// How many images of the export would be named each slug.
+    claims: std::collections::HashMap<String, usize>,
+}
+
+impl ImagePaths {
+    /// The images for `cards`, the whole set being exported.
+    pub fn new(root: &Path, cards: &[Card]) -> Self {
+        let mut claims = std::collections::HashMap::<String, usize>::new();
+        for card in cards {
+            *claims.entry(slug(&card.name)).or_default() += 1;
+            for face in 1..card.sides() {
+                if let Some(side) = card.face(face) {
+                    *claims.entry(slug(&side.name)).or_default() += 1;
+                }
+            }
+        }
+        ImagePaths { dir: root.join(EXPORT_DIR).join(IMAGES_DIR), claims }
+    }
+
+    /// The image of `card`'s side `face` (0 the front).
+    pub fn side(&self, card: &Card, face: usize) -> PathBuf {
+        let front = slug(&card.name);
+        let name = match card.face(face).filter(|_| face > 0) {
+            None => front,
+            Some(side) => {
+                let back = slug(&side.name);
+                if self.claims.get(&back).copied().unwrap_or(0) > 1 { format!("{front}-{back}") } else { back }
+            }
+        };
+        self.dir.join(format!("{name}.png"))
+    }
+}
+
 /// The set code Cockatrice gets: the set's code in upper case letters and
 /// digits, or one made from its name.
 pub fn set_code(set: &SetMeta) -> String {
@@ -127,9 +168,10 @@ fn element(out: &mut String, indent: &str, name: &str, value: &str) {
     }
 }
 
-/// The database for `set` and `cards`. `picurl` gives a card's image URL,
-/// if it has one.
-pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card) -> Option<String>) -> String {
+/// The database for `set` and `cards`. `picurl` gives the image URL of a
+/// card's side (one of `cards`, and 0 for the front or a card that isn't
+/// double-faced), if it has one.
+pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card, usize) -> Option<String>) -> String {
     let code = set_code(set);
     let long_name = if set.name.trim().is_empty() { code.clone() } else { set.name.trim().to_string() };
     let release = set
@@ -146,12 +188,13 @@ pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card) -> Option<St
     element(&mut out, "      ", "releasedate", &release);
     out.push_str("    </set>\n  </sets>\n  <cards>\n");
 
-    for (ix, card) in cards.iter().enumerate() {
+    for (ix, original) in cards.iter().enumerate() {
         // In the set's language: the names, types and texts drawn.
-        let card = &*set.bind(card);
+        let card = &*set.bind(original);
         let card = &*crate::lang::shown::with_shown_rules(card, set);
         for entry in entries(card, &set.locale) {
-            write_card(&mut out, &code, ix, &entry, &picurl);
+            let url = picurl(original, entry.face);
+            write_card(&mut out, &code, ix, &entry, url);
         }
     }
     out.push_str("  </cards>\n</cockatrice_carddatabase>\n");
@@ -164,8 +207,10 @@ struct Entry {
     /// What is written: the card, a side, or a split or adventure card
     /// with its faces' fields joined.
     card: Card,
-    /// What `picurl` is asked about: the card or the side drawn.
+    /// The card or the side drawn (in English).
     image: Card,
+    /// Which side `image` is, for `picurl`.
+    face: usize,
     layout: &'static str,
     side: &'static str,
     /// The other side's name, for `<related attach="transform">`.
@@ -221,6 +266,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
                 card: shown(&face, locale),
                 main: main_of(&face),
                 image: face,
+                face: ix,
                 layout: layout.name(),
                 side: if ix == 0 { "front" } else { "back" },
                 related: Some(names[if ix == 0 { 1 } else { 0 }].clone()),
@@ -248,6 +294,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
     }
     vec![Entry {
         image: card.clone(),
+        face: 0,
         card: joined,
         main,
         // The frame override is visual. Even a real planeswalker is a
@@ -260,7 +307,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
     }]
 }
 
-fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &impl Fn(&Card) -> Option<String>) {
+fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: Option<String>) {
     let card = &entry.card;
     let cost = card.mana_cost.as_deref().unwrap_or("");
     let type_line = card.type_line.as_deref().unwrap_or("").trim();
@@ -290,7 +337,7 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: &i
 
     let num = card.collector_number.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| (ix + 1).to_string());
     let mut attrs = format!("rarity=\"{}\" num=\"{}\"", card.rarity().name(), escape(num.trim()));
-    if let Some(url) = picurl(&entry.image) {
+    if let Some(url) = picurl {
         attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
     }
     out.push_str(&format!("      <set {attrs}>{}</set>\n", escape(code)));
@@ -338,12 +385,13 @@ pub fn file_url(path: &Path) -> String {
 
 /// Writes the set at `root` to `out` (default `<set>/export/<CODE>.xml`)
 /// and returns the path written and the card files skipped. Cards whose
-/// image is in `export/images/` point at it.
+/// image is in `export/images/` ([`ImagePaths`]) point at it.
 pub fn export(root: &Path, out: Option<&Path>) -> anyhow::Result<(PathBuf, Vec<(PathBuf, String)>)> {
     let set = project::load_set(root)?;
     let (cards, errors) = load_cards(root);
-    let xml = to_xml(&set, &cards, |card| {
-        let image = image_path(root, card);
+    let images = ImagePaths::new(root, &cards);
+    let xml = to_xml(&set, &cards, |card, face| {
+        let image = images.side(card, face);
         image.exists().then(|| file_url(&image))
     });
     let out = match out {
@@ -365,7 +413,7 @@ mod tests {
     #[test]
     fn planeswalker_frame_does_not_change_a_runes_type_or_counter_in_cockatrice() {
         let c = card("name='Stone'\ntype_line='Rune'\nlayout='planeswalker'\ngalder=3\nrules_text='−1: When hit.'");
-        let xml = to_xml(&SetMeta::default(), &[c], |_| None);
+        let xml = to_xml(&SetMeta::default(), &[c], |_, _| None);
         assert!(xml.contains("<layout>normal</layout>") && xml.contains("<maintype>Rune</maintype>"));
         assert!(xml.contains("<text>Galder: 3\n−1: When hit.</text>"));
         assert!(!xml.contains("<loyalty>3"));
@@ -374,12 +422,12 @@ mod tests {
     #[test]
     fn legacy_rune_export_keeps_galder_readable_without_an_image() {
         let card = Card::from_toml("name = 'Stone'\ntype_line = 'Rune'\nstrength = 3\nrules_text = 'Burn.'").unwrap();
-        let xml = to_xml(&SetMeta::default(), std::slice::from_ref(&card), |_| None);
+        let xml = to_xml(&SetMeta::default(), std::slice::from_ref(&card), |_, _| None);
         assert!(xml.contains("<text>Galder: 3\nBurn.</text>"));
         assert!(xml.contains("<tablerow>2</tablerow>"));
         assert!(!xml.contains("<loyalty>3") && !xml.contains("<defense>3"));
         let set = SetMeta { language: "sv".into(), locale: crate::lang::Locale::built_in("sv"), ..Default::default() };
-        let sv = to_xml(&set, &[card], |_| None);
+        let sv = to_xml(&set, &[card], |_, _| None);
         assert!(sv.contains("<type>Runa</type>") && sv.contains("<maintype>Rune</maintype>"));
         assert!(sv.contains("<text>Galder: 3\nBurn.</text>"));
     }
@@ -420,7 +468,7 @@ mod tests {
                 "name = \"Jace\"\nmana_cost = \"{2}{U}{U}\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = 3\nrarity = \"mythic\"\n",
             ),
         ];
-        let xml = to_xml(&set, &cards, |card| (card.name == "Jace").then(|| "file:///tmp/jace.png".to_string()));
+        let xml = to_xml(&set, &cards, |card, _| (card.name == "Jace").then(|| "file:///tmp/jace.png".to_string()));
         assert!(xml.starts_with("<?xml"));
         assert!(xml.contains("<cockatrice_carddatabase version=\"4\">"));
         assert!(xml.contains("<longname>Sample &amp; Co</longname>"));
@@ -432,7 +480,7 @@ mod tests {
         assert!(xml.contains("<maintype>Creature</maintype>"));
         assert!(xml.contains("<pt>4/4</pt>"));
         let spaced = card("name = \"Bear\"\ntype_line = \"Creature\"\npower = \" 2 \"\ntoughness = \"*\"\n");
-        assert!(to_xml(&set, &[spaced], |_| None).contains("<pt>2/*</pt>"), "trimmed, as drawn");
+        assert!(to_xml(&set, &[spaced], |_, _| None).contains("<pt>2/*</pt>"), "trimmed, as drawn");
         assert!(xml.contains("<set rarity=\"uncommon\" num=\"2\">SMP</set>"));
         assert!(xml.contains("<loyalty>3</loyalty>"));
         assert!(xml.contains("<set rarity=\"mythic\" num=\"2\" picurl=\"file:///tmp/jace.png\">SMP</set>"));
@@ -474,8 +522,9 @@ mod tests {
         let student = card(
             "name = \"Student\"\ntype_line = \"Creature\"\npower = \"1\"\ntoughness = \"1\"\nrules_text = \"Level up {W}\\nLEVEL 2-6\\n3/3\"\n",
         );
-        let xml =
-            to_xml(&SetMeta::default(), &[delver, fire, soldier, student], |card| Some(format!("{}.png", card.name)));
+        let xml = to_xml(&SetMeta::default(), &[delver, fire, soldier, student], |card, face| {
+            Some(format!("{}.png", card.face(face).unwrap().name))
+        });
         assert!(xml.contains("<name>Aberration</name>"));
         assert!(xml.contains("<side>back</side>"));
         assert!(xml.contains("<related attach=\"transform\">Aberration</related>"));
@@ -494,6 +543,31 @@ mod tests {
     }
 
     #[test]
+    fn a_back_named_like_another_image_gets_its_cards_name_in_front() {
+        let dfc = |front: &str, back: &str| {
+            card(&format!(
+                "name = \"{front}\"\nlayout = \"transform\"\ntype_line = \"Creature\"\n\n[[faces]]\nname = \"{back}\"\ntype_line = \"Creature\"\n"
+            ))
+        };
+        let root = Path::new("/set");
+        let cards = [
+            dfc("Delver", "Aberration"),
+            dfc("Pupil", "Aberration"),
+            dfc("Moon Kid", "Wolf"),
+            card("name = \"Wolf\"\n"),
+            dfc("Bat", "Owl"),
+        ];
+        let paths = ImagePaths::new(root, &cards);
+        let name = |card: &Card, face| paths.side(card, face).file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(paths.side(&cards[0], 0), image_path(root, &cards[0]));
+        assert_eq!(name(&cards[0], 1), "delver-aberration.png");
+        assert_eq!(name(&cards[1], 1), "pupil-aberration.png");
+        assert_eq!(name(&cards[2], 1), "moon_kid-wolf.png", "another card's front has the name");
+        assert_eq!(name(&cards[3], 0), "wolf.png");
+        assert_eq!(name(&cards[4], 1), "owl.png", "a back of its own keeps its name");
+    }
+
+    #[test]
     fn a_set_in_swedish_exports_its_names_types_and_texts() {
         let set = SetMeta { language: "sv".into(), locale: crate::lang::Locale::built_in("sv"), ..Default::default() };
         let angel = card(
@@ -504,7 +578,7 @@ mod tests {
             "name = \"Fire\"\nlayout = \"split\"\ntype_line = \"Instant\"\nrules_text = \"Burn.\"\n\n[lang.sv]\nname = \"Eld\"\n\
              rules_text = \"Bränn.\"\n\n[[faces]]\nname = \"Ice\"\ntype_line = \"Sorcery\"\nrules_text = \"Tap.\"\n",
         );
-        let xml = to_xml(&set, &[angel, fire], |card| Some(format!("{}.png", card.name)));
+        let xml = to_xml(&set, &[angel, fire], |card, face| Some(format!("{}.png", card.face(face).unwrap().name)));
         assert!(xml.contains("<name>Serraängel</name>"), "{xml}");
         assert!(xml.contains("<type>Varelse — Ängel</type>"));
         assert!(xml.contains("<maintype>Creature</maintype>"), "the English main type");

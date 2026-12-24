@@ -45,7 +45,7 @@ fn the_starter_works_on_a_real_card_without_changing_the_card_schema() {
     assert!(!card.to_toml().contains("defender"));
     assert!(!card.to_toml().contains("types"));
     assert!(!set.to_toml().contains("Fortress"));
-    let xml = card::cockatrice::to_xml(&set, &[Card::from_toml(GATE).unwrap()], |_| None);
+    let xml = card::cockatrice::to_xml(&set, &[Card::from_toml(GATE).unwrap()], |_, _| None);
     for expected in ["<maintype>Fortress</maintype>", "Hållbarhet: 4", "<tablerow>2</tablerow>"] {
         assert!(xml.contains(expected), "{xml}");
     }

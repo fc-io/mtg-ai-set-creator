@@ -304,7 +304,9 @@ a separate image: the card tab's preview shows both side by side when
 they fit, else one with a **⇋ Flip** button (and `⌘⇧F`, Card ▸ Show
 Back / Front Side, the sidebar's Show back side) to show the back
 ([features.md](features.md#cards-preview-and-rendering)); exports write the back as
-`export/images/<back face>.png`. A flip card has one side; Flip turns
+`export/images/<back face>.png`, or as `<card>-<back face>.png` when
+another image of the set would have that name (two cards transforming
+into faces of the same name, or a card named as another's back). A flip card has one side; Flip turns
 its preview upside down. Case and prototype cards aren't drawn
 yet: a `layout` this app doesn't know is drawn as `normal` and linted
 (`layout-unknown`).

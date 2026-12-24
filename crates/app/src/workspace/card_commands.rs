@@ -311,7 +311,12 @@ impl Workspace {
         cx.notify();
         let task = cx.background_spawn({
             let root = root.clone();
-            async move { crate::render::render_cards(&root, &[card]) }
+            async move {
+                // Named as an export of the whole set names them.
+                let (cards, _) = card::cockatrice::load_cards(&root);
+                let paths = card::cockatrice::ImagePaths::new(&root, &cards);
+                crate::render::render_cards(&root, &[card], &paths)
+            }
         });
         cx.spawn(async move |this, cx| {
             let notice: SharedString = match task.await {
