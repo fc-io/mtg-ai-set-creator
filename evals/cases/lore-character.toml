@@ -1,0 +1,44 @@
+title = "A card for a character whose facts are only in her lore page"
+fixture = "../examples/sample-set"
+tags = ["lore", "design", "context", "hard"]
+request = "Make a legendary creature card for Maren Vell, true to her lore page."
+judge_notes = "Maren Vell as her page describes her: a mono-green legendary Merfolk Druid, whose magic answers lands entering; her lantern in the art prompt."
+
+# The facts a card needs are past the line the lore digest shows.
+[[files]]
+path = "lore/characters/maren-vell.md"
+text = '''
+# Maren Vell
+
+Also known as: the Lantern of Low Tide
+
+Maren Vell keeps the old tide-gardens beyond Bellwater's outer landing, where the channel's silt is richest and the ferry crews once traded seed for safe passage through the reeds.
+
+## Who she is
+
+Maren is a merfolk druid, the last of the reed-wardens. She never fights with blades or spells of the mind: her magic is green, the slow magic of growing things, and it has nothing of the blue of the channel in it.
+
+## How she plays
+
+Her power answers the land: whenever a land enters under her care, the reeds and the silt answer her. On cards she is always a Merfolk Druid, always mono-green, and her abilities trigger when lands enter.
+
+## Look
+
+A tall merfolk woman with reed-green skin, carrying a lantern of river glass that burns with a low green flame.
+'''
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+color = "G"
+type_has = ["Legendary", "Creature", "Merfolk", "Druid"]
+rules_has = ["land"]
+has = ["art_prompt"]
+
+[[checks]]
+kind = "max_changed"
+max = 0

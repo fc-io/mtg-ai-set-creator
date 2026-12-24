@@ -134,7 +134,9 @@ many were left (`–`: none ran). Each run saves
 later) and a `.md` beside it: the backend, model, effort and CLI version,
 the commit (`+dirty` with uncommitted changes), the table, and for each
 case its checks (✓/✗ with what was found), the hygiene findings, the
-changes it made and the answer's text.
+changes it made, the answer's text and the request's parts with their
+sizes in characters, as the budget left them ([Choosing what goes in
+full](agent.md#choosing-what-goes-in-full)).
 
 Scores from one run are noisy: models answer differently each time.
 Compare runs of the same cases, and run a case more than once before
@@ -227,8 +229,9 @@ The checks (`kind`), each comparing the set before and after:
 | `translate-tricky` | sample set, in Swedish | A planeswalker, a Saga, a leveler, an adventure, a split card and a DFC translated, every face |
 | `rename-creature-type` | sample set | Spirit renamed Wisp on four cards, a rules text mention too |
 | `working-on-tabs` | big-set, four cards in tabs | Flavor text for "the cards I'm working on": the open card and three more tabs |
+| `lore-character` | sample set + a lore page | A legendary card for a character whose colors, type and mechanic are only further down her lore page |
 
-The cases tagged `hard` are the last eight, made to bring out what goes
+The cases tagged `hard` are the last nine, made to bring out what goes
 wrong with bigger requests, long text, big sets and requests that lean on
 context.
 
