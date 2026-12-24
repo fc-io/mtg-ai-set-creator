@@ -116,9 +116,15 @@ impl Workspace {
         let locales_dir = root.join(card::lang::LOCALES_DIR);
         let type_dir = root.join(card::card_types::DIR);
         let types_changed = paths.iter().any(|path| path.starts_with(&type_dir));
+        // The set's own checks too, and the lore when one reads its
+        // creature types.
+        let lore_dir = card::folders::lore_dir(&root);
+        let lore_checked = self.project.read(cx).set.checks.uses_lore();
         let set_changed = types_changed
             || paths.contains(&root.join(files::SET_FILE))
             || paths.contains(&root.join(card::goals::GOALS_FILE))
+            || paths.contains(&root.join(card::checks::CHECKS_FILE))
+            || (lore_checked && paths.iter().any(|path| path.starts_with(&lore_dir)))
             || paths.iter().any(|path| path.starts_with(&keywords_dir) || path.starts_with(&locales_dir));
         if set_changed {
             self.project.update(cx, |project, cx| {

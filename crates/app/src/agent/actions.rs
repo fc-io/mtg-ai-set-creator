@@ -139,6 +139,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if super::custom_checks::TYPES.contains(&kind) {
+            if let Err(err) = super::custom_checks::add(context, kind, action, &mut reply.actions) {
+                reply.errors.push(format!("{err:#}"));
+            }
+            continue;
+        }
         if kind == "update_dictionary" {
             if let Err(err) = super::dictionary::add(context, action, &mut reply.actions) {
                 reply.errors.push(format!("{err:#}"));

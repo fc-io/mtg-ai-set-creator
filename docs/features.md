@@ -662,6 +662,12 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   warnings and suggestions toggles narrow them, and the heading says when
   they were checked ("checked just now") or which cards' are out of date
   while their TOML doesn't parse.
+- **The set's own checks**: rules in `checks.toml` ("no hexproof at
+  common", "creatures use the lore's creature types", a longest rules
+  text per rarity, …) run as lints beside the built-in ones, in Issues,
+  the card tab and the agent's check of its changes; the agent writes
+  them when asked ("add a check that …"). A `checks.toml` with a mistake
+  is one error here ([checks.md](checks.md)).
 - **Fix all (n)**, for a kind whose lints have a one-click fix (the
   card sidebar's, such as `Use "enters"` or `Use "this spell"`): applies
   each of the n cards' fixes at once, without the agent, as one history

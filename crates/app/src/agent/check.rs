@@ -11,7 +11,8 @@
 //!   errors and warnings, art prompts' language and style words among
 //!   them); and its text fits the frame at a readable size
 //!   ([`card_render::fit`]);
-//! - any other TOML file (a keyword, a print run, an art style): it parses.
+//! - any other TOML file (a keyword, a print run, an art style): it
+//!   parses; `checks.toml`, the set's own checks, also has no wrong check.
 //!
 //! Only problems the answer brought count: a card's lints and overflows
 //! are compared with those of its text before the answer ([`Applied::before`];
@@ -116,7 +117,13 @@ fn check_file(root: &Path, set: &SetMeta, path: &Path, before: Option<&str>) -> 
     let file = card::paths::rel(root, path);
     let found = |name, problems: Vec<Problem>| (!problems.is_empty()).then_some(FileProblems { file, name, problems });
     if !card::project::is_card_file(path) {
-        let problem = text.parse::<toml::Table>().err().map(|err| parse_problem("TOML", &err.to_string()));
+        let mut problem = text.parse::<toml::Table>().err().map(|err| parse_problem("TOML", &err.to_string()));
+        if problem.is_none() && path == root.join(card::checks::CHECKS_FILE) {
+            problem = card::checks::parse(&text).file_lint().map(|lint| Problem {
+                fix: Some("Write the check again as docs/checks.md describes it.".into()),
+                ..lint_problem(&lint)
+            });
+        }
         return found(None, problem.into_iter().collect());
     }
     let card = match set.parse_card(&text) {
@@ -133,7 +140,7 @@ fn check_file(root: &Path, set: &SetMeta, path: &Path, before: Option<&str>) -> 
         .unwrap_or_default();
     for lint in lints(&card, set) {
         let new = !old_lints.contains(&(lint.id, lint.message.clone()));
-        if new || touched(problem_fields(lint.id)) {
+        if new || touched(problem_fields(lint.id)) || touched(&set.checks.fields(lint.id)) {
             problems.push(lint_problem(&lint));
         }
     }

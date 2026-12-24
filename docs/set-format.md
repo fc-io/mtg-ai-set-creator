@@ -342,7 +342,8 @@ as an override.
 ## Lints
 
 `card::lint` checks each card against modern Oracle templating and the
-card format. Every lint has an id, a severity (error, warn, info), a
+card format; a set's own rules, in `checks.toml`, run as lints beside
+these ([checks.md](checks.md)). Every lint has an id, a severity (error, warn, info), a
 message and, where the fix is clear, a fix that changes only the fields it
 names (`card::lint::apply_fix`, which keeps every other line of the file,
 comments included). The card tab shows a card's lints with their fixes;

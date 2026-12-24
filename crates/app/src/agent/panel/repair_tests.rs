@@ -239,3 +239,40 @@ fn a_repair_left_unfixed_in_a_big_job_lets_the_job_go_on(cx: &mut TestAppContext
     let notes: Vec<String> = answers(&agent, cx).into_iter().filter_map(|(_, note)| note).collect();
     assert!(notes[1].starts_with("2 problems left:"), "{notes:?}");
 }
+
+#[gpui_kit::test]
+fn a_custom_check_of_the_set_gets_a_repair_round(cx: &mut TestAppContext) {
+    // The repair gives it menace instead.
+    let menace = Box::new(|context: &AgentContext, _: &str| {
+        let path = context.root.join("card/ember_hound.toml");
+        let mut card = card::Card::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        card.rules_text = Some("Menace".into());
+        AgentReply {
+            text: "Gave it menace.".into(),
+            actions: vec![AgentAction::UpdateCard { path, text: card.to_toml() }],
+            ..Default::default()
+        }
+    });
+    let backend = Answers::new([stub_answer(), menace as Answer]);
+    let (agent, cx, dir) = setup(backend.clone(), true, cx);
+    std::fs::write(
+        dir.path().join(card::checks::CHECKS_FILE),
+        "[[check]]\nid = \"no-haste\"\nseverity = \"warning\"\nmessage = \"No haste in this set\"\n\
+         fix = \"Use menace.\"\nforbid_words = \"haste\"\n",
+    )
+    .unwrap();
+    ask(&agent, "create a red creature named Ember Hound with haste, 3/2", cx);
+
+    let got = backend.got();
+    assert_eq!(got.len(), 2, "the request, then one repair round: {got:?}");
+    assert!(got[1].starts_with(REPAIR_REQUEST), "{}", got[1]);
+    assert!(
+        got[1].contains("- warning (no-haste): No haste in this set: uses “haste”. Fix: Use menace."),
+        "{}",
+        got[1]
+    );
+    assert!(read(&dir.path().join("card/ember_hound.toml")).contains("Menace"));
+    let answers = answers(&agent, cx);
+    assert_eq!(answers[0].1.as_deref(), Some("Checked the changes: 1 problem, asking the agent to fix them."));
+    assert_eq!(answers[1].1.as_deref(), Some("Fixed 1 problem."));
+}

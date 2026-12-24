@@ -858,6 +858,7 @@ dependencies = [
  "dunce",
  "image",
  "include_dir",
+ "regex",
  "serde",
  "similar",
  "tempfile",

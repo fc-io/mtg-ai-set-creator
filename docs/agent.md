@@ -403,8 +403,8 @@ answer's "Created" and "Updated" chips; opened cards, art, renames and
 restores aren't checked):
 
 - a card file: it parses as a card; its lints (`card::lint::lint_for_set`:
-  errors and warnings, not suggestions; the art prompt not in English
-  and art prompts with style words among them); and its text fits the
+  errors and warnings, not suggestions; the art prompt not in English,
+  art prompts with style words and the set's own checks among them); and its text fits the
   frame at a readable size: the name in the title bar, the type line and
   the rules and flavor text in the text box, on each face drawn on a
   frame of its own (`card_render::fit`, the renderer's own shaping and
@@ -413,7 +413,8 @@ restores aren't checked):
   "readable" is 60% of the normal size (`fit::READABLE_SHARE`): about
   5.5 pt for rules text;
 - any other TOML file (a keyword, a print run, an art style, a card
-  type): it parses. Lore pages are Markdown and aren't checked.
+  type): it parses; `checks.toml` also has no wrong check. Lore pages
+  are Markdown and aren't checked.
 
 **New problems only.** A card's lints and overflows are compared with
 those of its text before the answer (the "before" its Undo keeps; a new
@@ -477,6 +478,40 @@ creature named Ash Hound" makes a card with old wording and style words
 in its art prompt, "… wordy …" one whose text is too long to read, and
 it answers a repair round by fixing what it lists (`agent/stub_repair.rs`;
 the scripted stub's `Step::Sloppy` and `Step::Unfixed`).
+
+## The set's own checks
+
+A set's `checks.toml` ([checks.md](checks.md)) holds rules of its own
+that run as lints, so the agent works with them as with the built-in
+ones:
+
+- **The request** has a section, "The set's own checks
+  (checks.toml)", that says how to write a check and lists the set's, a
+  line each (`- no-hexproof-at-common (warn): No hexproof at common`),
+  with the file's mistake when it has one (`agent/custom_checks.rs`).
+  The open card's lints include the checks' lints.
+- **Writing checks.** "Add a check that commons have no hexproof"
+  gives a `set_check` action, the check's keys as in the file:
+
+  ```json
+  {"type": "set_check", "id": "no-hexproof-at-common", "severity": "warning", "message": "No hexproof at common", "fix": "Use ward {1}, or make it uncommon.", "rarity": "common", "forbid_words": ["hexproof", "shroud"]}
+  ```
+
+  It adds the check, or replaces the one with that id whole (its comment
+  above it stays); `{"type": "remove_check", "id": "…"}` takes one out.
+  The answer's list shows one row for the file, "Checks: checks.toml",
+  with a line per check added, changed or removed; several in one answer
+  build on each other. A check that is wrong (an unknown key, a pattern
+  that isn't a regular expression, nothing to check) isn't written, and
+  the answer's errors say why, as Issues would.
+- **The check of its changes** counts the checks' lints as any others:
+  a new error or warning of a check on a card the answer wrote starts
+  the repair round, listed as `- warning (no-hexproof-at-common): No
+  hexproof at common: uses “hexproof”. Fix: Use ward {1}, or make it
+  uncommon.` An old one counts once the answer changed a field the check
+  is about (the rules text for `forbid_words`, the mana cost for a mana
+  value, the field of a pattern, …). A `checks.toml` the answer wrote
+  with a mistake is a problem of that file.
 
 ## Queued prompts
 

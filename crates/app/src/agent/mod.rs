@@ -19,6 +19,7 @@ pub mod card_type;
 pub mod check;
 pub mod claude_cli;
 pub mod codex_cli;
+pub mod custom_checks;
 pub mod dictionary;
 pub mod failed;
 pub mod fresh;

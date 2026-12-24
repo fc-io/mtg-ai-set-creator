@@ -20,6 +20,8 @@ toml.workspace = true
 # rest (comments, layout) as it was.
 toml_edit.workspace = true
 similar = "2"
+# The `matches` and `not_matches` of a set's own checks (src/checks/).
+regex = "1"
 
 [dev-dependencies]
 tempfile.workspace = true

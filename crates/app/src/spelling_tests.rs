@@ -39,6 +39,9 @@ const ALLOWED: &[(&str, &str)] = &[
     ("app/src/art/framing.rs", "off-centre"),
     ("card/src/card.rs", "multicolour"),
     ("card/src/card.rs", "colourless"),
+    // A check's color, read in British too.
+    ("card/src/checks/mod.rs", "multicolour"),
+    ("card/src/checks/mod.rs", "colourless"),
     ("card/src/lint/art_prompt_style.rs", "colour"),
     ("card/src/lint/unknown_field_tests.rs", "flavour_text"),
 ];

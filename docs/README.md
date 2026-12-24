@@ -14,6 +14,7 @@ editor:
 ```
 my-set/
 ├── set.toml       # name, code, language, default art style
+├── checks.toml    # the set's own rules, run as lints (optional)
 ├── card/          # one card per TOML file
 ├── card art/      # images named after the cards
 ├── lore/          # the world, characters, creature types (Markdown)
@@ -78,7 +79,8 @@ Writing and fixing card files by hand (TOML in 60 seconds, the
 mistakes the app catches, your own fields like `notes` and `x_…`):
 [writing-toml.md](writing-toml.md). Every field:
 [card-format.md](card-format.md). Goals, archetypes, collector numbers
-and lints: [set-format.md](set-format.md).
+and lints: [set-format.md](set-format.md). The set's own checks, run
+as lints: [checks.md](checks.md).
 
 ## Card types
 

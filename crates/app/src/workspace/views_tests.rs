@@ -215,3 +215,35 @@ fn the_tree_hides_what_the_filter_hides_and_follows_changed_cards(cx: &mut TestA
     assert_eq!(cards.read_with(cx, |view, cx| view.counts(cx)), (1, 2));
     cx.update(|window, cx| window.render_frame(cx));
 }
+
+#[gpui_kit::test]
+fn the_sets_own_checks_show_in_issues_and_a_broken_file_once(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
+    cx.run_until_parked();
+    let issues = issues_tab(&workspace, cx);
+    assert!(!shown_groups(&issues, cx).iter().any(|(id, ..)| *id == "no-damage"));
+
+    // A check written outside the app: every card linted again.
+    let checks = root.join(card::checks::CHECKS_FILE);
+    std::fs::write(
+        &checks,
+        "[[check]]\nid = \"no-damage\"\nseverity = \"error\"\nmessage = \"No burn\"\nforbid_words = \"damage\"\n",
+    )
+    .unwrap();
+    workspace.update_in(cx, |this, window, cx| this.files_changed(HashSet::from([checks.clone()]), window, cx));
+    cx.run_until_parked();
+    let groups = shown_groups(&issues, cx);
+    assert!(groups.contains(&("no-damage", Severity::Error, 1)), "{groups:?}");
+
+    // A file that doesn't parse: one issue for the set, no crash.
+    std::fs::write(&checks, "[[check]\nid = ").unwrap();
+    workspace.update_in(cx, |this, window, cx| this.files_changed(HashSet::from([checks.clone()]), window, cx));
+    cx.run_until_parked();
+    let groups = shown_groups(&issues, cx);
+    assert!(groups.contains(&(card::checks::FILE_LINT, Severity::Error, 1)), "{groups:?}");
+    assert!(!groups.iter().any(|(id, ..)| *id == "no-damage"), "{groups:?}");
+    cx.update(|window, cx| window.render_frame(cx));
+}

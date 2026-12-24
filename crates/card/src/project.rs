@@ -55,6 +55,10 @@ pub struct SetMeta {
     /// `[[keywords]]` an older `set.toml` still has (read, never written).
     #[serde(default, skip_serializing)]
     pub keywords: Vec<crate::keywords::Keyword>,
+    /// Its own checks, from `checks.toml` ([`crate::checks`]; [`load_set`]
+    /// reads them). Not in set.toml.
+    #[serde(skip)]
+    pub checks: crate::checks::Checks,
     #[serde(flatten)]
     pub extra: toml::Table,
 }
@@ -100,6 +104,7 @@ pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
     set.locale = crate::lang::Locale::load(root, &set.language);
     set.card_types = crate::card_types::Catalog::load(root);
     set.locale.add_types(&set.card_types);
+    set.checks = crate::checks::load(root, &set.locale.dict);
     Ok(set)
 }
 

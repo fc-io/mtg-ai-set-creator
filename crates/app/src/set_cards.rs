@@ -97,6 +97,8 @@ pub struct SetCards {
     unparsed: HashSet<PathBuf>,
     /// The set's keywords the cards were last linted with.
     keywords: Vec<card::keywords::Keyword>,
+    /// The set's own checks (`checks.toml`) they were last linted with.
+    checks: card::checks::Checks,
     /// Each card's review thread by its file ([`card::reviews::index`]).
     threads: HashMap<PathBuf, Vec<card::reviews::Comment>>,
     _threads_task: Option<Task<()>>,
@@ -110,15 +112,17 @@ impl SetCards {
         // `set.toml` or `goals.toml` changed: the goals may have; new
         // keywords lint every card again.
         let subscription = cx.observe(&project, |this: &mut Self, project, cx| {
-            let keywords = project.read(cx).set.keywords.clone();
-            if keywords != this.keywords {
-                this.keywords = keywords;
+            let set = &project.read(cx).set;
+            if set.keywords != this.keywords || set.checks != this.checks {
+                this.keywords = set.keywords.clone();
+                this.checks = set.checks.clone();
                 this.load(Load::All, cx);
             }
             this.rebuild(cx)
         });
         let report = Report::of(&project.read(cx).set, std::iter::empty());
         let keywords = project.read(cx).set.keywords.clone();
+        let checks = project.read(cx).set.checks.clone();
         let mut this = Self {
             project,
             cards: HashMap::new(),
@@ -136,6 +140,7 @@ impl SetCards {
             checked_at: None,
             unparsed: HashSet::new(),
             keywords,
+            checks,
             threads: HashMap::new(),
             _threads_task: None,
             _tick: cx.spawn(async move |this, cx| {
@@ -400,7 +405,8 @@ impl SetCards {
         self.report = Report::of(&self.project.read(cx).set, cards.clone());
         self.stats = SetStats::of(cards);
         let root = self.project.read(cx).root.clone();
-        self.issues = issues_of(&root, self.in_order().collect());
+        let checks_file = self.checks.file_lint();
+        self.issues = issues_of(&root, self.in_order().collect(), checks_file);
         self.counts = [0; 3];
         for issue in &self.issues {
             self.counts[severity_index(issue.lint.severity)] += 1;
@@ -434,9 +440,10 @@ fn severity_index(severity: Severity) -> usize {
     }
 }
 
-/// Every lint of `cards` (in collector-number order) and the set-wide art
-/// lints, worst first.
-fn issues_of(root: &Path, cards: Vec<(&PathBuf, &Cached)>) -> Vec<Issue> {
+/// Every lint of `cards` (in collector-number order), the set-wide art
+/// lints and the one about a `checks.toml` that is wrong
+/// (`checks_file`), worst first.
+fn issues_of(root: &Path, cards: Vec<(&PathBuf, &Cached)>, checks_file: Option<Lint>) -> Vec<Issue> {
     let plain: Vec<&Card> = cards.iter().map(|(_, cached)| &*cached.card).collect();
     let shared = lint::art::shared_key_lints(&plain);
     let unmatched = lint::art::unmatched_art_lints(root, &plain);
@@ -452,6 +459,11 @@ fn issues_of(root: &Path, cards: Vec<(&PathBuf, &Cached)>) -> Vec<Issue> {
                 .filter_map(|((path, cached), lint)| Some(issue(path, &cached.card.name, lint.as_ref()?))),
         )
         .chain(unmatched.into_iter().map(|(image, lint)| Issue { path: root.join(&image), name: image, lint }))
+        .chain(checks_file.map(|lint| Issue {
+            path: root.join(card::checks::CHECKS_FILE),
+            name: card::checks::CHECKS_FILE.into(),
+            lint,
+        }))
         .collect();
     all.sort_by_key(|issue| issue.lint.severity);
     all

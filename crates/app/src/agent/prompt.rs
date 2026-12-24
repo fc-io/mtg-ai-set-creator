@@ -218,6 +218,7 @@ pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Secti
         let styles = super::art_style::prompt_section(context, message);
         out.push(Section::new("art styles", "The art styles", styles).per_message());
         out.push(Section::new("keywords", "The set's keywords", super::keyword::prompt_section(context)));
+        out.push(Section::new("checks", "The set's own checks", super::custom_checks::prompt_section(context)));
         let print = super::print::prompt::prompt_section(&context.root);
         out.push(Section::new("print", "The print runs and boosters", print));
         // Other sets: a line each, their cards only for a message about them.
@@ -315,7 +316,8 @@ fn open_card(context: &AgentContext, lints: bool) -> String {
                 let _ = write!(out, "{style}");
             }
             if let Some(card) = card.filter(|_| lints) {
-                let lints = card::lint::lint_in_set(&card, &context.set.keywords);
+                let mut lints = card::lint::lint_in_set(&card, &context.set.keywords);
+                lints.extend(card::checks::lint(&card, &context.set.checks, &context.set.keywords));
                 let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
                 let _ = writeln!(out, "# Lints for the open card\n{found}");
             }
