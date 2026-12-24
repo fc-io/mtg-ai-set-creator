@@ -37,6 +37,8 @@ flag = "secret_flag"
 art_prompt = "secret_art"
 notes = "secret_notes"
 layout = "transform"
+[lang.sv]
+name = "secret_translation"
 [[faces]]
 name = "Big Mage"
 rules_text = "When this enters, forage."
@@ -44,6 +46,8 @@ power = 4
 toughness = 5
 flavor_text = "secret_flavor"
 notes = "secret_back_notes"
+[faces.lang.sv]
+rules_text = "secret_back_translation"
 "#,
         )
         .unwrap(),

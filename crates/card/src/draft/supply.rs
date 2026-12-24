@@ -18,7 +18,12 @@ const PACKS: usize = 3 * SEATS;
 /// `size`; a recipe sets its own pack size. By default use the file's seed.
 pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
     let mut file = read(root, if recipe { Folder::Boosters } else { Folder::Runs }, name)?;
-    let mut deal = Deal { name: file.title(name), seed: seed.unwrap_or(file.recipe.seed), ..Deal::default() };
+    let mut deal = Deal {
+        name: file.title(name),
+        seed: seed.unwrap_or(file.recipe.seed),
+        translations_frozen: true,
+        ..Deal::default()
+    };
     let cards = print_run::generate::set_cards(root);
     let by_name: HashMap<_, _> = cards.iter().map(|c| (c.name.as_str(), &c.card)).collect();
     let pack_size = if recipe {
@@ -154,14 +159,58 @@ fn freeze(mut card: Card) -> Card {
     card.lore.clear();
     card.flag = None;
     card.art_prompt = None;
-    card.lang.clear();
+    for translation in card.lang.values_mut() {
+        translation.extra.clear();
+    }
     card.extra.clear();
     for face in &mut card.faces {
         face.art_prompt = None;
-        face.lang.clear();
+        for translation in face.lang.values_mut() {
+            translation.extra.clear();
+        }
         face.extra.clear();
     }
     card
+}
+
+/// Older logs dropped every translation. Match the entire frozen card
+/// (including every face) before borrowing text from the set for display.
+/// Never put it in the deal: saving a pick must preserve the original log.
+#[derive(Default)]
+pub struct LegacyTranslations(HashMap<String, (Card, Card)>);
+
+impl LegacyTranslations {
+    pub fn load<'a>(root: &Path, deals: impl Iterator<Item = &'a Deal>) -> Self {
+        let missing: std::collections::HashSet<_> =
+            deals.filter(|deal| !deal.translations_frozen).flat_map(|deal| deal.cards.keys()).collect();
+        let mut matches = HashMap::new();
+        if !missing.is_empty() {
+            let ids = crate::card_ids::ids(root);
+            for stem in missing {
+                let crate::card_ids::Lookup::Found(id) = crate::card_ids::lookup(&ids, stem) else { continue };
+                let Ok(text) = std::fs::read_to_string(&id.path) else { continue };
+                let Ok(card) = Card::from_toml(&text) else { continue };
+                if !card.lang.is_empty() || card.faces.iter().any(|f| !f.lang.is_empty()) {
+                    let shown = freeze(card);
+                    let mut original = shown.clone();
+                    original.lang.clear();
+                    for face in &mut original.faces {
+                        face.lang.clear();
+                    }
+                    matches.insert(stem.clone(), (original, shown));
+                }
+            }
+        }
+        Self(matches)
+    }
+
+    pub fn card<'a>(&'a self, deal: &'a Deal, stem: &str) -> &'a Card {
+        let frozen = &deal.cards[stem];
+        match self.0.get(stem) {
+            Some((original, shown)) if !deal.translations_frozen && frozen == original => shown,
+            _ => frozen,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -199,6 +248,47 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn freeze_preserves_printed_translations_not_design_notes_or_gameplay_changes() {
+        use crate::draft::{Draft, ranking, store};
+        let dir = set();
+        let root = dir.path();
+        let path = root.join("card/a.toml");
+        let source = r#"name='Day'
+layout='transform'
+rules_text='Draw a card.'
+[lang.sv]
+name='Dag'
+rules_text='Dra ett kort.'
+notes='private'
+[[faces]]
+name='Night'
+[faces.lang.sv]
+name='Natt'
+flavor_text='Mörker'
+notes='private'"#;
+        fs::write(&path, source).unwrap();
+        fs::write(print_run::run_path(root, "cube"), "kind='print-run'\n[sheet]\norder='list'\ncards=['24 a']")
+            .unwrap();
+        let deal = deal(root, "cube", false, None, 1).unwrap();
+        let d = Draft { id: store::new_id(), deal, ..Draft::default() };
+        store::save(root, &d).unwrap();
+        fs::remove_file(path).unwrap();
+        let saved = store::read(root, &d.id).unwrap();
+        assert_eq!(saved, d);
+        assert!(saved.deal.translations_frozen);
+        let card = saved.deal.card(0);
+        assert_eq!(crate::lang::full_name_in(card, "sv"), "Dag // Natt");
+        assert_eq!(card.lang["sv"].field("rules_text"), Some("Dra ett kort."));
+        assert_eq!(card.faces[0].lang["sv"].field("flavor_text"), Some("Mörker"));
+        assert!(card.lang["sv"].extra.is_empty() && card.faces[0].lang["sv"].extra.is_empty());
+        let mut english = card.clone();
+        english.lang.clear();
+        english.faces[0].lang.clear();
+        let keys = &saved.deal.keywords;
+        assert_eq!(ranking::revision(card, keys), ranking::revision(&english, keys));
     }
 
     #[test]

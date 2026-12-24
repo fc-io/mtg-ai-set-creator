@@ -14,6 +14,9 @@ pub enum Filter {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
+    /// Index in the supplied history of the snapshot that provided `name`.
+    /// The UI can show its translation without changing scores or tie breaks.
+    pub draft_index: usize,
     pub stem: String,
     pub name: String,
     pub revision: String,
@@ -86,7 +89,7 @@ pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> 
     let mut seen = HashSet::new();
     let mut index = BTreeMap::new();
     let mut tallies = Vec::<Tally>::new();
-    for d in drafts {
+    for (draft_index, d) in drafts.iter().enumerate() {
         if !d.complete() || d.excluded || !d.guide.is_empty() || !seen.insert(&d.id) {
             continue;
         }
@@ -96,7 +99,8 @@ pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> 
         for (stem, card) in &d.deal.cards {
             let rev = revision(card, &d.deal.keywords);
             let i = index.entry((stem, rev.clone())).or_insert_with(|| {
-                let row = Row { stem: stem.clone(), name: card.full_name(), revision: rev, ..Row::default() };
+                let row =
+                    Row { draft_index, stem: stem.clone(), name: card.full_name(), revision: rev, ..Row::default() };
                 tallies.push(Tally { row, ..Tally::default() });
                 tallies.len() - 1
             });

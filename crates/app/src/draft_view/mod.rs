@@ -37,6 +37,7 @@ pub struct DraftView {
     root: PathBuf,
     path: PathBuf,
     set: card::SetMeta,
+    legacy: draft::supply::LegacyTranslations,
     page: Page,
     history: Vec<Draft>,
     current: Option<Draft>,
@@ -60,7 +61,7 @@ pub struct DraftView {
     compare: usize,
     pos: usize,
     version: Option<usize>,
-    hand: Vec<String>,
+    hand: Vec<play::Draw>,
     scroll: ScrollHandle,
 }
 impl EventEmitter<DraftEvent> for DraftView {}
@@ -71,6 +72,7 @@ impl DraftView {
         let mut view = Self {
             path: root.join(TAB_FILE),
             set: card::project::load_set(&root).unwrap_or_default(),
+            legacy: Default::default(),
             root,
             page: Page::History,
             history: vec![],
@@ -104,7 +106,34 @@ impl DraftView {
     pub fn path(&self) -> &Path {
         &self.path
     }
-    pub(crate) fn files_changed(&mut self, paths: &std::collections::HashSet<PathBuf>, cx: &mut Context<Self>) {
+    fn refresh_translations(&mut self) {
+        self.legacy = if self.set.locale.is_english() {
+            Default::default()
+        } else if let Some(d) = &self.current {
+            draft::supply::LegacyTranslations::load(&self.root, std::iter::once(&d.deal))
+        } else if matches!(self.page, Page::Rank | Page::Analytics) {
+            draft::supply::LegacyTranslations::load(&self.root, self.history.iter().map(|d| &d.deal))
+        } else {
+            Default::default()
+        };
+    }
+    fn shown<'a>(&'a self, d: &'a Draft, id: Id) -> &'a card::Card {
+        self.legacy.card(&d.deal, &d.deal.copies[id])
+    }
+    fn name(&self, d: &Draft, id: Id) -> String {
+        crate::card_names::locale(&self.set).full_name(self.shown(d, id))
+    }
+    pub(crate) fn files_changed(
+        &mut self,
+        paths: &std::collections::HashSet<PathBuf>,
+        set: Option<card::SetMeta>,
+        cards_changed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let refresh_text = set.is_some() || cards_changed;
+        if let Some(set) = set {
+            self.set = set;
+        }
         let folder = self.root.join("drafts");
         let logs = paths.iter().any(|p| p.starts_with(&folder) || folder.starts_with(p));
         if let Some(d) = &self.current {
@@ -120,6 +149,9 @@ impl DraftView {
             if self.page == Page::Setup && self.selected.is_some() && !logs {
                 self.prepare(self.preview.as_ref().map(|d| d.seed));
             }
+        }
+        if refresh_text || (logs && self.current.is_none()) {
+            self.refresh_translations();
         }
         cx.notify();
     }
@@ -149,6 +181,7 @@ impl DraftView {
             self.busy = false;
             self.current = None;
             self.refresh();
+            self.refresh_translations();
         }
         if page == Page::Setup {
             self.model = bots::model();
@@ -208,6 +241,7 @@ impl DraftView {
         self.pos = 0;
         self.navigate(if d.revealed { Page::Results } else { Page::Table });
         self.current = Some(d);
+        self.refresh_translations();
     }
     fn change(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
         let old = self.current.as_ref().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;

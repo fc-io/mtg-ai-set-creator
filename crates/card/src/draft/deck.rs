@@ -14,7 +14,7 @@ pub use local::{local_build, local_pick};
 #[cfg(test)]
 mod tests;
 
-const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+pub const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 const COLORS: [&str; 5] = ["white", "blue", "black", "red", "green"];
 
 /// Check a proposed finished deck, not an in-progress layout. Deleting
@@ -50,21 +50,28 @@ pub fn validate(d: &Draft, b: &Build) -> Result<()> {
 /// A plain counted deck list, including drafted and added basics in the
 /// same totals. One double-faced card still makes just one line.
 pub fn list(d: &Draft, b: &Build) -> String {
+    list_with_names(d, b, |id| d.deal.card(id).full_name(), BASICS.map(String::from))
+}
+
+/// Display labels may differ from the English names used for export.
+pub fn list_with_names(d: &Draft, b: &Build, name: impl Fn(Id) -> String, basics: [String; 5]) -> String {
     let main: HashSet<_> = b.main.iter().copied().collect();
     let (mut deck, mut side) = (BTreeMap::new(), BTreeMap::new());
+    // Keep distinct cards separate even when their translations coincide.
+    // A drafted basic and an added one still share a single count.
     for id in d.pool(b.seat) {
         let section = if main.contains(&id) { &mut deck } else { &mut side };
-        *section.entry(d.deal.card(id).full_name()).or_insert(0) += 1;
+        section.entry(d.deal.card(id).full_name()).or_insert_with(|| (name(id), 0)).1 += 1;
     }
-    for (name, count) in BASICS.into_iter().zip(b.basics) {
+    for ((key, name), count) in BASICS.into_iter().zip(basics).zip(b.basics) {
         if count > 0 {
-            *deck.entry(name.to_owned()).or_default() += count;
+            deck.entry(key.to_string()).or_insert((name, 0)).1 += count;
         }
     }
     let mut text = String::new();
     for (heading, counts) in [("Deck", deck), ("\nSideboard", side)] {
         writeln!(text, "{heading}").unwrap();
-        for (name, count) in counts {
+        for (name, count) in counts.into_values() {
             writeln!(text, "{count} {name}").unwrap();
         }
     }

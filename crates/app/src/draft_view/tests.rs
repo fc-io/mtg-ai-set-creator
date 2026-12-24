@@ -2,6 +2,65 @@ use super::{DraftView, Filter, Page, Source, deck, draft, ranking};
 use gpui_kit::{AppContext as _, TestAppContext};
 use std::path::Path;
 
+#[test]
+fn inspector_uses_the_rendered_language_on_each_face_with_dictionary_and_english_fallbacks() {
+    let card = card::Card::from_toml(
+        r#"name='Day'
+type_line='Creature'
+rules_text='Flying'
+layout='transform'
+[[faces]]
+name='Night'
+type_line='Enchantment'
+rules_text='Draw a card.'
+[faces.lang.sv]
+type_line='Natt'
+rules_text='Dra ett kort.'"#,
+    )
+    .unwrap();
+    let mut set = card::SetMeta { locale: card::lang::Locale::built_in("sv"), ..Default::default() };
+    let text = super::play::inspector_text(&card, &set);
+    assert_eq!(text[0].0.trim(), "Varelse");
+    assert_eq!(text[0].1, "Flygande");
+    assert_eq!(text[1].0.trim(), "Natt");
+    assert_eq!(text[1].1, "Dra ett kort.");
+    let plain = card::Card::from_toml("name='Test'\nrules_text='Draw a card.'").unwrap();
+    assert_eq!(super::play::inspector_text(&plain, &set)[0].1, "Draw a card.");
+    set.locale = card::lang::Locale::english();
+    assert_eq!(super::play::inspector_text(&card, &set)[1].1, "Draw a card.");
+}
+
+#[gpui_kit::test]
+fn legacy_draft_shows_only_matching_translations_without_changing_the_saved_deal(cx: &mut TestAppContext) {
+    use draft::{Draft, store};
+    use std::fs;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    fs::create_dir(root.join("card")).unwrap();
+    fs::write(root.join("set.toml"), "name='Test'\nlanguage='sv'").unwrap();
+    let path = root.join("card/day.toml");
+    fs::write(&path, "name='Day'\n[lang.sv]\nname='Dag'").unwrap();
+    let mut d = Draft { id: store::new_id(), local: true, ..Default::default() };
+    d.deal.cards.insert("day".into(), card::Card::named("Day"));
+    d.deal.copies = vec!["day".into(); 24];
+    d.deal.packs = (0..24).map(|i| vec![i]).collect();
+    store::save(root, &d).unwrap();
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    view.update(cx, |v, cx| {
+        v.activate(store::read(root, &d.id).unwrap(), true);
+        assert_eq!(v.set.locale.name(v.shown(&d, 0)), "Dag");
+        let mut new = d.clone();
+        new.deal.translations_frozen = true;
+        assert_eq!(v.set.locale.name(v.shown(&new, 0)), "Day");
+        v.paused = true;
+        v.choose(0, true, cx).unwrap();
+        assert_eq!(store::read(root, &d.id).unwrap().deal, d.deal);
+        fs::write(&path, "name='Day'\nrules_text='Changed'\n[lang.sv]\nname='Dag'").unwrap();
+        v.files_changed(&[path].into(), None, true, cx);
+        assert_eq!(v.set.locale.name(v.shown(&d, 0)), "Day");
+    });
+}
+
 /// Drive the real background coordinator. The first seven seats may lock
 /// before the human; the user may also pick while the jobs are in flight.
 #[gpui_kit::test]

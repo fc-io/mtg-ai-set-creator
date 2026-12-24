@@ -49,6 +49,13 @@ your main deck or sideboard. The eight seats pass left, right, then left
 in the three rounds. The next pack arrives once everyone locks a pick.
 The last card still needs a human pick. Watch for a marked copy coming back.
 
+Cards and their rules follow the [set's language](languages.md). New drafts
+save each face's translations for replay. For older drafts without them,
+the app shows a current translation only if the card still matches the
+saved copy. It never rewrites those picks. Card lists respect **Show Card
+Names in English**. Copied decks, copied pick orders and bot inputs use
+English names.
+
 Build as you draft: use the arrows or drag cards between piles. Adjust
 ordinary basic lands, try **Suggest lands**, and **Draw seven** for a sample
 hand. When drafting ends, keep editing the same deck while the opponents

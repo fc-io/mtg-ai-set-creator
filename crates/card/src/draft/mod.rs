@@ -14,6 +14,10 @@ pub struct Deal {
     pub runs: BTreeMap<String, String>,
     /// Set-relative card stem to frozen card.
     pub cards: BTreeMap<String, Card>,
+    /// Old deals discarded every translation. Distinguish those from a
+    /// new deal of cards that had no translation when drafted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub translations_frozen: bool,
     /// Card stem for every physical copy.
     pub copies: Vec<String>,
     /// Round-major, then seat. Each physical copy belongs to exactly one pack.

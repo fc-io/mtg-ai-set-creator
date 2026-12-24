@@ -196,7 +196,10 @@ impl Workspace {
                 }),
                 TabItem::Overview(view) if template => view.update(cx, |_, cx| cx.notify()),
                 TabItem::Cards(view) if template => view.update(cx, |_, cx| cx.notify()),
-                TabItem::Drafts(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
+                TabItem::Drafts(view) => view.update(cx, |view, cx| {
+                    let set = set_changed.then(|| self.project.read(cx).set.clone());
+                    view.files_changed(&paths, set, cards_changed, cx);
+                }),
                 TabItem::Print(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Image(_)
                 | TabItem::Overview(_)

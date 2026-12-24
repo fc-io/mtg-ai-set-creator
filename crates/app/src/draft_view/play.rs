@@ -2,7 +2,11 @@
 use super::{pages::*, *};
 use std::hash::{BuildHasher, RandomState};
 
-const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+#[derive(Clone, Copy)]
+pub(super) enum Draw {
+    Pick(Id),
+    Basic(usize),
+}
 #[derive(Clone)]
 struct Drag {
     draft: String,
@@ -17,18 +21,33 @@ impl Render for Drag {
 fn cost(card: &card::Card) -> u32 {
     card::mana::mana_value(card.mana_cost.as_deref().unwrap_or(""))
 }
-fn opening(d: &Draft) -> Vec<String> {
-    let mut names = d.working.main.iter().map(|&id| d.deal.card(id).full_name()).collect::<Vec<_>>();
+fn opening(d: &Draft) -> Vec<Draw> {
+    let mut hand = d.working.main.iter().copied().map(Draw::Pick).collect::<Vec<_>>();
     for (i, &n) in d.working.basics.iter().enumerate() {
-        names.extend(std::iter::repeat_n(BASICS[i].to_string(), n));
+        hand.extend(std::iter::repeat_n(Draw::Basic(i), n));
     }
     let rng = RandomState::new();
-    for i in 0..7.min(names.len()) {
-        let j = i + rng.hash_one(i) as usize % (names.len() - i);
-        names.swap(i, j);
+    for i in 0..7.min(hand.len()) {
+        let j = i + rng.hash_one(i) as usize % (hand.len() - i);
+        hand.swap(i, j);
     }
-    names.truncate(7);
-    names
+    hand.truncate(7);
+    hand
+}
+
+/// Match card_render: localize keyword lines before expanding English
+/// reminders, on the whole card before splitting it into faces.
+pub(super) fn inspector_text(card: &card::Card, set: &card::SetMeta) -> Vec<(String, String)> {
+    let shown = card::lang::shown::with_shown_rules(card, set);
+    let shown = card::keywords::with_reminders(&shown, &set.keywords);
+    shown
+        .face_cards()
+        .iter()
+        .map(|face| {
+            let cost = face.mana_cost.as_deref().unwrap_or_default();
+            (format!("{cost}  {}", set.locale.type_line(face)), set.locale.rules(face).to_owned())
+        })
+        .collect()
 }
 pub(super) fn stats(d: &Draft, b: &Build) -> String {
     let mut curve = [0; 7];
@@ -55,8 +74,12 @@ pub(super) fn stats(d: &Draft, b: &Build) -> String {
     )
 }
 impl DraftView {
+    pub(super) fn basics(&self) -> [String; 5] {
+        let names = crate::card_names::locale(&self.set);
+        deck::BASICS.map(|name| names.dict.type_line(name))
+    }
     pub(super) fn inspector(&self, d: &Draft, id: Id, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let c = d.deal.card(id);
+        let c = self.shown(d, id);
         let side = usize::from(self.back && c.sides() > 1);
         let image = crate::card_image::view_side(
             c,
@@ -100,15 +123,9 @@ impl DraftView {
                 Ok(())
             }));
         }
-        let faces = c.face_cards();
-        let mut info = stack().flex_1().child(heading(c.full_name())).child(actions);
-        for face in faces {
-            info = info
-                .child(note(
-                    format!("{}  {}", face.mana_cost.unwrap_or_default(), face.type_line.unwrap_or_default()),
-                    cx,
-                ))
-                .child(face.rules_text.unwrap_or_default());
+        let mut info = stack().flex_1().child(heading(self.name(d, id))).child(actions);
+        for (types, rules) in inspector_text(c, &self.set) {
+            info = info.child(note(types, cx)).child(rules);
         }
         panel(cx).flex_row().child(image).child(info)
     }
@@ -123,7 +140,7 @@ impl DraftView {
         let c = theme::colors(cx);
         let mut grid = row().gap_1();
         for &id in ids {
-            let card = d.deal.card(id);
+            let card = self.shown(d, id);
             let selected = self.focus == Some(id) || highlight == Some(id);
             let image = crate::card_image::view(
                 card,
@@ -190,7 +207,7 @@ impl DraftView {
             }));
         for id in ids {
             let card = d.deal.card(id);
-            let text = card.full_name();
+            let text = self.name(d, id);
             let drag = Drag { draft: d.id.clone(), id, name: text.clone() };
             list = list.child(
                 row()
@@ -317,7 +334,8 @@ impl DraftView {
             );
         }
         let mut lands = row();
-        for (i, basic) in BASICS.iter().enumerate() {
+        let basics = self.basics();
+        for (i, basic) in basics.iter().enumerate() {
             lands = lands.child(
                 row()
                     .gap_1()
@@ -330,7 +348,15 @@ impl DraftView {
         }
         page = page.child(panel(cx).child(heading(stats(d, b))).child(controls).child(lands));
         if !self.hand.is_empty() {
-            page = page.child(note(format!("Opening hand: {}", self.hand.join(" · ")), cx));
+            let names = self
+                .hand
+                .iter()
+                .map(|&draw| match draw {
+                    Draw::Pick(id) => self.name(d, id),
+                    Draw::Basic(i) => basics[i].clone(),
+                })
+                .collect::<Vec<_>>();
+            page = page.child(note(format!("Opening hand: {}", names.join(" · ")), cx));
         }
         page.child(note(
             "Click a card to inspect it. Drag between piles or use the arrows. Additional basics are counted above.",

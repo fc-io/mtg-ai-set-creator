@@ -56,8 +56,8 @@ impl DraftView {
                 )
             })));
         }
-        let text = deck::list(d, b);
-        let export = text.clone();
+        let text = deck::list_with_names(d, b, |id| self.name(d, id), self.basics());
+        let export = deck::list(d, b);
         let mut actions =
             row().child(button(cx, ("copy-deck", usize::from(primary)), "Copy deck", false, move |v, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(export.clone()));
@@ -131,7 +131,7 @@ impl DraftView {
             let status = d
                 .latest(p.seat)
                 .map_or("No saved build", |b| if b.main.contains(&id) { "Main deck" } else { "Sideboard" });
-            self.notice = format!("{} · {} · {status}", d.deal.card(id).full_name(), visits.join(" → "));
+            self.notice = format!("{} · {} · {status}", self.name(d, id), visits.join(" → "));
         }
     }
     pub(super) fn replay(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -161,7 +161,7 @@ impl DraftView {
             .child(nav.child(note(format!("Pack {} · Pick {} · {}", p.round + 1, p.number + 1, owner(&p.source)), cx)));
         let mut report = panel(cx).child(heading(format!(
             "{}{}",
-            d.deal.card(p.chosen).full_name(),
+            self.name(d, p.chosen),
             if p.offered.len() == 1 { " · forced" } else { "" }
         )));
         if p.seat != 0 {
@@ -174,7 +174,7 @@ impl DraftView {
         page = page.child(report);
         if !d.watched.is_empty() {
             page = page.child(row().child(note("Follow", cx)).children(d.watched.iter().map(|&id| {
-                button(cx, ("trace", id), d.deal.card(id).full_name(), false, move |v, _| {
+                button(cx, ("trace", id), self.name(d, id), false, move |v, _| {
                     v.follow(id);
                     Ok(())
                 })
@@ -278,10 +278,12 @@ impl DraftView {
             );
         }
         page=page.child(note("* Small sample. Forced picks, assisted drafts and excluded drafts don’t affect ranking. Revisions are scored separately.",cx));
+        let names = crate::card_names::locale(&self.set);
         for (i, r) in rows.into_iter().enumerate() {
             let stem = r.stem;
+            let card = self.legacy.card(&self.history[r.draft_index].deal, &stem);
             let avg = if r.picked > 0 { format!("{:.1}", r.average) } else { "—".to_string() };
-            let name = format!("{}. {}{}", i + 1, r.name, if r.provisional { " *" } else { "" });
+            let name = format!("{}. {}{}", i + 1, names.full_name(card), if r.provisional { " *" } else { "" });
             page = page.child(
                 row()
                     .child(button(cx, ("rank", i), name, false, move |v, cx| {

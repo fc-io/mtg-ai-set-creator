@@ -77,6 +77,8 @@ fn counted_list_includes_all_and_only_this_seats_cards() {
     take(&mut d, 0, land("Island", ""));
     let b = Build { main, basics: [37, 0, 0, 0, 0], ..Build::default() };
     assert_eq!(list(&d, &b), "Deck\n2 Day // Night\n38 Plains\n\nSideboard\n1 Day // Night\n1 Island\n");
+    let names = list_with_names(&d, &b, |_| "Same".into(), BASICS.map(String::from));
+    assert_eq!(names, "Deck\n2 Same\n38 Same\n\nSideboard\n1 Same\n1 Same\n");
 }
 
 #[test]
