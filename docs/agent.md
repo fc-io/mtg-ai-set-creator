@@ -1045,10 +1045,12 @@ reasoning effort, but the run is isolated from the rest of it:
   note on stderr;
 - with the [tools](#tools) on, the app's own read-only server, `mtg_set`,
   is the one MCP server, with only its tools enabled and no approval
-  asked for them (`agent::tools::codex_args`), and the developer
-  instructions say to look things up with those tools only, not the
-  shell; without them, they say not to run commands or read files at
-  all;
+  asked for them (`agent::tools::codex_args`); the shell is turned off
+  (`--disable shell_tool --disable unified_exec`, those Codex knows), so
+  it reads only through those tools, inside the set, and the developer
+  instructions say so (a seeded session then isn't told where its chat's
+  file is: it couldn't read it). Without the tools, the instructions say
+  not to run commands or read files at all;
 - plugins (and the MCP servers they bring), apps, hooks, browser and
   computer use, sub-agents and memories are disabled with `--disable`.
   Codex refuses to start on a feature name it doesn't know, so only the
@@ -1179,6 +1181,12 @@ and Codex's `mcp_tool_call` items. Changing the setting starts a new CLI
 session for each chat (its instructions changed).
 
 Turned off, both CLIs run as before: no MCP server, no tools.
+
+On by default: in the evals no case scored lower with the tools, and a
+big set's card whose rules text is longer than the card list shows went
+from failing to passing every time; the cost is the tokens of the calls,
+most when a request leaves the agent searching
+([agent-evals.md](agent-evals.md#the-lookup-tools)).
 
 ## The protocol
 

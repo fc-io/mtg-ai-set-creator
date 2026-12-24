@@ -50,7 +50,7 @@ pub const NO_TOOLS: &str = "\n\nDon't run commands, read files or edit files: ev
 
 /// Added instead of [`NO_TOOLS`] when the agent has the app's read-only
 /// tools ([`super::tools`]): those only, not the shell.
-pub const ONLY_OUR_TOOLS: &str = "\n\nDon't run commands, read files or edit files yourself: everything else you need is in the message or in the mtg_set tools, and the app writes the files from your actions block. Answer in one message.";
+pub const ONLY_OUR_TOOLS: &str = "\n\nThere is no shell: everything else you need is in the message or in the mtg_set tools, and the app writes the files from your actions block. Answer in one message.";
 
 /// Codex's developer instructions: the shared system prompt and
 /// [`NO_TOOLS`], or with `tools` the prompt with the tools' paragraph and
@@ -133,7 +133,8 @@ impl SessionCli for CodexRun {
     }
 
     fn reads_files(&self) -> bool {
-        true
+        // With the app's tools, the shell is off ([`SHELL_FEATURES`]).
+        !self.tools
     }
 
     fn run(
@@ -182,6 +183,16 @@ const DISABLED_FEATURES: [&str; 9] = [
     "memories",
     "skill_mcp_dependency_install",
 ];
+
+/// The shell, turned off when the agent has the app's tools: it reads
+/// through them, inside the set only, not with commands of its own.
+const SHELL_FEATURES: [&str; 2] = ["shell_tool", "unified_exec"];
+
+/// `--disable` for the shell features this `codex` knows.
+pub(crate) fn shell_off_args(known_features: &[String]) -> Vec<String> {
+    let known = SHELL_FEATURES.into_iter().filter(|feature| known_features.iter().any(|known| known == feature));
+    known.flat_map(|feature| ["--disable".to_string(), feature.to_string()]).collect()
+}
 
 /// The MCP servers in the user's Codex config (`$CODEX_HOME/config.toml`,
 /// else `~/.codex/config.toml`), so each can be turned off: `-c
@@ -322,7 +333,11 @@ async fn run(
     // With the tools, a server of the user's named as ours is replaced, not turned off.
     let mut servers = configured_mcp_servers();
     servers.retain(|name| !options.tools || name != super::tools::SERVER);
-    let isolation = isolation_args(&servers, &known_features(bin));
+    let known = known_features(bin);
+    let mut isolation = isolation_args(&servers, &known);
+    if options.tools {
+        isolation.extend(shell_off_args(&known));
+    }
     let mut command = crate::find_bin::command(bin);
     command.args(args(options, cwd, isolation, mode)).current_dir(cwd);
     let mode = mode.clone();
@@ -656,6 +671,16 @@ echo '{"type":"turn.completed"}'"#,
             let text = instructions(&args);
             assert!(text.contains(crate::agent::tools::TOOLS_PROMPT) && text.ends_with(ONLY_OUR_TOOLS), "{text}");
         }
+    }
+
+    #[test]
+    fn the_tools_turn_the_shell_off_when_codex_knows_it() {
+        let known = ["shell_tool".to_string(), "plugins".to_string()];
+        assert_eq!(shell_off_args(&known), ["--disable", "shell_tool"], "only the features it knows");
+        assert!(shell_off_args(&[]).is_empty());
+        let run = |tools| CodexRun { bin: "codex".into(), model: None, effort: None, tools };
+        assert!(run(false).reads_files() && !run(true).reads_files(), "no chat file to read without a shell");
+        assert_ne!(run(false).instructions(), run(true).instructions(), "a new session when the setting changes");
     }
 
     #[test]

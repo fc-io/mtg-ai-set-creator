@@ -344,3 +344,53 @@ without a review, so there was nothing for it to gain, and it cost about
 twice the input tokens and a third more time. It stays off by default.
 Cases where Codex's answers still fail checks are what would show
 whether it is worth turning on.
+
+## The lookup tools
+
+`--tools on|off` gives the agent its read-only tools or not
+([Tools](agent.md#tools)); each case's report lists the calls it made
+("Tools: Looking up 1 card"). To measure them, run the same cases both
+ways:
+
+```bash
+cargo run -p app -- agent-eval --tools off --cases <ids>
+cargo run -p app -- agent-eval --tools on --cases <ids> --compare evals/results/<the off run>.json
+```
+
+Measured on 2026-12-24, once each way unless noted, with the check and
+repair round on. Six everyday cases (`archetype-five`,
+`balance-overcosted`, `fix-lint-etb`, `lore-and-card`,
+`red-common-two-drop`, `rune-card`):
+
+| | off | on | change |
+| --- | --- | --- | --- |
+| Codex (gpt-6.3-astra, `medium`): score, passed | 100.0, 6/6 | 100.0, 6/6 | none |
+| Codex: time, input tokens | 63 s, 165,147 | 68 s, 215,081 | +8%, +30% (one lore page read in `lore-and-card`, +49k; the prompt's paragraph about 250 a request) |
+| Claude (sonnet): score, passed | 100.0, 6/6 | 100.0, 6/6 | none |
+| Claude: time, input tokens, cost | 72 s, 123,642, $0.40 | 60 s, 191,779, $0.42 | no tool calls; the tokens are a repair round in `archetype-five` |
+
+Five `hard` cases (`big-set-named-edit`, `match-color-big`,
+`planeswalker-three`, `saga-and-dfc`, `working-on-tabs`), Codex
+(`medium`):
+
+| | off | on | change |
+| --- | --- | --- | --- |
+| score | 88.3 | 95.3 | +7.0 |
+| passed | 3/5 | 4/5 | +1 |
+| time (5 cases) | 44 s | 94 s | +114% |
+| input tokens | 161,915 | 553,107 | +242% |
+
+- `big-set-named-edit` went from 65 to 100: the card's rules text is
+  longer than the card list shows, and with the tools the agent read the
+  whole card (`read_card`) before changing it. 3 of 3 runs with the
+  tools passed, 0 of 2 without.
+- `working-on-tabs` scored 76.7 both ways: the eval doesn't carry the
+  other open tabs, and with the tools Codex looked for them through its
+  code-mode tool calls (two lore pages read, about 10 model turns) for
+  about 315,000 input tokens (287,000 of them cached) and 50–100 s, then
+  answered as it does without.
+
+The tools stay on by default: no case scored lower with them, one hard
+case went from failing to passing every time, and they cost little when
+a request carries what it needs. A request that leaves the agent
+guessing costs more with them.
