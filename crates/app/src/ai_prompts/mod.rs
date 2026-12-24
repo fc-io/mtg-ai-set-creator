@@ -291,6 +291,50 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
+            id: "agent-repair",
+            title: "Repair round",
+            purpose: "Sent by itself after an answer's changes are written (each round of a big job too) when checking them found problems the answer brought: a card file that doesn't parse, new lint errors and warnings (art prompts not in English or with style words among them), text that doesn't fit the card at a readable size, another TOML file that doesn't parse. Asks the model to fix only those. At most one repair round per answer; Settings ▸ Agent ▸ Check and fix the agent's changes turns it off.",
+            backend: "The agent backend, in the same chat and session, as a message with the request context; the chat shows no message for it, only “Fixing 2 problems…” while it runs and a note under the answers.",
+            fixed: || {
+                let problem = |id: &str, message: &str, fix: &str| crate::agent::check::Problem {
+                    id: id.into(),
+                    error: false,
+                    message: message.into(),
+                    fix: Some(fix.into()),
+                };
+                crate::agent::check::repair_request(&[crate::agent::check::FileProblems {
+                    file: "<card file>".into(),
+                    name: Some("<card name>".into()),
+                    problems: vec![problem("<lint id>", "<the lint's message>", "<the lint's fix>")],
+                }])
+            },
+            dynamic: "Per file the answer created or updated that has problems: its path and card name, then each problem: error or warning, the lint's id (parse, text-fit or a lint's), its message and its fix; at most 40 problems. Then, once per kind of lint whose fix the agent writes (art prompts), how to fix it. Then the request context.",
+            current: None,
+            example: |sample| {
+                let found = sample
+                    .context
+                    .cards
+                    .iter()
+                    .take(1)
+                    .map(|(path, card)| crate::agent::check::FileProblems {
+                        file: card::paths::rel(&sample.context.root, path),
+                        name: Some(card.name.clone()),
+                        problems: vec![crate::agent::check::Problem {
+                            id: "etb-wording".into(),
+                            error: false,
+                            message: "Modern templating says \"enters\", not \"enters the battlefield\".".into(),
+                            fix: Some("Use \"enters\"".into()),
+                        }],
+                    })
+                    .collect::<Vec<_>>();
+                let message = crate::agent::check::repair_request(&found);
+                let mut out = String::new();
+                part(&mut out, "The message (a made-up problem on the set's first card)", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
             id: "agent-resumed",
             title: "Resumed session message",
             purpose: "Every message of a chat after the one that started its CLI session goes on in that session, which already has the conversation and compacts it itself: instead of the whole request context it says what changed since the session's last message.",

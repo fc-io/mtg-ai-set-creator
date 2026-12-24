@@ -126,7 +126,7 @@ fn what(id: &str) -> String {
 
 /// How to fix lint `id`, beyond [`FIX_LINTS`], for the lints whose fix
 /// the agent writes.
-fn how_to_fix(id: &str) -> Option<String> {
+pub(super) fn how_to_fix(id: &str) -> Option<String> {
     match id {
         "art-prompt-style" => Some(format!(
             "Rewrite each card's art_prompt to describe only the content. {} Keep its people, creatures, \
