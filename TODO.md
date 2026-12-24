@@ -7,6 +7,13 @@ note what's left of it.
 
 ## Now
 
+- [Booster draft simulator](docs/booster-draft-plan.md) (proposed): draft
+  from the open set's print runs against seven LLM opponents. Build
+  during and after the draft, compare all eight decks and use pick
+  history to rank cards for future drafts. The existing collator
+  reproduced all 24 sample packs from five runs.
+  Next: test a single mixed run without a booster file and the eight-seat
+  draft with scripted picks.
 - [Draftmancer export and Cockatrice play](docs/draftmancer-plan.md):
   [One-click GitHub Pages publishing](docs/draftmancer-github-pages-plan.md)
   proposed alongside manual HTTPS hosting. Confirm the hosting choice.
@@ -697,8 +704,8 @@ note what's left of it.
 
 ## Not doing (for now)
 
-- Playtesting (booster/sealed generator, draft simulator, bot drafting):
-  a game engine's worth of work; export to Cockatrice covers playing.
+- Playing out matches in the app: use Cockatrice for games. Drafting
+  and deck building don't need a rules engine.
 - Real-time co-editing (live cursors, typing together): syncing through
   GitHub every few minutes, with field-level merges, covers working
   together.

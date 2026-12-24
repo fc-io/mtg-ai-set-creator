@@ -18,4 +18,6 @@ Where things went:
   boosters and sealed grouping beside it.
 - `[print]`: each run's own `[print]`, the same keys minus `order`,
   `seed` and `packs`.
-- The pick ranking (best pick first) is gone: nothing read it.
+- The old pick ranking (best pick first) is gone. The proposed draft
+  simulator would [rank cards from actual picks](booster-draft-plan.md#5-pick-history-and-pick-order)
+  without changing which copies go into a print run.
