@@ -222,6 +222,11 @@ impl AgentPanel {
         let shown = id.as_deref().is_none_or(|id| self.chat.is(id));
         // A round goes on with the run's clock.
         let started = job.and_then(|job| job.started).unwrap_or_else(Instant::now);
+        // A round gets only its own items ([`crate::agent::round_scope`]).
+        if let Some(job) = job {
+            let done = job.done.iter().map(|done| done.file.clone()).collect();
+            context.round = Some(crate::agent::round_scope::Round { done });
+        }
         let round_status = job.map(|job| job.status(false));
         // The chat's own pick, else the default backend.
         let choice = match &id {
@@ -229,6 +234,7 @@ impl AgentPanel {
             None => self.chat.choice.clone(),
         };
         let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
+        let examples = backend.wants_examples();
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
         // Reviewed before it is written: an answer to a message, not a
         // job's round, a repair or a fresh value.
@@ -276,6 +282,11 @@ impl AgentPanel {
             }
             if context.fresh.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
+                context.edited = crate::agent::working_on::collect_edited(&context.root);
+                // Real cards like the one asked for, within a few seconds.
+                if examples && context.round.is_none() {
+                    context.examples = crate::agent::examples::collect(&context, &message);
+                }
             }
             let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
             crate::agent::self_review::reply(&*backend, request, review).await

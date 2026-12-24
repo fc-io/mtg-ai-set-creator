@@ -353,6 +353,16 @@ impl CardTab {
         self.editor.read(cx).text().to_string()
     }
 
+    /// The text selected in the card's editor, when any (for the agent:
+    /// "this" may mean it).
+    pub fn selected_text(&self, cx: &App) -> Option<String> {
+        if !self.is_card() {
+            return None;
+        }
+        let text = self.editor.read(cx).selected_text().to_string();
+        (!text.trim().is_empty()).then_some(text)
+    }
+
     /// The tab's title: the card's name as the app lists it (in the set's
     /// language, [`crate::card_names`]), or the file's name.
     pub fn title(&self, cx: &App) -> SharedString {

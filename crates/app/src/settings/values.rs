@@ -99,6 +99,7 @@ pub enum Key {
     CheckChanges,
     ReviewAnswers,
     AgentTools,
+    AgentExamples,
     ArtBackend,
     ArtParallel,
     OpenAiImageModel,
@@ -149,7 +150,7 @@ const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("eng
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 33] = [
+    pub const ALL: [Key; 34] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
@@ -159,6 +160,7 @@ impl Key {
         Key::CheckChanges,
         Key::ReviewAnswers,
         Key::AgentTools,
+        Key::AgentExamples,
         Key::ArtBackend,
         Key::ArtParallel,
         Key::OpenAiImageModel,
@@ -189,9 +191,8 @@ impl Key {
         use Key::*;
         match self {
             Zoom | CardNames => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges | ReviewAnswers | AgentTools => {
-                Section::Agent
-            }
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges | ReviewAnswers | AgentTools
+            | AgentExamples => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -216,6 +217,7 @@ impl Key {
             CheckChanges => "check_changes",
             ReviewAnswers => "review_answers",
             AgentTools => "tools",
+            AgentExamples => "real_card_examples",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
             ArtQuality => "openai_quality",
@@ -260,6 +262,7 @@ impl Key {
             CheckChanges => "MTG_CHECK_CHANGES",
             ReviewAnswers => "MTG_REVIEW_ANSWERS",
             AgentTools => "MTG_AGENT_TOOLS",
+            AgentExamples => "MTG_AGENT_EXAMPLES",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
             OpenAiImageModel => "MTG_OPENAI_IMAGE_MODEL",
@@ -304,7 +307,7 @@ impl Key {
             MfluxModel => "schnell",
             MfluxSteps => "4",
             RenderLog | LayoutOverlay | ReviewAnswers => "false",
-            ReopenLast | CheckChanges | AgentTools => "true",
+            ReopenLast | CheckChanges | AgentTools | AgentExamples => "true",
             RecentMax => "20",
             // The OAuth App's client ID: `MTG_GITHUB_CLIENT_ID` at build time
             // (a fork's own app), else the project's.
@@ -335,7 +338,7 @@ impl Key {
             RecentMax => Kind::Number { min: 1, max: 100 },
             SyncDelay => Kind::Number { min: 1, max: 60 },
             RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate | CheckUpdates | OfferInstaller
-            | CheckChanges | ReviewAnswers | AgentTools => Kind::Bool,
+            | CheckChanges | ReviewAnswers | AgentTools | AgentExamples => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
@@ -358,6 +361,7 @@ impl Key {
             CheckChanges => "Check and fix the agent's changes",
             ReviewAnswers => "Review answers before writing them",
             AgentTools => "Let the agent look things up",
+            AgentExamples => "Show the agent real cards as examples",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
             OpenAiImageModel => "OpenAI model",
@@ -418,6 +422,11 @@ impl Key {
             AgentTools => {
                 "Give the agent read-only tools: it can read cards and lore, search the set and real cards on \
                  Scryfall, and check its drafts' lints and text fit. Its changes still go through the chat."
+            }
+            AgentExamples => {
+                "When asked to design or rework cards, look up a few real Magic cards of the same colors, type, \
+                 rarity and cost on Scryfall and give them to the agent as examples. Needs the internet; without \
+                 it, requests go without them."
             }
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",

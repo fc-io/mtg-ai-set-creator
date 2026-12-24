@@ -206,6 +206,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
             let mut reply = actions::parse_reply(&context, &turn.answer);
             reply.ran = turn.ran;
             reply.usage = turn.usage;
+            reply.plan = plan_of(&context, &history, &message, None);
             return Ok(reply);
         }
     };
@@ -233,6 +234,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
                 let mut reply = actions::parse_reply(&context, &turn.answer);
                 reply.ran = turn.ran;
                 reply.usage = turn.usage;
+                reply.plan = plan_of(&context, &history, &message, Some(&resumed.unchanged));
                 reply.session = Some(SessionOutcome { session, ..SessionOutcome::default() });
                 return Ok(reply);
             }
@@ -250,6 +252,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     let mut reply = actions::parse_reply(&context, &turn.answer);
     reply.ran = turn.ran;
     reply.usage = turn.usage;
+    reply.plan = plan_of(&context, &history, &message, None);
     let Some(id) = turn.session.filter(|id| !id.is_empty()) else {
         eprintln!("the {} CLI didn't say its session's id; the next message starts a new one", cli.label());
         return Ok(reply);
@@ -263,6 +266,29 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
         compaction: seed.compaction,
     });
     Ok(reply)
+}
+
+/// What a request for `message` carried, for the context inspector
+/// ([`prompt::plan`]); for a resumed session (`unchanged`: the parts it
+/// got as one line), marked so. None for a fresh value of one field,
+/// whose prompt is its own ([`super::fresh`]).
+pub fn plan_of(
+    context: &super::AgentContext,
+    history: &[(super::Role, String)],
+    message: &str,
+    unchanged: Option<&[&'static str]>,
+) -> Option<std::sync::Arc<prompt::Plan>> {
+    if context.fresh.is_some() {
+        return None;
+    }
+    let mut plan = prompt::plan(context, history, message);
+    if let Some(unchanged) = unchanged {
+        plan.resumed = true;
+        for section in &mut plan.sections {
+            section.unchanged = unchanged.contains(&section.key);
+        }
+    }
+    Some(std::sync::Arc::new(plan))
 }
 
 /// The line under an answer that went on in a new session seeded from

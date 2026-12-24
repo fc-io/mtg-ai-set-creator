@@ -235,8 +235,13 @@ fn run_case_in(
     let message = case.message(&root)?;
     // The stream only for the tool calls' status (`agent::tools::Calls`).
     let (stream, mut chunks) = futures::channel::mpsc::unbounded();
+    let mut start = context(&root, case.open.as_deref(), &case.tabs)?;
+    // Real cards as examples, as the panel looks them up for a model.
+    if backend.wants_examples() {
+        start.examples = crate::agent::examples::collect(&start, &message);
+    }
     let request = AgentRequest {
-        context: context(&root, case.open.as_deref(), &case.tabs)?,
+        context: start,
         message: message.clone(),
         history: Vec::new(),
         stream: Some(stream),

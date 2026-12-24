@@ -820,7 +820,7 @@ impl Workspace {
             root: project.root.clone(),
             set: project.set.clone(),
             cards,
-            active,
+            active: active.clone(),
             open_tabs,
             fresh: None,
             open_lore,
@@ -828,6 +828,15 @@ impl Workspace {
             references: Vec::new(),
             versions: Vec::new(),
             other_sets: crate::agent::other_sets::discover(&project.root),
+            recent: project
+                .recent_files
+                .iter()
+                .filter(|path| card::project::is_card_file(path))
+                .filter(|path| active.as_ref().is_none_or(|(open, _)| open != *path))
+                .cloned()
+                .collect(),
+            selection: self.active_card_tab().and_then(|tab| tab.read(cx).selected_text(cx)),
+            ..Default::default()
         }
     }
 

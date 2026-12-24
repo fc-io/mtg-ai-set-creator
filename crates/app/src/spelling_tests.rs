@@ -32,6 +32,7 @@ const BRITISH: &[&str] = &[
 /// misspelled key the lint corrects, and the style words the art prompt
 /// lint looks for in either spelling.
 const ALLOWED: &[(&str, &str)] = &[
+    ("app/src/agent/request_kind.rs", "flavour"),
     ("app/src/agent/stub.rs", "colour to"),
     ("app/src/agent/stub.rs", "flavour:"),
     ("app/src/agent/stub.rs", "flavour text:"),

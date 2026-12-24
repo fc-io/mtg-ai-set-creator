@@ -82,6 +82,15 @@ pub struct Section {
     pub smaller: Vec<String>,
     /// What the budget did to it, when anything.
     pub trimmed: Option<Trimmed>,
+    /// Left out on purpose for this request, and why: the setup of its
+    /// kind ([`super::request_kind`], "translate") or a big job's round
+    /// ("round"). A resumed session keeps its last copy of it, and isn't
+    /// told it is gone ([`super::session::diff`]).
+    pub skipped: Option<&'static str>,
+    /// A resumed session got it as one line, "unchanged since your last
+    /// message" ([`super::session::diff`]): what the context inspector
+    /// shows.
+    pub unchanged: bool,
 }
 
 /// What the budget did to a part.
@@ -105,7 +114,19 @@ impl Section {
             priority: Priority::Rest,
             smaller: Vec::new(),
             trimmed: None,
+            skipped: None,
+            unchanged: false,
         }
+    }
+
+    /// Leaves it out of this request, for `why` ([`Section::skipped`]).
+    pub fn skip(&mut self, why: &'static str) {
+        if self.skipped.is_none() {
+            self.skipped = Some(why);
+        }
+        self.text.clear();
+        self.smaller.clear();
+        self.stable = None;
     }
 
     pub fn always(self) -> Self {
@@ -138,6 +159,13 @@ pub struct Plan {
     /// The thread and the message, in characters: never trimmed.
     pub request_chars: usize,
     pub budget: usize,
+    /// The request's kind ([`super::request_kind::Kind::label`]).
+    pub kind: &'static str,
+    /// The reasoning effort its setup asks for when none was picked.
+    pub effort: Option<&'static str>,
+    /// It went on in the chat's CLI session: the thread was the
+    /// session's, and the unchanged parts one line each.
+    pub resumed: bool,
 }
 
 impl Plan {
@@ -150,8 +178,19 @@ impl Plan {
     /// a log or a context inspector.
     pub fn summary(&self) -> String {
         let mut out = format!("{} of {} characters\n", self.used(), self.budget);
+        if !self.kind.is_empty() {
+            let effort = self.effort.map_or(String::new(), |effort| format!(" (effort {effort})"));
+            let _ = writeln!(out, "kind: {}{effort}", self.kind);
+        }
         let _ = writeln!(out, "request (thread and message): {}", self.request_chars);
-        for section in self.sections.iter().filter(|section| !section.text.is_empty()) {
+        for section in &self.sections {
+            if let Some(why) = section.skipped {
+                let _ = writeln!(out, "{} [{}]: skipped ({why})", section.key, section.priority.label());
+                continue;
+            }
+            if section.text.is_empty() {
+                continue;
+            }
             let trimmed = match section.trimmed {
                 Some(Trimmed { from, left_out: true }) => format!(" (left out; was {from})"),
                 Some(Trimmed { from, left_out: false }) => format!(" (smaller; was {from})"),
@@ -220,7 +259,7 @@ pub fn fit(mut sections: Vec<Section>, request_chars: usize, budget: usize) -> P
             section.trimmed = Some(Trimmed { from, left_out: true });
         }
     }
-    Plan { sections, request_chars, budget }
+    Plan { sections, request_chars, budget, kind: "", effort: None, resumed: false }
 }
 
 /// The request's size without section `ix`.

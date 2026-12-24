@@ -354,9 +354,14 @@ pub fn rank_cards(context: &AgentContext, message: &str) -> Vec<Ranked> {
     let open = context.active.as_ref().map(|(path, _)| path.clone());
     let open_card = context.active_card().map(|(_, card)| card);
     let referenced: BTreeSet<String> = context.references.iter().map(|attachment| attachment.rel.clone()).collect();
+    // A big job's round: the cards it did already aren't its items.
+    let done = context.round.as_ref().map(|round| round.done_paths(context)).unwrap_or_default();
     let mut out = Vec::new();
     for ((path, card), text) in context.cards.iter().zip(&texts) {
-        if Some(path) == open.as_ref() || referenced.contains(&card::paths::rel(&context.root, path)) {
+        if Some(path) == open.as_ref()
+            || referenced.contains(&card::paths::rel(&context.root, path))
+            || done.contains(path)
+        {
             continue;
         }
         let mut score = 0;

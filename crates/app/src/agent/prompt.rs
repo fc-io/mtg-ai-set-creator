@@ -101,7 +101,7 @@ archetype = ["WU"]               # the set's draft archetypes (color pairs) the 
 The set's own keywords are files in keywords/ (the request lists them): write each as its pattern says ({N} a number, {mana} or {cost} a cost, {text} words: "Pack 2") and leave out its reminder text unless auto_reminder = false, because the app draws it after the keyword; use them where they fit and keep to their rules note. A card sets auto_reminder = false to show no reminders.
 Use the supplied card type definitions as set data. Put each type name before the dash, not in the subtypes. If it has a counter, set the exact counter.field on that face to a whole number at least counter.minimum, not loyalty, defense or power/toughness. Preserve an existing legacy_field in edits but never write both keys. When shared is true, both players may use the permanent on the same terms. Follow its rules; counter removal is card-specific unless the type says otherwise. For a planeswalker frame on one card, set layout = "planeswalker" on the card, keep its actual type and counter, and start each badged rules_text line with a cost such as "−1:" followed by the trigger or ability. A badge alone does not specify when counters are removed. For an attackable permanent, controller means its controller defends, opponent_of_attacker means either player can attack and the other defends.
 
-Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. Level up cards are written as their Oracle text, which draws them as levelers: rules_text = "Level up {1}{W}\nLEVEL 2-6\n3/3\nFlying\nLEVEL 7+\n4/4\nFlying\nOther creatures you control get +1/+1." with each LEVEL line followed by that level's P/T and abilities, and power/toughness the P/T before any level. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense/strength, art_prompt (and color for a costless back):
+Tokens (type_line "Token Creature — Soldier"), sagas ("Enchantment — Saga", chapters "I — ...") and battles ("Battle — Siege", defense = "5") need nothing more. Reminder text the app doesn't draw goes in rules_text, in parentheses, as the first line: a Saga's "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)" (its last chapter), a Class's "(Gain the next level as a sorcery to add its ability.)", and a set card type's, such as a Rune's: how the type works, from its definition's rules. Level up cards are written as their Oracle text, which draws them as levelers: rules_text = "Level up {1}{W}\nLEVEL 2-6\n3/3\nFlying\nLEVEL 7+\n4/4\nFlying\nOther creatures you control get +1/+1." with each LEVEL line followed by that level's P/T and abilities, and power/toughness the P/T before any level. A card with two faces sets layout = "transform" (DFC), "modal_dfc", "split" or "adventure"; the top-level fields are the front (or left half, or the creature) and the other face goes last in a [[faces]] table with its own name, mana_cost, type_line, rules_text, flavor_text, power/toughness/loyalty/defense/strength, art_prompt (and color for a costless back):
 [[faces]]
 name = "Tidewatch Horror"
 type_line = "Creature — Human Horror"
@@ -156,7 +156,9 @@ pub fn plan(context: &AgentContext, history: &[(Role, String)], message: &str) -
 
 fn plan_with(context: &AgentContext, message: &str, lints: bool, request_chars: usize) -> Plan {
     let budget = super::prompt_parts::budget_chars(context.cards.len());
-    super::prompt_parts::fit(all_sections(context, message, lints), request_chars, budget)
+    let setup = super::request_kind::setup(super::request_kind::of(context, message));
+    let plan = super::prompt_parts::fit(all_sections(context, message, lints), request_chars, budget);
+    Plan { kind: setup.kind.label(), effort: setup.effort, ..plan }
 }
 
 pub use super::prompt_parts::{Plan, Priority, Section};
@@ -223,14 +225,20 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
         out.push(Section::new("other sets", "The other sets", others));
     }
     out.push(Section::new("facts", "The set's facts", facts_section(context)).priority(SetFacts));
+    out.push(Section::new("set map", "The set map", super::set_map::section(context)).priority(Goals));
     let mut gaps = String::new();
     target_gaps(&mut gaps, context);
     out.push(Section::new("goals", "The set's goals and biggest gaps", gaps).priority(Goals));
-    out.push(
-        Section::new("cards", "The card list", card_list(context))
-            .priority(SetMap)
-            .smaller(super::card_map::smaller(context)),
-    );
+    // A big job's round lists only the cards it hasn't done.
+    let (list, smaller) = match super::round_scope::left(context) {
+        Some(left) => {
+            let note = super::round_scope::card_list_note(context);
+            let smaller = super::card_map::smaller(&left).into_iter().map(|form| format!("{note}{form}")).collect();
+            (format!("{note}{}", card_list(&left)), smaller)
+        }
+        None => (card_list(context), super::card_map::smaller(context)),
+    };
+    out.push(Section::new("cards", "The card list", list).priority(SetMap).smaller(smaller));
     out.push(Section::new("lore", "The lore", super::lore::digest_section(context)).priority(LoreDigest));
     // What depends on the message, after what doesn't.
     if has_root {
@@ -248,9 +256,21 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
             out.push(Section::new("archive", "The archive", archive).per_message());
         }
     }
+    let kind = super::request_kind::of(context, message);
+    let setup = super::request_kind::setup(kind);
+    // The set's own voice, and real cards like the one asked for.
+    let voice = match setup.skip.contains(&"voice") || context.round.is_some() {
+        true => String::new(),
+        false => super::voice::section(context, message),
+    };
+    out.push(Section::new("voice", "The set's voice", voice).per_message());
+    let examples = super::examples::section(&context.examples);
+    out.push(Section::new("examples", "Real cards as examples", examples).per_message());
     let chosen = super::relevance::top_cards(context, message);
     let pages = super::lore::pages_section(context, message, &chosen);
     out.push(Section::new("lore pages", "The lore pages in full", pages).per_message().priority(LorePages));
+    let working = super::working_on::section(context, message, &chosen);
+    out.push(Section::new("working on", "What you're working on", working).per_message().priority(Relevant));
     let relevant = super::card_map::relevant_section(context, &chosen);
     out.push(Section::new("relevant", "The cards for this request", relevant).per_message().priority(Relevant));
     // Files referenced with @, ahead of the open card. AI prompt: agent-references
@@ -262,6 +282,9 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
         stable: Some(super::card_history::prompt_section(&context.versions, 0)),
         ..Section::new("versions", "The earlier versions", versions).per_message().priority(Relevant)
     });
+    // The parts its kind and a big job's round leave out.
+    super::request_kind::shape(&setup, &mut out);
+    super::round_scope::shape(context, kind == super::request_kind::Kind::Print, &mut out);
     out
 }
 

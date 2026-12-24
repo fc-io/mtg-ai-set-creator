@@ -35,6 +35,8 @@ pub const OUTCOMES: &str = "# What became of your earlier answers' changes";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resumed {
     pub input: String,
+    /// The sections it gave as one line, unchanged, by key.
+    pub unchanged: Vec<&'static str>,
     pub sections: BTreeMap<String, String>,
     pub notes: BTreeMap<usize, String>,
 }
@@ -50,7 +52,12 @@ fn section_hash(section: &prompt::Section) -> String {
 pub fn resumed(context: &AgentContext, history: &[(Role, String)], message: &str, session: &ChatSession) -> Resumed {
     let mut out = String::from(RESUMED);
     let mut sections = session.sections.clone();
+    let mut unchanged = Vec::new();
     for section in prompt::sections(context, message, true) {
+        // Left out for this request: the session keeps its copy.
+        if section.skipped.is_some() {
+            continue;
+        }
         let text = section.text.trim_matches('\n');
         if text.trim().is_empty() {
             // Gone from the set (no gaps any more): say so, once.
@@ -65,6 +72,7 @@ pub fn resumed(context: &AgentContext, history: &[(Role, String)], message: &str
             let _ = writeln!(out, "\n{text}");
         } else {
             let _ = writeln!(out, "\n# {}: {UNCHANGED}", section.label);
+            unchanged.push(section.key);
         }
         sections.insert(section.key.to_string(), hash);
     }
@@ -75,7 +83,7 @@ pub fn resumed(context: &AgentContext, history: &[(Role, String)], message: &str
     }
     out.push_str(&outcomes(history, seen, &session.notes));
     out.push_str(&prompt::message_section(message));
-    Resumed { input: out, sections, notes: notes(history) }
+    Resumed { input: out, unchanged, sections, notes: notes(history) }
 }
 
 /// What a new session has seen once it started with the full prompt for
@@ -87,7 +95,7 @@ pub fn record(
 ) -> (BTreeMap<String, String>, BTreeMap<usize, String>) {
     let sections = prompt::sections(context, message, true)
         .iter()
-        .filter(|section| !section.text.trim().is_empty())
+        .filter(|section| section.skipped.is_none() && !section.text.trim().is_empty())
         .map(|section| (section.key.to_string(), section_hash(section)))
         .collect();
     (sections, notes(history))

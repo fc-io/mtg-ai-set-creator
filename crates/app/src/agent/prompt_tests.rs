@@ -390,8 +390,9 @@ fn stable_parts_come_first_and_the_request_and_its_cards_last() {
     for pair in order.windows(2) {
         assert!(at(pair[0]) < at(pair[1]), "{} before {}", pair[0], pair[1]);
     }
-    // The same prefix for two messages, up to the parts about the message.
-    let other = user_prompt(&context, &[], "Write flavor text for Serra Angel");
+    // The same prefix for two messages of a kind, up to the parts about
+    // the message (another kind leaves out parts of its own).
+    let other = user_prompt(&context, &[], "Make a blue flier like Serra Angel");
     let stable = at("# Lore pages (lore/<id>.md");
     let end = stable + prompt[stable..].find("\n# ").unwrap_or(0);
     assert_eq!(prompt[..end], other[..end]);

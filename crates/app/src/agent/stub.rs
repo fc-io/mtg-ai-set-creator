@@ -46,7 +46,10 @@ impl AgentBackend for StubBackend {
             {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
-            Ok(answer(&request.context, &request.message))
+            let mut reply = answer(&request.context, &request.message);
+            // What a model would have been sent, for the context inspector.
+            reply.plan = super::session::plan_of(&request.context, &request.history, &request.message, None);
+            Ok(reply)
         }
         .boxed()
     }

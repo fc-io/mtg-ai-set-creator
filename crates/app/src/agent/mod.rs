@@ -20,8 +20,11 @@ pub mod card_type;
 pub mod check;
 pub mod claude_cli;
 pub mod codex_cli;
+#[cfg(test)]
+mod context_parts_tests;
 pub mod custom_checks;
 pub mod dictionary;
+pub mod examples;
 pub mod failed;
 pub mod fresh;
 pub mod job;
@@ -42,17 +45,22 @@ pub mod ran;
 pub mod refs;
 pub mod relevance;
 pub mod rename;
+pub mod request_kind;
 pub mod review;
+pub mod round_scope;
 pub mod scryfall;
 pub mod self_review;
 pub mod session;
+pub mod set_map;
 pub mod stub;
 pub mod stub_repair;
 #[cfg(test)]
 pub mod stub_script;
 pub mod threads;
 pub mod tools;
+pub mod voice;
 pub mod wording;
+pub mod working_on;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -126,6 +134,20 @@ pub struct AgentContext {
     /// The other sets on disk the agent may read and copy cards from
     /// ([`other_sets`]).
     pub other_sets: Vec<other_sets::OtherSet>,
+    /// The card files opened lately, newest first, without the active
+    /// one ([`working_on`]).
+    pub recent: Vec<PathBuf>,
+    /// The card files edited lately, from the set's history, newest
+    /// first; the chat fills them in off the main thread ([`working_on`]).
+    pub edited: Vec<PathBuf>,
+    /// The text selected in the open card's editor, when any.
+    pub selection: Option<String>,
+    /// Real Magic cards like the one a design request asks for, from
+    /// Scryfall; the chat looks them up off the main thread ([`examples`]).
+    pub examples: Vec<scryfall::RealCard>,
+    /// The request is a round of a big job: only its own items go in
+    /// ([`round_scope`]).
+    pub round: Option<round_scope::Round>,
 }
 
 impl AgentContext {
@@ -208,6 +230,10 @@ pub struct AgentReply {
     pub answer: Option<String>,
     /// What reviewing it before writing it did ([`self_review`]).
     pub review: Option<self_review::Review>,
+    /// What the request carried, part by part, as the budget and the
+    /// session left it: what the chat's context inspector shows
+    /// ([`prompt::plan`]); none from a backend that doesn't say.
+    pub plan: Option<std::sync::Arc<prompt::Plan>>,
 }
 
 impl AgentReply {
@@ -256,6 +282,12 @@ pub trait AgentBackend: Send + Sync + 'static {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>>;
+
+    /// Whether its requests get real cards as examples ([`examples`]):
+    /// a model's do; the stub's, which reads none, don't.
+    fn wants_examples(&self) -> bool {
+        false
+    }
 }
 
 /// The agent backend's name, for the Settings tab.

@@ -95,8 +95,16 @@ impl AgentBackend for ClaudeCliBackend {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        let cli = self.cli.clone();
+        let mut cli = self.cli.clone();
+        // No effort picked: the one the request's kind asks for, if any.
+        if cli.effort.is_none() && super::models::cached().is_none_or(|found| found.claude_effort) {
+            cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
+        }
         async move { super::session::reply(&cli, request).await }.boxed()
+    }
+
+    fn wants_examples(&self) -> bool {
+        true
     }
 }
 
