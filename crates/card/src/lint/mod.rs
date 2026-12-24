@@ -5,7 +5,8 @@
 //! list is in `docs/set-format.md`, "Lints". Lints about art, which
 //! read the disk, are in [`art`]; an art prompt not in English in
 //! [`art_prompt`], one with style words in [`art_prompt_style`]; keys the
-//! app doesn't know in [`unknown_field`].
+//! app doesn't know in [`unknown_field`]; a Saga, Class or set card type
+//! without its reminder text in [`type_reminder`].
 
 pub mod art;
 pub mod art_prompt;
@@ -15,6 +16,7 @@ mod rename_key;
 mod rules;
 pub(crate) use rules::KEYWORD_ORDER;
 pub(crate) use rules::reserved_type;
+pub mod type_reminder;
 pub mod unknown_field;
 
 #[cfg(test)]

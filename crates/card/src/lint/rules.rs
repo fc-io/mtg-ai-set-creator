@@ -92,7 +92,7 @@ const NON_EVERGREEN: [&str; 47] = [
 
 pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
-    let checks: [fn(&Card, &mut Vec<Lint>); 17] = [
+    let checks: [fn(&Card, &mut Vec<Lint>); 18] = [
         mana_cost_syntax,
         rules_symbols,
         type_line_dash,
@@ -105,6 +105,7 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
         hyphens_in_rules,
         keyword_lines,
         reminder_text,
+        super::type_reminder::check,
         ability_words,
         empty_rules,
         missing_art_prompt,

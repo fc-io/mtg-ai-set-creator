@@ -378,6 +378,7 @@ parse, keeping the last good text's lints until it does
 | `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`) | `Flying, vigilance` |
 | `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible) | reorders |
 | `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
+| `type-reminder` | warn | A Saga, a Class or a set-defined card type (a Rune, [card-types.md](card-types.md)) whose rules text has no reminder text in parentheses: the app draws reminders only for the set's keywords, so these cards carry their own (`card::lint::type_reminder`); not with `auto_reminder = false` | A Saga's lore counter reminder (up to its last chapter) or a Class's level reminder, put first; none for a set card type |
 | `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`) | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
 | `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`, `Stonecast.` for the action `Stonecast {N}.`), or with some when it has none ([keywords.md](keywords.md)) | — |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |

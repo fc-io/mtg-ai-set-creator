@@ -10,7 +10,7 @@ name = "Hearthstone"
 type_line = "Rune"
 mana_cost = "{R}"
 galder = 3
-rules_text = "Whenever a source deals damage to this rune, it deals 3 damage to that source."
+rules_text = "(Either player may use or attack this Rune. At zero Galder counters, put it into its owner's graveyard.)\nWhenever a source deals damage to this rune, it deals 3 damage to that source."
 art_prompt = "A farmer shields his face from a burst of sparks."
 "#,
     )
@@ -33,6 +33,10 @@ fn rune_round_trips_as_its_own_type_and_stat() {
     assert_eq!(Card::from_toml(&c.to_toml()).unwrap(), c);
     assert_eq!(lang::Locale::built_in("sv").type_line(&c), "Runa");
     assert!(lint::lint(&c).is_empty(), "{:?}", lint::lint(&c));
+    // Without its reminder text, the app draws none for it.
+    let mut bare = c.clone();
+    bare.rules_text = Some("Whenever a source deals damage to this rune, it deals 3 damage to that source.".into());
+    assert!(has_lint(&bare, "type-reminder"));
     assert!(missing_fields(&c).is_empty());
     assert_eq!(FreshField::stats(&c, 0), FreshField::Counter);
     assert!(FreshField::Loyalty.state(&c, 0).is_err());

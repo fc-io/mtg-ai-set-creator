@@ -354,3 +354,44 @@ fn each_of_several_art_prompts_is_linted_by_number() {
         lint(&card(&back)).into_iter().filter(|l| l.id == "art-prompt-style").map(|l| l.message).collect();
     assert!(found.len() == 1 && found[0].starts_with("Ursa: Art prompt 2 has style words"), "{found:?}");
 }
+
+#[test]
+fn sagas_classes_and_runes_want_their_reminder_text() {
+    let saga = card(
+        "name = \"Tale\"\nmana_cost = \"{1}{W}\"\ntype_line = \"Enchantment — Saga\"\nart_prompt = \"A tale\"\nrules_text = \"I, II — You gain 1 life.\\nIV — Draw a card.\"",
+    );
+    let found = find(&saga, "type-reminder");
+    assert_eq!(found.severity, Severity::Warn);
+    let saga_fix = fixed(&saga, "type-reminder", "rules_text").unwrap();
+    assert!(
+        saga_fix.starts_with(
+            "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II"
+        ),
+        "{saga_fix}"
+    );
+    let mut class = card(
+        "name = \"Druid Class\"\nmana_cost = \"{1}{G}\"\ntype_line = \"Enchantment — Class\"\nart_prompt = \"A druid\"\nrules_text = \"You gain 1 life.\"",
+    );
+    assert!(fixed(&class, "type-reminder", "rules_text").unwrap().starts_with(super::type_reminder::CLASS_REMINDER));
+    class.rules_text = Some(format!("{}\nYou gain 1 life.", super::type_reminder::CLASS_REMINDER));
+    assert!(!ids(&class).contains(&"type-reminder"));
+    // A Rune (the bundled set card type): a message, no fix.
+    let mut rune = card(
+        "name = \"Ember Seal\"\nmana_cost = \"{R}\"\ntype_line = \"Rune\"\ngalder = 3\nart_prompt = \"A seal\"\nrules_text = \"Whenever a source deals damage to this Rune, remove that many Galder counters from it.\"",
+    );
+    let found = find(&rune, "type-reminder");
+    assert!(found.message.contains("Rune") && found.fix.is_none(), "{found:?}");
+    rune.rules_text =
+        Some(format!("(Either player may use or attack this Rune.)\n{}", rune.rules_text.clone().unwrap()));
+    assert!(!ids(&rune).contains(&"type-reminder"));
+    // An Enchantment — Rune is no Rune; auto_reminder = false turns it off.
+    let mut plain = card(
+        "name = \"Glyph\"\nmana_cost = \"{R}\"\ntype_line = \"Enchantment — Rune\"\nart_prompt = \"A glyph\"\nrules_text = \"Draw a card.\"",
+    );
+    assert!(!ids(&plain).contains(&"type-reminder"));
+    let mut quiet = saga.clone();
+    quiet.auto_reminder = Some(false);
+    assert!(!ids(&quiet).contains(&"type-reminder"));
+    plain.type_line = Some("Creature — Bear".into());
+    assert!(!ids(&plain).contains(&"type-reminder"));
+}
