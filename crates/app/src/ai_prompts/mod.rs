@@ -163,7 +163,17 @@ pub fn all() -> Vec<PromptDoc> {
             fixed: || prompt::SYSTEM_PROMPT.to_string(),
             dynamic: "Nothing: it is the same for every request and every set.",
             current: None,
-            example: |_| codex_cli::developer_instructions(),
+            example: |_| codex_cli::developer_instructions(false),
+        },
+        PromptDoc {
+            id: "agent-tools",
+            title: "Agent lookup tools",
+            purpose: "With Settings ▸ Agent ▸ Let the agent look things up on, added to the agent system prompt: the read-only tools the app's own MCP server gives the agent (read and search cards and lore, lint and fit checks of a draft, set facts, Scryfall) and that changes still go only through the actions block. The system prompt's “You have no tools” sentence then says it can't touch files except through its actions.",
+            backend: "The agent backend: both CLIs, with the app's MCP server (mtg_set) as their only one; Codex also gets a line to use those tools and not the shell.",
+            fixed: || crate::agent::tools::TOOLS_PROMPT.trim().to_string(),
+            dynamic: "Nothing: the tools read the set when called.",
+            current: None,
+            example: |_| crate::agent::tools::TOOLS_PROMPT.trim().to_string(),
         },
         PromptDoc {
             id: "agent-request",

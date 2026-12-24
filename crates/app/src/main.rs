@@ -241,6 +241,10 @@ fn run_subcommand() -> bool {
             agent_eval::run_cli(&args[1..]);
             true
         }
+        Some("mcp") => {
+            agent::tools::server::run_cli(&args[1..]);
+            true
+        }
         Some("update") => {
             updates::cli::run(&args[1..]);
             true

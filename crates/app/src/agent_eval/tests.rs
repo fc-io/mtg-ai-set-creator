@@ -22,6 +22,7 @@ fn options(evals: &Path, results: &Path) -> Options {
         judge: false,
         repair: false,
         self_review: false,
+        tools: false,
         compare: None,
         timeout: Duration::from_secs(30),
         keep: false,

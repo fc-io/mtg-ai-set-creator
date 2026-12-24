@@ -37,6 +37,9 @@ pub struct Report {
     /// (`agent/self_review.rs`).
     #[serde(default)]
     pub self_review: bool,
+    /// The agent had the app's read-only tools.
+    #[serde(default)]
+    pub tools: bool,
     pub cases: Vec<CaseReport>,
     pub overall: Overall,
 }
@@ -118,6 +121,10 @@ pub struct CaseReport {
     pub effort: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tool: String,
+    /// The tool calls the answer made, as the status line says them
+    /// ("Looking up 3 cards, 1 Scryfall search"); empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tool_calls: String,
     /// How many actions the answer's block held.
     pub actions: usize,
     /// Its JSON broke and the actions before the break were salvaged, or it
@@ -280,6 +287,7 @@ impl Report {
         let _ = writeln!(out, "- Judge: {}", if self.judge { "on" } else { "off" });
         let _ = writeln!(out, "- Check and repair: {}", if self.repair { "on" } else { "off" });
         let _ = writeln!(out, "- Self-review: {}", if self.self_review { "on" } else { "off" });
+        let _ = writeln!(out, "- Lookup tools: {}", if self.tools { "on" } else { "off" });
         if let Some((_, path)) = before {
             let _ = writeln!(out, "- Compared with: {path}");
         }
@@ -317,6 +325,9 @@ impl Report {
             }
             if let Some(review) = &case.review {
                 let _ = writeln!(out, "- Self-review: {}, {:.1} s", review.outcome, review.seconds);
+            }
+            if !case.tool_calls.is_empty() {
+                let _ = writeln!(out, "- Tools: {}", case.tool_calls);
             }
             if case.salvaged {
                 let _ = writeln!(out, "- The actions block was salvaged or cut off");

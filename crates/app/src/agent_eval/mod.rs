@@ -31,7 +31,7 @@ use report::{CaseReport, Report};
 use snapshot::Snapshot;
 
 pub const USAGE: &str = "agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>] \
-[--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
+[--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--tools on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
 [--keep] [--list]";
 
 /// Which backend answers.
@@ -90,6 +90,8 @@ pub struct Options {
     /// Settings ▸ Agent ▸ Review answers before writing them
     /// (`agent/self_review.rs`).
     pub self_review: bool,
+    /// Give the agent the app's read-only tools (`agent/tools`).
+    pub tools: bool,
     pub compare: Option<PathBuf>,
     pub timeout: Duration,
     /// Keep each case's set copy (its path is printed).
@@ -102,11 +104,13 @@ fn backend(options: &Options) -> anyhow::Result<Option<Arc<dyn AgentBackend>>> {
     let effort = options.effort.clone().or_else(|| Some(crate::agent::models::effort_setting()));
     let codex = || {
         let model = options.model.clone().or_else(|| crate::settings::get_opt(crate::settings::Key::CodexModel));
-        CodexCliBackend::with_model(model, effort.clone()).map(|b| Arc::new(b) as Arc<dyn AgentBackend>)
+        CodexCliBackend::with_model(model, effort.clone())
+            .map(|b| Arc::new(b.with_tools(options.tools)) as Arc<dyn AgentBackend>)
     };
     let claude = || {
         let model = options.model.clone().or_else(|| crate::settings::get_opt(crate::settings::Key::ClaudeModel));
-        ClaudeCliBackend::with_model(model, effort.clone()).map(|b| Arc::new(b) as Arc<dyn AgentBackend>)
+        ClaudeCliBackend::with_model(model, effort.clone())
+            .map(|b| Arc::new(b.with_tools(options.tools)) as Arc<dyn AgentBackend>)
     };
     Ok(match options.backend {
         Choice::Scripted => None,
@@ -229,16 +233,23 @@ fn run_case_in(
         }
     };
     let message = case.message(&root)?;
+    // The stream only for the tool calls' status (`agent::tools::Calls`).
+    let (stream, mut chunks) = futures::channel::mpsc::unbounded();
     let request = AgentRequest {
         context: context(&root, case.open.as_deref(), &case.tabs)?,
         message: message.clone(),
         history: Vec::new(),
-        stream: None,
+        stream: Some(stream),
         chat: None,
     };
     let started = Instant::now();
     let reply = ask(backend, request, options.self_review, options.timeout);
     report.seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+    while let Ok(chunk) = chunks.try_recv() {
+        if let Some(status) = crate::agent::tools::status_of(&chunk) {
+            report.tool_calls = status.to_string();
+        }
+    }
     let reply = reply?;
     report.usage = reply.usage;
     report.review = reply.review.as_ref().map(report::Review::of);
@@ -421,6 +432,7 @@ pub fn run(options: &Options) -> anyhow::Result<Report> {
         judge: options.judge,
         repair: options.repair,
         self_review: options.self_review,
+        tools: options.tools,
         ..Default::default()
     };
     for (n, case) in cases.iter().enumerate() {
@@ -486,6 +498,12 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         Some("off") => false,
         Some(other) => bail!("--self-review takes on or off, not {other}"),
     };
+    let tools = match flags.value("--tools")?.as_deref() {
+        None => crate::agent::tools::enabled(),
+        Some("on") => true,
+        Some("off") => false,
+        Some(other) => bail!("--tools takes on or off, not {other}"),
+    };
     let timeout = flags.number("--timeout", 1..=7200u64, || "--timeout takes seconds, 1 to 7200".into())?;
     let options = Options {
         model: flags.value("--model")?,
@@ -495,6 +513,7 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         judge: flags.switch("--judge"),
         repair,
         self_review,
+        tools,
         keep: flags.switch("--keep"),
         timeout: Duration::from_secs(timeout.unwrap_or(600)),
         evals,

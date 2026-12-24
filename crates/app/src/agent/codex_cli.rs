@@ -35,7 +35,7 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use super::session::{Mode, SessionCli, Turn};
-use super::{AgentBackend, AgentReply, AgentRequest, prompt};
+use super::{AgentBackend, AgentReply, AgentRequest};
 use crate::cli_process::{last_lines, set_folder_there, stream_lines};
 
 /// Where `codex` is often installed, for when the app is started from
@@ -48,10 +48,16 @@ const KNOWN_PLACES: [&str; 4] =
 /// it doesn't need here.
 pub const NO_TOOLS: &str = "\n\nDon't run commands, read files or edit files: everything you need is in the message, and the app writes the files from your actions block. Answer in one message.";
 
+/// Added instead of [`NO_TOOLS`] when the agent has the app's read-only
+/// tools ([`super::tools`]): those only, not the shell.
+pub const ONLY_OUR_TOOLS: &str = "\n\nDon't run commands, read files or edit files yourself: everything else you need is in the message or in the mtg_set tools, and the app writes the files from your actions block. Answer in one message.";
+
 /// Codex's developer instructions: the shared system prompt and
-/// [`NO_TOOLS`]. AI prompt: agent-system
-pub fn developer_instructions() -> String {
-    format!("{}{NO_TOOLS}", prompt::SYSTEM_PROMPT)
+/// [`NO_TOOLS`], or with `tools` the prompt with the tools' paragraph and
+/// [`ONLY_OUR_TOOLS`]. AI prompt: agent-system
+pub fn developer_instructions(tools: bool) -> String {
+    let rule = if tools { ONLY_OUR_TOOLS } else { NO_TOOLS };
+    format!("{}{rule}", super::tools::system_prompt(tools))
 }
 
 pub struct CodexCliBackend {
@@ -66,6 +72,8 @@ struct CodexRun {
     model: Option<String>,
     /// The effort picked; `None`: the default.
     effort: Option<String>,
+    /// Give it the app's read-only tools ([`super::tools`]).
+    tools: bool,
 }
 
 impl CodexCliBackend {
@@ -84,12 +92,20 @@ impl CodexCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, cli: CodexRun { bin, model, effort } })
+        Some(Self { name, cli: CodexRun { bin, model, effort, tools: super::tools::enabled() } })
     }
 }
 
 pub(crate) fn find_codex() -> Option<PathBuf> {
     crate::find_bin::find(crate::settings::Key::CodexBin, "codex", &KNOWN_PLACES)
+}
+
+impl CodexCliBackend {
+    /// With the app's read-only tools or without, whatever the setting says.
+    pub fn with_tools(mut self, tools: bool) -> Self {
+        self.cli.tools = tools;
+        self
+    }
 }
 
 impl AgentBackend for CodexCliBackend {
@@ -113,7 +129,7 @@ impl SessionCli for CodexRun {
     }
 
     fn instructions(&self) -> String {
-        developer_instructions()
+        developer_instructions(self.tools)
     }
 
     fn reads_files(&self) -> bool {
@@ -127,12 +143,12 @@ impl SessionCli for CodexRun {
         input: String,
         stream: Option<UnboundedSender<String>>,
     ) -> BoxFuture<'static, anyhow::Result<Turn>> {
-        let CodexRun { bin, model, effort: picked } = self.clone();
+        let CodexRun { bin, model, effort: picked, tools } = self.clone();
         let cwd = cwd.to_path_buf();
         async move {
             let configured = super::models::codex_config_effort();
             let effort = super::models::codex_effort_arg(picked.as_deref(), configured.as_deref());
-            let options = Options { model: model.as_deref(), effort: effort.as_deref() };
+            let options = Options { model: model.as_deref(), effort: effort.as_deref(), tools };
             run(&bin, options, &mode, &cwd, input, stream).await
         }
         .boxed()
@@ -147,6 +163,8 @@ struct Options<'a> {
     /// `model_reasoning_effort`, as [`super::models::codex_effort_arg`]
     /// gives it.
     effort: Option<&'a str>,
+    /// The app's read-only tools ([`super::tools`]).
+    tools: bool,
 }
 
 /// Codex features turned off for the app's runs: it only answers with
@@ -237,12 +255,21 @@ pub(crate) fn isolation_args(mcp_servers: &[String], known_features: &[String]) 
     args
 }
 
+/// The app's MCP server for the set at `cwd`, its tools only, with
+/// `tools` ([`super::tools::codex_args`]); nothing without.
+fn tools_args(tools: bool, cwd: &Path) -> Vec<String> {
+    match tools.then(|| super::tools::Server::for_set(cwd)).flatten() {
+        Some(server) => super::tools::codex_args(&server),
+        None => Vec::new(),
+    }
+}
+
 /// The command line, without the prompt (which goes on stdin): `exec`
 /// for a new session (`--ephemeral` for none), `exec resume <id>` to go
 /// on with one. Resuming takes no `--sandbox` or `-C`: the sandbox is set
 /// in the config and the folder is the process's.
 fn args(options: Options, cwd: &Path, isolation: Vec<String>, mode: &Mode) -> Vec<String> {
-    let instructions = developer_instructions();
+    let instructions = developer_instructions(options.tools);
     let mut args: Vec<String> = match mode {
         Mode::Resume(_) => vec!["exec".into(), "resume".into()],
         _ => vec!["exec".into()],
@@ -256,6 +283,7 @@ fn args(options: Options, cwd: &Path, isolation: Vec<String>, mode: &Mode) -> Ve
     }
     args.extend(["-c", "approval_policy=\"never\""].map(String::from));
     args.extend(isolation);
+    args.extend(tools_args(options.tools, cwd));
     args.push("-c".into());
     // A JSON string is a valid TOML basic string.
     args.push(format!("developer_instructions={}", Value::from(instructions)));
@@ -291,7 +319,10 @@ async fn run(
     stream: Option<UnboundedSender<String>>,
 ) -> anyhow::Result<Turn> {
     set_folder_there(cwd)?;
-    let isolation = isolation_args(&configured_mcp_servers(), &known_features(bin));
+    // With the tools, a server of the user's named as ours is replaced, not turned off.
+    let mut servers = configured_mcp_servers();
+    servers.retain(|name| !options.tools || name != super::tools::SERVER);
+    let isolation = isolation_args(&servers, &known_features(bin));
     let mut command = crate::find_bin::command(bin);
     command.args(args(options, cwd, isolation, mode)).current_dir(cwd);
     let mode = mode.clone();
@@ -339,6 +370,8 @@ struct Events {
     thread: Option<String>,
     /// The tokens, from `turn.completed`.
     usage: Option<super::ran::Usage>,
+    /// The tool calls so far, for the status line ([`super::tools::Calls`]).
+    calls: super::tools::Calls,
 }
 
 impl Events {
@@ -348,6 +381,11 @@ impl Events {
             "thread.started" => {
                 self.thread = event["thread_id"].as_str().filter(|id| !id.is_empty()).map(String::from);
                 None
+            }
+            "item.started" if event["item"]["type"] == "mcp_tool_call" => {
+                let item = &event["item"];
+                let tool = format!("{}.{}", item["server"].as_str()?, item["tool"].as_str()?);
+                self.calls.take(&tool).map(|status| super::tools::status_chunk(&status))
             }
             "item.completed" if event["item"]["type"] == "agent_message" => {
                 let text = event["item"]["text"].as_str()?.to_string();
@@ -391,6 +429,7 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::prompt;
     use serde_json::json;
 
     #[test]
@@ -435,7 +474,7 @@ mod tests {
 
     #[test]
     fn a_chats_first_turn_starts_a_session_and_later_ones_resume_it() {
-        let options = Options { model: Some("gpt-5.4-mini"), effort: Some("low") };
+        let options = Options { model: Some("gpt-5.4-mini"), effort: Some("low"), tools: false };
         let isolation = || isolation_args(&["node_repl".to_string()], &["plugins".to_string()]);
         let cwd = Path::new("/tmp/set");
         let pair = |args: &[String], a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
@@ -520,7 +559,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}'
 echo '{"type":"turn.completed"}'"#,
         );
         let (tx, rx) = futures::channel::mpsc::unbounded();
-        let options = Options { model: Some("gpt-test"), effort: Some("low") };
+        let options = Options { model: Some("gpt-test"), effort: Some("low"), tools: false };
         let run = run(&bin, options, &Mode::New, dir.path(), "the prompt".into(), Some(tx));
         let turn = futures::executor::block_on(run).unwrap();
         assert_eq!(turn.answer, "Done.");
@@ -590,5 +629,46 @@ echo '{"type":"turn.completed"}'"#,
         assert!(args.windows(2).any(|pair| pair == ["--disable", "plugins"]));
         assert!(!args.iter().any(|arg| arg == "hooks"), "unknown features aren't passed");
         assert!(mcp_server_names("not toml [").is_empty());
+    }
+    #[test]
+    fn the_tools_add_only_our_server_and_say_to_use_it() {
+        let pair = |args: &[String], a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
+        let cwd = Path::new("/tmp/set");
+        let off = args(Options::default(), cwd, Vec::new(), &Mode::OneShot);
+        assert!(!off.iter().any(|arg| arg.contains("mcp_servers.mtg_set")), "{off:?}");
+        let instructions = |args: &[String]| {
+            let value = args.iter().find_map(|arg| arg.strip_prefix("developer_instructions=")).unwrap().to_string();
+            toml::from_str::<toml::Table>(&format!("x = {value}")).unwrap()["x"].as_str().unwrap().to_string()
+        };
+        assert!(instructions(&off).ends_with(NO_TOOLS));
+
+        let on = Options { tools: true, ..Options::default() };
+        for mode in [Mode::OneShot, Mode::New, Mode::Resume("id".into())] {
+            let args = args(on, cwd, isolation_args(&["node_repl".into()], &[]), &mode);
+            assert!(pair(&args, "-c", "mcp_servers.node_repl.enabled=false"), "the user's stay off: {args:?}");
+            let ours: Vec<&String> = args.iter().filter(|arg| arg.starts_with("mcp_servers.mtg_set.")).collect();
+            assert!(ours.iter().any(|arg| arg.starts_with("mcp_servers.mtg_set.command=")), "{args:?}");
+            assert!(ours.iter().any(|arg| arg.starts_with("mcp_servers.mtg_set.enabled_tools=")), "{args:?}");
+            let server_args = ours.iter().find_map(|arg| arg.strip_prefix("mcp_servers.mtg_set.args=")).unwrap();
+            assert!(server_args.contains("\"mcp\"") && server_args.contains("/tmp/set"), "{server_args}");
+            // Still read-only and never asking.
+            assert!(pair(&args, "-c", "approval_policy=\"never\""));
+            let text = instructions(&args);
+            assert!(text.contains(crate::agent::tools::TOOLS_PROMPT) && text.ends_with(ONLY_OUR_TOOLS), "{text}");
+        }
+    }
+
+    #[test]
+    fn mcp_tool_calls_set_the_status() {
+        let mut events = Events::default();
+        let call = |tool: &str| json!({"type": "item.started", "item": {"id": "item_1", "type": "mcp_tool_call", "server": "mtg_set", "tool": tool, "arguments": {}, "status": "in_progress"}});
+        let status = events.take(&call("read_card")).unwrap();
+        assert_eq!(crate::agent::tools::status_of(&status), Some("Looking up 1 card"));
+        let status = events.take(&call("search_lore")).unwrap();
+        assert_eq!(crate::agent::tools::status_of(&status), Some("Looking up 1 card, 1 lore search"));
+        let other =
+            json!({"type": "item.started", "item": {"type": "mcp_tool_call", "server": "other", "tool": "read_card"}});
+        assert_eq!(events.take(&other), None);
+        assert!(events.messages.is_empty(), "a status isn't part of the answer");
     }
 }

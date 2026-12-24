@@ -593,6 +593,10 @@ impl AgentPanel {
             round.as_str()
         } else if let Some(repair) = &run.repair {
             repair.as_str()
+        } else if text.is_empty()
+            && let Some(tools) = &run.tools
+        {
+            tools.as_str()
         } else if text.is_empty() && run.streamed.is_empty() {
             "Thinking"
         } else if text.len() < run.streamed.trim().len() {

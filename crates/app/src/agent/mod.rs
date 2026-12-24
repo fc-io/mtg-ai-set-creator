@@ -48,6 +48,7 @@ pub mod stub_repair;
 #[cfg(test)]
 pub mod stub_script;
 pub mod threads;
+pub mod tools;
 pub mod wording;
 
 use std::path::PathBuf;

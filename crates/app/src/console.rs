@@ -17,6 +17,7 @@ pub const SUBCOMMANDS: &[&str] = &[
     "import-mse",
     "export-mse",
     "agent-eval",
+    "mcp",
     "update",
     "-V",
     "--version",

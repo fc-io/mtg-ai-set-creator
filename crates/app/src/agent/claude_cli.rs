@@ -30,7 +30,7 @@ pub use crate::cli_process::kill_all;
 use crate::cli_process::{last_lines, set_folder_there, stream_lines};
 
 use super::session::{Mode, SessionCli, Turn};
-use super::{AgentBackend, AgentReply, AgentRequest, prompt};
+use super::{AgentBackend, AgentReply, AgentRequest};
 
 /// Where `claude` is often installed, for when the app is started from
 /// Finder or a Linux app menu with a short `PATH` (`~/.local/bin` is where
@@ -50,6 +50,8 @@ struct ClaudeRun {
     model: String,
     /// `--effort`; `None`: Claude's default.
     effort: Option<String>,
+    /// Give it the app's read-only tools ([`super::tools`]).
+    tools: bool,
 }
 
 impl ClaudeCliBackend {
@@ -71,12 +73,20 @@ impl ClaudeCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, cli: ClaudeRun { bin, model, effort } })
+        Some(Self { name, cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled() } })
     }
 }
 
 pub(crate) fn find_claude() -> Option<PathBuf> {
     crate::find_bin::find(crate::settings::Key::ClaudeBin, "claude", &KNOWN_PLACES)
+}
+
+impl ClaudeCliBackend {
+    /// With the app's read-only tools or without, whatever the setting says.
+    pub fn with_tools(mut self, tools: bool) -> Self {
+        self.cli.tools = tools;
+        self
+    }
 }
 
 impl AgentBackend for ClaudeCliBackend {
@@ -100,7 +110,7 @@ impl SessionCli for ClaudeRun {
     }
 
     fn instructions(&self) -> String {
-        prompt::SYSTEM_PROMPT.to_string()
+        super::tools::system_prompt(self.tools)
     }
 
     fn reads_files(&self) -> bool {
@@ -114,9 +124,14 @@ impl SessionCli for ClaudeRun {
         input: String,
         stream: Option<UnboundedSender<String>>,
     ) -> BoxFuture<'static, anyhow::Result<Turn>> {
-        let ClaudeRun { bin, model, effort } = self.clone();
+        let ClaudeRun { bin, model, effort, tools } = self.clone();
         let cwd = cwd.to_path_buf();
-        async move { run(&bin, &model, effort.as_deref(), &mode, &cwd, input, stream).await }.boxed()
+        async move {
+            let server = tools.then(|| super::tools::Server::for_set(&cwd)).flatten();
+            let options = Options { model: &model, effort: effort.as_deref(), tools: server.as_ref() };
+            run(&bin, options, &mode, &cwd, input, stream).await
+        }
+        .boxed()
     }
 }
 
@@ -140,9 +155,29 @@ pub(crate) fn new_session_id() -> String {
     format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
 }
 
+/// What a run asks with besides the prompt.
+#[derive(Clone, Copy)]
+struct Options<'a> {
+    model: &'a str,
+    /// `--effort`; `None`: Claude's default.
+    effort: Option<&'a str>,
+    /// The app's MCP server, when the agent has its tools.
+    tools: Option<&'a super::tools::Server>,
+}
+
+impl<'a> Options<'a> {
+    #[cfg(test)]
+    fn plain(model: &'a str, effort: Option<&'a str>) -> Self {
+        Self { model, effort, tools: None }
+    }
+}
+
 /// The command line, without the prompt (which goes on stdin): `effort`
-/// only when one is picked; for [`Mode::New`], `--session-id new_id`.
-fn args(model: &str, effort: Option<&str>, mode: &Mode, new_id: &str) -> Vec<String> {
+/// only when one is picked; for [`Mode::New`], `--session-id new_id`;
+/// with the tools, our MCP server and only its tools allowed.
+fn args(options: Options, mode: &Mode, new_id: &str) -> Vec<String> {
+    let Options { model, effort, tools } = options;
+    let system = super::tools::system_prompt(tools.is_some());
     let mut args: Vec<String> = [
         "-p",
         "--output-format",
@@ -153,8 +188,8 @@ fn args(model: &str, effort: Option<&str>, mode: &Mode, new_id: &str) -> Vec<Str
         model,
         // AI prompt: agent-system
         "--system-prompt",
-        prompt::SYSTEM_PROMPT,
-        // No tools at all: the app applies the answer's actions.
+        &system,
+        // No built-in tools: the app applies the answer's actions.
         "--tools",
         "",
         // Nothing from the user's or the project's settings, no MCP
@@ -166,6 +201,10 @@ fn args(model: &str, effort: Option<&str>, mode: &Mode, new_id: &str) -> Vec<Str
     ]
     .map(String::from)
     .into();
+    // Our read-only server, the only one (`--strict-mcp-config`), and only its tools.
+    if let Some(server) = tools {
+        args.extend(super::tools::claude_args(server));
+    }
     // The chat's session, or none saved.
     match mode {
         Mode::OneShot => args.push("--no-session-persistence".into()),
@@ -184,8 +223,7 @@ fn args(model: &str, effort: Option<&str>, mode: &Mode, new_id: &str) -> Vec<Str
 /// process runs on a thread of its own; the future only waits for it.
 async fn run(
     bin: &Path,
-    model: &str,
-    effort: Option<&str>,
+    options: Options<'_>,
     mode: &Mode,
     cwd: &Path,
     input: String,
@@ -194,9 +232,9 @@ async fn run(
     set_folder_there(cwd)?;
     let new_id = new_session_id();
     let mut command = crate::find_bin::command(bin);
-    command.args(args(model, effort, mode, &new_id)).current_dir(cwd).env_remove("CLAUDECODE");
+    command.args(args(options, mode, &new_id)).current_dir(cwd).env_remove("CLAUDECODE");
     let mode = mode.clone();
-    let (model, effort, ran_bin) = (model.to_string(), effort.map(String::from), bin.to_path_buf());
+    let (model, effort, ran_bin) = (options.model.to_string(), options.effort.map(String::from), bin.to_path_buf());
     let on_line = move |events: &mut Events, line: &str| {
         if let Some(delta) = events.take(line)
             && let Some(stream) = &stream
@@ -222,6 +260,11 @@ struct Events {
     session: Option<String>,
     /// The model and version they name ([`super::ran`]).
     seen: super::ran::ClaudeSeen,
+    /// The tool calls so far, for the status line ([`super::tools::Calls`]).
+    calls: super::tools::Calls,
+    /// A tool was called since the last text: the next text is a new
+    /// message, a paragraph of its own.
+    after_tool: bool,
 }
 
 impl Events {
@@ -232,7 +275,17 @@ impl Events {
         if let Some(id) = event["session_id"].as_str().filter(|id| !id.is_empty()) {
             self.session = Some(id.to_string());
         }
-        let delta = text_delta(&event).map(str::to_string);
+        if let Some(tool) = tool_use(&event) {
+            self.after_tool = true;
+            return self.calls.take(tool).map(|status| super::tools::status_chunk(&status));
+        }
+        let mut delta = text_delta(&event).map(str::to_string);
+        if let Some(text) = delta.as_mut().filter(|_| self.after_tool) {
+            self.after_tool = false;
+            if !self.answer.is_empty() {
+                text.insert_str(0, "\n\n");
+            }
+        }
         if let Some(delta) = &delta {
             self.answer.push_str(delta);
         }
@@ -254,6 +307,16 @@ impl Events {
         };
         Ok(Turn { answer, session, ran: None, usage })
     }
+}
+
+/// The tool a streamed `content_block_start` event starts calling.
+fn tool_use(event: &Value) -> Option<&str> {
+    let inner = &event["event"];
+    (event["type"] == "stream_event"
+        && inner["type"] == "content_block_start"
+        && inner["content_block"]["type"] == "tool_use")
+        .then(|| inner["content_block"]["name"].as_str())
+        .flatten()
 }
 
 /// The text in a streamed `content_block_delta` event.
@@ -299,6 +362,7 @@ fn finish(streamed: String, result: Option<Value>, stderr: &str) -> anyhow::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::prompt;
     use serde_json::json;
 
     #[cfg(unix)]
@@ -322,7 +386,8 @@ echo 'a warning' >&2
 echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","session_id":"s-1"}'"#,
         );
         let (tx, rx) = futures::channel::mpsc::unbounded();
-        let run = run(&bin, "sonnet", Some("high"), &Mode::New, dir.path(), "the prompt".into(), Some(tx));
+        let run =
+            run(&bin, Options::plain("sonnet", Some("high")), &Mode::New, dir.path(), "the prompt".into(), Some(tx));
         let turn = futures::executor::block_on(run).unwrap();
         assert_eq!(turn.answer, "OK");
         assert_eq!(turn.session.as_deref(), Some("s-1"));
@@ -346,11 +411,11 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
             "claude",
             "case \"$1\" in --version) exit 0;; esac\ncat > /dev/null\necho 'line 1' >&2\necho 'Not logged in' >&2\nexit 1",
         );
-        let run = run(&bin, "sonnet", None, &Mode::OneShot, dir.path(), "x".into(), None);
+        let run = run(&bin, Options::plain("sonnet", None), &Mode::OneShot, dir.path(), "x".into(), None);
         let err = futures::executor::block_on(run).unwrap_err().to_string();
         assert_eq!(err, "the Claude CLI failed: line 1\nNot logged in");
         let missing = dir.path().join("no-such-claude");
-        let run = super::run(&missing, "sonnet", None, &Mode::OneShot, dir.path(), "x".into(), None);
+        let run = super::run(&missing, Options::plain("sonnet", None), &Mode::OneShot, dir.path(), "x".into(), None);
         let err = futures::executor::block_on(run).unwrap_err().to_string();
         assert!(err.starts_with("couldn't start ") && err.contains("no-such-claude"), "{err}");
     }
@@ -384,17 +449,17 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
     fn says_when_the_set_folder_is_missing() {
         let dir = tempfile::tempdir().unwrap();
         let gone = dir.path().join("gone");
-        let run = run(Path::new("/bin/sh"), "sonnet", None, &Mode::OneShot, &gone, String::new(), None);
+        let run = run(Path::new("/bin/sh"), Options::plain("sonnet", None), &Mode::OneShot, &gone, String::new(), None);
         let reply = futures::executor::block_on(run);
         assert!(reply.unwrap_err().to_string().contains("isn't there"));
     }
 
     #[test]
     fn passes_the_effort_only_when_picked() {
-        let plain = args("opus", None, &Mode::OneShot, "");
+        let plain = args(Options::plain("opus", None), &Mode::OneShot, "");
         assert!(plain.windows(2).any(|pair| pair == ["--model", "opus"]));
         assert!(!plain.iter().any(|arg| arg == "--effort"));
-        let high = args("opus", Some("high"), &Mode::OneShot, "");
+        let high = args(Options::plain("opus", Some("high")), &Mode::OneShot, "");
         assert!(high.windows(2).any(|pair| pair == ["--effort", "high"]), "{high:?}");
     }
 
@@ -412,14 +477,14 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
     #[test]
     fn a_chats_first_turn_starts_a_session_and_later_ones_resume_it() {
         let id = new_session_id();
-        let first = args("haiku", None, &Mode::New, &id);
+        let first = args(Options::plain("haiku", None), &Mode::New, &id);
         assert!(first.windows(2).any(|pair| pair == ["--session-id", id.as_str()]), "{first:?}");
         assert!(!first.iter().any(|arg| arg == "--no-session-persistence" || arg == "--resume"));
-        let resumed = args("haiku", Some("low"), &Mode::Resume(id.clone()), "unused");
+        let resumed = args(Options::plain("haiku", Some("low")), &Mode::Resume(id.clone()), "unused");
         assert!(resumed.windows(2).any(|pair| pair == ["--resume", id.as_str()]), "{resumed:?}");
         assert!(!resumed.iter().any(|arg| arg == "--session-id" || arg == "--no-session-persistence"));
         assert!(!resumed.iter().any(|arg| arg == "unused"));
-        let once = args("haiku", None, &Mode::OneShot, &id);
+        let once = args(Options::plain("haiku", None), &Mode::OneShot, &id);
         assert!(once.iter().any(|arg| arg == "--no-session-persistence"));
         assert!(!once.iter().any(|arg| *arg == id || arg == "--resume"));
         for args in [&first, &resumed, &once] {
@@ -466,5 +531,44 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         assert_eq!(bare().finish(&Mode::New, "passed".into(), "").unwrap().session.as_deref(), Some("passed"));
         assert_eq!(bare().finish(&Mode::Resume("old".into()), "x".into(), "").unwrap().session.as_deref(), Some("old"));
         assert_eq!(bare().finish(&Mode::OneShot, "x".into(), "").unwrap().session, None);
+    }
+    #[test]
+    fn the_tools_add_only_our_server_and_allow_only_its_tools() {
+        let server = crate::agent::tools::Server::with_command("/bin/mtg".into(), Path::new("/sets/a"));
+        let options = Options { model: "opus", effort: None, tools: Some(&server) };
+        for mode in [Mode::OneShot, Mode::New, Mode::Resume("id".into())] {
+            let args = args(options, &mode, "new-id");
+            let pair = |a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
+            // The built-in tools, settings and other servers stay off.
+            assert!(pair("--tools", "") && pair("--setting-sources", ""), "{args:?}");
+            assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
+            let at = args.iter().position(|arg| arg == "--mcp-config").unwrap();
+            assert_eq!(args[at + 1], crate::agent::tools::claude_mcp_config(&server));
+            let at = args.iter().position(|arg| arg == "--allowedTools").unwrap();
+            assert_eq!(args[at + 1], crate::agent::tools::claude_tool_names().join(","));
+            assert!(args[at + 2].starts_with("--"), "a flag ends the list: {args:?}");
+            let system = &args[args.iter().position(|arg| arg == "--system-prompt").unwrap() + 1];
+            assert!(system.ends_with(crate::agent::tools::TOOLS_PROMPT));
+        }
+        let off = args(Options::plain("opus", None), &Mode::OneShot, "");
+        assert!(!off.iter().any(|arg| arg == "--mcp-config" || arg == "--allowedTools"), "{off:?}");
+        assert!(isolated(&off));
+    }
+
+    #[test]
+    fn tool_use_sets_the_status_and_the_next_text_is_a_paragraph() {
+        let mut events = Events::default();
+        let text = |text: &str| {
+            json!({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}}).to_string()
+        };
+        let tool = json!({"type": "stream_event", "event": {"type": "content_block_start", "index": 1,
+            "content_block": {"type": "tool_use", "id": "toolu_1", "name": "mcp__mtg_set__read_card", "input": {}}}})
+        .to_string();
+        assert_eq!(events.take(&text("Let me look.")).as_deref(), Some("Let me look."));
+        let status = events.take(&tool).unwrap();
+        assert_eq!(crate::agent::tools::status_of(&status), Some("Looking up 1 card"));
+        assert_eq!(events.take(&text("Done")).as_deref(), Some("\n\nDone"));
+        assert_eq!(events.take(&text(".")).as_deref(), Some("."));
+        assert_eq!(events.answer, "Let me look.\n\nDone.");
     }
 }

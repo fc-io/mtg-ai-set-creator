@@ -106,5 +106,5 @@ fn the_texts_are_the_ones_the_app_sends() {
     let request = (doc("agent-request").example)(&sample);
     assert!(request.contains(SAMPLE_MESSAGE) && request.contains("# The open card: serra_angel.toml"), "{request}");
     let codex = (doc("agent-system").example)(&sample);
-    assert_eq!(codex, codex_cli::developer_instructions());
+    assert_eq!(codex, codex_cli::developer_instructions(false));
 }

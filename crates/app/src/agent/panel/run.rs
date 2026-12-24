@@ -35,6 +35,9 @@ pub(super) struct Run {
     pub(super) streamed: String,
     /// The work is a Scryfall lookup, not an answer.
     pub(super) searching: bool,
+    /// The agent's tool calls so far ("Looking up 3 cards"), while it
+    /// hasn't written any text ([`crate::agent::tools`]).
+    pub(super) tools: Option<String>,
     /// A big job's round's status ("Round 7 · 68 done · about 312 left").
     pub(super) round: Option<String>,
     /// A repair round's status ("Fixing 2 problems", [`super::repair`]).
@@ -56,6 +59,7 @@ impl Run {
             _stream_task: None,
             streamed: String::new(),
             searching: false,
+            tools: None,
             round: None,
             repair: None,
             reviewing: false,
@@ -299,15 +303,19 @@ impl AgentPanel {
                 while let Some(chunk) = chunks.next().await {
                     let alive = this.update(cx, |this, cx| {
                         if let Some(run) = this.chat_mut(&id).and_then(|chat| chat.run.as_mut()) {
-                            // The review's text isn't shown, only its status.
-                            if chunk == crate::agent::self_review::REVIEWING {
-                                run.reviewing = true;
-                                run.streamed.clear();
-                            } else if !run.reviewing {
-                                run.streamed.push_str(&chunk);
+                            if let Some(status) = crate::agent::tools::status_of(&chunk) {
+                                run.tools = Some(status.to_string());
+                            } else {
+                                // The review's text isn't shown, only its status.
+                                if chunk == crate::agent::self_review::REVIEWING {
+                                    run.reviewing = true;
+                                    run.streamed.clear();
+                                } else if !run.reviewing {
+                                    run.streamed.push_str(&chunk);
+                                }
+                                let streamed = run.streamed.chars().count();
+                                this.track_stream(&id, streamed);
                             }
-                            let streamed = run.streamed.chars().count();
-                            this.track_stream(&id, streamed);
                         }
                         if this.chat.is(&id) {
                             this.scroll.scroll_to_bottom();

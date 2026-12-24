@@ -1,0 +1,182 @@
+//! Read-only tools for the agent: a small MCP server the app itself runs
+//! (`mtg-ai-set-creator mcp --set <folder>`, [`server`]) so the model can
+//! look things up instead of relying only on what the request carries:
+//! a card's whole TOML, a search of the set's cards or lore, a lore page,
+//! the lints and text fit of a draft, the set facts and real cards on
+//! Scryfall ([`calls`]).
+//!
+//! The server only reads, and only inside the one set folder; the
+//! answer's changes still go only through its actions block
+//! ([`super::actions`]). Both CLI backends start it as their only MCP
+//! server when the "Let the agent look things up" setting is on
+//! ([`enabled`]): Codex with `-c mcp_servers.mtg_set.…` ([`codex_args`]),
+//! Claude with `--mcp-config` and `--allowedTools` ([`claude_args`]).
+//! The tool calls they report show in the chat's status line
+//! ([`Calls`], "Looking up 3 cards…").
+
+pub mod calls;
+pub mod server;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+/// The server's name in the CLIs' MCP config: its tools are
+/// `mcp__mtg_set__read_card` to Claude, `mtg_set.read_card` to Codex.
+pub const SERVER: &str = "mtg_set";
+
+/// The subcommand that runs the server.
+pub const SUBCOMMAND: &str = "mcp";
+
+/// Every tool the server has, by name.
+pub const TOOLS: [&str; 8] =
+    ["read_card", "search_cards", "read_lore", "search_lore", "lint_card", "check_fit", "scryfall_search", "set_facts"];
+
+/// Whether the agent gets the tools: the "Let the agent look things up"
+/// setting (`MTG_AGENT_TOOLS`).
+pub fn enabled() -> bool {
+    crate::settings::get_bool(crate::settings::Key::AgentTools)
+}
+
+/// How a CLI starts the server for the set at `root`: this executable
+/// with `mcp --set <root>`; none when the executable can't be found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Server {
+    pub command: PathBuf,
+    pub args: Vec<String>,
+}
+
+impl Server {
+    /// The server for `root`, run by this executable.
+    pub fn for_set(root: &Path) -> Option<Self> {
+        let exe = std::env::current_exe().ok()?;
+        Some(Self::with_command(exe, root))
+    }
+
+    pub fn with_command(command: PathBuf, root: &Path) -> Self {
+        // slash-ok: a real filesystem path the server opens, not shown.
+        let set = root.display().to_string();
+        Self { command, args: vec![SUBCOMMAND.into(), "--set".into(), set] }
+    }
+
+    fn command_text(&self) -> String {
+        // slash-ok: a real filesystem path the CLI runs, not shown.
+        self.command.display().to_string()
+    }
+}
+
+/// The `-c` overrides that give a Codex run our server, with only its
+/// tools enabled. Values are TOML (a JSON string or array of strings is
+/// valid TOML).
+pub fn codex_args(server: &Server) -> Vec<String> {
+    let key = |name: &str| format!("mcp_servers.{SERVER}.{name}");
+    let pairs = [
+        (key("command"), Value::from(server.command_text()).to_string()),
+        (key("args"), Value::from(server.args.clone()).to_string()),
+        (key("enabled"), "true".into()),
+        (key("enabled_tools"), Value::from(TOOLS.to_vec()).to_string()),
+        (key("startup_timeout_sec"), "20".into()),
+        (key("tool_timeout_sec"), "60".into()),
+        // Read-only tools: no approval to ask for (`approval_policy` is "never").
+        (key("default_tools_approval_mode"), "\"approve\"".into()),
+    ];
+    pairs.into_iter().flat_map(|(key, value)| ["-c".to_string(), format!("{key}={value}")]).collect()
+}
+
+/// Claude's `--mcp-config` JSON: only our server.
+pub fn claude_mcp_config(server: &Server) -> String {
+    json!({"mcpServers": {SERVER: {"type": "stdio", "command": server.command_text(), "args": server.args}}})
+        .to_string()
+}
+
+/// Claude's tool names for the server's tools: `mcp__mtg_set__read_card`, ….
+pub fn claude_tool_names() -> Vec<String> {
+    TOOLS.iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect()
+}
+
+/// The flags that give a Claude run our server and allow only its tools
+/// (`--tools ""` keeps the built-in ones off, `--strict-mcp-config` every
+/// other server).
+pub fn claude_args(server: &Server) -> Vec<String> {
+    vec!["--mcp-config".into(), claude_mcp_config(server), "--allowedTools".into(), claude_tool_names().join(",")]
+}
+
+/// The phrase of [`super::prompt::SYSTEM_PROMPT`] that says the model has
+/// no tools, replaced when it has ours.
+const NO_TOOLS_PHRASE: &str = "You have no tools and cannot touch files;";
+
+/// What the system prompt adds when the tools are on. AI prompt: agent-tools
+pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, scryfall_search for real Magic cards as precedent (templating, costs, rates). Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
+
+/// The system prompt, with [`TOOLS_PROMPT`] when `tools`.
+pub fn system_prompt(tools: bool) -> String {
+    let prompt = super::prompt::SYSTEM_PROMPT;
+    if !tools {
+        return prompt.to_string();
+    }
+    let prompt = prompt.replacen(NO_TOOLS_PHRASE, "You cannot touch files except through your actions;", 1);
+    format!("{prompt}{TOOLS_PROMPT}")
+}
+
+/// A chunk of the answer's stream that is a tool status, not text: it
+/// starts with this character ([`status_chunk`]).
+const STATUS_MARK: char = '\u{1}';
+
+/// A stream chunk that sets the status line to `status`.
+pub fn status_chunk(status: &str) -> String {
+    format!("{STATUS_MARK}{status}")
+}
+
+/// The status in a stream chunk, when it is one.
+pub fn status_of(chunk: &str) -> Option<&str> {
+    chunk.strip_prefix(STATUS_MARK)
+}
+
+/// The tool calls a run has made so far, for the status line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Calls {
+    counts: BTreeMap<&'static str, usize>,
+}
+
+impl Calls {
+    /// Counts a call of `tool` (a bare name, `mcp__mtg_set__read_card` or
+    /// `mtg_set.read_card`); returns the new status, or none for a tool
+    /// that isn't ours.
+    pub fn take(&mut self, tool: &str) -> Option<String> {
+        let name = TOOLS.into_iter().find(|name| {
+            tool == *name || tool == format!("mcp__{SERVER}__{name}") || tool == format!("{SERVER}.{name}")
+        })?;
+        *self.counts.entry(name).or_default() += 1;
+        Some(self.status())
+    }
+
+    /// "Looking up 3 cards, 1 lore page", most calls first.
+    pub fn status(&self) -> String {
+        let mut parts: Vec<(usize, &str)> = self.counts.iter().map(|(name, n)| (*n, *name)).collect();
+        parts.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+        let parts: Vec<String> = parts.into_iter().map(|(n, name)| noun(name, n)).collect();
+        match parts.is_empty() {
+            true => String::new(),
+            false => format!("Looking up {}", parts.join(", ")),
+        }
+    }
+}
+
+/// "3 cards", "1 Scryfall search".
+fn noun(tool: &str, n: usize) -> String {
+    let (one, many) = match tool {
+        "read_card" => ("card", "cards"),
+        "search_cards" => ("card search", "card searches"),
+        "read_lore" => ("lore page", "lore pages"),
+        "search_lore" => ("lore search", "lore searches"),
+        "lint_card" => ("lint check", "lint checks"),
+        "check_fit" => ("fit check", "fit checks"),
+        "scryfall_search" => ("Scryfall search", "Scryfall searches"),
+        _ => ("set facts", "set facts"),
+    };
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+#[cfg(test)]
+mod tests;

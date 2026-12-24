@@ -364,6 +364,13 @@ pub fn find_similar(card: &Card) -> anyhow::Result<Found> {
     Ok(found)
 }
 
+/// The cards a Scryfall `query` finds (its first page, most played first),
+/// with the cache, rate limit and User-Agent every search here has: the
+/// agent's `scryfall_search` tool ([`super::tools`]).
+pub fn search(query: &str) -> anyhow::Result<Vec<RealCard>> {
+    parse_search(&fetch_cached(&search_url(query))?.text)
+}
+
 struct Answer {
     text: String,
     cached: bool,
