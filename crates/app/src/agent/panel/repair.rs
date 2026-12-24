@@ -209,7 +209,7 @@ impl AgentPanel {
     fn repair_ran(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat.is(id) {
             self.focus(window, cx);
-            self.scroll.scroll_to_bottom();
+            self.scroll_to_bottom();
         }
         if !self.is_busy() {
             self._dots_task = None;

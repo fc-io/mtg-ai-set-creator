@@ -335,7 +335,7 @@ impl AgentPanel {
                             }
                         }
                         if this.chat.is(&id) {
-                            this.scroll.scroll_to_bottom();
+                            this.scroll_to_bottom();
                             cx.notify();
                         }
                     });
@@ -358,7 +358,7 @@ impl AgentPanel {
         }
         if shown {
             self.chat_list = None;
-            self.scroll.scroll_to_bottom();
+            self.scroll_to_bottom();
         }
         self.start_dots(cx);
         cx.notify();
@@ -439,7 +439,7 @@ impl AgentPanel {
         if self.chat.is(id) {
             // Opening a card moves the focus to it; keep the conversation going.
             self.focus(window, cx);
-            self.scroll.scroll_to_bottom();
+            self.scroll_to_bottom();
         } else if self.background.iter().any(|chat| chat.is(id)) {
             self.background.retain(|chat| !chat.is(id) || chat.busy());
             self.unread.insert(id.to_string());

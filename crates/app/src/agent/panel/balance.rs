@@ -53,7 +53,7 @@ impl AgentPanel {
         });
         self.chat.run = Some(super::run::Run { searching: true, ..super::run::Run::new(task) });
         self.start_dots(cx);
-        self.scroll.scroll_to_bottom();
+        self.scroll_to_bottom();
         cx.notify();
     }
 

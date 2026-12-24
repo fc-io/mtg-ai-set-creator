@@ -46,6 +46,8 @@ mod review_print;
 mod rounds;
 mod run;
 #[cfg(test)]
+mod scroll_tests;
+#[cfg(test)]
 mod self_review_tests;
 #[cfg(test)]
 mod sent_cards_tests;
@@ -491,7 +493,7 @@ impl AgentPanel {
         let note = format!("Undid that reply ({undone} file{}).", if undone == 1 { "" } else { "s" });
         self.chat.messages.push(Message::new(Role::Agent, note));
         self.save_chat();
-        self.scroll.scroll_to_bottom();
+        self.scroll_to_bottom();
         cx.notify();
     }
 
@@ -529,6 +531,12 @@ impl AgentPanel {
                 .on_click(cx.listener(move |this, _, window, cx| this.undo(ix, window, cx)))
                 .into_any_element()
         })
+    }
+
+    /// Shows the end of the chat: its latest message, and the answer
+    /// being written.
+    pub(super) fn scroll_to_bottom(&self) {
+        self.scroll.scroll_to_bottom();
     }
 
     fn render_message(&self, ix: usize, message: &Message, reconnect: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -676,6 +684,7 @@ fn bubble(
         .children(copy);
     div()
         .id(("message", ix))
+        .debug_selector(move || format!("agent-message {ix}"))
         .group(SharedString::from(format!("message-{ix}")))
         .flex()
         .flex_col()

@@ -126,7 +126,7 @@ impl AgentPanel {
             self.unread.remove(id);
         }
         self.chat_list = None;
-        self.scroll.scroll_to_bottom();
+        self.scroll_to_bottom();
         cx.notify();
     }
 

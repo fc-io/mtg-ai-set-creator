@@ -78,7 +78,7 @@ impl AgentPanel {
         if let Some(id) = self.tracked.as_ref().and_then(|tracked| tracked.id.clone()) {
             self.open_chat(&id, cx);
         }
-        self.scroll.scroll_to_bottom();
+        self.scroll_to_bottom();
         self.focus(window, cx);
     }
 
