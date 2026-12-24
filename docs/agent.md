@@ -513,6 +513,66 @@ ones:
   value, the field of a pattern, …). A `checks.toml` the answer wrote
   with a mistake is a problem of that file.
 
+## Reviewing answers before writing them
+
+Settings ▸ Agent ▸ **Review answers before writing them**
+(`review_answers`, off by default, [settings.md](settings.md)) adds one
+pass before an answer's changes are written: the model reviews its own
+draft and returns a corrected one (`agent/self_review.rs`, AI prompt
+`agent-self-review`). It costs a second answer each time, so it is off
+unless you want the extra care.
+
+**How it goes.** When the answer to your message arrives and its actions
+block parses, nothing is written yet. The app sends one more message in
+the same chat and CLI session, with no message of yours in the chat;
+meanwhile the status says **Reviewing the answer… 0:12** (none of the
+review's text streams in). The message has your request, the whole
+draft (its actions block too, up to 30,000 characters) and what to
+verify:
+
+1. the request is fulfilled exactly: every card, field and change asked
+   for, with the names, counts, colors and rarities asked for, and
+   nothing else;
+2. modern Oracle templating;
+3. numbers from the set's facts, goals and card list, not the model's own
+   counting;
+4. consistent with the lore, the set's own rules, creature types and
+   keywords, and the existing cards;
+5. no card breaks the set's own checks ([checks.md](checks.md)) or the
+   lints.
+
+The model answers `NO CHANGES`, or a sentence on what it corrected and
+the whole corrected actions block (every action, changed or not), which
+replaces the draft's. Then the answer goes the usual way: its list of
+changes, written at once, checked, and repaired once if the check finds
+problems ([Checking the agent's changes](#checking-the-agents-changes)).
+The chat shows the draft's text with a note under it:
+
+- "Reviewed before writing: no changes.";
+- "Reviewed before writing: corrected the answer. Used “enters”, and
+  made the third card common as asked.";
+- a review whose actions don't parse, or that fails, leaves the draft as
+  it came: "Reviewed before writing: the review's actions didn't parse,
+  so the first answer is written." / "Couldn't review the answer (…); it
+  is written as it came."
+
+**What isn't reviewed.** An answer with no changes (only text, or only
+opening a card), one whose actions block was cut off or broken (it gets
+the usual retry instead), a request for a fresh value of one field, a
+repair round, and big jobs: an answer that says something is
+`"remaining"` and the job's follow-up rounds
+([Big requests](#big-requests)). A job's rounds are batches of one
+request; reviewing each would double the time and tokens of a run that
+can be hundreds of rounds, and a batch can't be judged against the whole
+request anyway. The mechanical check and repair still runs after every
+round, which catches what is checkable (templating, the set's checks,
+text fit).
+
+Stop ends the review with the answer (nothing is written). The stub
+answers a review with `NO CHANGES`. The eval suite measures what it
+gains: `agent-eval --self-review on|off`
+([agent-evals.md](agent-evals.md#the-self-review)).
+
 ## Queued prompts
 
 While a chat's request is under way (its follow-up rounds and writing its

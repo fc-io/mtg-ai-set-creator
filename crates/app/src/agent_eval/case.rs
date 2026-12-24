@@ -68,6 +68,10 @@ pub struct Scripted {
     /// The answer to a repair round (`--repair on`), if any.
     #[serde(default)]
     pub repair: Option<String>,
+    /// The answer to the self-review (`--self-review on`); left out,
+    /// `NO CHANGES`.
+    #[serde(default)]
+    pub review: Option<String>,
 }
 
 impl Case {

@@ -155,6 +155,10 @@ impl AgentBackend for ScriptStub {
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
         self.got.lock().unwrap().push(request.message.clone());
+        // A review takes no step: the draft stands.
+        if request.message.starts_with(super::self_review::REVIEW_REQUEST) {
+            return async { Ok(AgentReply::text(super::self_review::NO_CHANGES)) }.boxed();
+        }
         if request.message.starts_with(super::check::REPAIR_REQUEST) {
             let unfixed = {
                 let mut steps = self.steps.lock().unwrap();

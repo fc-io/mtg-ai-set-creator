@@ -21,6 +21,7 @@ fn options(evals: &Path, results: &Path) -> Options {
         tag: None,
         judge: false,
         repair: false,
+        self_review: false,
         compare: None,
         timeout: Duration::from_secs(30),
         keep: false,
@@ -290,4 +291,38 @@ fn the_newer_checks_pass_and_fail() {
     assert!(run("kind = \"nowhere\"\nfield = \"type_line\"\nabsent = [\"Wisp\", \"east\"]").passed);
     let reminders = run("kind = \"reminders\"");
     assert!(!reminders.passed && reminders.detail.contains("card/tale.toml"), "{reminders:?}");
+}
+
+/// A first answer with an old ETB wording, and a self-review that
+/// corrects it before it is written: no repair needed, a better score,
+/// and the review in the report.
+#[test]
+fn measures_the_self_review() {
+    let dir = tiny_evals();
+    let cases = dir.path().join("cases");
+    std::fs::remove_file(cases.join("b-fail.toml")).unwrap();
+    let text = std::fs::read_to_string(cases.join("a-pass.toml")).unwrap();
+    let sloppy = text.replace(
+        r#"power = \"2\""#,
+        r#"rules_text = \"When Hound enters the battlefield, draw a card.\"\npower = \"2\""#,
+    );
+    assert_ne!(sloppy, text);
+    // The review answers with the case's own (clean) answer.
+    let quotes = "'".repeat(3);
+    let answer = text.split(&format!("answer = {quotes}")).nth(1).unwrap().split(&quotes).next().unwrap();
+    let corrected = answer.replace("```actions", "Used the modern wording.\n\n```actions");
+    let review = format!("{}\nreview = {quotes}{corrected}{quotes}\n", sloppy.trim_end());
+    std::fs::write(cases.join("a-pass.toml"), review).unwrap();
+    let mut options = options(dir.path(), &dir.path().join("results"));
+    let without = run(&options).unwrap();
+    let case = without.case("a-pass").unwrap();
+    assert!(case.review.is_none() && !without.self_review);
+    assert!(case.new_warnings.iter().any(|lint| lint.starts_with("etb-wording")), "{case:#?}");
+    options.self_review = true;
+    let with = run(&options).unwrap();
+    let case = with.case("a-pass").unwrap();
+    assert_eq!(case.review.as_ref().map(|review| review.outcome.as_str()), Some("corrected"), "{case:#?}");
+    assert!(case.new_warnings.is_empty(), "{case:#?}");
+    assert!(with.self_review && with.overall.score > without.overall.score);
+    assert!(with.markdown(None).contains("- Self-review: corrected"), "{}", with.markdown(None));
 }

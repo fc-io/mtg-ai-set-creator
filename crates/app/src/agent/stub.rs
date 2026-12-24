@@ -39,9 +39,10 @@ impl AgentBackend for StubBackend {
             if request.message.starts_with("Fill skeleton gaps:") {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
-            // And for a follow-up round or a repair, so its status shows.
+            // And for a follow-up round, a repair or a review, so its status shows.
             if request.message.starts_with(super::prompt::FOLLOW_UP_REQUEST)
                 || request.message.starts_with(super::check::REPAIR_REQUEST)
+                || request.message.starts_with(super::self_review::REVIEW_REQUEST)
             {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
@@ -126,6 +127,10 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     }
     if message.starts_with(super::check::REPAIR_REQUEST) {
         return super::stub_repair::repair(context, message);
+    }
+    // Reviewing its own answer: the stub finds it right.
+    if message.starts_with(super::self_review::REVIEW_REQUEST) {
+        return AgentReply::text(super::self_review::NO_CHANGES);
     }
     if let Some(n) = test_card_count(&lower) {
         return test_cards(context, 1, n, TEST_BATCH);

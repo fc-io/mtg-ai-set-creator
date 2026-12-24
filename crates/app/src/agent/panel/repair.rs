@@ -46,6 +46,19 @@ impl AgentPanel {
         self.checks.unwrap_or_else(|| crate::settings::get_bool(crate::settings::Key::CheckChanges))
     }
 
+    /// Whether answers are reviewed before they are written: Settings ▸
+    /// Agent ▸ Review answers before writing them (tests set it on the
+    /// panel; [`crate::agent::self_review`]).
+    pub(super) fn review_on(&self) -> bool {
+        self.review.unwrap_or_else(|| crate::settings::get_bool(crate::settings::Key::ReviewAnswers))
+    }
+
+    /// Tests: answers reviewed or not whatever the setting says.
+    #[cfg(test)]
+    pub(super) fn set_review(&mut self, on: bool) {
+        self.review = Some(on);
+    }
+
     /// Tests: checks on or off whatever the setting says.
     #[cfg(test)]
     pub(super) fn set_checks(&mut self, on: bool) {

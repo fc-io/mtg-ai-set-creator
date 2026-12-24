@@ -33,6 +33,10 @@ pub struct Report {
     /// The app's check-and-repair round ran after each answer.
     #[serde(default)]
     pub repair: bool,
+    /// Each answer was reviewed once before it was written
+    /// (`agent/self_review.rs`).
+    #[serde(default)]
+    pub self_review: bool,
     pub cases: Vec<CaseReport>,
     pub overall: Overall,
 }
@@ -65,6 +69,31 @@ pub struct Repair {
     pub usage: Option<Usage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// What reviewing the answer before writing it did
+/// (`agent/self_review.rs`): `kept`, `corrected`, `unparsed` or
+/// `failed: …`, and what the review cost (in the case's time and tokens
+/// too).
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct Review {
+    pub outcome: String,
+    pub seconds: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+}
+
+impl Review {
+    pub fn of(review: &crate::agent::self_review::Review) -> Review {
+        use crate::agent::self_review::Outcome;
+        let outcome = match &review.outcome {
+            Outcome::Kept => "kept".to_string(),
+            Outcome::Corrected => "corrected".to_string(),
+            Outcome::Unparsed => "unparsed".to_string(),
+            Outcome::Failed(err) => format!("failed: {err}"),
+        };
+        Review { outcome, seconds: review.seconds, usage: review.usage }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -108,6 +137,9 @@ pub struct CaseReport {
     /// The repair round, when one ran ([`Repair`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repair: Option<Repair>,
+    /// The self-review, when one ran ([`Review`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
     pub checks: Vec<CheckResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judge: Option<JudgeScore>,
@@ -247,6 +279,7 @@ impl Report {
         let _ = writeln!(out, "- Commit: {}", self.commit);
         let _ = writeln!(out, "- Judge: {}", if self.judge { "on" } else { "off" });
         let _ = writeln!(out, "- Check and repair: {}", if self.repair { "on" } else { "off" });
+        let _ = writeln!(out, "- Self-review: {}", if self.self_review { "on" } else { "off" });
         if let Some((_, path)) = before {
             let _ = writeln!(out, "- Compared with: {path}");
         }
@@ -281,6 +314,9 @@ impl Report {
                     "- Repair round: {} problems asked, {} left, {:.1} s{error}",
                     repair.asked, repair.left, repair.seconds
                 );
+            }
+            if let Some(review) = &case.review {
+                let _ = writeln!(out, "- Self-review: {}, {:.1} s", review.outcome, review.seconds);
             }
             if case.salvaged {
                 let _ = writeln!(out, "- The actions block was salvaged or cut off");

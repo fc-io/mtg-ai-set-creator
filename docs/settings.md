@@ -85,6 +85,7 @@ lists them as developer overrides.
 | `agent` | `claude_model` | `sonnet` | `MTG_CLAUDE_MODEL` | The Claude CLI's model: its aliases and model ids, or Custom… for any id |
 | `agent` | `reasoning_effort` | (the CLI's own) | `MTG_REASONING_EFFORT` | How long the agent thinks: `low`, `medium`, `high`, `xhigh` or `max`. Default: Codex's `model_reasoning_effort` (else `xhigh`), Claude's own (no `--effort`) ([agent.md](agent.md#reasoning-effort)) |
 | `agent` | `check_changes` | `true` | `MTG_CHECK_CHANGES` | Check the files each answer wrote (the card parses, new lint errors and warnings, text that doesn't fit) and ask the agent once to fix what it got wrong ([agent.md](agent.md#checking-the-agents-changes)) |
+| `agent` | `review_answers` | `false` | `MTG_REVIEW_ANSWERS` | Before an answer's changes are written, send it back once in the same session to check it against the request, Oracle templating, the set's facts, the lore and the set's own checks, and write its correction instead; costs a second answer each time ([agent.md](agent.md#reviewing-answers-before-writing-them)) |
 | `art` | `backend` | `auto` | `MTG_ART` | `auto`, `codex`, `openai`, `fal`, `mflux` or `placeholder` ([art.md](art.md#backends)) |
 | `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Images drawn at once: a batch's cards ("Generate art for cards without art"), and Codex runs for several images (1–8; Codex uses at most 3, [art.md](art.md#codex)) |
 | `art` | `openai_model` | `gpt-image-1` | `MTG_OPENAI_IMAGE_MODEL` | The OpenAI Images API's model |

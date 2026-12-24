@@ -30,6 +30,7 @@ cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
 | `--model <id>`, `--effort <effort>` | The model and reasoning effort, as the panel's header picks them; default: the settings' (`MTG_CODEX_MODEL`, `MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`), else the CLI's own. |
 | `--cases <id>,…`, `--tag <tag>` | Only these cases. |
 | `--repair on\|off` | Run the panel's check-and-repair round after each answer, or not ([The repair round](#the-repair-round)); default: the Check and fix the agent's changes setting (on). |
+| `--self-review on\|off` | Review each answer once before it is written, as the panel does ([The self-review](#the-self-review)); default: the Review answers before writing them setting (off). |
 | `--judge` | Also ask the backend to score each answer ([The judge](#the-judge)); one more request per case. Off by default. |
 | `--compare <report.json>` | Show each score's change against an earlier report. |
 | `--evals <dir>` | The folder with `cases/` and `fixtures/` (default `./evals`, else the checkout's). |
@@ -56,7 +57,9 @@ For each case the runner:
    panel makes: the Codex or Claude CLI with `prompt::SYSTEM_PROMPT` and
    `prompt::user_prompt`, the answer read with `actions::parse_reply`. It
    goes one-shot (a new chat's first message with no history; the CLI
-   keeps no session);
+   keeps no session). With `--self-review on`, an answer that changes
+   something is sent back once for review first, and the correction (if
+   any) is what is written ([The self-review](#the-self-review));
 4. writes the answer's actions with `agent::apply_files`, the window-free
    core of `Workspace::apply_agent_batch`: cards created and updated (with
    their placeholder art), lore pages, renames with their references,
@@ -91,6 +94,9 @@ Every case reports:
   check measures it), or new cards whose text doesn't;
 - **repair**: with `--repair on`, the problems the check found and how
   many were left after the repair round (`2→0`);
+- **review**: with `--self-review on`, whether the review kept the
+  answer or corrected it (in the report's case details; its time and
+  tokens count in the case's);
 - **time** and **tokens** (input, cached, output) as the CLI reports them,
   and the cost when it says (Claude);
 - the judge's scores, with `--judge`.

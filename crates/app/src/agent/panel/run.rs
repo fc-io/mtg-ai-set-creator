@@ -39,6 +39,9 @@ pub(super) struct Run {
     pub(super) round: Option<String>,
     /// A repair round's status ("Fixing 2 problems", [`super::repair`]).
     pub(super) repair: Option<String>,
+    /// The answer is in and being reviewed before it is written
+    /// ([`crate::agent::self_review`]): "Reviewing the answer".
+    pub(super) reviewing: bool,
     /// When the request started (its first round, for a follow-up round).
     pub(super) started: Instant,
     /// Holds new art runs back while an agent request is on its way
@@ -55,6 +58,7 @@ impl Run {
             searching: false,
             round: None,
             repair: None,
+            reviewing: false,
             started: Instant::now(),
             hold: None,
         }
@@ -222,6 +226,9 @@ impl AgentPanel {
         };
         let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
+        // Reviewed before it is written: an answer to a message, not a
+        // job's round, a repair or a fresh value.
+        let review = self.review_on() && !request.round && request.repair.is_none() && request.fresh.is_none();
         let gate = self.art_gate.clone();
         let chat = match &id {
             Some(id) => self.chat_mut(id),
@@ -266,7 +273,8 @@ impl AgentPanel {
             if context.fresh.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
             }
-            backend.reply(AgentRequest { context, message, history, stream: Some(stream), chat: session }).await
+            let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
+            crate::agent::self_review::reply(&*backend, request, review).await
         });
         let landing = Landing {
             backend: name,
@@ -291,7 +299,13 @@ impl AgentPanel {
                 while let Some(chunk) = chunks.next().await {
                     let alive = this.update(cx, |this, cx| {
                         if let Some(run) = this.chat_mut(&id).and_then(|chat| chat.run.as_mut()) {
-                            run.streamed.push_str(&chunk);
+                            // The review's text isn't shown, only its status.
+                            if chunk == crate::agent::self_review::REVIEWING {
+                                run.reviewing = true;
+                                run.streamed.clear();
+                            } else if !run.reviewing {
+                                run.streamed.push_str(&chunk);
+                            }
                             let streamed = run.streamed.chars().count();
                             this.track_stream(&id, streamed);
                         }
@@ -495,7 +509,11 @@ impl AgentPanel {
         }
         let mut message = Message::new(Role::Agent, reply.text.clone());
         message.backend = landing.backend.clone();
-        message.note = notice;
+        // What reviewing it before writing it did, under it.
+        message.note = match (notice, reply.review.as_ref().map(|review| review.note())) {
+            (Some(notice), Some(review)) => Some(format!("{notice}\n{review}")),
+            (notice, review) => notice.or(review),
+        };
         let mut actions = reply.actions.clone();
         for action in &mut actions {
             if let AgentAction::CreateCard { folder, .. } = action

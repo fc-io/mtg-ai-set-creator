@@ -31,7 +31,7 @@ use report::{CaseReport, Report};
 use snapshot::Snapshot;
 
 pub const USAGE: &str = "agent-eval [--backend auto|codex|claude|stub|scripted] [--model <id>] [--effort <effort>] \
-[--cases <id>,…] [--tag <tag>] [--repair on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
+[--cases <id>,…] [--tag <tag>] [--repair on|off] [--self-review on|off] [--judge] [--compare <report.json>] [--evals <dir>] [--results <dir>] [--timeout <s>] \
 [--keep] [--list]";
 
 /// Which backend answers.
@@ -86,6 +86,10 @@ pub struct Options {
     /// Check the answer's changes and send one repair round for the
     /// problems it brought, as the panel does (`agent/check.rs`).
     pub repair: bool,
+    /// Review each answer once before writing it, as the panel does with
+    /// Settings ▸ Agent ▸ Review answers before writing them
+    /// (`agent/self_review.rs`).
+    pub self_review: bool,
     pub compare: Option<PathBuf>,
     pub timeout: Duration,
     /// Keep each case's set copy (its path is printed).
@@ -117,7 +121,8 @@ fn backend(options: &Options) -> anyhow::Result<Option<Arc<dyn AgentBackend>>> {
     })
 }
 
-/// A case's scripted answers (the first, and a repair round's), read as
+/// A case's scripted answers (the first, a repair round's and a
+/// self-review's), read as
 /// an LLM's would be.
 struct Scripted(case::Scripted);
 
@@ -127,9 +132,13 @@ impl AgentBackend for Scripted {
     }
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
-        let answer = match request.message.starts_with(crate::agent::check::REPAIR_REQUEST) {
-            true => self.0.repair.clone().unwrap_or_else(|| "Nothing to fix.".into()),
-            false => self.0.answer.clone(),
+        let message = &request.message;
+        let answer = if message.starts_with(crate::agent::check::REPAIR_REQUEST) {
+            self.0.repair.clone().unwrap_or_else(|| "Nothing to fix.".into())
+        } else if message.starts_with(crate::agent::self_review::REVIEW_REQUEST) {
+            self.0.review.clone().unwrap_or_else(|| crate::agent::self_review::NO_CHANGES.into())
+        } else {
+            self.0.answer.clone()
         };
         async move { Ok(crate::agent::actions::parse_reply(&request.context, &answer)) }.boxed()
     }
@@ -165,15 +174,21 @@ pub fn context(root: &Path, open: Option<&str>, tabs: &[String]) -> anyhow::Resu
     Ok(context)
 }
 
-/// `request` answered by `backend`, given up after `timeout` (dropping the
-/// answer kills the CLI).
-fn ask(backend: &dyn AgentBackend, request: AgentRequest, timeout: Duration) -> anyhow::Result<AgentReply> {
+/// `request` answered by `backend` (and reviewed once before it counts,
+/// with `review`: [`crate::agent::self_review::reply`]), given up after
+/// `timeout` (dropping the answer kills the CLI).
+fn ask(
+    backend: &dyn AgentBackend,
+    request: AgentRequest,
+    review: bool,
+    timeout: Duration,
+) -> anyhow::Result<AgentReply> {
     let (tx, rx) = futures::channel::oneshot::channel::<()>();
     std::thread::spawn(move || {
         std::thread::sleep(timeout);
         tx.send(()).ok();
     });
-    let reply = backend.reply(request);
+    let reply = Box::pin(crate::agent::self_review::reply(backend, request, review));
     match futures::executor::block_on(futures::future::select(reply, rx)) {
         futures::future::Either::Left((reply, _)) => reply,
         futures::future::Either::Right(_) => bail!("timed out after {} s", timeout.as_secs()),
@@ -222,10 +237,11 @@ fn run_case_in(
         chat: None,
     };
     let started = Instant::now();
-    let reply = ask(backend, request, options.timeout);
+    let reply = ask(backend, request, options.self_review, options.timeout);
     report.seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
     let reply = reply?;
     report.usage = reply.usage;
+    report.review = reply.review.as_ref().map(report::Review::of);
     if let Some(ran) = &reply.ran {
         report.model.clone_from(&ran.model);
         report.tool.clone_from(&ran.tool);
@@ -276,7 +292,7 @@ fn run_case_in(
             stream: None,
             chat: None,
         };
-        match ask(backend, request, options.timeout) {
+        match ask(backend, request, false, options.timeout) {
             Ok(answer) => report.judge = judge::parse(&answer.text),
             Err(err) => eprintln!("{}: the judge failed: {err:#}", case.id),
         }
@@ -312,7 +328,7 @@ fn repair(
         chat: None,
     };
     let started = Instant::now();
-    let answer = ask(backend, request, options.timeout);
+    let answer = ask(backend, request, false, options.timeout);
     let seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
     report.seconds += seconds;
     let mut repair = report::Repair { asked, left: asked, seconds, ..Default::default() };
@@ -404,6 +420,7 @@ pub fn run(options: &Options) -> anyhow::Result<Report> {
         commit: commit(&options.evals),
         judge: options.judge,
         repair: options.repair,
+        self_review: options.self_review,
         ..Default::default()
     };
     for (n, case) in cases.iter().enumerate() {
@@ -463,6 +480,12 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         Some("off") => false,
         Some(other) => bail!("--repair takes on or off, not {other}"),
     };
+    let self_review = match flags.value("--self-review")?.as_deref() {
+        None => crate::settings::get_bool(crate::settings::Key::ReviewAnswers),
+        Some("on") => true,
+        Some("off") => false,
+        Some(other) => bail!("--self-review takes on or off, not {other}"),
+    };
     let timeout = flags.number("--timeout", 1..=7200u64, || "--timeout takes seconds, 1 to 7200".into())?;
     let options = Options {
         model: flags.value("--model")?,
@@ -471,6 +494,7 @@ fn parse_args(args: &[String]) -> anyhow::Result<(Options, bool)> {
         compare: flags.value("--compare")?.map(PathBuf::from),
         judge: flags.switch("--judge"),
         repair,
+        self_review,
         keep: flags.switch("--keep"),
         timeout: Duration::from_secs(timeout.unwrap_or(600)),
         evals,

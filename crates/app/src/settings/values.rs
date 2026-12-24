@@ -97,6 +97,7 @@ pub enum Key {
     ClaudeModel,
     ReasoningEffort,
     CheckChanges,
+    ReviewAnswers,
     ArtBackend,
     ArtParallel,
     OpenAiImageModel,
@@ -147,7 +148,7 @@ const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("eng
 const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
 
 impl Key {
-    pub const ALL: [Key; 31] = [
+    pub const ALL: [Key; 32] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
@@ -155,6 +156,7 @@ impl Key {
         Key::ClaudeModel,
         Key::ReasoningEffort,
         Key::CheckChanges,
+        Key::ReviewAnswers,
         Key::ArtBackend,
         Key::ArtParallel,
         Key::OpenAiImageModel,
@@ -185,7 +187,7 @@ impl Key {
         use Key::*;
         match self {
             Zoom | CardNames => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges | ReviewAnswers => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -208,6 +210,7 @@ impl Key {
             ClaudeModel => "claude_model",
             ReasoningEffort => "reasoning_effort",
             CheckChanges => "check_changes",
+            ReviewAnswers => "review_answers",
             ArtParallel => "parallel",
             OpenAiImageModel => "openai_model",
             ArtQuality => "openai_quality",
@@ -250,6 +253,7 @@ impl Key {
             ClaudeModel => "MTG_CLAUDE_MODEL",
             ReasoningEffort => "MTG_REASONING_EFFORT",
             CheckChanges => "MTG_CHECK_CHANGES",
+            ReviewAnswers => "MTG_REVIEW_ANSWERS",
             ArtBackend => "MTG_ART",
             ArtParallel => "MTG_ART_PARALLEL",
             OpenAiImageModel => "MTG_OPENAI_IMAGE_MODEL",
@@ -293,7 +297,7 @@ impl Key {
             FalModel => "fal-ai/flux/dev",
             MfluxModel => "schnell",
             MfluxSteps => "4",
-            RenderLog | LayoutOverlay => "false",
+            RenderLog | LayoutOverlay | ReviewAnswers => "false",
             ReopenLast | CheckChanges => "true",
             RecentMax => "20",
             // The OAuth App's client ID: `MTG_GITHUB_CLIENT_ID` at build time
@@ -325,7 +329,7 @@ impl Key {
             RecentMax => Kind::Number { min: 1, max: 100 },
             SyncDelay => Kind::Number { min: 1, max: 60 },
             RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate | CheckUpdates | OfferInstaller
-            | CheckChanges => Kind::Bool,
+            | CheckChanges | ReviewAnswers => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
@@ -346,6 +350,7 @@ impl Key {
             ClaudeModel => "Claude model",
             ReasoningEffort => "Reasoning effort",
             CheckChanges => "Check and fix the agent's changes",
+            ReviewAnswers => "Review answers before writing them",
             ArtBackend => "Backend",
             ArtParallel => "Images at once",
             OpenAiImageModel => "OpenAI model",
@@ -398,6 +403,10 @@ impl Key {
             CheckChanges => {
                 "After each answer, check the files it wrote (lints, art prompts, text that doesn't fit) and ask \
                  the agent once to fix what it got wrong."
+            }
+            ReviewAnswers => {
+                "Before an answer's changes are written, ask the agent once to check it against the request, the \
+                 set and its checks, and correct it. Each answer takes longer and uses more tokens."
             }
             ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",

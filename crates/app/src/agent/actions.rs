@@ -59,6 +59,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let Some(block) = block(answer) else {
         return reply;
     };
+    reply.answer = Some(answer.to_string());
     let value = match block {
         Block::Whole(value) => value,
         Block::CutOff(err) => {

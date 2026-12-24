@@ -41,6 +41,7 @@ pub mod refs;
 pub mod rename;
 pub mod review;
 pub mod scryfall;
+pub mod self_review;
 pub mod session;
 pub mod stub;
 pub mod stub_repair;
@@ -197,6 +198,12 @@ pub struct AgentReply {
     pub ran: Option<ran::RanWith>,
     /// The tokens the run used, when the backend says ([`ran::Usage`]).
     pub usage: Option<ran::Usage>,
+    /// The whole answer as the model wrote it, its actions block
+    /// included, when it had one ([`actions::parse_reply`]): what the
+    /// self-review shows the model ([`self_review`]).
+    pub answer: Option<String>,
+    /// What reviewing it before writing it did ([`self_review`]).
+    pub review: Option<self_review::Review>,
 }
 
 impl AgentReply {

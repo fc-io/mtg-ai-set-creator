@@ -40,6 +40,8 @@ mod review_print;
 mod rounds;
 mod run;
 #[cfg(test)]
+mod self_review_tests;
+#[cfg(test)]
 mod session_tests;
 mod setup_link;
 #[cfg(test)]
@@ -230,6 +232,9 @@ pub struct AgentPanel {
     /// Whether answers' changes are checked ([`repair`]); `None`: as the
     /// setting says (tests set it).
     checks: Option<bool>,
+    /// Whether answers are reviewed before they are written, over the
+    /// setting (tests; [`crate::agent::self_review`]).
+    review: Option<bool>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -301,6 +306,7 @@ impl AgentPanel {
             tracked: None,
             art_gate: crate::art::gate::global(),
             checks: None,
+            review: None,
             _subscriptions: subscriptions,
         }
     }
@@ -581,6 +587,8 @@ impl AgentPanel {
         }));
         let label = if run.searching {
             "Looking for similar real cards on Scryfall"
+        } else if run.reviewing {
+            "Reviewing the answer"
         } else if let Some(round) = &run.round {
             round.as_str()
         } else if let Some(repair) = &run.repair {

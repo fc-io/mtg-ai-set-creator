@@ -886,7 +886,13 @@ adds 10 more, and it follows every new commit
   card at a readable size) and sends the agent one repair round for
   what it got wrong: "Checked the changes: 2 problems, asking the agent
   to fix them", then "Fixed 2 problems"; Settings ▸ Agent turns it off
-  ([agent.md](agent.md#checking-the-agents-changes)).
+  ([agent.md](agent.md#checking-the-agents-changes)). The checks
+  include the set's own, from `checks.toml` ([checks.md](checks.md)).
+  Settings ▸ Agent ▸ **Review answers before writing them** (off by
+  default; it costs time) has the agent check each answer against the
+  request, the set and its checks once more, and correct it, before
+  anything is written ("Reviewing the answer…";
+  [agent.md](agent.md#reviewing-answers-before-writing-them)).
   The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a big job ("translate all 380 cards to
   Swedish") goes on in rounds by itself until it is done ("Round 7 · 68

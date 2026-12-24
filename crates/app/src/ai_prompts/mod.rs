@@ -171,7 +171,7 @@ pub fn all() -> Vec<PromptDoc> {
             purpose: "The user message of an agent request that starts a CLI session (a chat's first message, or the first in a new session), and of every request without one (the stub, a fresh value, a merge): the set as it is now and the message typed in the chat (or a button's request). Later messages of the chat send only what changed (Resumed session message).",
             backend: "The agent backend (Codex CLI on stdin, Claude CLI as its prompt).",
             fixed: || prompt::user_prompt(&AgentContext::default(), &[], "<the message>"),
-            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); in a set not in English, its dictionary's words and how its translated cards are worded (English → translation pairs for the cards most like the open card or the message, then the most recently changed, up to 5,000 characters); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the thread: the newest messages whole, the app's errors among them (“App (error): …”, so the agent can put right what didn't apply), as many as fit 120,000 characters (only one over that by itself is cut, saying how many characters are missing), older ones as one summary of what the user asked and what the answers changed, with values; in a new session seeded from a chat that was summarized (Chat summary), that summary before the newest messages instead, and for Codex where the whole chat is (.mtg/agent/chats/<id>.json, the one file it may read); the message.",
+            dynamic: "set.toml (and goals.toml); the lore pages marked “Agent: always” in full (the set's own rules, up to 8,000 characters); one line per card (file, name, cost, type, rarity, number, P/T, rules, whether it has flavor text and an art prompt); in a set not in English, its dictionary's words and how its translated cards are worded (English → translation pairs for the cards most like the open card or the message, then the most recently changed, up to 5,000 characters); the set's goals and the 8 biggest gaps (when the set has goals or archetypes); a digest of the lore with the pages linked to the open card in full; the print runs and booster files with their status (see Print runs and boosters); the set's own checks (checks.toml: how to write one with set_check, and the set's, a line each); the open card's TOML and its lints; the earlier versions of the open card and of cards referenced with @ or named in the message (see Earlier versions of cards); the thread: the newest messages whole, the app's errors among them (“App (error): …”, so the agent can put right what didn't apply), as many as fit 120,000 characters (only one over that by itself is cut, saying how many characters are missing), older ones as one summary of what the user asked and what the answers changed, with values; in a new session seeded from a chat that was summarized (Chat summary), that summary before the newest messages instead, and for Codex where the whole chat is (.mtg/agent/chats/<id>.json, the one file it may read); the message.",
             current: Some(current_always),
             example: |sample| {
                 format!(
@@ -330,6 +330,32 @@ pub fn all() -> Vec<PromptDoc> {
                 let message = crate::agent::check::repair_request(&found);
                 let mut out = String::new();
                 part(&mut out, "The message (a made-up problem on the set's first card)", &message);
+                part(&mut out, "The whole request", &agent_prompt(sample, &message));
+                out
+            },
+        },
+        PromptDoc {
+            id: "agent-self-review",
+            title: "Self-review",
+            purpose: "Sent by itself, with Settings ▸ Agent ▸ Review answers before writing them on (off by default), when an answer to a message arrives that changes something and parsed whole: before anything is written, the model checks its draft against the request, Oracle templating, the set's facts, the lore and the set's own checks, and answers NO CHANGES or the whole corrected actions block, which is written instead. Not for a big job's rounds (nor an answer that leaves items for them), repair rounds or fresh values.",
+            backend: "The agent backend, in the same chat and session, as a message with the request context; the chat shows no message for it, only “Reviewing the answer…” while it runs and a note under the answer.",
+            fixed: || {
+                let draft = crate::agent::AgentReply {
+                    answer: Some("<your answer, with its actions block>".into()),
+                    ..Default::default()
+                };
+                crate::agent::self_review::request("<the request>", &draft)
+            },
+            dynamic: "The user's message, and the whole answer as the model wrote it (its actions block included, up to 30,000 characters). Then the request context (in a resumed session, only what changed).",
+            current: None,
+            example: |sample| {
+                let draft = crate::agent::AgentReply {
+                    answer: Some("Here is a removal spell.\n```actions\n{\"actions\": [{\"type\": \"create_card\", \"filename\": \"cinder_snap.toml\", \"toml\": \"name = \\\"Cinder Snap\\\"\\n…\"}]}\n```".into()),
+                    ..Default::default()
+                };
+                let message = crate::agent::self_review::request(SAMPLE_MESSAGE, &draft);
+                let mut out = String::new();
+                part(&mut out, "The message (a made-up answer to the sample message)", &message);
                 part(&mut out, "The whole request", &agent_prompt(sample, &message));
                 out
             },
