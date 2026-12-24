@@ -921,8 +921,9 @@ Every LLM backend shares two modules, so they behave the same:
   agent can do: it never claims a change that isn't in the actions block.
   `user_prompt` adds `set.toml` and `goals.toml` (the goals, from that file
   or an older `set.toml`'s `[targets]`), one line per card
-  (file, name, cost, type, rarity, number, P/T, rules, whether it has
-  flavor text and an art prompt, or "3 art_prompts" for a list), when the set has goals or
+  (file, name, cost with its mana value as the rules count it, `{1}{R} (2)`, type, rarity, number, P/T, rules, whether it has
+  flavor text and an art prompt, or "3 art_prompts" for a list), the
+  set facts ([below](#set-facts)), when the set has goals or
   archetypes the set's goals as counts (`card::design::goals_summary`:
   which set the goals are based on, rarities, colors, types, curve) and the eight biggest gaps
   against them (`card::design::gap_summary`, e.g. "Red common: 1 of 4
@@ -944,6 +945,11 @@ Every LLM backend shares two modules, so they behave the same:
   much has streamed, then the new cards it created,
   its error or Stop; the stub waits 2.5 s before answering it, so the
   progress shows as it would.
+  The system prompt says to use these numbers as they are and never
+  count, average or number cards by hand, and to leave `collector_number`
+  out: the app numbers new cards ([Applied changes](#applied-changes))
+  and keeps the set in order. It also draws the set keywords' reminder
+  text by itself, so the model leaves it out.
 - `agent/actions.rs` — what the model's answer means. The answer is plain
   text, then optionally one fenced block:
 
@@ -1098,6 +1104,33 @@ another language the prompt asks every `create_keyword` for its `lang`
 name and reminder; one without a name there gets a warning line in its
 review item ("⚠ No Swedish name: the Swedish cards won't get reminder
 text"), with nothing translated for it.
+
+### Set facts
+
+The request has a section of facts the app computes from the cards, so the
+model doesn't count or derive them (`card::set_facts`, a line each, lists
+cut to their top 10 so it stays small in a big set; basic lands left out
+of the counts, as the goals leave them out; none for a set without
+cards). From the sample set:
+
+```
+# Set facts (computed by the app; don't recount)
+- 37 cards (1 basic land apart): 13 common, 9 uncommon, 8 rare, 6 mythic
+- Color (common/uncommon/rare/mythic): White 8 (2/2/2/2), Blue 7 (2/1/2/2), Black 2 (1/0/0/1), …
+- Types (an artifact creature counts in both): 19 creature, 7 instant, 1 sorcery, …
+- Nonland curve, mana value 0 to 7+: 2 / 8 / 5 / 6 / 4 / 5 / 5 / 1
+- Creatures by mana value (count, average P/T): 0: 2 (0.5/1.5), 1: 4 (1.0/1.0), 3: 3 (2.0/2.0), …
+- Creature types (top 10 of 19): Dragon 4, Human 4, Spirit 4, Angel 3, Wizard 3, …
+- Keywords: Flying 10 (W4 U2 R2 M1 C1), Vigilance 3 (W3), First strike 2 (W2), … (cards, by color group W U B R G M C L)
+- Archetypes (tagged cards; signpost uncommons): WU Skies 0 (no signpost), …, UR Spells 0 (signpost Fire, Turn), …
+- Flavor text on 20 of 37 cards; art_prompt on 37 of 37
+```
+
+The keywords line counts the set's own keywords ("set keyword") and
+Magic's evergreen ones; a card counts once per keyword. A "Duplicate
+names" line (`Shock ×2`, any case, basic lands apart) shows only when
+two cards share a name, and the art prompt count names the first five
+cards without one.
 
 ### Cards an answer creates
 
