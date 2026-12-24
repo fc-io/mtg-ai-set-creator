@@ -81,3 +81,38 @@ fn a_backend_set_after_the_window_opens_stays(cx: &mut TestAppContext) {
     assert_eq!(takes, Some(true));
     workspace.read_with(cx, |this, _| assert_eq!(this.art_backend.name(), "Reference art"));
 }
+
+/// Set when [`picked_by_hand`] runs.
+static PICKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn picked_by_hand() -> Arc<dyn crate::art::ArtBackend> {
+    PICKED.store(true, std::sync::atomic::Ordering::SeqCst);
+    Arc::new(NoArt)
+}
+
+/// Opening a set and its cards' tabs never needs the art backend: a pick
+/// still on its way (the Codex CLI asked, a quarter of a second) holds up
+/// nothing. Asking it anything that waits for the pick (its name, how long
+/// an image takes) on the way would run the chooser here.
+#[gpui_kit::test]
+fn opening_a_set_and_its_tabs_waits_for_no_art_backend(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha", "beta"], cx);
+    workspace.update(cx, |this, _| this.art_backend = Arc::new(crate::art::deferred::Deferred::new(picked_by_hand)));
+    let root = dir.path().to_path_buf();
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_project(root, window, cx);
+        // No file watcher: its thread would wake the test's scheduler.
+        this._watcher = None;
+        this._watch_task = None;
+    });
+    cx.run_until_parked();
+    for name in ["alpha", "beta"] {
+        let path = card(&workspace, name, cx);
+        workspace.update_in(cx, |this, window, cx| this.open_path(path, window, cx));
+        cx.run_until_parked();
+    }
+    assert!(!PICKED.load(std::sync::atomic::Ordering::SeqCst), "something waited for the art backend's pick");
+    // Something that draws does wait for it.
+    workspace.read_with(cx, |this, _| assert_eq!(this.art_backend.name(), "No art"));
+    assert!(PICKED.load(std::sync::atomic::Ordering::SeqCst));
+}
