@@ -39,8 +39,10 @@ impl AgentBackend for StubBackend {
             if request.message.starts_with("Fill skeleton gaps:") {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
-            // And for a follow-up round, so the rounds' status shows.
-            if request.message.starts_with(super::prompt::FOLLOW_UP_REQUEST) {
+            // And for a follow-up round or a repair, so its status shows.
+            if request.message.starts_with(super::prompt::FOLLOW_UP_REQUEST)
+                || request.message.starts_with(super::check::REPAIR_REQUEST)
+            {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
             Ok(answer(&request.context, &request.message))
@@ -61,6 +63,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • add a 4x proxies run / regenerate draft-night / check draft-night\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
 • make 30 test cards (up to 400, 12 a round: the app asks for the rest by itself)\n\
+• create a sloppy (or wordy) red creature named Ash Hound (mistakes for the app's check to find)\n\
 • wait 5 (answers after 5 seconds: try another chat meanwhile)";
 
 /// How many test cards one answer of the stub makes; the rest are its
@@ -120,6 +123,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     }
     if message.starts_with(super::prompt::FOLLOW_UP_REQUEST) {
         return more_test_cards(context, message);
+    }
+    if message.starts_with(super::check::REPAIR_REQUEST) {
+        return super::stub_repair::repair(context, message);
     }
     if let Some(n) = test_card_count(&lower) {
         return test_cards(context, 1, n, TEST_BATCH);
@@ -395,8 +401,9 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
         _ => "multicolor",
     };
     card.color = Some(frame_word.into());
-    card.art_prompt =
-        Some(format!("{name}, a {frame_word} {card_type} — epic fantasy oil painting, dramatic lighting").into());
+    // Only the content: the look comes from the card's art style.
+    card.art_prompt = Some(format!("{name}, a {frame_word} {card_type}, seen in the middle of its work").into());
+    super::stub_repair::with_flaws(&mut card, &lower);
     let art_path = format!("{}/{}.png", card::folders::art_dir_name(&context.root), project::slug(&name));
     let target = context.root.join(&art_path);
     let art_note = if target.exists() { String::new() } else { format!(" with placeholder art in `{art_path}`") };

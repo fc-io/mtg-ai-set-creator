@@ -5,7 +5,9 @@
 //! whose JSON breaks, a failure, or a pause until the test lets it go.
 //! Every answer says how
 //! many cards are left, as a model would. After the script, it makes the
-//! rest, a dozen a round.
+//! rest, a dozen a round. A repair round's message ([`super::check`])
+//! takes no step: the stub fixes what it lists ([`super::stub_repair`]),
+//! unless the script says [`Step::Unfixed`].
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -21,6 +23,11 @@ use super::{AgentAction, AgentBackend, AgentContext, AgentReply, AgentRequest};
 pub enum Step {
     /// The next `n` test cards (fewer when the round asks for fewer).
     Cards(usize),
+    /// As `Cards`, the first of them sloppy (lint warnings for the
+    /// check to find, [`super::stub_repair::with_flaws`]).
+    Sloppy(usize),
+    /// Meant for the next repair round: it answers without fixing.
+    Unfixed,
     /// The last round's cards again, alike: no progress.
     Again,
     /// Only text: no progress.
@@ -85,9 +92,13 @@ impl ScriptStub {
         let mut made = self.made.lock().unwrap();
         let left = |made: usize| self.total.saturating_sub(made);
         let mut reply = match step {
-            Step::Cards(n) => {
+            Step::Cards(n) | Step::Sloppy(n) => {
                 let n = n.min(super::stub::at_most(message).unwrap_or(usize::MAX)).min(left(made.0));
-                let reply = super::stub::test_cards(context, made.0 + 1, made.0 + n, n);
+                let mut reply = super::stub::test_cards(context, made.0 + 1, made.0 + n, n);
+                if let (Step::Sloppy(_), Some(AgentAction::CreateCard { card, .. })) = (step, reply.actions.first_mut())
+                {
+                    super::stub_repair::with_flaws(card, "sloppy");
+                }
                 made.0 += n;
                 made.1 = reply.actions.clone();
                 reply
@@ -119,6 +130,7 @@ impl ScriptStub {
             }
             Step::Fail => anyhow::bail!("the stub failed on purpose"),
             Step::Pause => unreachable!("paused before"),
+            Step::Unfixed => AgentReply::text("I'll leave those as they are."),
         };
         if left(made.0) > 0 {
             let to = self.total;
@@ -143,6 +155,21 @@ impl AgentBackend for ScriptStub {
 
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
         self.got.lock().unwrap().push(request.message.clone());
+        if request.message.starts_with(super::check::REPAIR_REQUEST) {
+            let unfixed = {
+                let mut steps = self.steps.lock().unwrap();
+                let unfixed = steps.front() == Some(&Step::Unfixed);
+                if unfixed {
+                    steps.pop_front();
+                }
+                unfixed
+            };
+            let reply = match unfixed {
+                true => AgentReply::text("I'll leave those as they are."),
+                false => super::stub_repair::repair(&request.context, &request.message),
+            };
+            return async move { Ok(reply) }.boxed();
+        }
         let step = self.next();
         if step != Step::Pause {
             let reply = self.answer(&request.context, &request.message, step);

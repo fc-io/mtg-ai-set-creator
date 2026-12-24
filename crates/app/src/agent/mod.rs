@@ -41,6 +41,7 @@ pub mod review;
 pub mod scryfall;
 pub mod session;
 pub mod stub;
+pub mod stub_repair;
 #[cfg(test)]
 pub mod stub_script;
 pub mod threads;
