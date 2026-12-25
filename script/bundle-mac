@@ -29,7 +29,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="$PATH:$HOME/.cargo/bin"
 
 # The app's name as this build shows it (docs/production-builds.md, "The
 # app's name"; script/app-name): "Card Set Creator (Dev)", "Card Set

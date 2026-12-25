@@ -13,7 +13,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export PATH="$HOME/.cargo/bin:$PATH"
+export PATH="$PATH:$HOME/.cargo/bin"
 
 repo="${MTG_SAMPLE_REPO:-fc-io/mtg-ai-set-creator}"
 version="${1:-}"

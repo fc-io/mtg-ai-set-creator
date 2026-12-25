@@ -6,8 +6,10 @@ images, forked dependencies and exports.
 
 ## Setup
 
-Rust (edition 2024) with cargo in `~/.cargo/bin` (`export PATH="$HOME/.cargo/bin:$PATH"`
-if it isn't on your `PATH`). The app is macOS-first; it also builds and passes its
+Rust (edition 2024) with Cargo on `PATH`. The build scripts use the same
+Cargo as your shell, including wrappers such as `mbx`. They append
+`~/.cargo/bin` as a fallback for rustup and Cargo subcommands.
+The app is macOS-first; it also builds and passes its
 tests on Linux and Windows (checked by CI before platform builds, "CI"
 under "Tests"), but only
 macOS is used so far. On Linux, `script/install-linux-deps` installs

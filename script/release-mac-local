@@ -19,7 +19,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export PATH="$HOME/.cargo/bin:$HOME/.dotnet:$HOME/.dotnet/tools:$PATH"
+export PATH="$HOME/.dotnet:$HOME/.dotnet/tools:$PATH:$HOME/.cargo/bin"
 if [ -z "${DOTNET_ROOT:-}" ] && [ -d "$HOME/.dotnet" ]; then export DOTNET_ROOT="$HOME/.dotnet"; fi
 
 create=
