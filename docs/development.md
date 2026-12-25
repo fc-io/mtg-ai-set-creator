@@ -1535,7 +1535,13 @@ make one more read of the latest text, only the latest is shown, and an
 edit by copy made before it's back reads the text on the spot. A pass over
 the set's cards shares one `card::art_match::ArtFolders`, so `card art/`
 is read once, not for every card and side (`set_cards_in`,
-`print::plan_text_with`, the `*_in` functions in `art_versions`). The workspace
+`print::plan_text_with`, the `*_in` functions in `art_versions`). Outside such
+a pass, the index of `card art/` (`ArtIndex::cached`, asked for by every card
+image's cache key) and of the template's part overrides are kept in a
+`card::folders::StampedCache`: a hit `stat`s the folder and each of its
+subfolders and lists nothing (2 µs with 1,000 images, where listing the
+folder took 1.8 ms; guard `folders::stamped_tests::time_a_stamped_hit_in_a_big_art_folder`).
+The workspace
 (`workspace/print_runs.rs`) sizes runs (written, and taken in by open
 tabs), renames and removes cards in every file when cards are renamed or
 deleted in the app, and moves an old `print/` folder and `pickorder.toml`
