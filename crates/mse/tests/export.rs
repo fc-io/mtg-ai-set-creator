@@ -49,6 +49,30 @@ fn the_sample_set_export_matches_the_golden_file() {
     assert_eq!(set_text(&out), set_text(&golden()), "MSE_BLESS=1 writes the golden file again");
 }
 
+/// Each card image in the zip is the face's art file, byte for byte, and
+/// the `set` file reads back as written.
+#[test]
+fn the_zip_holds_each_art_file_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("sample.mse-set");
+    mse::export(&sample(), &out, &ExportOptions::default()).unwrap();
+    let package = Package::read(&out).unwrap();
+    let cards = card::cockatrice::load_cards(&sample()).0;
+    let mut art: Vec<Vec<u8>> = cards
+        .iter()
+        .flat_map(|card| (0..card.face_count()).filter(|ix| card.face_wants_art(*ix)).filter_map(|ix| card.face(ix)))
+        .filter_map(|face| card::art_versions::primary_art(&sample(), &face))
+        .map(|art| std::fs::read(sample().join(art)).unwrap())
+        .collect();
+    let mut images: Vec<Vec<u8>> =
+        package.files.iter().filter(|(name, _)| name.starts_with("image")).map(|(_, bytes)| bytes.clone()).collect();
+    assert!(!art.is_empty());
+    art.sort();
+    images.sort();
+    assert!(art == images, "{} art files, {} images in the zip", art.len(), images.len());
+    assert!(set_text(&out).contains("set_info:"));
+}
+
 #[test]
 fn exports_the_fields_mse_reads() {
     let dir = tempfile::tempdir().unwrap();
