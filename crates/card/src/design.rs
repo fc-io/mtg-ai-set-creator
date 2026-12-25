@@ -83,6 +83,55 @@ pub fn tagged_for(card: &Card, pair: &str) -> bool {
     want.is_some() && card.archetype.iter().any(|tag| targets::pair_colors(tag) == want)
 }
 
+/// Each of the set's archetypes against `cards`: its signpost uncommons
+/// (exactly its two colors) and the cards tagged for it. Each card's
+/// rarity, colors and tags are worked out once, not once per archetype.
+fn archetypes(set: &SetMeta, cards: &[&Card]) -> Vec<ArchetypeStatus> {
+    if set.archetypes.is_empty() {
+        return Vec::new();
+    }
+    struct Seen {
+        rarity: Rarity,
+        /// An uncommon's colors, for signposts.
+        colors: Option<Vec<mana::ManaColor>>,
+        /// The pairs it's tagged for (`None` for a tag that isn't one).
+        pairs: Vec<Option<[mana::ManaColor; 2]>>,
+    }
+    let seen: Vec<Seen> = cards
+        .iter()
+        .map(|card| {
+            let rarity = card.rarity();
+            Seen {
+                rarity,
+                colors: (rarity == Rarity::Uncommon).then(|| mana::colors(&card.colour_costs())),
+                pairs: card.archetype.iter().map(|tag| targets::pair_colors(tag)).collect(),
+            }
+        })
+        .collect();
+    set.archetypes
+        .iter()
+        .map(|archetype| {
+            let colors = archetype.colors();
+            let signposts = cards
+                .iter()
+                .zip(&seen)
+                .filter(|(_, seen)| seen.colors.as_ref().is_some_and(|have| colors.is_some_and(|pair| *have == pair)))
+                .map(|(card, _)| card.name.clone())
+                .collect();
+            let tagged: Vec<&Seen> =
+                seen.iter().filter(|seen| colors.is_some() && seen.pairs.contains(&colors)).collect();
+            ArchetypeStatus {
+                pair: archetype.pair.trim().to_uppercase(),
+                name: archetype.name.clone(),
+                description: archetype.description.clone(),
+                signposts,
+                commons: tagged.iter().filter(|seen| seen.rarity == Rarity::Common).count(),
+                tagged: tagged.len(),
+            }
+        })
+        .collect()
+}
+
 impl Report {
     pub fn of<'a>(set: &SetMeta, cards: impl IntoIterator<Item = &'a Card>) -> Report {
         let cards: Vec<&Card> = cards.into_iter().collect();
@@ -131,30 +180,7 @@ impl Report {
                 }
             }
         }
-        report.archetypes = set
-            .archetypes
-            .iter()
-            .map(|archetype| {
-                let colors = archetype.colors();
-                let signposts = cards
-                    .iter()
-                    .filter(|card| {
-                        card.rarity() == Rarity::Uncommon
-                            && colors.is_some_and(|pair| mana::colors(&card.colour_costs()) == pair)
-                    })
-                    .map(|card| card.name.clone())
-                    .collect();
-                let tagged: Vec<&&Card> = cards.iter().filter(|card| tagged_for(card, &archetype.pair)).collect();
-                ArchetypeStatus {
-                    pair: archetype.pair.trim().to_uppercase(),
-                    name: archetype.name.clone(),
-                    description: archetype.description.clone(),
-                    signposts,
-                    commons: tagged.iter().filter(|card| card.rarity() == Rarity::Common).count(),
-                    tagged: tagged.len(),
-                }
-            })
-            .collect();
+        report.archetypes = archetypes(set, &cards);
         report
     }
 
@@ -445,5 +471,37 @@ mod tests {
         let summary = gap_summary(&gaps, 3);
         assert_eq!(summary.lines().count(), 3);
         assert!(summary.starts_with("- "));
+    }
+
+    /// The set's views work the report out again after every save, on the
+    /// UI thread: 400 cards and the ten pairs take well under a few ms.
+    /// `cargo test --release -p card --lib time_a_report -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing; run in release"]
+    fn time_a_report_of_400_cards_with_ten_archetypes() {
+        let set = SetMeta {
+            archetypes: targets::PAIRS
+                .iter()
+                .map(|pair| Archetype { pair: pair.to_string(), name: pair.to_string(), ..Default::default() })
+                .collect(),
+            ..Default::default()
+        };
+        let costs = ["{W}{U}", "{1}{U}", "{B}{R}", "{2}{G}", "{R}{W}", "{3}", "{G}{U}{U}", "{1}{B}"];
+        let rarities = ["common", "common", "uncommon", "rare", "common", "mythic"];
+        let cards: Vec<Card> = (0..400)
+            .map(|n| {
+                let mut made = card(&format!("Card {n}"), costs[n % 8], "Creature — Elf", rarities[n % 6]);
+                made.archetype = vec![targets::PAIRS[n % 10].to_string(), targets::PAIRS[(n + 3) % 10].to_string()];
+                made
+            })
+            .collect();
+        let runs = 50;
+        let start = std::time::Instant::now();
+        for _ in 0..runs {
+            std::hint::black_box(Report::of(&set, &cards));
+        }
+        let each = start.elapsed() / runs;
+        println!("a report of 400 cards with 10 archetypes: {each:?}");
+        assert!(each < std::time::Duration::from_millis(3), "{each:?}");
     }
 }
