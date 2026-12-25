@@ -405,3 +405,47 @@ fn tool_calls_make_a_status_line() {
     assert_eq!(status_of(&chunk), Some("Looking up 1 card"));
     assert_eq!(status_of("Plain text"), None);
 }
+
+/// Each call reads the set as it is then: a card edited (to text of the
+/// same length too), added, deleted or renamed since the last call, a
+/// folder linked in from outside the set (never read) or from inside it,
+/// and a folder swapped for a link out of the set.
+#[test]
+fn each_call_reads_the_set_as_it_is_now() {
+    let set = tiny_set();
+    let root = set.path();
+    let names = |root: &Path| ok(root, "search_cards", json!({"limit": 40}));
+    assert!(names(root).contains("Ember Bolt"));
+    // Edited, the same length.
+    std::fs::write(root.join("card/ember_bolt.toml"), BOLT.replace("deals 3", "deals 4")).unwrap();
+    assert!(ok(root, "read_card", json!({"file": "ember_bolt.toml"})).contains("deals 4 damage"));
+    assert!(ok(root, "lint_card", json!({"file": "ember_bolt.toml"})).contains("ember_bolt"));
+    // Added, renamed, deleted.
+    std::fs::write(root.join("card/red/fire_imp.toml"), HOUND.replace("Ash Hound", "Fire Imp")).unwrap();
+    assert!(names(root).contains("Fire Imp"));
+    std::fs::rename(root.join("card/red/fire_imp.toml"), root.join("card/red/flame_imp.toml")).unwrap();
+    assert!(ok(root, "read_card", json!({"name": "Fire Imp"})).starts_with("# red/flame_imp.toml"));
+    std::fs::remove_file(root.join("card/red/flame_imp.toml")).unwrap();
+    assert!(!names(root).contains("Fire Imp"));
+    assert!(ok(root, "set_facts", json!({})).contains('3'));
+    #[cfg(unix)]
+    {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.toml"), "name = \"Secret\"\n").unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.join("card/out")).unwrap();
+        assert!(!names(root).contains("Secret"), "a folder linked from outside");
+        std::fs::remove_file(root.join("card/out")).unwrap();
+        // A folder of the set linked in again: inside the set.
+        std::fs::create_dir_all(root.join("more")).unwrap();
+        std::fs::write(root.join("more/gull.toml"), OWL.replace("Tide Owl", "Sea Gull")).unwrap();
+        std::os::unix::fs::symlink(root.join("more"), root.join("card/more")).unwrap();
+        let found = names(root);
+        assert_eq!(found.contains("Sea Gull"), call(root, "read_card", json!({"name": "Sea Gull"})).is_ok());
+        // The subfolder swapped for a link out of the set.
+        assert!(names(root).contains("Ash Hound"));
+        std::fs::rename(root.join("card/red"), outside.path().join("red")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("red"), root.join("card/red")).unwrap();
+        assert!(!names(root).contains("Ash Hound"), "{}", names(root));
+        assert!(err(root, "read_card", json!({"file": "red/ash_hound.toml"})).contains("no card file"));
+    }
+}
