@@ -13,7 +13,9 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::file_tree::{MenuRow, Plus, PlusAction, TREE_ROW_HEIGHT, file_icon, folder_menu, lore_page_menu};
+use super::file_tree::{
+    MenuRow, Plus, PlusAction, PlusFolders, TREE_ROW_HEIGHT, file_icon, folder_menu, lore_page_menu,
+};
 use super::render::file_name;
 use super::{Workspace, file_delete, tree_filter, tree_moves, tree_rename};
 use crate::project::Entry;
@@ -27,6 +29,8 @@ pub(super) struct TreeFrame {
     pub(super) set_file: PathBuf,
     pub(super) cards_dir: PathBuf,
     pub(super) keywords_dir: PathBuf,
+    /// The folders with a "+", found once for every row.
+    pub(super) plus_folders: PlusFolders,
     pub(super) active_path: Option<PathBuf>,
     pub(super) query: Option<tree_filter::Query>,
     /// The cards the filter shows and the set's, while it filters.
@@ -55,7 +59,9 @@ impl Workspace {
         let workspace = cx.entity().downgrade();
         // The tree shows file names; a card's names in a set in another
         // language are its row's tooltip (`crate::card_names`).
-        let names_tip: Option<SharedString> = (!entry.is_dir && files::is_card_file(&entry.path))
+        // Asked once: it looks for the set's `set.toml` on the disk.
+        let is_card = !entry.is_dir && files::is_card_file(&entry.path);
+        let names_tip: Option<SharedString> = is_card
             .then(|| self.search.card(&entry.path))
             .flatten()
             .and_then(|card| crate::card_names::both_names(&self.project.read(cx).set, card))
@@ -107,12 +113,11 @@ impl Workspace {
         }
         let is_dir = entry.is_dir;
         let is_set_file = path == *set_file;
-        let is_card = !is_dir && files::is_card_file(&path);
         let flag: Option<SharedString> =
             is_card.then(|| self.search.flag(&path)).flatten().map(|note| SharedString::from(note.to_string()));
         let flagged = flag.is_some();
         let is_cards_dir = path == *cards_dir;
-        let plus = Plus::of(root, &path);
+        let plus = frame.plus_folders.plus(&path);
         let in_keywords = is_dir && path.starts_with(keywords_dir);
         let top_folder = is_dir && tree_moves::is_top_folder(root, &path);
         let in_cards = is_dir && path.starts_with(cards_dir);
@@ -215,7 +220,7 @@ impl Workspace {
                 }
             }))
             .child({
-                let icon = file_icon(&entry.path, is_dir, open);
+                let icon = file_icon(&entry.path, is_dir, is_card, open);
                 let name = file_name(&path).to_string();
                 div()
                     .w(px(12.))

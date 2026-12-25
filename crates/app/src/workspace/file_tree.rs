@@ -25,7 +25,7 @@ use crate::theme;
 
 /// What a folder's "+" (on the right of its row) makes, beside "New
 /// Folder…". A folder gets a "+" with a variant here, a line in
-/// [`Plus::of`], its id in [`Plus::id`] and its items in [`Plus::items`].
+/// [`PlusFolders`], its id in [`Plus::id`] and its items in [`Plus::items`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Plus {
     Card,
@@ -37,6 +37,38 @@ pub(super) enum Plus {
     ArtStyle,
 }
 
+/// The folders with a "+" in the set, found once (each
+/// name is looked up on the disk, `card` or an older set's `cards`) for
+/// every row of a frame.
+pub(super) struct PlusFolders {
+    dirs: [(PathBuf, Plus); 5],
+    lore: PathBuf,
+}
+
+impl PlusFolders {
+    pub(super) fn of(root: &Path) -> Self {
+        let lore = card::folders::lore_dir(root);
+        PlusFolders {
+            dirs: [
+                (card::folders::cards_dir(root), Plus::Card),
+                (lore.clone(), Plus::Lore),
+                (card::folders::creature_types_dir(root), Plus::CreatureType),
+                (card::folders::keywords_dir(root), Plus::Keyword),
+                (card::folders::art_styles_dir(root), Plus::ArtStyle),
+            ],
+            lore,
+        }
+    }
+
+    /// The "+" of the folder at `path`, if it has one.
+    pub(super) fn plus(&self, path: &Path) -> Option<Plus> {
+        self.dirs
+            .iter()
+            .find_map(|(dir, plus)| (dir == path).then_some(*plus))
+            .or_else(|| path.starts_with(&self.lore).then_some(Plus::LoreFolder))
+    }
+}
+
 /// A row's height in the tree (taller only while renaming shows why a
 /// name can't be used).
 pub(super) const TREE_ROW_HEIGHT: Pixels = px(24.);
@@ -45,20 +77,6 @@ pub(super) const TREE_ROW_HEIGHT: Pixels = px(24.);
 pub(super) type PlusAction = fn(&mut Workspace, PathBuf, &mut Window, &mut Context<Workspace>);
 
 impl Plus {
-    /// The "+" of the folder at `path` in the set at `root`, if it has one.
-    pub(super) fn of(root: &Path, path: &Path) -> Option<Plus> {
-        [
-            (card::folders::cards_dir(root), Plus::Card),
-            (card::folders::lore_dir(root), Plus::Lore),
-            (card::folders::creature_types_dir(root), Plus::CreatureType),
-            (card::folders::keywords_dir(root), Plus::Keyword),
-            (card::folders::art_styles_dir(root), Plus::ArtStyle),
-        ]
-        .into_iter()
-        .find_map(|(dir, plus)| (dir == path).then_some(plus))
-        .or_else(|| path.starts_with(card::folders::lore_dir(root)).then_some(Plus::LoreFolder))
-    }
-
     /// The button's element id.
     pub(super) fn id(self) -> &'static str {
         match self {
@@ -124,12 +142,13 @@ pub(super) fn lore_page_menu() -> Vec<MenuRow> {
 }
 
 /// A small glyph for a file tree row.
-pub(super) fn file_icon(path: &Path, is_dir: bool, open: bool) -> &'static str {
+/// `is_card`: [`files::is_card_file`], which its row has asked already.
+pub(super) fn file_icon(path: &Path, is_dir: bool, is_card: bool, open: bool) -> &'static str {
     if is_dir {
         return if open { "▾" } else { "▸" };
     }
     match path.extension().and_then(|e| e.to_str()) {
-        Some("toml") if files::is_card_file(path) => "▤",
+        Some("toml") if is_card => "▤",
         Some("toml") if card::keywords::files::is_keyword_file(path) => "✦",
         Some("toml") => "⚙",
         Some("md" | "markdown") => "¶",
@@ -397,6 +416,7 @@ impl Workspace {
             set_file,
             cards_dir,
             keywords_dir,
+            plus_folders: PlusFolders::of(&root),
             active_path,
             query,
             card_counts,
@@ -540,7 +560,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{MenuRow, Plus, folder_menu, lore_page_menu};
+    use super::{MenuRow, Plus, PlusFolders, folder_menu, lore_page_menu};
 
     fn labels(rows: Vec<MenuRow>) -> Vec<&'static str> {
         rows.into_iter()
@@ -554,20 +574,20 @@ mod tests {
     #[test]
     fn the_card_lore_keyword_and_art_style_folders_have_a_plus() {
         let root = std::path::Path::new("/set");
-        assert_eq!(Plus::of(root, &root.join("card")), Some(Plus::Card));
-        assert_eq!(Plus::of(root, &root.join("lore")), Some(Plus::Lore));
-        assert_eq!(Plus::of(root, &root.join("keywords")), Some(Plus::Keyword));
-        assert_eq!(Plus::of(root, &root.join("art styles")), Some(Plus::ArtStyle));
-        assert_eq!(Plus::of(root, &root.join("lore/creature types")), Some(Plus::CreatureType));
+        assert_eq!(PlusFolders::of(root).plus(&root.join("card")), Some(Plus::Card));
+        assert_eq!(PlusFolders::of(root).plus(&root.join("lore")), Some(Plus::Lore));
+        assert_eq!(PlusFolders::of(root).plus(&root.join("keywords")), Some(Plus::Keyword));
+        assert_eq!(PlusFolders::of(root).plus(&root.join("art styles")), Some(Plus::ArtStyle));
+        assert_eq!(PlusFolders::of(root).plus(&root.join("lore/creature types")), Some(Plus::CreatureType));
         assert_eq!(Plus::ArtStyle.items()[0].0, "New Art Style…");
-        assert_eq!(Plus::of(root, &root.join("card art")), None);
+        assert_eq!(PlusFolders::of(root).plus(&root.join("card art")), None);
     }
 
     #[test]
     fn every_folder_under_lore_has_a_plus_making_a_page_there() {
         let root = std::path::Path::new("/set");
         for folder in ["lore/places", "lore/characters", "lore/gods/old ones", "lore/creature types/giants"] {
-            assert_eq!(Plus::of(root, &root.join(folder)), Some(Plus::LoreFolder), "{folder}");
+            assert_eq!(PlusFolders::of(root).plus(&root.join(folder)), Some(Plus::LoreFolder), "{folder}");
         }
         let items = |kind: Plus| kind.items().into_iter().map(|(label, _)| label).collect::<Vec<_>>();
         assert_eq!(items(Plus::LoreFolder), ["New Lore Page…"]);
