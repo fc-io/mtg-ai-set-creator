@@ -155,10 +155,14 @@ mod tests {
     fn a_path_that_isnt_text_is_allowed_for_the_session_only() {
         use std::os::unix::ffi::OsStrExt as _;
         let odd = Allowed { set: PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/odd-\xff-set")), ..link(8) };
-        if let Some(file) = super::super::settings_file() {
-            let before = std::fs::read_to_string(&file).unwrap_or_default();
-            assert_eq!(allow(&odd).unwrap(), Kept::Session);
-            assert_eq!(std::fs::read_to_string(&file).unwrap_or_default(), before, "nothing written");
+        // With no settings file (a test run without `MTG_SETTINGS_FILE`, as
+        // the platform checks are) every allowance is the session's.
+        let file = super::super::settings_file();
+        let before = file.as_ref().map(|file| std::fs::read_to_string(file).unwrap_or_default());
+        let kept = allow(&odd).unwrap();
+        if let Some(file) = &file {
+            assert_eq!(kept, Kept::Session);
+            assert_eq!(Some(std::fs::read_to_string(file).unwrap_or_default()), before, "nothing written");
         }
         assert!(card::links::is_allowed(&odd));
     }
