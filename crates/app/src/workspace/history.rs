@@ -77,6 +77,7 @@ impl Workspace {
     pub(super) fn open_history(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.history_idle = None;
         self.history_first_change = None;
+        self.history_logs = Default::default();
         self.history = match History::open(root) {
             Ok(history) => Some(Arc::new(Mutex::new(history))),
             Err(err) => {
@@ -188,20 +189,23 @@ impl Workspace {
                 _ => None,
             })
             .collect();
-        let files: Vec<(String, usize)> = tabs.iter().map(|(_, file, limit)| (file.clone(), *limit)).collect();
+        let files: Vec<(String, usize)> = tabs.iter().map(|(_, file, limit)| (file.clone(), *limit + 1)).collect();
+        let kept = self.history_logs.clone();
         // With each file's count of versions and whether it changed since
-        // the last (one `git status` for them all).
+        // the last (one `git status` for them all). A file's versions are
+        // read again only when the history may have changed them: opening a
+        // tab reads its own, a commit those of the files it changed.
         let logs = cx.background_spawn(async move {
             let history = history.lock().ok()?;
             let names: Vec<String> = files.iter().map(|(file, _)| file.clone()).collect();
             let uncommitted = history.uncommitted(&names).unwrap_or_default();
+            let mut kept = kept.lock().ok()?;
             Some(
-                files
-                    .iter()
-                    .map(|(file, limit)| {
-                        let log = history.file_log(file, 0, limit + 1).unwrap_or_default();
-                        (log, history.file_count(file).unwrap_or_default(), uncommitted.contains(file))
-                    })
+                history
+                    .file_versions(&mut kept, &files)
+                    .into_iter()
+                    .zip(&names)
+                    .map(|(versions, file)| (versions.log, versions.count, uncommitted.contains(file)))
                     .collect::<Vec<_>>(),
             )
         });

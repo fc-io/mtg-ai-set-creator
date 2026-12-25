@@ -81,6 +81,11 @@ fn open(workspace: &Entity<Workspace>, path: PathBuf, cx: &mut VisualTestContext
     cx.run_until_parked();
 }
 
+/// How many times the workspace read a file's versions from git.
+fn reads(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
+    workspace.read_with(cx, |this, _| this.history_logs.lock().unwrap().reads())
+}
+
 fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| s.to_string()).collect()
 }
@@ -103,6 +108,8 @@ fn each_card_tab_lists_its_files_versions_as_the_history_moves(cx: &mut TestAppC
     for name in ["alpha", "beta", "gamma"] {
         open(&workspace, card(name), cx);
     }
+    // Each new tab read its own file's versions; the others were kept.
+    assert_eq!(reads(&workspace, cx), 3);
     assert_eq!(
         shown(&workspace, &card("alpha"), cx),
         (strings(&["Alpha 3", "Alpha 2", "Alpha 1"]), Some(3), false, false)
@@ -118,10 +125,13 @@ fn each_card_tab_lists_its_files_versions_as_the_history_moves(cx: &mut TestAppC
     assert_eq!(shown(&workspace, &card("delta"), cx), (vec![], Some(0), false, true));
     assert_eq!(shown(&workspace, &card("beta"), cx), (strings(&["Beta 1"]), Some(1), false, true));
     assert_eq!(shown(&workspace, &card("alpha"), cx).1, Some(3));
+    assert_eq!(reads(&workspace, cx), 4);
 
-    // The app commits: beta and delta get a version, the others stay.
+    // The app commits: beta and delta get a version, the others stay
+    // (and aren't read again).
     workspace.update(cx, |this, cx| this.commit_history(Some("Edit beta".into()), cx));
     cx.run_until_parked();
+    assert_eq!(reads(&workspace, cx), 6);
     assert_eq!(shown(&workspace, &card("beta"), cx), (strings(&["Edit beta", "Beta 1"]), Some(2), false, false));
     assert_eq!(shown(&workspace, &card("delta"), cx), (strings(&["Edit beta"]), Some(1), false, false));
     assert_eq!(

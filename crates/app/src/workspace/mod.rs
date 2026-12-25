@@ -435,6 +435,9 @@ pub struct Workspace {
     about: Option<Entity<crate::about_dialog::AboutDialog>>,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
+    /// The card tabs' versions as last listed, kept while the history
+    /// can't have changed them ([`card::history::FileLogs`]).
+    history_logs: Arc<std::sync::Mutex<card::history::FileLogs>>,
     history_idle: Option<Task<()>>,
     /// When the first change not yet committed came.
     history_first_change: Option<std::time::Instant>,
@@ -577,6 +580,7 @@ impl Workspace {
             mse: Default::default(),
             about: None,
             history: None,
+            history_logs: Default::default(),
             history_idle: None,
             history_first_change: None,
             archive_count: 0,

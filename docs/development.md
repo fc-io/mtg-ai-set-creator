@@ -1097,6 +1097,17 @@ folder inside one (its `keywords/`, `card/`) is the snapshot's own:
 `card::folders::content_ancestor` looks for `.mtg/` only up to the nearest
 `set.toml`.
 
+The open tabs' versions are listed again (`Workspace::sync_history`)
+whenever a tab opens and after every commit, sync, restore and archive.
+A file's list and count are two git runs, so they are kept
+(`card::history::FileLogs`, `History::file_versions`) and read again
+only when the history may have changed them: a new tab reads its own
+file; commits on top of the last read (one parent each) read the files
+they touched; a merge, a history moved back or rewritten, or a new
+`user.email` reads them all. With 8 card tabs open, opening them took 80
+git runs and a commit 17 (about 1.5 s until the tabs showed it, under
+load); now 32 and 5 (0.2 s). `history_tabs_tests` counts the reads.
+
 Set News (`news_view.rs`, `workspace/news.rs`, `⌥⌘N`) reads the same log as
 days: `card::news::load` runs one `git log --since --name-status -M`
 (`-M100%`, exact renames only, in a partial clone, so no old version is

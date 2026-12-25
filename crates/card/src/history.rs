@@ -28,6 +28,9 @@ use anyhow::{Context as _, bail};
 
 use crate::attribution::AgentMark;
 
+mod versions;
+pub use versions::{FileLogs, FileVersions};
+
 /// The app's folder in a set.
 pub const APP_DIR: &str = ".mtg";
 /// What the history doesn't record (`info/exclude`).
@@ -379,11 +382,15 @@ impl History {
     /// The commits that changed `file` (relative to the set), newest
     /// first: `limit` of them after the newest `skip`.
     pub fn file_log(&self, file: &str, skip: usize, limit: usize) -> anyhow::Result<Vec<Entry>> {
+        self.file_log_as(file, skip, limit, self.me().as_deref())
+    }
+
+    /// [`Self::file_log`] with [`Self::me`] asked already.
+    fn file_log_as(&self, file: &str, skip: usize, limit: usize, me: Option<&str>) -> anyhow::Result<Vec<Entry>> {
         let (skip, limit) = (format!("--skip={skip}"), format!("-n{limit}"));
         let format = format!("--format=%x1e{}", &LOG_FORMAT["--format=".len()..]);
         let out = self.log_output(&["log", &skip, &limit, &format, "--", file])?;
-        let me = self.me();
-        Ok(out.split('\u{1e}').filter_map(|record| parse_entry(record.trim_end_matches('\n'), me.as_deref())).collect())
+        Ok(out.split('\u{1e}').filter_map(|record| parse_entry(record.trim_end_matches('\n'), me)).collect())
     }
 
     /// [`Self::file_log`] (from the newest, `limit` each) of each of
