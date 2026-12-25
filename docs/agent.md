@@ -767,7 +767,14 @@ the user kept, how (undone or rewritten) and the request it came from
 (`memory/rejected.rs`). It is found in the set's history, so an Undo,
 an edit in the card's tab and one in another program all count; each
 commit is read once (the file keeps the commits it read and the last
-100 rejections). The request carries the 3 most relevant: those of the
+100 rejections). Fields the app rewrites by itself never count, as they
+say nothing about what the user wants (`rejected::APP_WRITTEN`): the
+collector number (renumbering moves a new card from the next free
+number to its sorted place), `art` and `card_image` (a generated art
+version is set as the card's art; moving, renaming or deleting files
+rewrites the paths), `printed_art` and `parts` (deleting a version or a
+part override takes its number out); older records drop them when
+read. The request carries the 3 most relevant: those of the
 open card and the cards in full, then those of a field the message
 names ("flavor", "rules", "art prompt", "name"), newest first; others
 only from the past day:

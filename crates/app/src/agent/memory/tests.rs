@@ -241,6 +241,78 @@ fn the_most_relevant_rejections_go_with_a_request() {
 }
 
 #[test]
+fn renumbering_the_agents_cards_is_never_a_rejection() {
+    let (dir, history) = set();
+    let root = dir.path();
+    // The agent gives each new card the next free number; renumbering
+    // moves it to its sorted place soon after.
+    for (wrote, kept) in [("206", "086"), ("207", "098"), ("117", "116")] {
+        let file = format!("card/drake_{wrote}.toml");
+        write(root, &file, &format!("name = \"Drake {wrote}\"\ncollector_number = \"{wrote}\"\n"));
+        history.commit_as(&format!("Agent: created {file}"), Some(&agent("Make a blue flier"))).unwrap();
+        write(root, &file, &format!("name = \"Drake {wrote}\"\ncollector_number = \"{kept}\"\n"));
+        history.commit("Renumber cards").unwrap();
+    }
+    let found = rejected::scan(&history);
+    assert!(found.rejected.is_empty(), "{:?}", found.rejected);
+    assert_eq!(found.suggestion, None);
+
+    // In an edit that also rewrites the agent's flavor text, only that counts.
+    let numbered = |flavor: &str, number: &str| format!("{}collector_number = \"{number}\"\n", hound("Haste", flavor));
+    write(root, "card/ember_hound.toml", &numbered("Smoke on the wind.", "301"));
+    history.commit_as("Agent: updated card/ember_hound.toml", Some(&agent("Number it"))).unwrap();
+    write(root, "card/ember_hound.toml", &numbered("Ash.", "117"));
+    history.commit("Edit card/ember_hound.toml").unwrap();
+    let fields: Vec<String> = rejected::scan(&history).rejected.into_iter().map(|r| r.field).collect();
+    assert_eq!(fields, ["flavor_text"]);
+    assert!(!rejected::counts("Back: art") && !rejected::counts("printed_art"));
+    assert!(rejected::counts("Back: flavor_text") && rejected::counts("art_prompt") && rejected::counts("lang"));
+}
+
+#[test]
+fn twenty_old_collector_number_rejections_suggest_only_the_flavor_text_rule() {
+    let mut record = rejected::Record::default();
+    for time in 1..=20 {
+        let (wrote, kept) = (format!("{}", 200 + time), format!("{:03}", 80 + time));
+        record.rejected.push(rejection("collector_number", &wrote, Some(kept.as_str()), time));
+    }
+    let long = "The kiln remembers every name it has ever been given, and it burns them all.";
+    for time in 21..=23 {
+        record.rejected.push(rejection("flavor_text", long, Some("Burn bright."), time));
+    }
+    let suggestion = rejected::suggest(&record).expect("three shortened flavor texts");
+    assert_eq!(suggestion.key, "flavor_text shorter");
+    let mut decided = record.clone();
+    decided.suggested.insert(suggestion.key, "dismissed".into());
+    assert_eq!(rejected::suggest(&decided), None, "the collector numbers never suggest one");
+
+    // A file written before they were left out: read without them, and
+    // the next save drops them.
+    let dir = tempfile::tempdir().unwrap();
+    rejected::save(dir.path(), &record).unwrap();
+    let loaded = rejected::load(dir.path());
+    assert_eq!(loaded.rejected.len(), 3);
+    assert!(loaded.rejected.iter().all(|r| r.field == "flavor_text"));
+    rejected::decide(dir.path(), "flavor_text shorter", false).unwrap();
+    let text = std::fs::read_to_string(dir.path().join(rejected::FILE)).unwrap();
+    assert!(!text.contains("collector_number") && text.contains("Burn bright."), "{text}");
+}
+
+#[test]
+fn collector_numbers_never_go_with_a_request() {
+    let now = 1_000_000;
+    let mut rejected: Vec<_> = (0..5).map(|t| rejection("collector_number", "206", Some("086"), now - t)).collect();
+    rejected.push(rejection("Back: art", "card art/a.png", Some("card art/a-2.png"), now));
+    rejected.push(rejection("flavor_text", "Long.", Some("Short."), now - 60));
+    // Each the open card's, of a field the message names, and of today.
+    let files: Vec<String> = rejected.iter().map(|r| r.file.clone()).collect();
+    let shown = rejected::relevant(&rejected, &files, "Fix the collector number and the art", now);
+    let fields: Vec<&str> = shown.iter().map(|r| r.field.as_str()).collect();
+    assert_eq!(fields, ["flavor_text"]);
+    assert!(!rejected::prompt_section(&shown).contains("collector_number"));
+}
+
+#[test]
 fn notes_lines_are_added_once_and_removed_by_their_text() {
     let text = notes::edited("", &["Flavor text stays under 15 words.".into()], &[]);
     assert_eq!(text, "# Set notes\n\n- Flavor text stays under 15 words.\n");

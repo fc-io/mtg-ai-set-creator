@@ -13,6 +13,9 @@
 //! ([`REPEATS`] times: the agent's flavor text shortened, say) the panel
 //! suggests a rule for the set notes, which the user adds with one click
 //! or dismisses ([`Suggestion`]); nothing is added by itself.
+//!
+//! Fields the app rewrites by itself ([`APP_WRITTEN`]) never count: a
+//! change to them says nothing about what the user wants.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
@@ -40,6 +43,32 @@ const MAX_KEPT: usize = 100;
 const MAX_SCANNED: usize = 500;
 /// The most a request shows.
 pub const SHOWN: usize = 3;
+
+/// Fields the app itself rewrites soon after the agent writes them, so a
+/// change to them is never the user's rejection: none is recorded, and
+/// those in older records are dropped when read ([`load`]) and never
+/// suggest a rule or go with a request. A face's too ("Back: art").
+pub const APP_WRITTEN: &[&str] = &[
+    // Renumbering (`card::numbering`) moves a new card from the next free
+    // number to its sorted place, as a "Renumber cards" commit.
+    "collector_number",
+    // Paths to files: a generated art version is set as the card's `art`
+    // (`workspace/art_jobs.rs`), and moving, renaming or deleting art
+    // rewrites them (`card::moves`, `card::rename`, `card::deleted`).
+    "art",
+    "card_image",
+    // Art version and part override numbers: deleting a version or an
+    // override takes it out (`card::deleted`); otherwise a click in the
+    // art or part picker, not text.
+    "printed_art",
+    "parts",
+];
+
+/// Whether a change to `field` can be the user's rejection: not one of
+/// [`APP_WRITTEN`].
+pub fn counts(field: &str) -> bool {
+    !APP_WRITTEN.contains(&bare(field))
+}
 
 /// How the user rejected a change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,8 +141,13 @@ pub fn path(root: &Path) -> PathBuf {
     root.join(FILE)
 }
 
+/// The record, without rejections of fields that don't count (recorded
+/// before [`APP_WRITTEN`]), so the next save drops them.
 pub fn load(root: &Path) -> Record {
-    std::fs::read_to_string(path(root)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    let text = std::fs::read_to_string(path(root)).ok();
+    let mut record: Record = text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    record.rejected.retain(|rejection| counts(&rejection.field));
+    record
 }
 
 pub fn save(root: &Path, record: &Record) -> anyhow::Result<()> {
@@ -185,7 +219,8 @@ fn rejections(history: &History, commits: &[NewsCommit], ix: usize) -> Vec<Rejec
             _ => None,
         };
         let name = kept.parse::<toml::Table>().ok().and_then(|t| t.get("name")?.as_str().map(str::to_string));
-        for field in field_diff(&wrote, &kept).into_iter().filter(|field| agent_fields.contains(&field.field)) {
+        let rejected = field_diff(&wrote, &kept).into_iter().filter(|field| agent_fields.contains(&field.field));
+        for field in rejected.filter(|field| counts(&field.field)) {
             out.push(Rejection {
                 id: commit.id.clone(),
                 time: commit.time,
@@ -238,10 +273,10 @@ pub fn label(field: &str) -> String {
 }
 
 /// The rule the first kind of edit made [`REPEATS`] times suggests, of
-/// those not suggested before.
+/// those not suggested before (fields that [`counts`]).
 pub fn suggest(record: &Record) -> Option<Suggestion> {
     let mut groups: BTreeMap<String, Vec<&Rejection>> = BTreeMap::new();
-    for rejection in &record.rejected {
+    for rejection in record.rejected.iter().filter(|rejection| counts(&rejection.field)) {
         let key = format!("{} {}", bare(&rejection.field), category(rejection));
         groups.entry(key).or_default().push(rejection);
     }
@@ -291,7 +326,8 @@ pub fn decide(root: &Path, key: &str, accepted: bool) -> anyhow::Result<()> {
 /// The few rejections most relevant to a request about the cards `files`
 /// (relative to the set) with `message`: those of these cards, then
 /// those of a field the message names, then the newest; at most
-/// [`SHOWN`], and only relevant ones or of the past day.
+/// [`SHOWN`], only relevant ones or of the past day, and only fields
+/// that [`counts`].
 pub fn relevant<'a>(rejected: &'a [Rejection], files: &[String], message: &str, now: i64) -> Vec<&'a Rejection> {
     let message = message.to_lowercase();
     let named = |field: &str| {
@@ -301,6 +337,7 @@ pub fn relevant<'a>(rejected: &'a [Rejection], files: &[String], message: &str, 
     };
     let mut scored: Vec<(i64, &Rejection)> = rejected
         .iter()
+        .filter(|r| counts(&r.field))
         .map(|r| {
             let score = i64::from(files.contains(&r.file)) * 10 + i64::from(named(&r.field)) * 5;
             (score, r)
