@@ -1362,6 +1362,10 @@ card's last image, or nothing or its outline, unless memory has the card).
 Clicks hit what was last drawn, and the offscreen window draws only on
 `shot`, so take a shot between a click that changes the view and the next
 click. Positions are in points of the 1440×900 window (the PNGs are 2×).
+Set `MTG_SETTINGS_FILE` and `MTG_RECENT_FILE` to temp files so a run
+leaves your settings and recent sets alone; a run with
+`MTG_SCREENSHOT_STEPS` never reads or writes the Keychain either way
+([settings.md](settings.md#tests-and-screenshots)).
 
 ### CI
 

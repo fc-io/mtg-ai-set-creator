@@ -8,7 +8,10 @@
 //! When `MTG_SETTINGS_FILE` or `MTG_KEYS_FILE` is set (tests, screenshots),
 //! keys are kept in a file instead (`MTG_KEYS_FILE`, else `keys.env` beside
 //! the settings file, mode 0600), so a test never touches the Keychain;
-//! unit tests never read it either way.
+//! unit tests never read it either way. Nor does a run driven by
+//! `MTG_SCREENSHOT_STEPS` (`crate::screenshot`) that sets neither: its keys
+//! file is in the temp folder ([`screenshot_keys_file`]), as a freshly
+//! built binary asking for the Keychain is a password dialog each time.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -63,26 +66,50 @@ pub enum KeySource {
 const SERVICE: &str = "mtg-ai-set-creator";
 
 /// Where stored keys go.
-enum Store {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Store {
     Keychain,
     File(PathBuf),
 }
 
 fn store() -> Store {
-    if let Some(path) = std::env::var_os("MTG_KEYS_FILE") {
-        return Store::File(PathBuf::from(path));
+    let settings_dir = || super::settings_file().and_then(|path| path.parent().map(Path::to_path_buf));
+    store_for(
+        std::env::var_os("MTG_KEYS_FILE").map(PathBuf::from),
+        std::env::var_os("MTG_SETTINGS_FILE").and_then(|_| settings_dir()),
+        std::env::var_os("MTG_SCREENSHOT_STEPS").is_some(),
+    )
+}
+
+/// The store for `MTG_KEYS_FILE`, the folder of `MTG_SETTINGS_FILE` and
+/// whether `MTG_SCREENSHOT_STEPS` drives the run, in that order: the
+/// Keychain only with none of them.
+pub(super) fn store_for(keys_file: Option<PathBuf>, settings_dir: Option<PathBuf>, screenshot: bool) -> Store {
+    if let Some(path) = keys_file {
+        return Store::File(path);
     }
-    if std::env::var_os("MTG_SETTINGS_FILE").is_some()
-        && let Some(dir) = super::settings_file().and_then(|path| path.parent().map(Path::to_path_buf))
-    {
+    if let Some(dir) = settings_dir {
         return Store::File(dir.join("keys.env"));
+    }
+    if screenshot {
+        return Store::File(screenshot_keys_file());
     }
     Store::Keychain
 }
 
+/// The keys file of a screenshot run that names none.
+pub(super) fn screenshot_keys_file() -> PathBuf {
+    std::env::temp_dir().join("mtg-ai-set-creator-screenshots").join("keys.env")
+}
+
 /// The old keys file, while the Keychain is the store.
 fn legacy_file() -> Option<PathBuf> {
-    match store() {
+    legacy_file_for(&store())
+}
+
+/// The old keys file `store` reads and migrates: none for a file store.
+pub(super) fn legacy_file_for(store: &Store) -> Option<PathBuf> {
+    match store {
         Store::File(_) => None,
         Store::Keychain => dirs::home_dir().map(|home| home.join(".config/mtg-ai-set-creator/keys.env")),
     }

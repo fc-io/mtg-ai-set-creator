@@ -164,4 +164,8 @@ machine and the person using it.
 screenshot runs never touch the user's. With it (or `MTG_KEYS_FILE`)
 set, keys are kept in a file instead of the Keychain: `MTG_KEYS_FILE`, or
 `keys.env` beside the settings file, readable only by its owner (0600).
-Unit tests read no settings file at all.
+A run driven by `MTG_SCREENSHOT_STEPS` that sets neither still never
+touches the Keychain (or the old `keys.env`): its keys go in
+`mtg-ai-set-creator-screenshots/keys.env` in the temp folder, since a
+freshly built binary asking for the Keychain is a password dialog on
+every launch. Unit tests read no settings file at all.

@@ -162,6 +162,24 @@ fn keys_move_from_keys_env_into_the_store() {
 }
 
 #[test]
+fn a_screenshot_run_keeps_keys_out_of_the_keychain() {
+    use secrets::{Store, store_for};
+    use std::path::PathBuf;
+    let shots = store_for(None, None, true);
+    assert_eq!(shots, Store::File(secrets::screenshot_keys_file()));
+    assert!(secrets::screenshot_keys_file().starts_with(std::env::temp_dir()));
+    // Nor is the old keys file read or moved into it.
+    assert_eq!(secrets::legacy_file_for(&shots), None);
+    // A keys file or settings file named still wins.
+    let keys = PathBuf::from("/tmp/k/keys.env");
+    assert_eq!(store_for(Some(keys.clone()), None, true), Store::File(keys));
+    assert_eq!(store_for(None, Some("/tmp/s".into()), true), Store::File("/tmp/s/keys.env".into()));
+    // Only a run without any of them uses the Keychain.
+    assert_eq!(store_for(None, None, false), Store::Keychain);
+    assert!(secrets::legacy_file_for(&Store::Keychain).is_some());
+}
+
+#[test]
 fn versions_are_found_in_version_lines() {
     assert_eq!(detect::version_in("codex-cli 0.170.0\n").as_deref(), Some("0.170.0"));
     assert_eq!(detect::version_in("2.1.3 (Claude Code)").as_deref(), Some("2.1.3"));
