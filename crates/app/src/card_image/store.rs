@@ -232,6 +232,21 @@ mod tests {
         assert!(loaded == image);
     }
 
+    /// A damaged file (cut short, as a full disk or a crash leaves it)
+    /// isn't loaded, so the card is drawn again rather than shown broken.
+    #[test]
+    fn a_damaged_file_is_not_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = blake3::hash(b"cut");
+        save_disk(dir.path(), &key, &image(20, 28, 7)).unwrap();
+        let path = disk_path(dir.path(), &key);
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+        assert!(load_disk(dir.path(), &key, (20, 28)).is_none());
+        std::fs::write(&path, b"not an image").unwrap();
+        assert!(load_disk(dir.path(), &key, (20, 28)).is_none());
+    }
+
     /// Renders saved as PNG by older versions go at the next prune, even
     /// under budget; the current ones stay.
     #[test]
