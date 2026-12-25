@@ -115,7 +115,7 @@ fn steps(
     command.args(["checkout", "--quiet", "--progress", "--force", "HEAD"]);
     run(command, Step::Checkout, None, on_progress, cancel, "checkout")?;
     // Links came as placeholders (`crate::links`): the person is told.
-    crate::links::not_created(&repo, None, "HEAD")?;
+    crate::links::not_created(&repo, None, "HEAD");
     Ok(repo)
 }
 

@@ -119,13 +119,14 @@ pub const APP_NAME: &str = "Card Set Creator (with AI integration)";
 pub const SHORT_APP_NAME: &str = "Card Set Creator";
 
 /// Kills every CLI still running (the agent's, the bots', the art's) as
-/// the app quits, whichever windows are open: quitting doesn't drop their
-/// tasks, and closing the last window releases its views, and their own
-/// quit hooks with them, before the app quits. The one hook for it, also
-/// with only Play Mode's window open.
+/// the app quits, whichever windows are open, and starts no more
+/// ([`cli_process::quit`]): quitting doesn't drop their tasks, which go
+/// on until the app exits, and closing the last window releases its views,
+/// and their own quit hooks with them, before the app quits. The one hook
+/// for it, also with only Play Mode's window open.
 fn kill_clis_on_quit(cx: &mut App) {
     cx.on_app_quit(|_| {
-        cli_process::kill_all();
+        cli_process::quit();
         async {}
     })
     .detach();

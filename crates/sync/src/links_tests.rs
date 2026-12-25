@@ -297,3 +297,76 @@ fn a_merged_files_mode_is_kept() {
     assert_eq!(git::output(command, "rev-parse").unwrap().trim(), merge);
     assert!(on_github(&remote, "tools/build.sh").starts_with("100755 "), "{}", on_github(&remote, "tools/build.sh"));
 }
+
+/// A note about links can't fail a sync once its files are in place: with
+/// the person's own Git holding `.git/config.lock` (so the clone's
+/// `core.symlinks` can't be written) as a conflict and a new link come in,
+/// the conflict is saved and held, and the next sync doesn't commit mine
+/// over theirs.
+#[test]
+fn a_note_that_cant_be_written_never_loses_a_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    let remote = fredrik.repo.config("remote.origin.url").unwrap();
+    let local = |person: &Person| person.repo.git(&["config", "--local", "--get", "core.symlinks"]).ok();
+    assert_eq!(local(&fredrik), None, "nothing set it yet");
+    std::fs::create_dir_all(anna.root.join("lore")).unwrap();
+    anna.write("lore/world.md", "# World\n");
+    symlink("world.md", anna.root.join("lore/readme.md")).unwrap();
+    anna.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Anna's."));
+    assert!(matches!(anna.sync(), Outcome::Synced { pushed: true, .. }));
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Fredrik's."));
+    let lock = fredrik.root.join(".git/config.lock");
+    std::fs::write(&lock, "").unwrap();
+    let outcome = fredrik.sync();
+    std::fs::remove_file(&lock).unwrap();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    assert!(card::history::held(&fredrik.root).contains(&"card/serra_angel.toml".to_string()));
+    assert!(fredrik.read("card/serra_angel.toml").contains("Fredrik's."), "mine waits here");
+    let _ = fredrik.sync();
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
+    assert!(git::output(command, "show").unwrap().contains("Anna's."), "mine went over theirs unasked");
+}
+
+/// `git merge --abort` (the app's Abort for a merge started by hand) puts
+/// a link back as a placeholder: told, as a sync's are.
+#[test]
+fn a_merge_abort_tells_the_links_it_puts_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    std::fs::remove_file(fredrik.root.join("lore/readme.md")).unwrap();
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    carol.history.lock().unwrap().commit("Hers").unwrap().unwrap();
+    crate::app_dir::take_left_out(&carol.root);
+    carol.repo.git(&["fetch", "-q", "origin"]).unwrap();
+    // By hand, in her own terminal: it stops on the conflict, with the
+    // link deleted as Fredrik deleted it.
+    assert!(!carol.repo.run(&["merge", "origin/main"]).unwrap().status.success());
+    assert!(carol.root.join("lore/readme.md").symlink_metadata().is_err());
+    crate::unfinished::abort(&carol.repo, &carol.history).unwrap();
+    assert_eq!(carol.read("lore/readme.md"), "world.md");
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root)).unwrap();
+    assert!(told.starts_with("A link in this set's repository was not created: lore/readme.md → world.md"), "{told}");
+}
+
+/// A link whose blob is huge (a link git can't even make, committed with
+/// plain git) is neither read whole nor shown whole: the note says how
+/// large it is.
+#[test]
+fn a_huge_link_is_not_read_or_shown_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    let blob = fredrik.repo.write_blob(&vec![b'x'; 2_000_000]).unwrap();
+    let cacheinfo = format!("120000,{blob},lore/huge");
+    fredrik.repo.git(&["update-index", "--add", "--cacheinfo", &cacheinfo]).unwrap();
+    fredrik.repo.git(&["commit", "-q", "-m", "A huge link"]).unwrap();
+    fredrik.repo.git(&["push", "-q", "origin", "HEAD:refs/heads/main"]).unwrap();
+    crate::app_dir::take_left_out(&carol.root);
+    let Outcome::Synced { .. } = carol.sync() else { panic!("should sync") };
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root)).unwrap();
+    assert!(told.contains("lore/huge → (2000000 bytes, not shown)"), "{told}");
+    assert!(told.len() < 2000, "{} bytes", told.len());
+}

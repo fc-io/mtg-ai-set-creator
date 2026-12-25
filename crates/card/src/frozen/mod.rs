@@ -467,6 +467,8 @@ impl Pinned {
 mod tests;
 #[cfg(all(test, unix))]
 mod tests_download;
+#[cfg(test)]
+mod tests_entries;
 #[cfg(all(test, unix))]
 mod tests_links;
 #[cfg(test)]

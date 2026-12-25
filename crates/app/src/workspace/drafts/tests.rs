@@ -487,8 +487,9 @@ fn coming_to_the_front_registers_only_a_set_an_editor_newly_opened(cx: &mut Test
 #[cfg(unix)]
 fn quitting_with_only_play_mode_open_kills_a_bots_cli(cx: &mut TestAppContext) {
     use std::time::{Duration, Instant};
-    // Quitting kills every CLI of the test binary's: no other test's now.
-    let _alone = crate::cli_process::tests::GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+    // Quitting kills every CLI of the test binary's and starts no more: no
+    // other test's now, and later tests' again.
+    let _quit = crate::cli_process::tests::QuitGuard::new();
     cx.update(crate::kill_clis_on_quit);
     let app = TestAppContext::clone(cx);
     let dir = set_folder("name = \"Test\"\n", &[]);

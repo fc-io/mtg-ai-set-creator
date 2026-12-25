@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{anyhow, bail};
 use futures::channel::oneshot;
 
 use crate::cli_process::{Ended, KillOnDrop, Pipes, last_lines};
@@ -45,8 +45,7 @@ impl std::error::Error for TimedOut {}
 /// exit included (a [`TimedOut`] error).
 pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Duration>) -> anyhow::Result<Vec<u8>> {
     let program = command.get_program().to_string_lossy().into_owned();
-    let (guard, Pipes { mut stdin, mut stdout, mut stderr }) =
-        KillOnDrop::spawn(&mut command, timeout).with_context(|| format!("couldn't start {program}"))?;
+    let (guard, Pipes { mut stdin, mut stdout, mut stderr }) = KillOnDrop::start(&mut command, timeout, &program)?;
     let running = guard.running();
     let (done_tx, done_rx) = oneshot::channel();
     let name = program.clone();

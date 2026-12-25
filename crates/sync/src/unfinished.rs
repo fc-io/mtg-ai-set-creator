@@ -46,9 +46,13 @@ pub fn detect(repo: &Repo) -> Option<HandOp> {
 /// files back as they were before it started.
 pub fn abort(repo: &Repo, history: &Mutex<History>) -> anyhow::Result<()> {
     let _guard = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+    // Links it puts back come as placeholders (`crate::links`): told.
+    let before = crate::links::placeholders(repo);
     match detect(repo) {
-        Some(HandOp::Merge) => repo.git(&["merge", "--abort"]).map(drop),
-        Some(HandOp::Rebase) => repo.git(&["rebase", "--abort"]).map(drop),
+        Some(HandOp::Merge) => repo.git(&["merge", "--abort"]).map(drop)?,
+        Some(HandOp::Rebase) => repo.git(&["rebase", "--abort"]).map(drop)?,
         None => bail!("there's no merge or rebase to abort"),
     }
+    crate::links::not_created_since(repo, &before);
+    Ok(())
 }

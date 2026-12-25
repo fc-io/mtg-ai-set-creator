@@ -451,13 +451,19 @@ does by default. A linked folder would send the app's saves, renames
 and moves wherever it points, and a set from GitHub could name any
 folder (`sync::links`; Git's `core.symlinks=false`, pinned on every
 command on a shared set's repository, whatever its own config says).
-The status bar says what wasn't created: "A link in this set's
+A clone, a sync, and the app's Abort for a merge started by hand
+(`git merge --abort` puts links back as these files too) each say in the
+status bar what wasn't created, after any notice of new conflicts, which
+comes first; paths and targets from the repository are shown cut to 200
+characters with control and direction characters replaced, and a target
+over 4 KB isn't read at all: "A link in this set's
 repository was not created: card art → /Volumes/Art; each is a small
 text file holding where it points, as the app never makes a link from
 GitHub. To use one here, put a link of your own in its place, not a
 folder: …". Until you put a link of your own there (to your own copy of
 what it points to), the art it would hold is missing and a save into it
-fails ("Not a directory"). **Don't put a folder there**: to Git that
+fails, since a file holds the folder's name (the error says "File
+exists"). **Don't put a folder there**: to Git that
 replaces the link with the folder, so the next sync removes the link for
 everyone and uploads every file in the folder.
 The repository's config then says `core.symlinks=false` (unless it
@@ -493,10 +499,21 @@ a link holding the file's bytes, which a plain clone can't check out
 ("File name too long"), and every sync would push it
 (`card::history`'s `links`).
 
-On Windows this is Git's default. If you turned `core.symlinks` on for a
-set (Developer Mode), the app's syncs still bring links as text files;
-your setting stays as it is, but your own Git then sees those as
-changes, so don't commit them with your own Git.
+On Windows, Git for Windows makes no links unless `core.symlinks` is
+true in the config it reads and Windows lets the account make links
+(Developer Mode, or Git run as administrator). The app's Git reads only
+the set's own `.git/config`, so before this its syncs on Windows made
+links only in a set whose own config said `core.symlinks=true`; now
+there too they bring text files, and that setting stays as it is. Links
+your own Git made in a set's folder (with `core.symlinks=true` in your
+own Git config, and the right to make links) are real links, and they
+stay links, as on macOS and Linux; one that changes on GitHub then
+arrives as a text file. Your own Git, with links on, sees such a text
+file as a change: don't commit it with your own Git. A link to a folder
+is a directory link on Windows (Git makes one when the folder exists at
+checkout; a target starting with `\` stays a file link); where the app
+removes links (in `.mtg/`) it removes either kind, never what it points
+to.
 
 ### What the app won't use
 

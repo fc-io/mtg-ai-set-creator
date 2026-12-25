@@ -533,7 +533,11 @@ pub async fn run_all<F, Fut>(
 {
     let mut running = FuturesUnordered::new();
     loop {
-        while let Some(ix) = batch.start_next() {
+        // The app quitting stops the cards drawing ("was stopped"), and
+        // none starts in their place: its CLI couldn't start anyway.
+        while !crate::cli_process::quitting()
+            && let Some(ix) = batch.start_next()
+        {
             running.push(job(&batch.items[ix]).map(move |result| (ix, result)));
         }
         let finished = match every {

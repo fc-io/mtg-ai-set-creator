@@ -439,3 +439,32 @@ fn applying_a_style_sets_it_on_the_filters_cards_in_one_step(cx: &mut TestAppCon
     assert!(notice.starts_with("All 5 cards already use "), "{notice}");
     assert_eq!(steps(cx).len(), before + 1);
 }
+
+/// The art batch starts no next card while the app quits: the card the
+/// quit stopped comes back "was stopped" (its CLI killed), and none is
+/// drawn in its place, its tasks going on until the app exits.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn the_batch_starts_no_next_card_as_the_app_quits(cx: &mut TestAppContext) {
+    let _quit = crate::cli_process::tests::QuitGuard::new();
+    let (workspace, cx, _dir) = six_cards(cx);
+    workspace.update(cx, |this, _| this.art_backend = Arc::new(super::tests::NoArt));
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_style_batch(None, cx);
+        this.batch.confirm.as_mut().unwrap().parallel = 1;
+        this.start_missing_art(window, cx);
+    });
+    cx.run_until_parked();
+    let counts = |workspace: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        workspace.read_with(cx, |this, _| this.batch.run.as_ref().expect("the batch").batch.counts())
+    };
+    assert_eq!((counts(&workspace, cx).running, counts(&workspace, cx).pending), (1, 5));
+    crate::cli_process::quit();
+    workspace.update_in(cx, |this, window, cx| {
+        let job = this.art_jobs.first().expect("the first card's job").id;
+        assert!(this.batch_job_ended(job, Some(Err("codex was stopped".into())), window, cx));
+    });
+    cx.run_until_parked();
+    let after = counts(&workspace, cx);
+    assert_eq!((after.failed, after.running, after.pending), (1, 0, 5), "a card started as the app quit");
+}

@@ -9,6 +9,8 @@ use std::sync::atomic::AtomicBool;
 
 use card::set_lock::{Holder, SetLock};
 
+use crate::app_dir::Noted;
+
 use super::*;
 
 /// A snapshot's folder, as the app keeps them (`.mtg/snapshots/<commit>`).
@@ -161,17 +163,29 @@ fn partial_clone_as(dir: &Path, remote: &str, name: &str) -> Person {
 }
 
 /// A clone as the app made them before it left `.mtg/` out: plain
-/// `git clone`, everything checked out, marked as a shared set.
+/// `git clone`, everything checked out, marked as a shared set. With links
+/// made where git can make them (`core.symlinks=true`): on macOS and Linux
+/// always; on Windows where the account may (Developer Mode, an elevated
+/// account such as GitHub's runner), a link to an existing folder as a
+/// directory link; else a file holding the link's target ([`made_a_link`]).
 fn clone_from_before(dir: &Path, url: &str, name: &str) -> (PathBuf, Repo) {
     let root = dir.join(name);
     let mut command = git::command(None);
-    // Which made links, as git does on macOS and Linux (`crate::links`).
     command.args(["-c", "core.symlinks=true", "clone", "-q", url]).arg(&root);
     git::output(command, "clone").unwrap();
     let repo = Repo::new(&root);
     repo.set_config("mtg.sync", "true").unwrap();
     setup::set_identity(&repo, &Identity { name: name.into(), email: format!("{name}@example.com") }).unwrap();
     (root, repo)
+}
+
+/// Whether git made the link at `path` a link ([`clone_from_before`]):
+/// always on macOS and Linux; on Windows a link, or, where the account may
+/// make none, a file holding its target.
+fn made_a_link(path: &Path) -> bool {
+    let meta = path.symlink_metadata().unwrap();
+    assert!(meta.is_symlink() || cfg!(windows) && meta.is_file(), "{}: {meta:?}", path.display());
+    meta.is_symlink()
 }
 
 #[test]
@@ -190,8 +204,8 @@ fn a_clone_takes_nothing_under_mtg_from_github() {
     assert!(log.starts_with("MTG AI Set Creator|Leave out .mtg/, each computer's own app folder|"), "{log}");
     assert!(log.contains(&format!("{SNAPSHOT}/card art")), "{log}");
     let left_out = [".MTG/y".to_string(), format!("{SNAPSHOT}/.mtg/fallback"), format!("{SNAPSHOT}/card art")];
-    let mut left_out = left_out.to_vec();
-    left_out.push(".mtg/x".into());
+    let mut left_out: Vec<Noted> = left_out.into_iter().map(Noted::AppDir).collect();
+    left_out.push(Noted::AppDir(".mtg/x".into()));
     assert_eq!(crate::app_dir::take_left_out(&carol.root), left_out);
     let told = crate::app_dir::describe(&left_out).unwrap();
     assert!(told.starts_with("Left out 4 files in .mtg/ (.MTG/y, …) from GitHub"), "{told}");
@@ -209,7 +223,7 @@ fn a_clone_takes_nothing_under_mtg_from_github() {
     assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }), "should push");
     assert_eq!(remote_app_paths(&remote), Vec::<String>::new());
     nothing_from_github(&carol, &outside);
-    assert_eq!(crate::app_dir::take_left_out(&carol.root), Vec::<String>::new(), "told once");
+    assert_eq!(crate::app_dir::take_left_out(&carol.root), Vec::<Noted>::new(), "told once");
     assert_eq!(erin.sync(), Outcome::Synced { pulled: vec![], pushed: false });
     assert_eq!(erin.repo.rev("HEAD"), carol.repo.rev("HEAD"));
 }
@@ -282,7 +296,10 @@ fn mtg_in_a_later_commit_is_left_out_by_merges_and_fast_forwards() {
     let Outcome::Synced { pulled, pushed: true } = anna.sync() else { panic!("should sync") };
     assert_eq!(pulled, ["card/serra_angel.toml"]);
     nothing_from_github(&anna, &outside);
-    assert_eq!(crate::app_dir::take_left_out(&anna.root), [".Mtg/z".to_string(), format!("{SNAPSHOT}/card art")]);
+    assert_eq!(
+        crate::app_dir::take_left_out(&anna.root),
+        [Noted::AppDir(".Mtg/z".into()), Noted::AppDir(format!("{SNAPSHOT}/card art"))]
+    );
     assert_eq!(remote_app_paths(&remote), Vec::<String>::new());
     assert!(anna.read("card/serra_angel.toml").contains("Light."));
 
@@ -300,10 +317,9 @@ fn a_clone_from_before_stops_tracking_mtg_and_unlinks_its_links() {
     let outside = outside(dir.path());
     plant(&remote, &planted(&outside));
     let (root, repo) = clone_from_before(dir.path(), &remote, "dave");
-    // What such a clone has: a link out of the set in `.mtg/` (on Windows,
-    // where git makes no links, a file holding where it points).
-    let meta = root.join(format!("{SNAPSHOT}/card art")).symlink_metadata().unwrap();
-    assert!(if cfg!(unix) { meta.is_symlink() } else { meta.is_file() });
+    // What such a clone has: a link out of the set in `.mtg/`, to a folder
+    // (on Windows a directory link, or a file holding where it points).
+    made_a_link(&root.join(format!("{SNAPSHOT}/card art")));
     // Dave's app wrote its own `.mtg/x` since, and commits on opening.
     std::fs::write(root.join(".mtg/x"), "dave's own").unwrap();
     let dave = person_at(root, repo);
@@ -329,8 +345,8 @@ fn a_clone_from_before_stops_tracking_mtg_and_unlinks_its_links() {
 /// A clone from before of a set whose `.mtg/sync/left-out` is a link to a
 /// file elsewhere: stopping tracking `.mtg/` removes the link before it
 /// notes anything there, so the file stays as it was. Cleaning up alone,
-/// before opening the set would have removed it.
-#[cfg(unix)]
+/// before opening the set would have removed it. On Windows a file link,
+/// or a file holding where it points.
 #[test]
 fn a_clone_from_before_never_writes_through_a_link_github_put_in_mtg() {
     let dir = tempfile::tempdir().unwrap();
@@ -339,12 +355,13 @@ fn a_clone_from_before_never_writes_through_a_link_github_put_in_mtg() {
     let outside = outside(dir.path());
     plant(&remote, &[link(".mtg/sync/left-out", &outside.join("precious.txt")), file(".mtg/x", "planted")]);
     let (root, repo) = clone_from_before(dir.path(), &remote, "dave");
-    assert!(root.join(".mtg/sync/left-out").symlink_metadata().unwrap().is_symlink());
+    made_a_link(&root.join(".mtg/sync/left-out"));
     assert_eq!(crate::app_dir::untrack(&repo).unwrap(), [".mtg/sync/left-out", ".mtg/x"]);
     untouched(&outside);
     let meta = root.join(".mtg/sync/left-out").symlink_metadata().unwrap();
     assert!(meta.is_file() && !meta.is_symlink(), "the app's own note now");
-    assert_eq!(crate::app_dir::take_left_out(&root), [".mtg/sync/left-out", ".mtg/x"]);
+    let noted = [Noted::AppDir(".mtg/sync/left-out".into()), Noted::AppDir(".mtg/x".into())];
+    assert_eq!(crate::app_dir::take_left_out(&root), noted);
 }
 
 /// Someone who may only read the set, while GitHub's copy still has
@@ -371,10 +388,9 @@ fn someone_who_cant_push_follows_github_without_a_merge_each_time() {
     }
 }
 
-/// Not on Windows, where git checks a link out as a file: a `.mtg` file
-/// there points nowhere, and opening the set fails rather than writing
-/// anywhere.
-#[cfg(unix)]
+/// On Windows a directory link; where the account may make no link, a
+/// `.mtg` file instead, which points nowhere: opening the set then fails
+/// rather than writing anywhere, and there is nothing to test.
 #[test]
 fn a_clone_from_before_with_a_linked_mtg_opens_in_a_folder_of_its_own() {
     let dir = tempfile::tempdir().unwrap();
@@ -383,7 +399,9 @@ fn a_clone_from_before_with_a_linked_mtg_opens_in_a_folder_of_its_own() {
     let outside = outside(dir.path());
     plant(&remote, &[link(".mtg", &outside)]);
     let (root, repo) = clone_from_before(dir.path(), &remote, "dave");
-    assert!(root.join(".mtg").symlink_metadata().unwrap().is_symlink());
+    if !made_a_link(&root.join(".mtg")) {
+        return;
+    }
 
     // Opening it, as the app does: the lock first, then the history.
     let _lock = SetLock::acquire(&root, &Holder::default()).unwrap();

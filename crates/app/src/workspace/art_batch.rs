@@ -318,8 +318,12 @@ impl Workspace {
     /// Starts items while fewer than `parallel` draw and none is stalled
     /// ([`Batch::start_next`]). Called when the batch starts and after each
     /// job ends ([`Self::batch_job_ended`]), which is when a stall ends.
+    /// Not while the app quits: the cards stopped by it come back, and no
+    /// next one starts ([`crate::cli_process::quitting`]).
     fn pump_batch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        while let Some(run) = self.batch.run.as_mut().filter(|run| !run.waiting_for_agent) {
+        while let Some(run) =
+            self.batch.run.as_mut().filter(|run| !run.waiting_for_agent && !crate::cli_process::quitting())
+        {
             let Some(ix) = run.batch.start_next() else { break };
             let (path, face) = (run.batch.items[ix].card.clone(), run.batch.items[ix].face);
             let adopt = batch::Adopt::for_batch(run.style.is_some(), run.use_now);

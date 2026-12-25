@@ -201,6 +201,20 @@ static BLOCKED_BY: Mutex<Vec<Blocked>> = Mutex::new(Vec::new());
 
 type Blocked = (PathBuf, PathBuf, Option<std::time::SystemTime>, u32);
 
+/// Whether `path`, as git names a file of a version, is one in the set's
+/// folder. A history its author wrote by hand (a set from a ZIP brings
+/// its own) can hold folders named `..`, which git lists
+/// (`card/../../x.toml`) but never checks out: such a path would reach
+/// outside the set wherever it is joined to the set's folder (the History
+/// timeline and Set News open it, the agent reads recent cards by it). So
+/// every list of files the history reads from git leaves those out, as
+/// well as what is a `..` or an absolute path on Windows (`a\..\b`,
+/// `C:x`, names of dots and spaces only, which Windows takes for `..`).
+pub fn in_set(path: &str) -> bool {
+    let drive = path.as_bytes().get(1) == Some(&b':') && path.as_bytes()[0].is_ascii_alphabetic();
+    !drive && !path.contains('\0') && path.split(['/', '\\']).all(|part| !part.trim_end_matches(['.', ' ']).is_empty())
+}
+
 /// How a command that takes them there is given its pathspecs on stdin
 /// (`add`, `commit`), with `--pathspec-file-nul`: as many as there are.
 const PATHSPECS_FROM_STDIN: &str = "--pathspec-from-file=-";
@@ -541,7 +555,7 @@ impl History {
         let mut entries = out.split('\0').filter(|entry| !entry.is_empty());
         while let Some(entry) = entries.next() {
             let (status, path) = entry.split_at(entry.len().min(3));
-            if !held.iter().any(|file| file == path) {
+            if !held.iter().any(|file| file == path) && in_set(path) {
                 files.push(path.to_string());
             }
             // A rename is followed by its old name.
@@ -1118,7 +1132,9 @@ fn parse_log(out: &str, me: Option<&str>) -> Vec<Commit> {
             let mut fields = files.split('\0').map(|field| field.trim()).filter(|field| !field.is_empty());
             let mut commit = Commit { entry, files: Vec::new() };
             while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-                commit.files.push((status.chars().next().unwrap_or('M'), path.to_string()));
+                if in_set(path) {
+                    commit.files.push((status.chars().next().unwrap_or('M'), path.to_string()));
+                }
             }
             Some(commit)
         })

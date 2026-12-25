@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use crate::archive::Kind;
 use crate::attribution::{AgentMark, TRAILERS_FORMAT};
-use crate::history::{AGENT_NAME, DEFAULT_NAME, History};
+use crate::history::{AGENT_NAME, DEFAULT_NAME, History, in_set};
 
 /// How many days the page lists at first, and how many more each "Show 10
 /// more days" adds.
@@ -674,7 +674,8 @@ fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
                     Some('D') => Change::Deleted,
                     Some('R') => {
                         let Some(from) = fields.next() else { break };
-                        Change::Renamed { from: from.to_string() }
+                        // From outside the set: as if new.
+                        if in_set(from) { Change::Renamed { from: from.to_string() } } else { Change::Added }
                     }
                     Some('C') => {
                         fields.next();
@@ -683,7 +684,10 @@ fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
                     _ => Change::Modified,
                 };
                 let Some(path) = fields.next() else { break };
-                files.push((change, path.to_string()));
+                // Never a path outside the set (`history::in_set`).
+                if in_set(path) {
+                    files.push((change, path.to_string()));
+                }
             }
             Some(NewsCommit { id, time, committed, message, who: Who::of_commit(name, email, me, trailers), files })
         })

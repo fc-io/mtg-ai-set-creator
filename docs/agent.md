@@ -2353,8 +2353,12 @@ on Unix, a job object on Windows), so a stopped request really stops
 rather than finishing on the user's plan: npm's `codex` is `node` running
 the real `codex`. That holds for Stop, a timeout, pausing or closing a
 draft, leaving or closing a game, quitting (the app's quit hook calls
-`cli_process::kill_all`) and a signal that ends the app, such as Ctrl-C
-in the terminal running a subcommand.
+`cli_process::quit`) and a signal that ends the app, such as Ctrl-C
+in the terminal running a subcommand. Once the app is quitting no CLI
+starts: quitting doesn't drop the app's tasks, which go on until it
+exits, so what would start one then (an art batch's next card, the next
+image of Generate 4, a bot's next pick) gets "was stopped" instead, and
+an art batch starts no next card at all (`cli_process::quitting`).
 
 Run from a terminal, the app keeps each CLI out of the terminal's
 foreground process group, so a tool a CLI runs that prompts there

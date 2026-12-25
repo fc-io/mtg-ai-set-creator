@@ -402,7 +402,7 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
         let theirs = crate::app_dir::without(repo, theirs)?;
         repo.git(&["update-ref", &format!("refs/heads/{BRANCH}"), &theirs])?;
         repo.git(&["reset", "-q", "--hard", &theirs])?;
-        crate::links::not_created(repo, None, &theirs)?;
+        crate::links::not_created(repo, None, &theirs);
         return Ok(Integrated::Updated(names_in(repo, &theirs)?));
     };
     // Theirs as it is (who made it), and without `.mtg/` (what comes in).
@@ -436,24 +436,36 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     }
     let paths: Vec<String> = state.files.iter().map(|file| file.path.clone()).collect();
     let saved = held::read(&repo.root, &paths);
+    if target.is_some() {
+        state.theirs = theirs.to_string();
+    }
+    // Once HEAD holds theirs, the folder mine for each file waiting: saved
+    // before anything else can fail, or the next sync would commit mine
+    // over theirs unasked.
+    let save = |state: &MergeState| -> anyhow::Result<()> {
+        if state.files.is_empty() { MergeState::clear(&repo.root) } else { state.save(&repo.root) }
+    };
     let mut changed = match &target {
-        Some(target) => {
-            let changed = held::move_to(repo, &head, target, &saved)?;
-            // Links that came in as placeholders (`crate::links`).
-            crate::links::not_created(repo, Some(&head), target)?;
-            changed
-        }
+        Some(target) => match held::move_to(repo, &head, target, &saved) {
+            Ok(changed) => changed,
+            // Failing after HEAD moved (a waiting file not written back).
+            Err(err) => {
+                if repo.rev("HEAD").as_deref() != Some(head.as_str()) {
+                    save(&state)?;
+                }
+                return Err(err);
+            }
+        },
         None => Vec::new(),
     };
+    save(&state)?;
     changed.retain(|path| !saved.contains_key(path));
     changed.extend(held::refresh(repo, &mut state, &saved)?);
-    if state.files.is_empty() {
-        MergeState::clear(&repo.root)?;
-    } else {
-        if target.is_some() {
-            state.theirs = theirs.to_string();
-        }
-        state.save(&repo.root)?;
+    save(&state)?;
+    // Links that came in as placeholders (`crate::links`): told, never
+    // failing the sync.
+    if let Some(target) = &target {
+        crate::links::not_created(repo, Some(&head), target);
     }
     Ok(if changed.is_empty() && target.is_none() { Integrated::Nothing } else { Integrated::Updated(changed) })
 }
@@ -542,7 +554,11 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                         Some(entry) => index.put(&path, &entry.mode, &entry.oid)?,
                         None => index.remove(&path)?,
                     }
-                    links.push(format!("{}\t{path}", if file_of_mine { LINK_FILE_KEPT } else { LINK_THEIRS_KEPT }));
+                    links.push(if file_of_mine {
+                        crate::app_dir::Noted::LinkFileKept(path)
+                    } else {
+                        crate::app_dir::Noted::LinkTheirsKept(path)
+                    });
                     continue;
                 }
                 let bytes = |entry: &Option<Entry>| entry.as_ref().map(|entry| repo.blob(&entry.oid)).transpose();
@@ -573,7 +589,7 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                 }
             }
             // Told in the status, as what a sync left out (`crate::app_dir`).
-            crate::app_dir::note(&repo.root, &links)?;
+            crate::app_dir::note_or_log(&repo.root, &links);
             let tree = index.write()?;
             Ok((commit_tree(repo, &tree, &[head, theirs], &message)?, files))
         }
@@ -626,11 +642,6 @@ impl Entry {
         matches!(self.mode.as_str(), "100644" | "100755")
     }
 }
-
-/// What [`merge`] notes for a link conflict, before the path: theirs was
-/// kept, or the file one side has (`crate::app_dir::describe`).
-pub(crate) const LINK_THEIRS_KEPT: &str = "link: theirs kept";
-pub(crate) const LINK_FILE_KEPT: &str = "link: the file kept";
 
 /// An index of its own (`.mtg/sync/index`) to build a merge's tree in.
 struct TempIndex<'a> {

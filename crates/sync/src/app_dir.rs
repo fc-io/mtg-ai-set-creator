@@ -37,8 +37,6 @@
 
 use std::path::Path;
 
-use anyhow::Context as _;
-
 pub use card::app_dir::is_app_path;
 
 use crate::git::Repo;
@@ -82,7 +80,7 @@ pub(crate) fn without(repo: &Repo, rev: &str) -> anyhow::Result<String> {
         .env("GIT_COMMITTER_EMAIL", email)
         .env("GIT_COMMITTER_DATE", &date);
     let commit = crate::git::output(command, "commit-tree")?.trim().to_string();
-    note(&repo.root, &paths).context("couldn't note what was left out")?;
+    note_or_log(&repo.root, &paths.iter().map(|path| Noted::AppDir(path.clone())).collect::<Vec<_>>());
     Ok(commit)
 }
 
@@ -112,18 +110,24 @@ fn message(paths: &[String]) -> String {
 pub fn untrack(repo: &Repo) -> anyhow::Result<Vec<String>> {
     let staged = repo.git(&["ls-files", "-s", "-z"])?;
     // `<mode> <oid> <stage>\t<path>`.
-    let entries: Vec<(&str, &str)> = staged
+    let entries: Vec<(&str, &str, &str)> = staged
         .split('\0')
         .filter_map(|entry| entry.split_once('\t'))
         .filter(|(_, path)| is_app_path(path))
-        .map(|(meta, path)| (meta.split(' ').next().unwrap_or_default(), path))
+        .map(|(meta, path)| {
+            let mut parts = meta.split(' ');
+            (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), path)
+        })
         .collect();
-    let mut paths: Vec<String> = entries.iter().map(|(_, path)| path.to_string()).collect();
-    // Where git checks links out as files holding their target (Windows).
-    let as_files = repo.config("core.symlinks").is_some_and(|value| value.eq_ignore_ascii_case("false"));
-    for (mode, path) in &entries {
+    let mut paths: Vec<String> = entries.iter().map(|(_, _, path)| path.to_string()).collect();
+    for (mode, oid, path) in &entries {
         if *mode == "120000" {
-            remove_link(&repo.root, path, as_files)?;
+            // The file a link is checked out as where git made none (the
+            // app's git since `crate::links`; Windows' by default) holds
+            // its target: that one goes too, not a file of the app's own
+            // written in its place since.
+            let target = repo.blob(oid).ok();
+            remove_link(&repo.root, path, target.as_deref())?;
         }
     }
     card::app_dir::clear_links(&repo.root)?;
@@ -138,16 +142,19 @@ pub fn untrack(repo: &Repo) -> anyhow::Result<Vec<String>> {
     }
     let input: String = paths.iter().map(|path| format!("{path}\0")).collect();
     repo.git_with_input(&["update-index", "-z", "--force-remove", "--stdin"], input.as_bytes(), &[])?;
-    note(&repo.root, &paths)?;
+    note_or_log(&repo.root, &paths.iter().map(|path| Noted::AppDir(path.clone())).collect::<Vec<_>>());
     paths.sort();
     paths.dedup();
     Ok(paths)
 }
 
-/// Removes the link git checked out at `path` in the set: a link, or the
-/// file holding its target where links are checked out `as_files`; not a
-/// folder, and nothing behind a link on the way there.
-fn remove_link(root: &Path, path: &str, as_files: bool) -> std::io::Result<()> {
+/// Removes the link git checked out at `path` in the set: a link (on
+/// Windows a file link or a directory link, which `remove_file` and
+/// `remove_dir` remove in turn, never what it points to), or a file
+/// holding exactly `target`, the link's text, as git writes a link it
+/// doesn't make; not a folder, not another file, and nothing behind a link
+/// on the way there.
+fn remove_link(root: &Path, path: &str, target: Option<&[u8]>) -> std::io::Result<()> {
     let mut at = root.to_path_buf();
     let parts: Vec<&str> = path.split('/').collect();
     for (i, part) in parts.iter().enumerate() {
@@ -158,29 +165,146 @@ fn remove_link(root: &Path, path: &str, as_files: bool) -> std::io::Result<()> {
             // Its folder is itself a link: nothing of the set's there.
             return Ok(());
         }
-        if last && (meta.is_symlink() || as_files && meta.is_file()) {
+        let placeholder =
+            || meta.is_file() && target.is_some_and(|target| std::fs::read(&at).ok().as_deref() == Some(target));
+        if last && (meta.is_symlink() || placeholder()) {
             std::fs::remove_file(&at).or_else(|_| std::fs::remove_dir(&at))?;
         }
     }
     Ok(())
 }
 
-/// Adds `paths` to what the person is told was left out: in folders of
-/// the app's own, through a new file renamed into place, never through a
-/// link.
-pub(crate) fn note(root: &Path, paths: &[String]) -> std::io::Result<()> {
+/// Something a clone or sync noted for the person ([`take_left_out`],
+/// [`describe`]), its text from the repository cleaned ([`clean`]).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Noted {
+    /// A path under `.mtg/` left out of what came in.
+    AppDir(String),
+    /// A link written as a small text file (`crate::links`): its path and
+    /// where it points.
+    Link { path: String, target: String },
+    /// A link conflict a merge settled with theirs (`crate::engine`).
+    LinkTheirsKept(String),
+    /// A link against a file a merge settled with the file.
+    LinkFileKept(String),
+}
+
+/// How long a path or a link's target may be in a note.
+pub const NOTED_CHARS: usize = 200;
+
+impl Noted {
+    /// One line of [`LEFT_OUT`]: a kind of the app's own, a tab, and
+    /// cleaned fields with no tab or line end in them, so nothing the
+    /// repository holds can make a line, or a kind, of its own.
+    fn line(&self) -> String {
+        let field = |text: &str| clean(text, NOTED_CHARS);
+        match self {
+            Noted::AppDir(path) => format!("mtg\t{}", field(path)),
+            Noted::Link { path, target } => format!("link\t{}\t{}", field(path), field(target)),
+            Noted::LinkTheirsKept(path) => format!("theirs\t{}", field(path)),
+            Noted::LinkFileKept(path) => format!("file\t{}", field(path)),
+        }
+    }
+
+    fn parse(line: &str) -> Option<Noted> {
+        let mut fields = line.split('\t');
+        let (kind, first) = (fields.next()?, fields.next());
+        Some(match (kind, first) {
+            ("mtg", Some(path)) => Noted::AppDir(path.to_string()),
+            ("link", Some(path)) => Noted::Link { path: path.to_string(), target: fields.next()?.to_string() },
+            ("theirs", Some(path)) => Noted::LinkTheirsKept(path.to_string()),
+            ("file", Some(path)) => Noted::LinkFileKept(path.to_string()),
+            // A line from before kinds: a `.mtg/` path, or `path → target`.
+            (old, None) => match old.split_once(" → ") {
+                Some((path, target)) if !is_app_path(old) => {
+                    Noted::Link { path: clean(path, NOTED_CHARS), target: clean(target, NOTED_CHARS) }
+                }
+                _ => Noted::AppDir(clean(old, NOTED_CHARS)),
+            },
+            _ => return None,
+        })
+    }
+}
+
+/// `text` from a repository, to show the person: at most `max`
+/// characters (then `…`), and every character that could split it into
+/// lines, reorder what is shown around it or hide in it replaced with
+/// `?`: control characters (a line end, a tab), format characters (the
+/// direction overrides U+202A–U+202E and U+2066–U+2069, zero-width ones)
+/// and the line and paragraph separators U+2028 and U+2029.
+pub fn clean(text: &str, max: usize) -> String {
+    let mut out: String =
+        text.chars().take(max).map(|c| if c.is_control() || is_format(c) { '?' } else { c }).collect();
+    if text.chars().nth(max).is_some() {
+        out.push('…');
+    }
+    out
+}
+
+/// Unicode's format characters (general category Cf) and the line and
+/// paragraph separators.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0001}'
+            | '\u{e0020}'..='\u{e007f}'
+    )
+}
+
+/// How many notes [`LEFT_OUT`] keeps, and how much of it is read.
+const MAX_NOTED: usize = 1000;
+const MAX_LEFT_OUT_BYTES: u64 = 1 << 20;
+
+/// Adds `noted` to what the person is told: in folders of the app's own,
+/// through a new file renamed into place, never through a link.
+pub(crate) fn note(root: &Path, noted: &[Noted]) -> std::io::Result<()> {
     let mut all = read_left_out(root);
-    all.extend(paths.iter().cloned());
+    all.extend(noted.iter().map(|noted| Noted::parse(&noted.line())).flatten());
     all.sort();
     all.dedup();
+    all.truncate(MAX_NOTED);
     let file = card::app_dir::real_dir(root, "sync")?.join("left-out");
-    card::app_dir::write_replacing(&file, all.iter().map(|path| format!("{path}\n")).collect::<String>().as_bytes())
+    card::app_dir::write_replacing(
+        &file,
+        all.iter().map(|noted| format!("{}\n", noted.line())).collect::<String>().as_bytes(),
+    )
+}
+
+/// [`note`], logging rather than failing: a note never stops a clone or a
+/// sync.
+pub(crate) fn note_or_log(root: &Path, noted: &[Noted]) {
+    if noted.is_empty() {
+        return;
+    }
+    if let Err(err) = note(root, noted) {
+        eprintln!("mtg-ai-set-creator: couldn't note what a sync of {} left out: {err}", root.display());
+    }
 }
 
 /// What [`note`] noted; nothing when anything on the way there isn't a
 /// folder or file of its own (a link GitHub put there in a clone from
 /// before isn't read).
-fn read_left_out(root: &Path) -> Vec<String> {
+fn read_left_out(root: &Path) -> Vec<Noted> {
+    use std::io::Read as _;
     let real = |path: &Path, dir: bool| {
         path.symlink_metadata().is_ok_and(|meta| !meta.is_symlink() && if dir { meta.is_dir() } else { meta.is_file() })
     };
@@ -188,29 +312,39 @@ fn read_left_out(root: &Path) -> Vec<String> {
     if !(real(&app, true) && real(&sync, true) && real(&file, false)) {
         return Vec::new();
     }
-    std::fs::read_to_string(file)
-        .map(|text| text.lines().filter(|line| !line.is_empty()).map(String::from).collect())
-        .unwrap_or_default()
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(file).and_then(|file| file.take(MAX_LEFT_OUT_BYTES).read_to_end(&mut bytes));
+    if read.is_err() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&bytes)
+        .lines()
+        .filter(|line| !line.is_empty())
+        .filter_map(Noted::parse)
+        .take(MAX_NOTED)
+        .collect()
 }
 
-/// The paths under `.mtg/` a clone or sync left out since this was last
-/// asked, and the links it wrote as placeholders (`crate::links`), to
-/// tell the person ([`describe`]); asking forgets them.
-pub fn take_left_out(root: &Path) -> Vec<String> {
-    let paths = read_left_out(root);
-    if !paths.is_empty() {
+/// What a clone or sync noted since this was last asked (paths under
+/// `.mtg/` left out, links written as placeholders, link conflicts a
+/// merge settled), to tell the person ([`describe`]); asking forgets
+/// them.
+pub fn take_left_out(root: &Path) -> Vec<Noted> {
+    let noted = read_left_out(root);
+    if !noted.is_empty() {
         std::fs::remove_file(root.join(LEFT_OUT)).ok();
     }
-    paths
+    noted
 }
 
-/// What to tell the person about what a clone or sync left out, if any:
-/// paths under `.mtg/`, and links written as placeholders
-/// (`crate::links`, noted as `path → target`).
-pub fn describe(paths: &[String]) -> Option<String> {
-    // A link conflict a merge settled (`crate::engine`): `<what>\t<path>`.
-    let (merged, paths): (Vec<&String>, Vec<&String>) = paths.iter().partition(|path| path.contains('\t'));
-    let (app, links): (Vec<&String>, Vec<&String>) = paths.into_iter().partition(|path| is_app_path(path));
+/// What to tell the person about what a clone or sync noted, if any.
+pub fn describe(noted: &[Noted]) -> Option<String> {
+    let app: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::AppDir(p) = n { Some(p.as_str()) } else { None }).collect();
+    let links: Vec<String> = noted
+        .iter()
+        .filter_map(|n| if let Noted::Link { path, target } = n { Some(format!("{path} → {target}")) } else { None })
+        .collect();
     let mut told = Vec::new();
     match app.as_slice() {
         [] => {}
@@ -236,11 +370,13 @@ pub fn describe(paths: &[String]) -> Option<String> {
                  folder there and remove the link for everyone",
         );
     }
-    for (what, says) in [
-        (crate::engine::LINK_THEIRS_KEPT, "the version from GitHub was kept"),
-        (crate::engine::LINK_FILE_KEPT, "the file was kept, the other side's link left out"),
-    ] {
-        let paths: Vec<&str> = merged.iter().filter_map(|line| line.strip_prefix(what)?.strip_prefix('\t')).collect();
+    let theirs: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::LinkTheirsKept(p) = n { Some(p.as_str()) } else { None }).collect();
+    let file: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::LinkFileKept(p) = n { Some(p.as_str()) } else { None }).collect();
+    for (paths, says) in
+        [(theirs, "the version from GitHub was kept"), (file, "the file was kept, the other side's link left out")]
+    {
         if let [first, ..] = paths.as_slice() {
             let what =
                 if paths.len() == 1 { first.to_string() } else { format!("{} paths ({first}, …)", paths.len()) };
@@ -261,21 +397,85 @@ mod tests {
     fn says_what_was_left_out() {
         assert_eq!(describe(&[]), None);
         assert_eq!(
-            describe(&[".mtg/x".into()]).unwrap(),
+            describe(&[Noted::AppDir(".mtg/x".into())]).unwrap(),
             "Left out .mtg/x from GitHub: .mtg/ is the app's own folder on each computer and never comes from a \
              shared set"
         );
-        let two = describe(&[".MTG/y".into(), ".mtg/x".into()]).unwrap();
+        let two = describe(&[Noted::AppDir(".MTG/y".into()), Noted::AppDir(".mtg/x".into())]).unwrap();
         assert!(two.starts_with("Left out 2 files in .mtg/ (.MTG/y, …) from GitHub"), "{two}");
     }
 
     #[test]
     fn notes_until_taken() {
         let dir = tempfile::tempdir().unwrap();
-        note(dir.path(), &[".mtg/x".into()]).unwrap();
-        note(dir.path(), &[".mtg/x".into(), ".MTG/y".into()]).unwrap();
-        assert_eq!(take_left_out(dir.path()), [".MTG/y", ".mtg/x"]);
-        assert_eq!(take_left_out(dir.path()), Vec::<String>::new());
+        note(dir.path(), &[Noted::AppDir(".mtg/x".into())]).unwrap();
+        note(dir.path(), &[Noted::AppDir(".mtg/x".into()), Noted::AppDir(".MTG/y".into())]).unwrap();
+        assert_eq!(take_left_out(dir.path()), [Noted::AppDir(".MTG/y".into()), Noted::AppDir(".mtg/x".into())]);
+        assert_eq!(take_left_out(dir.path()), Vec::<Noted>::new());
+    }
+
+    /// Nothing a repository holds can make a note of its own, reorder
+    /// what is shown or run on: a line end in a path (which once made a
+    /// second line, "Left out .mtg/x from GitHub"), a tab, a direction
+    /// override, a long path or target, all cleaned and cut.
+    #[test]
+    fn a_note_from_a_repository_is_cleaned_and_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let spoof = Noted::Link { path: "card art\n.mtg/x".into(), target: "/Volumes/\u{202e}gpj.exe\tx".into() };
+        let long = Noted::Link { path: "p".repeat(5000), target: "t".repeat(5000) };
+        note(dir.path(), &[spoof, long, Noted::LinkTheirsKept("a\u{2028}b".into())]).unwrap();
+        let noted = take_left_out(dir.path());
+        assert_eq!(noted.len(), 3, "{noted:?}");
+        assert!(noted.iter().all(|n| !matches!(n, Noted::AppDir(_))), "{noted:?}");
+        let told = describe(&noted).unwrap();
+        assert!(!told.contains("Left out"), "{told}");
+        assert!(told.contains("card art?.mtg/x → /Volumes/?gpj.exe?x"), "{told}");
+        assert!(!told.chars().any(|c| c.is_control() || is_format(c)), "{told:?}");
+        assert!(told.chars().count() < 1500, "{} characters", told.chars().count());
+        let cut = format!("{}…", "p".repeat(NOTED_CHARS));
+        let target = format!("{}…", "t".repeat(NOTED_CHARS));
+        assert!(noted.contains(&Noted::Link { path: cut, target }), "cut at {NOTED_CHARS}: {noted:?}");
+        // A line from before kinds still reads.
+        std::fs::create_dir_all(dir.path().join(".mtg/sync")).unwrap();
+        std::fs::write(dir.path().join(LEFT_OUT), ".mtg/x\ncard art → /Volumes/Art\n").unwrap();
+        let old = take_left_out(dir.path());
+        assert_eq!(
+            old,
+            [Noted::AppDir(".mtg/x".into()), Noted::Link { path: "card art".into(), target: "/Volumes/Art".into() }]
+        );
+    }
+
+    /// What `remove_link` removes at a tracked link's path: a link, to a
+    /// folder or a file, never what it points to; a file holding exactly
+    /// the link's target; not a file of the app's own written there since,
+    /// nor anything behind a link on the way.
+    #[cfg(unix)]
+    #[test]
+    fn removes_a_link_or_its_placeholder_and_nothing_else() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("set"), dir.path().join("outside"));
+        std::fs::create_dir_all(root.join(".mtg/sync")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("precious"), "mine").unwrap();
+        let target = outside.to_string_lossy().into_owned();
+        symlink(&outside, root.join(".mtg/to-folder")).unwrap();
+        symlink(outside.join("precious"), root.join(".mtg/to-file")).unwrap();
+        std::fs::write(root.join(".mtg/placeholder"), &target).unwrap();
+        std::fs::write(root.join(".mtg/session.toml"), "view = 1\n").unwrap();
+        symlink(&outside, root.join(".mtg/linked")).unwrap();
+        for path in [".mtg/to-folder", ".mtg/to-file", ".mtg/placeholder", ".mtg/session.toml", ".mtg/linked/precious"]
+        {
+            remove_link(&root, path, Some(target.as_bytes())).unwrap();
+        }
+        let left: Vec<String> = std::fs::read_dir(root.join(".mtg"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        assert_eq!(left, ["linked", "session.toml", "sync"]);
+        assert_eq!(std::fs::read_to_string(outside.join("precious")).unwrap(), "mine");
     }
 
     #[test]

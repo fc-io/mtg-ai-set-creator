@@ -375,3 +375,37 @@ fn the_art_prompts_request_asks_for_content_and_names_each_cards_style() {
     assert!(cards.iter().all(|card| card.ends_with(" in anime")), "{cards:?}");
     assert_eq!(styles.len(), 1);
 }
+
+/// A quit while a batch draws its first card starts no second: the first
+/// comes back "was stopped" and the batch starts nothing further, not even
+/// a job whose CLI would be refused. Each card's fake CLI would leave a
+/// marker as it starts, and ends by itself within 6 s.
+#[cfg(unix)]
+#[test]
+fn a_quit_starts_no_next_card() {
+    use crate::cli_process::tests::{QuitGuard, fake_cli, wait_for};
+    let _quit = QuitGuard::new();
+    let dir = tempfile::tempdir().unwrap();
+    let mut batch = Batch::new(missing(&["A", "B"]), 1);
+    let jobs = std::cell::Cell::new(0);
+    let job = |item: &BatchItem| {
+        jobs.set(jobs.get() + 1);
+        let [started, late] = [&item.name, &format!("{}-late", item.name)].map(|name| dir.path().join(name));
+        let body = format!(": > '{}'\nsleep 6\n: > '{}'", started.display(), late.display());
+        let bin = fake_cli(dir.path(), &format!("cli-{}", item.name), &body);
+        let run = crate::art::process::run(std::process::Command::new(bin), Vec::new());
+        async move { run.await.map(|_| "art.png".to_string()).map_err(|err| err.to_string()) }
+    };
+    let first = dir.path().join("A");
+    let quitting = std::thread::spawn(move || {
+        wait_for(&first);
+        crate::cli_process::quit();
+    });
+    futures::executor::block_on(run_all(&mut batch, job, None, |_, _| {}));
+    quitting.join().unwrap();
+    assert!(!dir.path().join("B").exists(), "a second CLI started as the app quit");
+    assert!(!dir.path().join("A-late").exists(), "the first CLI ran on");
+    assert!(matches!(&batch.items[0].status, Status::Failed(err) if err.contains("was stopped")), "{batch:?}");
+    assert_eq!(jobs.get(), 1, "the batch started its next card as the app quit");
+    assert_eq!(batch.items[1].status, Status::Pending);
+}

@@ -199,6 +199,8 @@ impl Workspace {
     /// Takes in a sync's outcome: the status, a notice, the Resolve tab.
     pub(super) fn sync_finished(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
         self.sync.problem = None;
+        // A notice what came in can't replace (new conflicts).
+        let mut told_conflicts = false;
         match outcome {
             Outcome::Synced { pulled, pushed } => {
                 if pushed {
@@ -233,6 +235,7 @@ impl Workspace {
                         .into(),
                     );
                     self.sync.pending_resolve = true;
+                    told_conflicts = true;
                 }
                 self.reload_resolve(cx);
             }
@@ -242,8 +245,10 @@ impl Workspace {
             Outcome::Refused(err) => self.sync.problem = Some(Problem::SignIn(err)),
             Outcome::Failed(err) => self.sync.problem = Some(Problem::Failed(err)),
         }
-        // What the clone or a sync left out of the app's own folder.
-        if let Some(text) = sync::app_dir::describe(&sync::app_dir::take_left_out(&self.root(cx))) {
+        // What the clone or a sync left out (of the app's own folder; links
+        // it didn't create), unless new conflicts are told: then at the
+        // next sync, as it stays noted until taken.
+        if !told_conflicts && let Some(text) = sync::app_dir::describe(&sync::app_dir::take_left_out(&self.root(cx))) {
             self.notice = Some(text.into());
         }
         self.refresh_sync_status(cx);

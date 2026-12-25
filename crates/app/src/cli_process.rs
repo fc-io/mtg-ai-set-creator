@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{anyhow, bail};
 use futures::channel::oneshot;
 
 /// A CLI the app started, with every process it starts in turn: on Unix
@@ -221,9 +221,52 @@ impl Running {
 /// (canceled) before it has exited.
 pub(crate) struct KillOnDrop(Running);
 
-/// Every CLI a [`KillOnDrop`] guards, so quitting can kill them all
+/// The CLIs [`KillOnDrop`] guards, so quitting can kill them all
 /// ([`kill_all`]): the app exits without dropping its tasks.
-static GUARDED: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
+struct Guarded {
+    listed: Vec<Weak<Shared>>,
+    /// The app is quitting ([`quit`]): no CLI starts any more.
+    quitting: bool,
+}
+
+static GUARDED: Mutex<Guarded> = Mutex::new(Guarded { listed: Vec::new(), quitting: false });
+
+fn guarded() -> MutexGuard<'static, Guarded> {
+    GUARDED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Guarded {
+    /// Whether the app is quitting, as [`KillOnDrop::spawn`] and
+    /// [`quitting`] see it. In tests only on the thread of the test that
+    /// quits ([`tests::QuitGuard`]): the tests running meanwhile, which
+    /// may start an art batch or a CLI, aren't quitting.
+    fn quitting(&self) -> bool {
+        #[cfg(test)]
+        return self.quitting && tests::QUIT_HERE.get();
+        #[cfg(not(test))]
+        return self.quitting;
+    }
+}
+
+/// Why [`KillOnDrop::spawn`] started nothing: the app is quitting
+/// ([`quit`]).
+#[derive(Debug)]
+pub(crate) struct Quitting;
+
+impl std::fmt::Display for Quitting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the app is quitting")
+    }
+}
+
+impl std::error::Error for Quitting {}
+
+impl Quitting {
+    /// Whether `err`, from [`KillOnDrop::spawn`], is this.
+    pub(crate) fn is(err: &std::io::Error) -> bool {
+        err.get_ref().is_some_and(|inner| inner.is::<Quitting>())
+    }
+}
 
 impl KillOnDrop {
     /// Starts `command` with stdin, stdout and stderr piped, guarded from
@@ -232,13 +275,18 @@ impl KillOnDrop {
     /// up ([`Shared::started`]). No lock is held while it starts, so a start
     /// that hangs (a program on a network mount that doesn't answer, say)
     /// holds up neither a quit nor another CLI. With `limit` it is killed
-    /// when it runs longer, its exit included ([`Ended::TimedOut`]).
+    /// when it runs longer, its exit included ([`Ended::TimedOut`]). Once
+    /// the app is quitting it starts nothing ([`Quitting`]): it is listed,
+    /// or refused, under the lock [`quit`] marks the app quitting under.
     pub(crate) fn spawn(command: &mut Command, limit: Option<Duration>) -> std::io::Result<(Self, Pipes)> {
         let shared = Arc::new(Shared { slot: Mutex::default(), timed_out: AtomicBool::new(false) });
         {
-            let mut guarded = GUARDED.lock().unwrap_or_else(PoisonError::into_inner);
-            guarded.retain(|shared| shared.strong_count() > 0);
-            guarded.push(Arc::downgrade(&shared));
+            let mut guarded = guarded();
+            if guarded.quitting() {
+                return Err(std::io::Error::other(Quitting));
+            }
+            guarded.listed.retain(|shared| shared.strong_count() > 0);
+            guarded.listed.push(Arc::downgrade(&shared));
         }
         // From here on, `guard` kills what has started if this fails.
         let guard = Self(Running(shared));
@@ -252,6 +300,17 @@ impl KillOnDrop {
             guard.kill_after(limit)?;
         }
         Ok((guard, pipes))
+    }
+
+    /// [`Self::spawn`], its errors said: "couldn't start `name`", or, the
+    /// app quitting, "`name` was stopped", as if it had started and been
+    /// killed at once.
+    pub(crate) fn start(command: &mut Command, limit: Option<Duration>, name: &str) -> anyhow::Result<(Self, Pipes)> {
+        match Self::spawn(command, limit) {
+            Ok(started) => Ok(started),
+            Err(err) if Quitting::is(&err) => bail!("{name} was stopped"),
+            Err(err) => Err(anyhow::Error::new(err).context(format!("couldn't start {name}"))),
+        }
     }
 
     pub(crate) fn running(&self) -> Running {
@@ -284,12 +343,40 @@ impl KillOnDrop {
 }
 
 /// Kills every CLI still running (the agent's, the bots', the art's) and
-/// what it started, when the app quits. Safe to call more than once.
+/// what it started. Safe to call more than once. One started afterwards
+/// runs: as the app quits, [`quit`] kills them and starts no more.
 pub fn kill_all() {
-    let guarded = std::mem::take(&mut *GUARDED.lock().unwrap_or_else(PoisonError::into_inner));
-    for shared in guarded.iter().filter_map(Weak::upgrade) {
+    let listed = std::mem::take(&mut guarded().listed);
+    for shared in listed.iter().filter_map(Weak::upgrade) {
         shared.stop();
     }
+}
+
+/// The app is quitting: kills every CLI still running, with what it
+/// started ([`kill_all`]), and starts none any more. What would start one
+/// (an art batch's next card, the next image of Generate 4, a bot's next
+/// pick) gets "was stopped" ([`KillOnDrop::start`]) and what can, an art
+/// batch, starts nothing ([`quitting`]): quitting doesn't drop the app's
+/// tasks, which go on until it exits, and a CLI started then would
+/// outlive it. For the app's quit hook (`kill_clis_on_quit`); a test that
+/// calls it holds [`tests::QuitGuard`], so that later tests start CLIs.
+pub fn quit() {
+    #[cfg(test)]
+    assert!(tests::QUIT_HELD.load(SeqCst), "a test quitting the app for real holds cli_process::tests::QuitGuard");
+    let listed = {
+        let mut guarded = guarded();
+        guarded.quitting = true;
+        std::mem::take(&mut guarded.listed)
+    };
+    for shared in listed.iter().filter_map(Weak::upgrade) {
+        shared.stop();
+    }
+}
+
+/// Whether the app is quitting ([`quit`]): start no new work that runs a
+/// CLI.
+pub(crate) fn quitting() -> bool {
+    guarded().quitting()
 }
 
 impl Drop for KillOnDrop {
@@ -551,7 +638,7 @@ where
     T: Send + 'static,
 {
     let (guard, Pipes { mut stdin, stdout, mut stderr }) =
-        KillOnDrop::spawn(&mut command, None).with_context(|| format!("couldn't start {}", bin.display()))?;
+        KillOnDrop::start(&mut command, None, &bin.display().to_string())?;
     let running = guard.running();
 
     let (done_tx, done_rx) = oneshot::channel();
@@ -590,6 +677,46 @@ pub(crate) mod tests {
     /// reading, so it never kills theirs. Those all run `sh`, so Unix only.
     #[cfg(unix)]
     pub(crate) static GUARDED_CHILDREN: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+    /// A [`QuitGuard`] is held: [`quit`] may mark the app quitting.
+    pub(crate) static QUIT_HELD: AtomicBool = AtomicBool::new(false);
+
+    thread_local! {
+        /// This thread's test holds the [`QuitGuard`]: only it sees the app
+        /// quitting ([`Guarded::quitting`]).
+        pub(super) static QUIT_HERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Held by a test that quits the app for real ([`quit`], or the app's
+    /// quit hook calling it). It holds [`GUARDED_CHILDREN`] for writing, so
+    /// that the quit kills no other test's CLI; only its own thread sees
+    /// the app quitting ([`QUIT_HERE`]), so the tests running meanwhile
+    /// start art batches and CLIs as ever; and as it goes (the test passing
+    /// or failing) the app isn't quitting any more. [`quit`] without it
+    /// fails the test that called it, rather than tests after it.
+    #[cfg(unix)]
+    pub(crate) struct QuitGuard {
+        _alone: std::sync::RwLockWriteGuard<'static, ()>,
+    }
+
+    #[cfg(unix)]
+    impl QuitGuard {
+        pub(crate) fn new() -> Self {
+            let alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+            QUIT_HELD.store(true, SeqCst);
+            QUIT_HERE.set(true);
+            Self { _alone: alone }
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for QuitGuard {
+        fn drop(&mut self) {
+            QUIT_HERE.set(false);
+            QUIT_HELD.store(false, SeqCst);
+            guarded().quitting = false;
+        }
+    }
 
     thread_local! {
         /// How long [`KillOnDrop::spawn`] pauses, on this thread, between
@@ -861,7 +988,7 @@ pub(crate) mod tests {
     #[gpui_kit::test]
     fn a_test_app_ending_kills_no_cli(cx: &mut gpui_kit::TestAppContext) {
         // The end of this test quits its app for real.
-        let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+        let _quit = QuitGuard::new();
         cx.update(crate::kill_clis_on_quit);
         let quit = std::rc::Rc::new(std::cell::Cell::new(false));
         let hook = quit.clone();
@@ -881,6 +1008,50 @@ pub(crate) mod tests {
         cx.quit();
         assert!(quit.get());
         assert!(guard.0.0.slot().process.is_none(), "quitting for real kills it");
+    }
+
+    /// Once the app's quit hook has run, no CLI starts: a request that
+    /// would start one (the next of an art batch's, say, its tasks going on
+    /// as the app quits) gets "was stopped" and no process exists. As the
+    /// test's [`QuitGuard`] goes, CLIs start again.
+    #[cfg(unix)]
+    #[gpui_kit::test]
+    fn no_cli_starts_once_the_app_quits(cx: &mut gpui_kit::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let pid = dir.path().join("pid");
+        let bin = fake_cli(dir.path(), "late", &format!("echo $$ > '{}'\necho done", pid.display()));
+        let run = |bin: &Path| futures::executor::block_on(crate::art::process::run(Command::new(bin), Vec::new()));
+        {
+            let _quit = QuitGuard::new();
+            cx.update(crate::kill_clis_on_quit);
+            cx.quit();
+            let err = run(&bin).unwrap_err();
+            assert!(err.to_string().contains("was stopped"), "{err}");
+            let refused = KillOnDrop::spawn(&mut Command::new(&bin), None).err().expect("a CLI started after the quit");
+            assert!(Quitting::is(&refused), "{refused}");
+            assert!(guarded().listed.iter().all(|shared| shared.strong_count() == 0), "listed after the quit");
+            // Its first line says it ran: it never did.
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(!pid.exists(), "a CLI ran after the quit");
+        }
+        let _children = GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(run(&bin).expect("a CLI starts again after the test that quit"), b"done\n");
+    }
+
+    /// A test that quits doesn't quit the tests running meanwhile: on
+    /// another thread the app isn't quitting, and a CLI starts.
+    #[cfg(unix)]
+    #[test]
+    fn a_test_that_quits_leaves_the_others_running() {
+        let _quit = QuitGuard::new();
+        quit();
+        assert!(quitting());
+        let elsewhere = std::thread::spawn(|| {
+            let started = KillOnDrop::spawn(&mut Command::new("true"), None);
+            let ran = started.is_ok_and(|(guard, _pipes)| matches!(guard.running().wait(), Ok(Ended::Exited(_))));
+            (quitting(), ran)
+        });
+        assert_eq!(elsewhere.join().unwrap(), (false, true), "another test saw the app quitting");
     }
 
     /// Never `kill(0)` (the app's own group), `kill(-1)` (every process)
