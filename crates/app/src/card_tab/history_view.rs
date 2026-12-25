@@ -136,6 +136,19 @@ impl CardTab {
         self.history.limit
     }
 
+    /// The versions listed, as the workspace last gave them.
+    #[cfg(test)]
+    pub fn history_state(&self) -> &HistoryState {
+        &self.history
+    }
+
+    /// "Show more…": lists [`PAGE`] more versions.
+    #[cfg(test)]
+    pub fn show_more_history(&mut self, cx: &mut Context<Self>) {
+        self.history.limit += PAGE;
+        cx.emit(CardCommand::MoreHistory);
+    }
+
     /// Takes in the text of version `id`, as the workspace loaded it.
     pub fn set_version_text(&mut self, id: String, text: Option<String>, cx: &mut Context<Self>) {
         self.history.errors.remove(&id);

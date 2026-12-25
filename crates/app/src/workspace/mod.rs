@@ -45,6 +45,8 @@ mod force_sync;
 mod github;
 mod goals;
 mod history;
+#[cfg(test)]
+mod history_tabs_tests;
 mod keyword_rename;
 mod keywords;
 mod licenses;
