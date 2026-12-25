@@ -29,6 +29,10 @@
 //! - `type:<text>` types text into the focused input, `_` pressing enter,
 //!   and writes how long each key took to the render log (to type in a
 //!   card's TOML, click its TOML tab and take a shot first),
+//! - `type-draw:<text>` types as `type:` and draws a frame after each key
+//!   as a window on screen would (only the views that changed, unlike
+//!   `frames:`, which draws every view), and writes each key's time with
+//!   its frame to the render log,
 //! - `size:<WxH>` resizes the window, such as `size:1024x768`,
 //! - `info` prints the window's bounds and scale factor,
 //! - `inline-prompts` draws later prompts (confirmations) in the
@@ -283,6 +287,27 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         }
                     }
                     crate::card_image::log(format_args!("typed {} keys: {}", times.len(), Timings::of(times)));
+                }
+                ("type-draw", _) => {
+                    let mut times = Vec::new();
+                    for ch in arg.chars() {
+                        let key = match ch {
+                            ' ' => "space".to_string(),
+                            '_' => "enter".to_string(),
+                            ch => ch.to_string(),
+                        };
+                        let Ok(keystroke) = Keystroke::parse(&key) else { continue };
+                        let keystroke = Keystroke { key_char: (ch != '_').then(|| ch.to_string()), ..keystroke };
+                        let start = std::time::Instant::now();
+                        cx.update_window(window, |_, window, cx| {
+                            window.dispatch_keystroke(keystroke, cx);
+                            window.draw(cx).clear(cx);
+                        })
+                        .ok();
+                        times.push(start.elapsed().as_secs_f64() * 1000.);
+                        cx.background_executor().timer(Duration::from_millis(16)).await;
+                    }
+                    crate::card_image::log(format_args!("typed and drew {} keys: {}", times.len(), Timings::of(times)));
                 }
                 ("size", Some(to)) => {
                     cx.update_window(window, |_, window, _| window.resize(size(to.x, to.y))).ok();
