@@ -258,7 +258,7 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     let dictionary = super::dictionary::own_section(context);
     out.push(Section::new("dictionary", "The set's dictionary", dictionary).priority(SetFacts));
     if has_root {
-        let print = super::print::prompt::prompt_section(&context.root);
+        let print = super::print::prompt::prompt_section_in(&context.root, &context.cards);
         out.push(Section::new("print", "The print runs and boosters", print));
         // Other sets: a line each, their cards only for a message about them.
         let others = super::other_sets::summary_section(context);

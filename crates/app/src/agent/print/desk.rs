@@ -19,7 +19,13 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(root: &Path) -> Self {
-        Desk { root: root.to_path_buf(), cards: print_run::generate::set_cards(root), files: BTreeMap::new() }
+        Desk::with_cards(root, print_run::generate::set_cards(root))
+    }
+
+    /// The desk of the set at `root` whose cards are `cards`
+    /// (as [`print_run::generate::set_cards`] reads them).
+    pub fn with_cards(root: &Path, cards: Vec<SetCard>) -> Self {
+        Desk { root: root.to_path_buf(), cards, files: BTreeMap::new() }
     }
 
     pub fn path(&self, folder: Folder, stem: &str) -> PathBuf {
