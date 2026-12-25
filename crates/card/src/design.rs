@@ -342,6 +342,84 @@ mod tests {
         }
     }
 
+    /// Each archetype's status as `Report::of` worked it out at first, card
+    /// by card for each archetype: what the faster version must match.
+    fn archetypes_card_by_card(set: &SetMeta, cards: &[Card]) -> Vec<ArchetypeStatus> {
+        set.archetypes
+            .iter()
+            .map(|archetype| {
+                let colors = archetype.colors();
+                let signposts = cards
+                    .iter()
+                    .filter(|card| {
+                        card.rarity() == Rarity::Uncommon
+                            && colors.is_some_and(|pair| mana::colors(&card.colour_costs()) == pair)
+                    })
+                    .map(|card| card.name.clone())
+                    .collect();
+                let tagged: Vec<&Card> = cards.iter().filter(|card| tagged_for(card, &archetype.pair)).collect();
+                ArchetypeStatus {
+                    pair: archetype.pair.trim().to_uppercase(),
+                    name: archetype.name.clone(),
+                    description: archetype.description.clone(),
+                    signposts,
+                    commons: tagged.iter().filter(|card| card.rarity() == Rarity::Common).count(),
+                    tagged: tagged.len(),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn archetypes_count_signposts_and_tagged_cards_of_every_shape() {
+        let pairs = ["WU", "uw", " GW ", "RG", "BR", "WUB", "W", "WW", "", "xy", "GU", "wb"];
+        let set = SetMeta {
+            archetypes: pairs
+                .iter()
+                .map(|pair| Archetype {
+                    pair: pair.to_string(),
+                    name: format!("Arch {pair}"),
+                    description: format!("About {pair}"),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let costs = ["{W}{U}", "{1}{U}{W}", "{G}{W}", "{W/U}", "{R}", "", "{2}", "{W}{U}{B}", "{G/P}{W}", "{B}{R}{R}"];
+        let rarities = ["common", "uncommon", "Uncommon", "rare", "mythic", "special", ""];
+        let tags: [&[&str]; 7] = [&[], &["WU"], &["uw", "GW"], &["WUB"], &["wg"], &["br", "BR"], &["W"]];
+        let mut cards = Vec::new();
+        for (c, cost) in costs.iter().enumerate() {
+            for (r, rarity) in rarities.iter().enumerate() {
+                for (t, tagged) in tags.iter().enumerate() {
+                    let mut made = card(&format!("Card {c}-{r}-{t}"), cost, "Creature — Elf", rarity);
+                    if rarity.is_empty() {
+                        made.rarity = None;
+                    }
+                    made.archetype = tagged.iter().map(|tag| tag.to_string()).collect();
+                    cards.push(made);
+                }
+            }
+        }
+        // A back face's cost counts toward the colors, as on the card.
+        let mut split = card("Split", "{W}", "Instant", "uncommon");
+        split.faces =
+            vec![crate::faces::Face { name: "Back".into(), mana_cost: Some("{U}".into()), ..Default::default() }];
+        cards.push(split);
+        let report = Report::of(&set, &cards);
+        let expected = archetypes_card_by_card(&set, &cards);
+        assert_eq!(report.archetypes, expected);
+        // Not a trivial match: some signposts and tagged cards in each kind.
+        let wu = &report.archetypes[0];
+        let uw = &report.archetypes[1];
+        assert_eq!((&wu.signposts, wu.tagged, wu.commons), (&uw.signposts, uw.tagged, uw.commons), "any order");
+        assert!(wu.signposts.len() > 3 && wu.tagged > 10 && wu.commons > 3, "{wu:?}");
+        assert!(report.archetypes[2].tagged > 0 && !report.archetypes[2].signposts.is_empty());
+        for invalid in [5, 6, 7, 8, 9] {
+            assert!(report.archetypes[invalid].signposts.is_empty() && report.archetypes[invalid].tagged == 0);
+        }
+    }
+
     #[test]
     fn basics_count_toward_no_goal() {
         let cards = [card("Forest", "", "Basic Land — Forest", "common"), card("Ruins", "", "Land", "common")];
