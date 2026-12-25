@@ -309,3 +309,30 @@ fn the_set_page_follows_fill_and_art_progress(cx: &mut TestAppContext) {
     let gone = check_frame("the art batch dismissed", cx);
     assert_eq!(before, gone, "the page as it was");
 }
+
+/// The guard: the workspace changing (as it does for every key in a card
+/// tab, whose changes it follows) draws the set page beside it again only
+/// when what the page shows of it, the running actions, moved.
+#[gpui_kit::test]
+fn the_workspace_changing_leaves_the_set_page_drawn(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    open("set page", &workspace, cx);
+    check_frame("the set page opened", cx);
+    let overview = set_page(&workspace, cx);
+    let renders = |cx: &mut VisualTestContext| overview.read_with(cx, |view, _| view.renders);
+    let before = renders(cx);
+    for _ in 0..3 {
+        workspace.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    assert_eq!(renders(cx), before, "drawn again for a workspace change it doesn't show");
+    workspace.update(cx, |this, cx| {
+        this.fill.fill = Some(crate::set_progress::FillGaps::start(3, None, std::time::Instant::now()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(renders(cx) > before, "not drawn again for a fill started");
+}

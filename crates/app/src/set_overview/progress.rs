@@ -4,7 +4,9 @@
 //! each is. Both read the workspace's own state (its
 //! [`crate::set_progress::FillGaps`] and its art batch, which the status
 //! bar and the batch panel draw too), so they show however the action was
-//! started (the menu, the palette) and survive switching tabs. The art
+//! started (the menu, the palette) and survive switching tabs. The page
+//! draws them as it took them ([`Progress`]) and is drawn again when the
+//! workspace changes them, not for every workspace change. The art
 //! batch's rows and the spinner are [`crate::art_progress`]'s, which the
 //! style file's Preview draws too.
 
@@ -35,6 +37,7 @@ pub enum ProgressAction {
 }
 
 /// "Fill skeleton gaps" as the page draws it.
+#[derive(Clone, Debug, PartialEq)]
 struct FillView {
     line: String,
     running: bool,
@@ -47,25 +50,38 @@ fn emit(action: ProgressAction, cx: &mut Context<SetOverview>) {
     cx.emit(OverviewEvent::Progress(action));
 }
 
+/// What the page shows of the workspace's running actions, as it last
+/// drew them: a workspace notify redraws the page only when this changed
+/// ([`SetOverview::progress_moved`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Progress {
+    fill: Option<FillView>,
+    art: Option<ArtProgress>,
+}
+
 impl SetOverview {
-    fn fill_view(&self, cx: &App) -> Option<FillView> {
-        let workspace = self.workspace.upgrade()?;
-        let fill = workspace.read(cx).fill_progress()?;
-        Some(FillView {
+    /// The running actions as they are now.
+    pub(super) fn progress_now(&self, cx: &App) -> Progress {
+        let Some(workspace) = self.workspace.upgrade() else { return Progress::default() };
+        let workspace = workspace.read(cx);
+        let fill = workspace.fill_progress().map(|fill| FillView {
             line: fill.line(Instant::now()),
             running: fill.is_running(),
             cards: matches!(fill.phase, FillPhase::Ready { created } if created > 0),
             failed: matches!(fill.phase, FillPhase::Failed(_)),
-        })
+        });
+        Progress { fill, art: workspace.art_progress() }
     }
 
-    fn art_view(&self, cx: &App) -> Option<ArtProgress> {
-        self.workspace.upgrade()?.read(cx).art_progress()
+    /// Whether the running actions moved since the page drew them.
+    pub(super) fn progress_moved(&self, cx: &App) -> bool {
+        self.progress_now(cx) != self.progress
     }
 
     /// Whether each action runs: (Fill skeleton gaps, the art batch).
-    pub(super) fn running(&self, cx: &App) -> (bool, bool) {
-        (self.fill_view(cx).is_some_and(|fill| fill.running), self.art_view(cx).is_some_and(|art| art.running))
+    pub(super) fn running(&self) -> (bool, bool) {
+        let Progress { fill, art } = &self.progress;
+        (fill.as_ref().is_some_and(|fill| fill.running), art.as_ref().is_some_and(|art| art.running))
     }
 
     /// The heading's button while its action runs: a spinner, `state` and
@@ -84,8 +100,7 @@ impl SetOverview {
     /// The strip under the heading, while either action runs or has a
     /// result to show.
     pub(super) fn render_progress(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let fill = self.fill_view(cx);
-        let art = self.art_view(cx);
+        let Progress { fill, art } = self.progress.clone();
         if fill.is_none() && art.is_none() {
             return None;
         }

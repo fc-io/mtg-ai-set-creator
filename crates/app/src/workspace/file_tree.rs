@@ -397,7 +397,22 @@ impl Workspace {
         let _ = list.clone().with_uniform_item_height(TREE_ROW_HEIGHT);
     }
 
-    pub(super) fn render_file_tree(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The tree in the left dock: its own view ([`super::file_tree_view`]),
+    /// drawn from its last frame unless something it shows changed.
+    pub(super) fn render_file_tree(&self) -> impl IntoElement {
+        self.tree_view.clone().cached(StyleRefinement::default().w(px(self.widths.left)).flex_none().h_full())
+    }
+
+    /// Asks for the tree to be drawn again once this frame is done: for what
+    /// changes it while the workspace draws (a notify then is dropped).
+    pub(super) fn redraw_tree(&self, cx: &mut Context<Self>) {
+        let tree = self.tree_view.clone();
+        cx.defer(move |cx| tree.update(cx, |_, cx| cx.notify()));
+    }
+
+    /// What [`super::file_tree_view`] draws: the heading, the search box,
+    /// the card filters, the rows and the archive's footer.
+    pub(super) fn render_tree_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         let root = self.root(cx);
         let set_file = root.join(files::SET_FILE);

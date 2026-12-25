@@ -164,3 +164,32 @@ fn the_tree_follows_the_set(cx: &mut TestAppContext) {
     assert_ne!(alpha, root, "the set switched");
     assert!(!switched.is_empty());
 }
+
+/// What the tree's rows cost a frame they aren't in: none drawn again for
+/// keys in the agent's composer.
+#[gpui_kit::test]
+fn keys_in_the_composer_leave_the_tree_drawn(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
+    cx.update(|window, _| window.activate_window());
+    let agent = workspace.read_with(cx, |this, _| this.agent.clone());
+    agent.update_in(cx, |agent, window, cx| agent.focus(window, cx));
+    check_frame("the composer has the keys", cx);
+    let drawn = |cx: &mut VisualTestContext| workspace.read_with(cx, |this: &Workspace, _| this.tree_rows_drawn.get());
+    // The first key may draw it once (the workspace hears of the
+    // composer's first change); the keys after it must not.
+    cx.simulate_input("x");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let before = drawn(cx);
+    for key in ["a", "b", "c"] {
+        cx.simulate_input(key);
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    assert_eq!(drawn(cx), before, "tree rows drawn again for keys in the composer");
+    // And drawn again when the tree changes.
+    let filter = workspace.read_with(cx, |this, _| this.filter.clone());
+    filter.update_in(cx, |state, window, cx| state.set_value("al", window, cx));
+    check_frame("searching", cx);
+    assert!(drawn(cx) > before, "the tree wasn't drawn for the search");
+}

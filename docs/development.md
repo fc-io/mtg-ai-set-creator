@@ -873,6 +873,20 @@ windows, and a page laid out from its list's width on the last frame
 width (`ui::redraw_at_new_width`). `workspace/view_cache_tests.rs` checks
 that each view draws what a frame drawn anew would after each change it
 shows, and that a key in the composer doesn't draw the overview again.
+The set page observes the workspace for the running actions it shows
+(Fill skeleton gaps, the art batch), but draws itself again only when
+those changed (`set_overview::progress::Progress`), not for every
+workspace notify (each key in a card tab is one).
+
+The file tree is a cached view too (`workspace/file_tree_view.rs`): it
+follows every workspace notify and the set's `Project`, but not keys in
+the composer or an answer streaming in, which drew its visible rows
+again (a row's `ContextMenu` layout included). 200 composer keys beside
+the set page with `card/`'s 400 rows open: main-thread draw samples
+796–1161 → 599–673, the tree's rows 97–168 → 0–1. What the workspace
+changes while it draws (`reveal_active_tab`) asks for the tree once the
+frame is done (`Workspace::redraw_tree`). `workspace/tree_cache_tests.rs`
+checks each change the tree shows, and that composer keys draw no row.
 The `type-draw:` screenshot step times keys with the frame a window on
 screen draws after each.
 

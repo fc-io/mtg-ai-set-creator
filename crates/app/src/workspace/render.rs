@@ -407,7 +407,9 @@ impl Render for Workspace {
             return self.render_parked(window, cx);
         }
         let colors = theme::colors(cx);
-        self.reveal_active_tab(window, cx);
+        if self.reveal_active_tab(window, cx) {
+            self.redraw_tree(cx);
+        }
         let root = div().id("workspace");
         let root =
             self.window_actions(self.sample_actions(self.github_actions(self.pane_actions(root, cx), cx), cx), cx);
@@ -523,7 +525,7 @@ impl Render for Workspace {
                     .flex_1()
                     .min_h_0()
                     .when(self.left_open, |el| {
-                        el.child(self.render_file_tree(cx)).child(self.dock_handle(resize::Drag::LeftDock, cx))
+                        el.child(self.render_file_tree()).child(self.dock_handle(resize::Drag::LeftDock, cx))
                     })
                     .child(self.render_center(window, cx))
                     .when(self.right_open, |el| {

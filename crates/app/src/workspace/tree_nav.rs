@@ -161,19 +161,20 @@ impl Workspace {
     /// leave, unless the tab is the row they're on. A tab without a row
     /// leaves the selection alone; a row the filter hides gets its folders
     /// opened but isn't selected or scrolled to.
-    pub(super) fn reveal_active_tab(&mut self, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn reveal_active_tab(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
         let active = self.active_tree_path(cx);
         if active == self.revealed {
-            return;
+            return false;
         }
         let Some(path) = active else {
             self.revealed = None;
-            return;
+            return false;
         };
         if self.tree_focus.is_focused(window) && self.tree_selected.as_ref() != Some(&path) {
-            return;
+            return false;
         }
         let root = self.root(cx);
+        let mut changed = false;
         if super::set_views::Virtual::of(&root, &path).is_none() {
             let mut opened = false;
             for folder in path.ancestors().skip(1).take_while(|folder| *folder != root && folder.starts_with(&root)) {
@@ -183,10 +184,11 @@ impl Workspace {
                 self.save_session(cx);
                 self.refresh_tree_rows(cx);
             }
+            changed |= opened;
         }
         // A file the tree hasn't listed yet: tried again as the next frame draws.
         if !self.entries.iter().any(|entry| entry.path == path) {
-            return;
+            return changed;
         }
         self.revealed = Some(path.clone());
         let (rows, _) = self.nav_rows(cx);
@@ -194,7 +196,9 @@ impl Workspace {
             self.sync_tree_list(rows.len());
             self.tree_list.scroll_to_reveal_item(ix);
             self.tree_selected = Some(path);
+            changed = true;
         }
+        changed
     }
 
     /// Selects `path`'s row and scrolls it into view.

@@ -31,6 +31,7 @@ mod export;
 mod file_delete;
 mod file_tree;
 mod file_tree_row;
+mod file_tree_view;
 mod fill_gaps;
 #[cfg(test)]
 mod filter_bar_tests;
@@ -383,6 +384,9 @@ pub struct Workspace {
     tree_list: ListState,
     /// The file tree's filter box.
     filter: Entity<InputState>,
+    /// The tree as a view of its own, drawn from GPUI's view cache
+    /// ([`file_tree_view`]).
+    tree_view: Entity<file_tree_view::FileTreeView>,
     /// What the filter matches in every file ([`tree_filter`]).
     search: tree_filter::Index,
     /// The card files the card filter hides in the tree, by `search`:
@@ -486,6 +490,10 @@ impl Workspace {
     pub fn new(root: PathBuf, backend: Arc<dyn AgentBackend>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let weak = cx.entity().downgrade();
         let agent = cx.new(|cx| AgentPanel::new(backend, weak, window, cx));
+        let tree_view = {
+            let this = cx.entity();
+            cx.new(|cx| file_tree_view::FileTreeView::new(&this, cx))
+        };
         // The header's model menu: what the default is, and every CLI's
         // models (asked in the background; tests keep off the CLIs).
         if !cfg!(test) {
@@ -539,6 +547,7 @@ impl Workspace {
             tree_focus: cx.focus_handle(),
             tree_list: ListState::new(0, ListAlignment::Top, px(240.)),
             filter,
+            tree_view,
             search: tree_filter::Index::default(),
             hidden_cards: HashSet::new(),
             search_build: None,

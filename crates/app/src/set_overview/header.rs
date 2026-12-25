@@ -119,7 +119,7 @@ impl SetOverview {
     pub(super) fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let types = self.render_types(cx);
-        let (filling, drawing) = self.running(cx);
+        let (filling, drawing) = self.running();
         let progress = self.render_progress(cx);
         let fill_label: SharedString = match self.skeleton_type {
             Some(kind) => format!("✦ Fill skeleton gaps: {}", super::panels::skeleton_type_label(Some(kind))).into(),

@@ -95,6 +95,8 @@ pub struct SetOverview {
     filters: Entity<crate::filters::FilterState>,
     /// The workspace, whose running actions the heading shows ([`progress`]).
     workspace: WeakEntity<crate::workspace::Workspace>,
+    /// Those actions as the page last drew them.
+    progress: progress::Progress,
     /// The card type the skeleton shows; none for all
     /// (`card::type_skeleton`), kept in `session.toml`.
     pub(super) skeleton_type: Option<CardType>,
@@ -128,8 +130,13 @@ impl SetOverview {
         let project = set_cards.read(cx).project().clone();
         let root = project.read(cx).root.clone();
         let subscriptions = vec![
-            // A running action moved on.
-            cx.observe(workspace, |_, _, cx| cx.notify()),
+            // A running action moved on (not any workspace change: it
+            // follows every key in a card tab).
+            cx.observe(workspace, |this: &mut Self, _, cx| {
+                if this.progress_moved(cx) {
+                    cx.notify();
+                }
+            }),
             cx.observe(&set_cards, |this: &mut Self, _, cx| this.take_report(cx)),
             cx.observe(&shown_cards, |_, _, cx| cx.notify()),
             // The set's name, keywords and archetypes.
@@ -142,6 +149,7 @@ impl SetOverview {
             shown_cards,
             filters,
             workspace: workspace.downgrade(),
+            progress: Default::default(),
             skeleton_type: crate::workspace::load_skeleton_type(&root),
             path: root.join(TAB_FILE),
             report,
@@ -175,6 +183,7 @@ impl Render for SetOverview {
         {
             self.renders += 1;
         }
+        self.progress = self.progress_now(cx);
         let colors = theme::colors(cx);
         let mut width = self.list.viewport_bounds().size.width;
         if width <= px(0.) {
