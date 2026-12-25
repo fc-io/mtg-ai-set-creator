@@ -147,14 +147,20 @@ pub fn creature_types(cards: &[&Card], top: usize) -> Option<String> {
     Some(format!("- Creature types{list}"))
 }
 
-/// Whether a face's keyword lines have the evergreen keyword `keyword`
-/// (lower case): "Flying", "Ward {2}", "Vigilance, lifelink".
-pub(crate) fn has_evergreen(face: &Card, keyword: &str) -> bool {
+/// The keyword abilities of a face's rules text, in lower case, for
+/// [`has_evergreen_in`].
+pub(crate) fn ability_parts(face: &Card) -> Vec<String> {
     let rules = crate::rules_markup::plain(face.rules_text.as_deref().unwrap_or(""));
-    rules.split('\n').filter_map(keywords::keyword_abilities).flatten().any(|part| {
-        let part = part.to_lowercase();
-        part == keyword || part.strip_prefix(keyword).is_some_and(|rest| rest.starts_with([' ', '—', '-']))
-    })
+    rules.split('\n').filter_map(keywords::keyword_abilities).flatten().map(|part| part.to_lowercase()).collect()
+}
+
+/// Whether a face whose [`ability_parts`] are `parts` has the evergreen
+/// keyword `keyword` (lower case) in its keyword lines: "Flying", "Ward
+/// {2}", "Vigilance, lifelink".
+pub(crate) fn has_evergreen_in(parts: &[String], keyword: &str) -> bool {
+    parts
+        .iter()
+        .any(|part| part == keyword || part.strip_prefix(keyword).is_some_and(|rest| rest.starts_with([' ', '—', '-'])))
 }
 
 /// How many cards use each keyword, the set's own and Magic's evergreen
@@ -163,10 +169,15 @@ pub(crate) fn has_evergreen(face: &Card, keyword: &str) -> bool {
 /// set keyword), …".
 pub fn keyword_uses(cards: &[&Card], set_keywords: &[Keyword], top: usize) -> Option<String> {
     let mut found: Vec<(String, usize, String)> = Vec::new();
-    let mut add = |name: String, set: bool, uses: &dyn Fn(&Card) -> bool| {
+    // Each card's color group and its faces' keyword abilities, found
+    // once for every keyword.
+    let groups_of: Vec<usize> = cards.iter().map(|card| ColorGroup::of(card).index()).collect();
+    let faces: Vec<Vec<Vec<String>>> =
+        cards.iter().map(|card| card.face_cards().iter().map(ability_parts).collect()).collect();
+    let mut add = |name: String, set: bool, uses: &dyn Fn(usize) -> bool| {
         let mut groups = [0usize; 8];
-        for card in cards.iter().filter(|card| uses(card)) {
-            groups[ColorGroup::of(card).index()] += 1;
+        for ix in (0..cards.len()).filter(|&ix| uses(ix)) {
+            groups[groups_of[ix]] += 1;
         }
         let total: usize = groups.iter().sum();
         if total == 0 {
@@ -182,7 +193,7 @@ pub fn keyword_uses(cards: &[&Card], set_keywords: &[Keyword], top: usize) -> Op
         found.push((name.clone(), total, format!("{name} {total} ({}{own})", by_group.join(" "))));
     };
     for keyword in set_keywords.iter().filter(|k| !k.head().is_empty()) {
-        add(keyword.name.trim().to_string(), true, &|card| keywords::preview::uses(card, keyword));
+        add(keyword.name.trim().to_string(), true, &|ix| keywords::preview::uses(cards[ix], keyword));
     }
     for keyword in evergreen() {
         if set_keywords.iter().any(|k| k.head().eq_ignore_ascii_case(keyword)) {
@@ -190,7 +201,7 @@ pub fn keyword_uses(cards: &[&Card], set_keywords: &[Keyword], top: usize) -> Op
         }
         let mut name = keyword.to_string();
         name[..1].make_ascii_uppercase();
-        add(name, false, &|card| card.face_cards().iter().any(|face| has_evergreen(face, keyword)));
+        add(name, false, &|ix| faces[ix].iter().any(|parts| has_evergreen_in(parts, keyword)));
     }
     let list = top_list(found, top)?;
     Some(format!("- Keywords{list} (cards, by color group W U B R G M C L)"))
