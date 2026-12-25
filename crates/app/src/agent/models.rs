@@ -373,7 +373,9 @@ pub fn entries(engine: Engine, list: &[Model], default: Option<&str>) -> Vec<Mod
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Runs `bin` with `args` and returns its output, or `None` if it fails
-/// or takes longer than [`ASK_TIMEOUT`].
+/// or takes longer than [`ASK_TIMEOUT`]. The child is guarded as the
+/// agent's are, so quitting kills it ([`crate::cli_process::kill_all`]):
+/// asked at launch, it would otherwise outlive a quick quit.
 fn ask(bin: &Path, args: &[&str]) -> Option<String> {
     let mut child = crate::find_bin::command(bin)
         .args(args)
@@ -383,20 +385,30 @@ fn ask(bin: &Path, args: &[&str]) -> Option<String> {
         .spawn()
         .ok()?;
     let mut stdout = child.stdout.take()?;
+    let child = std::sync::Arc::new(Mutex::new(Some(child)));
+    let _guard = crate::cli_process::KillOnDrop::new(child.clone());
     let reader = std::thread::spawn(move || {
         let mut out = String::new();
         std::io::Read::read_to_string(&mut stdout, &mut out).ok().map(|_| out)
     });
     let started = std::time::Instant::now();
     loop {
-        match child.try_wait() {
+        let status = {
+            let mut slot = child.lock().ok()?;
+            // Taken: killed by the quit.
+            let running = slot.as_mut()?;
+            match running.try_wait() {
+                Ok(None) if started.elapsed() > ASK_TIMEOUT => {
+                    running.kill().ok();
+                    running.wait().ok();
+                    return None;
+                }
+                status => status,
+            }
+        };
+        match status {
             Ok(Some(status)) if status.success() => return reader.join().ok().flatten(),
             Ok(Some(_)) | Err(_) => return None,
-            Ok(None) if started.elapsed() > ASK_TIMEOUT => {
-                child.kill().ok();
-                child.wait().ok();
-                return None;
-            }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
         }
     }
@@ -516,6 +528,33 @@ mod tests {
         {"slug": "gpt-6-luna", "display_name": "GPT-6 Luna", "visibility": "list"},
         {"slug": "no-visibility"},
         {"display_name": "No slug"}]}"#;
+
+    /// Quitting kills a CLI still saying its models (`codex debug models`
+    /// at launch), as it does the agent's: it would outlive the app.
+    #[cfg(unix)]
+    #[test]
+    fn quitting_kills_a_cli_asked_for_its_models() {
+        let _alone = crate::cli_process::tests::GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let bin = crate::cli_process::tests::fake_cli(
+            dir.path(),
+            "slow",
+            &format!("echo $$ > '{}'\nexec sleep 30", pid_file.display()),
+        );
+        let started = std::time::Instant::now();
+        let asking = std::thread::spawn(move || ask(&bin, &["debug", "models"]));
+        while std::fs::read_to_string(&pid_file).map_or(true, |pid| pid.trim().is_empty()) {
+            assert!(started.elapsed() < Duration::from_secs(5), "the CLI didn't start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let pid = std::fs::read_to_string(&pid_file).unwrap().trim().to_string();
+        crate::cli_process::kill_all();
+        assert_eq!(asking.join().unwrap(), None);
+        assert!(started.elapsed() < Duration::from_secs(5), "waited for the CLI: {:?}", started.elapsed());
+        let alive = std::process::Command::new("kill").args(["-0", &pid]).stderr(Stdio::null()).status().unwrap();
+        assert!(!alive.success(), "the CLI outlived the quit");
+    }
 
     #[test]
     fn codex_lists_the_catalogs_visible_models() {
