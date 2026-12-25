@@ -334,3 +334,53 @@ fn the_earlier_versions_are_read_once_per_commit() {
     assert!(runs <= 2, "{runs} git runs");
     assert_ne!(again, first);
 }
+
+/// A commit in a shared set's own `.git`, made `days` ago (author and
+/// committer), as the agent's when `agent`.
+fn commit_days_ago(root: &Path, file: &str, text: &str, days: f64, agent: Option<&AgentMark>) {
+    write(root, file, text);
+    let time = super::threads::now() as f64 - days * 86_400.0;
+    let date = format!("@{} +0000", time as i64);
+    let summary = format!("Edit {file}");
+    let message = agent.map_or(summary.clone(), |mark| mark.message(&summary));
+    let out = Command::new("git")
+        .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_AUTHOR_DATE", &date)
+        .env("GIT_COMMITTER_DATE", &date)
+        .args(["-c", "user.name=Fredrik", "-c", "user.email=f@example.invalid", "-c", "commit.gpgSign=false"])
+        .args(["commit", "-q", "-am", &message])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// A message's memory has the recent and rejected changes each scan
+/// finds on its own, also in a shared set whose newest commits' dates
+/// are out of order (a commit dated before the recent changes' days
+/// hides the newer ones under it, as `git log --since` does).
+#[test]
+fn a_messages_memory_has_what_each_scan_finds() {
+    for shared in [false, true] {
+        let (dir, _history) = rich_set(shared);
+        let root = card::platform::canonical_or_same(dir.path());
+        if shared {
+            let mark = agent("Rework them");
+            commit_days_ago(&root, HOUND, &card("Ember Hound", "Haste", "Old agent.", "2"), 10.0, Some(&mark));
+            commit_days_ago(&root, HOUND, &card("Ember Hound", "Haste", "Old user.", "2"), 9.9, None);
+            commit_days_ago(&root, DRAKE, &card("Wind Drake", "Flying", "Agent's wind.", "2"), 3.0, Some(&mark));
+            commit_days_ago(&root, BUSY, &card("Busy", "R23", "Agent's.", "1"), 8.0, None);
+            commit_days_ago(&root, DRAKE, &card("Wind Drake", "Flying", "My wind.", "2"), 1.0, None);
+        }
+        let memory = super::memory::collect(&context(&root), "hi");
+        let history = super::memory::history_of(&root).unwrap();
+        assert_eq!(memory.recent, super::memory::recent::collect(&history), "shared {shared}");
+        assert_eq!(memory.rejected, super::memory::rejected::scan(&history).rejected, "shared {shared}");
+        if shared {
+            let files: Vec<&str> =
+                memory.recent.iter().flat_map(|commit| commit.files.iter().map(|file| file.file.as_str())).collect();
+            assert_eq!(files, [DRAKE], "the newest commit's only: the one under it is dated 8 days ago");
+        }
+    }
+}
