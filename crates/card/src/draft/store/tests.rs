@@ -22,6 +22,30 @@ fn choose(d: &mut Draft, seat: usize) {
 }
 
 #[test]
+fn legacy_deals_resume_as_booster_and_unknown_formats_fail_closed() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut d = table();
+    choose(&mut d, 0);
+    save(dir.path(), &d)?;
+    let path = dir.path().join(format!("drafts/{}.json", d.id));
+    let mut old = serde_json::to_value(Record { version: VERSION, draft: &d })?;
+    for key in ["format", "arena_ranked", "arena_filter", "translations_frozen"] {
+        old["draft"]["deal"].as_object_mut().unwrap().remove(key);
+    }
+    fs::write(&path, serde_json::to_vec(&old)?)?;
+    let restored = read(dir.path(), &d.id)?;
+    assert_eq!(restored, d);
+    assert_eq!(restored.deal.format, crate::draft::Format::Booster);
+    assert_eq!(restored.deal.picks_per_seat(), 6);
+    choose(&mut d, 1);
+    save(dir.path(), &d)?;
+    old["draft"]["deal"]["format"] = "Future".into();
+    fs::write(&path, serde_json::to_vec(&old)?)?;
+    assert!(read(dir.path(), &d.id).is_err());
+    Ok(())
+}
+
+#[test]
 fn shared_set_history_records_partial_picks_and_every_final_build() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();

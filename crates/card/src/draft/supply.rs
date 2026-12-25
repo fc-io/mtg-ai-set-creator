@@ -1,24 +1,39 @@
-//! Make a deal from physical print copies without generating or editing any files.
+//! Deal from print runs without generating or editing any files on disk.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
-use super::{Deal, SEATS};
+use super::{ARENA_CHOICES, ARENA_STEPS, Deal, Draft, Format, MAX_PACK_SIZE, SEATS, ranking};
 use crate::Card;
 use crate::faces::CardLayout;
 use crate::print_run::content::{RunContent, copies_of};
 use crate::print_run::{self, BoosterCount, Folder, Generated, Run, SetCard, Warning, boosters, collate, sheets};
 
-const PACKS: usize = 3 * SEATS;
-
 /// Deal three rounds from a booster recipe or a single shuffled print run.
 /// `name` is the file stem in the corresponding folder. Only a cube uses
 /// `size`; a recipe sets its own pack size. By default use the file's seed.
 pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
+    boosters_for(root, name, recipe, seed, size, Format::Booster)
+}
+
+/// Each seat opens six packs from its own fresh copy of the same runs.
+pub fn sealed(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
+    boosters_for(root, name, recipe, seed, size, Format::Sealed)
+}
+
+struct Supply {
+    cards: Vec<SetCard>,
+    booster: Option<Run>,
+    runs: Vec<RunContent>,
+}
+
+/// Read each pile once, even when it feeds several slots or independent pools.
+fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format) -> Result<(Deal, Supply)> {
     let mut file = read(root, if recipe { Folder::Boosters } else { Folder::Runs }, name)?;
     let mut deal = Deal {
+        format,
         name: file.title(name),
         seed: seed.unwrap_or(file.recipe.seed),
         translations_frozen: true,
@@ -26,70 +41,22 @@ pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usiz
     };
     let cards = print_run::generate::set_cards(root);
     let by_name: HashMap<_, _> = cards.iter().map(|c| (c.name.as_str(), &c.card)).collect();
-    let pack_size = if recipe {
+    let mut runs = Vec::new();
+    let booster = if recipe {
         // Start from the recipe, never its saved (possibly hand-edited) boosters.
         file.generated = None;
-        file.recipe.seed = deal.seed;
         file.recipe.sealed = None;
-        file.recipe.booster.count = BoosterCount::Count(PACKS as u32);
         file.recipe.extras = Default::default();
-        let slots = boosters::slots_for(file.recipe.kind, &file.recipe.booster);
-        // runs_used keeps sheet order and de-duplicates a run feeding several slots.
-        let mut runs = Vec::new();
         for stem in file.recipe.runs_used() {
             let run = read(root, Folder::Runs, &stem)?;
-            let content = supply(&stem, run, &cards, &by_name)?;
-            deal.leftovers += content.copies.len();
-            deal.runs.insert(stem, content.hash.clone());
-            runs.push(Ok(content));
+            runs.push(supply(&stem, run, &cards, &by_name)?);
         }
-        let result = collate::collate(&file.recipe, &cards, &runs);
-        ensure!(result.groups.len() == PACKS, "Expected {PACKS} packs, got {}.", result.groups.len());
-        if let Some(short) = result.groups.iter().find(|g| g.cards.len() != slots.len()) {
-            // Check the actual collation first: a foil can replace a common,
-            // and varying slots can share a pile or take another rarity.
-            if let Some(warning) =
-                print_run::check(&file, &[], &cards, &runs).into_iter().find(|w| matches!(w, Warning::Shortfall { .. }))
-            {
-                bail!("{warning}");
-            }
-            let mut needs = Vec::new();
-            for (slot, count) in boosters::slot_counts(&slots) {
-                let key = slot.key();
-                let need = count * PACKS;
-                ensure!(
-                    !collate::sources_for(&file.recipe, slot).is_empty(),
-                    "No print run feeds the {key} slot ({need} copies needed)."
-                );
-                needs.push(format!("{need} {key}"));
-            }
-            bail!(
-                "{} has only {} of {} cards. Check the runs feeding these slots for {PACKS} packs: {}.",
-                short.label,
-                short.cards.len(),
-                slots.len(),
-                needs.join(", ")
-            );
-        }
-        deal.copies = result.groups.into_iter().flat_map(|g| g.cards.into_iter().map(|line| line.card)).collect();
-        slots.len()
+        Some(file)
     } else {
-        ensure!(size > 0, "A pack needs at least one card.");
-        let need = size.checked_mul(PACKS).context("Pack size is too large.")?;
-        let mut run = supply(name, file, &cards, &by_name)?;
-        let have = run.copies.len();
-        ensure!(have >= need, "{} has {have} eligible copies; {PACKS} packs of {size} need {need}.", run.title);
-        sheets::Rng::new(deal.seed).shuffle(&mut run.copies);
-        deal.copies = run.copies.into_iter().take(need).map(|copy| copy.card).collect();
-        deal.runs.insert(name.to_string(), run.hash);
-        deal.leftovers = have;
-        size
+        runs.push(supply(name, file, &cards, &by_name)?);
+        None
     };
-    deal.leftovers -= deal.copies.len();
-    deal.packs = (0..PACKS).map(|i| (i * pack_size..(i + 1) * pack_size).collect()).collect();
-    for stem in &deal.copies {
-        deal.cards.entry(stem.clone()).or_insert_with(|| freeze(by_name[stem.as_str()].clone()));
-    }
+    deal.runs = runs.iter().map(|run| (run.stem.clone(), run.hash.clone())).collect();
     for keyword in crate::project::load_set(root)?.keywords {
         let text = [keyword.pattern, keyword.reminder]
             .into_iter()
@@ -98,7 +65,158 @@ pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usiz
             .join("\n");
         deal.keywords.insert(keyword.name, text);
     }
+    Ok((deal, Supply { cards, booster, runs }))
+}
+
+fn snapshot<'a>(cards: Vec<SetCard>, stems: impl Iterator<Item = &'a String>) -> BTreeMap<String, Card> {
+    let keep: HashSet<_> = stems.collect();
+    cards.into_iter().filter(|c| keep.contains(&c.name)).map(|c| (c.name, freeze(c.card))).collect()
+}
+
+fn boosters_for(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize, format: Format) -> Result<Deal> {
+    let (mut deal, Supply { cards, booster, runs }) = load(root, name, recipe, seed, format)?;
+    let batches = if format == Format::Sealed { SEATS } else { 1 };
+    let count = format.packs_per_seat() * SEATS / batches;
+    // Seat zero uses the file's seed. Vary high bits so reshuffling by one
+    // doesn't just move seven unchanged pools around the table.
+    let seed_for = |batch: usize| deal.seed ^ ((batch as u64) << 32);
+    let mut pools = Vec::new();
+    deal.leftovers = runs.iter().map(|r| r.copies.len()).sum::<usize>() * batches;
+    let pack_size = if let Some(mut file) = booster {
+        file.recipe.booster.count = BoosterCount::Count(count as u32);
+        let slots = boosters::slots_for(file.recipe.kind, &file.recipe.booster);
+        ensure!((1..=MAX_PACK_SIZE).contains(&slots.len()), "A booster needs between 1 and {MAX_PACK_SIZE} cards.");
+        let runs: Vec<_> = runs.into_iter().map(Ok).collect();
+        for batch in 0..batches {
+            file.recipe.seed = seed_for(batch);
+            pools.push(collated(&file, &cards, &runs, &slots, count)?.into_iter());
+        }
+        slots.len()
+    } else {
+        ensure!((1..=MAX_PACK_SIZE).contains(&size), "A pack needs between 1 and {MAX_PACK_SIZE} cards.");
+        let need = size * count;
+        let run = &runs[0];
+        let have = run.copies.len();
+        ensure!(have >= need, "{} has {have} eligible copies; {count} packs of {size} need {need}.", run.title);
+        for batch in 0..batches {
+            let mut copies: Vec<_> = run.copies.iter().collect();
+            sheets::Rng::new(seed_for(batch)).shuffle(&mut copies);
+            let pool: Vec<_> = copies.into_iter().take(need).map(|copy| copy.card.clone()).collect();
+            pools.push(pool.into_iter());
+        }
+        size
+    };
+    // Interleave independent pools to keep the same round-then-seat layout.
+    for _ in 0..count {
+        for pool in &mut pools {
+            deal.copies.extend(pool.by_ref().take(pack_size));
+        }
+    }
+    deal.leftovers -= deal.copies.len();
+    deal.packs = (0..deal.copies.len()).step_by(pack_size).map(|i| (i..i + pack_size).collect()).collect();
+    deal.cards = snapshot(cards, deal.copies.iter());
     Ok(deal)
+}
+
+fn collated(
+    file: &Run,
+    cards: &[SetCard],
+    runs: &[Result<RunContent, String>],
+    slots: &[boosters::Slot],
+    count: usize,
+) -> Result<Vec<String>> {
+    let result = collate::collate(&file.recipe, cards, runs);
+    ensure!(result.groups.len() == count, "Expected {count} packs, got {}.", result.groups.len());
+    if let Some(short) = result.groups.iter().find(|g| g.cards.len() != slots.len()) {
+        // A foil can replace a common, and varying slots can share a pile
+        // or take another rarity. Diagnose only after actual collation.
+        if let Some(warning) =
+            print_run::check(file, &[], cards, runs).into_iter().find(|w| matches!(w, Warning::Shortfall { .. }))
+        {
+            bail!("{warning}");
+        }
+        let mut needs = Vec::new();
+        for (slot, copies) in boosters::slot_counts(slots) {
+            let key = slot.key();
+            let need = copies * count;
+            ensure!(
+                !collate::sources_for(&file.recipe, slot).is_empty(),
+                "No print run feeds the {key} slot ({need} copies needed)."
+            );
+            needs.push(format!("{need} {key}"));
+        }
+        bail!(
+            "{} has only {} of {} cards. Check the runs feeding these slots for {count} packs: {}.",
+            short.label,
+            short.cards.len(),
+            slots.len(),
+            needs.join(", ")
+        );
+    }
+    Ok(result.groups.into_iter().flat_map(|g| g.cards.into_iter().map(|line| line.card)).collect())
+}
+
+/// Freeze all offers up front. The run selects eligible stems, not their
+/// frequency: neither duplicate print copies nor slot counts are weights.
+pub fn arena(
+    root: &Path,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    history: &[Draft],
+    filter: ranking::Filter,
+) -> Result<Deal> {
+    let (mut deal, Supply { cards, runs, .. }) = load(root, name, recipe, seed, Format::Arena)?;
+    deal.cards = snapshot(cards, runs.iter().flat_map(|r| r.copies.iter().map(|c| &c.card)));
+    ensure!(deal.cards.len() >= ARENA_CHOICES, "Arena needs at least three distinct eligible cards.");
+    deal.arena_filter = Some(filter);
+    let mut weights = HashMap::new();
+    for row in ranking::rank(history, filter) {
+        if let Some(card) = deal.cards.get(&row.stem)
+            && ranking::revision(card, &deal.keywords) == row.revision
+        {
+            let weight = weight(&row);
+            weights.insert(row.stem, weight);
+        }
+    }
+    deal.arena_ranked = weights.len();
+    // Stable stem order, independent of file order and hash iteration.
+    let pool: Vec<_> = deal.cards.keys().map(|stem| (stem, weights.get(stem).copied().unwrap_or(NEUTRAL))).collect();
+    let total: usize = pool.iter().map(|(_, weight)| weight).sum();
+    let mut rng = sheets::Rng::new(deal.seed);
+    for _ in 0..ARENA_STEPS * SEATS {
+        let start = deal.copies.len();
+        // Remove the winner's tickets for this trio only.
+        let mut remaining = total;
+        for _ in 0..ARENA_CHOICES {
+            let mut ticket = rng.below(remaining);
+            for &(stem, weight) in &pool {
+                if deal.copies[start..].contains(stem) {
+                    continue;
+                }
+                if ticket < weight {
+                    deal.copies.push(stem.clone());
+                    remaining -= weight;
+                    break;
+                }
+                ticket -= weight;
+            }
+        }
+        deal.packs.push((start..deal.copies.len()).collect());
+    }
+    Ok(deal)
+}
+
+const NEUTRAL: usize = 1000;
+
+/// A dozen neutral observations pull sparse scores toward even odds.
+/// The combined score weights human and LLM groups equally, so use the
+/// smaller group's sample size. Even at full confidence weights stay
+/// between half and one and a half times the unranked weight.
+fn weight(row: &ranking::Row) -> usize {
+    let n = [row.human, row.llm, row.local].into_iter().filter(|&n| n > 0).min().unwrap_or(0) as f64;
+    let confidence = n / (n + 12.0);
+    (NEUTRAL as f64 * (1.0 + (row.score - 0.5) * confidence)).round() as usize
 }
 
 fn read(root: &Path, folder: Folder, stem: &str) -> Result<Run> {
@@ -216,6 +334,8 @@ impl LegacyTranslations {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::draft::ranking::Filter;
+    use crate::draft::{Source, store, validate};
     use std::fs;
 
     #[test]
@@ -252,7 +372,6 @@ mod tests {
 
     #[test]
     fn freeze_preserves_printed_translations_not_design_notes_or_gameplay_changes() {
-        use crate::draft::{Draft, ranking, store};
         let dir = set();
         let root = dir.path();
         let path = root.join("card/a.toml");
@@ -311,6 +430,115 @@ notes='private'"#;
         let error = deal(root, "cube", false, None, 3).unwrap_err().to_string();
         assert!(error.contains("48") && error.contains("72"), "{error}");
         assert_eq!(fs::read_to_string(path).unwrap(), text);
+    }
+
+    #[test]
+    fn sealed_shuffles_one_fresh_cube_per_seat_without_replacing_cards_within_a_pool() -> Result<()> {
+        let dir = set();
+        let root = dir.path();
+        fs::write(
+            print_run::run_path(root, "cube"),
+            "kind='print-run'\nseed=7\n[sheet]\norder='list'\ncards=['6 a','6 b','5 t']",
+        )?;
+        let deal = sealed(root, "cube", false, None, 2)?;
+        assert_eq!(deal, sealed(root, "cube", false, Some(7), 2)?);
+        assert_ne!(deal.copies, sealed(root, "cube", false, Some(8), 2)?.copies);
+        assert_eq!((deal.packs.len(), deal.size(), deal.leftovers), (48, 2, 0));
+        assert!(sealed(root, "cube", false, None, 3).is_err());
+        let d = Draft { deal, ..Draft::default() };
+        validate(&d)?;
+        let mut orders = HashSet::new();
+        for seat in 0..SEATS {
+            let pool: Vec<_> = d.pool(seat).into_iter().map(|id| &d.deal.copies[id]).collect();
+            assert_eq!(pool.len(), 12);
+            assert_eq!(pool.iter().filter(|s| s.as_str() == "a").count(), 6);
+            orders.insert(pool);
+        }
+        assert!(orders.len() > 1);
+        Ok(())
+    }
+
+    #[test]
+    fn arena_uses_distinct_eligible_stems_not_slot_counts_or_print_frequency() -> Result<()> {
+        let dir = set();
+        let root = dir.path();
+        let run = |name, cards| {
+            fs::write(
+                print_run::run_path(root, name),
+                format!("kind='print-run'\n[sheet]\norder='list'\ncards=[{cards}]"),
+            )
+        };
+        run("left", "'2 a','b','t','c +proxy'")?;
+        fs::write(root.join("card/c.toml"), "name='C'")?;
+        assert!(arena(root, "left", false, None, &[], Filter::Both).is_err());
+        run("right", "'c'")?;
+        run("all", "'a','b','c'")?;
+        fs::create_dir(root.join("boosters"))?;
+        fs::write(
+            root.join("boosters/game.toml"),
+            "kind='draft-booster'\nseed=8\n[sources]\nrare='left'\ncommon=['left','right']\n[extras]\nproxy_run='not-a-source'\n",
+        )?;
+        let from_recipe = arena(root, "game", true, None, &[], Filter::Both)?;
+        let from_cube = arena(root, "all", false, Some(8), &[], Filter::Both)?;
+        assert_eq!(from_recipe.runs.len(), 2);
+        assert_eq!(from_recipe.cards.len(), 3);
+        assert_eq!(from_recipe.copies, from_cube.copies);
+        assert_ne!(from_cube.copies, arena(root, "all", false, Some(9), &[], Filter::Both)?.copies);
+        validate(&Draft { deal: from_recipe, ..Draft::default() })?;
+        Ok(())
+    }
+
+    #[test]
+    fn sparse_votes_stay_near_neutral_and_even_strong_preferences_are_bounded() {
+        let w = |score, human, llm| weight(&ranking::Row { score, human, llm, ..Default::default() });
+        assert_eq!(w(0.5, 400, 0), NEUTRAL);
+        assert!((NEUTRAL..1100).contains(&w(1.0, 1, 0)));
+        assert_eq!(w(1.0, 1, 999), w(1.0, 1, 0));
+        assert!((1400..=1500).contains(&w(1.0, 900, 0)));
+        assert!((500..600).contains(&w(0.0, 900, 0)));
+    }
+
+    #[test]
+    fn arena_bias_matches_filtered_gameplay_revisions_and_never_rerolls_a_saved_offer() -> Result<()> {
+        let dir = set();
+        let root = dir.path();
+        fs::write(root.join("card/c.toml"), "name='C'")?;
+        fs::write(root.join("card/d.toml"), "name='D'")?;
+        fs::write(
+            print_run::run_path(root, "tiny"),
+            "kind='print-run'\n[sheet]\norder='list'\ncards=['a','b','c','d']",
+        )?;
+        let sample = |history: &[Draft], filter| arena(root, "tiny", false, Some(82), history, filter);
+        let deal = sample(&[], Filter::Both)?;
+        assert_eq!(deal.arena_ranked, 0);
+        let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
+        for _ in 0..45 {
+            for seat in 0..SEATS {
+                let turn = d.turn(seat).unwrap();
+                let (source, favorite) = if seat == 0 { (Source::Human, "a") } else { (Source::Local, "d") };
+                let id =
+                    turn.offered.iter().copied().find(|&id| d.deal.copies[id] == favorite).unwrap_or(turn.offered[0]);
+                d.lock(seat, turn, id, source, "Favorite".into(), "Stay open".into())?;
+            }
+        }
+        validate(&d)?;
+        let history = std::slice::from_ref(&d);
+        let human = sample(history, Filter::Human)?;
+        assert_eq!(human.arena_ranked, 4);
+        assert_eq!(human, sample(history, Filter::Human)?);
+        assert_eq!(human.copies, sample(history, Filter::Both)?.copies);
+        assert_eq!(d.deal.copies, sample(history, Filter::Llm)?.copies);
+        let local = sample(history, Filter::Local)?;
+        let count = |deal: &Deal, stem: &str| deal.copies.iter().filter(|&s| s == stem).count();
+        assert!(count(&human, "a") > count(&d.deal, "a"));
+        assert!(count(&local, "d") > count(&d.deal, "d"));
+        let weighted = Draft { deal: human, id: store::new_id(), ..Default::default() };
+        store::save(root, &weighted)?;
+        fs::write(root.join("card/a.toml"), "name='A'\nmana_cost='{2}'")?;
+        fs::write(root.join("keywords/bounce.toml"), "name='Bounce'\nreminder='New meaning.'")?;
+        assert_eq!(sample(history, Filter::Human)?.arena_ranked, 2);
+        assert_eq!(store::read(root, &weighted.id)?, weighted);
+        Ok(())
     }
 
     #[test]

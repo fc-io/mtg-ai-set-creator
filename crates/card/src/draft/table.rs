@@ -12,24 +12,35 @@ pub struct Turn {
     pub offered: Vec<Id>,
 }
 
-fn pack_at(round: usize, number: usize, seat: usize) -> usize {
-    let shift = if round % 2 == 0 { SEATS - number % SEATS } else { number % SEATS };
-    round * SEATS + (seat + shift) % SEATS
+/// The same schedule drives live play and validation of recorded picks.
+fn position(deal: &Deal, t: usize, seat: usize) -> Option<(usize, usize, usize)> {
+    if seat >= SEATS || t >= deal.picks_per_seat() {
+        return None;
+    }
+    match deal.format {
+        Format::Sealed => None,
+        Format::Arena => Some((0, t, t * SEATS + seat)),
+        Format::Booster => {
+            let (round, number) = (t / deal.size(), t % deal.size());
+            let shift = if round % 2 == 0 { SEATS - number % SEATS } else { number % SEATS };
+            Some((round, number, round * SEATS + (seat + shift) % SEATS))
+        }
+    }
 }
 
 impl Draft {
     /// A locked seat waits while the others finish this pick.
     pub fn turn(&self, seat: usize) -> Option<Turn> {
         let t = self.picks.len() / SEATS;
-        let size = self.deal.size();
-        if size == 0 || seat >= SEATS || self.picks[t * SEATS..].iter().any(|p| p.seat == seat) {
+        let (round, number, pack) = position(&self.deal, t, seat)?;
+        if self.picks[t * SEATS..].iter().any(|p| p.seat == seat) {
             return None;
         }
-        let (round, number) = (t / size, t % size);
-        let pack = pack_at(round, number, seat);
         let mut offered = self.deal.packs.get(pack)?.clone();
-        for p in self.picks[round * size * SEATS..].iter().filter(|p| p.pack == pack) {
-            offered.retain(|i| *i != p.chosen);
+        if self.deal.format == Format::Booster {
+            for p in self.picks[round * self.deal.size() * SEATS..].iter().filter(|p| p.pack == pack) {
+                offered.retain(|i| *i != p.chosen);
+            }
         }
         Some(Turn { round, number, pack, offered })
     }
@@ -70,7 +81,7 @@ fn author(seat: usize, source: &Source) -> Result<()> {
 }
 fn decision(p: &Pick) -> Result<()> {
     author(p.seat, &p.source)?;
-    ensure!(p.offered.contains(&p.chosen), "That copy isn't in this booster.");
+    ensure!(p.offered.contains(&p.chosen), "That copy wasn't offered.");
     ensure!(
         p.seat == 0 || (!p.reason.trim().is_empty() && !p.strategy.trim().is_empty()),
         "The bot must explain its choice and update its strategy."
@@ -83,7 +94,15 @@ fn decision(p: &Pick) -> Result<()> {
 pub fn validate(d: &Draft) -> Result<()> {
     let deal = &d.deal;
     let size = deal.size();
-    ensure!(deal.packs.len() == 3 * SEATS && (1..=100).contains(&size), "Expected 24 complete draft boosters.");
+    let count = deal.format.packs_per_seat() * SEATS;
+    ensure!(deal.packs.len() == count, "Expected {count} packs for {}.", deal.format.label());
+    if deal.format == Format::Arena {
+        ensure!(size == ARENA_CHOICES, "Arena offers must contain three cards.");
+        ensure!(deal.arena_ranked <= deal.cards.len() && deal.arena_filter.is_some(), "Invalid Arena ranking source.");
+    } else {
+        ensure!((1..=MAX_PACK_SIZE).contains(&size), "Invalid booster size.");
+        ensure!(deal.arena_ranked == 0 && deal.arena_filter.is_none(), "Unexpected Arena ranking source.");
+    }
     ensure!(
         deal.copies.len() == deal.packs.len() * size && deal.copies.iter().all(|s| deal.cards.contains_key(s)),
         "Missing cards in the draft."
@@ -94,18 +113,22 @@ pub fn validate(d: &Draft) -> Result<()> {
             pack.len() == size && pack.iter().all(|&id| id < deal.copies.len() && ids.insert(id)),
             "Uneven packs or duplicate draft copies."
         );
+        if deal.format == Format::Arena {
+            let stems: HashSet<_> = pack.iter().map(|&id| &deal.copies[id]).collect();
+            ensure!(stems.len() == ARENA_CHOICES, "Arena offers must contain three distinct cards.");
+        }
     }
     ensure!(d.watched.iter().all(|i| ids.contains(i)), "Invalid watched card.");
-    ensure!(d.picks.len() <= ids.len(), "Too many picks.");
+    ensure!(d.picks.len() <= deal.picks_per_seat() * SEATS, "Too many picks.");
     let mut packs = deal.packs.clone();
     for (t, step) in d.picks.chunks(SEATS).enumerate() {
         let mut locked = [false; SEATS];
         for p in step {
             decision(p)?;
-            ensure!(!locked[p.seat] && (p.round, p.number) == (t / size, t % size), "Repeated or out-of-order pick.");
+            ensure!(!locked[p.seat], "Repeated pick.");
             locked[p.seat] = true;
             ensure!(
-                p.pack == pack_at(p.round, p.number, p.seat) && p.offered == packs[p.pack],
+                position(deal, t, p.seat) == Some((p.round, p.number, p.pack)) && p.offered == packs[p.pack],
                 "The recorded pack doesn't match the deal."
             );
             packs[p.pack].retain(|&i| i != p.chosen);
@@ -129,6 +152,97 @@ pub fn validate(d: &Draft) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sealed_opens_six_normal_boosters_and_builds_without_making_or_ranking_picks() -> Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+        let deal = supply::sealed(&root, "draft-night", true, None, 0)?;
+        assert_eq!((deal.format, deal.size(), deal.picks_per_seat()), (Format::Sealed, 15, 0));
+        let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
+        assert!(d.complete());
+        let mut seen = HashSet::new();
+        for seat in 0..SEATS {
+            assert!(d.turn(seat).is_none());
+            let pool = d.pool(seat);
+            assert_eq!(pool.len(), 90);
+            assert!(pool.iter().all(|&id| seen.insert(id)));
+            if seat > 0 {
+                let build = deck::local_build(&d, seat);
+                assert!(build.strategy_review.contains("Sealed"));
+                d.builds.push(build);
+            }
+        }
+        assert!(d.pool(SEATS).is_empty());
+        d.working.main = vec![d.pool(0)[0]];
+        d.working.basics = deck::suggest(&d, &d.working.main);
+        d.builds.push(d.working.clone());
+        d.revealed = true;
+        let dir = tempfile::tempdir()?;
+        store::save(dir.path(), &d)?;
+        let loaded = store::load(dir.path())?;
+        assert_eq!(loaded[0], d);
+        assert!(ranking::rank(&loaded, ranking::Filter::Both).is_empty());
+        d.picks.push(Pick { offered: vec![0], ..Pick::default() });
+        assert!(validate(&d).is_err());
+        d.picks.clear();
+        d.working.main = vec![d.pool(1)[0]];
+        assert!(validate(&d).is_err());
+        d.working.main.clear();
+        d.deal.packs.pop();
+        assert!(validate(&d).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn arena_locks_each_offer_once_and_rejects_malformed_deals_and_logs() -> Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+        let deal = supply::arena(&root, "draft-night", true, None, &[], ranking::Filter::Both)?;
+        assert_eq!((deal.format, deal.size(), deal.picks_per_seat()), (Format::Arena, 3, 45));
+        assert_eq!((deal.packs.len(), deal.copies.len()), (360, 1080));
+        let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
+        let dir = tempfile::tempdir()?;
+        for number in 0..45 {
+            for seat in (0..SEATS).rev() {
+                assert!(!d.complete());
+                let t = d.turn(seat).unwrap();
+                assert_eq!((t.round, t.number, t.pack), (0, number, number * SEATS + seat));
+                assert_eq!(t.offered, d.deal.packs[t.pack]);
+                let id = t.offered[0];
+                let who = if seat == 0 { Source::Human } else { Source::Local };
+                d.lock(seat, t, id, who, "Efficient".into(), "Stay open".into())?;
+                if seat != 0 {
+                    assert!(d.turn(seat).is_none());
+                }
+                if d.picks.len() == 25 {
+                    store::save(dir.path(), &d)?;
+                    d = store::read(dir.path(), &d.id)?;
+                }
+            }
+        }
+        assert!(d.complete());
+        assert!(d.turn(0).is_none());
+        assert_eq!(d.pool(0).len(), 45);
+        d.builds.push(deck::local_build(&d, 1));
+        store::save(dir.path(), &d)?;
+        assert_eq!(store::read(dir.path(), &d.id)?, d);
+        let wrong = |edit: fn(&mut Draft)| {
+            let mut bad = d.clone();
+            edit(&mut bad);
+            assert!(validate(&bad).is_err());
+        };
+        wrong(|d| d.deal.copies[1] = d.deal.copies[0].clone());
+        wrong(|d| d.deal.packs[1][0] = 0);
+        wrong(|d| d.deal.packs[1][0] = usize::MAX);
+        wrong(|d| d.deal.arena_ranked = usize::MAX);
+        wrong(|d| d.picks[0].pack = usize::MAX);
+        wrong(|d| d.picks[0].seat = usize::MAX);
+        wrong(|d| d.picks[0].round = 1);
+        wrong(|d| d.picks[0].number = 1);
+        wrong(|d| d.picks[0].offered.swap(1, 2));
+        wrong(|d| d.picks.push(d.picks[0].clone()));
+        wrong(|d| d.working.main.push(d.deal.packs[0][1]));
+        Ok(())
+    }
 
     #[test]
     fn rotations_wrap_and_late_picks_cannot_change_a_saved_table() -> Result<()> {

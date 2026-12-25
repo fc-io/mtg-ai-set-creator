@@ -7,10 +7,49 @@ use std::collections::BTreeMap;
 pub const SEATS: usize = 8;
 pub type Id = usize;
 
+const ROUNDS: usize = 3;
+const SEALED_PACKS: usize = 6;
+const MAX_PACK_SIZE: usize = 100;
+const ARENA_STEPS: usize = 45;
+const ARENA_CHOICES: usize = 3;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Format {
+    #[default]
+    Booster,
+    Sealed,
+    Arena,
+}
+
+impl Format {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Booster => "Booster",
+            Self::Sealed => "Sealed",
+            Self::Arena => "Arena",
+        }
+    }
+
+    fn packs_per_seat(self) -> usize {
+        match self {
+            Self::Booster => ROUNDS,
+            Self::Sealed => SEALED_PACKS,
+            Self::Arena => ARENA_STEPS,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Deal {
     pub name: String,
     pub seed: u64,
+    #[serde(default)]
+    pub format: Format,
+    /// Arena's sampling source and number of eligible stems with matching revisions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arena_filter: Option<ranking::Filter>,
+    #[serde(default)]
+    pub arena_ranked: usize,
     pub runs: BTreeMap<String, String>,
     /// Set-relative card stem to frozen card.
     pub cards: BTreeMap<String, Card>,
@@ -18,9 +57,9 @@ pub struct Deal {
     /// new deal of cards that had no translation when drafted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub translations_frozen: bool,
-    /// Card stem for every physical copy.
+    /// Card stem for every dealt copy, including unchosen Arena alternatives.
     pub copies: Vec<String>,
-    /// Round-major, then seat. Each physical copy belongs to exactly one pack.
+    /// Round (Arena: step) first, then seat. Each copy belongs to one pack.
     pub packs: Vec<Vec<Id>>,
     pub leftovers: usize,
     pub keywords: BTreeMap<String, String>,
@@ -32,6 +71,13 @@ impl Deal {
     }
     pub fn size(&self) -> usize {
         self.packs.first().map_or(0, Vec::len)
+    }
+    pub fn picks_per_seat(&self) -> usize {
+        match self.format {
+            Format::Booster => ROUNDS * self.size(),
+            Format::Sealed => 0,
+            Format::Arena => ARENA_STEPS,
+        }
     }
 }
 
@@ -84,10 +130,21 @@ pub struct Draft {
 
 impl Draft {
     pub fn pool(&self, seat: usize) -> Vec<Id> {
+        if seat >= SEATS {
+            return Vec::new();
+        }
+        if self.deal.format == Format::Sealed {
+            return self.deal.packs.iter().skip(seat).step_by(SEATS).flatten().copied().collect();
+        }
         self.picks.iter().filter(|p| p.seat == seat).map(|p| p.chosen).collect()
     }
     pub fn complete(&self) -> bool {
-        !self.deal.copies.is_empty() && self.picks.len() == self.deal.copies.len()
+        !self.deal.copies.is_empty()
+            && match self.deal.format {
+                Format::Booster => self.picks.len() == self.deal.copies.len(),
+                Format::Sealed => self.picks.is_empty() && self.deal.packs.len() == SEATS * SEALED_PACKS,
+                Format::Arena => self.picks.len() == SEATS * ARENA_STEPS,
+            }
     }
     pub fn latest(&self, seat: usize) -> Option<&Build> {
         self.builds.iter().rev().find(|b| b.seat == seat)

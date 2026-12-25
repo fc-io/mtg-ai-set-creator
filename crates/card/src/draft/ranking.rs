@@ -1,9 +1,10 @@
 //! Derive a pick order from the frozen choices, never the current set or sheets.
 use super::{Draft, SEATS, Source, deck};
 use crate::Card;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
     Human,
     Llm,
@@ -90,7 +91,7 @@ pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> 
     let mut index = BTreeMap::new();
     let mut tallies = Vec::<Tally>::new();
     for (draft_index, d) in drafts.iter().enumerate() {
-        if !d.complete() || d.excluded || !d.guide.is_empty() || !seen.insert(&d.id) {
+        if d.picks.is_empty() || !d.complete() || d.excluded || !d.guide.is_empty() || !seen.insert(&d.id) {
             continue;
         }
         // Resolve physical IDs to the same tally for every copy of a

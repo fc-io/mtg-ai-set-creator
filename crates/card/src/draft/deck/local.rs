@@ -1,6 +1,7 @@
 //! Deterministic fallback, not a model response. Score only this seat's
 //! copies and the offered cards. The same preferences guide picks and cuts.
 use super::{Build, Curve, Draft, Id, Source, assess, colors, land_sources, pips, suggest};
+use crate::draft::Format;
 use crate::{Rarity, stats};
 use std::cmp::Reverse;
 use std::fmt::Write;
@@ -169,7 +170,7 @@ pub fn local_build(d: &Draft, seat: usize) -> Build {
         .collect();
     let mut b = Build { seat, source: Source::Local, ..Build::default() };
     let mut curve = Curve::default();
-    let mut cut = "All drafted spells made the deck.".to_owned();
+    let mut cut = "All spells in the pool made the deck.".to_owned();
     while let Some((index, next)) = spells.iter().enumerate().max_by_key(|(_, s)| (!s.off_color, s.rank(&curve))) {
         if b.main.len() == 23 {
             let why = if next.off_color {
@@ -200,7 +201,17 @@ pub fn local_build(d: &Draft, seat: usize) -> Build {
     }
     b.basics = suggest(d, &b.main);
     b.assessment = format!("{} {cut}", assess(d, &b));
-    b.strategy_review = review(d, &b, &colors(&focus(demand)));
+    let finish = colors(&focus(demand));
+    b.strategy_review = if d.deal.format == Format::Sealed {
+        format!(
+            "The deepest colors in the Sealed pool were {}. Built {finish} with {} of {} cards plus basic lands.",
+            colors(&base),
+            b.main.len(),
+            pool.len()
+        )
+    } else {
+        review(d, &b, &finish)
+    };
     b
 }
 

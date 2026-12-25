@@ -1,5 +1,5 @@
-//! Finished decks, counted lists and offline draft helpers. Only physical
-//! picks have copy IDs. The sideboard is always the pool minus the main.
+//! Finished decks, counted lists and offline draft helpers. Only cards
+//! from the deal have copy IDs. The sideboard is the pool minus the main.
 use super::{Build, Draft, Id, SEATS, Source};
 use crate::mana::{self, SymbolKind};
 use crate::{Card, stats};
