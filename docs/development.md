@@ -1166,8 +1166,11 @@ puts it in a view at a given width. It is cached on two levels:
    1488 × 2078 once the card is shown more than 1.1 × as wide in device
    pixels (zoom past about 110% on a Retina screen). Up to 384 MB stay in
    memory (least recently used dropped first) and every render is also
-   written to `~/Library/Caches/mtg-ai-set-creator/cards/<key>.png`,
-   pruned to 1 GB at startup, so a set opens with its images at once;
+   written to `~/Library/Caches/mtg-ai-set-creator/cards/<key>.qoi`
+   (lossless; read in about 1 ms at 1×, against 2.5–3.5 ms as the PNG it
+   was until December 2026, and about a quarter smaller), pruned to 1 GB
+   at startup (old `.png` renders go then too), so a set opens with its
+   images at once;
 2. a copy per exact device-pixel width, scaled down with Lanczos3
    (`fast_image_resize`) and handed to GPUI as a `RenderImage`, so it is
    drawn 1:1 and sharp, clipped to corners of 0.05 × width. Up to 256 MB
@@ -1243,7 +1246,7 @@ where the full render came from (memory, disk, render) and how long it
 and the scaling took, copies made from a full render in memory, how long
 a view waited for its first image, and what `warm` did. In a release
 build a card takes about 60–130 ms at 1× and 180 ms at 2× to draw, 5 ms
-to read from the disk cache and 2–40 ms to scale, so a keystroke shows in
+to read from the disk cache (now about 1 ms of it decoding) and 2–40 ms to scale, so a keystroke shows in
 the preview about 230 ms later (the 150 ms pause, a frame, the render, a
 frame). Opening a card the cache has in memory shows it in the tab's
 first frame (the copy is made in about 0.5 ms); `warm` loads the sample

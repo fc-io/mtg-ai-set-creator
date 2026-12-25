@@ -1,7 +1,7 @@
 //! The card image cache's first level, without GPUI: the full renders
 //! (744 × 1039, or 1488 × 2078 at scale 2) in an LRU kept under a byte
 //! budget, and on disk in `~/Library/Caches/mtg-ai-set-creator/cards/`
-//! as `<cache key>.png`; plus the smooth downscale to a display's size.
+//! as `<cache key>.qoi`; plus the smooth downscale to a display's size.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -66,9 +66,14 @@ pub fn disk_dir() -> Option<PathBuf> {
     dirs::cache_dir().map(|dir| dir.join("mtg-ai-set-creator").join("cards"))
 }
 
+/// A render's file: QOI, lossless as PNG was (until December 2026) but
+/// read in about 1.3 ms instead of 3.5 ms at 1×, written a little faster
+/// and about a quarter smaller.
 fn disk_path(dir: &Path, key: &blake3::Hash) -> PathBuf {
-    dir.join(format!("{}.png", key.to_hex()))
+    dir.join(format!("{}.{DISK_EXT}", key.to_hex()))
 }
+
+const DISK_EXT: &str = "qoi";
 
 /// Whether a render is saved under `key`.
 pub fn on_disk(dir: &Path, key: &blake3::Hash) -> bool {
@@ -77,45 +82,53 @@ pub fn on_disk(dir: &Path, key: &blake3::Hash) -> bool {
 
 /// The render saved under `key`, if there is one of the expected size.
 pub fn load_disk(dir: &Path, key: &blake3::Hash, size: (u32, u32)) -> Option<RgbaImage> {
-    let image = image::open(disk_path(dir, key)).ok()?.into_rgba8();
+    let bytes = std::fs::read(disk_path(dir, key)).ok()?;
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Qoi).ok()?.into_rgba8();
     (image.dimensions() == size).then_some(image)
 }
 
 /// Saves a render under `key`, through a temporary file so a reader never
-/// sees half of it. Fast compression: the file is a cache, not an export.
+/// sees half of it.
 pub fn save_disk(dir: &Path, key: &blake3::Hash, image: &RgbaImage) -> anyhow::Result<()> {
     use image::ImageEncoder as _;
-    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     std::fs::create_dir_all(dir)?;
     let path = disk_path(dir, key);
-    let tmp = path.with_extension("png.tmp");
-    let file = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
-    PngEncoder::new_with_quality(file, CompressionType::Fast, FilterType::Sub).write_image(
+    let tmp = path.with_extension(format!("{DISK_EXT}.tmp"));
+    let mut file = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+    image::codecs::qoi::QoiEncoder::new(&mut file).write_image(
         image.as_raw(),
         image.width(),
         image.height(),
         image::ExtendedColorType::Rgba8,
     )?;
+    std::io::Write::flush(&mut file)?;
+    drop(file);
     std::fs::rename(&tmp, &path)?;
     Ok(())
 }
 
-/// Deletes the least recently written renders until the folder holds at
+/// Deletes renders saved as PNG (before December 2026; never read now),
+/// then the least recently written renders until the folder holds at
 /// most `budget` bytes. Returns how many files went.
 pub fn prune_disk(dir: &Path, budget: u64) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };
+    let mut removed = 0;
     let mut files: Vec<_> = entries
         .flatten()
         .filter_map(|entry| {
             let meta = entry.metadata().ok()?;
-            meta.is_file().then(|| (meta.modified().ok(), meta.len(), entry.path()))
+            let path = entry.path();
+            if meta.is_file() && path.extension().is_some_and(|ext| ext == "png") {
+                removed += usize::from(std::fs::remove_file(&path).is_ok());
+                return None;
+            }
+            meta.is_file().then(|| (meta.modified().ok(), meta.len(), path))
         })
         .collect();
     let mut total: u64 = files.iter().map(|(_, len, _)| len).sum();
     files.sort();
-    let mut removed = 0;
     for (_, len, path) in files {
         if total <= budget {
             break;
@@ -217,6 +230,66 @@ mod tests {
         save_disk(dir.path(), &key, &image).unwrap();
         let loaded = load_disk(dir.path(), &key, (37, 52)).unwrap();
         assert!(loaded == image);
+    }
+
+    /// Renders saved as PNG by older versions go at the next prune, even
+    /// under budget; the current ones stay.
+    #[test]
+    fn prune_removes_renders_saved_as_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = blake3::hash(b"now");
+        save_disk(dir.path(), &key, &image(20, 28, 7)).unwrap();
+        let old = dir.path().join(format!("{}.png", blake3::hash(b"before").to_hex()));
+        image(20, 28, 5).save(&old).unwrap();
+        assert_eq!(prune_disk(dir.path(), u64::MAX), 1);
+        assert!(!old.exists());
+        assert!(on_disk(dir.path(), &key));
+        assert!(disk_path(dir.path(), &key).to_string_lossy().ends_with(".qoi"));
+    }
+
+    /// Guard: reading a card render from the disk cache stays well under
+    /// decoding it as the PNG it used to be (QOI: about 1.3 vs 3.5 ms at
+    /// 1× when added). Run alone, in release: `cargo test --release -p app
+    /// --bin mtg-ai-set-creator reading_a_render -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "timing; run in release"]
+    fn reading_a_render_from_disk_beats_png() {
+        use image::ImageEncoder as _;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("set");
+        std::fs::create_dir_all(root.join("card")).unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+        let card = card::Card::from_toml(
+            "name = \"Bolt\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrules_text = \"Deal 3 damage to any target.\"\n",
+        )
+        .unwrap();
+        let set = card::project::load_set(&root).unwrap();
+        let full = card_render::render(&card, &set, &root, &card_render::RenderOptions::default()).unwrap();
+        let key = blake3::hash(b"bolt");
+        save_disk(dir.path(), &key, &full).unwrap();
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new_with_quality(
+            &mut png,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::Sub,
+        )
+        .write_image(full.as_raw(), full.width(), full.height(), image::ExtendedColorType::Rgba8)
+        .unwrap();
+        let best = |f: &dyn Fn()| {
+            (0..15)
+                .map(|_| {
+                    let started = std::time::Instant::now();
+                    f();
+                    started.elapsed()
+                })
+                .min()
+                .unwrap()
+        };
+        let ours = best(&|| assert!(load_disk(dir.path(), &key, full.dimensions()).is_some()));
+        let as_png = best(&|| assert!(image::load_from_memory(&png).is_ok()));
+        let size = std::fs::metadata(disk_path(dir.path(), &key)).unwrap().len();
+        println!("a render from disk: {ours:?} ({size} bytes); as PNG: {as_png:?} ({} bytes)", png.len());
+        assert!(ours * 3 < as_png * 2, "from disk {ours:?}, as PNG {as_png:?}");
     }
 
     #[test]

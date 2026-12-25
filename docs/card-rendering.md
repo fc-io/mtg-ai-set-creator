@@ -95,7 +95,7 @@ cycles them), else the card's `art`, else the image in `card art/` matching its 
 
 **Cache (like `QPixmapCache`).** The key is `blake3(card TOML, its art resolved as drawn + set meta + art/card_image bytes or
 mtime + layout + RENDERER_VERSION)`. Level 1 is the canonical RgbaImage, in memory (LRU) and on disk
-(`~/Library/Caches/mtg-ai-set-creator/<hash>.png`). Level 2 is `(hash, physical w×h)`, downscaled with
+(`~/Library/Caches/mtg-ai-set-creator/cards/<hash>.qoi`). Level 2 is `(hash, physical w×h)`, downscaled with
 a Lanczos3/CatmullRom filter (`fast_image_resize` or `image::imageops`), handed to gpui as `Arc<RenderImage>`.
 Render on a background executor and show the old image (or a Cockatrice-style color plus name
 placeholder) until the new one is ready. An edit invalidates the image by its hash.
