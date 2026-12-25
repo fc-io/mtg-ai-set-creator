@@ -284,3 +284,32 @@ fn a_message_reads_the_history_in_a_few_git_runs() {
     assert_eq!(versions.len(), 3);
     assert!(runs <= 2, "{runs} git runs");
 }
+
+/// The earlier versions read again for the next message: the same, with
+/// a commit since or an edit not committed yet showing as for a first
+/// read, and a set whose history is rewritten (an older commit at the
+/// top) read again too.
+#[test]
+fn the_earlier_versions_read_again_are_the_same_and_follow_new_commits() {
+    for shared in [false, true] {
+        let (dir, history) = rich_set(shared);
+        let root = card::platform::canonical_or_same(dir.path());
+        let first = versions(&root);
+        assert_eq!(versions(&root), first, "read again");
+        // An edit not committed yet, then committed by the agent.
+        write(&root, HOUND, &card("Ember Hound", "Haste, trample", "It smells the coast.", "2"));
+        let edited = versions(&root);
+        assert_ne!(edited, first);
+        assert!(edited.contains("You now"), "{edited}");
+        history.commit_as(&format!("Agent: updated {HOUND}"), Some(&agent("Trample too"))).unwrap();
+        let committed = versions(&root);
+        assert!(committed.contains("Agent committed first=false rules_text"), "{committed}");
+        assert_eq!(versions(&root), committed);
+        // Back to an earlier commit (the history rewritten under the app).
+        if shared {
+            git(&root, &["reset", "-q", "--hard", "HEAD~1"]);
+            write(&root, GALE, &card("Gale", "Flying", "The user's gale.", "1"));
+            assert_eq!(versions(&root), first, "after a reset");
+        }
+    }
+}

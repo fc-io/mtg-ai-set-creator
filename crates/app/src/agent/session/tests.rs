@@ -608,3 +608,73 @@ fn a_chat_file_keeps_its_session_and_older_files_load_without() {
     let session = threads::load(root, "8").unwrap().session.unwrap();
     assert!(session.sections.is_empty() && session.notes.is_empty());
 }
+
+/// A big set (with the sample set's print runs and boosters) and a long
+/// chat: what each kind of turn sends, the plan the context inspector
+/// shows and the hashes the session keeps are what building each on its
+/// own gives (`prompt::user_prompt`, `plan_of`, `compaction::seed_prompt`,
+/// `diff::record`, `diff::resumed`), with the chat over the part of the
+/// budget the set leaves, so the plan's fit differs from the sections'.
+#[test]
+fn a_turn_sends_plans_and_keeps_what_each_part_gives_alone() {
+    let set = crate::agent::perf_tests::set_of(168);
+    let root = card::platform::canonical_or_same(set.path());
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    for folder in ["print runs", "boosters"] {
+        let to = root.join(folder);
+        std::fs::create_dir_all(&to).unwrap();
+        for entry in std::fs::read_dir(sample.join(folder)).unwrap().flatten() {
+            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+    let context = crate::agent_eval::context(&root, Some("card/ashen_leech.toml"), &[]).unwrap();
+    let history = long_chat(20, 2400);
+    let message = "Make three more red common creatures for the aggro deck";
+    let plan = plan_of(&context, &history, message, None).unwrap();
+    let alone = prompt::sections(&context, message, true);
+    assert_ne!(plan.sections, alone, "the chat changes what fits");
+    let print = alone.iter().find(|section| section.key == "print").unwrap();
+    assert!(print.text.contains("draft-night"), "{}", plan.summary());
+    assert!(plan.sections.iter().any(|section| section.trimmed.is_some()), "{}", plan.summary());
+
+    // One-shot (no chat).
+    let cli = Fake::new("claude", [answer("Done.", None)]);
+    let request = AgentRequest {
+        context: context.clone(),
+        message: message.into(),
+        history: history.clone(),
+        stream: None,
+        chat: None,
+    };
+    let one_shot = futures::executor::block_on(reply(&cli, request)).unwrap();
+    assert_eq!(cli.runs()[0].1, prompt::user_prompt(&context, &history, message));
+    assert_eq!(one_shot.plan.as_deref(), Some(&*plan));
+
+    // A new session, seeded from the chat.
+    let cli = Fake::new("claude", [answer("Hi!", Some("s-1"))]);
+    let started = ask(&cli, request_for(&context, &history, message, chat(None, None))).unwrap();
+    let none = Fake::new("claude", []);
+    let seed = futures::executor::block_on(compaction::seed(&none, &root, &history, None));
+    assert_eq!(cli.runs()[0].1, compaction::seed_prompt(&context, &seed, message, None));
+    assert_eq!(started.plan.as_deref(), Some(&*plan));
+    let session = started.session.unwrap().session;
+    assert_eq!((session.sections.clone(), session.notes.clone()), diff::record(&context, &history, message));
+
+    // That session resumed with the next message.
+    let mut later = history.clone();
+    later.push((Role::User, message.into()));
+    later.push((Role::Agent, "Hi!".into()));
+    let session = ChatSession { seen: later.len(), ..session };
+    let next = "Now give the blue fliers a better curve";
+    let cli = Fake::new("claude", [answer("Better.", Some("s-1"))]);
+    let resumed = ask(&cli, request_for(&context, &later, next, chat(Some(session.clone()), None))).unwrap();
+    let expected = diff::resumed(&context, &later, next, &session);
+    assert_eq!(cli.runs()[0], (Mode::Resume("s-1".into()), expected.input.clone()));
+    assert_eq!(resumed.plan.as_deref(), plan_of(&context, &later, next, Some(&expected.unchanged)).as_deref());
+    let kept = resumed.session.unwrap().session;
+    assert_eq!((kept.sections, kept.notes), (expected.sections, expected.notes));
+}
+
+fn request_for(context: &AgentContext, history: &[(Role, String)], message: &str, chat: ChatState) -> AgentRequest {
+    request(context.clone(), history, message, chat)
+}

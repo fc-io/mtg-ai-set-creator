@@ -250,12 +250,18 @@ fn write_prompts() {
         "Make Ashen Leech a rare and give it lifelink",
         "hi",
     ];
-    for cards in [168, 400] {
-        let root = out.join(format!("set-{cards}"));
+    // The last with the sample set's print runs and boosters.
+    for (cards, print) in [(168, false), (400, false), (168, true)] {
+        let root = out.join(format!("set-{cards}{}", if print { "-print" } else { "" }));
         if root.exists() {
             std::fs::remove_dir_all(&root).unwrap();
         }
         grow(&root, cards);
+        if print {
+            let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+            copy_dir(&sample.join("print runs"), &root.join("print runs"));
+            copy_dir(&sample.join("boosters"), &root.join("boosters"));
+        }
         for history in [false, true] {
             if history {
                 with_history(&root, 12);
@@ -267,7 +273,12 @@ fn write_prompts() {
                         context.versions = super::card_history::collect(&context, message);
                         context.memory = super::memory::collect(&context, message);
                     }
-                    let name = format!("{cards}-{}-{}-{ix}", if history { "history" } else { "plain" }, open.is_some());
+                    let name = format!(
+                        "{cards}{}-{}-{}-{ix}",
+                        if print { "-print" } else { "" },
+                        if history { "history" } else { "plain" },
+                        open.is_some()
+                    );
                     let prompt = super::prompt::user_prompt(&context, &[], message);
                     let sections: String = super::prompt::sections(&context, message, false)
                         .iter()

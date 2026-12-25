@@ -259,3 +259,58 @@ fn the_request_lists_runs_and_boosters_with_their_status() {
     assert!(crate::agent::prompt::SYSTEM_PROMPT.contains("\"type\": \"size_runs\""));
     assert!(!crate::agent::prompt::SYSTEM_PROMPT.contains("can't make or change print runs"));
 }
+
+/// The print section a prompt carries, as a sent message's context has
+/// the set (its cards read with the request).
+fn section_in_prompt(root: &Path) -> String {
+    let context = crate::agent_eval::context(root, None, &[]).unwrap();
+    let sections = crate::agent::prompt::all_sections(&context, "hi", true);
+    sections.into_iter().find(|section| section.key == "print").map(|section| section.text).unwrap()
+}
+
+#[test]
+fn a_set_without_print_files_lists_only_what_prints() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    std::fs::create_dir_all(root.join("card/red")).unwrap();
+    let cards = [
+        ("card/bolt.toml", "name = \"Bolt\"\nrarity = \"common\"\n"),
+        ("card/red/hound.toml", "name = \"Hound\"\nrarity = \"common\"\n"),
+        ("card/red/wyrm.toml", "name = \"Wyrm\"\nrarity = \"mythic\"\n"),
+        ("card/titan.toml", "name = \"Titan\"\nrarity = \"rare\"\n"),
+        ("card/plains.toml", "name = \"Plains\"\ntype_line = \"Basic Land — Plains\"\nrarity = \"rare\"\n"),
+        ("card/norarity.toml", "name = \"Plain Old\"\n"),
+        ("card/broken.toml", "name = \"Broken\nrarity = \n"),
+        ("card/.hidden.toml", "name = \"Hidden\"\nrarity = \"rare\"\n"),
+    ];
+    for (file, text) in cards {
+        std::fs::write(root.join(file), text).unwrap();
+    }
+    let expected = "\n# Print runs and boosters\nCards that print: 1 mythics, 1 rares, 3 commons, 1 basic lands\n\
+                    print runs/ (0):\n- none\nboosters/ (0):\n- none\n";
+    assert_eq!(prompt::prompt_section(root), expected);
+    assert_eq!(section_in_prompt(root), expected);
+    // A card the context didn't read (written since) is counted all the same.
+    std::fs::write(root.join("card/later.toml"), "name = \"Later\"\nrarity = \"uncommon\"\n").unwrap();
+    let context = crate::agent_eval::context(root, None, &[]).unwrap();
+    std::fs::remove_file(root.join("card/later.toml")).unwrap();
+    let sections = crate::agent::prompt::all_sections(&context, "hi", true);
+    let print = sections.iter().find(|section| section.key == "print").unwrap();
+    assert_eq!(print.text, expected, "the files as they are when the prompt is built");
+}
+
+#[test]
+fn the_prompts_print_section_is_the_sets_on_disk() {
+    let dir = sample();
+    assert_eq!(section_in_prompt(dir.path()), prompt::prompt_section(dir.path()));
+    // With an art version (the sample's art is left out above).
+    let art = dir.path().join("card art");
+    std::fs::create_dir_all(&art).unwrap();
+    let card = card::project::card_files(dir.path()).into_iter().next().unwrap();
+    let stem = card.file_stem().unwrap().to_string_lossy().to_string();
+    for name in [format!("{stem}.png"), format!("{stem}-2.png")] {
+        image::RgbaImage::new(4, 4).save(art.join(name)).unwrap();
+    }
+    assert_eq!(section_in_prompt(dir.path()), prompt::prompt_section(dir.path()));
+}
