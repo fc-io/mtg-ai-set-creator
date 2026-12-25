@@ -93,7 +93,8 @@ pub fn collect(context: &AgentContext, message: &str) -> Memory {
     let notes = notes::read(&context.root);
     let Some(history) = history_of(&context.root) else { return Memory { notes, ..Memory::default() } };
     let recent = recent::collect(&history);
-    let mut authors = Vec::new();
+    // The cards shown and their text now, read together.
+    let mut shown = Vec::new();
     for path in cards_shown(context, message) {
         let Some(rel) = card::paths::try_rel(&context.root, &path) else { continue };
         let now = match &context.active {
@@ -101,10 +102,14 @@ pub fn collect(context: &AgentContext, message: &str) -> Memory {
             _ => std::fs::read_to_string(&path).ok(),
         };
         let Some(now) = now else { continue };
-        if let Some(authorship) = authorship::of(&history, &rel, &now).filter(authorship::Authorship::is_mixed) {
-            authors.push((path, authorship));
-        }
+        shown.push((path, rel, now));
     }
+    let cards: Vec<(String, String)> = shown.iter().map(|(_, rel, now)| (rel.clone(), now.clone())).collect();
+    let authors = shown
+        .into_iter()
+        .zip(authorship::of_each(&history, &cards))
+        .filter_map(|((path, _, _), found)| Some((path, found.filter(authorship::Authorship::is_mixed)?)))
+        .collect();
     let rejected = rejected::scan(&history).rejected;
     Memory { recent, authors, rejected, notes }
 }

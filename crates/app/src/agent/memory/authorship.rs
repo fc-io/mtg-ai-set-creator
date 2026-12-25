@@ -9,7 +9,7 @@
 //!
 //! Read once per card version: the result is kept by the card's newest
 //! commit and its text now ([`CACHE`]), so a message about the same cards
-//! costs one `git log` per card.
+//! costs one `git log` of them all ([`of_each`]).
 
 use std::collections::HashMap;
 use std::hash::{Hash as _, Hasher as _};
@@ -62,24 +62,44 @@ static CACHE: LazyLock<Mutex<HashMap<Key, Authorship>>> = LazyLock::new(Default:
 /// Who wrote the fields of the card file `rel` (relative to the set),
 /// whose text is `now`: `None` when the history has no version of it.
 pub fn of(history: &History, rel: &str, now: &str) -> Option<Authorship> {
-    let log = history.file_log(rel, 0, VERSIONS).ok()?;
-    let newest = log.first()?.id.clone();
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    now.hash(&mut hasher);
-    let key = (history.root().to_path_buf(), rel.to_string(), newest, hasher.finish());
-    if let Some(found) = CACHE.lock().ok().and_then(|cache| cache.get(&key).cloned()) {
-        return Some(found);
+    of_each(history, &[(rel.to_string(), now.to_string())]).pop().flatten()
+}
+
+/// [`of`] each `(rel, now)`, in their order: their logs read together
+/// (`History::file_logs`), then the versions not known yet in one go
+/// (`History::files_at`).
+pub fn of_each(history: &History, cards: &[(String, String)]) -> Vec<Option<Authorship>> {
+    let files: Vec<String> = cards.iter().map(|(rel, _)| rel.clone()).collect();
+    let logs = history.file_logs(&files, VERSIONS);
+    let mut found: Vec<Option<Authorship>> = vec![None; cards.len()];
+    // The cards not in the cache: their index, log and key.
+    let mut todo = Vec::new();
+    for (ix, ((rel, now), log)) in cards.iter().zip(logs).enumerate() {
+        let Some(newest) = log.ok().filter(|log| !log.is_empty()) else { continue };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        now.hash(&mut hasher);
+        let key = (history.root().to_path_buf(), rel.clone(), newest[0].id.clone(), hasher.finish());
+        match CACHE.lock().ok().and_then(|cache| cache.get(&key).cloned()) {
+            Some(cached) => found[ix] = Some(cached),
+            None => todo.push((ix, newest, key)),
+        }
     }
-    let texts: Vec<Option<String>> = log
-        .iter()
-        .map(|entry| history.file_at(&entry.id, rel).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned()))
-        .collect();
-    let versions: Vec<(Author, Option<String>)> = log.iter().map(|entry| entry.author).zip(texts).collect();
-    let found = from_versions(now, &versions);
-    if let Ok(mut cache) = CACHE.lock() {
-        cache.insert(key, found.clone());
+    let wanted: Vec<(String, String)> =
+        todo.iter().flat_map(|(ix, log, _)| log.iter().map(|entry| (entry.id.clone(), cards[*ix].0.clone()))).collect();
+    let mut texts = history
+        .files_at(&wanted)
+        .into_iter()
+        .map(|bytes| bytes.ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned()));
+    for (ix, log, key) in todo {
+        let versions: Vec<(Author, Option<String>)> =
+            log.iter().map(|entry| (entry.author, texts.next().flatten())).collect();
+        let authorship = from_versions(&cards[ix].1, &versions);
+        if let Ok(mut cache) = CACHE.lock() {
+            cache.insert(key, authorship.clone());
+        }
+        found[ix] = Some(authorship);
     }
-    Some(found)
+    found
 }
 
 /// [`of`] from the card's versions, newest first (`None`: a version that

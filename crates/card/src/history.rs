@@ -373,6 +373,53 @@ impl History {
         Ok(out.split('\u{1e}').filter_map(|record| parse_entry(record.trim_end_matches('\n'), me.as_deref())).collect())
     }
 
+    /// [`Self::file_log`] (from the newest, `limit` each) of each of
+    /// `files`, in their order. The app's own history, which has no
+    /// merges, is read in one `git log` of all of them; a shared set's
+    /// (merges, whose sides git picks per path) and names git would read
+    /// as a pattern take a `git log` each, at the same time.
+    pub fn file_logs(&self, files: &[String], limit: usize) -> Vec<anyhow::Result<Vec<Entry>>> {
+        let pattern = |file: &String| file.contains(['*', '?', '[', '\\', '\n']) || file.starts_with(':');
+        if !self.shared
+            && files.len() > 1
+            && !files.iter().any(pattern)
+            && let Ok(logs) = self.joint_file_logs(files, limit)
+        {
+            return logs.into_iter().map(Ok).collect();
+        }
+        std::thread::scope(|scope| {
+            let logs: Vec<_> = files.iter().map(|file| scope.spawn(move || self.file_log(file, 0, limit))).collect();
+            logs.into_iter().map(|log| log.join().unwrap_or_else(|_| bail!("git log failed"))).collect()
+        })
+    }
+
+    /// [`Self::file_logs`] in one `git log`, for a history without merges.
+    fn joint_file_logs(&self, files: &[String], limit: usize) -> anyhow::Result<Vec<Vec<Entry>>> {
+        let format = format!("--format=%x1e{}%x1f", &LOG_FORMAT["--format=".len()..]);
+        let mut args = vec!["log", &format, "--name-only", "--no-renames", "-z", "--"];
+        args.extend(files.iter().map(String::as_str));
+        let out = self.log_output(&args)?;
+        let mut logs: Vec<Vec<Entry>> = vec![Vec::new(); files.len()];
+        for chunk in out.split('\u{1e}') {
+            let Some((header, names)) = chunk.rsplit_once('\u{1f}') else { continue };
+            let Some(entry) = parse_entry(header.trim_end_matches('\n'), None) else { continue };
+            let names: Vec<&str> = names.split('\0').map(str::trim).filter(|name| !name.is_empty()).collect();
+            // As git matches a path: the file, or what's in it as a folder.
+            let changed = |file: &str| {
+                let file = file.trim_end_matches('/');
+                names
+                    .iter()
+                    .any(|name| name.strip_prefix(file).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+            };
+            for (file, log) in files.iter().zip(&mut logs) {
+                if log.len() < limit && changed(file) {
+                    log.push(entry.clone());
+                }
+            }
+        }
+        Ok(logs)
+    }
+
     /// How many commits changed `file` (relative to the set): its versions,
     /// for the History tab's label. One `git rev-list --count`.
     pub fn file_count(&self, file: &str) -> anyhow::Result<usize> {
@@ -541,12 +588,77 @@ impl History {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
+    /// [`Self::file_at`] of each `(id, file)` (`id` may be a revision such
+    /// as `<id>^`), in their order: read in one `git cat-file --batch`.
+    /// In a partial clone, for a name that can't be asked for that way (or
+    /// isn't a file there), or when that can't run, one [`Self::file_at`]
+    /// each.
+    pub fn files_at(&self, wanted: &[(String, String)]) -> Vec<anyhow::Result<Option<Vec<u8>>>> {
+        let batchable = |(id, file): &(String, String)| !id.contains(['\n', ':']) && !file.contains('\n');
+        let asked: Vec<usize> = (0..wanted.len()).filter(|&ix| !self.partial && batchable(&wanted[ix])).collect();
+        let mut found: Vec<Option<Option<Vec<u8>>>> = vec![None; wanted.len()];
+        if !asked.is_empty() {
+            let input: String = asked.iter().map(|&ix| format!("{}:{}\n", wanted[ix].0, wanted[ix].1)).collect();
+            if let Ok(out) = self.cat_file_batch(input) {
+                let mut rest = out.as_slice();
+                for &ix in &asked {
+                    let Some(end) = rest.iter().position(|&byte| byte == b'\n') else { break };
+                    let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+                    rest = &rest[end + 1..];
+                    let mut parts = header.rsplitn(3, ' ');
+                    let (size, kind) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+                    match size.parse::<usize>() {
+                        // "<object> <type> <size>", the contents and a newline.
+                        Ok(size) if rest.len() > size => {
+                            if kind == "blob" {
+                                found[ix] = Some(Some(rest[..size].to_vec()));
+                            }
+                            rest = &rest[size + 1..];
+                        }
+                        Ok(_) => break,
+                        // "<what was asked> missing" (or "ambiguous").
+                        Err(_) if size == "missing" => found[ix] = Some(None),
+                        Err(_) => {}
+                    }
+                }
+            }
+        }
+        found
+            .into_iter()
+            .zip(wanted)
+            .map(|(found, (id, file))| match found {
+                Some(found) => Ok(found),
+                None => self.file_at(id, file),
+            })
+            .collect()
+    }
+
+    /// `git cat-file --batch` of `input` (an object a line): its output.
+    fn cat_file_batch(&self, input: String) -> anyhow::Result<Vec<u8>> {
+        use std::io::Write as _;
+        let mut child = self
+            .command()
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("couldn't run git")?;
+        let mut stdin = child.stdin.take().context("no stdin")?;
+        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let output = child.wait_with_output()?;
+        writer.join().ok();
+        Ok(output.stdout)
+    }
+
     /// `file` (relative to the set) as commit `id` had it; `None` if it
     /// didn't exist there. In a partial clone, an old version not
     /// downloaded yet comes from GitHub now; [`NOT_DOWNLOADED`] when it
     /// can't.
     pub fn file_at(&self, id: &str, file: &str) -> anyhow::Result<Option<Vec<u8>>> {
-        let output = self.run(&["show", &format!("{id}:{file}")])?;
+        // `--`: a revision, never read as a path (a missing version of
+        // `card/[x].toml` would show an empty diff, not fail).
+        let output = self.run(&["show", &format!("{id}:{file}"), "--"])?;
         if !output.status.success() && self.partial && fetch_failed(&String::from_utf8_lossy(&output.stderr)) {
             bail!(NOT_DOWNLOADED);
         }
@@ -612,6 +724,137 @@ pub fn describe(verb: &str, files: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A history whose files were added, changed, deleted, made again,
+    /// renamed, emptied and given bytes that aren't text; some names have a
+    /// space, an accent or a character git reads as a pattern.
+    fn busy_history(root: &Path) -> History {
+        let write = |file: &str, bytes: &[u8]| {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        };
+        let history = History::open(root).unwrap();
+        write("set.toml", b"name = \"S\"\n");
+        write("card/a.toml", b"name = \"A\"\n");
+        write("card/red/ash hound \u{e9}.toml", b"name = \"Ash\"\n");
+        write("card/[x].toml", b"name = \"X\"\n");
+        history.commit("Snapshot").unwrap();
+        for step in 0..30 {
+            match step % 6 {
+                0 => write("card/a.toml", format!("name = \"A{step}\"\n").as_bytes()),
+                1 => write("card/red/ash hound \u{e9}.toml", format!("name = \"Ash{step}\"\n").as_bytes()),
+                2 => write("card/b.toml", b""),
+                3 => std::fs::remove_file(root.join("card/b.toml")).unwrap(),
+                4 => write("card/bin.toml", &[0, 159, 146, 150, b'\n', 10, 0, step]),
+                _ => {
+                    let (from, to) = if step % 12 == 5 { ("a", "c") } else { ("c", "a") };
+                    std::fs::rename(root.join(format!("card/{from}.toml")), root.join(format!("card/{to}.toml")))
+                        .unwrap();
+                }
+            }
+            history.commit(&format!("Step {step}")).unwrap();
+        }
+        history
+    }
+
+    const BUSY_FILES: [&str; 8] = [
+        "card/a.toml",
+        "card/red/ash hound \u{e9}.toml",
+        "card/b.toml",
+        "card/c.toml",
+        "card/bin.toml",
+        "card/never.toml",
+        "set.toml",
+        "card",
+    ];
+
+    #[test]
+    fn the_logs_of_many_files_are_each_ones_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = busy_history(dir.path());
+        let files: Vec<String> = BUSY_FILES.iter().map(|file| file.to_string()).collect();
+        let ids = |log: &[Entry]| log.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>();
+        for limit in [1, 3, 20, 100] {
+            let logs: Vec<_> = history.file_logs(&files, limit).into_iter().map(Result::unwrap).collect();
+            assert_eq!(logs.len(), files.len());
+            for (file, log) in files.iter().zip(&logs) {
+                let one = history.file_log(file, 0, limit).unwrap();
+                assert_eq!(ids(log), ids(&one), "{file}, {limit}");
+                assert_eq!(log, &one, "{file}");
+            }
+        }
+        // A name git would read as a pattern is still that file alone.
+        let patterned = ["card/[x].toml".to_string(), "card/a.toml".to_string()];
+        let logs = history.file_logs(&patterned, 20);
+        assert_eq!(ids(logs[0].as_ref().unwrap()), ids(&history.file_log("card/[x].toml", 0, 20).unwrap()));
+        assert!(history.file_logs(&[], 20).is_empty());
+    }
+
+    #[test]
+    fn many_files_at_versions_are_each_one_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = busy_history(dir.path());
+        let commits: Vec<String> = history.log(0, 100).unwrap().into_iter().map(|c| c.entry.id).collect();
+        let mut wanted = Vec::new();
+        for id in commits.iter().step_by(4) {
+            for file in BUSY_FILES.iter().chain(&["card/[x].toml", "card/red", "nope/"]) {
+                wanted.push((id.clone(), file.to_string()));
+                wanted.push((format!("{id}^"), file.to_string()));
+            }
+        }
+        wanted.push(("0000000000000000000000000000000000000000".into(), "card/a.toml".into()));
+        wanted.push(("HEAD".into(), "card/a.toml".into()));
+        let found: Vec<_> = history.files_at(&wanted).into_iter().map(Result::unwrap).collect();
+        assert_eq!(found.len(), wanted.len());
+        let mut read = 0;
+        for ((id, file), found) in wanted.iter().zip(&found) {
+            assert_eq!(found, &history.file_at(id, file).unwrap(), "{id}:{file}");
+            read += usize::from(found.is_some());
+        }
+        assert!(read > 40, "{read}");
+        assert!(found.iter().flatten().any(|bytes| bytes.is_empty()), "an empty file");
+        assert!(found.iter().flatten().any(|bytes| bytes.contains(&0)), "bytes that aren't text");
+        assert!(history.files_at(&[]).is_empty());
+        // Before the first commit, a name git could read as a pattern isn't there either.
+        let first = commits.last().unwrap();
+        assert_eq!(history.file_at(&format!("{first}^"), "card/[x].toml").unwrap(), None);
+        assert_eq!(history.file_at(first, "card/[x].toml").unwrap().unwrap(), b"name = \"X\"\n");
+    }
+
+    #[test]
+    fn a_shared_sets_logs_with_a_merge_are_each_files_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = |args: &[&str]| {
+            let out = crate::git::command()
+                .current_dir(root)
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&["init", "-q", "--initial-branch=main"]);
+        git(&["config", "mtg.sync", "true"]);
+        assert!(is_shared(root));
+        let history = busy_history(root);
+        assert!(history.is_shared());
+        git(&["checkout", "-q", "-b", "side", "HEAD~4"]);
+        std::fs::write(root.join("card/red/ash hound \u{e9}.toml"), "name = \"Side\"\n").unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"Side\"\n").unwrap();
+        git(&["commit", "-q", "-am", "Side"]);
+        git(&["checkout", "-q", "main"]);
+        git(&["merge", "-q", "--no-ff", "-X", "ours", "-m", "Merge", "side"]);
+        let files: Vec<String> = BUSY_FILES.iter().map(|file| file.to_string()).collect();
+        for (file, log) in files.iter().zip(history.file_logs(&files, 20)) {
+            assert_eq!(log.unwrap(), history.file_log(file, 0, 20).unwrap(), "{file}");
+        }
+        let head: Vec<(String, String)> = files.iter().map(|file| ("HEAD^2".to_string(), file.clone())).collect();
+        for ((id, file), found) in head.iter().zip(history.files_at(&head)) {
+            assert_eq!(found.unwrap(), history.file_at(id, file).unwrap(), "{file}");
+        }
+    }
 
     #[test]
     fn records_changes_in_its_own_repository() {

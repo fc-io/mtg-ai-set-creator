@@ -81,11 +81,62 @@ fn listed(file: &str) -> bool {
 pub fn collect(history: &History) -> Vec<RecentCommit> {
     let since = super::super::threads::now() as i64 - DAYS * 86_400;
     let Ok(commits) = card::news::load(history, since) else { return Vec::new() };
-    commits
+    let commits: Vec<NewsCommit> = commits
         .into_iter()
         .filter(|commit| commit.files.iter().any(|(_, file)| listed(file)) && !is_import(commit))
         .take(COMMITS)
-        .map(|commit| of_commit(history, commit))
+        .collect();
+    let files = files_of_each(history, &commits);
+    commits.into_iter().zip(files).map(|(commit, (files, more))| of_commit(commit, files, more)).collect()
+}
+
+/// [`files_of`] each commit, from the cache or read (all in one go).
+fn files_of_each(history: &History, commits: &[NewsCommit]) -> Vec<(Vec<RecentFile>, usize)> {
+    let key = |commit: &NewsCommit| (history.root().to_path_buf(), commit.id.clone());
+    let cached: Vec<Option<(Vec<RecentFile>, usize)>> =
+        commits.iter().map(|commit| CACHE.lock().ok().and_then(|cache| cache.get(&key(commit)).cloned())).collect();
+    let wanted: Vec<(String, String)> = commits
+        .iter()
+        .zip(&cached)
+        .filter(|(_, cached)| cached.is_none())
+        .flat_map(|(commit, _)| reads(commit).into_iter().flat_map(|(before, after)| [before, after]).flatten())
+        .collect();
+    let mut texts = history.files_at(&wanted).into_iter().map(|bytes| String::from_utf8(bytes.ok().flatten()?).ok());
+    commits
+        .iter()
+        .zip(cached)
+        .map(|(commit, cached)| {
+            cached.unwrap_or_else(|| {
+                let found = files_of(commit, &mut texts);
+                if let Ok(mut cache) = CACHE.lock() {
+                    cache.insert(key(commit), found.clone());
+                }
+                found
+            })
+        })
+        .collect()
+}
+
+/// The listed files of `commit` (at most [`FILES`]) with their change.
+fn shown_files(commit: &NewsCommit) -> impl Iterator<Item = &(Change, String)> {
+    commit.files.iter().filter(|(_, file)| listed(file)).take(FILES)
+}
+
+/// A version to read, `(revision, file)`, if there is one.
+type Read = Option<(String, String)>;
+
+/// What [`files_of`] reads of each of `commit`'s files: its version
+/// before the commit and in it.
+fn reads(commit: &NewsCommit) -> Vec<(Read, Read)> {
+    let parent = format!("{}^", commit.id);
+    let at = |id: &str, file: &str| Some((id.to_string(), file.to_string()));
+    shown_files(commit)
+        .map(|(change, file)| match change {
+            Change::Added => (None, at(&commit.id, file)),
+            Change::Deleted => (at(&parent, file), None),
+            Change::Renamed { from } => (at(&parent, from), at(&commit.id, file)),
+            Change::Modified => (at(&parent, file), at(&commit.id, file)),
+        })
         .collect()
 }
 
@@ -98,16 +149,7 @@ fn is_import(commit: &NewsCommit) -> bool {
 /// A commit adding more files than this, and nothing else, is an import.
 const IMPORT_FILES: usize = 12;
 
-fn of_commit(history: &History, commit: NewsCommit) -> RecentCommit {
-    let key = (history.root().to_path_buf(), commit.id.clone());
-    let cached = CACHE.lock().ok().and_then(|cache| cache.get(&key).cloned());
-    let (files, more) = cached.unwrap_or_else(|| {
-        let found = files_of(history, &commit);
-        if let Ok(mut cache) = CACHE.lock() {
-            cache.insert(key, found.clone());
-        }
-        found
-    });
+fn of_commit(commit: NewsCommit, files: Vec<RecentFile>, more: usize) -> RecentCommit {
     let (who, agent, asked) = match &commit.who {
         Who::ViaAgent { by, mark } => {
             let prompt = mark.prompt.trim();
@@ -137,24 +179,16 @@ fn asked_by(by: &Who) -> String {
     }
 }
 
-/// The listed files of `commit` (at most [`FILES`]) and how many more.
-fn files_of(history: &History, commit: &NewsCommit) -> (Vec<RecentFile>, usize) {
-    let listed: Vec<&(Change, String)> = commit.files.iter().filter(|(_, file)| listed(file)).collect();
-    let more = listed.len().saturating_sub(FILES);
-    let read =
-        |id: &str, file: &str| -> Option<String> { String::from_utf8(history.file_at(id, file).ok().flatten()?).ok() };
-    let parent = format!("{}^", commit.id);
-    let files = listed
-        .into_iter()
-        .take(FILES)
-        .map(|(change, file)| {
+/// The listed files of `commit` (at most [`FILES`]) and how many more,
+/// their versions the next of `texts` as [`reads`] asks for them.
+fn files_of(commit: &NewsCommit, texts: &mut impl Iterator<Item = Option<String>>) -> (Vec<RecentFile>, usize) {
+    let more = commit.files.iter().filter(|(_, file)| listed(file)).count().saturating_sub(FILES);
+    let files = shown_files(commit)
+        .zip(reads(commit))
+        .map(|((change, file), (before, after))| {
             let is_card = card::news::ItemKind::of(file) == Some(card::news::ItemKind::Card);
-            let (before, after) = match change {
-                Change::Added => (None, read(&commit.id, file)),
-                Change::Deleted => (read(&parent, file), None),
-                Change::Renamed { from } => (read(&parent, from), read(&commit.id, file)),
-                Change::Modified => (read(&parent, file), read(&commit.id, file)),
-            };
+            let before = before.and_then(|_| texts.next().flatten());
+            let after = after.and_then(|_| texts.next().flatten());
             let name = after.as_deref().or(before.as_deref()).and_then(|text| name_of(file, text));
             let fields = match (change, &before, &after) {
                 (Change::Modified | Change::Renamed { .. }, Some(before), Some(after)) if is_card => {

@@ -170,11 +170,8 @@ pub fn scan(history: &History) -> Scan {
     let seen: HashSet<&String> = record.scanned.iter().collect();
     let new: Vec<usize> = (0..commits.len()).filter(|&ix| !seen.contains(&commits[ix].id)).collect();
     if !new.is_empty() {
-        let mut found = Vec::new();
-        for &ix in new.iter().rev() {
-            found.extend(rejections(history, &commits, ix));
-        }
-        record.rejected.extend(found);
+        let pairs: Vec<Pair> = new.iter().rev().flat_map(|&ix| pairs(&commits, ix)).collect();
+        record.rejected.extend(rejections(history, &commits, &pairs));
         let over = record.rejected.len().saturating_sub(MAX_KEPT);
         record.rejected.drain(..over);
         record.scanned.extend(new.iter().rev().map(|&ix| commits[ix].id.clone()));
@@ -188,31 +185,64 @@ pub fn scan(history: &History) -> Scan {
     Scan { rejected: record.rejected, suggestion }
 }
 
-/// What the user's commit `commits[ix]` rejected of the agent's changes:
-/// for each card it changed, the fields the agent's last commit of the
-/// card had set, when that commit was the agent's and (but for an Undo)
-/// within [`REWRITE_WINDOW`] of it.
-fn rejections(history: &History, commits: &[NewsCommit], ix: usize) -> Vec<Rejection> {
+/// A card the user's commit `commits[user]` changed after the agent's
+/// commit `commits[agent]` changed it last.
+struct Pair {
+    user: usize,
+    agent: usize,
+    file: String,
+}
+
+/// The cards the user's commit `commits[ix]` changed whose last change
+/// before was the agent's within [`REWRITE_WINDOW`] (any time, for an
+/// Undo).
+fn pairs(commits: &[NewsCommit], ix: usize) -> Vec<Pair> {
     let commit = &commits[ix];
     if commit.who.is_agent() {
         return Vec::new();
     }
     let undo = commit.message.starts_with("Undo Agent");
-    let read = |id: &str, file: &str| String::from_utf8(history.file_at(id, file).ok().flatten()?).ok();
     let mut out = Vec::new();
     for (change, file) in &commit.files {
         if !matches!(change, Change::Modified) || card::news::ItemKind::of(file) != Some(card::news::ItemKind::Card) {
             continue;
         }
         // The card's change before this one.
-        let Some(agent) = commits[ix + 1..].iter().find(|older| older.files.iter().any(|(_, f)| f == file)) else {
+        let Some(older) = commits[ix + 1..].iter().position(|older| older.files.iter().any(|(_, f)| f == file)) else {
             continue;
         };
+        let agent = &commits[ix + 1 + older];
         if !agent.who.is_agent() || (!undo && commit.time - agent.time > REWRITE_WINDOW) {
             continue;
         }
-        let (Some(wrote), Some(kept)) = (read(&agent.id, file), read(&commit.id, file)) else { continue };
-        let before = read(&format!("{}^", agent.id), file).unwrap_or_default();
+        out.push(Pair { user: ix, agent: ix + 1 + older, file: file.clone() });
+    }
+    out
+}
+
+/// What the user rejected of the agent's changes in `pairs`: the fields
+/// the agent's commit had set that the user's changed. Their versions are
+/// read in one go (`History::files_at`).
+fn rejections(history: &History, commits: &[NewsCommit], pairs: &[Pair]) -> Vec<Rejection> {
+    let wanted: Vec<(String, String)> = pairs
+        .iter()
+        .flat_map(|pair| {
+            let (agent, user) = (&commits[pair.agent].id, &commits[pair.user].id);
+            [
+                (agent.clone(), pair.file.clone()),
+                (user.clone(), pair.file.clone()),
+                (format!("{agent}^"), pair.file.clone()),
+            ]
+        })
+        .collect();
+    let mut texts = history.files_at(&wanted).into_iter().map(|bytes| String::from_utf8(bytes.ok().flatten()?).ok());
+    let mut out = Vec::new();
+    for pair in pairs {
+        let (wrote, kept, before) = (texts.next().flatten(), texts.next().flatten(), texts.next().flatten());
+        let (commit, agent, file) = (&commits[pair.user], &commits[pair.agent], &pair.file);
+        let undo = commit.message.starts_with("Undo Agent");
+        let (Some(wrote), Some(kept)) = (wrote, kept) else { continue };
+        let before = before.unwrap_or_default();
         let agent_fields: HashSet<String> = field_diff(&before, &wrote).into_iter().map(|f| f.field).collect();
         let asked = match &agent.who {
             Who::ViaAgent { mark, .. } if !mark.prompt.trim().is_empty() => Some(mark.prompt.trim().to_string()),

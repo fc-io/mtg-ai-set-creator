@@ -17,7 +17,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use card::history::{Author, History};
+use card::history::{Author, Entry, History};
 
 use super::AgentContext;
 use super::review::{FieldChange, field_diff};
@@ -66,11 +66,37 @@ pub fn collect(context: &AgentContext, message: &str) -> Vec<CardVersions> {
         return Vec::new();
     }
     let Ok(history) = History::open(&context.root) else { return Vec::new() };
+    let cards: Vec<(PathBuf, String, String)> = cards
+        .into_iter()
+        .filter_map(|(path, now)| Some((card::paths::try_rel(&context.root, &path)?, path, now)))
+        .map(|(rel, path, now)| (path, rel, now))
+        .collect();
+    let rels: Vec<String> = cards.iter().map(|(_, rel, _)| rel.clone()).collect();
+    let logs = history.file_logs(&rels, VERSIONS + 1);
+    // A set opened from GitHub (a partial clone): a card's versions not
+    // here come in one fetch; offline, the model goes without them rather
+    // than each one trying GitHub in turn.
+    let logs: Vec<Vec<Entry>> = logs
+        .into_iter()
+        .zip(&rels)
+        .map(|(log, rel)| {
+            let log = log.unwrap_or_default();
+            let ids: Vec<String> = log.iter().map(|entry| entry.id.clone()).collect();
+            if history.prefetch(rel, &ids).is_err() { Vec::new() } else { log }
+        })
+        .collect();
+    let wanted: Vec<(String, String)> =
+        logs.iter().zip(&rels).flat_map(|(log, rel)| log.iter().map(|entry| (entry.id.clone(), rel.clone()))).collect();
+    let mut texts = history
+        .files_at(&wanted)
+        .into_iter()
+        .map(|bytes| bytes.ok().flatten().map(|bytes| String::from_utf8_lossy(&bytes).into_owned()));
     cards
         .into_iter()
-        .filter_map(|(path, now)| {
-            let rel = card::paths::try_rel(&context.root, &path)?;
-            let changes = versions(&history, &rel, &now);
+        .zip(logs)
+        .filter_map(|((path, _, now), log)| {
+            let texts: Vec<Option<String>> = log.iter().map(|_| texts.next().flatten()).collect();
+            let changes = versions(&log, &texts, &now);
             (!changes.is_empty()).then(|| CardVersions { file: super::prompt::file_name(&path), changes })
         })
         .collect()
@@ -105,25 +131,11 @@ fn cards_about(context: &AgentContext, message: &str) -> Vec<(PathBuf, String)> 
     out
 }
 
-/// `rel`'s last [`VERSIONS`] changes, newest first, with `now` (its text
-/// now) against its last version first when they differ. Versions that
-/// change no field (formatting) are left out.
-fn versions(history: &History, rel: &str, now: &str) -> Vec<Change> {
-    let Ok(log) = history.file_log(rel, 0, VERSIONS + 1) else { return Vec::new() };
-    // A set opened from GitHub (a partial clone): the versions not here
-    // come in one fetch; offline, the model goes without them rather than
-    // each one trying GitHub in turn.
-    let ids: Vec<String> = log.iter().map(|entry| entry.id.clone()).collect();
-    if history.prefetch(rel, &ids).is_err() {
-        return Vec::new();
-    }
-    let texts: Vec<Option<String>> = log
-        .iter()
-        .map(|entry| {
-            let bytes = history.file_at(&entry.id, rel).ok().flatten()?;
-            Some(String::from_utf8_lossy(&bytes).into_owned())
-        })
-        .collect();
+/// A card's last [`VERSIONS`] changes, newest first, from its `log` (up
+/// to [`VERSIONS`] + 1 commits) and its `texts` in them, with `now` (its
+/// text now) against its last version first when they differ. Versions
+/// that change no field (formatting) are left out.
+fn versions(log: &[Entry], texts: &[Option<String>], now: &str) -> Vec<Change> {
     let mut changes = Vec::new();
     if let Some(Some(last)) = texts.first() {
         let fields = field_diff(last, now);

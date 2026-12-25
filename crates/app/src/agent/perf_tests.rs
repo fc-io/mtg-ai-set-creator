@@ -175,17 +175,14 @@ fn time_sending_a_message() {
         report("  rejected::scan", time(3, || super::memory::rejected::scan(&history)));
         let shown = super::relevance::top_cards(&context, message);
         eprintln!("  ({} cards shown)", shown.len());
-        report(
-            "  authorship::of each shown",
-            time(3, || {
-                for ranked in &shown {
-                    let rel = card::paths::rel(&root, &ranked.path);
-                    let now = std::fs::read_to_string(&ranked.path).unwrap();
-                    super::memory::authorship::of(&history, &rel, &now);
-                }
-            }),
-        );
+        let cards: Vec<(String, String)> = shown
+            .iter()
+            .map(|ranked| (card::paths::rel(&root, &ranked.path), std::fs::read_to_string(&ranked.path).unwrap()))
+            .collect();
+        report("  authorship::of_each shown", time(3, || super::memory::authorship::of_each(&history, &cards)));
         report("  one file_log", time(5, || history.file_log("card/ashen_leech.toml", 0, 20).unwrap()));
+        let files: Vec<String> = cards.iter().map(|(rel, _)| rel.clone()).collect();
+        report("  file_logs of those", time(5, || history.file_logs(&files, 20)));
         let full = context_for(&root, message);
         for message in MESSAGES {
             let short: String = message.chars().take(24).collect();
