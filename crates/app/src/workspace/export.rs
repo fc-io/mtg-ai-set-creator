@@ -30,7 +30,9 @@ impl Workspace {
         let root = self.root_path(cx);
         self.notice = Some("Rendering card images…".into());
         cx.notify();
-        let task = cx.background_spawn(async move { crate::render::render_set(&root) });
+        let task = cx.background_spawn(async move {
+            crate::render::render_set(&root, crate::card_image::store::disk_dir().as_deref())
+        });
         cx.spawn(async move |this, cx| {
             let notice: SharedString = match task.await {
                 Ok(images) => {

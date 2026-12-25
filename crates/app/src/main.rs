@@ -205,7 +205,7 @@ fn run_subcommand() -> bool {
                 eprintln!("{usage}");
                 std::process::exit(2);
             };
-            match render::render_set(&PathBuf::from(root)) {
+            match render::render_set(&PathBuf::from(root), card_image::store::disk_dir().as_deref()) {
                 Ok(images) => println!("{} card images", images.len()),
                 Err(err) => {
                     eprintln!("render failed: {err:#}");

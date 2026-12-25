@@ -315,7 +315,7 @@ impl Workspace {
                 // Named as an export of the whole set names them.
                 let (cards, _) = card::cockatrice::load_cards(&root);
                 let paths = card::cockatrice::ImagePaths::new(&root, &cards);
-                crate::render::render_cards(&root, &[card], &paths)
+                crate::render::render_cards(&root, &[card], &paths, crate::card_image::store::disk_dir().as_deref())
             }
         });
         cx.spawn(async move |this, cx| {

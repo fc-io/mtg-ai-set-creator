@@ -3,6 +3,9 @@
 //! `<set>/export/images/<card>.png` (`card::cockatrice::ImagePaths`),
 //! with the art the card shows; its other printed art versions
 //! (`printed_art`) go beside it as `<card>-<version>.png`.
+//! A render the app's disk cache has (`card_image::store`, under the same
+//! key at the same size) is read from there instead of drawn again: about
+//! 1 ms instead of 10–100 ms a card, and the same pixels.
 //! These are blocking; the app runs them on a background thread.
 
 use std::path::{Path, PathBuf};
@@ -11,13 +14,14 @@ use card::{Card, cockatrice};
 
 /// Renders every card of the set at `root` to `export/images/` and
 /// rewrites the Cockatrice database so it points at them. Returns the
-/// images written.
-pub fn render_set(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
+/// images written. `cache`: the disk cache's folder
+/// ([`crate::card_image::store::disk_dir`]) to read renders from.
+pub fn render_set(root: &Path, cache: Option<&Path>) -> anyhow::Result<Vec<PathBuf>> {
     let (cards, errors) = cockatrice::load_cards(root);
     for (path, err) in &errors {
         eprintln!("render: skipped {}: {err}", path.display());
     }
-    let written = render_cards(root, &cards, &cockatrice::ImagePaths::new(root, &cards))?;
+    let written = render_cards(root, &cards, &cockatrice::ImagePaths::new(root, &cards), cache)?;
     cockatrice::export(root, None)?;
     Ok(written)
 }
@@ -26,7 +30,13 @@ pub fn render_set(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// once ([`card_render::parallel`]), and returns the images written (each
 /// card's main image first). `paths` names the images, made from the
 /// whole set so a back named like another image gets a name of its own.
-pub fn render_cards(root: &Path, cards: &[Card], paths: &cockatrice::ImagePaths) -> anyhow::Result<Vec<PathBuf>> {
+/// A render `cache` has is read from there; it's never written to.
+pub fn render_cards(
+    root: &Path,
+    cards: &[Card],
+    paths: &cockatrice::ImagePaths,
+    cache: Option<&Path>,
+) -> anyhow::Result<Vec<PathBuf>> {
     let set = card::project::load_set(root)?;
     let opts = card_render::RenderOptions::default();
     let art = card::art_match::ArtFolders::new(root);
@@ -36,7 +46,14 @@ pub fn render_cards(root: &Path, cards: &[Card], paths: &cockatrice::ImagePaths)
         .collect();
     let results = card_render::parallel::map(&images, card_render::parallel::threads(), |(card, path, art, face)| {
         let opts = card_render::RenderOptions { art_override: art.clone(), face: *face, ..opts.clone() };
-        let image = card_render::render(card, &set, root, &opts)?;
+        let cached = cache.and_then(|dir| {
+            let key = card_render::cache_key(card, &set, root, &opts);
+            crate::card_image::store::load_disk(dir, &key, opts.size())
+        });
+        let image = match cached {
+            Some(image) => image,
+            None => card_render::render(card, &set, root, &opts)?,
+        };
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -108,7 +125,7 @@ mod tests {
 
     /// What each exported image should be: the card (by name) drawn with
     /// that image's art and face, by file name.
-    fn expected_renders(root: &std::path::Path) -> Vec<(&'static str, &'static str, card_render::RenderOptions)> {
+    fn expected_renders() -> Vec<(&'static str, &'static str, card_render::RenderOptions)> {
         let opts = |art: Option<&str>, face| card_render::RenderOptions {
             art_override: art.map(str::to_string),
             face,
@@ -120,9 +137,45 @@ mod tests {
             ("delver.png", "Delver", opts(None, 0)),
             ("aberration.png", "Delver", opts(None, 1)),
         ]
-        .into_iter()
-        .inspect(|(file, _, _)| assert!(root.join("export/images").join(file).is_file(), "{file}"))
-        .collect()
+    }
+
+    /// A render the disk cache has under an image's key is what's
+    /// exported (a stand-in here, to tell it apart); one of another size
+    /// isn't, and the export writes nothing to the cache.
+    #[test]
+    fn renders_in_the_disk_cache_are_exported_as_they_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, cache) = (dir.path().join("set"), dir.path().join("cache"));
+        std::fs::create_dir_all(&root).unwrap();
+        set_with_versions_and_a_back(&root);
+        let set = card::project::load_set(&root).unwrap();
+        let cards = card::cockatrice::load_cards(&root).0;
+        let expected = expected_renders();
+        let key = |ix: usize| {
+            let (_, name, opts) = &expected[ix];
+            let card = cards.iter().find(|card| card.name == *name).unwrap();
+            card_render::cache_key(card, &set, &root, opts)
+        };
+        let stand_in = image::RgbaImage::from_pixel(744, 1039, image::Rgba([1, 2, 3, 255]));
+        // The other art version and the back: cached; the main image: the
+        // wrong size.
+        crate::card_image::store::save_disk(&cache, &key(1), &stand_in).unwrap();
+        crate::card_image::store::save_disk(&cache, &key(3), &stand_in).unwrap();
+        crate::card_image::store::save_disk(&cache, &key(0), &image::RgbaImage::new(10, 14)).unwrap();
+        let files = || std::fs::read_dir(&cache).unwrap().count();
+        assert_eq!(files(), 3);
+
+        render_set(&root, Some(&cache)).unwrap();
+        for (ix, (file, name, opts)) in expected.iter().enumerate() {
+            let exported = image::open(root.join("export/images").join(file)).unwrap().into_rgba8();
+            if ix == 1 || ix == 3 {
+                assert!(exported == stand_in, "{file}: from the cache");
+            } else {
+                let card = cards.iter().find(|card| card.name == *name).unwrap();
+                assert!(exported == card_render::render(card, &set, &root, opts).unwrap(), "{file}: drawn");
+            }
+        }
+        assert_eq!(files(), 3, "nothing written to the cache");
     }
 
     /// Every image exported is the card's render, pixel for pixel: the
@@ -132,11 +185,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         set_with_versions_and_a_back(root);
-        let written = render_set(root).unwrap();
+        let written = render_set(root, None).unwrap();
         assert_eq!(written.len(), 4, "{written:?}");
         let set = card::project::load_set(root).unwrap();
         let cards = card::cockatrice::load_cards(root).0;
-        for (file, name, opts) in expected_renders(root) {
+        for (file, name, opts) in expected_renders() {
             let card = cards.iter().find(|card| card.name == name).unwrap();
             let drawn = card_render::render(card, &set, root, &opts).unwrap();
             let exported = image::open(root.join("export/images").join(file)).unwrap().into_rgba8();
@@ -155,7 +208,7 @@ mod tests {
             "name = \"Bolt\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrules_text = \"Deal 3.\"\n",
         )
         .unwrap();
-        let written = render_set(root).unwrap();
+        let written = render_set(root, None).unwrap();
         assert_eq!(written.len(), 1);
         let image = image::open(&written[0]).unwrap();
         assert_eq!((image.width(), image.height()), (744, 1039));
@@ -169,7 +222,7 @@ mod tests {
         }
         let text = std::fs::read_to_string(root.join("cards/bolt.toml")).unwrap();
         std::fs::write(root.join("cards/bolt.toml"), format!("{text}printed_art = [1, 3]\n")).unwrap();
-        let written = render_set(root).unwrap();
+        let written = render_set(root, None).unwrap();
         let names: Vec<_> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["bolt.png", "bolt-3.png"]);
     }
@@ -201,7 +254,7 @@ mod tests {
             "name = \"Insectile Aberration\"\ntype_line = \"Creature\"\nrules_text = \"Hexproof.\"\n",
         )
         .unwrap();
-        let written = render_set(root).unwrap();
+        let written = render_set(root, None).unwrap();
         assert_eq!(written.len(), 5, "{written:?}");
         let unique: std::collections::BTreeSet<_> = written.iter().collect();
         assert_eq!(unique.len(), written.len(), "every image is a file of its own: {written:?}");

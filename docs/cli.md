@@ -133,7 +133,9 @@ mtg-ai-set-creator render <set-dir>
 
 Draws every card at 744 × 1039 (about 300 dpi) to
 `<set>/export/images/<card>.png`, then rewrites the Cockatrice database
-with `picurl`s pointing at them. In the app: Print ▸ Export Card Images.
+with `picurl`s pointing at them. A card the app has drawn already is read
+from its disk cache (the same image) instead of drawn again. In the app:
+Print ▸ Export Card Images.
 
 ## `print`
 
