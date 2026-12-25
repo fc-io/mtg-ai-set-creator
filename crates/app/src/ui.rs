@@ -71,6 +71,30 @@ pub fn toggle_in<T: Eq + Hash>(set: &mut HashSet<T>, key: T) {
     }
 }
 
+/// For a page that lays itself out from its list's width on the last
+/// frame (Cards' cards a row, the set page's columns): put on the element
+/// around the list (`on_children_prepainted`), it draws the page again
+/// once the list is laid out at another width than `drawn_at`, the width
+/// it was built for (none before the first frame; the window or the pane
+/// resized). The tab draws the page from its cache until it is notified
+/// (`workspace::pane_render`), so it would keep the old layout.
+pub fn redraw_at_new_width<V: 'static>(
+    drawn_at: Pixels,
+    cx: &Context<V>,
+) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static {
+    let page = cx.entity().downgrade();
+    move |bounds, _, cx| {
+        if let Some(width) = bounds.first().map(|bounds| bounds.size.width)
+            && width > px(0.)
+            && width != drawn_at
+        {
+            // After this frame: a notify while drawing is dropped.
+            let page = page.clone();
+            cx.defer(move |cx| drop(page.update(cx, |_, cx| cx.notify())));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;

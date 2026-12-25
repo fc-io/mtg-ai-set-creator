@@ -91,6 +91,9 @@ pub struct CompareView {
     /// The bar or cell whose cards are listed under its chart.
     selection: Option<Selection>,
     scroll: ScrollHandle,
+    /// How many times it was drawn anew (not from its tab's cache).
+    #[cfg(test)]
+    pub(crate) renders: usize,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -126,6 +129,8 @@ impl CompareView {
             total: 0,
             selection: None,
             scroll: ScrollHandle::new(),
+            #[cfg(test)]
+            renders: 0,
             _subscriptions: subscriptions,
         };
         view.recompute(cx);
@@ -339,6 +344,10 @@ impl CompareView {
 
 impl Render for CompareView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        {
+            self.renders += 1;
+        }
         let colors = theme::colors(cx);
         let Some(comparison) = self.comparison.clone() else {
             return div().id("compare-view").size_full().bg(colors.editor_background);

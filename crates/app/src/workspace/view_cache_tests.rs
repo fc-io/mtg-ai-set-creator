@@ -157,6 +157,39 @@ fn the_set_views_follow_the_agent_picked(cx: &mut TestAppContext) {
     }
 }
 
+/// The guard: a key in the agent's composer draws the panel and the
+/// workspace again, not the Creature overview beside them, which took
+/// half of such a frame in a 400-card set (16 ms a key, 8 cached).
+#[gpui_kit::test]
+fn a_key_in_the_composer_leaves_the_overview_beside_it_drawn(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("giant", GIANT)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    open("Creature overview", &workspace, cx);
+    check_frame("Creature overview opened", cx);
+    let overview = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            super::TabItem::Compare(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    let overview = overview.unwrap();
+    let renders = |cx: &mut VisualTestContext| overview.read_with(cx, |view, _| view.renders);
+    let before = renders(cx);
+    let agent = workspace.read_with(cx, |this, _| this.agent.clone());
+    for _ in 0..3 {
+        agent.update(cx, |_, cx| cx.notify());
+        workspace.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    assert_eq!(renders(cx), before, "drawn again for keys beside it");
+    // And drawn again when it changes.
+    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "R".into(), cx)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(renders(cx) > before, "not drawn again for a new filter");
+}
+
 #[gpui_kit::test]
 fn the_set_views_follow_the_wheel_and_keys_beside_them(cx: &mut TestAppContext) {
     let names: Vec<(String, String)> =

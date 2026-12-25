@@ -173,14 +173,12 @@ impl Render for SetOverview {
         let pane_width = f32::from(width / crate::zoom::get(cx));
         if pane_width != self.pane_width {
             self.pane_width = pane_width;
-            if self.list.viewport_bounds().size.width <= px(0.) {
-                cx.on_next_frame(window, |_, _, cx| cx.notify());
-            }
         }
         // The page changes height (goals, progress): measure it each frame.
         self.list.remeasure_items(0..1);
         let list_width = self.list.viewport_bounds().size.width;
-        div().id("set-overview").size_full().bg(colors.editor_background).child(
+        let redraw = crate::ui::redraw_at_new_width(list_width, cx);
+        div().on_children_prepainted(redraw).id("set-overview").size_full().bg(colors.editor_background).child(
             list(
                 self.list.clone(),
                 cx.processor(move |this, _, _, cx| {

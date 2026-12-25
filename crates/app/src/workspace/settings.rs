@@ -124,8 +124,8 @@ impl Workspace {
     }
 
     /// Makes `backend` the agent's, picked again after a settings change:
-    /// named in the app's globals (what [`crate::ai_gate`] reads) and
-    /// told to the agent panel.
+    /// named in the app's globals (what [`crate::ai_gate`] reads), told to
+    /// the agent panel, and every window drawn again.
     pub(super) fn use_agent_backend(
         &mut self,
         backend: Arc<dyn crate::agent::AgentBackend>,
@@ -134,6 +134,9 @@ impl Workspace {
     ) {
         cx.set_global(crate::agent::AgentBackendName(backend.name().to_string().into()));
         self.agent.update(cx, |agent, cx| agent.set_backend(backend, choice, cx));
+        // Every view drawing an AI action reads the name: the set's views
+        // in a tab are drawn from their caches until told.
+        cx.refresh_windows();
         cx.notify();
     }
 

@@ -244,10 +244,12 @@ impl Workspace {
         let colors = theme::colors(cx);
         match item {
             TabItem::Card(tab) => tab.clone().into_any_element(),
-            TabItem::Overview(overview) => overview.clone().into_any_element(),
-            TabItem::Cards(view) => view.clone().into_any_element(),
-            TabItem::Issues(view) => view.clone().into_any_element(),
-            TabItem::Compare(view) => view.clone().into_any_element(),
+            TabItem::Overview(overview) => {
+                overview.clone().cached(StyleRefinement::default().size_full()).into_any_element()
+            }
+            TabItem::Cards(view) => view.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
+            TabItem::Issues(view) => view.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
+            TabItem::Compare(view) => view.clone().cached(StyleRefinement::default().size_full()).into_any_element(),
             TabItem::Archive(view) => view.clone().into_any_element(),
             TabItem::News(view) => view.clone().into_any_element(),
             TabItem::Timeline(view) => view.clone().into_any_element(),

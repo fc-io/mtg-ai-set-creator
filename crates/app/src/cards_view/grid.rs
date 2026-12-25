@@ -226,19 +226,21 @@ impl Render for CardsView {
         }
         if columns != self.columns {
             self.set_columns(columns);
-            if self.list.viewport_bounds().size.width <= px(0.) {
-                // Draw again once the list knows its width.
-                cx.on_next_frame(window, |_, _, cx| cx.notify());
-            }
         }
         // The heading and the filter row change height as they wrap:
         // measure them again each frame.
         self.list.remeasure_items(0..FIRST_ROW);
         // One page, as the Set overview: the heading and the filter row
         // are the list's first items and scroll away with the cards.
-        div().id("cards-view").size_full().bg(colors.editor_background).child(
-            list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx))).size_full(),
-        )
+        div()
+            .on_children_prepainted(crate::ui::redraw_at_new_width(self.list_width, cx))
+            .id("cards-view")
+            .size_full()
+            .bg(colors.editor_background)
+            .child(
+                list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx)))
+                    .size_full(),
+            )
     }
 }
 

@@ -855,6 +855,27 @@ and the active pane stays active.
 Move Tab to Next Pane, or dragging a tab onto another pane's tab bar,
 moves it; a tab dropped where its file is already open is closed there.
 
+The set's views in a tab (the set page, Cards, Issues, the Creature and
+Mana cost overviews) are cached GPUI views (`render_item` in
+`workspace/pane_render.rs`): a frame that redraws the window for
+something else (a key in the agent's composer, an answer streaming in,
+the file tree) reuses their last layout and paint instead of laying out
+the whole page again, which took half of such a frame in a 400-card set
+(a composer key beside the Creature overview: 15.7 ms with its frame,
+8.2 ms cached). The catch is GPUI's rule for a cached view: it is drawn
+again only when it is notified, the window is refreshed
+(`cx.refresh_windows()`), or its size or text style changes. So such a
+view observes what it shows (its `SetCards`, `ShownCards`, filters), a
+change to a global it reads (the AI backends' names behind
+`crate::ai_gate`, the card names' language, the zoom) refreshes the
+windows, and a page laid out from its list's width on the last frame
+(Cards, the set page) draws itself again when the list gets another
+width (`ui::redraw_at_new_width`). `workspace/view_cache_tests.rs` checks
+that each view draws what a frame drawn anew would after each change it
+shows, and that a key in the composer doesn't draw the overview again.
+The `type-draw:` screenshot step times keys with the frame a window on
+screen draws after each.
+
 Tab widths follow Chrome (`TabWidths`): every unpinned tab is 180 points,
 or narrower to fit (down to 96, then the bar scrolls); a pinned tab is 64
 (its first letters and a pin). Closing a tab with its × or a middle click
@@ -1352,7 +1373,9 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `open:.mtg/drafts-view,wait:500,simulator` to open and target the Draft
 Simulator window, `editor` to return to the editor,
 `key:cmd-comma` for `⌘,`,
-`type:<text>` (`_` presses enter), `click:<XxY>`, `double:<XxY>` (double-click), `move:`, `shot:<png>`,
+`type:<text>` (`_` presses enter), `type-draw:<text>` (as `type:`, with
+the frame a window on screen draws after each key, timed), `click:<XxY>`,
+`double:<XxY>` (double-click), `move:`, `shot:<png>`,
 `size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
 120 points and draw, `n` times, and print the draw times), `frames:<ms>` (draw
 a frame every 16 ms for that long without saving, and write the draw times
