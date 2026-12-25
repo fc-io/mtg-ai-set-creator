@@ -124,7 +124,13 @@ pub fn status(repo: &Repo) -> Status {
     let folders = crate::link_folders::listing(repo)
         .map(|out| card::history::Held::new(&repo.root, &out))
         .unwrap_or_else(|_| card::history::Held::none(&repo.root));
-    let kept_folders = folders.paths();
+    let mut kept_folders = folders.paths();
+    // And those held back with no link left in their place.
+    for hold in card::history::holds(&repo.root) {
+        if !kept_folders.iter().any(|kept| card::history::same_folder(&repo.root, kept, &hold)) {
+            kept_folders.push(hold);
+        }
+    }
     // A rename changes two files: the new name and the old one.
     // Never a look inside a repository in the set's folder, which runs
     // git under that one's config (`card::git_safety`).

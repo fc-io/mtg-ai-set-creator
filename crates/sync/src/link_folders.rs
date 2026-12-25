@@ -125,6 +125,36 @@ pub(crate) fn move_over(
             return Err(Here(told).into());
         }
     }
+    // A folder whose link GitHub removes stays held back: the app's line
+    // for it in `info/exclude` (`card::history::write_holds`), written
+    // before anything moves, so no commit takes its files (the app's at
+    // its next edit or opening, a push retry's), and none ever does until
+    // nothing of the person's is in it at a sync ([`release_holds`]).
+    let holds_before = card::history::holds_written(repo.git_dir());
+    let mut holds = holds_before.clone();
+    for (folder, entry) in &theirs {
+        if entry.as_ref().is_some_and(|(mode, _)| mode != TREE) {
+            continue;
+        }
+        for name in names_of(&repo.root, folder) {
+            if card::history::hold_line(&name).is_none() {
+                return Err(Here(format!(
+                    "GitHub no longer has the link “{}”, and the folder you put in its place can't be kept on this \
+                     computer, its name being one git can't be told to leave alone: move it out of the set's \
+                     folder, then sync again",
+                    clean(folder, NOTED_CHARS)
+                ))
+                .into());
+            }
+            if !holds.contains(&name) {
+                holds.push(name);
+            }
+        }
+    }
+    if holds != holds_before {
+        card::history::write_holds(repo.git_dir(), &holds)
+            .map_err(|err| Here(format!("couldn't keep your folder on this computer: {err:#}")))?;
+    }
     let mut aside = Vec::new();
     let mut entries = Vec::new();
     let mut from = None;
@@ -184,18 +214,24 @@ pub(crate) fn move_over(
                 moved = moved.context(format!("and {moved_to} couldn't be moved back to {path}: {err}"));
             }
         }
+        // The link back in the index holds the folder; the lines added
+        // for it go, but not before.
+        if holds != holds_before
+            && let Err(err) = card::history::write_holds(repo.git_dir(), &holds_before)
+        {
+            eprintln!("mtg-ai-set-creator: couldn't take back a folder's hold after a failed move: {err:#}");
+        }
         let first = clean(folders.first().map_or("", |(folder, _)| folder.as_str()), NOTED_CHARS);
         let moved = moved.context(format!("couldn't bring in GitHub's changes past your folder “{first}”"));
         return moved.map_err(|err| Here(format!("{err:#}")).into());
     }
-    // A folder whose link GitHub removed is an ordinary folder from now
-    // on: said in this sync, before anything of it goes up (the next
-    // sync's commit takes its files).
+    // A folder whose link GitHub removed stays held back: said in this
+    // sync, with how to upload it.
     let mut renamed: Vec<Noted> = theirs
         .iter()
         .filter_map(|(folder, entry)| match entry {
-            None => Some(Noted::FolderUploadsNext(folder.to_string())),
-            Some((mode, _)) if mode == TREE => Some(Noted::FolderJoinsTheirs(folder.to_string())),
+            None => Some(Noted::FolderHeldLinkGone(folder.to_string())),
+            Some((mode, _)) if mode == TREE => Some(Noted::FolderHeldBesideTheirs(folder.to_string())),
             Some(_) => None,
         })
         .collect();
@@ -382,7 +418,69 @@ pub(crate) fn settle(repo: &Repo) {
     }
 }
 
+/// The names the folder at `folder` goes by here: the index's, and the
+/// disk's when that spells it otherwise (another letter case, another
+/// Unicode form), each of which git may match a line of its own to.
+fn names_of(root: &Path, folder: &str) -> Vec<String> {
+    let mut names = vec![folder.to_string()];
+    let (parent, _) = folder.rsplit_once('/').unwrap_or(("", folder));
+    if let Ok(entries) = std::fs::read_dir(root.join(parent)) {
+        for entry in entries.flatten() {
+            let Some(name) = entry.file_name().to_str().map(String::from) else { continue };
+            let name = if parent.is_empty() { name } else { format!("{parent}/{name}") };
+            if !names.contains(&name) && card::history::same_folder(root, &name, folder) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
+/// What of the person's the held folder `path` holds, by every name of it
+/// among `written` (the app's lines): the files git doesn't track there,
+/// `.DS_Store` and `*.partial` aside; none when it isn't a folder here.
+fn held_files(repo: &Repo, path: &str, written: &[String]) -> anyhow::Result<Vec<String>> {
+    let names: Vec<&String> =
+        written.iter().filter(|name| *name == path || card::history::same_folder(&repo.root, name, path)).collect();
+    if !repo.root.join(path).symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for name in names {
+        let out = repo.git(&["ls-files", "--others", "-z", "--", &format!(":(literal){name}")])?;
+        files.extend(out.split('\0').filter(|file| !file.is_empty()).map(String::from));
+    }
+    files.retain(|file| {
+        let base = file.rsplit('/').next().unwrap_or(file);
+        base != ".DS_Store" && !base.ends_with(".partial")
+    });
+    files.sort();
+    files.dedup();
+    Ok(files)
+}
+
+/// Ends the hold on each folder held back with no link in its place that
+/// holds nothing of the person's any more (moved out, or its files moved
+/// out): its lines in `info/exclude` go, and what is put there after is
+/// ordinary, uploaded by the next sync. In doubt (git can't say), held.
+fn release_holds(repo: &Repo) -> anyhow::Result<()> {
+    let written = card::history::holds_written(repo.git_dir());
+    if written.is_empty() {
+        return Ok(());
+    }
+    let keep: Vec<String> = written
+        .iter()
+        .filter(|path| held_files(repo, path, &written).map_or(true, |files| !files.is_empty()))
+        .cloned()
+        .collect();
+    if keep != written {
+        card::history::write_holds(repo.git_dir(), &keep)?;
+    }
+    Ok(())
+}
+
 fn settle_files(repo: &Repo) -> anyhow::Result<()> {
+    release_holds(repo)?;
     if repo.config("core.sparseCheckout").is_some_and(|value| value.trim().eq_ignore_ascii_case("true")) {
         return Ok(());
     }
@@ -428,9 +526,11 @@ pub(crate) fn tell(repo: &Repo) {
 }
 
 fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
-    let held = card::history::Held::new(&repo.root, &listing(repo)?);
+    let out = listing(repo)?;
+    let held = card::history::Held::new(&repo.root, &out);
+    let holds = card::history::holds(&repo.root);
     let told = read_told(&repo.root);
-    if held.is_empty() {
+    if held.is_empty() && holds.is_empty() {
         if told_exists(&repo.root) {
             write_told(&repo.root, &BTreeMap::new())?;
         }
@@ -439,8 +539,8 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
     // What a sync would otherwise upload: what git doesn't track and
     // doesn't ignore in them, by whatever name git gives them
     // (`card::history::Held`).
-    let out = repo.git(&["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all"])?;
-    let entries = card::git_status::parse(&out);
+    let status = repo.git(&["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all"])?;
+    let entries = card::git_status::parse(&status);
     let place = repo.root.to_string_lossy();
     let mut files: Vec<BTreeSet<String>> = vec![BTreeSet::new(); held.folders().len()];
     for entry in &entries {
@@ -464,6 +564,26 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
             noted.push(match kind {
                 InPlaceOf::Link => Noted::FolderKept(folder.clone()),
                 InPlaceOf::File => Noted::FolderOverFile(folder.clone()),
+            });
+        }
+        now.insert(key, files);
+    }
+    // Held back with no link in its place: told the same way, by what of
+    // the person's is in it.
+    let written = card::history::holds_written(repo.git_dir());
+    for folder in &holds {
+        let files: BTreeSet<String> = held_files(repo, folder, &written)?
+            .iter()
+            .take(MAX_TOLD_FILES)
+            .map(|path| file_hash(&repo.root, &place, path))
+            .collect();
+        let key = short_hash(format!("{place}\0hold\0{folder}").as_bytes());
+        if !told.get(&key).is_some_and(|was| files.is_subset(was)) {
+            let theirs_in_it = card::history::listed(&out).any(|entry| entry.path.starts_with(&format!("{folder}/")));
+            noted.push(if theirs_in_it {
+                Noted::FolderHeldBesideTheirs(folder.clone())
+            } else {
+                Noted::FolderHeldLinkGone(folder.clone())
             });
         }
         now.insert(key, files);

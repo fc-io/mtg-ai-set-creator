@@ -29,7 +29,10 @@ use anyhow::{Context as _, bail};
 use crate::attribution::AgentMark;
 
 mod links;
-pub use links::{Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, listed, may_hold_folders};
+pub use links::{
+    Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, hold_line, holds, holds_written, listed,
+    may_hold_folders, same_folder, write_holds,
+};
 mod versions;
 pub use versions::{FileLogs, FileVersions};
 #[path = "history_run.rs"]
@@ -128,10 +131,23 @@ fn fetch_failed(stderr: &str) -> bool {
     stderr.contains("promisor remote") || stderr.contains("could not fetch") || stderr.contains("unable to access")
 }
 
-/// The files held back in the set at `root` ([`HELD`]).
+/// The files held back in the set at `root` ([`HELD`]): only paths of
+/// files in the set, the list being a file in the set's folder that a ZIP
+/// of one can bring (a path outside, `../x`, would make every commit's
+/// exclusion an error to git; `.` would empty every commit).
 pub fn held(root: &Path) -> Vec<String> {
     std::fs::read_to_string(root.join(HELD))
-        .map(|text| text.lines().filter(|line| !line.is_empty()).map(String::from).collect())
+        .map(|text| {
+            text.lines()
+                .filter(|line| {
+                    in_set(line)
+                        && !crate::app_dir::is_app_path(line)
+                        && !line.chars().any(char::is_control)
+                        && line.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+                })
+                .map(String::from)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -426,19 +442,11 @@ impl History {
     }
 
     /// Writes `info/exclude` ([`EXCLUDE`]) through a new file renamed over
-    /// it, never through a link there.
+    /// it, never through a link there; in a shared set, with the folders
+    /// the app holds back kept ([`links::holds`]).
     fn write_exclude(&self) -> anyhow::Result<()> {
-        let info = self.git_dir.join("info");
-        if info.symlink_metadata().is_ok_and(|meta| !meta.is_dir() || meta.is_symlink()) {
-            std::fs::remove_file(&info).or_else(|_| std::fs::remove_dir(&info))?;
-        }
-        std::fs::create_dir_all(&info)?;
-        let exclude = info.join("exclude");
-        let current = exclude.symlink_metadata().is_ok_and(|meta| meta.is_file());
-        if !current || std::fs::read_to_string(&exclude).ok().as_deref() != Some(EXCLUDE) {
-            crate::app_dir::write_replacing(&exclude, EXCLUDE.as_bytes())?;
-        }
-        Ok(())
+        let holds = if self.shared { links::holds_written(&self.git_dir) } else { Vec::new() };
+        links::write_holds(&self.git_dir, &holds)
     }
 
     /// Whether this is a shared set's `.git` ([`is_shared`]).

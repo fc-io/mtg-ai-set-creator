@@ -548,19 +548,28 @@ art' && git add 'card art'". Once the folder is gone, the next sync
 writes their file and Git looks at the path again; a file or link of
 your own put there instead is your change.
 
-When someone removes the link on GitHub, the folder is in no link's
-place any more: from then on its files are ordinary changes, uploaded by
-the next sync. The sync that brings the removal in says so first,
-naming the folder, before anything of it goes up: "GitHub no longer has
-the link “card art”, so the folder you put in its place is an ordinary
-folder of this set now: its files go up to GitHub, for everyone, at the
-next sync. To keep them on this computer only, move the folder out of
-the set's folder before then". (Holding it back on would need a mark
-outside the index, which no longer has anything at that path.) When they
-put files under that path, the sync takes theirs: their files are
-written into your folder, and the note says that your own files in it
-go up at the next sync, and to move them out of the set's folder before
-then to keep them here (GitHub's stay). A file (or link) of yours with the name of one of theirs
+When someone removes the link on GitHub, the folder stays held back:
+the sync that brings the removal in first writes a line of the app's
+own for it in the repository's `.git/info/exclude` (between two marker
+lines; the app touches only those, and escapes the name for that file),
+before anything moves, so Git leaves what isn't tracked in the folder
+out of every status and every `add`, the app's commits (at each edit,
+at opening the set, in a sync that has to try its push again) and your
+own Git's alike. It says: "GitHub no longer has the link “card art”, and
+the folder you put in its place still stays on this computer: it isn't
+uploaded. To upload it for everyone, move it out of the set's folder,
+sync, and put it back". When they put files under that path, the sync
+takes theirs: their files are written into your folder and sync as any
+(Git tracks them), while your own files there (the ones Git doesn't
+track) stay held back: "… your own files in it still stay on this
+computer: they aren't uploaded. To upload them for everyone, move them
+out of the set's folder, sync, and put them back (GitHub's stay)". The
+hold ends at a sync where the folder holds nothing of yours (`.DS_Store`
+and `*.partial` aside): moved out, or emptied of your files; what you put
+there after goes up with the next sync. A line someone else put in that
+block can only keep a folder from going up, and the sync status's
+tooltip names every folder held back, as the notes do.
+A file (or link) of yours with the name of one of theirs
 is moved aside first, to a name nothing has on either side: art is
 numbered past every version either side has (`Wolf.png` to `Wolf-2.png`,
 or `Wolf-4.png` when `-2` and `-3` are taken), a name without an

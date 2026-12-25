@@ -116,8 +116,8 @@ fn keep_both_names_the_next_art_version() {
 fn the_state_is_kept_on_disk() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(MergeState::load(dir.path()), None);
-    let mut state =
-        MergeState { ours: "a".into(), theirs: "b".into(), their_name: "Anna".into(), ..Default::default() };
+    let (ours, theirs) = ("a".repeat(40), "b".repeat(40));
+    let mut state = MergeState { ours, theirs, their_name: "Anna".into(), ..Default::default() };
     state.files.push(file(Kind::Binary));
     state.files[0].resolution = Some(Resolution::KeepBoth);
     state.save(dir.path()).unwrap();

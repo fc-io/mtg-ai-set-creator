@@ -228,6 +228,134 @@ fn identity(path: &Path) -> Option<Identity> {
     }
 }
 
+/// The first and last line of the app's own block in a shared set's
+/// `.git/info/exclude`: folders it holds back with no link left in their
+/// place (GitHub removed it, `sync::link_folders`). Git then leaves what
+/// isn't tracked in them out of every status and `add`, the app's and the
+/// person's own alike, while files of theirs tracked there sync as any.
+/// The app touches only the lines between these, and only lines it would
+/// write ([`hold_line`]).
+const HOLD_START: &str =
+    "# Folders Card Set Creator holds back on this computer, not uploaded until nothing of yours is in one at a sync:";
+const HOLD_END: &str = "# (end of the folders Card Set Creator holds back)";
+
+/// The characters git's ignore patterns read specially, escaped in a
+/// [`hold_line`].
+const HOLD_SPECIAL: &[char] = &['\\', '*', '?', '[', ']', '!', '#', ' '];
+
+/// `path` (relative to the set) as a line of the app's block: the folder
+/// at the set's top (`/card\ art/`), each special character escaped;
+/// `None` for a path that isn't a file of the set or that a line can't
+/// hold (a control character).
+pub fn hold_line(path: &str) -> Option<String> {
+    let plain = path.split('/').all(|part| !part.is_empty() && part != "." && part != "..");
+    if !super::in_set(path) || !plain || crate::app_dir::is_app_path(path) || path.chars().any(char::is_control) {
+        return None;
+    }
+    let mut line = String::from("/");
+    for c in path.chars() {
+        if HOLD_SPECIAL.contains(&c) {
+            line.push('\\');
+        }
+        line.push(c);
+    }
+    line.push('/');
+    Some(line)
+}
+
+/// A line of the app's block back to its path: `None` for anything
+/// [`hold_line`] wouldn't write (a planted pattern).
+fn hold_path(line: &str) -> Option<String> {
+    let inner = line.strip_prefix('/')?.strip_suffix('/')?;
+    let mut path = String::new();
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => path.push(chars.next().filter(|c| HOLD_SPECIAL.contains(c))?),
+            c if HOLD_SPECIAL.contains(&c) => return None,
+            c => path.push(c),
+        }
+    }
+    (hold_line(&path).as_deref() == Some(line)).then_some(path)
+}
+
+/// The paths of the app's block in `exclude` (the file's text).
+pub fn holds_in(exclude: &str) -> Vec<String> {
+    let mut lines = exclude.lines().skip_while(|line| *line != HOLD_START).skip(1);
+    let mut paths = Vec::new();
+    for line in lines.by_ref() {
+        if line == HOLD_END {
+            break;
+        }
+        if let Some(path) = hold_path(line)
+            && !paths.contains(&path)
+        {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+/// The app's block for `paths` (none: no block).
+pub fn holds_block(paths: &[String]) -> String {
+    let lines: Vec<String> = paths.iter().filter_map(|path| hold_line(path)).collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!("{HOLD_START}\n{}\n{HOLD_END}\n", lines.join("\n"))
+}
+
+/// What `git_dir`'s `info/exclude` holds of the app's block.
+pub fn holds_written(git_dir: &Path) -> Vec<String> {
+    let exclude = git_dir.join("info/exclude");
+    let real = exclude.symlink_metadata().is_ok_and(|meta| meta.is_file());
+    if !real {
+        return Vec::new();
+    }
+    std::fs::read_to_string(exclude).map(|text| holds_in(&text)).unwrap_or_default()
+}
+
+/// Writes `paths` as the app's block in `git_dir`'s `info/exclude`, the
+/// rest of it as the app writes it (`EXCLUDE`), through a new file renamed
+/// over it, never through a link there.
+pub fn write_holds(git_dir: &Path, paths: &[String]) -> anyhow::Result<()> {
+    let info = git_dir.join("info");
+    if info.symlink_metadata().is_ok_and(|meta| !meta.is_dir() || meta.is_symlink()) {
+        std::fs::remove_file(&info).or_else(|_| std::fs::remove_dir(&info))?;
+    }
+    std::fs::create_dir_all(&info)?;
+    let text = format!("{}{}", super::EXCLUDE, holds_block(paths));
+    let exclude = info.join("exclude");
+    let current = exclude.symlink_metadata().is_ok_and(|meta| meta.is_file());
+    if !current || std::fs::read_to_string(&exclude).ok().as_deref() != Some(text.as_str()) {
+        crate::app_dir::write_replacing(&exclude, text.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// The folders the app holds back in the shared set at `root` with no
+/// link in their place ([`HOLD_START`]): its block's paths that are
+/// folders here, one name for each folder (a block may name one in two
+/// spellings, the index's and the disk's).
+pub fn holds(root: &Path) -> Vec<String> {
+    let mut seen = Vec::new();
+    let mut found = Vec::new();
+    for path in holds_written(&root.join(".git")) {
+        let Some(id) = identity(&root.join(&path)) else { continue };
+        if !seen.contains(&id) {
+            seen.push(id);
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// Whether the folders at `a` and `b` (relative to `root`) are one folder
+/// on disk, whatever their spellings.
+pub fn same_folder(root: &Path, a: &str, b: &str) -> bool {
+    identity(&root.join(a)).is_some_and(|id| identity(&root.join(b)) == Some(id))
+}
+
 /// Whether `path` (relative to the set, `/` between parts) is `folder` or
 /// in it.
 pub fn within_folder(path: &str, folder: &str) -> bool {

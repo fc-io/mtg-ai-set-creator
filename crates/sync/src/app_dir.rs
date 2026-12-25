@@ -197,11 +197,11 @@ pub enum Noted {
     /// (`crate::link_folders`): where it was, and where it is now.
     MovedAside { from: String, to: String },
     /// A folder held back whose link GitHub removed, nothing in its place:
-    /// an ordinary folder now, its files uploaded at the next sync.
-    FolderUploadsNext(String),
+    /// held back still (`crate::link_folders`), with how to upload it.
+    FolderHeldLinkGone(String),
     /// A folder held back where GitHub now has a folder: theirs came in,
-    /// and the person's files there are uploaded at the next sync.
-    FolderJoinsTheirs(String),
+    /// the person's own files there held back still.
+    FolderHeldBesideTheirs(String),
 }
 
 /// How long a path or a link's target may be in a note.
@@ -221,8 +221,8 @@ impl Noted {
             Noted::FolderKept(path) => format!("folder\t{}", field(path)),
             Noted::FolderOverFile(path) => format!("overfile\t{}", field(path)),
             Noted::MovedAside { from, to } => format!("aside\t{}\t{}", field(from), field(to)),
-            Noted::FolderUploadsNext(path) => format!("uploads\t{}", field(path)),
-            Noted::FolderJoinsTheirs(path) => format!("joins\t{}", field(path)),
+            Noted::FolderHeldLinkGone(path) => format!("gone\t{}", field(path)),
+            Noted::FolderHeldBesideTheirs(path) => format!("beside\t{}", field(path)),
         }
     }
 
@@ -241,8 +241,8 @@ impl Noted {
             ("folder", Some(path)) => Noted::FolderKept(field(path)),
             ("overfile", Some(path)) => Noted::FolderOverFile(field(path)),
             ("aside", Some(from)) => Noted::MovedAside { from: field(from), to: field(fields.next()?) },
-            ("uploads", Some(path)) => Noted::FolderUploadsNext(field(path)),
-            ("joins", Some(path)) => Noted::FolderJoinsTheirs(field(path)),
+            ("gone" | "uploads", Some(path)) => Noted::FolderHeldLinkGone(field(path)),
+            ("beside" | "joins", Some(path)) => Noted::FolderHeldBesideTheirs(field(path)),
             // A line from before kinds: a `.mtg/` path, or `path → target`.
             (old, None) => match old.split_once(" → ") {
                 Some((path, target)) if !is_app_path(old) => Noted::Link { path: field(path), target: field(target) },
@@ -442,42 +442,40 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
             over.len()
         )),
     }
-    let uploads: Vec<&str> = noted
+    let gone: Vec<&str> = noted
         .iter()
-        .filter_map(|n| if let Noted::FolderUploadsNext(p) = n { Some(p.as_str()) } else { None })
+        .filter_map(|n| if let Noted::FolderHeldLinkGone(p) = n { Some(p.as_str()) } else { None })
         .collect();
-    match uploads.as_slice() {
+    match gone.as_slice() {
         [] => {}
         [path] => told.push(format!(
-            "GitHub no longer has the link “{path}”, so the folder you put in its place is an ordinary folder of this \
-             set now: its files go up to GitHub, for everyone, at the next sync. To keep them on this computer only, \
-             move the folder out of the set's folder before then"
+            "GitHub no longer has the link “{path}”, and the folder you put in its place still stays on this \
+             computer: it isn't uploaded. To upload it for everyone, move it out of the set's folder, sync, and put \
+             it back"
         )),
         [first, ..] => told.push(format!(
-            "GitHub no longer has {} links (“{first}”, …), so the folders you put in their place are ordinary \
-             folders of this set now: their files go up to GitHub, for everyone, at the next sync. To keep them on \
-             this computer only, move the folders out of the set's folder before then",
-            uploads.len()
+            "GitHub no longer has {} links (“{first}”, …), and the folders you put in their place still stay on \
+             this computer: they aren't uploaded. To upload one for everyone, move it out of the set's folder, \
+             sync, and put it back",
+            gone.len()
         )),
     }
-    let joins: Vec<&str> = noted
+    let beside: Vec<&str> = noted
         .iter()
-        .filter_map(|n| if let Noted::FolderJoinsTheirs(p) = n { Some(p.as_str()) } else { None })
+        .filter_map(|n| if let Noted::FolderHeldBesideTheirs(p) = n { Some(p.as_str()) } else { None })
         .collect();
-    match joins.as_slice() {
+    match beside.as_slice() {
         [] => {}
         [path] => told.push(format!(
-            "GitHub now has a folder “{path}” where the link was, and its files came into the folder you put there: \
-             it is an ordinary folder of this set now, and your own files in it go up to GitHub, for everyone, at \
-             the next sync. To keep yours on this computer only, move them out of the set's folder before then \
-             (GitHub's stay)"
+            "GitHub now has a folder “{path}” where the link was, and its files came into the folder you put \
+             there; your own files in it still stay on this computer: they aren't uploaded. To upload them for \
+             everyone, move them out of the set's folder, sync, and put them back (GitHub's stay)"
         )),
         [first, ..] => told.push(format!(
             "GitHub now has folders where {} links were (“{first}”, …), and their files came into the folders you \
-             put there: they are ordinary folders of this set now, and your own files in them go up to GitHub, for \
-             everyone, at the next sync. To keep yours on this computer only, move them out of the set's folder \
-             before then (GitHub's stay)",
-            joins.len()
+             put there; your own files in them still stay on this computer: they aren't uploaded. To upload them \
+             for everyone, move them out of the set's folder, sync, and put them back (GitHub's stay)",
+            beside.len()
         )),
     }
     let aside: Vec<(&str, &str)> = noted

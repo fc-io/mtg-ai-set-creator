@@ -488,3 +488,6 @@ fn pages_both_wrote_in_a_placeholder_are_asked_about() {
 
 #[path = "link_folders_tests.rs"]
 mod folders;
+
+#[path = "planted_state_tests.rs"]
+mod planted_state;

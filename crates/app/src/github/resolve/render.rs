@@ -372,7 +372,7 @@ impl ResolveView {
                         )
                     }),
             )
-            .child(small(file.path.clone(), colors.text_placeholder))
+            .child(small(sync::app_dir::clean(&file.path, sync::app_dir::NOTED_CHARS), colors.text_placeholder))
             .when(merged, |el| el.child(small("Using the merge you accepted.", colors.text_muted)))
             .child(body)
             .children(self.render_ai(ix, file, cx))

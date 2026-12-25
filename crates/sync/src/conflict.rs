@@ -114,14 +114,97 @@ pub struct MergeState {
 
 pub const STATE_FILE: &str = ".mtg/sync/merge.json";
 
+/// What this process last wrote to each merge state file
+/// ([`MergeState::save`]): the SHA-256 of its bytes. Choices in a state
+/// only count when they are what this process wrote ([`MergeState::load`]).
+static WRITTEN: std::sync::Mutex<BTreeMap<PathBuf, [u8; 32]>> = std::sync::Mutex::new(BTreeMap::new());
+
+fn digest(bytes: &[u8]) -> [u8; 32] {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(bytes).into()
+}
+
+/// Whether `path`, read from a merge state, can name a file of this set:
+/// relative, of plain parts only (no `..`, `.`, root or drive), with no
+/// control character, in the set (`card::history::in_set`) and not in
+/// the app's own folder. A state is a file in the set's folder, which a
+/// ZIP of one can bring: checked when a state is read
+/// ([`MergeState::load`]) and again by everything that reads, writes or
+/// holds back the path ([`crate::held`], [`MergeState::reconcile_held`]).
+pub fn is_set_path(path: &str) -> bool {
+    use std::path::Component;
+    card::history::in_set(path)
+        && !card::app_dir::is_app_path(path)
+        && !path.chars().any(char::is_control)
+        && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// Whether `text` is a git object id (SHA-1 or SHA-256, in hex).
+fn is_oid(text: &str) -> bool {
+    matches!(text.len(), 40 | 64) && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 impl MergeState {
     pub fn path(root: &Path) -> PathBuf {
         root.join(STATE_FILE)
     }
 
-    /// The set's unsettled merge, if any.
+    /// The set's unsettled merge, if any, as far as it can be one: an entry
+    /// whose path isn't a file of this set ([`is_set_path`]), is a folder
+    /// here, names objects that aren't ids, or that isn't in `HEAD`, the
+    /// merge's two commits or `HEAD`'s history, is left out; choices (a
+    /// resolution, fields chosen) only count in a state this process wrote
+    /// itself, so a state file planted in the set's folder (or left by an
+    /// earlier run) settles nothing until the person chooses again.
     pub fn load(root: &Path) -> Option<MergeState> {
-        serde_json::from_str(&std::fs::read_to_string(Self::path(root)).ok()?).ok()
+        let path = Self::path(root);
+        let text = std::fs::read(&path).ok()?;
+        let mut state: MergeState = serde_json::from_slice(&text).ok()?;
+        let oid = |oid: &Option<String>| oid.as_deref().is_none_or(is_oid);
+        if ![&state.ours, &state.theirs].iter().all(|rev| rev.is_empty() || is_oid(rev)) {
+            return None;
+        }
+        state.files.retain(|file| {
+            is_set_path(&file.path)
+                && oid(&file.base)
+                && oid(&file.mine)
+                && oid(&file.theirs)
+                && !root.join(&file.path).symlink_metadata().is_ok_and(|meta| meta.is_dir())
+        });
+        state.keep_in_repository(root);
+        let written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).get(&path) == Some(&digest(&text));
+        if !written {
+            for file in &mut state.files {
+                file.resolution = None;
+                file.fields.clear();
+            }
+        }
+        (!state.files.is_empty()).then_some(state)
+    }
+
+    /// Leaves out the files neither `HEAD`, the merge's two commits nor
+    /// `HEAD`'s history have (`git cat-file --batch-check`, then `git
+    /// rev-list`); as they are when git can't say.
+    fn keep_in_repository(&mut self, root: &Path) {
+        let repo = crate::git::Repo::new(root);
+        let revs: Vec<&str> =
+            ["HEAD", self.ours.as_str(), self.theirs.as_str()].into_iter().filter(|rev| !rev.is_empty()).collect();
+        let asked: String =
+            self.files.iter().flat_map(|file| revs.iter().map(move |rev| format!("{rev}:{}\n", file.path))).collect();
+        let Ok(out) = repo.git_with_input(&["cat-file", "--batch-check"], asked.as_bytes(), &[]) else { return };
+        let found: Vec<bool> =
+            out.lines().map(|line| !line.ends_with(" missing") && !line.contains(" tree ")).collect();
+        if found.len() != self.files.len() * revs.len() {
+            return;
+        }
+        let mut at = 0;
+        self.files.retain(|file| {
+            let here = found[at..at + revs.len()].iter().any(|found| *found);
+            at += revs.len();
+            here || repo
+                .git(&["rev-list", "-1", "HEAD", "--", &format!(":(literal){}", file.path)])
+                .is_ok_and(|out| !out.trim().is_empty())
+        });
     }
 
     pub fn save(&self, root: &Path) -> anyhow::Result<()> {
@@ -129,8 +212,15 @@ impl MergeState {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        card::app_dir::write_replacing(&path, serde_json::to_string_pretty(self)?.as_bytes())?;
-        let held: String = self.files.iter().filter(|_| self.held).map(|file| format!("{}\n", file.path)).collect();
+        let text = serde_json::to_string_pretty(self)?;
+        card::app_dir::write_replacing(&path, text.as_bytes())?;
+        WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).insert(path, digest(text.as_bytes()));
+        let held: String = self
+            .files
+            .iter()
+            .filter(|file| self.held && is_set_path(&file.path))
+            .map(|file| format!("{}\n", file.path))
+            .collect();
         card::project::atomic_write(&root.join(card::history::HELD), &held)?;
         Ok(())
     }
@@ -142,7 +232,12 @@ impl MergeState {
     /// with no conflict shown. Run by each sync before it commits.
     pub fn reconcile_held(root: &Path) -> anyhow::Result<()> {
         let want: String = match Self::load(root) {
-            Some(state) if state.held => state.files.iter().map(|file| format!("{}\n", file.path)).collect(),
+            Some(state) if state.held => state
+                .files
+                .iter()
+                .filter(|file| is_set_path(&file.path))
+                .map(|file| format!("{}\n", file.path))
+                .collect(),
             _ => String::new(),
         };
         let path = root.join(card::history::HELD);

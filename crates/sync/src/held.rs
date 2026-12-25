@@ -13,14 +13,45 @@ use crate::git::Repo;
 /// Each held file's bytes here (`None`: no such file).
 pub(crate) type Saved = BTreeMap<String, Option<Vec<u8>>>;
 
-/// The bytes of `paths` in the set's folder.
-pub(crate) fn read(root: &Path, paths: &[String]) -> Saved {
-    paths.iter().map(|path| (path.clone(), std::fs::read(root.join(path)).ok())).collect()
+/// `path` (a held file's, from a merge state) in the set's folder at
+/// `root`, when it is a file of the set ([`crate::conflict::is_set_path`])
+/// reached through no link: each checks again, whoever gave the path.
+fn in_set(root: &Path, path: &str) -> Option<std::path::PathBuf> {
+    if !crate::conflict::is_set_path(path) {
+        return None;
+    }
+    let mut at = root.to_path_buf();
+    let parts: Vec<&str> = path.split('/').collect();
+    for part in &parts[..parts.len() - 1] {
+        at.push(part);
+        if at.symlink_metadata().is_ok_and(|meta| meta.is_symlink()) {
+            return None;
+        }
+    }
+    Some(root.join(path))
 }
 
-/// Writes `bytes` to `path` in the set's folder (`None`: removes it).
+/// The bytes of `paths` in the set's folder: of those that are files of
+/// the set, reached through no link ([`in_set`]); a link itself isn't
+/// read through.
+pub(crate) fn read(root: &Path, paths: &[String]) -> Saved {
+    paths
+        .iter()
+        .filter_map(|path| {
+            let file = in_set(root, path)?;
+            let bytes = file.symlink_metadata().is_ok_and(|meta| meta.is_file()).then(|| std::fs::read(&file).ok());
+            Some((path.clone(), bytes.flatten()))
+        })
+        .collect()
+}
+
+/// Writes `bytes` to `path` in the set's folder (`None`: removes it);
+/// refused for anything but a file of the set reached through no link
+/// ([`in_set`]).
 pub(crate) fn write(root: &Path, path: &str, bytes: Option<&[u8]>) -> anyhow::Result<()> {
-    let file = root.join(path);
+    let Some(file) = in_set(root, path) else {
+        anyhow::bail!("{} isn't a file of this set", crate::app_dir::clean(path, crate::app_dir::NOTED_CHARS));
+    };
     match bytes {
         Some(bytes) => {
             // Atomically: the app's watcher may read it any moment.
@@ -75,6 +106,8 @@ pub(crate) fn move_to(repo: &Repo, head: &str, to: &str, saved: &Saved) -> anyho
 /// its choices cleared; one that now merges by itself is written here and
 /// no longer held. The files settled so.
 pub(crate) fn refresh(repo: &Repo, state: &mut MergeState, saved: &Saved) -> anyhow::Result<Vec<String>> {
+    // Only files of the set, whoever made the state.
+    state.files.retain(|file| in_set(&repo.root, &file.path).is_some());
     let mut settled = Vec::new();
     for file in &mut state.files {
         let theirs = repo.blob_at("HEAD", &file.path);
@@ -86,7 +119,8 @@ pub(crate) fn refresh(repo: &Repo, state: &mut MergeState, saved: &Saved) -> any
             continue;
         }
         if theirs != file.theirs {
-            let who = repo.git(&["log", "-1", "--no-merges", "--format=%an", "HEAD", "--", &file.path]);
+            let literal = format!(":(literal){}", file.path);
+            let who = repo.git(&["log", "-1", "--no-merges", "--format=%an", "HEAD", "--", &literal]);
             if let Some(who) = who.ok().map(|who| who.trim().to_string()).filter(|who| !who.is_empty()) {
                 file.who = who;
             }

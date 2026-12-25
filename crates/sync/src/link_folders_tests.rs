@@ -152,10 +152,12 @@ fn the_folder_replaced_by_a_link_is_pushed_as_that_link() {
 /// Dave, with his own Git, replaces the link with a folder for everyone,
 /// its files on GitHub. Carol's sync takes theirs past her own folder
 /// there: their files are written into it (one of hers with the same name
-/// but other bytes moved aside, one the same left as it is), and from then
-/// on her other files in it are ordinary changes, pushed by the next sync.
+/// but other bytes moved aside, one the same left as it is), and her own
+/// files in it stay held back: no commit takes them, the app's at an edit
+/// or at opening the set included, until she moves them out, syncs and
+/// puts them back.
 #[test]
-fn the_link_removed_on_github_with_files_under_it_comes_in_and_the_folder_is_ordinary() {
+fn the_link_removed_on_github_with_files_under_it_comes_in_and_hers_stay_held() {
     let dir = tempfile::tempdir().unwrap();
     let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
     a_folder_in_place(&carol, &[("Wolf.png", "wolf"), ("Bear.png", "carol's bear"), ("Mine.png", "mine")]);
@@ -192,9 +194,8 @@ fn the_link_removed_on_github_with_files_under_it_comes_in_and_the_folder_is_ord
     assert!(
         said.starts_with(
             "GitHub now has a folder “card art” where the link was, and its files came into the folder you put \
-             there: it is an ordinary folder of this set now, and your own files in it go up to GitHub, for \
-             everyone, at the next sync. To keep yours on this computer only, move them out of the set's folder \
-             before then (GitHub's stay)"
+             there; your own files in it still stay on this computer: they aren't uploaded. To upload them for \
+             everyone, move them out of the set's folder, sync, and put them back (GitHub's stay)"
         ),
         "{said}"
     );
@@ -207,19 +208,39 @@ fn the_link_removed_on_github_with_files_under_it_comes_in_and_the_folder_is_ord
     );
     let index = carol.repo.git(&["ls-files", "-s", "--", "card art"]).unwrap();
     assert!(!index.contains("120000 ") && index.contains("\tcard art/Up.png\n"), "theirs: {index}");
-    // Hers are ordinary changes now: counted, then pushed.
-    let mut changed = carol.history.lock().unwrap().changed_files().unwrap();
-    changed.sort();
-    assert_eq!(changed, ["card art/Bear-2.png", "card art/Mine.png"]);
+    // Hers stay held back: not counted, not committed at an edit or at
+    // opening, not pushed; GitHub's files in it sync as any.
+    assert_eq!(carol.history.lock().unwrap().changed_files().unwrap(), Vec::<String>::new());
+    assert_eq!(status(&carol.repo).outgoing, 0);
+    assert_eq!(status(&carol.repo).kept_folders, ["card art"]); // new API
+    *carol.history.lock().unwrap() = History::open(&carol.root).unwrap();
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Carol's, again."));
+    carol.write("card art/Up.png", "up, edited");
+    carol.history.lock().unwrap().commit("Edit").unwrap().unwrap();
+    let committed = carol.repo.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+    assert_eq!(committed.lines().collect::<Vec<_>>(), ["card art/Up.png", "card/serra_angel.toml"]);
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    let mut on = under_on_github(&remote, "card art");
+    on.sort();
+    assert_eq!(on, ["card art/Bear.png", "card art/Up.png", "card art/Wolf.png"]);
+    assert_eq!(told(&carol), None, "nothing new of hers in it");
+    // Hers moved out, a sync, and back: uploaded.
+    let out = dir.path().join("carol's own");
+    std::fs::create_dir_all(&out).unwrap();
+    for name in ["Bear-2.png", "Mine.png"] {
+        std::fs::rename(carol.root.join("card art").join(name), out.join(name)).unwrap();
+    }
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+    for name in ["Bear-2.png", "Mine.png"] {
+        std::fs::rename(out.join(name), carol.root.join("card art").join(name)).unwrap();
+    }
     assert_eq!(status(&carol.repo).outgoing, 2);
-    assert!(status(&carol.repo).kept_folders.is_empty()); // new API
     assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
     let mut on = under_on_github(&remote, "card art");
     on.sort();
     let all = ["card art/Bear-2.png", "card art/Bear.png", "card art/Mine.png", "card art/Up.png", "card art/Wolf.png"];
     assert_eq!(on, all);
-    assert_eq!(told(&carol), None);
-    assert!(!carol.root.join(".mtg/sync/kept-folders").exists(), "nothing left behind");
+    assert!(status(&carol.repo).kept_folders.is_empty()); // new API
     plain_clone_checks_out(dir.path(), &remote).unwrap();
 }
 
@@ -559,13 +580,13 @@ fn a_folder_in_other_letter_cases_is_held_back_too() {
     plain_clone_checks_out(dir.path(), &remote).unwrap();
 }
 
-/// GitHub deletes the link Carol's folder stands in: the sync that brings
-/// that in says, naming the folder, that it is an ordinary folder now and
-/// goes up at the next sync, and how to keep it here; nothing of it goes
-/// up in that sync. Moved out of the set before the next one, nothing of
-/// it ever does.
+/// GitHub deletes the link Carol's folder stands in: the folder stays
+/// held back, by the app's line in `info/exclude`, written before anything
+/// moves: no commit takes its files (at an edit, at opening the set, in a
+/// later sync), and the sync says so and how to upload it. Moved out of the
+/// set, a sync, and put back: uploaded, the hold gone.
 #[test]
-fn the_link_deleted_on_github_is_told_before_the_folder_goes_up() {
+fn the_link_deleted_on_github_leaves_the_folder_held() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
     a_folder_in_place(&carol, &[("Wolf.png", "wolf")]);
@@ -575,18 +596,39 @@ fn the_link_deleted_on_github_is_told_before_the_folder_goes_up() {
     assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
     let outcome = carol.sync();
     assert!(matches!(outcome, Outcome::Synced { pushed: false, .. }), "{outcome:?}");
+    assert_eq!(status(&carol.repo).outgoing, 0);
+    assert_eq!(status(&carol.repo).kept_folders, ["card art"]); // new API
+    // An edit's commit, one at opening, a later sync: none takes it.
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    carol.history.lock().unwrap().commit("Edit").unwrap().unwrap();
+    let committed = carol.repo.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+    assert_eq!(committed.trim(), "card/serra_angel.toml", "nothing of the folder");
     assert_eq!(
         told(&carol).unwrap(),
-        "GitHub no longer has the link “card art”, so the folder you put in its place is an ordinary folder of this \
-         set now: its files go up to GitHub, for everyone, at the next sync. To keep them on this computer only, \
-         move the folder out of the set's folder before then"
+        "GitHub no longer has the link “card art”, and the folder you put in its place still stays on this \
+         computer: it isn't uploaded. To upload it for everyone, move it out of the set's folder, sync, and put it \
+         back"
     );
-    assert_eq!(under_on_github(&remote, "card art"), Vec::<String>::new(), "nothing of it went up yet");
-    assert_eq!(status(&carol.repo).outgoing, 1, "the next sync's");
+    *carol.history.lock().unwrap() = History::open(&carol.root).unwrap();
+    assert_eq!(card::history::holds_written(carol.repo.git_dir()), ["card art"], "kept by the opening");
+    carol.write("card art/Fox.png", "fox");
+    assert_eq!(carol.history.lock().unwrap().commit("Opening").unwrap(), None, "nothing of the folder");
+    // A push retried brings their commits in again, committing first.
+    let theirs = carol.repo.rev("refs/remotes/origin/main").unwrap();
+    integrate(&carol.repo, &carol.history, &theirs).unwrap();
+    assert_eq!(carol.repo.git(&["ls-files", "--", "card art"]).unwrap(), "", "nothing of it in the index");
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    assert_eq!(under_on_github(&remote, "card art"), Vec::<String>::new(), "nothing of it went up");
+    assert!(told(&carol).is_some_and(|said| said.contains("GitHub no longer has the link “card art”")), "Fox is new");
+    // Out, a sync, back: uploaded.
     std::fs::rename(carol.root.join("card art"), dir.path().join("carol's art")).unwrap();
-    assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
-    assert_eq!(under_on_github(&remote, "card art"), Vec::<String>::new());
-    assert_eq!(on_github(&remote, "card art"), "");
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+    assert!(card::history::holds_written(carol.repo.git_dir()).is_empty(), "the hold gone");
+    std::fs::rename(dir.path().join("carol's art"), carol.root.join("card art")).unwrap();
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    let mut on = under_on_github(&remote, "card art");
+    on.sort();
+    assert_eq!(on, ["card art/Fox.png", "card art/Wolf.png"]);
 }
 
 /// `HEAD` refused after the files moved (another git holding its branch's
@@ -623,4 +665,50 @@ fn a_head_that_wont_move_puts_the_files_back() {
     assert_eq!(carol.read("card art/Up.png"), "up");
     let who = carol.repo.git(&["log", "--format=%an", "--", "card art/Up.png"]).unwrap();
     assert_eq!(who.trim(), "Dave");
+}
+
+/// A sync stopped (a crash) right after the hold was written and the link
+/// taken out of the index, before anything else: the folder stays out of
+/// every commit all the same. In doubt, held.
+#[test]
+fn a_crash_between_the_steps_leaves_the_folder_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    a_folder_in_place(&carol, &[("Wolf.png", "wolf")]);
+    assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+    card::history::write_holds(carol.repo.git_dir(), &["card art".to_string()]).unwrap();
+    carol.repo.git(&["update-index", "--force-remove", "--", "card art"]).unwrap();
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    carol.history.lock().unwrap().commit("Edit").unwrap().unwrap();
+    let committed = carol.repo.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+    assert!(!committed.contains("card art/"), "{committed}");
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    assert_eq!(under_on_github(&remote, "card art"), Vec::<String>::new());
+}
+
+/// A hold line planted in `info/exclude` (a ZIP of a set with its `.git`)
+/// can only keep a folder from going up, the safe way, and never without a
+/// word: the status names it, the sync says it, and moving it out, a sync
+/// and back uploads it.
+#[test]
+fn a_planted_hold_is_named_and_can_be_released() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _carol, remote, _library) = a_set_with_links(dir.path());
+    let text = format!(
+        "{}{}",
+        card::history::EXCLUDE,
+        "# Folders Card Set Creator holds back on this computer, not uploaded until nothing of yours is in one at a sync:\n/notes/\n# (end of the folders Card Set Creator holds back)\n"
+    );
+    std::fs::write(fredrik.repo.git_dir().join("info/exclude"), text).unwrap();
+    fredrik.write("notes/idea.md", "an idea");
+    assert_eq!(status(&fredrik.repo).kept_folders, ["notes"]); // new API
+    assert_eq!(status(&fredrik.repo).outgoing, 0);
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: false, .. }));
+    assert!(told(&fredrik).is_some_and(|said| said.contains("“notes”")));
+    assert_eq!(under_on_github(&remote, "notes"), Vec::<String>::new());
+    std::fs::rename(fredrik.root.join("notes"), dir.path().join("notes")).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: false, .. }));
+    std::fs::rename(dir.path().join("notes"), fredrik.root.join("notes")).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert_eq!(under_on_github(&remote, "notes"), ["notes/idea.md"]);
 }
