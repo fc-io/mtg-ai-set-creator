@@ -440,6 +440,23 @@ pub fn check(output: Output, what: &str) -> anyhow::Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Tests only: writes `text` at `path` as a program (mode 755), through a
+/// child, never this process: a file this process has open for writing
+/// is inherited by whatever another test's thread starts at that moment,
+/// and running it then fails with "Text file busy" on Linux.
+#[cfg(all(test, unix))]
+pub(crate) fn write_program(path: &std::path::Path, text: &str) {
+    use std::io::Write as _;
+    let mut writer = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    writer.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(writer.wait().unwrap().success(), "couldn't write {}", path.display());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -678,10 +695,8 @@ mod tests {
     /// could make git run.
     #[cfg(unix)]
     pub(crate) fn marker_program(dir: &std::path::Path, marker: &std::path::Path) -> std::path::PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
         let program = dir.join("planted.sh");
-        std::fs::write(&program, format!("#!/bin/sh\necho \"$0 $*\" >> '{}'\n", marker.display())).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        super::write_program(&program, &format!("#!/bin/sh\necho \"$0 $*\" >> '{}'\n", marker.display()));
         program
     }
 

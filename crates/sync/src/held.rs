@@ -59,8 +59,11 @@ pub(crate) fn write(root: &Path, path: &str, bytes: Option<&[u8]>) -> anyhow::Re
                 card::project::atomic_write_bytes(&file, bytes)?;
             }
         }
+        // Nothing there, or a file where its folder would be: gone already.
         None => match std::fs::remove_file(&file) {
-            Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
+            Err(err) if !matches!(err.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => {
+                return Err(err.into());
+            }
             _ => {}
         },
     }
@@ -77,6 +80,29 @@ pub(crate) fn move_to(repo: &Repo, head: &str, to: &str, saved: &Saved) -> anyho
     // (`crate::link_folders`).
     let listed = crate::link_folders::listing(repo)?;
     let folders = crate::link_folders::held(repo, Some(&listed))?;
+    // A folder in a link's place whose name isn't text (Linux): kept out
+    // of every commit by its raw name, but nothing here can move past it.
+    let raw = repo.run(&card::history::LISTING)?.stdout;
+    let unnamed = card::history::unnamed_folders_in_links_place(&repo.root, &raw);
+    let touched_raw = if unnamed.is_empty() {
+        Vec::new()
+    } else {
+        repo.run(&["diff", "--name-only", "-z", "--no-renames", head, to])?.stdout
+    };
+    let in_the_way = unnamed.iter().find(|name| {
+        touched_raw.split(|&byte| byte == 0).any(|path| {
+            path.strip_prefix(name.as_slice()).is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
+        })
+    });
+    if let Some(name) = in_the_way {
+        return Err(crate::link_folders::Here(format!(
+            "A folder whose name isn't text the app can read (“{}”) is where this set's repository has a link: it \
+             stays on this computer and isn't uploaded, but nothing can come in from GitHub past it. Move it out \
+             of the set's folder (or give it a name of letters), then sync again",
+            crate::app_dir::clean(&String::from_utf8_lossy(name), crate::app_dir::NOTED_CHARS)
+        ))
+        .into());
+    }
     // A held file `to` changes: its committed version first, so the
     // fast-forward doesn't see a local change in the way.
     for path in &touched {

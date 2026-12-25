@@ -306,6 +306,11 @@ fn main() {
         card::history::set_fetch_env(|| {
             github::account::token().map(|token| sync::git::Auth::new(token).env()).unwrap_or_default()
         });
+        // Choices made on the Resolve page still count after a restart:
+        // what the app wrote is kept beside its settings.
+        sync::conflict::set_choices_dir(|| {
+            settings::settings_file().and_then(|file| Some(file.parent()?.join("merge-choices")))
+        });
         setup::refresh(cx);
         card_image::init(cx);
         card_tab::overlay::init(cx);

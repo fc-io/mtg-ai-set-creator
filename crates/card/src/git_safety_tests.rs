@@ -46,10 +46,8 @@ fn plant(config: &Path, text: &str) {
 /// passes what it's given through (as a filter or textconv does).
 #[cfg(unix)]
 fn program(dir: &Path, marker: &Path, tag: &str) -> String {
-    use std::os::unix::fs::PermissionsExt as _;
     let path = dir.join(format!("{tag}.sh"));
-    fs::write(&path, format!("#!/bin/sh\necho \"{tag} $*\" >> '{}'\ncat\n", marker.display())).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    crate::git::write_program(&path, &format!("#!/bin/sh\necho \"{tag} $*\" >> '{}'\ncat\n", marker.display()));
     path.display().to_string()
 }
 

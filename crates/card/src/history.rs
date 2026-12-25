@@ -31,7 +31,7 @@ use crate::attribution::AgentMark;
 mod links;
 pub use links::{
     Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, hold_line, holds, holds_written, listed,
-    may_hold_folders, same_folder, write_holds,
+    may_hold_folders, same_folder, unnamed_folders_in_links_place, write_holds,
 };
 mod versions;
 pub use versions::{FileLogs, FileVersions};
@@ -375,6 +375,7 @@ impl History {
                 history.git(&["config", "user.email", DEFAULT_EMAIL])?;
             }
             history.write_exclude()?;
+            history.clear_marks_now();
             return Ok(history);
         }
         // Nor a link where git writes in its own repository: that folder
@@ -402,6 +403,7 @@ impl History {
         // (`crate::git_safety`).
         crate::git_safety::clean_history(&history.git_dir)?;
         history.write_exclude()?;
+        history.clear_marks_now();
         Ok(history)
     }
 
@@ -508,7 +510,13 @@ impl History {
     /// command is given, as many as there are, never on its command line,
     /// which holds 32,767 characters at most on Windows.
     fn run_input(&self, args: &[&str], input: Option<Vec<u8>>) -> anyhow::Result<Output> {
+        self.run_input_env(args, input, &[])
+    }
+
+    /// [`Self::run_input`] with `env` set for git too.
+    fn run_input_env(&self, args: &[&str], input: Option<Vec<u8>>, env: &[(&str, &str)]) -> anyhow::Result<Output> {
         let mut command = self.command();
+        command.envs(env.iter().copied());
         let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
         command.args(args).stdin(stdin);
         #[cfg(test)]

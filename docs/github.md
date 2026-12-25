@@ -459,12 +459,18 @@ characters with control and direction characters replaced, and a target
 over 4 KB isn't read at all: "A link in this set's
 repository was not created: card art → /Volumes/Art; each is a small
 text file holding where it points, as the app never makes a link from
-GitHub. To use one here, put a link of your own in its place (a folder
-put there stays on this computer and isn't uploaded)". Until you put a
-link of your own there (to your own copy of what it points to), the art
+GitHub. To use one here, put a folder of your own in its place: it
+stays on this computer and isn't uploaded (a link of your own there goes
+up to GitHub for everyone, replacing this one, unless it points where
+this one does)". Until you put a folder of your own there, or a link to
+the very place this one names (your own copy at `/Volumes/Art`), the art
 it would hold is missing and a save into it fails, since a file holds
 the folder's name (the error says "File exists"). A folder of your own
-there is held back ([below](#a-folder-in-a-links-place)).
+there is held back ([below](#a-folder-in-a-links-place)). A link of your
+own pointing anywhere else is your change: the history records it, as Git
+does with links on (`core.symlinks=true` for the history's staging), and
+the next sync replaces the link on GitHub with yours, a path on this
+computer, for everyone.
 The repository's config then says `core.symlinks=false` (unless it
 names a value of its own), so your own Git agrees.
 
@@ -516,8 +522,9 @@ it holds a file it didn't when last said (new, or changed since: what a
 sync would otherwise have uploaded), not at every sync, where it would
 hide what else a sync has to say: "“card art” is a link in this set's
 repository, and the folder you put in its place stays on this computer:
-it isn't uploaded, and the link stays as it is on GitHub. To use a
-folder kept elsewhere, put a link of your own to it there instead". The
+it isn't uploaded, and the link stays as it is on GitHub (a link of
+your own there instead would go up for everyone, replacing this one,
+unless it points where this one does)". The
 sync status's tooltip says it all along, as long as the folder is there.
 What was said is kept in `.mtg/sync/kept-folders`: hashes, no names,
 bound to where the set is, so a copy of that file from elsewhere (a ZIP
@@ -543,8 +550,11 @@ uploaded, and their file stays as it is on GitHub, but it can't be here
 while your folder is (what uses it here doesn't find it). To use their
 file, move your folder out of the set's folder: the next sync puts their
 file in its place. To replace their file with your folder for everyone
-instead, run in Terminal, in the set's folder: git rm --cached 'card
-art' && git add 'card art'". Once the folder is gone, the next sync
+instead, run in Terminal, in the set's folder: git rm -q --cached
+--sparse -- 'card art' && git add -- 'card art'" (the name quoted for
+the shell, and marked `:(literal)` where Git would read it as a pattern;
+where the name shown can't be the real one, cleaned or cut, the note
+says what to do in words instead of a command). Once the folder is gone, the next sync
 writes their file and Git looks at the path again; a file or link of
 your own put there instead is your change.
 
@@ -568,7 +578,14 @@ hold ends at a sync where the folder holds nothing of yours (`.DS_Store`
 and `*.partial` aside): moved out, or emptied of your files; what you put
 there after goes up with the next sync. A line someone else put in that
 block can only keep a folder from going up, and the sync status's
-tooltip names every folder held back, as the notes do.
+tooltip names every folder held back, as the notes do: one with nothing
+at that path in the set's history (a line from elsewhere) is told as
+"The folder “notes” is kept on this computer and isn't uploaded: the app
+holds it back", with the same way to release it; where GitHub removed a
+file of theirs that was in your folder's place, the note says the file.
+Lines outside that block, in `info/exclude`, are the app's own: it
+writes the file again whenever it opens the set, so a `*` or `card/`
+someone put there is gone by then.
 A file (or link) of yours with the name of one of theirs
 is moved aside first, to a name nothing has on either side: art is
 numbered past every version either side has (`Wolf.png` to `Wolf-2.png`,

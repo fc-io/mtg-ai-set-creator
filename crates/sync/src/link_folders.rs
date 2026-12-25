@@ -75,6 +75,35 @@ impl std::fmt::Display for Here {
 
 impl std::error::Error for Here {}
 
+#[cfg(test)]
+thread_local! {
+    /// Tests only: the step of [`move_over`] after which this thread's
+    /// next move stops as a crash would, nothing put back.
+    pub(crate) static CRASH_AFTER: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
+/// A crash of the app, in tests ([`CRASH_AFTER`]).
+#[derive(Debug)]
+struct Crash;
+
+impl std::fmt::Display for Crash {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("crashed (a test)")
+    }
+}
+
+impl std::error::Error for Crash {}
+
+/// Whether a test stops the move after `step` ([`CRASH_AFTER`]).
+fn crash_after(step: &'static str) -> anyhow::Result<()> {
+    #[cfg(test)]
+    if CRASH_AFTER.with(|at| at.get() == Some(step)) {
+        return Err(Crash.into());
+    }
+    let _ = step;
+    Ok(())
+}
+
 /// The index's listing (`card::history::LISTING`).
 pub(crate) fn listing(repo: &Repo) -> anyhow::Result<String> {
     repo.git(&card::history::LISTING)
@@ -139,7 +168,7 @@ pub(crate) fn move_over(
         for name in names_of(&repo.root, folder) {
             if card::history::hold_line(&name).is_none() {
                 return Err(Here(format!(
-                    "GitHub no longer has the link “{}”, and the folder you put in its place can't be kept on this \
+                    "GitHub no longer has what was at “{}”, and the folder you put there can't be kept on this \
                      computer, its name being one git can't be told to leave alone: move it out of the set's \
                      folder, then sync again",
                     clean(folder, NOTED_CHARS)
@@ -155,42 +184,69 @@ pub(crate) fn move_over(
         card::history::write_holds(repo.git_dir(), &holds)
             .map_err(|err| Here(format!("couldn't keep your folder on this computer: {err:#}")))?;
     }
+    // What will be moved aside, and the notes: said before the step they
+    // describe (taken back should the move fail), so no crash between a
+    // step and its note loses it.
     let mut aside = Vec::new();
+    for (folder, entry) in &theirs {
+        if let Some((mode, tree)) = entry
+            && mode == TREE
+        {
+            plan_aside(repo, folder, tree, &mut aside)?;
+        }
+    }
+    let mut noted: Vec<Noted> = theirs
+        .iter()
+        .zip(folders)
+        .filter_map(|((folder, entry), (_, was))| match (entry, was) {
+            (None, InPlaceOf::Link) => Some(Noted::FolderHeldLinkGone(folder.to_string())),
+            (None, InPlaceOf::File) => Some(Noted::FolderHeldFileGone(folder.to_string())),
+            (Some((mode, _)), _) if mode == TREE => Some(Noted::FolderHeldBesideTheirs(folder.to_string())),
+            (Some(_), _) => None,
+        })
+        .collect();
+    noted.extend(aside.iter().map(|(from, to)| Noted::MovedAside { from: from.clone(), to: to.clone() }));
+    crate::app_dir::note_or_log(&repo.root, &noted);
+    let mut renamed = Vec::new();
     let mut entries = Vec::new();
     let mut from = None;
     let mut moved = (|| {
+        for (path, to) in &aside {
+            std::fs::rename(repo.root.join(path), repo.root.join(to))?;
+            renamed.push((path.clone(), to.clone()));
+        }
+        crash_after("aside")?;
         let start = TempIndex::new(repo, head)?;
         for (folder, entry) in &theirs {
-            if let Some((mode, tree)) = entry
-                && mode == TREE
-            {
-                move_aside(repo, folder, tree, &mut aside)?;
-            }
             let entry = entry.clone().filter(|(mode, _)| mode != TREE);
             match &entry {
                 Some((mode, oid)) => start.put(folder, mode, oid)?,
                 None => start.remove(folder)?,
             }
-            entries.push((*folder, entry));
-        }
-        let tree = start.write()?;
-        drop(start);
-        for (path, entry) in &entries {
-            set_index(repo, path, entry.as_ref())?;
             // Their file where the folder is: never written here, and git
             // told to leave the path alone, so neither its commits nor
             // this app's record the folder over it.
-            if entry.as_ref().is_some_and(|(mode, _)| is_file_mode(mode)) {
-                skip_worktree(repo, path, true)?;
-            }
+            let skip = entry.as_ref().is_some_and(|(mode, _)| is_file_mode(mode));
+            entries.push((*folder, entry, skip));
         }
+        let tree = start.write()?;
+        drop(start);
+        // The entries and their marks in one step: no moment with their
+        // file in the index unmarked, the folder unheld.
+        set_entries(repo, &entries)?;
+        crash_after("entries")?;
         repo.git(&["read-tree", "-m", "-u", &tree, to])?;
         from = Some(tree);
         // `HEAD` with the files at once: a failure past here would leave
         // their changes in the index and the files with `HEAD` behind,
         // for the next commit to record as the person's own.
-        repo.git(&["update-ref", "-m", "sync: past a folder in a link's place", "HEAD", to, head]).map(drop)
+        repo.git(&["update-ref", "-m", "sync: past a folder in a link's place", "HEAD", to, head])?;
+        crash_after("head")
     })();
+    // A crash puts nothing back.
+    if moved.as_ref().is_err_and(|err| err.is::<Crash>()) {
+        return moved;
+    }
     if moved.is_err() {
         // Nothing moved, or `HEAD` didn't: as it was, as far as it goes.
         if let Some(tree) = &from
@@ -198,18 +254,20 @@ pub(crate) fn move_over(
         {
             moved = moved.context(format!("and the files couldn't be put back: {err:#}"));
         }
-        for (path, _) in &entries {
-            let was = card::history::listed(out).find(|entry| entry.path == *path);
-            let entry = was.map(|was| (was.mode.to_string(), was.oid.to_string()));
-            let put_back = set_index(repo, path, entry.as_ref()).and_then(|_| match was {
-                Some(was) if was.skip_worktree => skip_worktree(repo, path, true),
-                _ => Ok(()),
-            });
-            if let Err(err) = put_back {
-                moved = moved.context(format!("and {path} couldn't be put back in the index: {err:#}"));
+        if !entries.is_empty() {
+            let was: Vec<(&str, Option<(String, String)>, bool)> = entries
+                .iter()
+                .map(|(path, _, _)| {
+                    let was = card::history::listed(out).find(|entry| entry.path == *path);
+                    let skip = was.is_some_and(|was| was.skip_worktree);
+                    (*path, was.map(|was| (was.mode.to_string(), was.oid.to_string())), skip)
+                })
+                .collect();
+            if let Err(err) = set_entries(repo, &was) {
+                moved = moved.context(format!("and the index couldn't be put back: {err:#}"));
             }
         }
-        for (path, moved_to) in aside.iter().rev() {
+        for (path, moved_to) in renamed.iter().rev() {
             if let Err(err) = std::fs::rename(repo.root.join(moved_to), repo.root.join(path)) {
                 moved = moved.context(format!("and {moved_to} couldn't be moved back to {path}: {err}"));
             }
@@ -221,39 +279,67 @@ pub(crate) fn move_over(
         {
             eprintln!("mtg-ai-set-creator: couldn't take back a folder's hold after a failed move: {err:#}");
         }
+        crate::app_dir::unnote(&repo.root, &noted);
         let first = clean(folders.first().map_or("", |(folder, _)| folder.as_str()), NOTED_CHARS);
         let moved = moved.context(format!("couldn't bring in GitHub's changes past your folder “{first}”"));
         return moved.map_err(|err| Here(format!("{err:#}")).into());
     }
-    // A folder whose link GitHub removed stays held back: said in this
-    // sync, with how to upload it.
-    let mut renamed: Vec<Noted> = theirs
-        .iter()
-        .filter_map(|(folder, entry)| match entry {
-            None => Some(Noted::FolderHeldLinkGone(folder.to_string())),
-            Some((mode, _)) if mode == TREE => Some(Noted::FolderHeldBesideTheirs(folder.to_string())),
-            Some(_) => None,
-        })
-        .collect();
-    for (path, moved_to) in aside {
+    let mut same = Vec::new();
+    for (path, moved_to) in renamed {
         let file = |path: &str| {
             let at = repo.root.join(path);
             at.symlink_metadata().is_ok_and(|meta| meta.is_file()).then(|| std::fs::read(at).ok()).flatten()
         };
         // Theirs, byte for byte: the copy goes, nothing of the person's
-        // is lost; a copy that can't go stays, told as renamed.
-        let same = file(&path).is_some_and(|theirs| file(&moved_to).as_ref() == Some(&theirs));
-        match same.then(|| std::fs::remove_file(repo.root.join(&moved_to))) {
-            Some(Ok(())) => {}
-            Some(Err(err)) => {
-                eprintln!("mtg-ai-set-creator: couldn't remove {moved_to}, the same as GitHub's {path}: {err}");
-                renamed.push(Noted::MovedAside { from: path, to: moved_to });
+        // is lost, and it isn't told as renamed; a copy that can't go
+        // stays, told.
+        if file(&path).is_some_and(|theirs| file(&moved_to).as_ref() == Some(&theirs)) {
+            match std::fs::remove_file(repo.root.join(&moved_to)) {
+                Ok(()) => same.push(Noted::MovedAside { from: path, to: moved_to }),
+                Err(err) => {
+                    eprintln!("mtg-ai-set-creator: couldn't remove {moved_to}, the same as GitHub's {path}: {err}")
+                }
             }
-            None => renamed.push(Noted::MovedAside { from: path, to: moved_to }),
         }
     }
-    crate::app_dir::note_or_log(&repo.root, &renamed);
+    crate::app_dir::unnote(&repo.root, &same);
     Ok(())
+}
+
+/// Sets the index's entries at `entries`' paths (mode and object, or
+/// removed) and their skip-worktree marks in one step: a copy of the index
+/// changed and renamed over it, under git's own lock (`index.lock`), as
+/// git writes its index.
+fn set_entries(repo: &Repo, entries: &[(&str, Option<(String, String)>, bool)]) -> anyhow::Result<()> {
+    let (index, lock) = (repo.git_dir().join("index"), repo.git_dir().join("index.lock"));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock)
+        .context("another git is working in the set's repository (index.lock)")?;
+    let written = (|| -> anyhow::Result<()> {
+        std::io::copy(&mut std::fs::File::open(&index)?, &mut file)?;
+        file.sync_all()?;
+        let env = [("GIT_INDEX_FILE", lock.as_path())];
+        for (path, entry, skip) in entries {
+            match entry {
+                Some((mode, oid)) => {
+                    let info = format!("{mode},{oid},{path}");
+                    repo.git_env(&["update-index", "--add", "--cacheinfo", &info], &env)?
+                }
+                None => repo.git_env(&["update-index", "--force-remove", "--", path], &env)?,
+            };
+            if *skip {
+                repo.git_env(&["update-index", "--skip-worktree", "--", path], &env)?;
+            }
+        }
+        std::fs::rename(&lock, &index)?;
+        Ok(())
+    })();
+    if written.is_err() {
+        std::fs::remove_file(&lock).ok();
+    }
+    written
 }
 
 /// A file's mode in a tree or the index (`100644`, `100755`).
@@ -279,16 +365,6 @@ fn entry_at(repo: &Repo, rev: &str, path: &str) -> anyhow::Result<Option<(String
         }));
     }
     Ok(None)
-}
-
-/// Sets the index's entry at `path` to `entry` (mode and object), or
-/// removes it.
-fn set_index(repo: &Repo, path: &str, entry: Option<&(String, String)>) -> anyhow::Result<()> {
-    match entry {
-        Some((mode, oid)) => repo.git(&["update-index", "--add", "--cacheinfo", &format!("{mode},{oid},{path}")]),
-        None => repo.git(&["update-index", "--force-remove", "--", path]),
-    }
-    .map(drop)
 }
 
 /// Marks the index's entry at `path` for git to leave the work tree alone
@@ -326,9 +402,20 @@ fn what_is(root: &Path, path: &str) -> Option<&'static str> {
 fn in_the_way(repo: &Repo, folder: &str, tree: &str) -> anyhow::Result<Option<String>> {
     let mut found: Vec<(String, &str, &str)> = Vec::new();
     let mut seen = BTreeSet::new();
-    for path in paths_in(repo, folder, tree)? {
+    // Theirs as what each is: a file, a link or a repository.
+    let out = repo.git(&["ls-tree", "-r", "-z", tree])?;
+    let entries = out.split('\0').filter_map(|entry| {
+        let (meta, name) = entry.split_once('\t')?;
+        let kind = match meta.split(' ').next()? {
+            "120000" => "link",
+            "160000" => "repository",
+            _ => "file",
+        };
+        Some((format!("{folder}/{name}"), kind))
+    });
+    for (path, theirs) in entries {
         if what_is(&repo.root, &path) == Some("folder") {
-            found.push((path, "folder", "file"));
+            found.push((path, "folder", theirs));
             continue;
         }
         // Each folder of theirs on the way to it, inside `folder`.
@@ -360,20 +447,20 @@ fn in_the_way(repo: &Repo, folder: &str, tree: &str) -> anyhow::Result<Option<St
     )))
 }
 
-/// Moves each file or link of the person's in `folder` at the name of one
-/// in the tree `tree` (what comes in at that path) aside, to a name of its
-/// own beside it ([`aside_name`]); each path moved and where to, into
-/// `moved` as it goes.
-fn move_aside(repo: &Repo, folder: &str, tree: &str, moved: &mut Vec<(String, String)>) -> anyhow::Result<()> {
+/// Where each file or link of the person's in `folder` at the name of one
+/// in the tree `tree` (what comes in at that path) goes aside: a name of
+/// its own beside it ([`aside_name`]), none taken twice; into `aside`.
+fn plan_aside(repo: &Repo, folder: &str, tree: &str, aside: &mut Vec<(String, String)>) -> anyhow::Result<()> {
     let theirs = paths_in(repo, folder, tree)?;
-    let taken: BTreeSet<String> = theirs.iter().map(|path| path.to_lowercase()).collect();
+    let mut taken: BTreeSet<String> = theirs.iter().map(|path| path.to_lowercase()).collect();
+    taken.extend(aside.iter().map(|(_, to)| to.to_lowercase()));
     for path in &theirs {
         if !matches!(what_is(&repo.root, path), Some("file" | "link")) {
             continue;
         }
         let to = aside_name(&repo.root, path, &theirs, &taken)?;
-        std::fs::rename(repo.root.join(path), repo.root.join(&to))?;
-        moved.push((path.clone(), to));
+        taken.insert(to.to_lowercase());
+        aside.push((path.clone(), to));
     }
     Ok(())
 }
@@ -384,7 +471,12 @@ fn move_aside(repo: &Repo, folder: &str, tree: &str, moved: &mut Vec<(String, St
 /// numbered as art versions are (`card art/Wolf.png` to `Wolf-2.png`,
 /// past every number either side has, `conflict::keep_both_path`), a name
 /// without one with `-2`, `-3`, … after it.
-fn aside_name(root: &Path, path: &str, theirs: &[String], taken: &BTreeSet<String>) -> anyhow::Result<String> {
+pub(crate) fn aside_name(
+    root: &Path,
+    path: &str,
+    theirs: &[String],
+    taken: &BTreeSet<String>,
+) -> anyhow::Result<String> {
     let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
     let mut existing = theirs.to_vec();
     if let Ok(names) = std::fs::read_dir(root.join(parent)) {
@@ -580,10 +672,12 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
         let key = short_hash(format!("{place}\0hold\0{folder}").as_bytes());
         if !told.get(&key).is_some_and(|was| files.is_subset(was)) {
             let theirs_in_it = card::history::listed(&out).any(|entry| entry.path.starts_with(&format!("{folder}/")));
-            noted.push(if theirs_in_it {
-                Noted::FolderHeldBesideTheirs(folder.clone())
-            } else {
-                Noted::FolderHeldLinkGone(folder.clone())
+            noted.push(match (theirs_in_it, last_there(repo, folder)) {
+                (true, _) => Noted::FolderHeldBesideTheirs(folder.clone()),
+                (false, Some(mode)) if mode == "120000" => Noted::FolderHeldLinkGone(folder.clone()),
+                (false, Some(_)) => Noted::FolderHeldFileGone(folder.clone()),
+                // Nothing there in the history: a line from elsewhere.
+                (false, None) => Noted::FolderHeld(folder.clone()),
             });
         }
         now.insert(key, files);
@@ -593,6 +687,20 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
         write_told(&repo.root, &now)?;
     }
     Ok(())
+}
+
+/// The mode `HEAD`'s history last had at exactly `path` before it went
+/// (a link's `120000`, a file's), if it ever had something there.
+fn last_there(repo: &Repo, path: &str) -> Option<String> {
+    let literal = format!(":(literal){path}");
+    let out =
+        repo.git(&["log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-n", "200", "HEAD", "--", &literal]);
+    // `:<old mode> <new mode> <old> <new> <status>\t<path>` each.
+    out.ok()?.lines().find_map(|line| {
+        let (meta, at) = line.split_once('\t')?;
+        let old = meta.trim_start_matches(':').split(' ').next()?;
+        (at == path && old != "000000").then(|| old.to_string())
+    })
 }
 
 /// A file's [`short_hash`]: of where the set is (`place`), its path, size

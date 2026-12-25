@@ -193,9 +193,9 @@ fn the_link_removed_on_github_with_files_under_it_comes_in_and_hers_stay_held() 
     let said = told(&carol).unwrap();
     assert!(
         said.starts_with(
-            "GitHub now has a folder “card art” where the link was, and its files came into the folder you put \
-             there; your own files in it still stay on this computer: they aren't uploaded. To upload them for \
-             everyone, move them out of the set's folder, sync, and put them back (GitHub's stay)"
+            "GitHub now has a folder “card art”, and its files came into the folder you put there; your own files \
+             in it still stay on this computer: they aren't uploaded. To upload them for everyone, move them out of \
+             the set's folder, sync, and put them back (GitHub's stay)"
         ),
         "{said}"
     );
@@ -322,7 +322,7 @@ fn their_file_in_place_of_the_link_keeps_the_folder_and_their_file() {
     let said = told(&carol).unwrap();
     assert!(said.starts_with("GitHub now has a file “card art” where the link was"), "{said}");
     assert!(said.contains("To use their file, move your folder out of the set's folder"), "{said}");
-    assert!(said.contains("git rm --cached 'card art' && git add 'card art'"), "{said}");
+    assert!(said.contains("git rm -q --cached --sparse -- 'card art' && git add -- 'card art'"), "{said}");
     // Her card edit goes up; their file stays theirs.
     carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Carol's."));
     assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
@@ -704,11 +704,156 @@ fn a_planted_hold_is_named_and_can_be_released() {
     assert_eq!(status(&fredrik.repo).kept_folders, ["notes"]); // new API
     assert_eq!(status(&fredrik.repo).outgoing, 0);
     assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: false, .. }));
-    assert!(told(&fredrik).is_some_and(|said| said.contains("“notes”")));
+    let said = told(&fredrik).unwrap();
+    assert!(said.starts_with("The folder “notes” is kept on this computer and isn't uploaded"), "{said}");
+    assert!(!said.contains("GitHub no longer has"), "nothing was there on GitHub: {said}");
     assert_eq!(under_on_github(&remote, "notes"), Vec::<String>::new());
     std::fs::rename(fredrik.root.join("notes"), dir.path().join("notes")).unwrap();
     assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: false, .. }));
     std::fs::rename(dir.path().join("notes"), fredrik.root.join("notes")).unwrap();
     assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
     assert_eq!(under_on_github(&remote, "notes"), ["notes/idea.md"]);
+}
+
+/// The command the note gives for replacing their file with Carol's
+/// folder for everyone, run as printed by a plain git (none of the app's
+/// settings, her own Terminal): the next sync pushes her folder in place
+/// of their file, for an ordinary name and one git or a shell would read
+/// otherwise (a leading `-`, a quote, a pattern).
+#[test]
+fn the_command_in_the_note_replaces_their_file_for_everyone() {
+    for name in ["card art", "-it's [a]*"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (fredrik, carol, remote, library) = a_set_with_links(dir.path());
+        if name != "card art" {
+            symlink(&library, fredrik.root.join(name)).unwrap();
+            assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+            assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+        }
+        std::fs::remove_file(carol.root.join(name)).unwrap();
+        std::fs::create_dir(carol.root.join(name)).unwrap();
+        std::fs::write(carol.root.join(name).join("Wolf.png"), "wolf").unwrap();
+        assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+        told(&carol);
+        std::fs::remove_file(fredrik.root.join(name)).unwrap();
+        std::fs::write(fredrik.root.join(name), "their text").unwrap();
+        assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+        assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+        let said = told(&carol).unwrap();
+        let command = said.split("run in Terminal, in the set's folder: ").nth(1).expect(&said);
+        let command = command.split(". ").next().unwrap();
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let ran = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(command)
+            .current_dir(&carol.root)
+            .env_remove("GIT_CONFIG_PARAMETERS")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("HOME", &home)
+            .output()
+            .unwrap();
+        assert!(ran.status.success(), "{command}: {}", String::from_utf8_lossy(&ran.stderr));
+        assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }), "{name}");
+        let mut command = git::command(None);
+        command.arg("--git-dir").arg(&remote).args(["ls-tree", "main", "--", &format!(":(literal){name}")]);
+        let entry = git::output(command, "ls-tree").unwrap();
+        assert!(entry.starts_with("040000 "), "{name}: {entry}");
+        assert_eq!(under_on_github(&remote, name), [format!("{name}/Wolf.png")]);
+        assert_eq!(status(&carol.repo).outgoing, 0);
+    }
+}
+
+/// A crash at any step of the move past Carol's folder (her files moved
+/// aside; the index changed, their file marked; `HEAD` moved): the next
+/// run of the app, committing an edit and syncing, never uploads the
+/// folder or records their file deleted, and what was done is told.
+#[test]
+fn a_crash_at_any_step_of_the_move_leaves_the_folder_held_and_told() {
+    for (step, theirs_a_folder, told_of) in
+        [("aside", true, "was renamed"), ("entries", false, "GitHub now has a file"), ("head", true, "your own files")]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+        a_folder_in_place(&carol, &[("Bear.png", "carol's bear"), ("Mine.png", "mine")]);
+        assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+        told(&carol);
+        dave_replaces_the_link(dir.path(), &remote, |at| {
+            if theirs_a_folder {
+                folder_of(at, &[("Bear.png", "dave's bear"), ("Up.png", "up")]);
+            } else {
+                std::fs::write(at, "their text").unwrap();
+            }
+        });
+        crate::link_folders::CRASH_AFTER.with(|at| at.set(Some(step)));
+        let outcome = carol.sync();
+        crate::link_folders::CRASH_AFTER.with(|at| at.set(None));
+        assert!(matches!(outcome, Outcome::Failed(_)), "{step}: {outcome:?}");
+        // What the move says it says before the step (their folder);
+        // their file's note is the next sync's, as without a crash.
+        let mut said = told(&carol).unwrap_or_default();
+        if theirs_a_folder {
+            assert!(said.contains(told_of), "{step}: {said}");
+        }
+        // The next run: an edit committed, then a sync.
+        *carol.history.lock().unwrap() = History::open(&carol.root).unwrap();
+        carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+        carol.history.lock().unwrap().commit("Edit").unwrap().unwrap();
+        // Nothing of the folder, nor their file deleted (in the index ahead
+        // of `HEAD`, their file may be recorded as it is on GitHub).
+        let committed = carol.repo.git(&["show", "--name-status", "--format=", "HEAD"]).unwrap();
+        assert!(!committed.contains("card art/") && !committed.contains("D\tcard art"), "{step}: {committed}");
+        let _ = carol.sync();
+        said.push_str(&told(&carol).unwrap_or_default());
+        assert!(said.contains(told_of), "{step}: {said}");
+        let mut command = git::command(None);
+        command.arg("--git-dir").arg(&remote).args(["ls-tree", "-r", "--name-only", "main", "--", "card art"]);
+        let on = git::output(command, "ls-tree").unwrap();
+        assert!(!on.contains("Mine.png") && !on.contains("Bear-2.png"), "{step}: {on}");
+        if !theirs_a_folder {
+            assert!(on_github(&remote, "card art").starts_with("100644 "), "{step}: their file stays");
+        }
+    }
+}
+
+/// Their file, taken in over Carol's held folder, then removed on GitHub:
+/// the note says GitHub no longer has the file (not a link), and the
+/// folder stays held.
+#[test]
+fn their_file_removed_on_github_is_told_as_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    a_folder_in_place(&carol, &[("Wolf.png", "wolf")]);
+    assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+    std::fs::remove_file(fredrik.root.join("card art")).unwrap();
+    fredrik.write("card art", "their text");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+    told(&carol);
+    std::fs::remove_file(fredrik.root.join("card art")).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+    let said = told(&carol).unwrap();
+    assert!(said.starts_with("GitHub no longer has the file “card art”"), "{said}");
+    assert_eq!(under_on_github(&remote, "card art"), Vec::<String>::new());
+    assert_eq!(status(&carol.repo).kept_folders, ["card art"]);
+}
+
+/// A link of theirs where Carol has a folder: named as a link, not a file.
+#[test]
+fn their_link_in_the_way_is_named_as_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    a_folder_in_place(&carol, &[("Up.png/inside.png", "in the way")]);
+    assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+    dave_replaces_the_link(dir.path(), &remote, |at| {
+        std::fs::create_dir(at).unwrap();
+        symlink("../set.toml", at.join("Up.png")).unwrap();
+    });
+    let outcome = carol.sync();
+    let Outcome::Failed(said) = &outcome else { panic!("{outcome:?}") };
+    assert!(said.starts_with("“card art/Up.png” is a folder of yours here, and a link on GitHub"), "{said}");
 }

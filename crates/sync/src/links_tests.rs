@@ -94,8 +94,9 @@ fn the_apps_clone_and_syncs_create_no_links() {
         told,
         format!(
             "A link in this set's repository was not created: more art → {}; each is a small text file holding \
-             where it points, as the app never makes a link from GitHub. To use one here, put a link of your own in \
-             its place (a folder put there stays on this computer and isn't uploaded)",
+             where it points, as the app never makes a link from GitHub. To use one here, put a folder of your own \
+             in its place: it stays on this computer and isn't uploaded (a link of your own there goes up to GitHub \
+             for everyone, replacing this one, unless it points where this one does)",
             library.display()
         )
     );
@@ -365,6 +366,122 @@ fn a_held_list_with_no_merge_waiting_holds_nothing_back() {
     command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
     assert!(git::output(command, "show").unwrap().contains("Hers."));
     assert!(!carol.root.join(card::history::HELD).exists());
+}
+
+/// A file against a folder at its path, either way round: the file's
+/// side, changed there, is kept beside the folder at a free name and
+/// told, never dropped (`notes~<commit>` in git's merge).
+#[test]
+fn a_changed_file_where_the_other_side_has_a_folder_is_kept_beside_it() {
+    type Change = fn(&Person);
+    let cases: [(&str, Change, Change, Change, &str, &str); 3] = [
+        (
+            "file edited here, folder there",
+            |p| p.write("notes", "n"),
+            |p| p.write("notes", "mine"),
+            |p| {
+                std::fs::remove_file(p.root.join("notes")).unwrap();
+                p.write("notes/a.md", "theirs");
+            },
+            "notes-2",
+            "mine",
+        ),
+        (
+            "folder base, file here, folder edited there",
+            |p| p.write("notes/a.md", "a"),
+            |p| {
+                std::fs::remove_dir_all(p.root.join("notes")).unwrap();
+                p.write("notes", "mine");
+            },
+            |p| p.write("notes/a.md", "a, theirs"),
+            "notes-2",
+            "mine",
+        ),
+        (
+            "folder here, file edited there",
+            |p| p.write("notes", "n"),
+            |p| {
+                std::fs::remove_file(p.root.join("notes")).unwrap();
+                p.write("notes/a.md", "mine");
+            },
+            |p| p.write("notes", "theirs"),
+            "notes-2",
+            "theirs",
+        ),
+    ];
+    for (case, base, mine, theirs, kept, text) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+        base(&fredrik);
+        assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }), "{case}");
+        assert!(matches!(carol.sync(), Outcome::Synced { .. }), "{case}");
+        theirs(&fredrik);
+        assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }), "{case}");
+        mine(&carol);
+        crate::app_dir::take_left_out(&carol.root);
+        let outcome = carol.sync();
+        assert!(
+            matches!(outcome, Outcome::Synced { pushed: true, .. } | Outcome::Conflicts { .. }),
+            "{case}: {outcome:?}"
+        );
+        assert_eq!(std::fs::read_to_string(carol.root.join(kept)).ok().as_deref(), Some(text), "{case}");
+        assert!(on_github(&remote, kept).starts_with("100644 "), "{case}");
+        let listed = carol.repo.git(&["ls-files"]).unwrap();
+        assert!(!listed.contains('~'), "{case}: {listed}");
+        let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root)).unwrap_or_default();
+        assert!(told.contains(&format!("as “{kept}”")), "{case}: {told}");
+    }
+}
+
+/// A repository (submodule) only in the base, a file on each side since:
+/// the sync goes on (asking about the two files), never failing at every
+/// try on reading the submodule's commit as a file.
+#[test]
+fn a_submodule_only_in_the_base_never_stops_the_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    let head = fredrik.repo.rev("HEAD").unwrap();
+    fredrik.repo.git(&["update-index", "--add", "--cacheinfo", &format!("160000,{head},ext")]).unwrap();
+    fredrik.repo.git(&["commit", "-q", "-m", "A submodule"]).unwrap();
+    fredrik.repo.git(&["push", "-q", "origin", "HEAD:refs/heads/main"]).unwrap();
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    for (person, text) in [(&fredrik, "his"), (&carol, "hers")] {
+        person.repo.git(&["rm", "-q", "--cached", "ext"]).unwrap();
+        let at = person.root.join("ext");
+        if at.is_dir() {
+            std::fs::remove_dir_all(&at).unwrap();
+        }
+        person.write("ext", text);
+        person.repo.git(&["add", "ext"]).unwrap();
+        person.repo.git(&["commit", "-q", "-m", "A file"]).unwrap();
+    }
+    fredrik.repo.git(&["push", "-q", "origin", "HEAD:refs/heads/main"]).unwrap();
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    assert_eq!(carol.read("ext"), "hers", "hers waits here");
+}
+
+/// A merge state that can't be read (cut short, or another version's)
+/// holds what it held: Carol's file stays out of her commits, nothing
+/// comes in over it, the sync says why, and GitHub keeps Fredrik's.
+#[test]
+fn an_unreadable_merge_state_holds_what_it_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    std::fs::write(MergeState::path(&carol.root), "{\"ours\": ").unwrap();
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers, again."));
+    let outcome = carol.sync();
+    let Outcome::Failed(said) = &outcome else { panic!("{outcome:?}") };
+    assert!(said.starts_with("The changes waiting to be settled in this set"), "{said}");
+    assert!(card::history::held(&carol.root).contains(&"card/serra_angel.toml".to_string()));
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
+    assert!(git::output(command, "show").unwrap().contains("His."), "never hers over his");
+    assert!(carol.read("card/serra_angel.toml").contains("Hers, again."));
 }
 
 /// A note about links can't fail a sync once its files are in place: with

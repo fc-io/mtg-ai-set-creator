@@ -88,7 +88,7 @@ pub fn held_folders(root: &Path, out: &str) -> Vec<(String, InPlaceOf)> {
                 "100644" | "100755" if entry.skip_worktree => InPlaceOf::File,
                 _ => return None,
             };
-            root.join(entry.path).symlink_metadata().is_ok_and(|meta| meta.is_dir()).then(|| (entry.path.into(), kind))
+            identity(root, entry.path).is_some().then(|| (entry.path.into(), kind))
         })
         .collect()
 }
@@ -120,7 +120,7 @@ impl Held {
     /// output `out`.
     pub fn new(root: &Path, out: &str) -> Held {
         let folders = held_folders(root, out);
-        let ids = folders.iter().map(|(path, _)| identity(&root.join(path))).collect();
+        let ids = folders.iter().map(|(path, _)| identity(root, path)).collect();
         Held { root: root.to_path_buf(), folders, ids, seen: Default::default() }
     }
 
@@ -172,7 +172,7 @@ impl Held {
         if let Some(&same) = self.seen.borrow().get(&key) {
             return same.then_some(name);
         }
-        let same = identity(&self.root.join(&name)) == self.ids[at];
+        let same = identity(&self.root, &name) == self.ids[at];
         self.seen.borrow_mut().insert(key, same);
         same.then_some(name)
     }
@@ -190,7 +190,7 @@ impl Held {
                 .chars()
                 .map(|c| if c.is_ascii_lowercase() { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() })
                 .collect();
-            if swapped != *folder && self.ids[at].is_some() && identity(&self.root.join(&swapped)) == self.ids[at] {
+            if swapped != *folder && self.ids[at].is_some() && identity(&self.root, &swapped) == self.ids[at] {
                 specs.insert(format!(":(exclude,literal,icase){folder}"));
             }
         }
@@ -213,8 +213,19 @@ type Identity = (u64, u64);
 #[cfg(not(unix))]
 type Identity = String;
 
-/// The [`Identity`] of the real folder (not a link to one) at `path`.
-fn identity(path: &Path) -> Option<Identity> {
+/// The [`Identity`] of the real folder (not a link to one) at `rel` in
+/// the set at `root`, reached through no link: a folder on the way there
+/// that is a link leads out of the set's tree, where git doesn't look.
+fn identity(root: &Path, rel: &str) -> Option<Identity> {
+    let mut at = root.to_path_buf();
+    let parts: Vec<&str> = rel.split('/').collect();
+    for part in &parts[..parts.len().saturating_sub(1)] {
+        at.push(part);
+        if at.symlink_metadata().is_ok_and(|meta| meta.is_symlink()) {
+            return None;
+        }
+    }
+    let path = root.join(rel);
     let meta = path.symlink_metadata().ok().filter(|meta| meta.is_dir())?;
     #[cfg(unix)]
     {
@@ -341,7 +352,7 @@ pub fn holds(root: &Path) -> Vec<String> {
     let mut seen = Vec::new();
     let mut found = Vec::new();
     for path in holds_written(&root.join(".git")) {
-        let Some(id) = identity(&root.join(&path)) else { continue };
+        let Some(id) = identity(root, &path) else { continue };
         if !seen.contains(&id) {
             seen.push(id);
             found.push(path);
@@ -353,7 +364,7 @@ pub fn holds(root: &Path) -> Vec<String> {
 /// Whether the folders at `a` and `b` (relative to `root`) are one folder
 /// on disk, whatever their spellings.
 pub fn same_folder(root: &Path, a: &str, b: &str) -> bool {
-    identity(&root.join(a)).is_some_and(|id| identity(&root.join(b)) == Some(id))
+    identity(root, a).is_some_and(|id| identity(root, b) == Some(id))
 }
 
 /// Whether `path` (relative to the set, `/` between parts) is `folder` or
@@ -424,6 +435,81 @@ fn on_disk(root: &Path, path: &[u8]) -> std::path::PathBuf {
     }
 }
 
+/// The repositories whose index marks this run of the app checked when it
+/// first opened their set ([`History::clear_marks_now`]).
+static CHECKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Tests only: forgets that the set whose repository is `git_dir` was
+/// opened in this run, as a new run of the app would.
+#[cfg(test)]
+pub(crate) fn forget_opened(git_dir: &Path) {
+    CHECKED.lock().unwrap_or_else(|e| e.into_inner()).retain(|checked| checked != git_dir);
+}
+
+/// An entry of [`LISTING`]'s output read as bytes: its tag (`H`, `S`, a
+/// lower-case letter when marked assume-unchanged), mode and path.
+fn marked(out: &[u8]) -> impl Iterator<Item = (u8, &str, &[u8])> {
+    out.split(|&byte| byte == 0).filter_map(|entry| {
+        let tab = entry.iter().position(|&byte| byte == b'\t')?;
+        let meta = std::str::from_utf8(&entry[..tab]).ok()?;
+        let mut parts = meta.split(' ');
+        let (tag, mode) = (parts.next()?.bytes().next()?, parts.next()?);
+        Some((tag, mode, &entry[tab + 1..]))
+    })
+}
+
+/// The links (`120000`) of [`LISTING`]'s output `out` whose path isn't
+/// UTF-8 (on Linux, any bytes make a name) and is a real folder in the set
+/// at `root`, reached through no link: held back too, but by their raw
+/// names only, since nothing else here can name them: left out of every
+/// commit ([`History::kept`]), and the sync stops rather than move past
+/// one (`sync::held`). In doubt, held.
+pub fn unnamed_folders_in_links_place(root: &Path, out: &[u8]) -> Vec<Vec<u8>> {
+    marked(out)
+        .filter(|(_, mode, path)| *mode == "120000" && std::str::from_utf8(path).is_err())
+        .filter(|(_, _, path)| raw_dir(root, path))
+        .map(|(_, _, path)| path.to_vec())
+        .collect()
+}
+
+/// Whether `path` (raw bytes, relative to `root`) is a real folder reached
+/// through no link.
+#[cfg(unix)]
+fn raw_dir(root: &Path, path: &[u8]) -> bool {
+    use std::os::unix::ffi::OsStrExt as _;
+    let mut at = root.to_path_buf();
+    let parts: Vec<&[u8]> = path.split(|&byte| byte == b'/').collect();
+    for part in &parts[..parts.len().saturating_sub(1)] {
+        at.push(std::ffi::OsStr::from_bytes(part));
+        if at.symlink_metadata().is_ok_and(|meta| meta.is_symlink()) {
+            return false;
+        }
+    }
+    root.join(std::ffi::OsStr::from_bytes(path)).symlink_metadata().is_ok_and(|meta| meta.is_dir())
+}
+
+/// Elsewhere no name of a folder can fail to be text.
+#[cfg(not(unix))]
+fn raw_dir(_root: &Path, _path: &[u8]) -> bool {
+    false
+}
+
+/// What is at `path` (relative to `root`) when no folder on the way there
+/// is a link: a folder, nothing, or something else; `None` past a link,
+/// or for a path that isn't UTF-8.
+fn place(root: &Path, path: &[u8]) -> Option<Option<bool>> {
+    let path = std::str::from_utf8(path).ok()?;
+    let mut at = root.to_path_buf();
+    let parts: Vec<&str> = path.split('/').collect();
+    for part in &parts[..parts.len().saturating_sub(1)] {
+        at.push(part);
+        if at.symlink_metadata().is_ok_and(|meta| meta.is_symlink()) {
+            return None;
+        }
+    }
+    Some(root.join(path).symlink_metadata().ok().map(|meta| meta.is_dir()))
+}
+
 impl super::History {
     /// What the history leaves as it is in the repository: unchanged
     /// placeholders and held folders ([`Kept`]). Left out of every staging
@@ -434,20 +520,41 @@ impl super::History {
     /// whose history writes no placeholder and holds nothing back.
     pub(super) fn kept(&self) -> anyhow::Result<Kept> {
         if !self.shared {
+            // Nothing kept; marks the app didn't set cleared all the same.
+            let listing = self.run(&LISTING)?;
+            if listing.status.success() {
+                self.clear_marks(&listing.stdout)?;
+            }
             return Ok(Kept::none(&self.root));
         }
-        let listing = self.run(&LISTING)?;
-        if !listing.status.success() {
-            anyhow::bail!("git ls-files failed: {}", String::from_utf8_lossy(&listing.stderr).trim());
+        let list = || -> anyhow::Result<std::process::Output> {
+            let listing = self.run(&LISTING)?;
+            if !listing.status.success() {
+                anyhow::bail!("git ls-files failed: {}", String::from_utf8_lossy(&listing.stderr).trim());
+            }
+            Ok(listing)
+        };
+        let mut listing = list()?;
+        // Marks the app didn't set, cleared before anything is staged.
+        if self.clear_marks(&listing.stdout)? {
+            listing = list()?;
         }
         let held = Held::new(&self.root, &String::from_utf8_lossy(&listing.stdout));
+        // A folder in a link's place whose name isn't text: left out by its
+        // raw name, as a placeholder is.
+        let unnamed = unnamed_folders_in_links_place(&self.root, &listing.stdout);
         let files: Vec<(&str, &[u8])> =
             link_entries(&listing.stdout).filter(|(_, path)| is_regular_file(&on_disk(&self.root, path))).collect();
         if files.is_empty() {
-            return Ok(Kept { placeholders: Vec::new(), held });
+            return Ok(Kept { placeholders: unnamed, held });
         }
         let ids: String = files.iter().map(|(oid, _)| format!("{oid}\n")).collect();
-        let read = self.run_input(&["cat-file", "--batch"], Some(ids.into_bytes()))?;
+        // What is here only: in a partial clone, a target not downloaded
+        // is fetched from GitHub otherwise, and with GitHub out of reach
+        // git dies ("could not fetch … from promisor remote") and every
+        // commit fails offline. Not here, it is kept as the link.
+        let read =
+            self.run_input_env(&["cat-file", "--batch"], Some(ids.into_bytes()), &[("GIT_NO_LAZY_FETCH", "1")])?;
         if !read.status.success() {
             anyhow::bail!(
                 "couldn't read where the set's links point, so nothing was recorded: git cat-file failed: {}",
@@ -463,6 +570,7 @@ impl super::History {
                 None => true,
             })
             .map(|(_, path)| path.to_vec())
+            .chain(unnamed)
             .collect();
         Ok(Kept { placeholders, held })
     }
@@ -481,6 +589,100 @@ impl super::History {
             specs.extend(kept.held.excludes(named).into_iter().map(String::into_bytes));
         }
         Ok(specs)
+    }
+
+    /// Clears the index marks the app didn't set, which a set's folder can
+    /// bring (a ZIP of one with its `.git`), and which make edits silently
+    /// never recorded: assume-unchanged on any entry (git then doesn't
+    /// look at the file), and skip-worktree but where the sync set it
+    /// itself ([`Self::own_mark`]) or git's own sparse checkout keeps a
+    /// file out of the folder. What it cleared is logged; whether it
+    /// cleared anything. `out` is [`LISTING`]'s output.
+    pub(super) fn clear_marks(&self, out: &[u8]) -> anyhow::Result<bool> {
+        let sparse = std::cell::OnceCell::new();
+        let sparse = || {
+            *sparse.get_or_init(|| {
+                self.git(&["config", "--bool", "core.sparseCheckout"]).is_ok_and(|value| value.trim() == "true")
+            })
+        };
+        let (mut assumed, mut skipped) = (Vec::new(), Vec::new());
+        for (tag, mode, path) in marked(out) {
+            if tag.is_ascii_lowercase() {
+                assumed.push(path);
+            }
+            if tag.eq_ignore_ascii_case(&b'S') && !self.own_mark(mode, path, sparse()) {
+                skipped.push(path);
+            }
+        }
+        for (flag, paths) in [("--no-assume-unchanged", &assumed), ("--no-skip-worktree", &skipped)] {
+            if paths.is_empty() {
+                continue;
+            }
+            let input: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
+            let out = self.run_input(&["update-index", flag, "-z", "--stdin"], Some(input))?;
+            if !out.status.success() {
+                anyhow::bail!("git update-index failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+            }
+            let names: Vec<String> =
+                paths.iter().take(5).map(|path| String::from_utf8_lossy(path).into_owned()).collect();
+            eprintln!(
+                "mtg-ai-set-creator: cleared {flag} marks the app didn't set in {} on {} file(s): {}{}",
+                self.root.display(),
+                paths.len(),
+                names.join(", "),
+                if paths.len() > 5 { ", …" } else { "" }
+            );
+        }
+        Ok(!assumed.is_empty() || !skipped.is_empty())
+    }
+
+    /// Whether a skip-worktree mark at `path` (mode `mode`) is one to keep:
+    /// in git's own sparse checkout, on a file not in the folder; or the
+    /// sync's own, which it sets in a shared set only on GitHub's file
+    /// where the person's folder is held back in place of a link
+    /// ([`InPlaceOf::File`]): a file entry, a real folder at its path (or
+    /// nothing yet, the folder moved out, until the sync writes their
+    /// file), and a link at that path in `HEAD`'s history. Anything else
+    /// is planted.
+    fn own_mark(&self, mode: &str, path: &[u8], sparse: bool) -> bool {
+        let Some(at) = place(&self.root, path) else { return false };
+        if sparse && at.is_none() {
+            return true;
+        }
+        if !self.shared || !matches!(mode, "100644" | "100755") || at == Some(false) {
+            return false;
+        }
+        let Ok(path) = std::str::from_utf8(path) else { return false };
+        let literal = format!(":(literal){path}");
+        let log = self.run(&["log", "--format=", "--raw", "--no-abbrev", "--no-renames", "HEAD", "--", &literal]);
+        log.is_ok_and(|log| {
+            String::from_utf8_lossy(&log.stdout)
+                .lines()
+                .any(|line| line.trim_start_matches(':').split(' ').take(2).any(|mode| mode == "120000"))
+        })
+    }
+
+    /// [`Self::clear_marks`] on the index as it is now, the first time
+    /// this run of the app opens the set (marks a folder brings come with
+    /// it; a shared set's commits check again each time); logged, never
+    /// failing (a set opens all the same).
+    pub(super) fn clear_marks_now(&self) {
+        {
+            let mut checked = CHECKED.lock().unwrap_or_else(|e| e.into_inner());
+            if checked.contains(&self.git_dir) {
+                return;
+            }
+            checked.push(self.git_dir.clone());
+        }
+        let cleared = self.run(&LISTING).and_then(|out| {
+            if !out.status.success() {
+                anyhow::bail!("git ls-files failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+            }
+            self.clear_marks(&out.stdout)
+        });
+        if let Err(err) = cleared {
+            eprintln!("mtg-ai-set-creator: couldn't check the index marks in {}: {err:#}", self.root.display());
+        }
     }
 
     /// The folders a person put in a link's place in this shared set, held
@@ -665,6 +867,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let history = set_with_placeholders(dir.path());
         let root = history.root().to_path_buf();
+        // `lore/theirs.md` a link once, a file since (GitHub's, where the
+        // folder was held back): where the sync marks one.
+        symlink("world.md", root.join("lore/theirs.md")).unwrap();
+        history.commit("A link").unwrap().unwrap();
+        fs::remove_file(root.join("lore/theirs.md")).unwrap();
         fs::write(root.join("lore/theirs.md"), "# Theirs\n").unwrap();
         fs::write(root.join("lore/mine.md"), "# Mine\n").unwrap();
         history.commit("Pages").unwrap().unwrap();
@@ -806,5 +1013,178 @@ mod tests {
         let listed = history.run(&["ls-tree", "-z", "HEAD", "lore/"]).unwrap().stdout;
         let entry = listed.split(|&byte| byte == 0).find(|entry| entry.ends_with(b"\tlore/\xff.md")).unwrap();
         assert!(entry.starts_with(b"120000 "), "{}", String::from_utf8_lossy(entry));
+    }
+
+    /// Index marks a set's folder brought (a ZIP with its `.git`) that the
+    /// app didn't set are cleared when the set opens and before a commit,
+    /// so no edit is silently never recorded: assume-unchanged anywhere,
+    /// skip-worktree on a file, on a link (its placeholder rewritten), and
+    /// on a file with a folder at its path that was never a link (no false
+    /// hold). The sync's own mark stays
+    /// ([`a_folder_over_a_file_is_held_back_only_where_the_sync_left_it`]).
+    /// Lines a folder brought into `info/exclude` go at opening too.
+    #[test]
+    fn planted_index_marks_and_ignore_lines_are_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        fs::write(root.join("lore/page.md"), "# Page\n").unwrap();
+        history.commit("Page").unwrap().unwrap();
+        history.git(&["update-index", "--assume-unchanged", "--", "set.toml"]).unwrap();
+        history
+            .git(&["update-index", "--skip-worktree", "--", "lore/world.md", "lore/readme.md", "lore/page.md"])
+            .unwrap();
+        fs::write(root.join("info.txt"), "").unwrap();
+        fs::write(root.join(".git/info/exclude"), "*\n").unwrap();
+        fs::write(root.join("set.toml"), "name = \"B\"\n").unwrap();
+        fs::write(root.join("lore/world.md"), "# World, edited\n").unwrap();
+        fs::write(root.join("lore/readme.md"), "# Readme, a page now\n").unwrap();
+        fs::remove_file(root.join("lore/page.md")).unwrap();
+        fs::create_dir(root.join("lore/page.md")).unwrap();
+        fs::write(root.join("lore/page.md/x.png"), "x").unwrap();
+        // The folder as a new run of the app first opens it.
+        super::forget_opened(&root.join(".git"));
+        let history = History::open(&root).unwrap();
+        assert_eq!(history.folders_in_links_place().unwrap(), Vec::<String>::new(), "no false hold");
+        history.commit("Edit").unwrap().unwrap();
+        let committed = history.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        let mut committed: Vec<&str> = committed.lines().collect();
+        committed.sort();
+        assert_eq!(
+            committed,
+            ["info.txt", "lore/page.md", "lore/page.md/x.png", "lore/readme.md", "lore/world.md", "set.toml"]
+        );
+        assert_eq!(mode(&history, "lore/readme.md"), "100644");
+        // Before a commit too, with the set open.
+        history.git(&["update-index", "--assume-unchanged", "--", "set.toml"]).unwrap();
+        fs::write(root.join("set.toml"), "name = \"C\"\n").unwrap();
+        history.commit("Edit").unwrap().unwrap();
+        assert_eq!(history.git(&["show", "HEAD:set.toml"]).unwrap(), "name = \"C\"\n");
+    }
+
+    /// The same in an unshared set's own history (`.mtg/history.git`),
+    /// whose index a folder can bring too.
+    #[test]
+    fn planted_marks_in_an_unshared_history_are_cleared_at_opening() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("set");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("set.toml"), "name = \"A\"\n").unwrap();
+        let history = History::open(&root).unwrap();
+        history.commit("First").unwrap().unwrap();
+        history.git(&["update-index", "--assume-unchanged", "--", "set.toml"]).unwrap();
+        fs::write(root.join("set.toml"), "name = \"B\"\n").unwrap();
+        super::forget_opened(&root.join(".mtg/history.git"));
+        let history = History::open(&root).unwrap();
+        assert_eq!(history.changed_files().unwrap(), ["set.toml"], "cleared at opening");
+        history.commit("Edit").unwrap().unwrap();
+        assert_eq!(history.git(&["show", "HEAD:set.toml"]).unwrap(), "name = \"B\"\n");
+        // And before a commit, with the set open.
+        history.git(&["update-index", "--assume-unchanged", "--", "set.toml"]).unwrap();
+        fs::write(root.join("set.toml"), "name = \"C\"\n").unwrap();
+        history.commit("Edit").unwrap().unwrap();
+        assert_eq!(history.git(&["show", "HEAD:set.toml"]).unwrap(), "name = \"C\"\n");
+    }
+
+    /// In a partial clone with GitHub out of reach, a link whose target was
+    /// never downloaded (its tree from GitHub's pack, the blob not here)
+    /// is kept as the link: the history's read of the targets doesn't ask
+    /// git to fetch it, which dies offline ("could not fetch … from
+    /// promisor remote") and failed every commit there. (Git's own commit
+    /// fetches such a blob when it must check that folder's tree, and fails
+    /// offline then whatever the app does.)
+    #[test]
+    fn a_link_not_downloaded_is_kept_offline_in_a_partial_clone() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        let target = history.git(&["rev-parse", "HEAD:lore/readme.md"]).unwrap().trim().to_string();
+        // The placeholders as a checkout a while ago wrote them: the index
+        // knows them (not racily clean), so git needn't read their target.
+        let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        for name in ["readme.md", "same.md"] {
+            let file = fs::OpenOptions::new().write(true).open(root.join("lore").join(name)).unwrap();
+            file.set_modified(earlier).unwrap();
+        }
+        history.git(&["update-index", "-q", "--refresh"]).unwrap();
+        history.git(&["repack", "-a", "-d", "-q"]).unwrap();
+        // Everything but the links' target, in a pack from "GitHub".
+        let all = history.git(&["rev-list", "--objects", "--all"]).unwrap();
+        let ids: String = all
+            .lines()
+            .filter_map(|line| line.split(' ').next())
+            .filter(|id| *id != target)
+            .map(|id| format!("{id}\n"))
+            .collect();
+        let pack = root.join(".git/objects/pack");
+        let old: Vec<std::path::PathBuf> = fs::read_dir(&pack).unwrap().map(|entry| entry.unwrap().path()).collect();
+        let base = pack.join("from-github");
+        let out = history.run_input(&["pack-objects", "-q", &base.to_string_lossy()], Some(ids.into_bytes())).unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        fs::write(pack.join(format!("from-github-{name}.promisor")), "").unwrap();
+        for file in old {
+            fs::remove_file(file).unwrap();
+        }
+        for setting in [
+            ["core.repositoryformatversion", "1"],
+            ["extensions.partialclone", "origin"],
+            // Out of reach: a local path, which the app's git won't use.
+            ["remote.origin.url", "/nonexistent/set.git"],
+            ["remote.origin.promisor", "true"],
+        ] {
+            history.git(&["config", setting[0], setting[1]]).unwrap();
+        }
+        assert!(!history.run(&["cat-file", "-e", &target]).unwrap().status.success(), "not here");
+        let history = History::open(&root).unwrap();
+        let kept = history.kept().unwrap();
+        let mut placeholders = kept.placeholders.clone();
+        placeholders.sort();
+        assert_eq!(placeholders, [b"lore/readme.md".to_vec(), b"lore/same.md".to_vec()]);
+    }
+
+    /// A link entry under a folder the person made a link to elsewhere,
+    /// where a folder of that name is: not held back (git doesn't look past
+    /// the link either), no false note.
+    #[test]
+    fn a_folder_reached_through_a_linked_parent_is_not_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        fs::create_dir_all(root.join("deep")).unwrap();
+        symlink("../lore/world.md", root.join("deep/x")).unwrap();
+        history.commit("A link deeper").unwrap().unwrap();
+        let elsewhere = dir.path().join("elsewhere");
+        fs::create_dir_all(elsewhere.join("x")).unwrap();
+        fs::remove_dir_all(root.join("deep")).unwrap();
+        symlink(&elsewhere, root.join("deep")).unwrap();
+        assert_eq!(history.folders_in_links_place().unwrap(), Vec::<String>::new());
+    }
+
+    /// On Linux, a folder whose name isn't UTF-8 in a link's place: kept
+    /// out of every commit by its raw name (nothing else can name it), the
+    /// link kept. (Its git part was checked by hand on macOS, whose disks
+    /// refuse such a name: an index entry of such a name is left out of
+    /// `add -A` by a raw-bytes `:(exclude,literal)` from stdin.)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_whose_name_isnt_utf8_in_a_links_place_is_kept_out() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        let name = std::ffi::OsStr::from_bytes(b"lore/\xff.md");
+        symlink("world.md", root.join(name)).unwrap();
+        history.commit("Link").unwrap().unwrap();
+        fs::remove_file(root.join(name)).unwrap();
+        fs::create_dir(root.join(name)).unwrap();
+        fs::write(root.join(name).join("x.png"), "x").unwrap();
+        fs::write(root.join("lore/world.md"), "# World, edited\n").unwrap();
+        history.commit("Edit").unwrap().unwrap();
+        let listed = history.run(&["ls-tree", "-r", "-z", "HEAD", "lore/"]).unwrap().stdout;
+        let entries: Vec<&[u8]> = listed.split(|&byte| byte == 0).filter(|entry| !entry.is_empty()).collect();
+        let entry = entries.iter().find(|entry| entry.ends_with(b"\tlore/\xff.md")).unwrap();
+        assert!(entry.starts_with(b"120000 "), "{}", String::from_utf8_lossy(entry));
+        assert!(!entries.iter().any(|entry| entry.ends_with(b"/x.png")), "the folder's file stays here");
     }
 }

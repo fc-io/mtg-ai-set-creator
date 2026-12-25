@@ -116,8 +116,49 @@ pub const STATE_FILE: &str = ".mtg/sync/merge.json";
 
 /// What this process last wrote to each merge state file
 /// ([`MergeState::save`]): the SHA-256 of its bytes. Choices in a state
-/// only count when they are what this process wrote ([`MergeState::load`]).
+/// only count when they are what the app wrote: in this run, or in an
+/// earlier one ([`CHOICES_DIR`]) ([`MergeState::load`]).
 static WRITTEN: std::sync::Mutex<BTreeMap<PathBuf, [u8; 32]>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// Where the app keeps what it last wrote to each set's merge state, so
+/// choices made before a restart still count: a folder of the app's own
+/// beside its settings, which no set folder can supply
+/// ([`set_choices_dir`]). Unset: this run's only ([`WRITTEN`]).
+static CHOICES_DIR: std::sync::OnceLock<fn() -> Option<PathBuf>> = std::sync::OnceLock::new();
+
+/// Sets where the app keeps what it wrote to merge states
+/// ([`CHOICES_DIR`]); the app sets it once, at start.
+pub fn set_choices_dir(dir: fn() -> Option<PathBuf>) {
+    CHOICES_DIR.set(dir).ok();
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: [`CHOICES_DIR`] for this thread.
+    pub(crate) static TEST_CHOICES_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The file holding what the app last wrote to the merge state at
+/// `state` (its SHA-256, in hex), named by the state's path, hashed.
+fn choices_file(state: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    let dir = TEST_CHOICES_DIR.with(|dir| dir.borrow().clone());
+    #[cfg(not(test))]
+    let dir = CHOICES_DIR.get().and_then(|dir| dir());
+    let state = state.canonicalize().unwrap_or_else(|_| state.to_path_buf());
+    Some(dir?.join(hex(&digest(state.to_string_lossy().as_bytes()))))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Tests only: forgets what this run wrote to the merge state at `state`,
+/// as a new run of the app would.
+#[cfg(test)]
+pub(crate) fn forget_this_run(state: &Path) {
+    WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).remove(state);
+}
 
 fn digest(bytes: &[u8]) -> [u8; 32] {
     use sha2::Digest as _;
@@ -172,7 +213,11 @@ impl MergeState {
                 && !root.join(&file.path).symlink_metadata().is_ok_and(|meta| meta.is_dir())
         });
         state.keep_in_repository(root);
-        let written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).get(&path) == Some(&digest(&text));
+        let sum = digest(&text);
+        let written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).get(&path) == Some(&sum)
+            || choices_file(&path)
+                .and_then(|file| std::fs::read_to_string(file).ok())
+                .is_some_and(|kept| kept.trim() == hex(&sum));
         if !written {
             for file in &mut state.files {
                 file.resolution = None;
@@ -207,6 +252,19 @@ impl MergeState {
         });
     }
 
+    /// Why the set's merge state is there but can't be read (an I/O error,
+    /// or not a state this version of the app reads: another version wrote
+    /// it, or it was cut short); `None` when there is none, or it reads.
+    /// What it held stays held ([`Self::reconcile_held`]), and nothing is
+    /// brought in over it (`crate::engine::integrate`).
+    pub fn unreadable(root: &Path) -> Option<String> {
+        match std::fs::read(Self::path(root)) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(err) => Some(err.to_string()),
+            Ok(bytes) => serde_json::from_slice::<MergeState>(&bytes).err().map(|err| err.to_string()),
+        }
+    }
+
     pub fn save(&self, root: &Path) -> anyhow::Result<()> {
         let path = Self::path(root);
         if let Some(dir) = path.parent() {
@@ -214,7 +272,19 @@ impl MergeState {
         }
         let text = serde_json::to_string_pretty(self)?;
         card::app_dir::write_replacing(&path, text.as_bytes())?;
-        WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).insert(path, digest(text.as_bytes()));
+        let sum = digest(text.as_bytes());
+        // Kept beside the app's settings too, for the next run; logged,
+        // never failing (the choices then wait for this run only).
+        if let Some(file) = choices_file(&path) {
+            let kept = file
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|_| card::app_dir::write_replacing(&file, hex(&sum).as_bytes()));
+            if let Err(err) = kept {
+                eprintln!("mtg-ai-set-creator: couldn't keep the choices made in {}: {err}", root.display());
+            }
+        }
+        WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).insert(path, sum);
         let held: String = self
             .files
             .iter()
@@ -231,6 +301,11 @@ impl MergeState {
     /// keep the files it names out of every commit and of the "↑" count,
     /// with no conflict shown. Run by each sync before it commits.
     pub fn reconcile_held(root: &Path) -> anyhow::Result<()> {
+        // A state that can't be read holds back what it held: as it is.
+        if let Some(why) = Self::unreadable(root) {
+            eprintln!("mtg-ai-set-creator: {} can't be read ({why}): what it holds back stays held", STATE_FILE);
+            return Ok(());
+        }
         let want: String = match Self::load(root) {
             Some(state) if state.held => state
                 .files

@@ -202,6 +202,18 @@ pub enum Noted {
     /// A folder held back where GitHub now has a folder: theirs came in,
     /// the person's own files there held back still.
     FolderHeldBesideTheirs(String),
+    /// A folder held back over GitHub's file, which GitHub then removed:
+    /// held back still.
+    FolderHeldFileGone(String),
+    /// A folder the app's block in `info/exclude` holds back with nothing
+    /// in the history to say why (a line from elsewhere): held back still.
+    FolderHeld(String),
+    /// A file of the person's, changed here, where GitHub now has a folder:
+    /// kept beside it at a free name (`crate::engine`).
+    MineBesideTheirFolder { path: String, to: String },
+    /// A file GitHub changed where the person made a folder: theirs kept
+    /// beside it at a free name.
+    TheirsBesideMyFolder { path: String, to: String },
 }
 
 /// How long a path or a link's target may be in a note.
@@ -223,6 +235,10 @@ impl Noted {
             Noted::MovedAside { from, to } => format!("aside\t{}\t{}", field(from), field(to)),
             Noted::FolderHeldLinkGone(path) => format!("gone\t{}", field(path)),
             Noted::FolderHeldBesideTheirs(path) => format!("beside\t{}", field(path)),
+            Noted::FolderHeldFileGone(path) => format!("filegone\t{}", field(path)),
+            Noted::FolderHeld(path) => format!("held\t{}", field(path)),
+            Noted::MineBesideTheirFolder { path, to } => format!("mine-beside\t{}\t{}", field(path), field(to)),
+            Noted::TheirsBesideMyFolder { path, to } => format!("theirs-beside\t{}\t{}", field(path), field(to)),
         }
     }
 
@@ -243,6 +259,14 @@ impl Noted {
             ("aside", Some(from)) => Noted::MovedAside { from: field(from), to: field(fields.next()?) },
             ("gone" | "uploads", Some(path)) => Noted::FolderHeldLinkGone(field(path)),
             ("beside" | "joins", Some(path)) => Noted::FolderHeldBesideTheirs(field(path)),
+            ("filegone", Some(path)) => Noted::FolderHeldFileGone(field(path)),
+            ("held", Some(path)) => Noted::FolderHeld(field(path)),
+            ("mine-beside", Some(path)) => {
+                Noted::MineBesideTheirFolder { path: field(path), to: field(fields.next()?) }
+            }
+            ("theirs-beside", Some(path)) => {
+                Noted::TheirsBesideMyFolder { path: field(path), to: field(fields.next()?) }
+            }
             // A line from before kinds: a `.mtg/` path, or `path → target`.
             (old, None) => match old.split_once(" → ") {
                 Some((path, target)) if !is_app_path(old) => Noted::Link { path: field(path), target: field(target) },
@@ -257,6 +281,23 @@ impl Noted {
 /// each `'` in it closed, escaped and opened again).
 fn shell_quoted(path: &str) -> String {
     format!("'{}'", path.replace('\'', "'\\''"))
+}
+
+/// The command that replaces their file at `path` (a note's field) with
+/// the person's folder there for everyone: their file taken out of the
+/// index (`--sparse`: the sync marks it for git to leave alone), the
+/// folder added, the path after `--`, literal where git would read it as
+/// a pattern or magic, quoted for the shell. `None` where the field may
+/// not be the path itself (cleaned: a `?` stands for what was taken out;
+/// cut: it ends in `…`), or isn't a path of the set.
+fn replace_command(path: &str) -> Option<String> {
+    let exact = !path.contains('?') && !path.ends_with('…') && path.chars().count() < NOTED_CHARS;
+    if !exact || !crate::conflict::is_set_path(path) {
+        return None;
+    }
+    let pattern = path.starts_with(':') || path.contains(['*', '[', ']', '\\']);
+    let spec = shell_quoted(&if pattern { format!(":(literal){path}") } else { path.to_string() });
+    Some(format!("git rm -q --cached --sparse -- {spec} && git add -- {spec}"))
 }
 
 /// `text` from a repository, to show the person: at most `max`
@@ -310,16 +351,48 @@ const MAX_LEFT_OUT_BYTES: u64 = 1 << 20;
 /// Adds `noted` to what the person is told: in folders of the app's own,
 /// through a new file renamed into place, never through a link.
 pub(crate) fn note(root: &Path, noted: &[Noted]) -> std::io::Result<()> {
-    let mut all = read_left_out(root);
-    all.extend(noted.iter().map(|noted| Noted::parse(&noted.line())).flatten());
-    all.sort();
-    all.dedup();
+    // What is noted now first, then what was: kept whatever the file
+    // already holds (one planted with [`MAX_NOTED`] notes included).
+    let mut all: Vec<Noted> = noted.iter().filter_map(|noted| Noted::parse(&noted.line())).collect();
+    all.extend(read_left_out(root));
+    let mut seen = std::collections::BTreeSet::new();
+    all.retain(|noted| seen.insert(noted.clone()));
     all.truncate(MAX_NOTED);
+    all.sort();
     let file = card::app_dir::real_dir(root, "sync")?.join("left-out");
     card::app_dir::write_replacing(
         &file,
         all.iter().map(|noted| format!("{}\n", noted.line())).collect::<String>().as_bytes(),
     )
+}
+
+/// Takes back `noted` from what the person is told (a step it was said
+/// before didn't happen); logged, never failing.
+pub(crate) fn unnote(root: &Path, noted: &[Noted]) {
+    if noted.is_empty() {
+        return;
+    }
+    let gone: Vec<Noted> = noted.iter().filter_map(|noted| Noted::parse(&noted.line())).collect();
+    let mut all = read_left_out(root);
+    let before = all.len();
+    all.retain(|noted| !gone.contains(noted));
+    if all.len() == before {
+        return;
+    }
+    let written = card::app_dir::real_dir(root, "sync").and_then(|dir| {
+        let file = dir.join("left-out");
+        if all.is_empty() {
+            std::fs::remove_file(file)
+        } else {
+            card::app_dir::write_replacing(
+                &file,
+                all.iter().map(|noted| format!("{}\n", noted.line())).collect::<String>().as_bytes(),
+            )
+        }
+    });
+    if let Err(err) = written {
+        eprintln!("mtg-ai-set-creator: couldn't take back a note in {}: {err}", root.display());
+    }
 }
 
 /// [`note`], logging rather than failing: a note never stops a clone or a
@@ -399,8 +472,9 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
         let last = told.len() - 1;
         told[last].push_str(
             "; each is a small text file holding where it points, as the app never makes a link from GitHub. To \
-                 use one here, put a link of your own in its place (a folder put there stays on this computer and \
-                 isn't uploaded)",
+                 use one here, put a folder of your own in its place: it stays on this computer and isn't uploaded \
+                 (a link of your own there goes up to GitHub for everyone, replacing this one, unless it points \
+                 where this one does)",
         );
     }
     let folders: Vec<&str> =
@@ -409,13 +483,14 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
         [] => {}
         [folder] => told.push(format!(
             "“{folder}” is a link in this set's repository, and the folder you put in its place stays on this \
-             computer: it isn't uploaded, and the link stays as it is on GitHub. To use a folder kept elsewhere, put \
-             a link of your own to it there instead"
+             computer: it isn't uploaded, and the link stays as it is on GitHub (a link of your own there instead \
+             would go up for everyone, replacing this one, unless it points where this one does)"
         )),
         [first, ..] => told.push(format!(
             "{} paths (“{first}”, …) are links in this set's repository, and the folders you put in their place \
-             stay on this computer: they aren't uploaded, and the links stay as they are on GitHub. To use a folder \
-             kept elsewhere, put a link of your own to it there instead",
+             stay on this computer: they aren't uploaded, and the links stay as they are on GitHub (a link of your \
+             own there instead would go up for everyone, replacing the one there, unless it points where that one \
+             does)",
             folders.len()
         )),
     }
@@ -424,14 +499,18 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
     match over.as_slice() {
         [] => {}
         [path] => {
-            let quoted = shell_quoted(path);
+            let how = match replace_command(path) {
+                Some(command) => format!("run in Terminal, in the set's folder: {command}"),
+                None => "take their file out of the repository's index with your own Git and add your folder (git \
+                         rm --cached --sparse, then git add): its name can't be shown as a command here"
+                    .to_string(),
+            };
             told.push(format!(
                 "GitHub now has a file “{path}” where the link was, and the folder you put there stays on this \
                  computer: it isn't uploaded, and their file stays as it is on GitHub, but it can't be here while \
                  your folder is (what uses it here doesn't find it). To use their file, move your folder out of the \
                  set's folder: the next sync puts their file in its place. To replace their file with your folder \
-                 for everyone instead, run in Terminal, in the set's folder: git rm --cached {quoted} && git add \
-                 {quoted}"
+                 for everyone instead, {how}"
             ))
         }
         [first, ..] => told.push(format!(
@@ -442,22 +521,42 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
             over.len()
         )),
     }
-    let gone: Vec<&str> = noted
+    let link_gone: Vec<&str> = noted
         .iter()
         .filter_map(|n| if let Noted::FolderHeldLinkGone(p) = n { Some(p.as_str()) } else { None })
         .collect();
-    match gone.as_slice() {
+    let file_gone: Vec<&str> = noted
+        .iter()
+        .filter_map(|n| if let Noted::FolderHeldFileGone(p) = n { Some(p.as_str()) } else { None })
+        .collect();
+    for (what, gone) in [("link", link_gone), ("file", file_gone)] {
+        match gone.as_slice() {
+            [] => {}
+            [path] => told.push(format!(
+                "GitHub no longer has the {what} “{path}”, and the folder you put in its place still stays on this \
+                 computer: it isn't uploaded. To upload it for everyone, move it out of the set's folder, sync, and \
+                 put it back"
+            )),
+            [first, ..] => told.push(format!(
+                "GitHub no longer has {} {what}s (“{first}”, …), and the folders you put in their place still stay \
+                 on this computer: they aren't uploaded. To upload one for everyone, move it out of the set's \
+                 folder, sync, and put it back",
+                gone.len()
+            )),
+        }
+    }
+    let kept: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::FolderHeld(p) = n { Some(p.as_str()) } else { None }).collect();
+    match kept.as_slice() {
         [] => {}
         [path] => told.push(format!(
-            "GitHub no longer has the link “{path}”, and the folder you put in its place still stays on this \
-             computer: it isn't uploaded. To upload it for everyone, move it out of the set's folder, sync, and put \
-             it back"
+            "The folder “{path}” is kept on this computer and isn't uploaded: the app holds it back. To upload it \
+             for everyone, move it out of the set's folder, sync, and put it back"
         )),
         [first, ..] => told.push(format!(
-            "GitHub no longer has {} links (“{first}”, …), and the folders you put in their place still stay on \
-             this computer: they aren't uploaded. To upload one for everyone, move it out of the set's folder, \
-             sync, and put it back",
-            gone.len()
+            "{} folders (“{first}”, …) are kept on this computer and aren't uploaded: the app holds them back. To \
+             upload one for everyone, move it out of the set's folder, sync, and put it back",
+            kept.len()
         )),
     }
     let beside: Vec<&str> = noted
@@ -467,16 +566,28 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
     match beside.as_slice() {
         [] => {}
         [path] => told.push(format!(
-            "GitHub now has a folder “{path}” where the link was, and its files came into the folder you put \
-             there; your own files in it still stay on this computer: they aren't uploaded. To upload them for \
+            "GitHub now has a folder “{path}”, and its files came into the folder you put there; your own files in it still stay on this computer: they aren't uploaded. To upload them for \
              everyone, move them out of the set's folder, sync, and put them back (GitHub's stay)"
         )),
         [first, ..] => told.push(format!(
-            "GitHub now has folders where {} links were (“{first}”, …), and their files came into the folders you \
-             put there; your own files in them still stay on this computer: they aren't uploaded. To upload them \
+            "GitHub now has folders at {} paths (“{first}”, …), and their files came into the folders you put \
+             there; your own files in them still stay on this computer: they aren't uploaded. To upload them \
              for everyone, move them out of the set's folder, sync, and put them back (GitHub's stay)",
             beside.len()
         )),
+    }
+    for n in noted {
+        match n {
+            Noted::MineBesideTheirFolder { path, to } => told.push(format!(
+                "GitHub now has a folder “{path}” where your file “{path}” was, which you had changed: your version \
+                 is kept beside it as “{to}”, and goes up to GitHub with it"
+            )),
+            Noted::TheirsBesideMyFolder { path, to } => told.push(format!(
+                "Your folder “{path}” is where GitHub had a file “{path}”, which was changed there: GitHub's \
+                 version is kept beside your folder as “{to}”"
+            )),
+            _ => {}
+        }
     }
     let aside: Vec<(&str, &str)> = noted
         .iter()
@@ -536,6 +647,52 @@ mod tests {
         note(dir.path(), &[Noted::AppDir(".mtg/x".into()), Noted::AppDir(".MTG/y".into())]).unwrap();
         assert_eq!(take_left_out(dir.path()), [Noted::AppDir(".MTG/y".into()), Noted::AppDir(".mtg/x".into())]);
         assert_eq!(take_left_out(dir.path()), Vec::<Noted>::new());
+    }
+
+    /// The command in the note about their file is built from the path
+    /// itself: quoted, literal where git would read a pattern, never from
+    /// a field that may not be the path (cleaned, cut): words then.
+    #[test]
+    fn the_replace_command_is_given_only_for_an_exact_path() {
+        assert_eq!(
+            replace_command("card art").unwrap(),
+            "git rm -q --cached --sparse -- 'card art' && git add -- 'card art'"
+        );
+        assert_eq!(
+            replace_command("-it's [a]*").unwrap(),
+            "git rm -q --cached --sparse -- ':(literal)-it'\\''s [a]*' && git add -- ':(literal)-it'\\''s [a]*'"
+        );
+        for field in ["odd?name", &format!("{}…", "p".repeat(NOTED_CHARS)), "../x", "/abs"] {
+            assert_eq!(replace_command(field), None, "{field}");
+        }
+        let told = describe(&[Noted::FolderOverFile("odd?name".into())]).unwrap();
+        assert!(!told.contains("git rm -q") && told.contains("can't be shown as a command here"), "{told}");
+    }
+
+    /// What the notes advise about a link of the person's own is true: it
+    /// goes up for everyone unless it points where the repository's does.
+    #[test]
+    fn no_note_advises_a_link_that_would_replace_the_shared_one() {
+        let link = Noted::Link { path: "card art".into(), target: "/Volumes/Art".into() };
+        for noted in [link, Noted::FolderKept("card art".into())] {
+            let told = describe(&[noted]).unwrap();
+            assert!(!told.contains("put a link of your own"), "{told}");
+            assert!(told.contains("unless it points where this one does"), "{told}");
+        }
+    }
+
+    /// A `left-out` full of notes (planted) never pushes out what a sync
+    /// notes now.
+    #[test]
+    fn a_full_left_out_keeps_what_is_noted_now() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".mtg/sync")).unwrap();
+        let planted: String = (0..MAX_NOTED).map(|at| format!("mtg\t.mtg/x{at}\n")).collect();
+        std::fs::write(dir.path().join(LEFT_OUT), planted).unwrap();
+        note(dir.path(), &[Noted::FolderHeldLinkGone("card art".into())]).unwrap();
+        let noted = take_left_out(dir.path());
+        assert_eq!(noted.len(), MAX_NOTED);
+        assert!(noted.contains(&Noted::FolderHeldLinkGone("card art".into())), "pushed out");
     }
 
     /// A `left-out` planted in the set's folder (a ZIP of one), any kind,

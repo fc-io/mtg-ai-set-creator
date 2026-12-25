@@ -411,6 +411,17 @@ fn is_rejected(message: &str) -> bool {
 /// [`MergeState`] and are held back ([`crate::held`]). Never anything in
 /// `.mtg/`: what comes in is `theirs` without it ([`crate::app_dir`]).
 pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow::Result<Integrated> {
+    // Changes waiting to be settled that can't be read: nothing comes in
+    // over them, or the files they hold would be committed as mine.
+    if let Some(why) = MergeState::unreadable(&repo.root) {
+        return Err(crate::link_folders::Here(format!(
+            "The changes waiting to be settled in this set ({}) can't be read ({why}), so nothing was brought in from \
+             GitHub, and the files they hold stay as they are here. If another version of the app wrote it, sync \
+             with that version; to drop them, delete that file",
+            crate::conflict::STATE_FILE
+        ))
+        .into());
+    }
     let guard = lock(history)?;
     let mut state = MergeState::load(&repo.root);
     // A merge saved by an older version waited whole: merged by hand
@@ -578,6 +589,39 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
             }
             let mut files = Vec::new();
             let mut links = Vec::new();
+            // A file against a folder at its path (one side made it one, or
+            // put a file where one was): git put the file's side at
+            // `<path>~<commit>`, the folder at the path. That side's file,
+            // changed there, is kept beside the folder at a free name in the
+            // merge itself, and told: never dropped, nor at a `~` name.
+            let beside: Vec<String> = stages
+                .keys()
+                .filter(|path| {
+                    path.rsplit_once('~').is_some_and(|(original, label)| {
+                        (label == head || label == theirs) && !stages.contains_key(original)
+                    })
+                })
+                .cloned()
+                .collect();
+            if !beside.is_empty() {
+                let names = names_in(repo, &tree)?;
+                let taken: BTreeSet<String> = names.iter().map(|name| name.to_lowercase()).collect();
+                for moved in beside {
+                    let [_, mine, theirs_entry] = stages.remove(&moved).unwrap_or_default();
+                    let (original, label) = moved.rsplit_once('~').unwrap_or((&moved, ""));
+                    let mine_moved = label == head;
+                    index.remove(&moved)?;
+                    let Some(entry) = (if mine_moved { mine } else { theirs_entry }) else { continue };
+                    let to = crate::link_folders::aside_name(&repo.root, original, &names, &taken)?;
+                    index.put(&to, &entry.mode, &entry.oid)?;
+                    let (path, to) = (original.to_string(), to);
+                    links.push(if mine_moved {
+                        crate::app_dir::Noted::MineBesideTheirFolder { path, to }
+                    } else {
+                        crate::app_dir::Noted::TheirsBesideMyFolder { path, to }
+                    });
+                }
+            }
             for (path, [base, mine, theirs_entry]) in stages {
                 // Mine or theirs a link (or a repository): nobody can see
                 // or settle that in the app. A link only in the base is
@@ -601,7 +645,10 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                     continue;
                 }
                 let bytes = |entry: &Option<Entry>| entry.as_ref().map(|entry| repo.blob(&entry.oid)).transpose();
-                let (b, m, t) = (bytes(&base)?, bytes(&mine)?, bytes(&theirs_entry)?);
+                // A repository (`160000`) only in the base has no bytes: no
+                // file there to merge from.
+                let base_file = base.clone().filter(|entry| entry.mode != "160000");
+                let (b, m, t) = (bytes(&base_file)?, bytes(&mine)?, bytes(&theirs_entry)?);
                 // The file's mode (executable or not): theirs where they
                 // changed it, else mine.
                 let mode = match (&base, &mine, &theirs_entry) {

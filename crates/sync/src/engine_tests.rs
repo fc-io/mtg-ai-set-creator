@@ -26,6 +26,23 @@ mod safety;
 #[path = "links_tests.rs"]
 mod links;
 
+/// Tests only: writes `text` at `path` as a program (mode 755), through a
+/// child, never this process: a file this process has open for writing
+/// is inherited by whatever another test's thread starts at that moment,
+/// and running it then fails with "Text file busy" on Linux.
+#[cfg(unix)]
+fn write_program(path: &std::path::Path, text: &str) {
+    use std::io::Write as _;
+    let mut writer = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    writer.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+    assert!(writer.wait().unwrap().success(), "couldn't write {}", path.display());
+}
+
 const ANGEL: &str = "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
 rules_text = \"Flying, vigilance\"\nflavor_text = \"Wings.\"\npower = \"4\"\ntoughness = \"4\"\n";
 
@@ -388,11 +405,8 @@ fn refuse_pushes(person: &Person, dir: &Path, refuse: bool) {
         person.repo.git(&["config", "--unset", "remote.origin.receivepack"]).unwrap();
         return;
     }
-    use std::os::unix::fs::PermissionsExt as _;
     let script = dir.join("refuse-push");
-    std::fs::write(&script, "#!/bin/sh\necho 'ERROR: Permission to fc-io/test.git denied to anna.' >&2\nexit 1\n")
-        .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&script, "#!/bin/sh\necho 'ERROR: Permission to fc-io/test.git denied to anna.' >&2\nexit 1\n");
     person.repo.set_config("remote.origin.receivepack", &script.to_string_lossy()).unwrap();
 }
 
@@ -482,12 +496,10 @@ fn the_first_sync_to_an_empty_repository_pushes_main() {
 /// an `ls-remote` each run its `upload-pack` once.
 #[cfg(unix)]
 fn count_asks(person: &Person, dir: &Path) -> impl Fn() -> usize {
-    use std::os::unix::fs::PermissionsExt as _;
     let log = dir.join("upload-pack.log");
     let script = dir.join("count-upload-pack");
     let text = format!("#!/bin/sh\necho asked >> '{}'\nexec git upload-pack \"$@\"\n", log.to_string_lossy());
-    std::fs::write(&script, text).unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&script, &text);
     person.repo.set_config("remote.origin.uploadpack", &script.to_string_lossy()).unwrap();
     move || std::fs::read_to_string(&log).map_or(0, |text| text.lines().count())
 }

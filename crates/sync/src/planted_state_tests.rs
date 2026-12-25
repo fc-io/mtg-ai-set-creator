@@ -159,3 +159,31 @@ fn a_choice_this_run_didnt_make_settles_nothing() {
     assert_eq!(loaded.files[0].resolution, Some(Resolution::Mine));
     finish(&carol.repo, &carol.history, &loaded).unwrap();
 }
+
+/// Choices made in an earlier run of the app (written by it, kept beside
+/// its settings) still count after a restart; a state changed since by
+/// anything else doesn't.
+#[test]
+fn choices_made_before_a_restart_still_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join("app settings/merge-choices");
+    crate::conflict::TEST_CHOICES_DIR.with(|at| *at.borrow_mut() = Some(kept));
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let mut state = MergeState::load(&carol.root).unwrap();
+    state.files[0].resolution = Some(Resolution::Mine);
+    state.save(&carol.root).unwrap();
+    // A restart.
+    crate::conflict::forget_this_run(&MergeState::path(&carol.root));
+    let loaded = MergeState::load(&carol.root).unwrap();
+    assert_eq!(loaded.files[0].resolution, Some(Resolution::Mine), "kept across the restart");
+    // Changed by anything but the app: nothing counts.
+    let mut planted = loaded.clone();
+    planted.files[0].resolution = Some(Resolution::Merged("planted".into()));
+    std::fs::write(MergeState::path(&carol.root), serde_json::to_string(&planted).unwrap()).unwrap();
+    assert_eq!(MergeState::load(&carol.root).unwrap().files[0].resolution, None);
+    crate::conflict::TEST_CHOICES_DIR.with(|at| *at.borrow_mut() = None);
+}

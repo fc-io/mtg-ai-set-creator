@@ -11,10 +11,8 @@ use super::*;
 /// A program planted under `tag`: notes its runs in `marker`, then fails.
 #[cfg(unix)]
 fn program(dir: &Path, marker: &Path, tag: &str) -> String {
-    use std::os::unix::fs::PermissionsExt as _;
     let path = dir.join(format!("{tag}.sh"));
-    std::fs::write(&path, format!("#!/bin/sh\necho \"{tag} $*\" >> '{}'\nexit 1\n", marker.display())).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&path, &format!("#!/bin/sh\necho \"{tag} $*\" >> '{}'\nexit 1\n", marker.display()));
     path.display().to_string()
 }
 
@@ -84,7 +82,6 @@ fn a_remote_that_would_run_a_program_never_does() {
 /// `ssh.log`. No network.
 #[cfg(unix)]
 fn stand_in_ssh(dir: &Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt as _;
     let path = dir.join("stand-in-ssh");
     let script = format!(
         "#!/bin/sh\n{{ echo \"ARGS $*\"; env | grep -E '^(GIT_CONFIG_|SSH_ASKPASS)'; }} >> '{}'\n\
@@ -92,8 +89,7 @@ fn stand_in_ssh(dir: &Path) -> PathBuf {
          exec env -i PATH=\"$PATH\" HOME=\"$HOME\" GIT_PROTOCOL=\"$GIT_PROTOCOL\" sh -c \"$last\"\n",
         dir.join("ssh.log").display()
     );
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&path, &script);
     path
 }
 
@@ -270,15 +266,12 @@ fn the_token_never_goes_with_an_ssh_sync() {
 #[cfg(unix)]
 #[test]
 fn ssh_refusing_is_told_as_ssh_not_as_signing_in() {
-    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, _anna) = two_people(dir.path());
     let remote = fredrik.repo.config("remote.origin.url").unwrap();
     over_ssh(&fredrik, &remote, false);
     let refusing = dir.path().join("refusing-ssh");
-    std::fs::write(&refusing, "#!/bin/sh\necho 'git@github.com: Permission denied (publickey).' >&2\nexit 255\n")
-        .unwrap();
-    std::fs::set_permissions(&refusing, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&refusing, "#!/bin/sh\necho 'git@github.com: Permission denied (publickey).' >&2\nexit 255\n");
     let outcome = card::git::with_env(&[("GIT_SSH_COMMAND", Some(refusing.as_os_str()))], || fredrik.sync());
     let told = |message: &str| message.contains("Permission denied (publickey)") && message.contains("ssh-add");
     assert!(matches!(&outcome, Outcome::Failed(message) if told(message)), "{outcome:?}");
@@ -291,7 +284,6 @@ fn ssh_refusing_is_told_as_ssh_not_as_signing_in() {
 #[cfg(unix)]
 #[test]
 fn a_program_the_set_brought_never_runs_through_an_empty_path_entry() {
-    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let marker = dir.path().join("ran");
     let (fredrik, _anna) = two_people(dir.path());
@@ -299,9 +291,7 @@ fn a_program_the_set_brought_never_runs_through_an_empty_path_entry() {
     over_ssh(&fredrik, &remote, false);
     for name in ["git", "ssh"] {
         let planted = fredrik.root.join(name);
-        std::fs::write(&planted, format!("#!/bin/sh\necho \"set's {name} $*\" >> '{}'\nexit 1\n", marker.display()))
-            .unwrap();
-        std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&planted, &format!("#!/bin/sh\necho \"set's {name} $*\" >> '{}'\nexit 1\n", marker.display()));
     }
     // The person's own ssh, named so in a folder of its own on PATH.
     let bin = dir.path().join("bin");
