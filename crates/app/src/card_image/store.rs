@@ -198,6 +198,27 @@ mod tests {
         assert!(load_disk(dir.path(), &newer, (20, 28)).is_some());
     }
 
+    /// A render comes back from disk exactly: every channel of every
+    /// pixel, the clear corners and half see-through edges too.
+    #[test]
+    fn a_render_round_trips_through_the_disk_exactly() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = blake3::hash(b"exact");
+        let mut seed = 0x2545_f491_u32;
+        let image = RgbaImage::from_fn(37, 52, |x, y| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let [r, g, b, a] = seed.to_le_bytes();
+            match (x + y) % 4 {
+                0 => image::Rgba([0, 0, 0, 0]),
+                1 => image::Rgba([r, g, b, 255]),
+                _ => image::Rgba([r, g, b, a]),
+            }
+        });
+        save_disk(dir.path(), &key, &image).unwrap();
+        let loaded = load_disk(dir.path(), &key, (37, 52)).unwrap();
+        assert!(loaded == image);
+    }
+
     #[test]
     fn downscale_shrinks_but_never_enlarges() {
         let full = image(744, 1039, 50);
