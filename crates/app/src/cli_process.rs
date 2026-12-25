@@ -1,14 +1,17 @@
 //! Running the CLIs the agent, the bots and the art backends use
 //! (`claude`, `codex`, `curl`, `mflux-generate`) as child processes, each
-//! with whatever it starts in turn ([`Process`]): guarded so all of it is
-//! killed when its answer is dropped (canceled) or the app quits
+//! with whatever it starts in turn ([`Process`]): guarded from the instant
+//! it exists until it has exited, so all of it is killed when its answer
+//! is dropped (canceled), at its time limit or when the app quits
 //! ([`KillOnDrop`], [`kill_all`]), and the agent's streamed line by line
 //! ([`stream_lines`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::channel::oneshot;
@@ -18,8 +21,9 @@ use futures::channel::oneshot;
 /// the child isn't enough: npm's `codex` is `node codex.js` running the
 /// real `codex` (and [`crate::find_bin::command`] runs it so on Windows),
 /// which would go on with the request, on the person's plan, and hold the
-/// output pipe open.
-pub(crate) struct Process {
+/// output pipe open. Private: only [`KillOnDrop::spawn`] starts one, so
+/// none runs unguarded.
+struct Process {
     child: Child,
     /// Its process group (its own id) is in [`group`]'s list.
     #[cfg(unix)]
@@ -30,7 +34,7 @@ pub(crate) struct Process {
 
 impl Process {
     /// Starts `command` with stdin, stdout and stderr piped.
-    pub(crate) fn spawn(command: &mut Command) -> std::io::Result<Self> {
+    fn spawn(command: &mut Command) -> std::io::Result<Self> {
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         // Its own group also keeps the terminal's Ctrl-C from reaching it
         // when the app runs in one: [`group`] passes that on.
@@ -47,18 +51,18 @@ impl Process {
     }
 
     /// Its stdin, stdout and stderr (once).
-    pub(crate) fn pipes(&mut self) -> (ChildStdin, ChildStdout, ChildStderr) {
+    fn pipes(&mut self) -> Pipes {
         let child = &mut self.child;
-        (
-            child.stdin.take().expect("piped stdin"),
-            child.stdout.take().expect("piped stdout"),
-            child.stderr.take().expect("piped stderr"),
-        )
+        Pipes {
+            stdin: child.stdin.take().expect("piped stdin"),
+            stdout: child.stdout.take().expect("piped stdout"),
+            stderr: child.stderr.take().expect("piped stderr"),
+        }
     }
 
     /// Kills it and everything it started (as `Child::kill`, at once and
     /// for good); [`Self::wait`] then reaps it.
-    pub(crate) fn kill(&mut self) {
+    fn kill(&mut self) {
         // Not reaped yet (`wait` takes the process), so the group's id
         // can't belong to anyone else.
         #[cfg(unix)]
@@ -70,9 +74,19 @@ impl Process {
         self.child.kill().ok();
     }
 
+    /// Whether it has exited, by itself or killed. On Unix this doesn't
+    /// reap it, so its id, and its group's, stay its own until
+    /// [`Self::wait`].
+    fn exited(&mut self) -> bool {
+        #[cfg(unix)]
+        return group::exited(self.child.id());
+        #[cfg(not(unix))]
+        return !matches!(self.child.try_wait(), Ok(None));
+    }
+
     /// Waits for it to exit. What it left running when it exited by itself
     /// goes on.
-    pub(crate) fn wait(mut self) -> std::io::Result<ExitStatus> {
+    fn wait(mut self) -> std::io::Result<ExitStatus> {
         #[cfg(unix)]
         self.unlist();
         let status = self.child.wait();
@@ -99,42 +113,151 @@ impl Drop for Process {
     }
 }
 
-/// Kills the process when the answer is dropped (canceled) before it's
-/// done.
-pub(crate) struct KillOnDrop(Arc<Mutex<Option<Process>>>);
+/// A CLI's stdin, stdout and stderr.
+pub(crate) struct Pipes {
+    pub(crate) stdin: ChildStdin,
+    pub(crate) stdout: ChildStdout,
+    pub(crate) stderr: ChildStderr,
+}
 
-/// Every process a [`KillOnDrop`] guards, so quitting can kill them all
+/// How a CLI ended ([`Running::wait`]).
+pub(crate) enum Ended {
+    /// By itself.
+    Exited(ExitStatus),
+    /// Killed at its time limit.
+    TimedOut,
+    /// Killed as its answer was dropped (canceled) or the app quit.
+    Stopped,
+}
+
+/// What the threads running a CLI share.
+struct Shared {
+    /// The CLI until it is reaped: taken by [`Running::wait`] once it has
+    /// exited, or by whoever kills it but its time limit (to reap it too).
+    process: Mutex<Option<Process>>,
+    /// It was killed at its time limit.
+    timed_out: AtomicBool,
+}
+
+impl Shared {
+    fn process(&self) -> MutexGuard<'_, Option<Process>> {
+        self.process.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Kills it with what it started and reaps it, unless that is done.
+    fn stop(&self) {
+        let process = self.process().take();
+        if let Some(mut process) = process {
+            process.kill();
+            process.wait().ok();
+        }
+    }
+}
+
+/// A CLI started by [`KillOnDrop::spawn`], for the threads that read it
+/// and wait for it.
+#[derive(Clone)]
+pub(crate) struct Running(Arc<Shared>);
+
+impl Running {
+    /// Waits for it to exit, guarded all along: its output closing doesn't
+    /// mean it has exited, nor has what it started, and a drop of its
+    /// [`KillOnDrop`], [`kill_all`] or its time limit kills it meanwhile.
+    pub(crate) fn wait(&self) -> std::io::Result<Ended> {
+        let mut pause = Duration::from_millis(1);
+        loop {
+            let exited = {
+                let mut process = self.0.process();
+                let exited = match process.as_mut() {
+                    None => return Ok(Ended::Stopped),
+                    Some(running) => running.exited(),
+                };
+                if exited { process.take() } else { None }
+            };
+            if let Some(process) = exited {
+                let status = process.wait()?;
+                return Ok(if self.0.timed_out.load(SeqCst) { Ended::TimedOut } else { Ended::Exited(status) });
+            }
+            std::thread::sleep(pause);
+            pause = (pause * 2).min(Duration::from_millis(50));
+        }
+    }
+}
+
+/// Kills the CLI, with what it started, when the answer is dropped
+/// (canceled) before it has exited.
+pub(crate) struct KillOnDrop(Running);
+
+/// Every CLI a [`KillOnDrop`] guards, so quitting can kill them all
 /// ([`kill_all`]): the app exits without dropping its tasks.
-static GUARDED: Mutex<Vec<Weak<Mutex<Option<Process>>>>> = Mutex::new(Vec::new());
+static GUARDED: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
 
 impl KillOnDrop {
-    pub(crate) fn new(child: Arc<Mutex<Option<Process>>>) -> Self {
-        if let Ok(mut guarded) = GUARDED.lock() {
-            guarded.retain(|child| child.strong_count() > 0);
-            guarded.push(Arc::downgrade(&child));
+    /// Starts `command` with stdin, stdout and stderr piped, guarded from
+    /// the instant it exists: [`GUARDED`] is held from before it starts
+    /// until it is listed there, and [`kill_all`] takes it first, so a quit
+    /// as it starts kills it rather than missing it. With `limit` it is
+    /// killed when it runs longer, its exit included ([`Ended::TimedOut`]).
+    pub(crate) fn spawn(command: &mut Command, limit: Option<Duration>) -> std::io::Result<(Self, Pipes)> {
+        let (guard, pipes) = {
+            let mut guarded = GUARDED.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut process = Process::spawn(command)?;
+            #[cfg(test)]
+            std::thread::sleep(tests::SPAWN_PAUSE.get());
+            let pipes = process.pipes();
+            let shared = Arc::new(Shared { process: Mutex::new(Some(process)), timed_out: AtomicBool::new(false) });
+            guarded.retain(|shared| shared.strong_count() > 0);
+            guarded.push(Arc::downgrade(&shared));
+            (Self(Running(shared)), pipes)
+        };
+        if let Some(limit) = limit {
+            // Failing, `guard` kills it as it goes.
+            guard.kill_after(limit)?;
         }
-        Self(child)
+        Ok((guard, pipes))
+    }
+
+    pub(crate) fn running(&self) -> Running {
+        self.0.clone()
+    }
+
+    /// Kills it `limit` from now, unless it has been reaped by then.
+    fn kill_after(&self, limit: Duration) -> std::io::Result<()> {
+        let shared = Arc::downgrade(&self.0.0);
+        let deadline = Instant::now() + limit;
+        std::thread::Builder::new().name("cli-time-limit".into()).spawn(move || {
+            while let Some(shared) = shared.upgrade() {
+                let now = Instant::now();
+                {
+                    let mut process = shared.process();
+                    let Some(running) = process.as_mut() else { return };
+                    if now >= deadline {
+                        // Killed, not taken: [`Running::wait`] reaps it.
+                        shared.timed_out.store(true, SeqCst);
+                        running.kill();
+                        return;
+                    }
+                }
+                drop(shared);
+                std::thread::sleep((deadline - now).min(Duration::from_millis(200)));
+            }
+        })?;
+        Ok(())
     }
 }
 
 /// Kills every CLI still running (the agent's, the bots', the art's) and
 /// what it started, when the app quits. Safe to call more than once.
 pub fn kill_all() {
-    let guarded = GUARDED.lock().map(|mut guarded| std::mem::take(&mut *guarded)).unwrap_or_default();
-    for child in guarded.iter().filter_map(Weak::upgrade) {
-        if let Some(mut process) = child.lock().ok().and_then(|mut child| child.take()) {
-            process.kill();
-            process.wait().ok();
-        }
+    let guarded = std::mem::take(&mut *GUARDED.lock().unwrap_or_else(PoisonError::into_inner));
+    for shared in guarded.iter().filter_map(Weak::upgrade) {
+        shared.stop();
     }
 }
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
-        if let Some(mut process) = self.0.lock().ok().and_then(|mut child| child.take()) {
-            process.kill();
-            process.wait().ok();
-        }
+        self.0.0.stop();
     }
 }
 
@@ -191,6 +314,30 @@ mod group {
         // once this is 0; it runs no longer than 64 loads and kills.
         while KILLING.load(SeqCst) > 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// Whether process `id`, a child of the app not reaped yet, has exited
+    /// (by itself or killed). It stays unreaped (`WNOWAIT`), so its id,
+    /// and its group's, can't go to another process before
+    /// [`super::Process::wait`] reaps it.
+    pub(super) fn exited(id: u32) -> bool {
+        loop {
+            // SAFETY: plain data, zeroed: `si_signo` stays 0 unless an exit
+            // is reported (`WNOHANG` returns at once otherwise).
+            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            // SAFETY: a plain system call, writing `info`.
+            let done = unsafe {
+                libc::waitid(libc::P_PID, id as libc::id_t, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT)
+            };
+            if done == 0 {
+                return info.si_signo != 0;
+            }
+            // Any other error (no such child: reaped elsewhere) counts as
+            // exited, for `wait` to report.
+            if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+                return true;
+            }
         }
     }
 
@@ -345,8 +492,9 @@ pub(crate) fn last_lines(text: &str, count: usize) -> String {
 /// exited, `finish` makes the answer from `state` and its stderr. Stdin is
 /// written and stderr read on threads of their own, so a CLI that writes a
 /// lot to one while the other is full can't block it. The process is
-/// killed if the future is dropped first, or the app quits. `label` names
-/// it in errors ("the Claude CLI thread stopped") and its thread.
+/// killed if the future is dropped before it has exited (its output
+/// closing isn't enough), or the app quits. `label` names it in errors
+/// ("the Claude CLI thread stopped") and its thread.
 pub(crate) async fn stream_lines<S, T>(
     mut command: Command,
     bin: &Path,
@@ -360,10 +508,9 @@ where
     S: Send + 'static,
     T: Send + 'static,
 {
-    let mut process = Process::spawn(&mut command).with_context(|| format!("couldn't start {}", bin.display()))?;
-    let (mut stdin, stdout, mut stderr) = process.pipes();
-    let child = Arc::new(Mutex::new(Some(process)));
-    let guard = KillOnDrop::new(child.clone());
+    let (guard, Pipes { mut stdin, stdout, mut stderr }) =
+        KillOnDrop::spawn(&mut command, None).with_context(|| format!("couldn't start {}", bin.display()))?;
+    let running = guard.running();
 
     let (done_tx, done_rx) = oneshot::channel();
     std::thread::Builder::new().name(label.to_lowercase().replace(' ', "-")).spawn(move || {
@@ -382,9 +529,7 @@ where
             }
             writer.join().ok();
             let errors = errors.join().unwrap_or_default();
-            if let Some(process) = child.lock().ok().and_then(|mut child| child.take()) {
-                process.wait().ok();
-            }
+            running.wait().ok();
             finish(state, &errors)
         })();
         done_tx.send(result).ok();
@@ -404,6 +549,17 @@ pub(crate) mod tests {
     #[cfg(unix)]
     pub(crate) static GUARDED_CHILDREN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
+    thread_local! {
+        /// How long [`KillOnDrop::spawn`] pauses, on this thread, between
+        /// starting a CLI and listing it: where a quit used to miss it.
+        pub(super) static SPAWN_PAUSE: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+    }
+
+    /// The id of the CLI `guard` guards, not reaped yet.
+    fn pid_of(guard: &KillOnDrop) -> u32 {
+        guard.0.0.process().as_ref().expect("not reaped").child.id()
+    }
+
     /// A fake CLI at `dir/name`: a shell script running `body`.
     #[cfg(unix)]
     pub(crate) fn fake_cli(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
@@ -414,20 +570,113 @@ pub(crate) mod tests {
         bin
     }
 
+    /// A fake CLI whose output says it is done while it isn't: it says its
+    /// id in `dir/pid`, writes `started`, closes its stdout and stderr, then
+    /// writes `dir/waiting` a second later and `dir/late` 5 s after that,
+    /// unless it is killed.
+    #[cfg(unix)]
+    pub(crate) fn cli_closing_its_output(dir: &Path) -> std::path::PathBuf {
+        let [pid, waiting, late] = ["pid", "waiting", "late"].map(|name| dir.join(name).display().to_string());
+        let body = format!(
+            "echo $$ > '{pid}'\necho started\nexec >&- 2>&-\nsleep 1\n: > '{waiting}'\nsleep 5\necho late > '{late}'"
+        );
+        fake_cli(dir, "closing", &body)
+    }
+
+    /// Waits for `path` to be there.
+    pub(crate) fn wait_for(path: &Path) {
+        let started = std::time::Instant::now();
+        while !path.exists() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(20), "no {}", path.display());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// The id in `path`, once the CLI's own process has written it.
+    #[cfg(unix)]
+    pub(crate) fn pid_in(path: &Path) -> i32 {
+        let started = std::time::Instant::now();
+        loop {
+            if let Some(pid) = std::fs::read_to_string(path).ok().and_then(|text| text.trim().parse().ok()) {
+                return pid;
+            }
+            assert!(started.elapsed() < std::time::Duration::from_secs(20), "the CLI's own process didn't start");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// Process `pid` was killed with its CLI: it never writes `dir/late`.
+    /// Checked once it is gone, or (killed, but not yet reaped by the
+    /// system) once it would have written.
+    #[cfg(unix)]
+    pub(crate) fn assert_killed_with_the_cli(pid: i32, dir: &Path) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(7);
+        // SAFETY: signal 0 only asks whether the process is there.
+        while std::time::Instant::now() < deadline && unsafe { libc::kill(pid, 0) } == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!dir.join("late").exists(), "what the CLI started went on after it was killed");
+    }
+
+    /// Dropping the answer kills a CLI that closed its output but hasn't
+    /// exited: it is guarded until it has.
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_answer_kills_a_cli_that_closed_its_output() {
+        let _children = GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let bin = cli_closing_its_output(dir.path());
+        let mut answer = Box::pin(stream_lines(
+            Command::new(&bin),
+            &bin,
+            "Closing CLI",
+            String::new(),
+            Vec::new(),
+            |lines: &mut Vec<String>, line| lines.push(line.to_string()),
+            |lines, _| Ok(lines),
+        ));
+        assert!(futures::FutureExt::now_or_never(&mut answer).is_none(), "still running");
+        // Its output closed a second ago: the answer waits for it to exit.
+        wait_for(&dir.path().join("waiting"));
+        drop(answer);
+        assert_killed_with_the_cli(pid_in(&dir.path().join("pid")), dir.path());
+    }
+
     #[cfg(unix)]
     #[test]
     fn quitting_kills_the_guarded_children() {
         let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
-        let child = Process::spawn(Command::new("sleep").arg("10")).unwrap();
-        let pid = child.child.id();
-        let child = Arc::new(Mutex::new(Some(child)));
-        let guard = KillOnDrop::new(child.clone());
+        let (guard, _pipes) = KillOnDrop::spawn(Command::new("sleep").arg("10"), None).unwrap();
+        let pid = pid_of(&guard);
         kill_all();
-        assert!(child.lock().unwrap().is_none());
+        assert!(matches!(guard.running().wait(), Ok(Ended::Stopped)));
         // Gone: `kill -0` finds no such process.
         let alive = Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().unwrap();
         assert!(!alive.success());
-        drop(guard);
+    }
+
+    /// A quit as a CLI starts kills it: it is guarded from the instant it
+    /// exists. [`SPAWN_PAUSE`] holds [`KillOnDrop::spawn`] after the CLI
+    /// has started and before it is listed, where a quit used to miss it.
+    #[cfg(unix)]
+    #[test]
+    fn a_quit_as_a_cli_starts_kills_it() {
+        let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let [pid, late] = ["pid", "late"].map(|name| dir.path().join(name).display().to_string());
+        let bin = fake_cli(dir.path(), "starting", &format!("echo $$ > '{pid}'\nsleep 6\necho late > '{late}'"));
+        let starting = std::thread::spawn(move || {
+            SPAWN_PAUSE.set(Duration::from_secs(1));
+            let (guard, _pipes) = KillOnDrop::spawn(&mut Command::new(bin), None).unwrap();
+            let ended = guard.running().wait();
+            (guard, ended)
+        });
+        // It runs (it wrote its id) while the spawn is still paused.
+        let pid = pid_in(&dir.path().join("pid"));
+        kill_all();
+        let (_guard, ended) = starting.join().unwrap();
+        assert!(matches!(ended, Ok(Ended::Stopped)), "the CLI ran on after the quit");
+        assert_killed_with_the_cli(pid, dir.path());
     }
 
     /// A test's app ending kills no CLI. `#[gpui_kit::test]` ends each
@@ -451,17 +700,15 @@ pub(crate) mod tests {
             })
             .detach();
         });
-        let child = Arc::new(Mutex::new(Some(Process::spawn(Command::new("sleep").arg("10")).unwrap())));
-        let guard = KillOnDrop::new(child.clone());
+        let (guard, _pipes) = KillOnDrop::spawn(Command::new("sleep").arg("10"), None).unwrap();
         // What the test macro does as a test ends.
         cx.update(|cx| cx.quit());
         cx.run_until_parked();
         assert!(!quit.get(), "a test's app ending ran its quit hooks");
-        assert!(child.lock().unwrap().is_some(), "a test's app ending killed a CLI");
+        assert!(guard.0.0.process().is_some(), "a test's app ending killed a CLI");
         cx.quit();
         assert!(quit.get());
-        assert!(child.lock().unwrap().is_none(), "quitting for real kills it");
-        drop(guard);
+        assert!(guard.0.0.process().is_none(), "quitting for real kills it");
     }
 
     /// Never `kill(0)` (the app's own group), `kill(-1)` (every process)
@@ -501,9 +748,21 @@ pub(crate) mod tests {
         killed.wait().unwrap();
         assert!(!group::listed(pid));
 
-        let child = Arc::new(Mutex::new(Some(Process::spawn(Command::new("sleep").arg("10")).unwrap())));
-        let pid = child.lock().unwrap().as_ref().unwrap().child.id();
-        drop(KillOnDrop::new(child));
+        let (guard, _pipes) = KillOnDrop::spawn(Command::new("sleep").arg("10"), None).unwrap();
+        let pid = pid_of(&guard);
+        drop(guard);
+        assert!(!group::listed(pid));
+
+        // Exited but not yet reaped (`Running::wait` hasn't looked): still
+        // listed, and its id still its own.
+        let (guard, _pipes) = KillOnDrop::spawn(&mut Command::new("true"), None).unwrap();
+        let pid = pid_of(&guard);
+        while !group::exited(pid) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(group::listed(pid));
+        assert!(guard.0.0.process().is_some());
+        assert!(matches!(guard.running().wait(), Ok(Ended::Exited(status)) if status.success()));
         assert!(!group::listed(pid));
     }
 

@@ -19,15 +19,20 @@ impl DraftView {
             // the library's changes with the rest.
             DeckEvent::Changed => cx.notify(),
             DeckEvent::EditCard(path) => cx.emit(DraftEvent::Open(path.clone())),
-            DeckEvent::Play(stem) => {
+            DeckEvent::Play(stem, told) => {
                 this.open_constructed_games(cx);
                 if let Some(games) = this.constructed_games().cloned() {
-                    games.update(cx, |games, _| games.setup_with_deck(stem));
+                    games.update(cx, |games, _| games.setup_with_deck(stem, told.clone()));
                 }
             }
             DeckEvent::Show => this.open_decks(None, cx),
         })
         .detach();
+        // The builder's answer when the window is asked to close.
+        let builder = decks.downgrade();
+        self.on_close_check(std::rc::Rc::new(move |_, cx| {
+            builder.update(cx, |builder, cx| builder.may_close(cx)).unwrap_or(true)
+        }));
         // Edits kept when Play Mode last closed: it opens on the Decks page,
         // which says so, once whatever else it opens on has.
         let tell = decks.read(cx).notice_unseen;

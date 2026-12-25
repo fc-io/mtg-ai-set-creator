@@ -46,10 +46,11 @@ fn dot(color: card::mana::ManaColor) -> Div {
 }
 
 /// What a deck's row says of its colors beside their dots: "Colorless" for
-/// a deck whose spells have no color; nothing for one with colors (the dots
-/// say them), with no spells (empty, or lands alone) or that doesn't read.
+/// a deck whose spells have no color ([`DeckSummary::is_colorless`]);
+/// nothing for one with colors (the dots say them), with no spells (empty,
+/// or lands alone) or that doesn't read.
 pub(crate) fn color_note(deck: &DeckSummary) -> Option<&'static str> {
-    (deck.error.is_none() && deck.colors.is_empty() && deck.spells > 0).then_some("Colorless")
+    deck.is_colorless().then_some("Colorless")
 }
 
 impl DeckView {
@@ -89,7 +90,7 @@ impl DeckView {
             DeckAction::Open => self.open_deck(stem, cx),
             DeckAction::Play => {
                 self.save_now(cx);
-                cx.emit(DeckEvent::Play(stem.to_owned()));
+                cx.emit(DeckEvent::Play(stem.to_owned(), None));
                 Ok(())
             }
             DeckAction::Rename => {

@@ -2343,15 +2343,27 @@ Claude and Codex CLIs do. Others ignore `chat`.
 pressed Stop: release whatever is running (kill the process, abort the
 request) in a `Drop` impl, as `cli_process::KillOnDrop` does (the Claude
 and Codex backends run their CLI through `cli_process::stream_lines`,
-which guards it, and the art backends and Play Mode's bots through
-`art::process`). Killing a CLI kills what it started too
-(`cli_process::Process`: a process group of its own on Unix, a job object
-on Windows), so a stopped request really stops rather than finishing on
-the user's plan: npm's `codex` is `node` running the real `codex`. That
-holds for Stop, a timeout, pausing or closing a draft, leaving or closing
-a game, quitting (the app's quit hook calls `cli_process::kill_all`) and a
-signal that ends the app, such as Ctrl-C in the terminal running a
-subcommand.
+which guards it, and the art backends, Play Mode's bots and the model
+list through `art::process`). `KillOnDrop::spawn` is the only way to
+start one, and it guards the CLI from the instant it exists until it has
+exited (its output closing isn't enough): a quit as it starts, or after
+it closed its output, still kills it, and a time limit covers the whole
+run. Killing a CLI kills what it started too (a process group of its own
+on Unix, a job object on Windows), so a stopped request really stops
+rather than finishing on the user's plan: npm's `codex` is `node` running
+the real `codex`. That holds for Stop, a timeout, pausing or closing a
+draft, leaving or closing a game, quitting (the app's quit hook calls
+`cli_process::kill_all`) and a signal that ends the app, such as Ctrl-C
+in the terminal running a subcommand.
+
+Run from a terminal, the app keeps each CLI out of the terminal's
+foreground process group, so a tool a CLI runs that prompts there
+(`sudo`, say) is stopped as it reads and waits until Stop, the request's
+time limit (the agent's chat has none) or quitting kills it; the Codex
+and Claude CLIs themselves never read the terminal, their input and
+output being pipes. Ctrl-Z suspends the app but not its CLIs, which go on
+with a request already sent until their output pipe fills, and end with
+the app on Ctrl-C, `kill` or the terminal closing.
 
 For example, an Anthropic API backend (`agent/anthropic_api.rs`) using
 `ANTHROPIC_API_KEY`:

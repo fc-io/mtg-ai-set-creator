@@ -1,20 +1,18 @@
 //! Running a command for a backend (`curl`, `mflux-generate`, `codex`) on a
 //! thread of its own: its input on stdin, its output collected, and the
-//! process, with whatever it started ([`Process`]), killed when the future
-//! is dropped (canceled), the app quits or, with [`run_for`], when it
-//! takes too long.
+//! process, with whatever it started, killed when the future is dropped
+//! (canceled), the app quits or, with [`run_for`], when it takes too long
+//! ([`KillOnDrop`]).
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::channel::oneshot;
 
-use crate::cli_process::{KillOnDrop, Process, last_lines};
+use crate::cli_process::{Ended, KillOnDrop, Pipes, last_lines};
 
 /// Runs `command` with `input` on stdin; its stdout if it exits with 0,
 /// else an error with the end of its stderr (and stdout, where HTTP error
@@ -43,33 +41,13 @@ impl std::fmt::Display for TimedOut {
 
 impl std::error::Error for TimedOut {}
 
-/// [`run`], killing the process if it runs longer than `timeout` (a
-/// [`TimedOut`] error).
+/// [`run`], killing the process if it runs longer than `timeout`, its
+/// exit included (a [`TimedOut`] error).
 pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Duration>) -> anyhow::Result<Vec<u8>> {
     let program = command.get_program().to_string_lossy().into_owned();
-    let mut process = Process::spawn(&mut command).with_context(|| format!("couldn't start {program}"))?;
-    let (mut stdin, mut stdout, mut stderr) = process.pipes();
-    let child = Arc::new(Mutex::new(Some(process)));
-    let guard = KillOnDrop::new(child.clone());
-    let finished = Arc::new(AtomicBool::new(false));
-    let timed_out = Arc::new(AtomicBool::new(false));
-    if let Some(timeout) = timeout {
-        let (child, finished, timed_out) = (child.clone(), finished.clone(), timed_out.clone());
-        std::thread::Builder::new().name("art-timeout".into()).spawn(move || {
-            let deadline = Instant::now() + timeout;
-            while !finished.load(Ordering::Relaxed) {
-                if Instant::now() >= deadline {
-                    // Killed, not taken: the reader still waits for it.
-                    if let Some(process) = child.lock().ok().as_mut().and_then(|child| child.as_mut()) {
-                        timed_out.store(true, Ordering::Relaxed);
-                        process.kill();
-                    }
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(200));
-            }
-        })?;
-    }
+    let (guard, Pipes { mut stdin, mut stdout, mut stderr }) =
+        KillOnDrop::spawn(&mut command, timeout).with_context(|| format!("couldn't start {program}"))?;
+    let running = guard.running();
     let (done_tx, done_rx) = oneshot::channel();
     let name = program.clone();
     std::thread::Builder::new().name("art-process".into()).spawn(move || {
@@ -88,15 +66,11 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
             stdout.read_to_end(&mut out)?;
             writer.join().ok();
             let errors = errors.join().unwrap_or_default();
-            let status = child.lock().ok().and_then(|mut child| child.take()).map(Process::wait).transpose()?;
-            match status {
-                _ if timed_out.load(Ordering::Relaxed) => {
-                    Err(TimedOut { program, timeout: timeout.unwrap_or_default(), out }.into())
-                }
-                Some(status) if status.success() => Ok(out),
-                // Taken by the guard: canceled.
-                None => bail!("{program} was stopped"),
-                Some(status) => {
+            match running.wait()? {
+                Ended::TimedOut => Err(TimedOut { program, timeout: timeout.unwrap_or_default(), out }.into()),
+                Ended::Exited(status) if status.success() => Ok(out),
+                Ended::Stopped => bail!("{program} was stopped"),
+                Ended::Exited(status) => {
                     let body = String::from_utf8_lossy(&out);
                     let detail = [errors.trim(), body.trim()]
                         .into_iter()
@@ -107,7 +81,6 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
                 }
             }
         })();
-        finished.store(true, Ordering::Relaxed);
         done_tx.send(result).ok();
     })?;
     let result = done_rx.await.map_err(|_| anyhow!("the {program} thread stopped"))?;
@@ -229,7 +202,11 @@ pub async fn get(url: &str) -> anyhow::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+    #[cfg(unix)]
+    use crate::cli_process::tests::{assert_killed_with_the_cli, cli_closing_its_output, pid_in, wait_for};
 
     // These two run `cat`, `sh` and `sleep`, which Windows lacks.
     #[test]
@@ -272,30 +249,39 @@ mod tests {
         Command::new(crate::cli_process::tests::fake_cli(dir, "cli", &body))
     }
 
-    /// The id in `path`, once the CLI's own process has written it.
+    /// The time limit covers the whole run: a CLI that closed its output
+    /// but hasn't exited is stopped at the limit too.
+    #[test]
     #[cfg(unix)]
-    fn pid_in(path: &Path) -> i32 {
+    fn a_limit_stops_a_cli_that_closed_its_output() {
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
         let started = Instant::now();
-        loop {
-            if let Some(pid) = std::fs::read_to_string(path).ok().and_then(|text| text.trim().parse().ok()) {
-                return pid;
-            }
-            assert!(started.elapsed() < Duration::from_secs(20), "the CLI's own process didn't start");
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let answer =
+            run_for(Command::new(cli_closing_its_output(dir.path())), Vec::new(), Some(Duration::from_secs(2)));
+        let err = futures::executor::block_on(answer).unwrap_err();
+        let timed_out = err.downcast_ref::<TimedOut>().expect("a TimedOut");
+        assert_eq!(timed_out.out, b"started\n");
+        assert!(started.elapsed() < Duration::from_secs(4), "took {:?}", started.elapsed());
+        assert_killed_with_the_cli(pid_in(&dir.path().join("pid")), dir.path());
     }
 
-    /// The CLI's own process `pid` was killed with it: it never writes
-    /// `late`. Checked once it is gone, or (killed, but not yet reaped by
-    /// the system) once it would have written.
+    /// Quitting kills a CLI that closed its output but hasn't exited.
+    #[test]
     #[cfg(unix)]
-    fn assert_killed_with_the_cli(pid: i32, dir: &Path) {
-        let deadline = Instant::now() + Duration::from_secs(7);
-        // SAFETY: signal 0 only asks whether the process is there.
-        while Instant::now() < deadline && unsafe { libc::kill(pid, 0) } == 0 {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!dir.join("late").exists(), "what the CLI started went on after it was killed");
+    fn quitting_kills_a_cli_that_closed_its_output() {
+        let _alone = crate::cli_process::tests::GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let command = Command::new(cli_closing_its_output(dir.path()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(futures::executor::block_on(run(command, Vec::new()))).ok());
+        // Its output closed a second ago: the answer waits for it to exit.
+        wait_for(&dir.path().join("waiting"));
+        crate::cli_process::kill_all();
+        let result = rx.recv_timeout(Duration::from_secs(2)).expect("the answer never came back");
+        let err = result.unwrap_err();
+        assert!(err.to_string().contains("was stopped"), "{err}");
+        assert_killed_with_the_cli(pid_in(&dir.path().join("pid")), dir.path());
     }
 
     #[test]

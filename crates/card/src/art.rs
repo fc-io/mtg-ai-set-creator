@@ -117,19 +117,20 @@ fn rotate_hue(rgb: [u8; 3], degrees: f32) -> [u8; 3] {
 
 /// Writes placeholder art for `frame`, picked by `seed`, as a PNG at `path`.
 pub fn write_placeholder(path: &Path, seed: &str, frame: Frame) -> anyhow::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    placeholder(seed, frame).save(path)?;
-    Ok(())
+    write_png(path, &placeholder(seed, frame))
 }
 
 /// Writes [`placeholder_version`] `version` as a PNG at `path`.
 pub fn write_placeholder_version(path: &Path, seed: &str, frame: Frame, version: u32) -> anyhow::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    placeholder_version(seed, frame, version).save(path)?;
+    write_png(path, &placeholder_version(seed, frame, version))
+}
+
+/// `image` as a PNG at `path`, never through a link there or beside it
+/// ([`crate::project::atomic_write_bytes`]).
+fn write_png(path: &Path, image: &RgbImage) -> anyhow::Result<()> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png)?;
+    crate::project::atomic_write_bytes(path, png.get_ref())?;
     Ok(())
 }
 
@@ -143,6 +144,21 @@ pub fn is_placeholder(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A set from someone else can bring a link where the art goes, to a
+    /// file outside the set that isn't there yet.
+    #[cfg(unix)]
+    #[test]
+    fn placeholder_art_replaces_a_link_at_its_name_and_never_writes_through_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (art, outside) = (dir.path().join("set/card art/bear.png"), dir.path().join("outside.png"));
+        std::fs::create_dir_all(art.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&outside, &art).unwrap();
+        write_placeholder(&art, "Bear", Frame::Green).unwrap();
+        assert!(!outside.exists(), "nothing was written outside the set");
+        assert!(std::fs::symlink_metadata(&art).unwrap().is_file());
+        assert_eq!(image::image_dimensions(&art).unwrap(), (WIDTH, HEIGHT));
+    }
 
     #[test]
     fn same_seed_same_picture() {

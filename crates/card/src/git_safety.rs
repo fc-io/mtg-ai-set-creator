@@ -123,7 +123,7 @@ pub(crate) fn unique(stem: &str) -> String {
 /// and the like in its folder) and how to remove it, if any.
 pub fn check_shared(git_dir: &Path) -> anyhow::Result<()> {
     let mut found = refused_settings(git_dir)?;
-    found.extend(odd_entries(git_dir).into_iter().map(|path| format!("the link {path}")));
+    found.extend(odd_entries(git_dir));
     if !found.is_empty() {
         bail!(refusal(&found));
     }
@@ -147,14 +147,25 @@ pub fn github_slug(url: &str) -> Option<(String, String)> {
 }
 
 /// Whether `a` and `b` name the same repository: the same GitHub
-/// `owner/name` in any of its forms, else the same address.
+/// `owner/name` in any of its encrypted forms (https, ssh), else the same
+/// address. Not an `http://` one for another address: a rewrite of
+/// `origin` to plain http would send a sync unencrypted (and without the
+/// token, which goes to https alone), so it is refused as one elsewhere.
 pub fn same_repository(a: &str, b: &str) -> bool {
+    if is_plain_http(a) || is_plain_http(b) {
+        return a == b;
+    }
     match (github_slug(a), github_slug(b)) {
         (Some((owner_a, name_a)), Some((owner_b, name_b))) => {
             owner_a.eq_ignore_ascii_case(&owner_b) && name_a.eq_ignore_ascii_case(&name_b)
         }
         _ => a == b,
     }
+}
+
+/// Whether `url` is a plain, unencrypted `http://` address.
+pub fn is_plain_http(url: &str) -> bool {
+    url.get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("http://"))
 }
 
 /// `origin`'s addresses as git will use them, its fetch address and its
@@ -205,38 +216,103 @@ pub fn origin_addresses(git_dir: &Path) -> anyhow::Result<Option<(String, Vec<St
 }
 
 /// What the app says when it won't use a repository for `found`, in
-/// words for what they are: Git LFS, an ssh program of the repository's
-/// own, anything else.
+/// words for what each is and what a person who set it on purpose does
+/// instead: Git LFS, an ssh program, a proxy, an include, a program Git
+/// would run, a sign-in or certificate setting, anything else.
 pub fn refusal(found: &[String]) -> String {
-    let lower = |key: &String| key.to_ascii_lowercase();
-    let (lfs, rest): (Vec<&String>, Vec<&String>) = found.iter().partition(|key| lower(key).starts_with("filter.lfs."));
-    let (ssh, other): (Vec<&String>, Vec<&String>) =
-        rest.into_iter().partition(|key| lower(key) == "core.sshcommand" || lower(key).starts_with("ssh."));
+    let mut groups: [Vec<&String>; 7] = Default::default();
+    for key in found {
+        groups[kind(key)].push(key);
+    }
+    let [lfs, ssh, proxy, include, program, sign_in, other] = &groups;
     let mut parts = Vec::new();
     if !lfs.is_empty() {
         parts.push(format!(
             "is set up for Git LFS ({}), which keeps large files outside the repository and which the app doesn't \
              support: use Git with Git LFS yourself for this set, or keep it in a repository without LFS",
-            listed(&lfs)
+            listed(lfs)
         ));
     }
     if !ssh.is_empty() {
         parts.push(format!(
             "names its own ssh program or way of calling ssh ({}), and a set folder from elsewhere could name any \
-             program there: remove it (in Terminal, in the set's folder: git config --unset-all <name>), and pick \
-             your key in ~/.ssh/config (a Host github.com entry with an IdentityFile line) or in GIT_SSH_COMMAND in \
+             program there: remove it, and pick your key in ~/.ssh/config (a Host github.com entry with an \
+             IdentityFile line) or, for one of several GitHub accounts, in GIT_SSH_COMMAND (ssh -i ~/.ssh/<key>) in \
              the environment the app starts in",
-            listed(&ssh)
+            listed(ssh)
+        ));
+    }
+    if !proxy.is_empty() {
+        parts.push(format!(
+            "sends Git's connections through a proxy ({}): remove it, and set the proxy in the environment the app \
+             starts in instead (https_proxy), which the app's Git uses, with GitHub's certificate still checked",
+            listed(proxy)
+        ));
+    }
+    if !include.is_empty() {
+        parts.push(format!(
+            "reads more settings from another file ({}), which the app doesn't follow: remove it, and put what you \
+             need from that file in the repository's own config",
+            listed(include)
+        ));
+    }
+    if !program.is_empty() {
+        parts.push(format!(
+            "names a program Git would run, under a name of its own ({}): the app merges, compares and commits a \
+             set's files itself and runs no hooks, so remove it, and the .gitattributes line that uses it if any \
+             (your own Git still runs the hooks in .git/hooks)",
+            listed(program)
+        ));
+    }
+    if !sign_in.is_empty() {
+        parts.push(format!(
+            "changes how Git checks a server's certificate or signs in to it ({}): the app signs in to GitHub \
+             itself, so remove it",
+            listed(sign_in)
         ));
     }
     if !other.is_empty() {
         parts.push(format!(
             "has settings or links that could make Git run programs, send your GitHub sign-in elsewhere or write \
-             outside the set ({}): remove them (in Terminal, in the set's folder: git config --unset-all <name>)",
-            listed(&other)
+             outside the set ({}): remove them",
+            listed(other)
         ));
     }
-    format!("the app won't use this set's Git repository: it {}. Then open the set again", parts.join("; it also "))
+    format!(
+        "the app won't use this set's Git repository: it {}. In Terminal, in the set's folder, git config \
+         --unset-all <name> removes a setting. Then open the set again",
+        parts.join("; it also ")
+    )
+}
+
+/// Which part of [`refusal`] `key` goes in: Git LFS, ssh, a proxy, an
+/// include, a program, a sign-in or certificate setting, anything else.
+fn kind(key: &str) -> usize {
+    let key = key.to_ascii_lowercase();
+    let (section, rest) = key.split_once('.').unwrap_or((key.as_str(), ""));
+    let (named, var) = match rest.rsplit_once('.') {
+        Some((_, var)) => (true, var),
+        None => (false, rest),
+    };
+    match section {
+        "filter" if key.starts_with("filter.lfs.") => 0,
+        "ssh" => 1,
+        "core" if var == "sshcommand" => 1,
+        "http" | "remote" if var.starts_with("proxy") => 2,
+        "include" | "includeif" => 3,
+        "filter" | "diff" | "merge" | "hook" => 4,
+        "gc" if var == "recentobjectshook" => 4,
+        "remote" if named && var == "vcs" => 4,
+        "http"
+            if var.starts_with("ssl")
+                || var.starts_with("schannel")
+                || var.contains("cookie")
+                || matches!(var, "pinnedpubkey" | "emptyauth" | "allowntlmauth" | "delegation") =>
+        {
+            5
+        }
+        _ => 6,
+    }
 }
 
 /// `keys`, the first 8 of them.
@@ -319,14 +395,24 @@ pub fn refused(key: &str) -> bool {
         "filter" => named && matches!(var, "clean" | "smudge" | "process"),
         "diff" => named && matches!(var, "textconv" | "command") || !named && var == "external",
         "merge" => named && var == "driver",
-        "hook" | "include" | "includeif" | "protocol" | "ssh" => true,
+        "hook" | "include" | "includeif" | "ssh" => true,
+        // Which transports git may use (`protocol.allow`, `protocol.<name>.
+        // allow`; the app pins its own); not `protocol.version`, the wire
+        // protocol's version, which runs nothing.
+        "protocol" => var == "allow",
         "core" => !named && var == "sshcommand",
         "http" => {
             var.starts_with("proxy")
                 || var.starts_with("ssl")
                 || var.starts_with("schannel")
                 || matches!(var, "curloptresolve" | "cookiefile" | "savecookies" | "pinnedpubkey")
+                // Hand the person's Windows or Kerberos sign-in to the
+                // host a set names as its origin.
+                || matches!(var, "delegation" | "emptyauth" | "allowntlmauth")
         }
+        // Promisor remotes a server advertises, accepted even with
+        // `promisor.acceptFromServer=None` pinned (a newer git's).
+        "promisor" => !named && var == "acceptfromserverurl",
         "remote" => named && (var.starts_with("proxy") || var == "vcs"),
         // A program gc runs when it prunes (an empty value on the command
         // line doesn't clear it: tried), and a filter that moves objects
@@ -337,31 +423,45 @@ pub fn refused(key: &str) -> bool {
 }
 
 /// What in a repository's folder git would read or write through to
-/// somewhere else: links, and named pipes (git would wait on one),
-/// relative to it, `/` between parts. Not a socket (git's own file-system
+/// somewhere else, or wait on for good: links, named pipes, and anything
+/// but a file in its object folders (`objects/<xx>`, `objects/pack`, where
+/// git reads each object it needs: a pipe at a loose object's name hangs
+/// every `git status`), relative to it, `/` between parts, each saying what
+/// it is ("the link .git/x"). Not a socket elsewhere (git's own file-system
 /// monitor keeps one there, `fsmonitor--daemon.ipc`, and nothing writes
 /// through one), nor anything in `hooks/` (git runs none of it and writes
-/// nothing there) or among the objects' own files (git writes a new one
-/// to a new name, never through one that's there); at most 20.
+/// nothing there). Each entry is judged by the type its folder's listing
+/// gives (`DirEntry::file_type`), with no `stat` of its own, so the
+/// objects cost a listing. At most 20.
 pub fn odd_entries(git_dir: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut stack: Vec<(PathBuf, String)> = vec![(git_dir.to_path_buf(), String::new())];
     while let Some((dir, rel)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let objects = is_object_folder(&rel);
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
-            let Ok(meta) = entry.path().symlink_metadata() else { continue };
+            let Ok(kind) = entry.file_type() else { continue };
             #[cfg(unix)]
-            let pipe = std::os::unix::fs::FileTypeExt::is_fifo(&meta.file_type());
+            let pipe = std::os::unix::fs::FileTypeExt::is_fifo(&kind);
             #[cfg(not(unix))]
             let pipe = false;
-            if meta.is_symlink() || pipe {
-                found.push(format!(".git/{path}"));
+            let what = if kind.is_symlink() {
+                Some("the link")
+            } else if pipe {
+                Some("the named pipe")
+            } else if objects && !kind.is_file() && !kind.is_dir() {
+                Some("the special file")
+            } else {
+                None
+            };
+            if let Some(what) = what {
+                found.push(format!("{what} .git/{path}"));
                 if found.len() >= 20 {
                     return found;
                 }
-            } else if meta.is_dir() && !skipped(&path) {
+            } else if kind.is_dir() && path != "hooks" {
                 stack.push((entry.path(), path));
             }
         }
@@ -370,12 +470,11 @@ pub fn odd_entries(git_dir: &Path) -> Vec<String> {
     found
 }
 
-/// The folders [`odd_entries`] doesn't look in.
-fn skipped(path: &str) -> bool {
-    let objects = path
-        .strip_prefix("objects/")
-        .is_some_and(|rest| rest == "pack" || rest.len() == 2 && rest.bytes().all(|b| b.is_ascii_hexdigit()));
-    path == "hooks" || objects
+/// Whether `rel` (relative to a repository's folder) is one of its object
+/// folders: `objects/<xx>` or `objects/pack`.
+fn is_object_folder(rel: &str) -> bool {
+    rel.strip_prefix("objects/")
+        .is_some_and(|rest| rest == "pack" || rest.len() == 2 && rest.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 #[cfg(test)]

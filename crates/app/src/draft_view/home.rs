@@ -454,17 +454,7 @@ impl DraftView {
             area = area.child(note("No decks yet.", cx));
         }
         for (i, deck) in self.play.decks.iter().enumerate() {
-            let colors: String = deck.colors.iter().map(|c| c.letter()).collect();
-            let mut facts = vec![format!("{} cards", deck.main)];
-            if deck.sideboard > 0 {
-                facts.push(format!("{} in the sideboard", deck.sideboard));
-            }
-            facts.push(if colors.is_empty() { "colorless".to_owned() } else { colors });
-            if let Some(error) = &deck.error {
-                facts = vec![error.clone()];
-            } else if !deck.hints.is_empty() {
-                facts.push(format!("{} hints", deck.hints.len()));
-            }
+            let facts = deck_facts(deck);
             let stem = deck.stem.clone();
             area = area.child(
                 row()
@@ -472,7 +462,7 @@ impl DraftView {
                         v.open_decks(Some(DeckWanted::Open(stem.clone())), cx);
                         Ok(())
                     }))
-                    .child(note(facts.join("   ·   "), cx)),
+                    .child(note(facts, cx)),
             );
         }
         area
@@ -524,4 +514,27 @@ impl DraftView {
             })
             .into_any_element()
     }
+}
+
+/// What Home's list says of a deck beside its name: its cards, sideboard,
+/// colors and hints, or why it doesn't read.
+pub(super) fn deck_facts(deck: &card::play::DeckSummary) -> String {
+    if let Some(error) = &deck.error {
+        return error.clone();
+    }
+    let colors: String = deck.colors.iter().map(|c| c.letter()).collect();
+    let mut facts = vec![format!("{} cards", deck.main)];
+    if deck.sideboard > 0 {
+        facts.push(format!("{} in the sideboard", deck.sideboard));
+    }
+    // As the Decks page: no color named for a deck with no spells.
+    if !colors.is_empty() {
+        facts.push(colors);
+    } else if deck.is_colorless() {
+        facts.push("colorless".to_owned());
+    }
+    if !deck.hints.is_empty() {
+        facts.push(crate::ui::count(deck.hints.len(), "hint", "hints"));
+    }
+    facts.join("   ·   ")
 }

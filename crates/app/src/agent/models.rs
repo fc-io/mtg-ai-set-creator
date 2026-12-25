@@ -379,32 +379,14 @@ fn ask(bin: &Path, args: &[&str]) -> Option<String> {
     ask_within(bin, args, ASK_TIMEOUT)
 }
 
-/// [`ask`], with `timeout` for its output. Stopped, the CLI is killed with
-/// whatever it started ([`crate::cli_process::Process`]).
+/// [`ask`], with `timeout` for the whole run, its exit included. Stopped,
+/// the CLI is killed with whatever it started, as the art's and the bots'
+/// are ([`crate::art::process::run_for`]).
 fn ask_within(bin: &Path, args: &[&str], timeout: Duration) -> Option<String> {
     let mut command = crate::find_bin::command(bin);
     command.args(args);
-    let mut process = crate::cli_process::Process::spawn(&mut command).ok()?;
-    let (stdin, mut stdout, mut stderr) = process.pipes();
-    // Nothing to tell it, and its stderr is read only so that it never
-    // waits on a full pipe.
-    drop(stdin);
-    std::thread::spawn(move || std::io::copy(&mut stderr, &mut std::io::sink()));
-    let child = Arc::new(Mutex::new(Some(process)));
-    // Dropped on every way out: kills the CLI unless it was reaped below.
-    let _guard = crate::cli_process::KillOnDrop::new(child.clone());
-    let (done, output) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut out = String::new();
-        let read = std::io::Read::read_to_string(&mut stdout, &mut out).is_ok();
-        done.send(read.then_some(out)).ok();
-    });
-    // Its output closed in time, then how it ended.
-    let out = output.recv_timeout(timeout).ok()??;
-    // Taken already: killed by the quit. The lock is let go before the
-    // wait, so a quit meanwhile isn't held up.
-    let process = child.lock().ok()?.take()?;
-    process.wait().ok()?.success().then_some(out)
+    let out = futures::executor::block_on(crate::art::process::run_for(command, Vec::new(), Some(timeout))).ok()?;
+    String::from_utf8(out).ok()
 }
 
 /// Asks the installed CLIs for their models (blocking: run it off the
@@ -585,6 +567,20 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(8), "what the CLI started outlived it");
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    /// The limit covers the CLI's exit too: one that closed its output but
+    /// hasn't exited is stopped at the limit, not waited for.
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_asked_for_its_models_that_closed_its_output_is_stopped_at_the_limit() {
+        use crate::cli_process::tests::{GUARDED_CHILDREN, assert_killed_with_the_cli, cli_closing_its_output, pid_in};
+        let _children = GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(ask_within(&cli_closing_its_output(dir.path()), &[], Duration::from_secs(2)), None);
+        assert!(started.elapsed() < Duration::from_secs(4), "waited for the CLI: {:?}", started.elapsed());
+        assert_killed_with_the_cli(pid_in(&dir.path().join("pid")), dir.path());
     }
 
     #[test]

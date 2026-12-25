@@ -53,6 +53,14 @@ pub struct DeckSummary {
 }
 
 impl DeckSummary {
+    /// Whether to call the deck colorless: it reads, has spells, and none
+    /// of them (nor its added basics) has a color. A deck with no spells
+    /// (empty, or lands alone) is no color, not colorless. The one rule
+    /// for every list of decks (the Decks page, Home).
+    pub fn is_colorless(&self) -> bool {
+        self.error.is_none() && self.colors.is_empty() && self.spells > 0
+    }
+
     /// The summary of `deck` (saved as `stem`) against the pool: for the
     /// deck being edited, without reading its file again.
     pub fn of(stem: &str, deck: &DeckFile, sets: &Sets, pool: &Pool) -> DeckSummary {
@@ -272,7 +280,7 @@ impl Library {
         let note = self.unsaved_note();
         let mut ids = std::fs::read_to_string(&note).unwrap_or_default();
         ids.push_str(&format!("{}\n", entry.id));
-        if let Err(err) = std::fs::write(&note, ids) {
+        if let Err(err) = crate::project::atomic_write(&note, &ids) {
             eprintln!("Play library: couldn't note the unsaved deck {} to say so later: {err}", deck.name);
         }
         Ok(deck.name)

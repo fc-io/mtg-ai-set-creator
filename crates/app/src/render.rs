@@ -51,10 +51,10 @@ pub fn render_cards(
             Some(image) => image,
             None => card_render::render(card, &set, root, &opts)?,
         };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        image.save(path)?;
+        // Never through a link at the image's name.
+        let mut png = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut png, image::ImageFormat::Png)?;
+        card::project::atomic_write_bytes(path, png.get_ref())?;
         eprintln!("render: wrote {}", path.display());
         Ok(path.clone())
     });

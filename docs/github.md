@@ -435,11 +435,13 @@ already tracks there, a pathspec on every commit (`card::app_dir`).
   anything in a set it opens (taking the set's lock, opening its history),
   and the app makes a folder of its own in its place; what the link
   pointed to is left as it was. So is every link in `.mtg/`, and
-  anything there that is neither a file nor a folder: the app makes none
-  (`card::app_dir::clear_links`), once as the set opens, without going
-  through the history's objects or the snapshots, where nothing is
-  written through what is already there (the snapshot writer replaces
-  links in its own folders as it writes).
+  anything there that is neither a file nor a folder (a named pipe at
+  one of the history's objects would hang Git for good): the app makes
+  none (`card::app_dir::clear_links`). Each is found by the type its
+  folder's listing gives, with no look at every file on its own, once
+  per opening: the set's lock reads `.mtg/` but the history's
+  repository, opening the history reads that. A shared set's `.git`
+  with a pipe among its objects is refused as one with a link.
 
 ### What the app won't use
 
@@ -460,9 +462,14 @@ set (a link in its folder). The app's Git does none of it
   advertises, never into a submodule or a
   repository inside the set's folder, and **https or ssh only** (`http`
   too): not `git://`, a local folder or `ext::`, which run programs.
-  Git runs in the set's folder, so only absolute entries of your `PATH`
-  count: an empty one (`PATH=:/usr/bin`) would run a `git` or `ssh`
-  file the set brought.
+  Git runs in the set's folder, so only rooted entries of your `PATH`
+  count (`/usr/bin`, `C:\Windows`, `\\server\share`): an empty or
+  relative one (`PATH=:/usr/bin`, `.`, `C:bin`) would run a `git` or
+  `ssh` file the set brought, and a `PATH` with no rooted entry, or
+  none, becomes the system's own. The same goes for an `SSH_ASKPASS`, `GIT_SSH` or
+  `GIT_SSH_COMMAND` that names its program by a relative path (`bin/x`,
+  `.\x`, `C:x`); a rooted one (Git for Windows' `/mingw64/bin/...`) or
+  a bare name, which is looked up on `PATH`, is used.
 - A set whose `origin` is an ssh address (`git@github.com:owner/name.git`,
   `ssh://…`) syncs with your own ssh setup: `~/.ssh/config`, your keys
   and ssh-agent, and `GIT_SSH_COMMAND` or `GIT_SSH` if the app starts
@@ -480,8 +487,11 @@ set (a link in its folder). The app's Git does none of it
   The GitHub token goes only with a command whose remote is https on
   github.com (`card::git::token_env`, for the sync's fetches and
   pushes, a clone, and a partial clone's downloads of old versions):
-  never with an ssh one, not even in ssh's environment. When your environment names no ssh command, the
-  app's ssh adds `-o StrictHostKeyChecking=yes -o ForwardAgent=no -o
+  never with an ssh one, not even in ssh's environment. When your
+  environment names no ssh command (`GIT_SSH_COMMAND`, or `GIT_SSH`
+  as TortoiseGit and PuTTY set it for plink: both are yours, as they
+  are, unless they name their program by a relative path, which Git
+  would look for from the set's folder), the app's ssh adds `-o StrictHostKeyChecking=yes -o ForwardAgent=no -o
   ClearAllForwardings=yes -o PermitLocalCommand=no` to what
   `~/.ssh/config` says: it authenticates only to a host your ssh
   already knows (checked before any key is offered), so a set naming a
@@ -495,25 +505,38 @@ set (a link in its folder). The app's Git does none of it
   app shows: a repository whose own settings send fetches or pushes
   elsewhere (`remote.origin.pushurl`, `url.<base>.insteadOf` or
   `pushInsteadOf`, a second `url`) doesn't sync, and the message names
-  them, unless the other address is the same GitHub repository (an
-  ssh `pushurl` for an https `origin` is fine). Opening the set's
+  them, unless the other address is the same GitHub repository over
+  https or ssh (an ssh `pushurl` for an https `origin` is fine; plain
+  `http://` never counts). An `origin` that is itself an `http://`
+  address doesn't sync either: it isn't encrypted and gets no sign-in
+  (a private repository would fail as if signing in were wrong, and a
+  push always would), so the sync says "this set's address, http://…,
+  is plain http, … Point it at https://github.com/owner/name.git". Opening the set's
   history checks the same, since a partial clone downloads old
   versions from `origin` as they are read
   (`card::git_safety::origin_addresses`).
 - Every setting Git 2.54 lists whose name says it may run a program,
   contact a host or read a path is classified in
   `crates/card/src/git_settings_reviewed.tsv` (pinned, refused, never
-  read by the app's commands, harmless, or a known gap), and a test
-  fails when a newer Git lists one that isn't there.
+  read by the app's commands, harmless, or a known gap), with Git for
+  Windows' own settings and Git 2.56.1's new ones (GitHub's Linux
+  runner) from their documentation. A test fails, naming
+  them and saying what line to add, when the installed Git (a
+  developer's, each CI platform's) lists one that isn't there; a
+  placeholder may be spelled differently (`<name>`, `<remote>`).
 - On a shared set's repository Git starts no housekeeping of its own
   (`maintenance.auto` and `gc.auto` are pinned off): under the set's
   own `gc.*` and `maintenance.*` settings it could run a program
   (`gc.recentObjectsHook`, which is refused) or prune objects at once
   while the app writes ones it is about to commit. Each sync that goes
-  through packs the repository itself when it needs it (`git gc
-  --auto`), under Git's default thresholds and two-week grace, in the
-  foreground (`sync::engine`). The app's own history keeps Git's usual
-  housekeeping.
+  through packs the repository itself when it needs it, and only packs
+  (`git repack`, at Git's default thresholds of 6,700 loose objects or
+  50 packs, under Git's packing defaults, in the foreground;
+  `sync::engine::housekeep`): it never runs `git gc`, so it expires no
+  reflog, prunes no unreachable object and forgets no worktree or rerere
+  record, whatever the set's settings say. Your reflog after a reset or
+  rebase stays as your own Git's housekeeping leaves it, under your own
+  settings. The app's own history keeps Git's usual housekeeping.
 - The app's own history, `.mtg/history.git`, is the app's on every
   computer: each opening puts its settings back as `git init` writes
   them if they hold anything else, and removes the files that make Git
@@ -523,26 +546,41 @@ set (a link in its folder). The app's Git does none of it
 - A shared set's `.git` is yours, so the app changes nothing there; but
   while its settings hold what no command line can override (a filter,
   diff or merge driver or a hook under a name of its own, an
-  `include.path`, a proxy, TLS or cookie setting, a `protocol` rule, a
+  `include.path`, a proxy, TLS or cookie setting, a setting that hands
+  your Windows or Kerberos sign-in to a server (`http.emptyAuth`,
+  `http.allowNTLMAuth`, `http.delegation`), promisor remotes a server
+  may add (`promisor.acceptFromServerUrl`), a `protocol` rule, a
   remote helper `remote.<name>.vcs`, a promisor remote other than
   `origin`, a `gc.recentObjectsHook` or
   `gc.repackFilter`, an ssh program of its own
   `core.sshCommand` or way of calling ssh `ssh.variant`) or its folder
   a link (outside `hooks/`), the app won't open its history or sync,
-  and says which and what to do: "the app won't use this set's Git
-  repository: it has settings or links that could make Git run
-  programs, send your GitHub sign-in elsewhere or write outside the set
-  (http.proxy): remove them (in Terminal, in the set's folder: git
-  config --unset-all <name>). Then open the set again". A repository set
-  up for **Git LFS** (`filter.lfs.*`, from `git lfs install --local`)
-  is told as such: the app doesn't support Git LFS, so use Git with Git
-  LFS yourself for that set, or keep it in a repository without LFS.
-  A `core.sshCommand` is told to be removed, with the key chosen in
-  `~/.ssh/config` (a `Host github.com` entry with an `IdentityFile`
-  line) or `GIT_SSH_COMMAND` instead: a folder from elsewhere could
-  name any program there, and honoring yours would mean honoring
-  theirs. Settings that run nothing (`http.postBuffer`,
-  `url.*.insteadOf`, `pull.rebase`) are fine.
+  and says which and, for what people set on purpose, what to do
+  instead (`card::git_safety::refusal`); `git config --unset-all
+  <name>`, in Terminal in the set's folder, removes a setting:
+  - **Git LFS** (`filter.lfs.*`, from `git lfs install --local`): the
+    app doesn't support Git LFS, so use Git with Git LFS yourself for
+    that set, or keep it in a repository without LFS.
+  - `core.sshCommand`, `ssh.variant` (often set to pick a key, or one
+    of several GitHub accounts): pick the key in `~/.ssh/config` (a
+    `Host github.com` entry with an `IdentityFile` line), or in
+    `GIT_SSH_COMMAND` (`ssh -i ~/.ssh/<key>`) in the environment the
+    app starts in: a folder from elsewhere could name any program
+    there, and honoring yours would mean honoring theirs.
+  - A proxy (`http.proxy`, `remote.<name>.proxy`): set it in the
+    environment instead (`https_proxy`), which the app's Git uses
+    (tried), with GitHub's certificate still checked.
+  - `include.path`, `includeIf`: put what you need from the included
+    file in the repository's own config.
+  - A merge, diff or filter driver or a config hook (`merge.ours.driver`
+    and its `merge=ours` in `.gitattributes`, say): the app merges,
+    compares and commits a set's files itself and runs no hooks, so
+    remove it and the `.gitattributes` line that uses it (your own Git
+    still runs the hooks in `.git/hooks`).
+  - Certificate and sign-in settings (`http.ssl*`, `http.emptyAuth`):
+    the app signs in to GitHub itself, so remove them.
+  Settings that run nothing (`http.postBuffer`, `url.*.insteadOf`,
+  `pull.rebase`, `protocol.version`) are fine.
 - A set folder another account on this computer owns (copied over, or
   on a share that records another owner) opens and syncs as any other:
   Git refuses a repository like that when it finds it by itself

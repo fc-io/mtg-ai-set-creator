@@ -197,6 +197,15 @@ impl Simulator {
             view
         });
         view.read(cx).focus_handle(cx).focus(window, cx);
+        // The window's one close handler (a window has one): it asks each
+        // page of Play Mode, in order, until one holds the close
+        // ([`DraftView::on_close_check`]).
+        let pages = view.downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            let Some(pages) = pages.upgrade() else { return true };
+            let checks = pages.read(cx).close_checks();
+            checks.iter().all(|check| check(window, cx))
+        });
         cx.set_global(PlayModeWindow(Some((handle, view.downgrade()))));
         #[cfg(test)]
         cx.set_global(Shell(cx.weak_entity()));

@@ -441,6 +441,9 @@ pub struct Workspace {
     history_idle: Option<Task<()>>,
     /// When the first change not yet committed came.
     history_first_change: Option<std::time::Instant>,
+    /// An agent's change the history couldn't record (its message and
+    /// mark): the next commit records it as the agent's.
+    history_agent: Option<(Option<String>, card::attribution::AgentMark)>,
     /// How many items the set's archive holds, for the tree's footer.
     archive_count: usize,
     /// Archiving and restoring in the background, one at a time ([`archive_job`]).
@@ -583,6 +586,7 @@ impl Workspace {
             history_logs: Default::default(),
             history_idle: None,
             history_first_change: None,
+            history_agent: None,
             archive_count: 0,
             archive_jobs: Default::default(),
             set_cards: None,

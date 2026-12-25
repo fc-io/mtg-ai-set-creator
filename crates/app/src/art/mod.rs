@@ -181,14 +181,10 @@ pub trait ArtBackend: Send + Sync + 'static {
 }
 
 /// Writes an image at `path`, through a temporary file so the watcher never
-/// sees half an image.
+/// sees half an image, and never through a link a set brought, at `path`
+/// or beside it ([`card::project::atomic_write_bytes`]).
 pub fn write_image(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let partial = path.with_extension("png.partial");
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, path)
+    card::project::atomic_write_bytes(path, bytes)
 }
 
 /// Writes the image `bytes` as `rel` (relative to `root`), with the

@@ -304,10 +304,10 @@ pub fn copy_art(root: &Path, card: &mut Card, from: &CopiedFrom) -> anyhow::Resu
     let number = art_versions::next_card_version(root, &own);
     let to = art_versions::copy_version_path(root, &own, number, Some(source));
     let target = root.join(&to);
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::copy(source, &target).with_context(|| format!("couldn't copy the art of {} to {to}", from.card))?;
+    // Never through a link at the copy's name (`project::atomic_write_bytes`).
+    std::fs::read(source)
+        .and_then(|bytes| card::project::atomic_write_bytes(&target, &bytes))
+        .with_context(|| format!("couldn't copy the art of {} to {to}", from.card))?;
     card.art = Some(to);
     Ok(Some(target))
 }

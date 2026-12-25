@@ -85,13 +85,10 @@ impl Package {
 /// stored: deflate gained 0.2% on the sample set's art and took most of
 /// the export's time.
 pub fn write_zip(path: &Path, set: &str, files: &[(String, Vec<u8>)]) -> anyhow::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    {
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&tmp)?);
+    // Through a new temporary file renamed into place, never through a
+    // link at the export's name or beside it.
+    card::project::atomic_write_with(path, |file| -> anyhow::Result<()> {
+        let mut zip = zip::ZipWriter::new(file);
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated)
             .last_modified_time(zip::DateTime::default());
@@ -103,9 +100,8 @@ pub fn write_zip(path: &Path, set: &str, files: &[(String, Vec<u8>)]) -> anyhow:
             zip.write_all(bytes)?;
         }
         zip.finish()?;
-    }
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Whether `bytes` are a JPEG, PNG, GIF or WebP image, which deflate
@@ -120,6 +116,21 @@ fn compressed(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A link beside the export, at the temporary name it once used, to a
+    /// file outside: never written through.
+    #[cfg(unix)]
+    #[test]
+    fn an_export_never_writes_through_a_link_beside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, outside) = (dir.path().join("export/out.mse-set"), dir.path().join("outside.txt"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&outside, "someone else's").unwrap();
+        std::os::unix::fs::symlink(&outside, dir.path().join("export/.out.mse-set.tmp")).unwrap();
+        write_zip(&path, "mse_version: 2.0.2\ngame: magic\n", &[]).unwrap();
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "someone else's");
+        assert_eq!(Package::read(&path).unwrap().game(), "magic");
+    }
 
     /// Images go in stored, everything else deflated, and every file reads
     /// back as written.

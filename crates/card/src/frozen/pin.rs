@@ -133,10 +133,13 @@ fn lock_until<T>(lock: &Mutex<T>) -> anyhow::Result<std::sync::MutexGuard<'_, T>
 
 /// The set's history as a pin uses it: the editor's, when an editor of
 /// this app has the set open, locked only for each step, so the editor's
-/// own uses of it (some on the UI thread) never wait long behind a pin;
-/// else one of its own, whose commits wait a while for another writer's
-/// `index.lock`, one at a time with Play Mode's other commits in this app
-/// (`play::COMMITS`).
+/// own uses of it (some on the UI thread) never wait long behind a pin,
+/// and never taken but locked: it keeps this app's writers of the set's
+/// repository one at a time, and a sync's merge (`sync::engine::integrate`)
+/// reads `HEAD` and moves the branch while it holds it, so a commit in
+/// between would be dropped; else one of its own, whose commits wait a
+/// while for another writer's `index.lock`, one at a time with Play Mode's
+/// other commits in this app (`play::COMMITS`).
 enum Set {
     Editor(Arc<Mutex<History>>),
     Own(History),

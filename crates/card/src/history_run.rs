@@ -130,6 +130,30 @@ pub(super) fn retry_locked<T>(mut commit: impl FnMut() -> anyhow::Result<T>) -> 
     }
 }
 
+/// Runs `attempt` again while it fails on a lock another git holds
+/// ([`super::lock_in_the_way`]), for [`LOCK_WAIT`] at most and never past
+/// the work's deadline: for a caller that takes a lock of its own for each
+/// attempt (the editor's history), so that its other users wait for one
+/// attempt at most, never for all of them as they would behind
+/// [`wait_for_lock`]'s tries inside it. Each attempt fails at once
+/// (no [`wait_for_lock`] around this).
+pub fn retrying<T>(mut attempt: impl FnMut() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    let start = Instant::now();
+    loop {
+        match attempt() {
+            Err(err)
+                if super::lock_in_the_way(&err).is_some()
+                    && start.elapsed() < LOCK_WAIT
+                    && deadline().is_none_or(|deadline| Instant::now() < deadline)
+                    && !cancelled() =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Runs `command`, a fetch into the repository at `git_dir` that reports
 /// its progress on stderr, with `input` on its stdin, in a process group
 /// of its own. It writes into a staging folder of its own (`git_dir`'s
@@ -319,15 +343,25 @@ const TERM_WAIT: Duration = if cfg!(test) { Duration::from_secs(1) } else { Dura
 /// and the set is the same after it, and, with optional locks off (as the
 /// history runs every git, `History::command`), it takes no lock. Anything
 /// else is taken for a write.
-fn reads(args: &[&str]) -> bool {
+pub(super) fn reads(args: &[&str]) -> bool {
     let mut rest = args;
     while let ["-c", _, more @ ..] = rest {
         rest = more;
     }
     let Some((name, after)) = rest.split_first() else { return true };
     match *name {
-        "status" | "diff" | "ls-files" | "ls-tree" | "log" | "rev-parse" | "rev-list" | "show" | "cat-file"
-        | "for-each-ref" | "merge-base" | "check-ignore" | "check-attr" | "var" | "version" => true,
+        "status" | "ls-files" | "ls-tree" | "log" | "rev-parse" | "rev-list" | "show" | "cat-file" | "for-each-ref"
+        | "merge-base" | "check-ignore" | "check-attr" | "var" | "version" => true,
+        // One comparing with the files refreshes the index and writes it
+        // back, under index.lock, GIT_OPTIONAL_LOCKS or not (tried, git
+        // 2.54): a read only against the index (`--cached`) or between
+        // commits named before a `--`.
+        "diff" => {
+            let named = after.split(|arg| *arg == "--").next().unwrap_or_default();
+            let commits: Vec<&&str> = named.iter().filter(|arg| !arg.starts_with('-')).collect();
+            named.iter().any(|arg| matches!(*arg, "--cached" | "--staged"))
+                || after.contains(&"--") && (commits.len() >= 2 || commits.iter().any(|commit| commit.contains("..")))
+        }
         "hash-object" => !after.contains(&"-w"),
         // `config <key>`, `--get…` and `--list` read; with a value, or
         // `--unset`, `--add` and the like, it writes.
@@ -358,7 +392,12 @@ fn reads(args: &[&str]) -> bool {
 ///   [`TERM_WAIT`] more, and if it hasn't ended (it can't run: a stalled
 ///   disk), it is left to end by itself, on a thread that reaps it. Its
 ///   lock is then a running git's, which removes it as it ends.
-pub(super) fn run_until(mut command: Command, args: &[&str], deadline: Instant) -> anyhow::Result<Output> {
+pub(super) fn run_until(
+    mut command: Command,
+    args: &[&str],
+    deadline: Instant,
+    at_work: AtWork,
+) -> anyhow::Result<Output> {
     if Instant::now() >= deadline {
         bail!(TOO_LONG);
     }
@@ -390,12 +429,52 @@ pub(super) fn run_until(mut command: Command, args: &[&str], deadline: Instant) 
             asked = Some(now);
         }
         if asked.is_some_and(|asked| now >= asked + TERM_WAIT) {
-            // Left to end by itself; reaped whenever it does.
-            std::thread::spawn(move || child.wait().ok());
+            // Left to end by itself; reaped whenever it does, at work
+            // until then.
+            std::thread::spawn(move || {
+                child.wait().ok();
+                drop(at_work);
+            });
             bail!(TOO_LONG);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// The repositories (their git dirs) a git of this app is writing in now,
+/// once for each such git ([`AtWork`]).
+static AT_WORK: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// A git of this app writing in a repository, until dropped: its locks
+/// there are a running git's, which removes them as it ends.
+pub struct AtWork(Option<std::path::PathBuf>);
+
+impl AtWork {
+    pub(super) fn new(git_dir: &std::path::Path) -> AtWork {
+        AT_WORK.lock().unwrap_or_else(|e| e.into_inner()).push(git_dir.to_path_buf());
+        AtWork(Some(git_dir.to_path_buf()))
+    }
+
+    /// For a git that writes nothing.
+    pub(super) fn none() -> AtWork {
+        AtWork(None)
+    }
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        if let Some(git_dir) = self.0.take() {
+            let mut at_work = AT_WORK.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(at) = at_work.iter().position(|dir| *dir == git_dir) {
+                at_work.swap_remove(at);
+            }
+        }
+    }
+}
+
+/// Whether a git of this app is writing in the repository `git_dir` now.
+pub(super) fn at_work(git_dir: &std::path::Path) -> bool {
+    AT_WORK.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|dir| dir == git_dir)
 }
 
 /// Reads all of `pipe` on a thread of its own.

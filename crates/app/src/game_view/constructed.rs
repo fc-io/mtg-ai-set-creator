@@ -42,10 +42,24 @@ impl GameView {
         }
     }
 
+    /// What New Game says above the seats, and seat 1's deck (a library
+    /// deck's stem), for tests of the pages that lead here.
+    #[cfg(test)]
+    pub(crate) fn new_game_says(&self) -> (&str, Option<&str>) {
+        let seat = match &self.setup.decks[0] {
+            DeckChoice::Saved(stem) => Some(stem.as_str()),
+            _ => None,
+        };
+        (&self.notice, seat)
+    }
+
     /// New Game with the library's deck `stem` in seat 1 (the deck
-    /// builder's Play This Deck) and another of its decks in seat 2.
-    pub(crate) fn setup_with_deck(&mut self, stem: &str) {
+    /// builder's Play This Deck) and another of its decks in seat 2. With
+    /// `told`, the builder's word of what saving just did of the edits
+    /// (made the deck played a copy of them), said here first.
+    pub(crate) fn setup_with_deck(&mut self, stem: &str, told: Option<crate::deck_view::Told>) {
         self.show_home();
+        self.told = None;
         if !self.saved_decks.iter().any(|deck| deck.stem == stem) {
             self.notice = "That deck doesn’t read: open it on the Constructed Decks page to see why.".into();
             return;
@@ -56,7 +70,11 @@ impl GameView {
             self.setup.decks[1] = other.map_or(mine.clone(), |deck| DeckChoice::Saved(deck.stem.clone()));
         }
         self.setup.decks[0] = mine;
-        self.notice = "Your deck is seat 1. Choose the opponent’s deck and press Start.".into();
+        self.notice = match &told {
+            Some(told) => format!("{} That deck is seat 1. Choose the opponent’s deck and press Start.", told.line),
+            None => "Your deck is seat 1. Choose the opponent’s deck and press Start.".into(),
+        };
+        self.told = told;
     }
 
     /// Makes a constructed game from the setup's decks and players, pinned

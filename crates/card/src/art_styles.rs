@@ -344,11 +344,11 @@ pub fn copy_default(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut written = Vec::new();
     for file in DEFAULT.files() {
         let path = dir.join(file.path());
-        if path.exists() {
+        // Anything there, a link too (even one to nothing), is left as it is.
+        if path.symlink_metadata().is_ok() {
             continue;
         }
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(&path, file.contents())?;
+        crate::project::atomic_write_bytes(&path, file.contents())?;
         written.push(path);
     }
     written.sort();

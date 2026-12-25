@@ -519,3 +519,33 @@ fn quitting_with_only_play_mode_open_kills_a_bots_cli(cx: &mut TestAppContext) {
     assert!(answer.is_err_and(|err| err.to_string().contains("was stopped")), "the CLI ran on after quitting");
     assert!(!late.exists());
 }
+
+#[gpui_kit::test]
+fn the_window_asks_each_page_before_it_closes_and_any_page_may_hold_it(cx: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let _library = library();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+        open_play_mode(cx);
+    });
+    let (handle, view) = cx.update(|cx| play_mode(cx)).expect("Play Mode");
+    let cx = &mut VisualTestContext::from_window(handle, cx);
+    // A second page (after the deck builder, with nothing unsaved), with
+    // something it can't let go of yet.
+    let (asked, holds) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(true)));
+    let (counted, holding) = (asked.clone(), holds.clone());
+    view.update(cx, |v, _| {
+        v.on_close_check(Rc::new(move |_, _| {
+            counted.set(counted.get() + 1);
+            !holding.get()
+        }))
+    });
+    assert!(!cx.simulate_close(), "held by the second page");
+    assert_eq!(asked.get(), 1, "the window asked it");
+    assert!(cx.update(|_, cx| play_mode(cx)).is_some(), "still open");
+    holds.set(false);
+    assert!(cx.simulate_close(), "closes once every page lets it");
+    assert_eq!(asked.get(), 2);
+}

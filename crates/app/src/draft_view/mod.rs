@@ -129,8 +129,30 @@ pub struct DraftView {
     /// The deck builder on the Decks page, once mounted.
     deck_builder: Option<AnyView>,
     deck_wanted: Option<sets::DeckWanted>,
+    /// What each page answers when the window is asked to close
+    /// ([`Self::close_checks`]).
+    close_checks: Vec<CloseCheck>,
 }
 impl EventEmitter<DraftEvent> for DraftView {}
+
+impl DraftView {
+    /// Adds a page's answer to whether the window may close: one with
+    /// something it can't save yet (the deck builder today; a game waiting
+    /// on a reply, a draft mid-pick next) says no until it may.
+    pub(crate) fn on_close_check(&mut self, check: CloseCheck) {
+        self.close_checks.push(check);
+    }
+
+    /// The pages' answers, for the window's owner to ask
+    /// (`workspace::drafts`, the one handler of the window's close).
+    pub(crate) fn close_checks(&self) -> Vec<CloseCheck> {
+        self.close_checks.clone()
+    }
+}
+
+/// A page's answer to whether Play Mode's window may close now: `false`
+/// holds the close (the page says why). Asked in order, until one says no.
+pub(crate) type CloseCheck = std::rc::Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 
 impl Focusable for DraftView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -204,6 +226,7 @@ impl DraftView {
             play: Default::default(),
             deck_builder: None,
             deck_wanted: None,
+            close_checks: Vec::new(),
         };
         view.set_games(cx);
         view.refresh();

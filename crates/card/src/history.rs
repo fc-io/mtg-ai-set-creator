@@ -34,11 +34,11 @@ pub use versions::{FileLogs, FileVersions};
 mod run;
 pub(crate) use run::download;
 use run::download_turn;
+use run::{AtWork, reads, retry_locked, run_until};
 pub use run::{
-    FETCH_MOST, FETCH_STALL, FETCH_TOO_LONG, LOCK_WAIT, STALLED, TOO_LONG, cancellable, cancelled, deadline, until,
-    wait_for_lock,
+    FETCH_MOST, FETCH_STALL, FETCH_TOO_LONG, LOCK_WAIT, STALLED, TOO_LONG, cancellable, cancelled, deadline, retrying,
+    until, wait_for_lock,
 };
-use run::{retry_locked, run_until};
 
 /// The app's folder in a set.
 pub const APP_DIR: &str = ".mtg";
@@ -169,9 +169,42 @@ pub fn blocked_notice(lock: &Path) -> String {
     )
 }
 
+/// Why a change since the last version is left out of a commit though it
+/// is there ([`History::unrecorded`]): what Restore and Undo must then
+/// not write over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unrecorded {
+    /// Someone is merging or rebasing by hand in a shared set's
+    /// repository: no version is recorded until they finish.
+    Merging,
+    /// A sync conflict holds this file back ([`HELD`]) until it is settled.
+    Held(String),
+    /// This file changed again while it was recorded.
+    Changed(String),
+}
+
+impl std::fmt::Display for Unrecorded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unrecorded::Merging => write!(f, "a merge or rebase is in progress in this set's repository"),
+            Unrecorded::Held(file) => write!(f, "a sync conflict holds {file} back"),
+            Unrecorded::Changed(file) => write!(f, "{file} changed while it was recorded"),
+        }
+    }
+}
+
 /// Each history whose last commits failed on a lock in the way: its
-/// repository, the lock, and how many failed on it in a row.
-static BLOCKED_BY: Mutex<Vec<(PathBuf, PathBuf, u32)>> = Mutex::new(Vec::new());
+/// repository, the lock, when the lock was last written (the same file
+/// while that holds), and how many failed on it in a row.
+static BLOCKED_BY: Mutex<Vec<Blocked>> = Mutex::new(Vec::new());
+
+type Blocked = (PathBuf, PathBuf, Option<std::time::SystemTime>, u32);
+
+/// When the lock file at `lock` was last written: another time, another
+/// file (a lock that came and went, as each git's does).
+fn written(lock: &Path) -> Option<std::time::SystemTime> {
+    lock.symlink_metadata().and_then(|meta| meta.modified()).ok()
+}
 
 /// Who made a commit: the agent, or you (edits, restores, deletions).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -428,10 +461,20 @@ impl History {
     fn run(&self, args: &[&str]) -> anyhow::Result<Output> {
         let mut command = self.command();
         command.args(args).stdin(std::process::Stdio::null());
+        // A write's locks are this app's while it runs, and while it is
+        // left to end ([`run::run_until`]): never named as in the way.
+        let at_work = if reads(args) { AtWork::none() } else { self.at_work() };
         match deadline() {
             None => command.output().context("couldn't run git"),
-            Some(deadline) => run_until(command, args, deadline),
+            Some(deadline) => run_until(command, args, deadline, at_work),
         }
+    }
+
+    /// Marks a git of this app at work writing in this history's
+    /// repository until the result is dropped: a lock there is then a
+    /// running git's ([`Self::blocked_by`]).
+    pub(crate) fn at_work(&self) -> AtWork {
+        AtWork::new(&self.git_dir)
     }
 
     /// Runs git; its stdout, or an error with its stderr.
@@ -494,7 +537,7 @@ impl History {
     fn commit_as_once(&self, message: &str, agent: Option<&AgentMark>) -> anyhow::Result<Option<String>> {
         // Someone is merging or rebasing by hand in a shared set: their
         // half-done files aren't a version to record.
-        if self.shared && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists()) {
+        if self.merging() {
             return Ok(None);
         }
         let mut exclude: Vec<String> = self.held().iter().map(|file| format!(":(exclude,literal){file}")).collect();
@@ -524,17 +567,18 @@ impl History {
     /// ([`Self::blocked_by`]); `result` as it was.
     fn noting_locks<T>(&self, result: anyhow::Result<T>) -> anyhow::Result<T> {
         let mut blocked = BLOCKED_BY.lock().unwrap_or_else(|e| e.into_inner());
-        let at = blocked.iter().position(|(git_dir, _, _)| *git_dir == self.git_dir);
+        let at = blocked.iter().position(|(git_dir, ..)| *git_dir == self.git_dir);
         match (&result, at) {
             (Ok(_), Some(at)) => {
                 blocked.swap_remove(at);
             }
             (Err(err), at) => {
                 if let Some(lock) = lock_in_the_way(err) {
+                    let when = written(&lock);
                     match at {
-                        Some(at) if blocked[at].1 == lock => blocked[at].2 += 1,
-                        Some(at) => blocked[at] = (self.git_dir.clone(), lock, 1),
-                        None => blocked.push((self.git_dir.clone(), lock, 1)),
+                        Some(at) if blocked[at].1 == lock && blocked[at].2 == when => blocked[at].3 += 1,
+                        Some(at) => blocked[at] = (self.git_dir.clone(), lock, when, 1),
+                        None => blocked.push((self.git_dir.clone(), lock, when, 1)),
                     }
                 }
             }
@@ -544,15 +588,21 @@ impl History {
     }
 
     /// The lock file the history's last commits failed on, two or more
-    /// in a row, while it is still there: left by a git that crashed or
-    /// was killed (the app's own never are, `run::run_until`), or another
-    /// git working on the set for that long. The app never removes one:
-    /// it can't tell a stale lock from a running git's. Shown to the
-    /// person ([`blocked_notice`]).
+    /// in a row, while it is still there, the same file: left by a git
+    /// that crashed or was killed (the app's own never are,
+    /// `run::run_until`), or another git working on the set for that long
+    /// (a terminal's `git commit` waiting in its editor). Never while a git
+    /// of this app is writing in the repository ([`Self::at_work`]): its
+    /// lock is a running git's, which removes it as it ends. The app never
+    /// removes one: it can't tell a stale lock from a running git's. Shown
+    /// to the person ([`blocked_notice`]).
     pub fn blocked_by(&self) -> Option<PathBuf> {
+        if run::at_work(&self.git_dir) {
+            return None;
+        }
         let blocked = BLOCKED_BY.lock().unwrap_or_else(|e| e.into_inner());
-        let (_, lock, count) = blocked.iter().find(|(git_dir, _, _)| *git_dir == self.git_dir)?;
-        (*count >= 2 && lock.symlink_metadata().is_ok()).then(|| lock.clone())
+        let (_, lock, when, count) = blocked.iter().find(|(git_dir, ..)| *git_dir == self.git_dir)?;
+        (*count >= 2 && when.is_some() && written(lock) == *when).then(|| lock.clone())
     }
 
     /// The email of a shared set's commits (the GitHub account's), whose
@@ -568,6 +618,45 @@ impl History {
     /// The held-back files ([`HELD`]); none outside a shared set.
     fn held(&self) -> Vec<String> {
         if self.shared { held(&self.root) } else { Vec::new() }
+    }
+
+    /// Whether someone is merging or rebasing by hand in a shared set:
+    /// their half-done files aren't a version to record.
+    fn merging(&self) -> bool {
+        self.shared && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists())
+    }
+
+    /// Whether any of `files` (relative to the set) still differs from the
+    /// last version, and why a commit left it out: asked after a commit,
+    /// by what is about to write over them (Restore, Undo), which must
+    /// not then. `None` when none of them differs: recorded, or unchanged.
+    pub fn unrecorded(&self, files: &[String]) -> anyhow::Result<Option<Unrecorded>> {
+        if files.is_empty() {
+            return Ok(None);
+        }
+        let specs: Vec<String> = files.iter().map(|file| format!(":(literal){file}")).collect();
+        let mut args = vec!["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all", "--"];
+        args.extend(specs.iter().map(String::as_str));
+        let out = self.git(&args)?;
+        let mut changed = Vec::new();
+        let mut entries = out.split('\0').filter(|entry| !entry.is_empty());
+        while let Some(entry) = entries.next() {
+            let (status, path) = entry.split_at(entry.len().min(3));
+            changed.push(path.to_string());
+            // A rename is followed by its old name.
+            if status.starts_with('R') {
+                changed.extend(entries.next().map(String::from));
+            }
+        }
+        let Some(first) = changed.first() else { return Ok(None) };
+        if self.merging() {
+            return Ok(Some(Unrecorded::Merging));
+        }
+        let held = self.held();
+        Ok(Some(match changed.iter().find(|file| held.contains(file)) {
+            Some(file) => Unrecorded::Held(file.clone()),
+            None => Unrecorded::Changed(first.clone()),
+        }))
     }
 
     fn has_head(&self) -> anyhow::Result<bool> {
@@ -697,10 +786,7 @@ impl History {
         let held = self.held();
         let specs = files.iter().filter(|file| !held.contains(file) && !crate::app_dir::is_app_path(file));
         let specs: Vec<String> = specs.map(|file| format!(":(literal){file}")).collect();
-        if specs.is_empty()
-            || self.shared
-                && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists())
-        {
+        if specs.is_empty() || self.merging() {
             return Ok(None);
         }
         let with = |args: &[&'static str]| {

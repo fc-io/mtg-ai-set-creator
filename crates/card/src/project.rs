@@ -157,19 +157,142 @@ pub fn atomic_write(path: &Path, text: &str) -> std::io::Result<()> {
     atomic_write_bytes(path, text.as_bytes())
 }
 
-/// [`atomic_write`] of any bytes (an image, a file of unknown kind): the
-/// temporary file is `.<name>.tmp`, which the watcher ignores.
+/// [`atomic_write`] of any bytes (an image, a file of unknown kind).
+///
+/// The temporary file is new for each call, `.<name>.<8 hex>.partial`
+/// beside the file: hidden, so nothing that lists a set's files takes it
+/// for one, and `*.partial`, which the set's history never records
+/// ([`crate::history::EXCLUDE`]), even when a crash leaves it behind. It is
+/// made with `create_new`, so a file or link already at that name (a set
+/// from someone else can bring one) is never written through or reused:
+/// another name is tried. The name can't be guessed, and two writers of
+/// one file never share it. On any failure the call removes the file it
+/// made, and nothing else.
+///
+/// The rename replaces whatever is at `path`, a link included, never what
+/// a link there points to. An existing file's permissions (Unix) are kept.
+/// A folder on the way that is a link is followed, as any write follows it.
 pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    atomic_write_with(path, |file| std::io::Write::write_all(file, bytes))
+}
+
+/// [`atomic_write_bytes`] of what `write` writes into the temporary file,
+/// for what is better not held whole (a ZIP, an encoded image).
+pub fn atomic_write_with<E: From<std::io::Error>>(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> Result<(), E>,
+) -> Result<(), E> {
+    #[cfg(any(test, feature = "test-writes"))]
+    if refused(path) {
+        return Err(std::io::Error::other(format!("{} can't be written (a test)", path.display())).into());
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    std::fs::write(&tmp, bytes)?;
-    // A rename that fails leaves the temporary file this wrote: not kept.
-    std::fs::rename(&tmp, path).inspect_err(|_| {
+    let (tmp, mut file) = new_temp_file(path)?;
+    let result = write(&mut file).and_then(|()| finish_temp(file, path, &tmp).map_err(E::from));
+    if result.is_err() {
         std::fs::remove_file(&tmp).ok();
-    })
+    }
+    result
+}
+
+/// A temporary file beside `path`, new (`create_new`) and named as
+/// [`atomic_write_bytes`] names them, and its path: for a caller that
+/// renames several into place at once. Removing it on failure is the
+/// caller's.
+pub fn temp_file_beside(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    new_temp_file(path)
+}
+
+/// Gives `file` (made at `tmp`, written) the permissions of the file at
+/// `path` if one is there, and renames it over `path`.
+fn finish_temp(file: std::fs::File, path: &Path, tmp: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && meta.is_file()
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = meta.permissions().mode() & 0o777;
+        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+    }
+    // Closed first: Windows renames no file that is open.
+    drop(file);
+    std::fs::rename(tmp, path)
+}
+
+/// How many names [`new_temp_file`] tries before it gives up.
+const TEMP_TRIES: usize = 16;
+
+/// A temporary file beside `path` made by this call (`create_new`), and
+/// its path; see [`atomic_write_bytes`].
+fn new_temp_file(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    use std::hash::{BuildHasher as _, RandomState};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    // Within the 255 bytes a file name may have, whatever `name` is.
+    let name = &name[..name.floor_char_boundary(200)];
+    let mut last = None;
+    for _ in 0..TEMP_TRIES {
+        // RandomState is seeded from the system's random source.
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let token = RandomState::new().hash_one((std::process::id(), n)) as u32;
+        let tmp = path.with_file_name(format!(".{name}.{token:08x}.partial"));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => last = Some(err),
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no temporary file")))
+}
+
+/// Files [`atomic_write_bytes`] fails to write while a [`RefusedWrite`]
+/// for them lives.
+#[cfg(any(test, feature = "test-writes"))]
+static REFUSED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Whether `path` is refused, however either is spelled (`/var` or
+/// `/private/var` on a Mac).
+#[cfg(any(test, feature = "test-writes"))]
+fn refused(path: &Path) -> bool {
+    let refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner());
+    if refused.is_empty() {
+        return false;
+    }
+    let resolve = |path: &Path| match (path.parent(), path.file_name()) {
+        (Some(dir), Some(name)) => {
+            crate::platform::canonical(dir).map_or_else(|_| path.to_path_buf(), |d| d.join(name))
+        }
+        _ => path.to_path_buf(),
+    };
+    let wanted = resolve(path);
+    refused.iter().any(|refused| refused == path || resolve(refused) == wanted)
+}
+
+/// While it lives, [`atomic_write_bytes`] fails to write `path`, as a full
+/// disk would, and leaves nothing: for tests of what the app does then,
+/// never the app (feature `test-writes`; the app's tests turn it on).
+#[cfg(any(test, feature = "test-writes"))]
+pub fn refuse_writes(path: &Path) -> RefusedWrite {
+    REFUSED.lock().unwrap_or_else(|e| e.into_inner()).push(path.to_path_buf());
+    RefusedWrite(path.to_path_buf())
+}
+
+/// [`refuse_writes`]' guard: dropping it lets the file be written again.
+#[cfg(any(test, feature = "test-writes"))]
+#[must_use]
+pub struct RefusedWrite(PathBuf);
+
+#[cfg(any(test, feature = "test-writes"))]
+impl Drop for RefusedWrite {
+    fn drop(&mut self) {
+        let mut refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(at) = refused.iter().position(|path| *path == self.0) {
+            refused.remove(at);
+        }
+    }
 }
 
 /// `text` with its top-level `key` set to the string `value`, the rest of
@@ -295,24 +418,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_write_whose_rename_fails_leaves_no_temporary_file() {
-        let dir = tempfile::tempdir().unwrap();
-        // A folder where the file goes, with something in it: the
-        // temporary file is written, and the rename over the folder fails.
-        let path = dir.path().join("deck.toml");
-        std::fs::create_dir_all(path.join("inside")).unwrap();
-        assert!(atomic_write(&path, "name = 'Burn'").is_err());
-        assert!(!dir.path().join(".deck.toml.tmp").exists(), "its temporary file is gone");
-        assert!(path.join("inside").is_dir(), "what was there is left as it was");
-        // A temporary file that can't be written (a folder in its place)
-        // is never removed: it isn't this write's.
-        let other = dir.path().join("other.toml");
-        std::fs::create_dir_all(dir.path().join(".other.toml.tmp")).unwrap();
-        assert!(atomic_write(&other, "x").is_err());
-        assert!(dir.path().join(".other.toml.tmp").is_dir());
-    }
-
-    #[test]
     fn slugs() {
         assert_eq!(slug("Serra Angel"), "serra_angel");
         assert_eq!(slug("Jace, the Mind Sculptor"), "jace_the_mind_sculptor");
@@ -422,3 +527,7 @@ mod tests {
         assert_eq!(SetMeta::from_toml(&set.to_toml()).unwrap(), set);
     }
 }
+
+#[cfg(test)]
+#[path = "project_write_tests.rs"]
+mod write_tests;

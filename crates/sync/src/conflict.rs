@@ -129,9 +129,7 @@ impl MergeState {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = path.with_extension("json.partial");
-        std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
-        std::fs::rename(tmp, path)?;
+        card::app_dir::write_replacing(&path, serde_json::to_string_pretty(self)?.as_bytes())?;
         let held: String = self.files.iter().filter(|_| self.held).map(|file| format!("{}\n", file.path)).collect();
         card::project::atomic_write(&root.join(card::history::HELD), &held)?;
         Ok(())

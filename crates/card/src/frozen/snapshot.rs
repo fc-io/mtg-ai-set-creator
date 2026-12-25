@@ -117,7 +117,10 @@ pub(super) fn tree(history: &History, commit: &str) -> Result<Vec<Entry>> {
 /// The files that differ in the live folder from `commit`: changed,
 /// added (recorded since, or not yet) and deleted.
 pub(super) fn changed_since(history: &History, commit: &str) -> Result<Vec<String>> {
+    // Comparing with the files refreshes the index, under index.lock.
+    let at_work = history.at_work();
     let tracked = read(history, &["diff", "--name-only", "-z", "--no-renames", commit, "--"])?;
+    drop(at_work);
     let untracked = read(history, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     Ok(tracked.split('\0').chain(untracked.split('\0')).filter(|p| !p.is_empty()).map(String::from).collect())
 }

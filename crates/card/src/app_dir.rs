@@ -65,100 +65,97 @@ fn is_short_name(name: &str) -> bool {
 
 /// Removes every link in `<root>/.mtg` (a symbolic link, or a junction on
 /// Windows), never what it points to, and anything there that is neither
-/// a file nor a folder (a pipe the app or git would wait on; the app and
-/// its git make no socket there either: git's only one is its file-system
-/// monitor's, which the app pins off). The app makes none, and it or git
-/// would read or write through them out of the set: a set from elsewhere
-/// can hold them (an unzipped folder, a clone made before shared sets left
-/// `.mtg/` out). Not inside the two stores that hold nearly all of `.mtg`
-/// ([`inside_a_store`]), so it looks at the app's own small state, not
-/// thousands of objects and snapshot files: taking the set's lock, which
-/// calls it, runs as a window opens the set. What was removed, relative to
-/// the set.
+/// a file nor a folder: a named pipe the app or git would wait on for good
+/// (one at a loose object's name hangs every `git status`), a socket, a
+/// device. The app makes none (git's only socket is its file-system
+/// monitor's, which the app pins off), and it or git would read or write
+/// through them out of the set: a set from elsewhere can hold them (an
+/// unzipped folder, a clone made before shared sets left `.mtg/` out; tar,
+/// rsync or a network share carry pipes). Each entry is judged by the type
+/// its folder's listing gives (`DirEntry::file_type`), with no `stat` of
+/// its own on macOS, Linux and Windows, so reading the history's objects
+/// and the snapshots costs a folder listing, not a look at every file.
+/// Taking the set's lock calls it as a window opens the set; it leaves out
+/// the history's own repository, `history.git`, which opening the history
+/// reads ([`clear_links_in`]). What was removed, relative to the set.
 pub fn clear_links(root: &Path) -> std::io::Result<Vec<String>> {
-    Ok(clear(root, "")?.0)
+    Ok(clear(root, "")?.removed)
 }
 
 /// [`clear_links`] for `<root>/.mtg/<sub>` alone, the folder itself
 /// included: the history opening its own repository (`history.git`),
-/// where git writes (`COMMIT_EDITMSG`, logs, refs, the index), without
-/// walking the rest of `.mtg` each time.
+/// where git reads and writes (objects, `COMMIT_EDITMSG`, logs, refs, the
+/// index), without walking the rest of `.mtg` each time.
 pub fn clear_links_in(root: &Path, sub: &str) -> std::io::Result<Vec<String>> {
-    Ok(clear(root, sub)?.0)
+    Ok(clear(root, sub)?.removed)
 }
 
-/// Whether the folder at `rel` (relative to `.mtg`) is one whose contents
-/// [`clear_links`] doesn't look at, the folder itself still checked:
-/// - an object folder of the history (`history.git/objects/<xx>`, `pack`):
-///   git writes each object and pack to a new file it creates and renames
-///   into place, never through one that is there, and removes a link
-///   rather than what it points to;
-/// - a snapshot (`snapshots/<commit>`): the snapshot writer makes each of
-///   its folders and files its own as it writes, and prunes without
-///   following links (`crate::frozen`).
-fn inside_a_store(rel: &str) -> bool {
-    let objects = rel
-        .strip_prefix("history.git/objects/")
-        .is_some_and(|rest| rest == "pack" || rest.len() == 2 && rest.bytes().all(|b| b.is_ascii_hexdigit()));
-    let snapshot = rel.strip_prefix("snapshots/").is_some_and(|rest| !rest.is_empty() && !rest.contains('/'));
-    objects || snapshot
+/// What [`clear`] did.
+pub(crate) struct Cleared {
+    /// What it removed, relative to the set.
+    pub removed: Vec<String>,
+    /// How many entries it read from folder listings.
+    pub read: usize,
+    /// How many times it asked the file system about a path on its own
+    /// (a `stat`), beyond the listings.
+    pub looked_up: usize,
 }
 
-/// [`clear_links_in`] (all of `.mtg` when `sub` is empty): what it
-/// removed, and how many entries it looked at.
-pub(crate) fn clear(root: &Path, sub: &str) -> std::io::Result<(Vec<String>, usize)> {
-    let mut removed = Vec::new();
-    let mut visited = 0;
+/// [`clear_links_in`] (all of `.mtg` but `history.git` when `sub` is
+/// empty).
+pub(crate) fn clear(root: &Path, sub: &str) -> std::io::Result<Cleared> {
+    let mut cleared = Cleared { removed: Vec::new(), read: 0, looked_up: 1 };
     let app = root.join(APP_DIR);
     if !app.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !meta.is_symlink()) {
-        return Ok((removed, visited));
+        return Ok(cleared);
     }
     let remove = |path: &Path| std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path));
     let start = if sub.is_empty() { app } else { app.join(sub) };
     if !sub.is_empty() {
+        cleared.looked_up += 1;
         match start.symlink_metadata() {
             Ok(meta) if meta.is_dir() && !meta.is_symlink() => {}
             Ok(_) => {
                 remove(&start)?;
-                removed.push(format!("{APP_DIR}/{sub}"));
+                cleared.removed.push(format!("{APP_DIR}/{sub}"));
+                return Ok(cleared);
             }
-            Err(_) => {}
+            Err(_) => return Ok(cleared),
         }
     }
+    // Folders are only ever pushed as the listing's folders, never a link.
     let mut stack = vec![(start, sub.to_string())];
     while let Some((dir, rel)) = stack.pop() {
-        if !dir.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !meta.is_symlink()) {
-            continue;
-        }
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
-            visited += 1;
-            let path = entry.path();
+            cleared.read += 1;
             let name = entry.file_name().to_string_lossy().into_owned();
+            if rel.is_empty() && sub.is_empty() && name == "history.git" {
+                continue;
+            }
             let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
-            let Ok(meta) = path.symlink_metadata() else { continue };
-            if meta.is_dir() && !meta.is_symlink() {
-                if !inside_a_store(&rel) {
-                    stack.push((path, rel));
-                }
-            } else if meta.is_symlink() || !meta.is_file() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                stack.push((entry.path(), rel));
+            } else if !kind.is_file() {
+                // A link (never followed), a pipe, a socket, a device.
                 // Windows removes a link to a folder as a folder.
-                remove(&path)?;
-                removed.push(format!("{APP_DIR}/{rel}"));
+                remove(&entry.path())?;
+                cleared.removed.push(format!("{APP_DIR}/{rel}"));
             }
         }
     }
-    if !removed.is_empty() {
-        removed.sort();
+    if !cleared.removed.is_empty() {
+        cleared.removed.sort();
         eprintln!(
-            "mtg-ai-set-creator: removed {} link(s) in {} the app didn't make ({}); what they pointed to is \
-             left as it was",
-            removed.len(),
+            "mtg-ai-set-creator: removed {} link(s) or special file(s) in {} the app didn't make ({}); what links \
+             pointed to is left as it was",
+            cleared.removed.len(),
             root.join(APP_DIR).display(),
-            removed.join(", ")
+            cleared.removed.join(", ")
         );
     }
-    Ok((removed, visited))
+    Ok(cleared)
 }
 
 /// `<root>/.mtg/<rel>` (`/` between parts), made a folder at each level
@@ -222,7 +219,7 @@ pub fn unlink(root: &Path) -> std::io::Result<Option<PathBuf>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -382,20 +379,31 @@ mod tests {
         assert_eq!(history.git(&["show", "HEAD:set.toml"]).unwrap(), "name = \"B\"\n");
     }
 
-    /// Opening a set looks for links in the app's own state, never through
-    /// the thousands of files of the history's objects and the snapshots:
-    /// counted, not timed. The store folders themselves are still checked;
-    /// a link inside a snapshot is the snapshot writer's to replace.
+    /// A named pipe at `path`, made by `mkfifo` (which ends at once).
+    #[cfg(unix)]
+    pub(crate) fn fifo(path: &Path) {
+        let made = std::process::Command::new("mkfifo").arg(path).status().unwrap();
+        assert!(made.success());
+    }
+
+    /// Opening a set reads the history's objects and the snapshots again,
+    /// for pipes and links among them, but by their folders' listings
+    /// alone: counted, not timed, a `stat` for `.mtg` and the folder it
+    /// starts from and none per file, however many there are. Each is read
+    /// once per opening: the lock's walk leaves `history.git` to the
+    /// history's. Nothing here reads from a pipe, so a regression fails
+    /// rather than hangs.
     #[cfg(unix)]
     #[test]
-    fn opening_a_set_never_walks_its_object_store_or_snapshots() {
+    fn opening_a_set_reads_its_stores_by_listing_alone() {
         use std::os::unix::fs::symlink;
         let dir = tempfile::tempdir().unwrap();
         let (root, outside) = (dir.path().join("set"), dir.path().join("outside"));
         std::fs::create_dir_all(&outside).unwrap();
         let app = root.join(APP_DIR);
+        let objects = app.join("history.git/objects");
         let snapshot = app.join("snapshots/0123456789abcdef0123456789abcdef01234567/card art");
-        for store in [app.join("history.git/objects/ab"), app.join("history.git/objects/pack"), snapshot.clone()] {
+        for store in [objects.join("ab"), objects.join("pack"), snapshot.clone()] {
             std::fs::create_dir_all(&store).unwrap();
             for i in 0..1500 {
                 std::fs::write(store.join(format!("f{i}")), "x").unwrap();
@@ -404,26 +412,38 @@ mod tests {
         std::fs::create_dir_all(app.join("agent/chats")).unwrap();
         std::fs::write(app.join("session.toml"), "view = 1\n").unwrap();
         symlink(outside.join("chat"), app.join("agent/chats/one.json")).unwrap();
-        symlink(&outside, app.join("history.git/objects/cd")).unwrap();
         symlink(&outside, app.join("snapshots/fedcba9876543210fedcba9876543210fedcba98")).unwrap();
         symlink(outside.join("art"), snapshot.join("planted.png")).unwrap();
-        let (removed, visited) = clear(&root, "").unwrap();
-        assert!(visited < 30, "looked at {visited} entries");
+        fifo(&snapshot.join("pipe.png"));
+        // At a loose object's name: git would wait on it for good.
+        fifo(&objects.join("ab/cdef0123456789abcdef0123456789abcdef01"));
+        symlink(&outside, objects.join("cd")).unwrap();
+        symlink(outside.join("pack"), objects.join("pack/pack-1.pack")).unwrap();
+        let lock = clear(&root, "").unwrap();
         assert_eq!(
-            removed,
+            lock.removed,
             [
                 ".mtg/agent/chats/one.json",
-                ".mtg/history.git/objects/cd",
-                ".mtg/snapshots/fedcba9876543210fedcba9876543210fedcba98"
+                ".mtg/snapshots/0123456789abcdef0123456789abcdef01234567/card art/pipe.png",
+                ".mtg/snapshots/0123456789abcdef0123456789abcdef01234567/card art/planted.png",
+                ".mtg/snapshots/fedcba9876543210fedcba9876543210fedcba98",
             ]
         );
-        assert!(snapshot.join("planted.png").symlink_metadata().is_ok(), "the snapshot writer's to replace");
+        assert!(lock.looked_up <= 2, "looked up {} paths", lock.looked_up);
+        assert!((1500..1600).contains(&lock.read), "read {} entries, the history's left to it", lock.read);
         // The history opening its own repository: that folder alone.
-        symlink(&outside, app.join("history.git/objects/ef")).unwrap();
         symlink(&outside, app.join("session.json")).unwrap();
-        let (removed, visited) = clear(&root, "history.git").unwrap();
-        assert_eq!(removed, [".mtg/history.git/objects/ef"]);
-        assert!(visited < 10, "looked at {visited} entries");
+        let history = clear(&root, "history.git").unwrap();
+        assert_eq!(
+            history.removed,
+            [
+                ".mtg/history.git/objects/ab/cdef0123456789abcdef0123456789abcdef01",
+                ".mtg/history.git/objects/cd",
+                ".mtg/history.git/objects/pack/pack-1.pack",
+            ]
+        );
+        assert!(history.looked_up <= 2, "looked up {} paths", history.looked_up);
+        assert!((3000..3100).contains(&history.read), "read {} entries", history.read);
         // And `history.git` itself a link.
         std::fs::remove_dir_all(app.join("history.git")).unwrap();
         symlink(&outside, app.join("history.git")).unwrap();

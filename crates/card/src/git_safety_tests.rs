@@ -371,7 +371,33 @@ fn a_refusal_says_what_it_is_and_what_to_do() {
     assert!(ssh.contains("GIT_SSH_COMMAND"), "{ssh}");
     let all = refusal(&keys(&["filter.lfs.clean", "ssh.variant", "http.proxy", "the link .git/x"]));
     assert!(all.contains("Git LFS (filter.lfs.clean)") && all.contains("(ssh.variant)"), "{all}");
-    assert!(all.contains("(http.proxy, the link .git/x)") && all.ends_with("Then open the set again"), "{all}");
+    assert!(all.contains("(the link .git/x)") && all.ends_with("Then open the set again"), "{all}");
+    // What a person who set it on purpose does instead, in their case.
+    for (keys, says) in [
+        (&["http.proxy", "remote.origin.proxy"][..], "https_proxy"),
+        (&["include.path"][..], "put what you need from that file in the repository's own config"),
+        (&["merge.ours.driver", "filter.crlf.clean"][..], ".gitattributes line that uses it"),
+        (&["hook.lint.command"][..], "runs no hooks"),
+        (&["gc.recentobjectshook"][..], "names a program Git would run"),
+        (&["http.sslcainfo", "http.emptyauth"][..], "the app signs in to GitHub itself"),
+        (&["core.sshcommand"][..], "one of several GitHub accounts"),
+    ] {
+        let told = refusal(&keys.iter().map(|key| key.to_string()).collect::<Vec<_>>());
+        assert!(told.contains(says) && keys.iter().all(|key| told.contains(key)), "{keys:?}: {told}");
+    }
+}
+
+/// A person's own ordinary settings: `protocol.version` (the wire
+/// protocol's version) runs nothing and isn't refused; a `protocol` rule
+/// that allows a transport still is.
+#[test]
+fn protocol_version_is_the_persons_own() {
+    assert!(!refused("protocol.version"));
+    assert!(refused("protocol.allow") && refused("protocol.ext.allow"));
+    let dir = tempfile::tempdir().unwrap();
+    let root = set(dir.path(), true);
+    git(&root, &["config", "protocol.version", "2"]);
+    History::open(&root).unwrap();
 }
 
 /// Every setting the installed git knows whose name says it may run a
@@ -380,44 +406,83 @@ fn a_refusal_says_what_it_is_and_what_to_do() {
 /// here until someone decides what the app does about it. And the table
 /// holds: what it calls pinned is on every command line, what it calls
 /// refused is refused.
+/// The words in a setting's name that say it may run a program, contact a
+/// host or read a path, and the sections whose every setting is looked at.
+const WORDS: &str = concat!(
+    r"(?i)command|cmd|hook|program|helper|driver|editor|pager|tool|askpass|proxy|ssh|gpg|sign|textconv|clean|",
+    r"smudge|process|insteadof|url|uri|bundle|promisor|path|file|dir|socket|exec|alternate|include|credential|",
+    r"trace2|fsmonitor|protocol|server|vcs|uploadpack|receivepack|filter|browser|recent|^http\.|^extensions\.|",
+    r"external|worktree|^alias\.|^maintenance\.|^gc\.|^submodule\.|^safe\.|^core\.bare|^fetch\.|^transfer\.|",
+    r"^remote\.|^pack\.|^repack\.",
+);
+
+/// Each of [`WORDS`] matches (a raw string's line ends once hid the first
+/// word of each line).
 #[test]
-fn every_setting_git_knows_that_could_run_something_was_reviewed() {
-    let words = regex::Regex::new(
-        r"(?i)command|cmd|hook|program|helper|driver|editor|pager|tool|askpass|proxy|ssh|gpg|sign|textconv|clean|\
-          smudge|process|insteadof|url|uri|bundle|promisor|path|file|dir|socket|exec|alternate|include|credential|\
-          trace2|fsmonitor|protocol|server|vcs|uploadpack|receivepack|filter|browser|recent|^http\.|^extensions\.|\
-          external|worktree|^alias\.|^maintenance\.|^gc\.|^submodule\.|^safe\.|^core\.bare|^fetch\.|^transfer\.|\
-          ^remote\.|^pack\.|^repack\.",
-    )
-    .unwrap();
-    let table: Vec<(&str, &str, &str)> = include_str!("git_settings_reviewed.tsv")
+fn the_settings_tables_words_all_match() {
+    assert!(!WORDS.contains(char::is_whitespace), "a line end or space in the pattern: {WORDS:?}");
+    let words = regex::Regex::new(WORDS).unwrap();
+    // Each matched by one word alone.
+    for key in ["diff.external", "x.smudge", "trace2.eventBrief", "remote.x.mirror", "repack.cruftDepth", "x.askpass"] {
+        assert!(words.is_match(key), "{key}");
+    }
+    assert!(!words.is_match("color.ui") && !words.is_match("core.abbrev"));
+}
+
+/// The settings in `listed` (one per line, as `git help --config` prints
+/// them) whose names say they may run a program, contact a host or read a
+/// path, and that `git_settings_reviewed.tsv` has no line for: a
+/// placeholder in any spelling (`<name>`, `<remote>`, as gits differ), a
+/// section's line (`hook.*`) covering all of it.
+fn unreviewed(listed: &str) -> Vec<String> {
+    let words = regex::Regex::new(WORDS).unwrap();
+    let placeholders = regex::Regex::new(r"<[^>]+>").unwrap();
+    let normal = |key: &str| placeholders.replace_all(key, "<>").to_ascii_lowercase();
+    let table = reviewed_table();
+    let reviewed = |key: &str| {
+        let section = key.split('.').next().unwrap_or_default();
+        table.iter().any(|(entry, _, _)| {
+            let family = entry.strip_suffix(".*").filter(|section| !section.contains('.'));
+            normal(entry) == normal(key) || family.is_some_and(|name| name.eq_ignore_ascii_case(section))
+        })
+    };
+    listed.lines().map(str::trim).filter(|key| words.is_match(key) && !reviewed(key)).map(String::from).collect()
+}
+
+/// `git_settings_reviewed.tsv`'s lines: setting, class, reason.
+fn reviewed_table() -> Vec<(&'static str, &'static str, &'static str)> {
+    include_str!("git_settings_reviewed.tsv")
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .map(|line| {
             let mut fields = line.splitn(3, '\t');
             (fields.next().unwrap(), fields.next().unwrap_or_default(), fields.next().unwrap_or_default())
         })
-        .collect();
-    fn family(key: &str) -> Option<&str> {
-        key.strip_suffix(".*").filter(|section| !section.contains('.'))
-    }
-    let reviewed = |key: &str| {
-        let section = key.split('.').next().unwrap_or_default();
-        table.iter().any(|(entry, _, _)| {
-            entry.eq_ignore_ascii_case(key) || family(entry).is_some_and(|name| name.eq_ignore_ascii_case(section))
-        })
-    };
-    let listed = crate::git::check(crate::git::command().args(["help", "--config"]).output().unwrap(), "help");
-    let listed = listed.unwrap();
-    let unreviewed: Vec<&str> =
-        listed.lines().map(str::trim).filter(|key| words.is_match(key) && !reviewed(key)).collect();
+        .collect()
+}
+
+/// Every setting the installed git knows whose name says it may run a
+/// program, contact a host or read a path has been reviewed
+/// (`git_settings_reviewed.tsv`), so a git upgrade that adds one fails
+/// here, on a developer's computer and on each CI platform, until someone
+/// decides what the app does about it. And the table holds: what it calls
+/// pinned is on every command line, what it calls refused is refused.
+#[test]
+fn every_setting_git_knows_that_could_run_something_was_reviewed() {
+    let git = |args: &[&str]| crate::git::check(crate::git::command().args(args).output().unwrap(), args[0]).unwrap();
+    let unreviewed = unreviewed(&git(&["help", "--config"]));
     assert!(
         unreviewed.is_empty(),
-        "this git knows settings that may run a program, contact a host or read a path, not yet reviewed for what \
-         a set's own repository could do with them: {unreviewed:?}. Find out whether the app's commands read each, \
-         pin or refuse it (card::git::PINS, card::git_safety::refused) or say why not, and add it to \
-         git_settings_reviewed.tsv"
+        "{} knows settings whose names say they may run a program, contact a host or read a path, and \
+         crates/card/src/git_settings_reviewed.tsv has no line for them: {unreviewed:?}. For each, find out what a \
+         set's own repository config could do with it under the commands the app runs, then add a line \
+         `<setting><TAB><class><TAB><reason>` there, the class one of: pinned (and pin it in card::git::PINS), \
+         refused (and refuse it in card::git_safety::refused), unreachable (no command the app runs reads it), \
+         inert (read, but it runs, contacts and writes nothing) or open (a known gap, said why). A setting only one \
+         platform's git knows (Git for Windows', a newer git's) goes in the same way.",
+        git(&["--version"]).trim()
     );
+    let table = reviewed_table();
     let args: Vec<String> = crate::git::command()
         .get_args()
         .map(|arg| arg.to_string_lossy().to_ascii_lowercase())
@@ -538,4 +603,147 @@ fn the_historys_downloads_get_the_token_for_https_on_github_only() {
     assert!(!has_token("git@github.com:o/r.git"));
     git(&root, &["config", "url.git@github.com:.insteadOf", "https://github.com/"]);
     assert!(!has_token("https://github.com/o/r.git"), "rewritten to ssh");
+}
+
+/// A named pipe at a loose object's name in a shared set's `.git` (tar,
+/// rsync and network shares carry them) would hang every `git status`:
+/// the app won't use that repository, naming it, and reads nothing from
+/// it on the way (a regression fails rather than hangs).
+#[cfg(unix)]
+#[test]
+fn a_shared_set_with_a_pipe_among_its_objects_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = set(dir.path(), true);
+    let head_tree = git(&root, &["rev-parse", "HEAD^{tree}"]);
+    let head_tree = head_tree.trim();
+    let loose = root.join(".git/objects").join(&head_tree[..2]).join(&head_tree[2..]);
+    fs::remove_file(&loose).unwrap();
+    crate::app_dir::tests::fifo(&loose);
+    let err = check_shared(&root.join(".git")).unwrap_err().to_string();
+    let named = format!("the named pipe .git/objects/{}/{}", &head_tree[..2], &head_tree[2..]);
+    assert!(err.contains(&named), "{err}");
+    fs::remove_file(&loose).unwrap();
+    std::os::unix::fs::symlink(dir.path(), root.join(".git/objects/pack/pack-1.pack")).unwrap();
+    let err = check_shared(&root.join(".git")).unwrap_err().to_string();
+    assert!(err.contains("the link .git/objects/pack/pack-1.pack"), "{err}");
+}
+
+/// The settings table's test on another git: Git for Windows lists
+/// settings of its own, and a newer git ones of its own (the 39 that Git
+/// for Windows' documentation has and git 2.54 doesn't: `GFW_EXTRA`), and
+/// an older one may spell a placeholder differently. All reviewed; those
+/// that could do harm refused or pinned. A setting nobody reviewed is
+/// still named.
+#[test]
+fn the_settings_table_holds_for_other_gits() {
+    const GFW_EXTRA: &str = "\
+advice.*
+color.branch.<slot>
+color.decorate.<slot>
+color.diff.<slot>
+color.grep.<slot>
+color.interactive.<slot>
+color.remote.<slot>
+color.status.<slot>
+core.WSLCompat
+core.configLockTimeout
+core.fscache
+core.longpaths
+core.sha1dcBackend
+core.useNanosec
+credentialStore.lockTimeout
+fsck.<msg-id>
+hook.<event>.jobs
+hook.<friendly-name>.parallel
+hook.jobs
+http.allowNTLMAuth
+http.retryStatusCodes
+http.sslAutoClientCert
+index.maxPathLen
+promisor.acceptFromServerUrl
+receive.fsck.<msg-id>
+remote.<name>.advertisedAs
+remote.<name>.negotiationInclude
+remote.<name>.negotiationRestrict
+repack.midxNewLayerThreshold
+repack.midxSplitFactor
+repo.structure.*
+rerere.lockTimeout
+sendpack.sideband
+sideband.<url>.*
+sideband.allowControlCharacters
+survey.*
+transfer.connectivityCheck
+uploadpack.lazyFetchTrusted
+windows.appendAtomically";
+    assert_eq!(unreviewed(GFW_EXTRA), Vec::<String>::new());
+    assert_eq!(unreviewed("remote.<remote>.url\nhook.<event>.command\nfilter.<filter>.clean"), Vec::<String>::new());
+    assert_eq!(unreviewed("core.newThingCommand\ncolor.ui"), ["core.newThingCommand"]);
+    for key in ["http.allowNTLMAuth", "http.sslAutoClientCert", "http.emptyAuth", "http.delegation"] {
+        assert!(refused(key), "{key}");
+    }
+    assert!(refused("promisor.acceptFromServerUrl") && refused("hook.post-commit.jobs"));
+    assert!(crate::git::PINS.contains(&"core.unsetenvvars=PERL5LIB"));
+}
+
+/// The settings git 2.56.1 listed on GitHub's runners that the table
+/// lacked on `bf91c9ac`, as those gits printed them: nine on Linux, and on
+/// Windows (Git for Windows 2.56.1) those nine and three of its own. All
+/// reviewed, in any placeholder spelling too, so the test can't fail on a
+/// setting the table has under another name.
+#[test]
+fn git_2_56_1s_new_settings_are_reviewed() {
+    const LINUX_RUNNER: &str = "fetch.followRemoteHEAD\nhook.<event>.enabled\nhook.<event>.jobs\n\
+        hook.<friendly-name>.parallel\nhook.jobs\nindex.maxPathLen\npromisor.acceptFromServerUrl\n\
+        remote.<name>.negotiationInclude\nsideband.<url>.*";
+    const WINDOWS_RUNNER: &str = "core.longpaths\nhttp.allowNTLMAuth\nhttp.sslAutoClientCert\nfetch.followRemoteHEAD\n\
+        hook.<event>.enabled\nhook.<event>.jobs\nhook.<friendly-name>.parallel\nhook.jobs\nindex.maxPathLen\n\
+        promisor.acceptFromServerUrl\nremote.<name>.negotiationInclude\nsideband.<url>.*";
+    assert_eq!(unreviewed(LINUX_RUNNER), Vec::<String>::new());
+    assert_eq!(unreviewed(WINDOWS_RUNNER), Vec::<String>::new());
+    let respelled = "hook.<name>.enabled\nhook.<hook-event>.jobs\nhook.<hook>.parallel\nremote.<remote>.negotiationInclude\n\
+        sideband.<URL>.*\nFETCH.followremotehead\nHTTP.AllowNtlmAuth";
+    assert_eq!(unreviewed(respelled), Vec::<String>::new());
+    // A set names its own origin, so a host of its choosing could ask
+    // for the person's Windows sign-in or client certificate.
+    assert!(refused("http.allowNTLMAuth") && refused("http.sslAutoClientCert") && refused("http.emptyAuth"));
+}
+
+/// Git 2.56's new hook settings fall under the refusal of the whole
+/// `hook` section, as `git config --list` names them (section and
+/// variable in lower case, the subsection as written) and in any case;
+/// and a shared set that sets them is refused, naming each (git 2.54
+/// stores and lists settings it doesn't know).
+#[test]
+fn every_hook_setting_is_refused_the_new_ones_too() {
+    for key in [
+        "hook.pre-commit.enabled",
+        "hook.post-receive.jobs",
+        "hook.lint.parallel",
+        "hook.jobs",
+        "hook.Lint.command",
+        "Hook.Pre-Commit.Enabled",
+        "HOOK.JOBS",
+    ] {
+        assert!(refused(key), "{key}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = set(dir.path(), true);
+    let config = root.join(".git/config");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str(
+        "[hook \"pre-commit\"]\n\tenabled = true\n\tjobs = 4\n[hook \"Lint\"]\n\tparallel = true\n[hook]\n\tjobs = 2\n\
+         [promisor]\n\tacceptFromServerUrl = https://cdn.example.invalid/*\n",
+    );
+    fs::write(&config, text).unwrap();
+    let err = History::open(&root).err().map(|err| err.to_string()).unwrap_or_default();
+    for key in [
+        "hook.pre-commit.enabled",
+        "hook.pre-commit.jobs",
+        "hook.Lint.parallel",
+        "hook.jobs",
+        "promisor.acceptfromserverurl",
+    ] {
+        assert!(err.contains(key), "{key}: {err}");
+    }
 }

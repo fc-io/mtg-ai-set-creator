@@ -86,13 +86,11 @@ pub fn copy_default(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut written = Vec::new();
     for (rel, bytes) in builtin_files() {
         let path = dir.join(&rel);
-        if path.exists() {
+        // Anything there, a link too (even one to nothing), is left as it is.
+        if path.symlink_metadata().is_ok() {
             continue;
         }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(&path, bytes)?;
+        card::project::atomic_write_bytes(&path, bytes)?;
         written.push(path);
     }
     Ok(written)

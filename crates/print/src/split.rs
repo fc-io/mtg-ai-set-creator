@@ -123,9 +123,10 @@ pub fn write_parts(plan: &Plan, parts: &[Part], job: &Job) -> anyhow::Result<Vec
             if let Some(dir) = part.path.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            let tmp = part.path.with_extension("pdf.tmp");
-            std::fs::write(&tmp, &bytes)?;
+            // A new temporary file of its own, never one a set brought.
+            let (tmp, mut file) = card::project::temp_file_beside(&part.path)?;
             tmps.push(tmp);
+            std::io::Write::write_all(&mut file, &bytes)?;
             written.push(Written { path: part.path.clone(), bytes: bytes.len() as u64, pages: part.plan.pages() });
         }
         Ok(())

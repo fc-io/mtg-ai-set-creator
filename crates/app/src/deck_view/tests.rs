@@ -86,7 +86,7 @@ fn events(cx: &mut TestAppContext, view: &Entity<DeckView>) -> Rc<RefCell<Vec<St
             log.borrow_mut().push(match event {
                 DeckEvent::Changed => "changed".to_owned(),
                 DeckEvent::EditCard(path) => format!("edit {}", path.file_name().unwrap().to_string_lossy()),
-                DeckEvent::Play(stem) => format!("play {stem}"),
+                DeckEvent::Play(stem, _) => format!("play {stem}"),
                 DeckEvent::Show => "show".to_owned(),
             })
         })
@@ -528,11 +528,9 @@ fn a_copy_that_cant_be_written_leaves_nothing_and_keeps_the_edits_here(cx: &mut 
     let (a, stem) = building(cx, &fixture, "Burn");
     let b = other_app(cx, &fixture, &stem);
     let root = fixture.library.root().to_path_buf();
-    // The copy's file can't be written: a folder where its temporary file
-    // goes (`project::atomic_write` writes `.<file>.tmp`, then renames it).
+    // The copy's file can't be written (`project::refuse_writes`).
     let copy = decks::new_stem(&root, "Burn (your version)");
-    let blocker = root.join(decks::DIR).join(format!(".{copy}.toml.tmp"));
-    fs::create_dir_all(&blocker).unwrap();
+    let blocker = card::project::refuse_writes(&decks::path(&root, &copy));
     let before = decks::stems(&root);
     let (open, _) = conflict(cx, &a, &b);
     assert_eq!(decks::stems(&root), before, "no deck was made, empty or not");
@@ -547,7 +545,7 @@ fn a_copy_that_cant_be_written_leaves_nothing_and_keeps_the_edits_here(cx: &mut 
     b.update(cx, |v, cx| v.show_decks(cx));
     b.read_with(cx, |v, _| assert!(v.page == Page::Builder && v.open.is_some()));
     // Once the file can be written, the next try makes the copy, whole.
-    fs::remove_dir(&blocker).unwrap();
+    drop(blocker);
     b.update(cx, |v, cx| v.show_decks(cx));
     let (page, error, notice) = b.read_with(cx, |v, _| (v.page, v.error.clone(), v.notice.clone().unwrap_or_default()));
     assert_eq!((page, error), (Page::Decks, None));
@@ -671,6 +669,14 @@ fn shell(cx: &mut TestAppContext, fixture: &Fixture, stem: &str) -> (gpui_kit::W
     let library = Library::open(fixture.library.root()).unwrap();
     let window = cx.add_window(|_, cx| Shell { builder: cx.new(|cx| DeckView::new(library, cx)), decks_shown: true });
     let builder = window.update(cx, |shell, _, _| shell.builder.clone()).unwrap();
+    // As Play Mode's window owner does: its one close handler asks the
+    // builder (`DraftView::on_close_check`, `workspace::drafts`).
+    let asked = builder.downgrade();
+    window
+        .update(cx, |_, window, cx| {
+            window.on_window_should_close(cx, move |_, cx| asked.update(cx, |b, cx| b.may_close(cx)).unwrap_or(true));
+        })
+        .unwrap();
     builder.update(cx, |v, cx| v.open_deck(stem, cx).unwrap());
     cx.run_until_parked();
     (window, builder)
@@ -763,7 +769,7 @@ fn closing_with_edits_that_cant_be_saved_waits_once_then_keeps_them_to_restore(c
     let saved = kept(&fixture, "Burn (unsaved edits)").expect("in Recently Deleted");
     assert_eq!(saved.count_of(Part::Main, "ALP:bear"), 1);
     assert_eq!(fixture.deck_file(&stem).count_of(Part::Main, "ALP:bear"), 0, "A's save stands");
-    fs::remove_dir(&blocker).unwrap();
+    drop(blocker);
     // The next Play Mode says so, once.
     let next = view(cx, &fixture);
     let notice = next.read_with(cx, |v, _| v.notice.clone().unwrap_or_default());
@@ -792,7 +798,7 @@ fn a_builder_that_goes_with_edits_that_cant_be_saved_keeps_them_to_restore(cx: &
     cx.run_until_parked();
     let saved = kept(&fixture, "Burn (unsaved edits)").expect("in Recently Deleted");
     assert_eq!(saved.count_of(Part::Main, "ALP:bear"), 1);
-    fs::remove_dir(&blocker).unwrap();
+    drop(blocker);
     // Restored, it is a deck of its own, with the edits.
     let id =
         fixture.library.deleted_decks().into_iter().find(|e| e.card.as_deref().is_some_and(|n| n.contains("unsaved")));
@@ -800,6 +806,73 @@ fn a_builder_that_goes_with_edits_that_cant_be_saved_keeps_them_to_restore(cx: &
     assert_ne!(restored, stem);
     let deck = fixture.deck_file(&restored);
     assert_eq!((deck.name.as_str(), deck.count_of(Part::Main, "ALP:bear")), ("Burn (unsaved edits)", 1));
+}
+
+/// Makes the Play library at `root` read-only, folders and all, as a full
+/// disk or a locked folder would, until what this returns goes.
+#[cfg(unix)]
+struct ReadOnly(Vec<std::path::PathBuf>);
+
+#[cfg(unix)]
+impl ReadOnly {
+    fn library(root: &std::path::Path) -> ReadOnly {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut dirs: Vec<_> = walk_dirs(root);
+        dirs.sort_by_key(|dir| std::cmp::Reverse(dir.components().count()));
+        for dir in &dirs {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).unwrap();
+        }
+        ReadOnly(dirs)
+    }
+}
+
+#[cfg(unix)]
+fn walk_dirs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = vec![dir.to_path_buf()];
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            out.extend(walk_dirs(&entry.path()));
+        }
+    }
+    out
+}
+
+#[cfg(unix)]
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt as _;
+        for dir in self.0.iter().rev() {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).ok();
+        }
+    }
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn edits_that_not_even_the_archive_can_keep_go_to_a_file_the_next_play_mode_names(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (b, stem) = building(cx, &fixture, "Burn");
+    b.update(cx, |v, cx| v.add_card("ALP:bear", Part::Main, cx).unwrap());
+    // Nothing of the Play library can be written now, its archive neither;
+    // Play Mode goes (its window closed past the builder, or a quit).
+    let locked = ReadOnly::library(fixture.library.root());
+    drop(b);
+    cx.update(|_| {});
+    cx.run_until_parked();
+    drop(locked);
+    assert!(fixture.library.deleted_decks().is_empty(), "the archive couldn't be written");
+    assert_eq!(fixture.deck_file(&stem).count_of(Part::Main, "ALP:bear"), 0);
+    // The next Play Mode says where they are, and the file holds them.
+    let next = view(cx, &fixture);
+    let notice = next.read_with(cx, |v, _| v.notice.clone().unwrap_or_default());
+    assert!(notice.contains("couldn't be kept in the Play library either"), "{notice}");
+    let at = notice.split('"').find(|part| part.ends_with(".toml")).expect("the file, in quotes");
+    let kept = DeckFile::parse(&fs::read_to_string(at).unwrap()).unwrap();
+    assert_eq!((kept.name.as_str(), kept.count_of(Part::Main, "ALP:bear")), ("Burn (unsaved edits)", 1));
+    // Once.
+    let again = view(cx, &fixture);
+    assert_eq!(again.read_with(cx, |v, _| v.notice.clone()), None);
+    fs::remove_dir_all(std::path::Path::new(at).parent().unwrap()).unwrap();
 }
 
 #[gpui_kit::test]
@@ -816,18 +889,15 @@ fn quitting_with_edits_that_cant_be_saved_keeps_them_to_restore(cx: &mut TestApp
     cx.quit();
     let saved = kept(&fixture, "Burn (unsaved edits)").expect("in Recently Deleted");
     assert_eq!(saved.count_of(Part::Main, "ALP:bear"), 1);
-    fs::remove_dir(&blocker).unwrap();
+    drop(blocker);
     drop(b);
 }
 
-/// Makes the deck called `name` impossible to write as a new deck: a
-/// folder where its temporary file goes (`project::atomic_write` writes
-/// `.<file>.tmp`, then renames it). The folder, to take away.
-fn block_new_deck(fixture: &Fixture, name: &str) -> std::path::PathBuf {
+/// Makes the deck called `name` impossible to write as a new deck
+/// (`project::refuse_writes`) while what this returns lives.
+fn block_new_deck(fixture: &Fixture, name: &str) -> card::project::RefusedWrite {
     let root = fixture.library.root();
-    let blocker = root.join(decks::DIR).join(format!(".{}.toml.tmp", decks::new_stem(root, name)));
-    fs::create_dir_all(&blocker).unwrap();
-    blocker
+    card::project::refuse_writes(&decks::path(root, &decks::new_stem(root, name)))
 }
 
 #[gpui_kit::test]
@@ -881,11 +951,51 @@ fn play_this_deck_plays_the_edits_just_made_or_starts_nothing(cx: &mut TestAppCo
         assert!(v.page == Page::Builder && v.open.as_ref().unwrap().deck.count_of(Part::Main, "ALP:bolt") == 1)
     });
     // Once they can be, Play This Deck plays them.
-    fs::remove_dir(&blocker).unwrap();
+    drop(blocker);
     b.update(cx, |v, cx| v.play(cx).unwrap());
     let (third, _) = open_and_notice(&b, cx);
     assert_eq!(plays(&seen), [format!("play {third}")]);
     assert_eq!(fixture.deck_file(&third).count_of(Part::Main, "ALP:bolt"), 1);
+}
+
+#[gpui_kit::test]
+fn play_this_deck_hands_its_word_to_new_game_and_keeps_it_until_drawn_there(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (a, stem) = building(cx, &fixture, "Burn");
+    let other = fixture.library.new_deck("Other").unwrap();
+    let b = other_app(cx, &fixture, &stem);
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let seen = told.clone();
+    cx.update(|cx| {
+        cx.subscribe(&b, move |_, event: &DeckEvent, _| {
+            if let DeckEvent::Play(stem, told) = event {
+                seen.borrow_mut().push((stem.clone(), told.clone()));
+            }
+        })
+        .detach()
+    });
+    a.update(cx, |v, cx| {
+        v.add_card("ALP:bolt", Part::Main, cx).unwrap();
+        v.save_now(cx);
+    });
+    b.update(cx, |v, cx| {
+        v.add_card("ALP:bear", Part::Main, cx).unwrap();
+        v.play(cx).unwrap();
+    });
+    let (played, word) = told.borrow_mut().pop().unwrap();
+    let word = word.expect("what saving did, for New Game");
+    assert_eq!(played, "burn_your_version");
+    assert!(word.line.contains("your edits are now the deck \"Burn (your version)\""), "{}", word.line);
+    // Not drawn on New Game: the builder keeps saying it.
+    b.update(cx, |v, cx| v.want(false, Some(&other), cx));
+    assert!(b.read_with(cx, |v, _| v.notice.clone()).is_some_and(|n| n.contains("Burn (your version)")));
+    // Drawn there: seen.
+    word.mark_shown();
+    b.update(cx, |v, cx| v.want(false, Some(&stem), cx));
+    assert_eq!(b.read_with(cx, |v, _| v.notice.clone()), None);
+    // A plain Play This Deck has nothing to hand on.
+    b.update(cx, |v, cx| v.play(cx).unwrap());
+    assert!(told.borrow_mut().pop().unwrap().1.is_none());
 }
 
 #[gpui_kit::test]

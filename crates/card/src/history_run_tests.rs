@@ -88,7 +88,7 @@ fn a_stopped_write_keeps_its_lock_until_it_ends(lock: &str, args: &[&str]) {
     let lock_path = dir.path().join(lock);
     let stopper = stop_when_locked(dir.path().join("writer.pid"), lock_path.clone(), &ends);
     let start = Instant::now();
-    let result = run_until(writer(dir.path(), lock), args, start + Duration::from_millis(1500));
+    let result = run_until(writer(dir.path(), lock), args, start + Duration::from_millis(1500), AtWork::none());
     let took = start.elapsed();
     let pid = stopper.join().unwrap().expect("the writer started and took its lock");
     assert!(result.unwrap_err().to_string().contains(TOO_LONG));
@@ -188,7 +188,9 @@ fn a_read_is_told_from_a_write_by_its_arguments() {
     // Ended at once past a deadline: they take no lock.
     for args in [
         &["status", "--porcelain"][..],
-        &["-c", "core.quotepath=off", "diff", "--name-only"],
+        &["-c", "core.quotepath=off", "diff", "--cached", "--name-only"],
+        &["diff", "--cached", "--quiet", "HEAD", "--", "card/bear.toml"],
+        &["diff", "--name-only", "HEAD~1", "HEAD", "--"],
         &["log", "-1"],
         &["rev-parse", "-q", "--verify", "HEAD^{commit}"],
         &["show", "HEAD:card/bear.toml"],
@@ -213,7 +215,49 @@ fn a_read_is_told_from_a_write_by_its_arguments() {
         &["config", "--add", "remote.origin.fetch", "x"],
         &["fetch", "origin"],
         &["gc"],
+        // Comparing with the files refreshes the index.
+        &["-c", "core.quotepath=off", "diff", "--name-only"],
+        &["diff", "--quiet", "--", "card/bear.toml"],
+        &["diff", "--name-only", "HEAD", "--"],
+        &["diff", "--name-only", "HEAD~1", "HEAD"],
     ] {
         assert!(!reads(args), "{args:?} writes");
+    }
+}
+
+#[test]
+fn a_diff_is_a_read_only_where_git_takes_no_lock_for_it() {
+    // Tried for real: on an index whose entries' times no longer match
+    // their files (each touched since, its content as recorded), a form
+    // that compares with the files refreshes the index and writes it back,
+    // under index.lock, even with GIT_OPTIONAL_LOCKS=0.
+    let (dir, history) = changed_set(20);
+    let root = dir.path();
+    history.commit("Edit").unwrap();
+    let index = root.join(".mtg/history.git/index");
+    let rewrites = |round: u64, args: &[&str]| {
+        let now = std::time::SystemTime::now();
+        for entry in fs::read_dir(root.join("card")).unwrap() {
+            let file = fs::File::options().write(true).open(entry.unwrap().path()).unwrap();
+            file.set_modified(now - Duration::from_secs(7200 - round)).unwrap();
+        }
+        let before = now - Duration::from_secs(3600);
+        fs::File::options().write(true).open(&index).unwrap().set_modified(before).unwrap();
+        history.run(args).unwrap();
+        fs::metadata(&index).unwrap().modified().unwrap() != before
+    };
+    let forms: [(&[&str], bool); 8] = [
+        (&["diff", "--cached", "--quiet"], false),
+        (&["diff", "--cached", "--quiet", "HEAD", "--"], false),
+        (&["diff", "--staged", "--name-only"], false),
+        (&["diff", "--name-only", "HEAD~1", "HEAD", "--"], false),
+        (&["diff", "--name-only", "HEAD~1..HEAD", "--"], false),
+        (&["diff", "--quiet"], true),
+        (&["diff", "--name-only"], true),
+        (&["diff", "--name-only", "-z", "--no-renames", "HEAD", "--"], true),
+    ];
+    for (round, (args, locks)) in forms.into_iter().enumerate() {
+        assert_eq!(rewrites(round as u64, args), locks, "git {args:?} takes index.lock");
+        assert_eq!(reads(args), !locks, "git {args:?} is a read");
     }
 }

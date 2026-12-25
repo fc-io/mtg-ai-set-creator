@@ -116,8 +116,8 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
     let steps: Vec<String> =
         script.split(',').map(|step| step.trim().to_string()).filter(|step| !step.is_empty()).collect();
     cx.spawn(async move |cx| {
-        let editor = window;
-        let mut window = editor;
+        // The editor's window, to return to; `window`, the one steps target.
+        let (editor, mut window) = (window, window);
         let mut cursor = point(px(0.), px(0.));
         for step in steps {
             let (kind, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));

@@ -63,8 +63,10 @@ pub enum DeckEvent {
     Changed,
     /// Edit Card: this card file, in its set, to open in an editor.
     EditCard(PathBuf),
-    /// Play This Deck: a new constructed game with this deck (its stem).
-    Play(String),
+    /// Play This Deck: a new constructed game with this deck (its stem),
+    /// and what saving it did of the person's edits a moment ago (kept as
+    /// a deck of their own), for New Game to say ([`Told`]).
+    Play(String, Option<Told>),
     /// Show the Decks page: the builder has something to say there that
     /// can't wait (its window was asked to close with edits it can't
     /// save; edits were kept when Play Mode last closed).
@@ -117,6 +119,21 @@ pub(crate) enum Gone {
     Deleted,
     /// There, but it doesn't read (being edited by hand, say).
     Unreadable,
+}
+
+/// The builder's notice of what became of the person's edits, handed to
+/// the page they go to (New Game, after Play This Deck): once that page
+/// has drawn it ([`Told::mark_shown`]), the builder counts it as seen.
+#[derive(Clone)]
+pub(crate) struct Told {
+    pub line: String,
+    shown: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl Told {
+    pub(crate) fn mark_shown(&self) {
+        self.shown.set(true);
+    }
 }
 
 /// One set's folder and settings, to draw its cards with.
@@ -181,6 +198,9 @@ pub struct DeckView {
     /// of their own, saved again) and no page has shown it yet: it stays
     /// until one has ([`Self::say`], [`Self::clear_notice`]).
     notice_unseen: bool,
+    /// The unseen notice handed to another page ([`Told`]): seen once that
+    /// page has drawn it.
+    told: Option<std::rc::Rc<std::cell::Cell<bool>>>,
     pub(crate) naming: Option<Naming>,
     inputs: Option<Inputs>,
     /// Put the open deck's name and notes in their boxes next frame.
@@ -197,9 +217,6 @@ pub struct DeckView {
     checking: bool,
     /// When the builder last drew: it polls only while it shows.
     drawn: Option<Instant>,
-    /// The window's close is held while edits can't be saved
-    /// ([`Self::may_close`]): asked once it is drawn in one.
-    close_guarded: bool,
     /// A close was held once: the next closes, keeping the edits.
     close_refused: bool,
     _subscriptions: Vec<Subscription>,
@@ -225,6 +242,46 @@ fn same_file(a: &Option<DeckFile>, b: &Option<DeckFile>) -> bool {
         (Some(a), Some(b)) => a.same_file(b),
         (a, b) => a.is_none() && b.is_none(),
     }
+}
+
+/// Where edits go that couldn't be kept even in the Play library at `root`
+/// (`Library::keep_unsaved_deck` failed: nothing of it can be written): a
+/// folder of the system's temporary folder for that library, with a note
+/// of the files the next Play Mode hasn't named yet ([`take_kept_outside`]).
+fn outside_dir(root: &Path) -> PathBuf {
+    let id = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
+    std::env::temp_dir().join("mtg-ai-set-creator-unsaved-decks").join(&id.as_str()[..16])
+}
+
+/// The note of [`outside_dir`]'s files not yet named.
+const OUTSIDE_NOTE: &str = "not-yet-said";
+
+/// Writes `deck`'s edits, as "Burn (unsaved edits)", into [`outside_dir`]
+/// and notes the file there; where it is.
+fn keep_outside(root: &Path, stem: &str, deck: &DeckFile) -> Result<PathBuf> {
+    let dir = outside_dir(root);
+    std::fs::create_dir_all(&dir)?;
+    let mut deck = deck.clone();
+    deck.name = DeckFile::unsaved_name(&shown_name(&deck, stem));
+    let at = (1..)
+        .map(|n| dir.join(format!("{stem}-{}-{n}.toml", card::archive::now())))
+        .find(|at| !at.exists())
+        .context("no free file name")?;
+    std::fs::write(&at, deck.to_toml())?;
+    let note = dir.join(OUTSIDE_NOTE);
+    let mut names = std::fs::read_to_string(&note).unwrap_or_default();
+    names.push_str(&format!("{}\n", at.file_name().unwrap_or_default().to_string_lossy()));
+    std::fs::write(&note, names)?;
+    Ok(at)
+}
+
+/// The files [`keep_outside`] wrote for the library at `root` that no Play
+/// Mode has named yet, still there: once.
+fn take_kept_outside(root: &Path) -> Vec<PathBuf> {
+    let dir = outside_dir(root);
+    let Ok(names) = std::fs::read_to_string(dir.join(OUTSIDE_NOTE)) else { return Vec::new() };
+    std::fs::remove_file(dir.join(OUTSIDE_NOTE)).ok();
+    names.lines().map(|name| dir.join(name.trim())).filter(|file| file.is_file()).collect()
 }
 
 /// A deck's name for messages: its name, else its stem.
@@ -295,6 +352,7 @@ impl DeckView {
             save_error: None,
             notice: None,
             notice_unseen: false,
+            told: None,
             naming: None,
             inputs: None,
             fill_inputs: false,
@@ -308,7 +366,6 @@ impl DeckView {
             polling: None,
             checking: false,
             drawn: None,
-            close_guarded: false,
             close_refused: false,
             _subscriptions: subscriptions,
         };
@@ -321,6 +378,18 @@ impl DeckView {
                 "Edits that couldn't be saved when Play Mode last closed are in Recently Deleted as {}: Restore \
                  brings them back as a deck of their own.",
                 names.join(", ")
+            ));
+        }
+        // And those not even the library could keep, outside it.
+        let outside = take_kept_outside(view.library.root());
+        if !outside.is_empty() {
+            // slash-ok: real files, to open
+            let files: Vec<String> = outside.iter().map(|file| format!("\"{}\"", file.display())).collect();
+            view.say_until_seen(format!(
+                "Edits that couldn't be saved when Play Mode last closed couldn't be kept in the Play library either \
+                 (it couldn't be written): they are in {}. Copy the file into the Play library's decks folder to \
+                 make it a deck again; the system may clear that folder after a few days.",
+                files.join(", ")
             ));
         }
         view.deleted = view.library.deleted_decks();
@@ -572,6 +641,7 @@ impl DeckView {
 
     /// Shows `text` as the notice, after one no page has shown yet.
     pub(crate) fn say(&mut self, text: String) {
+        self.settle_told();
         self.notice = Some(match self.notice.take().filter(|_| self.notice_unseen) {
             Some(unseen) => format!("{unseen} {text}"),
             None => text,
@@ -589,8 +659,16 @@ impl DeckView {
 
     /// No notice, but for one no page has shown yet.
     pub(crate) fn clear_notice(&mut self) {
+        self.settle_told();
         if !self.notice_unseen {
             self.notice = None;
+        }
+    }
+
+    /// An unseen notice another page has drawn since ([`Told`]) is seen.
+    fn settle_told(&mut self) {
+        if self.told.take_if(|shown| shown.get()).is_some() {
+            self.notice_unseen = false;
         }
     }
 
@@ -693,8 +771,8 @@ impl DeckView {
     /// The open deck's edits that couldn't be saved, as the window or the
     /// app goes: kept in the Play library's archive, to restore, and said
     /// when Play Mode next opens (`Library::keep_unsaved_deck`). If even
-    /// that can't be written, in the system's temporary folder; where, on
-    /// stderr.
+    /// that can't be written, in a folder of the system's temporary folder
+    /// ([`keep_outside`]), also said when Play Mode next opens.
     fn keep_unsaved(&mut self) {
         let Some(open) = self.open.as_mut().filter(|open| open.dirty) else { return };
         match self.library.keep_unsaved_deck(&open.stem, &open.deck) {
@@ -702,19 +780,17 @@ impl DeckView {
                 eprintln!("deck builder: edits that couldn't be saved are in Recently Deleted as \"{name}\"");
                 open.dirty = false;
             }
-            Err(err) => {
-                let at = std::env::temp_dir().join(format!("{}-unsaved-{}.toml", open.stem, card::archive::now()));
-                match std::fs::write(&at, open.deck.to_toml()) {
-                    Ok(()) => {
-                        eprintln!("deck builder: edits that couldn't be saved ({err:#}) are in {}", at.display());
-                        open.dirty = false;
-                    }
-                    Err(also) => eprintln!(
-                        "deck builder: edits that couldn't be saved ({err:#}; {also}):\n{}",
-                        open.deck.to_toml()
-                    ),
+            Err(err) => match keep_outside(self.library.root(), &open.stem, &open.deck) {
+                Ok(at) => {
+                    // slash-ok: a real file, said on stderr
+                    eprintln!("deck builder: edits that couldn't be saved ({err:#}) are in {}", at.display());
+                    open.dirty = false;
                 }
-            }
+                Err(also) => eprintln!(
+                    "deck builder: edits that couldn't be saved ({err:#}; {also:#}):\n{}",
+                    open.deck.to_toml()
+                ),
+            },
         }
     }
 
@@ -892,7 +968,14 @@ impl DeckView {
                  is tried again with your next edit and when you go back to the decks."
             );
         }
-        cx.emit(DeckEvent::Play(open.stem.clone()));
+        let stem = open.stem.clone();
+        // What saving just did of the edits: New Game says it too.
+        let told = self.notice_unseen.then(|| {
+            let shown = std::rc::Rc::new(std::cell::Cell::new(false));
+            self.told = Some(shown.clone());
+            Told { line: self.notice.clone().unwrap_or_default(), shown }
+        });
+        cx.emit(DeckEvent::Play(stem, told));
         Ok(())
     }
 
@@ -1080,12 +1163,7 @@ impl Render for DeckView {
         self.start_polling(cx);
         // Both pages show the notice: drawn, it has been seen.
         self.notice_unseen = false;
-        // Hold the window's close while edits can't be saved. A window has
-        // one such handler: this is it for Play Mode's.
-        if !std::mem::replace(&mut self.close_guarded, true) {
-            let this = cx.entity().downgrade();
-            window.on_window_should_close(cx, move |_, cx| this.update(cx, |v, cx| v.may_close(cx)).unwrap_or(true));
-        }
+        self.told = None;
         let colors = theme::colors(cx);
         let body = match (self.page, self.open.is_some()) {
             (Page::Builder, true) => self.builder(window, cx).into_any_element(),

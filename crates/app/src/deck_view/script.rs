@@ -21,7 +21,8 @@
 //!   leaves its file half written; `deck:poll` looks for such a change now,
 //!   and `deck:save` saves what waits now (the conflict notices);
 //! - `deck:jam` makes the library's decks folder read-only, so nothing
-//!   saves there, and `deck:unjam` writable again (Unix); `deck:close`
+//!   saves there, and `deck:unjam` writable again (Unix); `=library`, the
+//!   whole library, archive and all; `deck:close`
 //!   asks the builder whether its window may close, as the close button
 //!   does ([`DeckView::may_close`]).
 use super::*;
@@ -187,8 +188,22 @@ impl DeckView {
             "jam" | "unjam" => {
                 use std::os::unix::fs::PermissionsExt as _;
                 let mode = if name == "jam" { 0o555 } else { 0o755 };
-                let dir = self.library.root().join(card::decks::DIR);
-                Ok(std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))?)
+                let mut dirs = vec![self.library.root().join(card::decks::DIR)];
+                if arg == "library" {
+                    let mut at = 0;
+                    dirs = vec![self.library.root().to_path_buf()];
+                    while let Some(dir) = dirs.get(at).cloned() {
+                        let inner = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+                        dirs.extend(inner.filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
+                        at += 1;
+                    }
+                    // Deepest first, so each is still writable as it is made read-only.
+                    dirs.reverse();
+                }
+                for dir in dirs {
+                    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))?;
+                }
+                Ok(())
             }
             "close" => {
                 eprintln!("screenshot: deck:close: may close: {}", self.may_close(cx));

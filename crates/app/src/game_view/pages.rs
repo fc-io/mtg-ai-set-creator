@@ -246,6 +246,9 @@ impl GameView {
         }
         if !self.notice.is_empty() {
             page = page.child(div().text_color(colors.text_accent).child(self.notice.clone()));
+            if let Some(told) = self.told.as_ref().filter(|told| self.notice.starts_with(&told.line)) {
+                told.mark_shown();
+            }
         }
         let mut first = row().child(div().child("First turn"));
         for (i, (choice, label)) in [(None, "Random"), (Some(0), "Seat 1"), (Some(1), "Seat 2")].into_iter().enumerate()

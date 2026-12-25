@@ -321,3 +321,19 @@ fn copies_are_named_copy_then_copy_2() {
     assert_eq!(copy_name(root, "x COPY"), "x COPY copy");
     assert_eq!(copy_name(root, "Watercolor"), "Watercolor copy");
 }
+
+/// A set from someone else can bring a link where a built-in style goes,
+/// to a file outside the set that isn't there yet: it is left alone.
+#[cfg(unix)]
+#[test]
+fn copy_default_leaves_a_link_and_writes_nothing_through_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = art_styles_dir(dir.path());
+    std::fs::create_dir_all(&folder).unwrap();
+    let outside = dir.path().join("outside.toml");
+    std::os::unix::fs::symlink(&outside, folder.join("anime.toml")).unwrap();
+    let written = copy_default(dir.path()).unwrap();
+    assert!(!outside.exists(), "nothing was written outside the set");
+    assert!(std::fs::symlink_metadata(folder.join("anime.toml")).unwrap().is_symlink());
+    assert!(!written.contains(&folder.join("anime.toml")) && !written.is_empty());
+}

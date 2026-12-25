@@ -1075,6 +1075,9 @@ wrote each field of a card, and the agent's changes the user undid or
 rewrote soon after, which it records in `.mtg/agent/memory.json`
 ([agent.md](agent.md#memory)). Agent replies are
 committed with the author "Agent", so History shows "agent" or "you".
+A reply whose commit fails (another git holds the index for longer than
+three seconds) is recorded as the agent's by the next commit, with
+whatever else changed meanwhile (`Workspace::history_agent`).
 
 Every text tab (`card_tab/history_view.rs`: cards, `set.toml`,
 print runs, template TOML, `.md`/`.txt`) has a History view beside
@@ -1087,10 +1090,13 @@ writes it through the tab ("Restore card/x.toml from <id>"). Set ▸
 History… (`⌘Y`, `history_timeline.rs`) lists the whole set's commits
 (100 at a time) with the files each changed (`A`/`M`/`D`); a click on a
 text file opens it on its History view at that version. Restoring and
-undoing commit what changed first, so nothing they replace is lost (if
-that commit still fails after three seconds of waiting for another git's
-lock, they change nothing and the status bar says why), and
-are commits themselves, so they can be undone the same way. To look by
+undoing commit what changed first, so nothing they replace is lost: if a
+file they would write over still differs from the last version after
+that (the commit failed after three seconds of waiting for another git's
+lock, a merge or rebase is in progress in a shared set's repository, or
+a sync conflict holds the file back: `History::unrecorded`), they change
+nothing and the status bar says why. They are commits themselves, so
+they can be undone the same way. To look by
 hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
 
 Drafts and games are pinned to a commit of this history (`card::frozen`,
@@ -1123,13 +1129,22 @@ load); now 32 and 5 (0.2 s). `history_tabs_tests` counts the reads.
 Work under a deadline (`card::history::until`) ends a git still running
 at it (`card/src/history_run.rs`). One that only reads is killed with its
 process group: the history runs git with `GIT_OPTIONAL_LOCKS=0`, so a
-read takes no `index.lock`. One that writes is never killed, as a killed
-git leaves its lock file behind: ten seconds past the deadline its group
-gets SIGTERM, on which git removes its lock, and the work goes on
-without it (on Windows it is left to finish). The app never deletes a
-lock file: once commits have failed twice on one (`index.lock`, a
-branch's `.lock`), the status bar names it and says it can be deleted
-when no other git works on the set. Old versions a pin needs from GitHub
+read takes no `index.lock` (a `git diff` that compares with the files is
+no read: it refreshes the index under that lock whatever the setting, so
+only `--cached` and diffs between commits are). One that writes is
+never killed, as a killed git leaves its lock file behind: ten seconds
+past the deadline its group gets SIGTERM, on which git removes its lock,
+and the work goes on without it (on Windows it is left to finish). The
+app never deletes a lock file: once commits have failed twice on the
+same one (`index.lock`, a branch's `.lock`; the same file, by when it
+was written), while no git of the app's writes in that repository
+(`history::run::AtWork`), the status bar names it and says it can be
+deleted when no other git works on the set. Every git the app runs has
+its messages in English (`LC_ALL=C`, `card::git::command`), as the app
+reads them. A commit that waits for another git (in the background,
+before Restore and Undo) takes the editor's history for one try at a
+time (`history::retrying`), so a commit on the UI thread never waits
+behind its tries. Old versions a pin needs from GitHub
 download one fetch per repository at a time (`history::download_turn`)
 into a folder of their own (`<git dir>/mtg-download-<pid>-<n>`, the
 repository's objects as alternates), whose packs join the repository

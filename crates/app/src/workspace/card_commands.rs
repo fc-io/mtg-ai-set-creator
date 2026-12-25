@@ -217,7 +217,10 @@ impl Workspace {
         let next = art_versions::copy_version_path_at(&root, &card, number, from.as_deref(), Some(&file));
         let to = root.join(&next);
         let result = match from {
-            Some(from) => std::fs::copy(&from, &to).map(drop).map_err(anyhow::Error::from),
+            // Never through a link at the new version's name.
+            Some(from) => std::fs::read(&from)
+                .and_then(|bytes| card::project::atomic_write_bytes(&to, &bytes))
+                .map_err(anyhow::Error::from),
             None => art::write_placeholder_version(&to, &card.name, card.frame(), number),
         };
         match result {
@@ -278,7 +281,7 @@ impl Workspace {
         };
         let rel = card_parts::new_part_path(&PartIndex::scan(&root), &card, part, &ext);
         let to = root.join(&rel);
-        let written = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&to, bytes));
+        let written = card::project::atomic_write_bytes(&to, &bytes);
         match written {
             Ok(()) => {
                 card_render::invalidate_template(&root);

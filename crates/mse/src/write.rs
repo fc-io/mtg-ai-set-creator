@@ -282,7 +282,8 @@ pub fn import_package(
                 if let Some(dir) = target.parent() {
                     std::fs::create_dir_all(dir)?;
                 }
-                std::fs::write(&target, bytes)?;
+                // Never through a link at the art's name.
+                card::project::atomic_write_bytes(&target, bytes)?;
                 // A version other than the first by name is shown by `art`.
                 let matches = art_match::name_key(&face.name)
                     == art_match::name_key(&target.file_stem().unwrap_or_default().to_string_lossy());

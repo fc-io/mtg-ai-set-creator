@@ -25,6 +25,10 @@ use crate::agent::Applied;
 
 pub type SharedHistory = Arc<Mutex<History>>;
 
+/// An agent's change the history couldn't record yet: its message and
+/// mark (`Workspace::history_agent`).
+type PendingAgent = (Option<String>, AgentMark);
+
 /// Commits what changed: with `message`, or described from the files;
 /// an agent change when `agent` says who asked and which AI.
 pub(super) fn commit(
@@ -40,6 +44,18 @@ pub(super) fn commit(
     let message =
         message.map(String::from).unwrap_or_else(|| history::describe_changes(history.root(), "Edit", &changed));
     history.commit_as(&message, agent)
+}
+
+/// [`commit`], waiting a moment (`history::LOCK_WAIT`) for another git
+/// that has the index, as background commits and Restore and Undo do: the
+/// history taken for each try alone (`history::retrying`), so a commit on
+/// the UI thread waits for one try at most, never for all of them.
+pub(super) fn commit_waiting(
+    history: &SharedHistory,
+    message: Option<&str>,
+    agent: Option<&AgentMark>,
+) -> anyhow::Result<Option<String>> {
+    history::retrying(|| commit(history, message, agent))
 }
 
 /// "Agent: created card/x.toml, updated card/y.toml".
@@ -77,6 +93,7 @@ impl Workspace {
     pub(super) fn open_history(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.history_idle = None;
         self.history_first_change = None;
+        self.history_agent = None;
         self.history_logs = Default::default();
         self.history = match History::open(root) {
             Ok(history) => {
@@ -110,16 +127,16 @@ impl Workspace {
         let Some(history) = self.history.clone() else { return };
         self.history_idle = None;
         self.history_first_change = None;
-        // In the background, so it may wait a moment for another git: an
-        // agent's change failing here would later be recorded as yours.
-        let task = cx.background_spawn(async move {
-            history::wait_for_lock(|| commit(&history, message.as_deref(), agent.as_ref()))
-        });
+        let (message, agent, pending) = self.with_agent(message, agent);
+        let kept = agent.clone().map(|mark| (message.clone(), mark));
+        // In the background, so it may wait a moment for another git.
+        let task = cx.background_spawn(async move { commit_waiting(&history, message.as_deref(), agent.as_ref()) });
         cx.spawn(async move |this, cx| {
-            if let Err(err) = task.await {
-                eprintln!("mtg-ai-set-creator: history: {err:#}");
-            }
+            let failed = task.await.inspect_err(|err| eprintln!("mtg-ai-set-creator: history: {err:#}")).is_err();
             this.update(cx, |this, cx| {
+                if failed {
+                    this.keep_agent(pending.or(kept));
+                }
                 this.sync_history(cx);
                 this.load_timeline(cx);
                 this.show_history_blocked();
@@ -150,21 +167,49 @@ impl Workspace {
     pub(super) fn commit_history_now(&mut self, message: Option<&str>) {
         self.history_idle = None;
         self.history_first_change = None;
+        let (message, agent, pending) = self.with_agent(message.map(String::from), None);
         if let Some(history) = &self.history
-            && let Err(err) = commit(history, message, None)
+            && let Err(err) = commit(history, message.as_deref(), agent.as_ref())
         {
             eprintln!("mtg-ai-set-creator: history: {err:#}");
+            self.keep_agent(pending);
         }
         self.show_history_blocked();
+    }
+
+    /// The next commit's message and agent: an agent's change the history
+    /// couldn't record (`history_agent`) goes in it as the agent's, under
+    /// the caller's message if it has one, along with whatever else
+    /// changed since, as when it came. Also what was taken, to keep again
+    /// if this commit fails too ([`Self::keep_agent`]).
+    fn with_agent(
+        &mut self,
+        message: Option<String>,
+        agent: Option<AgentMark>,
+    ) -> (Option<String>, Option<AgentMark>, Option<PendingAgent>) {
+        let pending = self.history_agent.take();
+        match (agent, &pending) {
+            (Some(agent), _) => (message, Some(agent), pending),
+            (None, Some((kept, mark))) => (message.or_else(|| kept.clone()), Some(mark.clone()), pending),
+            (None, None) => (message, None, None),
+        }
+    }
+
+    /// Keeps an agent's change a commit couldn't record for the next one.
+    fn keep_agent(&mut self, agent: Option<PendingAgent>) {
+        if let Some(agent) = agent {
+            self.history_agent.get_or_insert(agent);
+        }
     }
 
     /// Says in the status bar when the history's commits keep failing on
     /// a lock in the way (`History::blocked_by`), naming the file; clears
     /// that once they go in again.
     fn show_history_blocked(&mut self) {
-        // Never waits on a commit at work in the background.
-        let blocked = self.history.as_ref().and_then(|history| history.try_lock().ok()?.blocked_by());
-        match blocked {
+        // Never waits for another user of the history (a commit in the
+        // background, a sync's merge): as it was meanwhile.
+        let Some(Ok(history)) = self.history.as_ref().map(|history| history.try_lock()) else { return };
+        match history.blocked_by() {
             Some(lock) => self.notice = Some(history::blocked_notice(&lock).into()),
             None if self.notice.as_deref().is_some_and(|notice| notice.starts_with(history::BLOCKED)) => {
                 self.notice = None
@@ -174,24 +219,30 @@ impl Workspace {
     }
 
     /// Records the person's changes since the last version before Restore
-    /// or Undo writes over them, waiting a moment (`history::LOCK_WAIT`)
-    /// for another git that has the index: whether they went in, or there
-    /// were none. If not, says so ("Couldn't <what>: …") and the caller
-    /// writes nothing.
-    fn commit_first(&mut self, what: &str) -> bool {
+    /// or Undo writes over `files` (relative to the set), waiting a moment
+    /// (`history::LOCK_WAIT`) for another git that has the index: whether
+    /// each of them is now as the history last recorded it. If not (the
+    /// commit failed, or left one out: a merge or rebase in progress, a
+    /// sync conflict holding it), says so ("Couldn't <what>: …") and the
+    /// caller writes nothing.
+    fn commit_first(&mut self, what: &str, files: &[String]) -> bool {
         self.history_idle = None;
         self.history_first_change = None;
-        let Some(history) = &self.history else { return true };
-        match history::wait_for_lock(|| commit(history, None, None)) {
-            Ok(_) => true,
-            Err(err) => {
-                self.notice = Some(
-                    format!("Couldn't {what}: the changes since the last version couldn't be recorded first ({err:#})")
-                        .into(),
-                );
-                false
-            }
+        let Some(history) = self.history.clone() else { return true };
+        let (message, agent, pending) = self.with_agent(None, None);
+        let recorded = commit_waiting(&history, message.as_deref(), agent.as_ref());
+        if recorded.is_err() {
+            self.keep_agent(pending);
         }
+        let left = recorded
+            .and_then(|_| history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?.unrecorded(files));
+        let why = match left {
+            Ok(None) => return true,
+            Ok(Some(why)) => format!("{why}, so the changes since the last version couldn't be recorded first"),
+            Err(err) => format!("the changes since the last version couldn't be recorded first ({err:#})"),
+        };
+        self.notice = Some(format!("Couldn't {what}: {why}.").into());
+        false
     }
 
     /// Files changed: commit them once the burst is over
@@ -304,7 +355,7 @@ impl Workspace {
         };
         self.write_all(cx);
         // Never over an edit the history couldn't record.
-        if !self.commit_first(&format!("restore {file}")) {
+        if !self.commit_first(&format!("restore {file}"), std::slice::from_ref(&file)) {
             cx.notify();
             return;
         }
@@ -366,8 +417,14 @@ impl Workspace {
     /// made since are committed first, so nothing is lost.
     pub fn undo_agent_reply(&mut self, applied: &[Applied], window: &mut Window, cx: &mut Context<Self>) -> usize {
         self.write_all(cx);
+        let root = self.root(cx);
+        let files: Vec<String> = applied
+            .iter()
+            .flat_map(|change| std::iter::once(change.path.as_path()).chain(change.renamed_from()))
+            .filter_map(|path| card::paths::try_rel(&root, path))
+            .collect();
         // Never over an edit the history couldn't record.
-        if !self.commit_first("undo this reply") {
+        if !self.commit_first("undo this reply", &files) {
             return 0;
         }
         let mut undone = 0;

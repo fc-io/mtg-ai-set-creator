@@ -740,6 +740,90 @@ fn home_reads_its_lists_in_the_background_and_keeps_a_fresh_pool(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn homes_deck_list_calls_only_a_deck_of_colorless_spells_colorless(cx: &mut TestAppContext) {
+    use super::sets::Play;
+    let library = tempfile::tempdir().unwrap();
+    let set = sample_copy(&[]);
+    let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
+    let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
+    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
+    let lib = view.read_with(cx, |v, _| v.library().cloned()).unwrap();
+    for (name, main) in [
+        ("Empty", vec![]),
+        ("Lands", vec!["20 SMP:island"]),
+        ("Robots", vec!["4 SMP:ornithopter", "4 SMP:bonesplitter"]),
+        ("Burn", vec!["4 SMP:avalanche_riders"]),
+    ] {
+        let stem = lib.new_deck(name).unwrap();
+        let mut deck = lib.deck(&stem).unwrap();
+        deck.main = main.into_iter().map(String::from).collect();
+        lib.save_deck(&stem, &deck).unwrap();
+    }
+    view.update(cx, |v, cx| v.reload_home(cx));
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        let facts = |name: &str| {
+            let deck = v.play.decks.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{name} listed"));
+            super::home::deck_facts(deck)
+        };
+        assert!(!facts("Empty").contains("colorless"), "an empty deck: {}", facts("Empty"));
+        assert!(!facts("Lands").contains("colorless"), "lands alone: {}", facts("Lands"));
+        assert!(facts("Robots").contains("colorless"), "{}", facts("Robots"));
+        assert!(facts("Burn").contains("R") && !facts("Burn").contains("colorless"), "{}", facts("Burn"));
+    });
+}
+
+#[gpui_kit::test]
+fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut TestAppContext) {
+    use super::sets::Play;
+    use gpui_kit::VisualTestContext;
+    use gpui_kit::test::TestWindowExt as _;
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let library = tempfile::tempdir().unwrap();
+    let set = sample_copy(&[]);
+    let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
+    let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
+    let root = set.path().to_owned();
+    let window = cx.add_window(|_, cx| DraftView::play_mode(Some(root), play, cx));
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
+    let builder = window.update(cx, |v, _, _| v.deck_builder_view()).unwrap().expect("a deck builder");
+    let lib = window.update(cx, |v, _, _| v.library().cloned()).unwrap().unwrap();
+    let other_deck = lib.new_deck("Other").unwrap();
+    window.update(cx, |v, _, cx| v.open_decks(None, cx)).unwrap();
+    builder.update(cx, |b, cx| b.new_deck("Burn", cx).unwrap());
+    cx.run_until_parked();
+    draw(cx);
+    // Another app saves Burn; then Play This Deck, with an edit not yet
+    // saved: the edit becomes a deck of its own, and that is played.
+    let elsewhere = card::play::Library::open(lib.root()).unwrap();
+    let mut saved = elsewhere.deck("burn").unwrap();
+    saved.main = vec!["4 SMP:avalanche_riders".into()];
+    elsewhere.save_deck("burn", &saved).unwrap();
+    builder.update(cx, |b, cx| {
+        b.add_card("SMP:bonesplitter", card::decks::Part::Main, cx).unwrap();
+        b.play(cx).unwrap();
+    });
+    cx.run_until_parked();
+    let games = window.update(cx, |v, _, _| v.constructed_games().cloned()).unwrap().unwrap();
+    let (says, seat) = games.read_with(cx, |g, _| {
+        let (says, seat) = g.new_game_says();
+        (says.to_owned(), seat.map(str::to_owned))
+    });
+    assert_eq!(seat.as_deref(), Some("burn_your_version"));
+    assert!(says.contains("your edits are now the deck \"Burn (your version)\""), "New Game says: {says}");
+    assert!(says.contains("seat 1"), "{says}");
+    // New Game has been drawn with it (the window draws as each update
+    // ends): back in the builder, the next deck opens without it.
+    draw(cx);
+    builder.update(cx, |b, cx| b.want(false, Some(&other_deck), cx));
+    assert_eq!(builder.read_with(cx, |b, _| b.notice.clone()), None);
+}
+
+#[gpui_kit::test]
 fn one_unreadable_game_file_doesnt_empty_homes_games(cx: &mut TestAppContext) {
     use super::sets::{Games, Play};
     let set = sample_copy(&[]);

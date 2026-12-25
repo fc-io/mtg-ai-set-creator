@@ -220,30 +220,62 @@ pub fn sync_with(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, pus
     }
 }
 
-/// Packs the repository when it needs it (`git gc --auto`), as git's own
-/// housekeeping would after a commit or fetch, which the app turns off on
-/// a shared set's repository (`card::git::SHARED_PINS`) so that nothing
-/// the set's settings say runs it: here, under git's default thresholds
-/// and grace period rather than any the set brought, in the foreground
-/// (so it never outlives the sync), once a sync is through. Its own
-/// program setting is refused (`card::git_safety`). Mostly it finds
-/// nothing to do and returns at once.
+/// How many loose objects, and how many packs, make a shared set's
+/// repository worth packing ([`housekeep`]): git's own `gc.auto` and
+/// `gc.autoPackLimit` defaults (fewer packs in tests, which make them).
+const LOOSE_LIMIT: u64 = 6700;
+const PACK_LIMIT: u64 = if cfg!(test) { 3 } else { 50 };
+
+/// How git packs in [`housekeep`]: git's defaults, over any packing or
+/// compression setting a set brought (a huge `pack.window` or `pack.depth`
+/// makes a repack take hours; a tiny `pack.packSizeLimit` makes a pack per
+/// object; bitmaps and delta islands only cost). A `-c` here reaches the
+/// `pack-objects` repack starts (tried: a set's `pack.window=0` packed
+/// without deltas, the pin with them).
+const PACKING: [&str; 14] = [
+    "pack.window=10",
+    "pack.depth=50",
+    "pack.windowMemory=0",
+    "pack.threads=0",
+    "pack.compression=-1",
+    "core.compression=-1",
+    "core.bigFileThreshold=512m",
+    "pack.packSizeLimit=0",
+    "pack.deltaCacheSize=256m",
+    "pack.deltaCacheLimit=1000",
+    "pack.usePathWalk=false",
+    "repack.writeBitmaps=false",
+    "repack.useDeltaIslands=false",
+    "repack.packKeptObjects=false",
+];
+
+/// Packs a shared set's repository when it needs it, as git's own
+/// housekeeping would after a commit or fetch, which the app turns off
+/// there (`card::git::SHARED_PINS`) so that nothing the set's settings say
+/// runs it. Only packs: `git repack -d -l` puts the loose objects in a pack
+/// once there are [`LOOSE_LIMIT`] of them, and `-a -d -l -k` puts all packs
+/// in one, unreachable objects included, once there are [`PACK_LIMIT`]. Not
+/// `git gc`, which expires reflogs, prunes unreachable objects and
+/// worktrees and forgets rerere records under the repository's own
+/// settings, some of which no command line can override (a set's
+/// `gc."refs/heads/*".reflogExpire=now` wins over `-c gc.reflogExpire`,
+/// tried): the person's safety net after a reset or rebase. Those stay
+/// their own git's business, under their settings; nothing here deletes
+/// anything that was there. Under git's packing defaults ([`PACKING`]), in
+/// the foreground once a sync is through; mostly it finds nothing to do.
 fn housekeep(repo: &Repo) {
-    let args = [
-        "-c",
-        "gc.auto=6700",
-        "-c",
-        "gc.autoPackLimit=50",
-        "-c",
-        "gc.pruneExpire=2.weeks.ago",
-        "-c",
-        "gc.autoDetach=false",
-        "-c",
-        "maintenance.autoDetach=false",
-        "gc",
-        "--auto",
-        "--quiet",
-    ];
+    let Ok(counts) = repo.git(&["count-objects", "-v"]) else { return };
+    let count =
+        |key: &str| counts.lines().find_map(|line| line.strip_prefix(key)?.trim().parse::<u64>().ok()).unwrap_or(0);
+    let repack: &[&str] = if count("packs:") >= PACK_LIMIT {
+        &["repack", "-a", "-d", "-l", "-k", "-q"]
+    } else if count("count:") >= LOOSE_LIMIT {
+        &["repack", "-d", "-l", "-q"]
+    } else {
+        return;
+    };
+    let mut args: Vec<&str> = PACKING.iter().flat_map(|pin| ["-c", pin]).collect();
+    args.extend(repack);
     if let Err(err) = repo.git(&args) {
         eprintln!("mtg-ai-set-creator: couldn't pack {}: {err:#}", repo.root.display());
     }

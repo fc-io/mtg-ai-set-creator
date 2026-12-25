@@ -94,6 +94,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 embed-resource = "3.0.12"
 
 [dev-dependencies]
-# Pins wait minutes, not seconds, in the app's tests (card's PIN_WAIT).
-card = { workspace = true, features = ["test-waits"] }
+# Pins wait minutes, not seconds, in the app's tests (card's PIN_WAIT), and
+# a test can make a file fail to write (card's project::refuse_writes).
+card = { workspace = true, features = ["test-waits", "test-writes"] }
 tempfile.workspace = true

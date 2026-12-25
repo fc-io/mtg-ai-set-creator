@@ -38,6 +38,9 @@ local-remotes = []
 # (src/frozen/pin.rs, PIN_WAIT): for tests, whose machines may be slow or
 # loaded, never the app. The app's tests turn it on.
 test-waits = []
+# A test can make a file fail to write (project::refuse_writes), as a full
+# disk would: never the app. The app's tests turn it on.
+test-writes = []
 
 [dev-dependencies]
 tempfile.workspace = true

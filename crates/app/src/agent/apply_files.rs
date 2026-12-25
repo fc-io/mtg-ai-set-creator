@@ -212,10 +212,11 @@ pub fn own_art(root: &Path, card: &mut Card, file: Option<&Path>) -> anyhow::Res
         return Ok(None);
     };
     let target = root.join(&to);
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::copy(root.join(&from), &target).with_context(|| format!("couldn't copy {from} to {to}"))?;
+    // Written as a new file renamed into place: never through a link at
+    // the copy's name, which a set from someone else can bring.
+    std::fs::read(root.join(&from))
+        .and_then(|bytes| card::project::atomic_write_bytes(&target, &bytes))
+        .with_context(|| format!("couldn't copy {from} to {to}"))?;
     card.art = Some(to);
     Ok(Some(target))
 }

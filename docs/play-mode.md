@@ -502,7 +502,8 @@ app), the builder reads it again. It never saves over a change made
 elsewhere: when another window or app saved the deck while you edited
 it, or its file no longer reads, that file is left as it is and your
 edits become a deck of their own, "Burn (your version)", open from then
-on (the next such copy is "Burn (your version 2)"); a deck deleted
+on (the next such copy is "Burn (your version 2)"; Play This Deck then
+plays it, and New Game says why seat 1 is that deck); a deck deleted
 elsewhere while you edit it is saved again. The builder says which
 happened, and you keep or delete either deck. When edits can't be
 saved at all, nothing half-made is left: the builder says so and keeps
@@ -511,7 +512,9 @@ the decks. Closing Play Mode then waits once, on the Decks page, to say
 so; closing again (or **Close Anyway**) keeps the edits in Recently
 Deleted as "Burn (unsaved edits)", to restore as a deck of their own.
 A quit can't wait, and neither can ⌘W on another page: the edits are
-kept the same way, and Play Mode says so when it next opens.
+kept the same way, and Play Mode says so when it next opens. If not
+even the Play library can be written, they go to a file in the system's
+temporary folder, and Play Mode names that file when it next opens.
 Without an edit of yours it writes nothing: a deck deleted elsewhere
 stays deleted (**Restore** beside the notice brings it back, as on the
 Decks page), and a file that no longer reads is left alone until it

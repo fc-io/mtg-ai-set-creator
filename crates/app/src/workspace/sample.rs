@@ -109,7 +109,7 @@ impl Workspace {
                 if let (Some(copy), Some(dialog)) = (copy, &self.sample.dialog)
                     && let Stage::Newer { latest, .. } = dialog.read(cx).stage
                 {
-                    std::fs::write(copy.join(DECLINED), latest.to_string()).ok();
+                    card::project::atomic_write(&copy.join(DECLINED), &latest.to_string()).ok();
                 }
                 self.close_sample_dialog(window, cx);
             }
@@ -439,7 +439,7 @@ fn rename_set(dir: &Path, name: &str) -> anyhow::Result<String> {
     let path = dir.join(files::SET_FILE);
     let mut doc: toml_edit::DocumentMut = std::fs::read_to_string(&path)?.parse()?;
     doc["name"] = toml_edit::value(name);
-    std::fs::write(&path, doc.to_string())?;
+    card::project::atomic_write(&path, &doc.to_string())?;
     Ok(doc.get("code").and_then(|code| code.as_str()).unwrap_or_default().to_string())
 }
 

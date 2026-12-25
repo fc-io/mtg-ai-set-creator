@@ -52,10 +52,24 @@ fn is_https(url: &str) -> bool {
 pub(crate) fn check(repo: &Repo) -> anyhow::Result<Remote> {
     // The same check opening the set's history makes, for a partial
     // clone's downloads (`card::git_safety::origin_addresses`).
-    match card::git_safety::origin_addresses(repo.git_dir())? {
-        Some((fetch, push)) => Ok(Remote { fetch, push }),
-        None => bail!("this set isn't shared yet"),
+    let Some((fetch, push)) = card::git_safety::origin_addresses(repo.git_dir())? else {
+        bail!("this set isn't shared yet")
+    };
+    // An `http://` address the person gave: unencrypted, and the token
+    // never goes there, so a private repository would fail as if the
+    // sign-in were wrong, and a push always would.
+    if let Some(plain) = std::iter::once(&fetch).chain(&push).find(|url| card::git_safety::is_plain_http(url)) {
+        let https = match crate::setup::github_slug(plain) {
+            Some((owner, name)) => crate::setup::github_url(&owner, &name),
+            None => "an https or ssh address".to_string(),
+        };
+        bail!(
+            "this set's address, {plain}, is plain http, which isn't encrypted and gets no GitHub sign-in: the app \
+             syncs over https or ssh only. Point it at {https} (in Terminal, in the set's folder: git remote \
+             set-url origin <address>), then sync again"
+        );
     }
+    Ok(Remote { fetch, push })
 }
 
 /// What ssh said, if a failed fetch or push says ssh refused or asked
@@ -100,9 +114,12 @@ mod tests {
             ("https://github.com/o/r.git", "ssh://git@elsewhere.example/o/r.git"),
             ("https://github.com/o/r.git", "https://gitlab.com/o/r.git"),
             ("/tmp/remote.git", "/tmp/other.git"),
+            ("https://github.com/o/r.git", "http://github.com/o/r.git"),
+            ("git@github.com:o/r.git", "http://github.com/o/r"),
         ] {
             assert!(!same_repository(a, b), "{a} {b}");
         }
+        assert!(same_repository("http://github.com/o/r.git", "http://github.com/o/r.git"), "the same address");
     }
 
     #[test]

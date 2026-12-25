@@ -182,8 +182,7 @@ fn a_deck_made_from_another_is_written_whole_or_not_at_all() {
     let (long, written) = library.new_deck_from(&"ö".repeat(101), &edits).unwrap();
     assert_eq!((written.name.len(), library.deck(&long).unwrap()), (200, written));
     // Its file can't be written: no deck is made, not even an empty one.
-    let blocker = library.root().join("decks/.burn_your_version_2.toml.tmp");
-    std::fs::create_dir_all(&blocker).unwrap();
+    let _blocker = crate::project::refuse_writes(&library.root().join("decks/burn_your_version_2.toml"));
     let before = crate::decks::stems(library.root());
     assert!(library.new_deck_from("Burn (your version)", &edits).is_err());
     assert_eq!(crate::decks::stems(library.root()), before);
@@ -194,16 +193,15 @@ fn a_deck_made_from_another_is_written_whole_or_not_at_all() {
 fn unsaved_edits_are_kept_to_restore_and_said_once() {
     let (_dir, library, _) = with_sets();
     let stem = library.new_deck("Burn").unwrap();
-    // The decks folder can't be written: the archive still can.
-    let blocker = library.root().join("decks/.burn.toml.tmp");
-    std::fs::create_dir_all(&blocker).unwrap();
+    // The deck's file can't be written: the archive still can.
+    let blocker = crate::project::refuse_writes(&library.root().join("decks/burn.toml"));
     let name = library.keep_unsaved_deck(&stem, &deck("Burn", &["4 SWE:shock"])).unwrap();
     assert_eq!(name, "Burn (unsaved edits)");
     assert_eq!(library.deck(&stem).unwrap().main, Vec::<String>::new(), "the deck itself is left as it was");
     let said = library.take_unsaved_decks();
     assert_eq!(said.iter().map(|e| e.card.as_deref()).collect::<Vec<_>>(), [Some("Burn (unsaved edits)")]);
     assert!(library.take_unsaved_decks().is_empty(), "said once");
-    std::fs::remove_dir(&blocker).unwrap();
+    drop(blocker);
     let restored = library.restore_deck(&said[0].id).unwrap();
     assert_ne!(restored, stem, "beside the deck, not over it");
     let deck = library.deck(&restored).unwrap();
@@ -224,7 +222,7 @@ fn a_debounced_commit_takes_every_pending_library_file_and_nothing_else() {
     assert_eq!(messages(&library)[0], "Save deck Aggro");
 
     std::fs::write(library.root().join("notes.txt"), "mine").unwrap();
-    std::fs::write(library.root().join("decks/.c.toml.tmp"), "half").unwrap();
+    std::fs::write(library.root().join("decks/.c.toml.0badf00d.partial"), "half").unwrap();
     std::fs::write(library.root().join("games/.x.partial"), "half").unwrap();
     library.save_deck("c", &deck("Control", &[])).unwrap();
     assert_eq!(library.pending().unwrap(), ["decks/b.toml", "decks/c.toml"]);

@@ -383,38 +383,61 @@ fn a_sets_housekeeping_settings_dont_drive_the_apps_git() {
 /// The app's own ssh (none named in the person's environment) only ever
 /// authenticates to a host the person's ssh already knows, and forwards
 /// nothing to it, whatever host a set's address names and whatever
-/// `~/.ssh/config` says for it: options on its command line. A
-/// `GIT_SSH_COMMAND` of the person's own is theirs, as it is.
+/// `~/.ssh/config` says for it: options on its command line. The person's
+/// own `GIT_SSH_COMMAND` or `GIT_SSH` (TortoiseGit's plink) is theirs, as
+/// it is: git puts `GIT_SSH` after a `core.sshCommand`, so the app's is
+/// left out for it. One named relative to the set's folder isn't used.
 #[cfg(unix)]
 #[test]
 fn the_apps_ssh_trusts_no_new_host_and_forwards_nothing() {
+    use std::ffi::OsStr;
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, _anna) = two_people(dir.path());
     let remote = fredrik.repo.config("remote.origin.url").unwrap();
     over_ssh(&fredrik, &remote, false);
+    // The ssh on the person's PATH, and the one they name.
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::rename(stand_in_ssh(&bin), bin.join("ssh")).unwrap();
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
-    let env = [("PATH", Some(std::ffi::OsStr::new(&path))), ("GIT_SSH_COMMAND", None), ("GIT_SSH", None)];
-    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Light."));
-    let outcome = card::git::with_env(&env, || fredrik.sync());
-    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
-    let log = std::fs::read_to_string(bin.join("ssh.log")).unwrap();
-    for option in ["StrictHostKeyChecking=yes", "ForwardAgent=no", "ClearAllForwardings=yes", "PermitLocalCommand=no"] {
-        assert!(
-            log.lines().filter(|line| line.starts_with("ARGS")).all(|line| line.contains(option)),
-            "{option}: {log}"
-        );
-    }
-    // The person's own ssh command, as they named it.
     let theirs = stand_in_ssh(dir.path());
-    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Dawn."));
-    let outcome = card::git::with_env(&[("GIT_SSH_COMMAND", Some(theirs.as_os_str()))], || fredrik.sync());
-    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
-    let log = std::fs::read_to_string(dir.path().join("ssh.log")).unwrap();
-    let args: Vec<&str> = log.lines().filter(|line| line.starts_with("ARGS")).collect();
-    assert!(!args.is_empty() && args.iter().all(|line| !line.contains("StrictHostKeyChecking")), "{log}");
+    // A program a set brought, in a folder git doesn't commit.
+    let planted = fredrik.root.join(".mtg/planted-ssh");
+    std::fs::copy(&theirs, &planted).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+    let path = Some(OsStr::new(&path));
+    let (path_log, their_log) = (bin.join("ssh.log"), dir.path().join("ssh.log"));
+    let cases: [(&str, [(&str, Option<&OsStr>); 3], bool); 5] = [
+        ("nothing named", [("PATH", path), ("GIT_SSH_COMMAND", None), ("GIT_SSH", None)], false),
+        ("GIT_SSH_COMMAND", [("PATH", path), ("GIT_SSH_COMMAND", Some(theirs.as_os_str())), ("GIT_SSH", None)], true),
+        ("GIT_SSH", [("PATH", path), ("GIT_SSH_COMMAND", None), ("GIT_SSH", Some(theirs.as_os_str()))], true),
+        (
+            "relative GIT_SSH",
+            [("PATH", path), ("GIT_SSH_COMMAND", None), ("GIT_SSH", Some(OsStr::new(".mtg/planted-ssh")))],
+            false,
+        ),
+        (
+            "relative GIT_SSH_COMMAND",
+            [("PATH", path), ("GIT_SSH_COMMAND", Some(OsStr::new(".mtg/planted-ssh -v"))), ("GIT_SSH", None)],
+            false,
+        ),
+    ];
+    for (case, env, named) in cases {
+        std::fs::remove_file(&path_log).ok();
+        std::fs::remove_file(&their_log).ok();
+        fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", case));
+        let outcome = card::git::with_env(&env, || fredrik.sync());
+        assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{case}: {outcome:?}");
+        let (ran, idle) = if named { (&their_log, &path_log) } else { (&path_log, &their_log) };
+        let log = std::fs::read_to_string(ran).unwrap_or_default();
+        let args: Vec<&str> = log.lines().filter(|line| line.starts_with("ARGS")).collect();
+        assert!(!args.is_empty(), "{case}: the expected ssh didn't run");
+        assert!(!idle.exists(), "{case}: another ssh ran: {}", std::fs::read_to_string(idle).unwrap());
+        for option in
+            ["StrictHostKeyChecking=yes", "ForwardAgent=no", "ClearAllForwardings=yes", "PermitLocalCommand=no"]
+        {
+            assert_eq!(args.iter().all(|line| line.contains(option)), !named, "{case}: {option}: {log}");
+        }
+    }
 }
 
 /// What a partial clone's downloads of old versions are given, in this
@@ -543,4 +566,79 @@ fn a_partial_clones_downloads_get_the_token_for_https_on_github_only() {
     // And as git would reach it: an https address rewritten to ssh.
     repo.set_config("url.git@github.com:.insteadOf", "https://github.com/").unwrap();
     assert!(!has_token("https://github.com/o/r.git"));
+}
+
+/// The sync's own packing deletes nothing, whatever the set's settings
+/// say: no reflog entry (a set's `gc.reflogExpire=now`, or one per ref
+/// pattern, which no `-c` overrides), no commit only a reflog reaches (the
+/// person's safety net after a reset), no unreachable object; and it packs
+/// under git's packing defaults, not the set's.
+#[cfg(unix)]
+#[test]
+fn the_syncs_packing_deletes_nothing_whatever_the_sets_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _anna) = two_people(dir.path());
+    // A commit the person reset away: only the reflog reaches it.
+    fredrik.write("card/lost.toml", "name = \"Lost\"\n");
+    fredrik.history.lock().unwrap().commit("Lost").unwrap();
+    let lost = fredrik.repo.rev("HEAD").unwrap();
+    fredrik.repo.git(&["reset", "-q", "--hard", "HEAD~1"]).unwrap();
+    // Packs enough to pack (`engine::PACK_LIMIT` in tests), and an
+    // unreachable object an hour old.
+    for name in ["elves", "bears", "wolves"] {
+        fredrik.write(&format!("card/{name}.toml"), format!("name = \"{name}\"\n"));
+        fredrik.history.lock().unwrap().commit(name).unwrap();
+        fredrik.repo.git(&["repack", "-q", "-d"]).unwrap();
+    }
+    let blob = fredrik.repo.write_blob(b"nobody's").unwrap();
+    let path = fredrik.root.join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::open(&path).unwrap().set_modified(hour_ago).unwrap();
+    plant_config(
+        &fredrik,
+        "[gc]\n\treflogExpire = now\n\treflogExpireUnreachable = now\n\tpruneExpire = now\n\
+         \tworktreePruneExpire = now\n[gc \"refs/heads/*\"]\n\treflogExpire = now\n\treflogExpireUnreachable = now\n\
+         [pack]\n\twindow = 0\n\tpackSizeLimit = 1k\n",
+    );
+    let reflog = |person: &Person| person.repo.git(&["reflog", "show", "main"]).unwrap().lines().count();
+    let before = reflog(&fredrik);
+    let packs = |person: &Person| {
+        std::fs::read_dir(person.root.join(".git/objects/pack"))
+            .unwrap()
+            .filter(|entry| entry.as_ref().unwrap().path().extension().is_some_and(|ext| ext == "pack"))
+            .count()
+    };
+    assert!(packs(&fredrik) >= 3);
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Light."));
+    let outcome = housekeeping_on(|| fredrik.sync());
+    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
+    assert_eq!(packs(&fredrik), 1, "packed, in one pack despite the set's packSizeLimit");
+    assert!(reflog(&fredrik) > before, "the reflog lost entries");
+    let exists = |oid: &str| fredrik.repo.run(&["cat-file", "-e", oid]).unwrap().status.success();
+    assert!(exists(&lost), "the commit only the reflog reached is gone");
+    assert!(exists(&blob), "the unreachable object is gone");
+}
+
+/// Plain http to GitHub isn't the same repository as its https or ssh
+/// address (a rewrite to it is refused like one elsewhere), and an
+/// `http://` origin the person gave doesn't sync either; the message says
+/// to use https. Both are refused before any network, and should that
+/// break, the environment's proxy is a closed port on this computer.
+#[cfg(unix)]
+#[test]
+fn plain_http_is_refused_saying_to_use_https() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _anna) = two_people(dir.path());
+    let nowhere = Some(std::ffi::OsStr::new("http://127.0.0.1:9"));
+    let env = [("http_proxy", nowhere), ("https_proxy", nowhere), ("ALL_PROXY", nowhere), ("no_proxy", None)];
+    fredrik.repo.set_config("remote.origin.url", "git@github.com:o/r.git").unwrap();
+    fredrik.repo.set_config("url.http://github.com/.insteadOf", "git@github.com:").unwrap();
+    let outcome = card::git::with_env(&env, || fredrik.sync());
+    let told = |message: &str| message.contains("send syncs to http://github.com/o/r.git");
+    assert!(matches!(&outcome, Outcome::Failed(message) if told(message)), "{outcome:?}");
+    fredrik.repo.git(&["config", "--unset", "url.http://github.com/.insteadOf"]).unwrap();
+    fredrik.repo.set_config("remote.origin.url", "http://github.com/o/r.git").unwrap();
+    let outcome = card::git::with_env(&env, || fredrik.sync());
+    let told = |message: &str| message.contains("plain http") && message.contains("https://github.com/o/r.git");
+    assert!(matches!(&outcome, Outcome::Failed(message) if told(message)), "{outcome:?}");
 }

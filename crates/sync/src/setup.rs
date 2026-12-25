@@ -141,8 +141,8 @@ fn mark(repo: &Repo, url: &str, identity: &Identity) -> anyhow::Result<()> {
     set_identity(repo, identity)?;
     set_remote(repo, url)?;
     let gitignore = repo.root.join(".gitignore");
-    if !gitignore.exists() {
-        std::fs::write(&gitignore, GITIGNORE)?;
+    if gitignore.symlink_metadata().is_err() {
+        card::project::atomic_write(&gitignore, GITIGNORE)?;
     }
     Ok(())
 }

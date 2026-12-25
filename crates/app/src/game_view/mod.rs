@@ -240,6 +240,9 @@ pub struct GameView {
     job: Option<Task<()>>,
     error: Option<String>,
     notice: String,
+    /// The deck builder's word in `notice` (New Game after Play This
+    /// Deck): marked shown when drawn.
+    told: Option<crate::deck_view::Told>,
     /// Replay: how many log entries the table shows.
     pos: usize,
     replay_state: State,
@@ -325,6 +328,7 @@ impl GameView {
             job: None,
             error: None,
             notice: String::new(),
+            told: None,
             pos: 0,
             replay_state: State::default(),
             replay_facts: rules::Facts::default(),

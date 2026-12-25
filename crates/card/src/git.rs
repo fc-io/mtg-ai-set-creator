@@ -73,16 +73,21 @@ pub const PINS: [&str; 23] = [
     "fetch.bundleURI=",
     "transfer.bundleURI=false",
     "promisor.acceptFromServer=None",
-    // ssh, when the person's environment names none (`GIT_SSH_COMMAND`,
-    // `GIT_SSH` win over this): their `~/.ssh/config` and keys as ever,
-    // but a set's address can't reach a host their ssh doesn't already
-    // know (checked before any key is offered: no question asked, none
-    // answered), and nothing is forwarded to it, their agent above all,
-    // nor run here after connecting. Options on the command line win over
-    // `~/.ssh/config` (tried with `ssh -G`).
-    "core.sshCommand=ssh -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ClearAllForwardings=yes -o \
-     PermitLocalCommand=no",
+    // Git for Windows unsets these before starting any program: a set
+    // could name `SSH_ASKPASS_REQUIRE` or `GIT_TERMINAL_PROMPT` there. Its
+    // default; other gits read no such setting.
+    "core.unsetenvvars=PERL5LIB",
 ];
+
+/// The app's own ssh, pinned when the person's environment names none
+/// ([`ssh_from_environment`]): their `~/.ssh/config` and keys as ever, but
+/// a set's address can't reach a host their ssh doesn't already know
+/// (checked before any key is offered: no question asked, none answered),
+/// and nothing is forwarded to it, their agent above all, nor run here
+/// after connecting. Options on the command line win over `~/.ssh/config`
+/// (tried with `ssh -G`).
+pub const OWN_SSH: &str = "core.sshCommand=ssh -o StrictHostKeyChecking=yes -o ForwardAgent=no -o \
+                           ClearAllForwardings=yes -o PermitLocalCommand=no";
 
 /// What every command on a shared set's repository (`<set>/.git`) also
 /// pins: git starts no housekeeping of its own there (`git maintenance run
@@ -122,20 +127,36 @@ pub fn command() -> Command {
     // git runs in the set's folder, and it, ssh and a remote helper are
     // looked up on PATH from there: an empty or relative entry
     // (`PATH=:/usr/bin`, `.`) would run a `git` or `ssh` the set brought.
-    // Absolute entries only.
-    if let Some(path) = env_var("PATH") {
-        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
-        if dirs.iter().any(|dir| !dir.is_absolute())
-            && let Ok(kept) = std::env::join_paths(dirs.iter().filter(|dir| dir.is_absolute()))
-        {
-            command.env("PATH", kept);
+    // Rooted entries only ([`entry_from_the_folder`]), and never an empty or
+    // missing PATH, which means the current folder to `execvp` (Cygwin's,
+    // which Git for Windows' ssh and sh use, even when PATH is unset).
+    let windows = cfg!(windows);
+    match env_var("PATH") {
+        Some(path) => {
+            let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+            let from_folder = |dir: &&PathBuf| entry_from_the_folder(&dir.to_string_lossy(), windows);
+            if dirs.iter().any(|dir| from_folder(&dir)) {
+                let kept: Vec<&PathBuf> = dirs.iter().filter(|dir| !from_folder(dir)).collect();
+                match std::env::join_paths(kept) {
+                    Ok(kept) if !kept.is_empty() => command.env("PATH", kept),
+                    _ => command.env("PATH", default_path()),
+                };
+            }
+        }
+        None => {
+            command.env("PATH", default_path());
         }
     }
     command.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").env_remove("GIT_INDEX_FILE");
+    command.env("LC_ALL", "C").env_remove("LANGUAGE"); // Messages in English, as the app reads them.
     // ssh never asks on the terminal the app may have been started from,
     // where a sync would wait for good: it asks the person's own asker
     // (`SSH_ASKPASS`, a passphrase dialog), or else nobody ([`NO_ASKPASS`]).
     command.env("SSH_ASKPASS", askpass()).env("SSH_ASKPASS_REQUIRE", "force");
+    // ssh as the person's environment names it, else the app's own.
+    if !ssh_from_environment(&mut command) {
+        command.args(["-c", OWN_SSH]);
+    }
     // Pathspecs as the app writes them (`:(exclude,literal)…`, `card::app_dir`).
     for name in ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"] {
         command.env_remove(name);
@@ -181,21 +202,106 @@ pub fn with_env<T>(env: &[(&str, Option<&std::ffi::OsStr>)], work: impl FnOnce()
 
 /// What ssh asks for a passphrase or about a host key: the person's own
 /// `SSH_ASKPASS` when their environment names one (a dialog such as
-/// ksshaskpass or ssh-askpass: theirs, so a sync they answer works as
-/// before), else [`NO_ASKPASS`]. Not one named by a relative path, which
-/// ssh would look for from the set's folder, where git runs: a set could
-/// put a program there. A set's own settings can't name one: ssh reads it
-/// from the environment only.
+/// ksshaskpass or ssh-askpass, Git for Windows' `/mingw64/bin/git-askpass.exe`:
+/// theirs, so a sync they answer works as before), else [`NO_ASKPASS`].
+/// Not one ssh would look for from the set's folder, where git runs
+/// ([`program_from_the_folder`]): a set could put a program there. A set's
+/// own settings can't name one: ssh reads it from the environment only.
 fn askpass() -> OsString {
     match env_var("SSH_ASKPASS") {
-        Some(theirs)
-            if !theirs.is_empty()
-                && (Path::new(&theirs).is_absolute() || !theirs.to_string_lossy().contains(['/', '\\'])) =>
-        {
+        Some(theirs) if !theirs.is_empty() && !program_from_the_folder(&theirs.to_string_lossy(), cfg!(windows)) => {
             theirs
         }
         _ => NO_ASKPASS.into(),
     }
+}
+
+/// Whether `path` starts at a root rather than at the folder a command
+/// runs in: `/x` everywhere; on `windows` also `\x`, `C:\x`, `C:/x`
+/// and a share, `\\server\share\x` (and MSYS's `/usr/bin/x`, rooted in
+/// Git for Windows' own folder). Not `std::path::Path::is_absolute`,
+/// which on Windows takes `/usr/bin/x` for relative, and on another
+/// platform knows nothing of Windows' forms.
+pub fn rooted(path: &str, windows: bool) -> bool {
+    let bytes = path.as_bytes();
+    let drive =
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'/' | b'\\');
+    path.starts_with('/') || windows && (path.starts_with('\\') || drive)
+}
+
+/// Whether a program named `program` would be looked up from the folder a
+/// command runs in, on Unix or `windows`: a path with a separator (`/`,
+/// on Windows `\` too) that isn't [`rooted`] (`./x`, `bin/x`), or on
+/// Windows a drive-relative one (`C:x`, which is that drive's current
+/// folder). Not a bare name: git searches PATH alone for one (on Windows
+/// too: Git for Windows' `path_lookup` skips empty entries and never tries
+/// the current folder), and so does `execvp` (Cygwin's, which Git for
+/// Windows' ssh and sh use, as long as PATH isn't empty); and PATH holds
+/// rooted entries only ([`command`]).
+pub fn program_from_the_folder(program: &str, windows: bool) -> bool {
+    let bytes = program.as_bytes();
+    let drive_relative = windows && bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    let separator = program.contains('/') || windows && program.contains('\\');
+    (drive_relative || separator) && !rooted(program, windows)
+}
+
+/// Whether a PATH entry names a folder relative to the one a command
+/// runs in: one that isn't [`rooted`] (an empty one, `.`, `bin`, on
+/// Windows `C:bin`).
+pub fn entry_from_the_folder(entry: &str, windows: bool) -> bool {
+    !rooted(entry, windows)
+}
+
+/// The PATH a command gets when the person's has no rooted entry at all,
+/// or none: the system's programs, never the current folder.
+fn default_path() -> OsString {
+    if cfg!(windows) {
+        let root = env_var("SystemRoot").unwrap_or_else(|| OsString::from("C:\\Windows"));
+        Path::new(&root).join("System32").into_os_string()
+    } else {
+        OsString::from("/usr/bin:/bin")
+    }
+}
+
+/// Whether the person's environment names the ssh git runs: a
+/// `GIT_SSH_COMMAND` (which git puts before any `core.sshCommand`) or a
+/// `GIT_SSH` (which git puts after one, so the app's own, [`OWN_SSH`], is
+/// left out for it: TortoiseGit's and PuTTY's plink, with their keys and
+/// known hosts). Not one that names its program by a relative path, which
+/// git would look for from the set's folder, where it runs: a set could put
+/// a program there. That one, or an empty one, is taken out of `command`'s
+/// environment. A set's own settings can't name one: `core.sshCommand` and
+/// `ssh.variant` are refused ([`crate::git_safety`]).
+fn ssh_from_environment(command: &mut Command) -> bool {
+    let mut named = false;
+    for (name, shell) in [("GIT_SSH_COMMAND", true), ("GIT_SSH", false)] {
+        match env_var(name) {
+            Some(value) if !value.is_empty() && !runs_from_the_set(&value.to_string_lossy(), shell) => named = true,
+            Some(_) => {
+                command.env_remove(name);
+            }
+            None => {}
+        }
+    }
+    named
+}
+
+/// Whether `program` (a command line's first word when `shell`) would be
+/// looked up from the folder git runs in ([`program_from_the_folder`]); in
+/// a command line, a `~` or `$` at the start is the shell's to expand.
+fn runs_from_the_set(program: &str, shell: bool) -> bool {
+    let program = program.trim_start();
+    let first = if !shell {
+        program
+    } else if let Some(quote) = program.chars().next().filter(|c| matches!(c, '\'' | '"')) {
+        program[1..].split(quote).next().unwrap_or_default()
+    } else {
+        program.split(char::is_whitespace).next().unwrap_or_default()
+    };
+    if shell && first.starts_with(['~', '$']) {
+        return false;
+    }
+    program_from_the_folder(first, cfg!(windows))
 }
 
 /// Whether the GitHub token may go with a git command that reaches `url`
@@ -305,6 +411,118 @@ mod tests {
         assert_eq!(asked(&[("SSH_ASKPASS", Some(OsStr::new("ssh-askpass")))]), "ssh-askpass");
         assert_eq!(asked(&[("SSH_ASKPASS", Some(OsStr::new("./askpass")))]), NO_ASKPASS, "the set's folder");
         assert_eq!(asked(&[("SSH_ASKPASS", Some(OsStr::new("bin/askpass")))]), NO_ASKPASS, "the set's folder");
+    }
+
+    /// Where a program or a PATH entry is looked up from, for both
+    /// platforms' forms on every platform (a rule over strings): a rooted
+    /// path never from the folder git runs in, a relative one always, a
+    /// bare name on PATH. On Windows, MSYS's `/usr/bin/ksshaskpass` is
+    /// rooted (Git for Windows' own `SSH_ASKPASS` has that form), which
+    /// `Path::is_absolute` took for relative there.
+    #[test]
+    fn what_is_looked_up_from_the_sets_folder_on_each_platform() {
+        for (program, unix, windows) in [
+            ("/usr/bin/ksshaskpass", false, false),
+            ("/mingw64/bin/git-askpass.exe", false, false),
+            ("ssh-askpass", false, false),
+            ("plink.exe", false, false),
+            ("./askpass", true, true),
+            ("bin/ssh", true, true),
+            ("~/ssh", true, true),
+            ("C:\\Program Files\\TortoiseGit\\bin\\TortoiseGitPlink.exe", false, false),
+            ("C:/Program Files/PuTTY/plink.exe", true, false),
+            ("\\\\server\\share\\plink.exe", false, false),
+            ("//server/share/plink.exe", false, false),
+            ("\\tools\\plink.exe", false, false),
+            ("bin\\plink.exe", false, true),
+            (".\\plink.exe", false, true),
+            ("C:plink.exe", false, true),
+            ("c:bin\\plink.exe", false, true),
+        ] {
+            assert_eq!(program_from_the_folder(program, false), unix, "{program} on Unix");
+            assert_eq!(program_from_the_folder(program, true), windows, "{program} on Windows");
+        }
+        for (entry, unix, windows) in [
+            ("/usr/bin", false, false),
+            ("C:\\Windows\\System32", true, false),
+            ("C:/Program Files/Git/cmd", true, false),
+            ("\\\\server\\tools", true, false),
+            ("", true, true),
+            (".", true, true),
+            ("bin", true, true),
+            ("C:bin", true, true),
+        ] {
+            assert_eq!(entry_from_the_folder(entry, false), unix, "{entry:?} on Unix");
+            assert_eq!(entry_from_the_folder(entry, true), windows, "{entry:?} on Windows");
+        }
+    }
+
+    /// PATH keeps its rooted entries in order, and is never left empty or
+    /// missing, which `execvp` takes for the current folder.
+    #[test]
+    fn path_keeps_rooted_entries_and_is_never_empty() {
+        let path_of = |path: Option<&str>| {
+            with_env(&[("PATH", path.map(OsStr::new))], || {
+                let command = command();
+                command
+                    .get_envs()
+                    .find(|(name, _)| *name == "PATH")
+                    .map(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
+            })
+        };
+        if cfg!(windows) {
+            return;
+        }
+        assert_eq!(path_of(Some(":/usr/local/bin:bin:/usr/bin")), Some(Some("/usr/local/bin:/usr/bin".into())));
+        let theirs = "/opt/homebrew/bin:/usr/bin";
+        assert_eq!(path_of(Some(theirs)), Some(Some(theirs.into())), "the person's own, untouched");
+        assert_eq!(path_of(Some(".:bin")), Some(Some("/usr/bin:/bin".into())));
+        assert_eq!(path_of(Some("")), Some(Some("/usr/bin:/bin".into())));
+        assert_eq!(path_of(None), Some(Some("/usr/bin:/bin".into())));
+    }
+
+    /// The app's own ssh ([`OWN_SSH`]) unless the person's environment
+    /// names one: `GIT_SSH_COMMAND`, or `GIT_SSH`, which git would put
+    /// after a pinned `core.sshCommand` (tried). One naming its program
+    /// relative to the set's folder, or empty, is taken out instead.
+    #[test]
+    fn the_persons_own_ssh_wins_over_the_apps() {
+        // Whether the app's own ssh is pinned, and whether `name` is still
+        // in the command's environment.
+        let pinned = |env: &[(&str, Option<&OsStr>)], name: &str| {
+            with_env(env, || {
+                let command = command();
+                let own = command.get_args().any(|arg| arg == OWN_SSH);
+                let kept = command.get_envs().any(|(var, value)| var == name && value.is_some());
+                (own, kept)
+            })
+        };
+        assert_eq!(pinned(&[("GIT_SSH_COMMAND", None), ("GIT_SSH", None)], "GIT_SSH"), (true, false));
+        for (name, value) in [
+            ("GIT_SSH", "/opt/TortoiseGit/bin/TortoiseGitPlink"),
+            ("GIT_SSH", "plink"),
+            ("GIT_SSH_COMMAND", "ssh -i ~/.ssh/work"),
+            ("GIT_SSH_COMMAND", "~/bin/ssh -i key"),
+            ("GIT_SSH_COMMAND", "$HOME/bin/ssh"),
+            ("GIT_SSH_COMMAND", "\"/usr/local/bin/ssh\" -v"),
+        ] {
+            let other = if name == "GIT_SSH" { "GIT_SSH_COMMAND" } else { "GIT_SSH" };
+            let env = [(name, Some(OsStr::new(value))), (other, None)];
+            assert_eq!(pinned(&env, name), (false, true), "{name}={value}");
+        }
+        for (name, value) in [
+            ("GIT_SSH", "bin/ssh"),
+            ("GIT_SSH", "./ssh"),
+            ("GIT_SSH", "~/ssh"),
+            ("GIT_SSH", ""),
+            ("GIT_SSH_COMMAND", "bin/ssh -v"),
+            ("GIT_SSH_COMMAND", "'./my ssh' -v"),
+            ("GIT_SSH_COMMAND", ""),
+        ] {
+            let other = if name == "GIT_SSH" { "GIT_SSH_COMMAND" } else { "GIT_SSH" };
+            let env = [(name, Some(OsStr::new(value))), (other, None)];
+            assert_eq!(pinned(&env, name), (true, false), "{name}={value}");
+        }
     }
 
     #[test]
