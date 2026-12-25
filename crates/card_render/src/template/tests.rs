@@ -120,6 +120,27 @@ fn a_partial_manifest_and_layout_merge_over_the_defaults() {
     assert_eq!(Template::for_set(dir.path()).manifest.name, Template::builtin().manifest.name);
 }
 
+/// The default template's part of every fingerprint is the hash of its
+/// files as built in (path, length, bytes, sorted by path), so a binary
+/// with other default files never shares a card image cache key.
+#[test]
+fn the_default_templates_fingerprint_is_the_hash_of_its_files() {
+    let mut hasher = blake3::Hasher::new();
+    let files = builtin_files();
+    assert!(files.len() > 100, "{} files", files.len());
+    for (path, bytes) in files {
+        hasher.update(path.to_string_lossy().as_bytes());
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(bytes);
+    }
+    let expected = blake3::hash(hasher.finalize().as_bytes());
+    assert_eq!(files::fingerprint(None), expected);
+    assert_eq!(Template::builtin().fingerprint, expected);
+    let dir = set_dir();
+    std::fs::write(dir.path().join(MANIFEST), "name = \"One\"\n").unwrap();
+    assert_ne!(files::fingerprint(Some(dir.path())), expected);
+}
+
 #[test]
 fn edits_load_the_template_anew() {
     let dir = set_dir();
