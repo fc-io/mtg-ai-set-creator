@@ -88,8 +88,9 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     assert_eq!(rows[at + 6], root.join(".mtg/news"));
     assert_eq!(rows[at + 7], root.join(".set-overview"));
     // Their menus only open them.
-    let labels: Vec<&str> = super::virtual_rows::menu_items().iter().map(|(label, _)| *label).collect();
+    let labels: Vec<&str> = super::virtual_rows::menu_items(Virtual::Cards).iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
+    assert_eq!(super::virtual_rows::menu_items(Virtual::Drafts), &[("Open Draft Simulator", false)]);
     // Opened from the tree's rows (as a click does) or the commands.
     workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 1].clone(), window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));

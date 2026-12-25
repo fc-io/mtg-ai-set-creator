@@ -1,14 +1,14 @@
-//! A draft stays in one tab from opening the first pack to comparing decks.
+//! A draft stays in its own window from opening the first pack to comparing decks.
 //! All mutations, including asynchronous bot replies, go through `change`.
 use crate::{theme, ui, zoom::pt};
 use anyhow::{Result, ensure};
 use card::draft::{
-    self, Build, Deal, Draft, Id, SEATS, Source, deck,
+    self, Build, Deal, Draft, Format, Id, SEATS, Source, deck,
     ranking::{self, Filter},
     store,
 };
 use gpui_kit::*;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(crate) mod bots;
 mod jobs;
@@ -35,7 +35,12 @@ enum Page {
 
 pub struct DraftView {
     root: PathBuf,
-    path: PathBuf,
+    keys: FocusHandle,
+    format: Format,
+    sampling: Filter,
+    hover: Option<Id>,
+    collapsed: bool,
+    pool_filter: Option<char>,
     set: card::SetMeta,
     legacy: draft::supply::LegacyTranslations,
     page: Page,
@@ -66,11 +71,22 @@ pub struct DraftView {
 }
 impl EventEmitter<DraftEvent> for DraftView {}
 
+impl Focusable for DraftView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.keys.clone()
+    }
+}
+
 impl DraftView {
-    pub fn new(root: PathBuf, _cx: &mut Context<Self>) -> Self {
+    pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         let model = bots::model();
         let mut view = Self {
-            path: root.join(TAB_FILE),
+            keys: cx.focus_handle(),
+            format: Format::Booster,
+            sampling: Filter::Both,
+            hover: None,
+            collapsed: false,
+            pool_filter: None,
             set: card::project::load_set(&root).unwrap_or_default(),
             legacy: Default::default(),
             root,
@@ -83,7 +99,7 @@ impl DraftView {
             size: 15,
             filter: Filter::Human,
             guided: false,
-            local: model.is_none(),
+            local: true,
             model,
             job: None,
             busy: false,
@@ -102,9 +118,6 @@ impl DraftView {
         };
         view.refresh();
         view
-    }
-    pub fn path(&self) -> &Path {
-        &self.path
     }
     fn refresh_translations(&mut self) {
         self.legacy = if self.set.locale.is_english() {
@@ -142,11 +155,12 @@ impl DraftView {
                 self.epoch += 1;
                 self.busy = false;
                 self.paused = true;
-                self.error = Some("Draft changed outside this tab. Reopen it from History before continuing.".into());
+                self.error =
+                    Some("Draft changed outside this window. Reopen it from History before continuing.".into());
             }
         } else if logs || self.page == Page::Setup {
             self.refresh();
-            if self.page == Page::Setup && self.selected.is_some() && !logs {
+            if self.page == Page::Setup && self.selected.is_some() && (!logs || self.format == Format::Arena) {
                 self.prepare(self.preview.as_ref().map(|d| d.seed));
             }
         }
@@ -170,6 +184,7 @@ impl DraftView {
         self.page = page;
         self.scroll = ScrollHandle::new();
         self.focus = None;
+        self.hover = None;
         self.back = false;
         self.notice.clear();
         self.error = None;
@@ -185,26 +200,36 @@ impl DraftView {
         }
         if page == Page::Setup {
             self.model = bots::model();
-            self.local = self.model.is_none();
+            self.local = true;
             self.guided = false;
             self.selected = self.sources.first().cloned();
             self.preview = None;
             if self.selected.is_some() {
-                self.prepare(None);
+                self.prepare(self.new_seed());
             }
         }
     }
     pub fn setup(&mut self, stem: String, recipe: bool, cx: &mut Context<Self>) {
         self.navigate(Page::Setup);
         self.selected = Some((stem, recipe));
-        self.prepare(None);
+        self.prepare(self.new_seed());
         cx.notify();
+    }
+    // A booster recipe has a deliberate seed. A new Arena should deal new
+    // choices even if the set has no history yet. Same offers bypasses this.
+    fn new_seed(&self) -> Option<u64> {
+        (self.format != Format::Booster).then(|| chrono::Utc::now().timestamp_micros() as u64)
     }
     fn prepare(&mut self, seed: Option<u64>) {
         self.error = None;
         self.preview = None;
         if let Some((name, recipe)) = &self.selected {
-            match draft::supply::deal(&self.root, name, *recipe, seed, self.size) {
+            let result = match self.format {
+                Format::Booster => draft::supply::deal(&self.root, name, *recipe, seed, self.size),
+                Format::Sealed => draft::supply::sealed(&self.root, name, *recipe, seed, self.size),
+                Format::Arena => draft::supply::arena(&self.root, name, *recipe, seed, &self.history, self.sampling),
+            };
+            match result {
                 Ok(d) => self.preview = Some(d),
                 Err(e) => self.error = Some(format!("{e:#}")),
             }
@@ -217,7 +242,7 @@ impl DraftView {
     }
     fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let deal = self.preview.clone().ok_or_else(|| anyhow::anyhow!("Select a print run first."))?;
-        let guide = if self.guided { self.guide(&deal) } else { vec![] };
+        let guide = if self.guided && deal.format == Format::Booster { self.guide(&deal) } else { vec![] };
         let model = if self.local {
             "Local".to_owned()
         } else {
@@ -236,6 +261,9 @@ impl DraftView {
         self.epoch += 1;
         self.busy = false;
         self.paused = resuming && !d.local && (!d.complete() || (1..SEATS).any(|s| d.latest(s).is_none()));
+        self.format = d.deal.format;
+        self.collapsed = false;
+        self.pool_filter = None;
         self.seat = 0;
         self.compare = 1;
         self.pos = 0;
@@ -267,8 +295,10 @@ impl DraftView {
             Ok(())
         })?;
         self.focus = None;
+        self.hover = None;
         self.back = false;
         self.hand.clear();
+        self.scroll.set_offset(point(px(0.), px(0.)));
         self.drive(cx);
         Ok(())
     }

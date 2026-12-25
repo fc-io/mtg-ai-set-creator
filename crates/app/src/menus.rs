@@ -201,6 +201,9 @@ fn menu_items(entries: Vec<Entry>, recent: &RecentSets, state: &MenuState) -> Ve
 }
 
 fn menus(recent: &RecentSets, state: &MenuState) -> Vec<Menu> {
+    if let Some(fullscreen) = state.draft_fullscreen {
+        return crate::workspace::draft_menus(fullscreen);
+    }
     tree(state)
         .into_iter()
         .map(|(menu, entries)| Menu {
@@ -318,7 +321,7 @@ View
   Mana Cost Overview
   Issues
   Set News
-  Drafts
+  Draft Simulator
   ---
   Filters…
   Clear Filters

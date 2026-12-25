@@ -206,3 +206,35 @@ echo '{"type":"result","is_error":false,"result":"done"}'
     let err = futures::executor::block_on(run(&slow, &choice, String::new(), Duration::from_millis(100))).unwrap_err();
     assert!(err.to_string().contains("timed out"));
 }
+
+#[test]
+fn sealed_build_gets_only_its_pool_and_arena_never_signals_a_pass() {
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let d = Draft {
+        deal: card::draft::supply::sealed(&sample, "draft-night", true, None, 15).unwrap(),
+        ..Default::default()
+    };
+    let view: Value = serde_json::from_str(&prompt(&d, 2, None).unwrap()).unwrap();
+    let pool = view["pool"].as_array().unwrap();
+    assert_eq!(view["format"], "Sealed");
+    assert_eq!(pool.len(), 90);
+    assert_eq!(pool.iter().map(|c| c["id"].as_u64().unwrap() as usize).collect::<Vec<_>>(), d.pool(2));
+    assert!(pool.iter().all(|c| c.get("strategy_after_pick").is_none()));
+    let d = Draft {
+        deal: card::draft::supply::arena(
+            &sample,
+            "draft-night",
+            true,
+            Some(99),
+            &[],
+            card::draft::ranking::Filter::Both,
+        )
+        .unwrap(),
+        ..Default::default()
+    };
+    let offer = d.turn(3).unwrap();
+    let view: Value = serde_json::from_str(&prompt(&d, 3, Some(&offer.offered)).unwrap()).unwrap();
+    assert_eq!(view["format"], "Arena");
+    assert_eq!(view["offered"].as_array().unwrap().len(), 3);
+    assert!(view.get("passing").is_none() && view.get("guide").is_none());
+}

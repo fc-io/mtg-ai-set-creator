@@ -169,6 +169,14 @@ impl Workspace {
         if card_gone || paths.iter().any(|path| path.starts_with(&reviews_dir) || reviews_dir.starts_with(path)) {
             self.reviews_changed(cx);
         }
+        if let Some(view) = super::drafts::draft_view(&root, cx) {
+            if set_changed && let Some(handle) = super::draft_window(&root, cx) {
+                let title = format!("Draft Simulator — {}", self.project.read(cx).display_name());
+                handle.update(cx, |_, window, _| window.set_window_title(&title)).ok();
+            }
+            let set = set_changed.then(|| self.project.read(cx).set.clone());
+            view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
+        }
         let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {
             match tab {
@@ -196,10 +204,6 @@ impl Workspace {
                 }),
                 TabItem::Overview(view) if template => view.update(cx, |_, cx| cx.notify()),
                 TabItem::Cards(view) if template => view.update(cx, |_, cx| cx.notify()),
-                TabItem::Drafts(view) => view.update(cx, |view, cx| {
-                    let set = set_changed.then(|| self.project.read(cx).set.clone());
-                    view.files_changed(&paths, set, cards_changed, cx);
-                }),
                 TabItem::Print(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Image(_)
                 | TabItem::Overview(_)

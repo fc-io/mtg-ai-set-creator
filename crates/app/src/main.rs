@@ -322,9 +322,7 @@ pub fn open_set_window(root: PathBuf, cx: &mut App) -> anyhow::Result<(AnyWindow
         }),
         ..Default::default()
     };
-    let (window, workspace) = gpui_kit::open_window(options, cx, |window, cx| {
+    gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| Workspace::new(root, agent::choose_backend(), window, cx))
-    })?;
-    workspace::register_window(window, &workspace, cx);
-    Ok((window, workspace))
+    })
 }

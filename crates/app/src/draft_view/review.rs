@@ -24,6 +24,7 @@ impl DraftView {
                     v.seat = s;
                     v.version = None;
                     v.focus = None;
+                    v.hover = None;
                     v.back = false;
                 }
                 Ok(())
@@ -121,6 +122,7 @@ impl DraftView {
             self.seat = p.seat;
             self.pos = p.round * d.deal.size() + p.number;
             self.focus = None;
+            self.hover = None;
             self.back = false;
             let visits = d
                 .picks
@@ -140,11 +142,12 @@ impl DraftView {
         let Some(p) = picks.get(self.pos) else { return page };
         let mut nav = row();
         let max = picks.len() - 1;
+        let arena = d.deal.format == Format::Arena;
         for (i, (label, pos)) in [
             ("←", self.pos.saturating_sub(1)),
-            ("Pack 1", 0),
-            ("Pack 2", d.deal.size()),
-            ("Pack 3", d.deal.size() * 2),
+            if arena { ("1", 0) } else { ("Pack 1", 0) },
+            if arena { ("16", 15) } else { ("Pack 2", d.deal.size()) },
+            if arena { ("31", 30) } else { ("Pack 3", d.deal.size() * 2) },
             ("→", (self.pos + 1).min(max)),
         ]
         .into_iter()
@@ -152,13 +155,18 @@ impl DraftView {
         {
             nav = nav.child(button(cx, ("seek", i), label, false, move |v, _| {
                 v.pos = pos;
+                v.hover = None;
                 v.focus = None;
                 v.back = false;
                 Ok(())
             }));
         }
-        page = page
-            .child(nav.child(note(format!("Pack {} · Pick {} · {}", p.round + 1, p.number + 1, owner(&p.source)), cx)));
+        let label = if arena {
+            format!("Pick {} of {} · {}", p.number + 1, picks.len(), owner(&p.source))
+        } else {
+            format!("Pack {} · Pick {} · {}", p.round + 1, p.number + 1, owner(&p.source))
+        };
+        page = page.child(nav.child(note(label, cx)));
         let mut report = panel(cx).child(heading(format!(
             "{}{}",
             self.name(d, p.chosen),
@@ -180,7 +188,9 @@ impl DraftView {
                 })
             })));
         }
-        if let Some(id) = self.focus {
+        if self.rail(window).is_none()
+            && let Some(id) = self.focus
+        {
             page = page.child(self.inspector(d, id, window, cx));
         }
         page.child(self.grid(d, &p.offered, Some(p.chosen), window, cx))
@@ -218,7 +228,7 @@ impl DraftView {
             ),
         );
         let mut rows = ranking::rank(&self.history, self.filter);
-        if rows.is_empty() {
+        if rows.is_empty() && !analytics {
             return page.child(note(
                 "No recorded comparisons for this group yet. Complete a blind draft to populate the ranking.",
                 cx,
@@ -258,6 +268,9 @@ impl DraftView {
                     .child(heading("Top colors by finished deck"))
                     .child(colors.into_iter().map(|(s, n)| format!("{s}  {n}")).collect::<Vec<_>>().join("   ·   ")),
             );
+            if rows.is_empty() {
+                return page.child(note("Sealed contributes deck colors but has no pick comparisons.", cx));
+            }
             rows.sort_by_key(|r| std::cmp::Reverse(r.built - r.played));
             page = page.child(heading("Most often left in the sideboard"));
         } else {
@@ -274,7 +287,7 @@ impl DraftView {
                         v.notice = "Ranking copied.".into();
                         Ok(())
                     }))
-                    .child(note("Choose this guide in New draft. Human and LLM groups have equal weight.", cx)),
+                    .child(note("Use these rankings in New event. Human and LLM groups have equal weight.", cx)),
             );
         }
         page=page.child(note("* Small sample. Forced picks, assisted drafts and excluded drafts don’t affect ranking. Revisions are scored separately.",cx));

@@ -35,6 +35,7 @@ impl Workspace {
         let card = tab.is_some_and(|tab| tab.is_card());
         let account = crate::github::account::get(cx);
         MenuState {
+            draft_fullscreen: None,
             scope: Scope { card, legacy_folders: self.menu_facts.legacy_folders },
             card: tab.filter(|_| card).map(|tab| tab.menu_facts(cx)).unwrap_or_default(),
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),

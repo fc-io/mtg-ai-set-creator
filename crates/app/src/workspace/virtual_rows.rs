@@ -1,4 +1,4 @@
-//! Drawing the file tree's virtual rows, including Drafts, Issues and News
+//! Drawing the file tree's virtual rows, including Draft Simulator, Issues and News
 //! under `set.toml` ([`super::set_views`]): an icon of their own, Issues'
 //! count of errors (else warnings), no drag and drop, and a menu that only
 //! opens them.
@@ -16,8 +16,11 @@ use crate::theme;
 
 /// The menu's items for a virtual row: label and whether it opens in a
 /// new tab. Nothing that would rename, move or delete a file.
-pub(super) fn menu_items() -> [(&'static str, bool); 2] {
-    [("Open", false), ("Open in New Tab", true)]
+pub(super) fn menu_items(v: Virtual) -> &'static [(&'static str, bool)] {
+    match v {
+        Virtual::Drafts => &[("Open Draft Simulator", false)],
+        _ => &[("Open", false), ("Open in New Tab", true)],
+    }
 }
 
 impl Workspace {
@@ -50,7 +53,7 @@ impl Workspace {
                 )
                 .into(),
             ),
-            Virtual::Drafts => Some("Simulate a booster draft or return to a saved draft".into()),
+            Virtual::Drafts => Some("Open Booster, Sealed, Arena or a saved event".into()),
             Virtual::ManaCosts => {
                 Some(format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into())
             }
@@ -119,7 +122,7 @@ impl Workspace {
                 )
             })
             .context_menu(move |mut menu, _, _| {
-                for (label, new_tab) in menu_items() {
+                for &(label, new_tab) in menu_items(v) {
                     let (workspace, path) = (workspace.clone(), path.clone());
                     menu = menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
                         workspace

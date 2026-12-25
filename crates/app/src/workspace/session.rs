@@ -290,7 +290,7 @@ impl Workspace {
         } else if rel == crate::cards_view::TAB_FILE {
             self.new_cards_view(window, cx)
         } else if rel == crate::draft_view::TAB_FILE {
-            self.new_drafts(window, cx)?
+            return None; // Legacy simulator tabs are migrated by restore_session.
         } else if rel == crate::issues_view::TAB_FILE {
             self.new_issues_view(window, cx)
         } else if let Some(kind) = crate::compare_view::Kind::of_tab_file(rel) {
@@ -332,6 +332,7 @@ impl Workspace {
         self.widths = session.widths.clamped();
         super::resize::set_sidebar_width(self.widths.card_sidebar, cx);
         self.restoring_session = true;
+        let mut simulator = false;
         let first = self.active_pane;
         let mut ids: Vec<Option<pane::PaneId>> = Vec::new();
         for (pane_ix, saved) in session.panes.iter().enumerate() {
@@ -339,8 +340,8 @@ impl Workspace {
             let mut tabs = Vec::new();
             let mut active = 0;
             for (ix, rel) in saved.tabs.iter().enumerate() {
-                // This pane's tabs aren't in all_items until the pane is complete.
-                if rel == crate::draft_view::TAB_FILE && saved.tabs[..ix].contains(rel) {
+                if rel == crate::draft_view::TAB_FILE {
+                    simulator = true;
                     continue;
                 }
                 let Some(item) = self.restore_item(rel, window, cx) else { continue };
@@ -378,6 +379,16 @@ impl Workspace {
         if self.all_items().next().is_some() {
             let active = self.pane().active;
             self.activate(active, window, cx);
+        }
+        if simulator {
+            // Migrate once, even if the simulator was the only tab. Wait
+            // for the editor window to finish opening before giving focus away.
+            self.save_session(cx);
+            cx.defer_in(window, move |this, window, cx| {
+                if this.root(cx) == root {
+                    this.open_drafts(window, cx);
+                }
+            });
         }
     }
 }

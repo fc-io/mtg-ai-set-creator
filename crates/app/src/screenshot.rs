@@ -4,6 +4,7 @@
 //! main window. Positions are window-local points written `XxY`:
 //!
 //! - `wait:<ms>` pauses,
+//! - `simulator` targets the already open simulator; `editor` returns,
 //! - `key:<keystroke>` dispatches a keystroke such as `cmd-b` or `cmd-k`
 //!   (`comma` for `,`, which separates steps: `key:cmd-comma`),
 //! - `move:<XxY>` moves the mouse with no button pressed,
@@ -94,11 +95,24 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
     let steps: Vec<String> =
         script.split(',').map(|step| step.trim().to_string()).filter(|step| !step.is_empty()).collect();
     cx.spawn(async move |cx| {
+        let editor = window;
+        let mut window = editor;
         let mut cursor = point(px(0.), px(0.));
         for step in steps {
             let (kind, arg) = step.split_once(':').unwrap_or((step.as_str(), ""));
             let position = parse_point(arg);
             match (kind, position) {
+                ("editor", _) => window = editor,
+                ("simulator", _) => {
+                    let simulator =
+                        cx.update(|cx| crate::workspace::draft_window(&workspace.read(cx).root_path(cx), cx));
+                    let Some(simulator) = simulator else {
+                        eprintln!("screenshot: no open simulator");
+                        cx.update(|cx| cx.quit());
+                        break;
+                    };
+                    window = simulator;
+                }
                 ("wait", _) => {
                     let ms = arg.parse().unwrap_or(500);
                     cx.background_executor().timer(Duration::from_millis(ms)).await;

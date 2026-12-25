@@ -112,6 +112,8 @@ impl CardFacts {
 /// The menu bar is built again when it changes ([`crate::menus::update`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MenuState {
+    /// An independent simulator window, and whether it's in full screen.
+    pub draft_fullscreen: Option<bool>,
     pub scope: Scope,
     /// The active card tab's card, when `scope.card`.
     pub card: CardFacts,
@@ -544,7 +546,7 @@ pub static COMMANDS: &[Command] = &[
     command("View: Mana Cost Overview", When::Always, || Box::new(OpenManaCosts)).menu(ViewMenu, 33),
     command("View: Issues", When::Always, || Box::new(OpenIssues)).menu(ViewMenu, 34),
     command("View: Set News", When::Always, || Box::new(OpenNews)).menu(ViewMenu, 35),
-    command("View: Drafts", When::Always, || Box::new(OpenDrafts)).menu(ViewMenu, 36),
+    command("View: Draft Simulator", When::Always, || Box::new(OpenDrafts)).menu(ViewMenu, 36),
     command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai(),
     command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
         .menu(CardMenu, 100)

@@ -82,9 +82,6 @@ fn holder_pid(root: &std::path::Path) -> Option<u32> {
 #[gpui_kit::test]
 fn switching_to_a_set_another_app_has_open_asks_first(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["Bear"], cx);
-    // Registered as the app's windows are, so switching looks for the set
-    // in the other windows (never reading this one, which is updating).
-    cx.update(|window, cx| crate::workspace::register_window(window.window_handle(), &workspace, cx));
     let here = root(&workspace, cx);
     assert_eq!(holder_pid(&here), Some(std::process::id()), "the window holds its set's lock");
     let (_other, there, theirs) = set_open_elsewhere("Elsewhere");

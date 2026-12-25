@@ -236,6 +236,10 @@ impl Workspace {
     /// arrows open takes its place (if it's still in the active pane,
     /// unpinned and saved), and a file already open just shows.
     fn preview_row(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // Arrowing past the simulator must not open a window or steal focus.
+        if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
+            return;
+        }
         let had_tab = self.all_items().any(|tab| tab.path(cx) == path);
         let previous = self.tree_preview.take();
         self.open_path(path.clone(), window, cx);

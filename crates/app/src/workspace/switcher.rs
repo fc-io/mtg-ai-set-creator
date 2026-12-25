@@ -24,20 +24,34 @@ struct OpenWindows(Vec<(AnyWindowHandle, WeakEntity<Workspace>)>);
 
 impl Global for OpenWindows {}
 
-/// Records the window showing `workspace`.
-pub fn register_window(window: AnyWindowHandle, workspace: &Entity<Workspace>, cx: &mut App) {
+/// Register editors, not utility windows. Remove the handle at native
+/// close even if something still holds an entity for the workspace.
+pub(super) fn register_window(window: &Window, cx: &mut Context<Workspace>) -> Subscription {
+    let handle = window.window_handle();
+    let workspace = cx.weak_entity();
     let windows = cx.default_global::<OpenWindows>();
     windows.0.retain(|(_, weak)| weak.upgrade().is_some());
-    windows.0.push((window, workspace.downgrade()));
+    windows.0.push((handle, workspace.clone()));
+    cx.on_window_closed(move |cx, id| {
+        if id == handle.window_id() {
+            cx.default_global::<OpenWindows>().0.retain(|(window, _)| *window != handle);
+            workspace.update(cx, |this, cx| this.editor_closed(cx)).ok();
+        }
+    })
 }
 
-/// The window, other than `except`, whose workspace shows `root`.
-fn window_showing(root: &Path, except: &Entity<Workspace>, cx: &App) -> Option<AnyWindowHandle> {
+/// Find the editor that still owns this set, excluding the workspace
+/// that's currently updating (if any).
+pub(super) fn editor_for(
+    root: &Path,
+    except: Option<&Entity<Workspace>>,
+    cx: &App,
+) -> Option<(AnyWindowHandle, Entity<Workspace>)> {
     let windows = cx.try_global::<OpenWindows>()?;
     windows.0.iter().find_map(|(window, weak)| {
-        let workspace = weak.upgrade().filter(|workspace| workspace != except)?;
+        let workspace = weak.upgrade().filter(|workspace| Some(workspace) != except)?;
         let this = workspace.read(cx);
-        (this.has_set_open() && this.root(cx) == root).then_some(*window)
+        (this.has_set_open() && this.root(cx) == root).then_some((*window, workspace))
     })
 }
 
@@ -78,7 +92,7 @@ impl Workspace {
         if root == self.root(cx) && self.has_set_open() {
             return;
         }
-        if let Some(other) = window_showing(&root, &cx.entity(), cx) {
+        if let Some((other, _)) = editor_for(&root, Some(&cx.entity()), cx) {
             other.update(cx, |_, window, _| window.activate_window()).ok();
             return;
         }
@@ -88,7 +102,7 @@ impl Workspace {
     fn open_in_new_window(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         let root = card::platform::canonical_or_same(&root);
         let this = cx.entity();
-        if let Some(window) = window_showing(&root, &this, cx) {
+        if let Some((window, _)) = editor_for(&root, Some(&this), cx) {
             window.update(cx, |_, window, _| window.activate_window()).ok();
             return;
         }

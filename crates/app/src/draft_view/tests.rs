@@ -127,3 +127,72 @@ fn full_table_resumes_then_builds_replays_and_ranks_without_a_provider(cx: &mut 
         assert!(!ranking::rank(&v.history, Filter::Local).is_empty());
     });
 }
+
+#[gpui_kit::test]
+fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut TestAppContext) {
+    use draft::{Format, supply};
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    for format in [Format::Sealed, Format::Arena] {
+        view.update(cx, |v, cx| {
+            v.preview = Some(match format {
+                Format::Sealed => supply::sealed(&sample, "draft-night", true, Some(91), 15).unwrap(),
+                Format::Arena => {
+                    supply::arena(&sample, "draft-night", true, Some(92), &v.history, Filter::Both).unwrap()
+                }
+                _ => unreachable!(),
+            });
+            v.local = true;
+            v.start(cx).unwrap();
+            assert_eq!(v.current.as_ref().unwrap().deal.arena_ranked, 0);
+        });
+        if format == Format::Arena {
+            for i in 0..45 {
+                cx.run_until_parked();
+                view.update(cx, |v, cx| {
+                    let t = v.current.as_ref().unwrap().turn(0).unwrap();
+                    assert_eq!(t.offered.len(), 3);
+                    if i == 11 {
+                        let id = v.current.as_ref().unwrap().id.clone();
+                        v.navigate(Page::History);
+                        v.activate(draft::store::read(root, &id).unwrap(), true);
+                        assert_eq!(v.current.as_ref().unwrap().turn(0), Some(t.clone()));
+                    }
+                    v.choose(t.offered[i % 3], i < 23, cx).unwrap();
+                });
+            }
+        }
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            assert!(v.error.is_none(), "{:?}", v.error);
+            let d = v.current.as_ref().unwrap();
+            assert!(d.complete());
+            assert_eq!(d.builds.len(), 7);
+            if format == Format::Sealed {
+                assert_eq!(d.pool(0).len(), 90);
+                assert!(d.picks.is_empty());
+            } else {
+                assert_eq!(d.picks.len(), 360);
+                assert!(d.picks.iter().all(|p| p.offered.len() == 3));
+            }
+            let b = deck::local_build(d, 0);
+            v.edit_deck(cx, |work| {
+                work.main = b.main;
+                work.basics = b.basics;
+            })
+            .unwrap();
+            v.finish(cx).unwrap();
+            let d = v.current.as_ref().unwrap();
+            assert_eq!(&draft::store::read(root, &d.id).unwrap(), d);
+            assert_eq!(d.builds.len(), 8);
+            for b in &d.builds {
+                deck::validate(d, b).unwrap();
+            }
+            v.navigate(Page::History);
+            let next = supply::arena(&sample, "draft-night", true, Some(92), &v.history, Filter::Both).unwrap();
+            assert_eq!(next.arena_ranked > 0, format == Format::Arena);
+        });
+    }
+}

@@ -2,12 +2,12 @@
 //! [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
 //! Creature and Mana cost overviews ([`crate::compare_view`]), Issues
 //! ([`crate::issues_view`]) and News ([`crate::news_view`]), all reading one [`SetCards`] the
-//! workspace keeps for the open set. Together with Drafts
+//! workspace keeps for the open set. Together with Draft Simulator
 //! ([`crate::draft_view`]) they are "virtual" entries of the
 //! file tree, right under `set.toml`: no file on disk (their paths,
 //! `.set-overview`, `.mtg/cards`, …, are only names, as the other pages'
 //! are), so never synced, archived or in the history; their menus only
-//! open them. Each opens as one tab, kept in `session.toml`.
+//! open them. All except the simulator open as tabs kept in `session.toml`.
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +69,7 @@ impl Virtual {
             Virtual::Overview => "Set overview",
             Virtual::Cards => "Cards overview",
             Virtual::Creatures => Kind::Creatures.title(),
-            Virtual::Drafts => "Drafts",
+            Virtual::Drafts => "Draft Simulator",
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
             Virtual::News => "Set News",
@@ -179,7 +179,7 @@ impl Workspace {
             Virtual::Overview => self.new_overview(window, cx),
             Virtual::Cards => self.new_cards_view(window, cx),
             Virtual::Creatures => self.new_compare_view(Kind::Creatures, window, cx),
-            Virtual::Drafts => self.new_drafts(window, cx)?,
+            Virtual::Drafts => return None, // A separate window, never a tab.
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
             Virtual::News => self.new_news(window, cx),

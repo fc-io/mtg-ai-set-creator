@@ -133,6 +133,7 @@ pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
 pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
+pub(crate) use drafts::{draft_menus, draft_window};
 pub use duplicate_set::DuplicateSet;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
@@ -168,7 +169,7 @@ pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_s
 pub use set_views::{OpenCards, OpenCreatures, OpenDrafts, OpenIssues, OpenManaCosts};
 pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};
-pub use switcher::{OpenRecentSet, SwitchSet, register_window};
+pub use switcher::{OpenRecentSet, SwitchSet};
 pub use timeline::OpenHistory;
 pub use tree_filter::hidden_card_files;
 pub use tree_nav::FocusProjectPanel;
@@ -209,6 +210,7 @@ actions!(
 /// key, whose shortcuts the system takes).
 pub fn bind_keys(cx: &mut App) {
     bind_pane_keys(cx);
+    drafts::bind_keys(cx);
     // The file tree, as Zed's project panel (⌃0 on macOS, below).
     tree_nav::bind_keys(cx);
     crate::selectable::bind_keys(cx);
@@ -284,8 +286,6 @@ pub enum TabItem {
     Overview(Entity<SetOverview>),
     /// Every card ([`set_views`]).
     Cards(Entity<crate::cards_view::CardsView>),
-    /// Simulating and reviewing booster drafts ([`drafts`]).
-    Drafts(Entity<crate::draft_view::DraftView>),
     /// Every lint and flagged card ([`set_views`]).
     Issues(Entity<crate::issues_view::IssuesView>),
     /// The Creature or Mana cost overview ([`set_views`]).
@@ -323,7 +323,6 @@ impl TabItem {
             TabItem::Image(path) => path,
             TabItem::Overview(overview) => overview.read(cx).path(),
             TabItem::Cards(view) => view.read(cx).path(),
-            TabItem::Drafts(view) => view.read(cx).path(),
             TabItem::Issues(view) => view.read(cx).path(),
             TabItem::Compare(view) => view.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),
@@ -489,6 +488,7 @@ impl Workspace {
         }
         let (filter, filter_subscription) = file_tree::new_filter(window, cx);
         let subscriptions = vec![
+            switcher::register_window(window, cx),
             cx.on_app_quit(|this, cx| {
                 // The agent's answers are stopped (each chat says so) and
                 // every CLI it or the art started is killed: quitting
@@ -594,6 +594,9 @@ impl Workspace {
     /// remembered, its history committed, its watcher, agent reply and art
     /// jobs stopped.
     fn open_claimed(&mut self, root: PathBuf, lock: set_lock::Opened, window: &mut Window, cx: &mut Context<Self>) {
+        if self.has_set_open() && self.root(cx) != root {
+            self.detach_drafts(cx);
+        }
         self.write_all(cx);
         if self.all_items().next().is_some() {
             self.save_session(cx);
@@ -705,6 +708,9 @@ impl Workspace {
     /// Shows `path`'s tab, opening one if there is none: an editor for a
     /// TOML file, a viewer for an image.
     pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
+            return self.open_drafts(window, cx);
+        }
         self.project.update(cx, |project, _| project.touch_file(&path));
         if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
             return;
