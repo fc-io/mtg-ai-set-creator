@@ -85,8 +85,26 @@ pub(crate) fn draw_masked(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, mask: 
 /// Keeps `pix` only where `mask` lets it show: each channel times the
 /// mask's value (tiny-skia's `apply_mask`, destination-in). A mask of
 /// another size changes nothing, as tiny-skia's doesn't.
+///
+/// Byte for byte tiny-skia's integer pipeline, `(c × m + 255) >> 8`,
+/// which keeps a pixel under 255 and clears it under 0, so only the
+/// outline's edge needs the arithmetic: about 4× faster than running
+/// every pixel of the card through the pipeline's stages.
 pub(crate) fn apply_mask(pix: &mut Pixmap, mask: &Mask) {
-    pix.apply_mask(mask);
+    if (mask.width(), mask.height()) != (pix.width(), pix.height()) {
+        return;
+    }
+    for (px, &m) in pix.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(mask.data()) {
+        match m {
+            255 => {}
+            0 => px.fill(0),
+            m => {
+                for c in px {
+                    *c = ((u16::from(*c) * u16::from(m) + 255) >> 8) as u8;
+                }
+            }
+        }
+    }
 }
 
 fn plain(dst: &Pixmap, src: &Pixmap, x: i32, y: i32) -> bool {
@@ -362,6 +380,34 @@ mod tests {
             reference_apply(&mut theirs, &outline);
             assert!(ours.data() == theirs.data(), "at {s}×");
         }
+    }
+
+    /// Guard: the card outline at 2× at least twice as fast as tiny-skia's
+    /// (about 4× when added: 1.5 vs 6.5 ms). Run alone, in release:
+    /// `cargo test --release -p card_render apply_mask_is_faster -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "timing; run in release"]
+    fn apply_mask_is_faster_than_tiny_skias() {
+        let mut rng = Rng(11);
+        let layout = crate::Layout::m15();
+        let (w, h) = (layout.width * 2, layout.height * 2);
+        let canvas = crate::canvas::Canvas { pix: pixmap(w, h, |_, _| rng.pixel()), s: 2. };
+        let outline = canvas.mask(&crate::render::card_outline(layout));
+        let best = |f: &dyn Fn(&mut Pixmap)| {
+            (0..15)
+                .map(|_| {
+                    let mut pix = canvas.pix.clone();
+                    let started = std::time::Instant::now();
+                    f(&mut pix);
+                    started.elapsed()
+                })
+                .min()
+                .unwrap()
+        };
+        let ours = best(&|pix| apply_mask(pix, &outline));
+        let theirs = best(&|pix| reference_apply(pix, &outline));
+        println!("apply_mask at 2×: ours {ours:?}, tiny-skia {theirs:?}");
+        assert!(ours * 2 < theirs, "ours {ours:?}, tiny-skia {theirs:?}");
     }
 
     /// Card-sized layers: a frame over a background, as most draws are.
