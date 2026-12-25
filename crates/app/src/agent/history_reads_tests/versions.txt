@@ -1,0 +1,21 @@
+red/ash hound é.toml:
+  You committed first=false power Some("3")→Some("4")
+  Agent committed first=true 
+  Agent committed first=false flavor_text Some("Soot.")→Some("Soot and cinders.")
+  You committed first=true 
+ember_hound.toml:
+  Agent committed first=false rules_text Some("Trample")→Some("Haste")
+  You committed first=true 
+busy.toml:
+  You committed first=false rules_text Some("R21")→Some("R22")
+  You committed first=false rules_text Some("R20")→Some("R21")
+  You committed first=false rules_text Some("R19")→Some("R20")
+  You committed first=false rules_text Some("R18")→Some("R19")
+  You committed first=false rules_text Some("R17")→Some("R18")
+  You committed first=false rules_text Some("R16")→Some("R17")
+  You committed first=false rules_text Some("R15")→Some("R16")
+  You committed first=false rules_text Some("R14")→Some("R15")
+  You committed first=false rules_text Some("R13")→Some("R14")
+  You committed first=false rules_text Some("R12")→Some("R13")
+  You committed first=false rules_text Some("R11")→Some("R12")
+  You committed first=false rules_text Some("R10")→Some("R11")

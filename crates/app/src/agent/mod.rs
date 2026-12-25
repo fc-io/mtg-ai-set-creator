@@ -27,6 +27,8 @@ pub mod dictionary;
 pub mod examples;
 pub mod failed;
 pub mod fresh;
+#[cfg(test)]
+mod history_reads_tests;
 pub mod job;
 pub mod keyword;
 pub mod lint_texts;
@@ -38,6 +40,8 @@ pub mod new_cards;
 pub mod numbers;
 pub mod other_sets;
 pub mod panel;
+#[cfg(test)]
+mod perf_tests;
 pub mod placement;
 pub mod print;
 pub mod prompt;
