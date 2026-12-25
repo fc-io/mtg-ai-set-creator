@@ -35,8 +35,14 @@ fn copy_dir(from: &Path, to: &Path) {
 /// a new folder.
 pub(crate) fn set_of(cards: usize) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    copy_dir(&big_set(), dir.path());
-    let originals: Vec<PathBuf> = card::project::card_files(dir.path());
+    grow(dir.path(), cards);
+    dir
+}
+
+/// The big set grown to `cards` cards in `dir`.
+fn grow(dir: &Path, cards: usize) {
+    copy_dir(&big_set(), dir);
+    let originals: Vec<PathBuf> = card::project::card_files(dir);
     let mut made = originals.len();
     let mut round = 2;
     while made < cards {
@@ -63,7 +69,6 @@ pub(crate) fn set_of(cards: usize) -> tempfile::TempDir {
         }
         round += 1;
     }
-    dir
 }
 
 /// Gives the set at `root` a history: the set, then `steps` commits that
@@ -204,5 +209,76 @@ fn time_sending_a_message() {
         report("tool check_fit", time(5, tool("check_fit", json!({"toml": toml}))));
         report("tool lint_card", time(5, tool("lint_card", json!({"file": "ashen_leech.toml"}))));
         report("tool set_facts", time(5, tool("set_facts", json!({}))));
+    }
+}
+
+/// Builds the prompt for a message on a 400-card set for `PERF_SECONDS`
+/// (10) seconds, to profile with `sample`.
+#[test]
+#[ignore = "profiling; run alone in release"]
+fn build_prompts_for_a_while() {
+    let set = set_of(400);
+    let root = card::platform::canonical_or_same(set.path());
+    with_history(&root, 10);
+    let context = context_for(&root, MESSAGES[0]);
+    let seconds: u64 = std::env::var("PERF_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(10);
+    let started = Instant::now();
+    let mut built = 0;
+    while started.elapsed() < Duration::from_secs(seconds) {
+        for message in MESSAGES {
+            std::hint::black_box(super::prompt::user_prompt(&context, &[], message));
+            built += 1;
+        }
+    }
+    eprintln!("{built} prompts in {seconds} s: {:.1} ms each", seconds as f64 * 1e3 / built as f64);
+}
+
+/// Writes the prompts for a few messages on the big set and a 400-card
+/// one (in `PERF_PROMPTS_DIR`, the sets in it too, so their paths are the
+/// same every run) to compare two builds' prompts byte for byte.
+#[test]
+#[ignore = "writes files; for comparing builds"]
+fn write_prompts() {
+    let Some(out) = std::env::var_os("PERF_PROMPTS_DIR").map(PathBuf::from) else { return };
+    let messages = [
+        MESSAGES[0],
+        MESSAGES[1],
+        MESSAGES[2],
+        MESSAGES[3],
+        "Write flavor text for every Merfolk",
+        "Fill the gaps in the set",
+        "Make Ashen Leech a rare and give it lifelink",
+        "hi",
+    ];
+    for cards in [168, 400] {
+        let root = out.join(format!("set-{cards}"));
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        grow(&root, cards);
+        for history in [false, true] {
+            if history {
+                with_history(&root, 12);
+            }
+            for open in [None, Some("card/ashen_leech.toml")] {
+                let mut context = crate::agent_eval::context(&root, open, &[]).unwrap();
+                for (ix, message) in messages.iter().enumerate() {
+                    if history {
+                        context.versions = super::card_history::collect(&context, message);
+                        context.memory = super::memory::collect(&context, message);
+                    }
+                    let name = format!("{cards}-{}-{}-{ix}", if history { "history" } else { "plain" }, open.is_some());
+                    let prompt = super::prompt::user_prompt(&context, &[], message);
+                    let sections: String = super::prompt::sections(&context, message, false)
+                        .iter()
+                        .map(|section| format!("[{} {:?}]\n{}", section.key, section.skipped, section.text))
+                        .collect();
+                    let plan = super::prompt::plan(&context, &[], message).summary();
+                    std::fs::write(out.join(format!("{name}.prompt.txt")), prompt).unwrap();
+                    std::fs::write(out.join(format!("{name}.sections.txt")), sections).unwrap();
+                    std::fs::write(out.join(format!("{name}.plan.txt")), plan).unwrap();
+                }
+            }
+        }
     }
 }
