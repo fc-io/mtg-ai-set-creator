@@ -311,6 +311,10 @@ pub fn repoint_art_paths(text: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "folders_stamped_tests.rs"]
+mod stamped_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
