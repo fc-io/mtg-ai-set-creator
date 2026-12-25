@@ -206,7 +206,13 @@ pub fn chat_file(id: &str) -> String {
 /// that reads files is told where the whole chat is (`chat_file`) when
 /// part of it went summarized. AI prompt: agent-request
 pub fn seed_prompt(context: &AgentContext, seed: &Seed, message: &str, chat_file: Option<&str>) -> String {
-    let mut out = prompt::joined(&prompt::sections(context, message, true));
+    seed_prompt_with(&prompt::sections(context, message, true), seed, message, chat_file)
+}
+
+/// [`seed_prompt`] with the request context's `sections` for `message`
+/// ([`prompt::Parts::sections`]).
+pub fn seed_prompt_with(sections: &[prompt::Section], seed: &Seed, message: &str, chat_file: Option<&str>) -> String {
+    let mut out = prompt::joined(sections);
     if let Some((summary, count)) = &seed.summary {
         let _ = write!(
             out,

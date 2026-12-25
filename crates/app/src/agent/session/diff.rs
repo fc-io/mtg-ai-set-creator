@@ -50,10 +50,21 @@ fn section_hash(section: &prompt::Section) -> String {
 /// hasn't seen of the chat (`history`, every message before `message`),
 /// and `message`. AI prompt: agent-resumed
 pub fn resumed(context: &AgentContext, history: &[(Role, String)], message: &str, session: &ChatSession) -> Resumed {
+    resumed_with(prompt::sections(context, message, true), history, message, session)
+}
+
+/// [`resumed`] with the request context's `sections` for `message`
+/// ([`prompt::Parts::sections`]).
+pub fn resumed_with(
+    request: Vec<prompt::Section>,
+    history: &[(Role, String)],
+    message: &str,
+    session: &ChatSession,
+) -> Resumed {
     let mut out = String::from(RESUMED);
     let mut sections = session.sections.clone();
     let mut unchanged = Vec::new();
-    for section in prompt::sections(context, message, true) {
+    for section in request {
         // Left out for this request: the session keeps its copy.
         if section.skipped.is_some() {
             continue;
@@ -93,7 +104,16 @@ pub fn record(
     history: &[(Role, String)],
     message: &str,
 ) -> (BTreeMap<String, String>, BTreeMap<usize, String>) {
-    let sections = prompt::sections(context, message, true)
+    record_of(&prompt::sections(context, message, true), history)
+}
+
+/// [`record`] of the request context's `sections` for the message
+/// ([`prompt::Parts::sections`]).
+pub fn record_of(
+    sections: &[prompt::Section],
+    history: &[(Role, String)],
+) -> (BTreeMap<String, String>, BTreeMap<usize, String>) {
+    let sections = sections
         .iter()
         .filter(|section| section.skipped.is_none() && !section.text.trim().is_empty())
         .map(|section| (section.key.to_string(), section_hash(section)))

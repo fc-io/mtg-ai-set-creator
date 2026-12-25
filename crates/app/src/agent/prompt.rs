@@ -130,36 +130,72 @@ pub fn user_prompt(context: &AgentContext, history: &[(Role, String)], message: 
 /// request context's parts within the budget ([`plan`]), the thread within
 /// its budget and the message.
 pub(super) fn prompt_with(context: &AgentContext, history: &[(Role, String)], message: &str, lints: bool) -> String {
+    prompt_and_plan(&Parts::of(context, message, lints), history, message).0
+}
+
+/// [`user_prompt`] (not for a fresh value) from `parts` (built for
+/// `message`), with its plan: what [`plan`] gives, without building the
+/// sections again.
+pub fn prompt_and_plan(parts: &Parts, history: &[(Role, String)], message: &str) -> (String, Plan) {
     // The thread within its budget, each message whole; the only place it
     // is capped. The app's errors too ("There is no card file x.toml. Did
     // you mean …?"), so the agent can put right what didn't apply.
     let thread = thread_section(&super::threads::capped_history(history));
-    let message = message_section_for(message);
-    let plan = plan_with(context, &message.1, lints, thread.chars().count() + message.0.chars().count());
+    let message = message_section(message);
+    let plan = parts.plan(thread.chars().count() + message.chars().count());
     let mut out = joined(&plan.sections);
     out.push_str(&thread);
-    out.push_str(&message.0);
-    out
-}
-
-/// The message's section and the message itself.
-fn message_section_for(message: &str) -> (String, String) {
-    (message_section(message), message.to_string())
+    out.push_str(&message);
+    (out, plan)
 }
 
 /// The request's parts for `message` after the budget
 /// ([`super::prompt_parts::fit`]), with what the thread `history` and
 /// the message take: what a context inspector shows.
 pub fn plan(context: &AgentContext, history: &[(Role, String)], message: &str) -> Plan {
-    let thread = thread_section(&super::threads::capped_history(history));
-    plan_with(context, message, true, thread.chars().count() + message_section(message).chars().count())
+    Parts::of(context, message, true).plan_for(history, message)
 }
 
-fn plan_with(context: &AgentContext, message: &str, lints: bool, request_chars: usize) -> Plan {
-    let budget = super::prompt_parts::budget_chars(context.cards.len());
-    let setup = super::request_kind::setup(super::request_kind::of(context, message));
-    let plan = super::prompt_parts::fit(all_sections(context, message, lints), request_chars, budget);
-    Plan { kind: setup.kind.label(), effort: setup.effort, ..plan }
+/// The request context's sections for a message before the budget
+/// ([`all_sections`]), built once for what a message sends, its plan and
+/// a session's record of it, which differ only in what the budget leaves
+/// room for.
+#[derive(Clone, Debug)]
+pub struct Parts {
+    sections: Vec<Section>,
+    budget: usize,
+    kind: &'static str,
+    effort: Option<&'static str>,
+}
+
+impl Parts {
+    pub fn of(context: &AgentContext, message: &str, lints: bool) -> Parts {
+        let setup = super::request_kind::setup(super::request_kind::of(context, message));
+        Parts {
+            sections: all_sections(context, message, lints),
+            budget: super::prompt_parts::budget_chars(context.cards.len()),
+            kind: setup.kind.label(),
+            effort: setup.effort,
+        }
+    }
+
+    /// The sections after the budget, with `request_chars` for the
+    /// thread and the message.
+    pub fn plan(&self, request_chars: usize) -> Plan {
+        let plan = super::prompt_parts::fit(self.sections.clone(), request_chars, self.budget);
+        Plan { kind: self.kind, effort: self.effort, ..plan }
+    }
+
+    /// [`plan`] of the thread `history` and `message`.
+    pub fn plan_for(&self, history: &[(Role, String)], message: &str) -> Plan {
+        let thread = thread_section(&super::threads::capped_history(history));
+        self.plan(thread.chars().count() + message_section(message).chars().count())
+    }
+
+    /// [`sections`]: with the message alone counted for the request.
+    pub fn sections(&self, message: &str) -> Vec<Section> {
+        self.plan(message_section(message).chars().count()).sections
+    }
 }
 
 pub use super::prompt_parts::{Plan, Priority, Section};
@@ -173,7 +209,7 @@ pub fn joined(sections: &[Section]) -> String {
 /// budget ([`plan`]; the message alone counted for the request): see
 /// [`all_sections`].
 pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Section> {
-    plan_with(context, message, lints, message_section(message).chars().count()).sections
+    Parts::of(context, message, lints).sections(message)
 }
 
 /// The request context for `message`, section by section, in the

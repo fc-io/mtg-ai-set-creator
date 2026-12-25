@@ -201,15 +201,27 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     let chat = match chat {
         Some(chat) if context.fresh.is_none() => chat,
         _ => {
-            let input = prompt::user_prompt(&context, &history, &message);
+            // The prompt and the context inspector's plan from one build.
+            let (input, plan) = match context.fresh {
+                Some(_) => (prompt::user_prompt(&context, &history, &message), None),
+                None => {
+                    let parts = prompt::Parts::of(&context, &message, true);
+                    let (input, plan) = prompt::prompt_and_plan(&parts, &history, &message);
+                    (input, Some(std::sync::Arc::new(plan)))
+                }
+            };
             let turn = cli.run(&context.root, Mode::OneShot, input, stream).await?;
             let mut reply = actions::parse_reply(&context, &turn.answer);
             reply.ran = turn.ran;
             reply.usage = turn.usage;
-            reply.plan = plan_of(&context, &history, &message, None);
+            reply.plan = plan;
             return Ok(reply);
         }
     };
+    // The request context, built once for what is sent, the plan and the
+    // session's record (a chat's request is never a fresh value).
+    let parts = prompt::Parts::of(&context, &message, true);
+    let sections = parts.sections(&message);
     let new = ChatSession {
         backend: cli.kind().into(),
         folder: folder_key(&context.root),
@@ -220,7 +232,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     };
     let mut lost_one = None;
     if let Some(session) = chat.session.as_ref().filter(|session| goes_on(session, &new)) {
-        let resumed = diff::resumed(&context, &history, &message, session);
+        let resumed = diff::resumed_with(sections.clone(), &history, &message, session);
         let mode = Mode::Resume(session.id.clone());
         match cli.run(&context.root, mode, resumed.input, stream.clone()).await {
             Ok(turn) => {
@@ -234,7 +246,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
                 let mut reply = actions::parse_reply(&context, &turn.answer);
                 reply.ran = turn.ran;
                 reply.usage = turn.usage;
-                reply.plan = plan_of(&context, &history, &message, Some(&resumed.unchanged));
+                reply.plan = Some(std::sync::Arc::new(resumed_plan(&parts, &history, &message, &resumed.unchanged)));
                 reply.session = Some(SessionOutcome { session, ..SessionOutcome::default() });
                 return Ok(reply);
             }
@@ -247,17 +259,17 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     // A new session: seeded from the chat when it has messages.
     let seed = compaction::seed(cli, &context.root, &history, chat.compaction.as_ref()).await;
     let chat_file = cli.reads_files().then(|| compaction::chat_file(&chat.id));
-    let input = compaction::seed_prompt(&context, &seed, &message, chat_file.as_deref());
+    let input = compaction::seed_prompt_with(&sections, &seed, &message, chat_file.as_deref());
     let turn = cli.run(&context.root, Mode::New, input, stream).await?;
     let mut reply = actions::parse_reply(&context, &turn.answer);
     reply.ran = turn.ran;
     reply.usage = turn.usage;
-    reply.plan = plan_of(&context, &history, &message, None);
+    reply.plan = Some(std::sync::Arc::new(parts.plan_for(&history, &message)));
     let Some(id) = turn.session.filter(|id| !id.is_empty()) else {
         eprintln!("the {} CLI didn't say its session's id; the next message starts a new one", cli.label());
         return Ok(reply);
     };
-    let (sections, notes) = diff::record(&context, &history, &message);
+    let (sections, notes) = diff::record_of(&sections, &history);
     // Seeded with the chat's messages, its errors too.
     let continued = !history.is_empty();
     reply.session = Some(SessionOutcome {
@@ -281,14 +293,26 @@ pub fn plan_of(
     if context.fresh.is_some() {
         return None;
     }
-    let mut plan = prompt::plan(context, history, message);
-    if let Some(unchanged) = unchanged {
-        plan.resumed = true;
-        for section in &mut plan.sections {
-            section.unchanged = unchanged.contains(&section.key);
-        }
+    let parts = prompt::Parts::of(context, message, true);
+    Some(std::sync::Arc::new(match unchanged {
+        Some(unchanged) => resumed_plan(&parts, history, message, unchanged),
+        None => parts.plan_for(history, message),
+    }))
+}
+
+/// [`plan_of`] a resumed session's message from its `parts`.
+fn resumed_plan(
+    parts: &prompt::Parts,
+    history: &[(super::Role, String)],
+    message: &str,
+    unchanged: &[&'static str],
+) -> prompt::Plan {
+    let mut plan = parts.plan_for(history, message);
+    plan.resumed = true;
+    for section in &mut plan.sections {
+        section.unchanged = unchanged.contains(&section.key);
     }
-    Some(std::sync::Arc::new(plan))
+    plan
 }
 
 /// The line under an answer that went on in a new session seeded from
