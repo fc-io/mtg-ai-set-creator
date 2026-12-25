@@ -139,7 +139,7 @@ Details: [agent.md](agent.md).
   collated: [print-sheets.md](print-sheets.md).
 - **Cockatrice and images**: Print ▸ Export writes a Cockatrice database
   and 744 × 1039 card images: [features.md](features.md#export).
-- [Draft from your set's print runs against seven LLM opponents](booster-draft-plan.md)
+- [Simulate Booster, Sealed or Arena from your set's print runs](booster-draft-plan.md)
   and [build a pick order from draft history](booster-draft-plan.md#pick-history-and-pick-order).
 - **Proposed:** [Draft a custom set in Draftmancer and play it in Cockatrice](draftmancer-plan.md).
   See also [one-click export with GitHub Pages](draftmancer-github-pages-plan.md).

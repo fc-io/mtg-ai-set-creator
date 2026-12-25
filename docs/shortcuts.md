@@ -215,3 +215,11 @@ name is selected without its extension, and the field takes the keys:
 The card filter has no keys of its own; the palette's "View: Search Files
 and Cards" puts the cursor in the Search box, "View: Filters…" opens the
 Filters tab and "View: Clear Filters" clears both.
+
+## Draft Simulator
+
+- ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
+- ⌘W: close the simulator window, keeping the saved event.
+- D during picks: hide or show the deck and statistics.
+- 1, 2, 3 in Arena: select a card to inspect. Escape clears the selection.
+- Enter: pick the selected card for the main deck. Shift+Enter: sideboard.

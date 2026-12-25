@@ -1,13 +1,48 @@
-# Booster draft simulator
+# Draft Simulator
 
-Open **View ▸ Drafts** or the **Drafts** row in the project tree. Use
-**New draft**, or **Simulate Draft** from a print run or booster file.
-Try the sample set's **draft-night** recipe first. You draft against seven
-opponents. The app builds decks and tracks choices; it doesn't play matches.
+Open **View ▸ Draft Simulator** or select **Draft Simulator** in the project
+tree. It opens a separate window for the set. Open it again to bring that
+window forward, or use **Simulate Draft** from a print run or booster file
+to go straight to setup. The simulator remembers its window size and
+position. Close it to pause and pick up from **Home** later. Closing the
+last editor for this set also closes its simulator.
+
+## Choose a format
+
+You and seven opponents each build a Limited deck. The simulator compares
+decks; it doesn't play matches. Try the sample set's **draft-night** recipe.
+
+- **Booster draft:** three packs per seat. Pick a card, then pass the
+  remaining pack left, right, then left across the three rounds.
+- **Sealed:** each seat opens six boosters from an independently shuffled
+  copy of the selected runs. A source with six packs is enough for all
+  eight seats. Open the full pool straight in the deck builder. Sealed
+  contributes deck colors to analytics but never records invented picks.
+- **Arena:** choose one of three distinct cards 45 times. Each seat gets
+  its own offers. Nothing passes between seats. Cards can appear again on
+  later picks. Use **Human**, **LLM** or **Human + LLM** to select the
+  history that weights the offers, not a guide to show to the bots.
+
+### How Arena weights offers
+
+Each distinct eligible card in the chosen run or recipe's runs starts
+with weight 1, regardless of print frequency. With no matching pick
+history every card is equally likely. For a card with a matching gameplay
+revision, compute `1 + (score - 0.5) × n / (n + 12)` from the set's
+[pick order](#pick-history-and-pick-order). Here `n` counts meaningful
+offers; when both groups contributed, use the smaller sample size. At 12
+offers the effect is half strength. Weights stay between 0.5 and 1.5, so
+low-ranked cards still appear. Local bot decisions never bias the offers.
+
+Sample three times in proportion to the remaining weights, removing each
+choice until the next trio. Freeze every offer up front. Resuming, replaying
+or choosing **Same offers** keeps those trios even if the rankings change.
+A new Arena uses a fresh seed and the latest eligible history. Completed
+Arena decisions can inform future rankings.
 
 ## Start from print runs
 
-- **Booster recipe:** deal 24 packs from the [print runs](print-runs.md)
+- **Booster recipe:** for Booster draft, deal 24 packs from the [print runs](print-runs.md)
   assigned to the recipe's slots, using the existing collation and seed.
   The recipe is not a second pool. Edits to a run's generated copies count;
   edits to individual packs in a saved booster batch don't. Print extras
@@ -16,7 +51,7 @@ opponents. The app builds decks and tracks choices; it doesn't play matches.
   packs as a cube. Select the pack size. No separate booster file needed.
 - Check the sources, number of copies left over and seed. **Reshuffle**
   changes the deal. Fix a short or stale run before starting. The simulator
-  doesn't modify or replenish the runs. The same card can appear several
+  never modifies the runs. The same card can appear several
   times, but a physical copy is dealt only once. Faces share a copy ID.
   The simulator tracks card identities, not individual foil or art variants.
 
@@ -32,9 +67,8 @@ included. Inspect the instructions in **Help ▸ AI Prompts**.
 Starting an LLM draft sends that text to your provider. Each pick,
 **including the forced last card**, asks for a brief explanation and a
 fresh assessment of the plan. Each build asks for the list, deck assessment
-and a separate review of how well the drafting strategy worked. At 15
-cards per pack this is **315 pick requests plus 7 builds** before retries
-or rebuilds. Up to three requests run at once. Provider charges, usage
+and a separate review of how well the drafting strategy worked. Booster with 15-card packs and Arena each use **315 pick requests plus
+7 builds**. Sealed uses **7 builds only**, before retries or rebuilds. Up to three requests run at once. Provider charges, usage
 limits and CLI version requirements apply.
 
 **Pause bots** stops pending work. If a timeout or invalid answer stops
@@ -44,10 +78,14 @@ never starts paid requests by itself.
 
 ## Draft and build
 
-In **Draft table**, select a card to inspect it, watch it or pick it into
-your main deck or sideboard. The eight seats pass left, right, then left
-in the three rounds. The next pack arrives once everyone locks a pick.
-The last card still needs a human pick. Watch for a marked copy coming back.
+Hover for a larger preview on wide windows. Click a card to keep it in
+view. Choose **Edit card** to open its current file in the editor without
+changing the frozen deal. Press Enter to pick the selected card for your
+main deck, Shift+Enter for the sideboard, Escape to clear the selection
+and D to hide or show the deck during picks. In Arena, 1–3 selects a card
+without committing the pick. In Booster, watch a copy to spot it on its
+way back. The next offer arrives once all seats lock their picks. The
+last card in each booster still needs a human pick.
 
 Cards and their rules follow the [set's language](languages.md). New drafts
 save each face's translations for replay. For older drafts without them,
@@ -59,7 +97,8 @@ English names.
 Build as you draft: use the arrows or drag cards between piles. Adjust
 ordinary basic lands, try **Suggest lands**, and **Draw seven** for a sample
 hand. When drafting ends, keep editing the same deck while the opponents
-build. A saved build needs at least 40 cards. There is no four-copy limit;
+build. Filter the sideboard by color or lands. **Suggest deck** fills an
+empty deck using local scoring, without sending a model request. A saved build needs at least 40 cards. There is no four-copy limit;
 every card except additional ordinary basics must belong to that seat.
 **Save build** records another version, preserving earlier builds.
 
@@ -73,7 +112,7 @@ every card except additional ordinary basics must belong to that seat.
   selected card, source, explanation and strategy before and after the
   pick. Follow a physical copy to its destination. Replay uses saved
   decisions, not fresh model calls.
-- **History** resumes a draft, reopens a finished table or starts another
+- **Home** resumes a draft, reopens a finished table or starts another
   draft with the same packs. A new playthrough can produce different picks.
 
 ## Pick history and pick order
@@ -91,9 +130,9 @@ shows the leading colors of built decks and cards frequently cut. Main-deck
 counts use the latest saved build per seat, not every attempted build.
 Click a card to open its current file.
 
-Copy the order or choose a human, LLM or combined guide in **New draft**.
+Copy the order or choose a human, LLM or combined guide in **New event**.
 The draft keeps that order; bots see only ranks for the current pack.
-Guided drafts, unfinished drafts and drafts excluded in History don't
+Guided drafts, unfinished drafts and drafts excluded on Home don't
 contribute to the next ranking. This is separate from the [old print list](pickorder.md).
 
 ## What the set repository stores
@@ -104,7 +143,7 @@ rules apply. Anyone who can read the set repository can inspect the log,
 including unopened packs, even when the UI hides them. Avoid editing the
 same draft from two machines at once.
 
-The file contains the deal, run hashes, frozen card data, keyword text,
+The file contains the format, deal, run hashes, frozen card data, keyword text,
 seed, guide, watched copies, each seat's offers, picks and decision source,
 public explanations, strategy updates, current working deck and saved
 builds with their assessments. It doesn't embed image files, provider

@@ -1343,6 +1343,8 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:card/shivan_dragon.toml,wait:300,shot:/tmp/
 ```
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
+`open:.mtg/drafts-view,wait:500,simulator` to open and target the Draft
+Simulator window, `editor` to return to the editor,
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
 `size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll

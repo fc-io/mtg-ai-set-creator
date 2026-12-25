@@ -7,8 +7,8 @@ note what's left of it.
 
 ## Now
 
-- [Booster draft simulator](docs/booster-draft-plan.md): built. Try a
-  live provider draft and review latency, usage and strategy quality.
+- [Draft Simulator](docs/booster-draft-plan.md): Booster, Sealed and Arena
+  have offline coverage. Try a live provider draft and review latency, usage and strategy quality.
   Later: per-seat model selection, named guide snapshots, and separate
   foil and art versions in the draft preview.
 - [Draftmancer export and Cockatrice play](docs/draftmancer-plan.md):
