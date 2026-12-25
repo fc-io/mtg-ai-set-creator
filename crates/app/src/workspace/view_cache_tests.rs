@@ -1,0 +1,153 @@
+//! The set's views (the set page, Cards, Issues, the Creature and Mana cost
+//! overviews) in a tab draw what they would if the whole window were drawn
+//! afresh, after every change they show: a card edited outside the app,
+//! the filter, the zoom, the mouse wheel, a key in the agent's composer
+//! next to them. A frame on screen draws only what changed, so these
+//! compare such a frame (`window.draw`) with one drawn anew
+//! (`window.refresh()` first), quad for quad: a view drawn from a stale
+//! cache paints its old quads with its old text, and each change here
+//! moves a quad (a bar, a card's outline, a row).
+
+use gpui_kit::{Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext};
+use gpui_kit::{point, px, size};
+
+use super::Workspace;
+use super::set_views_tests::{open_on, set_folder};
+use crate::compare_view::Kind;
+use crate::set_overview::CardsFocus;
+
+const ALPHA: &str = "name = \"Alpha\"\ntype_line = \"Creature — Elf\"\nrarity = \"common\"\nmana_cost = \"{G}\"\n\
+                     power = \"1\"\ntoughness = \"1\"\nrules_text = \"When this creature enters the battlefield, draw a card.\"\n";
+const BETA: &str = "name = \"Beta\"\ntype_line = \"Instant\"\nrarity = \"rare\"\nmana_cost = \"{R}\"\n\
+                    rules_text = \"Beta deals 3 damage to any target.\"\nflag = \"Too strong?\"\n";
+const GIANT: &str = "name = \"Giant\"\ntype_line = \"Creature — Giant\"\nrarity = \"uncommon\"\n\
+                     mana_cost = \"{2}{R}{R}\"\npower = \"4\"\ntoughness = \"4\"\n";
+
+/// What the window's last frame painted: its quads and underlines.
+fn painted(cx: &mut VisualTestContext) -> Vec<String> {
+    cx.update(|window, _| {
+        let mut lines: Vec<String> = window.painted_quads().iter().map(|quad| format!("{quad:?}")).collect();
+        lines.extend(window.painted_underlines().iter().map(|line| format!("{line:?}")));
+        lines.sort();
+        lines
+    })
+}
+
+/// Draws a frame as a window on screen does (only what changed), then the
+/// whole window anew, and checks they painted the same. What was painted.
+fn check_frame(what: &str, cx: &mut VisualTestContext) -> Vec<String> {
+    // Two frames, as a window on screen draws them: a view that lays out
+    // from the size it had last frame (Cards) takes a new one a frame later.
+    for _ in 0..2 {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    let drawn = painted(cx);
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let fresh = painted(cx);
+    if drawn != fresh {
+        let missing: Vec<&String> = fresh.iter().filter(|line| !drawn.contains(line)).take(5).collect();
+        let extra: Vec<&String> = drawn.iter().filter(|line| !fresh.contains(line)).take(5).collect();
+        panic!("{what}: the frame differs from one drawn anew\nmissing: {missing:#?}\nstale: {extra:#?}");
+    }
+    fresh
+}
+
+fn open(view: &str, workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    workspace.update_in(cx, |this, window, cx| match view {
+        "set page" => this.open_overview(window, cx),
+        "Cards" => this.open_cards(CardsFocus::Filter, window, cx),
+        "Issues" => this.open_issues(window, cx),
+        "Creature overview" => this.open_compare(Kind::Creatures, window, cx),
+        "Mana cost overview" => this.open_compare(Kind::ManaCosts, window, cx),
+        _ => unreachable!("{view}"),
+    });
+}
+
+const VIEWS: [&str; 5] = ["set page", "Cards", "Issues", "Creature overview", "Mana cost overview"];
+
+#[gpui_kit::test]
+fn the_set_views_follow_a_card_changed_outside_the_app(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    for (ix, view) in VIEWS.into_iter().enumerate() {
+        open(view, &workspace, cx);
+        let before = check_frame(&format!("{view} opened"), cx);
+        // A new card, then one edited, as the watcher hands them in.
+        let added = root.join("card").join(format!("giant{ix}.toml"));
+        std::fs::write(&added, GIANT.replace("Giant", &format!("Giant {ix}"))).unwrap();
+        workspace.update_in(cx, |this, window, cx| this.files_changed([added].into(), window, cx));
+        let after = check_frame(&format!("{view}: a card added"), cx);
+        assert_ne!(before, after, "{view}: a card added shows");
+        let alpha = root.join("card/alpha.toml");
+        let flagged =
+            format!("{ALPHA}flag = \"Check {ix}\"\n").replace("power = \"1\"", &format!("power = \"{}\"", ix + 2));
+        std::fs::write(&alpha, flagged).unwrap();
+        workspace.update_in(cx, |this, window, cx| this.files_changed([alpha].into(), window, cx));
+        check_frame(&format!("{view}: a card edited"), cx);
+    }
+}
+
+#[gpui_kit::test]
+fn the_set_views_follow_the_filter_and_the_zoom(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA), ("giant", GIANT)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    for view in VIEWS {
+        open(view, &workspace, cx);
+        let before = check_frame(&format!("{view} opened"), cx);
+        workspace
+            .update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "R".into(), cx)));
+        let red = check_frame(&format!("{view}: red only"), cx);
+        assert_ne!(before, red, "{view}: the filter shows");
+        workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors.clear(), cx)));
+        check_frame(&format!("{view}: any color"), cx);
+        cx.update(|_, cx| crate::zoom::set(125, cx));
+        let zoomed = check_frame(&format!("{view} at 125%"), cx);
+        assert_ne!(before, zoomed, "{view}: the zoom shows");
+        cx.update(|_, cx| crate::zoom::set(100, cx));
+        check_frame(&format!("{view} at 100%"), cx);
+        // The window narrower, then as it was: Cards lays out more or
+        // fewer cards a row.
+        let wide = cx.update(|window, _| window.viewport_size());
+        cx.simulate_resize(size(wide.width * 0.6, wide.height));
+        let narrow = check_frame(&format!("{view} in a narrower window"), cx);
+        assert_ne!(before, narrow, "{view}: the width shows");
+        cx.simulate_resize(wide);
+        check_frame(&format!("{view} in the window as it was"), cx);
+    }
+}
+
+#[gpui_kit::test]
+fn the_set_views_follow_the_wheel_and_keys_beside_them(cx: &mut TestAppContext) {
+    let names: Vec<(String, String)> =
+        (0..40).map(|ix| (format!("giant{ix:02}"), GIANT.replace("Giant", &format!("Giant {ix:02}")))).collect();
+    let cards: Vec<(&str, &str)> = names.iter().map(|(name, toml)| (name.as_str(), toml.as_str())).collect();
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &cards);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let center = cx.update(|window, _| {
+        let size = window.viewport_size();
+        point(size.width / 2., size.height / 2.)
+    });
+    for view in VIEWS {
+        open(view, &workspace, cx);
+        let before = check_frame(&format!("{view} opened"), cx);
+        cx.simulate_event(ScrollWheelEvent {
+            position: center,
+            delta: ScrollDelta::Pixels(point(px(0.), px(-300.))),
+            modifiers: Modifiers::default(),
+            ..Default::default()
+        });
+        let scrolled = check_frame(&format!("{view} scrolled down"), cx);
+        assert_ne!(before, scrolled, "{view}: the wheel shows");
+        // What a key in the composer does to the rest of the window: the
+        // panel and the workspace around it are drawn again.
+        let agent = workspace.read_with(cx, |this, _| this.agent.clone());
+        agent.update(cx, |_, cx| cx.notify());
+        workspace.update(cx, |_, cx| cx.notify());
+        check_frame(&format!("{view} beside a key in the composer"), cx);
+    }
+}
