@@ -646,13 +646,18 @@ fn a_turn_sends_plans_and_keeps_what_each_part_gives_alone() {
         stream: None,
         chat: None,
     };
+    let builds = || prompt::BUILDS.with(std::cell::Cell::get);
+    let before = builds();
     let one_shot = futures::executor::block_on(reply(&cli, request)).unwrap();
+    assert_eq!(builds() - before, 1, "the request context built once");
     assert_eq!(cli.runs()[0].1, prompt::user_prompt(&context, &history, message));
     assert_eq!(one_shot.plan.as_deref(), Some(&*plan));
 
     // A new session, seeded from the chat.
     let cli = Fake::new("claude", [answer("Hi!", Some("s-1"))]);
+    let before = builds();
     let started = ask(&cli, request_for(&context, &history, message, chat(None, None))).unwrap();
+    assert_eq!(builds() - before, 1, "the request context built once");
     let none = Fake::new("claude", []);
     let seed = futures::executor::block_on(compaction::seed(&none, &root, &history, None));
     assert_eq!(cli.runs()[0].1, compaction::seed_prompt(&context, &seed, message, None));
@@ -667,7 +672,9 @@ fn a_turn_sends_plans_and_keeps_what_each_part_gives_alone() {
     let session = ChatSession { seen: later.len(), ..session };
     let next = "Now give the blue fliers a better curve";
     let cli = Fake::new("claude", [answer("Better.", Some("s-1"))]);
+    let before = builds();
     let resumed = ask(&cli, request_for(&context, &later, next, chat(Some(session.clone()), None))).unwrap();
+    assert_eq!(builds() - before, 1, "the request context built once");
     let expected = diff::resumed(&context, &later, next, &session);
     assert_eq!(cli.runs()[0], (Mode::Resume("s-1".into()), expected.input.clone()));
     assert_eq!(resumed.plan.as_deref(), plan_of(&context, &later, next, Some(&expected.unchanged)).as_deref());

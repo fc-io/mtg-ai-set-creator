@@ -168,8 +168,17 @@ pub struct Parts {
     effort: Option<&'static str>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// [`Parts::of`] runs on this thread, for the tests that a turn builds
+    /// its request context once.
+    pub static BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Parts {
     pub fn of(context: &AgentContext, message: &str, lints: bool) -> Parts {
+        #[cfg(test)]
+        BUILDS.with(|builds| builds.set(builds.get() + 1));
         let setup = super::request_kind::setup(super::request_kind::of(context, message));
         Parts {
             sections: all_sections(context, message, lints),

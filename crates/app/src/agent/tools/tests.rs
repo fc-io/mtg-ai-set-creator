@@ -449,3 +449,21 @@ fn each_call_reads_the_set_as_it_is_now() {
         assert!(err(root, "read_card", json!({"file": "red/ash_hound.toml"})).contains("no card file"));
     }
 }
+
+/// A call reads only the card files changed since the last: none when
+/// nothing changed, the one edited.
+#[test]
+fn a_call_reads_only_the_card_files_changed_since_the_last() {
+    let set = tiny_set();
+    let root = set.path();
+    let reads = || calls::READS.with(std::cell::Cell::get);
+    ok(root, "set_facts", json!({}));
+    let before = reads();
+    let first = ok(root, "search_cards", json!({"limit": 40}));
+    assert_eq!(reads() - before, 0, "nothing changed");
+    std::fs::write(root.join("card/tide_owl.toml"), OWL.replace("Tide Owl", "Tide Hawk")).unwrap();
+    let before = reads();
+    let again = ok(root, "search_cards", json!({"limit": 40}));
+    assert_eq!(reads() - before, 1, "the edited card");
+    assert_eq!(again, first.replace("Tide Owl", "Tide Hawk"));
+}

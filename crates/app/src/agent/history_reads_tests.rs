@@ -275,9 +275,9 @@ fn a_message_reads_the_history_in_a_few_git_runs() {
     // Ash Hound's power, Gale's flavor (committed with the first edit)
     // and the twelve rules texts.
     assert_eq!(memory.rejected.len(), 14, "{:?}", memory.rejected);
-    // The recent and rejected changes' logs and versions, and the shown
-    // cards' logs and versions.
-    assert!(runs <= 6, "{runs} git runs");
+    // The recent and rejected changes' log (one for both) and versions,
+    // and the shown cards' logs and versions.
+    assert!(runs <= 5, "{runs} git runs");
     let before = card::history::git_runs_on_this_thread();
     let versions = super::card_history::collect(&context, "hi");
     let runs = card::history::git_runs_on_this_thread() - before;

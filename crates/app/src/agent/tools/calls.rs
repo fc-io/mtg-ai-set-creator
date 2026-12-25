@@ -57,6 +57,12 @@ type Kept = HashMap<PathBuf, ((u64, Option<SystemTime>, u64), Arc<(String, Strin
 /// By the set's folder: the server answers for one set, a test for many.
 static KEPT: LazyLock<Mutex<HashMap<PathBuf, Kept>>> = LazyLock::new(Default::default);
 
+#[cfg(test)]
+thread_local! {
+    /// Card files [`Set::load`] read on this thread, for the tests.
+    pub static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Set {
     /// The set at `root` as it is now: a card file whose stamp is the one
     /// the last call read isn't read again.
@@ -88,6 +94,8 @@ impl Set {
             let read = match kept.remove(&path) {
                 Some((was, read)) if was == stamp => read,
                 _ => {
+                    #[cfg(test)]
+                    READS.with(|reads| reads.set(reads.get() + 1));
                     let Ok(text) = std::fs::read_to_string(&path) else { continue };
                     let card = Card::from_toml(&text).ok();
                     Arc::new((file_name(&path), text, card))
