@@ -82,6 +82,68 @@ fn images_of(
 mod tests {
     use super::render_set;
 
+    /// A set of a plain card with two printed art versions and a
+    /// transform card, for the export tests.
+    fn set_with_versions_and_a_back(root: &std::path::Path) {
+        std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+        std::fs::create_dir_all(root.join("card")).unwrap();
+        std::fs::create_dir_all(root.join("card art")).unwrap();
+        std::fs::write(
+            root.join("card/bolt.toml"),
+            "name = \"Bolt\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrules_text = \"Deal 3.\"\nprinted_art = [1, 2]\n",
+        )
+        .unwrap();
+        for (file, shade) in [("Bolt.png", 40), ("Bolt-2.png", 200)] {
+            image::RgbImage::from_pixel(16, 12, image::Rgb([shade, 30, 90]))
+                .save(root.join("card art").join(file))
+                .unwrap();
+        }
+        std::fs::write(
+            root.join("card/delver.toml"),
+            "name = \"Delver\"\nlayout = \"transform\"\nmana_cost = \"{U}\"\ntype_line = \"Creature\"\n\n\
+             [[faces]]\nname = \"Aberration\"\ntype_line = \"Creature\"\nrules_text = \"Flying.\"\n",
+        )
+        .unwrap();
+    }
+
+    /// What each exported image should be: the card (by name) drawn with
+    /// that image's art and face, by file name.
+    fn expected_renders(root: &std::path::Path) -> Vec<(&'static str, &'static str, card_render::RenderOptions)> {
+        let opts = |art: Option<&str>, face| card_render::RenderOptions {
+            art_override: art.map(str::to_string),
+            face,
+            ..Default::default()
+        };
+        vec![
+            ("bolt.png", "Bolt", opts(None, 0)),
+            ("bolt-2.png", "Bolt", opts(Some("card art/Bolt-2.png"), 0)),
+            ("delver.png", "Delver", opts(None, 0)),
+            ("aberration.png", "Delver", opts(None, 1)),
+        ]
+        .into_iter()
+        .inspect(|(file, _, _)| assert!(root.join("export/images").join(file).is_file(), "{file}"))
+        .collect()
+    }
+
+    /// Every image exported is the card's render, pixel for pixel: the
+    /// main image, an other printed art version and a back.
+    #[test]
+    fn exported_images_are_the_cards_renders() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        set_with_versions_and_a_back(root);
+        let written = render_set(root).unwrap();
+        assert_eq!(written.len(), 4, "{written:?}");
+        let set = card::project::load_set(root).unwrap();
+        let cards = card::cockatrice::load_cards(root).0;
+        for (file, name, opts) in expected_renders(root) {
+            let card = cards.iter().find(|card| card.name == name).unwrap();
+            let drawn = card_render::render(card, &set, root, &opts).unwrap();
+            let exported = image::open(root.join("export/images").join(file)).unwrap().into_rgba8();
+            assert!(exported == drawn, "{file}");
+        }
+    }
+
     #[test]
     fn renders_the_set_and_links_the_database() {
         let dir = tempfile::tempdir().unwrap();
