@@ -731,12 +731,23 @@ pub(crate) mod tests {
     }
 
     /// A fake CLI at `dir/name`: a shell script running `body`.
+    ///
+    /// A child writes it, never this process: a file this process has open
+    /// for writing is inherited by whatever another test's thread starts at
+    /// that moment, and running the script fails with "Text file busy" on
+    /// Linux for as long as that child hasn't become its own program.
     #[cfg(unix)]
     pub(crate) fn fake_cli(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
+        use std::io::Write as _;
         let bin = dir.join(name);
-        std::fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut writer = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+            .arg(&bin)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        writer.stdin.take().unwrap().write_all(format!("#!/bin/sh\n{body}\n").as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success(), "couldn't write {}", bin.display());
         bin
     }
 

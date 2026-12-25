@@ -676,7 +676,7 @@ mod tests {
         fs::write(root.join("lore/world.md"), "# World, edited\n").unwrap();
         history.commit("Edit").unwrap().unwrap();
         let listed = history.run(&["ls-tree", "-z", "HEAD", "lore/"]).unwrap().stdout;
-        let entry = listed.split(|&byte| byte == 0).find(|entry| entry.ends_with(b"\t\xff.md")).unwrap();
+        let entry = listed.split(|&byte| byte == 0).find(|entry| entry.ends_with(b"\tlore/\xff.md")).unwrap();
         assert!(entry.starts_with(b"120000 "), "{}", String::from_utf8_lossy(entry));
     }
 }
