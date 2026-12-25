@@ -1161,7 +1161,10 @@ puts it in a view at a given width. It is cached on two levels:
 1. the full render, keyed by `card_render::cache_key` (a hash of the
    card's TOML, `set.toml`'s fields, the art file's size and modification
    time, the set's card template (every file in `template/`, by size and
-   modification time, and the built-in default) and the renderer's
+   modification time, and the built-in default, whose files `build.rs`
+   hashes when the binary is built: at run time that took 40–90 ms on
+   the main thread when a set opened with a card tab; the perf guard's
+   `time_the_first_cache_key` checks it) and the renderer's
    version): 744 × 1039, or
    1488 × 2078 once the card is shown more than 1.1 × as wide in device
    pixels (zoom past about 110% on a Retina screen). Up to 384 MB stay in

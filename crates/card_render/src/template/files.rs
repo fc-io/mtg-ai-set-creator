@@ -2,7 +2,6 @@
 //! a set's template folder: their fingerprint and copying the default in.
 
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 use include_dir::{Dir, include_dir};
 
@@ -30,15 +29,10 @@ pub fn builtin_files() -> Vec<(PathBuf, &'static [u8])> {
     out
 }
 
-static BUILTIN_HASH: LazyLock<blake3::Hash> = LazyLock::new(|| {
-    let mut hasher = blake3::Hasher::new();
-    for (path, bytes) in builtin_files() {
-        hasher.update(path.to_string_lossy().as_bytes());
-        hasher.update(&(bytes.len() as u64).to_le_bytes());
-        hasher.update(bytes);
-    }
-    hasher.finalize()
-});
+/// The hash of [`builtin_files`] (each one's path, length and bytes),
+/// made by `build.rs` when the binary is built: hashing them here took
+/// 40–90 ms on the thread that first drew a card.
+static BUILTIN_HASH: blake3::Hash = blake3::Hash::from_bytes(include!(concat!(env!("OUT_DIR"), "/builtin_hash.rs")));
 
 /// The files under `dir`, recursively, skipping hidden ones, sorted.
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {

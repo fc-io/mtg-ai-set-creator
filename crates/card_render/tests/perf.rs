@@ -17,6 +17,26 @@ fn sample_set() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set")
 }
 
+/// The first cache key in a process loads the built-in template and its
+/// fingerprint. Opening a set with a card tab asks for it on the main
+/// thread before the window's first frame, so it must stay quick: hashing
+/// the default template's files at run time (instead of in `build.rs`)
+/// took 40–90 ms here. Run it alone (the template is loaded once per
+/// process).
+#[test]
+#[ignore = "a timing, run by hand with --release"]
+fn time_the_first_cache_key() {
+    let root = sample_set();
+    let set = card::project::load_set(&root).unwrap();
+    let path = &card::project::card_files(&root)[0];
+    let card = card::Card::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let start = Instant::now();
+    std::hint::black_box(cache_key(&card, &set, &root, &RenderOptions::default()));
+    let first = start.elapsed();
+    eprintln!("first cache_key (built-in template loaded): {first:?}");
+    assert!(first.as_millis() < 25, "the first cache key took {first:?}");
+}
+
 #[test]
 #[ignore = "a timing, run by hand with --release"]
 fn time_cache_keys_and_sample_renders() {
