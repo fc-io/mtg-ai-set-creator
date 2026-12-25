@@ -8,7 +8,7 @@ use super::Workspace;
 use super::tests::workspace;
 
 fn open_text(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
-    workspace.read_with(cx, |this, cx| this.active_card_tab().expect("the lore tab").read(cx).text(cx))
+    workspace.read_with(cx, |this, cx| this.active_card_tab().expect("the lore tab").read(cx).shown_text(cx))
 }
 
 #[gpui_kit::test]

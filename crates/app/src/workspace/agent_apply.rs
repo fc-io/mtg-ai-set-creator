@@ -14,6 +14,20 @@ use super::{Workspace, history};
 use crate::agent::apply_files::{own_art, own_art_text};
 use crate::agent::{AgentAction, Applied};
 
+/// An agent batch being carried out ([`Workspace::apply_agent_batch`]).
+struct Batch {
+    /// What it did so far, a chip each.
+    applied: Vec<Applied>,
+    /// Whether a card was opened, and a lore page.
+    card_opened: bool,
+    lore_opened: bool,
+    /// Whether a file came: the tree's search index is read again once,
+    /// after the last.
+    created: bool,
+    /// The new cards whose placeholder art is drawn, after the last.
+    placeholders: Vec<card::Card>,
+}
+
 impl Workspace {
     /// Carries out what the agent's reply asks for, and says what it did;
     /// its history commit carries `mark` (who asked, which AI).
@@ -37,24 +51,111 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Vec<Applied>> {
+        // A tab whose file couldn't be read may read by now (fixed outside,
+        // the watcher not yet run): looked at again, so a stale mark refuses
+        // nothing. Then every file the batch rewrites is checked first: one
+        // that can't be read refuses the whole batch, nothing written.
+        self.reread_unreadable_tabs(window, cx);
+        self.check_agent_batch(&actions, cx)?;
         let root = self.root(cx);
-        let mut applied = Vec::new();
-        let mut lore_opened = !open;
-        // Whether a file came: the tree's search index is read again once, after the last.
-        let mut created = false;
-        // The new cards whose placeholder art is drawn, after the loop.
-        let mut placeholders = Vec::new();
-        // The first card made, changed or given art opens; the rest are
-        // chips, as lore pages are (a tab for each of a dozen new cards
-        // would crowd the tabs and slow every change after).
-        let mut card_opened = !open;
+        let mut batch = Batch {
+            applied: Vec::new(),
+            // The first card made, changed or given art opens; the rest are
+            // chips, as lore pages are (a tab for each of a dozen new cards
+            // would crowd the tabs and slow every change after).
+            card_opened: !open,
+            lore_opened: !open,
+            created: false,
+            placeholders: Vec::new(),
+        };
+        // A write that fails stops it: what it wrote before is kept, a
+        // history step and chips, so Undo reaches it.
+        let stopped = self.apply_agent_steps(actions, &mut batch, window, cx).err();
+        let Batch { applied, created, placeholders, .. } = batch;
+        if created {
+            self.refresh_entries_soon(cx);
+        }
+        // The new cards' placeholders, drawn in the background (a few
+        // milliseconds each): the cards show them when they come, as any
+        // new art.
+        let drawn = cx.background_spawn(async move {
+            for card in &placeholders {
+                crate::agent::actions::draw_placeholder_art(&root, card);
+            }
+        });
+        // The reply is one step in the history, placeholders included.
+        let root = self.root(cx);
+        match history::describe_reply(&applied, &root) {
+            Some(message) => {
+                self.write_all(cx);
+                self.commit_history_after(drawn, Some(message), Some(mark.clone()), cx);
+            }
+            None => drawn.detach(),
+        }
+        cx.notify();
+        match stopped {
+            None => Ok(applied),
+            Some(error) if applied.is_empty() => Err(error),
+            Some(error) => Err(anyhow::Error::new(crate::agent::Stopped { applied, error })),
+        }
+    }
+
+    /// Takes in again the files of tabs that couldn't read theirs: one that
+    /// reads by now is a tab like any other.
+    fn reread_unreadable_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs: Vec<_> = self
+            .all_items()
+            .filter_map(|item| match item {
+                super::TabItem::Card(tab) if tab.read(cx).unreadable().is_some() => Some(tab.clone()),
+                _ => None,
+            })
+            .collect();
+        for tab in tabs {
+            tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+        }
+    }
+
+    /// `Err` when a file the batch would rewrite (a card, a lore page, a
+    /// print file, the notes or a dictionary) is there but can't be read,
+    /// by its tab or now: the batch is refused before anything is written.
+    fn check_agent_batch(&self, actions: &[AgentAction], cx: &App) -> anyhow::Result<()> {
+        let mut refused = Vec::new();
+        for action in actions {
+            let paths: Vec<&Path> = match action {
+                AgentAction::UpdateCard { path, .. } | AgentAction::WriteLore { path, .. } => vec![path],
+                AgentAction::PrintFiles(change) => {
+                    change.writes.iter().filter(|(_, text)| text.is_some()).map(|(path, _)| path.as_path()).collect()
+                }
+                _ => Vec::new(),
+            };
+            refused.extend(paths.into_iter().filter_map(|path| self.text_to_change(path, cx).err()));
+        }
+        match refused.is_empty() {
+            true => Ok(()),
+            false => {
+                let refused: Vec<String> = refused.iter().map(|err| format!("{err:#}")).collect();
+                anyhow::bail!("nothing of it was written: {}", refused.join("; "))
+            }
+        }
+    }
+
+    /// The batch's actions, carried out in order ([`Self::apply_agent_batch`]);
+    /// the first that fails stops it, what came before kept in `batch`.
+    fn apply_agent_steps(
+        &mut self,
+        actions: Vec<AgentAction>,
+        batch: &mut Batch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let root = self.root(cx);
         // With renames: the changes to files first, by their old paths,
         // then the renames together, then new cards, art and tabs.
         let mut unmade = std::collections::HashMap::new();
         for step in crate::agent::rename::order(actions) {
             let mut action = match step {
                 crate::agent::rename::Step::Renames(renames) => {
-                    unmade = self.apply_agent_renames(renames, &mut applied, window, cx);
+                    unmade = self.apply_agent_renames(renames, &mut batch.applied, window, cx);
                     continue;
                 }
                 crate::agent::rename::Step::Action(action) => action,
@@ -71,10 +172,10 @@ impl Workspace {
                     let copied = own_art(&root, &mut card, None)?;
                     let path = files::create_card_in(&root, &folder, &card)?;
                     self.agent_flag_note_on_disk(&root, &path, cx);
-                    placeholders.push(card);
+                    batch.placeholders.push(card);
                     self.refresh_tree_rows(cx);
-                    created = true;
-                    if !std::mem::replace(&mut card_opened, true) {
+                    batch.created = true;
+                    if !std::mem::replace(&mut batch.card_opened, true) {
                         self.open_path(path.clone(), window, cx);
                     }
                     match &from {
@@ -82,14 +183,14 @@ impl Workspace {
                         Some(from) => {
                             let mut chip = Applied::new("Copied", path.clone());
                             chip.changes = from.changes();
-                            applied.push(chip);
+                            batch.applied.push(chip);
                         }
-                        None => applied.push(Applied::new("Created", path.clone())),
+                        None => batch.applied.push(Applied::new("Created", path.clone())),
                     }
-                    applied.extend(set_art.into_iter().chain(copied).map(|copy| Applied::new("Copied", copy)));
+                    batch.applied.extend(set_art.into_iter().chain(copied).map(|copy| Applied::new("Copied", copy)));
                     // Its art, on the file it was written to.
                     for n in art {
-                        applied.push(self.generate_agent_art(&path, n, false, window, cx)?);
+                        batch.applied.push(self.generate_agent_art(&path, n, false, window, cx)?);
                     }
                 }
                 AgentAction::UpdateCard { path, text } => {
@@ -104,20 +205,20 @@ impl Workspace {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                         None => files::atomic_write(&path, &text)?,
                     }
-                    if !std::mem::replace(&mut card_opened, true) {
+                    if !std::mem::replace(&mut batch.card_opened, true) {
                         self.open_path(path.clone(), window, cx);
                     }
                     let mut chip = Applied::new("Updated", path);
                     chip.changes = crate::agent::actions::field_changes(&old, &text);
                     chip.before = Some(old);
-                    applied.push(chip);
-                    applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
+                    batch.applied.push(chip);
+                    batch.applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
                 }
                 AgentAction::WriteLore { path, text } => {
                     // The first page written opens; the rest are chips.
-                    applied.push(self.write_agent_lore(path, text, !lore_opened, window, cx)?);
-                    lore_opened = true;
-                    created = true;
+                    batch.applied.push(self.write_agent_lore(path, text, !batch.lore_opened, window, cx)?);
+                    batch.lore_opened = true;
+                    batch.created = true;
                 }
                 AgentAction::UpdateCardType { path, before, text } => {
                     use card::card_types::{Definition, edit};
@@ -150,45 +251,24 @@ impl Workspace {
                         .map(|change| change.field)
                         .collect();
                     chip.before = Some(before);
-                    applied.push(chip);
+                    batch.applied.push(chip);
                 }
-                AgentAction::PrintFiles(change) => applied.extend(self.write_agent_print(change, window, cx)?),
+                AgentAction::PrintFiles(change) => batch.applied.extend(self.write_agent_print(change, window, cx)?),
                 AgentAction::Open(path) => {
                     self.open_path(path.clone(), window, cx);
-                    applied.push(Applied::new("Opened", path));
+                    batch.applied.push(Applied::new("Opened", path));
                 }
                 AgentAction::GenerateArt { path, n } => {
-                    let open = !std::mem::replace(&mut card_opened, true);
-                    applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
+                    let open = !std::mem::replace(&mut batch.card_opened, true);
+                    batch.applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
                 }
                 AgentAction::Rename { .. } => {}
                 AgentAction::RestoreArchived { id, .. } => {
-                    applied.extend(self.restore_agent_archived(&id, window, cx)?)
+                    batch.applied.extend(self.restore_agent_archived(&id, window, cx)?)
                 }
             }
         }
-        if created {
-            self.refresh_entries_soon(cx);
-        }
-        // The new cards' placeholders, drawn in the background (a few
-        // milliseconds each): the cards show them when they come, as any
-        // new art.
-        let drawn = cx.background_spawn(async move {
-            for card in &placeholders {
-                crate::agent::actions::draw_placeholder_art(&root, card);
-            }
-        });
-        // The reply is one step in the history, placeholders included.
-        let root = self.root(cx);
-        match history::describe_reply(&applied, &root) {
-            Some(message) => {
-                self.write_all(cx);
-                self.commit_history_after(drawn, Some(message), Some(mark.clone()), cx);
-            }
-            None => drawn.detach(),
-        }
-        cx.notify();
-        Ok(applied)
+        Ok(())
     }
 
     /// Starts the agent's request for `n` versions of the art of the card
@@ -257,5 +337,86 @@ mod tests {
         });
         assert_eq!(fs::read_to_string(stone).unwrap(), body);
         assert_eq!(fs::read_to_string(path).unwrap(), RUNE);
+    }
+
+    /// A three-card batch whose second card's tab couldn't read its file
+    /// (here saved as Latin-1) writes nothing and says why: it wrote the
+    /// first card, then stopped, with no history step and no chips, so
+    /// Undo couldn't reach what it wrote. Once that file reads (fixed, the
+    /// watcher not yet run), the whole batch goes through. A batch a
+    /// failing write stops partway keeps what it wrote: its chips, its
+    /// history step, and Undo puts it back.
+    #[cfg(unix)]
+    #[gpui_kit::test]
+    fn a_batch_never_stops_halfway_unrecorded(cx: &mut gpui_kit::TestAppContext) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (workspace, cx, _dir) = workspace(&["alpha", "beta"], cx);
+        let root = workspace.read_with(cx, |this, cx| this.root(cx));
+        let [alpha, beta] = ["alpha", "beta"].map(|name| root.join(format!("card/{name}.toml")));
+        let gamma = root.join("card/locked/gamma.toml");
+        fs::create_dir_all(gamma.parent().unwrap()).unwrap();
+        fs::write(&gamma, "name = \"gamma\"\ntype_line = \"Creature\"\n").unwrap();
+        let update = |path: &std::path::Path| AgentAction::UpdateCard {
+            path: path.to_path_buf(),
+            text: format!("name = \"{}\"\ntype_line = \"Instant\"\n", path.file_stem().unwrap().to_string_lossy()),
+        };
+        let batch = || vec![update(&alpha), update(&beta), update(&gamma)];
+        let apply = |cx: &mut gpui_kit::VisualTestContext| {
+            workspace
+                .update_in(cx, |this, window, cx| this.apply_agent_actions(batch(), &Default::default(), window, cx))
+        };
+        let original = fs::read_to_string(&alpha).unwrap();
+
+        // beta's tab couldn't read its file: nothing of the batch written.
+        fs::write(&beta, b"name = \"b\xe4ta\"\n").unwrap();
+        workspace.update_in(cx, |this, window, cx| this.open_path(beta.clone(), window, cx));
+        cx.run_until_parked();
+        let err = format!("{:#}", apply(cx).expect_err("applied over beta"));
+        assert!(err.contains("beta.toml"), "{err}");
+        assert_eq!(fs::read_to_string(&alpha).unwrap(), original, "nothing written");
+
+        // beta fixed outside, the watcher not yet run: the batch goes through.
+        fs::write(&beta, "name = \"beta\"\n").unwrap();
+        let applied = apply(cx).expect("the whole batch");
+        assert_eq!(applied.iter().filter(|chip| chip.verb == "Updated").count(), 3);
+        workspace.update(cx, |this, cx| this.write_all(cx));
+        cx.run_until_parked();
+        for path in [&alpha, &beta, &gamma] {
+            assert!(fs::read_to_string(path).unwrap().contains("Instant"), "{}", path.display());
+        }
+
+        // A write that fails stops it partway: what it wrote is kept, for Undo.
+        for path in [&alpha, &beta, &gamma] {
+            fs::write(path, format!("name = \"{}\"\n", path.file_stem().unwrap().to_string_lossy())).unwrap();
+        }
+        // The watcher's reload, as after any change outside.
+        workspace.update_in(cx, |this, window, cx| {
+            for path in [&alpha, &beta, &gamma] {
+                if let Some(tab) = this.card_tab_for(path, cx) {
+                    tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+                }
+            }
+        });
+        workspace.update(cx, |this, _| this.commit_history_now(Some("Test set")));
+        let locked = gamma.parent().unwrap().to_path_buf();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+        let err = apply(cx).expect_err("gamma can't be written");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let stopped = err.downcast::<crate::agent::Stopped>().expect("what it wrote, with the error");
+        let verbs: Vec<_> = stopped.applied.iter().map(|chip| chip.path.clone()).collect();
+        assert_eq!(verbs, [alpha.clone(), beta.clone()]);
+        assert!(fs::read_to_string(&alpha).unwrap().contains("Instant"));
+        cx.run_until_parked();
+        let message = workspace.read_with(cx, |this, _| {
+            let history = this.history.clone().unwrap();
+            let history = history.lock().unwrap();
+            history.log(0, 1).unwrap().remove(0).entry.message
+        });
+        assert_ne!(message, "Test set", "a history step of its own");
+        let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&stopped.applied, window, cx));
+        assert_eq!(undone, 2);
+        workspace.update(cx, |this, cx| this.write_all(cx));
+        cx.run_until_parked();
+        assert_eq!(fs::read_to_string(&alpha).unwrap(), "name = \"alpha\"\n", "undone");
     }
 }

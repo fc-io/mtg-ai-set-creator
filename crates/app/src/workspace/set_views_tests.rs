@@ -191,7 +191,7 @@ fn set_toml_preview_edits_in_place_and_follows_the_text(cx: &mut TestAppContext)
         view.type_name("Skyward", window, cx);
         view.write_now(cx);
     });
-    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
     assert_eq!(text, SET_TOML.replace("\"Test\"", "\"Skyward\""));
     tab.update(cx, |tab, cx| tab.write_now(cx));
     cx.run_until_parked();
@@ -202,7 +202,7 @@ fn set_toml_preview_edits_in_place_and_follows_the_text(cx: &mut TestAppContext)
         view.add_archetype(cx);
         view.remove_archetype(0, cx);
     });
-    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
     for kept in ["# Our set", "# the title", "mystery = 3", "pair = \"UB\""] {
         assert!(text.contains(kept), "{kept} lost:\n{text}");
     }
@@ -693,9 +693,9 @@ fn a_set_in_swedish_lints_missing_translations_and_set_toml_picks_the_language(c
     let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("set.toml's tab");
     let view = tab.read_with(cx, |tab, _| tab.set_view_for_test()).expect("its Preview drew");
     view.update(cx, |view, cx| view.pick_language("en", cx));
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), "name = \"Test\"\ncode = \"TST\"\n");
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), "name = \"Test\"\ncode = \"TST\"\n");
     view.update(cx, |view, cx| view.pick_language("sv", cx));
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"\n");
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), "name = \"Test\"\ncode = \"TST\"\nlanguage = \"sv\"\n");
 }
 
 #[gpui_kit::test]

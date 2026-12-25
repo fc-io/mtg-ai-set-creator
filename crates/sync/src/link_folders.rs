@@ -592,6 +592,12 @@ fn settle_files(repo: &Repo) -> anyhow::Result<()> {
         match what_is(&repo.root, path) {
             Some("folder") => continue,
             Some(_) => skip_worktree(repo, path, false)?,
+            // Their file written back only where the sync marked it: a path
+            // that had a link (a mark the person set on a file they deleted
+            // is the commit's to clear, the deletion theirs). In doubt, back.
+            None if repo.rev("HEAD").is_some_and(|head| {
+                card::history::had_link(repo.git_dir(), &head, path, || repo.command(None)) == Some(false)
+            }) => {}
             None => {
                 skip_worktree(repo, path, false)?;
                 if let Err(err) = repo.git(&["checkout-index", "-f", "--", path]) {

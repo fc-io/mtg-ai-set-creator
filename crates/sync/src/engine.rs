@@ -683,6 +683,7 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                             kind,
                             fields: Default::default(),
                             resolution: None,
+                            draft: None,
                         });
                     }
                 }

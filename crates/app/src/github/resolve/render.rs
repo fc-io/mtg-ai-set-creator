@@ -166,6 +166,43 @@ impl ResolveView {
             )
     }
 
+    /// A merged text set aside with earlier choices (`FileConflict::draft`),
+    /// while the file isn't settled: shown, with a button to use it.
+    fn render_draft(&self, ix: usize, cx: &mut Context<Self>) -> Option<Div> {
+        let colors = theme::colors(cx);
+        let file = self.file_state(ix).filter(|file| file.resolution.is_none())?;
+        let draft = file.draft.clone()?;
+        let shown: Vec<&str> = draft.lines().take(14).collect();
+        let more = if draft.lines().count() > 14 { "\n…" } else { "" };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(small(
+                    "A merged text made earlier for this file was set aside with the choices (the app can't tell it \
+                     made it): check it before using it.",
+                    colors.text_muted,
+                ))
+                .child(
+                    value_box(
+                        SharedString::from(format!("resolve-draft-{}", file.path)),
+                        format!("{}{more}", shown.join("\n")),
+                        MINE,
+                        cx,
+                    )
+                    .font_family(theme::BUFFER_FONT_FAMILY),
+                )
+                .child(row().child(
+                    Button::new(("resolve-draft-use", ix)).label("Use This Text").outline().xsmall().on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            this.choose(ix, Resolution::Merged(draft.clone()), window, cx)
+                        }),
+                    ),
+                )),
+        )
+    }
+
     fn render_images(&self, file: &FileView, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let picture = |path: &Option<std::path::PathBuf>, label: String, color: u32, cx: &App| {
@@ -374,6 +411,7 @@ impl ResolveView {
             )
             .child(small(sync::app_dir::clean(&file.path, sync::app_dir::NOTED_CHARS), colors.text_placeholder))
             .when(merged, |el| el.child(small("Using the merge you accepted.", colors.text_muted)))
+            .children(self.render_draft(ix, cx))
             .child(body)
             .children(self.render_ai(ix, file, cx))
             .child(self.render_choices(ix, file, cx))

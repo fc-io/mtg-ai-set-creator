@@ -35,7 +35,7 @@ impl CardTab {
     pub(super) fn configure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.view != CardView::Configure {
             self.config.back_to = Some(self.view);
-            self.config.opened_with = Some(self.text(cx));
+            self.config.opened_with = Some(self.shown_text(cx));
         }
         self.set_view(CardView::Configure, window, cx);
     }
@@ -57,7 +57,7 @@ impl CardTab {
 
     /// Whether the recipe changed since the page opened.
     fn config_changed(&self, cx: &App) -> bool {
-        self.config.opened_with.as_ref().is_some_and(|text| *text != self.text(cx))
+        self.config.opened_with.as_ref().is_some_and(|text| *text != self.shown_text(cx))
     }
 
     pub(super) fn render_run_config(&self, cx: &mut Context<Self>) -> AnyElement {

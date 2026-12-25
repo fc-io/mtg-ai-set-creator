@@ -96,6 +96,23 @@ pub struct Applied {
     pub moved: Vec<(PathBuf, PathBuf)>,
 }
 
+/// An agent batch a failing write stopped partway
+/// (`Workspace::apply_agent_batch`): what it changed before (its chips, in
+/// the history, for Undo) and why it stopped.
+#[derive(Debug)]
+pub struct Stopped {
+    pub applied: Vec<Applied>,
+    pub error: anyhow::Error,
+}
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.error)
+    }
+}
+
+impl std::error::Error for Stopped {}
+
 impl Applied {
     pub fn new(verb: &'static str, path: PathBuf) -> Self {
         Self { verb, path, changes: Vec::new(), before: None, moved: Vec::new() }

@@ -73,14 +73,17 @@ impl Workspace {
         self.archive_jobs.busy
     }
 
-    /// The open text tabs' texts, by path, for a job's fix-ups.
+    /// The open text tabs' texts, by path, for a job's fix-ups: none of a
+    /// tab that couldn't read its file ([`CardTab::file_text`]), whose
+    /// file is then read as it is (and a file that can't be read gets no
+    /// fix-up).
     pub(super) fn open_texts(&self, cx: &App) -> Texts {
         let open: HashMap<_, _> = self
             .all_items()
             .filter_map(|tab| match tab {
                 TabItem::Card(tab) => {
                     let tab = tab.read(cx);
-                    Some((tab.path().to_path_buf(), tab.text(cx)))
+                    Some((tab.path().to_path_buf(), tab.file_text(cx)?))
                 }
                 _ => None,
             })
@@ -172,7 +175,11 @@ impl Workspace {
     ) {
         for fixup in fixups {
             let Some(tab) = self.card_tab_for(&root.join(&fixup.file), cx) else { continue };
-            let now = tab.read(cx).text(cx);
+            // A tab that couldn't read its file takes the file as written.
+            let Some(now) = tab.read(cx).file_text(cx) else {
+                tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+                continue;
+            };
             let text = if now == fixup.before {
                 Some(fixup.after.clone())
             } else if now == fixup.after {

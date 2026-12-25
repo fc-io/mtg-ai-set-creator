@@ -14,7 +14,7 @@ impl CardTab {
             return view.clone();
         }
         let name = self.project.read(cx).display_name();
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         let view = cx.new(|_| GoalsView::new(name, &text));
         self._subscriptions.push(cx.subscribe_in(
             &view,
@@ -35,7 +35,7 @@ impl CardTab {
 
     pub(super) fn render_goals_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let view = self.goals_view(window, cx);
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         view.update(cx, |view, _| view.set_text(&text));
         div().size_full().child(view).into_any_element()
     }

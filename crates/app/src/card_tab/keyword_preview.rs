@@ -27,7 +27,7 @@ impl CardTab {
         if self.keyword_view.is_none() {
             let entry = self.keyword_entry.clone()?;
             let root = self.project.read(cx).root.clone();
-            let text = self.text(cx);
+            let text = self.shown_text(cx);
             let view = cx.new(|_| KeywordsView::for_file(&root, entry, text));
             view.update(cx, |view, cx| view.make_fields(window, cx));
             self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &KeywordsEvent, window, cx| {
@@ -36,6 +36,9 @@ impl CardTab {
                     KeywordsEvent::Write(_, text) => this.set_text(text, window, cx),
                     // The workspace writes the file and the cards, as one
                     // history step.
+                    // Never from a file the tab couldn't read: the names
+                    // are no names of the file.
+                    KeywordsEvent::Rename { .. } if this.unreadable.is_some() => {}
                     rename @ KeywordsEvent::Rename { .. } => cx.emit(CardCommand::Keyword(rename.clone())),
                 }
             }));
@@ -72,7 +75,7 @@ impl CardTab {
                 .into_any_element();
         };
         if let Some(entry) = self.keyword_entry.clone() {
-            let text = self.text(cx);
+            let text = self.shown_text(cx);
             view.update(cx, |view, cx| view.set_entry(&entry, &text, window, cx));
         }
         div()

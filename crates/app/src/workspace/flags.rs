@@ -85,7 +85,12 @@ impl Workspace {
         for path in paths {
             let result = match self.card_tab_for(path, cx) {
                 Some(tab) => {
-                    let text = tab.read(cx).text(cx);
+                    let Some(text) = tab.read(cx).file_text(cx) else {
+                        let why = tab.read(cx).unreadable().unwrap_or_default();
+                        self.notice = Some(format!("Couldn't change the flag: {} {why}", path.display()).into());
+                        cx.notify();
+                        return;
+                    };
                     let new = match note {
                         Some(_) => card::flags::set_text(&text),
                         None => card::flags::clear_text(&text),

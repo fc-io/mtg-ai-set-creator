@@ -12,6 +12,7 @@ fn file(kind: Kind) -> FileConflict {
         who: "Anna".into(),
         fields: Default::default(),
         resolution: None,
+        draft: None,
     }
 }
 

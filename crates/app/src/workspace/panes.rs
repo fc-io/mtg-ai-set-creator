@@ -292,6 +292,8 @@ impl Workspace {
         let Some(pane_ix) = self.pane_ix(pane) else { return };
         for &ix in &indices {
             if let Some(TabItem::Card(tab)) = self.panes[pane_ix].tabs.get(ix).map(|tab| &tab.item) {
+                let tab = tab.clone();
+                self.keep_unsaved_of_deleted(&tab, cx);
                 tab.update(cx, |tab, cx| tab.write_now(cx));
             }
         }
@@ -576,9 +578,10 @@ impl Workspace {
         if others.is_empty() {
             return;
         }
-        let text = tab.read(cx).text(cx);
+        // What the edited tab shows, shown in the others (they don't write it).
+        let text = tab.read(cx).shown_text(cx);
         for other in others {
-            if other.read(cx).text(cx) != text {
+            if other.read(cx).shown_text(cx) != text {
                 other.update(cx, |other, cx| other.mirror_text(&text, window, cx));
             }
         }

@@ -166,7 +166,21 @@ impl AgentPanel {
                     message.undone = false;
                 }
             }
-            Ok(Err(err)) => chat.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err}"))),
+            Ok(Err(err)) => {
+                // Stopped partway: what it changed before is the message's,
+                // for Undo.
+                let err = match err.downcast::<crate::agent::Stopped>() {
+                    Ok(stopped) => {
+                        if let Some(message) = chat.messages.get_mut(ix) {
+                            message.applied.extend(stopped.applied);
+                            message.undone = false;
+                        }
+                        stopped.error.context("stopped partway (what it changed before is listed, to undo)")
+                    }
+                    Err(err) => err,
+                };
+                chat.messages.push(Message::new(Role::Error, format!("Couldn't apply that: {err:#}")));
+            }
             Err(_) => {}
         }
         if let Some(applying) = chat.applying.as_mut() {

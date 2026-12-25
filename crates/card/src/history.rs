@@ -33,7 +33,7 @@ pub use links::{
     Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, hold_line, holds, holds_written, listed,
     may_hold_folders, same_folder, unnamed_folders_in_links_place, write_holds,
 };
-pub use links::{had_link, last_mode};
+pub use links::{had_link, had_links, last_mode};
 mod versions;
 pub use versions::{FileLogs, FileVersions};
 #[path = "history_run.rs"]

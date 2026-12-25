@@ -24,6 +24,7 @@ fn file(path: &str, kind: Kind, mine: bool, resolution: Option<Resolution>) -> (
         who: "Anna".into(),
         fields: Default::default(),
         resolution,
+        draft: None,
     };
     let text = |text: &str| matches!(kind, Kind::Fields | Kind::Text).then(|| text.to_string());
     let view = FileView {
@@ -154,4 +155,55 @@ fn merge_all_asks_two_at_a_time_and_leaves_the_answers_to_review(cx: &mut TestAp
     });
     assert!(shown(cx, ("resolve-ai-accept", 0usize)));
     assert!(!shown(cx, "resolve-ai-all-cancel"));
+}
+
+/// A state whose choices the app can't tell it made (here, written by
+/// another program): the page says so once, clears that in the saved
+/// state, and offers the merged text set aside, without applying it.
+#[gpui_kit::test]
+fn choices_set_aside_are_said_once_and_a_merged_text_offered(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let git = |args: &[&str]| {
+        let out = card::git::command().current_dir(&root).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    git(&["init", "-q", "--initial-branch=main"]);
+    git(&["config", "mtg.sync", "true"]);
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("card/a.toml"), "name = \"Mine\"\n").unwrap();
+    git(&["add", "card/a.toml"]);
+    git(&["-c", "user.name=T", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "A"]);
+    let head = git(&["rev-parse", "HEAD"]);
+    let (conflict, _) = file("card/a.toml", Kind::Text, true, Some(Resolution::Merged("name = \"Hand\"\n".into())));
+    let state = MergeState {
+        ours: head.clone(),
+        theirs: head,
+        their_name: "Anna".into(),
+        held: true,
+        files: vec![conflict],
+        ..Default::default()
+    };
+    std::fs::create_dir_all(root.join(".mtg/sync")).unwrap();
+    std::fs::write(MergeState::path(&root), serde_json::to_string(&state).unwrap()).unwrap();
+    let mut view = None;
+    let window = cx.add_window(|window, cx| {
+        let resolve = cx.new(|cx| ResolveView::new(root.clone(), cx));
+        view = Some(resolve.clone());
+        gpui_kit::base::Root::new(resolve, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.run_until_parked();
+    let view = view.unwrap();
+    view.read_with(cx, |page, _| assert_eq!(page.notice.as_deref(), Some(super::RESET_NOTICE)));
+    assert!(shown(cx, ("resolve-draft-use", 0usize)), "the merged text offered");
+    let saved = MergeState::load(&root).unwrap();
+    assert!(!saved.choices_reset, "said: cleared in the saved state");
+    assert_eq!(saved.files[0].resolution, None, "not applied");
+    assert_eq!(saved.files[0].draft.as_deref(), Some("name = \"Hand\"\n"));
 }

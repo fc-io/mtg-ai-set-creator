@@ -193,7 +193,7 @@ fn the_editor_never_saves_a_linked_file_into_the_set(cx: &mut TestAppContext) {
     workspace.update_in(cx, |this, window, cx| this.open_path(bear.clone(), window, cx));
     cx.run_until_parked();
     let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&bear, cx)).expect("the card's tab");
-    assert!(tab.read_with(cx, |tab, cx| tab.text(cx)).contains("SECRET"), "shown as it is");
+    assert!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)).contains("SECRET"), "shown as it is");
     tab.update_in(cx, |tab, window, cx| {
         tab.set_text("name = \"Bear\"\nrules_text = \"SECRET\"\npower = \"2\"\n", window, cx)
     });
@@ -416,7 +416,7 @@ fn a_file_that_cant_be_read_is_never_saved_over(cx: &mut TestAppContext) {
         workspace.update_in(cx, |this, window, cx| this.open_path(path.clone(), window, cx));
         cx.run_until_parked();
         let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(path, cx)).expect("its tab");
-        let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.text(cx)));
+        let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.shown_text(cx)));
         assert!(why.is_some(), "{}: {why:?} {text:?}", path.display());
         tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bear\"\n", window, cx));
         workspace.update(cx, |this, cx| this.write_all(cx));
@@ -433,7 +433,7 @@ fn a_file_that_cant_be_read_is_never_saved_over(cx: &mut TestAppContext) {
     std::fs::write(&card, "name = \"Bjära\"\n").unwrap();
     let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).unwrap();
     tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
-    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.text(cx)));
+    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.shown_text(cx)));
     assert_eq!((why, text.as_str()), (None, "name = \"Bjära\"\n"));
     tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bjära\"\npower = \"2\"\n", window, cx));
     workspace.update(cx, |this, cx| this.write_all(cx));
@@ -486,7 +486,7 @@ fn a_file_fixed_outside_and_moved_back_is_saved_as_ever(cx: &mut TestAppContext)
     std::fs::write(&out, "name = \"Bjära\"\n").unwrap();
     std::fs::rename(&out, &card).unwrap();
     tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
-    let (deleted, text) = tab.read_with(cx, |tab, cx| (tab.is_deleted(), tab.text(cx)));
+    let (deleted, text) = tab.read_with(cx, |tab, cx| (tab.is_deleted(), tab.shown_text(cx)));
     assert_eq!((deleted, text.as_str()), (false, "name = \"Bjära\"\n"));
 
     // What is typed next is written.
@@ -523,7 +523,7 @@ fn a_file_another_program_holds_opens_without_freezing_the_window(cx: &mut TestA
     let why = tab.read_with(cx, |tab, _| tab.unreadable());
     assert!(why.as_deref().is_some_and(|why| why.contains("held by another program")), "{why:?}");
     cx.run_until_parked();
-    let (why, now) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.text(cx)));
+    let (why, now) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.shown_text(cx)));
     assert_eq!((why, now), (None, text), "taken in once it reads");
 }
 
@@ -541,7 +541,7 @@ fn a_file_that_isnt_utf8_is_shown_read_only_and_said_so(cx: &mut TestAppContext)
     workspace.update_in(cx, |this, window, cx| this.open_path(card.clone(), window, cx));
     cx.run_until_parked();
     let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).expect("its tab");
-    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable().unwrap_or_default(), tab.text(cx)));
+    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable().unwrap_or_default(), tab.shown_text(cx)));
     assert_eq!(text, "name = \"Bear\"\nflavor_text = \"Bj\u{fffd}ra\"\n");
     assert!(
         why.starts_with("isn't UTF-8 text (line 2)") && why.contains("Save it as UTF-8 in another editor"),
@@ -553,4 +553,38 @@ fn a_file_that_isnt_utf8_is_shown_read_only_and_said_so(cx: &mut TestAppContext)
     workspace.update(cx, |this, cx| this.write_all(cx));
     cx.run_until_parked();
     assert_eq!(std::fs::read(&card).unwrap(), latin1, "nothing saved over it");
+}
+
+/// What is typed in a tab whose file was deleted outside the app isn't
+/// written (the file stays deleted but by Restore); closing the tab then
+/// dropped it without a word. Now it is kept in the archive as the file,
+/// and the notice says Restore there puts it back.
+#[gpui_kit::test]
+fn typing_in_a_deleted_files_tab_is_kept_when_it_closes(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let alpha = root.join("card/alpha.toml");
+    workspace.update_in(cx, |this, window, cx| this.open_path(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&alpha, cx)).expect("its tab");
+    std::fs::remove_file(&alpha).unwrap();
+    tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
+    let typed = "name = \"alpha\"\ntype_line = \"Creature\"\nrules_text = \"Typed after it was deleted\"\n";
+    tab.update_in(cx, |tab, window, cx| tab.set_text(typed, window, cx));
+    workspace.update_in(cx, |this, window, cx| {
+        let ix = this.pane().active;
+        this.close_tab(ix, window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!alpha.exists(), "the file stays deleted");
+    let archive = card::archive::Archive::new(&root);
+    let kept: Vec<String> = archive
+        .list()
+        .iter()
+        .filter(|entry| entry.original == "card/alpha.toml")
+        .filter_map(|entry| std::fs::read_to_string(archive.file_path(entry)).ok())
+        .collect();
+    assert_eq!(kept, [typed], "kept in the archive");
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().map(|notice| notice.to_string()));
+    assert!(notice.as_deref().is_some_and(|notice| notice.contains("kept in the Archive")), "{notice:?}");
 }

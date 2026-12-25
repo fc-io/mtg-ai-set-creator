@@ -22,7 +22,7 @@ fn new_art_version_of_art_outside_the_set_says_why_and_switches_nothing(cx: &mut
     cx.run_until_parked();
     let notice = workspace.read_with(cx, |this, _| this.notice.clone().unwrap_or_default());
     assert!(notice.contains("No version added") && notice.contains("outside this set"), "{notice}");
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), text, "the card still shows its art");
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), text, "the card still shows its art");
     let art = dir.path().join(card::folders::art_dir_name(dir.path()));
     assert!(!art.exists(), "no placeholder drawn");
     std::fs::remove_file(outside).unwrap();

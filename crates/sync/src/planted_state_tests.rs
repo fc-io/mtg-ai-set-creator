@@ -34,6 +34,7 @@ fn entry(path: &str, resolution: Option<Resolution>) -> FileConflict {
         who: "Mallory".into(),
         fields: Default::default(),
         resolution,
+        draft: None,
     }
 }
 
@@ -300,4 +301,47 @@ fn keeping_it_deleted_with_a_folder_in_its_place_finishes() {
     command.arg("--git-dir").arg(&remote).args(["ls-tree", "-r", "--name-only", "main", "--", "lore"]);
     let on = git::output(command, "ls-tree").unwrap();
     assert!(on.contains("lore/notes.md/mine.md\n") && !on.contains("lore/notes.md\n"), "{on}");
+}
+
+/// Choices set aside at a restart (the record gone) are still to be said
+/// after a sync has read and saved the state before the Resolve page did.
+#[test]
+fn choices_set_aside_are_still_to_say_after_a_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let mut state = MergeState::load(&carol.root).unwrap();
+    state.files[0].resolution = Some(Resolution::Mine);
+    state.save(&carol.root).unwrap();
+    // A restart with no record of it, then the sync the opening starts.
+    crate::conflict::forget_this_run(&MergeState::path(&carol.root));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let loaded = MergeState::load(&carol.root).unwrap();
+    assert_eq!(loaded.files[0].resolution, None);
+    assert!(loaded.choices_reset, "still to be said on the Resolve page");
+}
+
+/// A merged text set aside with the choices is kept as a draft, through a
+/// sync, never applied by itself.
+#[test]
+fn a_merged_text_set_aside_is_kept_as_a_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let merged = ANGEL.replace("Wings.", "His and hers, by hand.");
+    let mut state = MergeState::load(&carol.root).unwrap();
+    state.files[0].resolution = Some(Resolution::Merged(merged.clone()));
+    state.save(&carol.root).unwrap();
+    crate::conflict::forget_this_run(&MergeState::path(&carol.root));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let loaded = MergeState::load(&carol.root).unwrap();
+    assert_eq!(loaded.files[0].resolution, None, "not applied");
+    assert_eq!(loaded.files[0].draft.as_deref(), Some(merged.as_str()));
+    assert!(carol.read("card/serra_angel.toml").contains("Hers."), "the file here as it was");
 }

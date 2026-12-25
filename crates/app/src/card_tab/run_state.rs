@@ -186,7 +186,7 @@ impl CardTab {
     pub(super) fn current_run(&mut self, cx: &mut Context<Self>) -> Option<&RunState> {
         if !self.run_reads.fresh() {
             let id = self.run_reads.cancel();
-            let text = self.text(cx);
+            let text = self.shown_text(cx);
             let state = RunState::read(&self.path, &text);
             self.take_run(id, state);
         }
@@ -215,7 +215,7 @@ impl CardTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         match change(&text) {
             Ok(new) if new != text => self.set_text(&new, window, cx),
             Ok(_) => cx.notify(),

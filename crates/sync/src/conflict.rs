@@ -61,6 +61,11 @@ pub struct FileConflict {
     #[serde(default)]
     pub fields: BTreeMap<String, Side>,
     pub resolution: Option<Resolution>,
+    /// A merged text set aside with the choices ([`MergeState::load`]): the
+    /// person's work, offered back on the Resolve page, never applied by
+    /// itself. Not written when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<String>,
 }
 
 impl FileConflict {
@@ -110,11 +115,14 @@ pub struct MergeState {
     /// Who made their changes, for the descriptions ("Anna").
     pub their_name: String,
     pub files: Vec<FileConflict>,
-    /// Choices the file held that this read set aside, the app not having
+    /// Choices the file held that a read set aside, the app not having
     /// written them (another run whose record is gone: the set moved or
-    /// renamed, or the record couldn't be kept), for the Resolve page to
-    /// say so. Never saved.
-    #[serde(skip)]
+    /// renamed, or the record couldn't be kept; or the released app), for
+    /// the Resolve page to say so: saved until it has (a sync reading and
+    /// saving the state meanwhile keeps it), and not written while false,
+    /// so a state without it is as before. The released app ignores it (its
+    /// types take unknown fields).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub choices_reset: bool,
     /// The files the person has since put a folder in the place of, found
     /// when the state was read, for the Resolve page to say so
@@ -262,7 +270,11 @@ impl MergeState {
         if !written {
             for file in &mut state.files {
                 state.choices_reset |= file.resolution.is_some() || !file.fields.is_empty();
-                file.resolution = None;
+                // A merged text (written by hand, or an accepted AI merge)
+                // is kept as a draft to offer back, not lost with the choice.
+                if let Some(Resolution::Merged(text)) = file.resolution.take() {
+                    file.draft = Some(text);
+                }
                 file.fields.clear();
             }
         }

@@ -675,7 +675,15 @@ impl AgentPanel {
                 message.applied = applied;
                 None
             }
-            Ok(Err(err)) => Some(err),
+            // Stopped partway: what it changed before is the message's, for
+            // Undo.
+            Ok(Err(err)) => match err.downcast::<crate::agent::Stopped>() {
+                Ok(stopped) => {
+                    message.applied = stopped.applied;
+                    Some(stopped.error.context("stopped partway (what it changed before is listed, to undo)"))
+                }
+                Err(err) => Some(err),
+            },
             Err(_) => None,
         };
         let mut extra: Vec<Message> = errors.into_iter().map(|error| Message::new(Role::Error, error)).collect();

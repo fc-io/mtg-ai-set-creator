@@ -64,7 +64,7 @@ impl CardTab {
             eprintln!("mtg-ai-set-creator: can't apply \"{}\": {err}", fix.label);
             return;
         }
-        match lint::apply_fix(&self.text(cx), fix) {
+        match lint::apply_fix(&self.shown_text(cx), fix) {
             Ok(text) => self.set_text(&text, window, cx),
             Err(err) => eprintln!("mtg-ai-set-creator: can't apply \"{}\": {err}", fix.label),
         }

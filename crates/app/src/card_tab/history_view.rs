@@ -320,7 +320,7 @@ impl CardTab {
         let Some(old) = old else {
             return muted("The file wasn't there in this version.".into());
         };
-        let current = self.text(cx);
+        let current = self.shown_text(cx);
         let lines = diff::hunks(old, &current, CONTEXT);
         let (added, removed) = diff::counts(&lines);
         let entry = self.history.entries.iter().find(|entry| entry.id == id);

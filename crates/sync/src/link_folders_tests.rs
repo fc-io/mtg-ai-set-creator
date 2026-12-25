@@ -951,3 +951,23 @@ fn a_top_level_name_moved_aside_is_numbered_past_the_disks() {
     let to = crate::link_folders::aside_name(dir.path(), "Bear.png", &[], &Default::default()).unwrap();
     assert_eq!(to, "Bear-6.png");
 }
+
+/// A file Carol marked with her own Git to be left alone, then deleted: not
+/// written back by the sync (no link ever there, so not the sync's mark);
+/// the mark is cleared, her deletion recorded and pushed, and she is told.
+#[test]
+fn a_file_deleted_under_the_persons_own_mark_stays_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("lore/notes.md", "# Notes\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    told(&carol);
+    carol.repo.git(&["update-index", "--skip-worktree", "--", "lore/notes.md"]).unwrap();
+    std::fs::remove_file(carol.root.join("lore/notes.md")).unwrap();
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(!carol.root.join("lore/notes.md").exists(), "not written back");
+    assert_eq!(on_github(&remote, "lore/notes.md"), "", "her deletion went up");
+    let said = told(&carol).unwrap_or_default();
+    assert!(said.contains("“lore/notes.md” was marked in Git to be left alone"), "{said}");
+}

@@ -76,7 +76,8 @@ struct FileView {
 
 /// What the page says once when choices made earlier were set aside.
 pub(crate) const RESET_NOTICE: &str = "Choices made earlier for these files were set aside and need making again: the \
-     app couldn't tell it made them (the set was moved or renamed, or the record of them couldn't be kept).";
+     app couldn't tell it made them (the set was moved or renamed, the record of them couldn't be kept, or another \
+     version of the app made them). A merged text among them is offered again on its file.";
 
 pub struct ResolveView {
     root: PathBuf,
@@ -88,10 +89,8 @@ pub struct ResolveView {
     finishing: bool,
     error: Option<String>,
     /// Said once on the page: choices made earlier were set aside
-    /// (`MergeState::choices_reset`).
+    /// (`MergeState::choices_reset`, cleared in the saved state once said).
     notice: Option<String>,
-    /// Whether that was said already, for this page.
-    told_reset: bool,
     scroll: ScrollHandle,
     /// The values, selectable.
     text: crate::selectable::Pane,
@@ -113,7 +112,6 @@ impl ResolveView {
             finishing: false,
             error: None,
             notice: None,
-            told_reset: false,
             scroll: ScrollHandle::new(),
             text: crate::selectable::Pane::new(cx),
             merge_all: None,
@@ -132,9 +130,16 @@ impl ResolveView {
         self.merge_all = None;
         self.state = MergeState::load(&self.root);
         let state = self.state.clone().unwrap_or_default();
-        if state.choices_reset && !self.told_reset {
-            self.told_reset = true;
+        // Said once: the flag is saved until here (a sync may have read and
+        // saved the state first), and cleared in the saved state now.
+        if state.choices_reset
+            && let Some(saved) = self.state.as_mut()
+        {
             self.notice = Some(RESET_NOTICE.to_string());
+            saved.choices_reset = false;
+            if let Err(err) = saved.save(&self.root) {
+                self.error = Some(format!("Couldn't save the choices: {err:#}"));
+            }
         }
         let preview_dir = self.root.join(".mtg/sync/preview");
         self.files = state

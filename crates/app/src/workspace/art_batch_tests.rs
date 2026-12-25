@@ -235,7 +235,7 @@ fn using_the_new_art_right_away_makes_each_image_the_cards_art(cx: &mut TestAppC
     assert_eq!((art_lines(&root, "beta"), shown_art(&root, "beta")), ((None, vec![]), None));
     // The open tab has it, as a picked version does.
     let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
-    assert!(tab.read_with(cx, |tab, cx| tab.text(cx)).contains(&alpha));
+    assert!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)).contains(&alpha));
     // Each card is one step in the history, with its art line (commits
     // land in the background; other steps, such as numbering, may come
     // between under load).
@@ -364,7 +364,7 @@ fn generate_four_makes_the_last_image_that_came_the_cards_art(cx: &mut TestAppCo
     assert!(root.join(last).is_file() && !root.join("card art/alpha-6.png").exists());
     assert_eq!(shown_art(&root, "alpha").as_deref(), Some(last));
     let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
-    assert!(tab.read_with(cx, |tab, cx| tab.text(cx)).contains(last));
+    assert!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)).contains(last));
     // One step in the history, with the art line.
     let commits = workspace.read_with(cx, |this, _| {
         let history = this.history.clone().unwrap();
@@ -382,7 +382,7 @@ fn when_every_image_fails_the_card_keeps_its_art(cx: &mut TestAppContext) {
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
     // The version picked meanwhile stays (in the tab; it saves later).
     let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
-    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
     assert!(text.contains("alpha-2.png") && !text.contains("alpha-3"), "{text}");
     assert!(!root.join("card art/alpha-3.png").exists());
 }

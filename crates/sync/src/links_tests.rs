@@ -496,6 +496,7 @@ fn an_unreadable_merge_state_holds_what_it_held() {
             who: String::new(),
             fields: Default::default(),
             resolution: None,
+            draft: None,
         });
         serde_json::to_string(&fine).unwrap()
     })

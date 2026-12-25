@@ -146,7 +146,11 @@ impl Workspace {
         let mut updated = 0;
         for card in files::card_files(&root) {
             let text = match self.card_tab_for(&card, cx) {
-                Some(tab) => tab.read(cx).text(cx).to_string(),
+                // Never a tab's text that isn't the file's: the file's.
+                Some(tab) => match tab.read(cx).file_text(cx) {
+                    Some(text) => text,
+                    None => continue,
+                },
                 None => std::fs::read_to_string(&card).unwrap_or_default(),
             };
             let points_here =

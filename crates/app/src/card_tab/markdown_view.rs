@@ -28,7 +28,7 @@ impl CardTab {
         let colors = theme::colors(cx);
         let root = self.project.read(cx).root.clone();
         let dir = self.path.parent().map(Path::to_path_buf).unwrap_or_else(|| root.clone());
-        let mut text = self.text(cx);
+        let mut text = self.shown_text(cx);
         // A lore page's `Agent: always` and `Creature type:` lines show as
         // badges under its title.
         let page = self.is_lore(cx).then(|| card::lore::Page::new(self.path.clone(), String::new(), text.clone()));

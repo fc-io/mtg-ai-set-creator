@@ -385,8 +385,10 @@ impl CardTab {
     }
 
     /// The card as its text last parsed.
+    /// The card the tab's file holds: none when the tab couldn't read its
+    /// file ([`Self::file_text`]).
     pub fn card(&self) -> Option<&Card> {
-        self.card.as_ref()
+        self.card.as_ref().filter(|_| self.unreadable.is_none())
     }
 
     pub fn parse_error(&self) -> Option<&str> {
@@ -414,18 +416,45 @@ impl CardTab {
         self.deleted
     }
 
+    /// What was typed in the tab after its file was deleted outside the
+    /// app, never written (a deleted file isn't written again but by
+    /// Restore): closing the tab or quitting would drop it
+    /// (`Workspace::keep_unsaved_of_deleted`).
+    pub fn unsaved_of_deleted(&self, cx: &App) -> Option<String> {
+        (self.deleted && self.save == SaveState::Pending).then(|| self.shown_text(cx))
+    }
+
+    /// The tab's unwritten text was kept elsewhere (the archive): nothing
+    /// left to write.
+    pub fn kept_elsewhere(&mut self) {
+        self.save_task = None;
+        self.save = SaveState::Saved;
+    }
+
     pub fn view(&self) -> CardView {
         self.view
     }
 
-    pub fn text(&self, cx: &App) -> String {
+    /// What the tab's editor shows: for display, and the tab's own use.
+    /// Not the file's text when the tab couldn't read its file (then
+    /// [`Self::file_text`] is none): never hand it on as the file's.
+    pub fn shown_text(&self, cx: &App) -> String {
         self.editor.read(cx).text().to_string()
+    }
+
+    /// The file's text as the tab has it (its edits, written or not), for
+    /// whatever reads or rewrites the file through the tab: none when the
+    /// tab couldn't read its file, whose shown text is no text of the file
+    /// (empty, or a file that isn't UTF-8 with what isn't replaced), so
+    /// nothing worked out from it is written over the file or sent.
+    pub fn file_text(&self, cx: &App) -> Option<String> {
+        self.unreadable.is_none().then(|| self.shown_text(cx))
     }
 
     /// The text selected in the card's editor, when any (for the agent:
     /// "this" may mean it).
     pub fn selected_text(&self, cx: &App) -> Option<String> {
-        if !self.is_card() {
+        if !self.is_card() || self.unreadable.is_some() {
             return None;
         }
         let text = self.editor.read(cx).selected_text().to_string();
@@ -589,7 +618,7 @@ impl CardTab {
     /// there; the tab's close and the app's quit call this too.
     pub fn write_now(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         if self.deleted || (text == self.disk_text && self.save == SaveState::Saved) {
             return;
         }
@@ -619,7 +648,7 @@ impl CardTab {
     pub fn reload_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_run() {
             // The cards it prints may have changed.
-            let text = self.text(cx);
+            let text = self.shown_text(cx);
             self.parse_run(&text, cx);
             cx.notify();
         }
@@ -670,7 +699,7 @@ impl CardTab {
                 self.save_task = None;
                 self.save = SaveState::Saved;
                 self.disk_text = lossy.clone();
-                if self.text(cx) != lossy {
+                if self.shown_text(cx) != lossy {
                     self.editor.update(cx, |editor, cx| editor.set_value(lossy.clone(), window, cx));
                     self.parse(&lossy, cx);
                     self.refresh_art_versions(cx);
@@ -718,7 +747,7 @@ impl CardTab {
             return;
         }
         self.disk_text = text.clone();
-        if self.text(cx) != text {
+        if self.shown_text(cx) != text {
             // The caret stays where it was (a renumbered `collector_number`
             // line doesn't move it to the top).
             self.editor.update(cx, |editor, cx| {

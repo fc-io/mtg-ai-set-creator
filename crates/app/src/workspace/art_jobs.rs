@@ -114,9 +114,10 @@ impl Workspace {
         if let Some(tab) = &tab {
             tab.update(cx, |tab, cx| tab.write_now(cx));
         }
-        let text = match &tab {
-            Some(tab) => tab.read(cx).text(cx),
-            None => std::fs::read_to_string(path)?,
+        // Never the text of a tab that couldn't read its file: the file's.
+        let text = match tab.as_ref().and_then(|tab| tab.read(cx).file_text(cx)) {
+            Some(text) => text,
+            None => card::platform::read_text(path)?,
         };
         let card = Card::from_toml(&text).map_err(|err| anyhow::anyhow!("Fix the card's TOML first: {err}"))?;
         let card = card.face(face).ok_or_else(|| anyhow::anyhow!("The card has no face {}", face + 1))?;
@@ -278,10 +279,16 @@ impl Workspace {
         let root = self.root(cx);
         let adopt = |text: &str| crate::art::batch::adopted_text(&root, text, face, art);
         match self.card_tab_for(path, cx) {
-            Some(tab) => {
-                let text = adopt(&tab.read(cx).text(cx));
-                tab.update(cx, |tab, cx| tab.set_text(&text, window, cx));
-            }
+            Some(tab) => match tab.read(cx).file_text(cx) {
+                Some(text) => {
+                    let text = adopt(&text);
+                    tab.update(cx, |tab, cx| tab.set_text(&text, window, cx));
+                }
+                None => {
+                    let why = tab.read(cx).unreadable().unwrap_or_default();
+                    self.notice = Some(format!("Couldn't use the new art: {} {why}", path.display()).into());
+                }
+            },
             None => {
                 if let Ok(text) = std::fs::read_to_string(path)
                     && let Err(err) = files::atomic_write(path, &adopt(&text))

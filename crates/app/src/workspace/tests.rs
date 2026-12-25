@@ -258,7 +258,7 @@ fn a_style_file_previews_the_style_and_other_toml_has_no_preview(cx: &mut TestAp
     let preview = include_str!("../art_styles_view/render.rs");
     assert!(preview.contains("style-draw-all") && !preview.contains("style-test") && !preview.contains("test image"));
     // Edits show as they are typed; a parse error keeps the last style.
-    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
     tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("Classic MTG painterly", "Mine"), window, cx));
     cx.update(|window, cx| window.render_frame(cx));
     assert_eq!(shown(cx), (TabKind::ArtStyle, CardView::Preview, Some("Mine".into()), false));
@@ -536,7 +536,7 @@ fn keywords_move_to_files_and_a_keyword_file_previews_it(cx: &mut TestAppContext
         tab.read_with(cx, |tab, _| (tab.kind(), tab.view(), tab.keyword().map(|entry| entry.label().to_string())))
     };
     assert_eq!(shown(cx), (TabKind::Keyword, CardView::Preview, Some("Pack".into())));
-    let text = tab.read_with(cx, |tab, cx| tab.text(cx));
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
     tab.update_in(cx, |tab, window, cx| tab.set_text(&text.replace("\"Pack\"", "\"Herd\""), window, cx));
     cx.update(|window, cx| window.render_frame(cx));
     assert_eq!(shown(cx), (TabKind::Keyword, CardView::Preview, Some("Herd".into())));

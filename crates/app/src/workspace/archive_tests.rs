@@ -30,7 +30,7 @@ fn commits(workspace: &Entity<Workspace>, n: usize, cx: &mut VisualTestContext) 
 }
 
 fn tab_text(workspace: &Entity<Workspace>, path: &Path, cx: &mut VisualTestContext) -> String {
-    workspace.read_with(cx, |this, cx| this.card_tab_for(path, cx).expect("its tab").read(cx).text(cx))
+    workspace.read_with(cx, |this, cx| this.card_tab_for(path, cx).expect("its tab").read(cx).shown_text(cx))
 }
 
 fn notice(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
@@ -208,4 +208,88 @@ fn the_archive_tab_lists_what_was_archived_with_its_thumbnails(cx: &mut TestAppC
     assert_eq!(names, [Some("alpha".to_string()), Some("beta".to_string())]);
     // Drawn again, thumbnails and all, without trouble.
     cx.update(|window, cx| window.render_frame(cx));
+}
+
+/// A file a tab couldn't read (here saved as Latin-1) is never rewritten
+/// by an archive fix-up worked out from what the tab shows (its text with
+/// what isn't UTF-8 replaced): archiving the art a card shows, deleting a
+/// card a print run names, and restoring art a card showed each left that
+/// file as it was. Archiving the art wrote the card back as UTF-8 holding
+/// "Bj\u{fffd}ra", and the archive entry's "before" was that too.
+#[gpui_kit::test]
+fn archiving_never_rewrites_a_file_a_tab_couldnt_read(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    std::fs::create_dir_all(root.join("print runs")).unwrap();
+    let open = |path: &Path, cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| this.open_path(path.to_path_buf(), window, cx));
+        cx.run_until_parked();
+        let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(path, cx).expect("its tab"));
+        assert!(tab.read_with(cx, |tab, _| tab.unreadable().is_some()), "{} opens as unreadable", path.display());
+    };
+    let fixed_files = |root: &Path| -> Vec<String> {
+        let entries = card::archive::Archive::new(root).list();
+        entries.iter().flat_map(|entry| entry.fixups.iter().map(|fixup| fixup.file.clone())).collect()
+    };
+
+    // The art a card open as unreadable shows, archived.
+    let beta = card(&workspace, "beta", cx);
+    let latin1 = b"name = \"Bj\xf6ra\"\ntype_line = \"Creature\"\nart = \"card art/bjara.png\"\n".to_vec();
+    std::fs::write(&beta, &latin1).unwrap();
+    std::fs::write(root.join("card art/bjara.png"), b"png").unwrap();
+    open(&beta, cx);
+    workspace.update_in(cx, |this, window, cx| this.delete_file(root.join("card art/bjara.png"), window, cx));
+    cx.run_until_parked();
+    assert!(!root.join("card art/bjara.png").exists(), "archived");
+    assert_eq!(std::fs::read(&beta).unwrap(), latin1, "the card as it was");
+    assert!(!fixed_files(&root).contains(&"card/beta.toml".to_string()), "no fix-up of it in the archive");
+
+    // A card a print run open as unreadable names, deleted.
+    let run = root.join("print runs/main.toml");
+    let run_latin1 = b"# R\xe9sum\xe9\nkind = \"print-run\"\n[sheet]\ncards = [\"alpha\", \"gamma\"]\n".to_vec();
+    std::fs::write(&run, &run_latin1).unwrap();
+    open(&run, cx);
+    let alpha = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| this.delete_card(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    assert!(!alpha.exists(), "archived");
+    assert_eq!(std::fs::read(&run).unwrap(), run_latin1, "the print run as it was");
+    assert!(!fixed_files(&root).contains(&"print runs/main.toml".to_string()));
+
+    // Art archived while its card read, restored after the card was saved
+    // as Latin-1 and opened as unreadable.
+    let gamma = card(&workspace, "gamma", cx);
+    std::fs::write(&gamma, "name = \"gamma\"\ntype_line = \"Creature\"\nart = \"card art/gamma.png\"\n").unwrap();
+    std::fs::write(root.join("card art/gamma.png"), b"png").unwrap();
+    workspace.update_in(cx, |this, window, cx| this.delete_file(root.join("card art/gamma.png"), window, cx));
+    cx.run_until_parked();
+    assert!(!std::fs::read_to_string(&gamma).unwrap().contains("gamma.png"), "the art line taken out");
+    let gamma_latin1 = b"name = \"G\xe4mma\"\ntype_line = \"Creature\"\n".to_vec();
+    std::fs::write(&gamma, &gamma_latin1).unwrap();
+    open(&gamma, cx);
+    let entry = card::archive::Archive::new(&root).list().into_iter().find(|e| e.original == "card art/gamma.png");
+    let id = entry.expect("the art's entry").id;
+    workspace.update_in(cx, |this, window, cx| this.restore_archived(&id, false, window, cx));
+    cx.run_until_parked();
+    assert!(root.join("card art/gamma.png").exists(), "restored");
+    assert_eq!(std::fs::read(&gamma).unwrap(), gamma_latin1, "the card as it was");
+}
+
+/// The fix-up writer itself never writes over a file there that can't be
+/// read as text, whoever worked the fix-up out.
+#[test]
+fn a_fixup_is_never_written_over_a_file_that_cant_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("card")).unwrap();
+    let latin1 = b"name = \"Bj\xf6ra\"\n".to_vec();
+    std::fs::write(dir.path().join("card/bjara.toml"), &latin1).unwrap();
+    let fixup = card::archive::Fixup {
+        file: "card/bjara.toml".into(),
+        before: "name = \"Bj\u{fffd}ra\"\n".into(),
+        after: "name = \"Bj\u{fffd}ra\"\nart = \"x.png\"\n".into(),
+    };
+    let err = card::archive_fixups::write(dir.path(), &[fixup]).unwrap_err();
+    assert!(err.to_string().contains("can't be read"), "{err}");
+    assert_eq!(std::fs::read(dir.path().join("card/bjara.toml")).unwrap(), latin1);
 }

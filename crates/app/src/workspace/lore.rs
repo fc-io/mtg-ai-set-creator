@@ -307,14 +307,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> anyhow::Result<Applied> {
         let tab = self.card_tab_for(&path, cx);
-        let old = match &tab {
-            Some(tab) => Some(tab.read(cx).text(cx)),
-            None => match card::platform::read_text(&path) {
-                Ok(text) => Some(text),
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-                Err(err) => anyhow::bail!("{} can't be read ({err}), so it isn't replaced", path.display()),
-            },
-        };
+        // A page there that can't be read, by its tab or now, isn't
+        // replaced ([`Self::text_to_change`]).
+        let old = self.text_to_change(&path, cx)?;
         match tab {
             Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             None => files::atomic_write(&path, &text)?,

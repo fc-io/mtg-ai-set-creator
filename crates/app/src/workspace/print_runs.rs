@@ -204,7 +204,12 @@ impl Workspace {
     pub(super) fn size_runs(&mut self, tab: &Entity<CardTab>, n: u32, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let root = self.root(cx);
-        let text = tab.read(cx).text(cx);
+        let Some(text) = tab.read(cx).file_text(cx) else {
+            self.notice =
+                Some(format!("Couldn't size the runs: {}", tab.read(cx).unreadable().unwrap_or_default()).into());
+            cx.notify();
+            return;
+        };
         let cards = print_run::generate::set_cards(&root);
         let sized = match print_run::sizing::size(&root, &text, n, &cards) {
             Ok(sized) => sized,
@@ -260,7 +265,13 @@ impl Workspace {
         let mut last = None;
         let mut dictionary = false;
         for (path, text) in change.writes {
-            let old = self.current_text(&path, cx);
+            // A file there that can't be read is never taken for a new one
+            // and written over ([`Self::text_to_change`]); archived, it is
+            // moved, not written.
+            let old = match &text {
+                Some(_) => self.text_to_change(&path, cx)?,
+                None => self.current_text(&path, cx),
+            };
             let Some(text) = text else {
                 self.archive_path(&path, None, Vec::new(), window, cx)?;
                 let mut chip = crate::agent::Applied::new("Archived", path);
@@ -340,7 +351,7 @@ impl Workspace {
         let cards = print_run::generate::set_cards(&root);
         let rarity = match pick {
             CardPick::Replace(at) => {
-                let text = tab.read(cx).text(cx);
+                let text = tab.read(cx).file_text(cx).unwrap_or_default();
                 let line = print_run::Run::parse(&text)
                     .ok()
                     .and_then(|(run, _)| Some(run.generated?.groups.get(at.group)?.cards.get(at.line)?.card.clone()));
@@ -383,7 +394,8 @@ impl Workspace {
         for path in self.run_paths(cx) {
             match self.card_tab_for(&path, cx) {
                 Some(tab) => {
-                    let text = tab.read(cx).text(cx);
+                    // A tab that couldn't read its file: left as it is.
+                    let Some(text) = tab.read(cx).file_text(cx) else { continue };
                     if let Some(new) = change(&text) {
                         tab.update(cx, |tab, cx| tab.set_text(&new, window, cx));
                     }

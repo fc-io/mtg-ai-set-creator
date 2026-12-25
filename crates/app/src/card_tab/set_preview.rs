@@ -16,7 +16,7 @@ impl CardTab {
             return view.clone();
         }
         let root = self.project.read(cx).root.clone();
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         let view = cx.new(|_| SetTomlView::new(&root, &text));
         self._subscriptions.push(cx.subscribe_in(
             &view,
@@ -39,7 +39,7 @@ impl CardTab {
 
     pub(super) fn render_set_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let view = self.set_toml_view(window, cx);
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         let styles = self.project.read(cx).art_styles.clone();
         view.update(cx, |view, cx| {
             view.set_art_styles(styles);

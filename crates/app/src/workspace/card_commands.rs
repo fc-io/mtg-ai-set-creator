@@ -45,7 +45,7 @@ impl Workspace {
                 cx.notify();
             }
             CardCommand::SetArtStyle(style) => {
-                let text = tab.read(cx).text(cx);
+                let Some(text) = self.tab_file_text(&tab, cx) else { return };
                 match card::art_styles::set_card_style(&text, face, style.as_deref()) {
                     Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                     Err(err) => self.notice = Some(format!("Couldn't set the style: {err:#}").into()),
@@ -166,12 +166,26 @@ impl Workspace {
         }
     }
 
+    /// The text of `tab`'s file for a command that changes it
+    /// ([`CardTab::file_text`]); none, said, when the tab couldn't read it.
+    fn tab_file_text(&mut self, tab: &Entity<CardTab>, cx: &mut Context<Self>) -> Option<String> {
+        let text = tab.read(cx).file_text(cx);
+        if text.is_none() {
+            let name = tab.read(cx).path().file_name().map(|name| name.to_string_lossy().into_owned());
+            let why = tab.read(cx).unreadable().unwrap_or_default();
+            self.notice = Some(format!("Nothing changed: {} {why}", name.unwrap_or_default()).into());
+            cx.notify();
+        }
+        text
+    }
+
     /// Makes `art` the art face `face` of the tab's card shows, changing
     /// only its `art` line (removing it when `art` is the face's art by
     /// name anyway).
     fn use_art(&mut self, tab: &Entity<CardTab>, face: usize, art: &str, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        match art_versions::use_art_text(&root, &tab.read(cx).text(cx), face, art) {
+        let Some(text) = self.tab_file_text(tab, cx) else { return };
+        match art_versions::use_art_text(&root, &text, face, art) {
             Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             Err(err) => {
                 self.notice = Some(format!("Fix the card's TOML first: {err}").into());
@@ -191,7 +205,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let root = self.root(cx);
-        match art_versions::toggle_printed_text(&root, &tab.read(cx).text(cx), face, number) {
+        let Some(text) = self.tab_file_text(tab, cx) else { return };
+        match art_versions::toggle_printed_text(&root, &text, face, number) {
             Ok(Some(text)) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             Ok(None) => self.notice = Some("A card prints at least one version of its art".into()),
             Err(err) => self.notice = Some(format!("Fix the card's TOML first: {err}").into()),
@@ -203,9 +218,8 @@ impl Workspace {
     /// the face: `card::art_versions::version_base`) and makes that the
     /// face's art; without art, draws a placeholder.
     fn add_art_version(&mut self, tab: &Entity<CardTab>, face: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(card) =
-            self.project.read(cx).set.parse_card(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face))
-        else {
+        let Some(text) = self.tab_file_text(tab, cx) else { return };
+        let Some(card) = self.project.read(cx).set.parse_card(&text).ok().and_then(|card| card.face(face)) else {
             self.notice = Some("Fix the card's TOML before adding art".into());
             cx.notify();
             return;
@@ -269,7 +283,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let index = PartIndex::scan(&self.root(cx));
-        match card_parts::use_part_text(&index, &tab.read(cx).text(cx), face, part, number) {
+        let Some(text) = self.tab_file_text(tab, cx) else { return };
+        match card_parts::use_part_text(&index, &text, face, part, number) {
             Ok(text) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
             Err(err) => {
                 self.notice = Some(format!("Fix the card's TOML first: {err}").into());
@@ -289,9 +304,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(card) =
-            self.project.read(cx).set.parse_card(&tab.read(cx).text(cx)).ok().and_then(|card| card.face(face))
-        else {
+        let Some(text) = self.tab_file_text(tab, cx) else { return };
+        let Some(card) = self.project.read(cx).set.parse_card(&text).ok().and_then(|card| card.face(face)) else {
             self.notice = Some("Fix the card's TOML before overriding a part".into());
             cx.notify();
             return;

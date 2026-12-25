@@ -23,8 +23,11 @@ impl Texts {
         Texts { open }
     }
 
+    /// The file's text: its open tab's, else the file's when it reads as
+    /// text (a regular file, UTF-8: [`crate::platform::read_text`]); none
+    /// for one that doesn't, which then gets no fix-up.
     pub fn get(&self, path: &Path) -> Option<String> {
-        self.open.get(path).cloned().or_else(|| std::fs::read_to_string(path).ok())
+        self.open.get(path).cloned().or_else(|| crate::platform::read_text(path).ok())
     }
 }
 
@@ -161,8 +164,14 @@ pub fn relative(root: &Path, path: &Path) -> Option<String> {
     crate::paths::try_rel(root, path)
 }
 
-/// Writes each fix-up's new text.
+/// Writes each fix-up's new text; none, when a file it would write over is
+/// there but can't be read as text (not UTF-8, not readable): what was
+/// worked out for it wasn't worked out from the file.
 pub fn write(root: &Path, fixups: &[Fixup]) -> anyhow::Result<()> {
+    for fixup in fixups {
+        crate::platform::read_text_to_change(&root.join(&fixup.file))
+            .map_err(|err| anyhow::anyhow!("{} can't be read ({err}), so it isn't changed", fixup.file))?;
+    }
     for fixup in fixups {
         project::atomic_write(&root.join(&fixup.file), &fixup.after)
             .map_err(|err| anyhow::anyhow!("couldn't update {}: {err}", fixup.file))?;

@@ -126,7 +126,7 @@ impl CardTab {
                 .collect();
             state.lints = lore::lints(&root, card, pages);
         } else if self.is_lore(cx) {
-            let (path, text) = (self.path.clone(), self.text(cx));
+            let (path, text) = (self.path.clone(), self.shown_text(cx));
             let set = &self.project.read(cx).set;
             let (names, dict) = (crate::card_names::locale(set).clone(), set.locale.dict.clone());
             let read = cx.background_spawn(async move { page_cards(&root, path, text, &names, &dict) });
@@ -192,13 +192,13 @@ impl CardTab {
 
     /// Whether the open lore page has the `Agent: always` line.
     pub fn always_for_agent(&self, cx: &App) -> bool {
-        lore::Page::new(self.path.clone(), String::new(), self.text(cx)).always_for_agent
+        lore::Page::new(self.path.clone(), String::new(), self.shown_text(cx)).always_for_agent
     }
 
     /// Adds the lore page's `Agent: always` line, or removes it, through
     /// the tab's text (the rest of the page as it is).
     pub fn toggle_always_for_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         let on = !self.always_for_agent(cx);
         self.set_text(&lore::set_always(&text, on), window, cx);
     }

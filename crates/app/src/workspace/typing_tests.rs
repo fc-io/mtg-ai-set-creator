@@ -131,23 +131,23 @@ fn card_completions_are_keyboard_accessible_and_saved(cx: &mut TestAppContext) {
         draw(cx);
     };
     let end = if cfg!(target_os = "macos") { "cmd-down" } else { "ctrl-end" };
-    let prefix = tab.read_with(cx, |tab, cx| tab.text(cx));
+    let prefix = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
     press(end, cx);
     for ch in ["r", "a", "r"] {
         cx.simulate_keystrokes(ch);
         draw(cx);
     }
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{prefix}rar"));
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), format!("{prefix}rar"));
     press("enter", cx);
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{prefix}rarity = "));
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), format!("{prefix}rarity = "));
     press("ctrl-space", cx);
     press("escape", cx);
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{prefix}rarity = "));
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), format!("{prefix}rarity = "));
     press("ctrl-space", cx);
     press("down", cx);
     press("enter", cx);
     let expected = format!("{prefix}rarity = \"uncommon\"");
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), expected);
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), expected);
     assert_eq!(tab.read_with(cx, |tab, _| tab.card().unwrap().rarity.clone()).as_deref(), Some("uncommon"));
     tab.update(cx, |tab, cx| tab.write_now(cx));
     assert_eq!(std::fs::read_to_string(path).unwrap(), expected);
@@ -167,6 +167,6 @@ fn card_completions_are_keyboard_accessible_and_saved(cx: &mut TestAppContext) {
             draw(cx);
         }
         press("enter", cx);
-        assert_eq!(tab.read_with(cx, |tab, cx| tab.text(cx)), format!("{name}{result}"));
+        assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), format!("{name}{result}"));
     }
 }

@@ -41,9 +41,9 @@ impl Workspace {
     pub(crate) fn text_to_change(&self, path: &Path, cx: &App) -> anyhow::Result<Option<String>> {
         let name = card::paths::rel(&self.root(cx), path);
         match self.card_tab_for(path, cx) {
-            Some(tab) => match tab.read(cx).unreadable() {
-                Some(why) => anyhow::bail!("{name} {why}"),
-                None => Ok(Some(tab.read(cx).text(cx))),
+            Some(tab) => match tab.read(cx).file_text(cx) {
+                Some(text) => Ok(Some(text)),
+                None => anyhow::bail!("{name} {}", tab.read(cx).unreadable().unwrap_or_default()),
             },
             None => {
                 card::platform::read_text_to_change(path).map_err(|err| anyhow::anyhow!("{name} can't be read ({err})"))

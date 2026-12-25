@@ -546,6 +546,18 @@ impl Workspace {
                 // doesn't drop their tasks.
                 this.agent.update(cx, |agent, cx| agent.stop_all(cx));
                 crate::agent::claude_cli::kill_all();
+                // What was typed in a tab whose file was deleted outside
+                // the app is kept in the archive, not dropped.
+                let tabs: Vec<_> = this
+                    .all_items()
+                    .filter_map(|tab| match tab {
+                        TabItem::Card(tab) => Some(tab.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                for tab in &tabs {
+                    this.keep_unsaved_of_deleted(tab, cx);
+                }
                 this.write_all(cx);
                 this.save_session(cx);
                 this.archive_jobs.wait_for_running();
@@ -756,6 +768,34 @@ impl Workspace {
     }
 
     /// Writes every tab's edits not yet written.
+    /// Keeps in the archive what was typed in `tab` after its file was
+    /// deleted outside the app and never written ([`CardTab::unsaved_of_deleted`]),
+    /// as the file it would have been: closing the tab or quitting dropped
+    /// it without a word. Restore in the Archive puts it back; the notice
+    /// says so.
+    pub(super) fn keep_unsaved_of_deleted(&mut self, tab: &Entity<crate::card_tab::CardTab>, cx: &mut Context<Self>) {
+        let Some(text) = tab.read(cx).unsaved_of_deleted(cx) else { return };
+        let root = self.root(cx);
+        let Some(rel) = card::paths::try_rel(&root, tab.read(cx).path()) else { return };
+        let name = card::Card::from_toml(&text).ok().map(|card| card.name).filter(|name| !name.is_empty());
+        self.notice = Some(
+            match card::archive::Archive::new(&root).keep_text(&rel, &text, name) {
+                Ok(_) => {
+                    tab.update(cx, |tab, _| tab.kept_elsewhere());
+                    self.reload_archive_view(cx);
+                    format!(
+                        "{rel} was deleted outside the app: what you typed in it is kept in the Archive, where \
+                         Restore puts it back"
+                    )
+                }
+                Err(err) => {
+                    format!("{rel} was deleted outside the app, and what you typed in it couldn't be kept: {err:#}")
+                }
+            }
+            .into(),
+        );
+    }
+
     fn write_all(&mut self, cx: &mut Context<Self>) {
         for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
@@ -893,21 +933,18 @@ impl Workspace {
     /// [`Self::agent_context`] without its cards ([`Self::agent_cards`]).
     pub fn agent_context_without_cards(&self, cx: &App) -> AgentContext {
         let project = self.project.read(cx);
-        // A tab whose file couldn't be read shows nothing of it: not the
-        // file's text, which the agent would rewrite from nothing.
-        let readable = || self.active_card_tab().filter(|tab| tab.read(cx).unreadable().is_none());
-        let active = readable().and_then(|tab| {
-            let tab = tab.read(cx);
-            tab.is_card().then(|| (tab.path().to_path_buf(), tab.text(cx)))
-        });
-        let open_lore = readable().and_then(|tab| {
-            let tab = tab.read(cx);
-            card::lore::is_page(&project.root, tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
-        });
-        let open_style = readable().and_then(|tab| {
-            let tab = tab.read(cx);
-            card::art_styles::is_style_file(tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
-        });
+        // A tab whose file couldn't be read gives nothing of it
+        // ([`CardTab::file_text`]): not the file's text, which the agent
+        // would rewrite from nothing.
+        let active_text = |is: &dyn Fn(&Path) -> bool| {
+            self.active_card_tab().and_then(|tab| {
+                let tab = tab.read(cx);
+                is(tab.path()).then(|| Some((tab.path().to_path_buf(), tab.file_text(cx)?))).flatten()
+            })
+        };
+        let active = active_text(&|_| self.active_card_tab().is_some_and(|tab| tab.read(cx).is_card()));
+        let open_lore = active_text(&|path| card::lore::is_page(&project.root, path));
+        let open_style = active_text(&|path| card::art_styles::is_style_file(path));
         let mut open_tabs: Vec<PathBuf> = Vec::new();
         for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
@@ -946,8 +983,8 @@ impl Workspace {
 
     /// The card file's text now: its tab's, else the file's.
     pub fn card_text_now(&self, path: &Path, cx: &App) -> String {
-        match self.card_tab_for(path, cx) {
-            Some(tab) => tab.read(cx).text(cx),
+        match self.card_tab_for(path, cx).and_then(|tab| tab.read(cx).file_text(cx)) {
+            Some(text) => text,
             None => card::platform::read_text(path).unwrap_or_default(),
         }
     }

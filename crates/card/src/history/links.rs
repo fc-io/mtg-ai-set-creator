@@ -239,6 +239,10 @@ fn identity(root: &Path, rel: &str) -> Option<Identity> {
     }
 }
 
+/// How many lines of the app's block in `info/exclude` an opening keeps
+/// and looks up at most ([`History::holds_to_keep`]).
+const MAX_HOLDS: usize = 20;
+
 /// The first and last line of the app's own block in a shared set's
 /// `.git/info/exclude`: folders it holds back with no link left in their
 /// place (GitHub removed it, `sync::link_folders`). Git then leaves what
@@ -487,23 +491,24 @@ enum Walked {
 }
 
 /// Reads `command` (a git command on the repository, its arguments yet to
-/// be given) running `git log --full-history --raw -z` for exactly `path`
-/// from `head`, as it comes: each change there (its old and new mode) to
-/// `stop`, which ends the reading (and the git) once it says so. How it
+/// be given) running `git log --full-history --raw -z` for exactly `paths`
+/// from `head`, as it comes: each change at one of them (its path, old and
+/// new mode) to `stop`, which ends the reading (and the git) once it says
+/// so. How it
 /// ended: an answer found, the whole history read, or git failing.
 fn walk(
     mut command: std::process::Command,
     head: &str,
-    path: &str,
-    mut stop: impl FnMut(&str, &str) -> bool,
+    paths: &[&str],
+    mut stop: impl FnMut(&str, &str, &str) -> bool,
 ) -> Walked {
     use std::io::BufRead as _;
-    let literal = format!(":(literal){path}");
     // Every merge's side, not git's simplified history, which follows one
-    // parent where a merge matches it at the path and can miss a link.
-    let args =
-        ["log", "--full-history", "--format=", "--raw", "-z", "--no-abbrev", "--no-renames", head, "--", &literal];
-    command.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped());
+    // parent where a merge matches it at the path and can miss a link; all
+    // `paths` in one run.
+    let args = ["log", "--full-history", "--format=", "--raw", "-z", "--no-abbrev", "--no-renames", head, "--"];
+    command.args(args).args(paths.iter().map(|path| format!(":(literal){path}")));
+    command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped());
     command.stderr(std::process::Stdio::null());
     let Ok(mut child) = command.spawn() else { return Walked::Failed };
     let mut stopped = false;
@@ -531,7 +536,7 @@ fn walk(
                 Some(meta) => {
                     let mut modes = meta.trim_start_matches(':').split(' ');
                     let (old, new) = (modes.next().unwrap_or_default(), modes.next().unwrap_or_default());
-                    if text == path && stop(old, new) {
+                    if paths.contains(&text) && stop(text, old, new) {
                         stopped = true;
                         break;
                     }
@@ -583,7 +588,7 @@ pub fn had_link(
     if let Some(found) = remembered(&key, head) {
         return Some(matches!(found, Found::Link));
     }
-    let walked = walk(command(), head, path, |old, new| old == "120000" || new == "120000");
+    let walked = walk(command(), head, &[path], |_, old, new| old == "120000" || new == "120000");
     let found = match walked {
         Walked::Found => true,
         Walked::Whole => false,
@@ -591,6 +596,47 @@ pub fn had_link(
     };
     remember(key, if found { Found::Link } else { Found::At { head: head.to_string(), mode: None } });
     Some(found)
+}
+
+/// [`had_link`] for each of `paths`, those not remembered looked up in one
+/// look through the history, ended once each has been found.
+pub fn had_links(
+    git_dir: &Path,
+    head: &str,
+    paths: &[String],
+    command: impl FnOnce() -> std::process::Command,
+) -> Vec<Option<bool>> {
+    let key = |path: &str| (git_dir.to_path_buf(), path.to_string(), true);
+    let mut answers: Vec<Option<bool>> =
+        paths.iter().map(|path| remembered(&key(path), head).map(|found| matches!(found, Found::Link))).collect();
+    let asked: Vec<&str> =
+        paths.iter().zip(&answers).filter(|(_, answer)| answer.is_none()).map(|(path, _)| path.as_str()).collect();
+    if asked.is_empty() {
+        return answers;
+    }
+    let mut linked: Vec<String> = Vec::new();
+    let walked = walk(command(), head, &asked, |path, old, new| {
+        if (old == "120000" || new == "120000") && !linked.iter().any(|found| found == path) {
+            linked.push(path.to_string());
+        }
+        linked.len() == asked.len()
+    });
+    for (path, answer) in paths.iter().zip(&mut answers) {
+        if answer.is_some() {
+            continue;
+        }
+        *answer = match (linked.contains(path), walked) {
+            (true, _) => Some(true),
+            (false, Walked::Whole) => Some(false),
+            // Failed (or stopped, which only happens once all were found):
+            // unknown.
+            (false, _) => None,
+        };
+        if let Some(found) = *answer {
+            remember(key(path), if found { Found::Link } else { Found::At { head: head.to_string(), mode: None } });
+        }
+    }
+    answers
 }
 
 /// The mode the history from `head` last had at exactly `path` (a link's
@@ -608,7 +654,7 @@ pub fn last_mode(
         return mode;
     }
     let mut mode = None;
-    let walked = walk(command(), head, path, |old, new| {
+    let walked = walk(command(), head, &[path], |_, old, new| {
         let was = if old != "000000" { old } else { new };
         mode = Some(was.to_string());
         true
@@ -810,23 +856,32 @@ impl super::History {
     }
 
     /// Whether a skip-worktree mark at `path` (mode `mode`) is one to keep:
-    /// in git's own sparse checkout (`sparse`), on a file not in the folder; and in a
-    /// shared set, any mark on a file entry with a real folder at its path
-    /// (or nothing yet, the folder moved out, until the sync writes the
-    /// file back): where the sync sets its own, on GitHub's file in place
-    /// of a held folder ([`InPlaceOf::File`]). Whose mark it is isn't asked
-    /// of the history, which can miss the link (a merge from a branch that
-    /// never had it): in doubt, the mark stays, since one wrongly cleared
-    /// uploads a folder the person was told stays here, and one wrongly
-    /// kept only keeps a folder here, named in the status. A mark on a
-    /// file that is there, or on anything but a file, is cleared.
+    /// in git's own sparse checkout (`sparse`), on a file not in the folder;
+    /// and in a shared set, any mark on a file entry with a real folder at
+    /// its path, where the sync sets its own, on GitHub's file in place of a
+    /// held folder ([`InPlaceOf::File`]): kept without asking the history,
+    /// since one wrongly cleared uploads a folder the person was told stays
+    /// here, and one wrongly kept only keeps a folder here, named in the
+    /// status. With nothing at its path (the held folder moved out, until
+    /// the sync writes the file back; or a file the person deleted under a
+    /// mark of their own), kept only where the path had a link (every
+    /// merge's side read, [`had_link`]) or git can't say. A mark on a file
+    /// that is there, or on anything but a file, is cleared.
     fn own_mark(&self, mode: &str, path: &[u8], sparse: &dyn Fn() -> bool) -> bool {
         let Some(at) = place(&self.root, path) else { return false };
         // The sparse-checkout setting read only for a file not there.
         if at.is_none() && sparse() {
             return true;
         }
-        self.shared && matches!(mode, "100644" | "100755") && at != Some(false)
+        if !self.shared || !matches!(mode, "100644" | "100755") || at == Some(false) {
+            return false;
+        }
+        // Nothing there: the sync's own mark once the held folder was moved
+        // out (its file to be written back) only where that path had a link,
+        // the only place the sync marks; a mark the person set on a file
+        // they then deleted is cleared, the deletion theirs. In doubt (git
+        // can't say), kept.
+        at.is_some() || std::str::from_utf8(path).map_or(true, |path| self.had_link(path) != Some(false))
     }
 
     /// [`Self::clear_marks`] on the index as it is now, the first time
@@ -876,8 +931,20 @@ impl super::History {
             return written;
         };
         let head = head.trim();
-        let answers: Vec<Option<bool>> =
-            written.iter().map(|path| had_link(&self.git_dir, head, path, || self.command())).collect();
+        // No real set holds back more folders than this: lines past it
+        // (planted, each costing a look through the history at every
+        // opening) go.
+        let mut written = written;
+        if written.len() > MAX_HOLDS {
+            let past = written.split_off(MAX_HOLDS);
+            eprintln!(
+                "mtg-ai-set-creator: dropped {} line(s) past the first {MAX_HOLDS} of the app's own block in {}'s \
+                 info/exclude",
+                past.len(),
+                self.root.display()
+            );
+        }
+        let answers = had_links(&self.git_dir, head, &written, || self.command());
         let unknown: Vec<&String> = written.iter().zip(&answers).filter(|(_, a)| a.is_none()).map(|(p, _)| p).collect();
         if !unknown.is_empty() {
             eprintln!(
@@ -1673,5 +1740,26 @@ mod tests {
         assert_eq!(super::had_link(&git_dir, head.trim(), "lore/world.md", nowhere), None);
         assert_eq!(history.had_link("lore/world.md"), Some(false), "asked again, answered");
         assert_eq!(history.had_link("lore/readme.md"), Some(true));
+    }
+
+    /// A block of 500 made-up lines (planted): opening looks up at most
+    /// [`super::MAX_HOLDS`] of them, in one look through the history, and
+    /// keeps the real one.
+    #[test]
+    fn a_block_of_made_up_lines_costs_an_opening_one_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        fs::remove_file(root.join("lore/same.md")).unwrap();
+        fs::create_dir(root.join("lore/same.md")).unwrap();
+        let mut lines = vec!["lore/same.md".to_string()];
+        lines.extend((0..500).map(|at| format!("made/up-{at}")));
+        super::write_holds(&root.join(".git"), &lines).unwrap();
+        super::forget_opened(&root.join(".git"));
+        let before = crate::history::git_runs_on_this_thread();
+        History::open(&root).unwrap();
+        let runs = crate::history::git_runs_on_this_thread() - before;
+        assert!(runs < 20, "{runs} git runs to open the set");
+        assert_eq!(super::holds_written(&root.join(".git")), ["lore/same.md"]);
     }
 }

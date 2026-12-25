@@ -122,7 +122,7 @@ impl CardTab {
     /// Puts the TOML's cursor in `key = "…"`'s value (a new style's
     /// `prompt`, a copy's `name`), at its end.
     pub fn cursor_in_value(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.text(cx);
+        let text = self.shown_text(cx);
         let start = format!("{key} = \"");
         let Some((line, value)) = text.lines().enumerate().find(|(_, line)| line.starts_with(&start)) else {
             return;
