@@ -64,8 +64,10 @@ impl Workspace {
         // and `art styles/`: what to make there ([`Plus`]).
         let plus_menu = |ix: usize, kind: Plus, folder: PathBuf| {
             let workspace = workspace.clone();
+            let name = file_name(&folder).to_string();
             div()
                 .flex_none()
+                .debug_selector(move || format!("tree-plus {name} {}", kind.id()))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(Button::new((kind.id(), ix)).ghost().xsmall().label("+").dropdown_menu(move |menu, _, _| {
@@ -212,11 +214,16 @@ impl Workspace {
                     this.click_row(path.clone(), is_dir, event.click_count(), window, cx)
                 }
             }))
-            .child(div().w(px(12.)).flex_none().text_color(colors.icon_muted).child(file_icon(
-                &entry.path,
-                is_dir,
-                open,
-            )))
+            .child({
+                let icon = file_icon(&entry.path, is_dir, open);
+                let name = file_name(&path).to_string();
+                div()
+                    .w(px(12.))
+                    .flex_none()
+                    .text_color(colors.icon_muted)
+                    .debug_selector(move || format!("tree-icon {name} {icon}"))
+                    .child(icon)
+            })
             .child(label)
             .when_some(flag, |el, note| {
                 let tip: SharedString = match note.trim() {

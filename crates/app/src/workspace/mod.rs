@@ -106,6 +106,8 @@ mod tree_nav;
 mod tree_nav_tests;
 mod tree_rename;
 #[cfg(test)]
+mod tree_rows_tests;
+#[cfg(test)]
 mod tree_scroll_tests;
 #[cfg(test)]
 mod typing_tests;
