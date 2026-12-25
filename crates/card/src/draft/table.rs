@@ -178,6 +178,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         let deal = supply::sealed(&root, "draft-night", true, None, 0)?;
         assert_eq!((deal.format, deal.size(), deal.picks_per_seat()), (Format::Sealed, 15, 0));
+        assert_eq!(deal.forced_picks_per_seat(), 0);
         let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
         assert!(d.complete());
         let mut seen = HashSet::new();
@@ -218,6 +219,9 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         let deal = supply::arena(&root, "draft-night", true, None, &[], ranking::Filter::Both)?;
         assert_eq!((deal.format, deal.size(), deal.picks_per_seat()), (Format::Arena, 3, 45));
+        // Every offer has a choice: no forced picks.
+        assert!(deal.packs.iter().all(|offer| offer.len() == 3));
+        assert_eq!(deal.forced_picks_per_seat(), 0);
         assert_eq!((deal.packs.len(), deal.copies.len()), (360, 1080));
         let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
         let dir = tempfile::tempdir()?;

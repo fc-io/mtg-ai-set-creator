@@ -108,10 +108,26 @@ impl DeckView {
         let mut all = stack().gap_0();
         all = all.child(header);
         if let Some(error) = &self.error {
-            all = all.child(div().px_4().py_1().text_color(c.error).child(error.clone()));
+            let mut line = row().px_4().py_1().gap_2().child(div().min_w_0().text_color(c.error).child(error.clone()));
+            // A close held for edits that can't be saved: close anyway,
+            // keeping them in Recently Deleted.
+            if self.close_refused {
+                let close = ui::small_button("close-anyway", "Close Anyway", cx).py_1().px_2().flex_none();
+                line = line.child(close.on_click(cx.listener(|v, _, window, cx| v.close_anyway(window, cx))));
+            }
+            all = all.child(line);
         }
         if let Some(notice) = &self.notice {
-            all = all.child(div().px_4().py_1().text_color(c.text_accent).child(notice.clone()));
+            // The text wraps in a narrow window, the button beside it.
+            let text = div().min_w_0().text_color(c.text_accent).child(notice.clone());
+            let mut line = row().px_4().py_1().gap_2().child(text);
+            // A deck deleted elsewhere, nothing edited here: as on the
+            // Decks page's Recently Deleted.
+            let deleted = self.open.as_ref().is_some_and(|open| open.gone == Some(Gone::Deleted));
+            if deleted {
+                line = line.child(button(cx, "restore-open", "Restore", false, |v, cx| v.restore_open(cx)).flex_none());
+            }
+            all = all.child(line);
         }
         all
     }

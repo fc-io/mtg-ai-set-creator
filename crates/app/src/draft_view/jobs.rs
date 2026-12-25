@@ -8,14 +8,19 @@ enum Reply {
     Build(Build),
 }
 
-async fn decide(d: &Draft, seat: usize) -> Result<Reply> {
+async fn decide(d: &Draft, seat: usize, script: Option<&bots::Script>) -> Result<Reply> {
     if let Some(turn) = d.turn(seat) {
-        let (id, why, plan) =
-            if d.local { deck::local_pick(d, seat, &turn.offered) } else { bots::pick(d, seat, &turn.offered).await? };
+        let (id, why, plan) = if let Some(forced) = bots::forced_pick(d, seat, &turn.offered) {
+            forced
+        } else if d.local {
+            deck::local_pick(d, seat, &turn.offered)
+        } else {
+            bots::pick(d, seat, &turn.offered, script).await?
+        };
         Ok(Reply::Pick(turn, id, why, plan))
     } else {
         ensure!(d.complete(), "The pack has moved.");
-        let b = if d.local { deck::local_build(d, seat) } else { bots::build(d, seat).await? };
+        let b = if d.local { deck::local_build(d, seat) } else { bots::build(d, seat, script).await? };
         ensure!(b.seat == seat, "Invalid deck owner.");
         deck::validate(d, &b)?;
         Ok(Reply::Build(b))
@@ -53,7 +58,7 @@ impl DraftView {
             return;
         }
         let Some(d) = self.current.clone() else { return };
-        if !d.local && bots::choice_for(&d).is_none() {
+        if !d.local && self.script.is_none() && bots::choice_for(&d).is_none() {
             self.paused = true;
             self.error = Some(format!("Reconnect {} to resume this draft, or finish with Non-LLM bots.", d.model));
             return;
@@ -61,13 +66,14 @@ impl DraftView {
         self.busy = true;
         self.error = None;
         let epoch = self.epoch;
+        let script = self.script.clone();
         self.job = Some(cx.spawn(async move |this, cx| {
             let shared = std::sync::Arc::new(d);
             for batch in todo.chunks(3) {
                 let mut tasks = vec![];
                 for &seat in batch {
-                    let d = shared.clone();
-                    tasks.push((seat, cx.background_spawn(async move { decide(&d, seat).await })));
+                    let (d, script) = (shared.clone(), script.clone());
+                    tasks.push((seat, cx.background_spawn(async move { decide(&d, seat, script.as_ref()).await })));
                 }
                 let mut answers = vec![];
                 let mut errors = vec![];

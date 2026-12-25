@@ -22,6 +22,7 @@ mod held;
 pub mod merge;
 pub mod progress;
 pub mod readme;
+mod remote;
 pub mod sample;
 pub mod setup;
 pub mod unfinished;

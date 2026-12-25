@@ -256,11 +256,12 @@ the game's log; ⌘Z takes back your last one.
   Replay from Here on a log entry.
 - Attach: Attach To…, then click the permanent (Escape cancels), or drop
   the card on a permanent while holding Option (Alt).
-- In Replay: ← and → step through the log, Escape returns to the table.
+- In Replay: ← and → step through the log, Home and End go to its start
+  and its end, Escape returns to the table.
 
-### Decks
+### Constructed Decks
 
-In the constructed deck builder (Play Mode's Decks page;
+In the constructed deck builder (Play Mode's Constructed Decks page;
 [Constructed](play-mode.md#constructed)):
 
 - H: draw a sample hand of seven (again for a new one). Escape puts it
@@ -269,5 +270,5 @@ In the constructed deck builder (Play Mode's Decks page;
 - Double-click a pool card: one copy to the main deck. Double-click a
   stack: one copy across, between the main deck and the sideboard.
 - Drag a pool card into a column; drag a stack within its part (that
-  part becomes Custom), to the other part (one copy) or back to the pool
+  part is in Custom order), to the other part (one copy) or back to the pool
   (one copy out). Right-click a card for everything else.

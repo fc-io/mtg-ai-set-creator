@@ -328,13 +328,8 @@ fn judge_comments_send_nothing_when_off_and_one_request_per_unhinted_play_when_o
         let second = play_land(v, cx);
         assert!(v.hint_map.contains_key(&second), "a second land this turn is the hints' to settle");
         assert!(v.assist.asking.is_none(), "so the judge isn't asked");
-        let game = v.game.clone().unwrap();
-        let spell = v.state.sides[0]
-            .hand
-            .iter()
-            .copied()
-            .find(|&id| !is_land(v.state.card(&game, id)))
-            .expect("a spell in hand");
+        // From the library: the dealt hand may hold only lands.
+        let spell = super::tests::library_spell(v, 0);
         let to = |zone| Action::Move {
             ids: vec![spell],
             to: zone,

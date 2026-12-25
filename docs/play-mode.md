@@ -135,7 +135,8 @@ Choose who drafts against you:
   default is meanwhile.
 - **Non-LLM bots** score cards by colors, curve and deck fit, offline and
   free, and explain each pick. They're the only choice until an AI is set
-  up.
+  up; New event then links to **Set Up AI…**, which opens that page in an
+  editor window (the plain line when no editor window is open).
 
 Each LLM seat has a different preference, not assigned colors. On each
 pick it gets its own visible cards, pool, relevant keyword text and latest
@@ -143,13 +144,16 @@ strategy. No editing chat or other players' pools are included. Inspect
 the instructions in **Help ▸ AI Prompts**.
 
 Starting an LLM draft sends that text to your provider; New event says so,
-with the number of requests, whenever LLM bots are chosen. Each pick,
-**including the forced last card**, asks for a brief explanation and a
-fresh assessment of the plan. Each build asks for the list, deck assessment
-and a separate review of how well the drafting strategy worked. Booster
-with 15-card packs and Arena each use **315 pick requests plus 7 builds**.
-Sealed uses **7 builds only**, before retries or rebuilds. Up to three
-requests run at once. Provider charges, usage limits and CLI version
+with the number of requests, whenever LLM bots are chosen. Each pick with
+a choice asks for a brief explanation and a fresh assessment of the plan.
+The last card of a booster pack is a **forced pick**: every bot takes it
+without a request, its reason says it was forced and its plan stays as it
+was. Each build asks for the list, deck assessment and a separate review
+of how well the drafting strategy worked. Booster with 15-card packs uses
+**294 pick requests plus 7 builds** (301), Arena, whose offers always
+hold three cards, **315 pick requests plus 7 builds** (322), and Sealed
+**7 builds only**, before retries or rebuilds. Up to three requests run
+at once. Provider charges, usage limits and CLI version
 requirements apply.
 
 **Pause bots** stops pending work. If a timeout or invalid answer stops
@@ -203,7 +207,7 @@ lands. Drag a card to move it up or down its column, into another column,
 into an empty column (there is always one at the end, and a column you
 empty stays until you sort again) or between the main deck and the
 sideboard; a line or a highlight shows where it will land. Any drag makes
-that area's order **Custom**. Double-click a card to move it between the
+that area's order **Custom order**. Double-click a card to move it between the
 main deck and the sideboard. New picks go where the area's sort puts them,
 or, in a custom order, at the bottom of its last column with a spell
 (lands join the other lands). The draft file keeps the columns, so
@@ -322,12 +326,18 @@ lists the latest games of both to resume:
 - **New constructed game** plays two of the Play library's decks
   ([constructed](#constructed)).
 
+Each is grayed out, with the reason beside it, until there is something to
+play: a set picked under **Limited**, a deck that reads under
+**Constructed**.
+
 **Who plays.** Each seat of **New game** is you, another person at the
 same keyboard, the **Non-LLM bot** (scripted, free, no provider) or an
-**LLM bot** (the model picked). Name the players there; the defaults are
-your first name (from your GitHub account or git's user.name), else
-"Player 1" and "Player 2", and the bot's kind, so the log reads "Ann draws
-a card". Between two people, **Tab** turns
+**LLM bot** (its model in the menu beside a seat it plays). Name the
+players there; the defaults are your first name (from your GitHub account
+or git's user.name), else "Player 1" and "Player 2", and the bot's kind,
+so the log reads "Ann draws a card". A game saved before players were
+named this way calls you "You": it shows, and its log reads, the default
+name instead, and its file keeps "You". Between two people, **Tab** turns
 the table; it can cover the table until the next player is ready, or show
 both hands. The Non-LLM bot casts no instants or sorceries and never
 carries out card text, so its games say little about balance.
@@ -358,7 +368,8 @@ reply in flight and goes on from there, and a failure (a timeout, no CLI,
 a changed model, a reply it can't read) stops with **Retry** and **Let
 the Non-LLM bot take this move**, never retrying by itself. A takeback,
 your move that changes the table, leaving the table (Replay, Statistics,
-another page) or closing the game drops the reply in flight, and nothing
+another page, or the Games tab, which goes from a constructed game to the
+limited games) or closing the game drops the reply in flight, and nothing
 of it is recorded; chat doesn't. Then the bot waits ("The opponent's move
 was interrupted · Resume"): going on, and paying for that move again, is
 your click. Bots playing each other (two LLM bots, or one against the
@@ -378,6 +389,12 @@ nothing about. Off, nothing is sent: turning it off drops the comments
 still waiting, and a play taken back is never put to the judge. **Hints** (on by default) shows the
 free local rules hints under log lines.
 
+**A finished game.** **Concede** ends the game. Its table then only
+looks, as a closed game's does: no seat buttons, nothing to drag, no one
+to act, and the turn strip says how it ended ("Ann won · Bo conceded on
+turn 7"). **Replay**, **Review**, **Statistics** and **Undo** stay; Undo
+takes the concession back and play goes on.
+
 **The coach and the review.** **What Would You Do?** asks the coach about
 the seat you're playing (1 request); its advice is private to that seat
 while the game is on. Once a game is over, **Review** ▸ **Review This
@@ -392,7 +409,9 @@ window. Their prompts are in **Help ▸ AI Prompts**.
 own hand, the public zones, its narration of the log. While the game is
 on the other seat never sees your hand, the coach's advice to you or a
 bot's reasons, plans and rejected proposals, nor a note on a card it
-can't see; rulings you ask for are public.
+can't see (nor can it write one there: **N** and **Note…** are only for a
+card you can see or one in a public zone); rulings you ask for are
+public.
 
 **Statistics.** **Saved games ▸ Statistics** reads the folder's games:
 results (finished and not, on the play and on the draw, by deck colors,
@@ -404,7 +423,10 @@ bot are a view of their own. A small sample is marked with *, and the
 page says when there are too few games to mean much.
 
 Games are saved in `games/<id>.json`. The toggles and request counts are
-view state in `.mtg/game-view.toml`, not in the game file.
+view state in `.mtg/game-view.toml`, not in the game file. A game file
+that doesn't read (a newer version's, a hand edit, a half-synced copy)
+is named on the Games page and on Home with why, and the other games
+are listed as usual.
 
 ## Constructed
 
@@ -413,12 +435,13 @@ Constructed decks belong to no set: they are files in the Play library's
 set's code (`4 SWE:shock`), built from the cards of every set in the
 constructed pool ([choosing sets](#choosing-sets)). Home's
 **Constructed** area lists them with their card counts and colors;
-**New Deck** and a deck's name open the **Decks** page. Constructed games
+**New Deck** and a deck's name open the **Constructed Decks** page (the
+open draft's own deck is on its **Deck builder** tab). Constructed games
 are played on the [Games](#games) page.
 
-**Decks** lists the library's decks with their card counts, colors and
-first hint; a deck whose file doesn't read says why. **New Deck** asks for
-a name and opens the builder; click a deck to build it. Right-click a deck
+**Constructed Decks** lists the library's decks with their card counts,
+colors and first hint; a deck whose file doesn't read says why. **New
+Deck** asks for a name and opens the builder; click a deck to build it. Right-click a deck
 for **Open**, **Play This Deck**, **Rename…**, **Duplicate** (name the copy
 right away) and **Delete**, which asks nothing: the deck goes to the
 library's archive, and **Recently Deleted** under the list restores it.
@@ -441,7 +464,7 @@ The builder has three columns:
   card's copies are one stack, with its count and − / + under its name.
   **By mana cost** and **By color** lay an area out; drag a stack up or
   down its column, to another column or to the empty column at the end,
-  and that area is **Custom**; the deck file keeps its columns. Add a
+  and that area is in **Custom order**; the deck file keeps its columns. Add a
   card by double-clicking it in the pool (to the main deck), by dragging
   it into a column, or from its right-click menu (**Add to Main Deck**,
   **Add to Sideboard**, **Edit Card**). Dragging a stack to the other part
@@ -475,8 +498,24 @@ The builder saves each change half a second after the last one (at once
 when you go back to the decks or open another), and the library records
 the deck in its history once the edits settle ("Save deck Burn"). When
 the deck's file changes on disk while it is open (a hand edit, another
-app), the builder reads it again, unless edits of yours wait to be
-saved: those are kept, saved over it, and the builder says so.
+app), the builder reads it again. It never saves over a change made
+elsewhere: when another window or app saved the deck while you edited
+it, or its file no longer reads, that file is left as it is and your
+edits become a deck of their own, "Burn (your version)", open from then
+on (the next such copy is "Burn (your version 2)"); a deck deleted
+elsewhere while you edit it is saved again. The builder says which
+happened, and you keep or delete either deck. When edits can't be
+saved at all, nothing half-made is left: the builder says so and keeps
+them open, trying again with your next edit and when you go back to
+the decks. Closing Play Mode then waits once, on the Decks page, to say
+so; closing again (or **Close Anyway**) keeps the edits in Recently
+Deleted as "Burn (unsaved edits)", to restore as a deck of their own.
+A quit can't wait, and neither can ⌘W on another page: the edits are
+kept the same way, and Play Mode says so when it next opens.
+Without an edit of yours it writes nothing: a deck deleted elsewhere
+stays deleted (**Restore** beside the notice brings it back, as on the
+Decks page), and a file that no longer reads is left alone until it
+reads again.
 
 ## Where things are saved
 
@@ -507,7 +546,10 @@ Support/mtg-ai-set-creator/play` on macOS; `MTG_PLAY_DIR` puts it
 elsewhere, [cli.md](cli.md)). In it are `decks/<name>.toml`,
 `games/<id>.json` and `sets.toml`: the sets by code, their folders,
 which of them the constructed pool holds and the set last used for
-limited. It isn't synced anywhere.
+limited. It isn't synced anywhere. When the folder can't be made or
+opened, Home says why, and the Constructed Decks page says why and where
+the folder is: make it writable, or point `MTG_PLAY_DIR` at another
+folder, and open Play Mode again.
 
 **Play Mode's window** keeps its size and position beside the recent
 sets (`play-window.toml`).
@@ -562,14 +604,19 @@ progress, nor a game.
   once unused for an hour (a constructed game's is named only in the
   Play library), and so are those unused for 30 days; past 1 GiB in
   all, the least recently used go first. One a draft or game is drawn
-  from is never deleted. A draft whose snapshot was deleted writes it
-  again when opened.
+  from, in any copy of the app, is never deleted (each holds a lock on
+  it, `.mtg/snapshots/.locks/`). A draft whose snapshot was deleted
+  writes it again when opened. In a folder OneDrive keeps, OneDrive
+  uploads the snapshots like any other file (up to 1 GiB of them). The
+  locks don't reach other computers, so the cleanup on one can delete a
+  snapshot that a draft or game open on another is drawn from.
 - Nothing put in a set's `.mtg/` by someone else is followed or used: a
   set from GitHub could carry files there. A `.mtg` that is a link is
   never followed; inside it, a link or file where a snapshot's
-  folder belongs is replaced by a folder, and a snapshot keeps only the
-  files the app checked against the version; a set whose repository
-  records files under `.mtg/` gets no snapshots.
+  folder belongs is replaced by a folder, and a snapshot keeps only
+  files of the version (or copies of the set's file as it is now); a set
+  whose repository records files under `.mtg/` gets no snapshots. A
+  folder OneDrive keeps counts as a folder.
 - Drafts and games from before versions were kept, and those dealt in a
   set whose history couldn't record one (no git, a read-only folder),
   are drawn from the set as it is now, as before, and a line on the
@@ -580,8 +627,13 @@ progress, nor a game.
   editor's history; in a set another app has open, nothing is recorded:
   the deal keeps the newest version, and the changed files its cards use
   are followed as they are (`live` in the deal or game), as are files
-  that keep changing while the deal is recorded. In a set opened from
-  GitHub, old versions download when first needed, a minute at most;
-  offline, the current file stands in, the table's line says how many,
-  and the old version shows when the draft is opened again online. A
-  file this disk can't hold is left out, and the line says so.
+  that keep changing while the deal is recorded. Recording never makes
+  the window wait: dealing waits five seconds at most, then deals without
+  a version. In a set opened from GitHub, old versions download when
+  first needed, one download per set at a time, for as long as GitHub
+  keeps sending them, ten minutes at most, and stop when the draft or
+  game is closed; if GitHub stops for 45 seconds or takes longer, or
+  can't be reached, the current file stands in, the table's line says
+  how many and which of the two, and what did come is kept for the next
+  time the draft opens. A file this disk can't hold is
+  left out, and the line says so.

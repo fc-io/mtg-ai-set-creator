@@ -23,14 +23,13 @@
 //! files holds its lock, the network doesn't.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::{Context as _, anyhow, bail};
 use card::history::History;
 
 use crate::conflict::{Classified, FileConflict, Kind, MergeState, Resolution, classify, keep_both_path};
-use crate::git::{self, Auth, Repo};
+use crate::git::{self, Auth, Repo, Token};
 use crate::held;
 use crate::merge::FieldMerge;
 use crate::unfinished::{self, HandOp};
@@ -117,8 +116,10 @@ pub fn status(repo: &Repo) -> Status {
     let conflicts_since = state.as_ref().map_or(0, |state| state.since);
     let held = card::history::held(&repo.root);
     // A rename changes two files: the new name and the old one.
+    // Never a look inside a repository in the set's folder, which runs
+    // git under that one's config (`card::git_safety`).
     let uncommitted: Vec<String> = repo
-        .git(&["status", "--porcelain", "-z", "--untracked-files=all"])
+        .git(&["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all"])
         .map(|out| {
             card::git_status::parse(&out)
                 .into_iter()
@@ -157,12 +158,13 @@ pub fn status(repo: &Repo) -> Status {
 /// it should, but can then wait forever for its `git-remote-https`
 /// helper, which waits for it in turn (seen with Apple Git 2.54). Once
 /// `origin/main` is known, syncs fetch straight away.
-fn fetch(repo: &Repo, auth: Option<&Auth>) -> anyhow::Result<bool> {
-    if repo.rev(REMOTE_REF).is_none() && !remote_has_branch(repo, auth)? {
+fn fetch(repo: &Repo, token: Option<&Token>) -> anyhow::Result<bool> {
+    if repo.rev(REMOTE_REF).is_none() && !remote_has_branch(repo, token)? {
         return Ok(false);
     }
     let refspec = format!("+refs/heads/{BRANCH}:{REMOTE_REF}");
-    match repo.git_auth(auth, &["fetch", "--quiet", "--no-tags", "origin", &refspec]) {
+    // Not into submodules, whatever `.gitmodules` says (`card::git`).
+    match repo.git_auth(token, &["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin", &refspec]) {
         Ok(_) => Ok(true),
         // Gone since it was asked about, or since the last fetch.
         Err(err) if err.to_string().contains("couldn't find remote ref") => Ok(false),
@@ -172,9 +174,9 @@ fn fetch(repo: &Repo, auth: Option<&Auth>) -> anyhow::Result<bool> {
 
 /// Whether `origin` has `main`, from its list of refs (`git ls-remote`),
 /// without fetching.
-fn remote_has_branch(repo: &Repo, auth: Option<&Auth>) -> anyhow::Result<bool> {
+fn remote_has_branch(repo: &Repo, token: Option<&Token>) -> anyhow::Result<bool> {
     let branch = format!("refs/heads/{BRANCH}");
-    let refs = repo.git_auth(auth, &["ls-remote", "origin", &branch])?;
+    let refs = repo.git_auth(token, &["ls-remote", "origin", &branch])?;
     Ok(refs.lines().any(|line| line.split('\t').nth(1) == Some(branch.as_str())))
 }
 
@@ -188,13 +190,29 @@ pub fn sync(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>) -> Outco
 /// read-only, so a refused push isn't tried every few minutes).
 pub fn sync_with(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: bool) -> Outcome {
     match sync_inner(repo, history, auth, push) {
-        Ok(outcome) => outcome,
+        Ok(outcome) => {
+            if matches!(outcome, Outcome::Synced { .. } | Outcome::Conflicts { .. } | Outcome::ReadOnly { .. }) {
+                housekeep(repo);
+            }
+            outcome
+        }
         Err(err) => {
             let message = format!("{err:#}");
             if git::is_offline(&message) {
                 Outcome::Offline(message)
+            } else if let Some(told) = crate::remote::ssh_problem(&message) {
+                // ssh refused or asked: signing in to GitHub wouldn't help.
+                Outcome::Failed(told)
             } else if git::is_auth_error(&message) {
                 Outcome::Refused(message)
+            } else if message.contains("transport '") && message.contains("not allowed") {
+                // A git://, `ext::` or local `origin`: the app pins every
+                // transport but https and ssh off (`card::git`).
+                Outcome::Failed(format!(
+                    "{message}\nThe app syncs with GitHub over https or ssh only: point origin at \
+                     https://github.com/owner/name.git (in Terminal, in the set's folder: git remote set-url \
+                     origin https://github.com/owner/name.git)"
+                ))
             } else {
                 Outcome::Failed(message)
             }
@@ -202,10 +220,47 @@ pub fn sync_with(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, pus
     }
 }
 
+/// Packs the repository when it needs it (`git gc --auto`), as git's own
+/// housekeeping would after a commit or fetch, which the app turns off on
+/// a shared set's repository (`card::git::SHARED_PINS`) so that nothing
+/// the set's settings say runs it: here, under git's default thresholds
+/// and grace period rather than any the set brought, in the foreground
+/// (so it never outlives the sync), once a sync is through. Its own
+/// program setting is refused (`card::git_safety`). Mostly it finds
+/// nothing to do and returns at once.
+fn housekeep(repo: &Repo) {
+    let args = [
+        "-c",
+        "gc.auto=6700",
+        "-c",
+        "gc.autoPackLimit=50",
+        "-c",
+        "gc.pruneExpire=2.weeks.ago",
+        "-c",
+        "gc.autoDetach=false",
+        "-c",
+        "maintenance.autoDetach=false",
+        "gc",
+        "--auto",
+        "--quiet",
+    ];
+    if let Err(err) = repo.git(&args) {
+        eprintln!("mtg-ai-set-creator: couldn't pack {}: {err:#}", repo.root.display());
+    }
+}
+
 fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: bool) -> anyhow::Result<Outcome> {
     if repo.config("remote.origin.url").is_none() {
         bail!("this set isn't shared yet");
     }
+    // Nothing its settings or folder could make git do, the token
+    // included (`card::git_safety`): checked on opening, and again here
+    // since a sync may run long after.
+    card::git_safety::check_shared(repo.git_dir())?;
+    // Only where `remote.origin.url` says, and the token only over https
+    // (`crate::remote`).
+    let remote = crate::remote::check(repo)?;
+    let (fetch_token, push_token) = (remote.fetch_token(auth), remote.push_token(auth));
     if let Some(op) = unfinished::detect(repo) {
         return Ok(Outcome::Unfinished(op));
     }
@@ -221,7 +276,7 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
     }
     let mut pulled = Vec::new();
     for _attempt in 0..3 {
-        let has_remote = fetch(repo, auth)?;
+        let has_remote = fetch(repo, fetch_token.as_ref())?;
         if let Some(op) = unfinished::detect(repo) {
             return Ok(Outcome::Unfinished(op));
         }
@@ -238,7 +293,8 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         if !push {
             return Ok(Outcome::ReadOnly { pulled });
         }
-        let pushed = repo.git_auth(auth, &["push", "--quiet", "origin", &format!("HEAD:refs/heads/{BRANCH}")]);
+        let pushed =
+            repo.git_auth(push_token.as_ref(), &["push", "--quiet", "origin", &format!("HEAD:refs/heads/{BRANCH}")]);
         match pushed {
             Ok(_) => {
                 repo.git(&["update-ref", REMOTE_REF, &head])?;
@@ -305,7 +361,7 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     let theirs = &if repo.is_ancestor(raw, &head) { raw.to_string() } else { crate::app_dir::without(repo, raw)? };
     let (target, new_files) = if repo.is_ancestor(theirs, &head) {
         (None, Vec::new())
-    } else if repo.is_ancestor(&head, theirs) {
+    } else if repo.is_ancestor(&head, theirs) || only_app_dir_here(repo, &head, raw)? {
         (Some(theirs.to_string()), Vec::new())
     } else {
         let (merge, files) = merge(repo, &head, theirs, raw)?;
@@ -346,6 +402,18 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
         state.save(&repo.root)?;
     }
     Ok(if changed.is_empty() && target.is_none() { Integrated::Nothing } else { Integrated::Updated(changed) })
+}
+
+/// Whether all `head` has that `raw` (their commit) hasn't is `.mtg/`
+/// left out: a computer that can't push keeps a commit leaving it out
+/// ([`crate::app_dir::without`]) while GitHub still has it, which theirs
+/// without it, made the same way, replaces, rather than a merge each time
+/// GitHub changes.
+fn only_app_dir_here(repo: &Repo, head: &str, raw: &str) -> anyhow::Result<bool> {
+    let Ok(base) = repo.git(&["merge-base", head, raw]) else { return Ok(false) };
+    let out = repo.git(&["diff", "--name-only", "-z", "--no-renames", base.trim(), head])?;
+    let mut paths = out.split('\0').filter(|path| !path.is_empty()).peekable();
+    Ok(paths.peek().is_some() && paths.all(crate::app_dir::is_app_path))
 }
 
 /// Merges `theirs` into `head` in memory: the merge commit, with their
@@ -452,8 +520,8 @@ struct TempIndex<'a> {
 
 impl<'a> TempIndex<'a> {
     fn new(repo: &'a Repo, tree: &str) -> anyhow::Result<Self> {
-        let path = repo.root.join(".mtg/sync/index");
-        std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+        // In folders of the app's own, never through a link.
+        let path = card::app_dir::real_dir(&repo.root, "sync")?.join("index");
         std::fs::remove_file(&path).ok();
         let index = Self { repo, path };
         index.git(&["read-tree", tree])?;

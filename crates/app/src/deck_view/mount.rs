@@ -25,9 +25,19 @@ impl DraftView {
                     games.update(cx, |games, _| games.setup_with_deck(stem));
                 }
             }
+            DeckEvent::Show => this.open_decks(None, cx),
         })
         .detach();
+        // Edits kept when Play Mode last closed: it opens on the Decks page,
+        // which says so, once whatever else it opens on has.
+        let tell = decks.read(cx).notice_unseen;
         self.mount_deck_builder(decks.into(), cx);
+        if tell {
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                this.update(cx, |this, cx| this.open_decks(None, cx)).ok();
+            });
+        }
     }
 
     /// A `deck:<command>` screenshot step: shows the Decks page and hands

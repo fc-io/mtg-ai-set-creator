@@ -253,7 +253,8 @@ impl DraftView {
             );
         }
         if area.sort == Sort::Custom {
-            header = header.child(note(Sort::Custom.label(), cx));
+            // Arranged by dragging: a state, not a third choice.
+            header = header.child(note("Custom order", cx).italic().ml_2());
         }
         let strip = (width * 0.17).max(21.);
         let full = f32::from(crate::card_image::height_for(px(width)));

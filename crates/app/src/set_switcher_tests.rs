@@ -27,9 +27,15 @@ type Events = Rc<RefCell<Vec<String>>>;
 /// random name (`.tmpgX0nQ2`) could make "gone" find `…/bread` (its g, o
 /// and n, then bread's e).
 fn sets_folder() -> tempfile::TempDir {
+    folder_named("switcher")
+}
+
+/// [`sets_folder`], its name starting with `prefix`: the process's id and
+/// a count after it, so no letter is left to chance.
+fn folder_named(prefix: &str) -> tempfile::TempDir {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    tempfile::Builder::new().prefix(&format!("switcher-{}-{n}", std::process::id())).rand_bytes(0).tempdir().unwrap()
+    tempfile::Builder::new().prefix(&format!("{prefix}-{}-{n}", std::process::id())).rand_bytes(0).tempdir().unwrap()
 }
 
 /// A switcher over three sets (the first open, the last with no folder),
@@ -147,8 +153,9 @@ fn arrows_wrap_and_a_missing_set_does_not_open(cx: &mut TestAppContext) {
 /// the one whose name has them, and Enter takes the name's.
 #[gpui_kit::test]
 fn a_set_named_as_typed_comes_before_one_found_by_its_path(cx: &mut TestAppContext) {
-    let dir = tempfile::Builder::new().prefix("gon").tempdir().unwrap();
-    let (switcher, cx, events, _, _dir) = open_in(dir, cx);
+    // The folder's g, o and n, then bread's e: not alpha's, which a random
+    // letter after "gon" would now and then give an e to find.
+    let (switcher, cx, events, _, _dir) = open_in(folder_named("gon"), cx);
     assert_eq!(type_query(&switcher, "gone", cx), ["Gone", "Bjära Bröd"]);
     cx.simulate_keystrokes("enter");
     assert!(events.borrow().is_empty(), "the missing set doesn't open: {:?}", events.borrow());

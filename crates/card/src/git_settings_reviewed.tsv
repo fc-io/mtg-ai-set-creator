@@ -1,0 +1,256 @@
+# Every setting `git help --config` lists (git 2.54) whose name says it may run
+# a program, contact a host or read a path, as a set's own repository config
+# could carry it, and what the app's git does about it (docs/github.md, "What
+# the app won't use"). key<TAB>class<TAB>why; a key ending in `.*` with no
+# dot before it names a whole section. Classes: pinned (card::git::PINS,
+# SHARED_PINS or the sync's command line), refused (card::git_safety::refused,
+# refused_value, origin_addresses), unreachable (no command the app runs
+# reads it), inert (read, but runs, contacts and writes nothing), open (a
+# known gap). A newer git listing a matching key that isn't here fails
+# git_safety::tests::every_setting_git_knows_that_could_run_something_was_reviewed:
+# classify it, then add it here.
+advice.*	inert	messages only
+am.*	unreachable	the app never runs this git command (am)
+blame.*	unreachable	the app never runs this git command (blame)
+browser.*	unreachable	the app never runs this git command (web--browse, help --web)
+bundle.*	unreachable	bundle lists come only from a bundle URI: fetch.bundleURI and transfer.bundleURI are pinned off
+citool.*	unreachable	the app never runs this git command (citool)
+color.*	inert	colours; output is piped
+column.*	inert	layout of human output
+commitGraph.*	inert	commit-graph format and Bloom filters, no program
+completion.*	inert	shell completion
+credentialCache.*	unreachable	credential helpers are pinned off (credential.helper=)
+credentialStore.*	unreachable	credential helpers are pinned off (credential.helper=)
+daemon.*	unreachable	the app never runs this git command (daemon)
+difftool.*	unreachable	the app never runs this git command (difftool)
+format.*	unreachable	the app never runs this git command (format-patch)
+fsck.*	inert	fsck message levels and skip lists (read only)
+fsmonitor.*	unreachable	core.fsmonitor is pinned off, so no daemon or socket
+gitcvs.*	unreachable	the app never runs this git command (cvsserver)
+gitweb.*	unreachable	the app never runs this git command (gitweb)
+gpg.*	unreachable	nothing is signed (commit.gpgSign, push.gpgSign pinned off) or verified (log.showSignature, merge.verifySignatures pinned off)
+gui.*	unreachable	the app never runs this git command (gui)
+guitool.*	unreachable	the app never runs this git command (gui)
+help.*	unreachable	every command the app runs is a built-in, so no help or autocorrect
+i18n.*	inert	commit encodings
+imap.*	unreachable	the app never runs this git command (imap-send)
+instaweb.*	unreachable	the app never runs this git command (instaweb)
+interactive.*	unreachable	no interactive command (add -p)
+maintenance.*	unreachable	git's own housekeeping is pinned off on a shared set (maintenance.auto=false) and the app never runs git maintenance; the app's own history's config is the app's
+man.*	unreachable	the app never runs this git command (help)
+mailinfo.*	unreachable	the app never runs this git command (am)
+mergetool.*	unreachable	the app never runs this git command (mergetool)
+notes.*	inert	notes are never written or rewritten
+p4.*	unreachable	the app never runs this git command (p4)
+pack.*	inert	packing parameters, no program or path
+rebase.*	unreachable	the app only ever aborts a rebase started by hand
+receive.*	unreachable	server side (receive-pack); local remotes are off in the app
+repack.*	inert	repacking parameters; repack.updateServerInfo writes inside the repository
+safe.*	unreachable	read by git from the person's own global and system config only, which the app doesn't read
+sendemail.*	unreachable	the app never runs this git command (send-email)
+sequence.*	unreachable	no interactive rebase
+sparse.*	inert	sparse checkout warnings
+stash.*	unreachable	the app never runs this git command (stash)
+status.*	inert	the app's status runs --porcelain and --ignore-submodules=all
+submodule.*	unreachable	never into submodules: submodule.recurse, fetch.recurseSubmodules, push.recurseSubmodules, diff.ignoreSubmodules pinned, status --ignore-submodules=all, recorded submodules left out of add; submodule.<name>.update runs only under git submodule update
+svn.*	unreachable	the app never runs this git command (svn)
+tag.*	unreachable	no tags are made
+trace2.*	unreachable	read from the person's global and system config only (tried: a repository's trace2.eventTarget is ignored)
+trailer.*	unreachable	no --trailer and no interpret-trailers (tried: trailer.<key>.cmd never ran)
+uploadarchive.*	unreachable	server side
+uploadpack.*	unreachable	server side; uploadpack.packObjectsHook is read from protected config only
+uploadpackfilter.*	unreachable	server side
+web.*	unreachable	the app never runs this git command (web--browse)
+worktree.*	inert	worktree bookkeeping; the app sets GIT_WORK_TREE
+alias.*	unreachable	git never expands an alias over a built-in, and every command the app runs is one
+alias.*.command	unreachable	as alias.*
+clean.requireForce	inert	git clean is never run
+clone.filterSubmodules	unreachable	a clone starts with no repository config to read
+commit.cleanup	inert	message cleanup
+commit.gpgSign	pinned	false
+core.alternateRefsCommand	pinned	empty: no command for alternates on fetch (tried: ran before)
+core.alternateRefsPrefixes	inert	only with alternateRefsCommand
+core.askPass	pinned	empty; GIT_ASKPASS from the app (the sync's) or the person
+core.attributesFile	open	a path read on add and status: attributes switch on only built-in or refused drivers; a named pipe there would stall the command
+core.bare	inert	GIT_WORK_TREE overrides it (tried)
+core.bigFileThreshold	inert	packing threshold
+core.editor	unreachable	no command the app runs opens an editor (every commit has -m; stdin is empty)
+core.excludesFile	open	a path read on add and status; a named pipe there would stall the command
+core.fileMode	inert	executable bits
+core.filesRefLockTimeout	inert	lock wait
+core.fsmonitor	pinned	false (ran a program on add, diff, status: 54bc8786)
+core.fsmonitorHookVersion	inert	only with core.fsmonitor
+core.fsyncObjectFiles	inert	fsync
+core.gitProxy	unreachable	used for git:// only, which is pinned off (protocol.git.allow=never)
+core.hideDotFiles	inert	Windows hidden attribute
+core.hooksPath	pinned	/dev/null
+core.lockfilePid	inert	lock file contents
+core.pager	unreachable	git pages only to a terminal, and the app pipes every command's output
+core.quotePath	pinned	false
+core.sshCommand	refused	names a program (d56a8714); and pinned to ssh with -o StrictHostKeyChecking=yes, ForwardAgent=no, ClearAllForwardings=yes, PermitLocalCommand=no when the person's environment names no ssh
+core.worktree	inert	GIT_WORK_TREE overrides it (tried)
+credential.<url>.*	pinned	credential.helper= clears URL-specific helpers too (tried)
+credential.helper	pinned	empty (PINS)
+credential.interactive	inert	no helper asks
+credential.protectProtocol	inert	safety check
+credential.sanitizePrompt	inert	safety check
+credential.useHttpPath	inert	no helper
+credential.username	inert	no helper; the token goes in a header
+diff.<driver>.binary	inert	flag
+diff.<driver>.cachetextconv	inert	only with textconv, which is refused
+diff.<driver>.command	refused	names a program
+diff.<driver>.textconv	refused	names a program (ran on diff --cached)
+diff.<driver>.trustExitCode	inert	flag
+diff.<driver>.wordRegex	inert	regex
+diff.<driver>.xfuncname	inert	regex
+diff.dirstat	inert	output
+diff.external	refused	names a program
+diff.guitool	unreachable	difftool only
+diff.indentHeuristic	inert	diff heuristic
+diff.orderFile	open	a path read by diff; a named pipe there would stall the command
+diff.tool	unreachable	difftool only
+extensions.*	refused	extensions.partialClone naming a remote other than origin is refused by value (refused_value); the others change formats, and git refuses one it doesn't know
+feature.manyFiles	inert	index and untracked-cache defaults
+fetch.all	inert	the app names origin
+fetch.bundleCreationToken	inert	bookkeeping for bundle URIs, which are pinned off
+fetch.bundleURI	pinned	empty: no download from an address of the repository's choosing (tried: contacted it before)
+fetch.fsck.<msg-id>	inert	message level
+fetch.fsck.skipList	open	a path read only with fetch.fsckObjects; a named pipe would stall the fetch
+fetch.fsckObjects	inert	checks
+fetch.negotiationAlgorithm	inert	negotiation
+fetch.output	inert	output format
+fetch.parallel	inert	jobs
+fetch.prune	inert	prunes remote-tracking refs
+fetch.pruneTags	inert	tags
+fetch.recurseSubmodules	pinned	false
+fetch.showForcedUpdates	inert	output
+fetch.unpackLimit	inert	packing
+fetch.writeCommitGraph	inert	commit-graph
+filter.<driver>.clean	refused	names a program (ran on add, status, reset)
+filter.<driver>.smudge	refused	names a program (ran on checkout, reset, merge)
+gc.<pattern>.reflogExpire	inert	reflog expiry in the sync's own gc
+gc.<pattern>.reflogExpireUnreachable	inert	as above
+gc.aggressiveDepth	inert	packing
+gc.aggressiveWindow	inert	packing
+gc.auto	pinned	0 on a shared set (SHARED_PINS); the sync's own gc --auto pins 6700
+gc.autoDetach	pinned	false in the sync's own gc
+gc.autoPackLimit	pinned	50 in the sync's own gc
+gc.bigPackThreshold	inert	packing
+gc.cruftPacks	inert	packing
+gc.logExpiry	inert	gc.log
+gc.maxCruftSize	inert	packing
+gc.packRefs	inert	packing refs
+gc.pruneExpire	pinned	2.weeks.ago in the sync's own gc
+gc.recentObjectsHook	refused	names a program (ran after commit and fetch: 677fdef7); an empty pin doesn't clear it
+gc.reflogExpire	inert	reflog expiry
+gc.reflogExpireUnreachable	inert	reflog expiry
+gc.repackFilter	refused	moves objects out of the repository
+gc.repackFilterTo	refused	a path git writes a pack to
+gc.rerereResolved	inert	rerere expiry
+gc.rerereUnresolved	inert	rerere expiry
+gc.worktreePruneExpire	inert	worktree expiry
+gc.writeCommitGraph	inert	commit-graph
+hasconfig:remote.*.url	refused	a condition of includeIf, which is refused
+hook.<friendly-name>.command	refused	names a program (ran on index writes, commit, fetch, push, despite core.hooksPath)
+hook.<friendly-name>.enabled	refused	hook.*
+hook.<friendly-name>.event	refused	hook.*
+http.<url>.*	refused	each variable as its http.* counterpart: refused() reads the variable whatever the URL
+http.cookieFile	refused	a path git reads and, with saveCookies, writes
+http.curloptResolve	refused	sends github.com to another address (token seen on loopback)
+http.delegation	inert	GSS-API delegation; no Kerberos in the app
+http.emptyAuth	inert	no helper answers
+http.extraHeader	inert	the repository's headers go out next to the token's, never replace it (the app's comes later and an empty value can't clear it), and never send it elsewhere
+http.followRedirects	inert	GitHub chooses the redirects; curl drops Authorization on a redirect to another host
+http.keepAliveCount	inert	TCP
+http.keepAliveIdle	inert	TCP
+http.keepAliveInterval	inert	TCP
+http.lowSpeedLimit	pinned	by the sync (1)
+http.lowSpeedTime	pinned	by the sync (300)
+http.maxRequests	inert	concurrency
+http.maxRetries	inert	retries
+http.maxRetryTime	inert	retries
+http.minSessions	inert	sessions
+http.noEPSV	inert	FTP only
+http.pinnedPubkey	refused	TLS setting
+http.postBuffer	inert	buffer size
+http.proactiveAuth	inert	no helper answers
+http.proxy	refused	sends traffic and the token through another host (seen on loopback)
+http.proxyAuthMethod	refused	proxy
+http.proxySSLCAInfo	refused	proxy
+http.proxySSLCert	refused	proxy
+http.proxySSLCertPasswordProtected	refused	proxy
+http.proxySSLKey	refused	proxy
+http.retryAfter	inert	retries
+http.saveCookies	refused	writes the cookie file
+http.schannelCheckRevoke	refused	weakens TLS on Windows
+http.schannelUseSSLCAInfo	refused	TLS on Windows
+http.sslBackend	refused	TLS
+http.sslCAInfo	refused	TLS: an own CA saw the token on loopback
+http.sslCAPath	refused	TLS
+http.sslCert	refused	TLS
+http.sslCertPasswordProtected	refused	TLS
+http.sslCertType	refused	TLS
+http.sslCipherList	refused	TLS
+http.sslKey	refused	TLS
+http.sslKeyType	refused	TLS
+http.sslTry	refused	TLS
+http.sslVerify	refused	TLS: off, a proxy saw the token on loopback
+http.sslVersion	refused	TLS
+http.userAgent	inert	header
+http.version	inert	HTTP version
+include.path	refused	reads more config from a path of the set's choosing
+includeIf.<condition>.path	refused	as include.path
+init.defaultSubmodulePathConfig	inert	init default
+init.templateDir	unreachable	the app runs git init only where there is no repository, so no repository config to read
+log.showSignature	pinned	false (ran gpg.program on git log)
+mailmap.file	inert	the app's log formats use %an and %ae, which no mailmap changes
+merge.<driver>.driver	refused	names a program (ran on merge-tree)
+merge.<driver>.name	inert	label
+merge.<driver>.recursive	inert	names another driver, itself refused
+merge.directoryRenames	inert	merge behaviour
+merge.guitool	unreachable	mergetool only
+merge.tool	unreachable	mergetool only
+merge.verifySignatures	pinned	false
+pager.<cmd>	unreachable	git pages only to a terminal, and the app pipes every command's output
+promisor.acceptFromServer	pinned	None: no promisor remote a server advertises
+promisor.advertise	unreachable	server side
+promisor.checkFields	inert	only with acceptFromServer
+promisor.quiet	inert	output
+promisor.sendFields	unreachable	server side
+promisor.storeFields	inert	only with acceptFromServer
+protocol.<name>.allow	refused	the repository's; the app pins each it uses or forbids
+protocol.allow	refused	the repository's; pinned never
+protocol.version	inert	wire protocol version
+push.gpgSign	pinned	false
+push.useForceIfIncludes	inert	force-push check
+remote.<name>.fetch	inert	the app passes its own refspec; a mapping onto a checked-out branch makes the fetch fail (tried)
+remote.<name>.followRemoteHEAD	inert	remote HEAD bookkeeping
+remote.<name>.mirror	inert	git refuses --mirror with the app's refspec, so the push fails (tried)
+remote.<name>.partialclonefilter	inert	what a partial clone leaves on its promisor
+remote.<name>.promisor	refused	for a remote other than origin, by name (refused_value): git falls back to it for downloads (tried: contacted another host when origin failed)
+remote.<name>.proxy	refused	proxy
+remote.<name>.proxyAuthMethod	refused	proxy
+remote.<name>.prune	inert	prunes remote-tracking refs
+remote.<name>.pruneTags	inert	tags
+remote.<name>.push	inert	the app passes its own refspec
+remote.<name>.pushurl	refused	origin's: refused unless the same repository (origin_addresses, d25980c6); other remotes are never used
+remote.<name>.receivepack	unreachable	run on the far side over ssh (tried: nothing ran here); local remotes are off in the app
+remote.<name>.serverOption	inert	options sent to the server
+remote.<name>.skipDefaultUpdate	inert	remote update
+remote.<name>.skipFetchAll	inert	fetch --all
+remote.<name>.tagOpt	inert	tags
+remote.<name>.uploadpack	unreachable	as receivepack
+remote.<name>.url	refused	origin's second url, or rewritten elsewhere: origin_addresses; origin's own is the set's address, the app's to show (open, see ssh)
+remote.<name>.vcs	refused	runs git-remote-<vcs> (d56a8714)
+remote.pushDefault	inert	the app names origin
+ssh.variant	refused	changes how ssh is called (d56a8714)
+transfer.advertiseObjectInfo	unreachable	server side
+transfer.advertiseSID	inert	session id
+transfer.bundleURI	pinned	false: no bundles a server advertises
+transfer.credentialsInUrl	inert	warning about credentials in URLs
+transfer.fsckObjects	inert	checks
+transfer.hideRefs	inert	server side ref hiding
+transfer.unpackLimit	inert	packing
+url.<base>.insteadOf	refused	for origin, when it rewrites to another repository (origin_addresses, at every sync and history opening: a partial clone's downloads went to another host before)
+url.<base>.pushInsteadOf	refused	for origin's pushes, as insteadOf (origin_addresses)
+user.signingKey	inert	nothing is signed

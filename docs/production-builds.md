@@ -552,10 +552,14 @@ Nobody here has a Windows machine, so GitHub's `windows-latest` runners
     runs it on a copy of the sample set with a step script: it shows the
     welcome (at 1024×768 too), opens `card/bitterblossom.toml` (and its
     sidebar, with its shortcuts) and the set overview
-    (`secondary-shift-o`, Ctrl+Shift+O), saves offscreen screenshots of
-    the window (`windows-gui-1-start.png`, `-1-start-1024.png`,
-    `-2-card.png`, `-2-card-sidebar.png`, `-3-overview.png`) and quits; it
-    must exit with 0 within 3 minutes;
+    (`secondary-shift-o`, Ctrl+Shift+O), the in-window menu bar (File,
+    GitHub and, at 760 points wide, the ☰ fold) and Play Mode in its own
+    window (its Home, then a game against the Non-LLM bot after a first
+    turn), saves offscreen screenshots of each (`windows-gui-1-start.png`,
+    `-1-start-1024.png`, `-2-card.png`, `-2-card-sidebar.png`,
+    `-3-overview.png`, `-4-menu-file.png`, `-5-menu-github.png`,
+    `-6-narrow.png`, `-6-menu-narrow.png`, `-7-play-home.png`,
+    `-8-play-game.png`) and quits; it must exit with 0 within 3 minutes;
   - *the release zip*: `script/bundle-windows` exactly as the release
     runs it, then `script/smoke-windows zip`: unpacks it, and with
     `mtg-ai-set-creator-cli.exe` checks `--version`, `init` in a folder

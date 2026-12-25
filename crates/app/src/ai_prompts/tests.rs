@@ -86,6 +86,23 @@ fn every_section_has_its_text_and_an_offline_example() {
     }
 }
 
+/// With the sample set open, every example on Help ▸ AI Prompts is built:
+/// none says it couldn't be or that the set has no cards, and a game
+/// role's example is its request, its instructions included.
+#[test]
+fn every_example_builds_from_the_sample_set_without_an_error() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let angel = root.join("card/serra_angel.toml");
+    let sample = Sample::load(&root, Some(&angel));
+    for doc in all() {
+        let example = (doc.example)(&sample);
+        assert!(!example.contains(EXAMPLE_FAILED) && !example.contains(game::NO_CARDS), "{}: {example}", doc.id);
+        if doc.id.starts_with("game-") {
+            assert!(example.contains(&(doc.fixed)()), "{}: {example}", doc.id);
+        }
+    }
+}
+
 #[test]
 fn the_texts_are_the_ones_the_app_sends() {
     let docs = all();

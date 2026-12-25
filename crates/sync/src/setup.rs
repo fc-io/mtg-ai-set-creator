@@ -70,14 +70,7 @@ pub fn enclosing_repo(root: &Path) -> Option<PathBuf> {
 /// The GitHub `owner/name` of a remote URL (`https://github.com/o/r.git`,
 /// `git@github.com:o/r.git`).
 pub fn github_slug(url: &str) -> Option<(String, String)> {
-    let rest = url
-        .strip_prefix("https://github.com/")
-        .or_else(|| url.strip_prefix("http://github.com/"))
-        .or_else(|| url.strip_prefix("git@github.com:"))
-        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
-    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
-    let (owner, name) = rest.split_once('/')?;
-    (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then(|| (owner.to_string(), name.to_string()))
+    card::git_safety::github_slug(url)
 }
 
 /// The clone URL of `owner/name`.

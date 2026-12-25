@@ -52,20 +52,23 @@ pub(super) struct Routes {
     /// A card to open once its set is open in the editor opened for it.
     open_card: Option<Subscription>,
     /// Files whose commit failed once and are being tried again: a second
-    /// failure leaves them for the set's next editor.
+    /// failure leaves them for the set's next editor, and forgets them, so
+    /// a later change of one is tried again too.
     retried: BTreeSet<(PathBuf, String)>,
 }
 
 /// `path` relative to the set at `root` when it is a file Play Mode
-/// writes there: directly in `drafts/` or `games/`, not hidden, not a
-/// save still being written (`*.partial`).
+/// writes there: a draft or game, directly in `drafts/` or `games/`, as
+/// [`card::play::is_play_file`] names them (not hidden, not a save still
+/// being written, never a README someone put there).
 fn play_file(root: &Path, path: &Path) -> Option<String> {
     let rel = path.strip_prefix(root).ok()?;
     let mut parts = rel.components();
     let dir = parts.next()?.as_os_str().to_str()?;
     let name = parts.next()?.as_os_str().to_str()?;
     let ours = matches!(dir, "drafts" | card::game::store::DIR) && parts.next().is_none();
-    (ours && !name.starts_with('.') && !name.ends_with(".partial")).then(|| format!("{dir}/{name}"))
+    let rel = format!("{dir}/{name}");
+    (ours && card::play::is_play_file(&rel)).then_some(rel)
 }
 
 /// The set folder `path` is in: the nearest one with a `set.toml`.
@@ -116,8 +119,11 @@ impl Simulator {
             }
             return;
         };
-        let again: Vec<String> =
-            files.into_iter().filter(|file| self.routes.retried.insert((root.clone(), file.clone()))).collect();
+        let (again, given_up): (Vec<String>, Vec<String>) =
+            files.into_iter().partition(|file| self.routes.retried.insert((root.clone(), file.clone())));
+        for file in given_up {
+            self.routes.retried.remove(&(root.clone(), file));
+        }
         eprintln!(
             "mtg-ai-set-creator: Play Mode can't commit in {}: {err:#}{}",
             root.display(),
@@ -350,9 +356,10 @@ mod tests {
         let of = |rel: &str| play_file(root, &root.join(rel));
         assert_eq!(of("drafts/123-abc.json").as_deref(), Some("drafts/123-abc.json"));
         assert_eq!(of("games/9.json").as_deref(), Some("games/9.json"));
-        for not in
-            ["drafts/.123.partial", "games/.x.json", "games/x.partial", "card/a.toml", "drafts", "games/a/b.json"]
-        {
+        let odd = ["drafts/README.md", "games/notes.txt", "drafts/con.json", "games/a:b.json", "drafts/.json"];
+        let elsewhere = ["card/a.toml", "drafts", "games/a/b.json", "decks/burn.toml"];
+        let unfinished = ["drafts/.123.partial", "games/.x.json", "games/x.partial", "games/x.json.partial"];
+        for not in odd.into_iter().chain(elsewhere).chain(unfinished) {
             assert_eq!(of(not), None, "{not}");
         }
         assert_eq!(play_file(root, Path::new("/elsewhere/drafts/1.json")), None);

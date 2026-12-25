@@ -20,7 +20,11 @@ for a local build); the commit; the build date (UTC); the channel
 (`stable`, `beta` for a tag with a "-", or `dev`); the OS and
 architecture; and whether the app updates itself
 ([production-builds.md](production-builds.md#automatic-updates)).
-`crates/app/build.rs` records them (`src/build_info.rs`).
+`crates/app/build.rs` records them at build time, for `src/build_info.rs`
+to read: the tag from `MTG_BUILD_TAG` (else `TAG`; only one starting with
+"v" counts), and `MTG_BUILD_COMMIT` (`git rev-parse --short=8 HEAD`) and
+`MTG_BUILD_DATE` (today, UTC), which it works out itself: setting those
+two changes nothing.
 
 On Windows the app is a GUI program, which prints nothing to a console:
 run the subcommands with `mtg-ai-set-creator-cli.exe`, next to `MTG AI Set
@@ -462,6 +466,7 @@ value an environment variable overrides.
 | `MTG_GITHUB_TOKEN` | The GitHub sign-in (else the Keychain) | [github.md](github.md#sign-in) |
 | `MTG_GITHUB_CLIENT_ID`, `MTG_AUTO_SYNC=0`, `MTG_SYNC_DELAY` | The OAuth App's client ID (built in; also read at build time, as the default, for a fork's own), syncing by itself, minutes after the last edit | [github.md](github.md#settings) |
 | `MTG_SAMPLE_REPO` | Where File ▸ Open Sample Set downloads from, and where `script/publish-sample` publishes (`owner/name`) | [sample-set.md](sample-set.md#the-source-repository) |
+| `MTG_BUILD_TAG`, `TAG` (build time) | The release tag the build says it is (one starting with "v"; none: a dev build), for its name, channel and `--version`; the release workflows set `TAG` | [production-builds.md](production-builds.md#the-apps-name) |
 | `MTG_UPDATES_ENABLED` (build time) | `1` builds an app with automatic updates on, `beta` only a pre-release (a tag with a "-"); the release workflows pass the repository variable of that name | [auto-updates.md](auto-updates.md) |
 | `MTG_UPDATE_CHANNEL`, `MTG_AUTO_UPDATE=0`, `MTG_UPDATE_REPO` | The update channel (`stable` or `beta`), installing updates by itself, the repository whose releases they come from | [production-builds.md](production-builds.md#automatic-updates) |
 | `MTG_REOPEN_LAST=0`, `MTG_RECENT_MAX` | Reopening the last set; how many recent sets are kept | [settings.md](settings.md#every-setting) |
@@ -477,6 +482,6 @@ For tests and screenshots only (not settings):
 | `MTG_ART_TIMINGS_FILE` | Use another `art-timings.toml` (art batches' paces, for estimates) | [art.md](art.md#estimates) |
 | `MTG_UPDATE_FEED` | Turn on automatic updates in any build (even one made without `MTG_UPDATES_ENABLED`) and take them from this feed: a folder `script/pack-velopack` wrote into, a URL serving one, or a GitHub repository's address. Only an app installed by Velopack updates | [production-builds.md](production-builds.md#testing-updates) |
 | `MTG_UPDATE_TOKEN` | A GitHub token for reading the update feed from a private repository's releases | [production-builds.md](production-builds.md#testing-updates) |
-| `MTG_SCREENSHOT_STEPS` | Script offscreen screenshots (`screenshot` feature) | [development.md](development.md#tests) |
+| `MTG_SCREENSHOT_STEPS` | Script offscreen screenshots (`screenshot` feature). The run gets a sets folder of its own in the temporary folder, never `~/Documents/MTG Sets` | [development.md](development.md#tests) |
 | `MTG_SCREENSHOT_AI` | `1`: let a run scripted by `MTG_SCREENSHOT_STEPS` look for the Codex and Claude CLIs on the `PATH` (off by default, so a screenshot run sends no requests; a path set in Settings is used either way) | [development.md](development.md#tests) |
 | `UPDATE_GOLDEN=1` | Accept new golden images in `cargo test -p card_render` | [development.md](development.md#tests) |

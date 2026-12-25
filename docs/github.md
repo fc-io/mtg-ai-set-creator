@@ -394,7 +394,8 @@ A clone or a sync brings whatever the repository has (cards, art, lore,
 the README; a link committed in the set is a link here too, or a small
 text file on Windows, where git doesn't make links by default), except
 the app's own folder: **`.mtg/` never comes from GitHub**, in any letter
-case (`.MTG/`, `.Mtg/`), nor a link named `.mtg`. That folder is each
+case (`.MTG/`, `.Mtg/`) or other name a disk takes for it (`.mtg.`,
+`.mtg:stream`, the Windows short name `MTG~1`), nor a link named `.mtg`. That folder is each
 computer's own (the session, caches, the lock, the archive, agent chats,
 Play Mode's snapshots, an unshared set's history), and the app trusts
 what is in it, so nobody may put files there through the repository, nor
@@ -410,15 +411,144 @@ already tracks there, a pathspec on every commit (`card::app_dir`).
   is rewritten, and they stay in the history. A partial clone doesn't
   even download them. The status bar says what was left out: "Left out
   .mtg/x from GitHub: .mtg/ is the app's own folder on each computer and
-  never comes from a shared set" (`sync::app_dir`).
+  never comes from a shared set" (`sync::app_dir`). Someone who may only
+  read the set can't push that commit: while GitHub's copy still has
+  `.mtg/` entries, each change from GitHub comes in as GitHub's commit
+  with one such commit on top, made the same way on every computer, not
+  a merge each time.
 - A set cloned by an older version that took them, or updated with a
   plain `git pull`, stops tracking them on its next sync, and the status
   bar says so too: the files stay in the folder (ignored from then on, the
-  app's own again), but links are removed (never what they point to).
+  app's own again), but links are removed first, before the app writes
+  anything there (never what they point to).
+- **A computer still on an older version loses the tracked files** when
+  it next syncs after that commit went up: it fast-forwards or merges to
+  a commit without them, and git deletes them from its folder (it had
+  been committing them, so they were unchanged). They stay in the
+  history (in Terminal: `git checkout <commit>^ -- .mtg/<path>` with the
+  leave-out commit). Only files GitHub's copy tracked under `.mtg/` go;
+  the rest of that computer's `.mtg/` (the usual case: the `.gitignore`
+  leaves `.mtg/` out) is untouched. Under those older versions every
+  computer was already replacing those files with the others' versions
+  on each sync.
 - A `.mtg` that is itself a link is removed before the app writes
   anything in a set it opens (taking the set's lock, opening its history),
   and the app makes a folder of its own in its place; what the link
-  pointed to is left as it was.
+  pointed to is left as it was. So is every link in `.mtg/`, and
+  anything there that is neither a file nor a folder: the app makes none
+  (`card::app_dir::clear_links`), once as the set opens, without going
+  through the history's objects or the snapshots, where nothing is
+  written through what is already there (the snapshot writer replaces
+  links in its own folders as it writes).
+
+### What the app won't use
+
+A set folder can come from anywhere (a GitHub "Download ZIP", a folder
+someone hands over, a shared Dropbox folder), and Git reads a
+repository's own settings and files whatever the app tells it, so a
+folder's repository could make Git run a program (a `filter`, a
+`textconv`, a merge driver, a config hook `hook.<name>.command`, a
+file-system monitor, an `ssh` command), send your GitHub sign-in through
+another host (a proxy with certificate checks off), or write outside the
+set (a link in its folder). The app's Git does none of it
+(`card::git_safety`):
+
+- Every command pins what a fixed setting could ask for: no hooks, no
+  file-system monitor, no signature checks (they run `gpg`), no command
+  for alternates or password prompts, no credential helper, no bundle
+  downloads (`fetch.bundleURI`) and no promisor remote a server
+  advertises, never into a submodule or a
+  repository inside the set's folder, and **https or ssh only** (`http`
+  too): not `git://`, a local folder or `ext::`, which run programs.
+  Git runs in the set's folder, so only absolute entries of your `PATH`
+  count: an empty one (`PATH=:/usr/bin`) would run a `git` or `ssh`
+  file the set brought.
+- A set whose `origin` is an ssh address (`git@github.com:owner/name.git`,
+  `ssh://…`) syncs with your own ssh setup: `~/.ssh/config`, your keys
+  and ssh-agent, and `GIT_SSH_COMMAND` or `GIT_SSH` if the app starts
+  with them in its environment (your global Git config is ignored, so
+  not a `core.sshCommand` there). ssh never asks on the terminal the app
+  may have started from: it asks your own `SSH_ASKPASS` when your
+  environment names one (a passphrase dialog such as ksshaskpass or
+  ssh-askpass, as before), else nobody (`/dev/null`, which it can't
+  run), so a host key it hasn't seen, or a key's passphrase with no
+  agent holding it, makes the sync fail at once with ssh's message.
+  Answer those once in Terminal (`ssh -T git@github.com`, `ssh-add`);
+  the sync's message says so. A connection that stalls has no time
+  limit over ssh (that would take an option on your own ssh command
+  line): the sync waits until the network gives up.
+  The GitHub token goes only with a command whose remote is https on
+  github.com (`card::git::token_env`, for the sync's fetches and
+  pushes, a clone, and a partial clone's downloads of old versions):
+  never with an ssh one, not even in ssh's environment. When your environment names no ssh command, the
+  app's ssh adds `-o StrictHostKeyChecking=yes -o ForwardAgent=no -o
+  ClearAllForwardings=yes -o PermitLocalCommand=no` to what
+  `~/.ssh/config` says: it authenticates only to a host your ssh
+  already knows (checked before any key is offered), so a set naming a
+  host you never used fails with "Host key verification failed" before
+  that host sees a key, and it never forwards your agent or anything
+  else, nor runs a local command, whatever your config says for the
+  host a set names. A set can still name a host you do know (any in
+  `~/.ssh/known_hosts`): that host then sees your public keys and gets
+  the set's pushes.
+- A sync goes only where `remote.origin.url` says, the address the
+  app shows: a repository whose own settings send fetches or pushes
+  elsewhere (`remote.origin.pushurl`, `url.<base>.insteadOf` or
+  `pushInsteadOf`, a second `url`) doesn't sync, and the message names
+  them, unless the other address is the same GitHub repository (an
+  ssh `pushurl` for an https `origin` is fine). Opening the set's
+  history checks the same, since a partial clone downloads old
+  versions from `origin` as they are read
+  (`card::git_safety::origin_addresses`).
+- Every setting Git 2.54 lists whose name says it may run a program,
+  contact a host or read a path is classified in
+  `crates/card/src/git_settings_reviewed.tsv` (pinned, refused, never
+  read by the app's commands, harmless, or a known gap), and a test
+  fails when a newer Git lists one that isn't there.
+- On a shared set's repository Git starts no housekeeping of its own
+  (`maintenance.auto` and `gc.auto` are pinned off): under the set's
+  own `gc.*` and `maintenance.*` settings it could run a program
+  (`gc.recentObjectsHook`, which is refused) or prune objects at once
+  while the app writes ones it is about to commit. Each sync that goes
+  through packs the repository itself when it needs it (`git gc
+  --auto`), under Git's default thresholds and two-week grace, in the
+  foreground (`sync::engine`). The app's own history keeps Git's usual
+  housekeeping.
+- The app's own history, `.mtg/history.git`, is the app's on every
+  computer: each opening puts its settings back as `git init` writes
+  them if they hold anything else, and removes the files that make Git
+  read from elsewhere (`commondir`, `objects/info/alternates`,
+  `info/attributes`). A set moved, restored or copied to another
+  computer keeps its history.
+- A shared set's `.git` is yours, so the app changes nothing there; but
+  while its settings hold what no command line can override (a filter,
+  diff or merge driver or a hook under a name of its own, an
+  `include.path`, a proxy, TLS or cookie setting, a `protocol` rule, a
+  remote helper `remote.<name>.vcs`, a promisor remote other than
+  `origin`, a `gc.recentObjectsHook` or
+  `gc.repackFilter`, an ssh program of its own
+  `core.sshCommand` or way of calling ssh `ssh.variant`) or its folder
+  a link (outside `hooks/`), the app won't open its history or sync,
+  and says which and what to do: "the app won't use this set's Git
+  repository: it has settings or links that could make Git run
+  programs, send your GitHub sign-in elsewhere or write outside the set
+  (http.proxy): remove them (in Terminal, in the set's folder: git
+  config --unset-all <name>). Then open the set again". A repository set
+  up for **Git LFS** (`filter.lfs.*`, from `git lfs install --local`)
+  is told as such: the app doesn't support Git LFS, so use Git with Git
+  LFS yourself for that set, or keep it in a repository without LFS.
+  A `core.sshCommand` is told to be removed, with the key chosen in
+  `~/.ssh/config` (a `Host github.com` entry with an `IdentityFile`
+  line) or `GIT_SSH_COMMAND` instead: a folder from elsewhere could
+  name any program there, and honoring yours would mean honoring
+  theirs. Settings that run nothing (`http.postBuffer`,
+  `url.*.insteadOf`, `pull.rebase`) are fine.
+- A set folder another account on this computer owns (copied over, or
+  on a share that records another owner) opens and syncs as any other:
+  Git refuses a repository like that when it finds it by itself
+  ("detected dubious ownership"), but the app always names the
+  repository, and what its settings could do is what the app refuses
+  above.
 
 ### The README
 
@@ -444,7 +574,8 @@ writes one again, or brings the generated part up to date right away.
 The app uses the `git` command (macOS has it once Apple's Command Line
 Tools are installed: `xcode-select --install`; the app says so if it's
 missing). It ignores your global and system Git config (no hooks, no
-signing, no credential helpers), and sends the token to github.com as an
+signing, no credential helpers) and what a repository's own could run
+([above](#what-the-app-wont-use)), and, over https only, sends the token to github.com as an
 `Authorization` header in the environment, never in the repository's
 config or a command line. Your own `git` uses your own credentials
 (`gh auth login`, the Keychain helper) as usual. A transfer that stalls
@@ -534,6 +665,12 @@ it began).
   (what to ask, how to say it, "Keep Both" naming), `ai.rs` (the AI merge
   request and its checks), `github.rs` (the API through `curl`: device
   flow, repositories, GraphQL listing, collaborators, invitations).
+- `crates/card`: `git.rs` (every git command line, what it pins),
+  `git_settings_reviewed.tsv` (each of Git's settings that could run
+  something, and what the app does about it),
+  `git_safety.rs` (the app's own history made its own again, a shared
+  set's repository checked before use), `app_dir.rs` (`.mtg/`: its
+  names, no links in it), `history.rs`.
 - `crates/app/src/github/`: the account, the dialog (sign in, share,
   open, invite), the Resolve page and the AI merge request;
   `workspace/github.rs` and `workspace/sync_run.rs`: the commands, when

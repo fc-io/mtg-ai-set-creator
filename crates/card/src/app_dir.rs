@@ -9,10 +9,14 @@
 //! - a shared set never takes it from GitHub (`crates/sync`, `app_dir.rs`:
 //!   what comes in is left out by [`is_app_path`], in any letter case);
 //! - the app never follows a `.mtg` that is a link ([`unlink`]), which
-//!   would send its writes, and its deletions, out of the set. The two
-//!   places every opening of a set goes through call it: the set's lock
-//!   (`set_lock::SetLock::acquire`, first) and its history
-//!   (`history::History::open`).
+//!   would send its writes, and its deletions, out of the set, nor a link
+//!   anywhere in it ([`clear_links`]: the app makes none, and git or the
+//!   app would write through one, `.mtg/history.git/COMMIT_EDITMSG`
+//!   included). The two places every opening of a set goes through call
+//!   both: the set's lock (`set_lock::SetLock::acquire`, first) and its
+//!   history (`history::History::open`). What the app writes there later
+//!   goes through folders checked to be real ([`real_dir`]) to a new file
+//!   renamed into place ([`write_replacing`]).
 
 use std::path::{Path, PathBuf};
 
@@ -28,10 +32,14 @@ pub const PATHSPECS: [&str; 2] = [":(exclude,icase,glob).mt[g]", ":(exclude,icas
 /// app's folder: its first part is `.mtg` in any letter case, since a
 /// case-insensitive disk (macOS, Windows) puts `.MTG/x` in `.mtg/`. Also
 /// with what such disks leave out of a name (HFS+'s ignored code points,
-/// Windows' trailing dots and spaces) and as Windows' short name
-/// (`MTG~1`), which name the same folder there.
+/// Windows' trailing dots and spaces), with an NTFS stream after a `:`
+/// (`.mtg::$INDEX_ALLOCATION` is the folder itself), and as Windows'
+/// short names (`MTG~1`, and the hashed `MT1A2B~1` it falls back to),
+/// which name the same folder there: as git's `is_ntfs_dotgit` does for
+/// `.git`.
 pub fn is_app_path(path: &str) -> bool {
     let first = path.split(['/', '\\']).next().unwrap_or_default();
+    let first = first.split(':').next().unwrap_or_default();
     let name: String = first.chars().filter(|c| !hfs_ignored(*c)).collect();
     let name = name.trim_end_matches(['.', ' ']);
     name.eq_ignore_ascii_case(APP_DIR) || is_short_name(name)
@@ -43,10 +51,151 @@ fn hfs_ignored(c: char) -> bool {
     matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}')
 }
 
-/// `MTG~1`, `mtg~12`: the 8.3 name Windows may give `.mtg`.
+/// `MTG~1`, `mtg~12`: the 8.3 name Windows may give `.mtg`; or, past a
+/// few names alike, `MT` and four hex digits of a hash (`MT1A2B~1`). That
+/// hash isn't documented (git keeps one it measured per name), so any
+/// four hex digits count: a set's own folder is never named so.
 fn is_short_name(name: &str) -> bool {
     let Some((base, number)) = name.split_once('~') else { return false };
-    base.eq_ignore_ascii_case("mtg") && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+    let bytes = base.as_bytes();
+    let hashed =
+        bytes.len() == 6 && bytes[..2].eq_ignore_ascii_case(b"mt") && bytes[2..].iter().all(u8::is_ascii_hexdigit);
+    (base.eq_ignore_ascii_case("mtg") || hashed) && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Removes every link in `<root>/.mtg` (a symbolic link, or a junction on
+/// Windows), never what it points to, and anything there that is neither
+/// a file nor a folder (a pipe the app or git would wait on; the app and
+/// its git make no socket there either: git's only one is its file-system
+/// monitor's, which the app pins off). The app makes none, and it or git
+/// would read or write through them out of the set: a set from elsewhere
+/// can hold them (an unzipped folder, a clone made before shared sets left
+/// `.mtg/` out). Not inside the two stores that hold nearly all of `.mtg`
+/// ([`inside_a_store`]), so it looks at the app's own small state, not
+/// thousands of objects and snapshot files: taking the set's lock, which
+/// calls it, runs as a window opens the set. What was removed, relative to
+/// the set.
+pub fn clear_links(root: &Path) -> std::io::Result<Vec<String>> {
+    Ok(clear(root, "")?.0)
+}
+
+/// [`clear_links`] for `<root>/.mtg/<sub>` alone, the folder itself
+/// included: the history opening its own repository (`history.git`),
+/// where git writes (`COMMIT_EDITMSG`, logs, refs, the index), without
+/// walking the rest of `.mtg` each time.
+pub fn clear_links_in(root: &Path, sub: &str) -> std::io::Result<Vec<String>> {
+    Ok(clear(root, sub)?.0)
+}
+
+/// Whether the folder at `rel` (relative to `.mtg`) is one whose contents
+/// [`clear_links`] doesn't look at, the folder itself still checked:
+/// - an object folder of the history (`history.git/objects/<xx>`, `pack`):
+///   git writes each object and pack to a new file it creates and renames
+///   into place, never through one that is there, and removes a link
+///   rather than what it points to;
+/// - a snapshot (`snapshots/<commit>`): the snapshot writer makes each of
+///   its folders and files its own as it writes, and prunes without
+///   following links (`crate::frozen`).
+fn inside_a_store(rel: &str) -> bool {
+    let objects = rel
+        .strip_prefix("history.git/objects/")
+        .is_some_and(|rest| rest == "pack" || rest.len() == 2 && rest.bytes().all(|b| b.is_ascii_hexdigit()));
+    let snapshot = rel.strip_prefix("snapshots/").is_some_and(|rest| !rest.is_empty() && !rest.contains('/'));
+    objects || snapshot
+}
+
+/// [`clear_links_in`] (all of `.mtg` when `sub` is empty): what it
+/// removed, and how many entries it looked at.
+pub(crate) fn clear(root: &Path, sub: &str) -> std::io::Result<(Vec<String>, usize)> {
+    let mut removed = Vec::new();
+    let mut visited = 0;
+    let app = root.join(APP_DIR);
+    if !app.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !meta.is_symlink()) {
+        return Ok((removed, visited));
+    }
+    let remove = |path: &Path| std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path));
+    let start = if sub.is_empty() { app } else { app.join(sub) };
+    if !sub.is_empty() {
+        match start.symlink_metadata() {
+            Ok(meta) if meta.is_dir() && !meta.is_symlink() => {}
+            Ok(_) => {
+                remove(&start)?;
+                removed.push(format!("{APP_DIR}/{sub}"));
+            }
+            Err(_) => {}
+        }
+    }
+    let mut stack = vec![(start, sub.to_string())];
+    while let Some((dir, rel)) = stack.pop() {
+        if !dir.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !meta.is_symlink()) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            visited += 1;
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
+            let Ok(meta) = path.symlink_metadata() else { continue };
+            if meta.is_dir() && !meta.is_symlink() {
+                if !inside_a_store(&rel) {
+                    stack.push((path, rel));
+                }
+            } else if meta.is_symlink() || !meta.is_file() {
+                // Windows removes a link to a folder as a folder.
+                remove(&path)?;
+                removed.push(format!("{APP_DIR}/{rel}"));
+            }
+        }
+    }
+    if !removed.is_empty() {
+        removed.sort();
+        eprintln!(
+            "mtg-ai-set-creator: removed {} link(s) in {} the app didn't make ({}); what they pointed to is \
+             left as it was",
+            removed.len(),
+            root.join(APP_DIR).display(),
+            removed.join(", ")
+        );
+    }
+    Ok((removed, visited))
+}
+
+/// `<root>/.mtg/<rel>` (`/` between parts), made a folder at each level
+/// where it isn't one: a link or a file in the way is removed (never what
+/// a link points to), so what the app writes there stays in the set.
+pub fn real_dir(root: &Path, rel: &str) -> std::io::Result<PathBuf> {
+    let mut path = root.to_path_buf();
+    for part in std::iter::once(APP_DIR).chain(rel.split('/').filter(|part| !part.is_empty())) {
+        path.push(part);
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_dir() && !meta.is_symlink() => continue,
+            Ok(_) => std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir(&path))?,
+            Err(_) => {}
+        }
+        match std::fs::create_dir(&path) {
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => {}
+            other => other?,
+        }
+    }
+    Ok(path)
+}
+
+/// Writes `bytes` to `path` through a new file beside it renamed over it,
+/// so a link at `path` is replaced rather than written through.
+pub fn write_replacing(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let temp = path.with_file_name(crate::git_safety::unique(&format!(".{name}.new")));
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, bytes));
+    let renamed = written.and_then(|()| std::fs::rename(&temp, path));
+    if renamed.is_err() {
+        std::fs::remove_file(&temp).ok();
+    }
+    renamed
 }
 
 /// Removes `<root>/.mtg` when it is a link (a symbolic link, or a
@@ -90,10 +239,30 @@ mod tests {
             "\u{feff}.mtg",
             "MTG~1/x",
             "mtg~12",
+            ".mtg:stream/x",
+            ".mtg::$INDEX_ALLOCATION/x",
+            ".MTG . :x",
+            "MT1A2B~1/x",
+            "mtf00d~3",
         ] {
             assert!(is_app_path(path), "{path:?}");
         }
-        for path in ["mtg/x", "card/.mtg", "card/x.toml", ".mtgx/y", ".mt/g", "MTG~/x", "MTG~1a", "", ".git/x"] {
+        for path in [
+            "mtg/x",
+            "card/.mtg",
+            "card/x.toml",
+            ".mtgx/y",
+            ".mt/g",
+            "MTG~/x",
+            "MTG~1a",
+            "",
+            ".git/x",
+            ".mtgx:y",
+            "MTXYZW~1",
+            "MT1A2B",
+            "MT1A2B3~1",
+            "XT1A2B~1",
+        ] {
             assert!(!is_app_path(path), "{path:?}");
         }
     }
@@ -211,5 +380,53 @@ mod tests {
         history.commit("Edit .mtgx").unwrap();
         assert_eq!(history.git(&["show", "HEAD:.mtgx"]).unwrap(), "kept");
         assert_eq!(history.git(&["show", "HEAD:set.toml"]).unwrap(), "name = \"B\"\n");
+    }
+
+    /// Opening a set looks for links in the app's own state, never through
+    /// the thousands of files of the history's objects and the snapshots:
+    /// counted, not timed. The store folders themselves are still checked;
+    /// a link inside a snapshot is the snapshot writer's to replace.
+    #[cfg(unix)]
+    #[test]
+    fn opening_a_set_never_walks_its_object_store_or_snapshots() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("set"), dir.path().join("outside"));
+        std::fs::create_dir_all(&outside).unwrap();
+        let app = root.join(APP_DIR);
+        let snapshot = app.join("snapshots/0123456789abcdef0123456789abcdef01234567/card art");
+        for store in [app.join("history.git/objects/ab"), app.join("history.git/objects/pack"), snapshot.clone()] {
+            std::fs::create_dir_all(&store).unwrap();
+            for i in 0..1500 {
+                std::fs::write(store.join(format!("f{i}")), "x").unwrap();
+            }
+        }
+        std::fs::create_dir_all(app.join("agent/chats")).unwrap();
+        std::fs::write(app.join("session.toml"), "view = 1\n").unwrap();
+        symlink(outside.join("chat"), app.join("agent/chats/one.json")).unwrap();
+        symlink(&outside, app.join("history.git/objects/cd")).unwrap();
+        symlink(&outside, app.join("snapshots/fedcba9876543210fedcba9876543210fedcba98")).unwrap();
+        symlink(outside.join("art"), snapshot.join("planted.png")).unwrap();
+        let (removed, visited) = clear(&root, "").unwrap();
+        assert!(visited < 30, "looked at {visited} entries");
+        assert_eq!(
+            removed,
+            [
+                ".mtg/agent/chats/one.json",
+                ".mtg/history.git/objects/cd",
+                ".mtg/snapshots/fedcba9876543210fedcba9876543210fedcba98"
+            ]
+        );
+        assert!(snapshot.join("planted.png").symlink_metadata().is_ok(), "the snapshot writer's to replace");
+        // The history opening its own repository: that folder alone.
+        symlink(&outside, app.join("history.git/objects/ef")).unwrap();
+        symlink(&outside, app.join("session.json")).unwrap();
+        let (removed, visited) = clear(&root, "history.git").unwrap();
+        assert_eq!(removed, [".mtg/history.git/objects/ef"]);
+        assert!(visited < 10, "looked at {visited} entries");
+        // And `history.git` itself a link.
+        std::fs::remove_dir_all(app.join("history.git")).unwrap();
+        symlink(&outside, app.join("history.git")).unwrap();
+        assert_eq!(clear_links_in(&root, "history.git").unwrap(), [".mtg/history.git"]);
     }
 }

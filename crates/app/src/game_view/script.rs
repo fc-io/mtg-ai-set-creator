@@ -177,6 +177,15 @@ impl GameView {
         if moves.is_empty() { Ok(()) } else { self.record(moves, cx) }
     }
 
+    /// Up to `n` of `seat`'s cards that `fits`: from its hand first, then
+    /// from its library's top, so the table set up doesn't depend on what
+    /// the clock-seeded deal put in hand.
+    fn cards_of(&self, game: &Game, seat: usize, n: usize, fits: impl Fn(Option<&card::Card>) -> bool) -> Vec<Id> {
+        let side = &self.state.sides[seat];
+        let ids = side.hand.iter().chain(side.library.iter().rev()).copied();
+        ids.filter(|&id| fits(self.state.card(game, id))).take(n).collect()
+    }
+
     /// A few turns' worth of table for both seats: lands, creatures (some
     /// tapped, one with counters and a note), a token, a spell on the
     /// stack, cards in the graveyard and exile, life and poison.
@@ -186,25 +195,22 @@ impl GameView {
         for seat in [Game::opponent(viewer), viewer] {
             self.viewer = seat;
             self.act(Action::Draw { count: 4 }, cx)?;
-            let hand = self.state.sides[seat].hand.clone();
-            let card = |id: Id| self.state.card(&game, id);
-            let lands: Vec<Id> = hand.iter().copied().filter(|&id| is_land(card(id))).take(5).collect();
-            let creatures: Vec<Id> = hand
-                .iter()
-                .copied()
-                .filter(|&id| !is_land(card(id)) && card(id).is_some_and(card::stats::is_creature))
-                .take(3)
+            let lands = self.cards_of(&game, seat, 5, is_land);
+            let creatures = self.cards_of(&game, seat, 3, |c| !is_land(c) && c.is_some_and(card::stats::is_creature));
+            // The table refuses a move that names no card.
+            let moves: Vec<Action> = [&lands, &creatures]
+                .into_iter()
+                .filter(|ids| !ids.is_empty())
+                .map(|ids| to(ids.clone(), Zone::Battlefield, Some(seat)))
                 .collect();
-            self.record(
-                vec![
-                    to(lands.clone(), Zone::Battlefield, Some(seat)),
-                    to(creatures.clone(), Zone::Battlefield, Some(seat)),
-                ],
-                cx,
-            )?;
+            if !moves.is_empty() {
+                self.record(moves, cx)?;
+            }
             let mut tap: Vec<Id> = lands.iter().copied().take(3).collect();
             tap.extend(creatures.first());
-            self.act(Action::Tap { ids: tap }, cx)?;
+            if !tap.is_empty() {
+                self.act(Action::Tap { ids: tap }, cx)?;
+            }
             if let Some(&id) = creatures.last() {
                 self.act(Action::Counter { id, kind: "+1/+1".into(), delta: 2 }, cx)?;
             }

@@ -289,14 +289,17 @@ fn replay_of_a_game_still_on_shows_only_the_viewers_view(cx: &mut TestAppContext
     view.update(cx, |v, cx| {
         assert_eq!(v.state.priority, 0, "the bot handed the table to the person");
         let game = v.game.clone().unwrap();
-        let bot_hand = v.state.sides[1].hand.clone();
-        assert!(!bot_hand.is_empty());
+        // The bot's cards the person can't see: its hand (whatever it
+        // played) and its library's top, which a deal always has.
+        let side = &v.state.sides[1];
+        let hidden: Vec<Id> = side.hand.iter().copied().chain(side.library.last().copied()).collect();
         let explained = (0..game.log.len()).find(|&i| game.log[i].seat == 1 && !game.log[i].reason.is_empty());
         let explained = explained.expect("the bot explained a move");
         v.show_replay(None);
         assert_eq!(v.replay_lines, v.narrate(&game, Some(0)), "narrated as the person saw it");
-        let hidden = v.replay_state.sides[1].hand[0];
-        assert!(!v.sees(&v.replay_state.objects[hidden], object::Mode::Replay), "the bot's hand stays hidden");
+        for &id in &hidden {
+            assert!(!v.sees(&v.replay_state.objects[id], object::Mode::Replay), "the bot's cards stay hidden");
+        }
         assert!(v.reasoning(&game, explained, true).is_none(), "its reasons only with Show bot reasoning");
         v.reasoning = true;
         assert!(v.reasoning(&game, explained, true).is_some());
@@ -308,7 +311,7 @@ fn replay_of_a_game_still_on_shows_only_the_viewers_view(cx: &mut TestAppContext
         let game = v.game.clone().unwrap();
         v.show_replay(None);
         assert_eq!(v.replay_lines, v.narrate(&game, None));
-        assert!(v.sees(&v.replay_state.objects[hidden], object::Mode::Replay));
+        assert!(hidden.iter().all(|&id| v.sees(&v.replay_state.objects[id], object::Mode::Replay)));
         assert!(v.reasoning(&game, explained, true).is_some());
     });
 }
@@ -340,12 +343,14 @@ fn a_note_on_a_card_the_viewer_cant_see_stays_hidden(cx: &mut TestAppContext) {
     });
 }
 
-/// A play of seat 0's the judge comments on: a card from hand onto the
-/// battlefield by way of the graveyard, which no free hint settles. Its
-/// log index.
+/// A play of seat 0's the judge comments on: a non-land card from its
+/// library onto the battlefield by way of the graveyard, which no free
+/// hint settles (the hints on a move look at cards leaving a hand, and
+/// at the other seat's hidden ones). From the library, never the dealt
+/// hand, which may hold no non-land card ([`super::tests::library_spell`]).
+/// Its log index.
 fn commented_play(v: &mut GameView, cx: &mut Context<GameView>) -> usize {
-    let game = v.game.clone().unwrap();
-    let card = *v.state.sides[0].hand.iter().find(|&&id| !object::is_land(v.state.card(&game, id))).unwrap();
+    let card = super::tests::library_spell(v, 0);
     let to = |zone| Action::Move {
         ids: vec![card],
         to: zone,
@@ -456,5 +461,69 @@ fn one_unreadable_game_file_doesnt_empty_the_librarys_games(cx: &mut TestAppCont
         );
         assert_eq!(v.broken_games.len(), 1, "and the file that doesn't is shown");
         assert!(v.broken_games[0].file.contains(&broken));
+    });
+}
+
+#[gpui_kit::test]
+fn the_games_tab_at_a_constructed_game_holds_the_table_it_hides(cx: &mut TestAppContext) {
+    // A Play library with one constructed set and two decks of it.
+    let (library_dir, set_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let set = card::platform::canonical(set_dir.path()).unwrap();
+    std::fs::write(set.join("set.toml"), "name = 'Test'\ncode = 'TST'\n").unwrap();
+    std::fs::create_dir(set.join("card")).unwrap();
+    std::fs::write(set.join("card/alpha.toml"), "name = 'Alpha'\ntype_line = 'Creature'\nmana_cost = '{G}'\n").unwrap();
+    card::history::History::open(&set).unwrap().commit("Snapshot").unwrap();
+    let candidate =
+        card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into(), constructed: true };
+    let play = crate::draft_view::Play::open(Some(library_dir.path().to_owned()), &[candidate], vec![]);
+    let library = play.library.clone().unwrap();
+    for name in ["Ann", "Bo"] {
+        let stem = library.new_deck(name).unwrap();
+        let mut deck = library.deck(&stem).unwrap();
+        deck.set_count(card::decks::Part::Main, "TST:alpha", 40);
+        deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);
+        library.save_deck_and_commit(&stem, &deck).unwrap();
+    }
+    // Play Mode with a limited set too, whose page the Games tab opens.
+    let limited = sample_copy();
+    let view = cx.new(|cx| crate::draft_view::DraftView::play_mode(Some(limited.path().to_owned()), play, cx));
+    view.update(cx, |v, cx| v.open_constructed_games(cx));
+    let table = view.read_with(cx, |v, _| v.constructed_games().cloned()).unwrap();
+    let t = Rc::new(Scripted::new(MODEL));
+    let _held = t.hold();
+    table.update(cx, |v, cx| {
+        v.set_transport(t.clone());
+        v.refresh();
+        v.setup.who = [Who::You, Who::Llm];
+        v.setup.first = Some(1);
+        v.start(cx).unwrap();
+    });
+    until_asked(cx, &t, 1);
+    table.update(cx, |v, _| assert!(v.busy && v.ai.thinking.is_some()));
+    // At the constructed game while its bot thinks, the Games tab shows
+    // the limited set's games: the constructed table is out of sight.
+    view.update(cx, |v, cx| v.open_games(cx));
+    table.update(cx, |v, _| {
+        assert!(!v.busy, "the hidden table's move is dropped");
+        assert_eq!(v.opponent_status(false).as_deref(), Some("The opponent’s move was interrupted · Resume"));
+    });
+    settle(cx);
+    assert_eq!(t.roles().len(), 1, "and nothing more is asked unseen");
+}
+
+#[gpui_kit::test]
+fn one_unreadable_game_file_doesnt_empty_a_sets_games(cx: &mut TestAppContext) {
+    let set = sample_copy();
+    let made = game_with(cx, set.path(), [Who::You, Who::Person], 0, &Rc::new(Scripted::none()));
+    let id = made.update(cx, |v, _| v.game.as_ref().unwrap().id.clone());
+    let broken = format!("{id}0");
+    std::fs::write(set.path().join(store::DIR).join(format!("{broken}.json")), "{ half a sync").unwrap();
+    let view = cx.new(|cx| GameView::new(set.path().to_owned(), cx));
+    view.update(cx, |v, _| {
+        let ids: Vec<&str> = v.games.iter().map(|g| g.id.as_str()).collect();
+        assert_eq!(ids, [id.as_str()], "the game that reads stays listed");
+        assert_eq!(v.broken_games.len(), 1, "and the file that doesn't is shown");
+        assert_eq!(v.broken_games[0].file, format!("games/{broken}.json"));
+        assert_eq!(v.error, None, "not an error for the whole page");
     });
 }

@@ -166,7 +166,10 @@ pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = path.with_file_name(format!(".{name}.tmp"));
     std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)
+    // A rename that fails leaves the temporary file this wrote: not kept.
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        std::fs::remove_file(&tmp).ok();
+    })
 }
 
 /// `text` with its top-level `key` set to the string `value`, the rest of
@@ -290,6 +293,24 @@ pub fn create_card_in(root: &Path, folder: &str, card: &Card) -> std::io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_write_whose_rename_fails_leaves_no_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder where the file goes, with something in it: the
+        // temporary file is written, and the rename over the folder fails.
+        let path = dir.path().join("deck.toml");
+        std::fs::create_dir_all(path.join("inside")).unwrap();
+        assert!(atomic_write(&path, "name = 'Burn'").is_err());
+        assert!(!dir.path().join(".deck.toml.tmp").exists(), "its temporary file is gone");
+        assert!(path.join("inside").is_dir(), "what was there is left as it was");
+        // A temporary file that can't be written (a folder in its place)
+        // is never removed: it isn't this write's.
+        let other = dir.path().join("other.toml");
+        std::fs::create_dir_all(dir.path().join(".other.toml.tmp")).unwrap();
+        assert!(atomic_write(&other, "x").is_err());
+        assert!(dir.path().join(".other.toml.tmp").is_dir());
+    }
 
     #[test]
     fn slugs() {

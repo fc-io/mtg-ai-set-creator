@@ -70,12 +70,8 @@ fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
-    ensure!(!meta.is_symlink(), "Game history cannot use symbolic links");
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        ensure!(meta.file_attributes() & 0x400 == 0, "Game history cannot use reparse points");
-    }
+    // A symbolic link or a junction; a OneDrive file is fine.
+    ensure!(!crate::platform::is_link(&meta), "Game history cannot use symbolic links");
     Ok(Some(meta))
 }
 
@@ -108,7 +104,66 @@ pub fn read(root: &Path, id: &str) -> Result<Game> {
         .with_context(|| format!("Missing {DIR}/{id}.json"))
 }
 
-/// Newest first. A broken or newer-format log is an error, not a missing game.
+/// A file in a `games/` folder (a set's or the Play library's) that
+/// doesn't read ([`report`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrokenFile {
+    /// Relative to the folder `games/` is in: `games/x.json`.
+    pub file: String,
+    pub error: String,
+}
+
+/// A `games/` folder's games ([`report`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GamesReport {
+    /// Newest first.
+    pub games: Vec<Game>,
+    /// The files that don't read, by name: shown, not fatal.
+    pub broken: Vec<BrokenFile>,
+}
+
+/// Every game in `root`'s `games/` that reads ([`read`]), newest first,
+/// and each file that doesn't with why: one broken file (a newer
+/// version's, a hand edit, a half-synced copy) never hides the rest, as it
+/// does for [`load`]. Hidden files (a save under way) and other files are
+/// left out. For a list to show; never an error.
+pub fn report(root: &Path) -> GamesReport {
+    let mut report = GamesReport::default();
+    let dir = root.join(DIR);
+    let broken = |file: String, error: String| BrokenFile { file, error };
+    let entries = match dir.symlink_metadata() {
+        Err(err) if err.kind() == ErrorKind::NotFound => return report,
+        Ok(meta) if meta.is_dir() => fs::read_dir(&dir),
+        Ok(_) => Err(std::io::Error::other("it isn't a folder")),
+        Err(err) => Err(err),
+    };
+    let entries = match entries {
+        Ok(entries) => entries,
+        Err(err) => {
+            report.broken.push(broken(DIR.to_owned(), format!("Can't list {DIR}: {err}")));
+            return report;
+        }
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            let file = format!("{DIR}/{}", name.to_string_lossy());
+            report.broken.push(broken(file, "Its file name isn't UTF-8.".into()));
+            continue;
+        };
+        let Some(id) = name.strip_suffix(".json").filter(|_| !name.starts_with('.')) else { continue };
+        match read(root, id) {
+            Ok(game) => report.games.push(game),
+            Err(err) => report.broken.push(broken(format!("{DIR}/{id}.json"), format!("{err:#}"))),
+        }
+    }
+    report.games.sort_unstable_by(|a, b| b.id.cmp(&a.id));
+    report.broken.sort_by(|a, b| a.file.cmp(&b.file));
+    report
+}
+
+/// Newest first. A broken or newer-format log is an error, not a missing
+/// game: for reading every game or none; [`report`] lists what reads.
 pub fn load(root: &Path) -> Result<Vec<Game>> {
     let dir = root.join(DIR);
     if !directory_exists(&dir)? {

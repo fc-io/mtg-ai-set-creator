@@ -169,3 +169,48 @@ fn a_draft_still_dealing_when_setup_is_left_is_dropped(cx: &mut TestAppContext) 
     });
     assert!(saved(root).is_empty());
 }
+
+#[gpui_kit::test]
+fn a_draft_dealt_in_the_background_keeps_its_art_when_the_file_changes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    new_set(root);
+    // Pinned, saved and opened in the background, as the app deals.
+    let view = setup(cx, root, &draft());
+    view.update(cx, |v, cx| v.start(cx).unwrap());
+    cx.run_until_parked();
+    let d = view.read_with(cx, |v, _| v.current.clone().expect("dealt"));
+    assert!(d.deal.commit.is_some());
+    view.update(cx, |v, _| assert_eq!(v.card_root(&d), root, "nothing changed: drawn from the set"));
+    write(root, "card art/Bear.png", "new bear");
+    view.update(cx, |v, cx| v.files_changed(&[root.join("card art/Bear.png")].into(), None, false, cx));
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        assert_eq!(v.card_root(&d), snapshot(root, &d));
+        assert_eq!(fs::read_to_string(v.card_root(&d).join("card art/Bear.png")).unwrap(), "old bear");
+    });
+}
+
+#[gpui_kit::test]
+fn a_change_while_the_drafts_version_is_read_starts_no_second_read(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let d = pinned_draft(root);
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    view.update(cx, |v, cx| {
+        v.activate(store::read(root, &d.id).unwrap(), true);
+        v.drive(cx);
+        let reads = v.frozen.generation;
+        // A pick saves the draft's file, and the art is painted, while its
+        // version is read (which may be downloading old versions).
+        write(root, "card art/Bear.png", "new bear");
+        let changed = [root.join(format!("drafts/{}.json", d.id)), root.join("card art/Bear.png")];
+        v.files_changed(&changed.into(), None, false, cx);
+        assert_eq!(v.frozen.generation, reads, "no second read while one runs");
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        assert_eq!(v.card_root(&d), snapshot(root, &d));
+        assert_eq!(fs::read_to_string(v.card_root(&d).join("card art/Bear.png")).unwrap(), "old bear");
+    });
+}

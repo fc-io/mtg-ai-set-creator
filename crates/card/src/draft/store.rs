@@ -73,12 +73,8 @@ fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         result => result?,
     };
-    ensure!(!meta.is_symlink(), "Draft history cannot use symbolic links");
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        ensure!(meta.file_attributes() & 0x400 == 0, "Draft history cannot use reparse points");
-    }
+    // A symbolic link or a junction; a OneDrive file is fine.
+    ensure!(!crate::platform::is_link(&meta), "Draft history cannot use symbolic links");
     Ok(Some(meta))
 }
 

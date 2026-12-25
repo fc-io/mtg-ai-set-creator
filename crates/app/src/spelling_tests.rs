@@ -205,6 +205,32 @@ fn the_apps_words_are_in_american_english() {
     );
 }
 
+/// Play Mode's bots are "LLM bots" and "Non-LLM bots": the one that calls
+/// no model is never a "local bot" on screen or in the docs (the stored
+/// `Source::Local` keeps its name).
+#[test]
+fn the_bots_without_a_model_are_never_called_local() {
+    let root = repo();
+    let mut problems = Vec::new();
+    let mut sources = Vec::new();
+    files(&root.join("crates/app/src"), "rs", &mut sources);
+    for path in sources.into_iter().filter(|path| !path.ends_with("spelling_tests.rs")) {
+        let src = std::fs::read_to_string(&path).unwrap();
+        for literal in string_literals(&src).into_iter().filter(|l| l.to_lowercase().contains("local bot")) {
+            problems.push(format!("{}: {literal}", path.display()));
+        }
+    }
+    let mut docs = vec![root.join("README.md")];
+    files(&root.join("docs"), "md", &mut docs);
+    for path in docs {
+        let text = std::fs::read_to_string(&path).unwrap();
+        for (n, line) in text.lines().enumerate().filter(|(_, line)| prose(line).to_lowercase().contains("local bot")) {
+            problems.push(format!("{}:{}: {line}", path.display(), n + 1));
+        }
+    }
+    assert!(problems.is_empty(), "say Non-LLM bot:\n{}", problems.join("\n"));
+}
+
 #[test]
 fn the_scan_finds_literals_and_skips_comments() {
     let src = "// colour\nlet a = \"Colour\"; let c = '\"'; /* grey */ let b = r#\"grey \"x\"\"#;\nfn f<'a>() {}";

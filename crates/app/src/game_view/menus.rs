@@ -179,7 +179,9 @@ impl GameView {
                 item("Turn Face Down", (sides == 1).then_some("f"), Act::FaceDown)
             });
         }
-        items.push(item("Note…", Some("n"), Act::Note));
+        if self.marks_shown(o, Mode::Live) {
+            items.push(item("Note…", Some("n"), Act::Note));
+        }
         if !zone.public() && seen {
             items.push(item("Reveal", Some("r"), Act::Reveal));
         }
@@ -285,7 +287,8 @@ impl GameView {
                 self.record(actions, cx)
             }
             Act::Note => {
-                self.ask(Prompt::Note(id), &o.note, "A note on the card: +2/+2 until end of turn");
+                let note = self.note_to_edit(id)?;
+                self.ask(Prompt::Note(id), &note, "A note on the card: +2/+2 until end of turn");
                 Ok(())
             }
             Act::Reveal => self.act(Action::Reveal { ids }, cx),

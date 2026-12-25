@@ -93,8 +93,7 @@ fn open(
     cx: &mut App,
 ) -> anyhow::Result<Entity<DraftView>> {
     if let Some((handle, view)) = play_mode(cx) {
-        let candidates = candidates(&editors);
-        view.update(cx, |view, cx| view.refresh_sets(&candidates, editors, cx));
+        view.update(cx, |view, cx| view.refresh_sets(editors, cx));
         if let Some(set) = set
             && (switch || view.read(cx).limited().is_none())
         {
@@ -208,13 +207,9 @@ impl Simulator {
                     this.placement = Some(placement);
                 }
             }),
-            // Editors may have opened sets meanwhile: list them first, and
-            // register new ones.
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
-                    let editors = switcher::open_sets(None, cx);
-                    let candidates = candidates(&editors);
-                    this.view.update(cx, |view, cx| view.refresh_sets(&candidates, editors, cx));
+                    this.activated(cx);
                 }
             }),
             cx.on_window_closed(move |cx, id| {
@@ -241,6 +236,13 @@ impl Simulator {
         this.watch_limited(limited, cx);
         this.watch_library(cx);
         this
+    }
+
+    /// The window came to the front: editors may have opened sets meanwhile,
+    /// to list first and, when new to Play Mode, to register.
+    fn activated(&mut self, cx: &mut Context<Self>) {
+        let editors = switcher::open_sets(None, cx);
+        self.view.update(cx, |view, cx| view.refresh_sets(editors, cx));
     }
 
     /// The window is going: remember where it was, and commit what waits.

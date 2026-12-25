@@ -1,7 +1,18 @@
 //! What differs on Windows, in one place for every crate: starting the
 //! command-line tools the app runs (`git`, `curl`, `codex`, …) without a
-//! console window, absolute paths without the `\\?\` prefix, and the file
-//! names Windows keeps for its devices.
+//! console window, absolute paths without the `\\?\` prefix, the file
+//! names Windows keeps for its devices, and what counts as a link.
+
+/// Whether `meta` (from `symlink_metadata`, which doesn't follow links)
+/// is a link: a symbolic link, or on Windows also a junction. std's
+/// `FileType` takes a reparse point for a link exactly when it names
+/// another place (a symbolic link's or a junction's tag); a file or folder
+/// that is a reparse point of another kind, such as everything OneDrive
+/// keeps (Documents, by default on Windows 11), is a file or a folder.
+/// Never test Windows' reparse-point attribute instead: OneDrive sets it.
+pub fn is_link(meta: &std::fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
+}
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -51,6 +62,23 @@ pub fn is_device_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_a_link_wherever_it_points_and_nothing_else_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, folder) = (dir.path().join("file"), dir.path().join("folder"));
+        std::fs::write(&file, "x").unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        for (name, target) in
+            [("to-file", file.clone()), ("to-folder", folder.clone()), ("dangling", dir.path().join("none"))]
+        {
+            std::os::unix::fs::symlink(target, dir.path().join(name)).unwrap();
+        }
+        let link = |name: &str| is_link(&dir.path().join(name).symlink_metadata().unwrap());
+        assert!(link("to-file") && link("to-folder") && link("dangling"));
+        assert!(!link("file") && !link("folder"));
+    }
 
     #[test]
     fn windows_device_names_are_known_in_any_case_and_with_any_extension() {

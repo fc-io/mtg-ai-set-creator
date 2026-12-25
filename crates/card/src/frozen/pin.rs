@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::Card;
@@ -46,14 +47,33 @@ impl Pin {
 }
 
 /// How long a new deal or game waits for [`pin_within`]: past it, it is
-/// dealt unpinned.
-pub const PIN_WAIT: Duration = Duration::from_secs(5);
+/// dealt unpinned. Five seconds in the app; in tests (this crate's, and
+/// those of crates that turn on its `test-waits` feature for theirs, as
+/// the app does) two minutes, so a test that means a pin to succeed never
+/// fails because the machine is slow or loaded. A test that means a pin to
+/// give up passes a short wait of its own.
+pub const PIN_WAIT: Duration =
+    if cfg!(any(test, feature = "test-waits")) { Duration::from_secs(120) } else { Duration::from_secs(5) };
 
 /// How many times a pin records what changed, at most: while files keep
 /// changing (art being painted), what the newest commit then lacks is
 /// followed live ([`Pin::live`]).
-const TRIES: usize = 4;
+pub(super) const TRIES: usize = 4;
 const RETRY_AFTER: Duration = Duration::from_millis(150);
+
+#[cfg(test)]
+thread_local! {
+    /// A test's pause between tries in place of [`RETRY_AFTER`], long
+    /// enough that holding the editor's history across tries would show.
+    pub(super) static RETRY_PAUSE: std::cell::Cell<Duration> = const { std::cell::Cell::new(RETRY_AFTER) };
+}
+
+fn retry_after() -> Duration {
+    #[cfg(test)]
+    return RETRY_PAUSE.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    RETRY_AFTER
+}
 
 /// Pins `cards` (stem to frozen card, as a deal or a game keeps them) to
 /// the history of the set at `root`, never failing: the files their
@@ -73,92 +93,138 @@ const RETRY_AFTER: Duration = Duration::from_millis(150);
 pub fn pin(root: &Path, cards: &BTreeMap<String, Card>) -> Pin {
     match try_pin(root, cards) {
         Ok(pin) => pin,
+        Err(err) if format!("{err:#}").contains(history::TOO_LONG) => {
+            Pin::Unpinned(super::unpinned("recording this version of the set took too long."))
+        }
         Err(err) => {
             Pin::Unpinned(super::unpinned(format!("the set's history couldn't record this version ({err:#}).")))
         }
     }
 }
 
-/// [`pin`], waiting at most `wait` for it (on a thread of its own): past
-/// that, [`Pin::Unpinned`], while the commit, if one was under way,
-/// finishes by itself. It records only what the editor would record
-/// anyway, so nothing is lost either way.
+/// [`pin`], giving up after `wait`: [`Pin::Unpinned`], with the git
+/// command then running ended, along with what it started
+/// ([`history::until`]), so nothing is left that could still record the
+/// set. A commit it ends records nothing; what it would have recorded the
+/// editor records anyway.
 pub fn pin_within(root: &Path, cards: &BTreeMap<String, Card>, wait: Duration) -> Pin {
-    let (send, receive) = std::sync::mpsc::channel();
-    let (root, cards) = (root.to_path_buf(), cards.clone());
-    let spawned = std::thread::Builder::new().name("pin".into()).spawn(move || {
-        let _ = send.send(pin(&root, &cards));
-    });
-    if let Err(err) = spawned {
-        return Pin::Unpinned(super::unpinned(format!("couldn't record this version ({err}).")));
+    if wait.is_zero() {
+        return Pin::Unpinned(super::unpinned("recording this version of the set took too long."));
     }
-    receive
-        .recv_timeout(wait)
-        .unwrap_or_else(|_| Pin::Unpinned(super::unpinned("recording this version of the set took too long.")))
+    history::until(Instant::now() + wait, || pin(root, cards))
+}
+
+/// Takes `lock`, waiting for it no longer than the work's deadline
+/// ([`history::deadline`]): past it, [`history::TOO_LONG`].
+fn lock_until<T>(lock: &Mutex<T>) -> anyhow::Result<std::sync::MutexGuard<'_, T>> {
+    loop {
+        match lock.try_lock() {
+            Ok(guard) => return Ok(guard),
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => return Ok(poisoned.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if history::deadline().is_some_and(|deadline| Instant::now() >= deadline) {
+                    anyhow::bail!(history::TOO_LONG);
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+    }
+}
+
+/// The set's history as a pin uses it: the editor's, when an editor of
+/// this app has the set open, locked only for each step, so the editor's
+/// own uses of it (some on the UI thread) never wait long behind a pin;
+/// else one of its own, whose commits wait a while for another writer's
+/// `index.lock`, one at a time with Play Mode's other commits in this app
+/// (`play::COMMITS`).
+enum Set {
+    Editor(Arc<Mutex<History>>),
+    Own(History),
+}
+
+impl Set {
+    /// Runs `step` on the history, letting go of the editor's after it.
+    fn with<T>(&self, step: impl FnOnce(&History) -> anyhow::Result<T>) -> anyhow::Result<T> {
+        match self {
+            Set::Editor(editor) => step(&*lock_until(editor)?),
+            Set::Own(history) => {
+                let _one = lock_until(&crate::play::COMMITS)?;
+                history::wait_for_lock(|| step(history))
+            }
+        }
+    }
 }
 
 fn try_pin(root: &Path, cards: &BTreeMap<String, Card>) -> anyhow::Result<Pin> {
-    let editor = history::shared(root);
-    let foreign = editor.is_none() && crate::set_lock::holder(root).is_some();
-    let guard;
-    let own;
-    let history: &History = match &editor {
-        Some(editor) => {
-            guard = editor.lock().unwrap_or_else(|e| e.into_inner());
-            &guard
-        }
-        None => {
-            own = History::open(root)?;
-            &own
-        }
+    let set = match history::shared(root) {
+        Some(editor) => Set::Editor(editor),
+        None => Set::Own(History::open(root)?),
     };
+    let foreign = matches!(set, Set::Own(_)) && crate::set_lock::holder(root).is_some();
     let needs = Needs::new(cards.values());
     let live = needs.live(root);
-    let ids = crate::card_ids::ids(root);
-    let card_files: Vec<String> = cards
-        .keys()
-        .filter(|stem| !stem.starts_with(SYNTHETIC))
-        .filter_map(|stem| match crate::card_ids::lookup(&ids, stem) {
-            crate::card_ids::Lookup::Found(id) => Some(crate::paths::rel(root, &id.path)),
-            _ => None,
-        })
-        .collect();
-    let relevant = |path: &str| {
-        card_files.iter().any(|file| file == path) || live.reads(&needs, path) || needs.art_version(&live.art_dir, path)
+    // A changed file is a dealt card's when its path in the card folder,
+    // or its name, is a dealt card's id (`card_ids`): no listing of every
+    // card under the pin's deadline. Another card of the same name in
+    // another folder may be recorded too, as the editor would anyway.
+    let cards_dir = crate::folders::cards_dir_name(root);
+    let dealt = |path: &str| {
+        let Some(rel) = path.strip_prefix(cards_dir).and_then(|rest| rest.strip_prefix('/')) else { return false };
+        let Some(id) = rel.strip_suffix(".toml") else { return false };
+        let name = id.rsplit('/').next().unwrap_or(id);
+        cards.keys().filter(|stem| !stem.starts_with(SYNTHETIC)).any(|stem| stem == id || stem == name)
+    };
+    let relevant = |path: &str| dealt(path) || live.reads(&needs, path) || needs.art_version(&live.art_dir, path);
+    let changed = |history: &History| -> anyhow::Result<Vec<String>> {
+        Ok(history.changed_files()?.into_iter().filter(|path| relevant(path)).collect())
     };
     let held = history::held(root);
-    let mut followed: Vec<String> =
-        if foreign { history.changed_files()?.into_iter().filter(|path| relevant(path)).collect() } else { Vec::new() };
-    let mut tries = 0;
-    while !foreign {
-        let changed: Vec<String> = history.changed_files()?.into_iter().filter(|path| relevant(path)).collect();
-        if changed.is_empty() {
-            break;
-        }
-        tries += 1;
-        if tries > TRIES {
-            // Still changing: followed live from the newest commit.
-            followed = changed;
-            break;
-        }
-        let message = history::describe_changes(root, "Edit", &changed);
-        match history.commit_files(&message, &changed) {
-            // Recorded: the loop looks at what changed since.
-            Ok(Some(_)) => {}
-            // A merge in progress left them.
-            Ok(None) if tries < TRIES => std::thread::sleep(RETRY_AFTER),
-            Ok(None) => {
-                return Ok(Pin::Unpinned(super::unpinned(format!(
-                    "{} of the files its cards are drawn from couldn't be recorded (is a merge in progress?)",
-                    changed.len()
-                ))));
+    let mut followed = if foreign { set.with(changed)? } else { Vec::new() };
+    // In a set another app has open, nothing is recorded.
+    let (mut recorded, mut failed) = (0, 0);
+    if !foreign {
+        loop {
+            // One step on the history at a time, so the editor's is let go
+            // of between them, and while waiting for another writer.
+            let (files, result) = set.with(|history| {
+                let files = changed(history)?;
+                if files.is_empty() || recorded == TRIES {
+                    return Ok((files, None));
+                }
+                let message = history::describe_changes(root, "Edit", &files);
+                let result = history.commit_files(&message, &files);
+                Ok((files, Some(result)))
+            })?;
+            match result {
+                None if files.is_empty() => break,
+                None => {
+                    // Still changing: followed live from the newest commit.
+                    followed = files;
+                    break;
+                }
+                // Recorded: the loop looks at what changed since.
+                Some(Ok(Some(_))) => recorded += 1,
+                // A merge in progress left them, or another writer had the
+                // index.
+                Some(result) => {
+                    failed += 1;
+                    if failed < TRIES {
+                        if history::deadline().is_some_and(|deadline| Instant::now() + retry_after() >= deadline) {
+                            anyhow::bail!(history::TOO_LONG);
+                        }
+                        std::thread::sleep(retry_after());
+                        continue;
+                    }
+                    result?;
+                    return Ok(Pin::Unpinned(super::unpinned(format!(
+                        "{} of the files its cards are drawn from couldn't be recorded (is a merge in progress?)",
+                        files.len()
+                    ))));
+                }
             }
-            // Another writer (the editor's commit) had the index.
-            Err(_) if tries < TRIES => std::thread::sleep(RETRY_AFTER),
-            Err(err) => return Err(err),
         }
     }
-    let Ok(head) = history.git(&["rev-parse", "-q", "--verify", "HEAD^{commit}"]) else {
+    let Ok(head) = set.with(|history| history.git(&["rev-parse", "-q", "--verify", "HEAD^{commit}"])) else {
         return Ok(Pin::Unpinned(super::unpinned("the set's history has no versions yet.")));
     };
     let commit = head.trim().to_string();
@@ -174,7 +240,7 @@ fn try_pin(root: &Path, cards: &BTreeMap<String, Card>) -> anyhow::Result<Pin> {
 /// out, its cards drawn live; so is one with files followed live
 /// ([`Pin::live`]: a game keeps those for its own set only), and every
 /// set once [`PIN_WAIT`] has passed for all of them together
-/// ([`pin_within`]).
+/// ([`pin_within`]): none is started after that.
 pub fn pin_constructed(game: &mut Game, sets: &crate::play::Sets) {
     let deadline = Instant::now() + PIN_WAIT;
     for set in sets.list() {
@@ -188,6 +254,9 @@ pub fn pin_constructed(game: &mut Game, sets: &crate::play::Sets) {
             continue;
         }
         let wait = deadline.saturating_duration_since(Instant::now());
+        if wait.is_zero() {
+            break;
+        }
         let pin = pin_within(&set.path, &cards, wait);
         if let Some(commit) = pin.commit().filter(|_| pin.live().is_empty()) {
             game.set_commits.insert(set.code.clone(), commit);

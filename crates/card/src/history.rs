@@ -21,9 +21,8 @@
 //! many ([`History::prefetch`]) fetches them in one go.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail};
 
@@ -31,6 +30,15 @@ use crate::attribution::AgentMark;
 
 mod versions;
 pub use versions::{FileLogs, FileVersions};
+#[path = "history_run.rs"]
+mod run;
+pub(crate) use run::download;
+use run::download_turn;
+pub use run::{
+    FETCH_MOST, FETCH_STALL, FETCH_TOO_LONG, LOCK_WAIT, STALLED, TOO_LONG, cancellable, cancelled, deadline, until,
+    wait_for_lock,
+};
+use run::{retry_locked, run_until};
 
 /// The app's folder in a set.
 pub const APP_DIR: &str = ".mtg";
@@ -41,32 +49,18 @@ pub const EXCLUDE: &str = ".mtg/\nexport/\n.DS_Store\n*.partial\n";
 /// (`crates/sync`, one path per line): never committed until settled.
 pub const HELD: &str = ".mtg/sync/held";
 
+/// The repositories a download started in, one entry per download: for
+/// tests to count them.
+#[cfg(test)]
+pub(crate) static DOWNLOADS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
 /// What reading an old version of a partial clone's file says when it
 /// isn't downloaded and GitHub can't be reached.
 pub const NOT_DOWNLOADED: &str = "This old version isn't downloaded yet, and GitHub can't be reached.";
 
-/// How long one download of old versions may take
-/// ([`History::fetch_objects`]): past it, git is stopped and those
-/// versions are [`NOT_DOWNLOADED`].
-pub const FETCH_DEADLINE: Duration = if cfg!(test) { Duration::from_secs(10) } else { Duration::from_secs(60) };
-
-/// How long a commit waits while another git process (the editor's
-/// commit, a sync, a pin) holds the index's lock, `index.lock`.
-pub const LOCK_WAIT: Duration = Duration::from_secs(3);
-
-/// Runs `commit` again while another git process holds the index's lock,
-/// for [`LOCK_WAIT`] at most.
-fn retry_locked<T>(mut commit: impl FnMut() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    let start = Instant::now();
-    loop {
-        match commit() {
-            Err(err) if format!("{err:#}").contains("index.lock") && start.elapsed() < LOCK_WAIT => {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            result => return result,
-        }
-    }
-}
+/// How many old versions one download asks for: each that finishes is
+/// kept, whatever happens to the next.
+const FETCH_BATCH: usize = 1000;
 
 /// The histories editors of this process have open, by set folder.
 type Shared = Vec<(PathBuf, Weak<Mutex<History>>)>;
@@ -101,7 +95,8 @@ static FETCH_ENV: OnceLock<fn() -> Env> = OnceLock::new();
 
 /// Sets where a partial clone's git commands get the environment that
 /// lets them fetch from GitHub (the account's token, `crates/sync`'s
-/// `Auth::env`); the app sets it once, at start.
+/// `Auth::env`); the app sets it once, at start. Given only to a command
+/// whose `origin` is https on github.com ([`crate::git::token_env`]).
 pub fn set_fetch_env(env: fn() -> Env) {
     FETCH_ENV.set(env).ok();
 }
@@ -151,6 +146,32 @@ pub struct Entry {
     /// via Agent (Codex gpt-5.2-codex · high)" ([`crate::news::Who`]).
     pub who: crate::news::Who,
 }
+
+/// The lock file `err` (a git command's) says is in the way: git's
+/// "Unable to create '<file>': File exists", for `index.lock`, a ref's
+/// `.lock` or `config.lock`.
+pub fn lock_in_the_way(err: &anyhow::Error) -> Option<PathBuf> {
+    let text = format!("{err:#}");
+    let start = text.find("Unable to create '")? + "Unable to create '".len();
+    let end = start + text[start..].find("': File exists")?;
+    Some(PathBuf::from(&text[start..end]))
+}
+
+/// How the editor's note about a lock in the way starts ([`blocked_notice`]).
+pub const BLOCKED: &str = "The set's history isn't recording changes";
+
+/// The note for a history whose commits keep failing on `lock`
+/// ([`History::blocked_by`]): what is in the way, and what to do.
+pub fn blocked_notice(lock: &Path) -> String {
+    format!(
+        "{BLOCKED}: {} is in the way. If no other git is working on this set, delete that file.",
+        lock.display() // slash-ok: a file on this computer, to find and delete
+    )
+}
+
+/// Each history whose last commits failed on a lock in the way: its
+/// repository, the lock, and how many failed on it in a row.
+static BLOCKED_BY: Mutex<Vec<(PathBuf, PathBuf, u32)>> = Mutex::new(Vec::new());
 
 /// Who made a commit: the agent, or you (edits, restores, deletions).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,12 +231,20 @@ pub struct History {
     shared: bool,
     /// A partial clone ([`is_partial`]).
     partial: bool,
+    /// A partial clone's `origin` as its downloads reach it
+    /// ([`crate::git::origin_url`]): whether they may carry the token.
+    origin: Option<String>,
 }
 
 /// Whether the set at `root` is shared: its `.git` is marked
 /// `mtg.sync = true` (written by `crates/sync` when it shares or clones).
+/// Never a `.git` that is a link (to another set's repository, say).
 pub fn is_shared(root: &Path) -> bool {
-    let Ok(config) = std::fs::read_to_string(root.join(".git").join("config")) else { return false };
+    let dot_git = root.join(".git");
+    if !dot_git.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+        return false;
+    }
+    let Ok(config) = std::fs::read_to_string(dot_git.join("config")) else { return false };
     let mut in_mtg = false;
     for line in config.lines().map(str::trim) {
         if line.starts_with('[') {
@@ -252,8 +281,12 @@ impl History {
         crate::app_dir::unlink(root)?;
         if is_shared(root) {
             let git_dir = root.join(".git");
+            // Nothing its config or folder could make git do
+            // (`crate::git_safety`).
+            crate::git_safety::check_shared(&git_dir)?;
             let partial = is_partial(&git_dir);
-            let history = History { root: root.to_path_buf(), git_dir, shared: true, partial };
+            let origin = partial.then(|| crate::git::origin_url(&git_dir)).flatten();
+            let history = History { root: root.to_path_buf(), git_dir, shared: true, partial, origin };
             if history.git(&["config", "user.name"]).is_err() {
                 history.git(&["config", "user.name", DEFAULT_NAME])?;
                 history.git(&["config", "user.email", DEFAULT_EMAIL])?;
@@ -261,8 +294,12 @@ impl History {
             history.write_exclude()?;
             return Ok(history);
         }
+        // Nor a link where git writes in its own repository: that folder
+        // alone, not the rest of `.mtg`, which taking the set's lock
+        // clears once as the set opens (`crate::app_dir`).
+        crate::app_dir::clear_links_in(root, "history.git")?;
         let git_dir = root.join(APP_DIR).join("history.git");
-        let history = History { root: root.to_path_buf(), git_dir, shared: false, partial: false };
+        let history = History { root: root.to_path_buf(), git_dir, shared: false, partial: false, origin: None };
         if !history.git_dir.join("HEAD").exists() {
             std::fs::create_dir_all(&history.git_dir)?;
             let output = crate::platform::command("git")
@@ -278,6 +315,9 @@ impl History {
                 bail!("git init failed: {}", String::from_utf8_lossy(&output.stderr).trim());
             }
         }
+        // The app's own again, whatever a folder from elsewhere brought
+        // (`crate::git_safety`).
+        crate::git_safety::clean_history(&history.git_dir)?;
         history.write_exclude()?;
         Ok(history)
     }
@@ -292,8 +332,10 @@ impl History {
         crate::app_dir::unlink(root).ok();
         if is_shared(root) {
             let git_dir = root.join(".git");
+            crate::git_safety::check_shared(&git_dir)?;
             let partial = is_partial(&git_dir);
-            let history = History { root: root.to_path_buf(), git_dir, shared: true, partial };
+            let origin = partial.then(|| crate::git::origin_url(&git_dir)).flatten();
+            let history = History { root: root.to_path_buf(), git_dir, shared: true, partial, origin };
             if history.git(&["config", "user.name"]).is_err() {
                 history.git(&["config", "user.name", DEFAULT_NAME]).ok();
                 history.git(&["config", "user.email", DEFAULT_EMAIL]).ok();
@@ -301,22 +343,33 @@ impl History {
             history.write_exclude().ok();
             return Ok(history);
         }
+        crate::app_dir::clear_links_in(root, "history.git").ok();
         let app = root.join(APP_DIR);
         let git_dir = app.join("history.git");
         let real = app.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !meta.is_symlink());
         if !real || !git_dir.join("HEAD").is_file() {
             bail!("this set has no history");
         }
-        let history = History { root: root.to_path_buf(), git_dir, shared: false, partial: false };
+        // Read only once it is the app's own again: what can't be made so
+        // (a folder this user can't write) isn't read.
+        crate::git_safety::clean_history(&git_dir).context("this set's history holds settings the app won't use")?;
+        let history = History { root: root.to_path_buf(), git_dir, shared: false, partial: false, origin: None };
         history.write_exclude().ok();
         Ok(history)
     }
 
+    /// Writes `info/exclude` ([`EXCLUDE`]) through a new file renamed over
+    /// it, never through a link there.
     fn write_exclude(&self) -> anyhow::Result<()> {
         let info = self.git_dir.join("info");
+        if info.symlink_metadata().is_ok_and(|meta| !meta.is_dir() || meta.is_symlink()) {
+            std::fs::remove_file(&info).or_else(|_| std::fs::remove_dir(&info))?;
+        }
         std::fs::create_dir_all(&info)?;
-        if std::fs::read_to_string(info.join("exclude")).ok().as_deref() != Some(EXCLUDE) {
-            std::fs::write(info.join("exclude"), EXCLUDE)?;
+        let exclude = info.join("exclude");
+        let current = exclude.symlink_metadata().is_ok_and(|meta| meta.is_file());
+        if !current || std::fs::read_to_string(&exclude).ok().as_deref() != Some(EXCLUDE) {
+            crate::app_dir::write_replacing(&exclude, EXCLUDE.as_bytes())?;
         }
         Ok(())
     }
@@ -342,15 +395,25 @@ impl History {
         RUNS.with(|runs| runs.set(runs.get() + 1));
         let mut command = crate::git::command();
         command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
+        // A read takes no lock (`git status` would hold `index.lock` while
+        // it looks), so ending one at its deadline can leave none behind
+        // (`run::run_until`), nor block another git meanwhile.
+        command.env("GIT_OPTIONAL_LOCKS", "0");
         // A shared set's commits carry its config's name (the GitHub
         // account's); the app's own history, the app's.
         if !self.shared {
             command.args(["-c", &format!("user.name={DEFAULT_NAME}"), "-c", &format!("user.email={DEFAULT_EMAIL}")]);
+        } else {
+            // No housekeeping under the set's own settings (`crate::git`).
+            crate::git::pin_shared(&mut command);
         }
         // An old version's file is fetched as `crates/sync` fetches: the
-        // token, no prompts, no waiting forever on a dead connection.
+        // token where `origin` is https on github.com (the one rule,
+        // `crate::git::token_env`), no prompts, no waiting forever on a
+        // dead connection.
         if self.partial {
-            command.envs(fetch_env()).env("GIT_TERMINAL_PROMPT", "0").args([
+            let urls: Vec<&str> = self.origin.iter().map(String::as_str).collect();
+            command.envs(crate::git::token_env(&urls, fetch_env())).env("GIT_TERMINAL_PROMPT", "0").args([
                 "-c",
                 "credential.helper=",
                 "-c",
@@ -363,7 +426,12 @@ impl History {
     }
 
     fn run(&self, args: &[&str]) -> anyhow::Result<Output> {
-        self.command().args(args).stdin(std::process::Stdio::null()).output().context("couldn't run git")
+        let mut command = self.command();
+        command.args(args).stdin(std::process::Stdio::null());
+        match deadline() {
+            None => command.output().context("couldn't run git"),
+            Some(deadline) => run_until(command, args, deadline),
+        }
     }
 
     /// Runs git; its stdout, or an error with its stderr.
@@ -371,9 +439,20 @@ impl History {
         crate::git::check(self.run(args)?, args.first().unwrap_or(&""))
     }
 
+    /// The repositories in the set's folder its index records (submodules,
+    /// `160000` entries), relative to the set.
+    fn gitlinks(&self) -> anyhow::Result<Vec<String>> {
+        let out = self.git(&["ls-files", "-s", "-z"])?;
+        // `<mode> <oid> <stage>\t<path>`.
+        let links = out.split('\0').filter_map(|entry| entry.strip_prefix("160000 ")?.split_once('\t'));
+        Ok(links.map(|(_, path)| path.to_string()).collect())
+    }
+
     /// The files that changed since the last commit, relative to the set.
     pub fn changed_files(&self) -> anyhow::Result<Vec<String>> {
-        let out = self.git(&["status", "--porcelain", "-z", "--untracked-files=all"])?;
+        // Never a look inside a repository in the set's folder, which
+        // runs git under that one's config (`crate::git_safety`).
+        let out = self.git(&["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all"])?;
         let held = self.held();
         let mut files = Vec::new();
         let mut entries = out.split('\0').filter(|entry| !entry.is_empty());
@@ -406,10 +485,10 @@ impl History {
     /// [`Self::commit`], an agent change when `agent` says who asked and
     /// which AI: its trailers under `message` ([`crate::attribution`]),
     /// by the same author as the person's own edits.
-    /// Waits, a while, for another git process's `index.lock`
-    /// ([`LOCK_WAIT`]).
+    /// Fails at once while another git process holds `index.lock`,
+    /// unless asked to wait ([`wait_for_lock`]).
     pub fn commit_as(&self, message: &str, agent: Option<&AgentMark>) -> anyhow::Result<Option<String>> {
-        retry_locked(|| self.commit_as_once(message, agent))
+        self.noting_locks(retry_locked(|| self.commit_as_once(message, agent)))
     }
 
     fn commit_as_once(&self, message: &str, agent: Option<&AgentMark>) -> anyhow::Result<Option<String>> {
@@ -418,7 +497,11 @@ impl History {
         if self.shared && ["MERGE_HEAD", "rebase-merge", "rebase-apply"].iter().any(|f| self.git_dir.join(f).exists()) {
             return Ok(None);
         }
-        let exclude: Vec<String> = self.held().iter().map(|file| format!(":(exclude,literal){file}")).collect();
+        let mut exclude: Vec<String> = self.held().iter().map(|file| format!(":(exclude,literal){file}")).collect();
+        // Nor a repository in the set's folder already recorded (a
+        // submodule, `card art/.git`): `add` would run git in it, under
+        // its own config (`crate::git_safety`).
+        exclude.extend(self.gitlinks()?.iter().map(|path| format!(":(exclude,literal){path}")));
         // Not `.mtg/`, even where the repository tracks it (`crate::app_dir`).
         let mut add = vec!["add", "-A", "--", "."];
         add.extend(crate::app_dir::PATHSPECS);
@@ -435,6 +518,41 @@ impl History {
         };
         self.git(&["commit", "-q", "--allow-empty", "--no-verify", "-m", &message])?;
         Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
+    }
+
+    /// Notes whether a commit's `result` failed on a lock in the way
+    /// ([`Self::blocked_by`]); `result` as it was.
+    fn noting_locks<T>(&self, result: anyhow::Result<T>) -> anyhow::Result<T> {
+        let mut blocked = BLOCKED_BY.lock().unwrap_or_else(|e| e.into_inner());
+        let at = blocked.iter().position(|(git_dir, _, _)| *git_dir == self.git_dir);
+        match (&result, at) {
+            (Ok(_), Some(at)) => {
+                blocked.swap_remove(at);
+            }
+            (Err(err), at) => {
+                if let Some(lock) = lock_in_the_way(err) {
+                    match at {
+                        Some(at) if blocked[at].1 == lock => blocked[at].2 += 1,
+                        Some(at) => blocked[at] = (self.git_dir.clone(), lock, 1),
+                        None => blocked.push((self.git_dir.clone(), lock, 1)),
+                    }
+                }
+            }
+            _ => {}
+        }
+        result
+    }
+
+    /// The lock file the history's last commits failed on, two or more
+    /// in a row, while it is still there: left by a git that crashed or
+    /// was killed (the app's own never are, `run::run_until`), or another
+    /// git working on the set for that long. The app never removes one:
+    /// it can't tell a stale lock from a running git's. Shown to the
+    /// person ([`blocked_notice`]).
+    pub fn blocked_by(&self) -> Option<PathBuf> {
+        let blocked = BLOCKED_BY.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, lock, count) = blocked.iter().find(|(git_dir, _, _)| *git_dir == self.git_dir)?;
+        (*count >= 2 && lock.symlink_metadata().is_ok()).then(|| lock.clone())
     }
 
     /// The email of a shared set's commits (the GitHub account's), whose
@@ -559,15 +677,15 @@ impl History {
 
     /// [`Self::commit_files`], an agent change when `agent` is given
     /// ([`Self::commit_as`]): `generate-art`'s images.
-    /// Waits, a while, for another git process's `index.lock`
-    /// ([`LOCK_WAIT`]).
+    /// Fails at once while another git process holds `index.lock`,
+    /// unless asked to wait ([`wait_for_lock`]).
     pub fn commit_files_as(
         &self,
         message: &str,
         files: &[String],
         agent: Option<&AgentMark>,
     ) -> anyhow::Result<Option<String>> {
-        retry_locked(|| self.commit_files_once(message, files, agent))
+        self.noting_locks(retry_locked(|| self.commit_files_once(message, files, agent)))
     }
 
     fn commit_files_once(
@@ -667,60 +785,52 @@ impl History {
     }
 
     /// Downloads the objects `missing` (ids [`Self::batch_check`] found
-    /// missing) from GitHub in one fetch, their ids on its stdin (any
-    /// number of them: a command line has a limit), stopped after
-    /// [`FETCH_DEADLINE`]; [`NOT_DOWNLOADED`] when it can't.
+    /// missing) from GitHub, [`FETCH_BATCH`] at a time, their ids on the
+    /// fetch's stdin (any number of them: a command line has a limit), each
+    /// download ended when it makes no progress for [`FETCH_STALL`]
+    /// ([`download`]): [`STALLED`] when GitHub sent some of it, else
+    /// [`NOT_DOWNLOADED`] when it can't. The batches done stay downloaded.
+    /// One download per repository at a time in the app ([`download_turn`]):
+    /// a later one waits its turn, then fetches only what is still missing.
     pub(crate) fn fetch_objects(&self, missing: &[String]) -> anyhow::Result<()> {
-        use std::io::{Read as _, Write as _};
         if missing.is_empty() {
             return Ok(());
         }
-        let args = [
-            "-c",
-            "fetch.negotiationAlgorithm=noop",
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--no-write-fetch-head",
-            "--recurse-submodules=no",
-            "--filter=blob:none",
-            "--stdin",
-            "origin",
-        ];
-        let mut command = self.command();
-        command.args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
-        // Its own process group, so stopping it stops its helpers too
-        // (the transport, index-pack).
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let mut child = command.spawn().context("couldn't run git")?;
-        let input: String = missing.iter().map(|id| format!("{id}\n")).collect();
-        let mut stdin = child.stdin.take().context("no stdin")?;
-        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-        let mut stderr = child.stderr.take().context("no stderr")?;
-        let reader = std::thread::spawn(move || {
-            let mut text = String::new();
-            stderr.read_to_string(&mut text).ok();
-            text
-        });
-        let deadline = Instant::now() + FETCH_DEADLINE;
-        let status = loop {
-            if let Some(status) = child.try_wait()? {
-                break Some(status);
-            }
-            if Instant::now() >= deadline {
-                stop(&mut child);
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        writer.join().ok();
-        let stderr = reader.join().unwrap_or_default();
-        match status {
-            Some(status) if status.success() => Ok(()),
-            Some(_) => bail!("{NOT_DOWNLOADED} ({})", stderr.trim()),
-            None => bail!("{NOT_DOWNLOADED} (GitHub didn't answer within {} s)", FETCH_DEADLINE.as_secs()),
+        let _turn = download_turn(&self.git_dir)?;
+        let check: String = missing.iter().map(|id| format!("{id}\n")).collect();
+        let missing: Vec<String> = self
+            .batch_check(&check)?
+            .lines()
+            .filter_map(|line| line.strip_suffix(" missing"))
+            .map(String::from)
+            .collect();
+        for batch in missing.chunks(FETCH_BATCH) {
+            #[cfg(test)]
+            DOWNLOADS.lock().unwrap().push(self.git_dir.clone());
+            let mut command = self.command();
+            command.args([
+                "-c",
+                "fetch.negotiationAlgorithm=noop",
+                // No maintenance after: it would run on the download's
+                // staging folder (`run::download`), and may detach and
+                // outlive it.
+                "-c",
+                "gc.auto=0",
+                "-c",
+                "maintenance.auto=false",
+                "fetch",
+                "--progress",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--recurse-submodules=no",
+                "--filter=blob:none",
+                "--stdin",
+                "origin",
+            ]);
+            let input: String = batch.iter().map(|id| format!("{id}\n")).collect();
+            download(command, input, &self.git_dir, FETCH_STALL)?;
         }
+        Ok(())
     }
 
     /// `git cat-file --batch-check` of `input` (one object a line), never
@@ -822,20 +932,6 @@ impl History {
     }
 }
 
-/// Stops `child`, which runs in a process group of its own (its pid),
-/// and everything in that group; never another group.
-fn stop(child: &mut Child) {
-    let pid = child.id();
-    if pid > 1 && pid != std::process::id() {
-        #[cfg(unix)]
-        crate::platform::command("kill").args(["-KILL", &format!("-{pid}")]).output().ok();
-        #[cfg(windows)]
-        crate::platform::command("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output().ok();
-    }
-    child.kill().ok();
-    child.wait().ok();
-}
-
 /// A commit's id, time, author, trailers ([`crate::attribution`]) and
 /// subject.
 const LOG_FORMAT: &str = "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%(trailers:only,unfold,separator=%x1d)%x1f%s";
@@ -890,6 +986,10 @@ pub fn describe(verb: &str, files: &[String]) -> String {
         more => format!("{verb} {} files", more.len()),
     }
 }
+
+#[cfg(test)]
+#[path = "history_lock_tests.rs"]
+mod lock_tests;
 
 #[cfg(test)]
 mod tests {

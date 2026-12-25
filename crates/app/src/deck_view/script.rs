@@ -15,7 +15,15 @@
 //!   `deck:mana=3`, `deck:clear`;
 //! - `deck:hover=pool:<n>` or `deck:hover=main:<column>:<position>`;
 //! - `deck:hand`, `deck:notes=<text>` (`_` for spaces), `deck:delete=<stem>`,
-//!   `deck:play` (Play This Deck).
+//!   `deck:play` (Play This Deck);
+//! - `deck:elsewhere=save`, `=delete` or `=break`: another app on the same
+//!   Play library saves the open deck with a Plains more, deletes it, or
+//!   leaves its file half written; `deck:poll` looks for such a change now,
+//!   and `deck:save` saves what waits now (the conflict notices);
+//! - `deck:jam` makes the library's decks folder read-only, so nothing
+//!   saves there, and `deck:unjam` writable again (Unix); `deck:close`
+//!   asks the builder whether its window may close, as the close button
+//!   does ([`DeckView::may_close`]).
 use super::*;
 use anyhow::{anyhow, bail};
 use card::decks::{Slot, Sort};
@@ -168,7 +176,48 @@ impl DeckView {
                 })
             }
             "delete" => self.deck_action(arg, list::DeckAction::Delete, cx),
-            "play" => self.play(cx),
+            // As the button: its error shown in the builder.
+            "play" => {
+                if let Err(err) = self.play(cx) {
+                    self.error = Some(format!("{err:#}"));
+                }
+                Ok(())
+            }
+            #[cfg(unix)]
+            "jam" | "unjam" => {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = if name == "jam" { 0o555 } else { 0o755 };
+                let dir = self.library.root().join(card::decks::DIR);
+                Ok(std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))?)
+            }
+            "close" => {
+                eprintln!("screenshot: deck:close: may close: {}", self.may_close(cx));
+                Ok(())
+            }
+            "elsewhere" => {
+                let stem = self.open.as_ref().map(|open| open.stem.clone()).context("Open a deck first.")?;
+                let other = Library::open(self.library.root())?;
+                match arg {
+                    "save" => {
+                        let mut deck = other.deck(&stem)?;
+                        let mut counts = deck.basics.counts();
+                        counts[0] += 1;
+                        deck.basics = card::decks::Basics::from_counts(counts);
+                        other.save_deck_and_commit(&stem, &deck)
+                    }
+                    "delete" => other.delete_deck(&stem).map(drop),
+                    "break" => Ok(std::fs::write(card::decks::path(other.root(), &stem), "main = [")?),
+                    other => bail!("No change elsewhere {other}."),
+                }
+            }
+            "poll" => {
+                self.poll_now(cx);
+                Ok(())
+            }
+            "save" => {
+                self.save_now(cx);
+                Ok(())
+            }
             other => Err(anyhow!("No deck step {other}.")),
         }
     }

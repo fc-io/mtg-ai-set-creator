@@ -37,7 +37,7 @@ impl DraftView {
         let source = match d.deal.arena_filter {
             Some(Filter::Human) => "Human",
             Some(Filter::Llm) => "LLM",
-            Some(Filter::Local) => "Local",
+            Some(Filter::Local) => super::setup::NON_LLM_BOTS,
             // Older Arena deals sampled "Human + LLM": the same offers as Human.
             _ => "Human",
         };

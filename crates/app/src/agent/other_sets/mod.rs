@@ -90,7 +90,7 @@ pub fn discover(open: &Path) -> Vec<OtherSet> {
         return Vec::new();
     }
     let recent: Vec<PathBuf> = crate::recent::RecentSets::load().sets.into_iter().map(|set| set.path).collect();
-    let sample = sync::sample::local_copy(&crate::project::sets_dir());
+    let sample = crate::project::sample_copy();
     list(open, &recent, sample.as_deref())
 }
 

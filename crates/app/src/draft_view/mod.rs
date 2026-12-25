@@ -28,6 +28,7 @@ mod sets;
 mod setup;
 mod table;
 
+pub(crate) use home::DECKS_TAB;
 pub(crate) use sets::Play;
 pub(crate) use setup::model_menu;
 
@@ -100,6 +101,8 @@ pub struct DraftView {
     /// without a connected CLI.
     bots: Option<crate::agent::models::Choice>,
     local: bool,
+    /// In tests, what answers the LLM bots in place of their CLI.
+    script: Option<bots::Script>,
     job: Option<Task<()>>,
     busy: bool,
     paused: bool,
@@ -179,6 +182,7 @@ impl DraftView {
             guided: false,
             local: true,
             bots: None,
+            script: None,
             job: None,
             busy: false,
             paused: false,
@@ -304,8 +308,8 @@ impl DraftView {
             self.refresh_translations();
         }
         if page == Page::History {
-            let limited = self.limited().map(Path::to_path_buf);
-            self.play.reload(limited.as_deref());
+            // Read in the background as Home draws ([`Self::reload_home`]).
+            self.play.stale = true;
         }
         if page == Page::Setup {
             self.set_bots(bots::configured());
@@ -325,8 +329,7 @@ impl DraftView {
     /// The limited set's Games page: its saved games and a new game.
     pub(crate) fn open_games(&mut self, cx: &mut Context<Self>) {
         let Some(game) = self.game.clone() else { return };
-        self.navigate(Page::Game);
-        self.games_of = sets::Games::Limited;
+        self.show_games(sets::Games::Limited, cx);
         game.update(cx, |game, _| game.show_home());
     }
     /// A `game:<command>` screenshot step: `open` shows the Games page,
@@ -345,8 +348,7 @@ impl DraftView {
         let d = self.current.clone().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
         ensure!(d.latest(0).is_some(), "Save a build first.");
         let game = self.game.clone().ok_or_else(|| anyhow::anyhow!("Pick a set first."))?;
-        self.navigate(Page::Game);
-        self.games_of = sets::Games::Limited;
+        self.show_games(sets::Games::Limited, cx);
         game.update(cx, |game, _| game.setup_from_draft(&d));
         Ok(())
     }

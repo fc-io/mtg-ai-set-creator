@@ -217,6 +217,22 @@ gui() {
     "key:secondary-shift-o"
     "wait:4000"
     "shot:$out/linux-gui-3-overview.png"
+    # Play Mode, opened from the editor into its own window: its Home,
+    # then a game against the Non-LLM bot after a first turn. No provider
+    # is asked: a screenshot run finds no AI CLI.
+    "open:.mtg/drafts-view"
+    "wait:500"
+    "simulator"
+    "wait:2000"
+    "shot:$out/linux-gui-4-play-home.png"
+    "play:games"
+    "wait:800"
+    "game:bot"
+    # The game is dealt in the background: `game:` steps need its table.
+    "wait:6000"
+    "game:turn"
+    "wait:2000"
+    "shot:$out/linux-gui-5-play-game.png"
     "quit"
   )
   local steps code=0 pid
@@ -239,7 +255,7 @@ gui() {
   end_display
   sed 's/^/   | /' "$log" | tail -60
   [ "$code" = 0 ] || fail "the scripted run exited with $code (124: timed out)"
-  for shot in 1-start 1-start-1024 2-card 2-card-sidebar 3-overview; do
+  for shot in 1-start 1-start-1024 2-card 2-card-sidebar 3-overview 4-play-home 5-play-game; do
     nonempty "$out/linux-gui-$shot.png"
   done
   step "gui: passed"

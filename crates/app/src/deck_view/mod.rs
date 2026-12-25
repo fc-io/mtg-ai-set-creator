@@ -18,16 +18,22 @@
 //!
 //! Files save themselves: every edit writes the deck file 500 ms after
 //! the last one (at once when leaving the builder, opening another deck
-//! or when the view goes), through `Library::save_deck`. While the
+//! or when the view goes), through `Library::save_deck_checked`: never
+//! over a file that isn't the deck as this view last read or wrote it.
+//! When another window or app saved the deck meanwhile, or its file no
+//! longer reads, the edits become a deck of their own, open from then on,
+//! and the file is left as it is; a deck deleted elsewhere is written
+//! again. Either way the builder says so (`write_pending`); edits that
+//! can't be saved at all stay open here, and it says that. While the
 //! builder shows, every few seconds and off the main thread, it looks
 //! for changed cards or sets (`Pool::is_stale`, then the pool is read
 //! again) and for a deck file changed by someone else, which is read
-//! again unless edits wait to be saved: those are kept, and it says so.
+//! again, or, when edits wait, saved at once as above.
 
 use crate::{theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
 use card::decks::{Counts, DeckFile, Part, Slot};
-use card::play::{DeckSummary, Library, Pool, Sets};
+use card::play::{DeckSave, DeckSummary, Library, Pool, Sets};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashMap};
@@ -59,6 +65,10 @@ pub enum DeckEvent {
     EditCard(PathBuf),
     /// Play This Deck: a new constructed game with this deck (its stem).
     Play(String),
+    /// Show the Decks page: the builder has something to say there that
+    /// can't wait (its window was asked to close with edits it can't
+    /// save; edits were kept when Play Mode last closed).
+    Show,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +106,17 @@ pub(crate) struct Open {
     stamp: Option<SystemTime>,
     /// Edits not written yet.
     dirty: bool,
+    /// What became of the file elsewhere, while nothing was edited here:
+    /// it is left so until an edit here is saved.
+    pub(crate) gone: Option<Gone>,
+}
+
+/// The open deck's file, deleted or broken elsewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gone {
+    Deleted,
+    /// There, but it doesn't read (being edited by hand, say).
+    Unreadable,
 }
 
 /// One set's folder and settings, to draw its cards with.
@@ -151,7 +172,15 @@ pub struct DeckView {
     /// The sample hand: stacks of the main deck, a copy each.
     pub(crate) hand: Vec<Slot>,
     pub(crate) error: Option<String>,
+    /// Why the open deck's edits couldn't be saved, while they can't:
+    /// `error` says so (or why a game didn't start, a close waits), and
+    /// goes once they are saved.
+    save_error: Option<String>,
     pub(crate) notice: Option<String>,
+    /// `notice` tells what became of the person's edits (kept as a deck
+    /// of their own, saved again) and no page has shown it yet: it stays
+    /// until one has ([`Self::say`], [`Self::clear_notice`]).
+    notice_unseen: bool,
     pub(crate) naming: Option<Naming>,
     inputs: Option<Inputs>,
     /// Put the open deck's name and notes in their boxes next frame.
@@ -168,6 +197,11 @@ pub struct DeckView {
     checking: bool,
     /// When the builder last drew: it polls only while it shows.
     drawn: Option<Instant>,
+    /// The window's close is held while edits can't be saved
+    /// ([`Self::may_close`]): asked once it is drawn in one.
+    close_guarded: bool,
+    /// A close was held once: the next closes, keeping the edits.
+    close_refused: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -182,6 +216,45 @@ impl Focusable for DeckView {
 /// When the file was last written, if it is there.
 fn modified(path: &Path) -> Option<SystemTime> {
     path.metadata().and_then(|meta| meta.modified()).ok()
+}
+
+/// Whether two decks, either not there, are the same file
+/// ([`DeckFile::same_file`]).
+fn same_file(a: &Option<DeckFile>, b: &Option<DeckFile>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.same_file(b),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+/// A deck's name for messages: its name, else its stem.
+fn shown_name(deck: &DeckFile, stem: &str) -> String {
+    match deck.name.trim() {
+        "" => stem.to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+/// The name for edits kept apart from the deck called `name`: "Burn (your
+/// version)", or, when `taken` says a deck has that, "Burn (your version
+/// 2)" and on. A copy of a copy is numbered from the same "Burn", never
+/// named twice. At most [`card::decks::MAX_NAME`] bytes, as a deck is
+/// named: a long name is cut (at a character) to keep the number whole.
+fn version_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let base = name
+        .strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" (your version"))
+        .filter(|(_, number)| number.is_empty() || number.strip_prefix(' ').is_some_and(|n| n.parse::<u32>().is_ok()))
+        .map_or(name, |(base, _)| base);
+    let named = |suffix: String| {
+        let room = card::decks::MAX_NAME.saturating_sub(suffix.len());
+        format!("{}{suffix}", base[..base.floor_char_boundary(room)].trim_end())
+    };
+    let first = named(" (your version)".to_owned());
+    std::iter::once(first.clone())
+        .chain((2..).map(|n| named(format!(" (your version {n})"))))
+        .find(|candidate| !taken(candidate))
+        .unwrap_or(first)
 }
 
 impl DeckView {
@@ -219,7 +292,9 @@ impl DeckView {
             over: None,
             hand: Vec::new(),
             error: None,
+            save_error: None,
             notice: None,
+            notice_unseen: false,
             naming: None,
             inputs: None,
             fill_inputs: false,
@@ -233,8 +308,21 @@ impl DeckView {
             polling: None,
             checking: false,
             drawn: None,
+            close_guarded: false,
+            close_refused: false,
             _subscriptions: subscriptions,
         };
+        // Edits kept when Play Mode last closed: said once, here.
+        let unsaved = view.library.take_unsaved_decks();
+        if !unsaved.is_empty() {
+            let names: Vec<String> =
+                unsaved.iter().filter_map(|e| e.card.as_ref()).map(|n| format!("\"{n}\"")).collect();
+            view.say_until_seen(format!(
+                "Edits that couldn't be saved when Play Mode last closed are in Recently Deleted as {}: Restore \
+                 brings them back as a deck of their own.",
+                names.join(", ")
+            ));
+        }
         view.deleted = view.library.deleted_decks();
         view
     }
@@ -313,18 +401,28 @@ impl DeckView {
 
     /// Opens the builder on a deck of the library.
     pub(crate) fn open_deck(&mut self, stem: &str, cx: &mut Context<Self>) -> Result<()> {
-        self.leave_deck(cx);
+        if !self.leave_deck(cx) {
+            anyhow::bail!("{}", self.error.clone().unwrap_or_default());
+        }
         self.ensure_pool(cx);
         let deck = self.library.deck(stem)?;
         let stamp = modified(&card::decks::path(self.library.root(), stem));
         let counts = Counts::of(&deck);
-        self.open = Some(Open { stem: stem.to_owned(), saved: Some(deck.clone()), deck, counts, stamp, dirty: false });
+        self.open = Some(Open {
+            stem: stem.to_owned(),
+            saved: Some(deck.clone()),
+            deck,
+            counts,
+            stamp,
+            dirty: false,
+            gone: None,
+        });
         self.page = Page::Builder;
         self.hover = None;
         self.over = None;
         self.hand.clear();
         self.error = None;
-        self.notice = None;
+        self.clear_notice();
         self.naming = None;
         self.fill_inputs = true;
         self.deck_scroll = ScrollHandle::new();
@@ -333,21 +431,31 @@ impl DeckView {
         Ok(())
     }
 
-    /// Saves what waits and closes the deck.
-    fn leave_deck(&mut self, cx: &mut Context<Self>) {
+    /// Saves what waits and closes the deck; whether it closed. A deck
+    /// whose edits couldn't be saved stays open, its edits with it.
+    fn leave_deck(&mut self, cx: &mut Context<Self>) -> bool {
         self.save_now(cx);
+        if self.open.as_ref().is_some_and(|open| open.dirty) {
+            cx.notify();
+            return false;
+        }
         self.open = None;
         self.hand.clear();
+        true
     }
 
-    /// Back to the list of decks.
+    /// Back to the list of decks, saying there what saving the deck did
+    /// (its edits kept as a deck of their own, say); unless its edits
+    /// can't be saved, and the builder stays.
     pub(crate) fn show_decks(&mut self, cx: &mut Context<Self>) {
-        self.leave_deck(cx);
+        self.error = None;
+        self.clear_notice();
+        if !self.leave_deck(cx) {
+            return;
+        }
         self.page = Page::Decks;
         self.hover = None;
         self.over = None;
-        self.error = None;
-        self.notice = None;
         self.refresh_decks();
         cx.notify();
     }
@@ -393,15 +501,97 @@ impl DeckView {
         }));
     }
 
-    /// Writes the open deck if it has edits; whether it wrote.
+    /// Writes the open deck if it has edits; whether it wrote. Never over
+    /// a file that isn't the deck as this view last read or wrote it, so
+    /// that neither this view's edits nor another window's or app's save
+    /// is lost unsaid: when the other one saved the deck meanwhile, or the
+    /// file doesn't read any more, it is left as it is and the edits are
+    /// written as a new deck, open here from then on; when the deck was
+    /// deleted, it is written again. No merge: two decks are kept, and
+    /// the person picks.
     fn write_pending(&mut self) -> Result<bool> {
         self.save_task = None;
         let Some(open) = self.open.as_mut().filter(|open| open.dirty) else { return Ok(false) };
-        self.library.save_deck(&open.stem, &open.deck)?;
+        let file = card::decks::path(self.library.root(), &open.stem);
+        let name = shown_name(&open.deck, &open.stem);
+        match self.library.save_deck_checked(&open.stem, &open.deck, open.saved.as_ref())? {
+            DeckSave::Saved => {}
+            DeckSave::Gone(_) if !file.exists() => {
+                self.library.save_deck(&open.stem, &open.deck)?;
+                self.say_until_seen(format!("{name} was deleted elsewhere while you edited it: it is saved again."));
+            }
+            DeckSave::Changed(_) => {
+                let why = || format!("{name} was saved elsewhere meanwhile, and a deck of their own couldn't be made");
+                let copy = self.keep_apart(&name).with_context(why)?;
+                self.say_until_seen(format!(
+                    "Another window or app saved {name} while you edited it. It is left as saved there, \
+                     and your edits are now the deck \"{copy}\"."
+                ));
+            }
+            // Its error shows on the Decks page.
+            DeckSave::Gone(_) => {
+                let why = || format!("{name}'s file no longer reads, and a deck of their own couldn't be made");
+                let copy = self.keep_apart(&name).with_context(why)?;
+                self.say_until_seen(format!(
+                    "{name}'s file no longer reads, so it is left as it is, \
+                     and your edits are now the deck \"{copy}\"."
+                ));
+            }
+        }
+        let open = self.open.as_mut().context("Open a deck first.")?;
         open.dirty = false;
-        open.saved = Some(open.deck.clone());
+        open.gone = None;
+        // What the file holds now, as it reads back: the next save checks
+        // the file against this, so its own write is never another's.
+        open.saved = Some(open.deck.as_written());
         open.stamp = modified(&card::decks::path(self.library.root(), &open.stem));
         Ok(true)
+    }
+
+    /// The open deck's edits, which can't go to their file, as a new deck
+    /// ([`version_name`]: "Burn (your version)", or numbered), committed
+    /// and open here in place of the old one; its name. Made whole or not
+    /// at all: when it can't be written, nothing changes here.
+    fn keep_apart(&mut self, name: &str) -> Result<String> {
+        let root = self.library.root();
+        let names: Vec<String> = card::decks::stems(root)
+            .into_iter()
+            .filter_map(|stem| self.library.deck(&stem).ok().map(|deck| shown_name(&deck, &stem).to_lowercase()))
+            .collect();
+        let copy = version_name(name, |candidate| names.contains(&candidate.to_lowercase()));
+        let open = self.open.as_ref().context("Open a deck first.")?;
+        let (stem, written) = self.library.new_deck_from(&copy, &open.deck)?;
+        let open = self.open.as_mut().context("Open a deck first.")?;
+        // Named as the file names it (cleaned as a deck's name is).
+        open.deck.name = written.name.clone();
+        open.stem = stem;
+        self.fill_inputs = true;
+        self.refresh_decks();
+        Ok(written.name)
+    }
+
+    /// Shows `text` as the notice, after one no page has shown yet.
+    pub(crate) fn say(&mut self, text: String) {
+        self.notice = Some(match self.notice.take().filter(|_| self.notice_unseen) {
+            Some(unseen) => format!("{unseen} {text}"),
+            None => text,
+        });
+    }
+
+    /// [`Self::say`] what became of the person's edits: it stays, through
+    /// whatever clears notices, until a page has shown it. Saving may run
+    /// while another page of Play Mode shows, or as the builder goes to
+    /// another deck.
+    fn say_until_seen(&mut self, text: String) {
+        self.say(text);
+        self.notice_unseen = true;
+    }
+
+    /// No notice, but for one no page has shown yet.
+    pub(crate) fn clear_notice(&mut self) {
+        if !self.notice_unseen {
+            self.notice = None;
+        }
     }
 
     /// Writes the open deck now if it has edits, and commits once the
@@ -409,6 +599,10 @@ impl DeckView {
     pub(crate) fn save_now(&mut self, cx: &mut Context<Self>) {
         match self.write_pending() {
             Ok(true) => {
+                if self.save_error.take().is_some() {
+                    self.error = None;
+                }
+                self.close_refused = false;
                 self.schedule_commit(cx);
                 if let Some(open) = &self.open {
                     let summary = DeckSummary::of(&open.stem, &open.deck, &self.sets, &self.pool);
@@ -420,7 +614,20 @@ impl DeckView {
                 cx.emit(DeckEvent::Changed);
             }
             Ok(false) => {}
-            Err(err) => self.error = Some(format!("{err:#}")),
+            // Said once: a later try that fails too (the poll's, say) leaves
+            // what is shown, which may say more (no game was started).
+            Err(err) => {
+                let first = self.save_error.is_none() || self.error.is_none();
+                self.save_error = Some(format!("{err:#}"));
+                if first {
+                    // What saving did before is not what it does now.
+                    self.clear_notice();
+                    self.error = Some(format!(
+                        "Your edits couldn't be saved: {err:#}. They are still in this window: saving is tried \
+                         again with your next edit and when you go back to the decks."
+                    ));
+                }
+            }
         }
     }
 
@@ -451,11 +658,74 @@ impl DeckView {
         }));
     }
 
+    /// Whether the window may close now: when nothing is left unsaved,
+    /// after saving what waits. Edits that can't be saved hold the close
+    /// once, saying why and what closing again does, on the Decks page
+    /// ([`DeckEvent::Show`]); the next close (or Close Anyway) keeps them
+    /// in Recently Deleted ([`Self::keep_unsaved`]) and closes.
+    pub(crate) fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
+        self.save_now(cx);
+        let Some(open) = self.open.as_ref().filter(|open| open.dirty) else { return true };
+        if self.close_refused {
+            self.keep_unsaved();
+            return true;
+        }
+        self.close_refused = true;
+        let kept = DeckFile::unsaved_name(&shown_name(&open.deck, &open.stem));
+        let why = self.save_error.clone().unwrap_or_default();
+        self.error = Some(format!(
+            "Your edits couldn't be saved: {why}. The window stays open with them. Close the window again, or Close Anyway, to close it: they \
+             are then kept in Recently Deleted as \"{kept}\", to restore."
+        ));
+        cx.emit(DeckEvent::Show);
+        cx.notify();
+        false
+    }
+
+    /// Close Anyway: keeps the edits that can't be saved in Recently
+    /// Deleted and closes the window.
+    pub(crate) fn close_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_now(cx);
+        self.keep_unsaved();
+        window.remove_window();
+    }
+
+    /// The open deck's edits that couldn't be saved, as the window or the
+    /// app goes: kept in the Play library's archive, to restore, and said
+    /// when Play Mode next opens (`Library::keep_unsaved_deck`). If even
+    /// that can't be written, in the system's temporary folder; where, on
+    /// stderr.
+    fn keep_unsaved(&mut self) {
+        let Some(open) = self.open.as_mut().filter(|open| open.dirty) else { return };
+        match self.library.keep_unsaved_deck(&open.stem, &open.deck) {
+            Ok(name) => {
+                eprintln!("deck builder: edits that couldn't be saved are in Recently Deleted as \"{name}\"");
+                open.dirty = false;
+            }
+            Err(err) => {
+                let at = std::env::temp_dir().join(format!("{}-unsaved-{}.toml", open.stem, card::archive::now()));
+                match std::fs::write(&at, open.deck.to_toml()) {
+                    Ok(()) => {
+                        eprintln!("deck builder: edits that couldn't be saved ({err:#}) are in {}", at.display());
+                        open.dirty = false;
+                    }
+                    Err(also) => eprintln!(
+                        "deck builder: edits that couldn't be saved ({err:#}; {also}):\n{}",
+                        open.deck.to_toml()
+                    ),
+                }
+            }
+        }
+    }
+
     /// The view goes (its window closes, the app quits): write and commit
-    /// what waits.
+    /// what waits. Edits that can't be written now are kept to restore
+    /// ([`Self::keep_unsaved`]): a quit can't be held, and a window that
+    /// closes past the builder (⌘W on another page) isn't asked.
     fn closing(&mut self) {
         if let Err(err) = self.write_pending() {
             eprintln!("deck builder: {err:#}");
+            self.keep_unsaved();
         }
         if self.commit_task.take().is_some() {
             self.commit_first = None;
@@ -516,7 +786,7 @@ impl DeckView {
                     this.refresh_decks();
                 }
                 if let Some((stem, stamp, deck)) = disk {
-                    this.deck_on_disk(&stem, stamp, deck);
+                    this.deck_on_disk(&stem, stamp, deck, cx);
                 }
                 cx.notify();
             })
@@ -526,35 +796,72 @@ impl DeckView {
     }
 
     /// The open deck's file as it is on disk now (`None`: gone or not
-    /// readable): taken in unless edits wait to be saved.
-    fn deck_on_disk(&mut self, stem: &str, stamp: Option<SystemTime>, disk: Option<DeckFile>) {
+    /// readable): taken in, or, when edits wait, they are saved at once,
+    /// which keeps both (`write_pending`). A file deleted or broken
+    /// elsewhere is left so, and nothing is written, until an edit here.
+    fn deck_on_disk(&mut self, stem: &str, stamp: Option<SystemTime>, disk: Option<DeckFile>, cx: &mut Context<Self>) {
+        let file = card::decks::path(self.library.root(), stem);
         let Some(open) = self.open.as_mut().filter(|open| open.stem == stem) else { return };
         open.stamp = stamp;
-        if disk == open.saved {
+        let name = shown_name(&open.deck, stem);
+        if same_file(&disk, &open.saved) {
+            if open.gone.take().is_some() {
+                self.say(format!("{name} is back on disk, as you have it here."));
+                self.refresh_decks();
+            }
+            return;
+        }
+        if open.dirty {
+            self.save_now(cx);
             return;
         }
         match disk {
-            Some(deck) if !open.dirty => {
+            Some(deck) => {
                 open.counts = Counts::of(&deck);
                 open.deck = deck.clone();
                 open.saved = Some(deck);
+                open.gone = None;
                 self.fill_inputs = true;
                 self.hand.clear();
-                self.notice = Some("This deck changed on disk and was read again.".into());
+                self.say("This deck changed on disk and was read again.".into());
             }
-            Some(deck) => {
-                open.saved = Some(deck);
-                self.notice = Some(
-                    "This deck changed on disk while you edited it: your edits are kept and saved over it.".into(),
-                );
+            None if !file.exists() => {
+                open.gone = Some(Gone::Deleted);
+                self.say(format!(
+                    "{name} was deleted in another window or app. It stays deleted: Restore brings it back, \
+                     and an edit here saves it again."
+                ));
             }
             None => {
-                open.saved = None;
-                open.dirty = true;
-                self.notice = Some("This deck's file is gone or doesn't read: saving writes it again.".into());
+                open.gone = Some(Gone::Unreadable);
+                self.say(format!(
+                    "{name}'s file no longer reads (being edited by hand?), so this window leaves it alone \
+                     until it does; an edit here is saved as a deck of its own."
+                ));
             }
         }
         self.refresh_decks();
+    }
+
+    /// Restore, for the open deck deleted elsewhere: puts back its latest
+    /// deleted file, as Recently Deleted on the Decks page does, and opens
+    /// it in its place.
+    pub(crate) fn restore_open(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let open = self.open.as_ref().context("Open a deck first.")?;
+        if open.dirty {
+            // An edit here saves it again anyway.
+            self.save_now(cx);
+            return Ok(());
+        }
+        let file = format!("{}/{}.toml", card::decks::DIR, open.stem);
+        let entry = self.library.deleted_decks().into_iter().find(|entry| entry.original == file);
+        let entry = entry.context("This deck isn't among the deleted ones any more.")?;
+        let stem = self.library.restore_deck(&entry.id)?;
+        cx.emit(DeckEvent::Changed);
+        self.open_deck(&stem, cx)?;
+        let name = self.open.as_ref().map(|open| shown_name(&open.deck, &open.stem)).unwrap_or(stem);
+        self.say(format!("Restored {name}."));
+        Ok(())
     }
 
     /// The file of a pool card in its set, for Edit Card.
@@ -571,10 +878,21 @@ impl DeckView {
     }
 
     /// Play This Deck: saves it, then asks for a new game with it.
+    /// The deck played is the one saved: after a conflict its edits are a
+    /// deck of their own, and that one is played. When they can't be saved
+    /// no game starts, and the error says so.
     pub(crate) fn play(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let stem = self.open.as_ref().map(|open| open.stem.clone()).context("Open a deck first.")?;
+        self.open.as_ref().context("Open a deck first.")?;
         self.save_now(cx);
-        cx.emit(DeckEvent::Play(stem));
+        let open = self.open.as_ref().context("Open a deck first.")?;
+        if open.dirty {
+            let why = self.save_error.clone().unwrap_or_default();
+            anyhow::bail!(
+                "No game was started: your edits couldn't be saved: {why}. They are still in this window: saving \
+                 is tried again with your next edit and when you go back to the decks."
+            );
+        }
+        cx.emit(DeckEvent::Play(open.stem.clone()));
         Ok(())
     }
 
@@ -593,24 +911,37 @@ impl DeckView {
         }
     }
 
-    /// A card of the pool, or a deck's card or added basic, as drawn.
+    /// A card of the pool, or a deck's card or added basic, as drawn: with
+    /// its own set's folder and settings (its art, template, language and
+    /// keywords), whichever sets the deck's other cards are from. Every
+    /// pool card, deck stack, sample-hand card and preview is drawn
+    /// through this.
     pub(crate) fn slot_card(&self, slot: &Slot) -> Option<(std::borrow::Cow<'_, card::Card>, Look)> {
         match slot {
             Slot::Card(key) => {
-                let card = self.pool.get(key)?;
                 let code = key.split_once(':').map_or("", |(code, _)| code);
-                Some((std::borrow::Cow::Borrowed(card), self.look(code)))
+                Some((std::borrow::Cow::Borrowed(self.pool.get(key)?), self.look(code)))
             }
-            Slot::Basic(index) => Some((std::borrow::Cow::Owned(self.basic_card(*index)), self.basic_look())),
+            Slot::Basic(index) => Some(match self.pool_basic(*index) {
+                Some(own) => (std::borrow::Cow::Borrowed(own.card), self.look(own.set)),
+                None => (std::borrow::Cow::Owned(card::game::setup::basic(*index).1), self.basic_look()),
+            }),
         }
     }
 
-    /// An added basic as a card: the pool's own basic of that name if it
-    /// has one, else a plain one.
-    pub(crate) fn basic_card(&self, index: usize) -> card::Card {
+    /// The code of the set a card is from, to tell two cards of one name
+    /// apart: only while the pool holds more than one set, and never for
+    /// an added basic (it is no set's).
+    pub(crate) fn set_tag<'a>(&self, slot: &'a Slot) -> Option<&'a str> {
+        let Slot::Card(key) = slot else { return None };
+        (self.looks.len() > 1).then(|| key.split_once(':').map(|(code, _)| code)).flatten()
+    }
+
+    /// The pool's own basic land an added basic is drawn as, if a set of
+    /// the pool has one of that name (the first by key).
+    fn pool_basic(&self, index: usize) -> Option<card::play::PoolCard<'_>> {
         let name = card::decks::basic_name(index);
-        let own = self.pool.iter().find(|c| c.card.name == name && card::stats::is_basic_land(c.card));
-        own.map(|c| c.card.clone()).unwrap_or_else(|| card::game::setup::basic(index).1)
+        self.pool.iter().find(|c| c.card.name == name && card::stats::is_basic_land(c.card))
     }
 
     fn ensure_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -747,6 +1078,14 @@ impl Render for DeckView {
             self.poll_now(cx);
         }
         self.start_polling(cx);
+        // Both pages show the notice: drawn, it has been seen.
+        self.notice_unseen = false;
+        // Hold the window's close while edits can't be saved. A window has
+        // one such handler: this is it for Play Mode's.
+        if !std::mem::replace(&mut self.close_guarded, true) {
+            let this = cx.entity().downgrade();
+            window.on_window_should_close(cx, move |_, cx| this.update(cx, |v, cx| v.may_close(cx)).unwrap_or(true));
+        }
         let colors = theme::colors(cx);
         let body = match (self.page, self.open.is_some()) {
             (Page::Builder, true) => self.builder(window, cx).into_any_element(),
@@ -757,6 +1096,12 @@ impl Render for DeckView {
             .key_context("DeckView")
             .track_focus(&self.keys)
             .on_key_down(cx.listener(Self::key_down))
+            // ⌘W in the builder: as the window's close button.
+            .on_action(cx.listener(|v, _: &crate::workspace::CloseActiveTab, _, cx| {
+                if v.may_close(cx) {
+                    cx.propagate();
+                }
+            }))
             .relative()
             .flex()
             .flex_col()

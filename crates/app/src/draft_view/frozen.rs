@@ -22,6 +22,8 @@ use card::frozen::Frozen;
 use gpui_kit::*;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Where the open draft's cards are drawn from.
 pub(super) struct Pinned {
@@ -36,6 +38,13 @@ pub(super) struct Pinned {
     generation: u64,
     /// A new draft is being pinned ([`DraftView::deal`]).
     dealing: bool,
+    /// What the watcher saw change while the open draft's version was
+    /// being read: looked at once it is read, rather than read again.
+    pending: HashSet<PathBuf>,
+    /// Asks the open draft's reads to stop downloading old versions
+    /// (`card::history::cancellable`): set when another draft opens, or
+    /// Play Mode closes.
+    stop: Arc<AtomicBool>,
     /// Tests only: deal in the background, as the app always does;
     /// otherwise a test deals at once and reads the table right after.
     #[cfg(test)]
@@ -50,9 +59,17 @@ impl Default for Pinned {
             wanted: false,
             generation: 0,
             dealing: false,
+            pending: HashSet::new(),
+            stop: Arc::new(AtomicBool::new(false)),
             #[cfg(test)]
             background: false,
         }
+    }
+}
+
+impl Drop for Pinned {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 }
 
@@ -60,6 +77,10 @@ impl Pinned {
     /// `d` is the open draft now: drawn from the live set until its
     /// [`Frozen`] is read.
     pub(super) fn want(&mut self, d: &Draft) {
+        // The last draft's reads stop downloading.
+        self.stop.store(true, Ordering::Relaxed);
+        self.stop = Arc::new(AtomicBool::new(false));
+        self.pending.clear();
         self.generation += 1;
         self.of = Some((d.id.clone(), None));
         self.source = Some((d.deal.commit.clone(), d.deal.live.clone(), d.deal.cards.values().cloned().collect()));
@@ -140,8 +161,10 @@ impl DraftView {
         };
         self.frozen.generation += 1;
         let (id, root, generation) = (id.clone(), self.root.clone(), self.frozen.generation);
-        let task =
-            cx.background_spawn(async move { Frozen::for_cards_live(&root, commit.as_deref(), &live, cards.iter()) });
+        let stop = self.frozen.stop.clone();
+        let task = cx.background_spawn(async move {
+            card::history::cancellable(stop, || Frozen::for_cards_live(&root, commit.as_deref(), &live, cards.iter()))
+        });
         self.put_frozen(id, generation, task, cx);
     }
 
@@ -153,6 +176,11 @@ impl DraftView {
             this.update(cx, |v, cx| {
                 if v.frozen.generation == generation && v.frozen.of.as_ref().is_some_and(|(of, _)| *of == id) {
                     v.frozen.of = Some((id, Some(frozen)));
+                    // What changed while it was read.
+                    let pending = std::mem::take(&mut v.frozen.pending);
+                    if !pending.is_empty() {
+                        v.refresh_frozen(&pending, cx);
+                    }
                     cx.notify();
                 }
             })
@@ -184,9 +212,11 @@ impl DraftView {
     /// The watcher saw `paths` change: look again, in the background, if
     /// that may change what the open draft's cards are drawn from.
     pub(super) fn refresh_frozen(&mut self, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
-        // Still being read: read it again, after this change.
+        // Still being read: looked at once read, never read twice at once
+        // (each read may download the same old versions).
         if matches!(&self.frozen.of, Some((_, None))) {
-            self.frozen.wanted = true;
+            self.frozen.pending.extend(paths.iter().cloned());
+            return;
         }
         self.load_frozen(cx);
         let Some((id, Some(frozen))) = &self.frozen.of else { return };
@@ -197,8 +227,9 @@ impl DraftView {
         let paths: Vec<PathBuf> = paths.iter().cloned().collect();
         self.frozen.generation += 1;
         let generation = self.frozen.generation;
+        let stop = self.frozen.stop.clone();
         let task = cx.background_spawn(async move {
-            frozen.refresh(paths.iter().map(PathBuf::as_path));
+            card::history::cancellable(stop, || frozen.refresh(paths.iter().map(PathBuf::as_path)));
             frozen
         });
         self.put_frozen(id, generation, task, cx);

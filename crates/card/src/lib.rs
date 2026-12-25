@@ -49,6 +49,7 @@ pub mod fresh;
 pub mod frozen;
 pub mod game;
 pub mod git;
+pub mod git_safety;
 pub mod git_status;
 pub mod goals;
 pub mod history;

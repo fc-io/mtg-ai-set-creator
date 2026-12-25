@@ -442,4 +442,80 @@ fn a_commit_that_fails_is_tried_again_once(cx: &mut TestAppContext) {
     std::fs::remove_file(&lock).unwrap();
     tick(cx);
     assert_eq!(commits(&root, next), 0, "tried twice, then left for an editor");
+    // Given up, it is forgotten: its next change has its one retry again.
+    std::fs::write(&lock, "").unwrap();
+    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(next.into())));
+    tick(cx);
+    assert_eq!(commits(&root, next), 0);
+    std::fs::remove_file(&lock).unwrap();
+    tick(cx);
+    assert_eq!(commits(&root, next), 1, "a later change is tried again too");
+}
+
+#[gpui_kit::test]
+fn coming_to_the_front_registers_only_a_set_an_editor_newly_opened(cx: &mut TestAppContext) {
+    let _library = library();
+    let a = set_folder("name = \"Alpha\"\ncode = \"ALP\"\n", &[]);
+    let b = set_folder("name = \"Beta\"\ncode = \"BET\"\n", &[]);
+    let (workspace, cx) = open_on(a.path(), cx);
+    let (_, view) = open(&workspace, cx);
+    let library = cx.update(|_, cx| view.read(cx).library().cloned()).unwrap();
+    assert!(library.sets().0.get("ALP").is_some(), "registered as the window opened");
+    // A person takes the editor's set out of Play Mode: coming to the front
+    // with the same editors doesn't bring it back (nor reads every set).
+    let (mut sets, _) = library.sets();
+    sets.forget("ALP").unwrap();
+    library.save_sets_and_commit(&sets, "Forget ALP").unwrap();
+    let shell = shell(cx);
+    shell.update(cx, |this, cx| this.activated(cx));
+    assert!(library.sets().0.get("ALP").is_none());
+    // The editor switches sets: the new one is registered.
+    workspace.update_in(cx, |this, window, cx| {
+        this.switch_to(b.path().to_path_buf(), window, cx);
+        this._watcher = None;
+        this._watch_task = None;
+    });
+    cx.run_until_parked();
+    shell.update(cx, |this, cx| this.activated(cx));
+    assert!(library.sets().0.get("BET").is_some());
+}
+
+/// Quitting with every editor closed and only Play Mode's window open
+/// kills a bot's CLI still at work: the app's own quit hook does
+/// (`crate::kill_clis_on_quit`, as `main` sets it), for every window.
+#[gpui_kit::test]
+#[cfg(unix)]
+fn quitting_with_only_play_mode_open_kills_a_bots_cli(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+    // Quitting kills every CLI of the test binary's: no other test's now.
+    let _alone = crate::cli_process::tests::GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+    cx.update(crate::kill_clis_on_quit);
+    let app = TestAppContext::clone(cx);
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    open(&workspace, cx);
+    // The editor closes, and with it its own quit hook: Play Mode stays.
+    drop(workspace);
+    cx.update(|window, _| window.remove_window());
+    app.run_until_parked();
+    assert!(app.update(|cx| play_mode(cx).is_some() && switcher::open_sets(None, cx).is_empty()));
+    // A bot's CLI at work, run as the bots run it. It reads its request to
+    // the end first, so its id is written only once it is guarded.
+    let bin = tempfile::tempdir().unwrap();
+    let (pid, late) = (bin.path().join("pid"), bin.path().join("late"));
+    let body = format!("cat > /dev/null\necho $$ > '{}'\nsleep 6\necho late > '{}'", pid.display(), late.display());
+    let command = std::process::Command::new(crate::cli_process::tests::fake_cli(bin.path(), "codex", &body));
+    let answer = std::thread::spawn(move || {
+        futures::executor::block_on(crate::art::process::run_for(command, b"a pick".to_vec(), None))
+    });
+    let started = Instant::now();
+    while !pid.exists() {
+        assert!(started.elapsed() < Duration::from_secs(20), "the CLI didn't start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    app.quit();
+    // Killed, its answer ends at once; else it waits out the CLI's 6 s.
+    let answer = answer.join().unwrap();
+    assert!(answer.is_err_and(|err| err.to_string().contains("was stopped")), "the CLI ran on after quitting");
+    assert!(!late.exists());
 }

@@ -43,15 +43,16 @@ use anyhow::{Context as _, Result};
 
 use crate::history::History;
 
+pub use crate::game::store::{BrokenFile, GamesReport};
 pub use decks::{DeckSave, DeckSummary};
-pub use games::{BrokenFile, ConstructedSeat, GamesReport, merge_keywords};
+pub use games::{ConstructedSeat, merge_keywords};
 pub use pool::{Pool, PoolCard, PoolStamp};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
 
 /// One commit at a time in this process: the UI may commit from several
 /// background tasks, and git refuses a second writer of the same index.
-static COMMITS: Mutex<()> = Mutex::new(());
+pub(crate) static COMMITS: Mutex<()> = Mutex::new(());
 
 fn commit_lock() -> std::sync::MutexGuard<'static, ()> {
     COMMITS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())

@@ -125,6 +125,7 @@ impl DraftView {
 }
 impl Render for DraftView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.reload_home_if_stale(cx);
         self.load_frozen(cx);
         let colors = theme::colors(cx);
         let mut tabs = vec![(Page::History, if self.current.is_some() { "← Home" } else { "Home" })];
@@ -143,7 +144,7 @@ impl Render for DraftView {
             tabs.push((Page::Game, "Games"));
         }
         if self.library().is_some() {
-            tabs.push((Page::Decks, "Decks"));
+            tabs.push((Page::Decks, DECKS_TAB));
         }
         let nav = row()
             .px_4()

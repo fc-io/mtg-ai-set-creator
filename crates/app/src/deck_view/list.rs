@@ -1,7 +1,7 @@
-//! The Decks page: the library's decks with their counts, colors and
-//! first hint (a deck that doesn't read with its error), New Deck, each
-//! deck's right-click menu (Open, Play This Deck, Rename…, Duplicate,
-//! Delete), and the decks deleted lately, to restore. Every change is
+//! The Constructed Decks page: the library's decks with their counts,
+//! colors and first hint (a deck that doesn't read with its error), New
+//! Deck, each deck's right-click menu (Open, Play This Deck, Rename…,
+//! Duplicate, Delete), and the decks deleted lately, to restore. Every change is
 //! committed to the library's history by `card::play::Library` itself.
 use super::*;
 use card::stats::ColorGroup;
@@ -45,6 +45,13 @@ fn dot(color: card::mana::ManaColor) -> Div {
     crate::set_overview::group_dot(group)
 }
 
+/// What a deck's row says of its colors beside their dots: "Colorless" for
+/// a deck whose spells have no color; nothing for one with colors (the dots
+/// say them), with no spells (empty, or lands alone) or that doesn't read.
+pub(crate) fn color_note(deck: &DeckSummary) -> Option<&'static str> {
+    (deck.error.is_none() && deck.colors.is_empty() && deck.spells > 0).then_some("Colorless")
+}
+
 impl DeckView {
     /// The deck's name as listed.
     fn deck_name(&self, stem: &str) -> String {
@@ -77,7 +84,7 @@ impl DeckView {
     }
 
     pub(crate) fn deck_action(&mut self, stem: &str, action: DeckAction, cx: &mut Context<Self>) -> Result<()> {
-        self.notice = None;
+        self.clear_notice();
         match action {
             DeckAction::Open => self.open_deck(stem, cx),
             DeckAction::Play => {
@@ -105,7 +112,7 @@ impl DeckView {
                 let name = self.deck_name(stem);
                 self.library.delete_deck(stem)?;
                 self.refresh_decks();
-                self.notice = Some(format!("Deleted {name}: Restore brings it back."));
+                self.say(format!("Deleted {name}: Restore brings it back."));
                 cx.emit(DeckEvent::Changed);
                 Ok(())
             }
@@ -116,7 +123,8 @@ impl DeckView {
     pub(crate) fn restore(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
         let stem = self.library.restore_deck(id)?;
         self.refresh_decks();
-        self.notice = Some(format!("Restored {}.", self.deck_name(&stem)));
+        let restored = format!("Restored {}.", self.deck_name(&stem));
+        self.say(restored);
         cx.emit(DeckEvent::Changed);
         Ok(())
     }
@@ -152,9 +160,7 @@ impl DeckView {
         for &color in &deck.colors {
             dots = dots.child(dot(color));
         }
-        if deck.colors.is_empty() && deck.error.is_none() {
-            dots = dots.child(note("Colorless", cx));
-        }
+        dots = dots.children(color_note(deck).map(|label| note(label, cx)));
         facts = facts.child(dots);
         let mut tile = panel(cx)
             .gap_1()
@@ -205,13 +211,18 @@ impl DeckView {
 
     pub(super) fn decks_page(&self, cx: &Context<Self>) -> Stateful<Div> {
         let c = theme::colors(cx);
-        let mut page =
-            stack().p_4().gap_3().child(ui::page_heading("Decks", "Constructed, in the Play library", cx).child(
-                button(cx, "new-deck", "New Deck", true, |v, _| {
+        let mut page = stack().p_4().gap_3().child(
+            ui::page_heading(crate::draft_view::DECKS_TAB, "In the Play library", cx).child(button(
+                cx,
+                "new-deck",
+                "New Deck",
+                true,
+                |v, _| {
                     v.start_naming(Naming::New);
                     Ok(())
-                }),
-            ));
+                },
+            )),
+        );
         if self.naming == Some(Naming::New) {
             page = page.child(self.naming_row("Create", cx));
         }

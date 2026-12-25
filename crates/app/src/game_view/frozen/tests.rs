@@ -183,7 +183,9 @@ fn a_game_of_an_unpinned_drafts_decks_is_pinned_when_it_starts(cx: &mut TestAppC
 #[gpui_kit::test]
 fn a_constructed_game_draws_each_card_from_its_own_sets_version(cx: &mut TestAppContext) {
     let (library_dir, set_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let set = set_dir.path().canonicalize().unwrap();
+    // As the library stores a set's folder: `C:\…` on Windows, not the
+    // `\\?\C:\…` of `Path::canonicalize`, which git refuses.
+    let set = card::platform::canonical(set_dir.path()).unwrap();
     write(&set, "set.toml", "name = 'Test'\ncode = 'TST'\n");
     write(&set, "card/alpha.toml", "name = 'Alpha'\ntype_line = 'Creature'\nmana_cost = '{G}'\n");
     write(&set, "card art/Alpha.png", "old alpha");
@@ -221,5 +223,33 @@ fn a_constructed_game_draws_each_card_from_its_own_sets_version(cx: &mut TestApp
     view.update(cx, |v, _| {
         assert_eq!(v.card_root_of("~set/TST/alpha"), snapshot(&set, &commit));
         assert_eq!(read(v.card_root_of("~set/TST/alpha"), "card art/Alpha.png"), "old alpha");
+    });
+}
+
+#[gpui_kit::test]
+fn a_change_while_the_games_version_is_read_starts_no_second_read(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    new_set(root);
+    let view = view(cx, root);
+    view.update(cx, |v, cx| {
+        v.setup.who = [Who::You, Who::You];
+        v.setup.first = Some(0);
+        v.start(cx).unwrap();
+        let reads = v.frozen.generation;
+        let commit = v.game.as_ref().unwrap().commit.clone().unwrap();
+        // A move saves the game's file, and the art is painted, while its
+        // version is read.
+        write(root, "card art/Bear.png", "new bear");
+        let file = root.join(format!("games/{}.json", v.game.as_ref().unwrap().id));
+        v.files_changed(&[file, root.join("card art/Bear.png")].into(), None, cx);
+        assert_eq!(v.frozen.generation, reads, "no second read while one runs");
+        assert!(!commit.is_empty());
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        let commit = v.game.as_ref().unwrap().commit.clone().unwrap();
+        assert_eq!(v.card_root_of("bear"), snapshot(root, &commit));
+        assert_eq!(read(v.card_root_of("bear"), "card art/Bear.png"), "old bear");
     });
 }

@@ -4,11 +4,15 @@
 //! The git work: listing a commit's files, what changed since, and
 //! writing old versions, through the set's [`History`].
 //!
-//! Nothing in a snapshot is trusted that this process didn't write: the
-//! first time a process writes in one ([`materialize`]), every file that
-//! isn't one of the snapshot's, or doesn't hash to its version, is
-//! removed, and every folder is made one level at a time ([`super::dirs`]),
-//! so a link planted there never sends a write or a deletion out of it.
+//! One snapshot serves every draft and game of its version, in every
+//! app, each writing the files its own cards need. Nothing in it is
+//! trusted that a process can't check: the first time a process writes
+//! in one ([`materialize`]), it removes what no process would have written
+//! (anything not a plain file, any file not of the version, any of its
+//! files that is neither its version nor a copy of the set's file as it
+//! is now), but never another app's files just for not being its own; and
+//! every folder is made one level at a time ([`super::dirs`]), so a link
+//! planted there never sends a write or a deletion out of it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -17,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, Result, bail};
 use serde::Deserialize;
@@ -43,8 +47,16 @@ pub const CAP: u64 = 1 << 30;
 pub const UNUSED: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// A snapshot no draft or game of its set names (a constructed game's,
 /// named only in the Play library) is kept this long after it was last
-/// used: another app may be drawing from it.
+/// used, though nothing draws from it now ([`InUse`]): it may soon again.
 pub const RECENT: Duration = Duration::from_secs(60 * 60);
+/// The snapshots' lock files, in `.mtg/snapshots`, one per snapshot
+/// (`<commit>.lock`): every app drawing from a snapshot holds a shared
+/// lock on its file ([`hold`]), and prune removes a snapshot only while
+/// it holds the lock alone. They are empty, and never removed, so no app
+/// can lock a file another is about to replace.
+const LOCKS: &str = ".locks";
+/// How long [`hold`] waits while a prune removes the snapshot.
+const HOLD_WAIT: Duration = Duration::from_secs(5);
 /// Draft and game files larger than this aren't read (as their stores).
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -111,9 +123,14 @@ pub(super) fn changed_since(history: &History, commit: &str) -> Result<Vec<Strin
 }
 
 /// Whether `path` from a commit (another clone's, maybe) is safe to
-/// write under the snapshot on every platform.
+/// write under the snapshot on every platform: never in the snapshot's own
+/// folder, whatever the case of its name (a disk that ignores case, as
+/// macOS's and Windows' do, takes `.MTG/x` for `.mtg/x`) or the other
+/// spellings a disk takes for it ([`crate::app_dir::is_app_path`]).
 fn safe(path: &str) -> bool {
-    !path.contains(['\\', ':', '\0']) && !path.split('/').any(|part| matches!(part, "" | "." | ".." | META))
+    !path.contains(['\\', ':', '\0'])
+        && !crate::app_dir::is_app_path(path)
+        && !path.split('/').any(|part| matches!(part, "" | "." | "..") || part.eq_ignore_ascii_case(META))
 }
 
 /// A new file's name in the snapshot's own folder, nothing there.
@@ -148,67 +165,140 @@ pub(super) fn touch(root: &Path, name: &str) {
     }
 }
 
-/// The snapshots a [`super::Frozen`] of this process draws from, one
-/// entry per user: never pruned.
-static IN_USE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-
-/// A snapshot in use while this lives ([`IN_USE`]).
+/// A snapshot in use while this lives: a shared lock on its lock file
+/// ([`LOCKS`]), which prune in any app respects. Released when dropped,
+/// or when the app ends, however it ends.
 #[derive(Debug)]
-pub(super) struct InUse(pub(super) PathBuf);
-
-impl InUse {
-    pub(super) fn new(snap: &Path) -> InUse {
-        IN_USE.lock().unwrap_or_else(|e| e.into_inner()).push(snap.to_path_buf());
-        InUse(snap.to_path_buf())
-    }
+pub(super) struct InUse {
+    _lock: fs::File,
 }
 
-impl Drop for InUse {
-    fn drop(&mut self) {
-        let mut in_use = IN_USE.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(at) = in_use.iter().position(|snap| *snap == self.0) {
-            in_use.swap_remove(at);
+/// The lock file of the snapshot `name` of the set at `root`, opened
+/// (made if missing): never through a link.
+fn lock_file(root: &Path, name: &str) -> std::io::Result<fs::File> {
+    let snapshots = root.join(DIR);
+    let rel = format!("{LOCKS}/{name}.lock");
+    dirs::make_parents(&snapshots, &rel)?;
+    let path = snapshots.join(&rel);
+    if path.symlink_metadata().is_ok_and(|meta| !meta.is_file()) {
+        dirs::remove(&path)?;
+    }
+    fs::File::options().create(true).truncate(false).read(true).write(true).open(path)
+}
+
+/// Marks the snapshot `<root>/.mtg/snapshots/<name>` in use while the
+/// result lives ([`InUse`]); waits, a while, for a prune removing it to
+/// finish (it is then written anew). `.mtg/snapshots` must be a real
+/// folder ([`dirs::snapshot_dir`]).
+pub(super) fn hold(root: &Path, name: &str) -> Result<InUse> {
+    let lock = lock_file(root, name)?;
+    let start = Instant::now();
+    loop {
+        match lock.try_lock_shared() {
+            Ok(()) => return Ok(InUse { _lock: lock }),
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < HOLD_WAIT => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(fs::TryLockError::WouldBlock) => bail!("the snapshot is being removed"),
+            Err(fs::TryLockError::Error(err)) => return Err(err.into()),
         }
     }
 }
 
-fn in_use(snap: &Path) -> bool {
-    IN_USE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|used| used == snap)
+/// Writing in the snapshot `<root>/.mtg/snapshots/<name>`, one app at a
+/// time ([`materialize`] and its check of what is there): an exclusive
+/// lock on `<name>.write.lock` beside its in-use lock, held while the result
+/// lives. Waits for another app writing there, past the work's deadline
+/// or when asked to stop failing as a download does.
+pub(super) fn writing(root: &Path, name: &str) -> Result<fs::File> {
+    let lock = lock_file(root, &format!("{name}.write"))?;
+    let start = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(fs::TryLockError::WouldBlock) => {
+                let late = crate::history::deadline().is_some_and(|deadline| Instant::now() >= deadline)
+                    || start.elapsed() >= crate::history::FETCH_MOST
+                    || crate::history::cancelled();
+                if late {
+                    bail!(crate::history::FETCH_TOO_LONG);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(fs::TryLockError::Error(err)) => return Err(err.into()),
+        }
+    }
+}
+
+/// The snapshot `name`'s lock, held alone: `None` while any app draws
+/// from it (or its lock can't be had), when it must not be removed.
+fn alone(root: &Path, name: &str) -> Option<fs::File> {
+    let lock = lock_file(root, name).ok()?;
+    lock.try_lock().ok()?;
+    Some(lock)
 }
 
 /// The snapshots this process has checked ([`verify`]), by folder.
 static VERIFIED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-/// Removes from the snapshot `snap` every file that isn't one of
-/// `entries`, and every one of them that isn't its version (or isn't a
-/// plain file): once per snapshot and process, before it first writes
-/// there, so nothing it didn't write is drawn.
-fn verify(history: &History, snap: &Path, entries: &[&Entry]) -> Result<()> {
+/// The set's file `rel` in the live folder `live`, when it is a plain
+/// file reached through real folders: never through a link, which could
+/// point anywhere.
+fn live_file(live: &Path, rel: &str) -> Option<PathBuf> {
+    let path = live.join(rel);
+    let plain = path.symlink_metadata().is_ok_and(|meta| meta.is_file());
+    (plain && dirs::parents_real(live, rel)).then_some(path)
+}
+
+/// Removes from the snapshot `snap` what no process would have written
+/// there: anything that isn't a plain file, any file that isn't one of
+/// the version's (`all`, each file's path and object id), and any of its
+/// files that is neither its version nor a copy of the set's file as it
+/// is now in `live`, nor one the snapshot's lists name as a held or
+/// stand-in copy (another app's, as the set was when it wrote it, until
+/// that app looks again). Files of the version that this process doesn't
+/// draw stay: another app's draft or game may. Once per snapshot and
+/// process, before it first writes there, while no other app writes there
+/// ([`writing`]).
+fn verify(history: &History, snap: &Path, live: &Path, all: &HashMap<String, String>) -> Result<()> {
     if VERIFIED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|done| done == snap) {
         return Ok(());
     }
-    let wanted: HashSet<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
     let mut present = Vec::new();
     for rel in dirs::files_under(snap, &[META]) {
         let path = snap.join(&rel);
         let plain = path.symlink_metadata().is_ok_and(|meta| meta.is_file());
-        if wanted.contains(rel.as_str()) && plain {
+        if plain && all.contains_key(rel.as_str()) {
             present.push(rel);
         } else {
             dirs::remove(&path)?;
         }
     }
-    let hashes =
-        hash_files(history, present.iter().map(|rel| snap.join(rel)).collect::<Vec<_>>().iter().map(PathBuf::as_path))?;
-    let oids: HashMap<&str, &str> = entries.iter().map(|entry| (entry.path.as_str(), entry.oid.as_str())).collect();
-    for (rel, hash) in present.iter().zip(hashes.iter().map(String::as_str).chain(std::iter::repeat(""))) {
-        if oids.get(rel.as_str()) != Some(&hash) {
+    let paths: Vec<PathBuf> = present.iter().map(|rel| snap.join(rel)).collect();
+    let hashes = hash_files(history, paths.iter().map(PathBuf::as_path))?;
+    let differ: Vec<(&String, &str)> = present
+        .iter()
+        .zip(hashes.iter().map(String::as_str).chain(std::iter::repeat("")))
+        .filter(|(rel, hash)| all.get(rel.as_str()).map(String::as_str) != Some(*hash))
+        .collect();
+    let lives: Vec<Option<PathBuf>> = differ.iter().map(|(rel, _)| live_file(live, rel)).collect();
+    let mut live_hashes = hash_files(history, lives.iter().flatten().map(PathBuf::as_path))?.into_iter();
+    let listed: HashSet<String> = read_list(snap, FALLBACK).into_iter().chain(read_list(snap, HELD)).collect();
+    for ((rel, hash), path) in differ.iter().zip(&lives) {
+        let copy = path.is_some() && live_hashes.next().as_deref() == Some(*hash);
+        if !copy && !listed.contains(rel.as_str()) {
             dirs::remove(&snap.join(rel))?;
         }
     }
-    let _ = fs::remove_file(snap.join(META).join(FALLBACK));
     VERIFIED.lock().unwrap_or_else(|e| e.into_inner()).push(snap.to_path_buf());
     Ok(())
+}
+
+/// Tests only: forgets that this process checked the snapshot `snap`, as
+/// another process that never did.
+#[cfg(test)]
+pub(super) fn forget_verified(snap: &Path) {
+    VERIFIED.lock().unwrap_or_else(|e| e.into_inner()).retain(|done| done != snap);
 }
 
 /// What [`materialize`] did.
@@ -222,6 +312,9 @@ pub(super) struct Written {
     /// Files the disk can't hold (a name too long, or one Windows
     /// reserves): left out, and tried again next time.
     pub unstorable: Vec<String>,
+    /// The old versions' download stopped partway (GitHub sent some, then
+    /// nothing for a while) rather than not reaching GitHub at all.
+    pub stalled: bool,
 }
 
 /// Writes `entries` (files at a commit) into the snapshot `snap` of the
@@ -233,19 +326,23 @@ pub(super) struct Written {
 /// written in their place. `folders` are made even when empty, so the
 /// snapshot's art and card folders resolve to the same names as at the
 /// commit. With `retry`, files that stood in for an old version before
-/// are tried again.
+/// are tried again. `all` is every file of the version, each with its
+/// object id. The lists of held and stand-in files keep other apps'
+/// entries: only `entries`' are this process's to change.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn materialize(
     history: &History,
     live: &Path,
     snap: &Path,
     entries: &[&Entry],
+    all: &HashMap<String, String>,
     held: &[String],
     folders: &[&str],
     retry: bool,
 ) -> Result<Written> {
     dirs::make_parents(snap, &format!("{META}/{FALLBACK}"))?;
     clear_stale(snap);
-    verify(history, snap, entries)?;
+    verify(history, snap, live, all)?;
     for folder in folders.iter().filter(|folder| safe(folder)) {
         dirs::make_parents(snap, &format!("{folder}/x"))?;
     }
@@ -255,26 +352,29 @@ pub(super) fn materialize(
         Ok(meta) if meta.is_file() => fs::read_to_string(&fallback_file).unwrap_or_default(),
         _ => String::new(),
     };
-    // Only the snapshot's own files, as they are written below.
-    let mut fallbacks: Vec<String> = before
+    // Only the snapshot's own files, as they are written below; another
+    // app's stay listed as they are.
+    let (mut fallbacks, other_fallbacks): (Vec<String>, Vec<String>) = before
         .lines()
-        .filter(|path| safe(path) && wanted.contains(path) && dirs::parents_real(snap, path))
+        .filter(|path| safe(path) && dirs::parents_real(snap, path))
         .map(String::from)
-        .collect();
+        .partition(|path| wanted.contains(path.as_str()));
     if retry {
         for path in fallbacks.drain(..) {
             dirs::remove(&snap.join(&path))?;
         }
     }
     // Held files, now or the last time, are written again below.
-    let held_before = read_list(snap, HELD);
+    let (held_before, other_held): (Vec<String>, Vec<String>) =
+        read_list(snap, HELD).into_iter().filter(|path| safe(path)).partition(|path| wanted.contains(path.as_str()));
     let held_now: Vec<String> = held.iter().filter(|path| wanted.contains(path.as_str())).cloned().collect();
     for path in held_before.iter().chain(&held_now) {
         if safe(path) && wanted.contains(path.as_str()) && dirs::parents_real(snap, path) {
             dirs::remove(&snap.join(path))?;
         }
     }
-    write_list(snap, HELD, &held_now)?;
+    let listed: Vec<String> = other_held.into_iter().chain(held_now.iter().cloned()).collect();
+    write_list(snap, HELD, &listed)?;
     let mut written = Written::default();
     let mut copies = Vec::new();
     let mut blobs = Vec::new();
@@ -294,7 +394,9 @@ pub(super) fn materialize(
         }
         dirs::remove(&target)?;
         let tmp = temp(snap);
-        if live.join(&entry.path).is_file() && fs::copy(live.join(&entry.path), &tmp).is_ok() {
+        // Never through a link: a held or followed file named in a
+        // collaborator's draft may be one now, to anything.
+        if live_file(live, &entry.path).is_some_and(|source| fs::copy(source, &tmp).is_ok()) {
             if held.contains(&entry.path) {
                 place(&tmp, &target, &entry.path, &mut written);
             } else {
@@ -314,19 +416,25 @@ pub(super) fn materialize(
             blobs.push(entry);
         }
     }
-    // A partial clone downloads the old versions it lacks in one go; if
-    // it can't, the live files stand in for them.
+    // A partial clone downloads the old versions it lacks; those it
+    // can't, the live files stand in for.
     let mut missing = HashSet::new();
     if history.is_partial() && !blobs.is_empty() {
         let check: String = blobs.iter().map(|entry| format!("{}\n", entry.oid)).collect();
-        let lacking: Vec<String> = history
-            .batch_check(&check)?
-            .lines()
-            .filter_map(|line| line.strip_suffix(" missing"))
-            .map(String::from)
-            .collect();
-        if history.fetch_objects(&lacking).is_err() {
-            missing.extend(lacking);
+        let lacking = |history: &History| -> Result<Vec<String>> {
+            Ok(history
+                .batch_check(&check)?
+                .lines()
+                .filter_map(|line| line.strip_suffix(" missing"))
+                .map(String::from)
+                .collect())
+        };
+        if let Err(err) = history.fetch_objects(&lacking(history)?) {
+            // Ended partway (stopped coming, or too long): not "offline".
+            let err = format!("{err:#}");
+            written.stalled = err.contains(crate::history::STALLED) || err.contains(crate::history::FETCH_TOO_LONG);
+            // What did come is kept.
+            missing.extend(lacking(history)?);
         }
     }
     let (absent, present): (Vec<&Entry>, Vec<&Entry>) = blobs.into_iter().partition(|e| missing.contains(&e.oid));
@@ -335,7 +443,7 @@ pub(super) fn materialize(
     fallbacks.extend(stand_ins.iter().map(|entry| entry.path.clone()));
     // Listed before the live files stand in, so one copied in by a write
     // that stopped is still known as a stand-in, and tried again.
-    let after = fallbacks.iter().map(|path| format!("{path}\n")).collect::<String>();
+    let after = other_fallbacks.iter().chain(&fallbacks).map(|path| format!("{path}\n")).collect::<String>();
     if after != before {
         if after.is_empty() {
             dirs::remove(&fallback_file)?;
@@ -345,7 +453,7 @@ pub(super) fn materialize(
     }
     for entry in stand_ins {
         let tmp = temp(snap);
-        if fs::copy(live.join(&entry.path), &tmp).is_ok() {
+        if live_file(live, &entry.path).is_some_and(|source| fs::copy(source, &tmp).is_ok()) {
             place(&tmp, &snap.join(&entry.path), &entry.path, &mut written);
         }
     }
@@ -369,11 +477,17 @@ fn place(tmp: &Path, target: &Path, path: &str, written: &mut Written) {
 /// long anywhere, and on Windows none it reserves (`CON`, `aux.png`),
 /// none with characters it refuses, none ending in a dot or a space.
 fn storable(path: &str) -> bool {
+    storable_on(path, cfg!(windows))
+}
+
+/// [`storable`] on Windows (`windows`) or elsewhere, so both are tested on
+/// either.
+pub(super) fn storable_on(path: &str, windows: bool) -> bool {
     path.split('/').all(|part| {
         if part.len() > 255 {
             return false;
         }
-        if !cfg!(windows) {
+        if !windows {
             return true;
         }
         let stem = part.split('.').next().unwrap_or_default().to_ascii_uppercase();
@@ -665,9 +779,8 @@ fn referenced(root: &Path) -> Option<HashSet<String>> {
 }
 
 /// Prunes the snapshots of the set at `root`, never those of `keep` or
-/// those a [`super::Frozen`] of this process draws from: those no draft
-/// or game of the set names and unused for [`RECENT`], those unused for
-/// [`UNUSED`],
+/// those any app draws from ([`InUse`]): those no draft or game of the
+/// set names and unused for [`RECENT`], those unused for [`UNUSED`],
 /// then, while all of them take more than [`CAP`], the least recently
 /// used. A snapshot is only ever a copy of what the history has, so
 /// whatever is pruned is written again when a draft or game needs it.
@@ -680,11 +793,18 @@ pub fn prune(root: &Path, keep: &[&str]) -> usize {
         return 0;
     }
     let Ok(entries) = fs::read_dir(&snapshots) else { return 0 };
+    let entries: Vec<fs::DirEntry> = entries.flatten().collect();
+    // What earlier removals couldn't finish.
+    for entry in &entries {
+        if entry.file_name().to_string_lossy().starts_with(REMOVING) {
+            dirs::remove(&entry.path()).ok();
+        }
+    }
     let named = referenced(root);
     let now = SystemTime::now();
     let mut pruned = 0;
     let mut left = Vec::new();
-    for entry in entries.flatten() {
+    for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path();
         if super::validate(&name).is_err() {
@@ -697,28 +817,55 @@ pub fn prune(root: &Path, keep: &[&str]) -> usize {
             continue;
         }
         let when = used(&path);
-        let kept = keep.contains(&name.as_str()) || in_use(&path);
+        let kept = keep.contains(&name.as_str());
         let unused = now.duration_since(when).unwrap_or_default();
         let gone = named.as_ref().is_some_and(|named| !named.contains(&name)) && unused > RECENT;
         let old = unused > UNUSED;
-        if !kept && (gone || old) {
-            if fs::remove_dir_all(&path).is_ok() {
-                pruned += 1;
-            }
+        if !kept && (gone || old) && remove_unused(root, &name, &path) {
+            pruned += 1;
             continue;
         }
-        left.push((kept, when, size_of(&path), path));
+        left.push((kept, when, size_of(&path), name, path));
     }
-    let mut total: u64 = left.iter().map(|(_, _, size, _)| size).sum();
-    left.sort_by_key(|(_, when, _, _)| *when);
-    for (kept, _, size, path) in left {
+    let mut total: u64 = left.iter().map(|(_, _, size, _, _)| size).sum();
+    left.sort_by_key(|(_, when, _, _, _)| *when);
+    for (kept, _, size, name, path) in left {
         if total <= CAP {
             break;
         }
-        if !kept && fs::remove_dir_all(&path).is_ok() {
+        if !kept && remove_unused(root, &name, &path) {
             total -= size;
             pruned += 1;
         }
     }
     pruned
+}
+
+/// Removes the snapshot `name` at `path` unless an app draws from it,
+/// holding its lock meanwhile; whether it did.
+fn remove_unused(root: &Path, name: &str, path: &Path) -> bool {
+    let Some(_alone) = alone(root, name) else { return false };
+    remove_whole(path)
+}
+
+/// How a snapshot being removed is named meanwhile ([`remove_whole`]):
+/// never a snapshot's name, so nothing reads it.
+const REMOVING: &str = ".removing-";
+
+/// Removes the snapshot at `path` all at once, as far as anything that
+/// reads it can tell: moved out of the way first (to a [`REMOVING`] name),
+/// then removed. What can't be removed then (a file Windows' indexer,
+/// antivirus or OneDrive has open) waits there for a later prune; a
+/// snapshot that can't even be moved stays whole. Whether it went from
+/// its name.
+fn remove_whole(path: &Path) -> bool {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let aside = path.with_file_name(format!("{REMOVING}{name}-{}-{n}", std::process::id()));
+    if fs::rename(path, &aside).is_err() {
+        return false;
+    }
+    fs::remove_dir_all(&aside).ok();
+    true
 }

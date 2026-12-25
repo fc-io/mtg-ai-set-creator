@@ -179,6 +179,20 @@ impl DeckView {
             .child(step("minus", "−", -1))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("×{count}")))
             .child(step("plus", "+", 1));
+        // The set's code, muted, on the band left of the count, when the
+        // pool has several sets and the card is wide enough for both.
+        let tag = self.set_tag(slot).filter(|_| width >= 110. * crate::zoom::get(cx)).map(|code| {
+            div()
+                .absolute()
+                .top(px(title + 1.))
+                .left(px(width * 0.03))
+                .px_1()
+                .rounded(pt(4.))
+                .bg(c.editor_background)
+                .text_size(theme::TEXT_UI_SM_SIZE)
+                .text_color(c.text_muted)
+                .child(code.to_owned())
+        });
         let shown = Shown::Stack(part, slot.clone());
         let tile = div()
             .id(SharedString::from(format!("deck-tile-{}-{key}", part_id(part))))
@@ -191,6 +205,7 @@ impl DeckView {
             .cursor_pointer()
             .when(!last, |el| el.h(px(strip)))
             .child(image)
+            .children(tag)
             .child(pill)
             .child(
                 div()
@@ -322,7 +337,8 @@ impl DeckView {
             ));
         }
         if area.sort == Sort::Custom {
-            header = header.child(note(Sort::Custom.label(), cx));
+            // Arranged by dragging: a state, not a third choice.
+            header = header.child(note("Custom order", cx).italic().ml_2());
         }
         if part == Part::Main {
             header =

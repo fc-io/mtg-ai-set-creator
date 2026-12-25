@@ -27,7 +27,7 @@ impl DraftView {
             flags = flags.child(note("No cards meet the evidence thresholds for this group yet.", cx));
         }
         let mut groups = panel(cx).child(heading("Human vs. LLM · same revision")).child(note(
-            "Largest pick-score gaps across both groups, regardless of filter. * Small sample. Local bots excluded.",
+            "Largest pick-score gaps across both groups, regardless of filter. * Small sample. Non-LLM bots excluded.",
             cx,
         ));
         if comparisons.preferences.is_empty() {

@@ -272,3 +272,40 @@ fn an_old_saves_you_shows_and_narrates_as_the_default_name_and_the_file_keeps_it
         assert!(pages::summary(&disk, None).starts_with("Player 1 vs Player 2"));
     });
 }
+
+/// A card back can be clicked into the selection like any card, but a
+/// note its holder wrote on it is theirs alone: neither N nor the menu
+/// opens a note prompt for a card the viewer can't see (one would show
+/// that note), and nothing the viewer types replaces it.
+#[gpui_kit::test]
+fn a_card_the_viewer_cant_see_opens_no_note_prompt_and_keeps_its_holders_note(cx: &mut TestAppContext) {
+    let dir = sample_copy();
+    let view = start(cx, dir.path(), [Who::You, Who::Person]);
+    view.update(cx, |v, cx| {
+        let theirs = v.state.sides[1].hand[0];
+        v.game.as_mut().unwrap().act(1, Source::Human, Action::Note { id: theirs, text: "Bluff".into() }, 0).unwrap();
+        v.state = v.game.as_ref().unwrap().state().unwrap();
+        assert!(!v.sees(&v.state.objects[theirs], object::Mode::Live));
+        v.click(theirs, 1, Modifiers::default(), cx);
+        assert_eq!(v.selected, vec![theirs], "a card back can be selected");
+        v.table_key("n", None, Modifiers::default(), cx);
+        assert_eq!(v.prompt, None, "no note prompt for a card the viewer can't see");
+        assert!(v.pending.as_ref().is_none_or(|(value, _)| !value.contains("Bluff")), "{:?}", v.pending);
+        let target = Target::Card(theirs);
+        assert!(!labels(v, target).contains(&"Note…".to_owned()), "{:?}", labels(v, target));
+        assert!(v.menu_act(target, Act::Note, cx).is_err());
+        assert_eq!(v.prompt, None);
+        // A prompt opened before the card went out of sight saves nothing on it.
+        assert!(v.answer(Prompt::Note(theirs), "Mine", cx).is_err());
+        assert_eq!(v.state.objects[theirs].note, "Bluff");
+        // Its holder sees the card, and the note to edit.
+        v.error = None;
+        v.flip();
+        // The next player is ready: the table, if covered, shows.
+        v.covered = false;
+        v.click(theirs, 1, Modifiers::default(), cx);
+        v.table_key("n", None, Modifiers::default(), cx);
+        assert_eq!(v.prompt, Some(Prompt::Note(theirs)));
+        assert_eq!(v.pending.as_ref().map(|(value, _)| value.as_str()), Some("Bluff"));
+    });
+}

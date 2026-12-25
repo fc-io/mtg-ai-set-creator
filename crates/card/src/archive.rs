@@ -272,6 +272,39 @@ impl Archive {
         Ok(entry)
     }
 
+    /// Keeps `text` in the archive as the file `rel` (relative to the
+    /// set), as if it had been there and was deleted: for what couldn't be
+    /// written at `rel` itself. Restoring it puts it at `rel`, or beside a
+    /// file there. Its entry file is written last, so an entry half
+    /// written is never listed; a failed one leaves nothing.
+    pub fn keep_text(&self, rel: &str, text: &str, card: Option<String>) -> anyhow::Result<Entry> {
+        let deleted_at = now();
+        let stamp = utc_stamp(deleted_at);
+        let id = (1..).map(|n| format!("{stamp}-{n}")).find(|id| !self.dir().join(id).exists()).unwrap_or(stamp);
+        let entry = Entry {
+            id,
+            original: rel.to_string(),
+            deleted_at,
+            kind: Kind::of(rel),
+            card,
+            fixups: Vec::new(),
+            with: Vec::new(),
+        };
+        let dir = self.dir().join(&entry.id);
+        let result = (|| -> anyhow::Result<()> {
+            let file = dir.join(FILES_DIR).join(rel);
+            std::fs::create_dir_all(file.parent().context("no folder")?)?;
+            std::fs::write(&file, text)?;
+            std::fs::write(dir.join(ENTRY_FILE), toml::to_string(&entry)?)?;
+            Ok(())
+        })();
+        if let Err(err) = result {
+            std::fs::remove_dir_all(&dir).ok();
+            return Err(err).with_context(|| format!("couldn't keep {rel} in the archive"));
+        }
+        Ok(entry)
+    }
+
     /// Every entry, newest first.
     pub fn list(&self) -> Vec<Entry> {
         let mut entries: Vec<Entry> = std::fs::read_dir(self.dir())

@@ -38,6 +38,7 @@ fn decks_are_listed_with_counts_colors_and_hints() {
     assert!(broken.error.is_some() && broken.main == 0, "{broken:?}");
     assert_eq!((burn.name.as_str(), burn.main, burn.sideboard), ("Burn", 27, 2));
     assert_eq!(burn.colors, [ManaColor::Red, ManaColor::Green], "WUBRG order");
+    assert_eq!(burn.spells, 5, "the Shocks and the Bear: not the missing card nor the Mountains");
     assert!(burn.hints.iter().any(|h| h.contains("No card \"SWE:missing\"")), "{:?}", burn.hints);
     assert!(burn.hints.iter().any(|h| h.contains("at least 60")), "{:?}", burn.hints);
     assert_eq!(unnamed.name, "unnamed");
@@ -160,6 +161,56 @@ fn deck_actions_are_committed_with_readable_messages() {
         .map(String::from)
     );
     assert!(library.pending().unwrap().is_empty());
+}
+
+#[test]
+fn a_deck_made_from_another_is_written_whole_or_not_at_all() {
+    let (_dir, library, _) = with_sets();
+    let mut edits = deck("Burn", &["4 SWE:shock"]);
+    edits.notes = "Go face.".into();
+    let (stem, written) = library.new_deck_from("Burn (your version)", &edits).unwrap();
+    let made = library.deck(&stem).unwrap();
+    assert_eq!(
+        (made.name.as_str(), &made.main[..], made.notes.as_str()),
+        ("Burn (your version)", &edits.main[..], "Go face.")
+    );
+    assert_eq!(written, made, "what it says it wrote is what reads back");
+    assert_eq!(messages(&library)[0], "Create deck Burn (your version)");
+    assert!(library.pending().unwrap().is_empty(), "one commit, with its cards");
+    // A name over the limit is cut, at a character, in the file and in
+    // what it says it wrote.
+    let (long, written) = library.new_deck_from(&"ö".repeat(101), &edits).unwrap();
+    assert_eq!((written.name.len(), library.deck(&long).unwrap()), (200, written));
+    // Its file can't be written: no deck is made, not even an empty one.
+    let blocker = library.root().join("decks/.burn_your_version_2.toml.tmp");
+    std::fs::create_dir_all(&blocker).unwrap();
+    let before = crate::decks::stems(library.root());
+    assert!(library.new_deck_from("Burn (your version)", &edits).is_err());
+    assert_eq!(crate::decks::stems(library.root()), before);
+    assert!(library.new_deck_from(" ", &edits).is_err(), "a deck needs a name");
+}
+
+#[test]
+fn unsaved_edits_are_kept_to_restore_and_said_once() {
+    let (_dir, library, _) = with_sets();
+    let stem = library.new_deck("Burn").unwrap();
+    // The decks folder can't be written: the archive still can.
+    let blocker = library.root().join("decks/.burn.toml.tmp");
+    std::fs::create_dir_all(&blocker).unwrap();
+    let name = library.keep_unsaved_deck(&stem, &deck("Burn", &["4 SWE:shock"])).unwrap();
+    assert_eq!(name, "Burn (unsaved edits)");
+    assert_eq!(library.deck(&stem).unwrap().main, Vec::<String>::new(), "the deck itself is left as it was");
+    let said = library.take_unsaved_decks();
+    assert_eq!(said.iter().map(|e| e.card.as_deref()).collect::<Vec<_>>(), [Some("Burn (unsaved edits)")]);
+    assert!(library.take_unsaved_decks().is_empty(), "said once");
+    std::fs::remove_dir(&blocker).unwrap();
+    let restored = library.restore_deck(&said[0].id).unwrap();
+    assert_ne!(restored, stem, "beside the deck, not over it");
+    let deck = library.deck(&restored).unwrap();
+    assert_eq!((deck.name.as_str(), &deck.main[..]), ("Burn (unsaved edits)", &["4 SWE:shock".to_owned()][..]));
+    // A long name keeps its "(unsaved edits)" within the limit.
+    let long = DeckFile::unsaved_name(&"ö".repeat(100));
+    assert!(long.len() <= crate::decks::MAX_NAME && long.ends_with("ö (unsaved edits)"), "{long}");
 }
 
 #[test]

@@ -5,7 +5,7 @@ use super::{pages::*, play::stats, *};
 fn owner(s: &Source) -> String {
     match s {
         Source::Human => "Human".into(),
-        Source::Local => "Local bot".into(),
+        Source::Local => "Non-LLM bot".into(),
         Source::Llm(model) => format!("LLM · {model}"),
     }
 }

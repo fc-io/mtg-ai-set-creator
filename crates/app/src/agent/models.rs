@@ -533,7 +533,7 @@ mod tests {
         let bin = crate::cli_process::tests::fake_cli(
             dir.path(),
             "slow",
-            &format!("echo $$ > '{}'\nexec sleep 30", pid_file.display()),
+            &format!("echo $$ > '{}'\nexec sleep 10", pid_file.display()),
         );
         let started = std::time::Instant::now();
         let asking = std::thread::spawn(move || ask(&bin, &["debug", "models"]));
@@ -542,9 +542,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         let pid = std::fs::read_to_string(&pid_file).unwrap().trim().to_string();
-        crate::cli_process::kill_all();
+        // Again until the answer is back: the CLI can say its id a moment
+        // before `ask` has it guarded, and a quit then would miss it.
+        while !asking.is_finished() {
+            crate::cli_process::kill_all();
+            assert!(started.elapsed() < Duration::from_secs(5), "waited for the CLI: {:?}", started.elapsed());
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert_eq!(asking.join().unwrap(), None);
-        assert!(started.elapsed() < Duration::from_secs(5), "waited for the CLI: {:?}", started.elapsed());
         let alive =
             std::process::Command::new("kill").args(["-0", &pid]).stderr(std::process::Stdio::null()).status().unwrap();
         assert!(!alive.success(), "the CLI outlived the quit");

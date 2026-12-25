@@ -24,6 +24,8 @@ use card::game::{Game, Origin, SEATS, SYNTHETIC, setup, store};
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The key of a limited game's own set among [`Pinned`]'s.
 const OWN: &str = "";
@@ -39,6 +41,13 @@ pub(super) struct Pinned {
     generation: u64,
     /// A new game is being made ([`GameView::deal`]).
     dealing: bool,
+    /// What the watcher saw change while the open game's versions were
+    /// being read: looked at once they are read, rather than read again.
+    pending: HashSet<PathBuf>,
+    /// Asks the open game's reads to stop downloading old versions
+    /// (`card::history::cancellable`): set when another game opens, or
+    /// the view closes.
+    stop: Arc<AtomicBool>,
     /// Tests only: deal in the background, as the app always does;
     /// otherwise a test deals at once and reads the table right after.
     #[cfg(test)]
@@ -52,9 +61,17 @@ impl Default for Pinned {
             folders: BTreeMap::new(),
             generation: 0,
             dealing: false,
+            pending: HashSet::new(),
+            stop: Arc::new(AtomicBool::new(false)),
             #[cfg(test)]
             background: false,
         }
+    }
+}
+
+impl Drop for Pinned {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 }
 
@@ -84,7 +101,15 @@ impl NewGame {
     /// The game, pinned and saved: to the draft's commit, with the
     /// tokens as of it (as of now if that version can't be read), when
     /// its decks are one pinned draft's; else to the set as it is now.
+    /// Within [`card::frozen::PIN_WAIT`] in all, what dealing may wait:
+    /// past it the tokens are the set's as it is now (a set from GitHub
+    /// may have to download the version's), and a new pin gives up.
     pub(super) fn make(self) -> Result<Game> {
+        let deadline = std::time::Instant::now() + card::frozen::PIN_WAIT;
+        card::history::until(deadline, || self.make_by())
+    }
+
+    fn make_by(self) -> Result<Game> {
         let (tokens, keywords, pinned) = match self.draft {
             Some((commit, live, keywords)) => {
                 let tokens = card::frozen::set_cards_at(&self.root, &commit)
@@ -166,6 +191,10 @@ impl GameView {
     /// Reads where `game`'s cards are drawn from, in the background:
     /// they are drawn from the live sets until then.
     pub(super) fn load_frozen(&mut self, game: &Game, cx: &mut Context<Self>) {
+        // The last game's reads stop downloading.
+        self.frozen.stop.store(true, Ordering::Relaxed);
+        self.frozen.stop = Arc::new(AtomicBool::new(false));
+        self.frozen.pending.clear();
         self.frozen.generation += 1;
         self.frozen.of = Some((game.id.clone(), None));
         self.frozen.folders = match &self.library {
@@ -186,11 +215,14 @@ impl GameView {
             ..Game::default()
         };
         let (root, folders, limited) = (self.root.clone(), self.frozen.folders.clone(), self.library.is_none());
+        let stop = self.frozen.stop.clone();
         let task = cx.background_spawn(async move {
-            if limited {
-                return BTreeMap::from([(OWN.to_owned(), Frozen::for_game(&root, &cards))]);
-            }
-            folders.iter().map(|(code, path)| (code.clone(), Frozen::for_constructed(path, code, &cards))).collect()
+            card::history::cancellable(stop, || {
+                if limited {
+                    return BTreeMap::from([(OWN.to_owned(), Frozen::for_game(&root, &cards))]);
+                }
+                folders.iter().map(|(code, path)| (code.clone(), Frozen::for_constructed(path, code, &cards))).collect()
+            })
         });
         self.put_frozen(game.id.clone(), task, cx);
     }
@@ -204,6 +236,11 @@ impl GameView {
             this.update(cx, |v, cx| {
                 if v.frozen.generation == generation && v.frozen.of.as_ref().is_some_and(|(of, _)| *of == id) {
                     v.frozen.of = Some((id, Some(sets)));
+                    // What changed while they were read.
+                    let pending = std::mem::take(&mut v.frozen.pending);
+                    if !pending.is_empty() {
+                        v.refresh_frozen(&pending, cx);
+                    }
                     cx.notify();
                 }
             })
@@ -260,10 +297,9 @@ impl GameView {
     pub(super) fn refresh_frozen(&mut self, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
         let Some((id, read)) = &self.frozen.of else { return };
         let Some(sets) = read else {
-            // Still being read: read it again, after this change.
-            if let Some(game) = self.game.clone().filter(|game| game.id == *id) {
-                self.load_frozen(&game, cx);
-            }
+            // Still being read: looked at once read, never read twice at
+            // once (each read may download the same old versions).
+            self.frozen.pending.extend(paths.iter().cloned());
             return;
         };
         let changed =
@@ -274,10 +310,13 @@ impl GameView {
         let (id, mut sets) = (id.clone(), sets.clone());
         let paths: Vec<PathBuf> = paths.iter().cloned().collect();
         self.frozen.generation += 1;
+        let stop = self.frozen.stop.clone();
         let task = cx.background_spawn(async move {
-            for frozen in sets.values_mut() {
-                frozen.refresh(paths.iter().map(PathBuf::as_path));
-            }
+            card::history::cancellable(stop, || {
+                for frozen in sets.values_mut() {
+                    frozen.refresh(paths.iter().map(PathBuf::as_path));
+                }
+            });
             sets
         });
         self.put_frozen(id, task, cx);

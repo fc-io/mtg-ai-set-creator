@@ -47,7 +47,7 @@ impl GameView {
     pub(crate) fn setup_with_deck(&mut self, stem: &str) {
         self.show_home();
         if !self.saved_decks.iter().any(|deck| deck.stem == stem) {
-            self.notice = "That deck doesn’t read: open it on the Decks page to see why.".into();
+            self.notice = "That deck doesn’t read: open it on the Constructed Decks page to see why.".into();
             return;
         }
         let mine = DeckChoice::Saved(stem.to_owned());
@@ -95,7 +95,7 @@ impl GameView {
             }));
         }
         if self.saved_decks.is_empty() {
-            decks = decks.child(pages::note("Make a deck on the Decks page to play it here.", cx));
+            decks = decks.child(pages::note("Make a deck on the Constructed Decks page to play it here.", cx));
         }
         decks
     }

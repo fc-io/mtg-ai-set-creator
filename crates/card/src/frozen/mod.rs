@@ -168,6 +168,9 @@ struct Pinned {
     at_commit: Resolved,
     /// The files a snapshot holds.
     entries: Vec<Entry>,
+    /// Every file of the version, by path, with its object id: what
+    /// other apps' drafts and games may have in the same snapshot.
+    all: std::collections::HashMap<String, String>,
 }
 
 /// Where a pinned draft's or game's cards are drawn from: the live set, or
@@ -311,12 +314,18 @@ impl Frozen {
         match pin.differs(&self.live) {
             Ok(false) => {}
             Ok(true) => match pin.materialize(&self.live, retry) {
-                Ok((dir, written)) => {
+                Ok((dir, written, in_use)) => {
                     let files = |n: usize| if n == 1 { "1 file".to_string() } else { format!("{n} files") };
                     let is = |n: usize| if n == 1 { "isn't" } else { "aren't" };
                     let mut notes = Vec::new();
                     let (fallbacks, unstorable) = (written.fallbacks.len(), written.unstorable.len());
-                    if fallbacks > 0 {
+                    if fallbacks > 0 && written.stalled {
+                        notes.push(format!(
+                            "{} of set version {short} stopped downloading from GitHub partway: shown as they \
+                             are now, and downloaded again the next time this opens.",
+                            files(fallbacks),
+                        ));
+                    } else if fallbacks > 0 {
                         notes.push(format!(
                             "{} of set version {short} {} downloaded yet and GitHub can't be reached: \
                              shown as they are now.",
@@ -332,9 +341,7 @@ impl Frozen {
                         ));
                     }
                     self.note = (!notes.is_empty()).then(|| notes.join(" "));
-                    if self.in_use.as_ref().is_none_or(|used| used.0 != dir) {
-                        self.in_use = Some(Arc::new(snapshot::InUse::new(&dir)));
-                    }
+                    self.in_use = Some(Arc::new(in_use));
                     self.snapshot = Some(dir);
                 }
                 Err(err) => {
@@ -404,9 +411,10 @@ impl Pinned {
         }
         let mut at_commit = needs.at_commit(tree.iter().map(|entry| entry.path.as_str()), set_toml.as_deref());
         at_commit.partners = partners;
+        let all = tree.iter().map(|entry| (entry.path.clone(), entry.oid.clone())).collect();
         let entries = tree.into_iter().filter(|entry| at_commit.reads(&needs, &entry.path)).collect();
         let live = live.iter().filter(|path| valid_live(std::slice::from_ref(path))).cloned().collect();
-        Ok(Pinned { commit: commit.to_string(), live, history, needs, at_commit, entries })
+        Ok(Pinned { commit: commit.to_string(), live, history, needs, at_commit, entries, all })
     }
 
     /// Whether drawing the cards from the live folder at `root` would
@@ -431,36 +439,43 @@ impl Pinned {
     /// Writes what the snapshot lacks; its folder and the files that
     /// stand in for old versions. Prunes the set's snapshots when it
     /// wrote any.
-    fn materialize(&self, root: &Path, retry: bool) -> Result<(PathBuf, snapshot::Written)> {
+    fn materialize(&self, root: &Path, retry: bool) -> Result<(PathBuf, snapshot::Written, snapshot::InUse)> {
         ensure!(
             !snapshot::tracks_app_dir(&self.history)?,
             "this set's repository records files under .mtg/, where versions are kept"
         );
+        dirs::snapshot_dir(root, &self.commit)?;
+        // In use from now, in every app, so no one prunes it while it is
+        // written or drawn from; made again if a prune just removed it.
+        let in_use = snapshot::hold(root, &self.commit)?;
         let dir = dirs::snapshot_dir(root, &self.commit)?;
-        // Used from now, so no one prunes it while it is written.
+        // Another app writing there finishes first.
+        let _writing = snapshot::writing(root, &self.commit)?;
         snapshot::touch(root, &self.commit);
         let entries: Vec<&Entry> = self.entries.iter().collect();
         let folders = [self.at_commit.art_dir.as_str(), self.at_commit.cards_dir.as_str()];
         let held = self.held(root);
-        let written = snapshot::materialize(&self.history, root, &dir, &entries, &held, &folders, retry)?;
+        let written = snapshot::materialize(&self.history, root, &dir, &entries, &self.all, &held, &folders, retry)?;
         if written.files > 0 {
             snapshot::prune(root, &[&self.commit]);
         }
-        Ok((dir, written))
+        Ok((dir, written, in_use))
     }
 }
 
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, unix))]
+mod tests_download;
+#[cfg(all(test, unix))]
 mod tests_links;
 #[cfg(test)]
 mod tests_partial;
 #[cfg(test)]
 mod tests_pin;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests_prune;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests_small;
 #[cfg(test)]
 mod tests_snapshot;

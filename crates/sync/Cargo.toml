@@ -21,3 +21,7 @@ toml_edit.workspace = true
 # The downloadable sample set's zip (sample/pack.rs).
 zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2"] }
 tempfile.workspace = true
+
+[dev-dependencies]
+# A bare repository on disk stands in for GitHub in the tests.
+card = { workspace = true, features = ["local-remotes"] }

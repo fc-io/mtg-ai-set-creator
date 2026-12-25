@@ -430,6 +430,40 @@ pub(crate) mod tests {
         drop(guard);
     }
 
+    /// A test's app ending kills no CLI. `#[gpui_kit::test]` ends each
+    /// test with `App::quit`, which gpui's test platform ignores, so the
+    /// quit hooks of an editor a test opened (which kill every guarded CLI
+    /// in the test binary) don't run, and a test running a fake CLI
+    /// meanwhile keeps it. Only `TestAppContext::quit` runs them, as the
+    /// tests of quitting do, which take [`GUARDED_CHILDREN`] for writing.
+    #[cfg(unix)]
+    #[gpui_kit::test]
+    fn a_test_app_ending_kills_no_cli(cx: &mut gpui_kit::TestAppContext) {
+        // The end of this test quits its app for real.
+        let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+        cx.update(crate::kill_clis_on_quit);
+        let quit = std::rc::Rc::new(std::cell::Cell::new(false));
+        let hook = quit.clone();
+        cx.update(|cx| {
+            cx.on_app_quit(move |_| {
+                hook.set(true);
+                async {}
+            })
+            .detach();
+        });
+        let child = Arc::new(Mutex::new(Some(Process::spawn(Command::new("sleep").arg("10")).unwrap())));
+        let guard = KillOnDrop::new(child.clone());
+        // What the test macro does as a test ends.
+        cx.update(|cx| cx.quit());
+        cx.run_until_parked();
+        assert!(!quit.get(), "a test's app ending ran its quit hooks");
+        assert!(child.lock().unwrap().is_some(), "a test's app ending killed a CLI");
+        cx.quit();
+        assert!(quit.get());
+        assert!(child.lock().unwrap().is_none(), "quitting for real kills it");
+        drop(guard);
+    }
+
     /// Never `kill(0)` (the app's own group), `kill(-1)` (every process)
     /// or a positive id (one process, not a group).
     #[cfg(unix)]

@@ -144,18 +144,91 @@ fn thousands_of_old_versions_download_in_one_fetch() {
     assert!(!history.batch_check(&check).unwrap().contains("missing"));
 }
 
+/// "GitHub" on this computer only, at an http URL (a transport the app
+/// keeps), that accepts every connection and answers nothing, for `hold`
+/// at most: a server that stalls. Stops when dropped; a thread of the
+/// test's own, so nothing outlives the test.
+struct Silent {
+    url: String,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+fn silent_server(hold: std::time::Duration) -> Silent {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://127.0.0.1:{}/set.git", listener.local_addr().unwrap().port());
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let stopped = stop.clone();
+    let thread = std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        let mut held = Vec::new();
+        while !stopped.load(Ordering::Relaxed) && start.elapsed() < hold {
+            if let Ok((connection, _)) = listener.accept() {
+                held.push(connection);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    });
+    Silent { url, stop, thread: Some(thread) }
+}
+
+impl Drop for Silent {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            thread.join().ok();
+        }
+    }
+}
+
 #[test]
 fn a_remote_that_stalls_holds_a_draft_back_no_longer_than_a_fetch_may_take() {
     let dir = tempfile::tempdir().unwrap();
     let (set, _remote, first) = cloned_with(dir.path(), true);
-    // "GitHub" accepts the connection and never answers.
-    git(&set, &["config", "remote.origin.url", "ssh://example.invalid/set.git"]);
-    git(&set, &["config", "core.sshCommand", "sh -c 'sleep 20' sh"]);
-    git(&set, &["config", "ssh.variant", "simple"]);
+    // "GitHub" takes the connection and says nothing, for far longer than
+    // a download may go without progress.
+    let server = silent_server(std::time::Duration::from_secs(25));
+    git(&set, &["config", "remote.origin.url", &server.url]);
     let start = std::time::Instant::now();
     let frozen = Frozen::for_draft(&set, &draft_of(&first));
-    // One download at most, stopped at its deadline; nothing before it.
-    let most = crate::history::FETCH_DEADLINE + std::time::Duration::from_secs(8);
-    assert!(start.elapsed() < most, "took {:?}", start.elapsed());
-    assert!(frozen.unpinned_reason().is_some_and(|note| note.contains("downloaded")), "{:?}", frozen.unpinned_reason());
+    let took = start.elapsed();
+    drop(server);
+    // Ended when nothing came for a while: not at once (a fetch refused
+    // straight away is no stall), nor when the server lets go.
+    let stall = crate::history::FETCH_STALL;
+    assert!(took >= stall, "ended at once: took {took:?}, {:?}", frozen.unpinned_reason());
+    assert!(took < stall + std::time::Duration::from_secs(15), "took {took:?}");
+    let note = frozen.unpinned_reason().unwrap_or_default();
+    assert!(note.contains("GitHub can't be reached"), "{note}");
+}
+
+#[test]
+fn two_askers_of_the_same_old_versions_share_one_download() {
+    let dir = tempfile::tempdir().unwrap();
+    let (set, remote, _first) = cloned(dir.path());
+    let ids = unreachable_objects(&remote, 200);
+    let git_dir = set.join(".git");
+    let history = History::open(&set).unwrap();
+    let askers: Vec<_> = (0..2)
+        .map(|_| {
+            let (history, ids) = (history.clone(), ids.clone());
+            std::thread::spawn(move || history.fetch_objects(&ids))
+        })
+        .collect();
+    for asker in askers {
+        asker.join().unwrap().unwrap();
+    }
+    let started = crate::history::DOWNLOADS.lock().unwrap().iter().filter(|dir| **dir == git_dir).count();
+    assert_eq!(started, 1, "the second waited for the first, and found them there");
+    let check: String = ids.iter().map(|id| format!("{id}\n")).collect();
+    assert!(!History::open(&set).unwrap().batch_check(&check).unwrap().contains("missing"));
+    // Nothing of the download is left beside the repository's objects.
+    let left: Vec<String> = fs::read_dir(&git_dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with("mtg-download"))
+        .collect();
+    assert_eq!(left, Vec::<String>::new());
 }

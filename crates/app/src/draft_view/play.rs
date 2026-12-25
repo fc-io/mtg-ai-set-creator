@@ -294,7 +294,7 @@ impl DraftView {
                 Ok(())
             }));
             if !d.local {
-                controls = controls.child(button(cx, "fallback", "Finish with local bots", false, |v, cx| {
+                controls = controls.child(button(cx, "fallback", "Finish with Non-LLM bots", false, |v, cx| {
                     v.change(cx, |d| {
                         d.local = true;
                         Ok(())
@@ -318,7 +318,7 @@ impl DraftView {
             controls = controls
                 .child(note(if d.complete() { "Building and reviewing decks…" } else { "Opponents picking…" }, cx));
         }
-        controls.child(note(if d.local { "Local bots" } else { &d.model }, cx))
+        controls.child(note(if d.local { super::setup::NON_LLM_BOTS } else { &d.model }, cx))
     }
     pub(super) fn table(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut page = stack().gap_3();

@@ -19,6 +19,9 @@ mod partial_clone;
 #[path = "app_dir_tests.rs"]
 mod app_dir;
 
+#[path = "safety_tests.rs"]
+mod safety;
+
 const ANGEL: &str = "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
 rules_text = \"Flying, vigilance\"\nflavor_text = \"Wings.\"\npower = \"4\"\ntoughness = \"4\"\n";
 

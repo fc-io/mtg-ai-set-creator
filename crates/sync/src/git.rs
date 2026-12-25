@@ -64,6 +64,14 @@ impl Auth {
         ]
     }
 
+    /// The token for a command whose remotes, as git will reach them, are
+    /// `urls`: the token where all of them are https on github.com, else
+    /// none ([`card::git::token_env`], the one rule). The only way to give
+    /// [`command`] a token.
+    pub fn for_urls(&self, urls: &[&str]) -> Token {
+        Token(card::git::token_env(urls, self.env()))
+    }
+
     /// The header git sends to github.com (as `actions/checkout` does).
     fn header(&self) -> String {
         let basic = base64::engine::general_purpose::STANDARD.encode(format!("x-access-token:{}", self.token));
@@ -77,24 +85,37 @@ impl std::fmt::Debug for Auth {
     }
 }
 
+/// The token's environment for one command, made by [`Auth::for_urls`]:
+/// empty unless that command's remotes are https on github.com.
+pub struct Token(Vec<(String, String)>);
+
+impl std::fmt::Debug for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_empty() { "Token(none)" } else { "Token(…)" })
+    }
+}
+
 /// A git command with the app's settings: no system or global config, no
 /// hooks, no signing, no prompts, no credential helpers, no waiting
-/// forever on a stalled transfer; `auth` for github.com.
-pub fn command(auth: Option<&Auth>) -> Command {
+/// forever on a stalled transfer; `token` where [`Auth::for_urls`] gave
+/// one.
+pub fn command(token: Option<&Token>) -> Command {
     let mut command = card::git::command();
+    // Every command here is on a shared set's repository, or makes one.
+    card::git::pin_shared(&mut command);
     command
         .env("GIT_TERMINAL_PROMPT", "0")
         // `git status` from the status bar mustn't take the index's lock
         // from under the history's commits.
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_ASKPASS", "/usr/bin/false")
-        .env("SSH_ASKPASS", "/usr/bin/false")
+        // Nobody to ask for an https password: the token is the sign-in.
+        // ssh's asker (`SSH_ASKPASS`): `card::git::command`.
+        .env("GIT_ASKPASS", card::git::NO_ASKPASS)
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .stdin(Stdio::null())
+        // No credential helpers: `card::git::PINS`.
         .args([
-            "-c",
-            "credential.helper=",
             "-c",
             "merge.renames=false",
             // Nothing (under 1 byte a second) for five minutes: the
@@ -109,8 +130,8 @@ pub fn command(auth: Option<&Auth>) -> Command {
             "-c",
             "http.lowSpeedTime=300",
         ]);
-    if let Some(auth) = auth {
-        command.envs(auth.env());
+    if let Some(token) = token {
+        command.envs(token.0.iter().cloned());
     }
     command
 }
@@ -126,13 +147,17 @@ pub fn output(mut command: Command, what: &str) -> anyhow::Result<String> {
 pub struct Repo {
     pub root: PathBuf,
     git_dir: PathBuf,
+    /// `origin`'s address as a fetch reaches it, once asked
+    /// ([`card::git::origin_url`]): whether a partial clone's downloads
+    /// may carry the token.
+    origin: std::sync::OnceLock<Option<String>>,
 }
 
 impl Repo {
     /// The repository of the set at `root` (its `.git`, which needn't
     /// exist yet).
     pub fn new(root: &Path) -> Self {
-        Self { root: root.to_path_buf(), git_dir: root.join(".git") }
+        Self { root: root.to_path_buf(), git_dir: root.join(".git"), origin: std::sync::OnceLock::new() }
     }
 
     pub fn git_dir(&self) -> &Path {
@@ -143,14 +168,18 @@ impl Repo {
         self.git_dir.join("HEAD").is_file()
     }
 
-    /// A command on this repository. In a partial clone, one without
-    /// `auth` still has the account's token, for the old versions' files
-    /// git may fetch from GitHub (a merge's, Force Sync's counting).
-    pub fn command(&self, auth: Option<&Auth>) -> Command {
-        let mut command = command(auth);
+    /// A command on this repository, with `token` if given. In a partial
+    /// clone, one without still has the account's token for the old
+    /// versions' files git may fetch from `origin` (a merge's, Force
+    /// Sync's counting), where `origin` is https on github.com
+    /// ([`card::git::token_env`]).
+    pub fn command(&self, token: Option<&Token>) -> Command {
+        let mut command = command(token);
         command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
-        if auth.is_none() && card::history::is_partial(&self.git_dir) {
-            command.envs(card::history::fetch_env());
+        if token.is_none() && card::history::is_partial(&self.git_dir) {
+            let origin = self.origin.get_or_init(|| card::git::origin_url(&self.git_dir));
+            let urls: Vec<&str> = origin.iter().map(String::as_str).collect();
+            command.envs(card::git::token_env(&urls, card::history::fetch_env()));
         }
         command
     }
@@ -165,9 +194,13 @@ impl Repo {
         check(self.run(args)?, args.first().unwrap_or(&""))
     }
 
-    /// [`Self::git`] with `auth`, for the network.
-    pub fn git_auth(&self, auth: Option<&Auth>, args: &[&str]) -> anyhow::Result<String> {
-        let output = self.command(auth).args(args).output().with_context(|| NO_GIT.to_string())?;
+    /// [`Self::git`] for a fetch, `ls-remote` or push: with `token` if
+    /// given ([`Auth::for_urls`] for where it goes), else with none at all,
+    /// not even a partial clone's ([`card::history::fetch_env`]).
+    pub fn git_auth(&self, token: Option<&Token>, args: &[&str]) -> anyhow::Result<String> {
+        let mut command = command(token);
+        command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
+        let output = command.args(args).output().with_context(|| NO_GIT.to_string())?;
         check(output, args.first().unwrap_or(&""))
     }
 
@@ -342,10 +375,17 @@ mod tests {
     fn the_token_never_shows() {
         let auth = Auth::new("ghp_secret");
         assert_eq!(format!("{auth:?}"), "Auth(…)");
-        let command = command(Some(&auth));
+        let token = auth.for_urls(&["https://github.com/o/r.git"]);
+        assert_eq!(format!("{token:?}"), "Token(…)");
+        let command = command(Some(&token));
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
         assert!(args.iter().all(|arg| !arg.contains("ghp_secret") && !arg.contains("Authorization")));
         assert!(auth.header().starts_with("Authorization: Basic "));
+        let in_env = |command: &Command| {
+            command.get_envs().any(|(_, value)| value.is_some_and(|value| value.to_string_lossy().contains("Basic")))
+        };
+        assert!(in_env(&command), "in the environment, for https on github.com");
+        assert!(!in_env(&super::command(Some(&auth.for_urls(&["git@github.com:o/r.git"])))), "never for ssh");
     }
 
     #[test]

@@ -1087,7 +1087,9 @@ writes it through the tab ("Restore card/x.toml from <id>"). Set ▸
 History… (`⌘Y`, `history_timeline.rs`) lists the whole set's commits
 (100 at a time) with the files each changed (`A`/`M`/`D`); a click on a
 text file opens it on its History view at that version. Restoring and
-undoing commit what changed first, so nothing they replace is lost, and
+undoing commit what changed first, so nothing they replace is lost (if
+that commit still fails after three seconds of waiting for another git's
+lock, they change nothing and the status bar says why), and
 are commits themselves, so they can be undone the same way. To look by
 hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
 
@@ -1117,6 +1119,23 @@ they touched; a merge, a history moved back or rewritten, or a new
 `user.email` reads them all. With 8 card tabs open, opening them took 80
 git runs and a commit 17 (about 1.5 s until the tabs showed it, under
 load); now 32 and 5 (0.2 s). `history_tabs_tests` counts the reads.
+
+Work under a deadline (`card::history::until`) ends a git still running
+at it (`card/src/history_run.rs`). One that only reads is killed with its
+process group: the history runs git with `GIT_OPTIONAL_LOCKS=0`, so a
+read takes no `index.lock`. One that writes is never killed, as a killed
+git leaves its lock file behind: ten seconds past the deadline its group
+gets SIGTERM, on which git removes its lock, and the work goes on
+without it (on Windows it is left to finish). The app never deletes a
+lock file: once commits have failed twice on one (`index.lock`, a
+branch's `.lock`), the status bar names it and says it can be deleted
+when no other git works on the set. Old versions a pin needs from GitHub
+download one fetch per repository at a time (`history::download_turn`)
+into a folder of their own (`<git dir>/mtg-download-<pid>-<n>`, the
+repository's objects as alternates), whose packs join the repository
+when it succeeds and which is removed whatever happens; a download ends
+at the work's deadline, when the view that asked for it closes
+(`history::cancellable`), or after ten minutes.
 
 Set News (`news_view.rs`, `workspace/news.rs`, `⌥⌘N`) reads the same log as
 days: `card::news::load` runs one `git log --since --name-status -M`
@@ -1487,7 +1506,12 @@ never set it in automated runs, which would spend the account's credits.
 Play Mode's library is the run's own too: without `MTG_PLAY_DIR`, a
 screenshot run uses a new `mtg-ai-set-creator-play-<pid>` folder in the
 temporary folder (`play_library::dir`), so it never registers its sets in
-the user's library or writes games and decks there.
+the user's library or writes games and decks there. So is the sets
+folder: a screenshot run (and every unit test) gets
+`mtg-ai-set-creator-sets-<pid>` in the temporary folder instead of
+`~/Documents/MTG Sets` (`project::sets_dir`), so Play Mode and the agent
+never offer the user's Sample Set copy, and New Set, Duplicate Set and the
+Sample Set's download and reset never write there.
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `open:.mtg/drafts-view,wait:500,simulator` (or `key:cmd-shift-d`) to open
@@ -1499,8 +1523,10 @@ without aiming clicks (`DraftView::screenshot_play`), `editor` to return
 to the editor,
 `game:open`, `game:quick`, `game:bot`, `game:mid`, `game:key=d`… to set up
 and play Play Mode's game table without aiming clicks
-(`crates/app/src/game_view/script.rs`; take a shot before `key:` steps so
-the table has been drawn; `game:ai` and `game:llm` give the table a canned
+(`crates/app/src/game_view/script.rs`; a game is dealt in the background,
+so `wait:` a few seconds after `game:quick`, `game:bot` or `game:llm`
+before the next `game:` step, which otherwise finds no table; take a shot
+before `key:` steps so the table has been drawn; `game:ai` and `game:llm` give the table a canned
 transport, so the LLM bot, `game:judge`, `game:coach` and `game:review`
 answer without a provider, `game:llm-hold`/`game:llm-release` keep its
 requests in flight and `game:llm-fail` fails the next; `game:close` closes
@@ -1549,7 +1575,8 @@ platform-specific changes. Linux (`ubuntu-latest`), Windows
 system's fonts). Clippy runs too but only warns. Linux gets GPUI's headers
 from `script/install-linux-deps`. The Windows job then smoke-tests the app
 (`script/smoke-windows`): in-app screenshots of a card, the set
-overview and the in-window menu bar (File, GitHub, the ☰ fold) from a
+overview, the in-window menu bar (File, GitHub, the ☰ fold) and Play
+Mode (its Home and a game against the Non-LLM bot) from a
 `screenshot` build, and the release zip's subcommands and
 the app started as a person would; its screenshots, logs and zip are the
 `windows-smoke` artifact ([production-builds.md](production-builds.md#how-windows-is-tested)).

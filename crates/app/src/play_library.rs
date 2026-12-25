@@ -9,7 +9,8 @@
 //! none unless they set it: neither touches the user's decks, games or
 //! sets. The sets offered to it ([`candidates`]) are the editor's open
 //! set, the Recent list's sets whose folders are still there, and the
-//! app's copy of the Sample Set.
+//! app's copy of the Sample Set in the sets folder: a screenshot run's own
+//! ([`crate::project::sets_dir`]), never the user's.
 
 use std::path::{Path, PathBuf};
 
@@ -49,7 +50,7 @@ pub fn candidates(editor: Option<&Path>) -> Vec<Candidate> {
         return candidates_from(editor, &[], None);
     }
     let recent = RecentSets::load().sets;
-    let sample = sync::sample::local_copy(&crate::project::sets_dir());
+    let sample = crate::project::sample_copy();
     candidates_from(editor, &recent, sample.as_deref())
 }
 

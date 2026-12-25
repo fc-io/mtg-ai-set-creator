@@ -110,7 +110,11 @@ impl Workspace {
         let Some(history) = self.history.clone() else { return };
         self.history_idle = None;
         self.history_first_change = None;
-        let task = cx.background_spawn(async move { commit(&history, message.as_deref(), agent.as_ref()) });
+        // In the background, so it may wait a moment for another git: an
+        // agent's change failing here would later be recorded as yours.
+        let task = cx.background_spawn(async move {
+            history::wait_for_lock(|| commit(&history, message.as_deref(), agent.as_ref()))
+        });
         cx.spawn(async move |this, cx| {
             if let Err(err) = task.await {
                 eprintln!("mtg-ai-set-creator: history: {err:#}");
@@ -118,6 +122,8 @@ impl Workspace {
             this.update(cx, |this, cx| {
                 this.sync_history(cx);
                 this.load_timeline(cx);
+                this.show_history_blocked();
+                cx.notify();
             })
             .ok();
         })
@@ -148,6 +154,43 @@ impl Workspace {
             && let Err(err) = commit(history, message, None)
         {
             eprintln!("mtg-ai-set-creator: history: {err:#}");
+        }
+        self.show_history_blocked();
+    }
+
+    /// Says in the status bar when the history's commits keep failing on
+    /// a lock in the way (`History::blocked_by`), naming the file; clears
+    /// that once they go in again.
+    fn show_history_blocked(&mut self) {
+        // Never waits on a commit at work in the background.
+        let blocked = self.history.as_ref().and_then(|history| history.try_lock().ok()?.blocked_by());
+        match blocked {
+            Some(lock) => self.notice = Some(history::blocked_notice(&lock).into()),
+            None if self.notice.as_deref().is_some_and(|notice| notice.starts_with(history::BLOCKED)) => {
+                self.notice = None
+            }
+            None => {}
+        }
+    }
+
+    /// Records the person's changes since the last version before Restore
+    /// or Undo writes over them, waiting a moment (`history::LOCK_WAIT`)
+    /// for another git that has the index: whether they went in, or there
+    /// were none. If not, says so ("Couldn't <what>: …") and the caller
+    /// writes nothing.
+    fn commit_first(&mut self, what: &str) -> bool {
+        self.history_idle = None;
+        self.history_first_change = None;
+        let Some(history) = &self.history else { return true };
+        match history::wait_for_lock(|| commit(history, None, None)) {
+            Ok(_) => true,
+            Err(err) => {
+                self.notice = Some(
+                    format!("Couldn't {what}: the changes since the last version couldn't be recorded first ({err:#})")
+                        .into(),
+                );
+                false
+            }
         }
     }
 
@@ -260,7 +303,11 @@ impl Workspace {
             return;
         };
         self.write_all(cx);
-        self.commit_history_now(None);
+        // Never over an edit the history couldn't record.
+        if !self.commit_first(&format!("restore {file}")) {
+            cx.notify();
+            return;
+        }
         // Shown in History first, so here already in a partial clone.
         let old = match history.lock().ok().map(|history| history.file_at(id, &file)) {
             Some(Err(err)) => {
@@ -319,7 +366,10 @@ impl Workspace {
     /// made since are committed first, so nothing is lost.
     pub fn undo_agent_reply(&mut self, applied: &[Applied], window: &mut Window, cx: &mut Context<Self>) -> usize {
         self.write_all(cx);
-        self.commit_history_now(None);
+        // Never over an edit the history couldn't record.
+        if !self.commit_first("undo this reply") {
+            return 0;
+        }
         let mut undone = 0;
         let mut renamed: Vec<&Applied> = Vec::new();
         for change in applied.iter().rev() {
@@ -369,6 +419,10 @@ impl Workspace {
         undone
     }
 }
+
+#[cfg(test)]
+#[path = "history_lock_tests.rs"]
+mod lock_tests;
 
 #[cfg(test)]
 mod tests {

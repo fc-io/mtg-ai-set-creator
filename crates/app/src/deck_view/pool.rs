@@ -272,8 +272,7 @@ impl DeckView {
             let mut cards = div().flex().flex_row().gap(px(gap)).h(px(height + gap)).px(px(12. * crate::zoom::get(cx)));
             for ix in row_ix * columns..((row_ix + 1) * columns).min(self.shown.len()) {
                 let key = self.shown[ix].clone();
-                let Some(card) = self.pool.get(&key).cloned() else { continue };
-                let look = self.look(key.split_once(':').map_or("", |(code, _)| code));
+                let Some((card, look)) = self.slot_card(&Slot::Card(key.clone())) else { continue };
                 let image = crate::card_image::view(
                     &card,
                     &look.meta,
@@ -287,24 +286,29 @@ impl DeckView {
                     .open
                     .as_ref()
                     .map_or((0, 0), |open| (open.counts.get(Part::Main, &key), open.counts.get(Part::Sideboard, &key)));
-                let badge = (main + side > 0).then(|| {
-                    let text = match (main, side) {
-                        (m, 0) => format!("×{m}"),
-                        (0, s) => format!("SB {s}"),
-                        (m, s) => format!("×{m} · SB {s}"),
-                    };
+                let held = match (main, side) {
+                    (0, 0) => None,
+                    (m, 0) => Some(format!("×{m}")),
+                    (0, s) => Some(format!("SB {s}")),
+                    (m, s) => Some(format!("×{m} · SB {s}")),
+                };
+                // The set's code, muted, when the pool has several sets.
+                let tag = self.set_tag(&Slot::Card(key.clone())).map(str::to_owned);
+                let badge = (held.is_some() || tag.is_some()).then(|| {
                     div()
                         .absolute()
                         .top(px(height * 0.12))
                         .right(px(width * 0.08))
+                        .flex()
+                        .gap_1()
                         .px_1()
                         .rounded(pt(4.))
                         .bg(c.editor_background)
                         .border_1()
-                        .border_color(c.text_accent)
+                        .border_color(if held.is_some() { c.text_accent } else { c.border })
                         .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(c.text_accent)
-                        .child(text)
+                        .children(tag.map(|code| div().text_color(c.text_muted).child(code)))
+                        .children(held.map(|text| div().text_color(c.text_accent).child(text)))
                 });
                 let shown = Shown::Pool(key.clone());
                 let drag = Drag {

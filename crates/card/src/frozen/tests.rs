@@ -52,6 +52,50 @@ pub(super) fn shared_set() -> (TempDir, History) {
     (dir, history)
 }
 
+/// Prunes the set's snapshots until the one at `snap` is gone, for ten
+/// seconds at most: a process another test starts may hold a copy of this
+/// one's lock files for a moment (until it runs its program; longer on a
+/// loaded machine), and prune keeps a snapshot meanwhile, as it must while
+/// one is in use.
+pub(super) fn prune_until_gone(root: &Path, snap: &Path) {
+    for _ in 0..500 {
+        snapshot::prune(root, &[]);
+        if !snap.exists() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Ends, when dropped, whether the test's assertions held or not, the
+/// processes whose ids the files `pid_files` in `dir` hold by then, and
+/// the process groups they lead: a test leaves nothing running on any
+/// path. Never process or group 0, 1 or our own. Declared after the
+/// folder, so it is dropped first.
+#[cfg(unix)]
+pub(super) struct Ends {
+    pub(super) dir: PathBuf,
+    pub(super) pid_files: &'static [&'static str],
+}
+
+#[cfg(unix)]
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let own = std::process::id() as libc::pid_t;
+        for file in self.pid_files {
+            let pid =
+                fs::read_to_string(self.dir.join(file)).ok().and_then(|text| text.trim().parse::<libc::pid_t>().ok());
+            if let Some(pid) = pid.filter(|&pid| pid > 1 && pid != own) {
+                // SAFETY: kill(2) touches no memory of ours.
+                unsafe {
+                    libc::kill(-pid, libc::SIGKILL);
+                    libc::kill(pid, libc::SIGKILL);
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn cards(root: &Path, stems: &[&str]) -> BTreeMap<String, Card> {
     stems
         .iter()
@@ -210,6 +254,7 @@ fn a_snapshot_is_pruned_when_its_draft_is_gone() {
     two_hours_ago(&first);
     let second = Frozen::for_draft(root, &b);
     assert_eq!(read(second.root(), "card art/Bear.png"), "middle bear");
+    prune_until_gone(root, &first);
     assert!(!first.exists(), "its draft is gone");
     assert!(second.root().exists());
     // Pruning keeps what a draft names, and what is in use.
@@ -222,7 +267,7 @@ fn a_snapshot_is_pruned_when_its_draft_is_gone() {
     drop(second);
     let second = snap;
     two_hours_ago(&second);
-    assert_eq!(snapshot::prune(root, &[]), 1);
+    prune_until_gone(root, &second);
     assert!(!second.exists());
 }
 

@@ -860,6 +860,7 @@ dependencies = [
  "dunce",
  "image",
  "include_dir",
+ "libc",
  "regex",
  "serde",
  "serde_json",

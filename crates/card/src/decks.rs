@@ -31,6 +31,8 @@ pub const MAX_COPIES: u32 = 4;
 pub const MAX_SIDEBOARD: usize = 15;
 /// The most copies one line, or added basics of one type, may ask for.
 pub const MAX_COUNT: u32 = 250;
+/// The longest name a deck is given when it is made or renamed, in bytes.
+pub const MAX_NAME: usize = 200;
 const MAX_LINES: usize = 500;
 
 const HEADER: &str = "# A constructed deck for Play Mode. Each line is a count and a card's id: its\n# file name in card/ without .toml. [basics] are ordinary lands outside the set.\n";
@@ -202,6 +204,29 @@ impl DeckFile {
 
     pub fn to_toml(&self) -> String {
         format!("{HEADER}{}", toml::to_string_pretty(self).unwrap_or_default())
+    }
+
+    /// The deck as its file holds it once written: what [`Self::parse`]
+    /// reads back from [`Self::to_toml`] (a sorted area without columns,
+    /// an entry of a newer version where it goes back). What an editor
+    /// remembers of its last write, to tell another's from its own.
+    pub fn as_written(&self) -> DeckFile {
+        DeckFile::parse(&self.to_toml()).unwrap_or_else(|_| self.clone())
+    }
+
+    /// The deck called `name` with the edits that couldn't be saved when
+    /// its editor went, as it is kept in the archive: "Burn (unsaved
+    /// edits)", within [`MAX_NAME`] bytes.
+    pub fn unsaved_name(name: &str) -> String {
+        let suffix = " (unsaved edits)";
+        let room = MAX_NAME - suffix.len();
+        format!("{}{suffix}", name[..name.floor_char_boundary(room)].trim_end())
+    }
+
+    /// Whether `self` and `other` are written as the same file. Unlike
+    /// `==`, a field of a newer version holding `nan` is the same as itself.
+    pub fn same_file(&self, other: &DeckFile) -> bool {
+        self.to_toml() == other.to_toml()
     }
 
     fn list(&self, part: Part) -> &Vec<String> {

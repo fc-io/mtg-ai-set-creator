@@ -118,6 +118,19 @@ pub const APP_NAME: &str = "Card Set Creator (with AI integration)";
 /// bar, the Dock); a build shows [`build_info::BuildInfo::display_name`].
 pub const SHORT_APP_NAME: &str = "Card Set Creator";
 
+/// Kills every CLI still running (the agent's, the bots', the art's) as
+/// the app quits, whichever windows are open: quitting doesn't drop their
+/// tasks, and closing the last window releases its views, and their own
+/// quit hooks with them, before the app quits. The one hook for it, also
+/// with only Play Mode's window open.
+fn kill_clis_on_quit(cx: &mut App) {
+    cx.on_app_quit(|_| {
+        cli_process::kill_all();
+        async {}
+    })
+    .detach();
+}
+
 /// The project to open: the first argument, else the set used last
 /// (still there), else the sample set: `examples/sample-set` in a
 /// checkout, else the downloaded copy (`docs/sample-set.md`), else a new
@@ -298,15 +311,7 @@ fn main() {
         updates::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        // Every CLI still running (the agent's, the bots', the art's),
-        // whichever windows are open: quitting doesn't drop their tasks, and
-        // closing the last window releases its views, and their own quit
-        // hooks with them, before the app quits.
-        cx.on_app_quit(|_| {
-            cli_process::kill_all();
-            async {}
-        })
-        .detach();
+        kill_clis_on_quit(cx);
         workspace::init_window_menu(cx);
         menus::refresh(cx);
         cx.on_window_closed(|cx, _| {

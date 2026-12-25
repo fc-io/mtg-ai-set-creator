@@ -97,6 +97,15 @@ impl Deal {
             Format::Arena => ARENA_STEPS,
         }
     }
+    /// Each seat's picks that offer one card, which a bot takes without
+    /// asking: the last card of each booster pack. An Arena offer always
+    /// holds three cards, and Sealed has no picks.
+    pub fn forced_picks_per_seat(&self) -> usize {
+        match self.format {
+            Format::Booster if self.size() > 0 => ROUNDS,
+            _ => 0,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

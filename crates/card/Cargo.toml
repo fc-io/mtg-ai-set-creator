@@ -24,6 +24,21 @@ similar = "2"
 # The `matches` and `not_matches` of a set's own checks (src/checks/).
 regex = "1"
 
+# Signals to the process group a git under a deadline runs in
+# (src/history_run.rs); already in the tree.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+# Git may use a repository in a local folder as a remote: for tests that
+# stand a bare repository on disk in for GitHub (`crates/sync`'s), never
+# the app, which talks to GitHub over https alone (src/git.rs).
+local-remotes = []
+# The waits a deal or game gives its pin are minutes rather than seconds
+# (src/frozen/pin.rs, PIN_WAIT): for tests, whose machines may be slow or
+# loaded, never the app. The app's tests turn it on.
+test-waits = []
+
 [dev-dependencies]
 tempfile.workspace = true
 

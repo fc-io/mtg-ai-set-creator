@@ -370,20 +370,15 @@ impl GameView {
         self.refresh_saved_decks();
     }
 
-    /// Read the saved games again. The Play library's through its report:
-    /// a file that doesn't read is listed apart and never hides the rest.
-    /// A set's all at once, keeping the list as it was if one doesn't.
+    /// Read the saved games again, the set's or the Play library's: a file
+    /// that doesn't read is listed apart and never hides the rest.
     fn load_games(&mut self) {
-        if let Some(library) = &self.library {
-            let report = library.games_report();
-            self.games = report.games;
-            self.broken_games = report.broken;
-            return;
-        }
-        match store::load(&self.root) {
-            Ok(games) => self.games = games,
-            Err(e) => self.error = Some(format!("{e:#}")),
-        }
+        let report = match &self.library {
+            Some(library) => library.games_report(),
+            None => store::report(&self.root),
+        };
+        self.games = report.games;
+        self.broken_games = report.broken;
     }
 
     /// Stop the bot and forget the open game: the Games page's home.

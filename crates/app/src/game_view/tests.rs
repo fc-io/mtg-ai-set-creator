@@ -38,6 +38,17 @@ fn key(v: &mut GameView, key: &str, cx: &mut Context<GameView>) {
     assert!(v.error.is_none(), "{key}: {:?}", v.error);
 }
 
+/// The top-most non-land card of `seat`'s library. A test that needs a
+/// non-land card takes it from there, never from a dealt hand: a game's
+/// seed comes from the clock, and a hand may hold none, while a quick
+/// deck's 23 non-land spells leave at least 16 in its library whatever
+/// the shuffle.
+pub(super) fn library_spell(v: &GameView, seat: usize) -> Id {
+    let game = v.game.as_ref().unwrap();
+    let library = &v.state.sides[seat].library;
+    *library.iter().rev().find(|&&id| !is_land(v.state.card(game, id))).expect("a quick deck's library holds spells")
+}
+
 fn find(v: &GameView, seat: usize, zone: Zone, land: bool) -> Option<Id> {
     let game = v.game.as_ref().unwrap();
     v.state.zone(seat, zone).iter().copied().find(|&id| is_land(v.state.card(game, id)) == land)

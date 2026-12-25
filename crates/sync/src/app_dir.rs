@@ -21,10 +21,19 @@
 //!
 //! A clone made before this tracks what GitHub had there; the next sync
 //! stops tracking it ([`untrack`]), keeping the files (now ignored) but
-//! removing links. The app's own commits never add `.mtg/`, tracked or
-//! not (`card::app_dir::PATHSPEC`), and a `.mtg` that is a link is
-//! replaced by a folder of the app's own before the set is used
-//! (`card::app_dir::unlink`).
+//! removing links first, before anything is written there. The app's own
+//! commits never add `.mtg/`, tracked or not
+//! (`card::app_dir::PATHSPECS`), and a `.mtg` that is a link, or a link
+//! in it, is replaced by a folder of the app's own or removed before the
+//! set is used (`card::app_dir::unlink`, `clear_links`). What this
+//! writes there ([`note`], the merge's index) goes through folders
+//! checked to be real, to a new file renamed into place.
+//!
+//! A computer still on an older version that tracked `.mtg/` files loses
+//! them from its folder when it next syncs to a commit without them (git
+//! deletes tracked files a commit removes; they stay in the history).
+//! Nothing on this side prevents that short of pushing commits that keep
+//! `.mtg/` entries (`docs/github.md`).
 
 use std::path::Path;
 
@@ -91,12 +100,15 @@ fn message(paths: &[String]) -> String {
 }
 
 /// A clone made before the app left `.mtg/` out tracks what GitHub had
-/// there: this stops tracking it. `HEAD` moves to a commit [`without`]
-/// it, and the index forgets those paths; the files stay here as they are
-/// (ignored from now on, the app's own again), except links, which are
-/// removed (never what they point to) since they could send the app's
-/// writes out of the set. Call it holding the history's lock. The paths
-/// no longer tracked, noted for the person ([`take_left_out`]).
+/// there: this stops tracking it. Links go first, before anything is
+/// written in `.mtg/` (the note of what was left out included): those
+/// git checked out there, and any other ([`card::app_dir::clear_links`],
+/// as opening the set does), never what they point to, since they could
+/// send the app's writes out of the set. Then `HEAD` moves to a commit
+/// [`without`] it, and the index forgets those paths; the files stay here
+/// as they are (ignored from now on, the app's own again). Call it
+/// holding the history's lock. The paths no longer tracked, noted for the
+/// person ([`take_left_out`]).
 pub fn untrack(repo: &Repo) -> anyhow::Result<Vec<String>> {
     let staged = repo.git(&["ls-files", "-s", "-z"])?;
     // `<mode> <oid> <stage>\t<path>`.
@@ -107,6 +119,14 @@ pub fn untrack(repo: &Repo) -> anyhow::Result<Vec<String>> {
         .map(|(meta, path)| (meta.split(' ').next().unwrap_or_default(), path))
         .collect();
     let mut paths: Vec<String> = entries.iter().map(|(_, path)| path.to_string()).collect();
+    // Where git checks links out as files holding their target (Windows).
+    let as_files = repo.config("core.symlinks").is_some_and(|value| value.eq_ignore_ascii_case("false"));
+    for (mode, path) in &entries {
+        if *mode == "120000" {
+            remove_link(&repo.root, path, as_files)?;
+        }
+    }
+    card::app_dir::clear_links(&repo.root)?;
     if let Some(head) = repo.rev("HEAD") {
         let clean = without(repo, &head)?;
         if clean != head {
@@ -118,13 +138,6 @@ pub fn untrack(repo: &Repo) -> anyhow::Result<Vec<String>> {
     }
     let input: String = paths.iter().map(|path| format!("{path}\0")).collect();
     repo.git_with_input(&["update-index", "-z", "--force-remove", "--stdin"], input.as_bytes(), &[])?;
-    // Where git checks links out as files holding their target (Windows).
-    let as_files = repo.config("core.symlinks").is_some_and(|value| value.eq_ignore_ascii_case("false"));
-    for (mode, path) in &entries {
-        if *mode == "120000" {
-            remove_link(&repo.root, path, as_files)?;
-        }
-    }
     note(&repo.root, &paths)?;
     paths.sort();
     paths.dedup();
@@ -152,19 +165,30 @@ fn remove_link(root: &Path, path: &str, as_files: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Adds `paths` to what the person is told was left out.
+/// Adds `paths` to what the person is told was left out: in folders of
+/// the app's own, through a new file renamed into place, never through a
+/// link.
 fn note(root: &Path, paths: &[String]) -> std::io::Result<()> {
-    let file = root.join(LEFT_OUT);
     let mut all = read_left_out(root);
     all.extend(paths.iter().cloned());
     all.sort();
     all.dedup();
-    std::fs::create_dir_all(file.parent().unwrap_or(root))?;
-    std::fs::write(file, all.iter().map(|path| format!("{path}\n")).collect::<String>())
+    let file = card::app_dir::real_dir(root, "sync")?.join("left-out");
+    card::app_dir::write_replacing(&file, all.iter().map(|path| format!("{path}\n")).collect::<String>().as_bytes())
 }
 
+/// What [`note`] noted; nothing when anything on the way there isn't a
+/// folder or file of its own (a link GitHub put there in a clone from
+/// before isn't read).
 fn read_left_out(root: &Path) -> Vec<String> {
-    std::fs::read_to_string(root.join(LEFT_OUT))
+    let real = |path: &Path, dir: bool| {
+        path.symlink_metadata().is_ok_and(|meta| !meta.is_symlink() && if dir { meta.is_dir() } else { meta.is_file() })
+    };
+    let (app, sync, file) = (root.join(".mtg"), root.join(".mtg/sync"), root.join(LEFT_OUT));
+    if !(real(&app, true) && real(&sync, true) && real(&file, false)) {
+        return Vec::new();
+    }
+    std::fs::read_to_string(file)
         .map(|text| text.lines().filter(|line| !line.is_empty()).map(String::from).collect())
         .unwrap_or_default()
 }

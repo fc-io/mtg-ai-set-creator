@@ -494,6 +494,77 @@ fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mu
     });
 }
 
+/// LLM bots answered by a script: the last card of each pack is taken
+/// without a request, saying so and keeping the seat's plan, so a round of
+/// 15-card packs sends 14 requests per LLM seat, and the whole draft sends
+/// as many requests as New event says it will.
+#[gpui_kit::test]
+fn a_forced_pick_sends_no_request_and_a_draft_sends_what_new_event_says(cx: &mut TestAppContext) {
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+    let dir = sample_copy(&["draft-night"]);
+    let root = card::platform::canonical_or_same(dir.path());
+    let deal = draft::supply::deal(&root, "draft-night", true, Some(3), 15).unwrap();
+    let shown = super::bots::requests(&deal);
+    let d = draft::Draft {
+        id: draft::store::new_id(),
+        deal,
+        local: false,
+        model: "Claude · test".into(),
+        model_key: Some("claude:test".into()),
+        ..Default::default()
+    };
+    draft::store::save(&root, &d).unwrap();
+    let sent: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let log = sent.clone();
+    let script: super::bots::Script = Arc::new(move |input: &str| {
+        let view: Value = serde_json::from_str(input)?;
+        log.lock().unwrap().push(view.clone());
+        let ids = |list: &Value| list.as_array().unwrap().iter().map(|c| c["id"].clone()).collect::<Vec<_>>();
+        let answer = match view["task"].as_str() {
+            Some("pick") => json!({"chosen": view["offered"][0]["id"], "reason": "The best card here.",
+                "strategy": format!("Plan after round {} pick {}.", view["round"], view["pick"])}),
+            _ => json!({"main": ids(&view["pool"]), "basics": [0, 0, 0, 0, 0], "assessment": "Fine.",
+                "strategy_review": "It held."}),
+        };
+        Ok(answer.to_string())
+    });
+    let view = cx.new(|cx| DraftView::new(root.clone(), cx));
+    view.update(cx, |v, cx| {
+        v.script = Some(script);
+        v.activate(d, false);
+        v.drive(cx);
+    });
+    for _ in 0..45 {
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            assert!(v.error.is_none(), "{:?}", v.error);
+            let turn = v.current.as_ref().unwrap().turn(0).unwrap();
+            v.choose(turn.offered[0], true, cx).unwrap();
+        });
+    }
+    cx.run_until_parked();
+    let sent = sent.lock().unwrap().clone();
+    let picks = |round: u64| sent.iter().filter(|v| v["task"] == "pick" && v["round"] == round).count();
+    assert_eq!([picks(1), picks(2), picks(3)], [7 * 14; 3], "one request fewer per LLM seat and pack");
+    assert!(sent.iter().all(|v| v["offered"].as_array().is_none_or(|offer| offer.len() > 1)));
+    view.read_with(cx, |v, _| {
+        assert!(v.error.is_none(), "{:?}", v.error);
+        let d = v.current.as_ref().unwrap();
+        assert_eq!(d.builds.len(), 7, "every LLM seat built");
+        for seat in 1..draft::SEATS {
+            let picks: Vec<_> = d.picks.iter().filter(|p| p.seat == seat).collect();
+            for (before, p) in picks.iter().zip(&picks[1..]).filter(|(_, p)| p.offered.len() == 1) {
+                assert!(p.reason.starts_with("Forced pick: "), "{}", p.reason);
+                assert_eq!(p.strategy, before.strategy, "the seat's plan stays as it was");
+                assert_eq!(p.source, Source::Llm(d.model.clone()));
+            }
+        }
+    });
+    assert_eq!(sent.len(), shown, "New event's count is what the draft sent");
+    assert_eq!(shown, 7 * (3 * 14 + 1));
+}
+
 #[gpui_kit::test]
 fn a_finished_draft_offers_no_close(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
@@ -537,6 +608,39 @@ fn only_history_rows_near_the_screen_draw_their_card() {
     // Before the first frame, only the first rows.
     let seen = super::home::Seen::default();
     assert!(seen.near(0) && seen.near(5) && !seen.near(6));
+}
+
+#[gpui_kit::test]
+fn home_says_why_a_new_game_cant_start_yet(cx: &mut TestAppContext) {
+    use super::sets::Play;
+    let view = cx.new(|cx| DraftView::play_mode(None, Play::default(), cx));
+    view.update(cx, |v, _| {
+        let blockers = [Some("Pick a set under Limited first."), Some("Constructed needs the Play library.")];
+        assert_eq!(v.new_game_blockers(), blockers);
+    });
+    let library = tempfile::tempdir().unwrap();
+    let set = sample_copy(&[]);
+    let play = Play::open(Some(library.path().join("play")), &[], vec![]);
+    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
+    view.update(cx, |v, _| {
+        assert_eq!(v.new_game_blockers(), [None, Some("Build a deck first: New Deck under Constructed.")]);
+        let broken = card::play::DeckSummary { error: Some("Can't read it.".into()), ..Default::default() };
+        v.play.decks = vec![broken.clone()];
+        assert_eq!(v.new_game_blockers()[1], Some("Build a deck first: New Deck under Constructed."));
+        v.play.decks.push(card::play::DeckSummary { stem: "burn".into(), main: 60, ..Default::default() });
+        assert_eq!(v.new_game_blockers(), [None, None]);
+    });
+}
+
+#[test]
+fn homes_game_list_names_an_old_saves_you_as_the_table_does() {
+    use card::game::{Game, Player};
+    let player = |name: &str| Player { name: name.into(), ..Default::default() };
+    let old = Game { id: "old".into(), players: vec![player("You"), player("Bo")], ..Default::default() };
+    assert_eq!(super::home::game_line(&old, Some("Ada")), "Ada vs Bo   ·   old");
+    assert_eq!(super::home::game_line(&old, None), "Player 1 vs Bo   ·   old");
+    let new = Game { id: "new".into(), players: vec![player("Ann"), player("Bo")], ..Default::default() };
+    assert_eq!(super::home::game_line(&new, Some("Ada")), "Ann vs Bo   ·   new");
 }
 
 /// Clicks at `at` against the frame last drawn, without drawing another
@@ -602,4 +706,60 @@ fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAp
             assert_eq!(v.error.as_deref(), Some("That draft is gone."));
         })
         .unwrap();
+}
+
+#[gpui_kit::test]
+fn home_reads_its_lists_in_the_background_and_keeps_a_fresh_pool(cx: &mut TestAppContext) {
+    use super::sets::Play;
+    use std::sync::Arc;
+    let library = tempfile::tempdir().unwrap();
+    let set = sample_copy(&[]);
+    let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
+    let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
+    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
+    view.update(cx, |v, cx| v.reload_home(cx));
+    cx.run_until_parked();
+    let pool = view.read_with(cx, |v, _| v.play.pool.clone()).expect("the pool, read");
+    assert!(!pool.cards.is_empty());
+    let lib = view.read_with(cx, |v, _| v.library().cloned()).unwrap();
+    lib.new_deck("Burn").unwrap();
+    view.update(cx, |v, cx| {
+        v.library_changed(&Default::default(), cx);
+        assert!(v.play.decks.is_empty(), "read in the background, not while handling the change");
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.play.decks.len(), 1);
+        assert!(Arc::ptr_eq(v.play.pool.as_ref().unwrap(), &pool), "the sets' cards didn't change: the same pool");
+    });
+    // A card of a constructed set is added: the pool is read again.
+    std::fs::write(set.path().join("card/new_card.toml"), "name = \"New Card\"\n").unwrap();
+    view.update(cx, |v, cx| v.reload_home(cx));
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| assert!(!Arc::ptr_eq(v.play.pool.as_ref().unwrap(), &pool)));
+}
+
+#[gpui_kit::test]
+fn one_unreadable_game_file_doesnt_empty_homes_games(cx: &mut TestAppContext) {
+    use super::sets::{Games, Play};
+    let set = sample_copy(&[]);
+    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), Play::default(), cx));
+    let games = view.read_with(cx, |v, _| v.games().clone());
+    games.update(cx, |g, cx| g.start(cx)).unwrap();
+    cx.run_until_parked();
+    // A game of the set, and a file beside it that doesn't read.
+    let dir = set.path().join(card::game::store::DIR);
+    let saved: Vec<String> =
+        std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    let [saved] = saved.as_slice() else { panic!("{saved:?}") };
+    let broken = saved.replace(".json", "0.json");
+    std::fs::write(dir.join(&broken), "{ half a sync").unwrap();
+    view.update(cx, |v, cx| v.reload_home(cx));
+    cx.run_until_parked();
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.play.games.len(), 1, "the game that reads stays listed");
+        assert_eq!(v.play.broken_games.len(), 1, "and the file that doesn't is shown");
+        assert_eq!(v.play.broken_games[0].0, Games::Limited);
+        assert_eq!(v.play.broken_games[0].1.file, format!("games/{broken}"));
+    });
 }

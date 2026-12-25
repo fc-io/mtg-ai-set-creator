@@ -80,6 +80,15 @@ pub struct PromptDoc {
 /// The message the agent request example answers.
 pub const SAMPLE_MESSAGE: &str = "Make a red common removal spell for the set.";
 
+/// How an example that couldn't be built starts, before why: said as
+/// that on the page, never shown as if it were the prompt.
+const EXAMPLE_FAILED: &str = "This example couldn’t be built: ";
+
+/// The page's text for an example that failed with `error`.
+fn failed(error: impl std::fmt::Display) -> String {
+    format!("{EXAMPLE_FAILED}{error}")
+}
+
 /// A stand-in card for the fixed text of builders that take one.
 fn stand_in() -> Card {
     Card::from_toml("name = \"<card name>\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Creature — Elemental\"\n")
@@ -197,7 +206,7 @@ pub fn all() -> Vec<PromptDoc> {
             id: "draft-bots",
             title: "Draft opponents",
             purpose: "Choose a card, explain the choice and update the seat’s strategy. At the end build a deck and assess how that strategy worked.",
-            backend: "A separate, tool-free Codex or Claude CLI request per seat and decision. Local bots send nothing.",
+            backend: "A separate, tool-free Codex or Claude CLI request per seat and decision, except a forced pick (the last card of a pack), which is taken without one. Non-LLM bots send nothing.",
             fixed: || crate::draft_view::bots::INSTRUCTIONS.into(),
             dynamic: "The seat’s own pool, visible rules and keywords, draft style, strategy, pack and any guide ranks for this pack. Builds include that seat’s pick history.",
             current: None,

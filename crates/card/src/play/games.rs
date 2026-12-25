@@ -18,24 +18,8 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::{Library, Pool, Sets};
 use crate::archive::{self, Archive};
 use crate::decks as files;
+use crate::game::store::GamesReport;
 use crate::game::{self, Control, Game, SEATS, SavedDeck, setup, store};
-
-/// A file in the library's `games/` that doesn't read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BrokenFile {
-    /// Relative to the library: `games/x.json`.
-    pub file: String,
-    pub error: String,
-}
-
-/// The library's games ([`Library::games_report`]).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct GamesReport {
-    /// Newest first.
-    pub games: Vec<Game>,
-    /// The files that don't read, by name: shown, not fatal.
-    pub broken: Vec<BrokenFile>,
-}
 
 /// Who sits at one side of a constructed game.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,43 +122,10 @@ impl Library {
         Ok(self.games_report().games)
     }
 
-    /// Every game in `games/` that reads ([`store::read`]), newest first,
-    /// and each file that doesn't with why: one broken file (a newer
-    /// version's, a hand edit, a half-synced copy) never hides the rest.
-    /// Hidden files (a save under way) and other files are left out.
+    /// Every game in the library's `games/` that reads, newest first, and
+    /// each file that doesn't with why ([`store::report`]).
     pub fn games_report(&self) -> GamesReport {
-        let mut report = GamesReport::default();
-        let dir = self.root.join(store::DIR);
-        let broken = |file: String, error: String| BrokenFile { file, error };
-        let entries = match dir.symlink_metadata() {
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return report,
-            Ok(meta) if meta.is_dir() => std::fs::read_dir(&dir),
-            Ok(_) => Err(std::io::Error::other("it isn't a folder")),
-            Err(err) => Err(err),
-        };
-        let entries = match entries {
-            Ok(entries) => entries,
-            Err(err) => {
-                report.broken.push(broken(store::DIR.to_owned(), format!("Can't list {}: {err}", store::DIR)));
-                return report;
-            }
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else {
-                let file = format!("{}/{}", store::DIR, name.to_string_lossy());
-                report.broken.push(broken(file, "Its file name isn't UTF-8.".into()));
-                continue;
-            };
-            let Some(id) = name.strip_suffix(".json").filter(|_| !name.starts_with('.')) else { continue };
-            match store::read(&self.root, id) {
-                Ok(game) => report.games.push(game),
-                Err(err) => report.broken.push(broken(game_file(id), format!("{err:#}"))),
-            }
-        }
-        report.games.sort_unstable_by(|a, b| b.id.cmp(&a.id));
-        report.broken.sort_by(|a, b| a.file.cmp(&b.file));
-        report
+        store::report(&self.root)
     }
 
     pub fn game(&self, id: &str) -> Result<Game> {

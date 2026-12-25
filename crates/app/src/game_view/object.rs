@@ -104,6 +104,17 @@ impl GameView {
         (!o.note.is_empty() && self.marks_shown(o, mode)).then_some(o.note.as_str())
     }
 
+    /// The note the viewer may edit on `id`, for its prompt: only where
+    /// its marks show to them ([`Self::marks_shown`]). A card they can't
+    /// see, such as a back in the other seat's hand, takes no note from
+    /// them: the prompt would show its holder's note, and saving would
+    /// replace it unseen.
+    pub(super) fn note_to_edit(&self, id: Id) -> Result<String> {
+        let o = self.state.object(id)?;
+        ensure!(self.marks_shown(o, Mode::Live), "Only a player who can see that card can note it.");
+        Ok(o.note.clone())
+    }
+
     /// Whether the viewer may see this card's face, wherever it is: in a
     /// finished game's replay, every card.
     pub(super) fn sees(&self, o: &Object, mode: Mode) -> bool {

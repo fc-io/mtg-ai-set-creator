@@ -1,9 +1,13 @@
 //! Smaller edges of pinning and snapshots: read-only sets, changes that
 //! keep coming, meld partners, names the disk can't hold, leftovers and
-//! oversized card files.
-use super::tests::{cards, deal, new_set, read, shared_set, write};
+//! oversized card files. Those with permissions are for Unix; the rest
+//! run anywhere.
+#[cfg(unix)]
+use super::tests::shared_set;
+use super::tests::{cards, deal, new_set, read, write};
 use super::*;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,8 +18,10 @@ fn head(history: &History) -> String {
 }
 
 /// Makes `dirs` read-only until dropped.
+#[cfg(unix)]
 struct ReadOnly(Vec<PathBuf>);
 
+#[cfg(unix)]
 impl ReadOnly {
     fn new(dirs: &[PathBuf]) -> ReadOnly {
         for dir in dirs {
@@ -25,6 +31,7 @@ impl ReadOnly {
     }
 }
 
+#[cfg(unix)]
 impl Drop for ReadOnly {
     fn drop(&mut self) {
         for dir in &self.0 {
@@ -33,6 +40,7 @@ impl Drop for ReadOnly {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_pinned_draft_reads_its_version_in_a_set_it_cant_write() {
     let (dir, history) = shared_set();

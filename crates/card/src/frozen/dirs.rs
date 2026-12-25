@@ -10,18 +10,11 @@ use std::fs;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 
-/// Whether `path` is a folder itself: not a link to one, nor (on Windows)
-/// a junction or other reparse point.
+/// Whether `path` is a folder itself, not a link to one
+/// ([`crate::platform::is_link`]: on Windows a junction is a link too,
+/// a folder OneDrive keeps is a folder).
 pub(super) fn real_dir(path: &Path) -> bool {
-    let Ok(meta) = path.symlink_metadata() else { return false };
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        if meta.file_attributes() & 0x400 != 0 {
-            return false;
-        }
-    }
-    meta.is_dir()
+    path.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !crate::platform::is_link(&meta))
 }
 
 /// Removes what is at `path`, whatever it is, without following it: a
@@ -29,7 +22,7 @@ pub(super) fn real_dir(path: &Path) -> bool {
 /// `remove_dir_all` never follows out of it). Nothing there is fine.
 pub(super) fn remove(path: &Path) -> Result<()> {
     let Ok(meta) = path.symlink_metadata() else { return Ok(()) };
-    if meta.is_dir() && !meta.is_symlink() {
+    if meta.is_dir() && !crate::platform::is_link(&meta) {
         return fs::remove_dir_all(path);
     }
     // Windows removes a link to a folder as a folder.

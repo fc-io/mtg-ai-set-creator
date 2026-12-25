@@ -121,9 +121,34 @@ pub fn set_code(name: &str) -> String {
 }
 
 /// The sets folder, `~/Documents/MTG Sets`: where New Set…, New Set from
-/// Sample…, Duplicate Set… and the sample set put sets.
+/// Sample…, Duplicate Set… and the sample set put sets, and where Play Mode
+/// and the agent find the Sample Set's copy. A run scripted by
+/// `MTG_SCREENSHOT_STEPS` and unit tests get one of their own in the
+/// temporary folder ([`sets_dir_for`]), as they get their own Play library
+/// ([`crate::play_library::dir`]): they never offer, open or write the
+/// user's sets.
 pub fn sets_dir() -> PathBuf {
-    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from(".")).join("MTG Sets")
+    let apart = cfg!(test) || std::env::var_os("MTG_SCREENSHOT_STEPS").is_some();
+    let run = std::env::temp_dir().join(format!("mtg-ai-set-creator-sets-{}", std::process::id()));
+    sets_dir_for(apart, run, dirs::document_dir().or_else(dirs::home_dir))
+}
+
+/// The app's copy of the Sample Set in the sets folder, for this run: none
+/// in a screenshot run or a unit test, whose sets folder ([`sets_dir`]) is
+/// their own. Play Mode ([`crate::play_library::candidates`]) and the
+/// agent (`agent::other_sets::discover`) offer it; a test that wants one
+/// passes its folder to what they call (`candidates_from`, `list`).
+pub fn sample_copy() -> Option<PathBuf> {
+    sync::sample::local_copy(&sets_dir())
+}
+
+/// `MTG Sets` in `documents` (else the current folder); for a run kept
+/// `apart` from the user's sets (scripted, or a unit test), its own `run`.
+fn sets_dir_for(apart: bool, run: PathBuf, documents: Option<PathBuf>) -> PathBuf {
+    if apart {
+        return run;
+    }
+    documents.unwrap_or_else(|| PathBuf::from(".")).join("MTG Sets")
 }
 
 /// Makes `dir` a set project: `set.toml` (named `name`, or after the
@@ -180,6 +205,38 @@ pub fn eject_template(root: &Path) -> std::io::Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The user's sets folder, as the app finds it outside tests.
+    fn users_sets_dir() -> PathBuf {
+        sets_dir_for(false, PathBuf::new(), dirs::document_dir().or_else(dirs::home_dir))
+    }
+
+    #[test]
+    fn unit_tests_never_use_the_users_sets_folder() {
+        assert_ne!(sets_dir(), users_sets_dir());
+        assert_eq!(sample_copy(), None, "no Sample Set to offer");
+    }
+
+    /// Run with `MTG_RECENT_FILE` set (only screenshot runs should), the
+    /// agent looks for other sets in a test too: it finds none in the
+    /// user's sets folder, nor does Play Mode get its Sample Set.
+    #[test]
+    fn a_test_run_lists_no_set_from_the_users_sets_folder() {
+        let users = users_sets_dir();
+        let open = tempfile::tempdir().unwrap();
+        let found: Vec<PathBuf> =
+            crate::agent::other_sets::discover(open.path()).into_iter().map(|set| set.root).collect();
+        assert!(found.iter().all(|root| !root.starts_with(&users)), "{found:?}");
+        assert!(sample_copy().is_none_or(|copy| !copy.starts_with(&users)));
+    }
+
+    #[test]
+    fn a_scripted_run_keeps_to_a_sets_folder_of_its_own() {
+        let (run, documents) = (PathBuf::from("/tmp/run-sets"), PathBuf::from("/Users/ann/Documents"));
+        assert_eq!(sets_dir_for(true, run.clone(), Some(documents.clone())), run);
+        assert_eq!(sets_dir_for(false, run.clone(), Some(documents)), PathBuf::from("/Users/ann/Documents/MTG Sets"));
+        assert_eq!(sets_dir_for(false, run, None), PathBuf::from("./MTG Sets"));
+    }
 
     #[test]
     fn lists_folders_first_and_skips_hidden() {

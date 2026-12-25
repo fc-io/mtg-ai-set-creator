@@ -11,10 +11,9 @@ use anyhow::{Context as _, Result, bail, ensure};
 use super::files::{self as disk, Fingerprint, TRIES};
 use super::{Library, Pool, Sets, deck_file};
 use crate::archive::{self, Archive};
-use crate::decks::{self as files, DeckFile, Part};
+use crate::decks::{self as files, DeckFile, MAX_NAME, Part};
 use crate::mana::{self, ManaColor};
 
-const MAX_NAME: usize = 200;
 /// What [`files::read`] reads of a deck at most.
 const MAX_BYTES: u64 = 1 << 20;
 
@@ -42,6 +41,9 @@ pub struct DeckSummary {
     /// WUBRG order: the colors of its main deck's mana costs and added
     /// basics.
     pub colors: Vec<ManaColor>,
+    /// Its main deck's cards of the pool that aren't lands: with none (an
+    /// empty deck, or lands alone) its colors say nothing of it.
+    pub spells: usize,
     /// What it doesn't respect or can't find ([`files::check`]): first a
     /// line for each set it names whose cards aren't in the pool (unknown,
     /// missing, or not used for constructed), in place of a line per card.
@@ -54,10 +56,13 @@ impl DeckSummary {
     /// The summary of `deck` (saved as `stem`) against the pool: for the
     /// deck being edited, without reading its file again.
     pub fn of(stem: &str, deck: &DeckFile, sets: &Sets, pool: &Pool) -> DeckSummary {
-        let mut colors = BTreeSet::new();
+        let (mut colors, mut spells) = (BTreeSet::new(), 0);
         for line in deck.lines(Part::Main).0 {
             if let Some(card) = pool.get(&line.key()) {
                 colors.extend(mana::colors(&card.colour_costs()));
+                if !crate::stats::is_land(card) {
+                    spells += line.count as usize;
+                }
             }
         }
         let wubrg = [ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green];
@@ -72,6 +77,7 @@ impl DeckSummary {
             main: deck.main_count(),
             sideboard: deck.sideboard_count(),
             colors: colors.into_iter().collect(),
+            spells,
             hints,
             error: None,
         }
@@ -171,7 +177,7 @@ impl Library {
                 Err(_) if !seen.exists() => return Ok(DeckSave::Gone("The deck was deleted.".into())),
                 Err(err) => return Ok(DeckSave::Gone(format!("{err:#}"))),
             };
-            if &now != loaded {
+            if !now.same_file(loaded) {
                 return Ok(DeckSave::Changed(Box::new(now)));
             }
             if disk::replace_if_unchanged(&file, seen, MAX_BYTES, &deck.to_toml())? {
@@ -195,6 +201,21 @@ impl Library {
         files::write(&self.root, &stem, &DeckFile::named(name.clone()))?;
         self.record(&format!("Create deck {name}"), &[deck_file(&stem)]);
         Ok(stem)
+    }
+
+    /// A new deck called `name` (cleaned: trimmed, at most
+    /// [`MAX_NAME`] bytes) holding `deck`'s cards, layout and notes,
+    /// committed as "Create deck …"; its stem and the deck as written
+    /// ([`DeckFile::as_written`]). Its file is written in one go: it is
+    /// there whole, or (when it can't be written) not at all.
+    pub fn new_deck_from(&self, name: &str, deck: &DeckFile) -> Result<(String, DeckFile)> {
+        let name = clean_name(name)?;
+        let stem = files::new_stem(&self.root, &name);
+        let mut deck = deck.clone();
+        deck.name = name.clone();
+        files::write(&self.root, &stem, &deck)?;
+        self.record(&format!("Create deck {name}"), &[deck_file(&stem)]);
+        Ok((stem, deck.as_written()))
     }
 
     /// Gives the deck a new name, committed. Its file keeps its stem.
@@ -234,6 +255,42 @@ impl Library {
         let entry = Archive::new(&self.root).archive(&rel, Some(name.clone()), Vec::new())?;
         self.record(&format!("Delete deck {name}"), &[rel]);
         Ok(entry.id)
+    }
+
+    /// Edits to the deck `stem` that couldn't be saved when the editor
+    /// holding them went (its window closed, the app quit): kept in the
+    /// library's archive as a deleted deck, [`DeckFile::unsaved_name`]
+    /// ("Burn (unsaved edits)"), to restore; and noted, for the next
+    /// editor to say so ([`Self::take_unsaved_decks`]). Written only into
+    /// the archive, so it works when the deck's own folder can't be
+    /// written. Its name.
+    pub fn keep_unsaved_deck(&self, stem: &str, deck: &DeckFile) -> Result<String> {
+        let mut deck = deck.clone();
+        deck.name = DeckFile::unsaved_name(&shown(&deck, stem));
+        let archive = Archive::new(&self.root);
+        let entry = archive.keep_text(&deck_file(stem), &deck.to_toml(), Some(deck.name.clone()))?;
+        let note = self.unsaved_note();
+        let mut ids = std::fs::read_to_string(&note).unwrap_or_default();
+        ids.push_str(&format!("{}\n", entry.id));
+        if let Err(err) = std::fs::write(&note, ids) {
+            eprintln!("Play library: couldn't note the unsaved deck {} to say so later: {err}", deck.name);
+        }
+        Ok(deck.name)
+    }
+
+    /// The decks [`Self::keep_unsaved_deck`] kept since this was last
+    /// asked, still in the archive, newest first: once.
+    pub fn take_unsaved_decks(&self) -> Vec<archive::Entry> {
+        let note = self.unsaved_note();
+        let Ok(text) = std::fs::read_to_string(&note) else { return Vec::new() };
+        std::fs::remove_file(&note).ok();
+        let ids: BTreeSet<&str> = text.lines().map(str::trim).collect();
+        self.deleted_decks().into_iter().filter(|entry| ids.contains(entry.id.as_str())).collect()
+    }
+
+    /// Where [`Self::keep_unsaved_deck`] notes its entries.
+    fn unsaved_note(&self) -> std::path::PathBuf {
+        self.root.join(crate::history::APP_DIR).join("unsaved-decks")
     }
 
     /// The deleted decks, newest first; [`archive::Entry::card`] holds a

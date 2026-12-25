@@ -9,7 +9,10 @@ use card::game::bot::{self, Request, Step, Turn, prompts};
 use card::game::setup::{self, Seat};
 use card::game::{Action, Control, Game, Place, Zone};
 
-use super::{PromptDoc, Sample, stand_in};
+use super::{PromptDoc, Sample, failed, stand_in};
+
+/// What a game role's example says for a set without cards to deal.
+pub(super) const NO_CARDS: &str = "The set has no cards to play with yet.";
 
 /// The model label the examples use.
 const MODEL: &str = "<model>";
@@ -49,9 +52,10 @@ fn whole(request: Request) -> String {
 
 fn example(sample: &Sample, build: fn(Game) -> Option<Request>) -> String {
     let note = "With two quick random decks from the open set's cards, at the AI opponent's first move:\n\n";
-    match table(sample).and_then(build) {
+    let Some(game) = table(sample) else { return NO_CARDS.into() };
+    match build(game) {
         Some(request) => format!("{note}{}", whole(request)),
-        None => "The set has no cards to play with yet.".into(),
+        None => failed("the AI opponent asked nothing at its first move."),
     }
 }
 
@@ -69,6 +73,9 @@ fn first_ask(game: &mut Game) -> Option<(Turn, Request)> {
     }
     None
 }
+
+/// Why [`played`] gave no game.
+const NOT_PLAYED: &str = "the first card in your hand couldn’t be played.";
 
 /// You played the first card of your hand onto the battlefield.
 fn played(mut game: Game) -> Option<(Game, usize)> {
@@ -120,11 +127,10 @@ pub fn docs() -> Vec<PromptDoc> {
             dynamic: "The acting player's view of the table just before the plays (never the other hand), the cards it can see and their keywords, turn facts, the turn's log as that player saw it, the batch (each action with how it reads), the player's reason and the local rules hints that may matter.",
             current: None,
             example: |sample| {
-                let Some((game, index)) = table(sample).and_then(played) else {
-                    return "The set has no cards to play with yet.".into();
-                };
+                let Some(game) = table(sample) else { return NO_CARDS.into() };
+                let Some((game, index)) = played(game) else { return failed(NOT_PLAYED) };
                 let note = "With two quick random decks from the open set's cards, on your play of the first card in your hand:\n\n";
-                bot::judge_request(&game, index).map_or_else(|e| e.to_string(), |r| format!("{note}{}", whole(r)))
+                bot::judge_request(&game, index).map_or_else(failed, |r| format!("{note}{}", whole(r)))
             },
         },
         PromptDoc {
@@ -139,8 +145,8 @@ pub fn docs() -> Vec<PromptDoc> {
                 Some(Ok(request)) => {
                     format!("With two quick random decks from the open set's cards:\n\n{}", whole(request))
                 }
-                Some(Err(e)) => e.to_string(),
-                None => "The set has no cards to play with yet.".into(),
+                Some(Err(e)) => failed(e),
+                None => NO_CARDS.into(),
             },
         },
         PromptDoc {
@@ -151,13 +157,20 @@ pub fn docs() -> Vec<PromptDoc> {
             fixed: || prompts::REVIEWER.into(),
             dynamic: "Both players and their decks (the gameplay fields of every card), the set's keywords those cards mention, the result, the AI opponents' plans and the whole log with every hidden card, takebacks, rulings, coaching and the opponents' reasons (the newest 60,000 characters).",
             current: None,
-            example: |sample| match table(sample).and_then(played).map(|(game, _)| bot::review_request(&game)) {
-                Some(Ok(request)) => format!(
-                    "With two quick random decks from the open set's cards, after one play:\n\n{}",
-                    whole(request)
-                ),
-                Some(Err(e)) => e.to_string(),
-                None => "The set has no cards to play with yet.".into(),
+            example: |sample| {
+                let Some(game) = table(sample) else { return NO_CARDS.into() };
+                let Some((mut game, _)) = played(game) else { return failed(NOT_PLAYED) };
+                // A game is reviewed once it is over: the AI opponent concedes.
+                if let Err(e) = game.act(1, Source::Llm(MODEL.into()), Action::Concede, 0) {
+                    return failed(e);
+                }
+                match bot::review_request(&game) {
+                    Ok(request) => format!(
+                        "With two quick random decks from the open set's cards, after one play and the AI opponent's concession:\n\n{}",
+                        whole(request)
+                    ),
+                    Err(e) => failed(e),
+                }
             },
         },
     ]

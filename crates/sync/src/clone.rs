@@ -76,7 +76,10 @@ fn steps(
     cancel: &AtomicBool,
 ) -> anyhow::Result<Repo> {
     on_progress(Progress::CONNECTING);
-    let mut command = git::command(auth);
+    // The token only where the clone's address is https on github.com
+    // (`card::git::token_env`); `origin` is that address from here on.
+    let token = auth.map(|auth| auth.for_urls(&[url]));
+    let mut command = git::command(token.as_ref());
     command.args(["clone", "--progress", "--filter=blob:none", "--no-checkout", "--origin", "origin", url]).arg(dest);
     run(command, Step::History, None, on_progress, cancel, "clone")?;
     let repo = Repo::new(dest);
@@ -91,7 +94,7 @@ fn steps(
     let missing = missing_blobs(&repo)?;
     if !missing.is_empty() {
         on_progress(Progress { phase: Phase::Preparing, ..Progress::CONNECTING });
-        let mut command = repo.command(auth);
+        let mut command = repo.command(token.as_ref());
         command.args([
             "-c",
             "fetch.negotiationAlgorithm=noop",
@@ -108,7 +111,7 @@ fn steps(
         run(command, Step::Files, Some(ids), on_progress, cancel, "fetch")?;
     }
     on_progress(Progress { phase: Phase::Writing, ..Progress::CONNECTING });
-    let mut command = repo.command(auth);
+    let mut command = repo.command(token.as_ref());
     command.args(["checkout", "--quiet", "--progress", "--force", "HEAD"]);
     run(command, Step::Checkout, None, on_progress, cancel, "checkout")?;
     Ok(repo)

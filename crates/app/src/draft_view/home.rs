@@ -1,8 +1,8 @@
 //! Play Mode's Home page, in three areas: **Limited** (the set to draft
 //! in, a new event, the set's draft history), **Games** (the set's and the
 //! library's games) and **Constructed** (the sets in the constructed pool
-//! and the library's decks). And the Decks page, where the deck builder
-//! mounts ([`DraftView::mount_deck_builder`]).
+//! and the library's decks). And the Constructed Decks page, where the
+//! deck builder mounts ([`DraftView::mount_deck_builder`]).
 use super::pages::{button, heading, note, panel, row, stack, stamp};
 use super::sets::{DeckWanted, Games};
 use super::*;
@@ -10,6 +10,10 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// The constructed deck builder's tab: "Constructed Decks", so it doesn't
+/// read like the open draft's Deck builder beside it.
+pub(crate) const DECKS_TAB: &str = "Constructed Decks";
 
 /// Where a list's rows were at the last frame, and the window's height:
 /// only rows near the screen draw their card ([`DraftView::signature`]),
@@ -58,10 +62,11 @@ fn game_closed(game: &card::game::Game) -> bool {
     game.closed
 }
 
-/// "Ann vs Bo · Mar 3, 2027 14:05", for a game in a list.
-fn game_line(game: &card::game::Game) -> String {
-    let names = game.players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(" vs ");
-    format!("{names}   ·   {}", stamp(&game.id))
+/// "Ann vs Bo · Mar 3, 2027 14:05", for a game in a list: the players
+/// as the table shows them (`me`, the person's first name, for an old
+/// save's "You"; [`crate::game_view::shown_names`]).
+pub(super) fn game_line(game: &card::game::Game, me: Option<&str>) -> String {
+    format!("{}   ·   {}", crate::game_view::shown_names(game, me), stamp(&game.id))
 }
 
 impl DraftView {
@@ -333,21 +338,39 @@ impl DraftView {
         Ok(())
     }
 
+    /// Why Home's New limited game and New constructed game can't start
+    /// a game now, each `None` when it can: a limited game needs a set, a
+    /// constructed one the Play library and a deck that reads.
+    pub(super) fn new_game_blockers(&self) -> [Option<&'static str>; 2] {
+        let limited = self.limited().is_none().then_some("Pick a set under Limited first.");
+        let constructed = if self.constructed.is_none() {
+            Some("Constructed needs the Play library.")
+        } else if self.play.decks.iter().all(|deck| deck.error.is_some()) {
+            Some("Build a deck first: New Deck under Constructed.")
+        } else {
+            None
+        };
+        [limited, constructed]
+    }
+
     fn games_area(&self, cx: &Context<Self>) -> Div {
+        let [limited, constructed] = self.new_game_blockers();
         let mut actions = row();
-        actions = match self.limited() {
-            Some(_) => actions.child(button(cx, "new-limited-game", "New limited game →", true, |v, cx| {
+        actions = match limited {
+            None => actions.child(button(cx, "new-limited-game", "New limited game →", true, |v, cx| {
                 v.open_games(cx);
                 Ok(())
             })),
-            None => actions.child(unavailable("new-limited-game", "New limited game", cx)),
+            Some(why) => actions.child(unavailable("new-limited-game", "New limited game", cx)).child(note(why, cx)),
         };
-        actions = match &self.constructed {
-            Some(_) => actions.child(button(cx, "new-constructed-game", "New constructed game →", false, |v, cx| {
+        actions = match constructed {
+            None => actions.child(button(cx, "new-constructed-game", "New constructed game →", false, |v, cx| {
                 v.open_constructed_games(cx);
                 Ok(())
             })),
-            None => actions.child(unavailable("new-constructed-game", "New constructed game", cx)),
+            Some(why) => {
+                actions.child(unavailable("new-constructed-game", "New constructed game", cx)).child(note(why, cx))
+            }
         };
         let mut area =
             panel(cx).gap_3().child(row().child(heading("Games")).child(note(
@@ -358,6 +381,8 @@ impl DraftView {
         // Closed games go to a Closed group as closed drafts do; the Games
         // page reopens them.
         let (closed, open): (Vec<_>, Vec<_>) = self.play.games.iter().partition(|(_, game)| game_closed(game));
+        let games = self.game.as_ref().or(self.constructed.as_ref());
+        let me = games.and_then(|games| games.read(cx).me().map(str::to_owned));
         for (i, (kind, game)) in open.iter().take(6).enumerate() {
             let (kind, id) = (*kind, game.id.clone());
             let label = match kind {
@@ -365,13 +390,27 @@ impl DraftView {
                 Games::Constructed => "Constructed".to_owned(),
             };
             let resume = button(cx, ("resume-game", i), "Resume", false, move |v, cx| v.resume_game(kind, &id, cx));
-            area = area.child(row().child(resume).child(game_line(game)).child(note(label, cx)));
+            area = area.child(row().child(resume).child(game_line(game, me.as_deref())).child(note(label, cx)));
         }
         if open.is_empty() {
             area = area.child(note("Your games will appear here.", cx));
         }
         if !closed.is_empty() {
             area = area.child(note(format!("Closed ({}): reopen them on the Games page.", closed.len()), cx));
+        }
+        if !self.play.broken_games.is_empty() {
+            let count = match self.play.broken_games.len() {
+                1 => "One game file doesn’t read and isn’t listed:".to_owned(),
+                n => format!("{n} game files don’t read and aren’t listed:"),
+            };
+            area = area.child(note(count, cx).text_color(theme::colors(cx).error));
+            for (kind, broken) in &self.play.broken_games {
+                let place = match kind {
+                    Games::Limited => self.set.name.clone(),
+                    Games::Constructed => "the Play library".to_owned(),
+                };
+                area = area.child(note(format!("{} in {place}: {}", broken.file, broken.error), cx));
+            }
         }
         area
     }
@@ -447,22 +486,31 @@ impl DraftView {
         };
         let (Some(games), Some(root)) = (games, root) else { return Ok(()) };
         let game = card::game::store::read(&root, id)?;
-        self.navigate(Page::Game);
-        self.games_of = kind;
+        self.show_games(kind, cx);
         games.update(cx, |games, cx| games.open(game, cx))
     }
 
-    /// The Decks page: the deck builder once it is mounted.
+    /// The Constructed Decks page: the deck builder, mounted with the Play
+    /// library ([`DraftView::mount_decks`]); without one, why not.
     pub(super) fn decks_page(&self, cx: &Context<Self>) -> AnyElement {
         if let Some(builder) = &self.deck_builder {
             return builder.clone().into_any_element();
         }
+        let error = self.play.error.clone().unwrap_or_else(|| "The Play library isn’t open.".to_owned());
+        let folder = match crate::play_library::dir() {
+            // slash-ok: a real folder to look at
+            Some(dir) => format!("the folder {}", dir.display()),
+            None => "the app’s data folder".to_owned(),
+        };
         stack()
             .p_4()
             .gap_3()
-            .child(ui::page_heading("Decks", "Constructed", cx))
-            .child(panel(cx).child(heading("The deck builder is on its way")).child(note(
-                "Decks are files in the Play library’s decks/ folder. Until the builder lands, the Home page lists them with their card counts and colors.",
+            .child(ui::page_heading(DECKS_TAB, "Constructed, in the Play library", cx))
+            .child(panel(cx).child(heading("The Play library didn’t open")).child(note(error, cx)).child(note(
+                format!(
+                    "Constructed decks and games are files in the Play library, {folder}. Make sure it can be \
+                     created and written to, or set MTG_PLAY_DIR to another folder, then open Play Mode again."
+                ),
                 cx,
             )))
             .when_some(self.deck_wanted.as_ref(), |el, wanted| {

@@ -48,7 +48,14 @@ pub(crate) fn move_to(repo: &Repo, head: &str, to: &str, saved: &Saved) -> anyho
         let committed = repo.blob_at(head, path).map(|oid| repo.blob(&oid)).transpose()?;
         write(&repo.root, path, committed.as_deref())?;
     }
-    let moved = repo.git(&["merge", "--ff-only", "--quiet", to]);
+    // Not a descendant only where all `head` had of its own was `.mtg/`
+    // left out (`engine::only_app_dir_here`): checked out over it.
+    let moved = if repo.is_ancestor(head, to) {
+        repo.git(&["merge", "--ff-only", "--quiet", to])
+    } else {
+        repo.git(&["read-tree", "-m", "-u", head, to])
+            .and_then(|_| repo.git(&["update-ref", "-m", "sync: leave out .mtg/", "HEAD", to, head]))
+    };
     for path in &touched {
         write(&repo.root, path, saved.get(*path).and_then(Option::as_deref))?;
     }

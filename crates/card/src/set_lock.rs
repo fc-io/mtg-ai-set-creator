@@ -134,8 +134,9 @@ impl SetLock {
     /// too: keep one per set.
     pub fn acquire(root: &Path, holder: &Holder) -> Result<SetLock, LockError> {
         // The first thing opening a set does: never in a `.mtg` that is a
-        // link (`crate::app_dir`).
+        // link, nor through a link in it (`crate::app_dir`).
         crate::app_dir::unlink(root).map_err(LockError::Io)?;
+        crate::app_dir::clear_links(root).map_err(LockError::Io)?;
         std::fs::create_dir_all(root.join(APP_DIR)).map_err(LockError::Io)?;
         let file = OpenOptions::new()
             .read(true)

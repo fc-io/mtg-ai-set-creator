@@ -72,7 +72,9 @@ rules_text = "secret_back_translation"
     let view: Value = serde_json::from_str(&s).unwrap();
     assert_eq!(view["pool"][0]["id"], 2);
     assert_eq!(view["strategy"], "Plan #2.");
-    assert_eq!(view["forced"], true);
+    assert!(view.get("forced").is_none(), "a forced pick is never asked, so no pick says forced");
+    let forced = futures::executor::block_on(pick(&d, 1, &[1], None)).unwrap_err();
+    assert_eq!(forced.to_string(), "A forced pick sends no request.");
     assert_eq!(view["pick"], 2);
     assert!(view.get("guide").is_none());
     assert!(!s.contains("Plan #0.") && !s.contains("Card #0.") && !s.contains("Card #3."));
@@ -99,10 +101,10 @@ fn build_has_only_this_players_picks_and_strategy_history() {
 }
 
 #[test]
-fn even_a_forced_pick_needs_a_reason_and_updated_plan() {
+fn a_pick_needs_a_reason_and_an_updated_plan() {
     let pick = r#"{"chosen":2,"reason":"Good curve.","strategy":"Stay open."}"#;
-    assert_eq!(parse_pick(pick, &[2]).unwrap(), (2, "Good curve.".into(), "Stay open.".into()));
-    assert!(parse_pick(pick, &[3]).is_err());
+    assert_eq!(parse_pick(pick, &[2, 3]).unwrap(), (2, "Good curve.".into(), "Stay open.".into()));
+    assert!(parse_pick(pick, &[3, 4]).is_err());
     for bad in [
         pick.replace("Stay open.", " "),
         pick.replace("Good curve.", ""),
@@ -111,7 +113,7 @@ fn even_a_forced_pick_needs_a_reason_and_updated_plan() {
         "[2,\"ok\",\"plan\"]".to_string(),
         "{\"chosen\":2}".to_string(),
     ] {
-        assert!(parse_pick(&bad, &[2]).is_err());
+        assert!(parse_pick(&bad, &[2, 3]).is_err());
     }
 }
 

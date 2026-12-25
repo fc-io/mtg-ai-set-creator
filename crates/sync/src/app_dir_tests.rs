@@ -325,6 +325,51 @@ fn a_clone_from_before_stops_tracking_mtg_and_unlinks_its_links() {
     assert_eq!(dave.read(".mtg/x"), "dave's own");
 }
 
+/// A clone from before of a set whose `.mtg/sync/left-out` is a link to a
+/// file elsewhere: stopping tracking `.mtg/` removes the link before it
+/// notes anything there, so the file stays as it was. Cleaning up alone,
+/// before opening the set would have removed it.
+#[cfg(unix)]
+#[test]
+fn a_clone_from_before_never_writes_through_a_link_github_put_in_mtg() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _anna) = two_people(dir.path());
+    let remote = fredrik.repo.config("remote.origin.url").unwrap();
+    let outside = outside(dir.path());
+    plant(&remote, &[link(".mtg/sync/left-out", &outside.join("precious.txt")), file(".mtg/x", "planted")]);
+    let (root, repo) = clone_from_before(dir.path(), &remote, "dave");
+    assert!(root.join(".mtg/sync/left-out").symlink_metadata().unwrap().is_symlink());
+    assert_eq!(crate::app_dir::untrack(&repo).unwrap(), [".mtg/sync/left-out", ".mtg/x"]);
+    untouched(&outside);
+    let meta = root.join(".mtg/sync/left-out").symlink_metadata().unwrap();
+    assert!(meta.is_file() && !meta.is_symlink(), "the app's own note now");
+    assert_eq!(crate::app_dir::take_left_out(&root), [".mtg/sync/left-out", ".mtg/x"]);
+}
+
+/// Someone who may only read the set, while GitHub's copy still has
+/// `.mtg/` (nobody who can push has synced since): each change from
+/// GitHub is theirs without `.mtg/`, one commit on top of GitHub's, not
+/// a leave-out commit of their own and a merge every time.
+#[test]
+fn someone_who_cant_push_follows_github_without_a_merge_each_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _anna) = two_people(dir.path());
+    let remote = fredrik.repo.config("remote.origin.url").unwrap();
+    plant(&remote, &[file(".mtg/x", "planted")]);
+    let carol = clone_as(dir.path(), &remote, "carol");
+    for round in 0..3 {
+        let flavor = format!("Round {round}.");
+        let tip = plant(&remote, &[file("card/serra_angel.toml", &ANGEL.replace("Wings.", &flavor))]);
+        let outcome = sync_with(&carol.repo, &carol.history, None, false);
+        assert!(matches!(outcome, Outcome::ReadOnly { .. }), "round {round}: {outcome:?}");
+        assert_eq!(carol.repo.rev("HEAD^").as_deref(), Some(tip.as_str()), "round {round}: on top of GitHub's");
+        assert_eq!(carol.repo.count("HEAD", &tip), 1, "round {round}");
+        assert!(carol.read("card/serra_angel.toml").contains(&flavor));
+        assert!(!there(&carol, ".mtg/x"));
+        assert_eq!(tracked_app_paths(&carol), Vec::<String>::new());
+    }
+}
+
 /// Not on Windows, where git checks a link out as a file: a `.mtg` file
 /// there points nowhere, and opening the set fails rather than writing
 /// anywhere.

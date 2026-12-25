@@ -207,8 +207,10 @@ impl DraftView {
         };
         page = page.child(panel(cx).child(info).child(note(from, cx))).child(self.opponents(cx));
         if !self.local {
-            let requests = 7 * (deal.picks_per_seat() + 1);
-            page = page.child(note(format!("Starting sends each opponent’s visible cards and strategy to the provider. {requests} requests including seven builds, plus any retries. Provider limits and charges may apply."), cx));
+            let requests = bots::requests(&deal);
+            let forced =
+                if deal.forced_picks_per_seat() > 0 { " (each pack’s last card is taken without one)" } else { "" };
+            page = page.child(note(format!("Starting sends each opponent’s visible cards and strategy to the provider. {requests} requests including seven builds{forced}, plus any retries. Provider limits and charges may apply."), cx));
         } else if self.bots.is_none() {
             page = page.child(self.set_up_ai(cx));
         } else {

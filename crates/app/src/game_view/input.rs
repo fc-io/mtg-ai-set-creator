@@ -146,7 +146,7 @@ impl GameView {
             "k" => self.run(cx, |v, _| v.start_block()),
             "n" => self.run(cx, |v, _| {
                 let id = *v.selection()?.last().context("Select a card first.")?;
-                let note = v.state.object(id)?.note.clone();
+                let note = v.note_to_edit(id)?;
                 v.ask(Prompt::Note(id), &note, "A note on the card: +2/+2 until end of turn");
                 Ok(())
             }),
@@ -277,7 +277,11 @@ impl GameView {
                 let (kind, delta) = kind_and_count(text)?;
                 self.record(ids.into_iter().map(|id| Action::Counter { id, kind: kind.clone(), delta }).collect(), cx)
             }
-            Prompt::Note(id) => self.act(Action::Note { id, text: text.to_owned() }, cx),
+            Prompt::Note(id) => {
+                // The card may have gone out of sight since the prompt opened.
+                self.note_to_edit(id)?;
+                self.act(Action::Note { id, text: text.to_owned() }, cx)
+            }
             Prompt::Token => {
                 self.act(Action::Token { stem: None, card: Some(Box::new(token_card(text)?)), count: 1 }, cx)
             }
