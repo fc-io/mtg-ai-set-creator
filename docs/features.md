@@ -1127,7 +1127,10 @@ adds 10 more, and it follows every new commit
 **View ▸ Draft Simulator** opens a separate window for Booster draft,
 six-pack Sealed or Arena (45 picks, one of three cards each time).
 Draft from the set’s print runs against seven local or LLM opponents.
-Build decks, compare them and replay picks. Arena uses past Booster and
+Pin cards to compare them, build with mana-value stacks and replay key
+decisions from Results. Run offline Booster batches without affecting
+pick history, or compare human and LLM preferences in Set analytics.
+Arena uses past Booster and
 Arena picks plus Sealed main-deck inclusion rates to weight offers. Choose
 human history, LLM history or both. See [Draft Simulator](booster-draft-plan.md)
 for sampling, costs and privacy.

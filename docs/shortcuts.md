@@ -221,5 +221,6 @@ Filters tab and "View: Clear Filters" clears both.
 - ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
 - ⌘W: close the simulator window, keeping the saved event.
 - D during picks: hide or show the deck and statistics.
-- 1, 2, 3 in Arena: select a card to inspect. Escape clears the selection.
+- 1, 2, 3 in Arena: select a card to inspect. Escape clears selection and pins.
+- P: pin or unpin the selected or hovered offer. Two pins open a comparison.
 - Enter: pick the selected card for the main deck. Shift+Enter: sideboard.

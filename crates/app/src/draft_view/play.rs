@@ -1,5 +1,6 @@
 //! The builder doesn't disappear when a new pack comes around.
 use super::{pages::*, *};
+mod builder;
 use gpui_kit::prelude::FluentBuilder as _;
 use std::hash::{BuildHasher, RandomState};
 
@@ -20,7 +21,7 @@ impl Render for Drag {
     }
 }
 fn cost(card: &card::Card) -> u32 {
-    card::mana::mana_value(card.mana_cost.as_deref().unwrap_or(""))
+    card.mana_value()
 }
 fn opening(d: &Draft) -> Vec<Draw> {
     let mut hand = d.working.main.iter().copied().map(Draw::Pick).collect::<Vec<_>>();
@@ -146,6 +147,16 @@ impl DraftView {
             actions = actions
                 .child(button(cx, "into-main", "Pick → Main", true, move |v, cx| v.choose(id, true, cx)))
                 .child(button(cx, "into-side", "Pick → Sideboard", false, move |v, cx| v.choose(id, false, cx)));
+            actions = actions.child(button(
+                cx,
+                "pin-card",
+                if self.pins.contains(&id) { "Unpin · P" } else { "Pin · P" },
+                self.pins.contains(&id),
+                move |v, _| {
+                    v.pin(id);
+                    Ok(())
+                },
+            ));
             if d.deal.format == Format::Booster {
                 actions = actions.child(button(cx, "watch", "Watch", d.watched.contains(&id), move |v, cx| {
                     v.change(cx, |d| {
@@ -180,22 +191,12 @@ impl DraftView {
         cx: &mut Context<Self>,
     ) -> Div {
         let c = theme::colors(cx);
-        let zoom = crate::zoom::get(cx);
-        let available =
-            f32::from(window.viewport_size().width) - self.rail(window).unwrap_or_default() - 32. * zoom - 2.;
         let arena = d.deal.format == Format::Arena;
-        let cols = if arena {
-            3
-        } else {
-            let limit = (available / 120.).floor().max(1.) as usize;
-            ids.len().div_ceil(2).max(5).min(limit)
-        };
-        let cap = if arena { (f32::from(window.viewport_size().height) * 0.35).clamp(170., 340.) } else { 173. };
-        let width = (available / cols as f32 - 12. * zoom - 3.).floor().clamp(85., cap);
-        let mut grid = row().gap_1().when(arena, |g| g.justify_center());
+        let width = self.pack_width(window, cx, ids.len(), arena);
+        let mut grid = row().gap_1().items_start().when(arena, |g| g.justify_center());
         for (index, &id) in ids.iter().enumerate() {
             let card = self.shown(d, id);
-            let selected = self.focus == Some(id) || highlight == Some(id);
+            let selected = self.focus == Some(id) || highlight == Some(id) || self.pins.contains(&id);
             let image = crate::card_image::view(
                 card,
                 &self.set,
@@ -207,6 +208,8 @@ impl DraftView {
             );
             let mut tile = div()
                 .id(("pack-card", id))
+                .w(px(width + 8. * crate::zoom::get(cx) + 2.))
+                .flex_none()
                 .flex()
                 .flex_col()
                 .p_1()
@@ -217,9 +220,13 @@ impl DraftView {
                 .hover(|h| h.bg(c.ghost_element_hover).border_color(c.text_accent))
                 .child(image)
                 .on_hover(cx.listener(move |v, over: &bool, _, cx| v.preview_hover(id, *over, cx)))
-                .on_click(cx.listener(move |v, _, window, cx| {
-                    if v.rail(window).is_none() {
-                        v.scroll.set_offset(point(px(0.), px(0.)));
+                .on_click(cx.listener(move |v, event: &ClickEvent, _, cx| {
+                    if event.click_count() == 2 && v.page == Page::Table && v.focus == Some(id) {
+                        if let Err(e) = v.choose(id, true, cx) {
+                            v.error = Some(format!("{e:#}"));
+                        }
+                        cx.notify();
+                        return;
                     }
                     v.focus = Some(id);
                     v.back = false;
@@ -227,6 +234,9 @@ impl DraftView {
                 }));
             if arena && self.page == Page::Table {
                 tile = tile.child(row().justify_center().child(note(format!("{}  ·  Inspect", index + 1), cx)));
+            }
+            if arena && self.explain_offers {
+                tile = tile.child(self.offer_details(d, id, cx));
             }
             if highlight == Some(id) {
                 tile = tile.child(note("✓ Picked", cx));
@@ -237,7 +247,15 @@ impl DraftView {
             }
             grid = grid.child(tile);
         }
-        grid
+        if arena {
+            stack()
+                .child(
+                    row().child(self.explain_button(cx)).child(note("Weights are relative, not guaranteed picks.", cx)),
+                )
+                .child(grid)
+        } else {
+            grid
+        }
     }
     fn move_card(&mut self, id: Id, main: bool, cx: &mut Context<Self>) -> Result<()> {
         self.edit_deck(cx, |b| {
@@ -246,84 +264,6 @@ impl DraftView {
                 b.main.push(id);
             }
         })
-    }
-    fn pile(&self, d: &Draft, main: bool, cx: &Context<Self>) -> Stateful<Div> {
-        let mut ids = d.pool(0);
-        ids.retain(|id| d.working.main.contains(id) == main);
-        let total = ids.len();
-        if !main && let Some(filter) = self.pool_filter {
-            ids.retain(|&id| {
-                let c = d.deal.card(id);
-                let colors = card::mana::colors(c.mana_cost.as_deref().unwrap_or(""));
-                match filter {
-                    'L' => card::stats::is_land(c),
-                    'C' => colors.is_empty() && !card::stats::is_land(c),
-                    _ => colors.into_iter().any(|color| color.letter() == filter),
-                }
-            });
-        }
-        ids.sort_by_key(|&id| cost(d.deal.card(id)));
-        let name = if main { "Main deck" } else { "Sideboard" };
-        let mut list = panel(cx)
-            .flex_1()
-            .min_w(pt(180.))
-            .gap_1()
-            .id(name)
-            .child(heading(if ids.len() == total {
-                format!("{name} · {total}")
-            } else {
-                format!("{name} · {} of {total}", ids.len())
-            }))
-            .on_drop(cx.listener(move |v, drag: &Drag, _, cx| {
-                if v.current.as_ref().is_some_and(|d| d.id == drag.draft)
-                    && let Err(e) = v.move_card(drag.id, main, cx)
-                {
-                    v.error = Some(e.to_string());
-                }
-                cx.notify();
-            }));
-        if !main && d.complete() {
-            let filters = ["All", "W", "U", "B", "R", "G", "C", "Lands"];
-            list = list.child(row().gap_1().children(filters.into_iter().enumerate().map(|(i, label)| {
-                let filter = if i == 0 { None } else { label.chars().next() };
-                button(cx, ("pool-filter", i), label, self.pool_filter == filter, move |v, _| {
-                    v.pool_filter = filter;
-                    Ok(())
-                })
-                .px_2()
-            })));
-        }
-        for id in ids {
-            let card = d.deal.card(id);
-            let text = self.name(d, id);
-            let drag = Drag { draft: d.id.clone(), id, name: text.clone() };
-            list = list.child(
-                row()
-                    .gap_1()
-                    .child(button(cx, ("move", id), if main { "→" } else { "←" }, false, move |v, cx| {
-                        v.move_card(id, !main, cx)
-                    }))
-                    .child(
-                        div()
-                            .id(("in-pool", id))
-                            .flex_1()
-                            .cursor_pointer()
-                            .hover(|el| el.text_color(theme::ThemeColors::one_dark().text_accent))
-                            .child(format!("{}   {}", text, card.mana_cost.as_deref().unwrap_or("")))
-                            .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-                            .on_hover(cx.listener(move |v, over: &bool, _, cx| v.preview_hover(id, *over, cx)))
-                            .on_click(cx.listener(move |v, _, window, cx| {
-                                v.focus = Some(id);
-                                v.back = false;
-                                if v.rail(window).is_none() {
-                                    v.scroll.set_offset(point(px(0.), px(0.)));
-                                }
-                                cx.notify();
-                            })),
-                    ),
-            );
-        }
-        list
     }
     pub(super) fn controls(&self, d: &Draft, cx: &Context<Self>) -> Div {
         let mut controls = row();
@@ -401,23 +341,30 @@ impl DraftView {
                     .child(self.controls(d, cx)),
             );
         }
-        if self.rail(window).is_none()
-            && let Some(id) = self.focus
-        {
-            page = page.child(self.inspector(d, id, window, cx));
-        }
         if let Some(turn) = d.turn(0) {
+            if !self.pins.is_empty() {
+                page = page.child(self.comparison(d, window, cx));
+            }
             let hint = if arena {
-                "Click or press 1–3 to inspect. Enter picks for your deck, Shift+Enter for the sideboard."
+                "1–3 inspect · P pins · Double-click or Enter to pick · Shift+Enter for sideboard"
             } else {
-                "Click to inspect or watch. Enter picks for your deck, Shift+Enter for the sideboard."
+                "Click to inspect · P pins for comparison · Double-click or Enter to pick · Shift+Enter for sideboard"
             };
             page = page.child(note(hint, cx)).child(self.grid(d, &turn.offered, None, window, cx));
         } else if !d.complete() {
             page = page.child(note("Pick saved. Waiting for the other seats…", cx));
         }
+        if self.rail(window).is_none()
+            && let Some(id) = self.focus
+            && !d.pool(0).contains(&id)
+        {
+            page = page.child(self.inspector(d, id, window, cx));
+        }
         if !d.complete() && self.collapsed {
             return page;
+        }
+        if self.rail(window).is_none() {
+            page = page.child(self.charts(d, cx));
         }
         let b = &d.working;
         let mut controls = row()
@@ -469,22 +416,13 @@ impl DraftView {
                     .child(button(cx, ("plus", i), "+", false, move |v, cx| v.edit_deck(cx, |b| b.basics[i] += 1))),
             );
         }
-        page = page.child(panel(cx).child(heading(stats(d, b))).child(controls).child(lands));
-        if !self.hand.is_empty() {
-            let names = self
-                .hand
-                .iter()
-                .map(|&draw| match draw {
-                    Draw::Pick(id) => self.name(d, id),
-                    Draw::Basic(i) => basics[i].clone(),
-                })
-                .collect::<Vec<_>>();
-            page = page.child(note(format!("Opening hand: {}", names.join(" · ")), cx));
+        page = page.child(self.builder(d, controls, lands, window, cx));
+        if self.rail(window).is_none()
+            && let Some(id) = self.focus
+            && d.pool(0).contains(&id)
+        {
+            page = page.child(self.inspector(d, id, window, cx));
         }
-        page.child(note(
-            "Click a card to inspect it. Drag between piles or use the arrows. Additional basics are counted above.",
-            cx,
-        ))
-        .child(row().items_start().child(self.pile(d, true, cx)).child(self.pile(d, false, cx)))
+        page
     }
 }

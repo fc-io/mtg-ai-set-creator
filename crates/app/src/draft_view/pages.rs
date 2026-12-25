@@ -222,8 +222,8 @@ impl DraftView {
                     Ok(())
                 }));
             }
-            page = page.child(stack().child(sampling).child(note(
-                "Offers favor top Booster and Arena picks and cards that often make the main deck in saved Sealed builds. \
+            page = page.child(stack().child(sampling).child(self.arena_settings(cx)).child(note(
+                "At 100%, top Booster and Arena picks and frequent Sealed inclusions get the full history bonus. \
                  With little history, offers stay close to random.",
                 cx,
             )));
@@ -235,6 +235,7 @@ impl DraftView {
                 format!("6 packs × {} cards per player   ·   {} cards in your pool", deal.size(), 6 * deal.size())
             }
             Format::Arena if self.selected.is_none() => "45 rounds   ·   Original offers, unchanged".into(),
+            Format::Arena if self.arena_strength == 0 => "Uniform draw   ·   All cards equally likely".into(),
             Format::Arena if deal.arena_ranked == 0 => "No matching history   ·   All cards equally likely".into(),
             Format::Arena => format!("Matching history for {} of {} cards", deal.arena_ranked, deal.cards.len()),
         };
@@ -298,6 +299,7 @@ impl DraftView {
         }
         page.child(note("Packs, picks, strategy notes and decks are saved to drafts/ in the set repository, visible to collaborators.",cx))
             .child(row().child(button(cx,"start",match (self.local,self.format) { (true,Format::Sealed)=>"Open sealed pool →", (false,Format::Sealed)=>"Open pool & start LLM builds →",(true,_)=>"Start local draft →",(false,_)=>"Start LLM draft →" },true,|v,cx|v.start(cx))))
+            .when(self.format==Format::Booster && self.selected.is_some(),|el|el.child(self.batch_panel(cx)))
     }
 }
 impl DraftView {
@@ -309,7 +311,13 @@ impl DraftView {
         }
         let Some(d) = &self.current else { return };
         match keys.key.as_str() {
+            "p" => {
+                if let Some(id) = self.focus.or(self.hover) {
+                    self.pin(id);
+                }
+            }
             "escape" => {
+                self.pins.clear();
                 self.focus = None;
                 self.hover = None;
                 self.back = false;
@@ -394,6 +402,7 @@ impl Render for DraftView {
             && let Some(width) = self.rail(window)
         {
             let mut rail = div().id("draft-rail").w(px(width)).flex_none().overflow_y_scroll().pt_4().pr_4().pb_4();
+            let charts = self.page == Page::Table && (d.complete() || !self.collapsed);
             if let Some(id) = self.focus.or(self.hover) {
                 rail = rail.child(self.inspector(d, id, window, cx));
             } else {
@@ -402,6 +411,9 @@ impl Render for DraftView {
                         .child(heading("Card preview"))
                         .child(note("Hover over a card to preview it. Click to keep it here.", cx)),
                 );
+            }
+            if charts {
+                rail = rail.child(div().mt_3().child(self.charts(d, cx)));
             }
             content = content.child(rail);
         }

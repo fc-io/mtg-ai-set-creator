@@ -99,6 +99,9 @@ impl DraftView {
         if !b.strategy_review.is_empty() {
             pane = pane.child(heading("How the strategy worked")).child(b.strategy_review.clone());
         }
+        if primary {
+            pane = pane.child(self.highlights(d, b, cx));
+        }
         pane.child(note(text, cx))
     }
     pub(super) fn results(&self, d: &Draft, cx: &Context<Self>) -> Div {
@@ -246,21 +249,8 @@ impl DraftView {
                     ) {
                         continue;
                     }
-                    let mut counts = [0usize; 5];
-                    for &id in &b.main {
-                        for c in card::mana::colors(d.deal.card(id).mana_cost.as_deref().unwrap_or("")) {
-                            if let Some(i) = "WUBRG".find(c.letter()) {
-                                counts[i] += 1;
-                            }
-                        }
-                    }
-                    let mut pair = "WUBRG".chars().zip(counts).filter(|(_, n)| *n > 0).collect::<Vec<_>>();
-                    pair.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-                    let mut key = pair.iter().take(2).map(|(c, _)| *c).collect::<Vec<_>>();
-                    key.sort();
-                    *colors
-                        .entry(if key.is_empty() { "Colorless".into() } else { key.into_iter().collect() })
-                        .or_default() += 1;
+                    let key = draft::insights::colors(d, &b.main, 1);
+                    *colors.entry(if key.is_empty() { "Colorless".into() } else { key }).or_default() += 1;
                 }
             }
             page = page.child(
@@ -268,6 +258,7 @@ impl DraftView {
                     .child(heading("Top colors by finished deck"))
                     .child(colors.into_iter().map(|(s, n)| format!("{s}  {n}")).collect::<Vec<_>>().join("   ·   ")),
             );
+            page = page.child(self.designer_insights(&rows, cx));
             if rows.is_empty() {
                 return page.child(note("Sealed contributes deck colors but has no pick comparisons.", cx));
             }

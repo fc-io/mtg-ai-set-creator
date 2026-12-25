@@ -82,7 +82,18 @@ fn full_table_resumes_then_builds_replays_and_ranks_without_a_provider(cx: &mut 
         view.update(cx, |v, cx| {
             assert!(v.error.is_none(), "{:?}", v.error);
             let turn = v.current.as_ref().unwrap().turn(0).unwrap();
+            if number == 0 {
+                v.pin(turn.offered[0]);
+                v.pin(turn.offered[1]);
+                v.pin(turn.offered[2]);
+                assert_eq!(v.pins, turn.offered[1..3]);
+                v.pin(turn.offered[1]);
+                assert_eq!(v.pins, turn.offered[2..3]);
+                v.pin(usize::MAX);
+                assert_eq!(v.pins.len(), 1);
+            }
             v.choose(turn.offered[0], number < 23, cx).unwrap();
+            assert!(v.pins.is_empty());
         });
         if number == 12 {
             view.update(cx, |v, cx| {

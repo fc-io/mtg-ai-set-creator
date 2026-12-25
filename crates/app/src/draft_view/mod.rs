@@ -10,11 +10,15 @@ use card::draft::{
 use gpui_kit::*;
 use std::path::PathBuf;
 
+mod arena;
+mod batch;
 pub(crate) mod bots;
+mod insights;
 mod jobs;
 mod pages;
 mod play;
 mod review;
+mod table;
 
 pub const TAB_FILE: &str = ".mtg/drafts-view";
 pub enum DraftEvent {
@@ -38,6 +42,10 @@ pub struct DraftView {
     keys: FocusHandle,
     format: Format,
     sampling: Filter,
+    arena_strength: u8,
+    explain_offers: bool,
+    pins: Vec<Id>,
+    batch: batch::Batch,
     hover: Option<Id>,
     collapsed: bool,
     pool_filter: Option<char>,
@@ -84,6 +92,10 @@ impl DraftView {
             keys: cx.focus_handle(),
             format: Format::Booster,
             sampling: Filter::Both,
+            arena_strength: 100,
+            explain_offers: false,
+            pins: vec![],
+            batch: Default::default(),
             hover: None,
             collapsed: false,
             pool_filter: None,
@@ -181,8 +193,10 @@ impl DraftView {
         }
     }
     fn navigate(&mut self, page: Page) {
+        self.batch = Default::default();
         self.page = page;
         self.scroll = ScrollHandle::new();
+        self.pins.clear();
         self.focus = None;
         self.hover = None;
         self.back = false;
@@ -222,12 +236,21 @@ impl DraftView {
     }
     fn prepare(&mut self, seed: Option<u64>) {
         self.error = None;
+        self.batch = Default::default();
         self.preview = None;
         if let Some((name, recipe)) = &self.selected {
             let result = match self.format {
                 Format::Booster => draft::supply::deal(&self.root, name, *recipe, seed, self.size),
                 Format::Sealed => draft::supply::sealed(&self.root, name, *recipe, seed, self.size),
-                Format::Arena => draft::supply::arena(&self.root, name, *recipe, seed, &self.history, self.sampling),
+                Format::Arena => draft::supply::arena_with_strength(
+                    &self.root,
+                    name,
+                    *recipe,
+                    seed,
+                    &self.history,
+                    self.sampling,
+                    self.arena_strength,
+                ),
             };
             match result {
                 Ok(d) => self.preview = Some(d),
@@ -294,6 +317,7 @@ impl DraftView {
             }
             Ok(())
         })?;
+        self.pins.clear();
         self.focus = None;
         self.hover = None;
         self.back = false;
