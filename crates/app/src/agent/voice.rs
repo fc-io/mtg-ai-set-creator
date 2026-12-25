@@ -8,6 +8,7 @@
 //! isn't repeated. The set's history doesn't say who wrote a line, so
 //! the user's own lines aren't told apart from the agent's.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -26,16 +27,27 @@ const FLAVOR_MAX: usize = 220;
 /// flavor text and a line of names; nothing when the set has no flavor
 /// text and no other names.
 pub fn section(context: &AgentContext, message: &str) -> String {
+    section_of(context, &super::relevance::rank_cards(context, message))
+}
+
+/// [`section`] with the cards ranked for the request ([`super::relevance::rank_cards`]).
+pub fn section_of(context: &AgentContext, ranked: &[super::relevance::Ranked]) -> String {
     let open = context.active.as_ref().map(|(path, _)| path.clone());
-    let ranked: Vec<PathBuf> = super::relevance::rank_cards(context, message).into_iter().map(|r| r.path).collect();
+    // Each file's (first) card, and the ranked files.
+    let mut by_path: HashMap<&PathBuf, &(PathBuf, card::Card)> = HashMap::new();
+    for entry in &context.cards {
+        by_path.entry(&entry.0).or_insert(entry);
+    }
+    let ranked_paths: HashSet<&PathBuf> = ranked.iter().map(|r| &r.path).collect();
     // The ranked cards first, then every other card by file.
     let mut order: Vec<&(PathBuf, card::Card)> = Vec::new();
-    for path in &ranked {
-        if let Some(entry) = context.cards.iter().find(|(p, _)| p == path) {
+    for path in ranked.iter().map(|r| &r.path) {
+        if let Some(entry) = by_path.get(path) {
             order.push(entry);
         }
     }
-    let mut rest: Vec<&(PathBuf, card::Card)> = context.cards.iter().filter(|(p, _)| !ranked.contains(p)).collect();
+    let mut rest: Vec<&(PathBuf, card::Card)> =
+        context.cards.iter().filter(|(p, _)| !ranked_paths.contains(p)).collect();
     rest.sort_by(|a, b| a.0.cmp(&b.0));
     order.extend(rest);
     order.retain(|(path, card)| Some(path) != open.as_ref() && !card::stats::is_basic_land(card));

@@ -270,15 +270,17 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     }
     let kind = super::request_kind::of(context, message);
     let setup = super::request_kind::setup(kind);
+    // The cards ranked for the request, once for the voice and the cards chosen.
+    let ranked = super::relevance::rank_cards(context, message);
     // The set's own voice, and real cards like the one asked for.
     let voice = match setup.skip.contains(&"voice") || context.round.is_some() {
         true => String::new(),
-        false => super::voice::section(context, message),
+        false => super::voice::section_of(context, &ranked),
     };
     out.push(Section::new("voice", "The set's voice", voice).per_message());
     let examples = super::examples::section(&context.examples);
     out.push(Section::new("examples", "Real cards as examples", examples).per_message());
-    let chosen = super::relevance::top_cards(context, message);
+    let chosen = super::relevance::top_of(context, ranked);
     let rejected = rejected_section(context, message, &chosen);
     out.push(Section::new("rejected", "Changes the user rejected", rejected).per_message().priority(LorePages));
     let pages = super::lore::pages_section(context, message, &chosen);

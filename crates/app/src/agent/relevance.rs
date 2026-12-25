@@ -70,7 +70,11 @@ pub fn top_k(cards: usize) -> usize {
 /// (score, then file), each over [`MIN_SCORE`]: at most [`top_k`], and
 /// the must-haves beyond it up to [`super::refs::MAX_FILES`].
 pub fn top_cards(context: &AgentContext, message: &str) -> Vec<Ranked> {
-    let ranked = rank_cards(context, message);
+    top_of(context, rank_cards(context, message))
+}
+
+/// [`top_cards`] of the cards `ranked` ([`rank_cards`]) for a request.
+pub fn top_of(context: &AgentContext, ranked: Vec<Ranked>) -> Vec<Ranked> {
     let k = top_k(context.cards.len());
     let mut out: Vec<Ranked> = Vec::new();
     for card in ranked.into_iter().filter(|card| card.score >= MIN_SCORE) {
