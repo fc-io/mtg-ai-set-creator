@@ -134,19 +134,29 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let arena = |history: &[draft::Draft], filter| {
+        supply::arena(&sample, "draft-night", true, Some(92), history, filter).unwrap()
+    };
+    let neutral = arena(&[], Filter::Both);
     let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
     for format in [Format::Sealed, Format::Arena] {
         view.update(cx, |v, cx| {
             v.preview = Some(match format {
                 Format::Sealed => supply::sealed(&sample, "draft-night", true, Some(91), 15).unwrap(),
                 Format::Arena => {
-                    supply::arena(&sample, "draft-night", true, Some(92), &v.history, Filter::Both).unwrap()
+                    assert!(ranking::rank(&v.history, Filter::Both).is_empty());
+                    let llm = arena(&v.history, Filter::Llm);
+                    assert_eq!(llm.arena_ranked, 0);
+                    assert_eq!(llm.copies, neutral.copies);
+                    let next = arena(&v.history, Filter::Both);
+                    assert_ne!(next.copies, neutral.copies);
+                    next
                 }
                 _ => unreachable!(),
             });
             v.local = true;
             v.start(cx).unwrap();
-            assert_eq!(v.current.as_ref().unwrap().deal.arena_ranked, 0);
+            assert_eq!(v.current.as_ref().unwrap().deal.arena_ranked > 0, format == Format::Arena);
         });
         if format == Format::Arena {
             for i in 0..45 {
@@ -183,6 +193,14 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
                 work.basics = b.basics;
             })
             .unwrap();
+            if format == Format::Sealed {
+                // The working deck survives reopening, but neither it nor the seven local builds count.
+                v.navigate(Page::History);
+                let pending = arena(&v.history, Filter::Both);
+                assert_eq!(pending.arena_ranked, 0);
+                assert_eq!(pending.copies, neutral.copies);
+                v.activate(v.history[0].clone(), true);
+            }
             v.finish(cx).unwrap();
             let d = v.current.as_ref().unwrap();
             assert_eq!(&draft::store::read(root, &d.id).unwrap(), d);
@@ -191,8 +209,27 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
                 deck::validate(d, b).unwrap();
             }
             v.navigate(Page::History);
-            let next = supply::arena(&sample, "draft-night", true, Some(92), &v.history, Filter::Both).unwrap();
-            assert_eq!(next.arena_ranked > 0, format == Format::Arena);
+            let next = arena(&v.history, Filter::Both);
+            assert!(next.arena_ranked > 0);
+            if format == Format::Sealed {
+                // Save a different main deck, then put the original back without saving it yet.
+                let d = &v.history[0];
+                let original = d.working.main.clone();
+                let alternate =
+                    d.pool(0).into_iter().filter(|id| !original.contains(id)).take(original.len()).collect();
+                v.activate(d.clone(), true);
+                v.edit_deck(cx, |work| work.main = alternate).unwrap();
+                v.finish(cx).unwrap();
+                v.edit_deck(cx, |work| work.main = original).unwrap();
+                v.navigate(Page::History);
+                assert_ne!(arena(&v.history, Filter::Both).copies, next.copies);
+
+                // Saving the original again replaces the evidence rather than adding another vote.
+                v.activate(v.history[0].clone(), true);
+                v.finish(cx).unwrap();
+                v.navigate(Page::History);
+                assert_eq!(arena(&v.history, Filter::Human).copies, next.copies);
+            }
         });
     }
 }

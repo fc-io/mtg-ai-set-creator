@@ -136,8 +136,8 @@ impl DraftView {
                         cx,
                         ("exclude", i),
                         match (d.deal.format, d.excluded) {
-                            (Format::Sealed, true) => "Include in analytics",
-                            (Format::Sealed, false) => "Exclude from analytics",
+                            (Format::Sealed, true) => "Include in analytics & Arena offers",
+                            (Format::Sealed, false) => "Exclude from analytics & Arena offers",
                             (_, true) => "Include in rankings",
                             (_, false) => "Exclude from rankings",
                         },
@@ -212,7 +212,7 @@ impl DraftView {
             })));
         }
         if self.format == Format::Arena && self.selected.is_some() {
-            let mut sampling = row().child("Weight offers by pick order");
+            let mut sampling = row().child("History for Arena offers");
             for (i, (f, label)) in
                 [(Filter::Both, "Human + LLM"), (Filter::Human, "Human"), (Filter::Llm, "LLM")].into_iter().enumerate()
             {
@@ -222,7 +222,11 @@ impl DraftView {
                     Ok(())
                 }));
             }
-            page = page.child(sampling);
+            page = page.child(stack().child(sampling).child(note(
+                "Offers favor top Booster and Arena picks and cards that often make the main deck in saved Sealed builds. \
+                 With little history, offers stay close to random.",
+                cx,
+            )));
         }
         let Some(deal) = &self.preview else { return page };
         let detail = match deal.format {
@@ -231,12 +235,8 @@ impl DraftView {
                 format!("6 packs × {} cards per player   ·   {} cards in your pool", deal.size(), 6 * deal.size())
             }
             Format::Arena if self.selected.is_none() => "45 rounds   ·   Original offers, unchanged".into(),
-            Format::Arena if deal.arena_ranked == 0 => "No matching picks yet   ·   All cards equally likely".into(),
-            Format::Arena => format!(
-                "{} of {} cards ranked   ·   Top picks appear more often. Sparse history stays closer to random.",
-                deal.arena_ranked,
-                deal.cards.len()
-            ),
+            Format::Arena if deal.arena_ranked == 0 => "No matching history   ·   All cards equally likely".into(),
+            Format::Arena => format!("Matching history for {} of {} cards", deal.arena_ranked, deal.cards.len()),
         };
         let mut info =
             row().child(heading(deal.name.clone())).child(detail).child(note(format!("Seed {}", deal.seed), cx));

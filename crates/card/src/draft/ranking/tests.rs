@@ -1,6 +1,6 @@
 use super::*;
 use crate::Face;
-use crate::draft::{Build, Pick};
+use crate::draft::Pick;
 
 // A compact, already-completed log for scoring tests. Each row lists the
 // winner first. No table simulation or random collation is needed here.
@@ -49,6 +49,12 @@ fn groups_have_equal_weight_and_local_never_leaks_into_both() {
     assert_eq!(rank(&drafts, Filter::Human)[0].stem, "A");
     assert_eq!(rank_for_model(&drafts, Filter::Llm, Some("v1"))[0].stem, "B");
     assert_eq!(rank_for_model(&drafts, Filter::Llm, Some("v2"))[0].stem, "C");
+    let scores = arena_scores(&drafts, Filter::Both);
+    assert_eq!(scores.len(), rows.len());
+    for row in rows {
+        let score = scores.iter().find(|s| s.stem == row.stem).unwrap();
+        assert_eq!((&score.revision, score.score, score.samples), (&row.revision, row.score, 1));
+    }
 }
 
 #[test]
@@ -99,4 +105,102 @@ fn file_identity_and_gameplay_on_either_face_not_printing_details() {
     assert_eq!(rows.iter().filter(|r| r.stem == "A").map(|r| &r.revision).collect::<HashSet<_>>().len(), 4);
     assert!(rows.iter().any(|r| r.stem == "A" && r.offered == 2));
     assert!(rows.iter().any(|r| r.stem == "B" && r.offered == 5));
+}
+
+// Every seat gets the same six one-card packs, with distinct physical copies.
+fn sealed() -> Draft {
+    let mut d = Draft { id: "sealed".into(), ..Draft::default() };
+    d.deal.format = Format::Sealed;
+    for name in ["A", "A", "A", "B", "C", "D"] {
+        d.deal.cards.insert(name.into(), Card::named(name));
+        for _ in 0..SEATS {
+            d.deal.packs.push(vec![d.deal.copies.len()]);
+            d.deal.copies.push(name.into());
+        }
+    }
+    d
+}
+
+fn build(seat: usize, source: Source, packs: &[usize]) -> Build {
+    Build {
+        seat,
+        source,
+        main: packs.iter().map(|&i| i * SEATS + seat).collect(),
+        basics: [40 - packs.len(), 0, 0, 0, 0],
+        assessment: "Deck".into(),
+        strategy_review: "Review".into(),
+    }
+}
+
+#[test]
+fn sealed_counts_one_sample_per_stem_in_the_latest_saved_build_and_no_picks() {
+    let mut d = sealed();
+    d.working = build(0, Source::Human, &[5]);
+    d.builds = vec![build(0, Source::Human, &[4]), build(0, Source::Human, &[2, 3])];
+    let drafts = [d];
+    assert!(rank(&drafts, Filter::Both).is_empty());
+    let scores = arena_scores(&drafts, Filter::Both);
+    assert_eq!(scores.len(), 4);
+    assert!(scores.iter().all(|s| s.samples == 1));
+    let score = |stem: &str| scores.iter().find(|s| s.stem == stem).unwrap().score;
+    assert_eq!(score("A"), 0.5, "one of three copies matches the pool rate of two of six");
+    assert_eq!((score("B"), score("C"), score("D")), (1.0, 0.0, 0.0));
+}
+
+#[test]
+fn arena_combines_evidence_within_each_source_before_averaging_groups() {
+    let mut d = sealed();
+    d.builds = vec![
+        build(0, Source::Human, &[0, 2]),
+        build(1, Source::Llm("v1".into()), &[0, 1, 2]),
+        build(2, Source::Local, &[3]),
+    ];
+    let drafts = [log("picks", &[("BA", Source::Human)]), d];
+    let a = |filter| arena_scores(&drafts, filter).into_iter().find(|s| s.stem == "A").unwrap();
+    // Two of three A's played at a pool rate of 1/3: 4/9 win, 1/9 loss, plus one full pick loss.
+    let human = a(Filter::Human);
+    assert_eq!(human.samples, 2);
+    assert!((human.score - 2.0 / 7.0).abs() < 1e-12);
+    assert_eq!(a(Filter::Llm).score, 1.0);
+    assert_eq!(a(Filter::Local).score, 0.0);
+    let both = a(Filter::Both);
+    assert_eq!(both.samples, 1);
+    assert!((both.score - 9.0 / 14.0).abs() < 1e-12);
+    assert_eq!(rank(&drafts, Filter::Both), rank(&drafts[..1], Filter::Both));
+}
+
+#[test]
+fn sealed_uses_the_latest_build_source_even_after_switching_to_local_bots() {
+    let mut d = sealed();
+    d.local = true;
+    d.builds.push(build(1, Source::Llm("v1".into()), &[3]));
+    assert_eq!(arena_scores(std::slice::from_ref(&d), Filter::Llm).len(), 4);
+    d.builds.push(build(1, Source::Local, &[4]));
+    assert!(arena_scores(std::slice::from_ref(&d), Filter::Llm).is_empty());
+    assert!(arena_scores(&[d], Filter::Both).is_empty());
+}
+
+#[test]
+fn sealed_skips_unusable_builds_and_sessions_and_separates_revisions() {
+    let mut d = sealed();
+    d.builds.push(build(0, Source::Human, &[0]));
+    let mut partial = Draft { id: "partial".into(), ..d.clone() };
+    partial.deal.packs.pop();
+    let excluded = Draft { id: "excluded".into(), excluded: true, ..d.clone() };
+    let guided = Draft { id: "guided".into(), guide: vec!["A".into()], ..d.clone() };
+    let mut unusable = Draft { id: "unusable".into(), ..sealed() };
+    unusable.working = build(0, Source::Human, &[3]);
+    unusable.builds = vec![
+        build(0, Source::Human, &[0, 0]), // Reused a physical copy.
+        build(1, Source::Llm("v1".into()), &[]),
+        build(2, Source::Llm("v1".into()), &[0, 1, 2, 3, 4, 5]),
+    ];
+    let mut picks = log("picks", &[("BA", Source::Human)]);
+    picks.deal.cards.get_mut("A").unwrap().mana_cost = Some("{R}".into());
+    let scores = arena_scores(&[partial, excluded, guided, unusable, d.clone(), d, picks], Filter::Both);
+    let a: Vec<_> = scores.iter().filter(|s| s.stem == "A").collect();
+    assert_eq!(a.len(), 2);
+    assert_ne!(a[0].revision, a[1].revision);
+    assert!(a.iter().all(|s| s.samples == 1));
+    assert_eq!(scores.iter().find(|s| s.stem == "B").unwrap().samples, 2);
 }

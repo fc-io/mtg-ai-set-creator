@@ -171,12 +171,11 @@ pub fn arena(
     ensure!(deal.cards.len() >= ARENA_CHOICES, "Arena needs at least three distinct eligible cards.");
     deal.arena_filter = Some(filter);
     let mut weights = HashMap::new();
-    for row in ranking::rank(history, filter) {
+    for row in ranking::arena_scores(history, filter) {
         if let Some(card) = deal.cards.get(&row.stem)
             && ranking::revision(card, &deal.keywords) == row.revision
         {
-            let weight = weight(&row);
-            weights.insert(row.stem, weight);
+            weights.insert(row.stem, weight(row.score, row.samples));
         }
     }
     deal.arena_ranked = weights.len();
@@ -210,13 +209,12 @@ pub fn arena(
 const NEUTRAL: usize = 1000;
 
 /// A dozen neutral observations pull sparse scores toward even odds.
-/// The combined score weights human and LLM groups equally, so use the
-/// smaller group's sample size. Even at full confidence weights stay
-/// between half and one and a half times the unranked weight.
-fn weight(row: &ranking::Row) -> usize {
-    let n = [row.human, row.llm, row.local].into_iter().filter(|&n| n > 0).min().unwrap_or(0) as f64;
+/// Even at full confidence weights stay between half and one and a half
+/// times the unranked weight.
+fn weight(score: f64, samples: usize) -> usize {
+    let n = samples as f64;
     let confidence = n / (n + 12.0);
-    (NEUTRAL as f64 * (1.0 + (row.score - 0.5) * confidence)).round() as usize
+    (NEUTRAL as f64 * (1.0 + (score - 0.5) * confidence)).round() as usize
 }
 
 fn read(root: &Path, folder: Folder, stem: &str) -> Result<Run> {
@@ -490,12 +488,11 @@ notes='private'"#;
 
     #[test]
     fn sparse_votes_stay_near_neutral_and_even_strong_preferences_are_bounded() {
-        let w = |score, human, llm| weight(&ranking::Row { score, human, llm, ..Default::default() });
-        assert_eq!(w(0.5, 400, 0), NEUTRAL);
-        assert!((NEUTRAL..1100).contains(&w(1.0, 1, 0)));
-        assert_eq!(w(1.0, 1, 999), w(1.0, 1, 0));
-        assert!((1400..=1500).contains(&w(1.0, 900, 0)));
-        assert!((500..600).contains(&w(0.0, 900, 0)));
+        assert_eq!(weight(0.5, 400), NEUTRAL);
+        assert!((NEUTRAL..1100).contains(&weight(1.0, 1)));
+        assert_eq!(weight(1.0, 12), 1250);
+        assert!((1400..=1500).contains(&weight(1.0, 900)));
+        assert!((500..600).contains(&weight(0.0, 900)));
     }
 
     #[test]

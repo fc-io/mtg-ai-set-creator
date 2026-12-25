@@ -1,5 +1,5 @@
-//! Derive a pick order from the frozen choices, never the current set or sheets.
-use super::{Draft, SEATS, Source, deck};
+//! Derive pick order and Arena scores from frozen choices, never the current set or sheets.
+use super::{Build, Draft, Format, SEATS, Source, deck};
 use crate::Card;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -11,6 +11,17 @@ pub enum Filter {
     Both,
     /// A separate diagnostic view; fallback decisions never enter Both.
     Local,
+}
+
+impl Filter {
+    fn group(self, source: &Source, model: Option<&str>) -> Option<usize> {
+        match (source, self) {
+            (Source::Human, Self::Human | Self::Both) => Some(0),
+            (Source::Llm(m), Self::Llm | Self::Both) if model.is_none_or(|name| name == m) => Some(1),
+            (Source::Local, Self::Local) => Some(2),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -40,12 +51,19 @@ pub struct Row {
     pub provisional: bool,
 }
 
-/// One vote per choice: a whole win for the winner, a fraction of a loss
-/// for each distinct alternative. Unchosen cards never beat each other.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct ArenaScore {
+    pub(super) stem: String,
+    pub(super) revision: String,
+    pub(super) score: f64,
+    /// Sample size of the smallest contributing group.
+    pub(super) samples: usize,
+}
+
 #[derive(Default)]
 struct Votes {
-    offers: usize,
-    wins: usize,
+    samples: usize,
+    wins: f64,
     losses: f64,
 }
 
@@ -56,21 +74,25 @@ struct Tally {
 }
 
 impl Tally {
-    fn finish(self) -> Option<Row> {
-        let mut row = self.row;
-        [row.human, row.llm, row.local] = self.votes.each_ref().map(|v| v.offers);
+    fn score(&self) -> Option<(f64, usize)> {
+        let mut score = 0.0;
+        let mut samples = usize::MAX;
         let mut groups = 0;
-        for v in self.votes.into_iter().filter(|v| v.offers > 0) {
+        for v in self.votes.iter().filter(|v| v.samples > 0) {
             groups += 1;
-            row.score += v.wins as f64 / (v.wins as f64 + v.losses);
-            row.offered += v.offers;
-            row.picked += v.wins;
-            row.provisional |= v.offers < 5;
+            score += v.wins / (v.wins + v.losses);
+            samples = samples.min(v.samples);
         }
-        if groups == 0 {
-            return None; // No comparison: unranked, not a score of zero.
-        }
-        row.score /= groups as f64;
+        (groups > 0).then(|| (score / groups as f64, samples))
+    }
+
+    fn finish(self) -> Option<Row> {
+        let (score, samples) = self.score()?;
+        let mut row = self.row;
+        [row.human, row.llm, row.local] = self.votes.map(|v| v.samples);
+        row.score = score;
+        row.provisional = samples < 5;
+        row.offered = row.human + row.llm + row.local;
         row.passed = row.offered - row.picked;
         if row.picked > 0 {
             row.average /= row.picked as f64;
@@ -87,11 +109,33 @@ pub fn rank(drafts: &[Draft], filter: Filter) -> Vec<Row> {
 /// Restrict just the LLM side of a ranking to a particular model/version.
 /// The caller can select drafts/formats by passing a subset of the history.
 pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> Vec<Row> {
+    let mut rows: Vec<_> = tallies(drafts, filter, model, false).into_iter().filter_map(Tally::finish).collect();
+    rows.sort_by(|a, b| {
+        b.score.total_cmp(&a.score).then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
+    });
+    rows
+}
+
+/// Only Arena sampling mixes Sealed builds into each group's pick evidence.
+pub(super) fn arena_scores(drafts: &[Draft], filter: Filter) -> Vec<ArenaScore> {
+    tallies(drafts, filter, None, true)
+        .into_iter()
+        .filter_map(|t| {
+            let (score, samples) = t.score()?;
+            Some(ArenaScore { stem: t.row.stem, revision: t.row.revision, score, samples })
+        })
+        .collect()
+}
+
+fn tallies(drafts: &[Draft], filter: Filter, model: Option<&str>, include_sealed: bool) -> Vec<Tally> {
     let mut seen = HashSet::new();
     let mut index = BTreeMap::new();
     let mut tallies = Vec::<Tally>::new();
     for (draft_index, d) in drafts.iter().enumerate() {
-        if d.picks.is_empty() || !d.complete() || d.excluded || !d.guide.is_empty() || !seen.insert(&d.id) {
+        if !include_sealed && d.deal.format == Format::Sealed {
+            continue;
+        }
+        if !d.complete() || d.excluded || !d.guide.is_empty() || !seen.insert(&d.id) {
             continue;
         }
         // Resolve physical IDs to the same tally for every copy of a
@@ -109,13 +153,16 @@ pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> 
         }
         let copies: Vec<_> = d.deal.copies.iter().map(|stem| cards[stem]).collect();
         let builds: [_; SEATS] = std::array::from_fn(|seat| d.latest(seat).filter(|b| deck::validate(d, b).is_ok()));
+        if d.deal.format == Format::Sealed {
+            for b in builds.into_iter().flatten() {
+                if let Some(group) = filter.group(&b.source, model) {
+                    sealed_votes(d, b, &copies, group, &mut tallies);
+                }
+            }
+            continue;
+        }
         for p in &d.picks {
-            let group = match (&p.source, filter) {
-                (Source::Human, Filter::Human | Filter::Both) => 0,
-                (Source::Llm(m), Filter::Llm | Filter::Both) if model.is_none_or(|name| name == m) => 1,
-                (Source::Local, Filter::Local) => 2,
-                _ => continue,
-            };
+            let Some(group) = filter.group(&p.source, model) else { continue };
             let chosen = copies[p.chosen];
             let winner = &mut tallies[chosen];
             if let Some(b) = builds[p.seat] {
@@ -127,21 +174,41 @@ pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> 
             if others.is_empty() {
                 continue;
             }
+            // One win for the winner, a fraction of a loss for each distinct alternative.
+            winner.row.picked += 1;
             winner.row.average += p.number as f64 + 1.0;
-            winner.votes[group].offers += 1;
-            winner.votes[group].wins += 1;
+            winner.votes[group].samples += 1;
+            winner.votes[group].wins += 1.0;
             let weight = 1.0 / others.len() as f64;
             for i in others {
-                tallies[i].votes[group].offers += 1;
+                tallies[i].votes[group].samples += 1;
                 tallies[i].votes[group].losses += weight;
             }
         }
     }
-    let mut rows: Vec<_> = tallies.into_iter().filter_map(Tally::finish).collect();
-    rows.sort_by(|a, b| {
-        b.score.total_cmp(&a.score).then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
-    });
-    rows
+    tallies
+}
+
+fn sealed_votes(d: &Draft, b: &Build, copies: &[usize], group: usize, tallies: &mut [Tally]) {
+    let pool = d.pool(b.seat);
+    if b.main.is_empty() || b.main.len() == pool.len() {
+        return; // No comparison between main deck and sideboard.
+    }
+    let r = b.main.len() as f64 / pool.len() as f64;
+    let mut counts = BTreeMap::new();
+    for id in pool {
+        let (available, played) = counts.entry(copies[id]).or_insert((0usize, 0usize));
+        *available += 1;
+        *played += usize::from(b.main.contains(&id));
+    }
+    // One sample per stem, with equal win and loss mass at this pool's inclusion rate.
+    for (i, (available, played)) in counts {
+        let x = played as f64 / available as f64;
+        let votes = &mut tallies[i].votes[group];
+        votes.samples += 1;
+        votes.wins += x * (1.0 - r);
+        votes.losses += (1.0 - x) * r;
+    }
 }
 
 /// Stable across machines. Include all faces and only the custom keywords

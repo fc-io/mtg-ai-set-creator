@@ -16,8 +16,8 @@ decks; it doesn't play matches. Try the sample set's **draft-night** recipe.
   remaining pack left, right, then left across the three rounds.
 - **Sealed:** each seat opens six boosters from an independently shuffled
   copy of the selected runs. A source with six packs is enough for all
-  eight seats. Open the full pool straight in the deck builder. Sealed
-  contributes deck colors to analytics but never records invented picks.
+  eight seats. Open the full pool straight in the deck builder. Saved
+  Sealed decks inform future Arena offers without creating artificial picks.
 - **Arena:** choose one of three distinct cards 45 times. Each seat gets
   its own offers. Nothing passes between seats. Cards can appear again on
   later picks. Use **Human**, **LLM** or **Human + LLM** to select the
@@ -25,14 +25,28 @@ decks; it doesn't play matches. Try the sample set's **draft-night** recipe.
 
 ### How Arena weights offers
 
-Each distinct eligible card in the chosen run or recipe's runs starts
-with weight 1, regardless of print frequency. With no matching pick
-history every card is equally likely. For a card with a matching gameplay
-revision, compute `1 + (score - 0.5) × n / (n + 12)` from the set's
-[pick order](#pick-history-and-pick-order). Here `n` counts meaningful
-offers; when both groups contributed, use the smaller sample size. At 12
-offers the effect is half strength. Weights stay between 0.5 and 1.5, so
-low-ranked cards still appear. Local bot decisions never bias the offers.
+Each distinct eligible card starts equally likely, regardless of print
+frequency. Arena uses two kinds of history for the same gameplay revision:
+
+- **Booster and Arena:** the same choices and passes that determine the
+  [pick order](#pick-history-and-pick-order).
+- **Sealed:** the latest saved build for each seat. Arena compares the
+  fraction of a card's copies in the main deck with the fraction of the
+  whole pool that made the deck. For example, playing one of two copies
+  is above average if the player used only a quarter of the pool. Each
+  card counts once per pool. Added basics, unfinished edits and builds
+  that use the entire pool or none of it don't count.
+
+For a card's inclusion rate `x` and the pool's rate `r`, add `x × (1 − r)`
+to its wins and `(1 − x) × r` to its losses. This keeps average inclusion
+neutral. Combine these with picks within each group, then average the human
+and LLM scores equally if both contribute. Local bot decisions never affect
+these offers. Exclude an event on **Home** to leave it out of future deals.
+
+The weight is `1 + (score − 0.5) × n / (n + 12)`. Here `n` counts meaningful
+offers and eligible Sealed pools for the card, using the smaller sample
+when both groups contribute. At 12 observations the effect is half strength.
+Weights stay between 0.5 and 1.5, so low-ranked cards still appear.
 
 Sample three times in proportion to the remaining weights, removing each
 choice until the next trio. Freeze every offer up front. Resuming, replaying
