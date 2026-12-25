@@ -9,6 +9,7 @@ fn commit(id: &str, time: i64, message: &str, who: Who, files: &[(Change, &str)]
     NewsCommit {
         id: id.into(),
         time,
+        committed: time,
         message: message.into(),
         who,
         files: files.iter().map(|(change, file)| (change.clone(), file.to_string())).collect(),

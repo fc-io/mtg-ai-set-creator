@@ -81,10 +81,18 @@ fn listed(file: &str) -> bool {
 pub fn collect(history: &History) -> Vec<RecentCommit> {
     let since = super::super::threads::now() as i64 - DAYS * 86_400;
     let Ok(commits) = card::news::load(history, since) else { return Vec::new() };
-    let commits: Vec<NewsCommit> = commits
-        .into_iter()
+    of_commits(history, &commits)
+}
+
+/// [`collect`] from `commits`, the history's commits of the past
+/// [`DAYS`] days or more ([`card::news::load`]), newest first.
+pub fn of_commits(history: &History, commits: &[NewsCommit]) -> Vec<RecentCommit> {
+    let since = super::super::threads::now() as i64 - DAYS * 86_400;
+    let commits: Vec<NewsCommit> = card::news::since(commits, since)
+        .iter()
         .filter(|commit| commit.files.iter().any(|(_, file)| listed(file)) && !is_import(commit))
         .take(COMMITS)
+        .cloned()
         .collect();
     let files = files_of_each(history, &commits);
     commits.into_iter().zip(files).map(|(commit, (files, more))| of_commit(commit, files, more)).collect()

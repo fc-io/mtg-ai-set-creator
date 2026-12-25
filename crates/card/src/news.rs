@@ -131,6 +131,8 @@ pub struct NewsCommit {
     pub id: String,
     /// The author's time, Unix seconds.
     pub time: i64,
+    /// The committer's time, Unix seconds: what `git log --since` goes by.
+    pub committed: i64,
     pub message: String,
     pub who: Who,
     /// The files it changed, relative to the set.
@@ -621,6 +623,15 @@ impl NewsItem {
     }
 }
 
+/// The commits of `commits` (as [`load`] gives them) that a [`load`]
+/// since the later `since` gives: those before the first one committed
+/// before it, since `git log --since` stops there.
+pub fn since(commits: &[NewsCommit], since: i64) -> &[NewsCommit] {
+    let since = since.max(1);
+    let end = commits.iter().position(|commit| commit.committed < since).unwrap_or(commits.len());
+    &commits[..end]
+}
+
 /// The commits since `since` (Unix seconds), newest first, with the files
 /// each changed: `git log --name-status`, which reads no file contents.
 /// Renames are git's, exact ones only in a partial clone (finding others
@@ -631,7 +642,7 @@ pub fn load(history: &History, since: i64) -> anyhow::Result<Vec<NewsCommit>> {
     let since = format!("--since=@{}", since.max(1));
     let limit = format!("-n{MAX_COMMITS}");
     let renames = if history.is_partial() { "-M100%" } else { "-M" };
-    let format = format!("--format=%x1e%H%x1f%at%x1f%an%x1f%ae%x1f{TRAILERS_FORMAT}%x1f%s%x1f");
+    let format = format!("--format=%x1e%H%x1f%at%x1f%ct%x1f%an%x1f%ae%x1f{TRAILERS_FORMAT}%x1f%s%x1f");
     let out = history.log_output(&["log", &since, &limit, &format, "--name-status", renames, "-z"])?;
     Ok(parse(&out, me.as_deref()))
 }
@@ -649,9 +660,10 @@ pub fn has_older(history: &History, since: i64) -> bool {
 fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
     out.split('\u{1e}')
         .filter_map(|chunk| {
-            let mut parts = chunk.splitn(7, '\u{1f}');
+            let mut parts = chunk.splitn(8, '\u{1f}');
             let id = parts.next()?.trim().to_string();
             let time = parts.next()?.parse().ok()?;
+            let committed = parts.next()?.parse().ok()?;
             let (name, email, trailers) = (parts.next()?, parts.next()?, parts.next()?);
             let message = parts.next()?.to_string();
             let mut fields = parts.next().unwrap_or_default().split('\0').map(str::trim).filter(|f| !f.is_empty());
@@ -673,7 +685,7 @@ fn parse(out: &str, me: Option<&str>) -> Vec<NewsCommit> {
                 let Some(path) = fields.next() else { break };
                 files.push((change, path.to_string()));
             }
-            Some(NewsCommit { id, time, message, who: Who::of_commit(name, email, me, trailers), files })
+            Some(NewsCommit { id, time, committed, message, who: Who::of_commit(name, email, me, trailers), files })
         })
         .collect()
 }

@@ -74,6 +74,9 @@ fn cards_shown(context: &AgentContext, message: &str) -> Vec<PathBuf> {
     out
 }
 
+// [`collect`] reads the recent changes from the rejected changes' days.
+const _: () = assert!(recent::DAYS <= rejected::DAYS);
+
 /// The set's history when it has one; never makes one.
 pub fn history_of(root: &std::path::Path) -> Option<card::history::History> {
     if root.as_os_str().is_empty() {
@@ -92,7 +95,9 @@ pub fn history_of(root: &std::path::Path) -> Option<card::history::History> {
 pub fn collect(context: &AgentContext, message: &str) -> Memory {
     let notes = notes::read(&context.root);
     let Some(history) = history_of(&context.root) else { return Memory { notes, ..Memory::default() } };
-    let recent = recent::collect(&history);
+    // The rejected changes' days hold the recent changes': one read.
+    let commits = rejected::commits_of(&history);
+    let recent = recent::of_commits(&history, &commits);
     // The cards shown and their text now, read together.
     let mut shown = Vec::new();
     for path in cards_shown(context, message) {
@@ -110,6 +115,6 @@ pub fn collect(context: &AgentContext, message: &str) -> Memory {
         .zip(authorship::of_each(&history, &cards))
         .filter_map(|((path, _, _), found)| Some((path, found.filter(authorship::Authorship::is_mixed)?)))
         .collect();
-    let rejected = rejected::scan(&history).rejected;
+    let rejected = rejected::scan_of(&history, &commits).rejected;
     Memory { recent, authors, rejected, notes }
 }

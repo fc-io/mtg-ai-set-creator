@@ -163,15 +163,25 @@ pub fn save(root: &Path, record: &Record) -> anyhow::Result<()> {
 /// the new ones, and gives them all with the rule a repeat suggests, if
 /// any. Runs git: off the main thread.
 pub fn scan(history: &History) -> Scan {
+    scan_of(history, &commits_of(history))
+}
+
+/// The history's commits [`scan`] reads: those of the past [`DAYS`] days
+/// ([`card::news::load`]), none when it can't be read.
+pub fn commits_of(history: &History) -> Vec<card::news::NewsCommit> {
+    let since = super::super::threads::now() as i64 - DAYS * 86_400;
+    card::news::load(history, since).unwrap_or_default()
+}
+
+/// [`scan`] of `commits` ([`commits_of`]).
+pub fn scan_of(history: &History, commits: &[card::news::NewsCommit]) -> Scan {
     let root = history.root().to_path_buf();
     let mut record = load(&root);
-    let since = super::super::threads::now() as i64 - DAYS * 86_400;
-    let commits = card::news::load(history, since).unwrap_or_default();
     let seen: HashSet<&String> = record.scanned.iter().collect();
     let new: Vec<usize> = (0..commits.len()).filter(|&ix| !seen.contains(&commits[ix].id)).collect();
     if !new.is_empty() {
-        let pairs: Vec<Pair> = new.iter().rev().flat_map(|&ix| pairs(&commits, ix)).collect();
-        record.rejected.extend(rejections(history, &commits, &pairs));
+        let pairs: Vec<Pair> = new.iter().rev().flat_map(|&ix| pairs(commits, ix)).collect();
+        record.rejected.extend(rejections(history, commits, &pairs));
         let over = record.rejected.len().saturating_sub(MAX_KEPT);
         record.rejected.drain(..over);
         record.scanned.extend(new.iter().rev().map(|&ix| commits[ix].id.clone()));
