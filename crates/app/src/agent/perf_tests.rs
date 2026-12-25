@@ -193,6 +193,44 @@ fn time_sending_a_message() {
             let short: String = message.chars().take(24).collect();
             report(&format!("user_prompt \"{short}\""), time(5, || super::prompt::user_prompt(&full, &[], message)));
         }
+        // A turn's prompt work: built apart for each use (as before
+        // `prompt::Parts`), and once.
+        let chat: Vec<(super::Role, String)> = (0..6)
+            .map(|ix| (if ix % 2 == 0 { super::Role::User } else { super::Role::Agent }, format!("m{ix}")))
+            .collect();
+        let message = MESSAGES[0];
+        report(
+            "one-shot turn, built apart",
+            time(5, || {
+                let input = super::prompt::user_prompt(&full, &chat, message);
+                (input, super::session::plan_of(&full, &chat, message, None))
+            }),
+        );
+        report(
+            "one-shot turn, built once",
+            time(5, || {
+                let parts = super::prompt::Parts::of(&full, message, true);
+                super::prompt::prompt_and_plan(&parts, &chat, message)
+            }),
+        );
+        let seed = super::session::compaction::Seed { recent: chat.clone(), ..Default::default() };
+        report(
+            "new session turn, built apart",
+            time(5, || {
+                let input = super::session::compaction::seed_prompt(&full, &seed, message, None);
+                let plan = super::session::plan_of(&full, &chat, message, None);
+                (input, plan, super::session::diff::record(&full, &chat, message))
+            }),
+        );
+        report(
+            "new session turn, built once",
+            time(5, || {
+                let parts = super::prompt::Parts::of(&full, message, true);
+                let sections = parts.sections(message);
+                let input = super::session::compaction::seed_prompt_with(&sections, &seed, message, None);
+                (input, parts.plan_for(&chat, message), super::session::diff::record_of(&sections, &chat))
+            }),
+        );
         let files = ["card/ashen_leech.toml", "card/ashen_embalmer.toml"];
         let applied: Vec<super::Applied> =
             files.iter().map(|file| super::Applied::new("Updated", PathBuf::from(file))).collect();
