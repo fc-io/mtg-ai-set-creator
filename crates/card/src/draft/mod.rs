@@ -67,6 +67,11 @@ pub struct Deal {
     pub packs: Vec<Vec<Id>>,
     pub leftovers: usize,
     pub keywords: BTreeMap<String, String>,
+    /// The set's history commit the deal was dealt from: its cards are
+    /// drawn as of it ([`crate::frozen`]). Older deals, and a set whose
+    /// history couldn't record one, have none: drawn from the live set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 impl Deal {
@@ -124,12 +129,29 @@ pub struct Draft {
     pub picks: Vec<Pick>,
     pub builds: Vec<Build>,
     pub working: Build,
+    /// The LLM bots' model as people read it ("Codex · gpt-6.3-astra"),
+    /// in every pick's and build's [`Source::Llm`]; "Local" for local bots.
     pub model: String,
+    /// The model chosen at setup, as the app's agent names it
+    /// (`codex:gpt-6.3-astra`): the bots ask it until the draft ends,
+    /// whatever the default is meanwhile. Older drafts have none: they
+    /// resume while the default model still has the label `model`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_key: Option<String>,
     pub local: bool,
     pub revealed: bool,
     pub watched: Vec<Id>,
     pub guide: Vec<String>,
     pub excluded: bool,
+    /// Closed on Home before it was finished: no bot work, no Same packs,
+    /// no decks for games, nothing counted, until it is reopened. A
+    /// finished draft (all picked, your build saved) is never closed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+    /// Where the deck builder draws each card ([`layout`]). Older files
+    /// have none, and older versions of the app ignore it.
+    #[serde(default, skip_serializing_if = "Layout::is_empty", deserialize_with = "layout::lenient")]
+    pub layout: Layout,
 }
 
 impl Draft {
@@ -153,6 +175,11 @@ impl Draft {
     pub fn latest(&self, seat: usize) -> Option<&Build> {
         self.builds.iter().rev().find(|b| b.seat == seat)
     }
+    /// Not finished: picks left, or your build not saved yet. Only these
+    /// can be closed.
+    pub fn unfinished(&self) -> bool {
+        !self.complete() || self.latest(0).is_none()
+    }
     pub fn strategy(&self, seat: usize) -> &str {
         self.picks.iter().rev().find(|p| p.seat == seat).map_or("", |p| &p.strategy)
     }
@@ -163,6 +190,9 @@ pub use table::{Turn, validate};
 pub mod batch;
 pub mod deck;
 pub mod insights;
+pub mod layout;
+pub use layout::Layout;
 pub mod ranking;
+mod signature;
 pub mod store;
 pub mod supply;

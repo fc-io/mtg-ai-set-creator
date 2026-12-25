@@ -26,35 +26,79 @@ fn splits_one_vote_across_distinct_alternatives_and_skips_forced_picks() {
     let d = log("d", &[("AABBC", Source::Human), ("BA", Source::Human), ("DD", Source::Human)]);
     let rows = rank(&[d], Filter::Human);
     assert_eq!(rows.iter().map(|r| r.stem.as_str()).collect::<Vec<_>>(), ["B", "A", "C"]);
-    assert_eq!(rows[0].score, 1.0 / 1.5);
-    assert_eq!(rows[1].score, 0.5);
+    // B won the second pick, which counts a little less than the first.
+    let second = pick_weight(1);
+    assert_eq!(rows[0].score, second / (second + 0.5));
+    assert_eq!(rows[1].score, 1.0 / (1.0 + second));
     assert_eq!(rows[2].score, 0.0);
+    assert_eq!((rows[0].first, rows[1].first), (0, 1));
     assert_eq!((rows[0].offered, rows[0].picked, rows[0].passed, rows[0].average), (2, 1, 1, 2.0));
     assert_eq!(rows[2].average, 0.0);
     assert!(rows.iter().all(|r| r.provisional));
 }
 
 #[test]
-fn groups_have_equal_weight_and_local_never_leaks_into_both() {
-    let mut choices = vec![("AB", Source::Human), ("AB", Source::Local)];
-    choices.extend(vec![("BA", Source::Llm("v1".into())); 7]);
-    choices.push(("CD", Source::Llm("v2".into())));
+fn a_pick_counts_less_the_more_cards_its_drafter_already_held() {
+    assert_eq!(pick_weight(0), 1.0);
+    let (eighth, pack_two, pack_three) = (pick_weight(7), pick_weight(15), pick_weight(30));
+    assert!(eighth > pack_two && pack_two > pack_three && pick_weight(10_000) >= WEIGHT_FLOOR);
+    assert!((0.44..0.47).contains(&pack_two) && (0.30..0.32).contains(&pack_three), "{pack_two} {pack_three}");
+
+    // A over B as the first pick of the draft, B over A opening the second
+    // 15-card pack: the same two choices, but A's was made with a free hand.
+    let mut d = log("d", &[("AB", Source::Human), ("BA", Source::Human)]);
+    d.deal.packs = vec![(0..15).collect()];
+    let later = d.picks.iter_mut().filter(|p| p.offered.len() > 1).nth(1).unwrap();
+    (later.round, later.number) = (1, 0);
+    let rows = rank(std::slice::from_ref(&d), Filter::Human);
+    assert_eq!(rows.iter().map(|r| r.stem.as_str()).collect::<Vec<_>>(), ["A", "B"]);
+    assert_eq!(rows[0].score, 1.0 / (1.0 + pack_two));
+    assert_eq!(rows[1].score, pack_two / (pack_two + 1.0));
+    // Raw counts stay counts, and only the draft's very first pick is a first pick.
+    assert_eq!((rows[0].offered, rows[0].picked, rows[0].first), (2, 1, 1));
+    assert_eq!((rows[1].picked, rows[1].first, rows[1].average), (1, 0, 1.0));
+    // Arena has no packs: its offers count by how many came before.
+    d.deal.packs.clear();
+    let later = d.picks.iter_mut().filter(|p| p.offered.len() > 1).nth(1).unwrap();
+    (later.round, later.number) = (0, 15);
+    assert_eq!(rank(&[d], Filter::Human)[0].score, 1.0 / (1.0 + pack_two));
+}
+
+#[test]
+fn llm_picks_only_break_ties_between_people_and_local_never_leaks_into_both() {
+    // People take A over B and C over D, once each, and never see E or F.
+    // LLMs take B over A, C over D and F over E forty times each.
+    let mut choices = vec![("AB", Source::Human), ("CD", Source::Human), ("AB", Source::Local)];
+    for names in ["BA", "CD", "FE"] {
+        choices.extend(vec![(names, Source::Llm("v1".into())); 40]);
+    }
+    choices.push(("GH", Source::Llm("v2".into())));
     let drafts = [log("d", &choices)];
     let rows = rank(&drafts, Filter::Both);
-    assert_eq!(rows.iter().map(|r| r.stem.as_str()).collect::<Vec<_>>(), ["C", "A", "B", "D"]);
-    assert_eq!(rows[0].score, 1.0, "only the model saw C");
-    assert_eq!(rows[1].score, 0.5);
-    assert_eq!((rows[1].human, rows[1].llm, rows[1].local), (1, 7, 0));
+    let order: Vec<_> = rows.iter().map(|r| r.stem.as_str()).collect();
+    // A and C are level on people's picks, as are B and D: the LLMs order
+    // each pair (C and B are the ones they take), but never lift B over A.
+    // Cards no person was offered sit in the middle, in the LLMs' order.
+    assert_eq!(order, ["C", "A", "F", "G", "E", "H", "B", "D"]);
+    let row = |stem: &str| rows.iter().find(|r| r.stem == stem).unwrap();
+    assert_eq!((row("A").score, row("B").score), (1.0, 0.0), "forty LLM picks change nothing");
+    assert_eq!((row("C").tiebreak, row("A").tiebreak), (1.0, 0.0));
+    assert_eq!((row("F").score, row("F").tiebreak, row("F").human), (NEUTRAL, 1.0, 0));
+    assert_eq!((row("E").score, row("E").tiebreak), (NEUTRAL, 0.0));
+    assert!(row("F").provisional && row("A").provisional, "one pick by a person is still a small sample");
+    assert_eq!((row("A").human, row("A").llm, row("A").local), (1, 40, 0));
     assert_eq!(rank(&drafts, Filter::Local)[0].local, 1);
     assert_eq!(rank(&drafts, Filter::Human)[0].stem, "A");
+    // On their own the LLMs are ranked by their own picks, with no tie-break.
+    let llm = rank_for_model(&drafts, Filter::Llm, Some("v1"));
+    assert_eq!((llm[0].score, llm[0].tiebreak), (1.0, NEUTRAL));
     assert_eq!(rank_for_model(&drafts, Filter::Llm, Some("v1"))[0].stem, "B");
-    assert_eq!(rank_for_model(&drafts, Filter::Llm, Some("v2"))[0].stem, "C");
-    let scores = arena_scores(&drafts, Filter::Both);
-    assert_eq!(scores.len(), rows.len());
-    for row in rows {
-        let score = scores.iter().find(|s| s.stem == row.stem).unwrap();
-        assert_eq!((&score.revision, score.score, score.samples), (&row.revision, row.score, 1));
-    }
+    assert_eq!(rank_for_model(&drafts, Filter::Llm, Some("v2"))[0].stem, "G");
+    // Arena offers are weighted, not ordered: the combined history is people's alone.
+    let stems =
+        |filter| arena_scores(&drafts, filter).into_iter().map(|s| (s.stem, s.score, s.samples)).collect::<Vec<_>>();
+    assert_eq!(stems(Filter::Both), stems(Filter::Human));
+    assert_eq!(stems(Filter::Both).len(), 4);
 }
 
 #[test]
@@ -148,7 +192,7 @@ fn sealed_counts_one_sample_per_stem_in_the_latest_saved_build_and_no_picks() {
 }
 
 #[test]
-fn arena_combines_evidence_within_each_source_before_averaging_groups() {
+fn arena_combines_evidence_within_each_source_and_takes_only_peoples_when_combined() {
     let mut d = sealed();
     d.builds = vec![
         build(0, Source::Human, &[0, 2]),
@@ -164,8 +208,7 @@ fn arena_combines_evidence_within_each_source_before_averaging_groups() {
     assert_eq!(a(Filter::Llm).score, 1.0);
     assert_eq!(a(Filter::Local).score, 0.0);
     let both = a(Filter::Both);
-    assert_eq!(both.samples, 1);
-    assert!((both.score - 9.0 / 14.0).abs() < 1e-12);
+    assert_eq!((both.samples, both.score), (human.samples, human.score));
     assert_eq!(rank(&drafts, Filter::Both), rank(&drafts[..1], Filter::Both));
 }
 

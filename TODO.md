@@ -7,10 +7,21 @@ note what's left of it.
 
 ## Now
 
-- [Draft Simulator](docs/booster-draft-plan.md): Booster, Sealed and Arena
-  have offline coverage. Try a live provider draft and review latency, usage and strategy quality.
-  Later: per-seat model selection, named guide snapshots, and separate
-  foil and art versions in the draft preview.
+- [Play Mode](docs/play-mode.md): its own window, the limited set picked
+  in it, the Play library for constructed. Booster, Sealed and Arena have
+  offline coverage. Try a live provider draft and review latency, usage
+  and strategy quality. Next: the constructed deck builder on the Decks
+  page; the Windows and Linux menu bar's Play Mode button on those
+  platforms (tested offscreen on macOS only). Later: per-seat model
+  selection, named guide snapshots, and separate foil and art versions in
+  the draft preview.
+- The game table's LLM bot, judge, coach and review
+  ([Games](docs/play-mode.md#games)): built and tested with a scripted
+  transport, never yet against a provider. Play a live game against
+  Codex and Claude and review latency, request counts per turn and game,
+  play quality and the judge's rulings. Rough: a reply in flight is
+  dropped (and paid for) when a person's move changes the table while the
+  bot thinks.
 - [Draftmancer export and Cockatrice play](docs/draftmancer-plan.md):
   [One-click GitHub Pages publishing](docs/draftmancer-github-pages-plan.md)
   proposed alongside manual HTTPS hosting. Confirm the hosting choice.
@@ -512,6 +523,15 @@ note what's left of it.
 
 ## Later
 
+- Draft and game state that holds against cheating: draft and game logs
+  are plain files (`drafts/` and `games/` in the set, the Play library
+  for constructed), so every pack, hand and library order can be read
+  by anyone who has them, players and their AI tools included. Fine
+  while play is in good faith and for simulations. Before games between
+  people over a network: a host that keeps the log and sends each seat
+  only its own view (`card::game::View` already leaves out what a seat
+  can't see, and a bot is given nothing else), with the whole log
+  released when the game ends.
 - The agent's lookup tools (`docs/agent.md`, "Tools";
   `docs/agent-evals.md`, "The lookup tools"): more eval cases that need a
   lookup (real-card precedent, a draft that only fits after `check_fit`),
@@ -737,8 +757,11 @@ note what's left of it.
 
 ## Not doing (for now)
 
-- Playing out matches in the app: use Cockatrice for games. Drafting
-  and deck building don't need a rules engine.
+- Games between people over a network: Play Mode plays at one computer
+  (yourself, hot-seat, a bot); use Cockatrice for online games
+  ([docs/draftmancer-plan.md](docs/draftmancer-plan.md)). A rules engine
+  that enforces plays: the table records what the players do, and a
+  judge comments.
 - Real-time co-editing (live cursors, typing together): syncing through
   GitHub every few minutes, with field-level merges, covers working
   together.

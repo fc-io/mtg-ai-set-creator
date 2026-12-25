@@ -1,0 +1,133 @@
+//! A card's right-click menu in the draft: what the preview's buttons
+//! used to offer. An offered card: Pick to Main Deck, Pick to Sideboard,
+//! Watch This Copy (Booster), Edit Card; a card in the deck area: Move to
+//! Sideboard or Main Deck, Edit Card; an added basic's stack: Add One,
+//! Remove One; a card in Replay: Follow This Copy (Booster), Edit Card.
+//! Edit Card opens the card's current file and never changes the draft.
+use super::*;
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+
+/// What was right-clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Card(Id),
+    /// An added basic land's stack, by its index in `deck::BASICS`.
+    Basic(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CardAction {
+    PickMain,
+    PickSide,
+    Watch,
+    StopWatching,
+    ToSideboard,
+    ToMain,
+    Follow,
+    Edit,
+    AddBasic,
+    RemoveBasic,
+}
+
+impl DraftView {
+    /// The menu's items for `target` on the page shown: label and action;
+    /// `None` for a separator.
+    pub(crate) fn menu_items(&self, d: &Draft, target: Target) -> Vec<Option<(&'static str, CardAction)>> {
+        let id = match target {
+            Target::Basic(_) => {
+                return vec![Some(("Add One", CardAction::AddBasic)), Some(("Remove One", CardAction::RemoveBasic))];
+            }
+            Target::Card(id) => id,
+        };
+        let mut items = Vec::new();
+        if self.page == Page::Table && d.turn(0).is_some_and(|t| t.offered.contains(&id)) {
+            items.push(Some(("Pick to Main Deck", CardAction::PickMain)));
+            items.push(Some(("Pick to Sideboard", CardAction::PickSide)));
+            if d.deal.format == Format::Booster {
+                items.push(None);
+                items.push(Some(if d.watched.contains(&id) {
+                    ("Stop Watching", CardAction::StopWatching)
+                } else {
+                    ("Watch This Copy", CardAction::Watch)
+                }));
+            }
+            items.push(None);
+        } else if self.page == Page::Table && d.pool(0).contains(&id) {
+            items.push(Some(if d.working.main.contains(&id) {
+                ("Move to Sideboard", CardAction::ToSideboard)
+            } else {
+                ("Move to Main Deck", CardAction::ToMain)
+            }));
+            items.push(None);
+        } else if self.page == Page::Replay && d.deal.format == Format::Booster {
+            items.push(Some(("Follow This Copy", CardAction::Follow)));
+            items.push(None);
+        }
+        items.push(Some(("Edit Card", CardAction::Edit)));
+        items
+    }
+
+    /// Carry out a menu item.
+    pub(crate) fn act(&mut self, target: Target, action: CardAction, cx: &mut Context<Self>) -> Result<()> {
+        use CardAction::*;
+        let d = self.current.as_ref().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
+        match (target, action) {
+            (Target::Card(id), PickMain | PickSide) => self.choose(id, action == PickMain, cx),
+            (Target::Card(id), Watch | StopWatching) => self.change(cx, |d| {
+                d.watched.retain(|&i| i != id);
+                if action == Watch {
+                    d.watched.push(id);
+                }
+                Ok(())
+            }),
+            (Target::Card(id), ToSideboard | ToMain) => self.move_card(id, action == ToMain, cx),
+            (Target::Card(id), Follow) => {
+                self.follow(id);
+                Ok(())
+            }
+            (Target::Card(id), Edit) => {
+                let stem = d.deal.copies.get(id).ok_or_else(|| anyhow::anyhow!("No such card in this draft."))?;
+                let path = card::card_ids::card_path(&self.root, stem)
+                    .ok_or_else(|| anyhow::anyhow!("Card no longer in this set."))?;
+                cx.emit(DraftEvent::Open(path));
+                Ok(())
+            }
+            (Target::Basic(i), AddBasic) => self.edit_deck(cx, |b| b.basics[i] += 1),
+            (Target::Basic(i), RemoveBasic) => self.edit_deck(cx, |b| b.basics[i] = b.basics[i].saturating_sub(1)),
+            _ => Ok(()),
+        }
+    }
+
+    /// `el` with `target`'s right-click menu, its items worked out when
+    /// it opens.
+    pub(crate) fn with_menu(&self, el: Stateful<Div>, target: Target, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        el.context_menu(move |mut menu, _, cx| {
+            let Some(view) = this.upgrade() else { return menu };
+            let items = {
+                let v = view.read(cx);
+                v.current.as_ref().map(|d| v.menu_items(d, target)).unwrap_or_default()
+            };
+            for item in items {
+                menu = match item {
+                    None => menu.item(PopupMenuItem::separator()),
+                    Some((label, action)) => {
+                        let view = view.downgrade();
+                        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                            view.update(cx, |v, cx| {
+                                v.notice.clear();
+                                if let Err(e) = v.act(target, action, cx) {
+                                    v.error = Some(format!("{e:#}"));
+                                }
+                                cx.notify();
+                            })
+                            .ok();
+                        }))
+                    }
+                };
+            }
+            menu
+        })
+        .into_any_element()
+    }
+}

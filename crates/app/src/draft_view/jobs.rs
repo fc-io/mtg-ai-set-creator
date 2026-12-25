@@ -52,9 +52,9 @@ impl DraftView {
             return;
         }
         let Some(d) = self.current.clone() else { return };
-        if !d.local && bots::model().as_ref() != Some(&d.model) {
+        if !d.local && bots::choice_for(&d).is_none() {
             self.paused = true;
-            self.error = Some(format!("Reconnect {} to resume this draft, or finish with local bots.", d.model));
+            self.error = Some(format!("Reconnect {} to resume this draft, or finish with Non-LLM bots.", d.model));
             return;
         }
         self.busy = true;

@@ -9,11 +9,15 @@ use std::process::Command;
 
 /// The executable `name`: the file the `setting` names if it is set (else
 /// nothing), or the first `name` on the `PATH` or in `known_places` (`~/`
-/// is the home folder). On Windows, `name.exe` and `name.cmd` (npm's shims)
-/// count too.
+/// is the home folder), where the run looks there ([`looks_around`]). On
+/// Windows, `name.exe` and `name.cmd` (npm's shims) count too.
 pub fn find(setting: crate::settings::Key, name: &str, known_places: &[&str]) -> Option<PathBuf> {
     if let Some(bin) = crate::settings::get_opt(setting) {
         return Some(PathBuf::from(bin)).filter(|bin| bin.is_file());
+    }
+    let scripted = std::env::var_os("MTG_SCREENSHOT_STEPS").is_some();
+    if !looks_around(scripted, std::env::var("MTG_SCREENSHOT_AI").ok().as_deref()) {
+        return None;
     }
     let home = dirs::home_dir().unwrap_or_default();
     let names: &[String] = &if cfg!(windows) {
@@ -30,6 +34,17 @@ pub fn find(setting: crate::settings::Key, name: &str, known_places: &[&str]) ->
             None => PathBuf::from(place),
         }))
         .find(|bin| bin.is_file())
+}
+
+/// Whether a run looks for the CLIs by itself, on the `PATH` and in the
+/// known places. A run scripted by `MTG_SCREENSHOT_STEPS`
+/// (`crate::screenshot`) doesn't, unless `MTG_SCREENSHOT_AI` is on: a CLI
+/// found there is the user's own and signed in, so a scripted click (a
+/// draft started with LLM bots, a message sent to the agent) would send
+/// real requests on their account. A path named in a setting is used
+/// either way.
+pub(crate) fn looks_around(scripted: bool, allowed: Option<&str>) -> bool {
+    !scripted || allowed.is_some_and(crate::settings::parse_bool)
 }
 
 /// A command running `bin` (found by [`find`]) with no console window
@@ -82,6 +97,14 @@ fn shim_script_in(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screenshot_run_finds_no_cli_by_itself_unless_allowed() {
+        assert!(looks_around(false, None));
+        assert!(!looks_around(true, None));
+        assert!(!looks_around(true, Some("0")) && !looks_around(true, Some("")));
+        assert!(looks_around(true, Some("1")));
+    }
 
     #[test]
     fn finds_the_script_in_an_npm_shim() {

@@ -1,0 +1,456 @@
+{
+  "version": 1,
+  "game": {
+    "id": "golden",
+    "seed": 1,
+    "first": 0,
+    "players": [
+      {
+        "name": "Ann",
+        "control": "Human",
+        "deck": [
+          "card/bear",
+          "~basic/forest",
+          "card/bear",
+          "~basic/forest",
+          "card/bear",
+          "~basic/forest",
+          "card/bear",
+          "~basic/forest"
+        ],
+        "brief": "Beats down."
+      },
+      {
+        "name": "Bo",
+        "control": {
+          "Llm": "test-model"
+        },
+        "deck": [
+          "card/bear",
+          "~basic/forest",
+          "card/bear",
+          "~basic/forest",
+          "card/bear",
+          "~basic/forest",
+          "card/bear",
+          "~basic/forest"
+        ]
+      }
+    ],
+    "cards": {
+      "card/bear": {
+        "name": "Bear",
+        "type_line": "Creature — Bear"
+      },
+      "~basic/forest": {
+        "name": "Forest",
+        "type_line": "Basic Land — Forest"
+      }
+    },
+    "keywords": {
+      "flying": "Can't be blocked except by flyers."
+    },
+    "origin": {
+      "draft": "draft-night",
+      "seats": [
+        0,
+        3
+      ]
+    },
+    "log": [
+      {
+        "seat": 0,
+        "source": "Local",
+        "at": 1000,
+        "action": {
+          "do": "shuffle"
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Local",
+        "at": 1000,
+        "action": {
+          "do": "shuffle"
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Local",
+        "at": 1000,
+        "action": {
+          "do": "draw",
+          "count": 7
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Local",
+        "at": 1000,
+        "action": {
+          "do": "draw",
+          "count": 7
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1001,
+        "action": {
+          "do": "move",
+          "ids": [
+            4
+          ],
+          "to": "battlefield"
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1002,
+        "action": {
+          "do": "move",
+          "ids": [
+            3
+          ],
+          "to": "exile",
+          "place": "bottom",
+          "face_down": true,
+          "controller": 0
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1003,
+        "action": {
+          "do": "tap",
+          "ids": [
+            4
+          ]
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1004,
+        "action": {
+          "do": "untap",
+          "ids": [
+            4
+          ]
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1005,
+        "action": {
+          "do": "untap_all"
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1006,
+        "action": {
+          "do": "face",
+          "id": 4,
+          "down": true,
+          "side": 0
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1007,
+        "action": {
+          "do": "face",
+          "id": 4,
+          "side": 0
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1008,
+        "action": {
+          "do": "counter",
+          "id": 4,
+          "kind": "+1/+1",
+          "delta": 2
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1009,
+        "action": {
+          "do": "life",
+          "seat": 1,
+          "delta": -3
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1010,
+        "action": {
+          "do": "player_counter",
+          "seat": 1,
+          "kind": "poison",
+          "delta": 1
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1011,
+        "action": {
+          "do": "token",
+          "card": {
+            "name": "Goblin",
+            "type_line": "Token Creature — Goblin"
+          },
+          "count": 2
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1012,
+        "action": {
+          "do": "token",
+          "stem": "card/bear",
+          "count": 1
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1013,
+        "action": {
+          "do": "attach",
+          "id": 16,
+          "to": 4
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1014,
+        "action": {
+          "do": "attach",
+          "id": 16
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1015,
+        "action": {
+          "do": "note",
+          "id": 4,
+          "text": "red"
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1016,
+        "action": {
+          "do": "reveal",
+          "ids": [
+            2
+          ]
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1017,
+        "action": {
+          "do": "look",
+          "seat": 1,
+          "count": 1
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1018,
+        "action": {
+          "do": "roll",
+          "sides": 6
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1019,
+        "action": {
+          "do": "roll",
+          "sides": 2
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1020,
+        "action": {
+          "do": "phase",
+          "phase": "combat"
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1021,
+        "action": {
+          "do": "attack",
+          "ids": [
+            4
+          ]
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1022,
+        "action": {
+          "do": "move",
+          "ids": [
+            11
+          ],
+          "to": "battlefield"
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1023,
+        "action": {
+          "do": "block",
+          "id": 11,
+          "attacker": 4
+        }
+      },
+      {
+        "seat": 1,
+        "source": {
+          "Llm": "test-model"
+        },
+        "at": 1100,
+        "action": {
+          "do": "say",
+          "text": "Nice"
+        },
+        "reason": "Being polite.",
+        "strategy": "Race."
+      },
+      {
+        "seat": 0,
+        "source": {
+          "Llm": "coach-model"
+        },
+        "at": 1101,
+        "action": {
+          "do": "advice",
+          "text": "Hold back."
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Local",
+        "at": 1102,
+        "action": {
+          "do": "ruling",
+          "on": 24,
+          "legal": true,
+          "rule": "Fine."
+        }
+      },
+      {
+        "seat": 0,
+        "source": {
+          "Llm": "judge-model"
+        },
+        "at": 1103,
+        "action": {
+          "do": "ruling",
+          "on": 26,
+          "legal": false,
+          "rule": "No.",
+          "fix": "Undo it."
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1024,
+        "action": {
+          "do": "pass"
+        }
+      },
+      {
+        "seat": 0,
+        "source": "Human",
+        "at": 1025,
+        "action": {
+          "do": "turn"
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1026,
+        "action": {
+          "do": "draw",
+          "count": 1
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1027,
+        "action": {
+          "do": "shuffle"
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1028,
+        "action": {
+          "do": "mulligan"
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1029,
+        "action": {
+          "do": "take_back",
+          "to": 35
+        }
+      },
+      {
+        "seat": 1,
+        "source": "Human",
+        "at": 1030,
+        "action": {
+          "do": "concede"
+        }
+      }
+    ],
+    "reviews": [
+      {
+        "source": {
+          "Llm": "review-model"
+        },
+        "at": 2000,
+        "text": "Ann raced."
+      }
+    ]
+  }
+}

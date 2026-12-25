@@ -82,15 +82,15 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     let at = rows.iter().position(|path| *path == root.join("set.toml")).expect("set.toml's row");
     assert_eq!(rows[at + 1], root.join(".mtg/cards"));
     assert_eq!(rows[at + 2], root.join(".mtg/creatures"));
-    assert_eq!(rows[at + 3], root.join(".mtg/drafts-view"));
-    assert_eq!(rows[at + 4], root.join(".mtg/issues"));
-    assert_eq!(rows[at + 5], root.join(".mtg/mana-costs"));
+    assert_eq!(rows[at + 3], root.join(".mtg/issues"));
+    assert_eq!(rows[at + 4], root.join(".mtg/mana-costs"));
+    assert_eq!(rows[at + 5], root.join(".mtg/drafts-view"));
     assert_eq!(rows[at + 6], root.join(".mtg/news"));
     assert_eq!(rows[at + 7], root.join(".set-overview"));
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items(Virtual::Cards).iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
-    assert_eq!(super::virtual_rows::menu_items(Virtual::Drafts), &[("Open Draft Simulator", false)]);
+    assert_eq!(super::virtual_rows::menu_items(Virtual::Drafts), &[("Open Play Mode", false)]);
     // Opened from the tree's rows (as a click does) or the commands.
     workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 1].clone(), window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));

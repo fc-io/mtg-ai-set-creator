@@ -277,6 +277,8 @@ mod tests {
 Card Set Creator
   About Card Set Creator (with AI integration)
   ---
+  Play Mode
+  ---
   Settings…
   ---
   Quit Card Set Creator (with AI integration)
@@ -321,7 +323,6 @@ View
   Mana Cost Overview
   Issues
   Set News
-  Draft Simulator
   ---
   Filters…
   Clear Filters

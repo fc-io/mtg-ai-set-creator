@@ -1122,18 +1122,43 @@ adds 10 more, and it follows every new commit
 
 ![A contact sheet from card-render](screenshots/sheet.jpg)
 
-## Draft Simulator
+## Play Mode
 
-**View ▸ Draft Simulator** opens a separate window for Booster draft,
-six-pack Sealed or Arena (45 picks, one of three cards each time).
-Draft from the set’s print runs against seven local or LLM opponents.
-Pin cards to compare them, build with mana-value stacks and replay key
-decisions from Results. Run offline Booster batches without affecting
-pick history, or compare human and LLM preferences in Set analytics.
+**Play Mode** (the app menu on macOS, the menu bar's own button on Windows
+and Linux, `⌘⇧D`, or Play Mode in the project tree) opens a window of its
+own, one for the app, with or without a set open: pick the set to draft
+in, and the sets whose cards constructed decks may use. Drafts and their
+games are saved in that set, and recorded by its editor when one has it
+open, else by Play Mode; constructed decks and games live in the Play
+library, a folder with a history of its own.
+
+Draft Booster, six-pack Sealed or Arena (45 picks, one of three cards
+each time) from the set’s booster file, or all its print runs as one pile,
+against seven LLM bots (one model, picked from the agent's list) or
+Non-LLM bots.
+Hover a card for a large preview (marked if edited since the deal),
+right-click it to pick or move it, build in columns sorted by mana cost
+or color or arranged by dragging, and replay key decisions from Results.
+Run offline Booster batches without affecting pick history, or compare
+human and LLM preferences in Set analytics.
 Arena uses past Booster and
 Arena picks plus Sealed main-deck inclusion rates to weight offers. Choose
-human history, LLM history or both. See [Draft Simulator](booster-draft-plan.md)
-for sampling, costs and privacy.
+human or LLM history. Close an unfinished draft to set it aside. See
+[Play Mode](play-mode.md) for choosing sets, sampling, costs, privacy and
+where things are saved.
+
+Its **Games** page plays the decks on a table like paper Magic: zones and
+cards, no rules enforced, every action in a log that can be taken back.
+Play a saved build (Results ▸ "Play this deck"), a quick random deck or,
+in a constructed game, the Play library's decks against yourself,
+another person at the same keyboard, the scripted Non-LLM bot or an LLM bot whose plays a judge checks first; ask the judge
+about a play, the coach what it would do, and for a review once the game
+is over (one request each, never sent unasked); replay any game, and read
+the Statistics of a set's games. Limited games are saved in the set's
+`games/<id>.json`, constructed ones in the Play library. The constructed
+deck builder is on its way; Home lists the library's decks meanwhile.
+Keys: [shortcuts](shortcuts.md#games); costs and privacy:
+[Games](play-mode.md#games).
 
 ## Print runs, boosters and printing
 

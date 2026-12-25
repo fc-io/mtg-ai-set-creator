@@ -99,6 +99,10 @@ boosters and print everything you need for draft night. With optional AI assista
 
   </details>
 
+- **Play Mode.** Draft your set (Booster, Sealed or Arena) against seven
+  LLM or Non-LLM bots, play the decks on a paper-style table, and keep
+  constructed decks across your sets, in a window of its own
+  ([docs/play-mode.md](docs/play-mode.md)).
 - **History and sharing.** Every change is kept, with undo.
 - **GitHub built in, no Git knowledge needed.** Sign in from the app with
   a short code, then share a set, open someone else's and work on it
@@ -361,6 +365,7 @@ every doc.
 - [Keywords](docs/keywords.md): the set's own keywords
 - [Card templates](docs/templates.md): frames, symbols and fonts
 - [Printing](docs/print-runs.md): print runs, boosters and PDFs
+- [Play Mode](docs/play-mode.md): drafts, games and constructed decks
 - [GitHub](docs/github.md): sharing and working together
 - [Magic Set Editor](docs/mse-guide.md): import and export
 - [Settings](docs/settings.md), [shortcuts](docs/shortcuts.md) and the [command line](docs/cli.md)

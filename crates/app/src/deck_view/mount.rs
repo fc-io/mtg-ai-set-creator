@@ -1,0 +1,41 @@
+//! The deck builder on Play Mode's Decks page: made with Play Mode's
+//! library and mounted in its slot ([`DraftView::mount_deck_builder`]),
+//! its events handled there. Edit Card opens the card in an editor as
+//! the draft's does ([`DraftEvent::Open`]); Play This Deck opens the
+//! constructed Games page.
+use super::{DeckEvent, DeckView};
+use crate::draft_view::{DraftEvent, DraftView};
+use gpui_kit::*;
+
+impl DraftView {
+    /// Makes the deck builder for Play Mode's library (none without one)
+    /// and mounts it on the Decks page. It reads its cards only once the
+    /// page shows.
+    pub(crate) fn mount_decks(&mut self, cx: &mut Context<Self>) {
+        let Some(library) = self.library().cloned() else { return };
+        let decks = cx.new(|cx| DeckView::new(library, cx));
+        cx.subscribe(&decks, |this, _, event: &DeckEvent, cx| match event {
+            // Home reads the decks again as it opens; the window commits
+            // the library's changes with the rest.
+            DeckEvent::Changed => cx.notify(),
+            DeckEvent::EditCard(path) => cx.emit(DraftEvent::Open(path.clone())),
+            // The Games page's New Game offers the library's decks; the
+            // table can't be handed this one to put in seat 1 yet.
+            DeckEvent::Play(_stem) => this.open_constructed_games(cx),
+        })
+        .detach();
+        self.mount_deck_builder(decks.into(), cx);
+    }
+
+    /// A `deck:<command>` screenshot step: shows the Decks page and hands
+    /// the command to the builder ([`DeckView::script`]).
+    #[cfg(feature = "screenshot")]
+    pub(crate) fn screenshot_deck(&mut self, command: &str, cx: &mut Context<Self>) {
+        self.open_decks(None, cx);
+        match self.deck_builder_view() {
+            Some(builder) => builder.update(cx, |builder, cx| builder.script(command, cx)),
+            None => eprintln!("screenshot: deck:{command}: Play Mode has no deck builder"),
+        }
+        cx.notify();
+    }
+}

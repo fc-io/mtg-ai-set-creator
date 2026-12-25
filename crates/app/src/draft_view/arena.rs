@@ -38,7 +38,8 @@ impl DraftView {
             Some(Filter::Human) => "Human",
             Some(Filter::Llm) => "LLM",
             Some(Filter::Local) => "Local",
-            _ => "Human + LLM",
+            // Older Arena deals sampled "Human + LLM": the same offers as Human.
+            _ => "Human",
         };
         let why = match o.tickets.cmp(&1000) {
             _ if s.strength == 0 => "uniform draw",

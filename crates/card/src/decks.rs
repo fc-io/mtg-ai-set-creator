@@ -1,0 +1,494 @@
+//! Constructed decks: `decks/<stem>.toml` in a set (or in any folder of
+//! decks that belongs to no set), written by hand or by the deck builder.
+//! A deck names cards by id ([`crate::card_ids`]) with a count in front, as
+//! a print run's lists do (`4 shock`); a card of another set carries that
+//! set's code (`2 SWE:shock`); and it may add ordinary basic lands.
+//! The cards are read when a deck is opened or shuffled up for a game,
+//! so a deck follows its cards as they change; a game freezes them.
+//!
+//! Sixty cards, four copies and a fifteen-card sideboard are what
+//! [`check`] hints at, never what saving or playing requires.
+//!
+//! The deck builder keeps where it shows each card in `[layout]`
+//! ([`DeckLayout`]): each area's sort and, when arranged by hand, its
+//! columns. The lists stay the truth for what the deck holds, in the
+//! layout's order. The file format: `docs/deck-format.md`.
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+
+use crate::draft::deck::BASICS;
+use crate::game::setup;
+use crate::{Card, stats};
+
+/// The folder the decks live in, beside `drafts/` and `games/`.
+pub const DIR: &str = "decks";
+pub const MIN_MAIN: usize = 60;
+pub const MAX_COPIES: u32 = 4;
+pub const MAX_SIDEBOARD: usize = 15;
+/// The most copies one line, or added basics of one type, may ask for.
+pub const MAX_COUNT: u32 = 250;
+const MAX_LINES: usize = 500;
+
+const HEADER: &str = "# A constructed deck for Play Mode. Each line is a count and a card's id: its\n# file name in card/ without .toml. [basics] are ordinary lands outside the set.\n";
+
+/// Ordinary basic lands that aren't cards of the set, as a draft build's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Basics {
+    #[serde(default)]
+    pub plains: u32,
+    #[serde(default)]
+    pub island: u32,
+    #[serde(default)]
+    pub swamp: u32,
+    #[serde(default)]
+    pub mountain: u32,
+    #[serde(default)]
+    pub forest: u32,
+}
+
+impl Basics {
+    /// In WUBRG order, as [`BASICS`].
+    pub fn counts(self) -> [u32; 5] {
+        [self.plains, self.island, self.swamp, self.mountain, self.forest]
+    }
+
+    pub fn from_counts(n: [u32; 5]) -> Self {
+        Basics { plains: n[0], island: n[1], swamp: n[2], mountain: n[3], forest: n[4] }
+    }
+
+    pub fn total(self) -> usize {
+        self.counts().iter().map(|&n| n as usize).sum()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.total() == 0
+    }
+}
+
+/// One line of a list: copies of a card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub count: u32,
+    /// The code of the set the card is from, when it isn't the set the
+    /// deck lives in: `SWE:shock`, as the agent's `@SWE:` references.
+    pub set: Option<String>,
+    /// The card's id in its set.
+    pub card: String,
+}
+
+fn is_code(code: &str) -> bool {
+    (1..=16).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
+
+impl Line {
+    /// Reads `4 shock`, `4x shock`, `shock` (one copy) or `2 SWE:shock`.
+    pub fn parse(line: &str) -> Result<Line, String> {
+        let line = line.trim();
+        let (first, rest) = line.split_once(char::is_whitespace).map_or((line, ""), |(a, b)| (a, b.trim()));
+        let digits = first.strip_suffix(['x', 'X']).unwrap_or(first);
+        let (count, name) = match digits.parse::<u32>() {
+            Ok(count) if !rest.is_empty() => (count, rest),
+            _ => (1, line),
+        };
+        if count == 0 || count > MAX_COUNT {
+            return Err(format!("\"{line}\": a count is 1 to {MAX_COUNT}"));
+        }
+        let (set, card) = match name.split_once(':') {
+            Some((code, card)) if is_code(code) => (Some(code.to_owned()), card),
+            Some(_) => return Err(format!("\"{line}\" doesn't start with a set code")),
+            None => (None, name),
+        };
+        let card = card.strip_suffix(".toml").unwrap_or(card);
+        // A card in a subfolder may go by its path there: `red/bolt`.
+        if card.is_empty()
+            || card.contains(['\\', ':', '\0'])
+            || card.split('/').any(|part| part.is_empty() || part.starts_with('.'))
+            || card.contains(char::is_whitespace)
+        {
+            return Err(format!("\"{line}\" is not a count and a card id"));
+        }
+        Ok(Line { count, set, card: card.to_owned() })
+    }
+
+    /// A line for `count` copies of the card a [`key`](Line::key) names.
+    pub fn of(key: &str, count: u32) -> Line {
+        let (set, card) = match key.split_once(':') {
+            Some((code, card)) => (Some(code.to_owned()), card),
+            None => (None, key),
+        };
+        Line { count, set, card: card.to_owned() }
+    }
+
+    /// What the card goes by in a pool of cards ([`pool`]): `shock`, or
+    /// `SWE:shock` for a card of another set.
+    pub fn key(&self) -> String {
+        match &self.set {
+            Some(code) => format!("{code}:{}", self.card),
+            None => self.card.clone(),
+        }
+    }
+
+    fn text(&self) -> String {
+        format!("{} {}", self.count, self.key())
+    }
+}
+
+/// A pool key as a game's card stem. A stem is path-like, so another
+/// set's card goes under a synthetic prefix instead of `CODE:`.
+pub fn stem_for(key: &str) -> String {
+    match key.split_once(':') {
+        Some((code, card)) => format!("{}set/{code}/{card}", crate::game::SYNTHETIC),
+        None => key.to_owned(),
+    }
+}
+
+/// The cards decks may name. `home` is the set the decks live in, whose
+/// cards go by their plain ids; each of `others` is another set with the
+/// code its cards are prefixed with. Cards are frozen as a game keeps them.
+pub fn pool(home: Option<&Path>, others: &[(String, PathBuf)]) -> BTreeMap<String, Card> {
+    let mut cards = home.map(setup::set).unwrap_or_default();
+    for (code, root) in others {
+        if is_code(code) {
+            cards.extend(setup::set(root).into_iter().map(|(id, card)| (format!("{code}:{id}"), card)));
+        }
+    }
+    cards
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeckFile {
+    #[serde(default)]
+    pub name: String,
+    /// What the deck is trying to do. A bot playing it is told this.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    /// `4 shock`: see [`Line`].
+    #[serde(default)]
+    pub main: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sideboard: Vec<String>,
+    #[serde(default, skip_serializing_if = "Basics::is_empty")]
+    pub basics: Basics,
+    /// Where the deck builder shows each card ([`DeckLayout`]).
+    #[serde(default, skip_serializing_if = "DeckLayout::is_empty")]
+    pub layout: DeckLayout,
+    /// Fields this version doesn't know are kept as they were.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, toml::Value>,
+}
+
+/// Which of a deck's two lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Main,
+    Sideboard,
+}
+
+impl DeckFile {
+    pub fn named(name: impl Into<String>) -> Self {
+        DeckFile { name: name.into(), ..DeckFile::default() }
+    }
+
+    pub fn parse(text: &str) -> Result<DeckFile> {
+        let deck: DeckFile = toml::from_str(text)?;
+        ensure!(deck.main.len() <= MAX_LINES && deck.sideboard.len() <= MAX_LINES, "That deck has too many lines.");
+        ensure!(deck.basics.counts().iter().all(|&n| n <= MAX_COUNT), "Too many added basic lands.");
+        Ok(deck)
+    }
+
+    pub fn to_toml(&self) -> String {
+        format!("{HEADER}{}", toml::to_string_pretty(self).unwrap_or_default())
+    }
+
+    fn list(&self, part: Part) -> &Vec<String> {
+        match part {
+            Part::Main => &self.main,
+            Part::Sideboard => &self.sideboard,
+        }
+    }
+
+    fn list_mut(&mut self, part: Part) -> &mut Vec<String> {
+        match part {
+            Part::Main => &mut self.main,
+            Part::Sideboard => &mut self.sideboard,
+        }
+    }
+
+    /// A list as written, lines that don't read included.
+    pub fn list_text(&self, part: Part) -> &[String] {
+        self.list(part)
+    }
+
+    /// A list's lines that read, in order, with the same card's lines
+    /// added up; and the lines that don't read, as messages.
+    pub fn lines(&self, part: Part) -> (Vec<Line>, Vec<String>) {
+        let (mut lines, mut problems) = (Vec::<Line>::new(), Vec::new());
+        for text in self.list(part) {
+            match Line::parse(text) {
+                Ok(line) => match lines.iter_mut().find(|l| l.key() == line.key()) {
+                    Some(old) => old.count = old.count.saturating_add(line.count).min(MAX_COUNT),
+                    None => lines.push(line),
+                },
+                Err(problem) => problems.push(problem),
+            }
+        }
+        (lines, problems)
+    }
+
+    /// How many copies of a card (by pool key) a list holds.
+    pub fn count_of(&self, part: Part, key: &str) -> u32 {
+        self.lines(part).0.iter().find(|l| l.key() == key).map_or(0, |l| l.count)
+    }
+
+    /// Sets a card's copies in a list: zero removes it, a new card goes
+    /// last. Lines that don't read are left alone.
+    pub fn set_count(&mut self, part: Part, key: &str, count: u32) {
+        let count = count.min(MAX_COUNT);
+        let list = self.list_mut(part);
+        let is_card = |text: &String| Line::parse(text).is_ok_and(|l| l.key() == key);
+        let first = list.iter().position(is_card);
+        let mut index = 0;
+        list.retain(|text| {
+            let keep = !is_card(text) || (Some(index) == first && count > 0);
+            index += 1;
+            keep
+        });
+        match first {
+            Some(at) if count > 0 => list[at] = Line::of(key, count).text(),
+            None if count > 0 && list.len() < MAX_LINES => list.push(Line::of(key, count).text()),
+            _ => {}
+        }
+    }
+
+    /// One copy more or fewer.
+    pub fn add(&mut self, part: Part, key: &str, delta: i32) {
+        let count = self.count_of(part, key).saturating_add_signed(delta);
+        self.set_count(part, key, count);
+    }
+
+    /// Cards in the main deck, added basics included.
+    pub fn main_count(&self) -> usize {
+        self.lines(Part::Main).0.iter().map(|l| l.count as usize).sum::<usize>() + self.basics.total()
+    }
+
+    pub fn sideboard_count(&self) -> usize {
+        self.lines(Part::Sideboard).0.iter().map(|l| l.count as usize).sum()
+    }
+}
+
+#[path = "decks_layout.rs"]
+mod layout;
+pub use layout::{Area, DeckLayout, MAX_COLUMNS, Slot, Sort, heading};
+
+/// A card a deck may hold any number of.
+fn unlimited(card: &Card) -> bool {
+    stats::is_basic_land(card)
+        || card
+            .rules_text
+            .as_deref()
+            .is_some_and(|t| t.to_lowercase().contains("a deck can have any number of cards named"))
+}
+
+/// What a constructed deck usually respects and this one doesn't, as
+/// hints. `cards` are those the deck may name ([`pool`]).
+pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
+    let mut hints = Vec::new();
+    let mut copies = BTreeMap::<String, u32>::new();
+    for part in [Part::Main, Part::Sideboard] {
+        let (lines, problems) = deck.lines(part);
+        hints.extend(problems);
+        for line in lines {
+            let key = line.key();
+            match cards.get(&key) {
+                None => hints.push(format!("No card \"{key}\" in the sets this deck uses.")),
+                Some(card) if setup::is_token(card) => hints.push(format!("{} is a token.", card.full_name())),
+                Some(_) => *copies.entry(key).or_default() += line.count,
+            }
+        }
+    }
+    for (key, n) in copies {
+        let card = &cards[&key];
+        if n > MAX_COPIES && !unlimited(card) {
+            hints.push(format!("{n} copies of {}: the usual limit is {MAX_COPIES}.", card.full_name()));
+        }
+    }
+    let main = deck.main_count();
+    if main < MIN_MAIN {
+        hints.push(format!("The main deck has {main} cards: a constructed deck usually has at least {MIN_MAIN}."));
+    }
+    let side = deck.sideboard_count();
+    if side > MAX_SIDEBOARD {
+        hints.push(format!("The sideboard has {side} cards: the usual limit is {MAX_SIDEBOARD}."));
+    }
+    hints
+}
+
+/// The colors of mana a land makes: by its basic land types (or name), or
+/// what its rules text says it adds ("any color": every one).
+fn land_colors(card: &Card) -> [bool; 5] {
+    let types = card.type_line.as_deref().unwrap_or_default();
+    let mut colors = BASICS.map(|name| {
+        types.split(|c: char| !c.is_alphanumeric()).any(|word| word.eq_ignore_ascii_case(name))
+            || card.name.eq_ignore_ascii_case(name)
+    });
+    let rules = card.rules_text.as_deref().unwrap_or_default().to_ascii_lowercase();
+    for sentence in rules.split(['.', '\n']) {
+        if let Some((_, output)) = sentence.split_once("add ") {
+            if output.contains("any color") || output.contains("any one color") {
+                return [true; 5];
+            }
+            for color in crate::mana::colors(output) {
+                colors[color as usize] = true;
+            }
+        }
+    }
+    colors
+}
+
+/// Added basics that make the main deck `size` cards (60) with its other
+/// cards, as the draft's builder suggests lands: a color the spells ask
+/// for that no land makes yet comes first, then each land goes to the
+/// color with the most colored mana symbols per land making it (a hybrid
+/// symbol counting for the color it needs more). A deck already that big
+/// gets none; one without colored symbols keeps the basics it has.
+pub fn suggest_basics(deck: &DeckFile, cards: &BTreeMap<String, Card>, size: usize) -> Basics {
+    use crate::mana::SymbolKind;
+    let (mut demand, mut sources, mut hybrid, mut others) = ([0usize; 5], [0usize; 5], Vec::new(), 0);
+    for line in deck.lines(Part::Main).0 {
+        let n = line.count as usize;
+        others += n;
+        let Some(card) = cards.get(&line.key()) else { continue };
+        if stats::is_land(card) {
+            for (count, makes) in sources.iter_mut().zip(land_colors(card)) {
+                *count += n * usize::from(makes);
+            }
+            continue;
+        }
+        for symbol in crate::mana::symbols(&card.colour_costs()) {
+            match symbol.kind() {
+                SymbolKind::Color(color) => demand[color as usize] += n,
+                SymbolKind::Hybrid(a, b) => hybrid.push(((a as usize, b as usize), n)),
+                _ => {}
+            }
+        }
+    }
+    for ((a, b), n) in hybrid {
+        let i = if (demand[a], sources[a]) >= (demand[b], sources[b]) { a } else { b };
+        demand[i] += n;
+    }
+    if demand.iter().all(|&d| d == 0) {
+        return deck.basics;
+    }
+    let mut basics = [0u32; 5];
+    for _ in others..size {
+        let i = (0..5)
+            .filter(|&i| demand[i] > 0)
+            .max_by_key(|&i| (sources[i] == 0, demand[i] * 1000 / (2 * sources[i] + 1), std::cmp::Reverse(i)))
+            .unwrap_or(0);
+        sources[i] += 1;
+        basics[i] += 1;
+    }
+    Basics::from_counts(basics)
+}
+
+/// The main deck as the table shuffles it up: the pool's cards as they
+/// are now, plus the added basics. A line naming no card is an error
+/// here, where [`check`] only hints.
+pub fn to_game_deck(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Result<setup::Deck> {
+    let (lines, problems) = deck.lines(Part::Main);
+    if let Some(problem) = problems.first() {
+        bail!("{problem}");
+    }
+    let mut out =
+        setup::Deck { name: deck.name.clone(), brief: deck.notes.trim().to_owned(), ..setup::Deck::default() };
+    for line in lines {
+        let key = line.key();
+        let card = cards.get(&key).with_context(|| format!("No card \"{key}\" in the sets this deck uses."))?;
+        let stem = stem_for(&key);
+        out.cards.insert(stem.clone(), card.clone());
+        out.stems.extend(std::iter::repeat_n(stem, line.count as usize));
+    }
+    for (index, count) in deck.basics.counts().into_iter().enumerate() {
+        let (stem, card) = setup::basic(index);
+        if count > 0 {
+            out.cards.insert(stem.clone(), card);
+        }
+        out.stems.extend(std::iter::repeat_n(stem, count as usize));
+    }
+    ensure!(!out.stems.is_empty(), "That deck has no cards.");
+    Ok(out)
+}
+
+/// The name an added basic goes by: `Plains` … `Forest`.
+pub fn basic_name(index: usize) -> &'static str {
+    BASICS[index % BASICS.len()]
+}
+
+fn check_stem(stem: &str) -> Result<()> {
+    ensure!(
+        !stem.is_empty()
+            && stem.len() <= 96
+            && !stem.starts_with('.')
+            && !stem.contains(['/', '\\', ':', '\0'])
+            && stem != ".."
+            && stem.trim() == stem,
+        "Invalid deck file name: {stem}"
+    );
+    Ok(())
+}
+
+/// `<set>/decks/<stem>.toml`.
+pub fn path(root: &Path, stem: &str) -> PathBuf {
+    root.join(DIR).join(format!("{stem}.toml"))
+}
+
+/// The deck a path in the set is, if it is one.
+pub fn stem_of(root: &Path, file: &Path) -> Option<String> {
+    let rel = file.strip_prefix(root.join(DIR)).ok()?;
+    let name = rel.to_str()?.strip_suffix(".toml")?;
+    check_stem(name).ok().map(|()| name.to_owned())
+}
+
+/// The set's deck files by stem, sorted.
+pub fn stems(root: &Path) -> Vec<String> {
+    let mut stems: Vec<String> = std::fs::read_dir(root.join(DIR))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| stem_of(root, &entry.ok()?.path()))
+        .collect();
+    stems.sort_by_key(|s| s.to_lowercase());
+    stems
+}
+
+pub fn read(root: &Path, stem: &str) -> Result<DeckFile> {
+    check_stem(stem)?;
+    let file = path(root, stem);
+    let meta = file.symlink_metadata().with_context(|| format!("Missing {DIR}/{stem}.toml"))?;
+    ensure!(meta.is_file() && meta.len() <= 1 << 20, "{DIR}/{stem}.toml is not a deck file");
+    let text = std::fs::read_to_string(&file).with_context(|| format!("Cannot read {DIR}/{stem}.toml"))?;
+    DeckFile::parse(&text).with_context(|| format!("Cannot read {DIR}/{stem}.toml"))
+}
+
+pub fn write(root: &Path, stem: &str, deck: &DeckFile) -> Result<()> {
+    check_stem(stem)?;
+    std::fs::create_dir_all(root.join(DIR))?;
+    crate::project::atomic_write(&path(root, stem), &deck.to_toml())
+        .with_context(|| format!("Cannot save {DIR}/{stem}.toml"))
+}
+
+/// A file stem for a new deck called `name` that no deck has yet.
+pub fn new_stem(root: &Path, name: &str) -> String {
+    let slug = crate::project::slug(name);
+    let base = if check_stem(&slug).is_ok() { slug } else { "deck".to_owned() };
+    let taken = stems(root);
+    let free = |stem: &String| !taken.iter().any(|t| t.eq_ignore_ascii_case(stem));
+    std::iter::once(base.clone()).chain((2..).map(|n| format!("{base}_{n}"))).find(free).unwrap_or(base)
+}
+
+#[cfg(test)]
+#[path = "decks_tests.rs"]
+mod tests;

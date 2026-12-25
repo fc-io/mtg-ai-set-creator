@@ -254,7 +254,9 @@ impl History {
         &self.root
     }
 
-    fn command(&self) -> Command {
+    /// A git command on this history: its repository and work tree, its
+    /// author, and a partial clone's fetch settings.
+    pub(crate) fn command(&self) -> Command {
         RUNS.with(|runs| runs.set(runs.get() + 1));
         let mut command = crate::git::command();
         command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
@@ -556,6 +558,12 @@ impl History {
             .filter(|oid| oid.len() >= 40)
             .map(String::from)
             .collect();
+        self.fetch_objects(&missing)
+    }
+
+    /// Downloads the objects `missing` (ids [`Self::batch_check`] found
+    /// missing) from GitHub in one fetch; [`NOT_DOWNLOADED`] when it can't.
+    pub(crate) fn fetch_objects(&self, missing: &[String]) -> anyhow::Result<()> {
         if missing.is_empty() {
             return Ok(());
         }
@@ -580,7 +588,7 @@ impl History {
 
     /// `git cat-file --batch-check` of `input` (one object a line), never
     /// fetching: each line's object id, or `<what> missing`.
-    fn batch_check(&self, input: &str) -> anyhow::Result<String> {
+    pub(crate) fn batch_check(&self, input: &str) -> anyhow::Result<String> {
         use std::io::Write as _;
         let mut child = self
             .command()

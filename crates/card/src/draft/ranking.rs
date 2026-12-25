@@ -8,8 +8,11 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 pub enum Filter {
     Human,
     Llm,
+    /// People's picks, with the LLMs' only to break ties: cards people
+    /// leave level, or were never offered, are ordered by the LLMs.
     Both,
-    /// A separate diagnostic view; fallback decisions never enter Both.
+    /// Non-LLM bots alone, for diagnosing the bots: their picks follow
+    /// fixed rules, so they never enter Both or any order shown as the set's.
     Local,
 }
 
@@ -24,6 +27,26 @@ impl Filter {
     }
 }
 
+/// A pick tells less about a card the more its drafter already held: the
+/// first pick of a draft is made with no colors to stay in, later ones
+/// lean on what was taken before. A pick's weight halves toward
+/// [`WEIGHT_FLOOR`] every this many cards held.
+pub const WEIGHT_HALF_LIFE: f64 = 8.0;
+/// What a pick still counts with a full pool behind it.
+pub const WEIGHT_FLOOR: f64 = 0.25;
+
+/// How much a pick counts, by the cards its seat held when making it (in
+/// Booster the picks of earlier packs too; in Arena the earlier offers):
+/// 1 for the first pick of the draft, about 0.66 for the eighth, 0.45 for
+/// the first pick of a second 15-card pack, 0.31 for the first of a third.
+pub fn pick_weight(held: usize) -> f64 {
+    WEIGHT_FLOOR + (1.0 - WEIGHT_FLOOR) * 0.5f64.powf(held as f64 / WEIGHT_HALF_LIFE)
+}
+
+/// Where a card no person was offered sits in the combined order: level
+/// with a card picked as often as passed.
+pub const NEUTRAL: f64 = 0.5;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
     /// Index in the supplied history of the snapshot that provided `name`.
@@ -32,13 +55,23 @@ pub struct Row {
     pub stem: String,
     pub name: String,
     pub revision: String,
+    /// Wins over wins plus losses, each pick weighted by [`pick_weight`].
+    /// In the combined order ([`Filter::Both`]) people's picks alone, and
+    /// [`NEUTRAL`] for a card no person was offered (`human` is zero).
     pub score: f64,
-    /// Counts of decisions with a real choice, not physical copies.
+    /// Orders cards whose `score` is equal: the LLMs' own score in the
+    /// combined order, [`NEUTRAL`] where they have none and in every
+    /// other order.
+    pub tiebreak: f64,
+    /// Counts of decisions with a real choice, not physical copies. Raw
+    /// counts: an early pick counts once here too.
     pub offered: usize,
     pub picked: usize,
     pub passed: usize,
     /// One-based pick within a round, or zero if always passed.
     pub average: f64,
+    /// Times it was the first pick of a draft, with a real choice.
+    pub first: usize,
     /// Copies in the main deck / copies drafted by seats with a final
     /// build. These count forced copies too, but never added basics.
     pub played: usize,
@@ -56,12 +89,12 @@ pub(super) struct ArenaScore {
     pub(super) stem: String,
     pub(super) revision: String,
     pub(super) score: f64,
-    /// Sample size of the smallest contributing group.
+    /// Offers and Sealed pools behind the score.
     pub(super) samples: usize,
     pub(super) counts: ArenaCounts,
 }
 
-/// Raw rates for display only. Scoring still balances groups and adjusts for pool size.
+/// Raw rates for display only. Scoring still weights picks and adjusts for pool size.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArenaCounts {
     pub picked: usize,
@@ -86,24 +119,39 @@ struct Tally {
     votes: [Votes; 3], // Human, LLM, local
 }
 
+/// What ranks a card, and how many offers stand behind its score.
+struct Standing {
+    score: f64,
+    samples: usize,
+    tiebreak: f64,
+}
+
 impl Tally {
-    fn score(&self) -> Option<(f64, usize)> {
-        let mut score = 0.0;
-        let mut samples = usize::MAX;
-        let mut groups = 0;
-        for v in self.votes.iter().filter(|v| v.samples > 0) {
-            groups += 1;
-            score += v.wins / (v.wins + v.losses);
-            samples = samples.min(v.samples);
+    /// One group alone is ranked by its own score. With people and LLMs
+    /// together only people's picks score a card: the LLMs' only order
+    /// cards people leave level, and a card no person was offered is
+    /// [`NEUTRAL`], with no offers behind it.
+    fn standing(&self, combined: bool) -> Option<Standing> {
+        let own = |v: &Votes| v.wins / (v.wins + v.losses);
+        if !combined {
+            let v = self.votes.iter().find(|v| v.samples > 0)?;
+            return Some(Standing { score: own(v), samples: v.samples, tiebreak: NEUTRAL });
         }
-        (groups > 0).then(|| (score / groups as f64, samples))
+        let [people, llm, _] = &self.votes;
+        let tiebreak = if llm.samples > 0 { own(llm) } else { NEUTRAL };
+        match (people.samples, llm.samples) {
+            (0, 0) => None,
+            (0, _) => Some(Standing { score: NEUTRAL, samples: 0, tiebreak }),
+            _ => Some(Standing { score: own(people), samples: people.samples, tiebreak }),
+        }
     }
 
-    fn finish(self) -> Option<Row> {
-        let (score, samples) = self.score()?;
+    fn finish(self, combined: bool) -> Option<Row> {
+        let Standing { score, samples, tiebreak } = self.standing(combined)?;
         let mut row = self.row;
         [row.human, row.llm, row.local] = self.votes.map(|v| v.samples);
         row.score = score;
+        row.tiebreak = tiebreak;
         row.provisional = samples < 5;
         row.offered = row.human + row.llm + row.local;
         row.passed = row.offered - row.picked;
@@ -122,19 +170,26 @@ pub fn rank(drafts: &[Draft], filter: Filter) -> Vec<Row> {
 /// Restrict just the LLM side of a ranking to a particular model/version.
 /// The caller can select drafts/formats by passing a subset of the history.
 pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> Vec<Row> {
-    let mut rows: Vec<_> = tallies(drafts, filter, model, false).into_iter().filter_map(Tally::finish).collect();
+    let combined = filter == Filter::Both;
+    let mut rows: Vec<_> =
+        tallies(drafts, filter, model, false).into_iter().filter_map(|t| t.finish(combined)).collect();
     rows.sort_by(|a, b| {
-        b.score.total_cmp(&a.score).then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
+        (b.score.total_cmp(&a.score))
+            .then_with(|| b.tiebreak.total_cmp(&a.tiebreak))
+            .then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
     });
     rows
 }
 
 /// Only Arena sampling mixes Sealed builds into each group's pick evidence.
+/// Offers are weighted, not ordered, so there are no ties for the LLMs to
+/// break: the combined history is people's alone.
 pub(super) fn arena_scores(drafts: &[Draft], filter: Filter) -> Vec<ArenaScore> {
+    let filter = if filter == Filter::Both { Filter::Human } else { filter };
     tallies(drafts, filter, None, true)
         .into_iter()
         .filter_map(|t| {
-            let (score, samples) = t.score()?;
+            let Standing { score, samples, .. } = t.standing(false)?;
             let counts = ArenaCounts { picked: t.row.picked, played: t.row.played, built: t.row.built, ..t.evidence };
             Some(ArenaScore { stem: t.row.stem, revision: t.row.revision, score, samples, counts })
         })
@@ -188,18 +243,22 @@ fn tallies(drafts: &[Draft], filter: Filter, model: Option<&str>, include_sealed
             if others.is_empty() {
                 continue;
             }
-            // One win for the winner, a fraction of a loss for each distinct alternative.
+            // One win for the winner, a fraction of a loss for each distinct
+            // alternative, both scaled by when in the draft the pick was made.
             // Arena freezes every eligible stem, not just cards actually
             // seen. Date revisions by the latest real comparison instead.
             if winner.evidence.offered == 0 {
                 winner.row.draft_index = draft_index;
             }
+            let held = p.round * d.deal.size() + p.number;
+            let vote = pick_weight(held);
             winner.row.picked += 1;
+            winner.row.first += usize::from(held == 0);
             winner.evidence.offered += 1;
             winner.row.average += p.number as f64 + 1.0;
             winner.votes[group].samples += 1;
-            winner.votes[group].wins += 1.0;
-            let weight = 1.0 / others.len() as f64;
+            winner.votes[group].wins += vote;
+            let weight = vote / others.len() as f64;
             for i in others {
                 if tallies[i].evidence.offered == 0 {
                     tallies[i].row.draft_index = draft_index;

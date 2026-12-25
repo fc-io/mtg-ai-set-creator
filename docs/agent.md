@@ -2161,7 +2161,9 @@ actions, the balance check verdict, Fill skeleton gaps, the lore actions,
 the art prompt ([art.md](art.md#the-prompt)) with the set's art style and
 its parts and the default style, "Write an Art Style from the Lore" (with
 the lore actions), the Codex art instructions, the art batch's
-"write missing art prompts" request and the GitHub AI merge. Each section
+"write missing art prompts" request, the GitHub AI merge, the draft bots
+and the game table's strategist, tactician, judge, coach and reviewer
+([play-mode.md](play-mode.md#games)). Each section
 says what the prompt is for, which backend gets it and what is added at
 request time, shows the fixed text (selectable, with Copy), and "Show
 example for the open card/set" assembles the whole prompt for the set and

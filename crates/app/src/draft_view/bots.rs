@@ -36,8 +36,13 @@ const STYLES: [&str; SEATS - 1] = [
 ];
 
 /// Resolve Codex's defaults explicitly: isolated runs skip its config file.
-fn configured() -> Option<Choice> {
-    let mut choice = models::default_choice();
+/// The game's AI roles use the same model (`game_llm.rs`).
+pub(crate) fn configured() -> Option<Choice> {
+    resolve(models::default_choice())
+}
+
+/// `choice` with Codex's defaults filled in; `None` for the helper.
+fn resolve(mut choice: Choice) -> Option<Choice> {
     match choice.engine {
         Engine::Stub => return None,
         Engine::Claude => (),
@@ -51,6 +56,54 @@ fn configured() -> Option<Choice> {
         }
     }
     Some(choice)
+}
+
+/// The model a person picked for the bots (`engine` and a model id from
+/// the agent's list, `""` for Codex's default), asked with the effort the
+/// default would use ([`configured`]): no effort of its own.
+pub(crate) fn picked(engine: Engine, model: &str) -> Option<Choice> {
+    resolve(Choice::new(engine, model).with_effort(models::effort_setting()))
+}
+
+fn installed(engine: Engine) -> bool {
+    match engine {
+        Engine::Codex => codex_cli::find_codex().is_some(),
+        Engine::Claude => claude_cli::find_claude().is_some(),
+        Engine::Stub => false,
+    }
+}
+
+/// What the draft's bots ask now: the model chosen at setup
+/// ([`Draft::model_key`]) while its CLI is installed, however the default
+/// changed meanwhile; for a draft from before that was kept, the default
+/// while it still has the draft's label. `None`: the draft can't go on
+/// with LLM bots.
+pub(crate) fn choice_for(d: &Draft) -> Option<Choice> {
+    choose_for(d, configured(), installed)
+}
+
+fn choose_for(d: &Draft, default: Option<Choice>, installed: impl Fn(Engine) -> bool) -> Option<Choice> {
+    match &d.model_key {
+        Some(key) => {
+            let choice = Choice::parse(key)?;
+            installed(choice.engine).then(|| picked(choice.engine, &choice.model)).flatten()
+        }
+        None => default.filter(|choice| choice.label(None) == d.model),
+    }
+}
+
+/// The model a label names ("Codex · gpt-6.3-astra", as [`Choice::label`]
+/// writes it) while its CLI is installed: the default when it has that
+/// label, else that engine's model of that id. What a game's LLM bot,
+/// which keeps only the label, goes on asking.
+pub(crate) fn choice_for_label(label: &str) -> Option<Choice> {
+    if let Some(choice) = configured().filter(|choice| choice.label(None) == label) {
+        return Some(choice);
+    }
+    let (short, model) = label.split_once(" · ")?;
+    let engine = [Engine::Codex, Engine::Claude].into_iter().find(|engine| engine.short() == short)?;
+    // "Claude · default" is whatever Claude's default is: only the default's.
+    (installed(engine) && model != "default").then(|| picked(engine, model)).flatten()
 }
 
 /// The label the user approves at setup and the draft keeps on resume.
@@ -226,7 +279,12 @@ impl Drop for Scratch {
     }
 }
 
+#[cfg(test)]
 fn command(bin: &Path, choice: &Choice, cwd: &Path) -> Result<Command> {
+    command_with(bin, choice, cwd, INSTRUCTIONS)
+}
+
+fn command_with(bin: &Path, choice: &Choice, cwd: &Path, instructions: &str) -> Result<Command> {
     let mut cmd = crate::find_bin::command(bin);
     cmd.current_dir(cwd).env("PWD", cwd).env_remove("CLAUDECODE").env_remove("CLAUDE_PROJECT_DIR");
     match choice.engine {
@@ -271,7 +329,7 @@ fn command(bin: &Path, choice: &Choice, cwd: &Path) -> Result<Command> {
             ] {
                 cmd.args(["--disable", feature]);
             }
-            cmd.arg("-c").arg(format!("developer_instructions={}", json!(INSTRUCTIONS)));
+            cmd.arg("-c").arg(format!("developer_instructions={}", json!(instructions)));
             if !choice.effort.is_empty() {
                 cmd.arg("-c").arg(format!("model_reasoning_effort={}", json!(choice.effort)));
             }
@@ -294,7 +352,7 @@ fn command(bin: &Path, choice: &Choice, cwd: &Path) -> Result<Command> {
                 "--strict-mcp-config",
                 "--disable-slash-commands",
                 "--system-prompt",
-                INSTRUCTIONS,
+                instructions,
                 "--model",
                 &choice.model,
             ]);
@@ -337,21 +395,36 @@ fn answer(engine: Engine, stdout: &[u8]) -> Result<String> {
 }
 
 async fn ask(d: &Draft, input: String, timeout: Duration) -> Result<String> {
-    ensure!(!d.local, "This draft uses local bots.");
-    let choice = configured().context("No draft model is connected.")?;
-    ensure!(choice.label(None) == d.model, "The draft's model has changed. Restore it in Settings or use local bots.");
-    let bin = match choice.engine {
+    ensure!(!d.local, "This draft uses Non-LLM bots.");
+    let choice = choice_for(d).with_context(|| match &d.model_key {
+        Some(_) => format!("{} isn't connected. Install its CLI or use Non-LLM bots.", d.model),
+        None => "The draft's model has changed. Restore it in Settings or use Non-LLM bots.".to_owned(),
+    })?;
+    run(&cli(&choice)?, &choice, input, timeout).await
+}
+
+fn cli(choice: &Choice) -> Result<PathBuf> {
+    match choice.engine {
         Engine::Codex => codex_cli::find_codex(),
         Engine::Claude => claude_cli::find_claude(),
         Engine::Stub => None,
     }
-    .context("The draft CLI was not found.")?;
-    run(&bin, &choice, input, timeout).await
+    .context("The draft CLI was not found.")
+}
+
+/// One request isolated exactly as a draft bot's, with other
+/// instructions: the game's AI roles (`game_llm.rs`).
+pub(crate) async fn run_as(choice: &Choice, instructions: &str, input: String, timeout: Duration) -> Result<String> {
+    run_with(&cli(choice)?, choice, instructions, input, timeout).await
 }
 
 async fn run(bin: &Path, choice: &Choice, input: String, timeout: Duration) -> Result<String> {
+    run_with(bin, choice, INSTRUCTIONS, input, timeout).await
+}
+
+async fn run_with(bin: &Path, choice: &Choice, instructions: &str, input: String, timeout: Duration) -> Result<String> {
     let cwd = Scratch::new()?;
-    let cmd = command(bin, choice, &cwd.0)?;
+    let cmd = command_with(bin, choice, &cwd.0, instructions)?;
     let run = process::run_for(cmd, input.into_bytes(), Some(timeout));
     let output = run.await.map_err(|e| {
         let label = choice.engine.label();

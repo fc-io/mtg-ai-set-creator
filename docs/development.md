@@ -171,6 +171,38 @@ on switching, Cancel, Open Anyway and the lock taken back; the window at
 launch; `Esc`). The other app there is a second handle in the test's
 process, which the system refuses as it would another process's.
 
+### Play Mode and a set's files
+
+Play Mode (`workspace/drafts.rs`, the view `draft_view/`) is one window
+for the app, not a set's: it opens with or without a set open (the "No
+set open" window's menus have it too), and editors switching or closing
+sets don't close it. Its view drafts in one **limited** set at a time
+(`draft_view/sets.rs`; picked on Home, remembered in the Play library's
+`sets.toml`) and keeps constructed decks and games in the **Play
+library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Who serves
+the limited set is decided when a file is committed, not when the set was
+picked (`workspace/drafts/routes.rs`):
+
+- An editor with the set open: its watcher reports changes to the view
+  (`watch.rs` calls `drafts::draft_view`), `DraftEvent::Changed` goes to
+  its `schedule_history_commit` (which schedules GitHub sync too), and
+  Edit Card opens there. Closing that editor commits at once what waits
+  (`Workspace::editor_closed`).
+- None: Play Mode watches the set itself (only while it is picked) and
+  commits its `drafts/`/`games/` writes with
+  `card::play::commit_set_files` once they settle (`history::commit_due`),
+  handing them to an editor that opened the set meanwhile instead. It
+  never takes the set's lock; an app holding it commits them itself. Edit
+  Card opens the set in an editor first (an empty editor window's, else a
+  new window, with the lock question if another app has it), then the
+  card.
+
+The library has its own watcher and commits (`Library::commit`). Tests:
+`workspace/drafts/tests.rs` (no set, one window for two editors, both
+routes, the hand-over, an editor closing, the library, constructed games)
+and `draft_view/tests.rs` (sources, bots, switching the limited set,
+closed drafts).
+
 ## Shortcuts
 
 Every key binding is in [shortcuts.md](shortcuts.md) (the keymap is
@@ -1053,6 +1085,18 @@ undoing commit what changed first, so nothing they replace is lost, and
 are commits themselves, so they can be undone the same way. To look by
 hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
 
+Drafts and games are pinned to a commit of this history (`card::frozen`,
+[play-mode.md](play-mode.md#what-a-draft-is-frozen-to)): when one is
+dealt, the files its cards are drawn from are committed first if they
+changed, and the commit's id is kept in its file. Once one of those files
+changes, the files its cards need are written as they were to
+`<set>/.mtg/snapshots/<commit>/` and the cards are drawn from there
+(`card::frozen::Frozen`; the draft view's `draft_view/frozen.rs`). A
+snapshot is a cache, pruned whenever another is written. A content
+folder inside one (its `keywords/`, `card/`) is the snapshot's own:
+`card::folders::content_ancestor` looks for `.mtg/` only up to the nearest
+`set.toml`.
+
 Set News (`news_view.rs`, `workspace/news.rs`, `⌥⌘N`) reads the same log as
 days: `card::news::load` runs one `git log --since --name-status -M`
 (`-M100%`, exact renames only, in a partial clone, so no old version is
@@ -1402,8 +1446,25 @@ MTG_SCREENSHOT_STEPS="wait:1000,open:card/shivan_dragon.toml,wait:300,shot:/tmp/
 ```
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
-`open:.mtg/drafts-view,wait:500,simulator` to open and target the Draft
-Simulator window, `editor` to return to the editor,
+`open:.mtg/drafts-view,wait:500,simulator` (or `key:cmd-shift-d`) to open
+Play Mode on the editor's set and target its window, `play` to open it as
+from no editor (the set it drafted in last; a fresh `MTG_PLAY_DIR` has
+none), `play:home`, `play:setup`, `play:set=<n>`, `play:games`,
+`play:constructed`, `play:decks` and `play:closed` to move around in it
+without aiming clicks (`DraftView::screenshot_play`), `editor` to return
+to the editor,
+`game:open`, `game:quick`, `game:bot`, `game:mid`, `game:key=d`… to set up
+and play Play Mode's game table without aiming clicks
+(`crates/app/src/game_view/script.rs`; take a shot before `key:` steps so
+the table has been drawn; `game:ai` and `game:llm` give the table a canned
+transport, so the LLM bot, `game:judge`, `game:coach` and `game:review`
+answer without a provider, `game:llm-hold`/`game:llm-release` keep its
+requests in flight and `game:llm-fail` fails the next; `game:close` closes
+the open game and `game:show-closed` unfolds the Games page's Closed group),
+`draft:booster`, `draft:picks=12`, `draft:hover=stem:<card>`,
+`draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… to play a local
+draft and arrange its deck area the same way
+(`crates/app/src/draft_view/play/script.rs`),
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `type-draw:<text>` (as `type:`, with
 the frame a window on screen draws after each key, timed), `click:<XxY>`,

@@ -470,6 +470,7 @@ For tests and screenshots only (not settings):
 | `MTG_SETTINGS_FILE` | Use another `settings.toml` (and keep keys in a file beside it, not the Keychain) | [settings.md](settings.md#tests-and-screenshots) |
 | `MTG_KEYS_FILE` | Keep API keys in this file, not the Keychain | [settings.md](settings.md#tests-and-screenshots) |
 | `MTG_RECENT_FILE` | Use another `recent.toml` | [development.md](development.md#switching-sets) |
+| `MTG_PLAY_DIR` | Use another Play library folder (Play Mode's constructed decks and games, `card::play`) | [play-mode.md](play-mode.md#where-things-are-saved) |
 | `MTG_ART_TIMINGS_FILE` | Use another `art-timings.toml` (art batches' paces, for estimates) | [art.md](art.md#estimates) |
 | `MTG_UPDATE_FEED` | Turn on automatic updates in any build (even one made without `MTG_UPDATES_ENABLED`) and take them from this feed: a folder `script/pack-velopack` wrote into, a URL serving one, or a GitHub repository's address. Only an app installed by Velopack updates | [production-builds.md](production-builds.md#testing-updates) |
 | `MTG_UPDATE_TOKEN` | A GitHub token for reading the update feed from a private repository's releases | [production-builds.md](production-builds.md#testing-updates) |

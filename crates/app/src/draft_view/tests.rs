@@ -82,18 +82,7 @@ fn full_table_resumes_then_builds_replays_and_ranks_without_a_provider(cx: &mut 
         view.update(cx, |v, cx| {
             assert!(v.error.is_none(), "{:?}", v.error);
             let turn = v.current.as_ref().unwrap().turn(0).unwrap();
-            if number == 0 {
-                v.pin(turn.offered[0]);
-                v.pin(turn.offered[1]);
-                v.pin(turn.offered[2]);
-                assert_eq!(v.pins, turn.offered[1..3]);
-                v.pin(turn.offered[1]);
-                assert_eq!(v.pins, turn.offered[2..3]);
-                v.pin(usize::MAX);
-                assert_eq!(v.pins.len(), 1);
-            }
             v.choose(turn.offered[0], number < 23, cx).unwrap();
-            assert!(v.pins.is_empty());
         });
         if number == 12 {
             view.update(cx, |v, cx| {
@@ -243,4 +232,309 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
             }
         });
     }
+}
+
+#[gpui_kit::test]
+fn a_finished_draft_plays_your_deck_against_a_drafted_one_on_the_games_page(cx: &mut TestAppContext) {
+    use card::game::{Control, Origin, setup};
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    view.update(cx, |v, cx| {
+        v.open_games(cx);
+        assert_eq!(v.page, Page::Game);
+        assert!(v.games().read(cx).current().is_none());
+        v.navigate(Page::History);
+        v.preview = Some(draft::supply::sealed(&sample, "draft-night", true, Some(93), 15).unwrap());
+        v.local = true;
+        v.start(cx).unwrap();
+        assert!(v.play_deck(cx).is_err(), "no saved build yet");
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, cx| {
+        let d = v.current.clone().unwrap();
+        let b = deck::local_build(&d, 0);
+        v.edit_deck(cx, |work| {
+            work.main = b.main;
+            work.basics = b.basics;
+        })
+        .unwrap();
+        v.finish(cx).unwrap();
+        let d = v.current.clone().unwrap();
+        v.play_deck(cx).unwrap();
+        assert_eq!(v.page, Page::Game);
+        assert!(v.current.is_none(), "the draft is left as Home leaves it");
+        let games = v.games().clone();
+        games.update(cx, |g, cx| g.start(cx)).unwrap();
+        let game = games.read(cx).current().unwrap().clone();
+        let deck = |seat: usize| setup::from_build(&d, d.latest(seat).unwrap(), "").unwrap().stems;
+        assert_eq!(game.players[0].deck, deck(0));
+        assert_eq!(game.players[1].deck, deck(1));
+        assert_eq!((&game.players[0].control, &game.players[1].control), (&Control::Human, &Control::Local));
+        assert_eq!(game.origin, Some(Origin { draft: d.id.clone(), seats: [0, 1], ..Origin::default() }));
+        assert_eq!(card::game::store::read(root, &game.id).unwrap(), game);
+    });
+}
+
+/// A copy of the sample set's cards, print runs and `boosters` (each a
+/// copy of its booster file), without its art.
+fn sample_copy(boosters: &[&str]) -> tempfile::TempDir {
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::copy(sample.join("set.toml"), root.join("set.toml")).unwrap();
+    for folder in ["card", "print runs"] {
+        std::fs::create_dir(root.join(folder)).unwrap();
+        for entry in std::fs::read_dir(sample.join(folder)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                std::fs::copy(&path, root.join(folder).join(path.file_name().unwrap())).unwrap();
+            }
+        }
+    }
+    if !boosters.is_empty() {
+        std::fs::create_dir(root.join("boosters")).unwrap();
+    }
+    for name in boosters {
+        std::fs::copy(sample.join("boosters/draft-night.toml"), root.join(format!("boosters/{name}.toml"))).unwrap();
+    }
+    dir
+}
+
+#[gpui_kit::test]
+fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mut TestAppContext) {
+    use draft::supply::ALL_RUNS;
+    let view = |dir: &tempfile::TempDir, cx: &mut TestAppContext| {
+        let root = dir.path().to_owned();
+        let view = cx.new(|cx| DraftView::new(root, cx));
+        view.update(cx, |v, _| v.navigate(Page::Setup));
+        view
+    };
+    let sources = |v: &DraftView| v.sources.clone();
+
+    // One booster file: used without asking, never a single print run.
+    let one = sample_copy(&["draft-night"]);
+    view(&one, cx).update(cx, |v, cx| {
+        assert_eq!(sources(v), [("draft-night".to_owned(), true)]);
+        assert_eq!(v.selected, Some(("draft-night".to_owned(), true)));
+        let runs = v.preview.as_ref().expect("a deal").runs.len();
+        assert!(runs > 1, "the recipe draws from several runs");
+        // Simulate Draft on a print run's tab: the set's source, not one sheet.
+        v.setup("common-sheet-a".into(), false, cx);
+        assert_eq!(v.selected, Some(("draft-night".to_owned(), true)));
+        assert_eq!(v.preview.as_ref().unwrap().runs.len(), runs);
+    });
+
+    // Several: a choice among those, and Simulate Draft picks its own.
+    let two = sample_copy(&["draft-night", "league-night"]);
+    view(&two, cx).update(cx, |v, cx| {
+        assert_eq!(sources(v), [("draft-night".to_owned(), true), ("league-night".to_owned(), true)]);
+        v.setup("league-night".into(), true, cx);
+        assert_eq!(v.selected, Some(("league-night".to_owned(), true)));
+        assert!(v.preview.is_some());
+    });
+
+    // None: every print run as one pile, the basic lands left out.
+    let none = sample_copy(&[]);
+    view(&none, cx).update(cx, |v, cx| {
+        assert_eq!(sources(v), [(ALL_RUNS.to_owned(), false)]);
+        v.size = 9;
+        v.prepare(Some(7));
+        let deal = v.preview.clone().unwrap_or_else(|| panic!("{:?}", v.error));
+        assert_eq!(deal.name, "All print runs");
+        assert!(deal.runs.len() > 1 && !deal.runs.contains_key("basic-lands"), "{:?}", deal.runs.keys());
+        v.setup("rare-sheet".into(), false, cx);
+        assert_eq!(v.selected, Some((ALL_RUNS.to_owned(), false)));
+    });
+
+    // No print runs at all: nothing to deal.
+    let bare = tempfile::tempdir().unwrap();
+    std::fs::write(bare.path().join("set.toml"), "name = \"Bare\"\n").unwrap();
+    view(&bare, cx).update(cx, |v, _| {
+        assert!(sources(v).is_empty());
+        assert_eq!((&v.selected, v.preview.is_none()), (&None, true));
+    });
+}
+
+#[gpui_kit::test]
+fn llm_bots_are_the_default_only_with_a_provider_and_keep_the_chosen_model(cx: &mut TestAppContext) {
+    use crate::agent::models::{Choice, Engine};
+    let dir = sample_copy(&["draft-night"]);
+    let view = cx.new(|cx| DraftView::new(dir.path().to_owned(), cx));
+    view.update(cx, |v, _| {
+        v.navigate(Page::Setup);
+        // No connected CLI: Non-LLM bots, and nothing to pick.
+        v.set_bots(None);
+        assert!(v.local);
+        let d = v.new_draft().unwrap();
+        assert_eq!((d.local, d.model.as_str(), d.model_key), (true, "Local", None));
+        v.local = false;
+        assert!(v.new_draft().is_err(), "no model to start LLM bots with");
+        // A provider: LLM bots, with the model picked for all seven seats.
+        let picked = Choice::new(Engine::Claude, "test-model").with_effort("high");
+        v.set_bots(Some(picked.clone()));
+        assert!(!v.local);
+        let d = v.new_draft().unwrap();
+        assert!(!d.local);
+        assert_eq!(d.model, "Claude · test-model");
+        assert_eq!(d.model_key.as_deref(), Some("claude:test-model"));
+    });
+}
+
+#[gpui_kit::test]
+fn a_draft_saved_before_the_model_was_kept_still_resumes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let deal = draft::supply::deal(&sample, "draft-night", true, Some(5), 15).unwrap();
+    let d = draft::Draft { id: draft::store::new_id(), deal, local: true, model: "Local".into(), ..Default::default() };
+    draft::store::save(root, &d).unwrap();
+    // As an older app wrote it: no model_key at all.
+    let file = root.join(format!("drafts/{}.json", d.id));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("model_key"));
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    view.update(cx, |v, cx| {
+        assert_eq!(v.history.len(), 1);
+        v.activate(draft::store::read(root, &d.id).unwrap(), true);
+        assert_eq!(v.page, Page::Table);
+        let turn = v.current.as_ref().unwrap().turn(0).unwrap();
+        v.choose(turn.offered[0], true, cx).unwrap();
+        assert_eq!(draft::store::read(root, &d.id).unwrap().model_key, None);
+    });
+}
+
+#[test]
+fn the_opponents_are_llm_bots_and_non_llm_bots_with_the_agents_models() {
+    use crate::agent::models::{Available, Choice, Engine};
+    assert_eq!((super::setup::LLM_BOTS, super::setup::NON_LLM_BOTS), ("LLM bots", "Non-LLM bots"));
+    let mut available = Available::fallback(true, true);
+    available.codex_default = Some("gpt-test".into());
+    let current = Choice::new(Engine::Codex, "gpt-test");
+    let listed = super::setup::bot_models(&available, Some(&current));
+    // Codex's default first, ticked as the model it is; Claude's after.
+    assert_eq!((listed[0].engine, listed[0].id.as_str()), (Engine::Codex, ""));
+    assert_eq!(listed[0].label, "gpt-test (default)");
+    assert_eq!(listed.iter().filter(|m| m.checked).count(), 1);
+    assert!(listed[0].checked);
+    assert!(listed.iter().any(|m| m.engine == Engine::Claude));
+    // The helper isn't a model to draft against.
+    assert!(super::setup::bot_models(&Available::fallback(false, false), None).is_empty());
+}
+
+#[gpui_kit::test]
+fn switching_the_limited_set_leaves_the_open_draft_saved(cx: &mut TestAppContext) {
+    let a = sample_copy(&["draft-night"]);
+    let b = sample_copy(&[]);
+    let (a_root, b_root) = (card::platform::canonical_or_same(a.path()), card::platform::canonical_or_same(b.path()));
+    let view = cx.new(|cx| DraftView::new(a_root.clone(), cx));
+    let id = view.update(cx, |v, cx| {
+        v.navigate(Page::Setup);
+        v.local = true;
+        v.start(cx).unwrap();
+        let turn = v.current.as_ref().unwrap().turn(0).unwrap();
+        v.choose(turn.offered[0], true, cx).unwrap();
+        v.current.as_ref().unwrap().id.clone()
+    });
+    cx.run_until_parked();
+    let picks = view.read_with(cx, |v, _| v.current.as_ref().unwrap().picks.len());
+    assert!(picks >= 8, "the bots picked too");
+    view.update(cx, |v, cx| {
+        v.use_set(Some(b_root.clone()), cx);
+        assert_eq!((v.limited(), v.page, v.current.is_none()), (Some(b_root.as_path()), Page::History, true));
+        assert!(v.history.is_empty());
+        assert_eq!(draft::store::read(&a_root, &id).unwrap().picks.len(), picks, "saved as it went");
+        v.use_set(Some(a_root.clone()), cx);
+        assert_eq!(v.history.len(), 1);
+        v.activate(v.history[0].clone(), true);
+        assert_eq!(v.current.as_ref().unwrap().picks.len(), picks);
+    });
+}
+
+#[gpui_kit::test]
+fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mut TestAppContext) {
+    let dir = sample_copy(&["draft-night"]);
+    let root = card::platform::canonical_or_same(dir.path());
+    let deal = draft::supply::deal(&root, "draft-night", true, Some(3), 15).unwrap();
+    let d = draft::Draft {
+        id: draft::store::new_id(),
+        deal,
+        local: false,
+        model: "Claude · test".into(),
+        model_key: Some("claude:test".into()),
+        ..Default::default()
+    };
+    draft::store::save(&root, &d).unwrap();
+    let view = cx.new(|cx| DraftView::new(root.clone(), cx));
+    view.update(cx, |v, cx| {
+        assert_eq!(v.history.len(), 1);
+        // At the table, a bot's request on its way.
+        v.activate(draft::store::read(&root, &d.id).unwrap(), false);
+        v.busy = true;
+        v.job = Some(cx.spawn(async move |_, _| futures::future::pending::<()>().await));
+        let epoch = v.epoch;
+        v.close_draft(&d.id, cx).unwrap();
+        assert!(v.job.is_none() && !v.busy && v.current.is_none() && v.epoch > epoch);
+        // The reply, coming late, finds no draft to change.
+        assert!(v.change(cx, |d| Ok(d.watched.push(0))).is_err());
+        let saved = draft::store::read(&root, &d.id).unwrap();
+        assert!(saved.closed);
+        assert_eq!((saved.picks, saved.watched), (d.picks.clone(), d.watched.clone()));
+        // Out of the list, the rankings and Arena's history; under Closed.
+        assert!(v.history.is_empty());
+        assert_eq!(v.closed.len(), 1);
+        v.reopen_draft(&d.id, cx).unwrap();
+        assert!(v.closed.is_empty());
+        assert_eq!(v.history, [d.clone()]);
+        assert_eq!(draft::store::read(&root, &d.id).unwrap(), d);
+        // An LLM draft reopens paused, as any from Home.
+        v.activate(v.history[0].clone(), true);
+        assert!(v.paused);
+    });
+}
+
+#[gpui_kit::test]
+fn a_finished_draft_offers_no_close(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    view.update(cx, |v, cx| {
+        v.preview = Some(draft::supply::sealed(&sample, "draft-night", true, Some(94), 15).unwrap());
+        v.local = true;
+        v.start(cx).unwrap();
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, cx| {
+        let d = v.current.clone().unwrap();
+        // All dealt, your build not saved: unfinished, so it can close.
+        assert!(d.complete() && d.unfinished());
+        let b = deck::local_build(&d, 0);
+        v.edit_deck(cx, |work| {
+            work.main = b.main;
+            work.basics = b.basics;
+        })
+        .unwrap();
+        v.finish(cx).unwrap();
+        let d = v.current.clone().unwrap();
+        assert!(!d.unfinished());
+        v.navigate(Page::History);
+        assert!(v.close_draft(&d.id, cx).is_err(), "a finished draft keeps counting: exclude it instead");
+        assert!(!draft::store::read(root, &d.id).unwrap().closed);
+    });
+}
+
+#[test]
+fn only_history_rows_near_the_screen_draw_their_card() {
+    use gpui_kit::{Bounds, point, px, size};
+    let row = |top: f32| Bounds::new(point(px(0.), px(top)), size(px(600.), px(100.)));
+    let screen = px(700.);
+    assert!(super::home::near(&row(300.), screen));
+    // A screen's worth above and below still draws: scrolling finds it ready.
+    assert!(super::home::near(&row(-750.), screen) && super::home::near(&row(1350.), screen));
+    assert!(!super::home::near(&row(-900.), screen) && !super::home::near(&row(1500.), screen));
+    // Before the first frame, only the first rows.
+    let seen = super::home::Seen::default();
+    assert!(seen.near(0) && seen.near(5) && !seen.near(6));
 }

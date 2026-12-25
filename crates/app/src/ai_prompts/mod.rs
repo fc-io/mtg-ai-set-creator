@@ -8,6 +8,7 @@
 //! call site carries an `AI prompt: <id>` comment; a test checks that each
 //! marker is registered and that every place that sends to an AI has one.
 
+mod game;
 mod memory;
 pub mod view;
 
@@ -770,6 +771,7 @@ pub fn all() -> Vec<PromptDoc> {
         },
     ]
     .into_iter()
+    .chain(game::docs())
     .chain(memory::docs())
     .collect()
 }

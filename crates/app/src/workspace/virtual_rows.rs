@@ -1,4 +1,4 @@
-//! Drawing the file tree's virtual rows, including Draft Simulator, Issues and News
+//! Drawing the file tree's virtual rows, including Play Mode, Issues and News
 //! under `set.toml` ([`super::set_views`]): an icon of their own, Issues'
 //! count of errors (else warnings), no drag and drop, and a menu that only
 //! opens them.
@@ -18,7 +18,7 @@ use crate::theme;
 /// new tab. Nothing that would rename, move or delete a file.
 pub(super) fn menu_items(v: Virtual) -> &'static [(&'static str, bool)] {
     match v {
-        Virtual::Drafts => &[("Open Draft Simulator", false)],
+        Virtual::Drafts => &[("Open Play Mode", false)],
         _ => &[("Open", false), ("Open in New Tab", true)],
     }
 }
@@ -53,7 +53,10 @@ impl Workspace {
                 )
                 .into(),
             ),
-            Virtual::Drafts => Some("Open Booster, Sealed, Arena or a saved event".into()),
+            Virtual::Drafts => Some(
+                format!("Drafts, games and decks in a window of its own ({})", crate::keys::label("secondary-shift-d"))
+                    .into(),
+            ),
             Virtual::ManaCosts => {
                 Some(format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into())
             }

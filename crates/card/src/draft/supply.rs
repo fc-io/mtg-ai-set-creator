@@ -9,12 +9,21 @@ use super::{ARENA_CHOICES, ARENA_STEPS, Deal, Draft, Format, MAX_PACK_SIZE, SEAT
 use crate::Card;
 use crate::faces::CardLayout;
 use crate::print_run::content::{RunContent, copies_of};
-use crate::print_run::{self, BoosterCount, Folder, Generated, Run, SetCard, Warning, boosters, collate, sheets};
+use crate::print_run::{
+    self, BoosterCount, Folder, Generated, Run, SetCard, Template, Warning, boosters, collate, sheets,
+};
 use serde::{Deserialize, Serialize};
 
-/// Deal three rounds from a booster recipe or a single shuffled print run.
-/// `name` is the file stem in the corresponding folder. Only a cube uses
-/// `size`; a recipe sets its own pack size. By default use the file's seed.
+/// As `name`, with `recipe` false: every print run of the set shuffled
+/// together as one pile, its basic-land runs left out. What a set with no
+/// booster file drafts from, so nobody has to choose a run. `*` can't be
+/// a file stem on Windows, and the set's runs are never named that.
+pub const ALL_RUNS: &str = "*";
+
+/// Deal three rounds from a booster recipe or a shuffled pile: one print
+/// run, or all of them ([`ALL_RUNS`]). `name` is the file stem in the
+/// corresponding folder. Only a pile uses `size`; a recipe sets its own
+/// pack size. By default use the file's seed.
 pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
     boosters_for(root, name, recipe, seed, size, Format::Booster)
 }
@@ -30,12 +39,32 @@ struct Supply {
     runs: Vec<RunContent>,
 }
 
+/// The runs of the one pile [`ALL_RUNS`] names, in file order. A set
+/// whose only runs are basic lands still drafts from those.
+fn all_runs(root: &Path) -> Result<Vec<(String, Run)>> {
+    let mut files = Vec::new();
+    for stem in print_run::runs(root) {
+        let run = read(root, Folder::Runs, &stem)?;
+        files.push((stem, run));
+    }
+    ensure!(!files.is_empty(), "Create a print run in this set to start drafting.");
+    if files.iter().any(|(_, run)| run.recipe.template != Template::BasicLands) {
+        files.retain(|(_, run)| run.recipe.template != Template::BasicLands);
+    }
+    Ok(files)
+}
+
 /// Read each pile once, even when it feeds several slots or independent pools.
 fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format) -> Result<(Deal, Supply)> {
-    let mut file = read(root, if recipe { Folder::Boosters } else { Folder::Runs }, name)?;
+    let pile = if !recipe && name == ALL_RUNS { Some(all_runs(root)?) } else { None };
+    let mut file = match &pile {
+        // Only its seed is used: the first run's, so a preview is stable.
+        Some(files) => files[0].1.clone(),
+        None => read(root, if recipe { Folder::Boosters } else { Folder::Runs }, name)?,
+    };
     let mut deal = Deal {
         format,
-        name: file.title(name),
+        name: if pile.is_some() { "All print runs".to_owned() } else { file.title(name) },
         seed: seed.unwrap_or(file.recipe.seed),
         translations_frozen: true,
         ..Deal::default()
@@ -43,7 +72,12 @@ fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format
     let cards = print_run::generate::set_cards(root);
     let by_name: HashMap<_, _> = cards.iter().map(|c| (c.name.as_str(), &c.card)).collect();
     let mut runs = Vec::new();
-    let booster = if recipe {
+    let booster = if let Some(files) = pile {
+        for (stem, run) in files {
+            runs.push(supply(&stem, run, &cards, &by_name)?);
+        }
+        None
+    } else if recipe {
         // Start from the recipe, never its saved (possibly hand-edited) boosters.
         file.generated = None;
         file.recipe.sealed = None;
@@ -96,11 +130,11 @@ fn boosters_for(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: 
     } else {
         ensure!((1..=MAX_PACK_SIZE).contains(&size), "A pack needs between 1 and {MAX_PACK_SIZE} cards.");
         let need = size * count;
-        let run = &runs[0];
-        let have = run.copies.len();
-        ensure!(have >= need, "{} has {have} eligible copies; {count} packs of {size} need {need}.", run.title);
+        let have = runs.iter().map(|r| r.copies.len()).sum::<usize>();
+        let title = if let [run] = runs.as_slice() { &run.title } else { &deal.name };
+        ensure!(have >= need, "{title} has {have} eligible copies; {count} packs of {size} need {need}.");
         for batch in 0..batches {
-            let mut copies: Vec<_> = run.copies.iter().collect();
+            let mut copies: Vec<_> = runs.iter().flat_map(|r| r.copies.iter()).collect();
             sheets::Rng::new(seed_for(batch)).shuffle(&mut copies);
             let pool: Vec<_> = copies.into_iter().take(need).map(|copy| copy.card.clone()).collect();
             pools.push(pool.into_iter());
@@ -303,7 +337,9 @@ fn supply(stem: &str, mut run: Run, cards: &[SetCard], by_name: &HashMap<&str, &
 }
 
 /// Preserve both faces and the rendering fields, not private design metadata.
-fn freeze(mut card: Card) -> Card {
+/// What a deal keeps of a card: compare a current file's card through this
+/// with the deal's to see whether it was edited since.
+pub fn freeze(mut card: Card) -> Card {
     card.archetype.clear();
     card.lore.clear();
     card.flag = None;
@@ -461,6 +497,42 @@ notes='private'"#;
         let error = deal(root, "cube", false, None, 3).unwrap_err().to_string();
         assert!(error.contains("48") && error.contains("72"), "{error}");
         assert_eq!(fs::read_to_string(path).unwrap(), text);
+    }
+
+    #[test]
+    fn all_print_runs_deal_as_one_pile_without_the_basic_land_runs() {
+        let dir = set();
+        let root = dir.path();
+        assert!(deal(root, ALL_RUNS, false, None, 2).unwrap_err().to_string().contains("Create a print run"));
+        let run = |seed: u32, template: &str, cards: &str| {
+            format!("kind='print-run'\ntemplate='{template}'\nseed={seed}\n[sheet]\norder='list'\ncards=[{cards}]")
+        };
+        fs::write(print_run::run_path(root, "lands"), run(1, "basic-lands", "'40 b'")).unwrap();
+        // Only basic lands so far: better those than no draft at all.
+        assert_eq!(deal(root, ALL_RUNS, false, None, 1).unwrap().runs.len(), 1);
+        fs::write(print_run::run_path(root, "rares"), run(5, "custom", "'24 a'")).unwrap();
+        fs::write(print_run::run_path(root, "commons"), run(9, "custom", "'30 b', '4 t'")).unwrap();
+        let draft = deal(root, ALL_RUNS, false, None, 2).unwrap();
+        assert_eq!(
+            (draft.name.as_str(), draft.packs.len(), draft.size(), draft.leftovers),
+            ("All print runs", 24, 2, 6)
+        );
+        assert_eq!(draft.runs.keys().collect::<Vec<_>>(), ["commons", "rares"]);
+        let count = |stem: &str| draft.copies.iter().filter(|s| *s == stem).count();
+        assert_eq!((count("a") + count("b"), count("t")), (48, 0));
+        assert!(count("a") > 0 && count("b") > 0, "both runs feed the pile");
+        // The first run's seed by default, so a preview doesn't change by itself.
+        assert_eq!(draft, deal(root, ALL_RUNS, false, Some(9), 2).unwrap());
+        assert_ne!(draft.copies, deal(root, ALL_RUNS, false, Some(10), 2).unwrap().copies);
+        let error = deal(root, ALL_RUNS, false, None, 3).unwrap_err().to_string();
+        assert!(error.contains("All print runs has 54") && error.contains("72"), "{error}");
+        // Sealed and Arena take the same pile.
+        let pools = sealed(root, ALL_RUNS, false, None, 1).unwrap();
+        assert_eq!(pools.packs.len(), 48);
+        let offers = arena(root, ALL_RUNS, false, None, &[], ranking::Filter::Both);
+        assert!(offers.unwrap_err().to_string().contains("three distinct"));
+        // One named run still deals only itself.
+        assert_eq!(deal(root, "rares", false, None, 1).unwrap().runs.len(), 1);
     }
 
     #[test]

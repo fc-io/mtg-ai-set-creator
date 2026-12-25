@@ -40,6 +40,30 @@ pub(super) fn register_window(window: &Window, cx: &mut Context<Workspace>) -> S
     })
 }
 
+/// The sets editor windows have open, except `except`'s (the workspace
+/// updating now, which can't be read).
+pub(super) fn open_sets(except: Option<&Entity<Workspace>>, cx: &App) -> Vec<PathBuf> {
+    let Some(windows) = cx.try_global::<OpenWindows>() else { return Vec::new() };
+    windows
+        .0
+        .iter()
+        .filter_map(|(_, weak)| {
+            let workspace = weak.upgrade().filter(|workspace| Some(workspace) != except)?;
+            let this = workspace.read(cx);
+            this.has_set_open().then(|| this.root(cx))
+        })
+        .collect()
+}
+
+/// An editor window with no set open (the welcome window), to open one in.
+pub(super) fn editor_without_set(cx: &App) -> Option<(AnyWindowHandle, Entity<Workspace>)> {
+    cx.try_global::<OpenWindows>()?.0.iter().find_map(|(window, weak)| {
+        let workspace = weak.upgrade()?;
+        let this = workspace.read(cx);
+        (!this.has_set_open()).then_some((*window, workspace))
+    })
+}
+
 /// Find the editor that still owns this set, excluding the workspace
 /// that's currently updating (if any).
 pub(super) fn editor_for(

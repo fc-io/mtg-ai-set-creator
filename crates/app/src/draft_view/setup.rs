@@ -1,0 +1,298 @@
+//! New event: the format, where the packs come from and who drafts
+//! against you. The set decides the source ([`sources`]): its one
+//! booster file, a choice among several, or with none all its print runs
+//! as one pile. The opponents are LLM bots, one model for all seven
+//! ([`DraftView::bots`]), or Non-LLM bots.
+use super::pages::{button, heading, note, panel, row, stack};
+use super::*;
+use crate::agent::models::{self, Available, Choice, Engine};
+use card::draft::supply::ALL_RUNS;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::DropdownMenu as _;
+use gpui_kit::component::{Sizable as _, menu::PopupMenu};
+use gpui_kit::prelude::FluentBuilder as _;
+
+/// Where the set at `root` deals drafts from, best first: each booster
+/// file (`boosters/*.toml`), proper rarity slots; with none, all its print
+/// runs shuffled together ([`ALL_RUNS`]); nothing without print runs. A
+/// single print run is never offered on its own.
+pub(super) fn sources(root: &Path) -> Vec<(String, bool)> {
+    if root.as_os_str().is_empty() {
+        return vec![];
+    }
+    let boosters = card::print_run::booster_files(root);
+    if !boosters.is_empty() {
+        return boosters.into_iter().map(|name| (name, true)).collect();
+    }
+    match card::print_run::runs(root).is_empty() {
+        true => vec![],
+        false => vec![(ALL_RUNS.to_owned(), false)],
+    }
+}
+
+/// The opponents' labels, as the setup page and the docs say them.
+pub(crate) const LLM_BOTS: &str = "LLM bots";
+pub(crate) const NON_LLM_BOTS: &str = "Non-LLM bots";
+
+/// A model the bots may use, as the menu lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct BotModel {
+    pub engine: Engine,
+    /// As the CLI takes it; `""` for Codex's default.
+    pub id: String,
+    pub label: String,
+    pub checked: bool,
+}
+
+/// The models the connected CLIs offer, as the agent panel's model menu
+/// lists them ([`models::entries`]), `current` ticked; none from the
+/// built-in helper.
+pub(super) fn bot_models(available: &Available, current: Option<&Choice>) -> Vec<BotModel> {
+    let mut out = Vec::new();
+    for (engine, list) in &available.engines {
+        let engine = *engine;
+        if engine == Engine::Stub {
+            continue;
+        }
+        let default = available.default_model(engine).map(str::to_owned).or_else(|| match engine {
+            Engine::Codex => models::codex_default_model(),
+            _ => None,
+        });
+        for model in models::entries(engine, list, default.as_deref()) {
+            let checked = current.is_some_and(|choice| {
+                choice.engine == engine
+                    && (choice.model == model.id || (model.id.is_empty() && Some(&choice.model) == default.as_ref()))
+            });
+            out.push(BotModel { engine, id: model.id, label: model.label, checked });
+        }
+    }
+    out
+}
+
+impl DraftView {
+    /// The bots' model for a new event: `default` (the agent's, as
+    /// [`bots::configured`] resolves it) plays as LLM bots when there is
+    /// one; without a connected CLI, Non-LLM bots.
+    pub(super) fn set_bots(&mut self, default: Option<Choice>) {
+        self.local = default.is_none();
+        self.bots = default;
+    }
+
+    /// LLM bots with their model menu, and Non-LLM bots.
+    fn opponents(&self, cx: &Context<Self>) -> Div {
+        let mut choices = row().child(div().w(pt(96.)).child("Opponents"));
+        match self.bots.clone() {
+            Some(choice) => {
+                choices = choices.child(button(cx, "llm-bots", LLM_BOTS, !self.local, |v, _| {
+                    v.local = false;
+                    Ok(())
+                }));
+                let this = cx.entity().downgrade();
+                choices = choices.child(model_menu("bots-model", &choice, move |choice, cx| {
+                    this.update(cx, |v, cx| {
+                        v.bots = Some(choice);
+                        v.local = false;
+                        cx.notify();
+                    })
+                    .ok();
+                }));
+            }
+            None => {
+                let colors = theme::colors(cx);
+                choices = choices.child(
+                    ui::small_button("llm-bots", LLM_BOTS, cx)
+                        .py_1()
+                        .px_3()
+                        .cursor_default()
+                        .text_color(colors.text_placeholder),
+                );
+            }
+        }
+        choices.child(button(cx, "non-llm-bots", NON_LLM_BOTS, self.local, |v, _| {
+            v.local = true;
+            Ok(())
+        }))
+    }
+
+    pub(super) fn setup_page(&self, cx: &Context<Self>) -> Div {
+        let mut page =
+            stack().gap_3().child(ui::page_heading("New event", self.set.name.clone(), cx)).child(self.formats(cx));
+        let boosters: Vec<(usize, String)> =
+            self.sources.iter().enumerate().filter(|(_, s)| s.1).map(|(i, s)| (i, s.0.clone())).collect();
+        if boosters.len() > 1 {
+            let mut choices = row().child(div().w(pt(96.)).child("Boosters"));
+            for (i, name) in boosters {
+                let active = self.selected.as_ref().is_some_and(|s| s.1 && s.0 == name);
+                choices = choices.child(button(cx, ("source", i), name, active, move |v, _| {
+                    v.selected = Some(v.sources[i].clone());
+                    v.prepare(v.new_seed());
+                    Ok(())
+                }));
+            }
+            page = page.child(choices);
+        }
+        if self.sources.is_empty() && self.preview.is_none() {
+            return page.child("Create a print run in this set to start drafting.");
+        }
+        let pile = matches!(&self.selected, Some((name, false)) if name == ALL_RUNS);
+        if self.format != Format::Arena && matches!(self.selected, Some((_, false))) {
+            page = page.child(row().child(div().w(pt(96.)).child("Cards per pack")).children(
+                [9usize, 12, 14, 15, 16].map(|size| {
+                    button(cx, ("size", size), size.to_string(), self.size == size, move |v, _| {
+                        v.size = size;
+                        v.prepare(v.new_seed());
+                        Ok(())
+                    })
+                }),
+            ));
+        }
+        if self.format == Format::Arena && self.selected.is_some() {
+            let mut sampling = row().child("History for Arena offers");
+            for (i, (f, label)) in [(Filter::Human, "Human"), (Filter::Llm, "LLM")].into_iter().enumerate() {
+                sampling = sampling.child(button(cx, ("sampling", i), label, self.sampling == f, move |v, _| {
+                    v.sampling = f;
+                    v.prepare(v.preview.as_ref().map(|d| d.seed));
+                    Ok(())
+                }));
+            }
+            page = page.child(stack().child(sampling).child(self.arena_settings(cx)).child(note(
+                "At 100%, top Booster and Arena picks and frequent Sealed inclusions get the full history bonus. \
+                 With little history, offers stay close to random. Non-LLM bots’ picks never weigh in.",
+                cx,
+            )));
+        }
+        let Some(deal) = self.preview.clone() else { return page };
+        let detail = match deal.format {
+            Format::Booster => format!("24 packs × {} cards   ·   {} left over", deal.size(), deal.leftovers),
+            Format::Sealed => {
+                format!("6 packs × {} cards per player   ·   {} cards in your pool", deal.size(), 6 * deal.size())
+            }
+            Format::Arena if self.selected.is_none() => "45 rounds   ·   Original offers, unchanged".into(),
+            Format::Arena if self.arena_strength == 0 => "Uniform draw   ·   All cards equally likely".into(),
+            Format::Arena if deal.arena_ranked == 0 => "No matching history   ·   All cards equally likely".into(),
+            Format::Arena => format!("Matching history for {} of {} cards", deal.arena_ranked, deal.cards.len()),
+        };
+        let mut info =
+            row().child(heading(deal.name.clone())).child(detail).child(note(format!("Seed {}", deal.seed), cx));
+        if self.selected.is_some() {
+            info = info.child(button(cx, "shuffle", "Reshuffle", false, |v, _| {
+                v.prepare(Some(chrono::Utc::now().timestamp_micros() as u64));
+                Ok(())
+            }));
+        }
+        let runs = deal.runs.keys().cloned().collect::<Vec<_>>().join("   +   ");
+        let from = match &self.selected {
+            Some((_, true)) => format!("Booster file   ·   draws from {runs}"),
+            _ if pile => format!(
+                "All the set’s print runs as one pile, basic lands left out: {runs}. \
+                 A booster file gives proper rarity slots (Print ▸ New Boosters…)."
+            ),
+            _ => runs,
+        };
+        page = page.child(panel(cx).child(info).child(note(from, cx))).child(self.opponents(cx));
+        if !self.local {
+            let requests = 7 * (deal.picks_per_seat() + 1);
+            page = page.child(note(format!("Starting sends each opponent’s visible cards and strategy to the provider. {requests} requests including seven builds, plus any retries. Provider limits and charges may apply."), cx));
+        } else if self.bots.is_none() {
+            page = page.child(note("Set up Codex or Claude to draft against LLM bots.", cx));
+        } else {
+            page = page.child(note(
+                "Non-LLM bots score cards offline by color, curve and deck fit, and explain each pick. Their picks are labeled Non-LLM.",
+                cx,
+            ));
+        }
+        if self.format == Format::Booster && !self.history.is_empty() {
+            let mut guide = row().child(button(cx, "blind", "Blind draft", !self.guided, |v, _| {
+                v.guided = false;
+                Ok(())
+            }));
+            for (i, (f, label)) in [
+                (Filter::Human, "Human guide"),
+                (Filter::Llm, "LLM guide"),
+                (Filter::Both, "Human guide · LLM breaks ties"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                guide = guide.child(button(cx, ("guide", i), label, self.guided && self.filter == f, move |v, _| {
+                    v.guided = true;
+                    v.filter = f;
+                    Ok(())
+                }));
+            }
+            page = page.child(guide);
+            if self.guided {
+                page = page.child(note(
+                    format!(
+                        "{} matching cards ranked from completed drafts. Guided drafts don’t train the next ranking.",
+                        self.guide(&deal).len()
+                    ),
+                    cx,
+                ));
+            }
+        }
+        let start = match (self.local, self.format) {
+            (true, Format::Sealed) => "Open sealed pool →",
+            (false, Format::Sealed) => "Open pool & start LLM builds →",
+            (true, _) => "Start draft →",
+            (false, _) => "Start LLM draft →",
+        };
+        page.child(note(
+            "Packs, picks, strategy notes and decks are saved to drafts/ in the set repository, visible to collaborators.",
+            cx,
+        ))
+        .child(row().child(button(cx, "start", start, true, |v, cx| v.start(cx))))
+        .when(self.format == Format::Booster && self.selected.is_some(), |el| el.child(self.batch_panel(cx)))
+    }
+}
+
+/// The models to list: as last asked of the CLIs ([`DraftView::new`]
+/// asks them), else the curated lists of those installed.
+fn listed_models() -> Available {
+    models::cached().unwrap_or_else(|| {
+        let codex = crate::agent::codex_cli::find_codex().is_some();
+        let claude = crate::agent::claude_cli::find_claude().is_some();
+        Available::fallback(codex, claude)
+    })
+}
+
+/// The bots' model menu, `current` shown and ticked: each connected CLI's
+/// heading and its models, as the agent panel lists them, and no effort
+/// or other setting. `pick` gets the model picked. The draft's LLM bots
+/// and the game table's LLM bot use it.
+pub(crate) fn model_menu(
+    id: &'static str,
+    current: &Choice,
+    pick: impl Fn(Choice, &mut App) + 'static,
+) -> impl IntoElement {
+    let entries = bot_models(&listed_models(), Some(current));
+    let pick = std::rc::Rc::new(pick);
+    Button::new(id)
+        .label(current.label(None))
+        .ghost()
+        .xsmall()
+        .dropdown_caret(true)
+        .dropdown_menu(move |menu, _, _| model_items(menu, &entries, pick.clone()))
+}
+
+fn model_items(mut menu: PopupMenu, entries: &[BotModel], pick: std::rc::Rc<dyn Fn(Choice, &mut App)>) -> PopupMenu {
+    let mut engine = None;
+    for entry in entries {
+        if engine != Some(entry.engine) {
+            if engine.is_some() {
+                menu = menu.separator();
+            }
+            engine = Some(entry.engine);
+            menu = menu.label(entry.engine.label());
+        }
+        let (pick, picked, id) = (pick.clone(), entry.engine, entry.id.clone());
+        let selector = format!("bots-model-{}", entry.label);
+        let item = crate::dropdown::tagged_choice(entry.label.clone(), entry.checked, move || selector.clone());
+        menu = menu.item(item.on_click(move |_, _, cx| {
+            if let Some(choice) = bots::picked(picked, &id) {
+                pick(choice, cx);
+            }
+        }));
+    }
+    menu.max_h(px(420.)).scrollable(true)
+}

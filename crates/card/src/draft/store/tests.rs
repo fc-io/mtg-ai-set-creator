@@ -194,3 +194,41 @@ fn rejects_linked_files_and_directories() -> Result<()> {
     assert!(!read(other.path(), &d.id)?.excluded);
     Ok(())
 }
+
+#[test]
+fn a_draft_keeps_its_chosen_model_and_one_without_reads_as_before() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut d = Draft { model_key: Some("codex:gpt-test".into()), ..table() };
+    save(dir.path(), &d)?;
+    let path = dir.path().join(format!("drafts/{}.json", d.id));
+    let saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+    assert_eq!(saved["draft"]["model_key"], "codex:gpt-test");
+    assert_eq!(read(dir.path(), &d.id)?.model_key.as_deref(), Some("codex:gpt-test"));
+    // A draft saved before the field: no key, and none written back.
+    d.model_key = None;
+    save(dir.path(), &d)?;
+    assert!(!fs::read_to_string(&path)?.contains("model_key"));
+    assert_eq!(read(dir.path(), &d.id)?, d);
+    Ok(())
+}
+
+#[test]
+fn closing_a_draft_saves_over_its_file_and_an_old_file_reads_as_open() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut d = table();
+    choose(&mut d, 0);
+    save(dir.path(), &d)?;
+    let path = dir.path().join(format!("drafts/{}.json", d.id));
+    // Written before the flag: no `closed`, and open.
+    assert!(!fs::read_to_string(&path)?.contains("closed"));
+    assert!(!read(dir.path(), &d.id)?.closed);
+    // The guard compares the deal, picks and builds: the flag saves.
+    d.closed = true;
+    save(dir.path(), &d)?;
+    assert!(read(dir.path(), &d.id)?.closed);
+    d.closed = false;
+    save(dir.path(), &d)?;
+    assert_eq!(read(dir.path(), &d.id)?, d);
+    assert!(!fs::read_to_string(&path)?.contains("closed"));
+    Ok(())
+}

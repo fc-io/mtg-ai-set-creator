@@ -1,6 +1,14 @@
-//! The builder doesn't disappear when a new pack comes around.
+//! The pick page: the offered cards, the preview of the card under the
+//! pointer, and the deck area under the pack, which doesn't disappear
+//! when a new pack comes around. A click selects an offer for the keys;
+//! everything else a card offers is in its right-click menu.
 use super::{pages::*, *};
 mod builder;
+mod edited;
+mod menu;
+#[cfg(feature = "screenshot")]
+mod script;
+pub(crate) use edited::{Edited, Edits, edits};
 use gpui_kit::prelude::FluentBuilder as _;
 use std::hash::{BuildHasher, RandomState};
 
@@ -8,17 +16,6 @@ use std::hash::{BuildHasher, RandomState};
 pub(super) enum Draw {
     Pick(Id),
     Basic(usize),
-}
-#[derive(Clone)]
-struct Drag {
-    draft: String,
-    id: Id,
-    name: String,
-}
-impl Render for Drag {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        panel(cx).child(self.name.clone())
-    }
 }
 fn cost(card: &card::Card) -> u32 {
     card.mana_value()
@@ -78,109 +75,135 @@ pub(super) fn stats(d: &Draft, b: &Build) -> String {
         curve.map(|x| x.to_string()).join(" / ")
     )
 }
+/// The quiet mark on a card edited since the deal: a small dot on its
+/// top-left corner, over the frame's border.
+pub(super) fn edited_mark(width: f32) -> Div {
+    let size = (width * 0.07).clamp(7., 11.);
+    div()
+        .absolute()
+        .top(px(size * 0.5))
+        .left(px(size * 0.5))
+        .size(px(size))
+        .rounded_full()
+        .border_1()
+        .border_color(rgba(0x1e2127cc))
+        .bg(rgba(0xe5c07bff))
+}
 impl DraftView {
-    pub(super) fn basics(&self) -> [String; 5] {
-        let names = crate::card_names::locale(&self.set);
+    pub(super) fn basics(&self, d: &Draft) -> [String; 5] {
+        let names = crate::card_names::locale(self.card_set(d));
         deck::BASICS.map(|name| names.dict.type_line(name))
     }
     pub(super) fn rail(&self, window: &Window) -> Option<f32> {
         let width = f32::from(window.viewport_size().width);
         (matches!(self.page, Page::Table | Page::Replay) && width >= 930.).then(|| (width * 0.26).clamp(282., 400.))
     }
-    fn preview_hover(&mut self, id: Id, over: bool, cx: &mut Context<Self>) {
-        if over || self.hover == Some(id) {
-            self.hover = over.then_some(id);
-            if self.focus.is_none() {
-                cx.notify();
-            }
+    pub(super) fn edit(&self, d: &Draft, id: Id) -> Option<&Edited> {
+        self.edited.get(&d.deal.copies[id])
+    }
+    /// The pointer entered or left card `id`: the preview shows the last
+    /// card entered until another one is.
+    pub(super) fn hovered(&mut self, id: Id, over: bool, cx: &mut Context<Self>) {
+        let before = (self.hover, self.over);
+        if over {
+            self.hover = Some(id);
+            self.over = Some(id);
+        } else if self.over == Some(id) {
+            self.over = None;
+        }
+        if before != (self.hover, self.over) {
+            cx.notify();
         }
     }
-    pub(super) fn inspector(&self, d: &Draft, id: Id, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    /// A click on an offer selects it for Enter; a double-click on the
+    /// selected offer picks it to the main deck.
+    pub(super) fn click_offer(&mut self, id: Id, count: usize, cx: &mut Context<Self>) {
+        if count == 2 && self.page == Page::Table && self.focus == Some(id) {
+            if let Err(e) = self.choose(id, true, cx) {
+                self.error = Some(format!("{e:#}"));
+            }
+            return;
+        }
+        if self.current.as_ref().and_then(|d| d.turn(0)).is_some_and(|t| t.offered.contains(&id)) {
+            self.focus = Some(id);
+        }
+        self.hover = Some(id);
+    }
+    /// What the preview shows: the card last hovered, else the selected
+    /// one.
+    fn previewed(&self, d: &Draft) -> Option<Id> {
+        self.hover.or(self.focus).filter(|&id| id < d.deal.copies.len())
+    }
+    /// Card `id` large, both sides of a double-faced card side by side,
+    /// `width` wide in all, with its name, what changed since the deal and
+    /// (unless `brief`) its type lines and rules text.
+    fn card_preview(&self, d: &Draft, id: Id, width: f32, brief: bool, window: &mut Window, cx: &mut App) -> Div {
         let c = self.shown(d, id);
-        let side = usize::from(self.back && c.sides() > 1);
-        let image = crate::card_image::view_side(
-            c,
-            &self.set,
-            &self.root,
-            px(self.rail(window).map_or(198., |w| (w - 42. * crate::zoom::get(cx) - 2.).max(100.))),
-            side,
-            format!("draft-inspect-{}-{id}-{side}", d.id),
-            window,
-            cx,
-        );
-        let mut actions = row();
-        if self.focus.is_none() {
-            return panel(cx)
-                .child(image)
-                .child(heading(self.name(d, id)))
-                .child(note("Click the card to inspect it.", cx));
-        }
-        actions = actions.child(button(cx, "close-card", "Close", false, |v, _| {
-            v.focus = None;
-            v.back = false;
-            Ok(())
-        }));
-        if c.sides() > 1 {
-            actions = actions.child(button(cx, "flip", "Turn over", false, |v, _| {
-                v.back = !v.back;
-                Ok(())
-            }));
-        }
-        let stem = d.deal.copies[id].clone();
-        actions = actions.child(button(cx, "edit-card", "Edit card", false, move |v, cx| {
-            let path = card::card_ids::card_path(&v.root, &stem)
-                .ok_or_else(|| anyhow::anyhow!("Card no longer in this set."))?;
-            cx.emit(DraftEvent::Open(path));
-            Ok(())
-        }));
-        if self.page == Page::Table && d.pool(0).contains(&id) {
-            let main = d.working.main.contains(&id);
-            actions = actions.child(button(
+        let sides = c.sides().clamp(1, 2);
+        // Two sides side by side, or one above the other when that draws
+        // them larger and both still fit the window's height with the text.
+        let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
+        let room = f32::from(window.viewport_size().height) - if brief { 240. } else { 330. };
+        let above = (room / 2. / 1.4).floor().min(width);
+        let stacked = sides == 2 && above > beside + 12.;
+        let each = if stacked { above } else { beside };
+        let mut images = div().flex().gap(px(6.)).items_start().when(stacked, |el| el.flex_col().items_center());
+        for side in 0..sides {
+            images = images.child(crate::card_image::view_side(
+                c,
+                self.card_set(d),
+                self.card_root(d),
+                px(each),
+                side,
+                format!("draft-preview-{}-{side}", d.id),
+                window,
                 cx,
-                "move-focus",
-                if main { "Move to sideboard" } else { "Add to deck" },
-                true,
-                move |v, cx| v.move_card(id, !main, cx),
             ));
         }
-        if self.page == Page::Table && d.turn(0).is_some_and(|p| p.offered.contains(&id)) {
-            actions = actions
-                .child(button(cx, "into-main", "Pick → Main", true, move |v, cx| v.choose(id, true, cx)))
-                .child(button(cx, "into-side", "Pick → Sideboard", false, move |v, cx| v.choose(id, false, cx)));
-            actions = actions.child(button(
-                cx,
-                "pin-card",
-                if self.pins.contains(&id) { "Unpin · P" } else { "Pin · P" },
-                self.pins.contains(&id),
-                move |v, _| {
-                    v.pin(id);
-                    Ok(())
-                },
-            ));
-            if d.deal.format == Format::Booster {
-                actions = actions.child(button(cx, "watch", "Watch", d.watched.contains(&id), move |v, cx| {
-                    v.change(cx, |d| {
-                        if d.watched.contains(&id) {
-                            d.watched.retain(|i| *i != id)
-                        } else {
-                            d.watched.push(id);
-                        }
-                        Ok(())
-                    })
-                }));
+        let mut info = stack().gap_1().child(heading(self.name(d, id)));
+        if let Some(edit) = self.edit(d, id) {
+            info = info.child(
+                row()
+                    .gap_1()
+                    .items_start()
+                    .child(div().mt(px(5.)).flex_none().size(px(7.)).rounded_full().bg(rgba(0xe5c07bff)))
+                    .child(div().flex_1().min_w_0().child(note(edit.line(), cx))),
+            );
+        }
+        if !brief {
+            for (types, rules) in inspector_text(c, self.card_set(d)) {
+                info = info.child(note(types, cx)).child(rules);
             }
         }
-        if self.page == Page::Replay && d.deal.format == Format::Booster {
-            actions = actions.child(button(cx, "follow", "Follow this copy", true, move |v, _| {
-                v.follow(id);
-                Ok(())
-            }));
+        stack().gap_3().child(images).child(info)
+    }
+    /// The preview rail's card: the last card hovered, else the selected
+    /// offer, else a line saying how to see one.
+    pub(super) fn preview(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let Some(id) = self.previewed(d) else {
+            return panel(cx).child(note("Hover over a card to see it here.", cx));
+        };
+        let width = self.rail(window).map_or(198., |w| (w - 42. * crate::zoom::get(cx) - 2.).max(100.));
+        panel(cx).child(self.card_preview(d, id, width, false, window, cx))
+    }
+    /// Without a rail, the card under the pointer floats over the side
+    /// of the window away from it, only while the pointer is on a card.
+    pub(super) fn floating_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        let d = self.current.as_ref()?;
+        if self.rail(window).is_some() || !matches!(self.page, Page::Table | Page::Replay) {
+            return None;
         }
-        let mut info = stack().flex_1().child(heading(self.name(d, id))).child(actions);
-        for (types, rules) in inspector_text(c, &self.set) {
-            info = info.child(note(types, cx)).child(rules);
-        }
-        panel(cx).when(self.rail(window).is_none(), |el| el.flex_row()).child(image).child(info)
+        let id = self.over?;
+        let size = window.viewport_size();
+        let width = (f32::from(size.width) * 0.3).clamp(170., 260.);
+        let left = window.mouse_position().x > size.width / 2.;
+        let el = div()
+            .absolute()
+            .top(px(56.))
+            .w(px(width + 26.))
+            .shadow_lg()
+            .child(panel(cx).child(self.card_preview(d, id, width, true, window, cx)));
+        Some(if left { el.left(px(16.)) } else { el.right(px(16.)) })
     }
     pub(super) fn grid(
         &self,
@@ -196,11 +219,11 @@ impl DraftView {
         let mut grid = row().gap_1().items_start().when(arena, |g| g.justify_center());
         for (index, &id) in ids.iter().enumerate() {
             let card = self.shown(d, id);
-            let selected = self.focus == Some(id) || highlight == Some(id) || self.pins.contains(&id);
+            let selected = self.focus == Some(id) || highlight == Some(id);
             let image = crate::card_image::view(
                 card,
-                &self.set,
-                &self.root,
+                self.card_set(d),
+                self.card_root(d),
                 px(width),
                 format!("draft-{}-{id}", d.id),
                 window,
@@ -217,23 +240,18 @@ impl DraftView {
                 .cursor_pointer()
                 .border_1()
                 .border_color(if selected || d.watched.contains(&id) { c.text_accent } else { c.border_variant })
+                .when(selected, |el| el.bg(c.ghost_element_selected))
                 .hover(|h| h.bg(c.ghost_element_hover).border_color(c.text_accent))
-                .child(image)
-                .on_hover(cx.listener(move |v, over: &bool, _, cx| v.preview_hover(id, *over, cx)))
+                .child(
+                    div().relative().child(image).when(self.edit(d, id).is_some(), |el| el.child(edited_mark(width))),
+                )
+                .on_hover(cx.listener(move |v, over: &bool, _, cx| v.hovered(id, *over, cx)))
                 .on_click(cx.listener(move |v, event: &ClickEvent, _, cx| {
-                    if event.click_count() == 2 && v.page == Page::Table && v.focus == Some(id) {
-                        if let Err(e) = v.choose(id, true, cx) {
-                            v.error = Some(format!("{e:#}"));
-                        }
-                        cx.notify();
-                        return;
-                    }
-                    v.focus = Some(id);
-                    v.back = false;
+                    v.click_offer(id, event.click_count(), cx);
                     cx.notify();
                 }));
             if arena && self.page == Page::Table {
-                tile = tile.child(row().justify_center().child(note(format!("{}  ·  Inspect", index + 1), cx)));
+                tile = tile.child(row().justify_center().child(note(format!("{}", index + 1), cx)));
             }
             if arena && self.explain_offers {
                 tile = tile.child(self.offer_details(d, id, cx));
@@ -245,7 +263,7 @@ impl DraftView {
             } else if let Some(rank) = d.guide.iter().position(|k| *k == d.deal.copies[id]) {
                 tile = tile.child(note(format!("Guide #{}", rank + 1), cx));
             }
-            grid = grid.child(tile);
+            grid = grid.child(self.with_menu(tile, menu::Target::Card(id), cx));
         }
         if arena {
             stack()
@@ -342,23 +360,16 @@ impl DraftView {
             );
         }
         if let Some(turn) = d.turn(0) {
-            if !self.pins.is_empty() {
-                page = page.child(self.comparison(d, window, cx));
-            }
             let hint = if arena {
-                "1–3 inspect · P pins · Double-click or Enter to pick · Shift+Enter for sideboard"
+                "1–3 or click to select · Double-click or Enter to pick, Shift+Enter for the sideboard · \
+                 Right-click for more"
             } else {
-                "Click to inspect · P pins for comparison · Double-click or Enter to pick · Shift+Enter for sideboard"
+                "Hover to see a card · Double-click or select and press Enter to pick, Shift+Enter for the \
+                 sideboard · Right-click for more"
             };
             page = page.child(note(hint, cx)).child(self.grid(d, &turn.offered, None, window, cx));
         } else if !d.complete() {
             page = page.child(note("Pick saved. Waiting for the other seats…", cx));
-        }
-        if self.rail(window).is_none()
-            && let Some(id) = self.focus
-            && !d.pool(0).contains(&id)
-        {
-            page = page.child(self.inspector(d, id, window, cx));
         }
         if !d.complete() && self.collapsed {
             return page;
@@ -366,63 +377,9 @@ impl DraftView {
         if self.rail(window).is_none() {
             page = page.child(self.charts(d, cx));
         }
-        let b = &d.working;
-        let mut controls = row()
-            .child(button(cx, "suggest", "Suggest lands", false, |v, cx| {
-                v.hand.clear();
-                v.change(cx, |d| {
-                    d.working.basics = deck::suggest(d, &d.working.main);
-                    Ok(())
-                })
-            }))
-            .child(button(cx, "hand", "Draw seven", false, |v, _| {
-                if let Some(d) = &v.current {
-                    v.hand = opening(d);
-                }
-                Ok(())
-            }));
-        if d.complete() {
-            if b.main.is_empty() && b.basics == [0; 5] {
-                controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| {
-                    let d = v.current.as_ref().unwrap();
-                    let suggested = deck::local_build(d, 0);
-                    v.edit_deck(cx, |b| {
-                        b.main = suggested.main;
-                        b.basics = suggested.basics;
-                    })
-                }));
-            }
-            controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx))).child(
-                button(cx, "reveal", "Reveal table →", false, |v, cx| {
-                    v.change(cx, |d| {
-                        d.revealed = true;
-                        Ok(())
-                    })?;
-                    v.navigate(Page::Results);
-                    Ok(())
-                }),
-            );
-        }
-        let mut lands = row();
-        let basics = self.basics();
-        for (i, basic) in basics.iter().enumerate() {
-            lands = lands.child(
-                row()
-                    .gap_1()
-                    .child(button(cx, ("minus", i), "−", false, move |v, cx| {
-                        v.edit_deck(cx, |b| b.basics[i] = b.basics[i].saturating_sub(1))
-                    }))
-                    .child(format!("{} {basic}", b.basics[i]))
-                    .child(button(cx, ("plus", i), "+", false, move |v, cx| v.edit_deck(cx, |b| b.basics[i] += 1))),
-            );
-        }
-        page = page.child(self.builder(d, controls, lands, window, cx));
-        if self.rail(window).is_none()
-            && let Some(id) = self.focus
-            && d.pool(0).contains(&id)
-        {
-            page = page.child(self.inspector(d, id, window, cx));
-        }
-        page
+        page.child(self.builder(d, window, cx))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -12,6 +12,41 @@ fn owner(s: &Source) -> String {
 fn seat_name(s: usize) -> String {
     if s == 0 { "Human".into() } else { format!("Seat {}", s + 1) }
 }
+/// The pick order's sources, in order. Non-LLM bots follow fixed rules,
+/// so their picks are never offered as an order.
+pub(super) const SOURCES: [(Filter, &str); 3] =
+    [(Filter::Human, "Human"), (Filter::Llm, "LLMs"), (Filter::Both, "Human · LLM breaks ties")];
+/// The source shown: an old view state's non-LLM bots show people's.
+pub(super) fn shown_filter(filter: Filter) -> Filter {
+    if filter == Filter::Local { Filter::Human } else { filter }
+}
+/// A card's score in `filter`'s order: in the combined order, a dash for
+/// a card no person was offered (it sits by the LLMs' order).
+pub(super) fn rank_score(r: &ranking::Row, filter: Filter, decimals: usize) -> String {
+    if filter == Filter::Both && r.human == 0 { "—".into() } else { format!("{:.decimals$}%", r.score * 100.) }
+}
+/// A card's figures in the pick order: score, picks and offers, average
+/// pick, first picks (a dash for none), main-deck share and revision; in
+/// the combined order, the LLMs' tiebreak or that no person has rated it.
+pub(super) fn rank_figures(r: &ranking::Row, filter: Filter) -> String {
+    let avg = if r.picked > 0 { format!("{:.1}", r.average) } else { "—".to_string() };
+    let first = if r.first > 0 { r.first.to_string() } else { "—".to_string() };
+    let mut text = format!(
+        "{}   ·   {} picks / {} offers   ·   Avg {avg}   ·   First picks {first}   ·   Main {}/{}   ·   rev {}",
+        rank_score(r, filter, 0),
+        r.picked,
+        r.offered,
+        r.played,
+        r.built,
+        &r.revision[..r.revision.len().min(6)]
+    );
+    if filter == Filter::Both && r.human == 0 {
+        text.push_str("   ·   not yet offered to a person · LLM order");
+    } else if filter == Filter::Both && r.llm > 0 {
+        text.push_str(&format!("   ·   LLM {:.0}%", r.tiebreak * 100.));
+    }
+    text
+}
 impl DraftView {
     fn seats(&self, cx: &Context<Self>, compare: bool) -> Div {
         let prefix = if compare { "compare" } else { "seat" };
@@ -25,7 +60,6 @@ impl DraftView {
                     v.version = None;
                     v.focus = None;
                     v.hover = None;
-                    v.back = false;
                 }
                 Ok(())
             })
@@ -57,7 +91,7 @@ impl DraftView {
                 )
             })));
         }
-        let text = deck::list_with_names(d, b, |id| self.name(d, id), self.basics());
+        let text = deck::list_with_names(d, b, |id| self.name(d, id), self.basics(d));
         let export = deck::list(d, b);
         let mut actions =
             row().child(button(cx, ("copy-deck", usize::from(primary)), "Copy deck", false, move |v, cx| {
@@ -108,7 +142,15 @@ impl DraftView {
         let done = (0..SEATS).filter(|&s| d.latest(s).is_some()).count();
         stack()
             .gap_3()
-            .child(row().child(heading(format!("{} · {done} of 8 decks", d.deal.name))).child(self.controls(d, cx)))
+            .child(
+                row()
+                    .child(heading(format!("{} · {done} of 8 decks", d.deal.name)))
+                    .child(self.controls(d, cx))
+                    .children(
+                        d.latest(0)
+                            .map(|_| button(cx, "play-deck", "Play this deck →", true, |v, cx| v.play_deck(cx))),
+                    ),
+            )
             .child(self.seats(cx, false))
             .child(self.seats(cx, true))
             .child(row().items_start().child(self.deck_panel(d, self.seat, true, cx)).child(self.deck_panel(
@@ -126,7 +168,6 @@ impl DraftView {
             self.pos = p.round * d.deal.size() + p.number;
             self.focus = None;
             self.hover = None;
-            self.back = false;
             let visits = d
                 .picks
                 .iter()
@@ -160,7 +201,6 @@ impl DraftView {
                 v.pos = pos;
                 v.hover = None;
                 v.focus = None;
-                v.back = false;
                 Ok(())
             }));
         }
@@ -191,15 +231,10 @@ impl DraftView {
                 })
             })));
         }
-        if self.rail(window).is_none()
-            && let Some(id) = self.focus
-        {
-            page = page.child(self.inspector(d, id, window, cx));
-        }
         page.child(self.grid(d, &p.offered, Some(p.chosen), window, cx))
     }
     pub(super) fn guide(&self, deal: &Deal) -> Vec<String> {
-        ranking::rank(&self.history, self.filter)
+        ranking::rank(&self.history, shown_filter(self.filter))
             .into_iter()
             .filter(|r| deal.cards.get(&r.stem).is_some_and(|c| ranking::revision(c, &deal.keywords) == r.revision))
             .map(|r| r.stem)
@@ -212,25 +247,14 @@ impl DraftView {
             self.set.name.clone(),
             cx,
         ));
-        page = page.child(
-            row().children(
-                [
-                    (Filter::Human, "Human"),
-                    (Filter::Llm, "LLMs"),
-                    (Filter::Both, "Human + LLM"),
-                    (Filter::Local, "Local bots"),
-                ]
-                .into_iter()
-                .enumerate()
-                .map(|(i, (f, label))| {
-                    button(cx, ("filter", i), label, self.filter == f, move |v, _| {
-                        v.filter = f;
-                        Ok(())
-                    })
-                }),
-            ),
-        );
-        let mut rows = ranking::rank(&self.history, self.filter);
+        let filter = shown_filter(self.filter);
+        page = page.child(row().children(SOURCES.into_iter().enumerate().map(|(i, (f, label))| {
+            button(cx, ("filter", i), label, filter == f, move |v, _| {
+                v.filter = f;
+                Ok(())
+            })
+        })));
+        let mut rows = ranking::rank(&self.history, filter);
         if rows.is_empty() && !analytics {
             return page.child(note(
                 "No recorded comparisons for this group yet. Complete a blind draft to populate the ranking.",
@@ -242,10 +266,8 @@ impl DraftView {
             for d in self.history.iter().filter(|d| d.complete() && !d.excluded && d.guide.is_empty()) {
                 for b in (0..SEATS).filter_map(|s| d.latest(s)) {
                     if !matches!(
-                        (&b.source, self.filter),
-                        (Source::Human, Filter::Human | Filter::Both)
-                            | (Source::Local, Filter::Local)
-                            | (Source::Llm(_), Filter::Llm | Filter::Both)
+                        (&b.source, filter),
+                        (Source::Human, Filter::Human | Filter::Both) | (Source::Llm(_), Filter::Llm | Filter::Both)
                     ) {
                         continue;
                     }
@@ -268,7 +290,7 @@ impl DraftView {
             let text = rows
                 .iter()
                 .enumerate()
-                .map(|(i, r)| format!("{}\t{}\t{:.1}%\t{}", i + 1, r.name, r.score * 100., r.revision))
+                .map(|(i, r)| format!("{}\t{}\t{}\t{}", i + 1, r.name, rank_score(r, filter, 1), r.revision))
                 .collect::<Vec<_>>()
                 .join("\n");
             page = page.child(
@@ -278,15 +300,23 @@ impl DraftView {
                         v.notice = "Ranking copied.".into();
                         Ok(())
                     }))
-                    .child(note("Use these rankings in New event. Human and LLM groups have equal weight.", cx)),
+                    .child(note("Use these rankings in New event.", cx)),
             );
+            page = page.child(note(
+                if filter == Filter::Both {
+                    "People’s picks rank the cards; LLM picks only break ties. Early picks count more."
+                } else {
+                    "Early picks count more: the first pick of a draft in full, later picks less."
+                },
+                cx,
+            ));
         }
         page=page.child(note("* Small sample. Forced picks, assisted drafts and excluded drafts don’t affect ranking. Revisions are scored separately.",cx));
         let names = crate::card_names::locale(&self.set);
         for (i, r) in rows.into_iter().enumerate() {
+            let figures = rank_figures(&r, filter);
             let stem = r.stem;
             let card = self.legacy.card(&self.history[r.draft_index].deal, &stem);
-            let avg = if r.picked > 0 { format!("{:.1}", r.average) } else { "—".to_string() };
             let name = format!("{}. {}{}", i + 1, names.full_name(card), if r.provisional { " *" } else { "" });
             page = page.child(
                 row()
@@ -296,18 +326,7 @@ impl DraftView {
                         cx.emit(DraftEvent::Open(p));
                         Ok(())
                     }))
-                    .child(note(
-                        format!(
-                            "{:.0}%   ·   {} picks / {} offers   ·   Avg {avg}   ·   Main {}/{}   ·   rev {}",
-                            r.score * 100.,
-                            r.picked,
-                            r.offered,
-                            r.played,
-                            r.built,
-                            &r.revision[..6]
-                        ),
-                        cx,
-                    )),
+                    .child(note(figures, cx)),
             );
         }
         page

@@ -1,0 +1,284 @@
+//! Where Play Mode's writes go, and who tells it about changes.
+//!
+//! - The limited set while an editor window has it open: that editor's
+//!   watcher reports changes to the view (`watch.rs`), its history commits
+//!   the `drafts/` and `games/` files Play Mode writes (coalesced with its
+//!   other edits, which also schedules GitHub sync), and Edit Card opens
+//!   the card there.
+//! - The limited set while no editor has it open: Play Mode watches the
+//!   set itself and commits its own writes, once they settle as the
+//!   editor's do, with `card::play::commit_set_files`: only those files,
+//!   never the set's lock. GitHub gets them the next time the set is open
+//!   in an editor. Edit Card opens the set in an editor first.
+//! - The Play library: watched, and committed to its own history.
+//!
+//! The route is chosen when a write is committed, not when it happened: a
+//! write waiting when an editor opens the set goes to that editor's
+//! history, and one an editor was waiting on when it closed is committed
+//! by it as it closes (`Workspace::editor_closed`), so nothing is lost or
+//! committed twice.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use card::history;
+use gpui_kit::*;
+
+use super::super::{Workspace, switcher, watch};
+use super::Simulator;
+
+/// A folder watched, and the task taking in its bursts of changes.
+type Watch = (notify::RecommendedWatcher, Task<()>);
+
+#[derive(Default)]
+pub(super) struct Routes {
+    /// Files Play Mode commits itself, set-relative, by set folder: no
+    /// editor had the set open when they were written.
+    pending: BTreeMap<PathBuf, BTreeSet<String>>,
+    first: Option<Instant>,
+    commit: Option<Task<()>>,
+    library_first: Option<Instant>,
+    library_commit: Option<Task<()>>,
+    /// The limited set, while it is selected.
+    watch: Option<Watch>,
+    library_watch: Option<Watch>,
+    /// A card to open once its set is open in the editor opened for it.
+    open_card: Option<Subscription>,
+}
+
+/// The set folder `path` is in: the nearest one with a `set.toml`.
+fn set_of(path: &Path) -> Option<PathBuf> {
+    path.ancestors().skip(1).find(|dir| dir.join(card::project::SET_FILE).is_file()).map(Path::to_path_buf)
+}
+
+impl Simulator {
+    /// The limited set's `file` changed: to its editor's history, or into
+    /// Play Mode's own commit once edits settle.
+    pub(super) fn set_file_changed(&mut self, root: PathBuf, file: String, cx: &mut Context<Self>) {
+        if let Some((_, editor)) = switcher::editor_for(&root, None, cx) {
+            editor.update(cx, |this, cx| this.schedule_history_commit(&[root.join(&file)], &root, cx));
+            return;
+        }
+        self.routes.pending.entry(root).or_default().insert(file);
+        let now = Instant::now();
+        let first = *self.routes.first.get_or_insert(now);
+        let wait = history::commit_due(first, now).saturating_duration_since(now);
+        self.routes.commit = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            this.update(cx, |this, cx| this.commit_set_files(cx)).ok();
+        }));
+    }
+
+    /// Commits what waits, each set's files to its editor's history if one
+    /// has opened it meanwhile, else to the set's history from here.
+    fn commit_set_files(&mut self, cx: &mut Context<Self>) {
+        for (root, files) in self.take_pending(cx) {
+            cx.background_spawn(async move { commit(&root, &files) }).detach();
+        }
+    }
+
+    /// The waiting files no editor took over, by set; the editors' handed
+    /// to them.
+    fn take_pending(&mut self, cx: &mut App) -> Vec<(PathBuf, Vec<String>)> {
+        self.routes.first = None;
+        self.routes.commit = None;
+        let mut own = Vec::new();
+        for (root, files) in std::mem::take(&mut self.routes.pending) {
+            if let Some((_, editor)) = switcher::editor_for(&root, None, cx) {
+                let paths: Vec<PathBuf> = files.iter().map(|file| root.join(file)).collect();
+                editor.update(cx, |this, cx| this.schedule_history_commit(&paths, &root, cx));
+            } else {
+                own.push((root, files.into_iter().collect()));
+            }
+        }
+        own
+    }
+
+    /// The library changed: commit it once edits settle.
+    pub(super) fn library_changed(&mut self, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let first = *self.routes.library_first.get_or_insert(now);
+        let wait = history::commit_due(first, now).saturating_duration_since(now);
+        self.routes.library_commit = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            this.update(cx, |this, cx| {
+                this.routes.library_first = None;
+                if let Some(library) = this.view.read(cx).library().cloned() {
+                    cx.background_spawn(async move { commit_library(&library) }).detach();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// Commits everything waiting, here and now: the window closes or the
+    /// app quits.
+    pub(super) fn commit_now(&mut self, cx: &mut App) {
+        for (root, files) in self.take_pending(cx) {
+            commit(&root, &files);
+        }
+        self.routes.library_first = None;
+        self.routes.library_commit = None;
+        if let Some(library) = self.view.read(cx).library() {
+            commit_library(library);
+        }
+    }
+
+    /// Watches the limited set at `root` (none: stops). Its changes reach
+    /// the view from here only while no editor has the set open; an
+    /// editor's own watcher reports them otherwise.
+    pub(super) fn watch_limited(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
+        self.routes.watch = root.and_then(|root| {
+            let watched = root.clone();
+            self.watch(&watched, cx, move |this, paths, cx| {
+                if switcher::editor_for(&root, None, cx).is_none() {
+                    this.limited_changed(&root, paths, cx);
+                }
+            })
+        });
+    }
+
+    pub(super) fn watch_library(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = self.view.read(cx).library().map(|library| library.root().to_path_buf()) else { return };
+        self.routes.library_watch = self.watch(&root, cx, |this, paths, cx| {
+            this.view.update(cx, |view, cx| view.library_changed(&paths, cx));
+            this.library_changed(cx);
+        });
+    }
+
+    fn watch(
+        &mut self,
+        root: &Path,
+        cx: &mut Context<Self>,
+        changed: impl Fn(&mut Self, HashSet<PathBuf>, &mut Context<Self>) + 'static,
+    ) -> Option<Watch> {
+        // As the editors' in tests: a watcher's thread can't wake the
+        // test scheduler's tasks.
+        if cfg!(test) {
+            return None;
+        }
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        let watcher = match watch::start(root, tx) {
+            Ok(watcher) => watcher,
+            Err(err) => {
+                eprintln!("mtg-ai-set-creator: Play Mode can't watch {}: {err}", root.display());
+                return None;
+            }
+        };
+        let task = cx.spawn(async move |this, cx| {
+            let executor = cx.background_executor().clone();
+            let mut since = Instant::now();
+            while let Some(paths) = watch::next_burst(&mut rx, since, |wait| executor.timer(wait)).await {
+                if this.update(cx, |this, cx| changed(this, paths, cx)).is_err() {
+                    break;
+                }
+                since = Instant::now();
+            }
+        });
+        Some((watcher, task))
+    }
+
+    /// The limited set's files changed with no editor open on it: the
+    /// view follows them as it follows an editor's watcher.
+    fn limited_changed(&mut self, root: &Path, paths: HashSet<PathBuf>, cx: &mut Context<Self>) {
+        if self.view.read(cx).limited() != Some(root) {
+            return;
+        }
+        let read_with_set =
+            [card::folders::keywords_dir(root), root.join(card::lang::LOCALES_DIR), root.join(card::card_types::DIR)];
+        let set_changed = paths.contains(&root.join(card::project::SET_FILE))
+            || paths.iter().any(|path| read_with_set.iter().any(|dir| path.starts_with(dir)));
+        let set = set_changed.then(|| card::project::load_set(root).ok()).flatten();
+        let cards = card::folders::cards_dir(root);
+        let cards_changed = paths
+            .iter()
+            .any(|path| card::project::is_card_file(path) || (path.starts_with(&cards) && path.extension().is_none()));
+        self.view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
+    }
+
+    /// Edit Card: in the editor that has the card's set open, else in one
+    /// opened on the set as File ▸ Open Recent opens it (an empty editor
+    /// window's, else a new window; asking first if another app has the
+    /// set open), once the set is open.
+    pub(super) fn open_card(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !card::project::is_card_file(&path) {
+            return;
+        }
+        let Some(root) = set_of(&path).map(|root| card::platform::canonical_or_same(&root)) else { return };
+        let opened = match switcher::editor_for(&root, None, cx) {
+            Some(editor) => Some(editor),
+            None => match switcher::editor_without_set(cx) {
+                Some((handle, editor)) => {
+                    let to = root.clone();
+                    handle
+                        .update(cx, |_, window, cx| editor.update(cx, |this, cx| this.switch_to(to, window, cx)))
+                        .ok();
+                    Some((handle, editor))
+                }
+                None => match crate::open_set_window(root.clone(), cx) {
+                    Ok(opened) => {
+                        // A watcher's thread can't wake a test's tasks.
+                        #[cfg(test)]
+                        opened.1.update(cx, |this, _| {
+                            this._watcher = None;
+                            this._watch_task = None;
+                        });
+                        Some(opened)
+                    }
+                    Err(err) => {
+                        eprintln!("mtg-ai-set-creator: can't open a window: {err:#}");
+                        None
+                    }
+                },
+            },
+        };
+        let Some((handle, editor)) = opened else { return };
+        if ready(&editor, &root, cx) {
+            self.routes.open_card = None;
+            return show(handle, editor, path, cx);
+        }
+        self.routes.open_card = Some(cx.observe(&editor, move |this, editor, cx| {
+            if ready(&editor, &root, cx) {
+                this.routes.open_card = None;
+                let path = path.clone();
+                cx.defer(move |cx| show(handle, editor, path, cx));
+            }
+        }));
+    }
+}
+
+/// Whether `editor` has the set at `root` open (not still asking).
+fn ready(editor: &Entity<Workspace>, root: &Path, cx: &App) -> bool {
+    let this = editor.read(cx);
+    this.has_set_open() && this.root(cx) == root
+}
+
+/// Shows `path` in `editor`, its window in front.
+fn show(handle: AnyWindowHandle, editor: Entity<Workspace>, path: PathBuf, cx: &mut App) {
+    handle
+        .update(cx, |_, window, cx| {
+            window.activate_window();
+            editor.update(cx, |this, cx| this.open_path(path, window, cx));
+        })
+        .ok();
+}
+
+/// Commits a set's Play Mode files to its history, nothing else.
+fn commit(root: &Path, files: &[String]) {
+    let message = history::describe("Play Mode: save", files);
+    match card::play::commit_set_files(root, files, &message) {
+        Ok(card::play::SetCommit::Deferred(holder)) => {
+            // Another app has the set open: its editor commits them.
+            eprintln!("mtg-ai-set-creator: {} is open in {holder:?}; it commits Play Mode's files", root.display());
+        }
+        Ok(_) => {}
+        Err(err) => eprintln!("mtg-ai-set-creator: Play Mode can't commit in {}: {err:#}", root.display()),
+    }
+}
+
+fn commit_library(library: &card::play::Library) {
+    if let Err(err) = library.commit(None) {
+        eprintln!("mtg-ai-set-creator: the Play library: {err:#}");
+    }
+}

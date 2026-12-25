@@ -546,7 +546,6 @@ pub static COMMANDS: &[Command] = &[
     command("View: Mana Cost Overview", When::Always, || Box::new(OpenManaCosts)).menu(ViewMenu, 33),
     command("View: Issues", When::Always, || Box::new(OpenIssues)).menu(ViewMenu, 34),
     command("View: Set News", When::Always, || Box::new(OpenNews)).menu(ViewMenu, 35),
-    command("View: Draft Simulator", When::Always, || Box::new(OpenDrafts)).menu(ViewMenu, 36),
     command("Agent: Review Flagged Cards", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai(),
     command("Card: Suggest Text for Missing Fields", When::Card, || Box::new(SuggestMissingFields))
         .menu(CardMenu, 100)
@@ -687,6 +686,9 @@ pub static COMMANDS: &[Command] = &[
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
     command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}"),
+    // Play Mode's own window (workspace/drafts.rs). Windows and Linux draw
+    // it as a button of its own in the bar (`menu_bar.rs`), not in a menu.
+    command("App: Play Mode", When::Always, || Box::new(OpenDrafts)).menu(AppMenu, 7).separated(),
     command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).separated().label("Settings…"),
     command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
     // Edit: the text fields' own actions, so menu-only.

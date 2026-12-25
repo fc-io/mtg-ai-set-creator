@@ -4,6 +4,10 @@
 //! lay it out ([`layout`]): no application menu, so About goes last in
 //! Help and Settings… and Exit last in File, and shortcuts read Ctrl+…
 //! ([`shortcut`]). The title bar draws it (`workspace/menu_bar.rs`).
+//!
+//! Play Mode, the application menu's other item, is no menu item here: the
+//! bar draws it as a button of its own after the titles ([`PLAY_MODE`]),
+//! which never folds into the ☰ button.
 
 use gpui_kit::*;
 
@@ -144,11 +148,21 @@ fn items(
         .collect()
 }
 
+/// The bar's button after the titles: it opens Play Mode's window, and
+/// stays when the titles fold.
+pub const PLAY_MODE: &str = "Play Mode";
+
 /// Roughly how wide the titles are drawn: whether they fit in `room`, or
-/// the bar folds them into one ☰ button.
+/// the bar folds them into one ☰ button. The Play Mode button is drawn
+/// either way: `room` leaves it out ([`play_mode_width`]).
 pub fn fits(menus: &[MenuBar], room: Pixels) -> bool {
     let width: f32 = menus.iter().map(|menu| menu.title().chars().count() as f32 * 7.5 + 18.).sum();
     px(width) <= room
+}
+
+/// Roughly how wide the Play Mode button is drawn, with its gap.
+pub fn play_mode_width() -> Pixels {
+    px(PLAY_MODE.chars().count() as f32 * 7.5 + 40.)
 }
 
 /// The menus as text, one item a line, a grayed-out one in parentheses
@@ -221,6 +235,8 @@ mod tests {
             format!("AI Prompts\nOpen Source Licenses…\n---\nAbout {}\n", crate::build_info::current().full_name());
         assert!(menu(&dump, "Help").ends_with(&about), "{dump}");
         assert!(!dump.contains("Quit"));
+        // Play Mode is the bar's own button, in no menu.
+        assert!(!dump.contains(super::PLAY_MODE), "{dump}");
         // Open Recent with no recent sets: More… alone.
         assert!(menu(&dump, "File").contains("Open Set Folder…\nOpen Recent ▸\nMore…\nOpen Sample Set\n"));
     }

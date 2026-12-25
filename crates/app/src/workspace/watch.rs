@@ -30,7 +30,7 @@ fn is_ignored(path: &Path) -> bool {
 }
 
 /// Starts watching `root` recursively, sending each relevant event's paths.
-fn start(
+pub(super) fn start(
     root: &Path,
     tx: futures::channel::mpsc::UnboundedSender<Event>,
 ) -> notify::Result<notify::RecommendedWatcher> {
@@ -55,7 +55,7 @@ fn start(
 /// counts from `since` at the earliest (when the app finished the last
 /// one), so what came meanwhile settles first and the window draws
 /// between the two.
-async fn next_burst<F: std::future::Future<Output = ()>>(
+pub(super) async fn next_burst<F: std::future::Future<Output = ()>>(
     rx: &mut futures::channel::mpsc::UnboundedReceiver<Event>,
     since: Instant,
     sleep: impl Fn(std::time::Duration) -> F,
@@ -169,11 +169,9 @@ impl Workspace {
         if card_gone || paths.iter().any(|path| path.starts_with(&reviews_dir) || reviews_dir.starts_with(path)) {
             self.reviews_changed(cx);
         }
+        // Play Mode drafting in this set: this watcher reports to it while
+        // the set is open here (`drafts.rs`).
         if let Some(view) = super::drafts::draft_view(&root, cx) {
-            if set_changed && let Some(handle) = super::draft_window(&root, cx) {
-                let title = format!("Draft Simulator — {}", self.project.read(cx).display_name());
-                handle.update(cx, |_, window, _| window.set_window_title(&title)).ok();
-            }
             let set = set_changed.then(|| self.project.read(cx).set.clone());
             view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
         }

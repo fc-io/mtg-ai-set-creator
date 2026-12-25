@@ -238,3 +238,24 @@ fn sealed_build_gets_only_its_pool_and_arena_never_signals_a_pass() {
     assert_eq!(view["offered"].as_array().unwrap().len(), 3);
     assert!(view.get("passing").is_none() && view.get("guide").is_none());
 }
+
+#[test]
+fn a_draft_asks_the_model_chosen_at_setup_and_an_old_one_resumes_by_label() {
+    let default = Choice::new(Engine::Claude, "opus");
+    let all = |_: Engine| true;
+    // Chosen at setup: that model, whatever the default is now.
+    let chosen = Draft { model: "Codex · gpt-test".into(), model_key: Some("codex:gpt-test".into()), ..table() };
+    let choice = choose_for(&chosen, Some(default.clone()), all).unwrap();
+    assert_eq!((choice.engine, choice.model.as_str()), (Engine::Codex, "gpt-test"));
+    assert_eq!(choice.label(None), chosen.model);
+    assert_eq!(choice.key(), "codex:gpt-test");
+    // Its CLI gone: no model, not the default in its place.
+    assert_eq!(choose_for(&chosen, Some(default.clone()), |engine| engine != Engine::Codex), None);
+    assert_eq!(choose_for(&Draft { model_key: Some("stub:".into()), ..table() }, None, all), None);
+    // A draft from before the key: the default while it has the draft's label.
+    let old = Draft { model: default.label(None), model_key: None, ..table() };
+    assert_eq!(choose_for(&old, Some(default.clone()), all), Some(default.clone()));
+    let changed = Choice::new(Engine::Claude, "sonnet");
+    assert_eq!(choose_for(&old, Some(changed), all), None);
+    assert_eq!(choose_for(&old, None, all), None);
+}

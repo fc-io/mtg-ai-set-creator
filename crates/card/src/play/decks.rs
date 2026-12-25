@@ -1,0 +1,218 @@
+//! The library's decks: `decks/<stem>.toml` ([`crate::decks`]). A deck's
+//! stem never changes once made, so the games played with it
+//! ([`crate::game::SavedDeck`]) keep finding it: renaming changes its name
+//! only. Deleting moves its file into the library's archive
+//! (`.mtg/archive/`, [`crate::archive`]), from where it can be restored.
+
+use std::collections::BTreeSet;
+
+use anyhow::{Context as _, Result, ensure};
+
+use super::{Library, Pool, Sets, deck_file};
+use crate::archive::{self, Archive};
+use crate::decks::{self as files, DeckFile, Part};
+use crate::mana::{self, ManaColor};
+
+const MAX_NAME: usize = 200;
+
+/// A deck as the library lists it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DeckSummary {
+    pub stem: String,
+    /// Its name, or its stem when it has none.
+    pub name: String,
+    /// Cards in the main deck, added basics included.
+    pub main: usize,
+    pub sideboard: usize,
+    /// WUBRG order: the colors of its main deck's mana costs and added
+    /// basics.
+    pub colors: Vec<ManaColor>,
+    /// What it doesn't respect or can't find ([`files::check`]): first a
+    /// line for each set it names whose cards aren't in the pool (unknown,
+    /// missing, or not used for constructed), in place of a line per card.
+    pub hints: Vec<String>,
+    /// Why the file doesn't read; everything else is then empty.
+    pub error: Option<String>,
+}
+
+impl DeckSummary {
+    /// The summary of `deck` (saved as `stem`) against the pool: for the
+    /// deck being edited, without reading its file again.
+    pub fn of(stem: &str, deck: &DeckFile, sets: &Sets, pool: &Pool) -> DeckSummary {
+        let mut colors = BTreeSet::new();
+        for line in deck.lines(Part::Main).0 {
+            if let Some(card) = pool.get(&line.key()) {
+                colors.extend(mana::colors(&card.colour_costs()));
+            }
+        }
+        let wubrg = [ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green];
+        colors.extend(deck.basics.counts().iter().zip(wubrg).filter(|(n, _)| **n > 0).map(|(_, color)| color));
+        let missing = set_hints(deck, sets);
+        let mut hints: Vec<String> = missing.iter().map(|(_, hint)| hint.clone()).collect();
+        let left_out = |hint: &String| missing.iter().any(|(code, _)| hint.starts_with(&format!("No card \"{code}:")));
+        hints.extend(files::check(deck, &pool.cards).into_iter().filter(|hint| !left_out(hint)));
+        DeckSummary {
+            stem: stem.to_owned(),
+            name: shown(deck, stem),
+            main: deck.main_count(),
+            sideboard: deck.sideboard_count(),
+            colors: colors.into_iter().collect(),
+            hints,
+            error: None,
+        }
+    }
+}
+
+/// The deck's name, or its stem.
+pub(super) fn shown(deck: &DeckFile, stem: &str) -> String {
+    match deck.name.trim() {
+        "" => stem.to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+/// A deck name as given: trimmed, not empty, not overlong.
+fn clean_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    ensure!(!name.is_empty(), "A deck needs a name.");
+    Ok(name[..name.floor_char_boundary(MAX_NAME)].to_owned())
+}
+
+/// The sets `deck` names whose cards aren't in the pool: each code, with
+/// a hint saying why.
+pub(super) fn set_hints(deck: &DeckFile, sets: &Sets) -> Vec<(String, String)> {
+    let codes: BTreeSet<String> =
+        [Part::Main, Part::Sideboard].into_iter().flat_map(|part| deck.lines(part).0).filter_map(|l| l.set).collect();
+    codes
+        .into_iter()
+        .filter_map(|code| {
+            let hint = match sets.get(&code) {
+                None => format!("No set has the code {code}: its cards are left out."),
+                Some(set) if set.is_missing() => {
+                    format!("The folder of {} is missing: its cards are left out.", set.label())
+                }
+                Some(set) if !set.constructed => {
+                    format!("{} isn't used for constructed: its cards are left out.", set.label())
+                }
+                Some(_) => return None,
+            };
+            Some((code, hint))
+        })
+        .collect()
+}
+
+/// An archive entry's id is one plain folder name.
+fn plain_id(id: &str) -> bool {
+    !id.is_empty() && !id.starts_with('.') && !id.contains(['/', '\\', ':', '\0'])
+}
+
+impl Library {
+    /// Every deck, sorted by stem, each summed up against the pool. A
+    /// deck that doesn't read is listed with its error, so it can be
+    /// opened and fixed.
+    pub fn decks(&self, sets: &Sets, pool: &Pool) -> Vec<DeckSummary> {
+        files::stems(&self.root)
+            .into_iter()
+            .map(|stem| match self.deck(&stem) {
+                Ok(deck) => DeckSummary::of(&stem, &deck, sets, pool),
+                Err(err) => {
+                    DeckSummary { name: stem.clone(), stem, error: Some(format!("{err:#}")), ..Default::default() }
+                }
+            })
+            .collect()
+    }
+
+    pub fn deck(&self, stem: &str) -> Result<DeckFile> {
+        files::read(&self.root, stem)
+    }
+
+    /// The deck's name for messages: its name, else its stem.
+    pub(super) fn deck_name(&self, stem: &str) -> String {
+        self.deck(stem).map(|deck| shown(&deck, stem)).unwrap_or_else(|_| stem.to_owned())
+    }
+
+    /// Writes the deck without committing: the deck builder's autosave.
+    /// [`Self::commit`] records it once the edits settle.
+    pub fn save_deck(&self, stem: &str, deck: &DeckFile) -> Result<()> {
+        files::write(&self.root, stem, deck)
+    }
+
+    /// [`Self::save_deck`], committed as "Save deck Burn".
+    pub fn save_deck_and_commit(&self, stem: &str, deck: &DeckFile) -> Result<()> {
+        self.save_deck(stem, deck)?;
+        self.commit_only(&format!("Save deck {}", shown(deck, stem)), &[deck_file(stem)])?;
+        Ok(())
+    }
+
+    /// A new, empty deck called `name`, committed; its stem.
+    pub fn new_deck(&self, name: &str) -> Result<String> {
+        let name = clean_name(name)?;
+        let stem = files::new_stem(&self.root, &name);
+        files::write(&self.root, &stem, &DeckFile::named(name.clone()))?;
+        self.commit_only(&format!("Create deck {name}"), &[deck_file(&stem)])?;
+        Ok(stem)
+    }
+
+    /// Gives the deck a new name, committed. Its file keeps its stem.
+    pub fn rename_deck(&self, stem: &str, name: &str) -> Result<()> {
+        let name = clean_name(name)?;
+        let mut deck = self.deck(stem)?;
+        let old = shown(&deck, stem);
+        if deck.name == name {
+            return Ok(());
+        }
+        deck.name = name.clone();
+        files::write(&self.root, stem, &deck)?;
+        self.commit_only(&format!("Rename deck {old} to {name}"), &[deck_file(stem)])?;
+        Ok(())
+    }
+
+    /// A copy of the deck called `name`, in a file of its own, committed;
+    /// the copy's stem.
+    pub fn duplicate_deck(&self, stem: &str, name: &str) -> Result<String> {
+        let name = clean_name(name)?;
+        let mut deck = self.deck(stem)?;
+        let old = shown(&deck, stem);
+        deck.name = name.clone();
+        let copy = files::new_stem(&self.root, &name);
+        files::write(&self.root, &copy, &deck)?;
+        self.commit_only(&format!("Duplicate deck {old} as {name}"), &[deck_file(&copy)])?;
+        Ok(copy)
+    }
+
+    /// Moves the deck's file into the library's archive, committed as
+    /// "Delete deck Burn"; the archive entry's id, for [`Self::restore_deck`].
+    pub fn delete_deck(&self, stem: &str) -> Result<String> {
+        let file = files::path(&self.root, stem);
+        ensure!(files::stem_of(&self.root, &file).as_deref() == Some(stem), "Invalid deck file name: {stem}");
+        let name = self.deck_name(stem);
+        let rel = deck_file(stem);
+        let entry = Archive::new(&self.root).archive(&rel, Some(name.clone()), Vec::new())?;
+        self.commit_only(&format!("Delete deck {name}"), &[rel])?;
+        Ok(entry.id)
+    }
+
+    /// The deleted decks, newest first; [`archive::Entry::card`] holds a
+    /// deck's name.
+    pub fn deleted_decks(&self) -> Vec<archive::Entry> {
+        let dir = format!("{}/", files::DIR);
+        Archive::new(&self.root).list().into_iter().filter(|entry| entry.original.starts_with(&dir)).collect()
+    }
+
+    /// Puts a deleted deck back (under a free stem, `burn-2`, when another
+    /// deck took its own), committed; its stem.
+    pub fn restore_deck(&self, id: &str) -> Result<String> {
+        let archive = Archive::new(&self.root);
+        let entry = Some(id)
+            .filter(|id| plain_id(id))
+            .and_then(|id| archive.entry(id))
+            .filter(|entry| entry.original.starts_with(&format!("{}/", files::DIR)))
+            .context("That deck isn't among the deleted ones.")?;
+        let plan = archive.plan_restore(&entry, |_| None);
+        let stem = files::stem_of(&self.root, &self.root.join(&plan.target)).context("That isn't a deck file.")?;
+        archive.finish_restore(&plan)?;
+        let name = self.deck_name(&stem);
+        self.commit_only(&format!("Restore deck {name}"), &[deck_file(&stem)])?;
+        Ok(stem)
+    }
+}

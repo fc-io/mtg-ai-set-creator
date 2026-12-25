@@ -58,6 +58,8 @@ fn validate(d: &Draft) -> Result<()> {
             ensure!(path.is_empty() || relative(path), "Invalid image path for {stem} in draft");
         }
     }
+    // The set version is passed to git.
+    d.deal.commit.as_deref().map_or(Ok(()), crate::frozen::validate)?;
     Ok(())
 }
 

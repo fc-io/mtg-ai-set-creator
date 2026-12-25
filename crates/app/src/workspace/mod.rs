@@ -140,7 +140,9 @@ pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
 pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
-pub(crate) use drafts::{draft_menus, draft_window};
+pub(crate) use drafts::draft_menus;
+#[cfg(feature = "screenshot")]
+pub(crate) use drafts::{open_play_mode, play_mode};
 pub use duplicate_set::DuplicateSet;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
@@ -618,9 +620,6 @@ impl Workspace {
     /// remembered, its history committed, its watcher, agent reply and art
     /// jobs stopped.
     fn open_claimed(&mut self, root: PathBuf, lock: set_lock::Opened, window: &mut Window, cx: &mut Context<Self>) {
-        if self.has_set_open() && self.root(cx) != root {
-            self.detach_drafts(cx);
-        }
         self.write_all(cx);
         if self.all_items().next().is_some() {
             self.save_session(cx);

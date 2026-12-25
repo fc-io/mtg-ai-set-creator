@@ -1,0 +1,478 @@
+# Play Mode
+
+Play Mode is where you play your sets: draft one in a Booster draft,
+Sealed or Arena event against seven bots, play the decks on a paper-style
+table, and build constructed decks from the cards of several sets.
+
+## Opening Play Mode
+
+- **macOS:** the app menu's **Play Mode** (Card Set Creator ▸ Play Mode).
+- **Windows and Linux:** the **Play Mode** button in the menu bar, after
+  the menus; it stays there when a narrow window folds the menus into ☰.
+- Everywhere: `⌘⇧D` (Ctrl+Shift+D), **Play Mode** in a set's project tree
+  (under `set.toml`) and **App: Play Mode** in the command palette.
+
+Play Mode is a window of its own, one for the app, with or without a set
+open in an editor. Opening it again brings it forward. It stays open
+while editor windows switch sets or close, until you close it (`⌘W`) or
+quit; everything in it saves as it goes, so close it whenever you like and
+pick up from **Home** later. It remembers its size and position.
+**Simulate Draft** on a booster file's tab goes straight to **New event**
+with that booster file; on a print run's tab, with the set's own source.
+
+## Choosing sets
+
+**Home** has three areas: **Limited**, **Games** and **Constructed**.
+
+- **Limited** is one set at a time: you draft in it and play its drafted
+  decks. Pick it under **Set**. The sets listed are those Play Mode knows:
+  the sets open in editor windows (first), your recent sets and the Sample
+  Set. Opening Play Mode from a set's editor picks that set when Play Mode
+  has none yet, and **Simulate Draft** always picks its set. Switching sets
+  leaves an open draft or game the way going Home does: both are saved as
+  they go, and they wait in their set's history on Home.
+- **Constructed** draws from several sets: on Home, turn each set's cards
+  in the constructed pool on or off. A set first seen open in an editor
+  starts in the pool.
+
+A set whose folder is gone (moved, renamed, deleted) shows as missing and
+can't be picked; its cards are left out of the pool, and decks naming them
+show hints rather than errors. Play Mode keeps the sets it knows in the
+Play library's `sets.toml` ([storage](#where-things-are-saved)).
+
+## Choose a format
+
+You and seven opponents each build a Limited deck. A draft compares decks;
+play them against each other on the [Games](#games) page. Try the sample
+set's **draft-night** booster file.
+
+- **Booster draft:** three packs per seat. Pick a card, then pass the
+  remaining pack left, right, then left across the three rounds.
+- **Sealed:** each seat opens six boosters from an independently shuffled
+  copy of the selected runs. A source with six packs is enough for all
+  eight seats. Open the full pool straight in the deck builder. Saved
+  Sealed decks inform future Arena offers without creating artificial picks.
+- **Arena:** choose one of three distinct cards 45 times. Each seat gets
+  its own offers. Nothing passes between seats. Cards can appear again on
+  later picks. Use **Human** (the default) or **LLM** to select the
+  history that weights the offers, not a guide to show to the bots.
+
+### How Arena weights offers
+
+Choose **Uniform** or a history strength from 25% to 100%. The default,
+100%, uses the full adjustment below; 50% halves the adjustment from equal
+odds. **Why these offers?** shows each card’s relative weight, pick rate,
+and main-deck rates for drafted and Sealed copies when available. Counts
+are raw totals, not the group-balanced score. The offer snapshots include
+those figures so later drafts don’t change the explanation. Older saves
+without this evidence still replay their original offers.
+
+Each distinct eligible card starts equally likely, regardless of print
+frequency. Arena uses two kinds of history for the same gameplay revision:
+
+- **Booster and Arena:** the same choices and passes that determine the
+  [pick order](#pick-history-and-pick-order).
+- **Sealed:** the latest saved build for each seat. Arena compares the
+  fraction of a card's copies in the main deck with the fraction of the
+  whole pool that made the deck. For example, playing one of two copies
+  is above average if the player used only a quarter of the pool. Each
+  card counts once per pool. Added basics, unfinished edits and builds
+  that use the entire pool or none of it don't count.
+
+For a card's inclusion rate `x` and the pool's rate `r`, add `x × (1 − r)`
+to its wins and `(1 − x) × r` to its losses. This keeps average inclusion
+neutral. Combine these with picks within each group. The combined history
+is people's alone: offers are weighted, not ordered, so there are no ties
+for LLM picks to break (see [pick order](#pick-history-and-pick-order)).
+Choose **LLM** to weight offers by LLM picks instead. Non-LLM bot decisions
+never affect these offers. Exclude an event on **Home** to leave it out of future deals.
+
+The weight is `1 + (score − 0.5) × n / (n + 12)`. Here `n` counts meaningful
+offers and eligible Sealed pools for the card, using the smaller sample
+when both groups contribute. At 12 observations the effect is half strength.
+Weights stay between 0.5 and 1.5, so low-ranked cards still appear.
+
+Sample three times in proportion to the remaining weights, removing each
+choice until the next trio. Freeze every offer up front. Resuming, replaying
+or choosing **Same offers** keeps those trios even if the rankings change.
+A new Arena uses a fresh seed and the latest eligible history. Completed
+Arena decisions can inform future rankings.
+
+## Where the packs come from
+
+The set decides; there is nothing to keep track of:
+
+- **One booster file** (`boosters/*.toml`): every event uses it. New event
+  shows its name and the [print runs](print-runs.md) it draws from. It
+  deals 24 packs from the runs assigned to its slots, using their
+  collation and its seed. The booster file is not a second pool. Edits to
+  a run's generated copies count; edits to individual packs in a saved
+  booster batch don't. Print extras and tokens aren't picks. A land in a
+  regular slot is a pick.
+- **Several booster files:** pick one under **Boosters**.
+- **No booster file:** all the set's print runs, shuffled together as one
+  pile (its basic-land runs left out), dealt in packs of the size you pick
+  under **Cards per pack**. A booster file gives proper rarity slots:
+  make one with **Print ▸ New Boosters…**.
+- **No print runs at all:** New event asks you to make one first.
+
+Check the deal's packs, copies left over and seed. **Reshuffle** changes
+the deal. Fix a short or stale run before starting. Play Mode never
+modifies the runs. The same card can appear several times, but a physical
+copy is dealt only once. Faces share a copy ID. A draft tracks card
+identities, not individual foil or art variants. Drafts dealt from a
+single print run before this still open, replay and offer **Same packs**.
+
+## Opponents and costs
+
+Choose who drafts against you:
+
+- **LLM bots**, the default when Codex or Claude is set up ([Set Up
+  AI](agent.md)): seven independent seats played by one model. Pick it in
+  the menu beside **LLM bots**, from the same list the agent panel's model
+  menu shows; it starts on the agent's default model, at your usual
+  reasoning effort. The draft keeps that model to its end, whatever the
+  default is meanwhile.
+- **Non-LLM bots** score cards by colors, curve and deck fit, offline and
+  free, and explain each pick. They're the only choice until an AI is set
+  up.
+
+Each LLM seat has a different preference, not assigned colors. On each
+pick it gets its own visible cards, pool, relevant keyword text and latest
+strategy. No editing chat or other players' pools are included. Inspect
+the instructions in **Help ▸ AI Prompts**.
+
+Starting an LLM draft sends that text to your provider; New event says so,
+with the number of requests, whenever LLM bots are chosen. Each pick,
+**including the forced last card**, asks for a brief explanation and a
+fresh assessment of the plan. Each build asks for the list, deck assessment
+and a separate review of how well the drafting strategy worked. Booster
+with 15-card packs and Arena each use **315 pick requests plus 7 builds**.
+Sealed uses **7 builds only**, before retries or rebuilds. Up to three
+requests run at once. Provider charges, usage limits and CLI version
+requirements apply.
+
+**Pause bots** stops pending work. If a timeout or invalid answer stops
+play, resume to retry missing decisions, or explicitly switch to Non-LLM
+bots. Completed picks retain their original source. Opening a saved LLM
+draft never starts paid requests by itself, and a draft whose model's CLI
+is gone waits until it is back (or you finish with Non-LLM bots).
+
+## Draft and build
+
+Hover over any card (an offer, a card in your deck, a pick in Replay, the
+sample hand) to see it large in the preview on the right, with its type
+line and rules text; a double-faced card shows both sides at once. The
+preview keeps the last card you hovered over. In a narrow window it floats
+beside the cards while the pointer is on one. Click an offer to select it,
+then press Enter to pick it for your main deck or Shift+Enter for the
+sideboard; Escape clears the selection. Double-click an offer to pick it
+straight into the main deck. In Arena, 1–3 select a card without picking
+it. D hides or shows the deck during picks. The next offer arrives once
+all seats lock their picks. The last card in each booster still needs a
+human pick.
+
+Right-click a card for everything else. An offer: **Pick to Main Deck**,
+**Pick to Sideboard**, **Watch This Copy** (Booster: spot it on its way
+back) and **Edit Card**. A card in your deck or sideboard: **Move to
+Sideboard** or **Move to Main Deck**, and **Edit Card**. In Replay:
+**Follow This Copy** and **Edit Card**. **Edit Card** opens the card's
+current file in the editor; the draft keeps the card as it was dealt.
+
+A draft freezes each card as it was when the packs were dealt, so editing
+a card never changes a draft in progress. A small yellow dot marks a card
+edited since the deal, and the preview says what changed ("Edited since
+this draft: mana cost, rules text"), so nobody edits the same card twice.
+A card whose file has gone says "Archived or renamed since this draft".
+Only what the draft keeps counts; design notes such as archetypes, lore
+links, flags and art prompts don't.
+
+Cards and their rules follow the [set's language](languages.md). New drafts
+save each face's translations for replay. For older drafts without them,
+the app shows a current translation only if the card still matches the
+saved copy. It never rewrites those picks. Card lists respect **Show Card
+Names in English**. Copied decks, copied pick orders and bot inputs use
+English names.
+
+Build as you draft in the deck area under the pack; once drafting ends it
+fills the page. The main deck and the sideboard are each a row of columns
+of overlapping cards: every card's title shows, the last one whole.
+**By mana cost** lays an area out in columns 0 to 6+ with lands last;
+**By color** in white, blue, black, red, green, multicolor, colorless and
+lands. Drag a card to move it up or down its column, into another column,
+into an empty column (there is always one at the end, and a column you
+empty stays until you sort again) or between the main deck and the
+sideboard; a line or a highlight shows where it will land. Any drag makes
+that area's order **Custom**. Double-click a card to move it between the
+main deck and the sideboard. New picks go where the area's sort puts them,
+or, in a custom order, at the bottom of its last column with a spell
+(lands join the other lands). The draft file keeps the columns, so
+reopening the draft shows the same layout.
+
+Add ordinary basic lands with the − and + buttons, or try **Suggest
+lands**. Added basics appear in the main deck as one stack per land with
+its count; drag a stack to another column like any card (not to the
+sideboard), and right-click it to add or remove one. The live chart counts
+lands separately and counts multicolor spells once in each of their
+colors. Above 40 cards the builder suggests optional cuts based on color
+fit, curve, creature count and a starting point of 23 spells and 17
+lands. Click a cut to move that copy to the sideboard or remove one added
+basic. **Draw seven** shows a sample hand of up to seven rendered cards.
+When drafting ends, keep editing the same deck while the opponents build.
+**Suggest deck** fills an empty deck using local scoring, without sending
+a model request. A saved build needs at least 40 cards. There is no
+four-copy limit; every card except additional ordinary basics must belong
+to that seat. **Save build** records another version, preserving earlier
+builds.
+
+## Results and replay
+
+- **Reveal table** unlocks the other seats. Compare two decks and their
+  sideboards, copy a list, revisit builds or ask for a new bot build.
+  Each bot build keeps its assessment and strategy review. They describe
+  what the seat drafted, not a match result or a measured win rate.
+- Select a player to review early cuts, color changes and strategy signals.
+  Click a pick label to open the exact offer and copy. Early picks are the
+  first three choices per Booster pack or first five Arena offers. Color
+  shifts estimate the leading colors over the last six nonforced choices;
+  strategy cues come from local priorities or words in the bot’s saved plan.
+  A possible missed signal is a color or archetype passed in the latter
+  half of at least two different packs in a round that made other seats’
+  decks. These are review prompts, not proof another pick was better.
+- In **Replay**, choose a seat, round and pick. See the original pack,
+  selected card, source, explanation and strategy before and after the
+  pick. Follow a physical copy to its destination. Replay uses saved
+  decisions, not fresh model calls.
+- **Home** resumes a draft, reopens a finished table or starts another
+  draft with the same packs. A new playthrough can produce different picks.
+  Each draft there shows the most costly card you drafted (the rarer one
+  on a tie, then the earlier pick), as it was dealt; hover it for its name.
+- An unfinished draft (picks left, or your build not saved) has **Close**
+  on Home: its bots stop at once, and it moves to the folded **Closed**
+  group at the bottom, out of the pick order, Arena's history, analytics,
+  **Same packs** and the games' decks until you **Reopen** it, as it was
+  (an LLM draft reopens paused). A finished draft can't be closed; exclude
+  it from the rankings instead.
+
+## Pick history and pick order
+
+**Pick order** ranks cards by what people picked, or by what LLMs picked.
+The combined order is people's: LLM picks never move a card past one
+people ranked differently, they only break ties. Two cards people picked
+equally often are ordered by the LLMs, and cards no person has been
+offered yet sit in the middle, level with a card picked as often as
+passed, in the LLMs' order among themselves. Non-LLM bots pick by fixed
+rules, so their picks say nothing about the cards: they are never ranked
+and never counted as LLM picks, even when they finish an LLM draft. Historical human picks are
+from seat one across the set's drafts, not restricted to the current user.
+
+Taking A over B and C gives A one win and B and C half a loss each. It
+says nothing about B versus C. Rank by wins divided by wins plus losses.
+Ignore forced choices and duplicate alternatives. Gameplay revisions
+are scored separately.
+
+A pick counts less the more cards its drafter already held, because an
+early pick is made with no colors to stay in and a later one leans on
+what was taken before. The first pick of a draft counts in full, the
+eighth about two thirds, the first pick of a second 15-card pack a little
+under half and the first of a third pack about a third; no pick counts
+less than a quarter. Arena offers count by how many came before them.
+Sealed builds have no order and count as before. The offer and pick
+counts shown are plain counts.
+
+A small sample gets an asterisk. **Set analytics**
+shows the leading colors of built decks and cards frequently cut. Main-deck
+counts use the latest saved build per seat, not every attempted build.
+Click a card to open its current file.
+
+Copy the order or choose a human, LLM or combined guide in **New event**.
+The draft keeps that order; bots see only ranks for the current pack.
+Guided drafts, unfinished drafts and drafts excluded on Home don't
+contribute to the next ranking. This is separate from the [old print list](pickorder.md).
+
+## Balance checks
+
+**Set analytics** compares the largest human and LLM pick-score gaps for
+matching revisions. It also compares scores for the same card stem across
+revisions, ordered by when each last appeared in a choice. Both panels show
+up to 12 comparisons, favoring larger samples. Balance watch needs 20 offers,
+5 drafted copies with saved builds and no provisional group. It flags scores
+of at least 70% with inclusion of at least 75%, or at most 30% with inclusion
+of at most 25%. Check the packs and decks before drawing conclusions.
+
+In **New event → Booster draft**, use **Balance test** to run 5, 10 or 25
+tables with eight Non-LLM bots. Each uses the selected source and a consecutive
+seed starting with the preview. The report shows deck colors, inclusion and
+pick counts. Cancel or leave setup to discard the test. Nothing is written
+to draft history, used for Arena or sent to an AI provider.
+
+## Games
+
+The **Games** page plays two decks on a table like paper Magic: zones
+and cards, no rules enforced, every action a line in the game's log that
+can be taken back (a takeback is a new line). Keys:
+[shortcuts](shortcuts.md#games).
+
+There are two kinds, both started from Home's **Games** area, which also
+lists the latest games of both to resume:
+
+- **New limited game** plays in the limited set: your drafted decks (its
+  drafts' saved builds) or quick random decks of its cards.
+- **New constructed game** plays two of the Play library's decks
+  ([constructed](#constructed)).
+
+**Who plays.** Each seat of **New game** is you, another person at the
+same keyboard, the **Non-LLM bot** (scripted, free, no provider) or an
+**LLM bot** (the model picked). Name the players there; the defaults are
+"You", "Player 2" and the bot's kind. Between two people, **Tab** turns
+the table; it can cover the table until the next player is ready, or show
+both hands. The Non-LLM bot casts no instants or sorceries and never
+carries out card text, so its games say little about balance.
+
+**The LLM bot.** While its seat is to act, it works in batches. At the
+start of its turn it untaps and draws for free. Then a strategist updates
+its plan (once a turn), a tactician proposes a batch of actions, free
+local checks screen it, and a judge rules on it before anything reaches
+the table; a rejected play is retried once. It may stop to see what it
+drew and play on, at most three batches in a row. Its entries appear one
+at a time, and the turn strip says what it waits for ("Opponent is
+thinking · tactician · 12 s"); the game bar counts the requests this turn
+and this game. Its reasons and plan show in Replay or with **Show bot
+reasoning**.
+
+**What it costs.** A move is usually 2 requests (its play and the judge),
+3 at its first move in a turn, 1 when it only passes, and at most 16; a
+turn of its own is usually about 5, and a game is dozens of requests. New
+Game shows this before **Start**. Provider limits and charges may apply.
+It never spends a request you didn't start: a saved game reopens paused
+(**Resume the LLM opponent**), **Pause the LLM opponent** stops after the
+reply in flight and goes on from there, and a failure (a timeout, no CLI,
+a changed model, a reply it can't read) stops with **Retry** and **Let
+the Non-LLM bot take this move**, never retrying by itself. A takeback,
+your move that changes the table, leaving the table or closing the game
+drops the reply in flight, and nothing of it is recorded; chat doesn't.
+
+**The judge.** Right-click a log entry for **Ask Judge** (1 request): the
+ruling (legal or not, the rule, the fix) shows under the entry, with
+**Take Back to Here** when it says your play wasn't legal. It never
+blocks anything. **Judge comments** in the log's header (off by default,
+remembered per game) has the judge look at your plays without being
+asked: 1 request for each play that puts a card on the stack or the
+battlefield, attacks or blocks, and that the free rules hints said
+nothing about. Off, nothing is sent. **Hints** (on by default) shows the
+free local rules hints under log lines.
+
+**The coach and the review.** **What Would You Do?** asks the coach about
+the seat you're playing (1 request); its advice is private to that seat
+while the game is on. Once a game is over, **Review** ▸ **Review This
+Game** (1 request) writes a look back at it, saved with the game and
+shown from its row on the Games page. The judge, coach and reviewer use
+the LLM bot's model, else the connected one; with no AI connected they
+are off. Their prompts are in **Help ▸ AI Prompts**.
+
+**What is private.** Each request holds only what its seat may know: its
+own hand, the public zones, its narration of the log. While the game is
+on the other seat never sees your hand, the coach's advice to you or a
+bot's reasons, plans and rejected proposals; rulings you ask for are
+public.
+
+**Statistics.** **Saved games ▸ Statistics** reads the folder's games:
+results (finished and not, on the play and on the draw, by deck colors,
+by kind of player, a person's never added to a bot's), each card's play
+(drawn, played, stuck in hand, first played, win rate with its sample;
+click a card to edit it) and the friction (takebacks, "not legal"
+rulings, hints; click one to see it in Replay). Games with the Non-LLM
+bot are a view of their own. A small sample is marked with *, and the
+page says when there are too few games to mean much.
+
+Games are saved in `games/<id>.json`. The toggles and request counts are
+view state in `.mtg/game-view.toml`, not in the game file.
+
+## Constructed
+
+Constructed decks belong to no set: they are files in the Play library's
+`decks/` folder, naming each card by its set's code (`4 SWE:shock`), and
+they may use the cards of every set in the constructed pool
+([choosing sets](#choosing-sets)). Home's **Constructed** area lists them
+with their card counts and colors, and the hints of a deck that names a
+set outside the pool. **New Deck** and a deck's name open the **Decks**
+page, where the deck builder is being built; until it arrives, the page
+says so. Constructed games are played on the [Games](#games) page.
+
+## Where things are saved
+
+Everything saves as it goes; there is nothing to save by hand.
+
+**Limited, in the set.** Each draft autosaves as versioned JSON in
+`drafts/<id>.json` in the set, and each limited game in `games/<id>.json`,
+**not** in the private `.mtg/` cache. They are recorded in the set's
+history like any edit:
+
+- While an editor window has the set open, that editor records them and
+  syncs them to GitHub with your other edits, as usual.
+- While none has, Play Mode records them itself, once the edits settle,
+  and only them: the set's other changes wait for its next editor. A
+  shared set gets them on GitHub the next time it is open in an editor.
+  Play Mode never takes the set's lock (another app may have it open:
+  then that app records them), and never writes anything in a set but
+  its `drafts/` and `games/` files (and caches in `.mtg/`).
+
+Anyone who can read the set repository can inspect a draft's log,
+including unopened packs, even when the UI hides them. Avoid editing the
+same draft from two machines at once.
+
+**The Play library.** Constructed decks and games, and the sets Play Mode
+knows, live in a folder of their own with a history of its own (in its
+`.mtg/`): `play` in the app's data folder (`~/Library/Application
+Support/mtg-ai-set-creator/play` on macOS; `MTG_PLAY_DIR` puts it
+elsewhere, [cli.md](cli.md)). In it are `decks/<name>.toml`,
+`games/<id>.json` and `sets.toml`: the sets by code, their folders,
+which of them the constructed pool holds and the set last used for
+limited. It isn't synced anywhere.
+
+**Play Mode's window** keeps its size and position beside the recent
+sets (`play-window.toml`).
+
+The file contains the format, deal, run hashes, frozen card data, keyword text,
+seed, guide, watched copies, each seat's offers, picks and decision source,
+public explanations, strategy updates, current working deck (and where
+the deck builder shows each card) and saved builds with their
+assessments. It doesn't embed image files, provider
+credentials, raw CLI responses or private model reasoning. The app checks
+pack rotation, copy ownership and build legality when reopening a draft.
+
+## What a draft is frozen to
+
+A draft keeps the version of the set it was dealt from: editing the set
+while drafting (Edit Card stays available) never changes the draft in
+progress, nor a game.
+
+- The cards' text and numbers are frozen in the draft file when it is
+  dealt, and so is the keywords' text the bots read.
+- Everything else a card is drawn from stays in the set: its art and
+  finished image, the card template (`template/`), `set.toml` (set
+  symbol, code, language, card types) and the keywords' reminder text.
+  So when a draft is dealt, the app first records those files in the
+  set's history if they changed since the last version (only those, as
+  the editor would record them anyway), and the draft file keeps that
+  version's commit id (`commit` in its deal). A game keeps the version
+  of its set when it starts (`commit`; a constructed game one per set
+  code, `set_commits`).
+- While nothing the draft's cards are drawn from has changed since, they
+  are drawn from the set itself. Once something has (an art file is
+  painted over, the template, `set.toml` or a keyword is edited), the
+  app writes the files those cards need, as they were, to
+  `.mtg/snapshots/<commit>/` in the set and draws the cards from there.
+  A new art version, or a card pointed at another one, changes nothing:
+  the dealt card keeps the art it was dealt with.
+- Snapshots are a cache in `.mtg/`, never recorded or synced. Whenever
+  one is written, those no draft or game names are deleted, and so are
+  those unused for 30 days; past 1 GiB in all, the least recently used go
+  first. A draft whose snapshot was deleted writes it again when opened.
+- Drafts and games from before versions were kept, and those dealt in a
+  set whose history couldn't record one (no git, a read-only folder),
+  are drawn from the set as it is now, as before. Files a sync conflict
+  holds back are never recorded, so cards follow those as they are until
+  the conflict is settled. In a set opened from GitHub, old versions
+  download when first needed; offline, the current file stands in until
+  the draft is opened again.

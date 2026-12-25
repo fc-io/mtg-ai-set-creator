@@ -1,5 +1,9 @@
-//! A draft stays in its own window from opening the first pack to comparing decks.
-//! All mutations, including asynchronous bot replies, go through `change`.
+//! Play Mode's window: drafts, games and decks. A draft stays in it from
+//! opening the first pack to comparing decks. All mutations, including
+//! asynchronous bot replies, go through `change`. The window is Play
+//! Mode's own, not a set's: which set it drafts in, and the Play library,
+//! are [`sets`]'.
+use crate::game_view::{GameEvent, GameView};
 use crate::{theme, ui, zoom::pt};
 use anyhow::{Result, ensure};
 use card::draft::{
@@ -8,22 +12,36 @@ use card::draft::{
     store,
 };
 use gpui_kit::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 mod arena;
 mod batch;
 pub(crate) mod bots;
+mod frozen;
+mod home;
 mod insights;
 mod jobs;
 mod pages;
 mod play;
 mod review;
+mod sets;
+mod setup;
 mod table;
+
+pub(crate) use sets::Play;
+pub(crate) use setup::model_menu;
 
 pub const TAB_FILE: &str = ".mtg/drafts-view";
 pub enum DraftEvent {
+    /// A file of the limited set changed, relative to it:
+    /// `drafts/<id>.json` or `games/<id>.json`.
     Changed(String),
+    /// A card file to open in an editor.
     Open(PathBuf),
+    /// The Play library changed: decks, constructed games or `sets.toml`.
+    Library,
+    /// The limited set is now this one (`None`: none).
+    Limited(Option<PathBuf>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,24 +53,42 @@ enum Page {
     Replay,
     Rank,
     Analytics,
+    /// Games: the limited set's or the library's ([`sets::Games`]).
+    Game,
+    /// Constructed decks: the deck builder's mount point.
+    Decks,
 }
 
 pub struct DraftView {
+    /// The limited set ([`sets`]); empty when there is none.
     root: PathBuf,
     keys: FocusHandle,
     format: Format,
     sampling: Filter,
     arena_strength: u8,
     explain_offers: bool,
-    pins: Vec<Id>,
     batch: batch::Batch,
+    /// The card the preview shows: the last one hovered.
     hover: Option<Id>,
+    /// The card under the pointer right now, for narrow windows' preview.
+    over: Option<Id>,
+    /// Cards edited since the open draft's deal, by stem.
+    edited: play::Edits,
     collapsed: bool,
-    pool_filter: Option<char>,
     set: card::SetMeta,
     legacy: draft::supply::LegacyTranslations,
+    /// Where the open draft's cards are drawn from ([`frozen`]).
+    frozen: frozen::Pinned,
     page: Page,
+    /// The set's drafts but those closed: everything that lists, ranks
+    /// or offers drafts reads these.
     history: Vec<Draft>,
+    /// Drafts closed on Home ([`Draft::closed`]), under Closed.
+    closed: Vec<Draft>,
+    show_closed: bool,
+    /// Where Home's history rows were last drawn ([`home::Seen`]).
+    history_rows: home::Seen,
+    closed_rows: home::Seen,
     current: Option<Draft>,
     sources: Vec<(String, bool)>,
     selected: Option<(String, bool)>,
@@ -60,7 +96,9 @@ pub struct DraftView {
     size: usize,
     filter: Filter,
     guided: bool,
-    model: Option<String>,
+    /// The model the LLM bots of a new event use ([`setup`]); `None`
+    /// without a connected CLI.
+    bots: Option<crate::agent::models::Choice>,
     local: bool,
     job: Option<Task<()>>,
     busy: bool,
@@ -68,14 +106,26 @@ pub struct DraftView {
     epoch: u64,
     error: Option<String>,
     notice: String,
+    /// The selected offer, for Enter and Shift+Enter.
     focus: Option<Id>,
-    back: bool,
     seat: usize,
     compare: usize,
     pos: usize,
     version: Option<usize>,
     hand: Vec<play::Draw>,
     scroll: ScrollHandle,
+    /// The limited set's games; none without a set.
+    game: Option<Entity<GameView>>,
+    _game_events: Option<Subscription>,
+    /// The Play library's constructed games; none without a library.
+    constructed: Option<Entity<GameView>>,
+    _constructed: Option<Subscription>,
+    /// Which of the two the Games page shows.
+    games_of: sets::Games,
+    play: sets::Play,
+    /// The deck builder on the Decks page, once mounted.
+    deck_builder: Option<AnyView>,
+    deck_wanted: Option<sets::DeckWanted>,
 }
 impl EventEmitter<DraftEvent> for DraftView {}
 
@@ -87,23 +137,39 @@ impl Focusable for DraftView {
 
 impl DraftView {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
-        let model = bots::model();
+        if !cfg!(test) && crate::agent::models::cached().is_none() {
+            // The bots' model menu lists what the CLIs say they have.
+            let task = cx.background_spawn(async { crate::agent::models::detect() });
+            cx.spawn(async move |this, cx| {
+                task.await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })
+            .detach();
+        }
         let mut view = Self {
             keys: cx.focus_handle(),
             format: Format::Booster,
-            sampling: Filter::Both,
+            sampling: Filter::Human,
             arena_strength: 100,
             explain_offers: false,
-            pins: vec![],
             batch: Default::default(),
             hover: None,
+            over: None,
+            edited: Default::default(),
             collapsed: false,
-            pool_filter: None,
-            set: card::project::load_set(&root).unwrap_or_default(),
+            set: Some(&root)
+                .filter(|root| !root.as_os_str().is_empty())
+                .and_then(|root| card::project::load_set(root).ok())
+                .unwrap_or_default(),
             legacy: Default::default(),
+            frozen: Default::default(),
             root,
             page: Page::History,
             history: vec![],
+            closed: vec![],
+            show_closed: false,
+            history_rows: Default::default(),
+            closed_rows: Default::default(),
             current: None,
             sources: vec![],
             selected: None,
@@ -112,7 +178,7 @@ impl DraftView {
             filter: Filter::Human,
             guided: false,
             local: true,
-            model,
+            bots: None,
             job: None,
             busy: false,
             paused: false,
@@ -120,14 +186,22 @@ impl DraftView {
             error: None,
             notice: String::new(),
             focus: None,
-            back: false,
             seat: 0,
             compare: 1,
             pos: 0,
             version: None,
             hand: vec![],
             scroll: ScrollHandle::new(),
+            game: None,
+            _game_events: None,
+            constructed: None,
+            _constructed: None,
+            games_of: Default::default(),
+            play: Default::default(),
+            deck_builder: None,
+            deck_wanted: None,
         };
+        view.set_games(cx);
         view.refresh();
         view
     }
@@ -145,8 +219,18 @@ impl DraftView {
     fn shown<'a>(&'a self, d: &'a Draft, id: Id) -> &'a card::Card {
         self.legacy.card(&d.deal, &d.deal.copies[id])
     }
+    /// The folder `d`'s cards are drawn from (art, template). Every place
+    /// the draft draws or describes a card goes through this and
+    /// [`Self::card_set`], never `self.root` or `self.set` directly.
+    fn card_root(&self, d: &Draft) -> &Path {
+        self.frozen_root(d)
+    }
+    /// The set settings `d`'s cards are drawn and described with.
+    fn card_set(&self, d: &Draft) -> &card::SetMeta {
+        self.frozen_set(d)
+    }
     fn name(&self, d: &Draft, id: Id) -> String {
-        crate::card_names::locale(&self.set).full_name(self.shown(d, id))
+        crate::card_names::locale(self.card_set(d)).full_name(self.shown(d, id))
     }
     pub(crate) fn files_changed(
         &mut self,
@@ -155,10 +239,14 @@ impl DraftView {
         cards_changed: bool,
         cx: &mut Context<Self>,
     ) {
+        if let Some(game) = &self.game {
+            game.update(cx, |game, cx| game.files_changed(paths, set.clone(), cx));
+        }
         let refresh_text = set.is_some() || cards_changed;
         if let Some(set) = set {
             self.set = set;
         }
+        self.refresh_frozen(paths, cx);
         let folder = self.root.join("drafts");
         let logs = paths.iter().any(|p| p.starts_with(&folder) || folder.starts_with(p));
         if let Some(d) = &self.current {
@@ -179,16 +267,20 @@ impl DraftView {
         if refresh_text || (logs && self.current.is_none()) {
             self.refresh_translations();
         }
+        if cards_changed && let Some(d) = &self.current {
+            self.edited = play::edits(&self.root, &d.deal);
+        }
         cx.notify();
     }
     fn refresh(&mut self) {
-        self.sources = card::print_run::booster_files(&self.root)
-            .into_iter()
-            .map(|s| (s, true))
-            .chain(card::print_run::runs(&self.root).into_iter().map(|s| (s, false)))
-            .collect();
+        self.sources = setup::sources(&self.root);
+        if self.limited().is_none() {
+            self.history.clear();
+            self.closed.clear();
+            return;
+        }
         match store::load(&self.root) {
-            Ok(drafts) => self.history = drafts,
+            Ok(drafts) => (self.closed, self.history) = drafts.into_iter().partition(|d| d.closed),
             Err(e) => self.error = Some(e.to_string()),
         }
     }
@@ -196,15 +288,14 @@ impl DraftView {
         self.batch = Default::default();
         self.page = page;
         self.scroll = ScrollHandle::new();
-        self.pins.clear();
         self.focus = None;
         self.hover = None;
-        self.back = false;
+        self.over = None;
         self.notice.clear();
         self.error = None;
         self.hand.clear();
         self.version = None;
-        if matches!(page, Page::History | Page::Setup | Page::Rank | Page::Analytics) {
+        if matches!(page, Page::History | Page::Setup | Page::Rank | Page::Analytics | Page::Game | Page::Decks) {
             self.job = None;
             self.epoch += 1;
             self.busy = false;
@@ -212,9 +303,12 @@ impl DraftView {
             self.refresh();
             self.refresh_translations();
         }
+        if page == Page::History {
+            let limited = self.limited().map(Path::to_path_buf);
+            self.play.reload(limited.as_deref());
+        }
         if page == Page::Setup {
-            self.model = bots::model();
-            self.local = true;
+            self.set_bots(bots::configured());
             self.guided = false;
             self.selected = self.sources.first().cloned();
             self.preview = None;
@@ -223,10 +317,49 @@ impl DraftView {
             }
         }
     }
+    /// The Games page's table.
+    #[cfg(test)]
+    pub(crate) fn games(&self) -> &Entity<GameView> {
+        self.game.as_ref().expect("a limited set")
+    }
+    /// The limited set's Games page: its saved games and a new game.
+    pub(crate) fn open_games(&mut self, cx: &mut Context<Self>) {
+        let Some(game) = self.game.clone() else { return };
+        self.navigate(Page::Game);
+        self.games_of = sets::Games::Limited;
+        game.update(cx, |game, _| game.show_home());
+    }
+    /// A `game:<command>` screenshot step: `open` shows the Games page,
+    /// anything else goes to the game table ([`GameView::script`]).
+    #[cfg(feature = "screenshot")]
+    pub(crate) fn screenshot_game(&mut self, command: &str, cx: &mut Context<Self>) {
+        if command == "open" {
+            self.open_games(cx);
+        } else if let Some(game) = &self.game {
+            game.update(cx, |game, cx| game.script(command, cx));
+        }
+        cx.notify();
+    }
+    /// A new game with your latest build of the open draft.
+    pub(crate) fn play_deck(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let d = self.current.clone().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
+        ensure!(d.latest(0).is_some(), "Save a build first.");
+        let game = self.game.clone().ok_or_else(|| anyhow::anyhow!("Pick a set first."))?;
+        self.navigate(Page::Game);
+        self.games_of = sets::Games::Limited;
+        game.update(cx, |game, _| game.setup_from_draft(&d));
+        Ok(())
+    }
+    /// New event, from a booster file's or print run's Simulate Draft: that
+    /// booster file, else the set's default source ([`setup::sources`]),
+    /// never one print run on its own.
     pub fn setup(&mut self, stem: String, recipe: bool, cx: &mut Context<Self>) {
         self.navigate(Page::Setup);
-        self.selected = Some((stem, recipe));
-        self.prepare(self.new_seed());
+        let source = (stem, recipe);
+        if recipe && self.sources.contains(&source) && self.selected.as_ref() != Some(&source) {
+            self.selected = Some(source);
+            self.prepare(self.new_seed());
+        }
         cx.notify();
     }
     // A booster recipe has a deliberate seed. A new Arena should deal new
@@ -263,16 +396,23 @@ impl DraftView {
             cx.emit(DraftEvent::Changed(format!("drafts/{}.json", d.id)));
         }
     }
-    fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
+    /// The event setup describes, not yet saved: its deal, guide and bots
+    /// (with the LLM bots' model, which it keeps to the end).
+    fn new_draft(&self) -> Result<Draft> {
         let deal = self.preview.clone().ok_or_else(|| anyhow::anyhow!("Select a print run first."))?;
         let guide = if self.guided && deal.format == Format::Booster { self.guide(&deal) } else { vec![] };
-        let model = if self.local {
-            "Local".to_owned()
+        let (model, model_key) = if self.local {
+            ("Local".to_owned(), None)
         } else {
-            bots::model().ok_or_else(|| anyhow::anyhow!("Connect an AI before starting."))?
+            let choice = self.bots.clone().ok_or_else(|| anyhow::anyhow!("Connect an AI before starting."))?;
+            (choice.label(None), Some(choice.key()))
         };
-        let d = Draft { id: store::new_id(), deal, local: self.local, model, guide, ..Draft::default() };
+        Ok(Draft { id: store::new_id(), deal, local: self.local, model, model_key, guide, ..Draft::default() })
+    }
+    fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let d = self.new_draft()?;
         draft::validate(&d)?;
+        let d = self.pinned(d);
         store::save(&self.root, &d)?;
         self.activate(d, false);
         self.changed(cx);
@@ -286,11 +426,12 @@ impl DraftView {
         self.paused = resuming && !d.local && (!d.complete() || (1..SEATS).any(|s| d.latest(s).is_none()));
         self.format = d.deal.format;
         self.collapsed = false;
-        self.pool_filter = None;
         self.seat = 0;
         self.compare = 1;
         self.pos = 0;
+        self.frozen = frozen::Pinned::of(&self.root, &d);
         self.navigate(if d.revealed { Page::Results } else { Page::Table });
+        self.edited = play::edits(&self.root, &d.deal);
         self.current = Some(d);
         self.refresh_translations();
     }
@@ -298,6 +439,7 @@ impl DraftView {
         let old = self.current.as_ref().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
         let mut d = old.clone();
         edit(&mut d)?;
+        d.repair_layout();
         draft::validate(&d)?;
         ensure!(
             store::read(&self.root, &d.id)? == *old,
@@ -317,10 +459,7 @@ impl DraftView {
             }
             Ok(())
         })?;
-        self.pins.clear();
         self.focus = None;
-        self.hover = None;
-        self.back = false;
         self.hand.clear();
         self.scroll.set_offset(point(px(0.), px(0.)));
         self.drive(cx);

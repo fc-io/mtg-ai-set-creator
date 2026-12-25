@@ -2,12 +2,12 @@
 //! [`crate::set_overview`]), Cards ([`crate::cards_view`]), the
 //! Creature and Mana cost overviews ([`crate::compare_view`]), Issues
 //! ([`crate::issues_view`]) and News ([`crate::news_view`]), all reading one [`SetCards`] the
-//! workspace keeps for the open set. Together with Draft Simulator
+//! workspace keeps for the open set. Together with Play Mode
 //! ([`crate::draft_view`]) they are "virtual" entries of the
 //! file tree, right under `set.toml`: no file on disk (their paths,
 //! `.set-overview`, `.mtg/cards`, …, are only names, as the other pages'
 //! are), so never synced, archived or in the history; their menus only
-//! open them. All except the simulator open as tabs kept in `session.toml`.
+//! open them. All except Play Mode open as tabs kept in `session.toml`.
 
 use std::path::{Path, PathBuf};
 
@@ -45,9 +45,9 @@ impl Virtual {
     pub const ALL: [Virtual; 7] = [
         Virtual::Cards,
         Virtual::Creatures,
-        Virtual::Drafts,
         Virtual::Issues,
         Virtual::ManaCosts,
+        Virtual::Drafts,
         Virtual::News,
         Virtual::Overview,
     ];
@@ -69,7 +69,7 @@ impl Virtual {
             Virtual::Overview => "Set overview",
             Virtual::Cards => "Cards overview",
             Virtual::Creatures => Kind::Creatures.title(),
-            Virtual::Drafts => "Draft Simulator",
+            Virtual::Drafts => "Play Mode",
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
             Virtual::News => "Set News",
@@ -358,9 +358,9 @@ mod tests {
                 "set.toml",
                 ".mtg/cards",
                 ".mtg/creatures",
-                ".mtg/drafts-view",
                 ".mtg/issues",
                 ".mtg/mana-costs",
+                ".mtg/drafts-view",
                 ".mtg/news",
                 ".set-overview",
                 "z.md"

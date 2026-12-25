@@ -95,3 +95,29 @@ fn a_title_pressed_just_after_its_menu_closed_stays_closed(cx: &mut TestAppConte
     cx.run_until_parked();
     assert_eq!(open(cx), Some(github));
 }
+
+/// Play Mode is a button of the bar, after the titles: there in a wide
+/// window and still there when the titles fold into ☰, and a click opens
+/// Play Mode's window.
+#[gpui_kit::test]
+fn the_play_mode_button_never_folds_and_opens_play_mode(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Bitterblossom"], cx);
+    cx.update(|_, cx| super::bind_keys(cx));
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(800.)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| window.try_find("menu-bar-File")).is_some());
+    assert!(cx.update(|window, _| window.try_find("menu-bar-play-mode")).is_some());
+
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(520.), gpui_kit::px(800.)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| window.try_find("menu-bar-all")).is_some(), "the titles fold");
+    assert!(cx.update(|window, _| window.try_find("menu-bar-File")).is_none());
+    assert!(cx.update(|window, _| window.try_find("menu-bar-play-mode")).is_some(), "Play Mode doesn't");
+
+    cx.update(|window, cx| window.click("menu-bar-play-mode", cx));
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| super::drafts::play_mode_window(cx)).is_some());
+    assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), None);
+}

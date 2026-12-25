@@ -207,7 +207,9 @@ pub fn rel_id(dir: &Path, path: &Path) -> Option<String> {
 /// content folder or the set's hidden `.mtg/`. Works on relative paths
 /// (`card/red/bolt.toml`) as well, without looking at the disk; for an
 /// absolute path a folder between with a `set.toml` (the set's root) stops
-/// the search, so a set kept in a folder called `card` isn't all cards.
+/// the search, so a set kept in a folder called `card` isn't all cards,
+/// and a set inside another's `.mtg/` (a snapshot, [`crate::frozen`]) has
+/// content of its own.
 pub fn content_ancestor(path: &Path, is_dir: impl Fn(&OsStr) -> bool) -> Option<&Path> {
     let mut between_hidden = false;
     for (depth, dir) in path.ancestors().skip(1).enumerate() {
@@ -221,7 +223,10 @@ pub fn content_ancestor(path: &Path, is_dir: impl Fn(&OsStr) -> bool) -> Option<
         if is_dir(name) && !between_hidden {
             let parent = dir.parent().and_then(Path::file_name);
             let nested = parent.is_some_and(is_content_dir_name);
-            let in_app_dir = dir.ancestors().any(|a| a.file_name().is_some_and(|n| n == crate::history::APP_DIR));
+            let in_app_dir = dir
+                .ancestors()
+                .take_while(|a| !(a.is_absolute() && a.join(crate::project::SET_FILE).is_file()))
+                .any(|a| a.file_name().is_some_and(|n| n == crate::history::APP_DIR));
             if !nested && !in_app_dir {
                 return Some(dir);
             }

@@ -4,7 +4,24 @@
 //! main window. Positions are window-local points written `XxY`:
 //!
 //! - `wait:<ms>` pauses,
-//! - `simulator` targets the already open simulator; `editor` returns,
+//! - `play` opens Play Mode as its own window's ⌘⇧D does: with the set it
+//!   drafted in last, not the editor's (`key:cmd-shift-d` in the editor
+//!   opens it on the editor's set),
+//! - `play:<command>` drives Play Mode: `play:home`, `play:setup`,
+//!   `play:set=1` (the set picker's second set), `play:games`,
+//!   `play:constructed`, `play:decks`, `play:closed`,
+//! - `simulator` targets the open Play Mode window; `editor` returns,
+//! - `game:<command>` drives Play Mode's Games page: `game:open`,
+//!   then `game:quick`, `game:bot`, `game:mid`, `game:key=d`… (see
+//!   `crate::game_view::script`),
+//! - `draft:<command>` plays a local draft and arranges its deck area:
+//!   `draft:booster`, `draft:picks=12`, `draft:hover=offer:0`,
+//!   `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… (see
+//!   `crate::draft_view::play::script`),
+//! - `deck:<command>` shows the Decks page and builds a deck:
+//!   `deck:new=Burn`, `deck:fill=60`, `deck:sort=main:color`,
+//!   `deck:place=main:0:0>main:5:0`, `deck:hover=pool:3`… (see
+//!   `crate::deck_view::script`),
 //! - `key:<keystroke>` dispatches a keystroke such as `cmd-b` or `cmd-k`
 //!   (`comma` for `,`, which separates steps: `key:cmd-comma`),
 //! - `move:<XxY>` moves the mouse with no button pressed,
@@ -107,15 +124,42 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
             let position = parse_point(arg);
             match (kind, position) {
                 ("editor", _) => window = editor,
+                ("play", _) if arg.is_empty() => cx.update(crate::workspace::open_play_mode),
+                ("play", _) => {
+                    let command = arg.to_string();
+                    cx.update(|cx| match crate::workspace::play_mode(cx) {
+                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_play(&command, cx)),
+                        None => eprintln!("screenshot: Play Mode isn't open"),
+                    });
+                }
                 ("simulator", _) => {
-                    let simulator =
-                        cx.update(|cx| crate::workspace::draft_window(&workspace.read(cx).root_path(cx), cx));
-                    let Some(simulator) = simulator else {
-                        eprintln!("screenshot: no open simulator");
+                    let Some((simulator, _)) = cx.update(|cx| crate::workspace::play_mode(cx)) else {
+                        eprintln!("screenshot: Play Mode isn't open");
                         cx.update(|cx| cx.quit());
                         break;
                     };
                     window = simulator;
+                }
+                ("game", _) => {
+                    let command = arg.to_string();
+                    cx.update(|cx| match crate::workspace::play_mode(cx) {
+                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_game(&command, cx)),
+                        None => eprintln!("screenshot: Play Mode isn't open"),
+                    });
+                }
+                ("draft", _) => {
+                    let command = arg.to_string();
+                    cx.update(|cx| match crate::workspace::play_mode(cx) {
+                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_draft(&command, cx)),
+                        None => eprintln!("screenshot: Play Mode isn't open"),
+                    });
+                }
+                ("deck", _) => {
+                    let command = arg.to_string();
+                    cx.update(|cx| match crate::workspace::play_mode(cx) {
+                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_deck(&command, cx)),
+                        None => eprintln!("screenshot: Play Mode isn't open"),
+                    });
                 }
                 ("wait", _) => {
                     let ms = arg.parse().unwrap_or(500);

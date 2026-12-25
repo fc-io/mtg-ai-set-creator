@@ -1,4 +1,4 @@
-//! Pack sizing, comparisons and live deck feedback. Pins are per offer, never saved as picks.
+//! Pack sizing and live deck feedback.
 use super::{pages::*, *};
 use card::stats::{self, ColorGroup};
 
@@ -34,65 +34,6 @@ impl DraftView {
             zoom,
             arena,
         )
-    }
-    pub(super) fn pin(&mut self, id: Id) {
-        if self.page != Page::Table
-            || !self.current.as_ref().and_then(|d| d.turn(0)).is_some_and(|t| t.offered.contains(&id))
-        {
-            return;
-        }
-        if self.pins.contains(&id) {
-            self.pins.retain(|&x| x != id);
-        } else {
-            if self.pins.len() == 2 {
-                self.pins.remove(0);
-            }
-            self.pins.push(id);
-        }
-        if self.pins.len() == 2 {
-            self.scroll.set_offset(point(px(0.), px(0.)));
-        }
-        self.focus = None;
-        self.hover = None;
-        self.back = false;
-    }
-    pub(super) fn comparison(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let mut area = stack();
-        let mut tools = row().child(note("Pinned", cx));
-        for &id in &self.pins {
-            tools = tools.child(button(cx, ("unpin", id), format!("{}  ×", self.name(d, id)), true, move |v, _| {
-                v.pin(id);
-                Ok(())
-            }));
-        }
-        if self.pins.len() == 1 {
-            return area.child(tools.child(note("Pin one more card to compare.", cx)));
-        }
-        area = area.child(tools.child(button(cx, "clear-pins", "Clear both", false, |v, _| {
-            v.pins.clear();
-            Ok(())
-        })));
-        let width = (self.available(window, cx) / 2. - 16.)
-            .min(f32::from(window.viewport_size().height) * 0.40)
-            .clamp(90., 380.);
-        let mut cards = row().justify_center().items_start();
-        for &id in &self.pins {
-            let image = crate::card_image::view(
-                self.shown(d, id),
-                &self.set,
-                &self.root,
-                px(width),
-                format!("compare-{}-{id}", d.id),
-                window,
-                cx,
-            );
-            let actions = row()
-                .justify_center()
-                .child(button(cx, ("compare-main", id), "Pick → Main", true, move |v, cx| v.choose(id, true, cx)))
-                .child(button(cx, ("compare-side", id), "Sideboard", false, move |v, cx| v.choose(id, false, cx)));
-            cards = cards.child(stack().w(px(width)).child(image).child(actions));
-        }
-        area.child(cards)
     }
     pub(super) fn charts(&self, d: &Draft, cx: &App) -> Div {
         let b = &d.working;

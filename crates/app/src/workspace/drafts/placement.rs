@@ -1,22 +1,35 @@
-//! Per-set, machine-local simulator geometry. Only keep ordinary window
-//! bounds. Never reopen full screen, minimized or on a disconnected display.
+//! Play Mode's window geometry, one for the app (not per set), kept
+//! beside the recent sets (`play-window.toml`) and for the rest of the
+//! run. Only ordinary window bounds: never reopen full screen, minimized
+//! or on a disconnected display.
 
-use std::path::Path;
+use std::path::PathBuf;
+use std::rc::Rc;
 
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
-const FILE: &str = "draft-window.toml";
+const FILE: &str = "play-window.toml";
 const MIN: Size<Pixels> = size(px(800.), px(520.));
 const DEFAULT: Size<Pixels> = size(px(1440.), px(900.));
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Placement {
     display: Option<String>,
     x: i32,
     y: i32,
     width: u32,
     height: u32,
+}
+
+/// The placement saved last in this run (tests have no file).
+#[derive(Default)]
+struct Remembered(Option<Placement>);
+impl Global for Remembered {}
+
+/// Beside the recent sets, which tests don't have.
+fn file() -> Option<PathBuf> {
+    Some(crate::recent::file()?.with_file_name(FILE))
 }
 
 impl Placement {
@@ -40,16 +53,19 @@ impl Placement {
         })
     }
 
-    fn load(root: &Path) -> Option<Self> {
-        let text = std::fs::read_to_string(root.join(card::history::APP_DIR).join(FILE)).ok()?;
+    fn load(cx: &App) -> Option<Self> {
+        if let Some(Remembered(Some(placement))) = cx.try_global::<Remembered>() {
+            return Some(placement.clone());
+        }
+        let text = std::fs::read_to_string(file()?).ok()?;
         toml::from_str(&text).ok()
     }
 
-    pub(super) fn save(&self, root: &Path) {
-        let path = root.join(card::history::APP_DIR).join(FILE);
-        if let Ok(text) = toml::to_string(self) {
+    pub(super) fn save(self, cx: &mut App) {
+        if let (Some(path), Ok(text)) = (file(), toml::to_string(&self)) {
             card::project::atomic_write(&path, &text).ok();
         }
+        cx.set_global(Remembered(Some(self)));
     }
 }
 
@@ -69,8 +85,10 @@ fn fit(saved: Option<&Placement>, area: Bounds<Pixels>) -> Bounds<Pixels> {
     Bounds::new(origin, size(width, height))
 }
 
-pub(super) fn options(root: &Path, name: &str, window: &Window, cx: &App) -> WindowOptions {
-    let mut saved = Placement::load(root);
+/// The window's options: where it was last, else centered on `near` (the
+/// display of the window it opens from).
+pub(super) fn options(near: Option<Rc<dyn PlatformDisplay>>, cx: &App) -> WindowOptions {
+    let mut saved = Placement::load(cx);
     let mut display = None;
     if let Some(id) = saved.as_ref().and_then(|p| p.display.as_ref()) {
         display = cx.displays().into_iter().find(|d| d.uuid().is_ok_and(|uuid| uuid.to_string() == *id));
@@ -78,7 +96,7 @@ pub(super) fn options(root: &Path, name: &str, window: &Window, cx: &App) -> Win
             saved = None;
         }
     }
-    let display = display.or_else(|| window.display(cx)).or_else(|| cx.primary_display());
+    let display = display.or(near).or_else(|| cx.primary_display());
     let mut area = display.as_ref().map(|d| d.visible_bounds()).unwrap_or(Bounds::new(Point::default(), DEFAULT));
     // Leave room for the native titlebar and window frame.
     area.size.height = (area.size.height - px(36.)).max(px(1.));
@@ -88,7 +106,7 @@ pub(super) fn options(root: &Path, name: &str, window: &Window, cx: &App) -> Win
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(MIN.min(&bounds.size)),
         titlebar: Some(TitlebarOptions {
-            title: Some(format!("Draft Simulator — {name}").into()),
+            title: Some("Play Mode".into()),
             appears_transparent: false,
             traffic_light_position: None,
         }),

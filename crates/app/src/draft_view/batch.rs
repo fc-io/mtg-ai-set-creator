@@ -92,7 +92,7 @@ impl DraftView {
                 }));
             }
         }
-        let mut area=panel(cx).child(controls).child(note("Eight local bots · consecutive seeds from this preview · no model calls or history. Results clear when you leave setup.",cx));
+        let mut area=panel(cx).child(controls).child(note("Eight Non-LLM bots · consecutive seeds from this preview · no model calls or history. Results clear when you leave setup.",cx));
         if let Some(e) = &self.batch.error {
             area = area.child(e.clone());
         }

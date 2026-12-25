@@ -78,6 +78,7 @@ exports; printing itself is File ▸ Print…), GitHub, Window and Help (these d
 | `⌥⌘C` | Creature overview: the set's creatures (P/T, the P/T grid, stats by mana value) beside the goal set's (View ▸ Creature Overview, or under `set.toml` in the tree) |
 | `⌥⌘M` | Mana cost overview: the set's mana costs (curve, pips, X, cost shapes) beside the goal set's (View ▸ Mana Cost Overview, or under `set.toml` in the tree) |
 | `⌘⇧I` | Issues: every lint by kind, and the flagged cards (View ▸ Issues, or Issues in the tree) |
+| `⌘⇧D` | Play Mode: drafts, games and decks in a window of its own (the app menu's Play Mode; [play-mode.md](play-mode.md)) |
 | `⌥⌘N` | Set News: the cards, lore, keywords, art styles, print runs and template added, changed and archived, day by day (View ▸ Set News, or Set News in the tree) |
 | `⌘Y` | Set history (Set ▸ History…): every commit and its files |
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
@@ -216,11 +217,42 @@ The card filter has no keys of its own; the palette's "View: Search Files
 and Cards" puts the cursor in the Search box, "View: Filters…" opens the
 Filters tab and "View: Clear Filters" clears both.
 
-## Draft Simulator
+## Play Mode
 
+- ⌘⇧D (Ctrl+Shift+D): open Play Mode, or bring it forward, from any
+  window ([play-mode.md](play-mode.md)).
 - ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
-- ⌘W: close the simulator window, keeping the saved event.
+- ⌘W: close the Play Mode window; everything in it is saved.
 - D during picks: hide or show the deck and statistics.
-- 1, 2, 3 in Arena: select a card to inspect. Escape clears selection and pins.
-- P: pin or unpin the selected or hovered offer. Two pins open a comparison.
+- 1, 2, 3 in Arena: select a card without picking it. Escape clears the selection.
 - Enter: pick the selected card for the main deck. Shift+Enter: sideboard.
+- A click selects an offer; a double-click picks it for the main deck, and
+  moves a card in the deck area between the main deck and the sideboard.
+  Hover over a card to preview it; right-click it for its other actions.
+
+### Games
+
+At the game table (Play Mode's Games page). Each key is one entry in
+the game's log; ⌘Z takes back your last one.
+
+- D: draw a card. U: untap everything you control. M: mulligan.
+- Space: pass ("your move"). Enter or E: end the turn.
+- Tab: turn the table to the other seat (a game between two people).
+- Click a card to select it, Shift- or ⌘-click to add more, Escape to clear.
+- On the selection: T tap or untap, G graveyard, X exile, H hand,
+  B battlefield, S stack, L top of the library (Shift+L the bottom),
+  + / − a +1/+1 counter (Option for −1/−1), F turn face down or to the
+  other side, N note, A attack and tap (Shift+A without tapping), K block
+  (then click the attacker), R reveal.
+- Double-click: a land in hand to the battlefield, any other card to the
+  stack; the stack's card to where it resolves; a permanent to tap or
+  untap; a library to draw. Drag cards between any zones; Shift-drop on a
+  library puts them on the bottom.
+- Right-click a card, a pile or a log entry for everything else, each
+  item with its key: zone moves, Give Control, counters, Note…, Attach
+  To… and Unattach, Create a Copy, Edit Card; Draw, Shuffle, Look at
+  Top… and Reveal Top Card on a library; Take Back to Here, Ask Judge and
+  Replay from Here on a log entry.
+- Attach: Attach To…, then click the permanent (Escape cancels), or drop
+  the card on a permanent while holding Option (Alt).
+- In Replay: ← and → step through the log, Escape returns to the table.
