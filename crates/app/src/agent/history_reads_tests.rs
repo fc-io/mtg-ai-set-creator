@@ -226,3 +226,20 @@ fn assert_pinned(file: &str, found: &str) {
     }
     assert_eq!(found, std::fs::read_to_string(&path).unwrap_or_default(), "{file}");
 }
+
+#[test]
+fn the_recent_changes_of_a_history() {
+    for shared in [false, true] {
+        let (_dir, history) = rich_set(shared);
+        let recent = super::memory::recent::prompt_section(&super::memory::recent::collect(&history), 0);
+        if shared {
+            // Commits of the same second on two branches come in either
+            // order: each commit's lines, sorted.
+            let mut commits: Vec<&str> = recent.split("\n- ").collect();
+            commits.sort_unstable();
+            assert_pinned("recent-shared.txt", &commits.join("\n- "));
+        } else {
+            assert_pinned("recent.txt", &recent);
+        }
+    }
+}

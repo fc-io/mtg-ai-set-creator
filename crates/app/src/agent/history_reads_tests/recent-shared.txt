@@ -1,0 +1,19 @@
+
+# Recent changes (the set's history, newest first: when, who, the request each came from, and what it changed, before → after; a follow-up such as "do the same for blue" means the latest of these)
+- Fredrik:
+  - card/ember_hound.toml (Ember Hound): flavor_text: "It smells the coast." → "From the side."
+- the user:
+  - card/busy.toml (Busy): rules_text: "R16" → "R17"
+
+- the user:
+  - card/busy.toml (Busy): rules_text: "R17" → "R18"
+- the user:
+  - card/busy.toml (Busy): rules_text: "R18" → "R19"
+- the user:
+  - card/busy.toml (Busy): rules_text: "R19" → "R20"
+- the user:
+  - card/busy.toml (Busy): rules_text: "R20" → "R21"
+- the user:
+  - card/busy.toml (Busy): rules_text: "R21" → "R22"
+- your answer to "A blue flier" (asked by the user):
+  - card/gale.toml (Gale): new
