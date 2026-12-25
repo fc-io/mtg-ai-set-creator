@@ -29,6 +29,7 @@ use anyhow::{Context as _, bail};
 use crate::attribution::AgentMark;
 
 mod links;
+pub use links::{Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, listed, may_hold_folders};
 mod versions;
 pub use versions::{FileLogs, FileVersions};
 #[path = "history_run.rs"]
@@ -220,8 +221,8 @@ pub fn in_set(path: &str) -> bool {
 const PATHSPECS_FROM_STDIN: &str = "--pathspec-from-file=-";
 
 /// `specs`, each ended by a NUL, for [`PATHSPECS_FROM_STDIN`].
-fn nul_separated<'a>(specs: impl IntoIterator<Item = &'a str>) -> Vec<u8> {
-    specs.into_iter().flat_map(|spec| spec.bytes().chain([0])).collect()
+fn nul_separated<S: AsRef<[u8]>>(specs: impl IntoIterator<Item = S>) -> Vec<u8> {
+    specs.into_iter().flat_map(|spec| spec.as_ref().iter().copied().chain([0]).collect::<Vec<u8>>()).collect()
 }
 
 /// Whether `path` (as git names it, relative to the set) is one of
@@ -551,11 +552,13 @@ impl History {
         // runs git under that one's config (`crate::git_safety`).
         let out = self.git(&["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all"])?;
         let held = self.held();
+        // Nor a held folder, or its files, by any name (`links`).
+        let folders = self.held_folders_in(&out)?;
         let mut files = Vec::new();
         let mut entries = out.split('\0').filter(|entry| !entry.is_empty());
         while let Some(entry) = entries.next() {
             let (status, path) = entry.split_at(entry.len().min(3));
-            if !held.iter().any(|file| file == path) && in_set(path) {
+            if !held.iter().any(|file| file == path) && in_set(path) && !folders.contains(path) {
                 files.push(path.to_string());
             }
             // A rename is followed by its old name.
@@ -600,10 +603,15 @@ impl History {
         // its own config (`crate::git_safety`).
         exclude.extend(self.gitlinks()?.iter().map(|path| format!(":(exclude,literal){path}")));
         // A file is a file, a link a link; an unchanged placeholder stays
-        // the link it stands for (`links`).
-        exclude.extend(self.unchanged_placeholders()?.iter().map(|path| format!(":(exclude,literal){path}")));
+        // the link it stands for, and so does a folder in a link's place,
+        // its files left out by every name (`links`).
+        let kept = self.kept_excludes(&self.kept()?)?;
         // Not `.mtg/`, even where the repository tracks it (`crate::app_dir`).
-        let specs = std::iter::once(".").chain(crate::app_dir::PATHSPECS).chain(exclude.iter().map(String::as_str));
+        let specs = std::iter::once(".")
+            .chain(crate::app_dir::PATHSPECS)
+            .chain(exclude.iter().map(String::as_str))
+            .map(str::as_bytes)
+            .chain(kept.iter().map(Vec::as_slice));
         let add = self.staging(&["add", "-A", PATHSPECS_FROM_STDIN, "--pathspec-file-nul"]);
         self.git_input(&add, nul_separated(specs))?;
         let staged = self.run(&["diff", "--cached", "--quiet"])?;
@@ -855,23 +863,24 @@ impl History {
     ) -> anyhow::Result<Option<String>> {
         let held = self.held();
         // A file is a file, a link a link; an unchanged placeholder stays
-        // the link it stands for (`links`).
-        let placeholders = if self.merging() { Vec::new() } else { self.unchanged_placeholders()? };
+        // the link it stands for, and so does a folder in a link's place,
+        // its files left out (`links`).
+        let kept = if self.merging() { links::Kept::none(&self.root) } else { self.kept()? };
         let chosen: Vec<String> = files
             .iter()
-            .filter(|file| !held.contains(file) && !crate::app_dir::is_app_path(file) && !placeholders.contains(file))
+            .filter(|file| !held.contains(file) && !crate::app_dir::is_app_path(file) && !kept.keeps(file))
             .cloned()
             .collect();
         if chosen.is_empty() || self.merging() {
             return Ok(None);
         }
         // The files on stdin, as many as there are.
-        let specs: Vec<String> = chosen
+        let specs: Vec<Vec<u8>> = chosen
             .iter()
-            .map(|file| format!(":(literal){file}"))
-            .chain(placeholders.iter().map(|path| format!(":(exclude,literal){path}")))
+            .map(|file| format!(":(literal){file}").into_bytes())
+            .chain(self.kept_excludes(&kept)?)
             .collect();
-        let specs = || nul_separated(specs.iter().map(String::as_str));
+        let specs = || nul_separated(&specs);
         self.git_input(&self.staging(&["add", "-A", PATHSPECS_FROM_STDIN, "--pathspec-file-nul"]), specs())?;
         // What is staged against the last version, of these files (git
         // diff takes no list of files but on its command line).

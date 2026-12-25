@@ -347,6 +347,12 @@ impl Workspace {
                 .unwrap_or_default();
             (format!("✓ Synced{ago}"), ok, "Up to date with GitHub: click to sync now".into())
         };
+        // A folder kept in a link's place, said all along
+        // (`sync::link_folders`).
+        let tip = match sync::link_folders::kept_tip(&status.kept_folders) {
+            Some(kept) if shared && copy.is_none() => format!("{tip}. {kept}"),
+            _ => tip,
+        };
         let copy = copy.is_some();
         let unfinished = status.unfinished;
         let conflicts = status.conflicts > 0;

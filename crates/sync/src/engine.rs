@@ -53,6 +53,10 @@ pub struct Status {
     pub unfinished: Option<HandOp>,
     /// Whether there is a remote at all.
     pub shared: bool,
+    /// Folders a person put where the set's repository has a link (or,
+    /// since, GitHub's file): kept on this computer, never uploaded, their
+    /// files not counted in `outgoing` ([`crate::link_folders`]).
+    pub kept_folders: Vec<String>,
 }
 
 /// How a sync went.
@@ -115,6 +119,12 @@ pub fn status(repo: &Repo) -> Status {
     let conflicts = state.as_ref().map_or(0, |state| state.files.len());
     let conflicts_since = state.as_ref().map_or(0, |state| state.since);
     let held = card::history::held(&repo.root);
+    // Nor a folder held back, or what it holds, by any name the disk
+    // takes for it: never uploaded (`crate::link_folders`).
+    let folders = crate::link_folders::listing(repo)
+        .map(|out| card::history::Held::new(&repo.root, &out))
+        .unwrap_or_else(|_| card::history::Held::none(&repo.root));
+    let kept_folders = folders.paths();
     // A rename changes two files: the new name and the old one.
     // Never a look inside a repository in the set's folder, which runs
     // git under that one's config (`card::git_safety`).
@@ -124,7 +134,7 @@ pub fn status(repo: &Repo) -> Status {
             card::git_status::parse(&out)
                 .into_iter()
                 .flat_map(|entry| std::iter::once(entry.path).chain(entry.from))
-                .filter(|file| !held.contains(file))
+                .filter(|file| !held.contains(file) && !folders.contains(file))
                 .collect()
         })
         .unwrap_or_default();
@@ -145,6 +155,7 @@ pub fn status(repo: &Repo) -> Status {
         conflicts_since,
         unfinished: unfinished::detect(repo),
         shared,
+        kept_folders,
     }
 }
 
@@ -196,6 +207,8 @@ pub fn sync_with(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, pus
             }
             outcome
         }
+        // What failed on this computer, told as it is.
+        Err(err) if err.downcast_ref::<crate::link_folders::Here>().is_some() => Outcome::Failed(format!("{err:#}")),
         Err(err) => {
             let message = format!("{err:#}");
             if git::is_offline(&message) {
@@ -316,11 +329,19 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         let guard = lock(history)?;
         // A clone from before `.mtg/` was left out stops tracking it.
         crate::app_dir::untrack(repo)?;
+        // Only what a merge waiting holds back is held back.
+        MergeState::reconcile_held(&repo.root)?;
         // The README's generated part follows the set's name and remote.
         if let Err(err) = crate::readme::refresh(&repo.root) {
             eprintln!("mtg-ai-set-creator: couldn't update {}: {err}", crate::readme::FILE);
         }
+        // Their file back where a folder held over it is gone
+        // (`crate::link_folders`), before a commit could see it missing.
+        crate::link_folders::settle(repo);
         commit_local(&guard)?;
+        // A folder in a link's place, left out of that commit: told when
+        // new, or holding something new (`crate::link_folders`).
+        crate::link_folders::tell(repo);
     }
     let mut pulled = Vec::new();
     for _attempt in 0..3 {
@@ -416,6 +437,7 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
         let (merge, files) = merge(repo, &head, theirs, raw)?;
         (Some(merge), files)
     };
+    let before = state.clone();
     let mut state = state.unwrap_or_else(|| MergeState {
         ours: head.clone(),
         theirs: theirs.to_string(),
@@ -439,19 +461,28 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     if target.is_some() {
         state.theirs = theirs.to_string();
     }
-    // Once HEAD holds theirs, the folder mine for each file waiting: saved
-    // before anything else can fail, or the next sync would commit mine
-    // over theirs unasked.
+    // Once HEAD holds theirs, the folder mine for each file waiting: the
+    // files held back (`.mtg/sync/held`) written before HEAD moves, or a
+    // crash in between would let the next sync commit mine over theirs
+    // unasked. A crash after the write and before the move holds them
+    // early: the next sync makes the same merge, finds them waiting
+    // already, and moves on.
     let save = |state: &MergeState| -> anyhow::Result<()> {
         if state.files.is_empty() { MergeState::clear(&repo.root) } else { state.save(&repo.root) }
     };
+    if target.is_some() {
+        save(&state)?;
+    }
     let mut changed = match &target {
         Some(target) => match held::move_to(repo, &head, target, &saved) {
             Ok(changed) => changed,
-            // Failing after HEAD moved (a waiting file not written back).
             Err(err) => {
-                if repo.rev("HEAD").as_deref() != Some(head.as_str()) {
-                    save(&state)?;
+                // HEAD didn't move: what waited before, as it was.
+                if repo.rev("HEAD").as_deref() == Some(head.as_str()) {
+                    match &before {
+                        Some(before) => before.save(&repo.root)?,
+                        None => MergeState::clear(&repo.root)?,
+                    }
                 }
                 return Err(err);
             }
@@ -462,10 +493,12 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     changed.retain(|path| !saved.contains_key(path));
     changed.extend(held::refresh(repo, &mut state, &saved)?);
     save(&state)?;
-    // Links that came in as placeholders (`crate::links`): told, never
-    // failing the sync.
+    // Links that came in as placeholders (`crate::links`), and a folder
+    // held back over what came in at its path (`crate::link_folders`):
+    // told, never failing the sync.
     if let Some(target) = &target {
         crate::links::not_created(repo, Some(&head), target);
+        crate::link_folders::tell(repo);
     }
     Ok(if changed.is_empty() && target.is_none() { Integrated::Nothing } else { Integrated::Updated(changed) })
 }
@@ -540,13 +573,13 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
             let mut files = Vec::new();
             let mut links = Vec::new();
             for (path, [base, mine, theirs_entry]) in stages {
-                if [&base, &mine, &theirs_entry]
-                    .iter()
-                    .any(|entry| entry.as_ref().is_some_and(|entry| !entry.is_file()))
-                {
-                    // A link (or a repository) on some side: nobody can see
-                    // or settle that in the app. The file, if one side has
-                    // a file and the other a link; else theirs as it is.
+                // Mine or theirs a link (or a repository): nobody can see
+                // or settle that in the app. A link only in the base is
+                // not: two files (a page written in a placeholder, either
+                // side) or a file and nothing are asked about as any.
+                if [&mine, &theirs_entry].iter().any(|entry| entry.as_ref().is_some_and(|entry| !entry.is_file())) {
+                    // The file, if one side has a file and the other a
+                    // link; else theirs as it is.
                     let file_of_mine = mine.as_ref().is_some_and(Entry::is_file)
                         && theirs_entry.as_ref().is_some_and(|entry| !entry.is_file());
                     let kept = if file_of_mine { &mine } else { &theirs_entry };
@@ -565,7 +598,12 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                 let (b, m, t) = (bytes(&base)?, bytes(&mine)?, bytes(&theirs_entry)?);
                 // The file's mode (executable or not): theirs where they
                 // changed it, else mine.
-                let mode = theirs_entry.as_ref().or(mine.as_ref()).map_or("100644", |entry| entry.mode.as_str());
+                let mode = match (&base, &mine, &theirs_entry) {
+                    (Some(base), Some(mine), Some(theirs)) if theirs.mode == base.mode => mine.mode.as_str(),
+                    (_, _, Some(theirs)) => theirs.mode.as_str(),
+                    (_, Some(mine), None) => mine.mode.as_str(),
+                    _ => "100644",
+                };
                 match classify(&path, b.as_deref(), m.as_deref(), t.as_deref()) {
                     Classified::Auto(Some(merged)) => index.put(&path, mode, &repo.write_blob(&merged)?)?,
                     Classified::Auto(None) => index.remove(&path)?,
@@ -643,14 +681,15 @@ impl Entry {
     }
 }
 
-/// An index of its own (`.mtg/sync/index`) to build a merge's tree in.
-struct TempIndex<'a> {
+/// An index of its own (`.mtg/sync/index`) to build a merge's tree in
+/// (or the tree a move starts from, `crate::link_folders`).
+pub(crate) struct TempIndex<'a> {
     repo: &'a Repo,
     path: std::path::PathBuf,
 }
 
 impl<'a> TempIndex<'a> {
-    fn new(repo: &'a Repo, tree: &str) -> anyhow::Result<Self> {
+    pub(crate) fn new(repo: &'a Repo, tree: &str) -> anyhow::Result<Self> {
         // In folders of the app's own, never through a link.
         let path = card::app_dir::real_dir(&repo.root, "sync")?.join("index");
         std::fs::remove_file(&path).ok();
@@ -665,15 +704,15 @@ impl<'a> TempIndex<'a> {
 
     /// `oid` at `path` with `mode`: a file's (`100644`, `100755`) or a
     /// link's (`120000`), as the side it comes from has it.
-    fn put(&self, path: &str, mode: &str, oid: &str) -> anyhow::Result<()> {
+    pub(crate) fn put(&self, path: &str, mode: &str, oid: &str) -> anyhow::Result<()> {
         self.git(&["update-index", "--add", "--cacheinfo", &format!("{mode},{oid},{path}")]).map(drop)
     }
 
-    fn remove(&self, path: &str) -> anyhow::Result<()> {
+    pub(crate) fn remove(&self, path: &str) -> anyhow::Result<()> {
         self.git(&["update-index", "--force-remove", "--", path]).map(drop)
     }
 
-    fn write(&self) -> anyhow::Result<String> {
+    pub(crate) fn write(&self) -> anyhow::Result<String> {
         Ok(self.git(&["write-tree"])?.trim().to_string())
     }
 }

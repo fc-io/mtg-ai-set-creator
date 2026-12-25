@@ -459,13 +459,12 @@ characters with control and direction characters replaced, and a target
 over 4 KB isn't read at all: "A link in this set's
 repository was not created: card art → /Volumes/Art; each is a small
 text file holding where it points, as the app never makes a link from
-GitHub. To use one here, put a link of your own in its place, not a
-folder: …". Until you put a link of your own there (to your own copy of
-what it points to), the art it would hold is missing and a save into it
-fails, since a file holds the folder's name (the error says "File
-exists"). **Don't put a folder there**: to Git that
-replaces the link with the folder, so the next sync removes the link for
-everyone and uploads every file in the folder.
+GitHub. To use one here, put a link of your own in its place (a folder
+put there stays on this computer and isn't uploaded)". Until you put a
+link of your own there (to your own copy of what it points to), the art
+it would hold is missing and a save into it fails, since a file holds
+the folder's name (the error says "File exists"). A folder of your own
+there is held back ([below](#a-folder-in-a-links-place)).
 The repository's config then says `core.symlinks=false` (unless it
 names a value of its own), so your own Git agrees.
 
@@ -482,9 +481,8 @@ the repository:
   for: editing other files and syncing pushes nothing about it. Replace
   it with a link of your own to the same place and nothing changes on
   GitHub. A link elsewhere is a change of yours, and the next sync
-  commits it for everyone like any other; so is a folder of your own
-  there, which removes the link for everyone and uploads the folder's
-  files.
+  commits it for everyone like any other. A folder of your own there
+  is not: it is held back ([below](#a-folder-in-a-links-place)).
 - A file where the repository has a link, with anything else in it
   (that text file edited, even a line end added; or, in a clone with
   real links, a page the app saved over a linked one) is committed as
@@ -498,6 +496,96 @@ files: with the pin there, Git would record a file at a link's path as
 a link holding the file's bytes, which a plain clone can't check out
 ("File name too long"), and every sync would push it
 (`card::history`'s `links`).
+
+#### A folder in a link's place
+
+A real folder you put where the repository has a link (the text file
+`card art` deleted and a folder `card art` made, your art in it) stays
+on this computer: the app reads and writes art in it as in any folder,
+but none of it is uploaded, and the link stays as it is on GitHub for
+everyone (`sync::link_folders`). To Git the folder is the link deleted
+and every file in it added; the app's commits leave the path out, files
+and all (the same list as the unchanged text files above, by pathspec:
+`git add -A -- . ':(exclude,literal)card art'`), and the sync's "↑"
+count doesn't count them. A link of your own there (to a folder
+anywhere) is not this case: it is your change, committed and pushed as
+your link.
+
+The status bar says so when the folder first appears and again whenever
+it holds a file it didn't when last said (new, or changed since: what a
+sync would otherwise have uploaded), not at every sync, where it would
+hide what else a sync has to say: "“card art” is a link in this set's
+repository, and the folder you put in its place stays on this computer:
+it isn't uploaded, and the link stays as it is on GitHub. To use a
+folder kept elsewhere, put a link of your own to it there instead". The
+sync status's tooltip says it all along, as long as the folder is there.
+What was said is kept in `.mtg/sync/kept-folders`: hashes, no names,
+bound to where the set is, so a copy of that file from elsewhere (a ZIP
+of a set folder) can't silence a note; it only decides whether to say
+it again, never what is held back (the index and the disk decide that),
+lines that aren't two hashes are dropped, a link there is replaced, not
+written through, and it is removed once no folder is held back. A card
+that names art in the folder shows it here, but not on anyone else's
+computer: the app doesn't warn about a committed card whose art isn't in
+the repository, for this folder or any ignored or untracked art.
+
+When their commits change the link, your repository follows them and
+the folder stays.
+
+When their commits put a file where the link was, that file comes into
+your repository but isn't written here, since your folder is in the way:
+the index marks the path for Git to leave alone (`git update-index
+--skip-worktree`), so no commit, the app's or your own Git's, records
+their file deleted or your folder over it, and the folder stays held
+back. The status bar says: "GitHub now has a file “card art” where the
+link was, and the folder you put there stays on this computer: it isn't
+uploaded, and their file stays as it is on GitHub, but it can't be here
+while your folder is (what uses it here doesn't find it). To use their
+file, move your folder out of the set's folder: the next sync puts their
+file in its place. To replace their file with your folder for everyone
+instead, run in Terminal, in the set's folder: git rm --cached 'card
+art' && git add 'card art'". Once the folder is gone, the next sync
+writes their file and Git looks at the path again; a file or link of
+your own put there instead is your change.
+
+When someone removes the link on GitHub, the folder is in no link's
+place any more: from then on its files are ordinary changes, uploaded by
+the next sync. The sync that brings the removal in says so first,
+naming the folder, before anything of it goes up: "GitHub no longer has
+the link “card art”, so the folder you put in its place is an ordinary
+folder of this set now: its files go up to GitHub, for everyone, at the
+next sync. To keep them on this computer only, move the folder out of
+the set's folder before then". (Holding it back on would need a mark
+outside the index, which no longer has anything at that path.) When they
+put files under that path, the sync takes theirs: their files are
+written into your folder, and the note says that your own files in it
+go up at the next sync, and to move them out of the set's folder before
+then to keep them here (GitHub's stay). A file (or link) of yours with the name of one of theirs
+is moved aside first, to a name nothing has on either side: art is
+numbered past every version either side has (`Wolf.png` to `Wolf-2.png`,
+or `Wolf-4.png` when `-2` and `-3` are taken), a name without an
+extension gets `-2`, `-3`, …. The status bar says so: "Your “card
+art/Bear.png” was renamed “card art/Bear-2.png”: GitHub's file of that
+name came in where it was, so a card naming “card art/Bear.png” shows
+GitHub's now". The only thing ever removed is a moved-aside copy of a
+file with their file's very bytes. Something of yours that their files
+can't come in over (a folder of yours where they have a file, or a file
+of yours where they have a folder) stops the sync before anything
+moves, and the status says which to rename: "“card art/Up.png” is a
+folder of yours here, and a file on GitHub, which can't come in over it:
+rename or move your folder “card art/Up.png”, then sync again". Should
+Git refuse the move all the same, everything is put back (the link in
+the index, any file moved aside) and the status says "couldn't bring in
+GitHub's changes past your folder “card art”: " and Git's words, never
+"Sign in to sync" for a "denied" in them.
+
+To replace the link with your folder for everyone, tell your own Git in
+Terminal, in the set's folder; the next sync commits and pushes it:
+
+```sh
+git rm --cached "card art"
+git add "card art"
+```
 
 On Windows, Git for Windows makes no links unless `core.symlinks` is
 true in the config it reads and Windows lets the account make links

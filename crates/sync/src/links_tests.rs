@@ -95,7 +95,7 @@ fn the_apps_clone_and_syncs_create_no_links() {
         format!(
             "A link in this set's repository was not created: more art → {}; each is a small text file holding \
              where it points, as the app never makes a link from GitHub. To use one here, put a link of your own in \
-             its place, not a folder: the next sync would upload a folder there and remove the link for everyone",
+             its place (a folder put there stays on this computer and isn't uploaded)",
             library.display()
         )
     );
@@ -298,6 +298,75 @@ fn a_merged_files_mode_is_kept() {
     assert!(on_github(&remote, "tools/build.sh").starts_with("100755 "), "{}", on_github(&remote, "tools/build.sh"));
 }
 
+/// A mode only Carol changed (her card made executable, a field edited
+/// beside Fredrik's: a merge field by field) is kept: theirs only where
+/// they changed it.
+#[test]
+fn a_mode_only_mine_changed_is_kept_through_a_field_merge() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    assert!(on_github(&remote, "card/serra_angel.toml").starts_with("100644 "));
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("power = \"4\"", "power = \"5\""));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    let file = carol.root.join("card/serra_angel.toml");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
+    let merged = carol.read("card/serra_angel.toml");
+    assert!(merged.contains("Hers.") && merged.contains("power = \"5\""), "{merged}");
+    let mode = on_github(&remote, "card/serra_angel.toml");
+    assert!(mode.starts_with("100755 "), "{mode}");
+}
+
+/// The files a conflict holds back are written down before HEAD moves to
+/// the merge: a sync that can't write them (its record in the way) stops
+/// before anything moves, and the next one holds Carol's file back, never
+/// committing hers over Fredrik's.
+#[test]
+fn what_waits_is_written_down_before_head_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    let head = carol.repo.rev("HEAD").unwrap();
+    let record = carol.root.join(".mtg/sync/merge.json");
+    std::fs::create_dir_all(record.join("in the way")).unwrap();
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+    std::fs::remove_dir_all(&record).unwrap();
+    let hers = carol.repo.rev("HEAD").unwrap();
+    assert_ne!(hers, head, "her edit committed");
+    let theirs = carol.repo.rev("refs/remotes/origin/main").unwrap();
+    assert!(!carol.repo.is_ancestor(&theirs, &hers), "HEAD didn't move to the merge");
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    assert!(carol.read("card/serra_angel.toml").contains("Hers."), "hers waits here");
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
+    assert!(git::output(command, "show").unwrap().contains("His."), "never hers over his");
+}
+
+/// A `.mtg/sync/held` with no merge waiting (planted, as a ZIP of a set
+/// folder brings it) holds nothing back once a sync looks: Carol's edit to
+/// the card it names goes up.
+#[test]
+fn a_held_list_with_no_merge_waiting_holds_nothing_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    std::fs::create_dir_all(carol.root.join(".mtg/sync")).unwrap();
+    std::fs::write(carol.root.join(card::history::HELD), "card/serra_angel.toml\n").unwrap();
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
+    assert!(git::output(command, "show").unwrap().contains("Hers."));
+    assert!(!carol.root.join(card::history::HELD).exists());
+}
+
 /// A note about links can't fail a sync once its files are in place: with
 /// the person's own Git holding `.git/config.lock` (so the clone's
 /// `core.symlinks` can't be written) as a conflict and a new link come in,
@@ -370,3 +439,52 @@ fn a_huge_link_is_not_read_or_shown_whole() {
     assert!(told.contains("lore/huge → (2000000 bytes, not shown)"), "{told}");
     assert!(told.len() < 2000, "{} bytes", told.len());
 }
+
+/// A page Carol wrote in a placeholder (committed as the file it is) while
+/// Fredrik deleted the link: asked about, as any file one side deleted and
+/// the other changed, never dropped from her folder unasked.
+#[test]
+fn a_page_in_a_placeholder_against_the_link_deleted_is_asked_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    std::fs::remove_file(fredrik.root.join("lore/readme.md")).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("lore/readme.md", "# Readme\n\nCarol's page.\n");
+    crate::app_dir::take_left_out(&carol.root);
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    assert_eq!(carol.read("lore/readme.md"), "# Readme\n\nCarol's page.\n", "hers stays here");
+    let state = MergeState::load(&carol.root).unwrap();
+    assert_eq!((state.files[0].path.as_str(), &state.files[0].kind), ("lore/readme.md", &Kind::DeletedByThem));
+    assert_eq!(on_github(&remote, "lore/readme.md"), "", "theirs goes ahead: deleted");
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root));
+    assert!(!told.is_some_and(|told| told.contains("A link at")), "not told as a link");
+}
+
+/// Both wrote a page in the placeholder (Fredrik's link replaced by a
+/// page of his, Carol's text file rewritten): asked about, as any file
+/// both changed; hers waits here, his on GitHub.
+#[test]
+fn pages_both_wrote_in_a_placeholder_are_asked_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    std::fs::remove_file(fredrik.root.join("lore/readme.md")).unwrap();
+    fredrik.write("lore/readme.md", "# Readme\n\nFredrik's page.\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(on_github(&remote, "lore/readme.md").starts_with("100644 "));
+    carol.write("lore/readme.md", "# Readme\n\nCarol's page.\n");
+    crate::app_dir::take_left_out(&carol.root);
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    assert_eq!(carol.read("lore/readme.md"), "# Readme\n\nCarol's page.\n", "hers stays here");
+    let state = MergeState::load(&carol.root).unwrap();
+    assert_eq!((state.files[0].path.as_str(), &state.files[0].kind), ("lore/readme.md", &Kind::Text));
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:lore/readme.md"]);
+    assert_eq!(git::output(command, "show").unwrap(), "# Readme\n\nFredrik's page.\n");
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root));
+    assert!(!told.is_some_and(|told| told.contains("A link at")), "not told as a link");
+}
+
+#[path = "link_folders_tests.rs"]
+mod folders;

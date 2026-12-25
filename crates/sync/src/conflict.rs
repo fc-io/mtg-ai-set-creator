@@ -135,6 +135,31 @@ impl MergeState {
         Ok(())
     }
 
+    /// Makes `.mtg/sync/held` ([`card::history::HELD`]) say what the saved
+    /// state holds back, and nothing else: a list with no merge waiting
+    /// (planted in a set's folder, a ZIP of one, or left behind) would
+    /// keep the files it names out of every commit and of the "↑" count,
+    /// with no conflict shown. Run by each sync before it commits.
+    pub fn reconcile_held(root: &Path) -> anyhow::Result<()> {
+        let want: String = match Self::load(root) {
+            Some(state) if state.held => state.files.iter().map(|file| format!("{}\n", file.path)).collect(),
+            _ => String::new(),
+        };
+        let path = root.join(card::history::HELD);
+        let Ok(meta) = path.symlink_metadata() else {
+            return if want.is_empty() { Ok(()) } else { Ok(card::project::atomic_write(&path, &want)?) };
+        };
+        if want.is_empty() {
+            if meta.is_dir() { std::fs::remove_dir_all(&path)? } else { std::fs::remove_file(&path)? }
+        } else if !meta.is_file() || std::fs::read_to_string(&path).ok().as_deref() != Some(want.as_str()) {
+            if meta.is_dir() {
+                std::fs::remove_dir_all(&path)?;
+            }
+            card::project::atomic_write(&path, &want)?;
+        }
+        Ok(())
+    }
+
     pub fn clear(root: &Path) -> anyhow::Result<()> {
         for path in [Self::path(root), root.join(card::history::HELD)] {
             match std::fs::remove_file(path) {

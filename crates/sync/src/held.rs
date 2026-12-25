@@ -42,6 +42,10 @@ pub(crate) fn move_to(repo: &Repo, head: &str, to: &str, saved: &Saved) -> anyho
     let out = repo.git(&["diff", "--name-only", "-z", "--no-renames", head, to])?;
     let changed: Vec<String> = out.split('\0').filter(|name| !name.is_empty()).map(String::from).collect();
     let touched: Vec<&String> = changed.iter().filter(|path| saved.contains_key(*path)).collect();
+    // A folder a person put in a link's place stays as it is
+    // (`crate::link_folders`).
+    let listed = crate::link_folders::listing(repo)?;
+    let folders = crate::link_folders::held(repo, Some(&listed))?;
     // A held file `to` changes: its committed version first, so the
     // fast-forward doesn't see a local change in the way.
     for path in &touched {
@@ -50,7 +54,9 @@ pub(crate) fn move_to(repo: &Repo, head: &str, to: &str, saved: &Saved) -> anyho
     }
     // Not a descendant only where all `head` had of its own was `.mtg/`
     // left out (`engine::only_app_dir_here`): checked out over it.
-    let moved = if repo.is_ancestor(head, to) {
+    let moved = if !folders.is_empty() {
+        crate::link_folders::move_over(repo, head, to, &listed, &folders).map(|_| String::new())
+    } else if repo.is_ancestor(head, to) {
         repo.git(&["merge", "--ff-only", "--quiet", to])
     } else {
         repo.git(&["read-tree", "-m", "-u", head, to])

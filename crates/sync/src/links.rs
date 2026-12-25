@@ -15,7 +15,8 @@
 //! doesn't track yet is added as a link, one checked out as a link before
 //! stays one (git rewrites no file that didn't change), and only what the
 //! person changes is committed: a placeholder they replace with a link
-//! elsewhere, or with a folder of their own.
+//! elsewhere, or rewrite as a file. A real folder they put in its place is
+//! held back, the link kept (`crate::link_folders`).
 //!
 //! What a clone or sync wrote as a placeholder is noted for the person, as
 //! what it left out of `.mtg/` is ([`crate::app_dir::describe`]): "a link
@@ -88,9 +89,12 @@ fn note_links(repo: &Repo, from: Option<&str>, to: &str) -> anyhow::Result<()> {
 /// Notes `links` (path and blob) for the person, each as where it points,
 /// read only up to [`MAX_TARGET_BYTES`] (a larger one says how large), and
 /// cleaned and cut ([`crate::app_dir::clean`]). Not one in the app's own
-/// folder.
+/// folder, nor one with a folder in its place.
 fn note(repo: &Repo, mut links: Vec<(String, String)>) -> anyhow::Result<()> {
-    links.retain(|(path, _)| !crate::app_dir::is_app_path(path));
+    // Nor one a folder of the person's stands in for: no text file was
+    // written there, and that is told of its own (`crate::link_folders`).
+    let folder = |path: &str| repo.root.join(path).symlink_metadata().is_ok_and(|meta| meta.is_dir());
+    links.retain(|(path, _)| !crate::app_dir::is_app_path(path) && !folder(path));
     if links.is_empty() {
         return Ok(());
     }

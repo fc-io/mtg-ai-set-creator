@@ -187,6 +187,21 @@ pub enum Noted {
     LinkTheirsKept(String),
     /// A link against a file a merge settled with the file.
     LinkFileKept(String),
+    /// A folder a person put where the repository has a link, kept on
+    /// this computer and not uploaded (`crate::link_folders`).
+    FolderKept(String),
+    /// Such a folder where GitHub then put a file in the link's place:
+    /// kept, their file not written here while it is.
+    FolderOverFile(String),
+    /// A file of the person's moved aside for GitHub's of the same name
+    /// (`crate::link_folders`): where it was, and where it is now.
+    MovedAside { from: String, to: String },
+    /// A folder held back whose link GitHub removed, nothing in its place:
+    /// an ordinary folder now, its files uploaded at the next sync.
+    FolderUploadsNext(String),
+    /// A folder held back where GitHub now has a folder: theirs came in,
+    /// and the person's files there are uploaded at the next sync.
+    FolderJoinsTheirs(String),
 }
 
 /// How long a path or a link's target may be in a note.
@@ -203,27 +218,45 @@ impl Noted {
             Noted::Link { path, target } => format!("link\t{}\t{}", field(path), field(target)),
             Noted::LinkTheirsKept(path) => format!("theirs\t{}", field(path)),
             Noted::LinkFileKept(path) => format!("file\t{}", field(path)),
+            Noted::FolderKept(path) => format!("folder\t{}", field(path)),
+            Noted::FolderOverFile(path) => format!("overfile\t{}", field(path)),
+            Noted::MovedAside { from, to } => format!("aside\t{}\t{}", field(from), field(to)),
+            Noted::FolderUploadsNext(path) => format!("uploads\t{}", field(path)),
+            Noted::FolderJoinsTheirs(path) => format!("joins\t{}", field(path)),
         }
     }
 
+    /// A line of [`LEFT_OUT`] read back, every field cleaned and cut
+    /// ([`clean`]) whatever its kind: the file is in the set's folder, and
+    /// one planted there (a ZIP of a set folder) is shown as it is read.
     fn parse(line: &str) -> Option<Noted> {
+        let field = |text: &str| clean(text, NOTED_CHARS);
         let mut fields = line.split('\t');
         let (kind, first) = (fields.next()?, fields.next());
         Some(match (kind, first) {
-            ("mtg", Some(path)) => Noted::AppDir(path.to_string()),
-            ("link", Some(path)) => Noted::Link { path: path.to_string(), target: fields.next()?.to_string() },
-            ("theirs", Some(path)) => Noted::LinkTheirsKept(path.to_string()),
-            ("file", Some(path)) => Noted::LinkFileKept(path.to_string()),
+            ("mtg", Some(path)) => Noted::AppDir(field(path)),
+            ("link", Some(path)) => Noted::Link { path: field(path), target: field(fields.next()?) },
+            ("theirs", Some(path)) => Noted::LinkTheirsKept(field(path)),
+            ("file", Some(path)) => Noted::LinkFileKept(field(path)),
+            ("folder", Some(path)) => Noted::FolderKept(field(path)),
+            ("overfile", Some(path)) => Noted::FolderOverFile(field(path)),
+            ("aside", Some(from)) => Noted::MovedAside { from: field(from), to: field(fields.next()?) },
+            ("uploads", Some(path)) => Noted::FolderUploadsNext(field(path)),
+            ("joins", Some(path)) => Noted::FolderJoinsTheirs(field(path)),
             // A line from before kinds: a `.mtg/` path, or `path → target`.
             (old, None) => match old.split_once(" → ") {
-                Some((path, target)) if !is_app_path(old) => {
-                    Noted::Link { path: clean(path, NOTED_CHARS), target: clean(target, NOTED_CHARS) }
-                }
-                _ => Noted::AppDir(clean(old, NOTED_CHARS)),
+                Some((path, target)) if !is_app_path(old) => Noted::Link { path: field(path), target: field(target) },
+                _ => Noted::AppDir(field(old)),
             },
             _ => return None,
         })
     }
+}
+
+/// `path` quoted for a shell command the person types (single quotes,
+/// each `'` in it closed, escaped and opened again).
+fn shell_quoted(path: &str) -> String {
+    format!("'{}'", path.replace('\'', "'\\''"))
 }
 
 /// `text` from a repository, to show the person: at most `max`
@@ -327,7 +360,7 @@ fn read_left_out(root: &Path) -> Vec<Noted> {
 
 /// What a clone or sync noted since this was last asked (paths under
 /// `.mtg/` left out, links written as placeholders, link conflicts a
-/// merge settled), to tell the person ([`describe`]); asking forgets
+/// merge settled, folders kept in a link's place), to tell the person ([`describe`]); asking forgets
 /// them.
 pub fn take_left_out(root: &Path) -> Vec<Noted> {
     let noted = read_left_out(root);
@@ -366,9 +399,102 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
         let last = told.len() - 1;
         told[last].push_str(
             "; each is a small text file holding where it points, as the app never makes a link from GitHub. To \
-                 use one here, put a link of your own in its place, not a folder: the next sync would upload a \
-                 folder there and remove the link for everyone",
+                 use one here, put a link of your own in its place (a folder put there stays on this computer and \
+                 isn't uploaded)",
         );
+    }
+    let folders: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::FolderKept(p) = n { Some(p.as_str()) } else { None }).collect();
+    match folders.as_slice() {
+        [] => {}
+        [folder] => told.push(format!(
+            "“{folder}” is a link in this set's repository, and the folder you put in its place stays on this \
+             computer: it isn't uploaded, and the link stays as it is on GitHub. To use a folder kept elsewhere, put \
+             a link of your own to it there instead"
+        )),
+        [first, ..] => told.push(format!(
+            "{} paths (“{first}”, …) are links in this set's repository, and the folders you put in their place \
+             stay on this computer: they aren't uploaded, and the links stay as they are on GitHub. To use a folder \
+             kept elsewhere, put a link of your own to it there instead",
+            folders.len()
+        )),
+    }
+    let over: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::FolderOverFile(p) = n { Some(p.as_str()) } else { None }).collect();
+    match over.as_slice() {
+        [] => {}
+        [path] => {
+            let quoted = shell_quoted(path);
+            told.push(format!(
+                "GitHub now has a file “{path}” where the link was, and the folder you put there stays on this \
+                 computer: it isn't uploaded, and their file stays as it is on GitHub, but it can't be here while \
+                 your folder is (what uses it here doesn't find it). To use their file, move your folder out of the \
+                 set's folder: the next sync puts their file in its place. To replace their file with your folder \
+                 for everyone instead, run in Terminal, in the set's folder: git rm --cached {quoted} && git add \
+                 {quoted}"
+            ))
+        }
+        [first, ..] => told.push(format!(
+            "GitHub now has files where {} links were (“{first}”, …), and the folders you put there stay on this \
+             computer: they aren't uploaded, and their files stay as they are on GitHub, but can't be here while \
+             your folders are. To use their files, move your folders out of the set's folder: the next sync puts \
+             their files in their place",
+            over.len()
+        )),
+    }
+    let uploads: Vec<&str> = noted
+        .iter()
+        .filter_map(|n| if let Noted::FolderUploadsNext(p) = n { Some(p.as_str()) } else { None })
+        .collect();
+    match uploads.as_slice() {
+        [] => {}
+        [path] => told.push(format!(
+            "GitHub no longer has the link “{path}”, so the folder you put in its place is an ordinary folder of this \
+             set now: its files go up to GitHub, for everyone, at the next sync. To keep them on this computer only, \
+             move the folder out of the set's folder before then"
+        )),
+        [first, ..] => told.push(format!(
+            "GitHub no longer has {} links (“{first}”, …), so the folders you put in their place are ordinary \
+             folders of this set now: their files go up to GitHub, for everyone, at the next sync. To keep them on \
+             this computer only, move the folders out of the set's folder before then",
+            uploads.len()
+        )),
+    }
+    let joins: Vec<&str> = noted
+        .iter()
+        .filter_map(|n| if let Noted::FolderJoinsTheirs(p) = n { Some(p.as_str()) } else { None })
+        .collect();
+    match joins.as_slice() {
+        [] => {}
+        [path] => told.push(format!(
+            "GitHub now has a folder “{path}” where the link was, and its files came into the folder you put there: \
+             it is an ordinary folder of this set now, and your own files in it go up to GitHub, for everyone, at \
+             the next sync. To keep yours on this computer only, move them out of the set's folder before then \
+             (GitHub's stay)"
+        )),
+        [first, ..] => told.push(format!(
+            "GitHub now has folders where {} links were (“{first}”, …), and their files came into the folders you \
+             put there: they are ordinary folders of this set now, and your own files in them go up to GitHub, for \
+             everyone, at the next sync. To keep yours on this computer only, move them out of the set's folder \
+             before then (GitHub's stay)",
+            joins.len()
+        )),
+    }
+    let aside: Vec<(&str, &str)> = noted
+        .iter()
+        .filter_map(|n| if let Noted::MovedAside { from, to } = n { Some((from.as_str(), to.as_str())) } else { None })
+        .collect();
+    match aside.as_slice() {
+        [] => {}
+        [(from, to)] => told.push(format!(
+            "Your “{from}” was renamed “{to}”: GitHub's file of that name came in where it was, so a card naming \
+             “{from}” shows GitHub's now"
+        )),
+        [(from, to), ..] => told.push(format!(
+            "{} of your files were renamed (“{from}” to “{to}”, …): GitHub's files of those names came in where they \
+             were, so cards naming them show GitHub's now",
+            aside.len()
+        )),
     }
     let theirs: Vec<&str> =
         noted.iter().filter_map(|n| if let Noted::LinkTheirsKept(p) = n { Some(p.as_str()) } else { None }).collect();
@@ -414,6 +540,31 @@ mod tests {
         assert_eq!(take_left_out(dir.path()), Vec::<Noted>::new());
     }
 
+    /// A `left-out` planted in the set's folder (a ZIP of one), any kind,
+    /// is read back cleaned and cut, every field: no direction override,
+    /// no line end, nothing longer than [`NOTED_CHARS`].
+    #[test]
+    fn a_planted_note_of_any_kind_is_read_back_cleaned_and_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".mtg/sync")).unwrap();
+        let long = "p".repeat(5000);
+        let planted = [
+            format!("uploads\ta\u{202e}gpj.exe{long}"),
+            "aside\tfrom\u{2066}x\tto\u{2028}y".to_string(),
+            "link\tpath\u{200b}\ttarget\u{1b}[31m".to_string(),
+            format!("overfile\t{long}"),
+        ];
+        std::fs::write(dir.path().join(LEFT_OUT), planted.join("\n")).unwrap();
+        let noted = take_left_out(dir.path());
+        assert_eq!(noted.len(), 4, "{noted:?}");
+        let cut = format!("{}…", "p".repeat(NOTED_CHARS));
+        assert!(noted.contains(&Noted::FolderOverFile(cut)), "{noted:?}");
+        assert!(noted.contains(&Noted::MovedAside { from: "from?x".into(), to: "to?y".into() }), "{noted:?}");
+        let told = describe(&noted).unwrap();
+        assert!(!told.chars().any(|c| c.is_control() || is_format(c)), "{told:?}");
+        assert!(told.chars().count() < 3000, "{} characters", told.chars().count());
+    }
+
     /// Nothing a repository holds can make a note of its own, reorder
     /// what is shown or run on: a line end in a path (which once made a
     /// second line, "Left out .mtg/x from GitHub"), a tab, a direction
@@ -423,13 +574,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let spoof = Noted::Link { path: "card art\n.mtg/x".into(), target: "/Volumes/\u{202e}gpj.exe\tx".into() };
         let long = Noted::Link { path: "p".repeat(5000), target: "t".repeat(5000) };
-        note(dir.path(), &[spoof, long, Noted::LinkTheirsKept("a\u{2028}b".into())]).unwrap();
+        let folder = Noted::FolderKept(format!("art\n.mtg/y\u{202e}{}", "f".repeat(5000)));
+        note(dir.path(), &[spoof, long, Noted::LinkTheirsKept("a\u{2028}b".into()), folder]).unwrap();
         let noted = take_left_out(dir.path());
-        assert_eq!(noted.len(), 3, "{noted:?}");
+        assert_eq!(noted.len(), 4, "{noted:?}");
         assert!(noted.iter().all(|n| !matches!(n, Noted::AppDir(_))), "{noted:?}");
         let told = describe(&noted).unwrap();
         assert!(!told.contains("Left out"), "{told}");
         assert!(told.contains("card art?.mtg/x → /Volumes/?gpj.exe?x"), "{told}");
+        assert!(told.contains("“art?.mtg/y?fff") && told.contains("f…” is a link"), "{told}");
         assert!(!told.chars().any(|c| c.is_control() || is_format(c)), "{told:?}");
         assert!(told.chars().count() < 1500, "{} characters", told.chars().count());
         let cut = format!("{}…", "p".repeat(NOTED_CHARS));
