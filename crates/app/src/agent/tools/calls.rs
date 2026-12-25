@@ -6,8 +6,11 @@
 //! Only `scryfall_search` uses the network, through
 //! [`crate::agent::scryfall`] (its User-Agent, rate limit and cache).
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::SystemTime;
 
 use anyhow::{Context as _, bail};
 use card::{Card, SetMeta};
@@ -46,18 +49,57 @@ struct Set {
     cards: Vec<CardFile>,
 }
 
+/// A card file as the last call read it, by its path: its stamp (size,
+/// modification time, inode), name, text and card as parsed (the set's
+/// card types are given to it again with each call, as
+/// `SetMeta::parse_card` does).
+type Kept = HashMap<PathBuf, ((u64, Option<SystemTime>, u64), Arc<(String, String, Option<Card>)>)>;
+/// By the set's folder: the server answers for one set, a test for many.
+static KEPT: LazyLock<Mutex<HashMap<PathBuf, Kept>>> = LazyLock::new(Default::default);
+
 impl Set {
+    /// The set at `root` as it is now: a card file whose stamp is the one
+    /// the last call read isn't read again.
     fn load(root: &Path) -> anyhow::Result<Set> {
         let root = root.canonicalize().with_context(|| format!("the set folder {} isn't there", root.display()))?;
         let meta = card::project::load_set(&root)?;
+        let mut kept = KEPT.lock().ok().and_then(|mut kept| kept.remove(&root)).unwrap_or_default();
+        let mut now = Kept::new();
+        let mut real_dirs: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
         let mut cards = Vec::new();
         for path in card::project::card_files(&root) {
-            if !inside(&root, &path) {
+            let Ok(link) = path.symlink_metadata() else { continue };
+            // A file that isn't a link is where its folder really is.
+            let within = match (link.file_type().is_symlink(), path.parent(), path.file_name()) {
+                (false, Some(dir), Some(name)) => real_dirs
+                    .entry(dir.to_path_buf())
+                    .or_insert_with(|| dir.canonicalize().ok())
+                    .as_ref()
+                    .is_some_and(|real| real.join(name).starts_with(&root)),
+                _ => inside(&root, &path),
+            };
+            if !within {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            let card = meta.parse_card(&text).ok();
-            cards.push(CardFile { name: file_name(&path), text, card });
+            let Ok(meta_now) = (if link.file_type().is_symlink() { path.metadata() } else { Ok(link) }) else {
+                continue;
+            };
+            let stamp = (meta_now.len(), meta_now.modified().ok(), inode(&meta_now));
+            let read = match kept.remove(&path) {
+                Some((was, read)) if was == stamp => read,
+                _ => {
+                    let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                    let card = Card::from_toml(&text).ok();
+                    Arc::new((file_name(&path), text, card))
+                }
+            };
+            let (name, text, card) = &*read;
+            let card = card.clone().map(|card| Card { types: meta.card_types.clone(), ..card });
+            cards.push(CardFile { name: name.clone(), text: text.clone(), card });
+            now.insert(path, (stamp, read));
+        }
+        if let Ok(mut kept) = KEPT.lock() {
+            kept.insert(root.clone(), now);
         }
         Ok(Set { root, meta, cards })
     }
@@ -103,6 +145,15 @@ impl Set {
 }
 
 /// Whether `path`'s real location is inside `root` (already canonical).
+/// The file's inode: a file written anew (through a temporary file) is
+/// another file.
+fn inode(meta: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    return std::os::unix::fs::MetadataExt::ino(meta);
+    #[cfg(not(unix))]
+    return 0;
+}
+
 fn inside(root: &Path, path: &Path) -> bool {
     path.canonicalize().is_ok_and(|real| real.starts_with(root))
 }
