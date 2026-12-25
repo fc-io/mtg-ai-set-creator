@@ -69,12 +69,27 @@ impl AgentPanel {
             && last.is_none_or(|message| message.text.as_ref() != notes::SAVE_DECISIONS_SHOWN)
     }
 
-    /// The suggestion's strip, and the save link, above the composer.
+    /// The suggestion's strip, and the save link, above the composer. Each
+    /// line of it is as wide as the panel and wraps there: the rule over as
+    /// many lines as it takes (a long word in its example too), the buttons
+    /// onto the next line when they don't fit beside each other.
     pub(super) fn render_memory(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let colors = theme::colors(cx);
+        // Wrapping text: in a box of the strip's width, as the panel's other
+        // wrapping text is (`min_w_0`), never wider than the panel.
+        let wrapped = |selector: &'static str, color: Hsla, text: String| {
+            div()
+                .w_full()
+                .min_w_0()
+                .whitespace_normal()
+                .text_color(color)
+                .debug_selector(move || selector.into())
+                .child(text)
+        };
         let button = |id: &'static str, label: &'static str, primary: bool| {
             div()
                 .id(id)
+                .debug_selector(move || id.into())
                 .flex_none()
                 .px_2()
                 .py_0p5()
@@ -93,16 +108,19 @@ impl AgentPanel {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(div().text_color(colors.text_muted).child(suggestion.why.clone()))
-                .child(
-                    div()
-                        .text_color(colors.text)
-                        .child(format!("Add to the set notes: \u{201c}{}\u{201d}", suggestion.rule)),
-                )
+                .w_full()
+                .min_w_0()
+                .child(wrapped("agent-rule-why", colors.text_muted, suggestion.why.clone()))
+                .child(wrapped(
+                    "agent-rule-text",
+                    colors.text,
+                    format!("Add to the set notes: \u{201c}{}\u{201d}", suggestion.rule),
+                ))
                 .child(
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .gap_1()
                         .child(
                             button("agent-rule-accept", "Add to set notes", true)
@@ -118,8 +136,10 @@ impl AgentPanel {
         let save = self.offers_save().then(|| {
             div()
                 .id("agent-save-decisions")
-                .flex_none()
                 .self_start()
+                .max_w_full()
+                .min_w_0()
+                .whitespace_normal()
                 .text_color(colors.text_placeholder)
                 .cursor_pointer()
                 .hover(|el| el.text_color(colors.text))
@@ -138,6 +158,8 @@ impl AgentPanel {
                 .flex()
                 .flex_col()
                 .gap_1p5()
+                .w_full()
+                .min_w_0()
                 .px_3()
                 .py_1p5()
                 .border_t_1()

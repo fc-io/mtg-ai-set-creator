@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
 
 use super::run::Request;
 use crate::agent::memory::{notes, rejected};
@@ -84,6 +85,40 @@ fn shortening_the_agents_flavor_three_times_suggests_a_rule_added_with_one_click
     agent.update_in(cx, |panel, window, cx| panel.start(None, Request::new("Hi"), window, cx));
     cx.run_until_parked();
     assert!(agent.read_with(cx, |panel, _| panel.offers_save()), "three messages of the user's");
+}
+
+#[gpui_kit::test]
+fn a_long_rule_wraps_inside_the_narrowest_panel_with_both_buttons_in_view(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\n").unwrap();
+    let (panel, cx) = super::tests::panel_with(Arc::new(crate::agent::stub::StubBackend), dir.path(), cx);
+    let narrowest = gpui_kit::px(crate::workspace::resize::MIN_WIDTH);
+    cx.simulate_resize(gpui_kit::size(narrowest, gpui_kit::px(700.)));
+    // The set has no history to suggest from: its look finds nothing first.
+    cx.run_until_parked();
+    // Its example holds a word longer than the panel is wide.
+    let rule = format!(
+        "Write flavor text the way the user rewrites them, as in \"{LONG} Stormcallerwavebreakerharborwarden\"."
+    );
+    panel.update(cx, |panel, cx| {
+        let why = "You rewrote the agent's flavor text 3 times.".to_string();
+        panel.suggestion = Some(rejected::Suggestion { key: "flavor_text reworded".into(), why, rule });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let width = cx.update(|window, _| window.viewport_size().width);
+    let bounds = |selector: &'static str, cx: &mut gpui_kit::VisualTestContext| {
+        cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't drawn"))
+    };
+    for selector in ["agent-rule-why", "agent-rule-text", "agent-rule-accept", "agent-rule-dismiss"] {
+        let at = bounds(selector, cx);
+        assert!(at.left() >= gpui_kit::px(0.) && at.right() <= width, "{selector}: {at:?} in {width:?}");
+    }
+    let (text, accept, dismiss) =
+        (bounds("agent-rule-text", cx), bounds("agent-rule-accept", cx), bounds("agent-rule-dismiss", cx));
+    assert!(text.size.height > gpui_kit::px(100.), "the rule over many lines: {text:?}");
+    assert!(dismiss.top() >= accept.bottom(), "Not now goes under Add to set notes: {accept:?} {dismiss:?}");
 }
 
 #[gpui_kit::test]
