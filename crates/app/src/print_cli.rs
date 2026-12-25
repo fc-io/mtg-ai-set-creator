@@ -147,7 +147,13 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     let parts = print::parts(&plan, &out);
     eprintln!("Drawing {} cards at {} dpi…", plan.cards.len(), plan.settings.quality.dpi());
     let started = std::time::Instant::now();
-    let written = print::write_parts(&plan, &parts, &print::Job::default())?;
+    // Renders the app has on disk are read, not drawn again.
+    let cache = crate::card_image::store::disk_dir();
+    let renders = |card: &card::Card, set: &card::SetMeta, root: &Path, opts: &card_render::RenderOptions| {
+        crate::render::from_disk_cache(cache.as_deref()?, card, set, root, opts)
+    };
+    let job = print::Job { renders: Some(&renders), ..print::Job::default() };
+    let written = print::write_parts(&plan, &parts, &job)?;
     let seconds = started.elapsed().as_secs_f64();
     for w in &written {
         println!("Wrote {}: {} pages, {:.1} MB", w.path.display(), w.pages, w.bytes as f64 / 1_000_000.);

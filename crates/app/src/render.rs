@@ -46,10 +46,7 @@ pub fn render_cards(
         .collect();
     let results = card_render::parallel::map(&images, card_render::parallel::threads(), |(card, path, art, face)| {
         let opts = card_render::RenderOptions { art_override: art.clone(), face: *face, ..opts.clone() };
-        let cached = cache.and_then(|dir| {
-            let key = card_render::cache_key(card, &set, root, &opts);
-            crate::card_image::store::load_disk(dir, &key, opts.size())
-        });
+        let cached = cache.and_then(|dir| from_disk_cache(dir, card, &set, root, &opts));
         let image = match cached {
             Some(image) => image,
             None => card_render::render(card, &set, root, &opts)?,
@@ -62,6 +59,21 @@ pub fn render_cards(
         Ok(path.clone())
     });
     results.into_iter().collect()
+}
+
+/// The render of `card` (of the set `set` at `root`) with `opts` that
+/// the app's disk cache in `dir` has ([`crate::card_image::store`]),
+/// under its key at its size: the image `card_render::render` draws.
+/// Print reads renders from here too ([`print::Job::renders`]).
+pub fn from_disk_cache(
+    dir: &Path,
+    card: &Card,
+    set: &card::SetMeta,
+    root: &Path,
+    opts: &card_render::RenderOptions,
+) -> Option<image::RgbaImage> {
+    let key = card_render::cache_key(card, set, root, opts);
+    crate::card_image::store::load_disk(dir, &key, opts.size())
 }
 
 /// The images exported for `card`: its main image with the art it shows,
@@ -265,5 +277,146 @@ mod tests {
             xml.split("picurl=\"").skip(1).map(|rest| rest.split('"').next().unwrap().to_string()).collect();
         let files: std::collections::BTreeSet<String> = written.iter().map(|p| card::cockatrice::file_url(p)).collect();
         assert_eq!(urls, files, "each entry points at its own image");
+    }
+
+    /// Print reads a card's render from the disk cache as the export
+    /// does: with every render a print draws in the cache (as the app
+    /// saves them), the PDF is byte for byte the one drawn without it, at
+    /// standard quality and at draft (drawn at 1× and scaled down); a
+    /// stand-in under one image's key is printed, one of another size isn't.
+    #[test]
+    fn print_reads_renders_from_the_disk_cache_and_writes_the_same_pdf() {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use card::print_run::{PrintSettings, Quality};
+
+        let dir = tempfile::tempdir().unwrap();
+        let (root, cache) = (dir.path().join("set"), dir.path().join("cache"));
+        std::fs::create_dir_all(root.join("print runs")).unwrap();
+        set_with_versions_and_a_back(&root);
+        let run = root.join("print runs/all.toml");
+        std::fs::write(
+            &run,
+            "name = \"All\"\nkind = \"print-run\"\ntemplate = \"all\"\nseed = 1\n\n[sheet]\nsheets = 1\n\
+             mythic = 2\nrare = 2\nuncommon = 2\ncommon = 2\nspecial = 2\nbasic_land = 0\norder = \"name\"\n",
+        )
+        .unwrap();
+        card::print_run::generate::generate_file(&root, &run).unwrap();
+        let text = std::fs::read_to_string(&run).unwrap();
+        let set = card::project::load_set(&root).unwrap();
+        let out = dir.path().join("out.pdf");
+        for quality in [Quality::Standard, Quality::Draft] {
+            let settings = PrintSettings { quality, ..PrintSettings::default() };
+            let plan = print::plan_text(&root, &run, &text, Some(settings)).unwrap();
+            let print = |renders: Option<print::Renders<'_>>| {
+                let parts = print::parts(&plan, &out);
+                print::write_parts(&plan, &parts, &print::Job { renders, ..print::Job::default() }).unwrap();
+                std::fs::read(&out).unwrap()
+            };
+            let drawn = print(None);
+            // What the print draws, saved as the app saves its renders.
+            let asked: Mutex<Vec<(card::Card, card_render::RenderOptions)>> = Mutex::default();
+            let record =
+                |card: &card::Card, _: &card::SetMeta, _: &std::path::Path, opts: &card_render::RenderOptions| {
+                    asked.lock().unwrap().push((card.clone(), opts.clone()));
+                    None
+                };
+            assert!(print(Some(&record)) == drawn, "nothing found: drawn");
+            let asked = asked.into_inner().unwrap();
+            assert!(asked.len() >= 4, "both art versions and the back: {}", asked.len());
+            for (card, opts) in &asked {
+                let key = card_render::cache_key(card, &set, &root, opts);
+                let render = card_render::render(card, &set, &root, opts).unwrap();
+                crate::card_image::store::save_disk(&cache, &key, &render).unwrap();
+            }
+            let found = AtomicUsize::new(0);
+            let from_cache =
+                |card: &card::Card, set: &card::SetMeta, root: &std::path::Path, opts: &card_render::RenderOptions| {
+                    let image = super::from_disk_cache(&cache, card, set, root, opts);
+                    found.fetch_add(usize::from(image.is_some()), Ordering::Relaxed);
+                    image
+                };
+            assert!(print(Some(&from_cache)) == drawn, "{quality:?}: the same PDF from the cache");
+            assert_eq!(found.load(Ordering::Relaxed), asked.len(), "every render read");
+            // A stand-in is printed; a render of another size is drawn again.
+            let (card, opts) = &asked[0];
+            let key = card_render::cache_key(card, &set, &root, opts);
+            let stand_in = image::RgbaImage::from_pixel(744, 1039, image::Rgba([1, 2, 3, 255]));
+            crate::card_image::store::save_disk(&cache, &key, &stand_in).unwrap();
+            assert!(print(Some(&from_cache)) != drawn, "the stand-in printed");
+            let wrong =
+                |card: &card::Card, set: &card::SetMeta, root: &std::path::Path, opts: &card_render::RenderOptions| {
+                    from_cache(card, set, root, opts).map(|_| image::RgbaImage::new(10, 14))
+                };
+            assert!(print(Some(&wrong)) == drawn, "another size: drawn");
+            std::fs::remove_dir_all(&cache).unwrap();
+        }
+    }
+
+    /// Prints the sample set's default run at standard quality from a
+    /// disk cache holding its renders and without it, best of three each,
+    /// alternating; the PDFs must be the same and the cached one faster.
+    /// `PERF_PRINT=draw` or `cache` prints only that way (five times),
+    /// for `/usr/bin/time`; the cache stays in `PERF_CACHE_DIR` if set.
+    #[test]
+    #[ignore = "timing; run alone in release"]
+    fn time_printing_from_the_disk_cache() {
+        use std::time::{Duration, Instant};
+
+        let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+        let dir = tempfile::tempdir().unwrap();
+        let cache = std::env::var_os("PERF_CACHE_DIR").map_or_else(|| dir.path().join("cache"), Into::into);
+        let run = sample.join("print runs/default.toml");
+        let text = std::fs::read_to_string(&run).unwrap();
+        let plan = print::plan_text(&sample, &run, &text, None).unwrap();
+        let out = dir.path().join("out.pdf");
+        let renders =
+            |card: &card::Card, set: &card::SetMeta, root: &std::path::Path, opts: &card_render::RenderOptions| {
+                let found = super::from_disk_cache(&cache, card, set, root, opts);
+                if found.is_none() {
+                    let render = card_render::render(card, set, root, opts).unwrap();
+                    let key = card_render::cache_key(card, set, root, opts);
+                    crate::card_image::store::save_disk(&cache, &key, &render).unwrap();
+                }
+                found
+            };
+        let print = |cached: bool| {
+            let started = Instant::now();
+            let parts = print::parts(&plan, &out);
+            let renders: Option<print::Renders<'_>> = if cached { Some(&renders) } else { None };
+            print::write_parts(&plan, &parts, &print::Job { renders, ..print::Job::default() }).unwrap();
+            (started.elapsed(), std::fs::read(&out).unwrap())
+        };
+        let warm = print(true).1;
+        match std::env::var("PERF_PRINT").as_deref() {
+            Ok(mode) => {
+                for _ in 0..5 {
+                    assert!(print(mode == "cache").1 == warm);
+                }
+            }
+            Err(_) => {
+                let (mut drawn, mut cached) = (Vec::<Duration>::new(), Vec::<Duration>::new());
+                for _ in 0..3 {
+                    let (time, pdf) = print(false);
+                    assert!(pdf == warm, "the same PDF");
+                    drawn.push(time);
+                    let (time, pdf) = print(true);
+                    assert!(pdf == warm, "the same PDF");
+                    cached.push(time);
+                }
+                drawn.sort();
+                cached.sort();
+                eprintln!(
+                    "print of {} cards: drawn best {:?} median {:?}; from the cache best {:?} median {:?}",
+                    plan.cards.len(),
+                    drawn[0],
+                    drawn[1],
+                    cached[0],
+                    cached[1]
+                );
+                assert!(cached[0] < drawn[0], "reading the renders is faster than drawing them");
+            }
+        }
     }
 }

@@ -111,7 +111,7 @@ fn boosters_split_into_files_each_embedding_its_cards_once() {
 
     let progress = std::sync::Mutex::new(Vec::new());
     let report = |p: print::Progress| progress.lock().unwrap().push(p);
-    let job = print::Job { cancel: None, progress: Some(&report) };
+    let job = print::Job { progress: Some(&report), ..print::Job::default() };
     let written = print::write_parts(&plan, &parts, &job).unwrap();
     assert_eq!(written.len(), 3);
     let progress = progress.into_inner().unwrap();
@@ -170,7 +170,7 @@ fn other_runs_split_by_pages_and_a_job_cancels() {
 
     // Canceled before it starts: an error saying so, and no file left.
     let cancel = AtomicBool::new(true);
-    let job = print::Job { cancel: Some(&cancel), progress: None };
+    let job = print::Job { cancel: Some(&cancel), ..print::Job::default() };
     let err = print::write_parts(&plan, &parts, &job).unwrap_err();
     assert!(err.is::<print::Cancelled>(), "{err:#}");
     let left = std::fs::read_dir(root.join("export/print")).map_or(0, |d| d.count());

@@ -26,7 +26,7 @@ use card::art_match::ArtFolders;
 use card::art_versions::{self, ArtVersion};
 use card::print_run::{self, Extra, PrintSettings, Run};
 use card::{Card, SetMeta, project};
-pub use render::{Cancelled, Job, Progress, Stage};
+pub use render::{Cancelled, Job, Progress, Renders, Stage};
 pub use split::{Part, parts, write_parts};
 
 /// One different card printed.

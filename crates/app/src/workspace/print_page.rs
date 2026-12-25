@@ -163,7 +163,15 @@ impl Workspace {
             let started = std::time::Instant::now();
             let mut task = cx.background_spawn(async move {
                 let report = |p: print::Progress| *progress.lock().expect("not poisoned") = Some(p);
-                let job = print::Job { cancel: Some(&cancel), progress: Some(&report) };
+                // Renders the app has on disk are read, not drawn again.
+                let cache = crate::card_image::store::disk_dir();
+                let renders = |card: &card::Card,
+                               set: &card::SetMeta,
+                               root: &std::path::Path,
+                               opts: &card_render::RenderOptions| {
+                    crate::render::from_disk_cache(cache.as_deref()?, card, set, root, opts)
+                };
+                let job = print::Job { cancel: Some(&cancel), progress: Some(&report), renders: Some(&renders) };
                 print::write_parts(&plan, &parts, &job)
             });
             // Shows the progress until the job ends.

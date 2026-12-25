@@ -42,7 +42,18 @@ impl Progress {
 pub struct Job<'a> {
     pub cancel: Option<&'a AtomicBool>,
     pub progress: Option<&'a (dyn Fn(Progress) + Sync)>,
+    /// Renders kept from before (the app's disk cache), read instead of
+    /// drawn: see [`Renders`].
+    pub renders: Option<Renders<'a>>,
 }
+
+/// A card's render from elsewhere: given the card, the set, its folder
+/// and the options it would be drawn with, the image
+/// `card_render::render` draws for them, or `None` to draw it.
+pub type Renders<'a> = &'a (
+        dyn Fn(&card::Card, &card::SetMeta, &std::path::Path, &card_render::RenderOptions) -> Option<image::RgbaImage>
+            + Sync
+    );
 
 impl Job<'_> {
     pub(crate) fn check(&self) -> anyhow::Result<()> {
@@ -70,11 +81,25 @@ impl std::error::Error for Cancelled {}
 
 /// A card drawn at `quality`'s size ([`Quality::card_px`]): `card_render`
 /// at scale 2 for high, 1 for standard, and scale 1 scaled down for draft.
-pub fn render_card(plan: &Plan, &(card, art, face): &Image<'_>) -> anyhow::Result<image::RgbaImage> {
+pub fn render_card(plan: &Plan, image: &Image<'_>) -> anyhow::Result<image::RgbaImage> {
+    render_card_with(plan, image, None)
+}
+
+/// [`render_card`], its render read from `renders` when it has it.
+pub fn render_card_with(
+    plan: &Plan,
+    &(card, art, face): &Image<'_>,
+    renders: Option<Renders<'_>>,
+) -> anyhow::Result<image::RgbaImage> {
     let quality = plan.settings.quality;
     let scale = if quality == Quality::High { 2 } else { 1 };
     let opts = card_render::RenderOptions { scale, art_override: art.map(str::to_string), face };
-    let image = card_render::render(&plan.cards[card].card, &plan.set, &plan.root, &opts)?;
+    let card = &plan.cards[card].card;
+    let kept = renders.and_then(|renders| renders(card, &plan.set, &plan.root, &opts));
+    let image = match kept.filter(|image| image.dimensions() == opts.size()) {
+        Some(image) => image,
+        None => card_render::render(card, &plan.set, &plan.root, &opts)?,
+    };
     let (w, h) = quality.card_px();
     Ok(if image.dimensions() == (w, h) {
         image
@@ -109,7 +134,7 @@ pub(crate) fn render_images(plan: &Plan, images: &[Image<'_>], bleed_mm: f32, jo
                     if ix >= images.len() || job.check().is_err() {
                         return;
                     }
-                    let jpeg = render_card(plan, &images[ix]).and_then(|image| {
+                    let jpeg = render_card_with(plan, &images[ix], job.renders).and_then(|image| {
                         let image = bleed::with_bleed(&image, bleed_mm);
                         let (width, height) = image.dimensions();
                         Ok(Jpeg { data: bleed::jpeg(&image, quality)?, width, height })
