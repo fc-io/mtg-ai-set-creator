@@ -99,6 +99,8 @@ mod sync_run;
 #[cfg(test)]
 pub(crate) mod tests;
 mod timeline;
+#[cfg(test)]
+mod tree_cache_tests;
 pub(crate) mod tree_filter;
 mod tree_moves;
 mod tree_nav;
@@ -473,6 +475,10 @@ pub struct Workspace {
     overlay_default: bool,
     /// Card names as last listed: in English ([`crate::card_names`]).
     names_in_english: bool,
+    /// How many of the tree's rows were drawn, for the view cache's guard
+    /// ([`tree_cache_tests`]).
+    #[cfg(test)]
+    tree_rows_drawn: std::cell::Cell<usize>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -581,6 +587,8 @@ impl Workspace {
             art_fingerprint: settings::fingerprint(crate::settings::Key::affects_art, true),
             overlay_default: crate::settings::get_bool(crate::settings::Key::LayoutOverlay),
             names_in_english: crate::card_names::in_english(),
+            #[cfg(test)]
+            tree_rows_drawn: Default::default(),
             _subscriptions: subscriptions,
         };
         workspace.pick_art_backend(cx);

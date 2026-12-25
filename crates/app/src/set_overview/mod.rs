@@ -107,6 +107,10 @@ pub struct SetOverview {
     pub(super) pane_width: f32,
     /// The page as a one-item list, which knows its width.
     list: ListState,
+    /// How often it was drawn, for the view cache's guard
+    /// (`workspace::view_cache_tests`).
+    #[cfg(test)]
+    pub(crate) renders: usize,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -144,6 +148,8 @@ impl SetOverview {
             stats: SetStats::default(),
             pane_width: 800.,
             list: ListState::new(1, ListAlignment::Top, px(600.)),
+            #[cfg(test)]
+            renders: 0,
             _subscriptions: subscriptions,
         };
         overview.take_report(cx);
@@ -165,6 +171,10 @@ impl SetOverview {
 
 impl Render for SetOverview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(test)]
+        {
+            self.renders += 1;
+        }
         let colors = theme::colors(cx);
         let mut width = self.list.viewport_bounds().size.width;
         if width <= px(0.) {

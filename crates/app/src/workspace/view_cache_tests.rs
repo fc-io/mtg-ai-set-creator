@@ -24,7 +24,7 @@ const GIANT: &str = "name = \"Giant\"\ntype_line = \"Creature — Giant\"\nrarit
                      mana_cost = \"{2}{R}{R}\"\npower = \"4\"\ntoughness = \"4\"\n";
 
 /// What the window's last frame painted: its quads and underlines.
-fn painted(cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn painted(cx: &mut VisualTestContext) -> Vec<String> {
     cx.update(|window, _| {
         let mut lines: Vec<String> = window.painted_quads().iter().map(|quad| format!("{quad:?}")).collect();
         lines.extend(window.painted_underlines().iter().map(|line| format!("{line:?}")));
@@ -35,7 +35,7 @@ fn painted(cx: &mut VisualTestContext) -> Vec<String> {
 
 /// Draws a frame as a window on screen does (only what changed), then the
 /// whole window anew, and checks they painted the same. What was painted.
-fn check_frame(what: &str, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn check_frame(what: &str, cx: &mut VisualTestContext) -> Vec<String> {
     // Two frames, as a window on screen draws them: a view that lays out
     // from the size it had last frame (Cards) takes a new one a frame later.
     for _ in 0..2 {
@@ -219,4 +219,93 @@ fn the_set_views_follow_the_wheel_and_keys_beside_them(cx: &mut TestAppContext) 
         workspace.update(cx, |_, cx| cx.notify());
         check_frame(&format!("{view} beside a key in the composer"), cx);
     }
+}
+
+/// Art that never comes: the batch stays running.
+struct SlowArt;
+
+impl crate::art::ArtBackend for SlowArt {
+    fn name(&self) -> &str {
+        "Slow art"
+    }
+
+    fn generate(
+        &self,
+        _: crate::art::ArtRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::art::Generated>> {
+        Box::pin(futures::future::pending())
+    }
+}
+
+/// The set page, its tab's view.
+fn set_page(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<crate::set_overview::SetOverview> {
+    let overview = workspace.read_with(cx, |this, _| {
+        this.all_items().find_map(|tab| match tab {
+            super::TabItem::Overview(view) => Some(view.clone()),
+            _ => None,
+        })
+    });
+    overview.expect("the set page's tab")
+}
+
+/// The set page's heading follows Fill skeleton gaps and the art batch,
+/// which are the workspace's: started, moving on, ended and dismissed.
+/// While one runs its strip moves (a spinner, a sliding bar), so no two
+/// frames paint the same: then the page must have been drawn again.
+#[gpui_kit::test]
+fn the_set_page_follows_fill_and_art_progress(cx: &mut TestAppContext) {
+    use crate::set_progress::{AgentOutcome, FillGaps};
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    open("set page", &workspace, cx);
+    let before = check_frame("the set page opened", cx);
+    let overview = set_page(&workspace, cx);
+    let renders = |cx: &mut VisualTestContext| overview.read_with(cx, |view, _| view.renders);
+    let drawn = |cx: &mut VisualTestContext| {
+        for _ in 0..2 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    };
+
+    let started = std::time::Instant::now() - std::time::Duration::from_secs(3);
+    let was = renders(cx);
+    workspace.update(cx, |this, cx| {
+        this.fill.fill = Some(FillGaps::start(3, None, started));
+        cx.notify();
+    });
+    drawn(cx);
+    assert!(renders(cx) > was, "not drawn again for the fill started");
+    let was = renders(cx);
+    workspace.update(cx, |this, cx| {
+        this.fill.fill.as_mut().unwrap().streamed(400);
+        cx.notify();
+    });
+    drawn(cx);
+    assert!(renders(cx) > was, "not drawn again for the answer streaming");
+    workspace.update(cx, |this, cx| {
+        this.fill.fill.as_mut().unwrap().finish(AgentOutcome::Cards { created: 2 });
+        cx.notify();
+    });
+    let ready = check_frame("gaps filled", cx);
+    assert_ne!(before, ready, "the fill's end shows");
+    workspace.update(cx, |this, cx| this.dismiss_fill(cx));
+    let dismissed = check_frame("the fill dismissed", cx);
+    assert_ne!(ready, dismissed, "the strip goes");
+    assert_eq!(before, dismissed, "the page as it was");
+
+    let was = renders(cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.art_backend = std::sync::Arc::new(SlowArt);
+        this.open_missing_art(cx);
+        this.start_missing_art(window, cx);
+    });
+    drawn(cx);
+    assert!(renders(cx) > was, "not drawn again for the art batch started");
+    workspace.update(cx, |this, cx| this.cancel_batch(cx));
+    let canceled = check_frame("the art batch canceled", cx);
+    assert_ne!(dismissed, canceled, "the cancel shows");
+    workspace.update(cx, |this, cx| this.dismiss_batch(cx));
+    let gone = check_frame("the art batch dismissed", cx);
+    assert_eq!(before, gone, "the page as it was");
 }

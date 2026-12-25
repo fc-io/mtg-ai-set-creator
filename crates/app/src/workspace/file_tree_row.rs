@@ -51,6 +51,8 @@ impl Workspace {
         let Some(entry) = frame.rows.get(ix) else {
             return div().into_any_element();
         };
+        #[cfg(test)]
+        self.tree_rows_drawn.set(self.tree_rows_drawn.get() + 1);
         let TreeFrame { root, set_file, cards_dir, keywords_dir, active_path, query, drop_target, .. } = frame;
         let card_counts = frame.card_counts;
         let filtering = query.is_some();
