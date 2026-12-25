@@ -1327,6 +1327,24 @@ request, and asks git for the requester's name only when its config
 changed (`workspace::reviews::git_user_name`): Enter in the composer went
 from about 40 to 10 ms on the 400-card set.
 
+In that background read, the memory and the earlier versions come from
+the set's history in a few git runs, however many cards a request shows:
+`History::file_logs` reads many files' logs in one `git log` (the app's
+own history, which has no merges; a shared set's take one each, at the
+same time) and `History::files_at` many versions in one
+`git cat-file --batch`. Spawning git takes 15–50 ms, so the old one run
+per card and version cost 0.75–1 s a message on a 400-card set with 60
+commits (2–2.5 s for the first), now 0.15–0.25 s
+(`history_reads_tests::a_message_reads_the_history_in_a_few_git_runs`
+counts the runs: 144 before, at most 6 now). The prompt is built two or
+three times a message (the request, the context inspector's plan, the
+session's record); on 400 cards a build takes about 20 ms of CPU, of
+which the print section, which reads every card file again, is the
+biggest part. `agent/perf_tests.rs` times each step on the big eval
+fixture and a 400-card set, profiles prompt building and writes prompts
+to compare two builds byte for byte (ignored; run alone in release, with
+`GIT_COUNT_FILE` and a counting `git` on the `PATH` to count git runs).
+
 ## Tests
 
 ```bash

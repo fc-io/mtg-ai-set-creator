@@ -750,7 +750,9 @@ The system prompt asks the model to keep that text exactly unless the
 request asks to change the field (by name, or the whole card: "rework
 this card") and to make its change in the other fields. The result is
 kept per card version (its newest commit and its text now), so a
-message costs one `git log` per card. The [repair
+message costs one `git log` of all the cards it shows (a shared set's,
+one per card at the same time), and the versions not read yet come in one
+`git cat-file --batch`. The [repair
 round](#checking-the-agents-changes) says the same for each file with
 problems ("(Written by the user: flavor_text. Leave these as they are
 unless the problem is in one of them; fix it in your own fields
