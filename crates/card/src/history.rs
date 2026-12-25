@@ -179,6 +179,16 @@ pub fn is_shared(root: &Path) -> bool {
     false
 }
 
+thread_local! {
+    static RUNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many git commands histories have run on this thread: for tests
+/// that guard how many a read takes.
+pub fn git_runs_on_this_thread() -> usize {
+    RUNS.with(std::cell::Cell::get)
+}
+
 /// The name commits of a shared set carry when its config has none. Kept
 /// as it was before the app's rename: sets' histories hold it, and their
 /// configs say it, so it's how the app knows its own commits.
@@ -245,6 +255,7 @@ impl History {
     }
 
     fn command(&self) -> Command {
+        RUNS.with(|runs| runs.set(runs.get() + 1));
         let mut command = crate::git::command();
         command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
         // A shared set's commits carry its config's name (the GitHub

@@ -243,3 +243,44 @@ fn the_recent_changes_of_a_history() {
         }
     }
 }
+
+/// Guard: what a message reads from the history takes a few git runs
+/// however many cards it shows (one per card and version made a big set's
+/// messages wait seconds: `docs/development.md`, "The agent").
+#[test]
+fn a_message_reads_the_history_in_a_few_git_runs() {
+    let (dir, history) = rich_set(false);
+    let root = card::platform::canonical_or_same(dir.path());
+    let mut files = Vec::new();
+    for ix in 0..12 {
+        let file = format!("card/more_{ix}.toml");
+        write(&root, &file, &card(&format!("More {ix}"), "Flying", "Mine.", "1"));
+        history.commit(&format!("Edit {file}")).unwrap();
+        write(&root, &file, &card(&format!("More {ix}"), "Haste", "Agent's.", "1"));
+        history.commit_as(&format!("Agent: updated {file}"), Some(&agent("Haste for all"))).unwrap();
+        write(&root, &file, &card(&format!("More {ix}"), "Haste, vigilance", "Agent's.", "1"));
+        history.commit(&format!("Edit {file}")).unwrap();
+        files.push(file);
+    }
+    let mut context = context(&root);
+    context.references.extend(
+        files
+            .iter()
+            .map(|rel| Attachment { rel: rel.clone(), body: Body::Text { text: String::new(), cut_from: None } }),
+    );
+    let before = card::history::git_runs_on_this_thread();
+    let memory = super::memory::collect(&context, "hi");
+    let runs = card::history::git_runs_on_this_thread() - before;
+    assert_eq!(memory.authors.len(), 15, "{:?}", memory.authors);
+    // Ash Hound's power, Gale's flavor (committed with the first edit)
+    // and the twelve rules texts.
+    assert_eq!(memory.rejected.len(), 14, "{:?}", memory.rejected);
+    // The recent and rejected changes' logs and versions, and the shown
+    // cards' logs and versions.
+    assert!(runs <= 6, "{runs} git runs");
+    let before = card::history::git_runs_on_this_thread();
+    let versions = super::card_history::collect(&context, "hi");
+    let runs = card::history::git_runs_on_this_thread() - before;
+    assert_eq!(versions.len(), 3);
+    assert!(runs <= 2, "{runs} git runs");
+}
