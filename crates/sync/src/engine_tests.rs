@@ -22,6 +22,10 @@ mod app_dir;
 #[path = "safety_tests.rs"]
 mod safety;
 
+#[cfg(unix)]
+#[path = "links_tests.rs"]
+mod links;
+
 const ANGEL: &str = "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
 rules_text = \"Flying, vigilance\"\nflavor_text = \"Wings.\"\npower = \"4\"\ntoughness = \"4\"\n";
 

@@ -165,7 +165,8 @@ fn partial_clone_as(dir: &Path, remote: &str, name: &str) -> Person {
 fn clone_from_before(dir: &Path, url: &str, name: &str) -> (PathBuf, Repo) {
     let root = dir.join(name);
     let mut command = git::command(None);
-    command.args(["clone", "-q", url]).arg(&root);
+    // Which made links, as git does on macOS and Linux (`crate::links`).
+    command.args(["-c", "core.symlinks=true", "clone", "-q", url]).arg(&root);
     git::output(command, "clone").unwrap();
     let repo = Repo::new(&root);
     repo.set_config("mtg.sync", "true").unwrap();
@@ -241,10 +242,10 @@ fn a_linked_mtg_from_github_never_lands() {
 
     for carol in [clone_as(dir.path(), &remote, "carol"), partial_clone_as(dir.path(), &remote, "erin")] {
         assert!(!is_link(&carol, ".mtg"), ".mtg is a link");
-        // A file holding where it points on Windows, where git makes no links.
-        assert!(there(&carol, ".MTG-not-the-app"), "other links are the set's business");
-        #[cfg(unix)]
-        assert!(is_link(&carol, ".MTG-not-the-app"));
+        // Other links come as files holding where they point (`crate::links`).
+        assert!(there(&carol, ".MTG-not-the-app") && !is_link(&carol, ".MTG-not-the-app"));
+        let placeholder = std::fs::read_to_string(carol.root.join(".MTG-not-the-app")).unwrap();
+        assert_eq!(Path::new(&placeholder), outside);
         assert_eq!(tracked_app_paths(&carol), Vec::<String>::new());
         // Opening it: the lock and the history go in a real `.mtg/`.
         let _lock = SetLock::acquire(&carol.root, &Holder::default()).unwrap();

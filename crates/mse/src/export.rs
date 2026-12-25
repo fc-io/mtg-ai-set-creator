@@ -98,7 +98,8 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
             return None;
         }
         let face = card.face(ix)?;
-        let art = art_versions::primary_art(root, &face)?;
+        // Only an image inside the set goes in, never a file outside it.
+        let art = art_versions::copyable_art(root, &face)?;
         let bytes = std::fs::read(root.join(&art)).ok()?;
         let name = format!("image{}", files.len() + 1);
         files.push((name.clone(), bytes));

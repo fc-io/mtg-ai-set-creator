@@ -303,3 +303,33 @@ fn round_trips_a_three_level_leveler_through_mse() {
     assert_eq!(back[0].rules_text.as_deref(), Some(rules));
     assert_eq!((back[0].power.as_deref(), back[0].toughness.as_deref()), (Some("0"), Some("2")));
 }
+
+/// A card whose `art` names a file outside the set (`..` or a full path)
+/// never puts that file in the export, whatever it holds.
+#[test]
+fn art_outside_the_set_never_goes_into_the_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    let secret = dir.path().join("secret.png");
+    std::fs::write(&secret, "token = \"SECRET\"\n").unwrap();
+    let full = secret.to_string_lossy().replace('\\', "/");
+    for (file, art) in [("a", "../secret.png".to_string()), ("b", full)] {
+        let text = format!("name = \"Card {file}\"\ntype_line = \"Instant\"\nart = \"{art}\"\n");
+        std::fs::write(root.join(format!("card/{file}.toml")), text).unwrap();
+    }
+    let out = dir.path().join("out.mse-set");
+    let report = mse::export(&root, &out, &ExportOptions::default()).unwrap();
+    assert_eq!(report.images, 0, "{report:?}");
+    let bytes = std::fs::read(&out).unwrap();
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    for ix in 0..zip.len() {
+        let mut entry = zip.by_index(ix).unwrap();
+        let name = entry.name().map(|name| name.to_string()).unwrap_or_default();
+        let mut content = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut content).unwrap();
+        assert!(!content.windows(6).any(|w| w == b"SECRET"), "{name} holds the file outside the set");
+    }
+    assert!(!bytes.is_empty());
+}

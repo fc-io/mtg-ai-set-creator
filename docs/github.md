@@ -391,9 +391,8 @@ don't reach the copy.
 ### What a shared set never brings
 
 A clone or a sync brings whatever the repository has (cards, art, lore,
-the README; a link committed in the set is a link here too, or a small
-text file on Windows, where git doesn't make links by default), except
-the app's own folder: **`.mtg/` never comes from GitHub**, in any letter
+the README), but **never a symbolic link** ([below](#links-in-a-shared-set)),
+and never the app's own folder: **`.mtg/` never comes from GitHub**, in any letter
 case (`.MTG/`, `.Mtg/`) or other name a disk takes for it (`.mtg.`,
 `.mtg:stream`, the Windows short name `MTG~1`), nor a link named `.mtg`. That folder is each
 computer's own (the session, caches, the lock, the archive, agent chats,
@@ -442,6 +441,47 @@ already tracks there, a pathspec on every commit (`card::app_dir`).
   per opening: the set's lock reads `.mtg/` but the history's
   repository, opening the history reads that. A shared set's `.git`
   with a pipe among its objects is refused as one with a link.
+
+### Links in a shared set
+
+The app's clones and syncs never make a symbolic link in a set's
+folder: a link in the repository arrives as a small text file holding
+where it points (`card art` holding `/Volumes/Art`), as Git for Windows
+does by default. A linked folder would send the app's saves, renames
+and moves wherever it points, and a set from GitHub could name any
+folder (`sync::links`; Git's `core.symlinks=false`, pinned on every
+command on a shared set's repository, whatever its own config says).
+The status bar says what wasn't created: "A link in this set's
+repository was not created: card art → /Volumes/Art; each is a small
+text file holding where it points, as the app never makes a link from
+GitHub". Until you put a folder or link of your own there, the art it
+would hold is missing and a save into it fails ("Not a directory").
+The repository's config then says `core.symlinks=false` (unless it
+names a value of its own), so your own Git agrees.
+
+Your own links keep working, and the app never changes what one is in
+the repository:
+
+- A link Git doesn't track yet is committed as a link, not what it
+  points to.
+- A link checked out as a link before (every clone made on macOS or
+  Linux before this) stays one: Git rewrites no file that didn't
+  change. Only when someone changes that link on GitHub does a sync
+  replace it with the text file.
+- A text file the app wrote is left as the link it stands for: editing
+  other files and syncing pushes nothing about it. Replace it with a
+  link of your own to the same place and nothing changes on GitHub;
+  with a link elsewhere or a folder of your own, that change is yours
+  and the next sync commits it like any other.
+
+The pin is on `status`, `add` and `commit` too, not only on what
+writes files: without it Git takes each such text file for a link
+turned into a file, and would commit that for everyone.
+
+On Windows this is Git's default. If you turned `core.symlinks` on for a
+set (Developer Mode), the app's syncs still bring links as text files;
+your setting stays as it is, but your own Git then sees those as
+changes, so don't commit them with your own Git.
 
 ### What the app won't use
 
@@ -697,7 +737,8 @@ it began).
   (sharing, cloning, the `.gitignore`, a GitHub copy turned on, a
   duplicate shared), `engine.rs` (syncing, merging,
   finishing a merge), `app_dir.rs` (`.mtg/` left out of what comes in,
-  and no longer tracked by older clones), `force.rs` (Force Sync: counting each side's
+  and no longer tracked by older clones), `links.rs` (links that came as
+  text files, told), `force.rs` (Force Sync: counting each side's
   changes, settling every file with one side), `held.rs` (the files held back while they wait),
   `unfinished.rs` (a merge or rebase left half-done by hand), `merge.rs` (the TOML field merge), `conflict.rs`
   (what to ask, how to say it, "Keep Both" naming), `ai.rs` (the AI merge

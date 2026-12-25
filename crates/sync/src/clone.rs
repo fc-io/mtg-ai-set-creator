@@ -114,6 +114,8 @@ fn steps(
     let mut command = repo.command(token.as_ref());
     command.args(["checkout", "--quiet", "--progress", "--force", "HEAD"]);
     run(command, Step::Checkout, None, on_progress, cancel, "checkout")?;
+    // Links came as placeholders (`crate::links`): the person is told.
+    crate::links::not_created(&repo, None, "HEAD")?;
     Ok(repo)
 }
 

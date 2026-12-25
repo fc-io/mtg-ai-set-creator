@@ -98,7 +98,13 @@ pub const OWN_SSH: &str = "core.sshCommand=ssh -o StrictHostKeyChecking=yes -o F
 /// commit. The sync packs the repository itself, under git's defaults
 /// (`sync::engine`). The app's own history keeps git's housekeeping: its
 /// settings are the app's ([`crate::git_safety::clean_history`]).
-pub const SHARED_PINS: [&str; 2] = ["maintenance.auto=false", "gc.auto=0"];
+///
+/// And git writes no symbolic link into the set's folder: a link in the
+/// repository becomes a small plain file holding its text, as Git for
+/// Windows does by default, whatever the repository's own config says; on
+/// every command, since `status`, `add` and `commit` without it take such
+/// a file for a type change (`sync::links`).
+pub const SHARED_PINS: [&str; 3] = ["maintenance.auto=false", "gc.auto=0", "core.symlinks=false"];
 
 /// Adds [`SHARED_PINS`] to `command`.
 pub fn pin_shared(command: &mut Command) {

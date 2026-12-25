@@ -16,6 +16,7 @@ use card::card_parts::PartIndex;
 use card::mana::{self, Symbol};
 use card::{Card, SetMeta};
 use resvg::tiny_skia::{Pixmap, Transform};
+use resvg::usvg;
 
 use crate::canvas::Canvas;
 use crate::compose::Ctx;
@@ -136,17 +137,11 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
     let template = Template::for_set(root);
     let parts = Parts::for_card(root, card);
     if let Some(rel) = parts.get(part) {
-        let bytes = std::fs::read(root.join(crate::template::DIR).join(rel)).ok()?;
-        let ext = file_extension(rel, &bytes)?;
-        return Some((bytes, ext));
+        return part_file(template.file_bytes(rel)?);
     }
-    let file = |rel: &str| -> Option<(Vec<u8>, String)> {
-        let bytes = std::fs::read(root.join(crate::template::DIR).join(rel))
-            .ok()
-            .or_else(|| crate::template::builtin_file(rel).map(<[u8]>::to_vec))?;
-        let ext = file_extension(rel, &bytes)?;
-        Some((bytes, ext))
-    };
+    // The template's reads keep to its folder: a path its manifest names
+    // with `..` or in full is never read.
+    let file = |rel: &str| part_file(template.file_bytes(rel)?);
     let symbol_file =
         |code: &str| file(&format!("{}/{}.svg", template.manifest.symbols.dir, crate::symbols::file_stem(code)));
     let loyalty = &template.manifest.loyalty;
@@ -155,11 +150,9 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
         "loyaltyminus" => file(&loyalty.minus),
         "loyaltyzero" => file(&loyalty.zero),
         "landsymbol" => symbol_file(&crate::render::basic_land_symbol(card)?.0),
+        // A set symbol outside the set isn't one ([`crate::set_symbol::symbol_path`]).
         "setsymbol" => match crate::set_symbol::symbol_path(card, set) {
-            Some(path) => {
-                let bytes = std::fs::read(root.join(path)).ok()?;
-                Some((bytes, "svg".into()))
-            }
+            Some(path) => part_file(std::fs::read(root.join(path)).ok()?),
             None => file(&template.manifest.set_symbol.symbol)
                 .or_else(|| file(&template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name()))),
         },
@@ -168,13 +161,16 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
     }
 }
 
-/// The extension a copy of `rel` gets: its content's format for a raster
-/// image ([`card::image_file::real_extension`]), else its own (`svg`).
-fn file_extension(rel: &str, bytes: &[u8]) -> Option<String> {
-    match card::image_file::real_extension(bytes) {
-        Some(ext) => Some(ext.into()),
-        None => Some(Path::new(rel).extension()?.to_string_lossy().to_lowercase()),
+/// `bytes` as a part file, with the extension its copy gets: a raster
+/// image in its own format, or an SVG that parses (its images not looked
+/// up). Anything else, whatever its name says (a file a link leads to),
+/// is no part, so it never lands in the set as one.
+fn part_file(bytes: Vec<u8>) -> Option<(Vec<u8>, String)> {
+    if let Some(ext) = card::image_file::real_extension(&bytes) {
+        return Some((bytes, ext.into()));
     }
+    usvg::Tree::from_data(&bytes, &crate::template::svg_options(None)).ok()?;
+    Some((bytes, "svg".into()))
 }
 
 /// The card's layer `name` drawn alone at the template's image scale,

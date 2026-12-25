@@ -386,6 +386,7 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
         let theirs = crate::app_dir::without(repo, theirs)?;
         repo.git(&["update-ref", &format!("refs/heads/{BRANCH}"), &theirs])?;
         repo.git(&["reset", "-q", "--hard", &theirs])?;
+        crate::links::not_created(repo, None, &theirs)?;
         return Ok(Integrated::Updated(names_in(repo, &theirs)?));
     };
     // Theirs as it is (who made it), and without `.mtg/` (what comes in).
@@ -420,7 +421,12 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     let paths: Vec<String> = state.files.iter().map(|file| file.path.clone()).collect();
     let saved = held::read(&repo.root, &paths);
     let mut changed = match &target {
-        Some(target) => held::move_to(repo, &head, target, &saved)?,
+        Some(target) => {
+            let changed = held::move_to(repo, &head, target, &saved)?;
+            // Links that came in as placeholders (`crate::links`).
+            crate::links::not_created(repo, Some(&head), target)?;
+            changed
+        }
         None => Vec::new(),
     };
     changed.retain(|path| !saved.contains_key(path));

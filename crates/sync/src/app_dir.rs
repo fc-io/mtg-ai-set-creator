@@ -168,7 +168,7 @@ fn remove_link(root: &Path, path: &str, as_files: bool) -> std::io::Result<()> {
 /// Adds `paths` to what the person is told was left out: in folders of
 /// the app's own, through a new file renamed into place, never through a
 /// link.
-fn note(root: &Path, paths: &[String]) -> std::io::Result<()> {
+pub(crate) fn note(root: &Path, paths: &[String]) -> std::io::Result<()> {
     let mut all = read_left_out(root);
     all.extend(paths.iter().cloned());
     all.sort();
@@ -194,7 +194,8 @@ fn read_left_out(root: &Path) -> Vec<String> {
 }
 
 /// The paths under `.mtg/` a clone or sync left out since this was last
-/// asked, to tell the person ([`describe`]); asking forgets them.
+/// asked, and the links it wrote as placeholders (`crate::links`), to
+/// tell the person ([`describe`]); asking forgets them.
 pub fn take_left_out(root: &Path) -> Vec<String> {
     let paths = read_left_out(root);
     if !paths.is_empty() {
@@ -203,17 +204,34 @@ pub fn take_left_out(root: &Path) -> Vec<String> {
     paths
 }
 
-/// What to tell the person about `paths` left out, if any.
+/// What to tell the person about what a clone or sync left out, if any:
+/// paths under `.mtg/`, and links written as placeholders
+/// (`crate::links`, noted as `path → target`).
 pub fn describe(paths: &[String]) -> Option<String> {
-    let what = match paths {
-        [] => return None,
-        [path] => path.clone(),
-        [first, ..] => format!("{} files in .mtg/ ({first}, …)", paths.len()),
-    };
-    Some(format!(
-        "Left out {what} from GitHub: .mtg/ is the app's own folder on each computer and never comes from a \
-         shared set"
-    ))
+    let (app, links): (Vec<&String>, Vec<&String>) = paths.iter().partition(|path| is_app_path(path));
+    let mut told = Vec::new();
+    match app.as_slice() {
+        [] => {}
+        [path] => told.push(format!("Left out {path} from GitHub")),
+        [first, ..] => told.push(format!("Left out {} files in .mtg/ ({first}, …) from GitHub", app.len())),
+    }
+    if !app.is_empty() {
+        let last = told.len() - 1;
+        told[last].push_str(": .mtg/ is the app's own folder on each computer and never comes from a shared set");
+    }
+    match links.as_slice() {
+        [] => {}
+        [link] => told.push(format!("A link in this set's repository was not created: {link}")),
+        [first, ..] => {
+            told.push(format!("{} links in this set's repository were not created ({first}, …)", links.len()))
+        }
+    }
+    if !links.is_empty() {
+        let last = told.len() - 1;
+        told[last]
+            .push_str("; each is a small text file holding where it points, as the app never makes a link from GitHub");
+    }
+    (!told.is_empty()).then(|| told.join(". "))
 }
 
 #[cfg(test)]

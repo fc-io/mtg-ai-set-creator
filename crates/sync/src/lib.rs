@@ -19,6 +19,7 @@ pub mod force;
 pub mod git;
 pub mod github;
 mod held;
+mod links;
 pub mod merge;
 pub mod progress;
 pub mod readme;

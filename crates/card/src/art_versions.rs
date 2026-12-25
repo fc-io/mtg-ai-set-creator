@@ -98,6 +98,16 @@ pub fn primary_art(root: &Path, card: &Card) -> Option<String> {
     primary_art_in(&ArtFolders::new(root), card)
 }
 
+/// The art whose file a copy starts from (New Art Version, an export):
+/// the art the card shows ([`primary_art`]) when it is an image inside the
+/// set. A card's `art` naming a file outside it (`..`, a full path), or a
+/// file that isn't an image, is never copied into the set or an export;
+/// drawing it is another matter, it is shown on the card.
+pub fn copyable_art(root: &Path, card: &Card) -> Option<String> {
+    primary_art(root, card)
+        .filter(|art| crate::paths::is_inside(art) && crate::image_file::real_file_extension(&root.join(art)).is_some())
+}
+
 /// [`primary_art`] with the folders read once for a pass over many cards.
 pub fn primary_art_in(art: &ArtFolders, card: &Card) -> Option<String> {
     if let Some(path) = explicit_art(card) {

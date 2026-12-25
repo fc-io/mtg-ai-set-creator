@@ -31,7 +31,9 @@ fn own_files(root: &Path, art: &ArtIndex, folders: &ArtFolders, parts: &PartInde
         }
         files.extend(parts.for_card(&face).into_iter().flat_map(|(_, versions)| versions).map(|f| f.path.clone()));
     }
-    files.retain(|file| root.join(file).is_file());
+    // Only the set's own files: an `art` naming a file outside it (`..`)
+    // never moves that file into the set's archive.
+    files.retain(|file| crate::paths::is_inside(file) && root.join(file).is_file());
     files
 }
 
@@ -95,6 +97,17 @@ mod tests {
             std::fs::write(path, b"x").unwrap();
         }
         dir
+    }
+
+    /// A card whose `art` names images outside the set (`..`): deleting it
+    /// never moves those files into the set's archive.
+    #[test]
+    fn files_outside_the_set_never_go_with_a_card() {
+        let dir = project(&["photo.png", "photo-2.png", "set/card art/Bear.png"]);
+        let root = dir.path().join("set");
+        let card = Card { art: Some("../photo.png".into()), ..Card::named("Bear") };
+        let files = files_with(&root, &card, []);
+        assert_eq!(files, ["card art/Bear.png"], "only the card's own files inside the set");
     }
 
     #[test]

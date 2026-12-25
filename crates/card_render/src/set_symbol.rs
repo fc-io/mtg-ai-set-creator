@@ -8,7 +8,7 @@
 //! drawn in the outline's color, not filled: the lines inside a symbol
 //! converted from Magic Set Editor (`mse::symbol::svg`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use card::{Card, Rarity, SetMeta};
 use resvg::tiny_skia::{
@@ -24,7 +24,8 @@ use crate::template::Template;
 pub fn symbol_path(card: &Card, set: &SetMeta) -> Option<String> {
     let own = card.set_symbol.as_deref().map(str::trim).filter(|s| s.to_ascii_lowercase().ends_with(".svg"));
     let set = set.extra.get("symbol").and_then(|v| v.as_str()).map(str::trim);
-    own.or(set).filter(|s| !s.is_empty()).map(str::to_string)
+    // A path that leaves the set (`..`, a full path) names no symbol of it.
+    own.or(set).filter(|s| card::paths::is_inside(s)).map(str::to_string)
 }
 
 /// The rarity's fill, a gradient across `b`, and the outline round it.
@@ -66,13 +67,14 @@ const OUTLINE_CLASS: &str = "outline";
 /// [`OUTLINE_CLASS`], the rest without them (the part filled).
 fn load_svg(path: &Path) -> Option<(usvg::Tree, Option<usvg::Tree>)> {
     let data = std::fs::read(path).ok()?;
-    let opts = usvg::Options { resources_dir: path.parent().map(PathBuf::from), ..Default::default() };
-    let all = usvg::Tree::from_data(&data, &opts).ok()?;
+    // Its images only from its own folder ([`crate::template::svg_options`]).
+    let opts = || crate::template::svg_options(path.parent());
+    let all = usvg::Tree::from_data(&data, &opts()).ok()?;
     let has_outline = String::from_utf8_lossy(&data).contains(&format!("class=\"{OUTLINE_CLASS}\""));
     let fill = has_outline
         .then(|| {
             let style_sheet = Some(format!(".{OUTLINE_CLASS} {{ display: none }}"));
-            usvg::Tree::from_data(&data, &usvg::Options { style_sheet, ..opts }).ok()
+            usvg::Tree::from_data(&data, &usvg::Options { style_sheet, ..opts() }).ok()
         })
         .flatten();
     Some((all, fill))

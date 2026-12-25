@@ -70,7 +70,10 @@ fn references_that_exist_go_with_the_request() {
     let dir = root();
     let folder = dir.path().join("art styles");
     std::fs::create_dir_all(folder.join("references")).unwrap();
-    std::fs::write(folder.join("references/glass.jpg"), "x").unwrap();
+    // A PNG, whatever its name: only an image goes with a request.
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(2, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    std::fs::write(folder.join("references/glass.jpg"), png.into_inner()).unwrap();
     std::fs::write(
         folder.join("glass.toml"),
         "name = \"Glass\"\nprompt = \"Sea glass\"\navoid = \"Rust\"\nreferences = [\"references/glass.jpg\", \"references/gone.jpg\"]\n",

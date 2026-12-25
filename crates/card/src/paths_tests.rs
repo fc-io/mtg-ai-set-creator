@@ -82,3 +82,17 @@ fn set_relative_paths_use_paths_rel() {
         found.join("\n")
     );
 }
+
+#[test]
+fn a_path_a_set_names_is_inside_only_when_it_cant_leave() {
+    for inside in ["card art/bear.png", "./symbol.svg", "a/b/c.svg", "a..b.png", ".hidden/x"] {
+        assert!(is_inside(inside), "{inside}");
+    }
+    for leaves in ["", " ", ".", "..", "../x.png", "a/../../x", "/etc/passwd", "a/../b"] {
+        assert!(!is_inside(leaves), "{leaves}");
+    }
+    #[cfg(windows)]
+    for leaves in ["C:/x.png", "C:x.png", r"\\server\share\x.png", r"..\x.png", r"\x.png"] {
+        assert!(!is_inside(leaves), "{leaves}");
+    }
+}

@@ -130,17 +130,13 @@ impl StyleEntry {
         self.style
             .references
             .iter()
-            .filter(|rel| is_inside(rel))
+            .filter(|rel| crate::paths::is_inside(rel))
             .map(|rel| dir.join(rel))
-            .filter(|path| path.is_file())
+            // Only an image goes with a request, never another file a link
+            // or a misnamed file holds.
+            .filter(|path| path.is_file() && crate::image_file::real_file_extension(path).is_some())
             .collect()
     }
-}
-
-/// A `/`-separated relative path with no `..`, root or drive.
-fn is_inside(rel: &str) -> bool {
-    let path = Path::new(rel);
-    !rel.trim().is_empty() && path.components().all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
 /// The text of the built-in style `id`'s file.

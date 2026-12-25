@@ -113,6 +113,27 @@ static LOADED: LazyLock<Mutex<HashMap<PathBuf, (Arc<Template>, Instant)>>> = Laz
 /// How long a template is trusted before its files are looked at again.
 const RECHECK: Duration = Duration::from_millis(500);
 
+/// usvg's options for an SVG of a set's, in the folder `dir`: an image it
+/// names is read from a data URL, or from a file inside `dir` (a relative
+/// path that stays there, [`card::paths::is_inside`]), never from anywhere
+/// else on the disk, which would draw that file into the card's images,
+/// exports and print sheets. Without `dir`, data URLs only.
+pub(crate) fn svg_options(dir: Option<&Path>) -> usvg::Options<'static> {
+    let resolve_string = usvg::ImageHrefResolver::default_string_resolver();
+    usvg::Options {
+        resources_dir: dir.map(Path::to_path_buf),
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(move |href: &str, options: &usvg::Options| {
+                (options.resources_dir.is_some() && card::paths::is_inside(href))
+                    .then(|| resolve_string(href, options))
+                    .flatten()
+            }),
+        },
+        ..Default::default()
+    }
+}
+
 impl Template {
     /// The default template, built in.
     pub fn builtin() -> Arc<Template> {
@@ -170,7 +191,8 @@ impl Template {
             Ok(Some(mut manifest)) => {
                 let dir = template.dir.clone().expect("a set's template");
                 manifest.upgrade(&builtin_manifest(), |rel| {
-                    std::fs::read(dir.join(rel)).is_ok_and(|bytes| !stock::is_stock(&bytes))
+                    card::paths::is_inside(rel)
+                        && std::fs::read(dir.join(rel)).is_ok_and(|bytes| !stock::is_stock(&bytes))
                 });
                 template.manifest = manifest;
             }
@@ -284,9 +306,22 @@ impl Template {
         (self.manifest.size[0] as f32 / self.regular.width as f32).max(0.25)
     }
 
+    /// The set's template file `rel`. A path the manifest names that leaves
+    /// the template's folder (`..`, a full path) isn't read: the default's
+    /// file is used, as for a file the set doesn't have.
     fn user_bytes(&self, rel: &str) -> Option<Vec<u8>> {
+        if !card::paths::is_inside(rel) {
+            self.warn(format!("{rel} isn't a file in the template's folder; using the default"));
+            return None;
+        }
         let path = self.dir.as_ref()?.join(rel);
         std::fs::read(path).ok()
+    }
+
+    /// The set's template file `rel` as [`Self::user_bytes`] reads it, else
+    /// the default's.
+    pub(crate) fn file_bytes(&self, rel: &str) -> Option<Vec<u8>> {
+        self.user_bytes(rel).or_else(|| files::builtin(rel).map(<[u8]>::to_vec))
     }
 
     /// Says `message` on stderr, once per template.
@@ -333,16 +368,20 @@ impl Template {
         image
     }
 
-    /// The SVG `rel`, parsed.
+    /// The SVG `rel`, parsed: the images it names read from its folder
+    /// only ([`svg_options`]).
     pub(crate) fn svg(&self, rel: &str) -> Option<Arc<usvg::Tree>> {
         if let Some(hit) = self.svgs.lock().unwrap().get(rel) {
             return hit.clone();
         }
+        let folder = self.dir.as_ref().and_then(|dir| dir.join(rel).parent().map(Path::to_path_buf));
         let tree = self.resolve(rel, |bytes, user| {
             if user && stock::is_stock(bytes) {
                 return Ok(None);
             }
-            Ok(Some(Arc::new(usvg::Tree::from_data(bytes, &Default::default())?)))
+            // The default's SVGs name no files: its own folder serves both.
+            let options = svg_options(folder.as_deref());
+            Ok(Some(Arc::new(usvg::Tree::from_data(bytes, &options)?)))
         });
         self.svgs.lock().unwrap().insert(rel.to_string(), tree.clone());
         tree
@@ -350,7 +389,8 @@ impl Template {
 
     /// Whether either the user's template or the default has `rel`.
     pub(crate) fn has(&self, rel: &str) -> bool {
-        self.dir.as_ref().is_some_and(|dir| dir.join(rel).is_file()) || files::builtin(rel).is_some()
+        self.dir.as_ref().is_some_and(|dir| card::paths::is_inside(rel) && dir.join(rel).is_file())
+            || files::builtin(rel).is_some()
     }
 
     /// The font file `rel`'s bytes, if it parses as a font.

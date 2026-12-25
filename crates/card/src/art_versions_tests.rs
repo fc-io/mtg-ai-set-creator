@@ -325,3 +325,26 @@ fn new_art_names_fold_accents() {
     assert_eq!(base("Ödets-Äng"), "card art/OdetsAng.png");
     assert_eq!(base("Lim-Dûl's Vault"), "card art/LimDuls Vault.png");
 }
+
+/// A card's `art` naming a file outside the set (`..`, a full path) or a
+/// file that isn't an image is shown as the card's art, but a copy (New
+/// Art Version, an export) never starts from it.
+#[test]
+fn a_copy_starts_only_from_an_image_inside_the_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    let secret = dir.path().join("secret.png");
+    std::fs::write(&secret, "token = \"SECRET\"\n").unwrap();
+    image::RgbImage::new(2, 2).save(dir.path().join("photo.png")).unwrap();
+    std::fs::write(root.join("card art/fake.png"), "token = \"SECRET\"\n").unwrap();
+    image::RgbImage::new(2, 2).save(root.join("card art/bear.png")).unwrap();
+    let full = dir.path().join("photo.png").to_string_lossy().replace('\\', "/");
+    let card = |art: &str| Card { art: Some(art.into()), ..Card::named("Bear") };
+    for art in ["../secret.png", "../photo.png", full.as_str(), "card art/fake.png"] {
+        assert_eq!(primary_art(&root, &card(art)).as_deref(), Some(art), "shown as the card's art");
+        assert_eq!(copyable_art(&root, &card(art)), None, "{art}");
+    }
+    assert_eq!(copyable_art(&root, &card("card art/bear.png")).as_deref(), Some("card art/bear.png"));
+    assert_eq!(copyable_art(&root, &Card::named("Bear")).as_deref(), Some("card art/bear.png"));
+}

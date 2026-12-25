@@ -19,7 +19,8 @@ pub const IMPORTED_SYMBOL: &str = "template/set-symbol/symbol (imported).svg";
 /// it for a card without its own: `set.toml`'s `symbol`, else
 /// [`TEMPLATE_SYMBOL`] if it exists.
 pub fn resolved(root: &Path, set: &crate::SetMeta) -> Option<String> {
-    let own = set.extra.get("symbol").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty());
+    // A path that leaves the set (`..`, a full path) names no symbol of it.
+    let own = set.extra.get("symbol").and_then(|v| v.as_str()).map(str::trim).filter(|s| crate::paths::is_inside(s));
     own.map(str::to_string).or_else(|| root.join(TEMPLATE_SYMBOL).is_file().then(|| TEMPLATE_SYMBOL.to_string()))
 }
 

@@ -162,15 +162,25 @@ fn cards_in_a_style_are_those_drawn_in_it_by_default() {
     assert!(listed("watercolor", "theros").is_empty());
 }
 
+/// A small PNG at `path`, whatever its name says.
+fn png(path: &Path) {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(2, 2).write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    std::fs::write(path, bytes.into_inner()).unwrap();
+}
+
 #[test]
-fn references_must_exist_inside_the_folder() {
+fn references_must_be_images_inside_the_folder() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("art styles");
     std::fs::create_dir_all(folder.join("references")).unwrap();
-    std::fs::write(folder.join("references/a.jpg"), "x").unwrap();
+    png(&folder.join("references/a.jpg"));
+    // Named as an image, but not one (what a link to another file holds):
+    // never sent with a request.
+    std::fs::write(folder.join("references/b.jpg"), "token = \"SECRET\"\n").unwrap();
     std::fs::write(
         folder.join("mine.toml"),
-        "name = \"Mine\"\nprompt = \"p\"\nreferences = [\"references/a.jpg\", \"references/gone.jpg\", \"../set.toml\"]\n",
+        "name = \"Mine\"\nprompt = \"p\"\nreferences = [\"references/a.jpg\", \"references/b.jpg\", \"references/gone.jpg\", \"../set.toml\"]\n",
     )
     .unwrap();
     let mine = find(dir.path(), "mine").unwrap();

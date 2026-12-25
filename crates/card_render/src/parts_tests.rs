@@ -125,3 +125,37 @@ fn available_parts_and_their_sources() {
     let panel = Layout::m15().rules.panel;
     assert!(image.width() as f32 >= panel.w * 2. - 1., "at the template's 2× scale");
 }
+
+/// A set from someone else names a file outside it, in its template's
+/// manifest or as its set symbol, with `..` or a full path: Override Part
+/// never starts a part from it, so its content never lands in the set
+/// (from where the history records it and a sync pushes it).
+#[test]
+fn a_part_never_starts_from_a_file_outside_the_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(root.join("template")).unwrap();
+    let secret = dir.path().join("secret.svg");
+    std::fs::write(&secret, "token = \"SECRET\"\n").unwrap();
+    let full = secret.to_string_lossy().replace('\\', "/");
+    std::fs::write(
+        root.join("template/template.toml"),
+        format!("[loyalty]\nplus = \"../../secret.svg\"\nminus = \"{full}\"\nzero = \"../../secret.svg\"\n"),
+    )
+    .unwrap();
+    let walker =
+        Card::from_toml("name = \"Jace\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = \"3\"\n").unwrap();
+    let mut set = SetMeta::default();
+    invalidate_template(&root);
+    let mut leaked = Vec::new();
+    for symbol in ["../secret.svg", full.as_str()] {
+        set.extra.insert("symbol".into(), toml::Value::String(symbol.into()));
+        for part in ["loyaltyplus", "loyaltyminus", "loyaltyzero", "setsymbol"] {
+            let source = crate::parts::source(&walker, &set, &root, part);
+            if source.as_ref().is_some_and(|(bytes, _)| bytes.windows(6).any(|w| w == b"SECRET")) {
+                leaked.push(format!("{part} (symbol {symbol})"));
+            }
+        }
+    }
+    assert!(leaked.is_empty(), "started from the file outside the set: {leaked:?}");
+}

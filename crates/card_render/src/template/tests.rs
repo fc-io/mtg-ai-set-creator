@@ -308,3 +308,40 @@ fn the_stock_history_has_every_default_file() {
         assert!(stock::is_stock(bytes), "{} isn't in stock/history.toml", rel.display());
     }
 }
+
+fn has_image(group: &usvg::Group) -> bool {
+    group.children().iter().any(|node| match node {
+        usvg::Node::Image(_) => true,
+        usvg::Node::Group(group) => has_image(group),
+        _ => false,
+    })
+}
+
+/// An SVG of the set's template draws an image it names only from inside
+/// its own folder (or a data URL), never another file on the disk, which
+/// would end up in the card's images, exports and print sheets.
+#[test]
+fn an_svg_never_draws_an_image_from_outside_its_folder() {
+    let dir = set_dir();
+    let root = dir.path().join("set");
+    let tdir = root.join(DIR);
+    std::fs::create_dir_all(tdir.join("art")).unwrap();
+    let png = |path: &Path| image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255])).save(path).unwrap();
+    png(&dir.path().join("photo.png"));
+    png(&tdir.join("art/inside.png"));
+    let full = dir.path().join("photo.png").to_string_lossy().replace('\\', "/");
+    let files =
+        [("full.svg", full.as_str(), false), ("up.svg", "../../photo.png", false), ("own.svg", "art/inside.png", true)];
+    for (name, href, _) in files {
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 4 4\"><image width=\"4\" height=\"4\" xlink:href=\"{href}\"/></svg>"
+        );
+        std::fs::write(tdir.join(name), svg).unwrap();
+    }
+    crate::invalidate_template(&root);
+    let template = Template::for_set(&root);
+    for (name, href, drawn) in files {
+        let tree = template.svg(name).unwrap();
+        assert_eq!(has_image(tree.root()), drawn, "{name} naming {href}");
+    }
+}
