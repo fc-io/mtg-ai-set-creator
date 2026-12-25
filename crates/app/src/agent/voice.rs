@@ -23,15 +23,11 @@ pub const VOICE_CHARS: usize = 1_000;
 /// A flavor text longer than this is cut.
 const FLAVOR_MAX: usize = 220;
 
-/// The part for `message`: its heading, up to [`FLAVOR_TEXTS`] lines of
-/// flavor text and a line of names; nothing when the set has no flavor
-/// text and no other names.
-pub fn section(context: &AgentContext, message: &str) -> String {
-    section_of(context, &super::relevance::rank_cards(context, message))
-}
-
-/// [`section`] with the cards ranked for the request ([`super::relevance::rank_cards`]).
-pub fn section_of(context: &AgentContext, ranked: &[super::relevance::Ranked]) -> String {
+/// The part for a request whose cards are `ranked` for it
+/// ([`super::relevance::rank_cards`]): its heading, up to
+/// [`FLAVOR_TEXTS`] lines of flavor text and a line of names; nothing when
+/// the set has no flavor text and no other names.
+pub fn section(context: &AgentContext, ranked: &[super::relevance::Ranked]) -> String {
     let open = context.active.as_ref().map(|(path, _)| path.clone());
     // Each file's (first) card, and the ranked files.
     let mut by_path: HashMap<&PathBuf, &(PathBuf, card::Card)> = HashMap::new();

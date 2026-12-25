@@ -59,15 +59,10 @@ impl Authorship {
 type Key = (PathBuf, String, String, u64);
 static CACHE: LazyLock<Mutex<HashMap<Key, Authorship>>> = LazyLock::new(Default::default);
 
-/// Who wrote the fields of the card file `rel` (relative to the set),
-/// whose text is `now`: `None` when the history has no version of it.
-pub fn of(history: &History, rel: &str, now: &str) -> Option<Authorship> {
-    of_each(history, &[(rel.to_string(), now.to_string())]).pop().flatten()
-}
-
-/// [`of`] each `(rel, now)`, in their order: their logs read together
-/// (`History::file_logs`), then the versions not known yet in one go
-/// (`History::files_at`).
+/// Who wrote the fields of each card file `rel` (relative to the set)
+/// whose text is `now`, in their order: `None` for one the history has no
+/// version of. Their logs are read together (`History::file_logs`), then
+/// the versions not known yet in one go (`History::files_at`).
 pub fn of_each(history: &History, cards: &[(String, String)]) -> Vec<Option<Authorship>> {
     let files: Vec<String> = cards.iter().map(|(rel, _)| rel.clone()).collect();
     let logs = history.file_logs(&files, VERSIONS);
@@ -102,7 +97,7 @@ pub fn of_each(history: &History, cards: &[(String, String)]) -> Vec<Option<Auth
     found
 }
 
-/// [`of`] from the card's versions, newest first (`None`: a version that
+/// [`of_each`] of one card from its versions, newest first (`None`: a version that
 /// deleted it), with an Undo counted as the user's.
 pub fn from_versions(now: &str, versions: &[(Author, Option<String>)]) -> Authorship {
     // Each version's changed fields, newest first: the edits not yet

@@ -275,7 +275,7 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     // The set's own voice, and real cards like the one asked for.
     let voice = match setup.skip.contains(&"voice") || context.round.is_some() {
         true => String::new(),
-        false => super::voice::section_of(context, &ranked),
+        false => super::voice::section(context, &ranked),
     };
     out.push(Section::new("voice", "The set's voice", voice).per_message());
     let examples = super::examples::section(&context.examples);

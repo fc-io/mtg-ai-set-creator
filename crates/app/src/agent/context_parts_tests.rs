@@ -90,8 +90,8 @@ fn the_sets_voice_has_the_flavor_of_the_cards_the_request_is_about() {
     assert!(voice.chars().count() <= super::voice::VOICE_CHARS + 200);
     // The same choice every time.
     assert_eq!(
-        super::voice::section(&context, "Make a new red dragon"),
-        super::voice::section(&context, "Make a new red dragon")
+        super::voice::section(&context, &super::relevance::rank_cards(&context, "Make a new red dragon")),
+        super::voice::section(&context, &super::relevance::rank_cards(&context, "Make a new red dragon"))
     );
     // After the set's parts, before the cards chosen in full.
     let prompt = user_prompt(&context, &[], "Make a new red dragon like Shivan Dragon, with flavor text");
