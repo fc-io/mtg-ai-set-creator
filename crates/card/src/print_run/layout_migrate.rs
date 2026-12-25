@@ -289,6 +289,7 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     let mut regenerate = Vec::new();
     for stem in old_stems(root) {
         let rel = format!("{LEGACY_DIR}/{stem}.toml");
+        crate::links::check_take(&root.join(&rel))?;
         let text = std::fs::read_to_string(root.join(&rel))?;
         let (files, notes) = match convert(&stem, &text, &cards, &mut taken) {
             Ok(done) => done,
@@ -300,7 +301,7 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
         migrated.notes.extend(notes);
         for file in files {
             let path = super::path(root, file.folder, &file.stem);
-            std::fs::create_dir_all(super::dir(root, file.folder))?;
+            crate::links::create_dir_all(&super::dir(root, file.folder))?;
             crate::project::atomic_write(&path, &file.text)?;
             let generated = Run::parse(&file.text).is_ok_and(|(run, _)| run.generated.is_some());
             if file.folder == Folder::Boosters && !generated {
@@ -313,12 +314,13 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     }
     // Boosters with nothing to keep: runs sized for them, then collated.
     for path in regenerate {
+        crate::links::check_take(&path)?;
         let text = std::fs::read_to_string(&path)?;
         let (file, _) = Run::parse(&text).map_err(anyhow::Error::msg)?;
         let n = file.recipe.booster_count().unwrap_or(super::DEFAULT_BOOSTERS);
         let sized = super::sizing::size(root, &text, n, &cards).map_err(anyhow::Error::msg)?;
         for (run, text) in &sized.runs {
-            std::fs::create_dir_all(super::dir(root, Folder::Runs))?;
+            crate::links::create_dir_all(&super::dir(root, Folder::Runs))?;
             crate::project::atomic_write(run, text)?;
             if !migrated.written.contains(run) {
                 migrated.written.push(run.clone());
@@ -328,7 +330,7 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     }
     let dir = root.join(LEGACY_DIR);
     if std::fs::read_dir(&dir).is_ok_and(|mut entries| entries.next().is_none()) {
-        std::fs::remove_dir(&dir).ok();
+        crate::links::remove_dir(&dir).ok();
     }
     Ok(Some(migrated))
 }

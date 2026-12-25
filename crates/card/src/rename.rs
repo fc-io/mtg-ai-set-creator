@@ -113,9 +113,9 @@ impl CardRename {
 /// Moves a file, making its new folder.
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::links::create_dir_all(parent)?;
     }
-    std::fs::rename(from, to)
+    crate::links::rename(from, to)
 }
 
 /// Moves files back, last first: each `to` that is there goes back to its

@@ -337,6 +337,8 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
     // Files referenced with @, ahead of the open card. AI prompt: agent-references
     let references = super::refs::prompt_section(&context.references);
     out.push(Section::new("references", "Files referenced with @", references).always().priority(Relevant));
+    let not_sent = super::linked::section(context);
+    out.push(Section::new("not sent", "Not sent: links out of the set", not_sent).always().priority(Relevant));
     out.push(Section::new("open card", "The open card", open_card(context, lints)).always().priority(Relevant));
     let versions = super::card_history::prompt_section(&context.versions, super::threads::now() as i64);
     out.push(Section {
@@ -444,7 +446,7 @@ fn open_card(context: &AgentContext, lints: bool) -> String {
             if let Some(card) = &card {
                 let styles = match context.root.as_os_str().is_empty() {
                     true => card::art_styles::builtins(),
-                    false => card::art_styles::list(&context.root),
+                    false => super::linked::art_styles(&context.root),
                 };
                 let style = crate::art::prompt::style_context(&styles, &context.set, card, None);
                 let _ = write!(out, "{style}");

@@ -83,3 +83,68 @@ fn renaming_keeps_the_comments() {
     rename(dir.path(), "Other", None).unwrap();
     assert!(std::fs::read_to_string(dir.path().join("set.toml")).unwrap().contains("code = \"SMC\""));
 }
+
+/// The original's links are made again in the copy, nothing behind them
+/// copied: one out of the set points where it really leads, by its
+/// absolute path (the copy shares that folder, and its bar asks about it);
+/// one leading nowhere points where it would lead; one inside the set
+/// leads to the same place in the copy. They were left out without a word
+/// (the copy's `card art` missing).
+#[cfg(unix)]
+#[test]
+fn a_duplicate_makes_the_links_again_and_says_which_it_shares() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let (from, to, library) = (dir.path().join("Set"), dir.path().join("Set copy"), dir.path().join("Art library"));
+    write(&from.join("set.toml"), "name = \"Set\"\n");
+    write(&from.join("card/bear.toml"), "name = \"Bear\"\n");
+    write(&library.join("bear.png"), "png");
+    std::fs::create_dir_all(from.join("lore")).unwrap();
+    symlink("../Art library", from.join("card art")).unwrap();
+    symlink("../../Gone", from.join("lore/shared")).unwrap();
+    symlink("card", from.join("old cards")).unwrap();
+    let links = copy_content(&from, &to).unwrap();
+
+    let library = crate::platform::canonical(&library).unwrap();
+    assert_eq!(std::fs::read_link(to.join("card art")).unwrap(), library, "where it really leads");
+    assert!(to.join("card art/bear.png").is_file(), "the same folder");
+    assert_eq!(std::fs::read_dir(&library).unwrap().count(), 1, "nothing copied into it");
+    let gone = crate::platform::canonical(dir.path()).unwrap().join("Gone");
+    assert_eq!(std::fs::read_link(to.join("lore/shared")).unwrap(), gone);
+    assert_eq!(std::fs::read_link(to.join("old cards")).unwrap(), Path::new("card"), "inside: the copy's own");
+    assert!(to.join("old cards/bear.toml").is_file());
+
+    let rels: Vec<(&str, bool, bool)> =
+        links.iter().map(|link| (link.rel.as_str(), link.outside, link.there)).collect();
+    assert_eq!(rels, [("card art", true, true), ("lore/shared", true, false), ("old cards", false, true)]);
+    let notice = links_notice(&links).unwrap();
+    assert!(notice.contains("shares 2 folders with the original") && notice.contains("bar will ask"), "{notice}");
+    assert!(notice.contains(&format!("“card art” → {}", library.display())), "{notice}");
+    assert!(notice.contains("“lore/shared”") && notice.contains("(not there now)"), "{notice}");
+    assert!(!notice.contains("old cards"), "{notice}");
+}
+
+/// A link that can't be made in the copy (on Windows, making one may need
+/// rights the person doesn't have) is left out and said; and the names are
+/// the set author's, written out safely, at most five.
+#[test]
+fn a_link_left_out_of_a_duplicate_is_said_and_the_names_are_shown_safely() {
+    let link = |rel: &str, failed: Option<&str>| CopiedLink {
+        rel: rel.to_string(),
+        target: PathBuf::from("/Volumes/Art"),
+        outside: true,
+        there: true,
+        failed: failed.map(str::to_string),
+    };
+    let mut links = vec![link("card art", Some("A required privilege is not held by the client."))];
+    links.extend((0..7).map(|n| link(&format!("lore/{n}\nSaved."), None)));
+    let notice = links_notice(&links).unwrap();
+    assert!(
+        notice.contains("Left out, as the link couldn't be made in the copy: “card art” → /Volumes/Art"),
+        "{notice}"
+    );
+    assert!(notice.contains("privilege is not held"), "{notice}");
+    assert!(notice.contains("shares 7 folders") && notice.contains("and 2 more"), "{notice}");
+    assert!(!notice.contains('\n') && notice.contains(r"lore/0\u{000a}Saved."), "{notice}");
+    assert_eq!(links_notice(&[CopiedLink { outside: false, ..link("old cards", None) }]), None);
+}

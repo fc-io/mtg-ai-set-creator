@@ -223,7 +223,7 @@ impl Link {
             return Some(Link::Web(target.to_string()));
         }
         let target = target.split('#').next().unwrap_or_default();
-        if target.is_empty() || target.contains("..") {
+        if !card::paths::is_inside(target) {
             return None;
         }
         let lore = card::folders::lore_dir(root);
@@ -298,7 +298,7 @@ fn image_size(path: &Path) -> (f32, f32) {
 
 /// An image's file: relative to the page's folder, else to the set.
 fn image_path(src: &str, dir: &Path, root: &Path) -> Option<PathBuf> {
-    if src.contains("..") || src.starts_with("http") {
+    if !card::paths::is_inside(src) || src.starts_with("http") {
         return None;
     }
     [dir.join(src), root.join(src)].into_iter().find(|path| path.is_file())

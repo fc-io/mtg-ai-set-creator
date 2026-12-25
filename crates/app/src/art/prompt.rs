@@ -160,7 +160,8 @@ fn squash(text: &str) -> String {
 /// The style `card`'s art is drawn in, with `one_off` (a style id or
 /// text chosen for one generation) over the card's and the set's.
 pub fn resolve(root: &Path, card: &Card, set: &SetMeta, one_off: Option<&str>) -> Resolved {
-    art_styles::resolve(root, &set.art_style, &[one_off, card.art_style.as_deref()])
+    // Never a style file behind a link out of the set nobody allowed.
+    art_styles::resolve_for_request(root, &set.art_style, &[one_off, card.art_style.as_deref()])
 }
 
 /// A whole prompt for `card` in `set` (at `root`), with the framing its

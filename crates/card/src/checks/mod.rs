@@ -161,11 +161,21 @@ impl Checks {
 /// check of the lore's creature types, reads the lore's pages for them
 /// (`dict`, the set's dictionary, takes their words to English).
 pub fn load(root: &Path, dict: &crate::lang::Dictionary) -> Checks {
-    let Ok(text) = std::fs::read_to_string(root.join(CHECKS_FILE)) else { return Checks::default() };
+    load_taking(root, dict, &|_| true)
+}
+
+/// [`load`] of only the files `take` takes (`checks.toml`, the lore pages
+/// it reads creature types from): see [`crate::project::load_set_taking`].
+pub fn load_taking(root: &Path, dict: &crate::lang::Dictionary, take: &dyn Fn(&Path) -> bool) -> Checks {
+    let path = root.join(CHECKS_FILE);
+    if !take(&path) {
+        return Checks::default();
+    }
+    let Ok(text) = std::fs::read_to_string(path) else { return Checks::default() };
     let mut checks = parse(&text);
     if checks.uses_lore() {
         let mut types: Vec<String> = Vec::new();
-        for page in crate::lore::pages(root) {
+        for page in crate::lore::pages(root).into_iter().filter(|page| take(&page.path)) {
             for word in page.english_types(dict) {
                 if !types.iter().any(|seen| seen.eq_ignore_ascii_case(&word)) {
                     types.push(word);

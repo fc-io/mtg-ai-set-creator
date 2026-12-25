@@ -88,7 +88,7 @@ impl Single {
             [n] => n.parse().ok().filter(|n| (1..=4).contains(n)).ok_or_else(|| anyhow::anyhow!("n is 1 to 4"))?,
             _ => anyhow::bail!("usage: mtg-ai-set-creator {USAGE}"),
         };
-        Ok(Single { root: PathBuf::from(root), card: card.clone(), face, prompt, style, n, print_prompt })
+        Ok(Single { root: crate::cli_args::set_dir(root), card: card.clone(), face, prompt, style, n, print_prompt })
     }
 
     /// The card file.
@@ -242,7 +242,7 @@ impl BatchArgs {
                         .ok_or_else(|| anyhow::anyhow!("--parallel is 1 to {}", batch::MAX_PARALLEL))?;
                     parsed.parallel_given = true;
                 }
-                other if root.is_none() && !other.starts_with("--") => root = Some(PathBuf::from(other)),
+                other if root.is_none() && !other.starts_with("--") => root = Some(crate::cli_args::set_dir(other)),
                 _ => return Err(usage()),
             }
         }

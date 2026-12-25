@@ -37,6 +37,7 @@ mod render;
 mod set_symbol;
 mod sheet;
 mod split;
+pub mod svg_safe;
 mod symbols;
 pub mod template;
 mod text;

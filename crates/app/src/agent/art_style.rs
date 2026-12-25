@@ -46,7 +46,9 @@ pub fn prompt_section(context: &AgentContext, message: &str) -> String {
     let root = &context.root;
     let mut out = String::new();
     let set_style = context.set.art_style.trim();
-    let default = match art_styles::resolve(root, set_style, &[]) {
+    // Never a style file behind a link out of the set nobody allowed.
+    let styles = super::linked::art_styles(root);
+    let default = match art_styles::resolve_in(&styles, set_style, &[]) {
         art_styles::Resolved::Style(entry) => Some(entry.id),
         art_styles::Resolved::Inline(_) => None,
     };
@@ -55,7 +57,7 @@ pub fn prompt_section(context: &AgentContext, message: &str) -> String {
         None => format!("text, not a style id: \"{set_style}\""),
     };
     let _ = writeln!(out, "\n# Art styles (art styles/<id>.toml; the set's default: {shown_default})");
-    let _ = writeln!(out, "{}", art_styles::summary(root));
+    let _ = writeln!(out, "{}", art_styles::summary_of(&styles));
     let open = context.open_style.as_ref().map(|(path, text)| (art_styles::id_of(path), text));
     let message = message.to_lowercase();
     let named = |id: &str| {
@@ -64,7 +66,7 @@ pub fn prompt_section(context: &AgentContext, message: &str) -> String {
             !word(message[..at].chars().last()) && !word(message[at + id.len()..].chars().next())
         })
     };
-    let full: Vec<_> = art_styles::list(root)
+    let full: Vec<_> = super::linked::art_styles(root)
         .into_iter()
         .filter(|entry| open.as_ref().is_none_or(|(id, _)| *id != entry.id))
         .filter(|entry| {
@@ -80,7 +82,7 @@ pub fn prompt_section(context: &AgentContext, message: &str) -> String {
     }
     for entry in full {
         let (rel, text) = match &entry.path {
-            Some(path) => (card::paths::rel(root, path), std::fs::read_to_string(path).unwrap_or_default()),
+            Some(path) => (card::paths::rel(root, path), super::linked::read(path).unwrap_or_default()),
             None => (
                 "built-in, no file in the set yet".into(),
                 art_styles::builtin_text(&entry.id).unwrap_or_default().to_string(),

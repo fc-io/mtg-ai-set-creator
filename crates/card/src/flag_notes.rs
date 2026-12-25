@@ -79,7 +79,7 @@ pub fn pending(root: &Path) -> Vec<CardId> {
     card_ids::ids(root)
         .into_iter()
         .filter(|card| !held.contains(&crate::paths::rel(root, &card.path)))
-        .filter(|card| std::fs::read_to_string(&card.path).is_ok_and(|text| legacy_note(&text).is_some()))
+        .filter(|card| crate::platform::read_text(&card.path).is_ok_and(|text| legacy_note(&text).is_some()))
         .collect()
 }
 
@@ -105,7 +105,7 @@ pub fn migrate(root: &Path) -> anyhow::Result<Vec<String>> {
 /// Moves the note of `card`'s flag into its thread, its author found in
 /// `history`; the files changed.
 fn migrate_card(root: &Path, history: Option<&History>, card: &CardId) -> anyhow::Result<Vec<String>> {
-    let text = std::fs::read_to_string(&card.path)?;
+    let text = crate::platform::read_text(&card.path)?;
     let Some((note, needle)) = legacy_note(&text) else { return Ok(Vec::new()) };
     let rel = crate::paths::rel(root, &card.path);
     let mut changed = Vec::new();
@@ -151,7 +151,7 @@ fn into_thread(root: &Path, card: &CardId, note: &str, author: &Author, time: i6
     if has {
         return Ok(None);
     }
-    std::fs::create_dir_all(&folder)?;
+    crate::links::create_dir_all(&folder)?;
     let file = folder.join(file_name(time, &card.id, note));
     let comment = Comment {
         login: author.login.clone(),

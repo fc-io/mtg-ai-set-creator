@@ -106,6 +106,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
+        // A card behind a link out of the set nobody allowed isn't sent.
+        if let Some(link) = card::links::taking_through(path) {
+            anyhow::bail!("{}", link.refusal());
+        }
         let tab = self.card_tab_for(path, cx);
         if let Some(tab) = &tab {
             tab.update(cx, |tab, cx| tab.write_now(cx));

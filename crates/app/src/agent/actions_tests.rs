@@ -821,3 +821,48 @@ fn a_later_write_to_the_same_lore_page_replaces_the_earlier() {
     assert!(path.ends_with("lore/kingdom.md") && other.ends_with("lore/other.md"), "{path:?} {other:?}");
     assert_eq!(text, "# Kingdom\n\nSecond.\n");
 }
+
+/// A new card's `art` may name only a file in the set's art folder: one
+/// elsewhere (`..`, a full path, `..\` on Windows) is dropped, said so, and
+/// the card gets its own placeholder there; no folder or image is made
+/// outside the set. An update that would point a card outside is refused.
+#[test]
+fn the_agent_never_points_a_card_at_art_outside_the_set() {
+    let (dir, context) = project();
+    let outside = dir.path().join("elsewhere");
+    let full = outside.join("new.png").to_string_lossy().replace('\\', "/");
+    let answer = format!(
+        r#"```actions
+{{"actions": [
+  {{"type": "create_card", "filename": "a.toml", "toml": "name = \"Alpha\"\nart = \"{full}\""}},
+  {{"type": "create_card", "filename": "b.toml", "toml": "name = \"Beta\"\nart = \"../elsewhere/b.png\""}},
+  {{"type": "create_card", "filename": "c.toml", "toml": "name = \"Gamma\"\nart = 'card art/..\\..\\elsewhere\\c.png'"}},
+  {{"type": "set_fields", "filename": "ember_hound.toml", "fields": {{"art": "../elsewhere/hound.png"}}}},
+  {{"type": "update_card", "filename": "ember_hound.toml", "toml": "art = \"{full}\""}}
+]}}
+```"#
+    );
+    let reply = parse_reply(&context, &answer);
+    let arts: Vec<Option<String>> = reply
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            AgentAction::CreateCard { card, .. } => Some(card.art.clone()),
+            _ => None,
+        })
+        .collect();
+    let own = |name: &str| Some(format!("{}/{name}.png", card::folders::art_dir_name(dir.path())));
+    assert_eq!(arts, [own("alpha"), own("beta"), own("gamma")], "{:?}", reply.errors);
+    assert_eq!(reply.actions.len(), 3, "the two updates were refused: {:?}", reply.errors);
+    assert_eq!(reply.errors.iter().filter(|err| err.contains("isn't a file in the set's art folder")).count(), 5);
+    for action in &reply.actions {
+        if let AgentAction::CreateCard { card, .. } = action {
+            draw_placeholder_art(dir.path(), card);
+        }
+    }
+    // Drawn as given: a card pointing outside draws nothing there.
+    let refused = Card { art: Some("../elsewhere/d.png".into()), ..Card::named("Delta") };
+    draw_placeholder_art(dir.path(), &refused);
+    assert!(!outside.exists(), "nothing made outside the set");
+    assert!(dir.path().join(own("alpha").unwrap()).is_file());
+}

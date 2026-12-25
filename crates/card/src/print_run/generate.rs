@@ -54,11 +54,24 @@ pub fn set_cards(root: &Path) -> Vec<SetCard> {
 /// [`set_cards`] of the set at `art`'s root, its art folder read once for
 /// all of them (not once per card and side).
 pub fn set_cards_in(art: &ArtFolders) -> Vec<SetCard> {
+    set_cards_of(art, &|_| true)
+}
+
+/// [`set_cards`] of only the card files `take` takes: for Play Mode, which
+/// keeps its drafts and games in its library and sends their cards to its
+/// AI opponents, never a card behind a link out of the set nobody allowed
+/// ([`crate::links::may_take`]).
+pub fn set_cards_taking(root: &Path, take: &dyn Fn(&Path) -> bool) -> Vec<SetCard> {
+    set_cards_of(&ArtFolders::new(root), take)
+}
+
+fn set_cards_of(art: &ArtFolders, take: &dyn Fn(&Path) -> bool) -> Vec<SetCard> {
     let root = art.root();
     crate::card_ids::ids(root)
         .into_iter()
+        .filter(|id| take(&id.path))
         .filter_map(|id| {
-            let card = Card::from_toml(&std::fs::read_to_string(&id.path).ok()?).ok()?;
+            let card = Card::from_toml(&crate::platform::read_text(&id.path).ok()?).ok()?;
             let arts = printed_numbers_in(art, &card);
             Some(SetCard { name: id.id, card, arts })
         })

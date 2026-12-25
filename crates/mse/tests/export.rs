@@ -333,3 +333,58 @@ fn art_outside_the_set_never_goes_into_the_export() {
     }
     assert!(!bytes.is_empty());
 }
+
+/// Art behind a link out of the set nobody allowed on this computer
+/// never goes into the export; the report says why.
+#[cfg(unix)]
+#[test]
+fn art_behind_a_link_nobody_allowed_never_goes_into_the_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    let library = dir.path().join("library");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::create_dir_all(&library).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    std::fs::write(library.join("bear.png"), [&b"\x89PNG\r\n\x1a\n"[..], &[0; 56]].concat()).unwrap();
+    std::os::unix::fs::symlink(&library, root.join("card art")).unwrap();
+    std::fs::write(root.join("card/bear.toml"), "name = \"Bear\"\ntype_line = \"Creature\"\n").unwrap();
+    let out = dir.path().join("out.mse-set");
+    let report = mse::export(&root, &out, &ExportOptions::default()).unwrap();
+    assert_eq!(report.images, 0, "{report:?}");
+    assert!(report.warnings.iter().any(|w| w.message.contains("“card art”")), "{:?}", report.warnings);
+}
+
+/// Art and a set symbol outside the set aren't exported, and the report
+/// says which and why, so a set that shares files on purpose learns it.
+#[test]
+fn what_is_outside_the_set_is_left_out_and_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(dir.path().join("photo.png"), [&b"\x89PNG\r\n\x1a\n"[..], &[0; 56]].concat()).unwrap();
+    std::fs::write(dir.path().join("symbol.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\nsymbol = \"../symbol.svg\"\n").unwrap();
+    std::fs::write(root.join("card/bear.toml"), "name = \"Bear\"\ntype_line = \"Creature\"\nart = \"../photo.png\"\n")
+        .unwrap();
+    let report = mse::export(&root, &dir.path().join("out.mse-set"), &ExportOptions::default()).unwrap();
+    let said: Vec<String> = report.warnings.iter().map(|w| format!("{:?}: {}", w.card, w.message)).collect();
+    assert!(said.iter().any(|w| w.contains("Bear") && w.contains("../photo.png is outside the set")), "{said:?}");
+    assert!(said.iter().any(|w| w.contains("symbol ../symbol.svg is outside the set")), "{said:?}");
+}
+
+/// An import into a set whose card folder is a link out of it nobody
+/// allowed on this computer writes nothing there and says why.
+#[cfg(unix)]
+#[test]
+fn an_import_never_writes_through_a_link_nobody_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, outside) = (dir.path().join("set"), dir.path().join("their cards"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("card")).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pirate-set.mse-set");
+    let err = mse::import(&fixture, &root, ImportOptions::default()).unwrap_err();
+    assert!(format!("{err:#}").contains("“card”"), "{err:#}");
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "nothing written in the folder outside");
+}

@@ -151,6 +151,43 @@ Out**. The token is kept like the API keys: in the Keychain (account
 `MTG_GITHUB_TOKEN`), or the test keys file; `MTG_GITHUB_TOKEN` in the
 environment overrides it ([github.md](github.md#sign-in)).
 
+## Links out of a set
+
+A set can hold links (symbolic links, and junctions on Windows) to
+folders elsewhere on the computer: your own art library linked into
+several sets, or a link that came in a ZIP someone sent. Through one
+that leads out of the set's folder, the app does two things only once
+you allowed that link on this computer:
+
+- **saves** there: writes, renames, moves, deletes, new folders;
+- **sends or copies** what is there: to the agent (cards, lore pages,
+  files referenced with @), with an art request (the card's own text,
+  a style's reference images), into the set (New Art Version, Override
+  Part) or into an export (the MSE set's art).
+
+Drawing is the same either way: art behind a link is drawn on the card,
+where you see it, and exported images and print sheets are drawings.
+When a set opens (and when a link appears or is pointed elsewhere), a
+bar below the editor names each such link with where it really leads,
+and **Allow** beside each; **Not Now** puts the bar away for now. Until
+a link is allowed, a save through it fails and says which link it is,
+and what it held back says so too (the agent's Context ▸ lists it as
+"Not sent"). A link to a place inside the set needs nothing.
+
+An allowed link is kept here, never in the set (whose author controls
+every file in it):
+
+```toml
+[[allowed_link]]
+set = "/Users/ann/Documents/MTG Sets/Swedish Tales"
+link = "card art"
+target = "/Volumes/Art/Library"
+```
+
+`set` and `target` are real paths (links resolved), so a link pointed
+somewhere else, or the set moved, asks again. Removing an entry takes
+the allowance back.
+
 ## Per-set settings
 
 There are none: what belongs to a set (its art style, its goals, its

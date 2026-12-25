@@ -138,7 +138,7 @@ impl Workspace {
             return;
         }
         self.write_all(cx);
-        if let Err(err) = std::fs::rename(path, &to) {
+        if let Err(err) = card::links::rename(path, &to) {
             self.notice = Some(format!("Couldn't rename: {err}").into());
             return;
         }

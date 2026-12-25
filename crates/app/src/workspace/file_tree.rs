@@ -225,7 +225,8 @@ impl Workspace {
     pub(super) fn duplicate_card(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
         let root = self.root(cx);
-        let result = std::fs::read_to_string(&path).and_then(|text| {
+        // A copy lands in the set: never from behind a link nobody allowed.
+        let result = card::links::check_take(&path).and_then(|()| std::fs::read_to_string(&path)).and_then(|text| {
             let name = Card::from_toml(&text)
                 .map(|card| card.name)
                 .unwrap_or_else(|_| file_name(&path).trim_end_matches(".toml").to_string());

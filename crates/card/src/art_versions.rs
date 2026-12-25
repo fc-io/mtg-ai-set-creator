@@ -100,12 +100,24 @@ pub fn primary_art(root: &Path, card: &Card) -> Option<String> {
 
 /// The art whose file a copy starts from (New Art Version, an export):
 /// the art the card shows ([`primary_art`]) when it is an image inside the
-/// set. A card's `art` naming a file outside it (`..`, a full path), or a
-/// file that isn't an image, is never copied into the set or an export;
-/// drawing it is another matter, it is shown on the card.
+/// set. A card's `art` naming a file outside it (`..`, a full path), a
+/// file behind a link out of the set nobody allowed on this computer
+/// ([`crate::links::may_take`], [`art_link`] says which), or a file that
+/// isn't an image, is never copied into the set or an export; drawing it
+/// is another matter, it is shown on the card.
 pub fn copyable_art(root: &Path, card: &Card) -> Option<String> {
-    primary_art(root, card)
-        .filter(|art| crate::paths::is_inside(art) && crate::image_file::real_file_extension(&root.join(art)).is_some())
+    primary_art(root, card).filter(|art| {
+        let path = root.join(art);
+        crate::paths::is_inside(art)
+            && crate::links::may_take(&path)
+            && crate::image_file::real_file_extension(&path).is_some()
+    })
+}
+
+/// The link out of the set, not allowed on this computer, that the art
+/// the card shows is behind: why [`copyable_art`] copies nothing.
+pub fn art_link(root: &Path, card: &Card) -> Option<crate::links::OutsideLink> {
+    primary_art(root, card).and_then(|art| crate::links::taking_through(&root.join(art)))
 }
 
 /// [`primary_art`] with the folders read once for a pass over many cards.
@@ -236,7 +248,7 @@ pub fn version_base_at(root: &Path, card: &Card, file: Option<&Path>) -> String 
     if let Some(art) = explicit_art(card)
         && !art_matches_name(card, &matched)
         && strip_art_dir(art).is_some()
-        && !art.contains("..")
+        && crate::paths::is_inside(art)
     {
         return numbered_path(art, 1, "png");
     }
@@ -338,9 +350,17 @@ pub fn copy_version_path_at(
 /// name), where the card's own copy of it goes: its next version
 /// ([`copy_version_path_at`], in the image's format), so each card owns
 /// its art and new versions go beside its own. `(the image, the copy)`.
+/// Only an image inside the set's art folder ([`crate::paths::is_inside`]),
+/// not behind a link out of the set nobody allowed ([`crate::links`]).
 pub fn own_copy(root: &Path, card: &Card, file: Option<&Path>) -> Option<(String, String)> {
     let art = explicit_art(card)?;
-    if strip_art_dir(art).is_none() || art.split('/').any(|part| part == "..") || !root.join(art).is_file() {
+    let path = root.join(art);
+    if strip_art_dir(art).is_none()
+        || !crate::paths::is_inside(art)
+        || !path.is_file()
+        || !crate::links::may_take(&path)
+        || crate::image_file::real_file_extension(&path).is_none()
+    {
         return None;
     }
     if art_matches_name(card, &matched_versions(&ArtIndex::cached(root), card)) {

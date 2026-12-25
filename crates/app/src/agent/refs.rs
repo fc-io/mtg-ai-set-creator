@@ -298,6 +298,9 @@ pub enum Body {
     Missing,
     /// Left out: the references' total was full.
     Skipped,
+    /// Not sent: behind a link out of the set that isn't allowed on this
+    /// computer ([`super::linked`]).
+    NotSent,
 }
 
 /// The files `refs` (relative to `root`) as the request carries them, in
@@ -354,7 +357,7 @@ fn image_info(root: &Path, rel: &str) -> String {
     let (base, number) = card::art_versions::split_version(&stem);
     let versions = card::art_versions::art_versions(root, rel);
     let card = card::project::card_files(root).into_iter().find_map(|file| {
-        let card = card::Card::from_toml(&std::fs::read_to_string(&file).ok()?).ok()?;
+        let card = card::Card::from_toml(&super::linked::read(&file)?).ok()?;
         card::art_match::name_keys(&card.name).contains(&card::art_match::normalize(base)).then_some((file, card))
     });
     if let Some((file, card)) = card {
@@ -409,6 +412,9 @@ pub fn prompt_section(attachments: &[Attachment]) -> String {
                 let _ = writeln!(out, "{info}");
             }
             Body::Missing => out.push_str("(There is no such file now.)\n"),
+            Body::NotSent => {
+                out.push_str("(Not sent: it is behind a link out of the set that isn't allowed on this computer.)\n")
+            }
             Body::Skipped => {
                 let _ = writeln!(
                     out,

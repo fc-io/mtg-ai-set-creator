@@ -258,11 +258,11 @@ impl Archive {
             let result = to
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::rename(self.root.join(file), &to));
+                .and_then(|()| crate::links::rename(&self.root.join(file), &to));
             if let Err(err) = result {
                 // Put back what went, so nothing is half archived.
                 for done in moved {
-                    std::fs::rename(files_dir.join(done), self.root.join(done)).ok();
+                    crate::links::rename(&files_dir.join(done), &self.root.join(done)).ok();
                 }
                 std::fs::remove_dir_all(self.dir().join(&entry.id)).ok();
                 return Err(err).with_context(|| format!("couldn't move {file} into the archive"));
@@ -365,9 +365,9 @@ impl Archive {
             bail!("{} exists", plan.target);
         }
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
+            crate::links::create_dir_all(parent)?;
         }
-        std::fs::rename(self.file_path(&entry), &to)?;
+        crate::links::rename(&self.file_path(&entry), &to)?;
         let files_dir = self.dir().join(&entry.id).join(FILES_DIR);
         for (file, target) in &plan.with {
             let to = self.root.join(target);
@@ -375,9 +375,9 @@ impl Archive {
                 continue;
             }
             if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent)?;
+                crate::links::create_dir_all(parent)?;
             }
-            std::fs::rename(files_dir.join(file), to)?;
+            crate::links::rename(&files_dir.join(file), &to)?;
         }
         std::fs::remove_dir_all(self.dir().join(&entry.id))?;
         Ok(to)
@@ -409,7 +409,8 @@ impl Archive {
             if let Some(parent) = to.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            std::fs::rename(&from, &to).with_context(|| format!("couldn't move {restored} back into the archive"))?;
+            crate::links::rename(&from, &to)
+                .with_context(|| format!("couldn't move {restored} back into the archive"))?;
         }
         Ok(())
     }

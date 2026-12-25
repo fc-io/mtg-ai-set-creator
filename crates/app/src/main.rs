@@ -150,11 +150,13 @@ fn project_root() -> PathBuf {
     let root = std::path::absolute(&root).unwrap_or(root);
     // A new set starts with its card folder (and no print run until
     // Print… asks for one).
-    std::fs::create_dir_all(card::folders::cards_dir(&root)).ok();
+    card::links::create_dir_all(&card::folders::cards_dir(&root)).ok();
     card::platform::canonical_or_same(&root)
 }
 
 /// Runs a subcommand, if the arguments name one, and returns whether it did.
+/// The set a subcommand writes in is the folder it names, whatever its
+/// `set.toml` is: each registers the path it uses (`cli_args::set_dir`).
 fn run_subcommand() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if !console::is_subcommand(args.first().map(String::as_str)) {
@@ -188,8 +190,9 @@ fn run_subcommand() -> bool {
                     std::process::exit(2);
                 }
             };
-            set_lock::warn_if_open(&PathBuf::from(dir));
-            match project::init(&PathBuf::from(dir), name.as_deref(), code.as_deref()) {
+            let root = cli_args::set_dir(dir);
+            set_lock::warn_if_open(&root);
+            match project::init(&root, name.as_deref(), code.as_deref()) {
                 Ok(made) => println!("{dir}: {} files and folders made", made.len()),
                 Err(err) => {
                     eprintln!("init failed: {err:#}");
@@ -204,7 +207,7 @@ fn run_subcommand() -> bool {
                 std::process::exit(2);
             };
             let out = args.get(2).map(PathBuf::from);
-            match card::cockatrice::export(&PathBuf::from(root), out.as_deref()) {
+            match card::cockatrice::export(&cli_args::set_dir(root), out.as_deref()) {
                 Ok((path, skipped)) => {
                     for (file, err) in skipped {
                         eprintln!("skipped {}: {err}", file.display());
@@ -223,7 +226,7 @@ fn run_subcommand() -> bool {
                 eprintln!("{usage}");
                 std::process::exit(2);
             };
-            match render::render_set(&PathBuf::from(root), card_image::store::disk_dir().as_deref()) {
+            match render::render_set(&cli_args::set_dir(root), card_image::store::disk_dir().as_deref()) {
                 Ok(images) => println!("{} card images", images.len()),
                 Err(err) => {
                     eprintln!("render failed: {err:#}");
@@ -288,6 +291,8 @@ fn main() {
     if console::is_subcommand(std::env::args().nth(1).as_deref()) {
         console::attach();
     }
+    // The links out of a set allowed on this computer (`card::links`).
+    settings::links::apply();
     if run_subcommand() {
         return;
     }

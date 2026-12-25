@@ -175,12 +175,18 @@ impl Locale {
     /// dictionary, if the app has one, with `<root>/locales/<code>.toml`
     /// over it. A set file that doesn't parse is skipped with a warning.
     pub fn load(root: &Path, language: &str) -> Locale {
+        Self::load_taking(root, language, &|_| true)
+    }
+
+    /// [`Self::load`], the set's own words only when `take` takes its file
+    /// (else the built-in ones): see [`crate::project::load_set_taking`].
+    pub fn load_taking(root: &Path, language: &str, take: &dyn Fn(&Path) -> bool) -> Locale {
         let code = code(language);
         if code == ENGLISH {
             return Locale::english();
         }
         let path = root.join(LOCALES_DIR).join(format!("{code}.toml"));
-        let own = std::fs::read_to_string(&path).ok();
+        let own = take(&path).then(|| std::fs::read_to_string(&path).ok()).flatten();
         Locale::from_texts(&code, own.as_deref()).unwrap_or_else(|err| {
             eprintln!("{}: {err}; using the built-in words", path.display());
             Locale::from_texts(&code, None).unwrap_or_else(|_| Locale { code, ..Default::default() })

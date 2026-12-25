@@ -31,7 +31,7 @@ pub fn add(context: &AgentContext, action: &Value, actions: &mut Vec<AgentAction
     edit.validate()?;
     let code = edit::checked_code(&edit.lang)?;
     let path = edit::path(&context.root, &code);
-    let disk = std::fs::read_to_string(&path).unwrap_or_default();
+    let disk = super::linked::read_to_change(&path)?;
     let earlier = actions.iter().position(|action| writes_only(action, &path));
     let old = match earlier.map(|ix| &actions[ix]) {
         Some(AgentAction::PrintFiles(change)) => change.writes[0].1.clone().unwrap_or_default(),
@@ -136,7 +136,7 @@ pub fn own_section(context: &AgentContext) -> String {
         return String::new();
     }
     let path = edit::path(&context.root, &locale.code);
-    let Ok(text) = std::fs::read_to_string(&path) else { return String::new() };
+    let Some(text) = super::linked::read(&path) else { return String::new() };
     let Ok(changes) = edit::diff("", &text) else { return String::new() };
     if changes.is_empty() {
         return String::new();

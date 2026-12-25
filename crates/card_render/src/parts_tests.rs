@@ -159,3 +159,29 @@ fn a_part_never_starts_from_a_file_outside_the_set() {
     }
     assert!(leaked.is_empty(), "started from the file outside the set: {leaked:?}");
 }
+
+/// A template behind a link out of the set nobody allowed on this
+/// computer: drawn as before, but Override Part copies nothing from it.
+#[cfg(unix)]
+#[test]
+fn a_part_never_starts_from_a_linked_template_nobody_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    let shared = dir.path().join("shared template");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\n").unwrap();
+    svg_disc(&shared.join("loyalty/plus.svg"), "#123456");
+    std::fs::write(shared.join("template.toml"), "[loyalty]\nplus = \"loyalty/plus.svg\"\n").unwrap();
+    std::os::unix::fs::symlink(&shared, root.join("template")).unwrap();
+    let walker =
+        Card::from_toml("name = \"Jace\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = \"3\"\n").unwrap();
+    invalidate_template(&root);
+    let set = SetMeta::default();
+    let source = crate::parts::source(&walker, &set, &root, "loyaltyplus");
+    assert!(source.is_none_or(|(bytes, _)| !String::from_utf8_lossy(&bytes).contains("#123456")), "copied");
+    let link = crate::parts::source_link(&walker, &set, &root, "loyaltyplus").expect("why not");
+    assert_eq!(link.key.link, "template");
+    card::links::allow(link.key);
+    let (bytes, ext) = crate::parts::source(&walker, &set, &root, "loyaltyplus").unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("#123456") && ext == "svg");
+}

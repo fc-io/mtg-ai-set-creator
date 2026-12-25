@@ -132,3 +132,60 @@ fn a_refused_write_fails_leaves_nothing_and_works_again_once_allowed() {
     atomic_write(&path, "x").unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "x");
 }
+
+/// A disk that keeps no modes (FAT, ExFAT, some network shares) never
+/// fails a save.
+#[cfg(unix)]
+#[test]
+fn a_save_never_fails_because_a_mode_cant_be_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bear.toml");
+    std::fs::write(&path, "old").unwrap();
+    MODE_FAILS.set(true);
+    let saved = atomic_write(&path, "new");
+    MODE_FAILS.set(false);
+    saved.unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    assert_eq!(names(dir.path()), ["bear.toml"]);
+}
+
+/// Only this user's own file keeps its mode: someone else's gets this
+/// user's usual one, so its owner or group never loses access by it.
+#[cfg(unix)]
+#[test]
+fn only_this_users_own_file_keeps_its_mode() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, made) = (dir.path().join("mine.toml"), dir.path().join("made.toml"));
+    std::fs::write(&mine, "x").unwrap();
+    std::fs::set_permissions(&mine, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::fs::write(&made, "x").unwrap();
+    let new = std::fs::metadata(&made).unwrap();
+    assert_eq!(mode_to_keep(&std::fs::metadata(&mine).unwrap(), &new), Some(0o640));
+    // A file of root's, as one of another user's in a shared folder.
+    let theirs = std::fs::metadata("/etc/hosts").unwrap();
+    assert!(theirs.is_file());
+    if theirs.uid() != new.uid() {
+        assert_eq!(mode_to_keep(&theirs, &new), None);
+    }
+}
+
+/// A disk whose names are at most 143 bytes, and a card file whose name
+/// is near that: its temporary file gets a short name of its own, and the
+/// save goes through.
+#[test]
+fn a_name_near_a_short_disk_limit_still_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let name = format!("{}.toml", "a".repeat(130));
+    let path = dir.path().join(&name);
+    NAME_LIMIT.set(Some(143));
+    let saved = atomic_write(&path, "name = \"A\"\n");
+    let (tmp, _) = new_temp_file(&path).unwrap();
+    NAME_LIMIT.set(None);
+    saved.unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "name = \"A\"\n");
+    let tmp = tmp.file_name().unwrap().to_str().unwrap().to_owned();
+    assert!(tmp.starts_with('.') && tmp.ends_with(".partial") && tmp.len() <= 143, "{tmp}");
+    std::fs::remove_file(dir.path().join(&tmp)).unwrap();
+    assert_eq!(names(dir.path()), [name]);
+}

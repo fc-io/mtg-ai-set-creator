@@ -45,40 +45,203 @@ pub fn folder_for(parent: &Path, name: &str) -> PathBuf {
     free_folder(parent, &folder_name(name))
 }
 
+/// A link in the original set, and the link the copy has in its place
+/// ([`copy_content`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopiedLink {
+    /// Its path in the set, with `/`.
+    pub rel: String,
+    /// Where the copy's link points.
+    pub target: PathBuf,
+    /// Whether that is outside the copy: a folder (or file) the copy
+    /// shares with the original, which the copy's bar asks about.
+    pub outside: bool,
+    /// Whether what it points at is there now.
+    pub there: bool,
+    /// Why the copy has no link there, when it couldn't be made (on
+    /// Windows, making one may need rights the person doesn't have).
+    pub failed: Option<String>,
+}
+
 /// Copies the set at `from` into `to` (missing or empty), leaving out
 /// [`DROPPED`] and junk files. The cards, art, template, lore, keywords,
 /// print runs, boosters, goals and art styles all come along.
-pub fn copy_content(from: &Path, to: &Path) -> anyhow::Result<()> {
+///
+/// A link is made again, nothing behind it copied: one leading out of the
+/// set points where the original's really leads, by its absolute path (a
+/// relative one would lead elsewhere from the copy), so the copy shares
+/// that folder with the original, and its bar asks about it as about any
+/// link out (an allowance is for the original's folder, not the copy's);
+/// one leading nowhere now points where the original's would lead; one
+/// inside the set leads to the same place in the copy. The links, and
+/// what became of each ([`CopiedLink`]); one that can't be made is left
+/// out and said, never the copy failed for it.
+pub fn copy_content(from: &Path, to: &Path) -> anyhow::Result<Vec<CopiedLink>> {
     if to.exists() && std::fs::read_dir(to)?.next().is_some() {
         anyhow::bail!("{} isn't empty", to.display());
     }
     std::fs::create_dir_all(to)?;
+    let mut copy = Copy { from_real: crate::platform::canonical_or_same(from), to, links: Vec::new() };
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let name = entry.file_name();
         if DROPPED.iter().any(|dropped| name == *dropped) {
             continue;
         }
-        copy_entry(&entry, &to.join(&name))?;
+        copy.entry(&entry, &to.join(&name))?;
     }
-    Ok(())
+    copy.links.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(copy.links)
 }
 
-fn copy_entry(entry: &std::fs::DirEntry, target: &Path) -> std::io::Result<()> {
-    if junk(&entry.file_name().to_string_lossy()) {
-        return Ok(());
-    }
-    let kind = entry.file_type()?;
-    if kind.is_dir() {
-        std::fs::create_dir_all(target)?;
-        for child in std::fs::read_dir(entry.path())? {
-            let child = child?;
-            copy_entry(&child, &target.join(child.file_name()))?;
+/// A copy being made.
+struct Copy<'a> {
+    from_real: PathBuf,
+    to: &'a Path,
+    links: Vec<CopiedLink>,
+}
+
+impl Copy<'_> {
+    fn entry(&mut self, entry: &std::fs::DirEntry, target: &Path) -> std::io::Result<()> {
+        if junk(&entry.file_name().to_string_lossy()) {
+            return Ok(());
         }
-    } else if kind.is_file() {
-        std::fs::copy(entry.path(), target)?;
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            self.link(&entry.path(), target);
+        } else if kind.is_dir() {
+            std::fs::create_dir_all(target)?;
+            for child in std::fs::read_dir(entry.path())? {
+                let child = child?;
+                self.entry(&child, &target.join(child.file_name()))?;
+            }
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+        Ok(())
     }
-    Ok(())
+
+    /// Makes the copy's link at `at` for the original's link at `link`.
+    fn link(&mut self, link: &Path, at: &Path) {
+        let rel = crate::paths::slashed(at.strip_prefix(self.to).unwrap_or(at));
+        let Ok(text) = std::fs::read_link(link) else { return };
+        // Where the original's leads: really, or by its text when nothing
+        // is there.
+        let real = crate::platform::canonical(link).ok();
+        let there = real.is_some();
+        let leads = real.unwrap_or_else(|| {
+            let parent = link.parent().map(crate::platform::canonical_or_same).unwrap_or_default();
+            lexical(&parent.join(&text))
+        });
+        let inside = leads.starts_with(&self.from_real);
+        let target = match (inside, text.is_relative()) {
+            (true, true) => text,
+            (true, false) => self.to.join(leads.strip_prefix(&self.from_real).unwrap_or(Path::new(""))),
+            (false, _) => leads,
+        };
+        let dir = std::fs::metadata(link).map_or_else(|_| was_folder_link(link), |meta| meta.is_dir());
+        let failed = make_link(&target, at, dir).err().map(|err| err.to_string());
+        self.links.push(CopiedLink { rel, target, outside: !inside, there, failed });
+    }
+}
+
+/// `path` with its `.` and `..` parts worked out as text.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            part => out.push(part),
+        }
+    }
+    out
+}
+
+/// Makes a link at `at` to `target` with the system's own call: on
+/// Windows a folder's or a file's, as `dir` says.
+fn make_link(target: &Path, at: &Path, dir: bool) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        let _ = dir;
+        std::os::unix::fs::symlink(target, at)
+    }
+    #[cfg(windows)]
+    {
+        match dir {
+            true => std::os::windows::fs::symlink_dir(target, at),
+            false => std::os::windows::fs::symlink_file(target, at),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, at, dir);
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// Whether the link at `link`, leading nowhere now, was made for a folder
+/// (Windows tells; elsewhere a link is a link).
+fn was_folder_link(link: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt as _;
+        link.symlink_metadata().is_ok_and(|meta| meta.file_type().is_symlink_dir())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = link;
+        false
+    }
+}
+
+/// How many links each part of [`links_notice`] names; then how many more.
+const NAMED: usize = 5;
+
+/// What Duplicate Set says of the copy's links ([`copy_content`]): those
+/// it shares with the original (its bar will ask about them), those
+/// leading nowhere now, and those left out; each written out safely
+/// ([`crate::links::shown`]). `None` when there are none of those.
+pub fn links_notice(links: &[CopiedLink]) -> Option<String> {
+    fn list<'a>(links: impl Iterator<Item = &'a CopiedLink>, row: impl Fn(&CopiedLink) -> String) -> String {
+        let links: Vec<&CopiedLink> = links.collect();
+        let mut rows: Vec<String> = links.iter().take(NAMED).map(|link| row(link)).collect();
+        if links.len() > NAMED {
+            rows.push(format!("and {} more", links.len() - NAMED));
+        }
+        rows.join(", ")
+    }
+    let shown = |text: &str| crate::links::shown(text);
+    let row = |link: &CopiedLink| {
+        let gone = if link.there { "" } else { " (not there now)" };
+        format!("“{}” → {}{gone}", shown(&link.rel), shown(&link.target.to_string_lossy()))
+    };
+    let mut said = Vec::new();
+    let shared: Vec<&CopiedLink> = links.iter().filter(|link| link.outside && link.failed.is_none()).collect();
+    if !shared.is_empty() {
+        said.push(format!(
+            "The copy shares {} with the original through links, which its bar will ask about: {}",
+            match shared.len() {
+                1 => "a folder".to_string(),
+                n => format!("{n} folders"),
+            },
+            list(shared.into_iter(), row)
+        ));
+    }
+    let failed: Vec<&CopiedLink> = links.iter().filter(|link| link.failed.is_some()).collect();
+    if !failed.is_empty() {
+        said.push(format!(
+            "Left out, as the link couldn't be made in the copy: {}",
+            list(failed.into_iter(), |link| format!(
+                "{} ({})",
+                row(link),
+                shown(link.failed.as_deref().unwrap_or_default())
+            ))
+        ));
+    }
+    (!said.is_empty()).then(|| said.join(". "))
 }
 
 /// Names the set at `dir` `name` (and `code`, if given) in its

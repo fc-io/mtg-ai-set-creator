@@ -16,6 +16,7 @@
 //! apart, in the Keychain ([`secrets`]). `docs/settings.md` has the list.
 
 pub mod detect;
+pub mod links;
 pub mod secrets;
 mod values;
 pub mod watch;
@@ -200,9 +201,14 @@ pub fn reload() -> bool {
     true
 }
 
+/// One writer of the settings file at a time: [`set`] and
+/// [`links::allow`], each reading the file and writing it back changed.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Sets `key` in the file (`None`: back to the default) and reads it again.
 pub fn set(key: Key, value: Option<&str>) -> anyhow::Result<()> {
     let path = settings_file().ok_or_else(|| anyhow::anyhow!("no config folder"))?;
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),

@@ -31,6 +31,7 @@ pub mod fresh;
 mod history_reads_tests;
 pub mod job;
 pub mod keyword;
+pub mod linked;
 pub mod lint_texts;
 pub mod lore;
 pub mod mana_text;
@@ -132,6 +133,9 @@ pub struct AgentContext {
     /// The files the message referenced with `@`, as the request carries
     /// them ([`refs`]).
     pub references: Vec<refs::Attachment>,
+    /// The set's links out of its folder that aren't allowed on this
+    /// computer: nothing behind them is in the request ([`linked`]).
+    pub not_sent: Vec<String>,
     /// The earlier versions of the cards the message is about, from the
     /// set's history ([`card_history`]); the chat fills them in off the
     /// main thread.

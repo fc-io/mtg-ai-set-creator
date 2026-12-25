@@ -24,6 +24,8 @@ mod context;
 mod context_tests;
 #[cfg(test)]
 mod job_tests;
+#[cfg(test)]
+mod linked_run_tests;
 mod links;
 #[cfg(test)]
 mod links_tests;

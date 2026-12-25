@@ -200,6 +200,9 @@ pub struct CardTab {
     save_task: Option<Task<()>>,
     /// The tab menu's "Make Tab Read-Only": the TOML view takes no edits.
     read_only: bool,
+    /// Why the file, there when the tab opened, couldn't be read
+    /// ([`Self::unreadable`]).
+    unreadable: Option<String>,
     /// The tab's body as last drawn ([`fit`]).
     measured: fit::Measured,
     /// The sidebar toggle asked for the sidebar in a pane too narrow for
@@ -209,9 +212,17 @@ pub struct CardTab {
 }
 
 impl CardTab {
-    /// A tab on `path`, read from disk; card files open on the preview.
+    /// A tab on `path`, read from disk; card files open on the preview. A
+    /// file not there opens empty, to be written; one there that can't be
+    /// read (not UTF-8, not readable, not downloaded from a cloud folder,
+    /// not a regular file) opens empty too, but says why, takes no edits
+    /// and never saves over the file ([`Self::unreadable`]).
     pub fn open(path: PathBuf, project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let (text, unreadable) = match card::platform::read_text(&path) {
+            Ok(text) => (text, None),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (String::new(), None),
+            Err(err) => (String::new(), Some(err.to_string())),
+        };
         let is_toml = path.extension().is_some_and(|ext| ext == "toml");
         let editor = cx.new(|cx| {
             let editor = EditorState::new(window, cx);
@@ -282,6 +293,7 @@ impl CardTab {
             wrote: false,
             save_task: None,
             read_only: false,
+            unreadable,
             measured: Default::default(),
             sidebar_forced: false,
             _subscriptions: subscriptions,
@@ -333,6 +345,13 @@ impl CardTab {
 
     pub fn save_state(&self) -> &SaveState {
         &self.save
+    }
+
+    /// Why the tab's file, there when the tab opened, couldn't be read:
+    /// the tab shows it empty, takes no edits and saves nothing over the
+    /// file, until the file changes and reads.
+    pub fn unreadable(&self) -> Option<&str> {
+        self.unreadable.as_deref()
     }
 
     /// Whether the tab has written its file since it opened.
@@ -524,6 +543,14 @@ impl CardTab {
         if self.deleted || (text == self.disk_text && self.save == SaveState::Saved) {
             return;
         }
+        if let Some(why) = &self.unreadable {
+            let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            self.save = SaveState::Failed(format!(
+                "{name} couldn't be read when it opened ({why}), so nothing is saved over it"
+            ));
+            cx.notify();
+            return;
+        }
         match project::atomic_write(&self.path, &text) {
             Ok(()) => {
                 self.disk_text = text;
@@ -548,7 +575,7 @@ impl CardTab {
             self.parse_run(&text, cx);
             cx.notify();
         }
-        let text = match std::fs::read_to_string(&self.path) {
+        let text = match card::platform::read_text(&self.path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 if !self.deleted {
@@ -560,6 +587,20 @@ impl CardTab {
             }
             Err(_) => return,
         };
+        // It reads now: the disk's text wins over anything the tab was
+        // given meanwhile (it never saw the file).
+        let was_unreadable = self.unreadable.take().is_some();
+        if was_unreadable {
+            self.save_task = None;
+            self.save = SaveState::Saved;
+            self.disk_text = text.clone();
+            self.editor.update(cx, |editor, cx| editor.set_value(text.clone(), window, cx));
+            self.parse(&text, cx);
+            self.refresh_art_versions(cx);
+            self.refresh_lore(cx);
+            cx.notify();
+            return;
+        }
         if std::mem::take(&mut self.deleted) {
             cx.notify();
             if self.save == SaveState::Pending {
@@ -863,11 +904,13 @@ impl Render for CardTab {
             CardView::Preview if self.kind() == TabKind::Set => self.render_set_preview(window, cx),
             // A tab renamed to a file with no preview.
             CardView::Preview if !self.kind().has_preview() => {
-                render_code_editor(&self.editor, self.read_only, cx).into_any_element()
+                render_code_editor(&self.editor, self.read_only || self.unreadable.is_some(), cx).into_any_element()
             }
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_run_preview(window, cx),
-            CardView::Toml => render_code_editor(&self.editor, self.read_only, cx).into_any_element(),
+            CardView::Toml => {
+                render_code_editor(&self.editor, self.read_only || self.unreadable.is_some(), cx).into_any_element()
+            }
             CardView::History => self.render_history_view(window, cx),
             CardView::Review => self.render_review_view(window, cx),
             CardView::Configure => self.render_run_config(cx),

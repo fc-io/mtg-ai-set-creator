@@ -37,13 +37,14 @@ impl Desk {
         let path = self.path(folder, stem);
         match self.files.get(&path) {
             Some(text) => text.clone(),
-            None => std::fs::read_to_string(&path).ok(),
+            // Never one behind a link out of the set nobody allowed.
+            None => crate::agent::linked::read(&path),
         }
     }
 
     /// The text on disk, before this answer.
     pub fn disk_text(&self, folder: Folder, stem: &str) -> Option<String> {
-        std::fs::read_to_string(self.path(folder, stem)).ok()
+        crate::agent::linked::read(&self.path(folder, stem))
     }
 
     pub fn exists(&self, folder: Folder, stem: &str) -> bool {

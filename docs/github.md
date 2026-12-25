@@ -465,12 +465,13 @@ up to GitHub for everyone, replacing this one, unless it points where
 this one does)". Until you put a folder of your own there, or a link to
 the very place this one names (your own copy at `/Volumes/Art`), the art
 it would hold is missing and a save into it fails, since a file holds
-the folder's name (the error says "File exists"). A folder of your own
-there is held back ([below](#a-folder-in-a-links-place)). A link of your
-own pointing anywhere else is your change: the history records it, as Git
-does with links on (`core.symlinks=true` for the history's staging), and
-the next sync replaces the link on GitHub with yours, a path on this
-computer, for everyone.
+the folder's name (the error says it is this file and where the link
+points). A folder of your own there is held back
+([below](#a-folder-in-a-links-place)). A link of your own pointing
+anywhere else is your change: the history records it, as Git does with
+links on (`core.symlinks=true` for the history's staging), and the next
+sync replaces the link on GitHub with yours, a path on this computer,
+for everyone.
 The repository's config then says `core.symlinks=false` (unless it
 names a value of its own), so your own Git agrees.
 

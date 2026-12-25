@@ -176,7 +176,7 @@ pub fn import_package(
             n += 1;
             name = format!("template/set-symbol/symbol (imported {n}).svg");
         }
-        std::fs::create_dir_all(root.join("template/set-symbol"))?;
+        card::links::create_dir_all(&root.join("template/set-symbol"))?;
         project::atomic_write(&root.join(&name), svg)?;
         report.symbol = Some((name, used));
     }
@@ -203,7 +203,7 @@ pub fn import_package(
             }),
         }
     }
-    std::fs::create_dir_all(card::folders::cards_dir(root))?;
+    card::links::create_dir_all(&card::folders::cards_dir(root))?;
 
     // The set's cards by name (lower case), and the names taken so far.
     let mut existing: HashMap<String, PathBuf> = HashMap::new();
@@ -280,7 +280,7 @@ pub fn import_package(
                 }
                 let target = root.join(&rel);
                 if let Some(dir) = target.parent() {
-                    std::fs::create_dir_all(dir)?;
+                    card::links::create_dir_all(dir)?;
                 }
                 // Never through a link at the art's name.
                 card::project::atomic_write_bytes(&target, bytes)?;

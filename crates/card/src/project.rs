@@ -84,27 +84,42 @@ impl SetMeta {
 /// doesn't parse leaves the goals as `set.toml` has them); a missing
 /// `set.toml` is an empty set named after the folder.
 pub fn load_set(root: &Path) -> anyhow::Result<SetMeta> {
+    load_set_taking(root, &|_| true)
+}
+
+/// [`load_set`] of only the files `take` takes, each of its sources as if
+/// the file weren't there: `set.toml`, the keyword files, `goals.toml`,
+/// the language's dictionary, the card type files, `checks.toml` and the
+/// lore pages it reads. For a request that may carry only what is not
+/// behind a link out of the set nobody allowed ([`crate::links::may_take`]).
+pub fn load_set_taking(root: &Path, take: &dyn Fn(&Path) -> bool) -> anyhow::Result<SetMeta> {
     let path = root.join(SET_FILE);
-    let mut set = match std::fs::read_to_string(&path) {
+    let read = match take(&path) {
+        true => crate::platform::read_text(&path),
+        false => Err(std::io::ErrorKind::NotFound.into()),
+    };
+    let mut set = match read {
         Ok(text) => {
             let mut set = SetMeta::from_toml(&text)?;
-            set.keywords = crate::keywords::files::merged(root, std::mem::take(&mut set.keywords));
+            set.keywords = crate::keywords::files::merged_taking(root, std::mem::take(&mut set.keywords), take);
             set
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => SetMeta {
             name: root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
-            keywords: crate::keywords::files::merged(root, Vec::new()),
+            keywords: crate::keywords::files::merged_taking(root, Vec::new(), take),
             ..Default::default()
         },
         Err(err) => return Err(err.into()),
     };
-    if let Ok(Some(goals)) = crate::goals::load(root) {
+    if take(&root.join(crate::goals::GOALS_FILE))
+        && let Ok(Some(goals)) = crate::goals::load(root)
+    {
         set.targets = Some(goals);
     }
-    set.locale = crate::lang::Locale::load(root, &set.language);
-    set.card_types = crate::card_types::Catalog::load(root);
+    set.locale = crate::lang::Locale::load_taking(root, &set.language, take);
+    set.card_types = crate::card_types::Catalog::load_taking(root, take);
     set.locale.add_types(&set.card_types);
-    set.checks = crate::checks::load(root, &set.locale.dict);
+    set.checks = crate::checks::load_taking(root, &set.locale.dict, take);
     Ok(set)
 }
 
@@ -186,8 +201,13 @@ pub fn atomic_write_with<E: From<std::io::Error>>(
     if refused(path) {
         return Err(std::io::Error::other(format!("{} can't be written (a test)", path.display())).into());
     }
+    // Never through a link out of the set nobody allowed, nor over one
+    // (what is saved was read from behind it); through one allowed at the
+    // file itself, to where it leads ([`crate::links::write_target`]).
+    let target = crate::links::write_target(path)?;
+    let path = target.as_deref().unwrap_or(path);
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        std::fs::create_dir_all(dir).map_err(|err| crate::links::explained(dir, err))?;
     }
     let (tmp, mut file) = new_temp_file(path)?;
     let result = write(&mut file).and_then(|()| finish_temp(file, path, &tmp).map_err(E::from));
@@ -202,30 +222,64 @@ pub fn atomic_write_with<E: From<std::io::Error>>(
 /// renames several into place at once. Removing it on failure is the
 /// caller's.
 pub fn temp_file_beside(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    // Its caller renames it over `path`: a link there is replaced.
+    crate::links::write_target(path)?;
     new_temp_file(path)
 }
 
-/// Gives `file` (made at `tmp`, written) the permissions of the file at
-/// `path` if one is there, and renames it over `path`.
+/// Gives `file` (made at `tmp`, written) the mode of the file at `path`
+/// when that is this user's ([`mode_to_keep`]), as far as the disk lets
+/// it: a save never fails for want of a mode (FAT and ExFAT keep none,
+/// some network shares refuse). Then renames it over `path`.
 fn finish_temp(file: std::fs::File, path: &Path, tmp: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
-    if let Ok(meta) = std::fs::symlink_metadata(path)
-        && meta.is_file()
+    if let (Ok(old), Ok(new)) = (std::fs::symlink_metadata(path), file.metadata())
+        && let Some(mode) = mode_to_keep(&old, &new)
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mode = meta.permissions().mode() & 0o777;
-        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        set_mode(&file, mode).ok();
     }
     // Closed first: Windows renames no file that is open.
     drop(file);
     std::fs::rename(tmp, path)
 }
 
+/// The mode a new copy (`new`, just made by this user) keeps of the file
+/// `old` it replaces: its mode when `old` is a file of the same user's.
+/// Someone else's file (in a folder shared by a group, on a network
+/// share) becomes this user's when saved, whatever is done, so copying
+/// its mode (0600, 0640) could leave its owner or group without access:
+/// it gets this user's usual mode and group instead, as every save gave
+/// it before modes were kept.
+#[cfg(unix)]
+fn mode_to_keep(old: &std::fs::Metadata, new: &std::fs::Metadata) -> Option<u32> {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    (old.is_file() && old.uid() == new.uid()).then(|| old.permissions().mode() & 0o777)
+}
+
+#[cfg(unix)]
+fn set_mode(file: &std::fs::File, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    #[cfg(test)]
+    if MODE_FAILS.get() {
+        return Err(std::io::Error::other("this disk keeps no modes (a test)"));
+    }
+    file.set_permissions(std::fs::Permissions::from_mode(mode))
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    /// Makes [`set_mode`] fail on this thread, as some disks do.
+    static MODE_FAILS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// How many names [`new_temp_file`] tries before it gives up.
 const TEMP_TRIES: usize = 16;
 
 /// A temporary file beside `path` made by this call (`create_new`), and
-/// its path; see [`atomic_write_bytes`].
+/// its path; see [`atomic_write_bytes`]. Where the disk's names are short
+/// (eCryptfs and some encrypted shares allow about 143 bytes) and the
+/// file's own is near that, a name too long for it is followed by one
+/// without the file's name, `.<8 hex>.partial`: still hidden, still new.
 fn new_temp_file(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
     use std::hash::{BuildHasher as _, RandomState};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -233,19 +287,45 @@ fn new_temp_file(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     // Within the 255 bytes a file name may have, whatever `name` is.
     let name = &name[..name.floor_char_boundary(200)];
+    let mut short = false;
     let mut last = None;
     for _ in 0..TEMP_TRIES {
         // RandomState is seeded from the system's random source.
         let n = COUNT.fetch_add(1, Ordering::Relaxed);
         let token = RandomState::new().hash_one((std::process::id(), n)) as u32;
-        let tmp = path.with_file_name(format!(".{name}.{token:08x}.partial"));
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+        let tmp = match short {
+            false => path.with_file_name(format!(".{name}.{token:08x}.partial")),
+            true => path.with_file_name(format!(".{token:08x}.partial")),
+        };
+        match open_new(&tmp) {
             Ok(file) => return Ok((tmp, file)),
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => last = Some(err),
+            Err(err) if err.kind() == std::io::ErrorKind::InvalidFilename && !short => {
+                short = true;
+                last = Some(err);
+            }
             Err(err) => return Err(err),
         }
     }
     Err(last.unwrap_or_else(|| std::io::Error::other("no temporary file")))
+}
+
+/// A new file at `path`, never one already there (nor a link).
+fn open_new(path: &Path) -> std::io::Result<std::fs::File> {
+    #[cfg(test)]
+    if let Some(limit) = NAME_LIMIT.get()
+        && path.file_name().is_some_and(|name| name.len() > limit)
+    {
+        return Err(std::io::ErrorKind::InvalidFilename.into());
+    }
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The longest file name [`open_new`] makes on this thread, as a disk
+    /// with short names allows.
+    static NAME_LIMIT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 /// Files [`atomic_write_bytes`] fails to write while a [`RefusedWrite`]
@@ -341,7 +421,7 @@ pub fn set_string_field(text: &str, key: &str, value: &str) -> String {
 pub fn next_collector_number(root: &Path) -> String {
     let highest = card_files(root)
         .iter()
-        .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
+        .filter_map(|path| Card::from_toml(&crate::platform::read_text(path).ok()?).ok())
         .filter_map(|card| {
             let number = card.collector_number?;
             let digits: String = number.trim().chars().take_while(char::is_ascii_digit).collect();
@@ -389,7 +469,7 @@ pub fn rename_card_file(path: &Path, new_name: &str) -> std::io::Result<PathBuf>
             format!("{} already exists", to.file_name().unwrap_or_default().to_string_lossy()),
         ));
     }
-    std::fs::rename(path, &to)?;
+    crate::links::rename(path, &to)?;
     Ok(to)
 }
 
@@ -407,7 +487,7 @@ pub fn create_card_in(root: &Path, folder: &str, card: &Card) -> std::io::Result
     if !parts.iter().any(|part| *part == ".." || *part == "." || part.starts_with('.') || part.contains(':')) {
         dir.extend(parts);
     }
-    std::fs::create_dir_all(&dir)?;
+    crate::links::create_dir_all(&dir)?;
     let path = new_card_path_in(root, &dir, &card.name);
     atomic_write(&path, &card.to_toml())?;
     Ok(path)

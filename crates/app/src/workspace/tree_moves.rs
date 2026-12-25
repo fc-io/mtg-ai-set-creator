@@ -193,7 +193,7 @@ impl Workspace {
     /// name to edit.
     pub(super) fn new_folder(&mut self, parent: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let path = card::moves::free_folder(&parent, "New Folder");
-        if let Err(err) = std::fs::create_dir_all(&path) {
+        if let Err(err) = card::links::create_dir_all(&path) {
             self.notice = Some(format!("Couldn't make a folder: {err}").into());
             cx.notify();
             return;
@@ -321,7 +321,7 @@ impl Workspace {
     /// `.DS_Store` aside).
     fn remove_folder(&mut self, path: &Path, cx: &mut Context<Self>) {
         if card::folders::files_under(path).is_empty() {
-            if let Err(err) = std::fs::remove_dir_all(path) {
+            if let Err(err) = card::links::remove_dir_all(path) {
                 self.notice = Some(format!("Couldn't remove {}: {err}", file_name(path)).into());
             }
             self.expanded.remove(path);

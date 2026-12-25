@@ -58,10 +58,8 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             };
             let copied = own_art(root, &mut card, None)?;
             let path = files::create_card_in(root, &folder, &card)?;
-            // Its placeholder art, in a folder that may not be there yet.
-            if let Some(dir) = card.art.as_ref().and_then(|art| root.join(art).parent().map(Path::to_path_buf)) {
-                std::fs::create_dir_all(dir)?;
-            }
+            // Its placeholder art (its folder made as it is written), only
+            // in the set's art folder.
             super::actions::draw_placeholder_art(root, &card);
             out.applied.push(Applied::new(if from.is_some() { "Copied" } else { "Created" }, path.clone()));
             out.applied.extend(set_art.into_iter().chain(copied).map(|copy| Applied::new("Copied", copy)));
@@ -81,7 +79,7 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
         AgentAction::WriteLore { path, text } => {
             let old = std::fs::read_to_string(&path).ok();
             if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
+                card::links::create_dir_all(dir)?;
             }
             files::atomic_write(&path, &text)?;
             let mut chip = Applied::new(if old.is_some() { "Updated" } else { "Created" }, path);
@@ -114,7 +112,7 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
                 };
                 let old = std::fs::read_to_string(&path).ok();
                 if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir)?;
+                    card::links::create_dir_all(dir)?;
                 }
                 files::atomic_write(&path, &text)?;
                 let mut chip = Applied::new(if old.is_some() { "Updated" } else { "Created" }, path);

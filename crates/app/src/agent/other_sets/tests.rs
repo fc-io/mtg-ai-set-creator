@@ -341,3 +341,24 @@ fn the_at_picker_lists_other_sets_cards_below_the_open_sets_and_attaches_their_t
     let out = refs::attach(target.path(), &context.other_sets, &["SMP:../set.toml".to_string()]);
     assert_eq!(out[0].body, crate::agent::refs::Body::Missing);
 }
+
+/// A card whose art in the other set is behind a link out of that set
+/// (allowed there or not: the agent copies only from inside a set) comes
+/// with placeholder art, and says why: not that it has no art.
+#[cfg(unix)]
+#[test]
+fn art_behind_a_link_in_the_other_set_is_said_so_not_called_missing() {
+    let (source, target) = (source(), target());
+    let elsewhere = tempfile::tempdir().unwrap();
+    let library = elsewhere.path().join("library");
+    std::fs::rename(source.path().join("card art"), &library).unwrap();
+    std::os::unix::fs::symlink(&library, source.path().join("card art")).unwrap();
+    let context = context(target.path(), source.path());
+    let reply =
+        parse_reply(&context, &answer(json!([{"type": "copy_card_from_set", "set": "SMP", "card": "Divination"}])));
+    let [(_, Some(from))] = created(&reply.actions)[..] else { panic!("{:?}", reply.actions) };
+    assert_eq!(from.art, None);
+    let notes = from.changes().join("\n");
+    assert!(notes.contains("its art isn't copied") && notes.contains("leads out of its set"), "{notes}");
+    assert!(!notes.contains("no art in SMP"), "{notes}");
+}

@@ -232,17 +232,28 @@ pub(super) fn describe(context: &AgentContext, new: &NewCards, err: &anyhow::Err
 pub(super) fn art_source(context: &AgentContext, renames: &Renames, from: &str) -> anyhow::Result<String> {
     let image = from.trim().trim_start_matches("./");
     if art_versions::is_image(Path::new(image)) {
-        let inside = folders::strip_art_dir(image).is_some() && !image.split('/').any(|part| part == "..");
-        if !inside || !context.root.join(image).is_file() {
+        let path = context.root.join(image);
+        let inside = folders::strip_art_dir(image).is_some() && card::paths::is_inside(image);
+        if !inside || !path.is_file() || card::image_file::real_file_extension(&path).is_none() {
             anyhow::bail!("copy_art: there is no image {from} in the art folder");
+        }
+        if let Some(link) = card::links::taking_through(&path) {
+            anyhow::bail!("copy_art: {}", link.refusal());
         }
         return Ok(image.to_string());
     }
     let path = renames.card_path(context, from)?;
     let card = Card::from_toml(&std::fs::read_to_string(&path)?)
         .map_err(|err| anyhow::anyhow!("copy_art: {from} doesn't parse: {err}"))?;
-    art_versions::primary_art(&context.root, &card)
-        .ok_or_else(|| anyhow::anyhow!("copy_art: {from} has no art to copy"))
+    if let Some(link) = art_versions::art_link(&context.root, &card) {
+        anyhow::bail!("copy_art: {}", link.refusal());
+    }
+    // Only an image inside the set: never a file its `art` names outside it.
+    match (art_versions::primary_art(&context.root, &card), art_versions::copyable_art(&context.root, &card)) {
+        (_, Some(art)) => Ok(art),
+        (Some(art), None) => anyhow::bail!("copy_art: {from}'s art {art} isn't an image inside this set"),
+        (None, None) => anyhow::bail!("copy_art: {from} has no art to copy"),
+    }
 }
 
 #[cfg(test)]

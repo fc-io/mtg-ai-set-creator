@@ -185,7 +185,7 @@ impl SetCards {
         let mut cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
             .filter_map(|path| {
-                let text = std::fs::read_to_string(&path).ok()?;
+                let text = card::platform::read_text(&path).ok()?;
                 Some((path, set.parse_card(&text).ok()?))
             })
             .collect();
@@ -314,7 +314,7 @@ impl SetCards {
             paths
                 .into_iter()
                 .map(|path| {
-                    let read = match std::fs::read_to_string(&path).map(|text| set.parse_card(&text)) {
+                    let read = match card::platform::read_text(&path).map(|text| set.parse_card(&text)) {
                         Err(_) => Read::Gone,
                         Ok(Err(_)) => Read::Unparsed,
                         Ok(Ok(card)) => {

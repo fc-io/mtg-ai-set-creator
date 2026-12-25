@@ -78,7 +78,9 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
             extra => anyhow::bail!("unexpected argument {extra}\nusage: mtg-ai-set-creator {USAGE}"),
         }
     }
-    let root = PathBuf::from(positional.first().ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?);
+    let root = crate::cli_args::set_dir(
+        positional.first().ok_or_else(|| anyhow::anyhow!("usage: mtg-ai-set-creator {USAGE}"))?,
+    );
     let file = pick_file(&root, positional.get(1).map(String::as_str))?;
     let shown = card::paths::rel(&root, &file);
     let stem = card::print_run::stem_of(&file);
@@ -165,4 +167,26 @@ fn try_run(args: &[String]) -> anyhow::Result<()> {
     }
     println!("in {seconds:.1} s");
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    /// The set a subcommand names is the app's whatever comes before it
+    /// (`print --out x <set>`): a set without `set.toml` whose `print runs`
+    /// links to someone's folder gets nothing written there. The folder was
+    /// registered only when it came right after the subcommand's name.
+    #[test]
+    fn the_set_after_flags_is_the_subcommands_set() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, outside) = (dir.path().join("hostile"), dir.path().join("someones"));
+        std::fs::create_dir_all(root.join("card")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("print runs")).unwrap();
+        let out = dir.path().join("out.pdf");
+        let args = ["--out", out.to_str().unwrap(), root.to_str().unwrap()].map(String::from);
+        assert!(super::try_run(&args).is_err(), "the set has no print runs");
+        let written = card::project::atomic_write(&root.join("print runs/default.toml"), "name = \"x\"\n");
+        assert!(written.is_err(), "written through the link");
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    }
 }

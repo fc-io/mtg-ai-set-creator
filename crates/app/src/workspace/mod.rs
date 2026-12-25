@@ -50,6 +50,9 @@ mod history_tabs_tests;
 mod keyword_rename;
 mod keywords;
 mod licenses;
+#[cfg(test)]
+mod link_routes_tests;
+mod links;
 mod lore;
 #[cfg(test)]
 mod lore_tests;
@@ -65,6 +68,8 @@ mod news_tests;
 #[cfg(test)]
 mod no_ai_tests;
 mod numbering;
+#[cfg(test)]
+mod outside_art_tests;
 mod overview_cards;
 mod palette;
 mod pane;
@@ -498,6 +503,22 @@ pub struct Workspace {
     _subscriptions: Vec<Subscription>,
 }
 
+/// What opening a set says of the files its template names outside it:
+/// each written out safely (the names are the set author's text,
+/// [`card::links::shown`]), at most five, then how many more.
+fn outside_template_notice(outside: &[String]) -> Option<String> {
+    const NAMED: usize = 5;
+    if outside.is_empty() {
+        return None;
+    }
+    let mut names: Vec<String> =
+        outside.iter().take(NAMED).map(|name| format!("“{}”", card::links::shown(name))).collect();
+    if outside.len() > NAMED {
+        names.push(format!("and {} more", outside.len() - NAMED));
+    }
+    Some(format!("The template names files outside this set, so the default's are drawn instead: {}", names.join(", ")))
+}
+
 impl Workspace {
     pub fn new(root: PathBuf, backend: Arc<dyn AgentBackend>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let weak = cx.entity().downgrade();
@@ -642,6 +663,9 @@ impl Workspace {
         self.history_idle = None;
         // Watcher events name files by their real path (`/private/tmp/…`).
         let root = card::platform::canonical_or_same(&root);
+        // The folder is the set from here on, whatever its set.toml is:
+        // before the migrations below write in it ([`card::links`]).
+        card::links::opened(&root);
         // The last project's agent reply and art jobs are canceled.
         let stopped = self.stop_jobs(cx);
         self._watcher = None;
@@ -671,12 +695,14 @@ impl Workspace {
         let goals = self.migrate_goals(&root, cx);
         let symbol = self.migrate_set_symbol(&root, cx);
         let types = self.migrate_creature_types(&root, cx);
-        let told: Vec<String> = [migrated, keywords, goals, symbol, types].into_iter().flatten().collect();
+        let template = outside_template_notice(&card_render::template::outside_files(&root));
+        let told: Vec<String> = [migrated, keywords, goals, symbol, types, template].into_iter().flatten().collect();
         let migrated = (!told.is_empty()).then(|| told.join(". "));
         self.archive_jobs.clear_queue();
         self.reload_archive_view(cx);
         self.refresh_menu_facts(cx);
         self.watch(window, cx);
+        self.links_opened(cx);
         // A set whose numbers are out of order, shared or missing.
         self.schedule_renumber(window, cx);
         self.agent.update(cx, |agent, cx| agent.set_project(root.clone(), cx));
@@ -858,7 +884,7 @@ impl Workspace {
         files::card_files(root)
             .into_iter()
             .filter_map(|path| {
-                let text = std::fs::read_to_string(&path).ok()?;
+                let text = card::platform::read_text(&path).ok()?;
                 Some((path, set.parse_card(&text).ok()?))
             })
             .collect()
@@ -867,15 +893,18 @@ impl Workspace {
     /// [`Self::agent_context`] without its cards ([`Self::agent_cards`]).
     pub fn agent_context_without_cards(&self, cx: &App) -> AgentContext {
         let project = self.project.read(cx);
-        let active = self.active_card_tab().and_then(|tab| {
+        // A tab whose file couldn't be read shows nothing of it: not the
+        // file's text, which the agent would rewrite from nothing.
+        let readable = || self.active_card_tab().filter(|tab| tab.read(cx).unreadable().is_none());
+        let active = readable().and_then(|tab| {
             let tab = tab.read(cx);
             tab.is_card().then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
-        let open_lore = self.active_card_tab().and_then(|tab| {
+        let open_lore = readable().and_then(|tab| {
             let tab = tab.read(cx);
             card::lore::is_page(&project.root, tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
-        let open_style = self.active_card_tab().and_then(|tab| {
+        let open_style = readable().and_then(|tab| {
             let tab = tab.read(cx);
             card::art_styles::is_style_file(tab.path()).then(|| (tab.path().to_path_buf(), tab.text(cx)))
         });
@@ -919,7 +948,7 @@ impl Workspace {
     pub fn card_text_now(&self, path: &Path, cx: &App) -> String {
         match self.card_tab_for(path, cx) {
             Some(tab) => tab.read(cx).text(cx),
-            None => std::fs::read_to_string(path).unwrap_or_default(),
+            None => card::platform::read_text(path).unwrap_or_default(),
         }
     }
 

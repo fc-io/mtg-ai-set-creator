@@ -9,6 +9,15 @@ use std::str::FromStr;
 
 use anyhow::bail;
 
+/// The set folder a subcommand works in, as given (and as it uses it):
+/// the app's from here on, whatever its `set.toml` is, so nothing is
+/// written through a link out of it nobody allowed ([`card::links::opened`]).
+pub fn set_dir(given: &str) -> std::path::PathBuf {
+    let dir = std::path::PathBuf::from(given);
+    card::links::opened(&dir);
+    dir
+}
+
 /// The arguments after a subcommand's name, as yet untaken.
 pub struct Args(Vec<String>);
 

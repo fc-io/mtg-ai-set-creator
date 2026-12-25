@@ -215,6 +215,13 @@ impl SetTomlView {
                 ))
             }
         }
+        let named = self.symbol().trim();
+        if !named.is_empty() && !card::paths::is_inside(named) {
+            el = el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(format!(
+                "set.toml's symbol {named} is outside this set, so it isn't used: cards show the template's, and \
+                 exports have none. Put the SVG in the set (template/set-symbol/symbol.svg) to use it."
+            )));
+        }
         if self.has_symbol_line()
             && let Some(inputs) = &self.inputs
         {

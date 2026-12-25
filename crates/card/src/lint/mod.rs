@@ -284,7 +284,7 @@ pub fn apply_rename(root: &std::path::Path, fix: &Fix) -> anyhow::Result<()> {
     let Some(rename) = &fix.rename else { return Ok(()) };
     let to = root.join(&rename.to);
     anyhow::ensure!(!to.exists(), "{} exists", rename.to);
-    std::fs::rename(root.join(&rename.from), to)?;
+    crate::links::rename(&root.join(&rename.from), &to)?;
     Ok(())
 }
 

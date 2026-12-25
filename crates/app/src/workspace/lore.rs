@@ -112,7 +112,8 @@ impl Workspace {
     /// ([`card::lore::duplicate_page`]), opened.
     pub(super) fn duplicate_lore_page(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.write_all(cx);
-        let result = std::fs::read_to_string(&path).and_then(|text| {
+        // A copy lands in the set: never from behind a link nobody allowed.
+        let result = card::links::check_take(&path).and_then(|()| card::platform::read_text(&path)).and_then(|text| {
             let (copy, text) = card::lore::duplicate_page(&path, &text);
             files::atomic_write(&copy, &text)?;
             Ok(copy)
@@ -256,7 +257,7 @@ impl Workspace {
         let cards: Vec<(PathBuf, card::Card)> = card::project::card_files(&root)
             .into_iter()
             .filter_map(|path| {
-                let text = std::fs::read_to_string(&path).ok()?;
+                let text = card::platform::read_text(&path).ok()?;
                 Some((path, card::Card::from_toml(&text).ok()?))
             })
             .collect();
@@ -308,7 +309,11 @@ impl Workspace {
         let tab = self.card_tab_for(&path, cx);
         let old = match &tab {
             Some(tab) => Some(tab.read(cx).text(cx)),
-            None => std::fs::read_to_string(&path).ok(),
+            None => match card::platform::read_text(&path) {
+                Ok(text) => Some(text),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+                Err(err) => anyhow::bail!("{} can't be read ({err}), so it isn't replaced", path.display()),
+            },
         };
         match tab {
             Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),

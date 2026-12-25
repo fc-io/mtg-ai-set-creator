@@ -45,11 +45,13 @@ pub fn is_notes(root: &Path, path: &Path) -> bool {
 }
 
 /// The set's notes, empty when it has none.
+/// None behind a link out of the set nobody allowed on this computer: they
+/// go with every request ([`super::super::linked`]).
 pub fn read(root: &Path) -> String {
     if root.as_os_str().is_empty() {
         return String::new();
     }
-    std::fs::read_to_string(path(root)).unwrap_or_default()
+    super::super::linked::read(&path(root)).unwrap_or_default()
 }
 
 /// The notes of the set at `root` in full for the request (the AI Prompts
@@ -134,7 +136,7 @@ pub fn add(context: &AgentContext, action: &Value, actions: &mut Vec<AgentAction
         bail!("update_notes needs a set folder");
     }
     let path = path(&context.root);
-    let disk = std::fs::read_to_string(&path).unwrap_or_default();
+    let disk = super::super::linked::read_to_change(&path)?;
     let earlier = actions.iter().position(
         |action| matches!(action, AgentAction::PrintFiles(change) if change.writes.len() == 1 && change.writes[0].0 == path),
     );

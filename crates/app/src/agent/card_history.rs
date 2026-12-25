@@ -151,7 +151,7 @@ fn cards_about(context: &AgentContext, message: &str) -> Vec<(PathBuf, String)> 
     let mut out: Vec<(PathBuf, String)> = Vec::new();
     let mut add = |path: PathBuf, text: Option<String>| {
         if out.len() < CARDS && !out.iter().any(|(seen, _)| *seen == path) {
-            let Some(text) = text.or_else(|| std::fs::read_to_string(&path).ok()) else { return };
+            let Some(text) = text.or_else(|| super::linked::read(&path)) else { return };
             out.push((path, text));
         }
     };

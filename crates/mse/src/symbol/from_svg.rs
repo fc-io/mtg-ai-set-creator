@@ -26,7 +26,17 @@ struct Subpath {
 /// the warnings) when it has nothing MSE can draw or too much.
 pub fn from_svg(data: &[u8]) -> (Option<Symbol>, Vec<String>) {
     let mut warnings = Vec::new();
-    let tree = match usvg::Tree::from_data(data, &usvg::Options::default()) {
+    // Images aren't converted, so none is read: usvg's own resolver would
+    // read any file an `<image>` names (`/dev/zero` until memory runs out,
+    // a FIFO for ever), a nested SVG's too.
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
+    let tree = match usvg::Tree::from_data(data, &options) {
         Ok(tree) => tree,
         Err(err) => return (None, vec![format!("the set symbol isn't an SVG this app reads: {err}")]),
     };
@@ -230,6 +240,48 @@ fn inside(p: Point, poly: &[Point]) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    /// A set symbol whose SVG names an image by a path (a FIFO here,
+    /// `/dev/zero` or any file of the person's in the wild) is converted
+    /// without the file ever being opened: images aren't converted, so none
+    /// is read. A FIFO's writer shows whether a reader opened it.
+    #[cfg(unix)]
+    #[test]
+    fn a_symbol_naming_a_file_never_reads_it() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("fifo");
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 10 10\">\
+             <path d=\"M0 0H10V10Z\"/><image width=\"10\" height=\"10\" xlink:href=\"{}\"/></svg>",
+            fifo.display()
+        );
+        let (checked, read) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        // Opening a FIFO to write waits for a reader: the converter, if it
+        // reads the image, or this test at the end.
+        let writer = std::thread::spawn({
+            let (fifo, checked, read) = (fifo.clone(), checked.clone(), read.clone());
+            move || {
+                let opened = std::fs::OpenOptions::new().write(true).open(&fifo);
+                if opened.is_ok() && !checked.load(Ordering::SeqCst) {
+                    read.store(true, Ordering::SeqCst);
+                }
+            }
+        });
+        let (symbol, _) = from_svg(svg.as_bytes());
+        checked.store(true, Ordering::SeqCst);
+        // A reader that doesn't wait for a writer, so a writer still waiting
+        // goes on, and one gone already doesn't hold this up.
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let nonblock = if cfg!(target_os = "linux") { 0o4000 } else { 0x0004 };
+        let reader = std::fs::OpenOptions::new().read(true).custom_flags(nonblock).open(&fifo).unwrap();
+        writer.join().unwrap();
+        drop(reader);
+        assert!(!read.load(Ordering::SeqCst), "the converter opened the file the SVG names");
+        assert!(symbol.is_some(), "its paths still convert");
+    }
     use super::*;
 
     #[test]

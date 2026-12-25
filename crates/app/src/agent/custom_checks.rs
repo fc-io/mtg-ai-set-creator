@@ -54,7 +54,7 @@ pub fn prompt_section(context: &AgentContext) -> String {
 /// earlier and replaces it. Nothing is added when it changes nothing.
 pub fn add(context: &AgentContext, kind: &str, action: &Value, actions: &mut Vec<AgentAction>) -> anyhow::Result<()> {
     let path = context.root.join(CHECKS_FILE);
-    let disk = std::fs::read_to_string(&path).unwrap_or_default();
+    let disk = super::linked::read_to_change(&path)?;
     let earlier = actions.iter().position(|action| writes_checks(action, &path));
     let (old, mut summary) = match earlier.map(|ix| &actions[ix]) {
         Some(AgentAction::PrintFiles(change)) => {

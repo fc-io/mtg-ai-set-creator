@@ -236,9 +236,9 @@ fn repoint(
 /// as [`destination`] gave it.
 pub fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
     if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::links::create_dir_all(parent)?;
     }
-    std::fs::rename(from, to)
+    crate::links::rename(from, to)
 }
 
 /// A free name for a new folder `name` in `parent`: `name`, `name 2`, …

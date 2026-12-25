@@ -40,7 +40,7 @@ fn try_import(args: &[String]) -> anyhow::Result<()> {
     let art = !args.switch("--no-art");
     let words = args.positional()?;
     let [file, root] = words.as_slice() else { bail!("usage: mtg-ai-set-creator {IMPORT_USAGE}") };
-    let root = PathBuf::from(root);
+    let root = crate::cli_args::set_dir(root);
     crate::set_lock::warn_if_open(&root);
     let report = mse::import(&PathBuf::from(file), &root, ImportOptions { conflict, art })?;
     if report.new_set {
@@ -63,7 +63,7 @@ fn try_export(args: &[String]) -> anyhow::Result<()> {
     let art = !args.switch("--no-art");
     let words = args.positional()?;
     let [root, out] = words.as_slice() else { bail!("usage: mtg-ai-set-creator {EXPORT_USAGE}") };
-    let root = PathBuf::from(root);
+    let root = crate::cli_args::set_dir(root);
     let set = card::project::load_set(&root)?;
     let options = ExportOptions { stylesheet: stylesheet.unwrap_or_else(|| mse::default_stylesheet(&set)), art };
     let report = mse::export(&root, &PathBuf::from(out), &options)?;

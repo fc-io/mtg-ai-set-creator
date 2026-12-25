@@ -22,6 +22,8 @@ struct Duplicated {
     repo: Option<String>,
     /// "anna: …" for each invitation that failed.
     failed: Vec<String>,
+    /// The links made again in the copy ([`card::duplicate::copy_content`]).
+    links: Vec<card::duplicate::CopiedLink>,
 }
 
 impl Workspace {
@@ -64,8 +66,11 @@ impl Workspace {
                             this.sync_finished(outcome, cx);
                         }
                         let shared = done.repo.map(|repo| format!(", shared as {repo}")).unwrap_or_default();
-                        this.notice =
-                            Some(format!("Now working in the copy{shared} (the original is unchanged)").into());
+                        let mut notice = format!("Now working in the copy{shared} (the original is unchanged)");
+                        if let Some(links) = card::duplicate::links_notice(&done.links) {
+                            notice = format!("{notice}. {links}");
+                        }
+                        this.notice = Some(notice.into());
                         if done.failed.is_empty() {
                             this.close_set_dialog(window, cx);
                         } else {
@@ -102,10 +107,10 @@ fn duplicate(
     if let Some(parent) = request.dir.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    card::duplicate::copy_content(from, &request.dir)?;
+    let links = card::duplicate::copy_content(from, &request.dir)?;
     card::duplicate::rename(&request.dir, &request.name, request.code.as_deref())?;
     let (Some(repo), Some(token)) = (repo, token) else {
-        return Ok(Duplicated { dir: request.dir.clone(), outcome: None, repo: None, failed: Vec::new() });
+        return Ok(Duplicated { dir: request.dir.clone(), outcome: None, repo: None, failed: Vec::new(), links });
     };
     let identity = match identity {
         Some(identity) => identity,
@@ -125,5 +130,5 @@ fn duplicate(
             sync::github::invite(&token, &repo.owner, &repo.name, who).err().map(|err| format!("{who}: {err:#}"))
         })
         .collect();
-    Ok(Duplicated { dir: request.dir.clone(), outcome: Some(outcome), repo: Some(repo.full_name()), failed })
+    Ok(Duplicated { dir: request.dir.clone(), outcome: Some(outcome), repo: Some(repo.full_name()), failed, links })
 }

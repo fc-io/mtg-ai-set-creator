@@ -40,7 +40,7 @@ fn movable(root: &Path, symbol: &str) -> bool {
 
 /// Whether `set.toml`'s `symbol` names a file [`migrate`] would move.
 pub fn needs_migration(root: &Path) -> bool {
-    let text = std::fs::read_to_string(root.join(crate::project::SET_FILE)).unwrap_or_default();
+    let text = crate::platform::read_text(&root.join(crate::project::SET_FILE)).unwrap_or_default();
     let Ok(doc) = text.parse::<DocumentMut>() else { return false };
     set_toml_symbol(&doc).is_some_and(|symbol| movable(root, &symbol))
 }
@@ -76,6 +76,13 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
         Migrated::Line
     } else {
         let to = root.join(TEMPLATE_SYMBOL);
+        // Through a link out of the set nobody allowed: nothing is moved,
+        // rather than the template's symbol archived and the new one left.
+        crate::links::check(&root.join(&rel))?;
+        crate::links::check(&to)?;
+        if let Some(dir) = to.parent() {
+            crate::links::check_folder(dir)?;
+        }
         let archive = crate::archive::Archive::new(root);
         let migrated = match std::fs::read(&to) {
             Ok(old) if old == std::fs::read(root.join(&rel))? => {
@@ -90,9 +97,9 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
         };
         if !matches!(migrated, Migrated::Same(_)) {
             if let Some(dir) = to.parent() {
-                std::fs::create_dir_all(dir)?;
+                crate::links::create_dir_all(dir)?;
             }
-            std::fs::rename(root.join(&rel), &to)?;
+            crate::links::rename(&root.join(&rel), &to)?;
         }
         migrated
     };

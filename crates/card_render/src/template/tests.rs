@@ -345,3 +345,18 @@ fn an_svg_never_draws_an_image_from_outside_its_folder() {
         assert_eq!(has_image(tree.root()), drawn, "{name} naming {href}");
     }
 }
+
+#[test]
+fn the_files_a_manifest_names_outside_the_template_are_listed() {
+    let dir = set_dir();
+    let tdir = dir.path().join(DIR);
+    std::fs::create_dir_all(&tdir).unwrap();
+    std::fs::write(
+        tdir.join(MANIFEST),
+        "[loyalty]\nplus = \"../shared/plus.svg\"\nminus = \"loyalty/minus.svg\"\nzero = \"/Users/ann/zero.svg\"\n\
+         [set_symbol]\ngem = \"..\\\\shared\\\\gem.svg\"\n",
+    )
+    .unwrap();
+    assert_eq!(outside_files(dir.path()), ["../shared/plus.svg", "/Users/ann/zero.svg", "..\\shared\\gem.svg"]);
+    assert!(outside_files(&dir.path().join("none")).is_empty());
+}

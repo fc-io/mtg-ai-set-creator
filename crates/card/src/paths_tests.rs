@@ -88,11 +88,28 @@ fn a_path_a_set_names_is_inside_only_when_it_cant_leave() {
     for inside in ["card art/bear.png", "./symbol.svg", "a/b/c.svg", "a..b.png", ".hidden/x"] {
         assert!(is_inside(inside), "{inside}");
     }
-    for leaves in ["", " ", ".", "..", "../x.png", "a/../../x", "/etc/passwd", "a/../b"] {
+    for leaves in ["", " ", ".", "..", "../x.png", "a/../../x", "/etc/passwd", "a/../b", "a/\0b"] {
         assert!(!is_inside(leaves), "{leaves}");
     }
-    #[cfg(windows)]
-    for leaves in ["C:/x.png", "C:x.png", r"\\server\share\x.png", r"..\x.png", r"\x.png"] {
+    // Windows' forms, judged so on every platform: a set made on a Mac is
+    // opened on Windows, so a macOS run covers them too.
+    for leaves in [
+        "C:/x.png",
+        "C:x.png",
+        r"\\server\share\x.png",
+        r"\\?\C:\x.png",
+        r"..\x.png",
+        r"\x.png",
+        r"card art/..\..\Users\me\.ssh\id_ed25519",
+        r"card art\..\..\x.png",
+        "card art/.. /x.png",
+        "card art/... /x.png",
+        "x.png:stream",
+        "card art/COM1.png",
+        "card art/nul",
+        "Aux.svg",
+        "lpt9.toml",
+    ] {
         assert!(!is_inside(leaves), "{leaves}");
     }
 }

@@ -285,6 +285,8 @@ impl AgentPanel {
             if read_cards {
                 context.cards = crate::workspace::Workspace::agent_cards(&context.root, &context.set);
             }
+            // Nothing behind a link out of the set nobody allowed here.
+            crate::agent::linked::leave_out(&mut context);
             if context.fresh.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
                 context.edited = crate::agent::working_on::collect_edited(&context.root);

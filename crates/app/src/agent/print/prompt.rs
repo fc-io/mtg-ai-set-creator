@@ -40,7 +40,7 @@ pub fn prompt_section_in(root: &Path, cards: &[(PathBuf, Card)]) -> String {
         .filter_map(|id| {
             let card = match read.get(id.path.as_path()) {
                 Some(card) => Card { types: Default::default(), ..(*card).clone() },
-                None => Card::from_toml(&std::fs::read_to_string(&id.path).ok()?).ok()?,
+                None => Card::from_toml(&crate::agent::linked::read(&id.path)?).ok()?,
             };
             let arts = art.as_ref().map(|art| print_run::generate::printed_numbers_in(art, &card)).unwrap_or_default();
             Some(SetCard { name: id.id, card, arts })

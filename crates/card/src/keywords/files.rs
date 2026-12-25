@@ -91,7 +91,7 @@ pub fn list(root: &Path) -> Vec<KeywordEntry> {
         .into_iter()
         .filter(|path| is_keyword_file(path))
         .map(|path| {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let text = crate::platform::read_text(&path).unwrap_or_default();
             entry_from_text(&path, &text).unwrap_or_else(|err| KeywordEntry {
                 id: id_of(&path),
                 path,
@@ -107,9 +107,15 @@ pub fn list(root: &Path) -> Vec<KeywordEntry> {
 /// The set's keywords: its files' (those that load and have a name), then
 /// `set.toml`'s legacy `[[keywords]]` that no file has the name of.
 pub fn merged(root: &Path, legacy: Vec<Keyword>) -> Vec<Keyword> {
+    merged_taking(root, legacy, &|_| true)
+}
+
+/// [`merged`] of only the files `take` takes: see
+/// [`crate::project::load_set_taking`].
+pub fn merged_taking(root: &Path, legacy: Vec<Keyword>, take: &dyn Fn(&Path) -> bool) -> Vec<Keyword> {
     let mut keywords: Vec<Keyword> = list(root)
         .into_iter()
-        .filter(|entry| entry.error.is_none() && !entry.keyword.name.trim().is_empty())
+        .filter(|entry| take(&entry.path) && entry.error.is_none() && !entry.keyword.name.trim().is_empty())
         .map(|entry| entry.keyword)
         .collect();
     for keyword in legacy {
@@ -186,7 +192,7 @@ pub fn validate_path(rel: &str) -> anyhow::Result<String> {
 
 /// Whether `set.toml` still has `[[keywords]]` for [`migrate`] to move.
 pub fn needs_migration(root: &Path) -> bool {
-    let text = std::fs::read_to_string(root.join(crate::project::SET_FILE)).unwrap_or_default();
+    let text = crate::platform::read_text(&root.join(crate::project::SET_FILE)).unwrap_or_default();
     text.parse::<toml_edit::DocumentMut>().is_ok_and(|doc| doc.contains_key("keywords"))
 }
 
@@ -207,7 +213,10 @@ pub struct Migrated {
 /// nothing to move.
 pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     let set_path = root.join(crate::project::SET_FILE);
-    let text = std::fs::read_to_string(&set_path)?;
+    // Its keywords go into files of their own: never from behind a link
+    // nobody allowed.
+    crate::links::check_take(&set_path)?;
+    let text = crate::platform::read_text(&set_path)?;
     let mut doc: toml_edit::DocumentMut = text.parse()?;
     if !doc.contains_key("keywords") {
         return Ok(None);
@@ -282,9 +291,14 @@ pub fn with_fields(text: &str, keyword: &Keyword) -> String {
 /// For the agent: one line per keyword, how it's written and its reminder
 /// text, with its file.
 pub fn summary(root: &Path) -> String {
+    summary_taking(root, &|_| true)
+}
+
+/// [`summary`] of only the files `take` takes.
+pub fn summary_taking(root: &Path, take: &dyn Fn(&Path) -> bool) -> String {
     list(root)
         .iter()
-        .filter(|entry| entry.error.is_none())
+        .filter(|entry| entry.error.is_none() && take(&entry.path))
         .map(|entry| {
             let keyword = &entry.keyword;
             let mut line =

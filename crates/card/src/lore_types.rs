@@ -308,8 +308,8 @@ pub fn migrate_type_folder(root: &Path) -> anyhow::Result<Option<String>> {
     // Through another name first: `Creature Types` → `creature types` is
     // the same folder on a disk that ignores case.
     let between = lore.join(format!(".{CREATURE_TYPES_DIR}-moving"));
-    std::fs::rename(&from, &between)?;
-    std::fs::rename(&between, &to)?;
+    crate::links::rename(&from, &between)?;
+    crate::links::rename(&between, &to)?;
     let read = |path: &Path| std::fs::read_to_string(path).ok();
     let fixups = crate::moves::fixups(root, &[(from, to)], &before, &read);
     for (path, text) in fixups.texts {

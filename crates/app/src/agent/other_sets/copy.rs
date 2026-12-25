@@ -162,8 +162,9 @@ fn plan(context: &AgentContext, action: &Value, brought: &mut BTreeSet<String>) 
     }
     if flag(action, "with_art", true) {
         match art_source(set, &card) {
-            Some(image) => from.art = Some(image),
-            None => from.notes.push(format!("it has no art in {}, so it gets placeholder art", set.key())),
+            Ok(Some(image)) => from.art = Some(image),
+            Ok(None) => from.notes.push(format!("it has no art in {}, so it gets placeholder art", set.key())),
+            Err(why) => from.notes.push(format!("its art isn't copied ({why}), so it gets placeholder art")),
         }
     }
     let mut writes = Vec::new();
@@ -184,11 +185,13 @@ fn plan(context: &AgentContext, action: &Value, brought: &mut BTreeSet<String>) 
 }
 
 /// The image `card` shows in `set` ([`art_versions::primary_art`]), when
-/// it is an image file inside the set ([`safe_path`]).
-fn art_source(set: &OtherSet, card: &Card) -> Option<PathBuf> {
-    let rel = art_versions::primary_art(&set.root, card)?;
-    let path = safe_path(&set.root, &rel).ok()?;
-    (art_versions::is_image(&path) && path.is_file()).then_some(path)
+/// it is an image file inside the set ([`safe_path`]); `None` when it shows
+/// none, and why not when its art is somewhere it isn't copied from (behind
+/// a link out of that set, allowed there or not), written out safely.
+fn art_source(set: &OtherSet, card: &Card) -> Result<Option<PathBuf>, String> {
+    let Some(rel) = art_versions::primary_art(&set.root, card) else { return Ok(None) };
+    let path = safe_path(&set.root, &rel).map_err(|err| card::links::shown(&format!("{err:#}")))?;
+    Ok((art_versions::is_image(&path) && path.is_file()).then_some(path))
 }
 
 /// Leaves out the card's lore links to pages this set doesn't have.

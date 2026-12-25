@@ -182,7 +182,7 @@ impl Index {
         let cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
             .filter_map(|path| {
-                let card = set.parse_card(&std::fs::read_to_string(&path).ok()?).ok()?;
+                let card = set.parse_card(&card::platform::read_text(&path).ok()?).ok()?;
                 Some((path, card))
             })
             .collect();
@@ -262,7 +262,7 @@ impl Index {
                     Scope::Template
                 } else if path.starts_with(&lore_dir) {
                     if card::lore::is_page(root, path) {
-                        let page_text = std::fs::read_to_string(path).unwrap_or_default();
+                        let page_text = card::platform::read_text(path).unwrap_or_default();
                         if let Some(id) = card::lore::page_id(root, path) {
                             names = Names::of_page(&card::lore::Page::new(path.clone(), id, page_text.clone()));
                         }
@@ -276,8 +276,8 @@ impl Index {
                 // Other files' names, for Go to File; a set's few, read once.
                 if scope != Scope::Lore && scope != Scope::Cards && scope != Scope::Art {
                     match path.extension().and_then(|ext| ext.to_str()) {
-                        Some("toml") => names = Names::of_toml(&std::fs::read_to_string(path).unwrap_or_default()),
-                        Some("md") => names = Names::of_markdown(&std::fs::read_to_string(path).unwrap_or_default()),
+                        Some("toml") => names = Names::of_toml(&card::platform::read_text(path).unwrap_or_default()),
+                        Some("md") => names = Names::of_markdown(&card::platform::read_text(path).unwrap_or_default()),
                         _ => {}
                     }
                 }

@@ -212,6 +212,23 @@ impl Workspace {
         };
         let root = self.root(cx);
         let file = tab.read(cx).path().to_path_buf();
+        // Never a copy of art behind a link out of the set nobody allowed.
+        if let Some(link) = art_versions::art_link(&root, &card) {
+            self.notice = Some(format!("No version added: {}", link.refusal()).into());
+            cx.notify();
+            return;
+        }
+        // Art the card shows that isn't an image inside the set: nothing to
+        // copy, and the card isn't switched to a placeholder.
+        if let Some(art) = art_versions::primary_art(&root, &card)
+            && root.join(&art).exists()
+            && art_versions::copyable_art(&root, &card).is_none()
+        {
+            let why = if card::paths::is_inside(&art) { "isn't an image" } else { "is outside this set" };
+            self.notice = Some(format!("No version added: the card's art {art} {why}, so it isn't copied").into());
+            cx.notify();
+            return;
+        }
         let number = art_versions::next_card_version_at(&root, &card, Some(&file));
         // Never a file outside the set, or one that isn't an image.
         let from = art_versions::copyable_art(&root, &card).map(|art| root.join(art));
@@ -276,7 +293,10 @@ impl Workspace {
         let root = self.root(cx);
         let set = self.project.read(cx).set.clone();
         let Some((bytes, ext)) = card_render::parts::source(&card, &set, &root, part) else {
-            self.notice = Some(format!("No {part} to copy for {}", card.name).into());
+            self.notice = Some(match card_render::parts::source_link(&card, &set, &root, part) {
+                Some(link) => format!("No {part} copied: {}", link.refusal()).into(),
+                None => format!("No {part} to copy for {}", card.name).into(),
+            });
             cx.notify();
             return;
         };

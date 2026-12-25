@@ -103,7 +103,7 @@ pub fn section(context: &AgentContext, message: &str, chosen: &[Ranked]) -> Stri
         let _ = writeln!(out, "{label} (newest first):");
         for (path, card) in cards {
             let file = super::prompt::file_name(path);
-            let text = std::fs::read_to_string(path).unwrap_or_default();
+            let text = super::linked::read(path).unwrap_or_default();
             if pointed && full_chars + text.chars().count() <= WORKING_CHARS && !text.trim().is_empty() {
                 full_chars += text.chars().count();
                 let _ = writeln!(out, "- {file}:\n```toml\n{}\n```", text.trim());

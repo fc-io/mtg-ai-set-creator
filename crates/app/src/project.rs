@@ -180,7 +180,7 @@ pub fn init(dir: &Path, name: Option<&str>, code: Option<&str>) -> anyhow::Resul
     // An older set keeps its `cards/` and `art/`.
     for path in [card::folders::cards_dir(dir), card::folders::art_dir(dir)] {
         if !path.exists() {
-            std::fs::create_dir_all(&path)?;
+            card::links::create_dir_all(&path)?;
             made.push(path);
         }
     }

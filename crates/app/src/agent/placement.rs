@@ -39,7 +39,8 @@ fn card_folder_named(root: &Path, rel: &str) -> Option<String> {
     let inside = card::folders::strip_cards_dir(rel.trim())?;
     let folder = inside.trim_end_matches('/');
     let is_folder = inside.ends_with('/') || root.join(card::folders::cards_dir_name(root)).join(folder).is_dir();
-    let safe = folder.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
+    let safe =
+        card::paths::is_inside(folder) && folder.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
     (is_folder && safe).then(|| folder.to_string())
 }
 

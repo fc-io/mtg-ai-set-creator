@@ -46,7 +46,7 @@ impl OtherSet {
         if !root.join(project::SET_FILE).is_file() {
             return None;
         }
-        let set = project::load_set(root).ok()?;
+        let set = super::linked::load_set(root).ok()?;
         let language = if set.locale.is_english() { "en".to_string() } else { set.locale.code.clone() };
         let name = match set.name.trim() {
             "" => root.file_name()?.to_string_lossy().into_owned(),

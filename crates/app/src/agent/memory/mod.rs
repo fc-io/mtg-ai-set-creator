@@ -104,7 +104,7 @@ pub fn collect(context: &AgentContext, message: &str) -> Memory {
         let Some(rel) = card::paths::try_rel(&context.root, &path) else { continue };
         let now = match &context.active {
             Some((active, text)) if *active == path => Some(text.clone()),
-            _ => std::fs::read_to_string(&path).ok(),
+            _ => super::linked::read(&path),
         };
         let Some(now) = now else { continue };
         shown.push((path, rel, now));

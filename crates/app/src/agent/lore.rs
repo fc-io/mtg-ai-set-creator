@@ -38,7 +38,9 @@ fn request_cards(context: &AgentContext) -> Vec<card::Card> {
 /// request is about ([`request_cards`]): those they link to, then those
 /// about their creature types ([`lore::by_type`]), each once.
 fn shown_pages(context: &AgentContext) -> (Vec<lore::Page>, Option<String>, Vec<String>) {
+    // Never a page behind a link out of the set nobody allowed here.
     let mut pages = lore::pages(&context.root);
+    pages.retain(|page| card::links::may_take(&page.path));
     let open = context.open_lore.as_ref().and_then(|(path, _)| lore::page_id(&context.root, path));
     let cards = request_cards(context);
     let mut linked: Vec<String> = Vec::new();
@@ -206,7 +208,13 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
     let text = format!("{}\n", text.trim_end());
     let current = match &context.open_lore {
         Some((open, current)) if *open == path => Some(current.clone()),
-        _ => std::fs::read_to_string(&path).ok(),
+        // A page there that can't be read isn't one not there: rewriting
+        // it would replace what nobody saw.
+        _ => match card::platform::read_text(&path) {
+            Ok(text) => Some(text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(err) => bail!("{kind} {rel}: the page can't be read ({err}), so it isn't replaced"),
+        },
     };
     // A rewrite keeps the page's `Creature type:` lines.
     let text = match &current {
@@ -454,6 +462,26 @@ mod tests {
         assert_eq!(reply.errors.len(), 5, "{:?}", reply.errors);
         assert!(reply.errors[0].contains("already exists"), "{:?}", reply.errors);
         assert!(std::fs::read_to_string(dir.path().join("card/x.toml")).unwrap().contains("\"X\""));
+    }
+
+    /// A page there that can't be read (here saved as Latin-1) isn't one
+    /// not there: neither create_lore nor update_lore replaces what nobody
+    /// saw (it was taken for a new page, and Undo would then delete it).
+    #[test]
+    fn a_page_that_cant_be_read_is_never_replaced() {
+        let (dir, context) = project();
+        let page = dir.path().join("lore/world.md");
+        std::fs::write(&page, b"# The Archive\n\nA vault in Bj\xe4ra.\n").unwrap();
+        let answer = r##"```actions
+{"actions": [
+  {"type": "update_lore", "path": "lore/world.md", "markdown": "# The Archive\n\nRewritten."},
+  {"type": "create_lore", "path": "lore/world.md", "markdown": "# The Archive\n\nNew."}
+]}
+```"##;
+        let reply = parse_reply(&context, answer);
+        assert!(lore_writes(&reply).is_empty(), "{reply:?}");
+        assert_eq!(reply.errors.len(), 2, "{:?}", reply.errors);
+        assert!(reply.errors.iter().all(|err| err.contains("can't be read")), "{:?}", reply.errors);
     }
 
     #[test]

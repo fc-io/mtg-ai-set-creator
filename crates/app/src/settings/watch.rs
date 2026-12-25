@@ -27,6 +27,7 @@ impl Global for SettingsWatcher {}
 /// Keychain.
 pub fn init(cx: &mut App) {
     cx.set_global(SettingsChanged::default());
+    super::links::apply();
     cx.background_spawn(async {
         let moved = super::secrets::migrate();
         if !moved.is_empty() {
@@ -61,6 +62,7 @@ pub fn init(cx: &mut App) {
         while rx.next().await.is_some() {
             cx.background_executor().timer(Duration::from_millis(100)).await;
             while rx.try_recv().is_ok() {}
+            super::links::apply();
             if super::reload() {
                 cx.update(changed);
             }

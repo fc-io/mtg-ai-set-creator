@@ -214,8 +214,14 @@ impl Catalog {
         line.split(['—', '–', '-']).next().unwrap_or_default().split_whitespace().filter_map(|word| self.get(word))
     }
     pub fn load(root: &Path) -> Self {
+        Self::load_taking(root, &|_| true)
+    }
+
+    /// [`Self::load`] of only the files `take` takes: see
+    /// [`crate::project::load_set_taking`].
+    pub fn load_taking(root: &Path, take: &dyn Fn(&Path) -> bool) -> Self {
         let mut files = crate::folders::files_under(&root.join(DIR));
-        files.retain(|p| p.extension().is_some_and(|s| s == "toml"));
+        files.retain(|p| p.extension().is_some_and(|s| s == "toml") && take(p));
         if files.is_empty() {
             return Self::default();
         }
@@ -246,7 +252,7 @@ impl Catalog {
 pub fn create(root: &Path) -> Result<std::path::PathBuf> {
     use std::io::Write;
     let dir = root.join(DIR);
-    std::fs::create_dir_all(&dir)?;
+    crate::links::create_dir_all(&dir)?;
     let catalog = Catalog::load(root);
     for i in 0..=26u8 {
         let suffix = if i == 0 { String::new() } else { char::from(b'A' + i - 1).to_string() };

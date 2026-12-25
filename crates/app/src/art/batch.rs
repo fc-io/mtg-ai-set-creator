@@ -578,7 +578,8 @@ pub fn prompt_cards(
     items: &[MissingArt],
     one_off: Option<&str>,
 ) -> (Vec<String>, Vec<String>) {
-    let all = card::art_styles::list(root);
+    // Never a style file behind a link out of the set nobody allowed.
+    let all = crate::agent::linked::art_styles(root);
     let (mut cards, mut styles) = (Vec::new(), Vec::new());
     for item in items.iter().filter(|item| !item.has_prompt) {
         let mut line = format!("{} ({})", card::paths::rel(root, &item.path), item.name);

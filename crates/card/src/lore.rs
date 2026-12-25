@@ -189,7 +189,7 @@ pub fn init(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     crate::project::atomic_write(&readme, README)?;
     // The README links it.
     let types = crate::folders::creature_types_dir(root);
-    std::fs::create_dir_all(&types)?;
+    crate::links::create_dir_all(&types)?;
     Ok(vec![dir, readme, types])
 }
 
@@ -392,7 +392,7 @@ pub fn pages(root: &Path) -> Vec<Page> {
     let mut pages: Vec<Page> = paths
         .into_iter()
         .filter_map(|path| {
-            let text = std::fs::read_to_string(&path).ok()?;
+            let text = crate::platform::read_text(&path).ok()?;
             let id = page_id(root, &path)?;
             Some(Page::new(path, id, text))
         })

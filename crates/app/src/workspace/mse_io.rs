@@ -195,7 +195,7 @@ impl Workspace {
         let Some(Stage::Export { set, stylesheet, art, .. }) = self.mse_stage(cx) else { return };
         let root = self.root(cx);
         let dir = root.join(card::cockatrice::EXPORT_DIR);
-        std::fs::create_dir_all(&dir).ok();
+        card::links::create_dir_all(&dir).ok();
         let name = format!("{}.{}", set.replace(['/', ':', '\\'], " ").trim(), mse::EXTENSION);
         let picked = cx.prompt_for_new_path(&dir, Some(&name));
         let options = ExportOptions { stylesheet, art };

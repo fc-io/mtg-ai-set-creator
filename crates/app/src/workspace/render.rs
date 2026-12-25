@@ -212,6 +212,9 @@ impl Workspace {
         let update = crate::updates::status_item(&project.root, cx);
         let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
             Some(tab) if tab.is_deleted() => (format!("{} was deleted outside the app", file_name(tab.path())), true),
+            Some(tab) if let Some(why) = tab.unreadable() => {
+                (format!("Couldn't read {} ({why}): shown empty, not saved", file_name(tab.path())), true)
+            }
             Some(tab) if tab.parse_error().is_some() => {
                 (format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()), true)
             }
@@ -542,6 +545,7 @@ impl Render for Workspace {
             )
             .children(self.render_conflict_banner(cx))
             .children(self.render_copy_banner(cx))
+            .children(self.render_links_banner(cx))
             .child(self.render_status_bar(cx))
             .children(self.render_switcher(cx))
             .children(self.render_batch_panel(cx))

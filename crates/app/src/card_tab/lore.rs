@@ -45,7 +45,7 @@ pub(super) fn read_cards(root: &std::path::Path) -> Vec<(PathBuf, card::Card)> {
     card::project::card_files(root)
         .into_iter()
         .filter_map(|path| {
-            let text = std::fs::read_to_string(&path).ok()?;
+            let text = card::platform::read_text(&path).ok()?;
             Some((path, card::Card::from_toml(&text).ok()?))
         })
         .collect()

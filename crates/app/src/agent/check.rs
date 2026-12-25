@@ -101,7 +101,8 @@ pub fn check(root: &Path, applied: &[Applied]) -> Vec<FileProblems> {
     if files.is_empty() {
         return Vec::new();
     }
-    let set = card::project::load_set(root).unwrap_or_default();
+    // What the repair round's request may carry ([`super::linked`]).
+    let set = super::linked::load_set(root).unwrap_or_default();
     let mut found: Vec<FileProblems> = files
         .into_iter()
         .filter_map(|(path, before)| {
@@ -113,9 +114,7 @@ pub fn check(root: &Path, applied: &[Applied]) -> Vec<FileProblems> {
     if let Some(history) = super::memory::history_of(root) {
         let cards: Vec<(usize, (String, String))> = (found.iter().enumerate())
             .filter(|(_, file)| file.name.is_some())
-            .filter_map(|(ix, file)| {
-                Some((ix, (file.file.clone(), std::fs::read_to_string(root.join(&file.file)).ok()?)))
-            })
+            .filter_map(|(ix, file)| Some((ix, (file.file.clone(), super::linked::read(&root.join(&file.file))?))))
             .collect();
         let texts: Vec<(String, String)> = cards.iter().map(|(_, card)| card.clone()).collect();
         for ((ix, _), authorship) in cards.iter().zip(super::memory::authorship::of_each(&history, &texts)) {
@@ -133,7 +132,7 @@ fn check_file(root: &Path, set: &SetMeta, path: &Path, before: Option<&str>) -> 
     if path.extension().is_none_or(|ext| ext != "toml") {
         return None;
     }
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = super::linked::read(path)?;
     let file = card::paths::rel(root, path);
     let found = |name, problems: Vec<Problem>| {
         (!problems.is_empty()).then_some(FileProblems { file, name, problems, user_written: Vec::new() })

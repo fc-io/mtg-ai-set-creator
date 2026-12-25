@@ -486,6 +486,14 @@ fn parse_action(
             if card.name.trim().is_empty() {
                 bail!("The new card {filename} has no name");
             }
+            // Art only in the set's art folder: another path is dropped, and
+            // the card gets a placeholder of its own.
+            if let Some(art) = card.art.take_if(|art| !in_art_folder(art)) {
+                errors.push(format!("create_card {filename}: {}", outside_art(&art)));
+            }
+            if let Some(art) = art_leaving("", &card.to_toml()) {
+                bail!("create_card {filename}: {}", outside_art(&art));
+            }
             add_placeholder_art(&context.root, &mut card);
             Ok(Some(AgentAction::CreateCard { card, art: Vec::new(), folder: String::new(), from: None }))
         }
@@ -531,6 +539,9 @@ fn parse_action(
                 }
                 Err(_) => bail!("{filename} doesn't parse now, so its face can't be updated"),
             };
+            if let Some(art) = art_leaving(&current, &text) {
+                bail!("update_card {filename}: {}; the card wasn't changed", outside_art(&art));
+            }
             Ok(changed(context, edits, path, text))
         }
         "set_fields" => {
@@ -598,6 +609,9 @@ fn parse_action(
             }
             let text = doc.to_string();
             Card::from_toml(&text).with_context(|| format!("The edited {filename} isn't a valid card"))?;
+            if let Some(art) = art_leaving(&current, &text) {
+                bail!("set_fields {filename}: {}; the card wasn't changed", outside_art(&art));
+            }
             Ok(changed(context, edits, path, text))
         }
         "open" => Ok(Some(AgentAction::Open(card_path(context, filename)?))),
@@ -860,7 +874,10 @@ fn current_text(context: &AgentContext, edits: &Edits, path: &Path) -> anyhow::R
     {
         return Ok(text.clone());
     }
-    Ok(std::fs::read_to_string(path)?)
+    // Never a file behind a link out of the set nobody allowed: the change
+    // would put it into the set ([`super::linked::read_to_change`]).
+    card::links::check_take(path)?;
+    Ok(card::platform::read_text(path)?)
 }
 
 /// The fields that differ between two card texts, as "field: old → new"
@@ -938,10 +955,38 @@ fn add_placeholder_art(root: &Path, card: &mut Card) {
     card.art = Some(format!("{}/{}.png", folders::art_dir_name(root), project::slug(&card.name)));
 }
 
+/// Whether `art` names a file in the set's art folder (`card art/…`, or
+/// an older set's `art/…`), the only art the agent may point a card at:
+/// never a path that leaves the set ([`card::paths::is_inside`]).
+fn in_art_folder(art: &str) -> bool {
+    folders::strip_art_dir(art.trim()).is_some() && card::paths::is_inside(art.trim())
+}
+
+/// Why the art path `art` was refused, for the person and the model.
+fn outside_art(art: &str) -> String {
+    format!("art “{art}” isn't a file in the set's art folder, so it was left out")
+}
+
+/// An art path `new` (a card file's text) gives one of its faces that
+/// `old` didn't have and that isn't in the art folder ([`in_art_folder`]):
+/// the agent never points a card outside it. A path the card had already
+/// (set by hand) stays.
+fn art_leaving(old: &str, new: &str) -> Option<String> {
+    let arts = |text: &str| -> Vec<String> {
+        Card::from_toml(text)
+            .map(|card| card.face_cards().into_iter().filter_map(|face| face.art).collect())
+            .unwrap_or_default()
+    };
+    let had = arts(old);
+    arts(new).into_iter().find(|art| !in_art_folder(art) && !had.contains(art))
+}
+
 /// Draws a placeholder at a new card's `art` path when there is no file
-/// there yet (the workspace, writing a created card).
+/// there yet (the workspace, writing a created card): only in the set's
+/// art folder ([`in_art_folder`]).
 pub fn draw_placeholder_art(root: &Path, card: &Card) {
-    let Some(target) = card.art.as_ref().map(|art| root.join(art)).filter(|target| !target.exists()) else {
+    let art = card.art.as_deref().filter(|art| in_art_folder(art));
+    let Some(target) = art.map(|art| root.join(art.trim())).filter(|target| !target.exists()) else {
         return;
     };
     if let Err(err) = art::write_placeholder(&target, &card.name, card.frame()) {

@@ -75,6 +75,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
                 dirty: *tab.save_state() == SaveState::Pending,
                 error: tab.parse_error().is_some()
                     || tab.is_deleted()
+                    || tab.unreadable().is_some()
                     || matches!(tab.save_state(), SaveState::Failed(_)),
                 read_only: tab.is_read_only(),
                 flagged: tab.is_card() && tab.card().is_some_and(card::Card::is_flagged),

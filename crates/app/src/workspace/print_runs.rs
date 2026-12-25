@@ -83,7 +83,7 @@ impl Workspace {
                 1,
                 &Default::default(),
             );
-            let written = std::fs::create_dir_all(print_run::dir(&root, Folder::Runs))
+            let written = card::links::create_dir_all(&print_run::dir(&root, Folder::Runs))
                 .map_err(anyhow::Error::from)
                 .and_then(|_| card::project::atomic_write(&path, &text).map_err(anyhow::Error::from))
                 .and_then(|_| print_run::generate::generate_file(&root, &path));
@@ -165,13 +165,13 @@ impl Workspace {
             .iter()
             .all(|&slot| slot.varies() || !print_run::collate::sources_for(&recipe.recipe, slot).is_empty());
         let result: anyhow::Result<(String, Vec<String>, usize)> = (|| {
-            std::fs::create_dir_all(print_run::dir(&root, Folder::Boosters))?;
+            card::links::create_dir_all(&print_run::dir(&root, Folder::Boosters))?;
             if fed {
                 let (text, notes) = print_run::generate::generate_text(&root, &text).map_err(anyhow::Error::msg)?;
                 Ok((text, notes, 0))
             } else {
                 let sized = print_run::sizing::size(&root, &text, n, &cards).map_err(anyhow::Error::msg)?;
-                std::fs::create_dir_all(print_run::dir(&root, Folder::Runs))?;
+                card::links::create_dir_all(&print_run::dir(&root, Folder::Runs))?;
                 for (run, run_text) in &sized.runs {
                     card::project::atomic_write(run, run_text)?;
                 }
@@ -214,7 +214,7 @@ impl Workspace {
                 return;
             }
         };
-        if let Err(err) = std::fs::create_dir_all(print_run::dir(&root, Folder::Runs)) {
+        if let Err(err) = card::links::create_dir_all(&print_run::dir(&root, Folder::Runs)) {
             self.notice = Some(format!("Couldn't size the runs: {err}").into());
             cx.notify();
             return;
@@ -272,7 +272,7 @@ impl Workspace {
                 Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
                 None => {
                     if let Some(dir) = path.parent() {
-                        std::fs::create_dir_all(dir)?;
+                        card::links::create_dir_all(dir)?;
                     }
                     card::project::atomic_write(&path, &text)?;
                 }

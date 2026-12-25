@@ -134,14 +134,41 @@ pub fn available(card: &Card, root: &Path) -> Vec<String> {
 /// template file, else the default's). A frame layer is the card's
 /// composite (two colors, land tint) at the template's image scale.
 pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Vec<u8>, String)> {
+    source_at(card, set, root, part).ok().flatten()
+}
+
+/// Why [`source`] has nothing for `part` when that's a link: the link out
+/// of the set, not allowed on this computer, that the part's file is
+/// behind ([`card::links::taking_through`]). Nothing behind one is copied
+/// into the set; drawing it goes on.
+pub fn source_link(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<card::links::OutsideLink> {
+    source_at(card, set, root, part).err()
+}
+
+fn source_at(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    part: &str,
+) -> Result<Option<(Vec<u8>, String)>, card::links::OutsideLink> {
     let template = Template::for_set(root);
+    let dir = root.join(crate::template::DIR);
+    let taken = |path: &Path| card::links::taking_through(path).map_or(Ok(()), Err);
     let parts = Parts::for_card(root, card);
     if let Some(rel) = parts.get(part) {
-        return part_file(template.file_bytes(rel)?);
+        taken(&dir.join(rel))?;
+        return Ok(template.file_bytes(rel).and_then(part_file));
     }
     // The template's reads keep to its folder: a path its manifest names
-    // with `..` or in full is never read.
-    let file = |rel: &str| part_file(template.file_bytes(rel)?);
+    // with `..` or in full is never read. A file of the set's (not the
+    // default's) behind a link nobody allowed is never copied.
+    let file = |rel: &str| {
+        let path = dir.join(rel);
+        if card::paths::is_inside(rel) && path.exists() {
+            taken(&path)?;
+        }
+        Ok(template.file_bytes(rel).and_then(part_file))
+    };
     let symbol_file =
         |code: &str| file(&format!("{}/{}.svg", template.manifest.symbols.dir, crate::symbols::file_stem(code)));
     let loyalty = &template.manifest.loyalty;
@@ -149,15 +176,23 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
         "loyaltyplus" => file(&loyalty.plus),
         "loyaltyminus" => file(&loyalty.minus),
         "loyaltyzero" => file(&loyalty.zero),
-        "landsymbol" => symbol_file(&crate::render::basic_land_symbol(card)?.0),
+        "landsymbol" => match crate::render::basic_land_symbol(card) {
+            Some(symbol) => symbol_file(&symbol.0),
+            None => Ok(None),
+        },
         // A set symbol outside the set isn't one ([`crate::set_symbol::symbol_path`]).
         "setsymbol" => match crate::set_symbol::symbol_path(card, set) {
-            Some(path) => part_file(std::fs::read(root.join(path)).ok()?),
-            None => file(&template.manifest.set_symbol.symbol)
-                .or_else(|| file(&template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name()))),
+            Some(path) => {
+                taken(&root.join(&path))?;
+                Ok(std::fs::read(root.join(path)).ok().and_then(part_file))
+            }
+            None => match file(&template.manifest.set_symbol.symbol)? {
+                Some(found) => Ok(Some(found)),
+                None => file(&template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name())),
+            },
         },
         _ if part.starts_with("mana-") => symbol_file(&part["mana-".len()..]),
-        _ => layer_png(&template, card, part).map(|bytes| (bytes, "png".into())),
+        _ => Ok(layer_png(&template, card, part).map(|bytes| (bytes, "png".into()))),
     }
 }
 

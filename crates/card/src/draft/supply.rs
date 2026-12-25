@@ -69,7 +69,9 @@ fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format
         translations_frozen: true,
         ..Deal::default()
     };
-    let cards = print_run::generate::set_cards(root);
+    // Kept in the Play library and sent to the AI opponents: nothing from
+    // behind a link out of the set nobody allowed.
+    let cards = print_run::generate::set_cards_taking(root, &crate::links::may_take);
     let by_name: HashMap<_, _> = cards.iter().map(|c| (c.name.as_str(), &c.card)).collect();
     let mut runs = Vec::new();
     let booster = if let Some(files) = pile {
@@ -92,7 +94,7 @@ fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format
         None
     };
     deal.runs = runs.iter().map(|run| (run.stem.clone(), run.hash.clone())).collect();
-    for keyword in crate::project::load_set(root)?.keywords {
+    for keyword in crate::project::load_set_taking(root, &crate::links::may_take)?.keywords {
         let text = [keyword.pattern, keyword.reminder]
             .into_iter()
             .filter(|s| !s.trim().is_empty())
@@ -435,6 +437,41 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    /// Play Mode keeps its drafts and games in its library and sends their
+    /// cards and keywords to its AI opponents: none from behind a link out
+    /// of the set nobody allowed (someone's cards in `card/shared`, their
+    /// keyword linked into `keywords/`).
+    #[cfg(unix)]
+    #[test]
+    fn nothing_behind_a_link_nobody_allowed_is_dealt_or_played() {
+        let dir = set();
+        let root = dir.path();
+        crate::links::opened(root);
+        let outside = tempfile::tempdir().unwrap();
+        fs::create_dir(outside.path().join("cards")).unwrap();
+        fs::write(outside.path().join("cards/secret.toml"), "name='Secret'\nrarity='common'\nrules_text='Mine'")
+            .unwrap();
+        fs::write(outside.path().join("hidden.toml"), "name='Hidden'\nreminder='Not to be sent.'").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("cards"), root.join("card/shared")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("hidden.toml"), root.join("keywords/hidden.toml")).unwrap();
+        fs::write(
+            print_run::run_path(root, "cube"),
+            "kind='print-run'\nseed=7\n[sheet]\norder='list'\ncards=['12 a','12 b']",
+        )
+        .unwrap();
+        let dealt = deal(root, "cube", false, None, 1).unwrap();
+        assert!(
+            dealt.keywords.contains_key("Bounce") && !dealt.keywords.contains_key("Hidden"),
+            "{:?}",
+            dealt.keywords
+        );
+        let cards = crate::game::setup::set(root);
+        assert!(cards.contains_key("a"), "{:?}", cards.keys());
+        assert!(!cards.values().any(|card| card.name == "Secret"), "{:?}", cards.keys());
+        let keywords = crate::game::setup::keywords(root);
+        assert!(keywords.contains_key("Bounce") && !keywords.contains_key("Hidden"), "{keywords:?}");
     }
 
     #[test]

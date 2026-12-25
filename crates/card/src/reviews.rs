@@ -315,7 +315,7 @@ pub fn write_in(
     time: i64,
     kind: Kind,
 ) -> anyhow::Result<PathBuf> {
-    std::fs::create_dir_all(folder)?;
+    crate::links::create_dir_all(folder)?;
     let base = format!("{}-{}", stamp(time), file_author(author));
     let mut file = folder.join(format!("{base}.md"));
     let mut n = 2;
@@ -364,7 +364,7 @@ pub fn follow_ids(root: &Path, changes: &[(String, String)]) -> Vec<(PathBuf, Pa
 fn remove_empty_parents(path: &Path, stop: &Path) {
     let mut folder = path.parent();
     while let Some(dir) = folder.filter(|dir| dir.starts_with(stop) && *dir != stop) {
-        if std::fs::remove_dir(dir).is_err() {
+        if crate::links::remove_dir(dir).is_err() {
             break;
         }
         folder = dir.parent();

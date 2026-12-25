@@ -176,3 +176,32 @@ fn other_runs_split_by_pages_and_a_job_cancels() {
     let left = std::fs::read_dir(root.join("export/print")).map_or(0, |d| d.count());
     assert_eq!(left, 0);
 }
+
+/// A part's file can't be put in place (a folder of that name; on
+/// Windows, a PDF a viewer holds open): the error names it and how many
+/// went before it, and no temporary file is left behind.
+#[test]
+fn a_part_that_cant_be_put_in_place_leaves_no_temporary_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fixture(root);
+    run(
+        root,
+        "playset",
+        "kind = \"print-run\"\n[sheet]\nmythic = 4\nrare = 4\nuncommon = 4\ncommon = 4\nspecial = 4\norder = \"name\"\n[print]\nquality = \"draft\"\nsplit_pages = 4\n",
+    );
+    let plan = print::plan(root, &file(root, "playset"), None).unwrap();
+    let parts = print::parts(&plan, &plan.default_out());
+    assert_eq!(parts.len(), 3);
+    std::fs::create_dir_all(parts[1].path.join("in the way")).unwrap();
+    let err = print::write_parts(&plan, &parts, &print::Job::default()).unwrap_err();
+    let said = format!("{err:#}");
+    assert!(said.contains("FIX-run-playset-a4-pages-5-8.pdf") && said.contains("1 of 3"), "{said}");
+    let mut left: Vec<String> = std::fs::read_dir(root.join("export/print"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["FIX-run-playset-a4-pages-1-4.pdf", "FIX-run-playset-a4-pages-5-8.pdf"], "no .partial left");
+    assert!(parts[1].path.join("in the way").is_dir(), "what was there is left as it was");
+}

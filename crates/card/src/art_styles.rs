@@ -134,7 +134,10 @@ impl StyleEntry {
             .map(|rel| dir.join(rel))
             // Only an image goes with a request, never another file a link
             // or a misnamed file holds.
-            .filter(|path| path.is_file() && crate::image_file::real_file_extension(path).is_some())
+            // Nor one behind a link out of the set nobody allowed here.
+            .filter(|path| {
+                path.is_file() && crate::links::may_take(path) && crate::image_file::real_file_extension(path).is_some()
+            })
             .collect()
     }
 }
@@ -208,9 +211,16 @@ pub fn entry_from_text(path: &Path, text: &str) -> Result<StyleEntry, toml::de::
 /// Every style the set can use: the built-ins (each overridden by the
 /// set's file of its id), then the set's own, by id.
 pub fn list(root: &Path) -> Vec<StyleEntry> {
+    list_taking(root, &|_| true)
+}
+
+/// [`list`] of only the set's files `take` takes: one it doesn't is as if
+/// it weren't there (a built-in of its id is the built-in). For a request
+/// that leaves the computer ([`crate::links::may_take`]).
+pub fn list_taking(root: &Path, take: &dyn Fn(&Path) -> bool) -> Vec<StyleEntry> {
     let mut styles = builtins();
     let mut own = Vec::new();
-    for (id, path) in set_files(root) {
+    for (id, path) in set_files(root).into_iter().filter(|(_, path)| take(path)) {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let parsed = ArtStyle::from_toml(&text).map_err(|err| err.message().to_string());
         match styles.iter_mut().find(|entry| entry.id == id) {
@@ -267,6 +277,13 @@ impl Resolved {
 /// is the style itself; nothing at all is [`DEFAULT_ID`].
 pub fn resolve(root: &Path, set_style: &str, wanted: &[Option<&str>]) -> Resolved {
     resolve_in(&list(root), set_style, wanted)
+}
+
+/// [`resolve`] among [`list_taking`]'s styles, for a request that leaves
+/// the computer: a style file behind a link out of the set nobody allowed
+/// gives it nothing ([`crate::links::may_take`]).
+pub fn resolve_for_request(root: &Path, set_style: &str, wanted: &[Option<&str>]) -> Resolved {
+    resolve_in(&list_taking(root, &crate::links::may_take), set_style, wanted)
 }
 
 /// [`resolve`] among `styles` (the set's, [`list`]).
@@ -426,6 +443,8 @@ pub fn copy_name(root: &Path, name: &str) -> String {
 pub fn duplicate(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
     let entry = find(root, id).ok_or_else(|| anyhow::anyhow!("no art style {id}"))?;
     let (path, text, _) = editable(root, &entry.id).ok_or_else(|| anyhow::anyhow!("couldn't read {id}"))?;
+    // A copy of it lands in the set: never from behind a link nobody allowed.
+    crate::links::check_take(&path)?;
     let name = copy_name(root, entry.label());
     let text = with_fields(&text, &[("name", &name)])?;
     let copy = copy_path(root, &path);
@@ -535,7 +554,12 @@ pub fn set_card_style(text: &str, face: usize, id: Option<&str>) -> anyhow::Resu
 
 /// For the agent: one line per style, `id: Name — description`.
 pub fn summary(root: &Path) -> String {
-    list(root)
+    summary_of(&list(root))
+}
+
+/// [`summary`] of `styles` ([`list`] or [`list_taking`]).
+pub fn summary_of(styles: &[StyleEntry]) -> String {
+    styles
         .iter()
         .filter(|entry| entry.error.is_none() || entry.origin == Origin::BuiltIn)
         .map(|entry| {

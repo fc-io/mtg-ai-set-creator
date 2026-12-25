@@ -305,7 +305,7 @@ pub fn legacy_renames(root: &Path) -> Vec<(&'static str, &'static str)> {
 pub fn rename_legacy_folders(root: &Path) -> std::io::Result<Vec<(&'static str, &'static str)>> {
     let renames = legacy_renames(root);
     for (from, to) in &renames {
-        std::fs::rename(root.join(from), root.join(to))?;
+        crate::links::rename(&root.join(from), &root.join(to))?;
     }
     if renames.iter().any(|(from, _)| *from == LEGACY_ART_DIR) {
         for path in crate::project::card_files(root) {

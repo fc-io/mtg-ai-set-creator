@@ -44,7 +44,7 @@ pub fn from_toml(text: &str) -> Result<Targets, toml::de::Error> {
 /// `<root>/goals.toml`'s goals: `None` when there is no such file, an
 /// error when it doesn't parse.
 pub fn load(root: &Path) -> anyhow::Result<Option<Targets>> {
-    match std::fs::read_to_string(root.join(GOALS_FILE)) {
+    match crate::platform::read_text(&root.join(GOALS_FILE)) {
         Ok(text) => Ok(Some(from_toml(&text)?)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err.into()),
@@ -53,7 +53,7 @@ pub fn load(root: &Path) -> anyhow::Result<Option<Targets>> {
 
 /// Whether `set.toml` still has `[targets]` for [`migrate`] to move.
 pub fn needs_migration(root: &Path) -> bool {
-    let text = std::fs::read_to_string(root.join(crate::project::SET_FILE)).unwrap_or_default();
+    let text = crate::platform::read_text(&root.join(crate::project::SET_FILE)).unwrap_or_default();
     text.parse::<DocumentMut>().is_ok_and(|doc| doc.contains_key("targets"))
 }
 
@@ -73,7 +73,9 @@ pub enum Migrated {
 /// `None` if there was nothing to move.
 pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     let set_path = root.join(crate::project::SET_FILE);
-    let text = std::fs::read_to_string(&set_path)?;
+    // Its goals go into goals.toml: never from behind a link nobody allowed.
+    crate::links::check_take(&set_path)?;
+    let text = crate::platform::read_text(&set_path)?;
     let mut doc: DocumentMut = text.parse()?;
     let Some(item) = doc.remove("targets") else { return Ok(None) };
     let goals_path = root.join(GOALS_FILE);

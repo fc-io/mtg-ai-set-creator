@@ -121,7 +121,7 @@ pub fn write_parts(plan: &Plan, parts: &[Part], job: &Job) -> anyhow::Result<Vec
                 Ok(())
             })?;
             if let Some(dir) = part.path.parent() {
-                std::fs::create_dir_all(dir)?;
+                card::links::create_dir_all(dir)?;
             }
             // A new temporary file of its own, never one a set brought.
             let (tmp, mut file) = card::project::temp_file_beside(&part.path)?;
@@ -137,8 +137,19 @@ pub fn write_parts(plan: &Plan, parts: &[Part], job: &Job) -> anyhow::Result<Vec
         }
         return Err(err);
     }
-    for (tmp, w) in tmps.iter().zip(&written) {
-        std::fs::rename(tmp, &w.path)?;
+    for (ix, (tmp, w)) in tmps.iter().zip(&written).enumerate() {
+        if let Err(err) = std::fs::rename(tmp, &w.path) {
+            // This one and the rest stay unwritten: none of theirs is left.
+            for left in &tmps[ix..] {
+                std::fs::remove_file(left).ok();
+            }
+            let name = w.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let before = match ix {
+                0 => String::new(),
+                n => format!(" ({n} of {} saved before it)", written.len()),
+            };
+            return Err(anyhow::Error::new(err).context(format!("Couldn't save {name}{before}")));
+        }
     }
     Ok(written)
 }

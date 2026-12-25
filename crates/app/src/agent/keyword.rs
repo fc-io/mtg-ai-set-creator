@@ -22,7 +22,8 @@ const MAX_TEXT_CHARS: usize = 2_000;
 
 /// The prompt's keywords: one line per keyword file.
 pub fn prompt_section(context: &AgentContext) -> String {
-    let summary = keyword_files::summary(&context.root);
+    // Never a keyword file behind a link out of the set nobody allowed.
+    let summary = keyword_files::summary_taking(&context.root, &card::links::may_take);
     let mut out = String::new();
     let _ = writeln!(out, "\n# The set's keywords (keywords/<id>.toml)");
     let _ = writeln!(out, "{}", if summary.is_empty() { "None yet." } else { summary.as_str() });
@@ -126,6 +127,7 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
                 Some(rel) => {
                     keyword_files::validate_path(rel)?;
                     let path = context.root.join(rel);
+                    card::links::check_take(&path)?;
                     let text = std::fs::read_to_string(&path).map_err(|_| anyhow!("update_keyword: no file {rel}"))?;
                     keyword_files::entry_from_text(&path, &text)
                         .map_err(|err| anyhow!("update_keyword {rel}: {err}"))?
@@ -133,7 +135,7 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
                 None => keyword_files::find_by_name(&context.root, &name)
                     .ok_or_else(|| anyhow!("update_keyword: the set has no keyword named {name}"))?,
             };
-            let text = std::fs::read_to_string(&entry.path).unwrap_or_default();
+            let text = super::linked::read_to_change(&entry.path)?;
             (entry.path.clone(), Some(text), entry.keyword)
         }
     };
@@ -169,7 +171,8 @@ pub fn parse_action(context: &AgentContext, kind: &str, action: &Value) -> anyho
             keyword.pattern = card::keywords::rename::renamed(&old, &keyword.name).pattern;
         }
         for card in card::card_ids::ids(&context.root) {
-            let Ok(text) = std::fs::read_to_string(&card.path) else { continue };
+            // A card behind a link nobody allowed is left as it is.
+            let Ok(text) = super::linked::read_to_change(&card.path) else { continue };
             if let Some(renamed) = card::keywords::rename::rename_in_card(&text, &old, &keyword) {
                 writes.push((card.path, Some(renamed)));
             }

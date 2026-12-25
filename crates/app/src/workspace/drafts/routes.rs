@@ -187,6 +187,10 @@ impl Simulator {
     /// the view from here only while no editor has the set open; an
     /// editor's own watcher reports them otherwise.
     pub(super) fn watch_limited(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
+        // Play Mode's set is the folder it plays in, whatever its set.toml is.
+        if let Some(root) = &root {
+            card::links::opened(root);
+        }
         self.routes.watch = root.and_then(|root| {
             let watched = root.clone();
             self.watch(&watched, cx, move |this, paths, cx| {

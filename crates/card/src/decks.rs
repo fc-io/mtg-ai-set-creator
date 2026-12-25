@@ -549,7 +549,7 @@ pub fn read(root: &Path, stem: &str) -> Result<DeckFile> {
 
 pub fn write(root: &Path, stem: &str, deck: &DeckFile) -> Result<()> {
     check_stem(stem)?;
-    std::fs::create_dir_all(root.join(DIR))?;
+    crate::links::create_dir_all(&root.join(DIR))?;
     crate::project::atomic_write(&path(root, stem), &deck.to_toml())
         .with_context(|| format!("Cannot save {DIR}/{stem}.toml"))
 }

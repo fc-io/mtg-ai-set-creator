@@ -482,6 +482,10 @@ impl Workspace {
 mod lock_tests;
 
 #[cfg(test)]
+#[path = "history_entries_tests.rs"]
+mod entries_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{Applied, Path, describe_reply};
 

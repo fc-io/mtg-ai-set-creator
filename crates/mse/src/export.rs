@@ -77,6 +77,14 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
     let mut warnings = Vec::new();
     // The set symbol, as MSE's symbol1.mse-symbol.
     let symbol = card::set_symbol::resolved(root, &set);
+    if let Some(named) = set.extra.get("symbol").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty())
+        && !card::paths::is_inside(named)
+    {
+        warnings.push(Warning {
+            card: None,
+            message: format!("set.toml's symbol {named} is outside the set, so it isn't in the export"),
+        });
+    }
     let mut symbol_file = None;
     if let Some(symbol) = &symbol {
         match std::fs::read(root.join(symbol)) {
@@ -93,18 +101,37 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
             }
         }
     }
+    let mut held_back: Vec<(String, card::links::OutsideLink)> = Vec::new();
+    let mut left_out: Vec<(String, String)> = Vec::new();
     let text = set_text(&set, &cards, options, symbol_file, &mut warnings, |card, ix| {
         if !options.art {
             return None;
         }
         let face = card.face(ix)?;
-        // Only an image inside the set goes in, never a file outside it.
-        let art = art_versions::copyable_art(root, &face)?;
+        // Only an image inside the set goes in, never a file outside it,
+        // nor one behind a link out of it nobody allowed on this computer.
+        if let Some(link) = art_versions::art_link(root, &face) {
+            held_back.push((face.name.clone(), link));
+            return None;
+        }
+        let Some(art) = art_versions::copyable_art(root, &face) else {
+            if let Some(art) = art_versions::primary_art(root, &face).filter(|art| root.join(art).exists()) {
+                let why = if card::paths::is_inside(&art) { "isn't an image" } else { "is outside the set" };
+                left_out.push((face.name.clone(), format!("its art {art} {why}, so it isn't in the export")));
+            }
+            return None;
+        };
         let bytes = std::fs::read(root.join(&art)).ok()?;
         let name = format!("image{}", files.len() + 1);
         files.push((name.clone(), bytes));
         Some(name)
     });
+    for (card, message) in left_out {
+        warnings.push(Warning { card: Some(card), message });
+    }
+    for (card, link) in held_back {
+        warnings.push(Warning { card: Some(card), message: format!("its art is left out: {}", link.refusal()) });
+    }
     crate::package::write_zip(out, &text, &files)?;
     let images = files.len() - usize::from(symbol_file.is_some());
     Ok(ExportReport { path: out.to_path_buf(), cards: cards.len(), images, warnings, skipped })

@@ -256,6 +256,10 @@ fn face_edits_touch_only_the_face_table() {
 fn another_cards_art_is_copied_to_the_cards_own() {
     let dir = project(&["card art/giant_of_uvberget.png", "card art/giant_of_uvberget-2.png"]);
     let root = dir.path();
+    // Only an image is copied.
+    for art in ["card art/giant_of_uvberget.png", "card art/giant_of_uvberget-2.png"] {
+        image::RgbImage::new(2, 2).save(root.join(art)).unwrap();
+    }
     let mut tower = Card::named("The Leaning Tower of Norrbärke");
     tower.art = Some("card art/giant_of_uvberget-2.png".into());
     // Named as the app names a card's new versions, so it matches the card's
@@ -283,6 +287,7 @@ fn art_named_with_accents_dropped_still_matches() {
     // Art an older version named "Norrbrke" (accents dropped), not renamed.
     let dir = project(&["card art/The Leaning Tower of Norrbrke.png", "card art/giant_of_uvberget.png"]);
     let root = dir.path();
+    image::RgbImage::new(2, 2).save(root.join("card art/giant_of_uvberget.png")).unwrap();
     let tower = Card::named("The Leaning Tower of Norrbärke");
     let old = "card art/The Leaning Tower of Norrbrke.png";
     image::RgbImage::new(2, 2).save(root.join(old)).unwrap();
@@ -347,4 +352,31 @@ fn a_copy_starts_only_from_an_image_inside_the_set() {
     }
     assert_eq!(copyable_art(&root, &card("card art/bear.png")).as_deref(), Some("card art/bear.png"));
     assert_eq!(copyable_art(&root, &Card::named("Bear")).as_deref(), Some("card art/bear.png"));
+}
+
+/// The agent reuses another card's art by giving a new card its `art`:
+/// the copy starts only from an image inside the art folder, never from a
+/// path that leaves the set on Windows (`..\`), nor from a file that
+/// isn't an image. On a Mac `card art/..\..\secret.png` is a file named
+/// so inside `card art`, made here, so the macOS run covers the Windows
+/// form too.
+#[test]
+fn a_card_owns_a_copy_only_of_an_image_in_the_art_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(2, 2).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    std::fs::write(root.join("card art/wolf.png"), png.get_ref()).unwrap();
+    std::fs::write(root.join("card art/notes.png"), "token = \"SECRET\"\n").unwrap();
+    #[cfg(unix)]
+    std::fs::write(root.join("card art").join(r"..\..\secret.png"), png.get_ref()).unwrap();
+    let card = |art: &str| Card { art: Some(art.into()), ..Card::named("Bear") };
+    assert_eq!(
+        own_copy(root, &card("card art/wolf.png"), None).map(|(from, _)| from).as_deref(),
+        Some("card art/wolf.png")
+    );
+    for art in [r"card art/..\..\secret.png", "card art/notes.png", "card art/../card art/wolf.png"] {
+        assert_eq!(own_copy(root, &card(art), None), None, "{art}");
+    }
 }

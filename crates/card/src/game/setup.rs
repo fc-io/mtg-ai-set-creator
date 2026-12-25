@@ -5,7 +5,7 @@ use super::rng::Rng;
 use super::*;
 use crate::draft::{Build, Draft, deck::BASICS};
 use crate::mana::ManaColor;
-use crate::print_run::generate::set_cards;
+use crate::print_run::generate::set_cards_taking;
 use crate::{CardLayout, mana, stats};
 use anyhow::Context;
 use std::path::Path;
@@ -76,9 +76,11 @@ pub fn from_build(d: &Draft, b: &Build, name: &str) -> Result<Deck> {
     Ok(deck)
 }
 
-/// The set's own cards by stem, tokens included, frozen.
+/// The set's own cards by stem, tokens included, frozen: none from behind
+/// a link out of the set nobody allowed, as a game keeps its cards in the
+/// Play library and sends them to its AI opponents.
 pub fn set(root: &Path) -> BTreeMap<String, Card> {
-    set_cards(root).into_iter().map(|c| (c.name, freeze(c.card))).collect()
+    set_cards_taking(root, &crate::links::may_take).into_iter().map(|c| (c.name, freeze(c.card))).collect()
 }
 
 pub fn is_token(card: &Card) -> bool {
@@ -86,10 +88,12 @@ pub fn is_token(card: &Card) -> bool {
         || card.type_line.as_deref().is_some_and(|t| t.to_lowercase().starts_with("token"))
 }
 
-/// The set's keywords with their reminder text, as a draft keeps them.
+/// The set's keywords with their reminder text, as a draft keeps them
+/// (none from behind a link out of the set nobody allowed, as [`set`]).
 pub fn keywords(root: &Path) -> BTreeMap<String, String> {
     let mut keywords = BTreeMap::new();
-    for keyword in crate::project::load_set(root).map(|s| s.keywords).unwrap_or_default() {
+    let set = crate::project::load_set_taking(root, &crate::links::may_take);
+    for keyword in set.map(|s| s.keywords).unwrap_or_default() {
         let text = [keyword.pattern, keyword.reminder]
             .into_iter()
             .filter(|s| !s.trim().is_empty())

@@ -34,8 +34,17 @@ pub(super) fn start(
     root: &Path,
     tx: futures::channel::mpsc::UnboundedSender<Event>,
 ) -> notify::Result<notify::RecommendedWatcher> {
+    let whole = root.to_path_buf();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        let Ok(event) = event else { return };
+        // Lost track (dropped events, an overflow): the whole folder, so
+        // what was found about its links is looked at again.
+        let event = match event {
+            Ok(event) if !event.need_rescan() => event,
+            _ => {
+                tx.unbounded_send((Instant::now(), vec![whole.clone()])).ok();
+                return;
+            }
+        };
         if !is_relevant(&event) {
             return;
         }
@@ -108,6 +117,7 @@ impl Workspace {
     pub(super) fn files_changed(&mut self, paths: HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let list: Vec<PathBuf> = paths.iter().cloned().collect();
+        self.links_changed(&paths, cx);
         self.schedule_history_commit(&list, &root, cx);
         self.cards_changed(&list, window, cx);
         // The set's keywords and its language's dictionary

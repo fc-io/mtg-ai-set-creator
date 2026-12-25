@@ -66,7 +66,7 @@ pub fn candidates_from(editor: Option<&Path>, recent: &[RecentSet], sample: Opti
 }
 
 fn candidate(root: &Path, name: &str, code: &str, constructed: bool) -> Candidate {
-    let meta = std::fs::read_to_string(root.join(card::project::SET_FILE))
+    let meta = card::platform::read_text(&root.join(card::project::SET_FILE))
         .ok()
         .and_then(|text| card::project::SetMeta::from_toml(&text).ok())
         .unwrap_or_default();

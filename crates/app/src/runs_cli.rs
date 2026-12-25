@@ -49,7 +49,7 @@ fn at_most_one(args: Args, folder: Folder) -> anyhow::Result<Option<String>> {
 
 /// Whether all went well (for `check`: nothing blocks printing).
 fn try_run(folder: Folder, args: &[String]) -> anyhow::Result<bool> {
-    let root = PathBuf::from(args.first().ok_or_else(|| usage(folder))?);
+    let root = crate::cli_args::set_dir(args.first().ok_or_else(|| usage(folder))?);
     let rest = &args[1.min(args.len())..];
     let more = &rest[1.min(rest.len())..];
     // The app may have the set open: say so before changing its files.
@@ -182,7 +182,7 @@ fn new_run(root: &Path, args: &[String]) -> anyhow::Result<bool> {
     let text = print_run::templates::run_text(&name, template, seed, sheets, &Default::default());
     let stem = print_run::free_stem(root, Folder::Runs, &name);
     let path = print_run::run_path(root, &stem);
-    std::fs::create_dir_all(print_run::dir(root, Folder::Runs))?;
+    card::links::create_dir_all(&print_run::dir(root, Folder::Runs))?;
     card::project::atomic_write(&path, &text)?;
     for note in print_run::generate::generate_file(root, &path)? {
         eprintln!("note: {note}");
@@ -220,7 +220,7 @@ fn new_boosters(root: &Path, args: &[String]) -> anyhow::Result<bool> {
     }
     let stem = print_run::free_stem(root, Folder::Boosters, &name);
     let path = print_run::path(root, Folder::Boosters, &stem);
-    std::fs::create_dir_all(print_run::dir(root, Folder::Boosters))?;
+    card::links::create_dir_all(&print_run::dir(root, Folder::Boosters))?;
     card::project::atomic_write(&path, &text)?;
     println!(
         "Wrote {} (no print runs feed it yet: `boosters {} size {stem} <n>` makes them)",
@@ -293,7 +293,7 @@ fn size(root: &Path, args: &[String]) -> anyhow::Result<bool> {
     let (path, text, _, _) = read(root, Folder::Boosters, &stem)?;
     let cards = print_run::generate::set_cards(root);
     let sized = print_run::sizing::size(root, &text, n, &cards).map_err(anyhow::Error::msg)?;
-    std::fs::create_dir_all(print_run::dir(root, Folder::Runs))?;
+    card::links::create_dir_all(&print_run::dir(root, Folder::Runs))?;
     for (run, run_text) in &sized.runs {
         card::project::atomic_write(run, run_text)?;
     }

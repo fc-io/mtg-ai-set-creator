@@ -196,8 +196,8 @@ pub fn fix_lints_request_with(
     // The styles, read once, for a lint about the art_prompt.
     let styles = fields.contains(&"art_prompt").then(|| {
         let root = cards.first().and_then(|(path, ..)| set_root(path));
-        let set = root.and_then(|root| card::project::load_set(root).ok()).unwrap_or_default();
-        let styles = root.map(card::art_styles::list).unwrap_or_else(card::art_styles::builtins);
+        let set = root.and_then(|root| super::linked::load_set(root).ok()).unwrap_or_default();
+        let styles = root.map(super::linked::art_styles).unwrap_or_else(card::art_styles::builtins);
         (set, styles)
     });
     let texts: Vec<(String, String, String)> = cards
@@ -224,7 +224,7 @@ pub fn fix_lints_request_with(
 
 /// [`fix_lints_request_with`] reading the card files.
 pub fn fix_lints_request(id: &str, cards: &[(PathBuf, String, String)]) -> String {
-    fix_lints_request_with(id, cards, |path| std::fs::read_to_string(path).ok())
+    fix_lints_request_with(id, cards, super::linked::read)
 }
 
 /// Lints found across cards rather than on one, which a card's own lints
@@ -238,7 +238,7 @@ pub fn fix_lints_follow_up(request: &str, root: &Path) -> Option<String> {
     let rest = request.strip_prefix(FIX_LINTS)?;
     let list = rest.trim_start().strip_prefix("Lint ")?;
     let (id, list) = list.split_once(' ')?;
-    let set = card::project::load_set(root).unwrap_or_default();
+    let set = super::linked::load_set(root).unwrap_or_default();
     let art = card::art_match::ArtFolders::new(root);
     let mut left = Vec::new();
     for (path, card) in listed_cards(list, root) {
@@ -271,7 +271,7 @@ fn listed_cards(list: &str, root: &Path) -> Vec<(PathBuf, Card)> {
         .filter_map(|line| line[2..].find(".toml").map(|end| &line[2..2 + end + 5]))
         .filter_map(|file| {
             let path = paths.get(file)?;
-            let card = Card::from_toml(&std::fs::read_to_string(path).ok()?).ok()?;
+            let card = Card::from_toml(&super::linked::read(path)?).ok()?;
             Some((path.clone(), card))
         })
         .collect()
@@ -296,7 +296,7 @@ pub fn flagged_texts(cards: &[(PathBuf, Card)]) -> String {
     let texts: Vec<(String, String, String)> = cards
         .iter()
         .map(|(path, card)| {
-            let text = std::fs::read_to_string(path).unwrap_or_else(|_| card.to_toml());
+            let text = super::linked::read(path).unwrap_or_else(|| card.to_toml());
             (file_name(path), card.name.clone(), whole(&text))
         })
         .collect();

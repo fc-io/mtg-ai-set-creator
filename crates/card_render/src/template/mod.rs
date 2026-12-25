@@ -113,25 +113,74 @@ static LOADED: LazyLock<Mutex<HashMap<PathBuf, (Arc<Template>, Instant)>>> = Laz
 /// How long a template is trusted before its files are looked at again.
 const RECHECK: Duration = Duration::from_millis(500);
 
+/// The files the template of the set at `root` names in its manifest
+/// (`template.toml`) that are outside its folder (`..`, a full path), so
+/// aren't read: the default's are used instead. For telling the person,
+/// who may have shared files between sets so on purpose.
+pub fn outside_files(root: &Path) -> Vec<String> {
+    fn walk(value: &toml::Value, out: &mut Vec<String>) {
+        match value {
+            toml::Value::String(text) => {
+                let ext = Path::new(text).extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+                let file = ext.is_some_and(|ext| {
+                    matches!(ext.as_str(), "svg" | "png" | "jpg" | "jpeg" | "webp" | "ttf" | "otf" | "toml")
+                });
+                if file && !card::paths::is_inside(text) && !out.contains(text) {
+                    out.push(text.clone());
+                }
+            }
+            toml::Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+            toml::Value::Table(table) => table.values().for_each(|item| walk(item, out)),
+            _ => {}
+        }
+    }
+    let Ok(text) = std::fs::read_to_string(root.join(DIR).join(MANIFEST)) else { return Vec::new() };
+    let Ok(table) = text.parse::<toml::Table>() else { return Vec::new() };
+    let mut out = Vec::new();
+    table.values().for_each(|value| walk(value, &mut out));
+    out
+}
+
+/// The largest image an SVG of a set's may name ([`svg_options`]).
+const SVG_IMAGE_MAX: u64 = 64 << 20;
+
 /// usvg's options for an SVG of a set's, in the folder `dir`: an image it
 /// names is read from a data URL, or from a file inside `dir` (a relative
 /// path that stays there, [`card::paths::is_inside`]), never from anywhere
 /// else on the disk, which would draw that file into the card's images,
-/// exports and print sheets. Without `dir`, data URLs only.
+/// exports and print sheets. Without `dir`, data URLs only. Only a regular
+/// file of at most [`SVG_IMAGE_MAX`] is read: never a device or a FIFO a
+/// link in the folder leads to (`/dev/zero`, which reads until memory
+/// runs out).
 pub(crate) fn svg_options(dir: Option<&Path>) -> usvg::Options<'static> {
-    let resolve_string = usvg::ImageHrefResolver::default_string_resolver();
     usvg::Options {
         resources_dir: dir.map(Path::to_path_buf),
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
-            resolve_string: Box::new(move |href: &str, options: &usvg::Options| {
-                (options.resources_dir.is_some() && card::paths::is_inside(href))
-                    .then(|| resolve_string(href, options))
-                    .flatten()
+            resolve_string: Box::new(|href: &str, options: &usvg::Options| {
+                let dir = options.resources_dir.as_deref()?;
+                card::paths::is_inside(href).then(|| svg_image(&dir.join(href))).flatten()
             }),
         },
         ..Default::default()
     }
+}
+
+/// The image at `path` for an SVG ([`svg_options`]): a regular file only,
+/// opened so it can't wait ([`card::platform::read_regular`]), at most
+/// [`SVG_IMAGE_MAX`]; a nested SVG with its images from data URLs only.
+fn svg_image(path: &Path) -> Option<usvg::ImageKind> {
+    if std::fs::metadata(path).ok()?.len() > SVG_IMAGE_MAX {
+        return None;
+    }
+    let data = Arc::new(card::platform::read_regular(path).ok()?);
+    Some(match image::guess_format(&data) {
+        Ok(image::ImageFormat::Png) => usvg::ImageKind::PNG(data),
+        Ok(image::ImageFormat::Jpeg) => usvg::ImageKind::JPEG(data),
+        Ok(image::ImageFormat::Gif) => usvg::ImageKind::GIF(data),
+        Ok(image::ImageFormat::WebP) => usvg::ImageKind::WEBP(data),
+        _ => usvg::ImageKind::SVG(usvg::Tree::from_data(&data, &svg_options(None)).ok()?),
+    })
 }
 
 impl Template {
