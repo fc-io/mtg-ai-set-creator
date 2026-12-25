@@ -22,16 +22,33 @@ fn set(root: &Path, folder: &str, name: &str, code: &str, cards: usize) -> Recen
 
 type Events = Rc<RefCell<Vec<String>>>;
 
+/// A folder for a test's sets named without random letters: the switcher
+/// matches what's typed in a set's whole path too, so a temp folder's
+/// random name (`.tmpgX0nQ2`) could make "gone" find `…/bread` (its g, o
+/// and n, then bread's e).
+fn sets_folder() -> tempfile::TempDir {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    tempfile::Builder::new().prefix(&format!("switcher-{}-{n}", std::process::id())).rand_bytes(0).tempdir().unwrap()
+}
+
 /// A switcher over three sets (the first open, the last with no folder),
 /// and what it emits.
 fn open(
+    cx: &mut TestAppContext,
+) -> (Entity<SetSwitcher>, &mut VisualTestContext, Events, Vec<PathBuf>, tempfile::TempDir) {
+    open_in(sets_folder(), cx)
+}
+
+/// [`open`] with the sets in `dir`.
+fn open_in(
+    dir: tempfile::TempDir,
     cx: &mut TestAppContext,
 ) -> (Entity<SetSwitcher>, &mut VisualTestContext, Events, Vec<PathBuf>, tempfile::TempDir) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
     });
-    let dir = tempfile::tempdir().unwrap();
     let alpha = set(dir.path(), "alpha", "Alpha", "ALP", 2);
     let bread = set(dir.path(), "bread", "Bjära Bröd", "BJB", 1);
     let gone = RecentSet { path: dir.path().join("gone"), name: "Gone".into(), code: "GON".into(), last_opened: 0 };
@@ -123,6 +140,18 @@ fn arrows_wrap_and_a_missing_set_does_not_open(cx: &mut TestAppContext) {
     assert_eq!(type_query(&switcher, "gone", cx), ["Gone"]);
     cx.simulate_keystrokes("enter");
     assert_eq!(events.borrow().len(), 1, "the missing set doesn't open: {:?}", events.borrow());
+}
+
+/// What made `arrows_wrap_and_a_missing_set_does_not_open` fail now and
+/// then: a set whose folder's path has the letters typed comes too, after
+/// the one whose name has them, and Enter takes the name's.
+#[gpui_kit::test]
+fn a_set_named_as_typed_comes_before_one_found_by_its_path(cx: &mut TestAppContext) {
+    let dir = tempfile::Builder::new().prefix("gon").tempdir().unwrap();
+    let (switcher, cx, events, _, _dir) = open_in(dir, cx);
+    assert_eq!(type_query(&switcher, "gone", cx), ["Gone", "Bjära Bröd"]);
+    cx.simulate_keystrokes("enter");
+    assert!(events.borrow().is_empty(), "the missing set doesn't open: {:?}", events.borrow());
 }
 
 #[gpui_kit::test]
