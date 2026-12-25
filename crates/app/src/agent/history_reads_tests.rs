@@ -313,3 +313,24 @@ fn the_earlier_versions_read_again_are_the_same_and_follow_new_commits() {
         }
     }
 }
+/// A message about cards it read the earlier versions of before reads
+/// only their logs again: no version twice.
+#[test]
+fn the_earlier_versions_are_read_once_per_commit() {
+    let (dir, history) = rich_set(false);
+    let root = card::platform::canonical_or_same(dir.path());
+    let read = context(&root);
+    let first = super::card_history::collect(&read, "hi");
+    let before = card::history::git_runs_on_this_thread();
+    assert_eq!(super::card_history::collect(&read, "hi"), first);
+    let runs = card::history::git_runs_on_this_thread() - before;
+    assert!(runs <= 1, "{runs} git runs");
+    write(&root, ASH, &card("Ash Hound", "Deathtouch", "Back from the ash.", "5"));
+    history.commit(&format!("Edit {ASH}")).unwrap();
+    let read = context(&root);
+    let before = card::history::git_runs_on_this_thread();
+    let again = super::card_history::collect(&read, "hi");
+    let runs = card::history::git_runs_on_this_thread() - before;
+    assert!(runs <= 2, "{runs} git runs");
+    assert_ne!(again, first);
+}

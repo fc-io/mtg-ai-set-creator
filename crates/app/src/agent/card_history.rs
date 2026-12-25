@@ -14,8 +14,10 @@
 //! (`History::prefetch`), at most [`VERSIONS`] + 1 of them; offline,
 //! that card's versions are left out.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use card::history::{Author, Entry, History};
 
@@ -73,34 +75,75 @@ pub fn collect(context: &AgentContext, message: &str) -> Vec<CardVersions> {
         .collect();
     let rels: Vec<String> = cards.iter().map(|(_, rel, _)| rel.clone()).collect();
     let logs = history.file_logs(&rels, VERSIONS + 1);
+    // Each card's versions read before, by its log's commits: a version's
+    // text never changes.
+    let keys: Vec<Option<Key>> = logs
+        .iter()
+        .zip(&rels)
+        .map(|(log, rel)| {
+            let log = log.as_ref().ok().filter(|log| !log.is_empty())?;
+            let ids: Vec<&str> = log.iter().map(|entry| entry.id.as_str()).collect();
+            Some((history.root().to_path_buf(), rel.clone(), ids.join(" ")))
+        })
+        .collect();
+    let cached: Vec<Option<Read>> = keys.iter().map(|key| CACHE.lock().ok()?.get(key.as_ref()?).cloned()).collect();
     // A set opened from GitHub (a partial clone): a card's versions not
     // here come in one fetch; offline, the model goes without them rather
     // than each one trying GitHub in turn.
     let logs: Vec<Vec<Entry>> = logs
         .into_iter()
         .zip(&rels)
-        .map(|(log, rel)| {
+        .zip(&cached)
+        .map(|((log, rel), cached)| {
             let log = log.unwrap_or_default();
+            if cached.is_some() {
+                return log;
+            }
             let ids: Vec<String> = log.iter().map(|entry| entry.id.clone()).collect();
             if history.prefetch(rel, &ids).is_err() { Vec::new() } else { log }
         })
         .collect();
-    let wanted: Vec<(String, String)> =
-        logs.iter().zip(&rels).flat_map(|(log, rel)| log.iter().map(|entry| (entry.id.clone(), rel.clone()))).collect();
+    let wanted: Vec<(String, String)> = logs
+        .iter()
+        .zip(&rels)
+        .zip(&cached)
+        .filter(|(_, cached)| cached.is_none())
+        .flat_map(|((log, rel), _)| log.iter().map(|entry| (entry.id.clone(), rel.clone())))
+        .collect();
     let mut texts = history
         .files_at(&wanted)
         .into_iter()
-        .map(|bytes| bytes.ok().flatten().map(|bytes| String::from_utf8_lossy(&bytes).into_owned()));
+        .map(|bytes| bytes.map(|bytes| bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())));
     cards
         .into_iter()
         .zip(logs)
-        .filter_map(|((path, _, now), log)| {
-            let texts: Vec<Option<String>> = log.iter().map(|_| texts.next().flatten()).collect();
+        .zip(cached.into_iter().zip(keys))
+        .filter_map(|(((path, _, now), log), (cached, key))| {
+            let texts = cached.unwrap_or_else(|| {
+                let read: Vec<Result<Option<String>, _>> =
+                    log.iter().map(|_| texts.next().unwrap_or(Ok(None))).collect();
+                // A version that couldn't be read or fetched (offline: the log
+                // left out) is tried again next time.
+                let whole = !log.is_empty() && read.iter().all(Result::is_ok);
+                let read: Read = read.into_iter().map(|text| text.ok().flatten()).collect::<Vec<_>>().into();
+                if let Some(key) = key.filter(|_| whole)
+                    && let Ok(mut cache) = CACHE.lock()
+                {
+                    cache.insert(key, read.clone());
+                }
+                read
+            });
             let changes = versions(&log, &texts, &now);
             (!changes.is_empty()).then(|| CardVersions { file: super::prompt::file_name(&path), changes })
         })
         .collect()
 }
+
+/// A card's versions by set, card file and its log's commit ids.
+type Key = (PathBuf, String, String);
+/// The texts of a log's versions, newest first (`None`: deleted, or not read).
+type Read = Arc<[Option<String>]>;
+static CACHE: LazyLock<Mutex<HashMap<Key, Read>>> = LazyLock::new(Default::default);
 
 /// The card files `message` is about, with their text now: the open
 /// card's as its tab has it, the others' from disk.
