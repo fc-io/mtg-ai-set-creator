@@ -134,3 +134,27 @@ fn lists_read_naturally() {
     assert_eq!(list(&["a", "b"]), "a and b");
     assert_eq!(list(&["a", "b", "c"]), "a, b and c");
 }
+
+/// The held list a saved merge writes reads back exactly with the released
+/// app's reader (v0.1.8-beta.17's `card::history::held`, verbatim but for
+/// its name), so switching to it during a conflict still holds the files.
+#[test]
+fn the_held_list_a_merge_writes_reads_back_in_the_released_app() {
+    let released_held = |root: &Path| -> Vec<String> {
+        std::fs::read_to_string(root.join(card::history::HELD))
+            .map(|text| text.lines().filter(|line| !line.is_empty()).map(String::from).collect())
+            .unwrap_or_default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (ours, theirs) = ("a".repeat(40), "b".repeat(40));
+    let mut state = MergeState { ours, theirs, held: true, their_name: "Anna".into(), ..Default::default() };
+    for path in ["card/serra_angel.toml", "lore/world.md"] {
+        let mut conflict = file(Kind::Text);
+        conflict.path = path.into();
+        state.files.push(conflict);
+    }
+    state.save(dir.path()).unwrap();
+    assert_eq!(released_held(dir.path()), ["card/serra_angel.toml", "lore/world.md"]);
+    let text = std::fs::read_to_string(dir.path().join(card::history::HELD)).unwrap();
+    assert_eq!(text, "card/serra_angel.toml\nlore/world.md\n", "byte for byte as it wrote it");
+}

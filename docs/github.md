@@ -526,7 +526,10 @@ repository, and the folder you put in its place stays on this computer:
 it isn't uploaded, and the link stays as it is on GitHub (a link of
 your own there instead would go up for everyone, replacing this one,
 unless it points where this one does)". The
-sync status's tooltip says it all along, as long as the folder is there.
+sync status says it all along, as long as the folder is there, without
+a sync (the status is read when the set opens and after each edit):
+"📁 1 folder kept here" beside its words, and which folder in its
+tooltip, so a folder that isn't on GitHub can be found a month later.
 What was said is kept in `.mtg/sync/kept-folders`: hashes, no names,
 bound to where the set is, so a copy of that file from elsewhere (a ZIP
 of a set folder) can't silence a note; it only decides whether to say

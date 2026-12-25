@@ -94,10 +94,9 @@ impl Workspace {
                 }
                 AgentAction::UpdateCard { path, text } => {
                     let open = self.card_tab_for(&path, cx);
-                    let old = match &open {
-                        Some(tab) => tab.read(cx).text(cx),
-                        None => std::fs::read_to_string(&path).unwrap_or_default(),
-                    };
+                    // Never what the agent made of nothing over a card that
+                    // couldn't be read (nor an empty "before" for Undo).
+                    let old = self.text_to_change(&path, cx)?.unwrap_or_default();
                     // Worked out before a rename moved its art: keeps it.
                     let text = self.agent_flag_note(&root, &path, card::rename::keep_art(&root, &old, &text), cx);
                     let (text, copied) = own_art_text(&root, &path, &old, text)?;

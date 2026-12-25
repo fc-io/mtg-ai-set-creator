@@ -57,6 +57,17 @@ pub struct ArtStylesView {
     _watch: Option<Subscription>,
 }
 
+/// Writes `art_style = id` into the set's `set.toml` (made when there is
+/// none), never over one that is there but can't be read.
+fn set_default_style(root: &std::path::Path, id: &str) -> anyhow::Result<()> {
+    let path = root.join(SET_FILE);
+    let text = card::platform::read_text_to_change(&path)
+        .map_err(|err| anyhow::anyhow!("set.toml can't be read ({err}), so it isn't changed"))?
+        .unwrap_or_default();
+    files::atomic_write(&path, &files::set_string_field(&text, "art_style", id))?;
+    Ok(())
+}
+
 impl ArtStylesView {
     /// The view a style file's tab shows as its Preview: `entry` only.
     pub fn for_file(root: &Path, entry: StyleEntry, set_style: String) -> Self {
@@ -150,16 +161,13 @@ impl ArtStylesView {
     /// Makes `id` the set's default (`art_style` in `set.toml`). A set
     /// whose `art_style` was text keeps it in the message, to copy.
     fn make_default(&mut self, id: &str, cx: &mut Context<Self>) {
-        let path = self.root.join(SET_FILE);
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
         let old = self.set_style.trim().to_string();
-        let result = files::atomic_write(&path, &files::set_string_field(&text, "art_style", id));
-        self.message = Some(match result {
+        self.message = Some(match set_default_style(&self.root, id) {
             Ok(()) if !old.is_empty() && self.default_id().is_none() => {
                 format!("Default: {id}. set.toml's old art_style text was: {old}").into()
             }
             Ok(()) => format!("The set's art is now drawn in {id} by default").into(),
-            Err(err) => format!("Couldn't write set.toml: {err}").into(),
+            Err(err) => format!("Couldn't write set.toml: {err:#}").into(),
         });
         self.reload();
         cx.notify();
@@ -182,5 +190,25 @@ impl ArtStylesView {
         });
         self.reload();
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod default_style_tests {
+    /// Making a style the set's default writes `art_style` into set.toml,
+    /// never over a set.toml that is there but can't be read (here saved
+    /// as Latin-1): it was written as that line alone.
+    #[test]
+    fn the_default_style_is_never_written_over_a_set_toml_that_cant_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("set.toml");
+        let latin1 = b"name = \"Bj\xe4ra\"\ncode = \"BJA\"\n".to_vec();
+        std::fs::write(&path, &latin1).unwrap();
+        let err = super::set_default_style(dir.path(), "oil").unwrap_err();
+        assert!(format!("{err:#}").contains("can't be read"), "{err:#}");
+        assert_eq!(std::fs::read(&path).unwrap(), latin1);
+        std::fs::remove_file(&path).unwrap();
+        super::set_default_style(dir.path(), "oil").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "art_style = \"oil\"\n", "made when there is none");
     }
 }

@@ -251,7 +251,12 @@ pub(super) fn art_source(context: &AgentContext, renames: &Renames, from: &str) 
     // Only an image inside the set: never a file its `art` names outside it.
     match (art_versions::primary_art(&context.root, &card), art_versions::copyable_art(&context.root, &card)) {
         (_, Some(art)) => Ok(art),
-        (Some(art), None) => anyhow::bail!("copy_art: {from}'s art {art} isn't an image inside this set"),
+        (Some(art), None) => match card::paths::device_part(&art) {
+            Some(name) => {
+                anyhow::bail!("copy_art: {from}'s art {art} is named {name}, a name Windows keeps for a device")
+            }
+            None => anyhow::bail!("copy_art: {from}'s art {art} isn't an image inside this set"),
+        },
         (None, None) => anyhow::bail!("copy_art: {from} has no art to copy"),
     }
 }

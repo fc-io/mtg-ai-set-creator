@@ -113,6 +113,54 @@ pub fn pin_shared(command: &mut Command) {
     }
 }
 
+/// The ignore file git reads beside a repository's `info/exclude` when no
+/// config names one, as git finds it (its `xdg_config_home("ignore")`):
+/// `$XDG_CONFIG_HOME/git/ignore` when that is set and not empty, else
+/// `$HOME/.config/git/ignore`; none without either. `var` reads the
+/// environment git starts in. On Windows, Git for Windows sets `HOME`
+/// itself when it isn't set: `%HOMEDRIVE%%HOMEPATH%` when that is a
+/// folder, else `%USERPROFILE%`.
+fn git_default_excludes_file(var: impl Fn(&str) -> Option<OsString>) -> Option<OsString> {
+    if let Some(mut xdg) = var("XDG_CONFIG_HOME").filter(|dir| !dir.is_empty()) {
+        xdg.push("/git/ignore");
+        return Some(xdg);
+    }
+    let home = var("HOME").or_else(|| {
+        if !cfg!(windows) {
+            return None;
+        }
+        let drive_path = var("HOMEDRIVE").zip(var("HOMEPATH")).map(|(mut drive, path)| {
+            drive.push(path);
+            drive
+        });
+        drive_path.filter(|home| Path::new(home).is_dir()).or_else(|| var("USERPROFILE"))
+    });
+    home.map(|mut home| {
+        home.push("/.config/git/ignore");
+        home
+    })
+}
+
+/// What the app's git reads as its ignore file, pinned on every command
+/// (`core.excludesFile`): git's default one ([`git_default_excludes_file`]),
+/// what applied before the pin, never one a set's own config names (a ZIP's
+/// `.git/config` could name one ignoring every card) nor one the person's
+/// global config names (which the app's git never reads: a pattern there
+/// would otherwise stop files being recorded from one day to the next).
+/// Tests read no ignore file of the machine's: none, unless a test points
+/// `HOME` or `XDG_CONFIG_HOME` somewhere of its own ([`with_env`]).
+fn excludes_file() -> OsString {
+    #[cfg(any(test, feature = "local-remotes"))]
+    let file = git_default_excludes_file(|name| {
+        TEST_ENV.with(|env| env.borrow().iter().find(|(set, _)| set == name).and_then(|(_, value)| value.clone()))
+    });
+    #[cfg(all(not(any(test, feature = "local-remotes")), feature = "test-writes"))]
+    let file = None;
+    #[cfg(not(any(test, feature = "local-remotes", feature = "test-writes")))]
+    let file = git_default_excludes_file(|var| std::env::var_os(var));
+    file.unwrap_or_default()
+}
+
 /// A `git` command that reads no system or global config and no index
 /// or pathspec settings from the environment, and runs no hooks, no
 /// file-system monitor and nothing else a repository's config could
@@ -167,6 +215,11 @@ pub fn command() -> Command {
     for name in ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"] {
         command.env_remove(name);
     }
+    // git's default ignore file, never one a set's config names
+    // ([`excludes_file`]).
+    let mut excludes = OsString::from("core.excludesFile=");
+    excludes.push(excludes_file());
+    command.arg("-c").arg(excludes);
     command.args([
         "-c",
         "core.hooksPath=/dev/null",
@@ -689,6 +742,23 @@ mod tests {
         assert_eq!(token_env(&["https://github.com/o/r.git"], env.clone()), env);
         assert!(token_env(&["https://github.com/o/r.git", "git@github.com:o/r.git"], env.clone()).is_empty());
         assert!(token_env(&[], env).is_empty());
+    }
+
+    /// git's default ignore file, found as git finds it.
+    #[test]
+    fn gits_default_ignore_file_is_found_as_git_finds_it() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| OsString::from(value))
+        };
+        let found = |pairs| git_default_excludes_file(env(pairs)).map(|file| file.to_string_lossy().into_owned());
+        assert_eq!(found(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/h")]).unwrap(), "/x/git/ignore");
+        assert_eq!(found(&[("XDG_CONFIG_HOME", ""), ("HOME", "/h")]).unwrap(), "/h/.config/git/ignore");
+        assert_eq!(found(&[("HOME", "/h")]).unwrap(), "/h/.config/git/ignore");
+        if !cfg!(windows) {
+            assert_eq!(found(&[("USERPROFILE", "/u")]), None);
+        }
+        // Tests read none of the machine's own.
+        assert_eq!(excludes_file(), OsString::new());
     }
 
     /// A program that notes each run in `marker`: what a set's repository

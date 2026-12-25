@@ -224,8 +224,14 @@ impl Workspace {
             && root.join(&art).exists()
             && art_versions::copyable_art(&root, &card).is_none()
         {
-            let why = if card::paths::is_inside(&art) { "isn't an image" } else { "is outside this set" };
-            self.notice = Some(format!("No version added: the card's art {art} {why}, so it isn't copied").into());
+            let why = match card::paths::device_part(&art) {
+                Some(name) => {
+                    format!("is named {name}, a name Windows keeps for a device, so it isn't copied: rename the file")
+                }
+                None if card::paths::is_inside(&art) => "isn't an image, so it isn't copied".into(),
+                None => "is outside this set, so it isn't copied".into(),
+            };
+            self.notice = Some(format!("No version added: the card's art {art} {why}").into());
             cx.notify();
             return;
         }

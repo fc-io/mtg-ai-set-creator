@@ -88,6 +88,50 @@ pub fn to_image(pixmap: &Pixmap) -> RgbaImage {
 mod tests {
     use super::*;
 
+    /// A 16×8 JPEG, its left half red and its right half blue, with the
+    /// EXIF orientation `value` (a phone's photo has one).
+    fn jpeg_turned(value: u8) -> Vec<u8> {
+        let picture = image::RgbImage::from_fn(16, 8, |x, _| match x < 8 {
+            true => image::Rgb([255, 0, 0]),
+            false => image::Rgb([0, 0, 255]),
+        });
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 100).encode_image(&picture).unwrap();
+        let mut exif = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01".to_vec();
+        exif.extend_from_slice(&[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, value, 0, 0, 0, 0, 0, 0]);
+        let mut out = jpeg[..2].to_vec();
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(&u16::try_from(exif.len() + 2).unwrap().to_be_bytes());
+        out.extend_from_slice(&exif);
+        out.extend_from_slice(&jpeg[2..]);
+        out
+    }
+
+    /// A phone's photo is drawn on the card upright, as the art strip and
+    /// Finder show it: its EXIF orientation applied (6: turned a quarter
+    /// right; 2: mirrored), and its size the one it shows at. It was drawn
+    /// as stored, on its side.
+    #[test]
+    fn art_is_drawn_the_way_its_exif_orientation_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let red = |pixel: &image::Rgba<u8>| pixel[0] > 200 && pixel[2] < 60;
+        let blue = |pixel: &image::Rgba<u8>| pixel[2] > 200 && pixel[0] < 60;
+
+        let turned = dir.path().join("turned.jpg");
+        std::fs::write(&turned, jpeg_turned(6)).unwrap();
+        let art = load(&turned).unwrap();
+        assert_eq!(art.dimensions(), (8, 16), "upright");
+        assert!(red(art.get_pixel(4, 3)) && blue(art.get_pixel(4, 12)), "the left half on top");
+        assert_eq!(card::image_file::dimensions(&turned).unwrap(), (8, 16));
+
+        let mirrored = dir.path().join("mirrored.jpg");
+        std::fs::write(&mirrored, jpeg_turned(2)).unwrap();
+        let art = load(&mirrored).unwrap();
+        assert_eq!(art.dimensions(), (16, 8));
+        assert!(blue(art.get_pixel(3, 4)) && red(art.get_pixel(12, 4)), "mirrored");
+        assert_eq!(card::image_file::dimensions(&mirrored).unwrap(), (16, 8));
+    }
+
     #[test]
     fn cover_fills_and_crops_the_middle() {
         // A wide image: red left third, green middle, blue right.

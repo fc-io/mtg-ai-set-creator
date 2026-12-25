@@ -208,6 +208,13 @@ pub enum Noted {
     /// A folder the app's block in `info/exclude` holds back with nothing
     /// in the history to say why (a line from elsewhere): held back still.
     FolderHeld(String),
+    /// A folder where the repository has a file marked for git to leave
+    /// alone, with no link there in the history (a mark from elsewhere):
+    /// held back, the file kept.
+    FolderOverMarkedFile(String),
+    /// A file marked in Git to be left alone (assume-unchanged,
+    /// skip-worktree), its mark cleared so its changes are recorded.
+    MarkCleared(String),
     /// A file of the person's, changed here, where GitHub now has a folder:
     /// kept beside it at a free name (`crate::engine`).
     MineBesideTheirFolder { path: String, to: String },
@@ -237,6 +244,8 @@ impl Noted {
             Noted::FolderHeldBesideTheirs(path) => format!("beside\t{}", field(path)),
             Noted::FolderHeldFileGone(path) => format!("filegone\t{}", field(path)),
             Noted::FolderHeld(path) => format!("held\t{}", field(path)),
+            Noted::FolderOverMarkedFile(path) => format!("marked\t{}", field(path)),
+            Noted::MarkCleared(path) => format!("unmarked\t{}", field(path)),
             Noted::MineBesideTheirFolder { path, to } => format!("mine-beside\t{}\t{}", field(path), field(to)),
             Noted::TheirsBesideMyFolder { path, to } => format!("theirs-beside\t{}\t{}", field(path), field(to)),
         }
@@ -261,6 +270,8 @@ impl Noted {
             ("beside" | "joins", Some(path)) => Noted::FolderHeldBesideTheirs(field(path)),
             ("filegone", Some(path)) => Noted::FolderHeldFileGone(field(path)),
             ("held", Some(path)) => Noted::FolderHeld(field(path)),
+            ("marked", Some(path)) => Noted::FolderOverMarkedFile(field(path)),
+            ("unmarked", Some(path)) => Noted::MarkCleared(field(path)),
             ("mine-beside", Some(path)) => {
                 Noted::MineBesideTheirFolder { path: field(path), to: field(fields.next()?) }
             }
@@ -275,6 +286,38 @@ impl Noted {
             _ => return None,
         })
     }
+}
+
+/// What to add to a note about a file kept at `to` beside another (a copy
+/// of the person's, or of GitHub's): for a card file, that the set now has
+/// that card twice and what to do; nothing for any other file.
+fn card_copy(to: &str) -> String {
+    if !to.to_lowercase().ends_with(".toml") {
+        return String::new();
+    }
+    format!(
+        ". “{to}” is a card file too, so the set now has that card twice (in its card list and in exports): take what \
+         you want from it into the other, then delete it"
+    )
+}
+
+/// What to tell the person about files whose marks in Git (to be left
+/// alone: `--assume-unchanged`, `--skip-worktree`) the app cleared, if
+/// any, saying what then happens to them (`then`): their changes were
+/// kept out of every commit, and the app records every file of a set.
+/// Cleaned and cut.
+pub fn marks_cleared(paths: &[&str], then: &str) -> Option<String> {
+    let first = clean(paths.first()?, NOTED_CHARS);
+    Some(match paths.len() {
+        1 => format!(
+            "“{first}” was marked in Git to be left alone, which kept its changes out of the set's history; the app \
+             records every file of a set, so it is recorded now, and {then}"
+        ),
+        n => format!(
+            "{n} files (“{first}”, …) were marked in Git to be left alone, which kept their changes out of the set's \
+             history; the app records every file of a set, so they are recorded now, and each {then}"
+        ),
+    })
 }
 
 /// `path` quoted for a shell command the person types (single quotes,
@@ -545,6 +588,21 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
             )),
         }
     }
+    for n in noted {
+        if let Noted::FolderOverMarkedFile(path) = n {
+            told.push(format!(
+                "“{path}” is a file in this set's repository, marked in Git to be left alone, and the folder you \
+                 have there stays on this computer: it isn't uploaded, and the file stays as it is in the \
+                 repository. To have the file here, move your folder out of the set's folder: the next sync puts the \
+                 file in its place"
+            ));
+        }
+    }
+    let unmarked: Vec<&str> =
+        noted.iter().filter_map(|n| if let Noted::MarkCleared(p) = n { Some(p.as_str()) } else { None }).collect();
+    if let Some(text) = marks_cleared(&unmarked, "goes up to GitHub with the next sync") {
+        told.push(text);
+    }
     let kept: Vec<&str> =
         noted.iter().filter_map(|n| if let Noted::FolderHeld(p) = n { Some(p.as_str()) } else { None }).collect();
     match kept.as_slice() {
@@ -580,11 +638,13 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
         match n {
             Noted::MineBesideTheirFolder { path, to } => told.push(format!(
                 "GitHub now has a folder “{path}” where your file “{path}” was, which you had changed: your version \
-                 is kept beside it as “{to}”, and goes up to GitHub with it"
+                 is kept beside it as “{to}”, and goes up to GitHub with it{}",
+                card_copy(to)
             )),
             Noted::TheirsBesideMyFolder { path, to } => told.push(format!(
                 "Your folder “{path}” is where GitHub had a file “{path}”, which was changed there: GitHub's \
-                 version is kept beside your folder as “{to}”"
+                 version is kept beside your folder as “{to}”{}",
+                card_copy(to)
             )),
             _ => {}
         }
@@ -597,7 +657,8 @@ pub fn describe(noted: &[Noted]) -> Option<String> {
         [] => {}
         [(from, to)] => told.push(format!(
             "Your “{from}” was renamed “{to}”: GitHub's file of that name came in where it was, so a card naming \
-             “{from}” shows GitHub's now"
+             “{from}” shows GitHub's now{}",
+            card_copy(to)
         )),
         [(from, to), ..] => told.push(format!(
             "{} of your files were renamed (“{from}” to “{to}”, …): GitHub's files of those names came in where they \
@@ -647,6 +708,18 @@ mod tests {
         note(dir.path(), &[Noted::AppDir(".mtg/x".into()), Noted::AppDir(".MTG/y".into())]).unwrap();
         assert_eq!(take_left_out(dir.path()), [Noted::AppDir(".MTG/y".into()), Noted::AppDir(".mtg/x".into())]);
         assert_eq!(take_left_out(dir.path()), Vec::<Noted>::new());
+    }
+
+    /// A card file kept beside another is said to be a second copy of the
+    /// card, with what to do; any other file isn't.
+    #[test]
+    fn a_card_kept_beside_another_is_said_to_be_a_second_copy() {
+        let card =
+            describe(&[Noted::MineBesideTheirFolder { path: "card/bear.toml".into(), to: "card/bear-2.toml".into() }])
+                .unwrap();
+        assert!(card.ends_with("so the set now has that card twice (in its card list and in exports): take what you want from it into the other, then delete it"), "{card}");
+        let art = describe(&[Noted::MovedAside { from: "art/a.png".into(), to: "art/a-2.png".into() }]).unwrap();
+        assert!(!art.contains("twice"), "{art}");
     }
 
     /// The command in the note about their file is built from the path

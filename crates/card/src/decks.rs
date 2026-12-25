@@ -555,10 +555,11 @@ pub fn write(root: &Path, stem: &str, deck: &DeckFile) -> Result<()> {
 }
 
 /// A file stem for a new deck called `name` that no deck has yet, and
-/// that every platform can save: a deck called "Con" is `con_2`, as
-/// `con` is a device on Windows ([`crate::platform::is_device_name`]).
+/// that every platform can save: a deck called "Con" is `con_deck`, as
+/// `con` is a device on Windows ([`crate::platform::is_device_name`],
+/// [`crate::fold::slug`]).
 pub fn new_stem(root: &Path, name: &str) -> String {
-    let slug = crate::project::slug(name);
+    let slug = crate::fold::slug(name, '_', "deck");
     let base =
         if check_stem(&slug).is_ok() || crate::platform::is_device_name(&slug) { slug } else { "deck".to_owned() };
     let taken = stems(root);

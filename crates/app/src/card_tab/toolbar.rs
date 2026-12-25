@@ -104,9 +104,7 @@ impl CardTab {
         // says which file it is.
         let status = match (&self.parse_error, &self.save) {
             _ if self.deleted => div().text_color(colors.error).child("Deleted outside the app — not saved"),
-            _ if let Some(why) = &self.unreadable => {
-                div().text_color(colors.error).child(format!("Couldn't read this file ({why}): shown empty, not saved"))
-            }
+            _ if let Some(why) = self.unreadable() => div().text_color(colors.error).child(format!("This file {why}")),
             (Some(err), _) => div().text_color(colors.error).child(format!("TOML error: {err}")),
             (None, SaveState::Failed(err)) => div().text_color(colors.error).child(format!("Couldn't save: {err}")),
             (None, SaveState::Pending | SaveState::Saved) => div(),

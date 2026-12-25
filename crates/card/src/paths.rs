@@ -25,6 +25,21 @@ pub fn rel(root: &Path, path: &Path) -> String {
 /// a device there, not a file; [`crate::platform::is_device_name`]). A link
 /// on the way is another matter ([`crate::links`]).
 pub fn is_inside(rel: &str) -> bool {
+    inside(rel, true)
+}
+
+/// When `rel` isn't [`is_inside`] only because a part of it is named like a
+/// Windows device (`aux.png`, `con.toml`): that part, for words that say so
+/// (it isn't outside the set; the name can't be a file on Windows).
+pub fn device_part(rel: &str) -> Option<&str> {
+    if is_inside(rel) || !inside(rel, false) {
+        return None;
+    }
+    rel.split(['/', '\\']).find(|part| crate::platform::is_device_name(part))
+}
+
+/// [`is_inside`], Windows device names refused or not (`devices`).
+fn inside(rel: &str, devices: bool) -> bool {
     if rel.trim().is_empty() || rel.starts_with(['/', '\\']) || rel.contains('\0') {
         return false;
     }
@@ -34,7 +49,7 @@ pub fn is_inside(rel: &str) -> bool {
             "" | "." => {}
             part if part.contains(':')
                 || part.chars().all(|c| c == '.' || c == ' ')
-                || crate::platform::is_device_name(part) =>
+                || (devices && crate::platform::is_device_name(part)) =>
             {
                 return false;
             }

@@ -210,22 +210,7 @@ impl Workspace {
         let cards = self.card_count();
         let project = self.project.read(cx);
         let update = crate::updates::status_item(&project.root, cx);
-        let (message, error) = match self.active_card_tab().map(|tab| tab.read(cx)) {
-            Some(tab) if tab.is_deleted() => (format!("{} was deleted outside the app", file_name(tab.path())), true),
-            Some(tab) if let Some(why) = tab.unreadable() => {
-                (format!("Couldn't read {} ({why}): shown empty, not saved", file_name(tab.path())), true)
-            }
-            Some(tab) if tab.parse_error().is_some() => {
-                (format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()), true)
-            }
-            Some(tab) => match tab.save_state() {
-                SaveState::Failed(err) => (format!("Couldn't save: {err}"), true),
-                SaveState::Pending => ("Saving…".into(), false),
-                SaveState::Saved if tab.has_written() => (format!("{} saved", file_name(tab.path())), false),
-                SaveState::Saved => (String::new(), false),
-            },
-            None => (String::new(), false),
-        };
+        let (message, error) = self.tab_status(cx);
         let message = match (&project.set_error, &self.notice) {
             (Some(err), _) => (err.clone(), true),
             (None, Some(notice)) => (notice.to_string(), false),
@@ -578,5 +563,26 @@ mod tests {
             None
         };
         assert_eq!(title_bar_double_click(2), expected);
+    }
+}
+
+impl Workspace {
+    /// The status bar's words about the active tab, and whether they tell
+    /// of a problem.
+    pub(super) fn tab_status(&self, cx: &App) -> (String, bool) {
+        match self.active_card_tab().map(|tab| tab.read(cx)) {
+            Some(tab) if tab.is_deleted() => (format!("{} was deleted outside the app", file_name(tab.path())), true),
+            Some(tab) if let Some(why) = tab.unreadable() => (format!("{} {why}", file_name(tab.path())), true),
+            Some(tab) if tab.parse_error().is_some() => {
+                (format!("{}: {}", file_name(tab.path()), tab.parse_error().unwrap_or_default()), true)
+            }
+            Some(tab) => match tab.save_state() {
+                SaveState::Failed(err) => (format!("Couldn't save: {err}"), true),
+                SaveState::Pending => ("Saving…".into(), false),
+                SaveState::Saved if tab.has_written() => (format!("{} saved", file_name(tab.path())), false),
+                SaveState::Saved => (String::new(), false),
+            },
+            None => (String::new(), false),
+        }
     }
 }

@@ -113,3 +113,38 @@ fn a_path_a_set_names_is_inside_only_when_it_cant_leave() {
         assert!(!is_inside(leaves), "{leaves}");
     }
 }
+
+/// A path refused only for a part named like a Windows device says which
+/// part: it is in the set, but can't be a file on Windows.
+#[test]
+fn a_device_name_is_told_apart_from_a_path_out_of_the_set() {
+    assert_eq!(device_part("card art/aux.png"), Some("aux.png"));
+    assert_eq!(device_part("Con/bear.png"), Some("Con"));
+    assert_eq!(device_part("../aux.png"), None, "outside the set as well");
+    assert_eq!(device_part("card art/bear.png"), None);
+}
+
+/// A card, keyword, lore page or art style named exactly like a Windows
+/// device gets a file name that isn't one: New Card, rename and the
+/// agent's new card all name a card's file by [`crate::project::slug`].
+#[test]
+fn a_name_like_a_windows_device_never_names_a_file_so() {
+    for name in ["Aux", "Con", "Nul", "Prn", "COM1", "lpt9"] {
+        let card = crate::project::slug(name);
+        assert!(!crate::platform::is_device_name(&card), "{name} → {card}");
+        assert_eq!(card, format!("{}_card", name.to_lowercase()));
+    }
+    assert_eq!(crate::keywords::files::slug("Con"), "con-keyword");
+    assert_eq!(crate::lore::page_slug("Aux"), "aux-page");
+    assert_eq!(crate::art_styles::slug("Nul"), "nul-style");
+    assert_eq!(crate::project::slug("Aux Wing"), "aux_wing", "a name only partly a device's stays");
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\n").unwrap();
+    let made = crate::project::create_card_in(root, "", &crate::Card::named("Nul")).unwrap();
+    assert_eq!(made.file_name().unwrap(), "nul_card.toml");
+    let renamed = crate::rename::target(root, &made, "Prn").unwrap();
+    assert_eq!(renamed.file_name().unwrap(), "prn_card.toml");
+}

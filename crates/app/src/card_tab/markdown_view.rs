@@ -284,12 +284,8 @@ fn badge(id: &'static str, text: String, tooltip: &'static str, cx: &App) -> Any
 }
 
 fn image_size(path: &Path) -> (f32, f32) {
-    let (w, h) = image::ImageReader::open(path)
-        .ok()
-        .and_then(|reader| reader.with_guessed_format().ok())
-        .and_then(|reader| reader.into_dimensions().ok())
-        .filter(|(w, h)| *w > 0 && *h > 0)
-        .unwrap_or((4, 3));
+    // The size it shows at: a phone's photo is drawn upright.
+    let (w, h) = card::image_file::dimensions(path).ok().filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((4, 3));
     let (w, h) = (w as f32, h as f32);
     let scale = (IMAGE_WIDTH / w).min(IMAGE_HEIGHT / h).min(1.);
     let scale = if w < 8. { IMAGE_WIDTH / w } else { scale };

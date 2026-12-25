@@ -450,6 +450,7 @@ impl Render for ResolveView {
                         },
                         colors.text_muted,
                     ))
+                    .when_some(self.notice.clone(), |el, notice| el.child(small(notice, colors.text_muted)))
                     .when_some(self.error.clone(), |el, error| el.child(small(error, colors.error)))
                     .when(self.shows_merge_all(cx), |el| el.child(self.render_merge_all(cx)))
                     .child(self.text.region(div().id("resolve-files").flex().flex_col().gap_3().children(files)))

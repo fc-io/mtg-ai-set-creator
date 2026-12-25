@@ -33,6 +33,7 @@ pub use links::{
     Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, hold_line, holds, holds_written, listed,
     may_hold_folders, same_folder, unnamed_folders_in_links_place, write_holds,
 };
+pub use links::{had_link, last_mode};
 mod versions;
 pub use versions::{FileLogs, FileVersions};
 #[path = "history_run.rs"]
@@ -131,24 +132,38 @@ fn fetch_failed(stderr: &str) -> bool {
     stderr.contains("promisor remote") || stderr.contains("could not fetch") || stderr.contains("unable to access")
 }
 
-/// The files held back in the set at `root` ([`HELD`]): only paths of
-/// files in the set, the list being a file in the set's folder that a ZIP
-/// of one can bring (a path outside, `../x`, would make every commit's
-/// exclusion an error to git; `.` would empty every commit).
+/// [`HELD`]'s text for `paths`: one path a line, byte for byte as every
+/// version of the app writes it, whenever each reads back exactly so by
+/// the reader every version has (`lines()`, empty lines dropped: no line
+/// end in a path, none ending in a carriage return, none empty); else
+/// each path ended by a NUL. The released app and the Dev app work on the
+/// same sets: an older version reading the NUL form finds a NUL in a path
+/// it passes to git on the command line, and its commits fail with an
+/// error, recording nothing rather than its own version over theirs.
+pub fn held_text(paths: &[String]) -> String {
+    let lines = paths.iter().all(|path| !path.is_empty() && !path.contains('\n') && !path.ends_with('\r'));
+    let end = if lines { '\n' } else { '\0' };
+    paths.iter().map(|path| format!("{path}{end}")).collect()
+}
+
+/// The files held back in the set at `root` ([`HELD`], [`held_text`]: one
+/// a line, or each ended by a NUL when a name needs it): only paths of files in
+/// the set, the list being a file in the set's folder that a ZIP of one
+/// can bring (a path outside, `../x`, would make every commit's exclusion
+/// an error to git; `.` would empty every commit). A name may hold any
+/// character a file's can, a tab or a line end too.
 pub fn held(root: &Path) -> Vec<String> {
-    std::fs::read_to_string(root.join(HELD))
-        .map(|text| {
-            text.lines()
-                .filter(|line| {
-                    in_set(line)
-                        && !crate::app_dir::is_app_path(line)
-                        && !line.chars().any(char::is_control)
-                        && line.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
-                })
-                .map(String::from)
-                .collect()
+    let Ok(text) = std::fs::read_to_string(root.join(HELD)) else { return Vec::new() };
+    let paths: Vec<&str> = if text.contains('\0') { text.split('\0').collect() } else { text.lines().collect() };
+    paths
+        .into_iter()
+        .filter(|path| {
+            in_set(path)
+                && !crate::app_dir::is_app_path(path)
+                && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
         })
-        .unwrap_or_default()
+        .map(String::from)
+        .collect()
 }
 
 /// One commit that touched a file.
@@ -445,9 +460,10 @@ impl History {
 
     /// Writes `info/exclude` ([`EXCLUDE`]) through a new file renamed over
     /// it, never through a link there; in a shared set, with the folders
-    /// the app holds back kept ([`links::holds`]).
+    /// the app holds back kept, those it can stand behind
+    /// ([`Self::holds_to_keep`]).
     fn write_exclude(&self) -> anyhow::Result<()> {
-        let holds = if self.shared { links::holds_written(&self.git_dir) } else { Vec::new() };
+        let holds = if self.shared { self.holds_to_keep() } else { Vec::new() };
         links::write_holds(&self.git_dir, &holds)
     }
 
@@ -1204,6 +1220,41 @@ fn note_command_line(command: &std::process::Command) {
 #[cfg(test)]
 #[path = "history_paths_tests.rs"]
 mod paths_tests;
+
+/// The held list is written as the released app writes and reads it
+/// whenever it can be, and in the NUL form only for a name that needs it.
+#[cfg(test)]
+mod held_text_tests {
+    use super::*;
+
+    /// `held` as v0.1.8-beta.17 has it, verbatim but for its name.
+    fn released_held(root: &Path) -> Vec<String> {
+        std::fs::read_to_string(root.join(HELD))
+            .map(|text| text.lines().filter(|line| !line.is_empty()).map(String::from).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_held_list_is_written_as_the_released_app_reads_it() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".mtg/sync")).unwrap();
+        let write = |paths: &[String]| std::fs::write(dir.path().join(HELD), held_text(paths)).unwrap();
+        // Ordinary names, a tab and a carriage return inside one included:
+        // byte for byte the old form, read back the same by both readers.
+        let ordinary = vec!["card/serra_angel.toml".to_string(), "lore/a\tb.md".into(), "art/x\ry.png".into()];
+        write(&ordinary);
+        let text = std::fs::read_to_string(dir.path().join(HELD)).unwrap();
+        assert_eq!(text, "card/serra_angel.toml\nlore/a\tb.md\nart/x\ry.png\n");
+        assert_eq!(released_held(dir.path()), ordinary);
+        assert_eq!(held(dir.path()), ordinary);
+        assert_eq!(held_text(&[]), "", "nothing held: empty, as before");
+        // A line end in a name, or one ending in a carriage return: the NUL
+        // form, read back exactly.
+        let odd = vec!["lore/two\nlines.md".to_string(), "lore/end\r".into(), "card/b.toml".into()];
+        write(&odd);
+        assert_eq!(held(dir.path()), odd);
+    }
+}
 
 #[cfg(test)]
 mod tests {

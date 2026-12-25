@@ -397,9 +397,9 @@ fn a_deck_never_gets_a_windows_device_name_as_its_file_name() -> Result<()> {
     for fine in ["console", "com10", "com", "nul_2", "aux_deck"] {
         write(root, fine, &deck)?;
     }
-    assert_eq!(new_stem(root, "Con"), "con_2");
-    assert_eq!(new_stem(root, "COM1"), "com1_2");
-    assert_eq!(new_stem(root, "Nul"), "nul_3", "nul_2 is taken");
+    assert_eq!(new_stem(root, "Con"), "con_deck");
+    assert_eq!(new_stem(root, "COM1"), "com1_deck");
+    assert_eq!(new_stem(root, "Nul"), "nul_deck");
     Ok(())
 }
 

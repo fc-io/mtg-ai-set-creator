@@ -435,6 +435,10 @@ fn on_disk(root: &Path, path: &[u8]) -> std::path::PathBuf {
     }
 }
 
+/// The files whose marks a history cleared ([`History::clear_marks`]) not
+/// yet told: their repository and path.
+static CLEARED: std::sync::Mutex<Vec<(std::path::PathBuf, String)>> = std::sync::Mutex::new(Vec::new());
+
 /// The repositories whose index marks this run of the app checked when it
 /// first opened their set ([`History::clear_marks_now`]).
 static CHECKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
@@ -456,6 +460,164 @@ fn marked(out: &[u8]) -> impl Iterator<Item = (u8, &str, &[u8])> {
         let (tag, mode) = (parts.next()?.bytes().next()?, parts.next()?);
         Some((tag, mode, &entry[tab + 1..]))
     })
+}
+
+/// What a look through a repository's history found at a path
+/// ([`had_link`], [`last_mode`]), for this run of the app: a link found
+/// stays found (history only grows); anything else holds for the `HEAD`
+/// it was asked at.
+#[derive(Clone)]
+enum Found {
+    Link,
+    At { head: String, mode: Option<String> },
+}
+
+static FOUND: std::sync::Mutex<Vec<((std::path::PathBuf, String, bool), Found)>> = std::sync::Mutex::new(Vec::new());
+
+/// How a look through the history ended ([`walk`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Walked {
+    /// Stopped at the answer sought.
+    Found,
+    /// Read to the end, git ending well: nothing more there.
+    Whole,
+    /// git couldn't start, or ended in an error (not stopped here): what
+    /// it would have said is unknown.
+    Failed,
+}
+
+/// Reads `command` (a git command on the repository, its arguments yet to
+/// be given) running `git log --full-history --raw -z` for exactly `path`
+/// from `head`, as it comes: each change there (its old and new mode) to
+/// `stop`, which ends the reading (and the git) once it says so. How it
+/// ended: an answer found, the whole history read, or git failing.
+fn walk(
+    mut command: std::process::Command,
+    head: &str,
+    path: &str,
+    mut stop: impl FnMut(&str, &str) -> bool,
+) -> Walked {
+    use std::io::BufRead as _;
+    let literal = format!(":(literal){path}");
+    // Every merge's side, not git's simplified history, which follows one
+    // parent where a merge matches it at the path and can miss a link.
+    let args =
+        ["log", "--full-history", "--format=", "--raw", "-z", "--no-abbrev", "--no-renames", head, "--", &literal];
+    command.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped());
+    command.stderr(std::process::Stdio::null());
+    let Ok(mut child) = command.spawn() else { return Walked::Failed };
+    let mut stopped = false;
+    let mut read_well = true;
+    if let Some(out) = child.stdout.take() {
+        let mut out = std::io::BufReader::new(out);
+        let mut meta: Option<String> = None;
+        let mut field = Vec::new();
+        // `:<old mode> <new mode> <old> <new> <status>\0<path>\0` each.
+        loop {
+            match out.read_until(0, &mut field) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(_) => {
+                    read_well = false;
+                    break;
+                }
+            }
+            let text = String::from_utf8_lossy(field.strip_suffix(&[0]).unwrap_or(&field)).into_owned();
+            field.clear();
+            let text = text.trim_start_matches('\n');
+            match meta.take() {
+                None if text.starts_with(':') => meta = Some(text.to_string()),
+                None => {}
+                Some(meta) => {
+                    let mut modes = meta.trim_start_matches(':').split(' ');
+                    let (old, new) = (modes.next().unwrap_or_default(), modes.next().unwrap_or_default());
+                    if text == path && stop(old, new) {
+                        stopped = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    // Found: the rest of the history isn't read (a look through a large
+    // history without a commit-graph takes a second or more).
+    if stopped {
+        child.kill().ok();
+        child.wait().ok();
+        return Walked::Found;
+    }
+    let ended_well = child.wait().is_ok_and(|status| status.success());
+    if read_well && ended_well { Walked::Whole } else { Walked::Failed }
+}
+
+/// The answer remembered for `key`, if it still holds at `head`.
+fn remembered(key: &(std::path::PathBuf, String, bool), head: &str) -> Option<Found> {
+    let found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    let (_, at) = found.iter().find(|(k, _)| k == key)?;
+    match at {
+        Found::Link => Some(Found::Link),
+        Found::At { head: was, .. } if was == head => Some(at.clone()),
+        Found::At { .. } => None,
+    }
+}
+
+fn remember(key: (std::path::PathBuf, String, bool), at: Found) {
+    let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+    found.retain(|(k, _)| *k != key);
+    found.push((key, at));
+}
+
+/// Whether the history of the repository at `git_dir` from `head` has had
+/// a link at exactly `path`, by `command` (making a git command on it,
+/// only when the answer isn't remembered): `Some(true)` read up to the
+/// first, `Some(false)` when the whole history was read and had none,
+/// `None` when git couldn't say (it couldn't start, or ended in an error).
+/// Remembered for the run ([`Found`]) only when known.
+pub fn had_link(
+    git_dir: &Path,
+    head: &str,
+    path: &str,
+    command: impl FnOnce() -> std::process::Command,
+) -> Option<bool> {
+    let key = (git_dir.to_path_buf(), path.to_string(), true);
+    if let Some(found) = remembered(&key, head) {
+        return Some(matches!(found, Found::Link));
+    }
+    let walked = walk(command(), head, path, |old, new| old == "120000" || new == "120000");
+    let found = match walked {
+        Walked::Found => true,
+        Walked::Whole => false,
+        Walked::Failed => return None,
+    };
+    remember(key, if found { Found::Link } else { Found::At { head: head.to_string(), mode: None } });
+    Some(found)
+}
+
+/// The mode the history from `head` last had at exactly `path` (a link's
+/// `120000`, a file's) before its newest change there, or since; `None`
+/// when nothing was ever there, or git couldn't say (not remembered). Read up to that change, and remembered
+/// for the run at that `head`.
+pub fn last_mode(
+    git_dir: &Path,
+    head: &str,
+    path: &str,
+    command: impl FnOnce() -> std::process::Command,
+) -> Option<String> {
+    let key = (git_dir.to_path_buf(), path.to_string(), false);
+    if let Some(Found::At { mode, .. }) = remembered(&key, head) {
+        return mode;
+    }
+    let mut mode = None;
+    let walked = walk(command(), head, path, |old, new| {
+        let was = if old != "000000" { old } else { new };
+        mode = Some(was.to_string());
+        true
+    });
+    // Unknown when git couldn't say: not remembered.
+    if walked != Walked::Failed {
+        remember(key, Found::At { head: head.to_string(), mode: mode.clone() });
+    }
+    mode
 }
 
 /// The links (`120000`) of [`LISTING`]'s output `out` whose path isn't
@@ -610,7 +772,7 @@ impl super::History {
             if tag.is_ascii_lowercase() {
                 assumed.push(path);
             }
-            if tag.eq_ignore_ascii_case(&b'S') && !self.own_mark(mode, path, sparse()) {
+            if tag.eq_ignore_ascii_case(&b'S') && !self.own_mark(mode, path, &sparse) {
                 skipped.push(path);
             }
         }
@@ -622,6 +784,17 @@ impl super::History {
             let out = self.run_input(&["update-index", flag, "-z", "--stdin"], Some(input))?;
             if !out.status.success() {
                 anyhow::bail!("git update-index failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+            }
+            // To tell the person, once each ([`Self::take_marks_cleared`]).
+            {
+                let mut cleared = CLEARED.lock().unwrap_or_else(|e| e.into_inner());
+                for path in paths.iter() {
+                    let path = String::from_utf8_lossy(path).into_owned();
+                    let entry = (self.git_dir.clone(), path);
+                    if !cleared.contains(&entry) {
+                        cleared.push(entry);
+                    }
+                }
             }
             let names: Vec<String> =
                 paths.iter().take(5).map(|path| String::from_utf8_lossy(path).into_owned()).collect();
@@ -637,29 +810,23 @@ impl super::History {
     }
 
     /// Whether a skip-worktree mark at `path` (mode `mode`) is one to keep:
-    /// in git's own sparse checkout, on a file not in the folder; or the
-    /// sync's own, which it sets in a shared set only on GitHub's file
-    /// where the person's folder is held back in place of a link
-    /// ([`InPlaceOf::File`]): a file entry, a real folder at its path (or
-    /// nothing yet, the folder moved out, until the sync writes their
-    /// file), and a link at that path in `HEAD`'s history. Anything else
-    /// is planted.
-    fn own_mark(&self, mode: &str, path: &[u8], sparse: bool) -> bool {
+    /// in git's own sparse checkout (`sparse`), on a file not in the folder; and in a
+    /// shared set, any mark on a file entry with a real folder at its path
+    /// (or nothing yet, the folder moved out, until the sync writes the
+    /// file back): where the sync sets its own, on GitHub's file in place
+    /// of a held folder ([`InPlaceOf::File`]). Whose mark it is isn't asked
+    /// of the history, which can miss the link (a merge from a branch that
+    /// never had it): in doubt, the mark stays, since one wrongly cleared
+    /// uploads a folder the person was told stays here, and one wrongly
+    /// kept only keeps a folder here, named in the status. A mark on a
+    /// file that is there, or on anything but a file, is cleared.
+    fn own_mark(&self, mode: &str, path: &[u8], sparse: &dyn Fn() -> bool) -> bool {
         let Some(at) = place(&self.root, path) else { return false };
-        if sparse && at.is_none() {
+        // The sparse-checkout setting read only for a file not there.
+        if at.is_none() && sparse() {
             return true;
         }
-        if !self.shared || !matches!(mode, "100644" | "100755") || at == Some(false) {
-            return false;
-        }
-        let Ok(path) = std::str::from_utf8(path) else { return false };
-        let literal = format!(":(literal){path}");
-        let log = self.run(&["log", "--format=", "--raw", "--no-abbrev", "--no-renames", "HEAD", "--", &literal]);
-        log.is_ok_and(|log| {
-            String::from_utf8_lossy(&log.stdout)
-                .lines()
-                .any(|line| line.trim_start_matches(':').split(' ').take(2).any(|mode| mode == "120000"))
-        })
+        self.shared && matches!(mode, "100644" | "100755") && at != Some(false)
     }
 
     /// [`Self::clear_marks`] on the index as it is now, the first time
@@ -683,6 +850,90 @@ impl super::History {
         if let Err(err) = cleared {
             eprintln!("mtg-ai-set-creator: couldn't check the index marks in {}: {err:#}", self.root.display());
         }
+    }
+
+    /// The lines of the app's block in `info/exclude` to keep when the set
+    /// opens: those whose path has had a link in the history (where the
+    /// sync writes one: a held folder whose link, or GitHub's file over it,
+    /// went), and those naming the same folder as one of them (the disk's
+    /// spelling beside the index's). A line from elsewhere naming a folder
+    /// that never had a link (`/card/`, which would leave every new card
+    /// out of every commit, the history's included) is dropped, logged.
+    pub(super) fn holds_to_keep(&self) -> Vec<String> {
+        let written = holds_written(&self.git_dir);
+        if written.is_empty() {
+            return written;
+        }
+        // In doubt, held: a line goes only when git has read the whole
+        // history and found no link there. With no `HEAD` to read from, or
+        // git failing (it couldn't start, or ended in an error), every line
+        // stays, not remembered, asked again at the next opening.
+        let Ok(head) = self.git(&["rev-parse", "-q", "--verify", "HEAD"]) else {
+            eprintln!(
+                "mtg-ai-set-creator: kept the app's own block in {}'s info/exclude as it is: no HEAD to look through",
+                self.root.display()
+            );
+            return written;
+        };
+        let head = head.trim();
+        let answers: Vec<Option<bool>> =
+            written.iter().map(|path| had_link(&self.git_dir, head, path, || self.command())).collect();
+        let unknown: Vec<&String> = written.iter().zip(&answers).filter(|(_, a)| a.is_none()).map(|(p, _)| p).collect();
+        if !unknown.is_empty() {
+            eprintln!(
+                "mtg-ai-set-creator: kept {} line(s) of the app's own block in {}'s info/exclude that git couldn't \
+                 look up: {}",
+                unknown.len(),
+                self.root.display(),
+                unknown.iter().map(|path| path.as_str()).collect::<Vec<_>>().join(", ")
+            );
+        }
+        let linked: Vec<&String> =
+            written.iter().zip(&answers).filter(|(_, answer)| **answer != Some(false)).map(|(path, _)| path).collect();
+        let (kept, dropped): (Vec<String>, Vec<String>) = written
+            .iter()
+            .cloned()
+            .partition(|path| linked.iter().any(|linked| *linked == path || same_folder(&self.root, linked, path)));
+        if !dropped.is_empty() {
+            eprintln!(
+                "mtg-ai-set-creator: dropped {} line(s) from the app's own block in {}'s info/exclude that held \
+                 back a folder with no link in its history: {}",
+                dropped.len(),
+                self.root.display(),
+                dropped.join(", ")
+            );
+        }
+        kept
+    }
+
+    /// [`Self::clear_marks`] on the index as it is now, whenever asked: by
+    /// a sync before it looks for what changed, which a mark hides from it.
+    pub fn clear_marks_before_commit(&self) -> anyhow::Result<()> {
+        let out = self.run(&LISTING)?;
+        if !out.status.success() {
+            anyhow::bail!("git ls-files failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        }
+        self.clear_marks(&out.stdout).map(drop)
+    }
+
+    /// The files whose marks (assume-unchanged, skip-worktree) this history
+    /// cleared since this was last asked, to tell the person: a mark they
+    /// set with their own Git keeps the file's changes out of every
+    /// commit, and the app records every file of a set. Asking forgets them.
+    pub fn take_marks_cleared(&self) -> Vec<String> {
+        let mut cleared = CLEARED.lock().unwrap_or_else(|e| e.into_inner());
+        let mine: Vec<String> =
+            cleared.iter().filter(|(git_dir, _)| *git_dir == self.git_dir).map(|(_, path)| path.clone()).collect();
+        cleared.retain(|(git_dir, _)| *git_dir != self.git_dir);
+        mine
+    }
+
+    /// Whether this history from `HEAD` has had a link at exactly `path`
+    /// ([`had_link`]); no when it has no commit yet, `None` when git
+    /// couldn't say.
+    pub fn had_link(&self, path: &str) -> Option<bool> {
+        let Ok(head) = self.git(&["rev-parse", "-q", "--verify", "HEAD"]) else { return Some(false) };
+        had_link(&self.git_dir, head.trim(), path, || self.command())
     }
 
     /// The folders a person put in a link's place in this shared set, held
@@ -1018,9 +1269,9 @@ mod tests {
     /// Index marks a set's folder brought (a ZIP with its `.git`) that the
     /// app didn't set are cleared when the set opens and before a commit,
     /// so no edit is silently never recorded: assume-unchanged anywhere,
-    /// skip-worktree on a file, on a link (its placeholder rewritten), and
-    /// on a file with a folder at its path that was never a link (no false
-    /// hold). The sync's own mark stays
+    /// skip-worktree on a file that is there and on a link (its placeholder
+    /// rewritten); one on a file with a folder at its path stays, in
+    /// doubt (the folder held, not uploaded). The sync's own mark stays
     /// ([`a_folder_over_a_file_is_held_back_only_where_the_sync_left_it`]).
     /// Lines a folder brought into `info/exclude` go at opening too.
     #[test]
@@ -1045,15 +1296,14 @@ mod tests {
         // The folder as a new run of the app first opens it.
         super::forget_opened(&root.join(".git"));
         let history = History::open(&root).unwrap();
-        assert_eq!(history.folders_in_links_place().unwrap(), Vec::<String>::new(), "no false hold");
+        // In doubt, a mark on a file with a folder at its path stays: the
+        // folder is held, never uploaded unasked.
+        assert_eq!(history.folders_in_links_place().unwrap(), ["lore/page.md"]);
         history.commit("Edit").unwrap().unwrap();
         let committed = history.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
         let mut committed: Vec<&str> = committed.lines().collect();
         committed.sort();
-        assert_eq!(
-            committed,
-            ["info.txt", "lore/page.md", "lore/page.md/x.png", "lore/readme.md", "lore/world.md", "set.toml"]
-        );
+        assert_eq!(committed, ["info.txt", "lore/readme.md", "lore/world.md", "set.toml"]);
         assert_eq!(mode(&history, "lore/readme.md"), "100644");
         // Before a commit too, with the set open.
         history.git(&["update-index", "--assume-unchanged", "--", "set.toml"]).unwrap();
@@ -1186,5 +1436,242 @@ mod tests {
         let entry = entries.iter().find(|entry| entry.ends_with(b"\tlore/\xff.md")).unwrap();
         assert!(entry.starts_with(b"120000 "), "{}", String::from_utf8_lossy(entry));
         assert!(!entries.iter().any(|entry| entry.ends_with(b"/x.png")), "the folder's file stays here");
+    }
+
+    /// A commit with the sync's mark on a held file runs no more git than
+    /// one without (no look through the history per mark, at every edit).
+    #[test]
+    fn a_marked_file_costs_a_commit_nothing_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        // `lore/same.md`: a folder in a link's place, held either way.
+        fs::remove_file(root.join("lore/same.md")).unwrap();
+        fs::create_dir(root.join("lore/same.md")).unwrap();
+        fs::write(root.join("lore/same.md/x.png"), "x").unwrap();
+        let runs = |text: &str| {
+            fs::write(root.join("lore/world.md"), text).unwrap();
+            let before = crate::history::git_runs_on_this_thread();
+            history.commit("Edit").unwrap().unwrap();
+            crate::history::git_runs_on_this_thread() - before
+        };
+        let unmarked = runs("# World, one\n");
+        // `lore/theirs.md`: GitHub's file, marked, a folder of the person's
+        // in its place.
+        fs::write(root.join("lore/theirs.md"), "# Theirs\n").unwrap();
+        history.commit("Theirs").unwrap().unwrap();
+        history.git(&["update-index", "--skip-worktree", "--", "lore/theirs.md"]).unwrap();
+        fs::remove_file(root.join("lore/theirs.md")).unwrap();
+        fs::create_dir(root.join("lore/theirs.md")).unwrap();
+        fs::write(root.join("lore/theirs.md/y.png"), "y").unwrap();
+        let marked = runs("# World, two\n");
+        assert_eq!(marked, unmarked, "git runs for a commit with a marked file");
+        let committed = history.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        assert_eq!(committed.trim(), "lore/world.md");
+    }
+
+    /// A link in the history is found past a merge that matches the side
+    /// that never had it (git's simplified history misses it), read once
+    /// for the run once found, and nothing is found where nothing was.
+    #[test]
+    fn a_link_past_a_merge_is_found_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        // A branch that never had the link adds a file there; merged
+        // keeping the file.
+        let main = history.git(&["rev-parse", "HEAD"]).unwrap();
+        let page = history.run_input(&["hash-object", "-w", "--stdin"], Some(b"# A page\n".to_vec())).unwrap();
+        let page = String::from_utf8_lossy(&page.stdout).trim().to_string();
+        let index = dir.path().join("side-index");
+        let side_tree = {
+            let mut command = history.command();
+            command.env("GIT_INDEX_FILE", &index);
+            command.args(["update-index", "--add", "--cacheinfo", &format!("100644,{page},lore/readme.md")]);
+            assert!(command.status().unwrap().success());
+            let mut command = history.command();
+            command.env("GIT_INDEX_FILE", &index).arg("write-tree");
+            String::from_utf8_lossy(&command.output().unwrap().stdout).trim().to_string()
+        };
+        let side = history.git(&["commit-tree", &side_tree, "-m", "A page"]).unwrap();
+        history.git(&["read-tree", main.trim()]).unwrap();
+        history.git(&["update-index", "--cacheinfo", &format!("100644,{page},lore/readme.md")]).unwrap();
+        let tree = history.git(&["write-tree"]).unwrap();
+        let merge = history
+            .git(&["commit-tree", tree.trim(), "-p", main.trim(), "-p", side.trim(), "-m", "Merge, keeping the page"])
+            .unwrap();
+        history.git(&["update-ref", "HEAD", merge.trim()]).unwrap();
+        let simplified = history.git(&["log", "--format=", "--raw", "HEAD", "--", "lore/readme.md"]).unwrap();
+        assert!(!simplified.contains("120000"), "git's simplified history misses it: {simplified}");
+        let before = crate::history::git_runs_on_this_thread();
+        assert_eq!(history.had_link("lore/readme.md"), Some(true));
+        assert_eq!(history.had_link("lore/readme.md"), Some(true));
+        // A `rev-parse` each, and one look through the history.
+        assert_eq!(crate::history::git_runs_on_this_thread() - before, 3);
+        assert_eq!(history.had_link("lore/world.md"), Some(false));
+    }
+
+    /// A line in the app's block of `info/exclude` from elsewhere, naming a
+    /// folder that never had a link (`card`), is dropped when the set opens:
+    /// a new card is committed. One whose path had a link stays.
+    #[test]
+    fn a_planted_hold_line_on_an_ordinary_folder_is_dropped_at_opening() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        let block = super::holds_block(&["card".to_string(), "lore/same.md".to_string()]);
+        fs::write(root.join(".git/info/exclude"), format!("{}{block}", crate::history::EXCLUDE)).unwrap();
+        fs::create_dir_all(root.join("card")).unwrap();
+        fs::write(root.join("card/new.toml"), "name = \"New\"\n").unwrap();
+        let history = History::open(&root).unwrap();
+        assert_eq!(super::holds_written(&root.join(".git")), ["lore/same.md"]);
+        history.commit("New card").unwrap().unwrap();
+        let committed = history.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        assert_eq!(committed.trim(), "card/new.toml");
+    }
+
+    /// The files whose marks a commit cleared are there to tell, once.
+    #[test]
+    fn cleared_marks_are_told_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("set");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("set.toml"), "name = \"A\"\n").unwrap();
+        let history = History::open(&root).unwrap();
+        history.commit("First").unwrap().unwrap();
+        history.git(&["update-index", "--assume-unchanged", "--", "set.toml"]).unwrap();
+        fs::write(root.join("set.toml"), "name = \"B\"\n").unwrap();
+        history.commit("Edit").unwrap().unwrap();
+        assert_eq!(history.take_marks_cleared(), ["set.toml"]);
+        assert_eq!(history.take_marks_cleared(), Vec::<String>::new());
+    }
+
+    /// An ignore file a set's own config names (a ZIP's `.git/config`),
+    /// ignoring everything: the app's commits don't read it, and a new
+    /// card is committed.
+    #[test]
+    fn an_ignore_file_the_sets_config_names_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        let ignore = dir.path().join("ignore-everything");
+        fs::write(&ignore, "*\n").unwrap();
+        history.git(&["config", "core.excludesFile", &ignore.to_string_lossy()]).unwrap();
+        fs::create_dir_all(root.join("card")).unwrap();
+        fs::write(root.join("card/new.toml"), "name = \"New\"\n").unwrap();
+        history.commit("New card").unwrap().unwrap();
+        let committed = history.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        assert_eq!(committed.trim(), "card/new.toml");
+    }
+
+    /// The ignore file the app's git reads is git's default one, in the
+    /// home its git starts with, as before the pin: a pattern there still
+    /// keeps a file out of the history; one in a global ignore file the
+    /// person's config names (here, `GIT_CONFIG_GLOBAL` and the home's
+    /// `.gitconfig`) never did and still doesn't.
+    #[test]
+    fn the_ignore_file_read_is_gits_default_one_not_a_global_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let root = history.root().to_path_buf();
+        let home = dir.path().join("home");
+        fs::create_dir_all(home.join(".config/git")).unwrap();
+        fs::write(home.join(".config/git/ignore"), "*.png\n").unwrap();
+        let global_ignore = dir.path().join("global-ignore");
+        fs::write(&global_ignore, "*.toml\n").unwrap();
+        let global = format!("[core]\n\texcludesFile = {}\n", global_ignore.display());
+        fs::write(home.join(".gitconfig"), &global).unwrap();
+        fs::write(dir.path().join("gitconfig"), &global).unwrap();
+        fs::create_dir_all(root.join("card")).unwrap();
+        fs::write(root.join("card/new.toml"), "name = \"New\"\n").unwrap();
+        fs::write(root.join("card/new.png"), "png").unwrap();
+        let config = dir.path().join("gitconfig");
+        let env = [
+            ("HOME", Some(home.as_os_str())),
+            ("XDG_CONFIG_HOME", None),
+            ("GIT_CONFIG_GLOBAL", Some(config.as_os_str())),
+        ];
+        crate::git::with_env(&env, || history.commit("New card").unwrap().unwrap());
+        let committed = history.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        assert_eq!(committed.trim(), "card/new.toml");
+    }
+
+    /// A shared set whose block in `info/exclude` holds `card` (never a
+    /// link) and `lore/same.md` (a link once).
+    fn set_with_hold_lines(dir: &Path) -> std::path::PathBuf {
+        let history = set_with_placeholders(dir);
+        let root = history.root().to_path_buf();
+        for folder in ["card", "lore/same.md"] {
+            let at = root.join(folder);
+            if at.is_file() {
+                fs::remove_file(&at).unwrap();
+            }
+            fs::create_dir_all(&at).unwrap();
+        }
+        super::write_holds(&root.join(".git"), &["card".to_string(), "lore/same.md".to_string()]).unwrap();
+        root
+    }
+
+    /// A folder whose `git` fails at every `git log` and runs the real one
+    /// for anything else; the `PATH` that finds it first.
+    fn git_failing_at_log(dir: &Path) -> std::ffi::OsString {
+        let real = std::process::Command::new("sh").args(["-c", "command -v git"]).output().unwrap();
+        let real = String::from_utf8_lossy(&real.stdout).trim().to_string();
+        let bin = dir.join("failing-bin");
+        fs::create_dir_all(&bin).unwrap();
+        let script = format!(
+            "#!/bin/sh\nfor arg in \"$@\"; do if [ \"$arg\" = log ]; then exit 128; fi; done\nexec '{real}' \"$@\"\n"
+        );
+        crate::git::write_program(&bin.join("git"), &script);
+        let mut path = bin.into_os_string();
+        path.push(":");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
+        path
+    }
+
+    /// When git can't look through the history (every `git log` failing),
+    /// opening the set keeps every line of the block, a line never a link's
+    /// included, and doesn't take that for an answer: once git works, the
+    /// line that never had a link goes and the other stays.
+    #[test]
+    fn hold_lines_stay_while_git_cant_say() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = set_with_hold_lines(dir.path());
+        let path = git_failing_at_log(dir.path());
+        crate::git::with_env(&[("PATH", Some(path.as_os_str()))], || {
+            History::open(&root).unwrap();
+        });
+        assert_eq!(super::holds_written(&root.join(".git")), ["card", "lore/same.md"], "in doubt, held");
+        History::open(&root).unwrap();
+        assert_eq!(super::holds_written(&root.join(".git")), ["lore/same.md"], "not remembered as never a link");
+    }
+
+    /// A set with no commit yet (no `HEAD` to look through): every line of
+    /// the block stays.
+    #[test]
+    fn hold_lines_stay_with_no_head() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("set");
+        fs::create_dir_all(root.join("art")).unwrap();
+        for args in [&["init", "-q", "--initial-branch=main"][..], &["config", "mtg.sync", "true"]] {
+            let output = crate::git::command().current_dir(&root).args(args).output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        }
+        super::write_holds(&root.join(".git"), &["art".to_string()]).unwrap();
+        History::open(&root).unwrap();
+        assert_eq!(super::holds_written(&root.join(".git")), ["art"]);
+    }
+
+    /// A git that can't start says nothing: unknown, not "never a link",
+    /// and not remembered.
+    #[test]
+    fn a_git_that_cant_start_is_no_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = set_with_placeholders(dir.path());
+        let head = history.git(&["rev-parse", "HEAD"]).unwrap();
+        let git_dir = history.root().join(".git");
+        let nowhere = || std::process::Command::new(dir.path().join("no-such-git"));
+        assert_eq!(super::had_link(&git_dir, head.trim(), "lore/world.md", nowhere), None);
+        assert_eq!(history.had_link("lore/world.md"), Some(false), "asked again, answered");
+        assert_eq!(history.had_link("lore/readme.md"), Some(true));
     }
 }

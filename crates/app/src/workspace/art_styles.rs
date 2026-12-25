@@ -144,9 +144,14 @@ impl Workspace {
         let (mut changed, mut failed) = (0, None);
         for path in &cards {
             let tab = self.card_tab_for(path, cx);
-            let text = match &tab {
-                Some(tab) => tab.read(cx).text(cx),
-                None => std::fs::read_to_string(path).unwrap_or_default(),
+            // Never a style alone over a card that couldn't be read.
+            let text = match self.text_to_change(path, cx) {
+                Ok(Some(text)) => text,
+                Ok(None) => continue,
+                Err(err) => {
+                    failed = Some(format!("Couldn't set the style: {err:#}"));
+                    continue;
+                }
             };
             let has = card::Card::from_toml(&text).is_ok_and(|card| card.art_style.as_deref() == Some(style));
             if has {

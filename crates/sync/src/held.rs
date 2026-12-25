@@ -31,6 +31,12 @@ fn in_set(root: &Path, path: &str) -> Option<std::path::PathBuf> {
     Some(root.join(path))
 }
 
+/// Whether a real folder (not a link to one) is at `path` (a held file's)
+/// in the set's folder, reached through no link.
+pub(crate) fn folder_at(root: &Path, path: &str) -> bool {
+    in_set(root, path).is_some_and(|at| at.symlink_metadata().is_ok_and(|meta| meta.is_dir()))
+}
+
 /// The bytes of `paths` in the set's folder: of those that are files of
 /// the set, reached through no link ([`in_set`]); a link itself isn't
 /// read through.
@@ -59,7 +65,9 @@ pub(crate) fn write(root: &Path, path: &str, bytes: Option<&[u8]>) -> anyhow::Re
                 card::project::atomic_write_bytes(&file, bytes)?;
             }
         }
-        // Nothing there, or a file where its folder would be: gone already.
+        // Nothing there, a file where its folder would be, or a folder the
+        // person put in its place: the file is gone already.
+        None if folder_at(root, path) => {}
         None => match std::fs::remove_file(&file) {
             Err(err) if !matches!(err.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => {
                 return Err(err.into());

@@ -68,12 +68,14 @@ pub struct CopiedLink {
 /// print runs, boosters, goals and art styles all come along.
 ///
 /// A link is made again, nothing behind it copied: one leading out of the
-/// set points where the original's really leads, by its absolute path (a
-/// relative one would lead elsewhere from the copy), so the copy shares
-/// that folder with the original, and its bar asks about it as about any
-/// link out (an allowance is for the original's folder, not the copy's);
-/// one leading nowhere now points where the original's would lead; one
-/// inside the set leads to the same place in the copy. The links, and
+/// set points where the original's really leads, so the copy shares that
+/// folder with the original, and its bar asks about it as about any link
+/// out (an allowance is for the original's folder, not the copy's). With
+/// the original link's own text when that leads to the same place from the
+/// copy (a relative link, the copy beside the original), else by the
+/// absolute path (no home folder's name written into a copy that needn't
+/// have it); one leading nowhere now points where the original's would
+/// lead, likewise; one inside the set leads to the same place in the copy. The links, and
 /// what became of each ([`CopiedLink`]); one that can't be made is left
 /// out and said, never the copy failed for it.
 pub fn copy_content(from: &Path, to: &Path) -> anyhow::Result<Vec<CopiedLink>> {
@@ -137,11 +139,23 @@ impl Copy<'_> {
         let target = match (inside, text.is_relative()) {
             (true, true) => text,
             (true, false) => self.to.join(leads.strip_prefix(&self.from_real).unwrap_or(Path::new(""))),
+            (false, _) if leads_from(at, &text, there) == leads => text,
             (false, _) => leads,
         };
         let dir = std::fs::metadata(link).map_or_else(|_| was_folder_link(link), |meta| meta.is_dir());
         let failed = make_link(&target, at, dir).err().map(|err| err.to_string());
         self.links.push(CopiedLink { rel, target, outside: !inside, there, failed });
+    }
+}
+
+/// Where the link text `text` leads from a link at `at`: really, when
+/// `there` (what the original's leads to is there), else as text.
+fn leads_from(at: &Path, text: &Path, there: bool) -> PathBuf {
+    let parent = at.parent().map(crate::platform::canonical_or_same).unwrap_or_default();
+    let joined = parent.join(text);
+    match there {
+        true => crate::platform::canonical(&joined).unwrap_or_else(|_| lexical(&joined)),
+        false => lexical(&joined),
     }
 }
 

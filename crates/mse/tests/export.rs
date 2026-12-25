@@ -372,6 +372,31 @@ fn what_is_outside_the_set_is_left_out_and_said() {
     assert!(said.iter().any(|w| w.contains("symbol ../symbol.svg is outside the set")), "{said:?}");
 }
 
+/// Art and a set symbol named like a Windows device (`aux.png`) are in the
+/// set, but can't be files on Windows: left out, and said so, not called
+/// outside the set.
+#[test]
+fn art_named_like_a_windows_device_is_said_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    std::fs::write(root.join("card art/aux.png"), [&b"\x89PNG\r\n\x1a\n"[..], &[0; 56]].concat()).unwrap();
+    std::fs::write(root.join("con.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>").unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\nsymbol = \"con.svg\"\n").unwrap();
+    std::fs::write(
+        root.join("card/bear.toml"),
+        "name = \"Bear\"\ntype_line = \"Creature\"\nart = \"card art/aux.png\"\n",
+    )
+    .unwrap();
+    let report = mse::export(&root, &dir.path().join("out.mse-set"), &ExportOptions::default()).unwrap();
+    let said: Vec<String> = report.warnings.iter().map(|w| format!("{:?}: {}", w.card, w.message)).collect();
+    assert!(!said.iter().any(|w| w.contains("outside")), "{said:?}");
+    let device = "a name Windows keeps for a device";
+    assert!(said.iter().any(|w| w.contains("Bear") && w.contains("aux.png") && w.contains(device)), "{said:?}");
+    assert!(said.iter().any(|w| w.contains("symbol con.svg") && w.contains(device)), "{said:?}");
+}
+
 /// An import into a set whose card folder is a link out of it nobody
 /// allowed on this computer writes nothing there and says why.
 #[cfg(unix)]

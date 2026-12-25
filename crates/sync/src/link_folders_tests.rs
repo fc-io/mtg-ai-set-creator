@@ -857,3 +857,97 @@ fn their_link_in_the_way_is_named_as_a_link() {
     let Outcome::Failed(said) = &outcome else { panic!("{outcome:?}") };
     assert!(said.starts_with("“card art/Up.png” is a folder of yours here, and a link on GitHub"), "{said}");
 }
+
+/// Their file comes from a branch on GitHub that never had the link, merged
+/// there with plain git keeping the file: the sync's mark on it stays at
+/// Carol's next commits (the history, simplified at that merge, shows no
+/// link), so neither their file is recorded deleted nor her folder
+/// uploaded.
+#[test]
+fn their_file_merged_from_a_branch_without_the_link_keeps_the_folder_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    a_folder_in_place(&carol, &[("Wolf.png", "wolf")]);
+    assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+    let dave = dir.path().join("dave");
+    let mut command = git::command(None);
+    command.args(["-c", "core.symlinks=true", "clone", "-q", &remote]).arg(&dave);
+    git::output(command, "clone").unwrap();
+    let dave = Repo::new(&dave);
+    let who = ["-c", "user.name=Dave", "-c", "user.email=dave@example.com", "-c", "core.symlinks=true"];
+    let git = |args: &[&str]| dave.git(&[&who[..], args].concat());
+    let added = git(&["log", "--format=%H", "--diff-filter=A", "--", "card art"]).unwrap();
+    let before_link = format!("{}^", added.lines().last().unwrap());
+    git(&["checkout", "-q", "-b", "side", &before_link]).unwrap();
+    std::fs::write(dave.root.join("card art"), "their text").unwrap();
+    git(&["add", "card art"]).unwrap();
+    git(&["commit", "-q", "-m", "A file of theirs"]).unwrap();
+    git(&["checkout", "-q", "main"]).unwrap();
+    assert!(!dave.run(&[&who[..], &["merge", "-q", "--no-edit", "side"][..]].concat()).unwrap().status.success());
+    // Settled by hand, keeping their file: every unmerged path dropped,
+    // their file added at the link's path.
+    let unmerged = git(&["ls-files", "-u", "-z"]).unwrap();
+    let mut paths: Vec<&str> =
+        unmerged.split('\0').filter_map(|entry| entry.split_once('\t').map(|(_, p)| p)).collect();
+    paths.dedup();
+    for path in paths {
+        git(&["rm", "-q", "--cached", "--", path]).unwrap();
+    }
+    git(&["clean", "-fdq"]).unwrap();
+    let at = dave.root.join("card art");
+    if at.symlink_metadata().is_ok() {
+        std::fs::remove_file(&at).unwrap();
+    }
+    std::fs::write(&at, "their text").unwrap();
+    git(&["add", "card art"]).unwrap();
+    git(&["commit", "-q", "--no-edit"]).unwrap();
+    git(&["push", "-q", "origin", "HEAD:refs/heads/main"]).unwrap();
+    assert!(on_github(&remote, "card art").starts_with("100644 "));
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Synced { pushed: false, .. }), "{outcome:?}");
+    let index = carol.repo.git(&["ls-files", "-s", "-v", "--", "card art"]).unwrap();
+    assert!(index.starts_with("S 100644 "), "{index}");
+    // Told as GitHub's file where the link was: found past the merge.
+    let said = told(&carol).unwrap_or_default();
+    assert!(said.contains("GitHub now has a file “card art” where the link was"), "{said}");
+    // Her next edit, committed, and a sync.
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    carol.history.lock().unwrap().commit("Edit").unwrap().unwrap();
+    let committed = carol.repo.git(&["show", "--name-status", "--format=", "HEAD"]).unwrap();
+    assert_eq!(committed.trim(), "M\tcard/serra_angel.toml");
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(on_github(&remote, "card art").starts_with("100644 "), "their file stays");
+    assert_eq!(under_on_github(&remote, "card art"), Vec::<String>::new(), "her folder stays here");
+}
+
+/// A mark from elsewhere on a file with no link in its history, a folder of
+/// Carol's at its path: the folder is held (in doubt), and the note says
+/// what it is, not that GitHub put a file where a link was.
+#[test]
+fn a_marked_file_with_no_link_in_its_history_is_told_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("notes", "their notes");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    told(&carol);
+    carol.repo.git(&["update-index", "--skip-worktree", "--", "notes"]).unwrap();
+    std::fs::remove_file(carol.root.join("notes")).unwrap();
+    carol.write("notes/mine.md", "mine");
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+    let said = told(&carol).unwrap();
+    assert!(said.starts_with("“notes” is a file in this set's repository, marked in Git to be left alone"), "{said}");
+    assert_eq!(under_on_github(&remote, "notes"), Vec::<String>::new());
+    assert!(on_github(&remote, "notes").starts_with("100644 "));
+}
+
+/// A name moved aside at the set's top is numbered past every version on
+/// disk there, as one in a folder is.
+#[test]
+fn a_top_level_name_moved_aside_is_numbered_past_the_disks() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Bear.png"), "mine").unwrap();
+    std::fs::write(dir.path().join("Bear-5.png"), "an old version").unwrap();
+    let to = crate::link_folders::aside_name(dir.path(), "Bear.png", &[], &Default::default()).unwrap();
+    assert_eq!(to, "Bear-6.png");
+}

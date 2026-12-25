@@ -66,7 +66,7 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             out.art.extend(art.into_iter().map(|n| (path.clone(), n)));
         }
         AgentAction::UpdateCard { path, text } => {
-            let old = std::fs::read_to_string(&path).unwrap_or_default();
+            let old = card::platform::read_text(&path)?;
             let text = card::rename::keep_art(root, &old, &text);
             let (text, copied) = own_art_text(root, &path, &old, text)?;
             files::atomic_write(&path, &text)?;
@@ -77,7 +77,9 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             out.applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
         }
         AgentAction::WriteLore { path, text } => {
-            let old = std::fs::read_to_string(&path).ok();
+            // A page there that can't be read isn't a new one: never
+            // replaced (nor deleted by Undo as one created).
+            let old = card::platform::read_text_to_change(&path)?;
             if let Some(dir) = path.parent() {
                 card::links::create_dir_all(dir)?;
             }
@@ -110,7 +112,7 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
                     out.failed.push(format!("{}: archiving isn't carried out headless", card::paths::rel(root, &path)));
                     continue;
                 };
-                let old = std::fs::read_to_string(&path).ok();
+                let old = card::platform::read_text_to_change(&path)?;
                 if let Some(dir) = path.parent() {
                     card::links::create_dir_all(dir)?;
                 }
@@ -280,5 +282,31 @@ mod tests {
         assert_eq!(out.art, vec![(root.join("card/ember_hound.toml"), 2)]);
         let verbs: Vec<_> = out.applied.iter().map(|chip| chip.verb).collect();
         assert!(verbs.contains(&"Renamed") && verbs.contains(&"Created") && verbs.contains(&"Updated"), "{verbs:?}");
+    }
+
+    /// A card or lore page there that can't be read (here saved as
+    /// Latin-1) is never written over: what the agent made of it would
+    /// replace what nobody saw, and Undo would put back nothing or delete
+    /// the page as one it made.
+    #[test]
+    fn a_file_that_cant_be_read_is_never_written_over() {
+        let dir = set();
+        let root = dir.path();
+        let (card, page) = (root.join("card/serra_angel.toml"), root.join("lore/world.md"));
+        let latin1 = b"name = \"Serra Angel\"\nflavor_text = \"Bj\xe4ra\"\n".to_vec();
+        std::fs::write(&card, &latin1).unwrap();
+        std::fs::create_dir_all(root.join("lore")).unwrap();
+        std::fs::write(&page, b"# The World\n\nBj\xe4ra.\n").unwrap();
+        let out = apply(
+            root,
+            vec![
+                AgentAction::UpdateCard { path: card.clone(), text: ANGEL.to_string() },
+                AgentAction::WriteLore { path: page.clone(), text: "# The World\n\nRewritten.\n".to_string() },
+            ],
+        );
+        assert!(out.applied.is_empty(), "{:?}", out.applied);
+        assert_eq!(out.failed.len(), 2, "{:?}", out.failed);
+        assert_eq!(std::fs::read(&card).unwrap(), latin1);
+        assert_eq!(std::fs::read(&page).unwrap(), b"# The World\n\nBj\xe4ra.\n");
     }
 }

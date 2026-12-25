@@ -477,11 +477,56 @@ fn an_unreadable_merge_state_holds_what_it_held() {
     let outcome = carol.sync();
     let Outcome::Failed(said) = &outcome else { panic!("{outcome:?}") };
     assert!(said.starts_with("The changes waiting to be settled in this set"), "{said}");
+    // What it holds, why it can't be read, what dropping it does, and where
+    // the file is for one who doesn't use Terminal.
+    assert!(said.contains("stay as they are here (card/serra_angel.toml)"), "{said}");
+    assert!(said.contains("The file holding them is damaged"), "{said}");
+    assert!(said.contains("your version of each of these files will then replace GitHub's"), "{said}");
+    assert!(said.contains(&MergeState::path(&carol.root).display().to_string()) && said.contains("⇧⌘."), "{said}");
     assert!(card::history::held(&carol.root).contains(&"card/serra_angel.toml".to_string()));
+    // Written by a newer version: a choice this one doesn't know.
+    let mut state: serde_json::Value = serde_json::from_str(&{
+        let mut fine = MergeState::default();
+        fine.files.push(crate::conflict::FileConflict {
+            path: "card/serra_angel.toml".into(),
+            base: None,
+            mine: None,
+            theirs: None,
+            kind: Kind::Text,
+            who: String::new(),
+            fields: Default::default(),
+            resolution: None,
+        });
+        serde_json::to_string(&fine).unwrap()
+    })
+    .unwrap();
+    state["files"][0]["resolution"] = serde_json::json!("KeepNewest");
+    std::fs::write(MergeState::path(&carol.root), state.to_string()).unwrap();
+    let Outcome::Failed(said) = carol.sync() else { panic!("should stop") };
+    assert!(said.contains("A newer version of the app wrote them: sync with that version"), "{said}");
     let mut command = git::command(None);
     command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
     assert!(git::output(command, "show").unwrap().contains("His."), "never hers over his");
     assert!(carol.read("card/serra_angel.toml").contains("Hers, again."));
+}
+
+/// A card Carol marked with her own Git to be left alone, then edited: the
+/// mark is cleared, the edit goes up, and she is told why.
+#[test]
+fn a_mark_the_person_set_is_cleared_and_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    crate::app_dir::take_left_out(&carol.root);
+    carol.repo.git(&["update-index", "--assume-unchanged", "--", "card/serra_angel.toml"]).unwrap();
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:card/serra_angel.toml"]);
+    assert!(git::output(command, "show").unwrap().contains("Hers."));
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root)).unwrap_or_default();
+    assert!(told.starts_with("“card/serra_angel.toml” was marked in Git to be left alone"), "{told}");
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: false, .. }));
+    assert_eq!(crate::app_dir::take_left_out(&carol.root), Vec::new(), "once");
 }
 
 /// A note about links can't fail a sync once its files are in place: with

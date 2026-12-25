@@ -48,7 +48,7 @@ use std::path::Path;
 use card::{Card, SetMeta};
 use image::RgbaImage;
 
-pub use cache::cache_key;
+pub use cache::{cache_key, cache_key_at};
 pub use class::level_line;
 pub use faces::{chapter, drawn_face};
 pub use layout::Layout;
@@ -57,8 +57,9 @@ pub use sheet::{symbol_sheet, symbol_sheet_with};
 pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
-/// Part of every cache key: bump it when the output changes.
-pub const RENDERER_VERSION: u32 = 18;
+/// Part of every cache key: bump it when the output changes. 19: art
+/// drawn as its EXIF orientation says (a phone's photo upright).
+pub const RENDERER_VERSION: u32 = 19;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {

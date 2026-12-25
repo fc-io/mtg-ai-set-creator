@@ -27,11 +27,27 @@ pub(super) fn relative(root: &Path, path: &Path) -> Option<String> {
 }
 
 impl Workspace {
-    /// A set file's text as it is now: its tab's, else the file's.
+    /// A set file's text as it is now: its tab's, else the file's; none
+    /// when it isn't there or can't be read (its tab's text then is none
+    /// of the file's).
     pub(super) fn current_text(&self, path: &Path, cx: &App) -> Option<String> {
+        self.text_to_change(path, cx).ok().flatten()
+    }
+
+    /// A set file's text for a change that writes it back: its tab's, else
+    /// the file's; `None` when it isn't there, and an error when it is but
+    /// couldn't be read (by its tab when it opened, or now), so the change
+    /// never writes what it made of nothing over it.
+    pub(crate) fn text_to_change(&self, path: &Path, cx: &App) -> anyhow::Result<Option<String>> {
+        let name = card::paths::rel(&self.root(cx), path);
         match self.card_tab_for(path, cx) {
-            Some(tab) => Some(tab.read(cx).text(cx)),
-            None => std::fs::read_to_string(path).ok(),
+            Some(tab) => match tab.read(cx).unreadable() {
+                Some(why) => anyhow::bail!("{name} {why}"),
+                None => Ok(Some(tab.read(cx).text(cx))),
+            },
+            None => {
+                card::platform::read_text_to_change(path).map_err(|err| anyhow::anyhow!("{name} can't be read ({err})"))
+            }
         }
     }
 

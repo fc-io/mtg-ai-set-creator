@@ -279,6 +279,39 @@ mod tests {
         assert_eq!(urls, files, "each entry points at its own image");
     }
 
+    /// A render cached before art was drawn as its EXIF orientation says
+    /// (renderer 18) is never served: a card with a phone's photo was in
+    /// the cache on its side, and print and the export read renders from
+    /// there, so it stayed sideways until its text or art changed.
+    #[test]
+    fn a_render_cached_before_art_was_drawn_upright_is_never_served() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, cache) = (dir.path().join("set"), dir.path().join("cache"));
+        std::fs::create_dir_all(root.join("card")).unwrap();
+        std::fs::create_dir_all(root.join("card art")).unwrap();
+        std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+        std::fs::write(root.join("card/bear.toml"), "name = \"Bear\"\nart = \"card art/bear.jpg\"\n").unwrap();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+            .encode_image(&image::RgbImage::new(16, 8))
+            .unwrap();
+        let mut exif = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01".to_vec();
+        exif.extend_from_slice(&[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
+        let turned =
+            [&jpeg[..2], &[0xFF, 0xE1], &u16::try_from(exif.len() + 2).unwrap().to_be_bytes(), &exif, &jpeg[2..]];
+        std::fs::write(root.join("card art/bear.jpg"), turned.concat()).unwrap();
+        let set = card::project::load_set(&root).unwrap();
+        let card = set.parse_card(&std::fs::read_to_string(root.join("card/bear.toml")).unwrap()).unwrap();
+        let opts = card_render::RenderOptions::default();
+        let sideways = image::RgbaImage::from_pixel(744, 1039, image::Rgba([1, 2, 3, 255]));
+        let then = card_render::cache_key_at(&card, &set, &root, &opts, 18);
+        crate::card_image::store::save_disk(&cache, &then, &sideways).unwrap();
+        assert!(
+            super::from_disk_cache(&cache, &card, &set, &root, &opts).is_none(),
+            "the render from before was served"
+        );
+    }
+
     /// Print reads a card's render from the disk cache as the export
     /// does: with every render a print draws in the cache (as the app
     /// saves them), the PDF is byte for byte the one drawn without it, at

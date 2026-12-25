@@ -74,6 +74,10 @@ struct FileView {
     ai: Ai,
 }
 
+/// What the page says once when choices made earlier were set aside.
+pub(crate) const RESET_NOTICE: &str = "Choices made earlier for these files were set aside and need making again: the \
+     app couldn't tell it made them (the set was moved or renamed, or the record of them couldn't be kept).";
+
 pub struct ResolveView {
     root: PathBuf,
     path: PathBuf,
@@ -83,6 +87,11 @@ pub struct ResolveView {
     /// Finish and Sync is under way.
     finishing: bool,
     error: Option<String>,
+    /// Said once on the page: choices made earlier were set aside
+    /// (`MergeState::choices_reset`).
+    notice: Option<String>,
+    /// Whether that was said already, for this page.
+    told_reset: bool,
     scroll: ScrollHandle,
     /// The values, selectable.
     text: crate::selectable::Pane,
@@ -103,6 +112,8 @@ impl ResolveView {
             files: Vec::new(),
             finishing: false,
             error: None,
+            notice: None,
+            told_reset: false,
             scroll: ScrollHandle::new(),
             text: crate::selectable::Pane::new(cx),
             merge_all: None,
@@ -121,6 +132,10 @@ impl ResolveView {
         self.merge_all = None;
         self.state = MergeState::load(&self.root);
         let state = self.state.clone().unwrap_or_default();
+        if state.choices_reset && !self.told_reset {
+            self.told_reset = true;
+            self.notice = Some(RESET_NOTICE.to_string());
+        }
         let preview_dir = self.root.join(".mtg/sync/preview");
         self.files = state
             .files
@@ -135,7 +150,7 @@ impl ResolveView {
                 // in the set's folder, which a ZIP of one can bring.
                 let who = if file.who.is_empty() { state.their_name.clone() } else { file.who.clone() };
                 let who = sync::app_dir::clean(&who, sync::app_dir::NOTED_CHARS);
-                let description = conflict::describe(file, base.as_deref(), mine.as_deref(), theirs.as_deref(), &who);
+                let description = state.describe_file(file, base.as_deref(), mine.as_deref(), theirs.as_deref(), &who);
                 let description = sync::app_dir::clean(&description, 4 * sync::app_dir::NOTED_CHARS);
                 let merge = (file.kind == Kind::Fields).then(|| field_merge(&self.repo, file)).flatten();
                 let image = |oid: &Option<String>| -> Option<PathBuf> {

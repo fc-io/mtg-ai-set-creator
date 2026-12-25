@@ -42,7 +42,16 @@ pub fn slug(name: &str, sep: char, fallback: &str) -> String {
     if slug.ends_with(sep) {
         slug.pop();
     }
-    if slug.is_empty() { fallback.into() } else { slug }
+    if slug.is_empty() {
+        return fallback.into();
+    }
+    // A name Windows keeps for a device (`aux`, `con`, `com1`) is no file
+    // name there: a card named Aux is `aux_card.toml`.
+    if crate::platform::is_device_name(&slug) {
+        slug.push(sep);
+        slug.push_str(fallback);
+    }
+    slug
 }
 
 /// `ch` as one plain letter: the first of [`fold`]'s (`ä` → `a`,

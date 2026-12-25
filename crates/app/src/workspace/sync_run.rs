@@ -283,8 +283,10 @@ impl Workspace {
         !pulled.is_empty()
     }
 
-    /// The cloud: how the set stands with GitHub, and what clicking does.
-    pub(super) fn render_sync_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The cloud's words, color and tooltip: how the set stands with GitHub,
+    /// with the folders kept on this computer beside them
+    /// ([`Self::render_sync_status`]).
+    pub(super) fn sync_status_words(&self, cx: &App) -> (String, Hsla, String) {
         let colors = theme::colors(cx);
         let shared = self.sync.status.shared;
         let warn: Hsla = rgb(0xdec184).into();
@@ -353,6 +355,20 @@ impl Workspace {
             Some(kept) if shared && copy.is_none() => format!("{tip}. {kept}"),
             _ => tip,
         };
+        // And in the bar itself, not only on hover.
+        let label = match sync_notice::kept_label(&status.kept_folders) {
+            Some(kept) if shared && copy.is_none() => format!("{label} · {kept}"),
+            _ => label,
+        };
+        (label, color, tip)
+    }
+
+    /// The cloud: how the set stands with GitHub, and what clicking does.
+    pub(super) fn render_sync_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let colors = theme::colors(cx);
+        let status = &self.sync.status;
+        let copy = self.copy_status();
+        let (label, color, tip) = self.sync_status_words(cx);
         let copy = copy.is_some();
         let unfinished = status.unfinished;
         let conflicts = status.conflicts > 0;

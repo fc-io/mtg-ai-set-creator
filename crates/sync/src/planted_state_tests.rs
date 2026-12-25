@@ -187,3 +187,117 @@ fn choices_made_before_a_restart_still_count() {
     assert_eq!(MergeState::load(&carol.root).unwrap().files[0].resolution, None);
     crate::conflict::TEST_CHOICES_DIR.with(|at| *at.borrow_mut() = None);
 }
+
+/// A real conflict on a file whose name holds a tab stays waiting: the
+/// next sync neither drops it nor commits Carol's version over Fredrik's.
+#[test]
+fn a_conflict_on_a_name_with_a_tab_stays_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    let name = "lore/notes\twith a tab.md";
+    fredrik.write(name, "# Notes\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    fredrik.write(name, "# Notes\n\nHis.\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write(name, "# Notes\n\nHers.\n");
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    assert_eq!(MergeState::load(&carol.root).map(|state| state.files[0].path.clone()).as_deref(), Some(name));
+    carol.write(name, "# Notes\n\nHers, again.\n");
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", &format!("main:{name}")]);
+    assert!(git::output(command, "show").unwrap().contains("His."), "never hers over his");
+}
+
+/// A conflicted file Carol has since made a folder of the same name: held
+/// and asked about, not dropped; nothing of the folder goes up, and GitHub
+/// keeps Fredrik's file.
+#[test]
+fn a_conflicted_file_made_a_folder_stays_held_and_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("lore/notes.md", "# Notes\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    fredrik.write("lore/notes.md", "# Notes\n\nHis.\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("lore/notes.md", "# Notes\n\nHers.\n");
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    std::fs::remove_file(carol.root.join("lore/notes.md")).unwrap();
+    carol.write("lore/notes.md/mine.md", "mine");
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Conflicts { count: 1, .. }), "{outcome:?}");
+    let state = MergeState::load(&carol.root).unwrap();
+    assert_eq!(state.files[0].path, "lore/notes.md");
+    assert_eq!(state.files[0].kind, Kind::DeletedByMe, "asked: no file of hers there now");
+    let said = state.describe_file(&state.files[0], None, None, Some("# Notes\n\nHis.\n"), "Fredrik");
+    assert!(said.contains(": you put a folder in its place, Fredrik changed it"), "{said}");
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["ls-tree", "-r", "--name-only", "main", "--", "lore"]);
+    let on = git::output(command, "ls-tree").unwrap();
+    assert!(on.contains("lore/notes.md\n") && !on.contains("lore/notes.md/"), "{on}");
+    assert_eq!(status(&carol.repo).outgoing, 0, "nothing of the folder counted to go up");
+}
+
+/// Choices set aside (the record of them gone: the set moved, the record
+/// not kept) are said to be; and a finished merge leaves no record behind
+/// the app's settings.
+#[test]
+fn choices_set_aside_are_said_and_a_finished_merge_leaves_no_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join("app settings/merge-choices");
+    crate::conflict::TEST_CHOICES_DIR.with(|at| *at.borrow_mut() = Some(kept.clone()));
+    let (fredrik, carol, _remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "His."));
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Hers."));
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let mut state = MergeState::load(&carol.root).unwrap();
+    assert!(!state.choices_reset);
+    state.files[0].resolution = Some(Resolution::Mine);
+    state.save(&carol.root).unwrap();
+    assert_eq!(std::fs::read_dir(&kept).unwrap().count(), 1, "the record kept");
+    // The record gone (a restart with the set moved): set aside, and said.
+    crate::conflict::forget_this_run(&MergeState::path(&carol.root));
+    std::fs::remove_dir_all(&kept).unwrap();
+    let loaded = MergeState::load(&carol.root).unwrap();
+    assert_eq!(loaded.files[0].resolution, None);
+    assert!(loaded.choices_reset);
+    // Chosen again and finished: no record left.
+    let mut chosen = loaded.clone();
+    chosen.files[0].resolution = Some(Resolution::Mine);
+    chosen.save(&carol.root).unwrap();
+    finish(&carol.repo, &carol.history, &MergeState::load(&carol.root).unwrap()).unwrap();
+    assert_eq!(std::fs::read_dir(&kept).map_or(0, |files| files.count()), 0, "no record left");
+    crate::conflict::TEST_CHOICES_DIR.with(|at| *at.borrow_mut() = None);
+}
+
+/// “Keep It Deleted” for a conflicted file Carol made a folder of: Finish
+/// goes through (the file is gone already, her folder in its place), and
+/// her folder then goes up in place of Fredrik's file.
+#[test]
+fn keeping_it_deleted_with_a_folder_in_its_place_finishes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("lore/notes.md", "# Notes\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    fredrik.write("lore/notes.md", "# Notes\n\nHis.\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("lore/notes.md", "# Notes\n\nHers.\n");
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    std::fs::remove_file(carol.root.join("lore/notes.md")).unwrap();
+    carol.write("lore/notes.md/mine.md", "mine");
+    assert!(matches!(carol.sync(), Outcome::Conflicts { count: 1, .. }));
+    let mut state = MergeState::load(&carol.root).unwrap();
+    state.files[0].resolution = Some(Resolution::Delete);
+    state.save(&carol.root).unwrap();
+    finish(&carol.repo, &carol.history, &MergeState::load(&carol.root).unwrap()).unwrap();
+    assert!(matches!(carol.sync(), Outcome::Synced { pushed: true, .. }));
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["ls-tree", "-r", "--name-only", "main", "--", "lore"]);
+    let on = git::output(command, "ls-tree").unwrap();
+    assert!(on.contains("lore/notes.md/mine.md\n") && !on.contains("lore/notes.md\n"), "{on}");
+}

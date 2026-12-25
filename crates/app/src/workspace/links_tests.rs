@@ -416,14 +416,14 @@ fn a_file_that_cant_be_read_is_never_saved_over(cx: &mut TestAppContext) {
         workspace.update_in(cx, |this, window, cx| this.open_path(path.clone(), window, cx));
         cx.run_until_parked();
         let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(path, cx)).expect("its tab");
-        let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable().map(str::to_string), tab.text(cx)));
-        assert!(why.is_some() && text.is_empty(), "{}: {why:?} {text:?}", path.display());
+        let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.text(cx)));
+        assert!(why.is_some(), "{}: {why:?} {text:?}", path.display());
         tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bear\"\n", window, cx));
         workspace.update(cx, |this, cx| this.write_all(cx));
         cx.run_until_parked();
         let state = tab.read_with(cx, |tab, _| tab.save_state().clone());
         let SaveState::Failed(err) = state else { panic!("{}: saved over: {state:?}", path.display()) };
-        assert!(err.contains("couldn't be read when it opened"), "{err}");
+        assert!(err.contains("nothing is saved over it"), "{err}");
     }
     std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(std::fs::read(&card).unwrap(), latin1, "the card as it was");
@@ -433,10 +433,124 @@ fn a_file_that_cant_be_read_is_never_saved_over(cx: &mut TestAppContext) {
     std::fs::write(&card, "name = \"Bjära\"\n").unwrap();
     let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).unwrap();
     tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
-    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable().map(str::to_string), tab.text(cx)));
+    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.text(cx)));
     assert_eq!((why, text.as_str()), (None, "name = \"Bjära\"\n"));
     tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bjära\"\npower = \"2\"\n", window, cx));
     workspace.update(cx, |this, cx| this.write_all(cx));
     cx.run_until_parked();
     assert_eq!(std::fs::read_to_string(&card).unwrap(), "name = \"Bjära\"\npower = \"2\"\n");
+}
+
+/// The agent panel's "Add a rule" never writes the rule alone over a
+/// `notes.md` that is there but can't be read (here saved as Latin-1, no
+/// tab open): it said "Added" and replaced the notes.
+#[gpui_kit::test]
+fn a_rule_is_never_added_over_notes_that_cant_be_read(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let notes = root.join("notes.md");
+    let latin1 = b"# Notes\n- Bj\xe4ra stays.\n".to_vec();
+    std::fs::write(&notes, &latin1).unwrap();
+    let added = workspace.update_in(cx, |this, window, cx| this.add_set_note("Keep it short.", window, cx));
+    let err = format!("{:#}", added.expect_err("added over the notes"));
+    assert!(err.contains("notes.md") && err.contains("can't be read"), "{err}");
+    assert_eq!(std::fs::read(&notes).unwrap(), latin1);
+}
+
+/// A tab that couldn't read its file, whose file is moved out to be fixed
+/// (the tab says deleted), saved as UTF-8 and moved back: the tab takes
+/// the text in and saves what is typed next. It took the text in but
+/// stayed deleted, so nothing typed was written.
+#[gpui_kit::test]
+fn a_file_fixed_outside_and_moved_back_is_saved_as_ever(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let root = elsewhere.path().join("Moved");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Moved\"\n").unwrap();
+    let card = root.join("card/bjara.toml");
+    std::fs::write(&card, b"name = \"Bj\xe4ra\"\n").unwrap();
+    open(&workspace, &root, cx);
+    workspace.update_in(cx, |this, window, cx| this.open_path(card.clone(), window, cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).expect("its tab");
+    assert!(tab.read_with(cx, |tab, _| tab.unreadable().is_some()));
+
+    // Moved out to be fixed: deleted.
+    let out = elsewhere.path().join("bjara.toml");
+    std::fs::rename(&card, &out).unwrap();
+    tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
+    assert!(tab.read_with(cx, |tab, _| tab.is_deleted()));
+
+    // Saved as UTF-8 and moved back: taken in, and no longer deleted.
+    std::fs::write(&out, "name = \"Bjära\"\n").unwrap();
+    std::fs::rename(&out, &card).unwrap();
+    tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
+    let (deleted, text) = tab.read_with(cx, |tab, cx| (tab.is_deleted(), tab.text(cx)));
+    assert_eq!((deleted, text.as_str()), (false, "name = \"Bjära\"\n"));
+
+    // What is typed next is written.
+    tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bjära\"\nX", window, cx));
+    workspace.update(cx, |this, cx| this.write_all(cx));
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(&card).unwrap(), "name = \"Bjära\"\nX");
+
+    // Closing the tab right after typing writes it too (closing writes a
+    // tab's edits; a tab still taken for deleted dropped them).
+    tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bjära\"\nXY", window, cx));
+    workspace.update_in(cx, |this, window, cx| {
+        let ix = this.pane().active;
+        this.close_tab(ix, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(&card).unwrap(), "name = \"Bjära\"\nXY");
+}
+
+/// A card file another program holds when its tab opens (a cloud folder
+/// updating it): the window waits a moment only, the tab says the file is
+/// held, and once it reads off the UI thread the tab takes it in. The tab
+/// waited up to a second on the UI thread, ten tabs ten seconds.
+#[gpui_kit::test]
+fn a_file_another_program_holds_opens_without_freezing_the_window(cx: &mut TestAppContext) {
+    card::platform::mark_ui_thread();
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let card = root.join("card/alpha.toml");
+    let text = std::fs::read_to_string(&card).unwrap();
+    card::platform::hold_for_test(&card, 6);
+    workspace.update_in(cx, |this, window, cx| this.open_path(card.clone(), window, cx));
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).expect("its tab");
+    let why = tab.read_with(cx, |tab, _| tab.unreadable());
+    assert!(why.as_deref().is_some_and(|why| why.contains("held by another program")), "{why:?}");
+    cx.run_until_parked();
+    let (why, now) = tab.read_with(cx, |tab, cx| (tab.unreadable(), tab.text(cx)));
+    assert_eq!((why, now), (None, text), "taken in once it reads");
+}
+
+/// A card saved as Latin-1 by an old editor is shown read-only, its text
+/// with the bad bytes replaced, and says plainly what is wrong and what to
+/// do; nothing typed or given to it is saved over it. It opened empty,
+/// saying "invalid utf-8 sequence of 1 bytes from index 9".
+#[gpui_kit::test]
+fn a_file_that_isnt_utf8_is_shown_read_only_and_said_so(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let card = root.join("card/bjara.toml");
+    let latin1 = b"name = \"Bear\"\nflavor_text = \"Bj\xe4ra\"\n".to_vec();
+    std::fs::write(&card, &latin1).unwrap();
+    workspace.update_in(cx, |this, window, cx| this.open_path(card.clone(), window, cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).expect("its tab");
+    let (why, text) = tab.read_with(cx, |tab, cx| (tab.unreadable().unwrap_or_default(), tab.text(cx)));
+    assert_eq!(text, "name = \"Bear\"\nflavor_text = \"Bj\u{fffd}ra\"\n");
+    assert!(
+        why.starts_with("isn't UTF-8 text (line 2)") && why.contains("Save it as UTF-8 in another editor"),
+        "{why}"
+    );
+    let (status, _) = workspace.read_with(cx, |this, cx| this.tab_status(cx));
+    assert!(status.starts_with("bjara.toml isn't UTF-8 text (line 2)"), "{status}");
+    tab.update_in(cx, |tab, window, cx| tab.set_text("name = \"Bear\"\n", window, cx));
+    workspace.update(cx, |this, cx| this.write_all(cx));
+    cx.run_until_parked();
+    assert_eq!(std::fs::read(&card).unwrap(), latin1, "nothing saved over it");
 }

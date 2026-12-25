@@ -65,3 +65,26 @@ fn the_menu_item_is_enabled_only_while_a_conflict_waits(cx: &mut TestAppContext)
         assert!(this.notice.as_ref().is_some_and(|notice| notice.contains("none is waiting")));
     });
 }
+
+/// The status bar's sync item says when folders are kept on this computer,
+/// in its words and its tooltip, through the function that draws it.
+#[gpui_kit::test]
+fn the_sync_status_says_a_folder_is_kept_here(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Bitterblossom"], cx);
+    workspace.update(cx, |this, _| {
+        this.sync.remote = Some("https://github.com/fc-io/my-set.git".into());
+        this.sync.status.shared = true;
+    });
+    let words = |cx: &mut gpui_kit::VisualTestContext| {
+        workspace.read_with(cx, |this, cx| {
+            let (label, _, tip) = this.sync_status_words(cx);
+            (label, tip)
+        })
+    };
+    let (label, _) = words(cx);
+    assert!(!label.contains("kept here"), "{label}");
+    workspace.update(cx, |this, _| this.sync.status.kept_folders = vec!["card art".into()]);
+    let (label, tip) = words(cx);
+    assert!(label.ends_with(" · 📁 1 folder kept here"), "{label}");
+    assert!(tip.contains("“card art” is a folder here"), "{tip}");
+}

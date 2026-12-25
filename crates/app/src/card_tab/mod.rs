@@ -19,6 +19,7 @@ use gpui_kit::*;
 use crate::project::Project;
 use crate::theme;
 use crate::workspace::resize;
+use card::platform::Text;
 use editor::render_code_editor;
 
 mod art_style_menu;
@@ -94,6 +95,43 @@ pub enum SaveState {
     Saved,
     Pending,
     Failed(String),
+}
+
+/// Why a tab's file, there, couldn't be taken in to edit
+/// ([`CardTab::unreadable`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Unreadable {
+    /// Not UTF-8 text: shown with what isn't replaced, read-only.
+    NotUtf8 { line: usize },
+    /// Held by another program past the UI thread's moment: read again
+    /// off it ([`CardTab::read_off_ui`]).
+    Held,
+    /// Not read at all: why.
+    Failed(String),
+}
+
+impl Unreadable {
+    fn of(err: &std::io::Error) -> Self {
+        match card::platform::is_held(err) {
+            true => Self::Held,
+            false => Self::Failed(err.to_string()),
+        }
+    }
+
+    /// What is so of the file, after its name ("bjara.toml isn't UTF-8
+    /// text…"), and what to do.
+    fn said(&self) -> String {
+        match self {
+            Self::NotUtf8 { line } => format!(
+                "isn't UTF-8 text (line {line}): it is shown read-only, with what isn't UTF-8 as \u{fffd}, and \
+                 nothing is saved over it. Save it as UTF-8 in another editor, and it opens here"
+            ),
+            Self::Held => "is held by another program (a cloud folder updating it?): shown empty until it can be \
+                           read, and nothing is saved over it"
+                .into(),
+            Self::Failed(err) => format!("couldn't be read ({err}): shown empty, and nothing is saved over it"),
+        }
+    }
 }
 
 pub struct CardTab {
@@ -202,7 +240,10 @@ pub struct CardTab {
     read_only: bool,
     /// Why the file, there when the tab opened, couldn't be read
     /// ([`Self::unreadable`]).
-    unreadable: Option<String>,
+    unreadable: Option<Unreadable>,
+    /// Reading the file again off the UI thread, after the UI thread found
+    /// it held by another program ([`Self::read_off_ui`]).
+    reread: Option<Task<()>>,
     /// The tab's body as last drawn ([`fit`]).
     measured: fit::Measured,
     /// The sidebar toggle asked for the sidebar in a pane too narrow for
@@ -218,10 +259,15 @@ impl CardTab {
     /// not a regular file) opens empty too, but says why, takes no edits
     /// and never saves over the file ([`Self::unreadable`]).
     pub fn open(path: PathBuf, project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (text, unreadable) = match card::platform::read_text(&path) {
-            Ok(text) => (text, None),
+        let read = card::platform::read_text_lossy(&path);
+        // Held by another program past the UI thread's moment: read again
+        // off it, below.
+        let held = read.as_ref().is_err_and(card::platform::is_held);
+        let (text, unreadable) = match read {
+            Ok(Text::Utf8(text)) => (text, None),
+            Ok(Text::NotUtf8 { lossy, line }) => (lossy, Some(Unreadable::NotUtf8 { line })),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => (String::new(), None),
-            Err(err) => (String::new(), Some(err.to_string())),
+            Err(err) => (String::new(), Some(Unreadable::of(&err))),
         };
         let is_toml = path.extension().is_some_and(|ext| ext == "toml");
         let editor = cx.new(|cx| {
@@ -292,6 +338,7 @@ impl CardTab {
             save: SaveState::Saved,
             wrote: false,
             save_task: None,
+            reread: None,
             read_only: false,
             unreadable,
             measured: Default::default(),
@@ -303,6 +350,9 @@ impl CardTab {
         tab.refresh_art_versions(cx);
         tab.refresh_lore(cx);
         tab.refresh_review(cx);
+        if held {
+            tab.read_off_ui(window, cx);
+        }
         if tab.is_card() {
             tab._tick = Some(cx.spawn(async move |this, cx| {
                 loop {
@@ -350,8 +400,8 @@ impl CardTab {
     /// Why the tab's file, there when the tab opened, couldn't be read:
     /// the tab shows it empty, takes no edits and saves nothing over the
     /// file, until the file changes and reads.
-    pub fn unreadable(&self) -> Option<&str> {
-        self.unreadable.as_deref()
+    pub fn unreadable(&self) -> Option<String> {
+        self.unreadable.as_ref().map(Unreadable::said)
     }
 
     /// Whether the tab has written its file since it opened.
@@ -545,9 +595,7 @@ impl CardTab {
         }
         if let Some(why) = &self.unreadable {
             let name = self.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            self.save = SaveState::Failed(format!(
-                "{name} couldn't be read when it opened ({why}), so nothing is saved over it"
-            ));
+            self.save = SaveState::Failed(format!("{name} {}", why.said()));
             cx.notify();
             return;
         }
@@ -575,8 +623,62 @@ impl CardTab {
             self.parse_run(&text, cx);
             cx.notify();
         }
-        let text = match card::platform::read_text(&self.path) {
-            Ok(text) => text,
+        let read = card::platform::read_text_lossy(&self.path);
+        if read.as_ref().is_err_and(card::platform::is_held) {
+            // Held by another program past the UI thread's moment: read
+            // again off it, the tab as it is meanwhile.
+            if self.reread.is_none() {
+                self.read_off_ui(window, cx);
+            }
+            return;
+        }
+        self.take_read(read, window, cx);
+    }
+
+    /// Reads the tab's file off the UI thread, waiting the full moment for
+    /// another program to let it go ([`card::platform::read_text_patiently`]),
+    /// and takes what it reads in ([`Self::take_read`]). Held still, the tab
+    /// stays as it is until the watcher next sees the set change.
+    fn read_off_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.path.clone();
+        let read = cx
+            .background_executor()
+            .spawn(async move { card::platform::patiently(|| card::platform::read_text_lossy(&path)) });
+        self.reread = Some(cx.spawn_in(window, async move |this, cx| {
+            let read = read.await;
+            this.update_in(cx, |this, window, cx| {
+                this.reread = None;
+                this.take_read(read, window, cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// Takes in what reading the tab's file gave ([`Self::reload_from_disk`]).
+    fn take_read(&mut self, read: std::io::Result<Text>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = match read {
+            Ok(Text::Utf8(text)) => text,
+            // Not UTF-8 (still, or now): shown read-only, its text as it is
+            // now, unless the tab has edits not yet written, which win as
+            // ever (written as UTF-8 over it).
+            Ok(Text::NotUtf8 { lossy, line }) => {
+                if self.unreadable.is_none() && self.save == SaveState::Pending {
+                    return;
+                }
+                self.unreadable = Some(Unreadable::NotUtf8 { line });
+                self.deleted = false;
+                self.save_task = None;
+                self.save = SaveState::Saved;
+                self.disk_text = lossy.clone();
+                if self.text(cx) != lossy {
+                    self.editor.update(cx, |editor, cx| editor.set_value(lossy.clone(), window, cx));
+                    self.parse(&lossy, cx);
+                    self.refresh_art_versions(cx);
+                    self.refresh_lore(cx);
+                }
+                cx.notify();
+                return;
+            }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 if !self.deleted {
                     self.deleted = true;
@@ -588,9 +690,11 @@ impl CardTab {
             Err(_) => return,
         };
         // It reads now: the disk's text wins over anything the tab was
-        // given meanwhile (it never saw the file).
+        // given meanwhile (it never saw the file), and the file is back if
+        // it was moved out to be fixed.
         let was_unreadable = self.unreadable.take().is_some();
         if was_unreadable {
+            self.deleted = false;
             self.save_task = None;
             self.save = SaveState::Saved;
             self.disk_text = text.clone();

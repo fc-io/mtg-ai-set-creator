@@ -110,6 +110,17 @@ pub struct MergeState {
     /// Who made their changes, for the descriptions ("Anna").
     pub their_name: String,
     pub files: Vec<FileConflict>,
+    /// Choices the file held that this read set aside, the app not having
+    /// written them (another run whose record is gone: the set moved or
+    /// renamed, or the record couldn't be kept), for the Resolve page to
+    /// say so. Never saved.
+    #[serde(skip)]
+    pub choices_reset: bool,
+    /// The files the person has since put a folder in the place of, found
+    /// when the state was read, for the Resolve page to say so
+    /// ([`Self::describe_file`]). Never saved.
+    #[serde(skip)]
+    pub folders_here: std::collections::BTreeSet<String>,
 }
 
 pub const STATE_FILE: &str = ".mtg/sync/merge.json";
@@ -166,9 +177,10 @@ fn digest(bytes: &[u8]) -> [u8; 32] {
 }
 
 /// Whether `path`, read from a merge state, can name a file of this set:
-/// relative, of plain parts only (no `..`, `.`, root or drive), with no
-/// control character, in the set (`card::history::in_set`) and not in
-/// the app's own folder. A state is a file in the set's folder, which a
+/// relative, of plain parts only (no `..`, `.`, root or drive), in the set
+/// (`card::history::in_set`) and not in the app's own folder. Any
+/// character a file's name can hold (a tab, a line end) is one: shown
+/// cleaned, never read as anything else. A state is a file in the set's folder, which a
 /// ZIP of one can bring: checked when a state is read
 /// ([`MergeState::load`]) and again by everything that reads, writes or
 /// holds back the path ([`crate::held`], [`MergeState::reconcile_held`]).
@@ -176,8 +188,34 @@ pub fn is_set_path(path: &str) -> bool {
     use std::path::Component;
     card::history::in_set(path)
         && !card::app_dir::is_app_path(path)
-        && !path.chars().any(char::is_control)
         && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
+}
+
+/// Why a set's merge state can't be read ([`MergeState::unreadable`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// The disk couldn't read it.
+    Disk(String),
+    /// It holds a kind of conflict or a choice this version doesn't know:
+    /// a newer version of the app wrote it.
+    Newer,
+    /// Not a merge state (cut short, or damaged).
+    Damaged(String),
+}
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unreadable::Disk(err) | Unreadable::Damaged(err) => f.write_str(err),
+            Unreadable::Newer => f.write_str("written by a newer version of the app"),
+        }
+    }
+}
+
+/// `text` with its first letter a capital.
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 /// Whether `text` is a git object id (SHA-1 or SHA-256, in hex).
@@ -205,14 +243,17 @@ impl MergeState {
         if ![&state.ours, &state.theirs].iter().all(|rev| rev.is_empty() || is_oid(rev)) {
             return None;
         }
-        state.files.retain(|file| {
-            is_set_path(&file.path)
-                && oid(&file.base)
-                && oid(&file.mine)
-                && oid(&file.theirs)
-                && !root.join(&file.path).symlink_metadata().is_ok_and(|meta| meta.is_dir())
-        });
+        // A path the person has since made a folder stays: held, and asked
+        // about (their file against no file of mine), never dropped for
+        // mine to be committed over theirs unasked.
+        state.files.retain(|file| is_set_path(&file.path) && oid(&file.base) && oid(&file.mine) && oid(&file.theirs));
         state.keep_in_repository(root);
+        state.folders_here = state
+            .files
+            .iter()
+            .filter(|file| crate::held::folder_at(root, &file.path))
+            .map(|file| file.path.clone())
+            .collect();
         let sum = digest(&text);
         let written = WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).get(&path) == Some(&sum)
             || choices_file(&path)
@@ -220,6 +261,7 @@ impl MergeState {
                 .is_some_and(|kept| kept.trim() == hex(&sum));
         if !written {
             for file in &mut state.files {
+                state.choices_reset |= file.resolution.is_some() || !file.fields.is_empty();
                 file.resolution = None;
                 file.fields.clear();
             }
@@ -232,23 +274,28 @@ impl MergeState {
     /// rev-list`); as they are when git can't say.
     fn keep_in_repository(&mut self, root: &Path) {
         let repo = crate::git::Repo::new(root);
-        let revs: Vec<&str> =
+        let mut revs: Vec<&str> =
             ["HEAD", self.ours.as_str(), self.theirs.as_str()].into_iter().filter(|rev| !rev.is_empty()).collect();
-        let asked: String =
-            self.files.iter().flat_map(|file| revs.iter().map(move |rev| format!("{rev}:{}\n", file.path))).collect();
-        let Ok(out) = repo.git_with_input(&["cat-file", "--batch-check"], asked.as_bytes(), &[]) else { return };
-        let found: Vec<bool> =
-            out.lines().map(|line| !line.ends_with(" missing") && !line.contains(" tree ")).collect();
-        if found.len() != self.files.len() * revs.len() {
-            return;
+        revs.dedup();
+        // Each commit's files, read with `-z`: a name holding a tab or a
+        // line end is read as it is.
+        let mut names = std::collections::BTreeSet::new();
+        for rev in revs {
+            match repo.git(&["ls-tree", "-r", "-z", "--name-only", rev]) {
+                Ok(out) => names.extend(out.split('\0').filter(|name| !name.is_empty()).map(String::from)),
+                Err(_) if rev == "HEAD" => return,
+                Err(_) => {}
+            }
         }
-        let mut at = 0;
+        // A folder in those commits (`card`) is no file of the merge.
+        let folder =
+            |path: &str| names.iter().any(|name| name.strip_prefix(path).is_some_and(|rest| rest.starts_with('/')));
         self.files.retain(|file| {
-            let here = found[at..at + revs.len()].iter().any(|found| *found);
-            at += revs.len();
-            here || repo
-                .git(&["rev-list", "-1", "HEAD", "--", &format!(":(literal){}", file.path)])
-                .is_ok_and(|out| !out.trim().is_empty())
+            names.contains(&file.path)
+                || (!folder(&file.path)
+                    && repo
+                        .git(&["rev-list", "-1", "HEAD", "--", &format!(":(literal){}", file.path)])
+                        .is_ok_and(|out| !out.trim().is_empty()))
         });
     }
 
@@ -257,12 +304,55 @@ impl MergeState {
     /// it, or it was cut short); `None` when there is none, or it reads.
     /// What it held stays held ([`Self::reconcile_held`]), and nothing is
     /// brought in over it (`crate::engine::integrate`).
-    pub fn unreadable(root: &Path) -> Option<String> {
+    pub fn unreadable(root: &Path) -> Option<Unreadable> {
         match std::fs::read(Self::path(root)) {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-            Err(err) => Some(err.to_string()),
-            Ok(bytes) => serde_json::from_slice::<MergeState>(&bytes).err().map(|err| err.to_string()),
+            Err(err) => Some(Unreadable::Disk(err.to_string())),
+            Ok(bytes) => serde_json::from_slice::<MergeState>(&bytes).err().map(|err| {
+                // Every state a past release wrote reads (no version kept,
+                // unknown fields taken, new ones defaulted): a kind or a
+                // choice this version doesn't know is a newer one's.
+                if err.to_string().contains("unknown variant") {
+                    Unreadable::Newer
+                } else {
+                    Unreadable::Damaged(err.to_string())
+                }
+            }),
         }
+    }
+
+    /// What to tell the person when the set's merge state can't be read
+    /// (`why`): what that stops, the files it holds back here, and what
+    /// they can do: read it with the version that wrote it, or drop it,
+    /// saying what dropping does, and where the file is for one who
+    /// doesn't use Terminal.
+    pub fn unreadable_message(root: &Path, why: &Unreadable) -> String {
+        let held = card::history::held(root);
+        let files = match held.as_slice() {
+            [] => String::new(),
+            [one] => format!(" ({})", crate::app_dir::clean(one, crate::app_dir::NOTED_CHARS)),
+            [first, rest @ ..] => {
+                format!(" ({} and {} more)", crate::app_dir::clean(first, crate::app_dir::NOTED_CHARS), rest.len())
+            }
+        };
+        let cause = match why {
+            Unreadable::Newer => {
+                "a newer version of the app wrote them: sync with that version, which reads them".into()
+            }
+            Unreadable::Disk(err) => {
+                format!("the file holding them couldn't be read ({err}): check the disk, then sync again")
+            }
+            Unreadable::Damaged(err) => format!("the file holding them is damaged ({err})"),
+        };
+        let file = Self::path(root);
+        format!(
+            "The changes waiting to be settled in this set can't be read, so nothing was brought in from GitHub, and \
+             the files they hold stay as they are here{files}. {}. To drop them instead, delete {} (in \
+             Finder, ⇧⌘. shows hidden folders such as .mtg): your version of each of these files will then replace \
+             GitHub's at the next sync",
+            capitalized(&cause),
+            file.display()
+        )
     }
 
     pub fn save(&self, root: &Path) -> anyhow::Result<()> {
@@ -285,17 +375,19 @@ impl MergeState {
             }
         }
         WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).insert(path, sum);
-        let held: String = self
+        let held: Vec<String> = self
             .files
             .iter()
             .filter(|file| self.held && is_set_path(&file.path))
-            .map(|file| format!("{}\n", file.path))
+            .map(|file| file.path.clone())
             .collect();
+        let held = card::history::held_text(&held);
         card::project::atomic_write(&root.join(card::history::HELD), &held)?;
         Ok(())
     }
 
-    /// Makes `.mtg/sync/held` ([`card::history::HELD`]) say what the saved
+    /// Makes `.mtg/sync/held` ([`card::history::HELD`], written as
+    /// `card::history::held_text` writes it) say what the saved
     /// state holds back, and nothing else: a list with no merge waiting
     /// (planted in a set's folder, a ZIP of one, or left behind) would
     /// keep the files it names out of every commit and of the "↑" count,
@@ -307,12 +399,11 @@ impl MergeState {
             return Ok(());
         }
         let want: String = match Self::load(root) {
-            Some(state) if state.held => state
-                .files
-                .iter()
-                .filter(|file| is_set_path(&file.path))
-                .map(|file| format!("{}\n", file.path))
-                .collect(),
+            Some(state) if state.held => {
+                let paths: Vec<String> =
+                    state.files.iter().filter(|file| is_set_path(&file.path)).map(|file| file.path.clone()).collect();
+                card::history::held_text(&paths)
+            }
             _ => String::new(),
         };
         let path = root.join(card::history::HELD);
@@ -331,6 +422,11 @@ impl MergeState {
     }
 
     pub fn clear(root: &Path) -> anyhow::Result<()> {
+        // And the record of the choices the app wrote, beside its settings:
+        // nothing waits any more.
+        if let Some(kept) = choices_file(&Self::path(root)) {
+            std::fs::remove_file(kept).ok();
+        }
         for path in [Self::path(root), root.join(card::history::HELD)] {
             match std::fs::remove_file(path) {
                 Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
@@ -437,6 +533,30 @@ pub fn title(path: &str, texts: &[Option<&str>]) -> String {
 
 /// A sentence on what each side did: "Serra Angel: you changed the rules
 /// text, Anna changed the flavor text and the rules text".
+impl MergeState {
+    /// [`describe`] for `file` of this state, saying what is true of one the
+    /// person has since put a folder in the place of ([`Self::folders_here`]):
+    /// not that they deleted it, and what each choice then does.
+    pub fn describe_file(
+        &self,
+        file: &FileConflict,
+        base: Option<&str>,
+        mine: Option<&str>,
+        theirs: Option<&str>,
+        them: &str,
+    ) -> String {
+        if file.kind == Kind::DeletedByMe && self.folders_here.contains(&file.path) {
+            return format!(
+                "{}: you put a folder in its place, {them} changed it. “Keep It Deleted” keeps your folder, which then \
+                 goes up to GitHub with the rest; to restore their file instead, move your folder out of the set's \
+                 folder first",
+                title(&file.path, &[mine, theirs, base])
+            );
+        }
+        describe(file, base, mine, theirs, them)
+    }
+}
+
 pub fn describe(
     file: &FileConflict,
     base: Option<&str>,

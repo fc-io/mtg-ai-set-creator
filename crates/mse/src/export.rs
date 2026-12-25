@@ -82,7 +82,13 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
     {
         warnings.push(Warning {
             card: None,
-            message: format!("set.toml's symbol {named} is outside the set, so it isn't in the export"),
+            message: match card::paths::device_part(named) {
+                Some(name) => format!(
+                    "set.toml's symbol {named} is named {name}, a name Windows keeps for a device, so it isn't in \
+                     the export: rename the file"
+                ),
+                None => format!("set.toml's symbol {named} is outside the set, so it isn't in the export"),
+            },
         });
     }
     let mut symbol_file = None;
@@ -116,8 +122,14 @@ pub fn export(root: &Path, out: &Path, options: &ExportOptions) -> anyhow::Resul
         }
         let Some(art) = art_versions::copyable_art(root, &face) else {
             if let Some(art) = art_versions::primary_art(root, &face).filter(|art| root.join(art).exists()) {
-                let why = if card::paths::is_inside(&art) { "isn't an image" } else { "is outside the set" };
-                left_out.push((face.name.clone(), format!("its art {art} {why}, so it isn't in the export")));
+                let why = match card::paths::device_part(&art) {
+                    Some(name) => format!(
+                        "is named {name}, a name Windows keeps for a device, so it isn't in the export: rename the file"
+                    ),
+                    None if card::paths::is_inside(&art) => "isn't an image, so it isn't in the export".into(),
+                    None => "is outside the set, so it isn't in the export".into(),
+                };
+                left_out.push((face.name.clone(), format!("its art {art} {why}")));
             }
             return None;
         };

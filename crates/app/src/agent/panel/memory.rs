@@ -48,8 +48,11 @@ impl AgentPanel {
         }
         if accepted {
             let rule = suggestion.rule.clone();
-            self.workspace.update(cx, |workspace, cx| workspace.add_set_note(&rule, window, cx)).ok();
-            let note = format!("Added to the set notes ({}): {rule}", notes::NOTES_FILE);
+            let added = self.workspace.update(cx, |workspace, cx| workspace.add_set_note(&rule, window, cx));
+            let note = match added {
+                Ok(Err(err)) => format!("Not added to the set notes: {err:#}"),
+                _ => format!("Added to the set notes ({}): {rule}", notes::NOTES_FILE),
+            };
             self.chat.messages.push(super::Message::new(Role::Agent, note));
             self.save_chat();
             self.scroll_to_bottom();

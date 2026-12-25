@@ -312,14 +312,20 @@ pub(crate) fn move_over(
 /// git writes its index.
 fn set_entries(repo: &Repo, entries: &[(&str, Option<(String, String)>, bool)]) -> anyhow::Result<()> {
     let (index, lock) = (repo.git_dir().join("index"), repo.git_dir().join("index.lock"));
-    let mut file = std::fs::OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&lock)
         .context("another git is working in the set's repository (index.lock)")?;
     let written = (|| -> anyhow::Result<()> {
-        std::io::copy(&mut std::fs::File::open(&index)?, &mut file)?;
-        file.sync_all()?;
+        {
+            let mut file = file;
+            std::io::copy(&mut std::fs::File::open(&index)?, &mut file)?;
+            file.sync_all()?;
+        }
+        // Closed before git writes it: git replaces the file it is given
+        // by renaming its own over it, which Windows refuses for a file
+        // still open here (older Git for Windows).
         let env = [("GIT_INDEX_FILE", lock.as_path())];
         for (path, entry, skip) in entries {
             match entry {
@@ -480,7 +486,8 @@ pub(crate) fn aside_name(
     let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
     let mut existing = theirs.to_vec();
     if let Ok(names) = std::fs::read_dir(root.join(parent)) {
-        existing.extend(names.flatten().map(|entry| format!("{parent}/{}", entry.file_name().to_string_lossy())));
+        let at = |name: &str| if parent.is_empty() { name.to_string() } else { format!("{parent}/{name}") };
+        existing.extend(names.flatten().map(|entry| at(&entry.file_name().to_string_lossy())));
     }
     let numbered = Path::new(path).extension().is_some();
     for number in 2..MAX_ASIDE_TRIES + 2 {
@@ -655,7 +662,10 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
         if !told.get(&key).is_some_and(|was| files.is_subset(was)) {
             noted.push(match kind {
                 InPlaceOf::Link => Noted::FolderKept(folder.clone()),
-                InPlaceOf::File => Noted::FolderOverFile(folder.clone()),
+                // A link there in the history: GitHub's file came in over
+                // the held folder. None: a mark from elsewhere, said as it is.
+                InPlaceOf::File if had_link(repo, folder) => Noted::FolderOverFile(folder.clone()),
+                InPlaceOf::File => Noted::FolderOverMarkedFile(folder.clone()),
             });
         }
         now.insert(key, files);
@@ -672,7 +682,7 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
         let key = short_hash(format!("{place}\0hold\0{folder}").as_bytes());
         if !told.get(&key).is_some_and(|was| files.is_subset(was)) {
             let theirs_in_it = card::history::listed(&out).any(|entry| entry.path.starts_with(&format!("{folder}/")));
-            noted.push(match (theirs_in_it, last_there(repo, folder)) {
+            noted.push(match (theirs_in_it, last_mode(repo, folder)) {
                 (true, _) => Noted::FolderHeldBesideTheirs(folder.clone()),
                 (false, Some(mode)) if mode == "120000" => Noted::FolderHeldLinkGone(folder.clone()),
                 (false, Some(_)) => Noted::FolderHeldFileGone(folder.clone()),
@@ -689,18 +699,20 @@ fn tell_folders(repo: &Repo) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The mode `HEAD`'s history last had at exactly `path` before it went
-/// (a link's `120000`, a file's), if it ever had something there.
-fn last_there(repo: &Repo, path: &str) -> Option<String> {
-    let literal = format!(":(literal){path}");
-    let out =
-        repo.git(&["log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-n", "200", "HEAD", "--", &literal]);
-    // `:<old mode> <new mode> <old> <new> <status>\t<path>` each.
-    out.ok()?.lines().find_map(|line| {
-        let (meta, at) = line.split_once('\t')?;
-        let old = meta.trim_start_matches(':').split(' ').next()?;
-        (at == path && old != "000000").then(|| old.to_string())
-    })
+/// Whether `HEAD`'s history has had a link at exactly `path`
+/// (`card::history::had_link`: every merge's side, remembered).
+fn had_link(repo: &Repo, path: &str) -> bool {
+    let Some(head) = repo.rev("HEAD") else { return false };
+    // Only for what is said: unknown says the plainer thing.
+    card::history::had_link(repo.git_dir(), &head, path, || repo.command(None)).unwrap_or(false)
+}
+
+/// The mode `HEAD`'s history last had at exactly `path` before its newest
+/// change there (a link's `120000`, a file's), if it ever had something
+/// there (`card::history::last_mode`).
+fn last_mode(repo: &Repo, path: &str) -> Option<String> {
+    let head = repo.rev("HEAD")?;
+    card::history::last_mode(repo.git_dir(), &head, path, || repo.command(None))
 }
 
 /// A file's [`short_hash`]: of where the set is (`place`), its path, size

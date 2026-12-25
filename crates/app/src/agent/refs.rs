@@ -349,7 +349,7 @@ fn image_info(root: &Path, rel: &str) -> String {
         b => format!("{} KB", b.div_ceil(1024)),
     };
     let mut out = format!("An image ({ext}, {size}");
-    if let Ok((w, h)) = image::image_dimensions(&path) {
+    if let Ok((w, h)) = card::image_file::dimensions(&path) {
         let _ = write!(out, ", {w}×{h} px");
     }
     out.push(')');

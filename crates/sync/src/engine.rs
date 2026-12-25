@@ -105,6 +105,9 @@ fn lock(history: &Mutex<History>) -> anyhow::Result<std::sync::MutexGuard<'_, Hi
 
 /// Commits what changed ("Edit card/x.toml"), as the history does.
 pub fn commit_local(history: &History) -> anyhow::Result<()> {
+    // Marks that hide a file's changes from git, cleared first
+    // (`card::history`), so what changed is all that changed.
+    history.clear_marks_before_commit()?;
     let changed = history.changed_files()?;
     if !changed.is_empty() {
         history.commit(&card::history::describe_changes(history.root(), "Edit", &changed))?;
@@ -140,7 +143,13 @@ pub fn status(repo: &Repo) -> Status {
             card::git_status::parse(&out)
                 .into_iter()
                 .flat_map(|entry| std::iter::once(entry.path).chain(entry.from))
-                .filter(|file| !held.contains(file) && !folders.contains(file))
+                .filter(|file| {
+                    // Held, or in a held path the person made a folder.
+                    let in_held = held.iter().any(|held| {
+                        file.strip_prefix(held.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                    });
+                    !in_held && !folders.contains(file)
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -345,6 +354,11 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         // (`crate::link_folders`), before a commit could see it missing.
         crate::link_folders::settle(repo);
         commit_local(&guard)?;
+        // Marks a person set with their own Git, cleared before that
+        // commit (or another since the last sync): told, once each.
+        let cleared: Vec<crate::app_dir::Noted> =
+            guard.take_marks_cleared().into_iter().map(crate::app_dir::Noted::MarkCleared).collect();
+        crate::app_dir::note_or_log(&repo.root, &cleared);
         // A folder in a link's place, left out of that commit: told when
         // new, or holding something new (`crate::link_folders`).
         crate::link_folders::tell(repo);
@@ -414,13 +428,7 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     // Changes waiting to be settled that can't be read: nothing comes in
     // over them, or the files they hold would be committed as mine.
     if let Some(why) = MergeState::unreadable(&repo.root) {
-        return Err(crate::link_folders::Here(format!(
-            "The changes waiting to be settled in this set ({}) can't be read ({why}), so nothing was brought in from \
-             GitHub, and the files they hold stay as they are here. If another version of the app wrote it, sync \
-             with that version; to drop them, delete that file",
-            crate::conflict::STATE_FILE
-        ))
-        .into());
+        return Err(crate::link_folders::Here(MergeState::unreadable_message(&repo.root, &why)).into());
     }
     let guard = lock(history)?;
     let mut state = MergeState::load(&repo.root);

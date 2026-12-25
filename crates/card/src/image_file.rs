@@ -68,9 +68,31 @@ pub fn named_for(rel: &str, bytes: &[u8]) -> String {
 }
 
 /// The image file at `path` decoded in the format of its content, whatever
-/// its extension says.
+/// its extension says, and turned as its EXIF orientation says: a phone's
+/// photo upright, as the app's image views and Finder show it.
 pub fn open(path: &Path) -> image::ImageResult<image::DynamicImage> {
-    image::ImageReader::open(path)?.with_guessed_format()?.decode()
+    let mut decoder = image::ImageReader::open(path)?.with_guessed_format()?.into_decoder()?;
+    let orientation = orientation(&mut decoder);
+    let mut image = image::DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
+/// The width and height the image file at `path` shows at ([`open`]): as
+/// stored, swapped when its EXIF orientation turns it a quarter.
+pub fn dimensions(path: &Path) -> image::ImageResult<(u32, u32)> {
+    use image::metadata::Orientation::{Rotate90, Rotate90FlipH, Rotate270, Rotate270FlipH};
+    let mut decoder = image::ImageReader::open(path)?.with_guessed_format()?.into_decoder()?;
+    let (w, h) = image::ImageDecoder::dimensions(&decoder);
+    Ok(match orientation(&mut decoder) {
+        Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH => (h, w),
+        _ => (w, h),
+    })
+}
+
+/// A decoder's EXIF orientation; none when it has none or it can't be read.
+fn orientation(decoder: &mut impl image::ImageDecoder) -> image::metadata::Orientation {
+    decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms)
 }
 
 #[cfg(test)]

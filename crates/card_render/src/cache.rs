@@ -19,6 +19,13 @@ use crate::{RENDERER_VERSION, RenderOptions, Template};
 /// and [`RENDERER_VERSION`].
 /// Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
+    cache_key_at(card, set, root, opts, RENDERER_VERSION)
+}
+
+/// [`cache_key`] as renderer `version` made it: for a test that a render
+/// cached by an older renderer isn't served.
+#[doc(hidden)]
+pub fn cache_key_at(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions, version: u32) -> blake3::Hash {
     // The art folder is read (or its stamp checked) once for every face.
     let folders = ArtFolders::new(root);
     let card = &*crate::resolved_card_in(card, &folders, opts);
@@ -27,7 +34,7 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
         hasher.update(&(bytes.len() as u64).to_le_bytes());
         hasher.update(bytes);
     };
-    field(&RENDERER_VERSION.to_le_bytes());
+    field(&version.to_le_bytes());
     field(&opts.scale.to_le_bytes());
     field(&(crate::drawn_face(card, opts.face) as u64).to_le_bytes());
     field(Template::for_set(root).fingerprint.as_bytes());

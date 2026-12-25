@@ -37,6 +37,18 @@ pub(super) fn conflict_label(count: usize, since: u64, now: u64) -> String {
     }
 }
 
+/// What the status bar adds while folders are held back on this computer
+/// (`sync::link_folders`): seen without hovering, and without a sync (the
+/// status is read when the set opens and after each edit), so a folder
+/// that isn't on GitHub can be found a month later: "📁 1 kept here".
+pub(super) fn kept_label(kept: &[String]) -> Option<String> {
+    match kept.len() {
+        0 => None,
+        1 => Some("📁 1 folder kept here".to_string()),
+        n => Some(format!("📁 {n} folders kept here")),
+    }
+}
+
 /// The status bar's words for a merge or rebase left half-done.
 pub(super) fn unfinished_label(op: HandOp) -> String {
     format!("⚠ A git {} in this folder isn't finished", op.name())
@@ -152,7 +164,14 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{conflict_label, unfinished_label, waited};
+    use super::{conflict_label, kept_label, unfinished_label, waited};
+
+    #[test]
+    fn folders_kept_here_are_in_the_status_bar() {
+        assert_eq!(kept_label(&[]), None);
+        assert_eq!(kept_label(&["card art".into()]).unwrap(), "📁 1 folder kept here");
+        assert_eq!(kept_label(&["a".into(), "b".into()]).unwrap(), "📁 2 folders kept here");
+    }
     use sync::unfinished::HandOp;
 
     #[test]

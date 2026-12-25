@@ -217,10 +217,17 @@ impl SetTomlView {
         }
         let named = self.symbol().trim();
         if !named.is_empty() && !card::paths::is_inside(named) {
-            el = el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(format!(
-                "set.toml's symbol {named} is outside this set, so it isn't used: cards show the template's, and \
-                 exports have none. Put the SVG in the set (template/set-symbol/symbol.svg) to use it."
-            )));
+            let message = match card::paths::device_part(named) {
+                Some(name) => format!(
+                    "set.toml's symbol {named} is named {name}, a name Windows keeps for a device, so it isn't used: \
+                     rename the file"
+                ),
+                None => format!(
+                    "set.toml's symbol {named} is outside this set, so it isn't used: cards show the template's, \
+                     and exports have none. Put the SVG in the set (template/set-symbol/symbol.svg) to use it."
+                ),
+            };
+            el = el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(message));
         }
         if self.has_symbol_line()
             && let Some(inputs) = &self.inputs

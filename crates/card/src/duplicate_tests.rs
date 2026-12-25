@@ -85,17 +85,20 @@ fn renaming_keeps_the_comments() {
 }
 
 /// The original's links are made again in the copy, nothing behind them
-/// copied: one out of the set points where it really leads, by its
-/// absolute path (the copy shares that folder, and its bar asks about it);
-/// one leading nowhere points where it would lead; one inside the set
-/// leads to the same place in the copy. They were left out without a word
-/// (the copy's `card art` missing).
+/// copied: one out of the set points where it really leads (the copy
+/// shares that folder, and its bar asks about it); one leading nowhere
+/// points where it would lead; one inside the set leads to the same place
+/// in the copy. A link keeps its own text when that leads to the same
+/// place from the copy (a relative link, the copy beside the original),
+/// else gets the absolute path. They were left out without a word; then
+/// every link out was made absolute, a home folder's name written into a
+/// copy beside the original that didn't need it.
 #[cfg(unix)]
 #[test]
 fn a_duplicate_makes_the_links_again_and_says_which_it_shares() {
     use std::os::unix::fs::symlink;
     let dir = tempfile::tempdir().unwrap();
-    let (from, to, library) = (dir.path().join("Set"), dir.path().join("Set copy"), dir.path().join("Art library"));
+    let (from, library) = (dir.path().join("Set"), dir.path().join("Art library"));
     write(&from.join("set.toml"), "name = \"Set\"\n");
     write(&from.join("card/bear.toml"), "name = \"Bear\"\n");
     write(&library.join("bear.png"), "png");
@@ -103,23 +106,32 @@ fn a_duplicate_makes_the_links_again_and_says_which_it_shares() {
     symlink("../Art library", from.join("card art")).unwrap();
     symlink("../../Gone", from.join("lore/shared")).unwrap();
     symlink("card", from.join("old cards")).unwrap();
-    let links = copy_content(&from, &to).unwrap();
-
     let library = crate::platform::canonical(&library).unwrap();
-    assert_eq!(std::fs::read_link(to.join("card art")).unwrap(), library, "where it really leads");
-    assert!(to.join("card art/bear.png").is_file(), "the same folder");
-    assert_eq!(std::fs::read_dir(&library).unwrap().count(), 1, "nothing copied into it");
     let gone = crate::platform::canonical(dir.path()).unwrap().join("Gone");
-    assert_eq!(std::fs::read_link(to.join("lore/shared")).unwrap(), gone);
-    assert_eq!(std::fs::read_link(to.join("old cards")).unwrap(), Path::new("card"), "inside: the copy's own");
-    assert!(to.join("old cards/bear.toml").is_file());
+
+    // Beside the original: the same text leads to the same places.
+    let beside = dir.path().join("Set copy");
+    let links = copy_content(&from, &beside).unwrap();
+    assert_eq!(std::fs::read_link(beside.join("card art")).unwrap(), Path::new("../Art library"));
+    assert!(beside.join("card art/bear.png").is_file(), "the same folder");
+    assert_eq!(std::fs::read_dir(&library).unwrap().count(), 1, "nothing copied into it");
+    assert_eq!(std::fs::read_link(beside.join("lore/shared")).unwrap(), Path::new("../../Gone"));
+    assert_eq!(std::fs::read_link(beside.join("old cards")).unwrap(), Path::new("card"), "inside: the copy's own");
+    assert!(beside.join("old cards/bear.toml").is_file());
+
+    // Deeper: the text would lead elsewhere, so where it really leads.
+    let deeper = dir.path().join("deeper/Set copy");
+    copy_content(&from, &deeper).unwrap();
+    assert_eq!(std::fs::read_link(deeper.join("card art")).unwrap(), library, "where it really leads");
+    assert_eq!(std::fs::read_link(deeper.join("lore/shared")).unwrap(), gone);
+    assert_eq!(std::fs::read_link(deeper.join("old cards")).unwrap(), Path::new("card"));
 
     let rels: Vec<(&str, bool, bool)> =
         links.iter().map(|link| (link.rel.as_str(), link.outside, link.there)).collect();
     assert_eq!(rels, [("card art", true, true), ("lore/shared", true, false), ("old cards", false, true)]);
     let notice = links_notice(&links).unwrap();
     assert!(notice.contains("shares 2 folders with the original") && notice.contains("bar will ask"), "{notice}");
-    assert!(notice.contains(&format!("“card art” → {}", library.display())), "{notice}");
+    assert!(notice.contains("“card art” → ../Art library"), "{notice}");
     assert!(notice.contains("“lore/shared”") && notice.contains("(not there now)"), "{notice}");
     assert!(!notice.contains("old cards"), "{notice}");
 }

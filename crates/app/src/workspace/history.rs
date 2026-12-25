@@ -209,6 +209,15 @@ impl Workspace {
         // Never waits for another user of the history (a commit in the
         // background, a sync's merge): as it was meanwhile.
         let Some(Ok(history)) = self.history.as_ref().map(|history| history.try_lock()) else { return };
+        // A set's own history: marks it cleared (a shared set's sync tells
+        // them in its notes).
+        if !history.is_shared() {
+            let cleared = history.take_marks_cleared();
+            let cleared: Vec<&str> = cleared.iter().map(String::as_str).collect();
+            if let Some(text) = sync::app_dir::marks_cleared(&cleared, "is in the set's history") {
+                self.notice = Some(text.into());
+            }
+        }
         match history.blocked_by() {
             Some(lock) => self.notice = Some(history::blocked_notice(&lock).into()),
             None if self.notice.as_deref().is_some_and(|notice| notice.starts_with(history::BLOCKED)) => {
@@ -397,18 +406,20 @@ impl Workspace {
 
     /// Adds `rule` to the set notes (`notes.md`, made when missing), as
     /// one history step: a rule the agent panel suggested, accepted.
-    pub fn add_set_note(&mut self, rule: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_set_note(&mut self, rule: &str, window: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
         let root = self.root(cx);
         let path = crate::agent::memory::notes::path(&root);
-        let now = self.current_text(&path, cx).unwrap_or_default();
+        // Never the rule alone over notes that couldn't be read.
+        let now = self.text_to_change(&path, cx)?.unwrap_or_default();
         let text = crate::agent::memory::notes::edited(&now, &[rule.to_string()], &[]);
         if text == now {
-            return;
+            return Ok(());
         }
         self.write_text(&path, &text, window, cx);
         self.refresh_entries_from(cx);
         self.commit_history(Some(format!("Add a rule to {}", crate::agent::memory::notes::NOTES_FILE)), cx);
         cx.notify();
+        Ok(())
     }
 
     /// Undoes what an agent reply changed, last first: updated cards get

@@ -297,6 +297,9 @@ fn main() {
         return;
     }
     setup::note_launch();
+    // The window's thread: a file another program holds is waited for a
+    // moment only here, then read again off it (`card::platform`).
+    card::platform::mark_ui_thread();
     let root = project_root();
     gpui_kit::application().with_assets(icons::Assets).run(move |cx| {
         gpui_kit::init(cx);
