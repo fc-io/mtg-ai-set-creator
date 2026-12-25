@@ -172,7 +172,7 @@ pub fn local_build(d: &Draft, seat: usize) -> Build {
     let mut curve = Curve::default();
     let mut cut = "All spells in the pool made the deck.".to_owned();
     while let Some((index, next)) = spells.iter().enumerate().max_by_key(|(_, s)| (!s.off_color, s.rank(&curve))) {
-        if b.main.len() == 23 {
+        if b.main.len() == super::SPELLS {
             let why = if next.off_color {
                 "would stretch the mana"
             } else if next.slot.is_some_and(|s| curve.counts[s] >= TARGET[s]) {
@@ -192,7 +192,7 @@ pub fn local_build(d: &Draft, seat: usize) -> Build {
     // drafted basics of the wrong color just because they were forced.
     for &id in &pool {
         let c = d.deal.card(id);
-        if stats::is_land(c) && b.main.len() < 40 {
+        if stats::is_land(c) && b.main.len() < super::DECK_SIZE {
             let sources = land_sources(c);
             if (0..5).filter(|&i| demand[i] > 0 && sources[i]).count() >= 2 {
                 b.main.push(id);
@@ -237,4 +237,55 @@ fn review(d: &Draft, b: &Build, finish: &str) -> String {
         write!(text, " Forced picks in the main deck: {kept}/{}.", forced.len()).unwrap();
     }
     text
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    Pick(Id, &'static str),
+    Basic(usize),
+}
+
+/// Shortlist from the actual working deck, never an auto-build from the pool.
+/// Recompute after each change rather than trimming the last spell in a slot.
+pub fn cuts(d: &Draft, b: &Build) -> Vec<Cut> {
+    let curve = Curve::of(d, &b.main);
+    let total = b.main.len() + b.basics.iter().sum::<usize>();
+    let spells: usize = curve.counts.iter().sum();
+    let excess = total.saturating_sub(super::DECK_SIZE);
+    if excess == 0 {
+        return vec![];
+    }
+    let base = focus(needs(d, &b.main));
+    let target_lands = super::DECK_SIZE - super::SPELLS;
+    let mut options = vec![];
+    if total - spells > target_lands {
+        let ideal = suggest(d, &b.main);
+        if let Some(i) = (0..5).filter(|&i| b.basics[i] > ideal[i]).max_by_key(|&i| b.basics[i] - ideal[i]) {
+            options.push((-30, Cut::Basic(i)));
+        }
+        for &id in &b.main {
+            let c = Candidate::new(d, id, 0, &base);
+            if c.slot.is_none() {
+                options.push((c.score, Cut::Pick(id, "More than 17 lands; check this source against your colors.")));
+            }
+        }
+    }
+    if spells > super::SPELLS {
+        for &id in &b.main {
+            let c = Candidate::new(d, id, 0, &base);
+            let Some(slot) = c.slot else { continue };
+            let why = if c.off_color {
+                "Requires mana outside your two strongest colors."
+            } else if curve.counts[slot] > TARGET[slot] {
+                "Crowded mana slot for a 23-spell curve."
+            } else if !c.creature && curve.creatures < 15 {
+                "Keep your creature count up by trimming a noncreature spell."
+            } else {
+                "Lower deck-fit score among your spells; check for synergies before cutting."
+            };
+            options.push((c.rank(&curve), Cut::Pick(id, why)));
+        }
+    }
+    options.sort_by_key(|(score, _)| *score);
+    options.into_iter().take(excess.min(3)).map(|(_, c)| c).collect()
 }

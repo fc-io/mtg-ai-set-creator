@@ -9,13 +9,15 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
 mod local;
-pub use local::{local_build, local_pick};
+pub use local::{Cut, cuts, local_build, local_pick};
 
 #[cfg(test)]
 mod tests;
 
 pub const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 const COLORS: [&str; 5] = ["white", "blue", "black", "red", "green"];
+const DECK_SIZE: usize = 40;
+const SPELLS: usize = 23;
 
 /// Check a proposed finished deck, not an in-progress layout. Deleting
 /// from the set rejects both foreign picks and a second use of one copy.
@@ -28,6 +30,10 @@ pub fn validate(d: &Draft, b: &Build) -> Result<()> {
         ensure!(!b.assessment.trim().is_empty(), "The bot must assess its deck.");
         ensure!(!b.strategy_review.trim().is_empty(), "The bot must review its strategy.");
     }
+    validate_pool(d, b)
+}
+
+pub(super) fn validate_pool(d: &Draft, b: &Build) -> Result<()> {
     // Guard untrusted counts before adding them. No four-copy limit or
     // inventory check applies to basics added outside the draft.
     let basics = b
@@ -36,7 +42,7 @@ pub fn validate(d: &Draft, b: &Build) -> Result<()> {
         .try_fold(0usize, usize::checked_add)
         .filter(|&n| n <= 100)
         .context("Too many added basic lands.")?;
-    ensure!(b.main.len() + basics >= 40, "A finished deck needs at least 40 cards.");
+    ensure!(b.main.len() + basics >= DECK_SIZE, "A finished deck needs at least 40 cards.");
     let mut pool: HashSet<_> = d.pool(b.seat).into_iter().collect();
     for &id in &b.main {
         ensure!(
@@ -136,7 +142,7 @@ fn mana_base(d: &Draft, main: &[Id], mut sources: [usize; 5]) -> ([usize; 5], [u
 pub fn suggest(d: &Draft, main: &[Id]) -> [usize; 5] {
     let (demand, mut sources) = mana_base(d, main, [0; 5]);
     let mut basics = [0; 5];
-    for _ in main.len()..40 {
+    for _ in main.len()..DECK_SIZE {
         // Largest priority pips / (sources + 1/2), with WUBRG ties.
         let i = (0..5)
             .filter(|&i| demand[i] > 0)

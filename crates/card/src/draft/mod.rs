@@ -50,6 +50,10 @@ pub struct Deal {
     pub arena_filter: Option<ranking::Filter>,
     #[serde(default)]
     pub arena_ranked: usize,
+    /// Old Arena logs froze the offers but not the evidence behind them.
+    /// Never backfill that evidence from newer drafts on resume or replay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arena_sampling: Option<supply::ArenaSampling>,
     pub runs: BTreeMap<String, String>,
     /// Set-relative card stem to frozen card.
     pub cards: BTreeMap<String, Card>,
@@ -156,7 +160,9 @@ impl Draft {
 
 mod table;
 pub use table::{Turn, validate};
+pub mod batch;
 pub mod deck;
+pub mod insights;
 pub mod ranking;
 pub mod store;
 pub mod supply;

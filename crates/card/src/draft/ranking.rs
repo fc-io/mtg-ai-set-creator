@@ -58,6 +58,18 @@ pub(super) struct ArenaScore {
     pub(super) score: f64,
     /// Sample size of the smallest contributing group.
     pub(super) samples: usize,
+    pub(super) counts: ArenaCounts,
+}
+
+/// Raw rates for display only. Scoring still balances groups and adjusts for pool size.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArenaCounts {
+    pub picked: usize,
+    pub offered: usize,
+    pub played: usize,
+    pub built: usize,
+    pub sealed_played: usize,
+    pub sealed_available: usize,
 }
 
 #[derive(Default)]
@@ -70,6 +82,7 @@ struct Votes {
 #[derive(Default)]
 struct Tally {
     row: Row,
+    evidence: ArenaCounts,
     votes: [Votes; 3], // Human, LLM, local
 }
 
@@ -122,7 +135,8 @@ pub(super) fn arena_scores(drafts: &[Draft], filter: Filter) -> Vec<ArenaScore> 
         .into_iter()
         .filter_map(|t| {
             let (score, samples) = t.score()?;
-            Some(ArenaScore { stem: t.row.stem, revision: t.row.revision, score, samples })
+            let counts = ArenaCounts { picked: t.row.picked, played: t.row.played, built: t.row.built, ..t.evidence };
+            Some(ArenaScore { stem: t.row.stem, revision: t.row.revision, score, samples, counts })
         })
         .collect()
 }
@@ -175,12 +189,22 @@ fn tallies(drafts: &[Draft], filter: Filter, model: Option<&str>, include_sealed
                 continue;
             }
             // One win for the winner, a fraction of a loss for each distinct alternative.
+            // Arena freezes every eligible stem, not just cards actually
+            // seen. Date revisions by the latest real comparison instead.
+            if winner.evidence.offered == 0 {
+                winner.row.draft_index = draft_index;
+            }
             winner.row.picked += 1;
+            winner.evidence.offered += 1;
             winner.row.average += p.number as f64 + 1.0;
             winner.votes[group].samples += 1;
             winner.votes[group].wins += 1.0;
             let weight = 1.0 / others.len() as f64;
             for i in others {
+                if tallies[i].evidence.offered == 0 {
+                    tallies[i].row.draft_index = draft_index;
+                }
+                tallies[i].evidence.offered += 1;
                 tallies[i].votes[group].samples += 1;
                 tallies[i].votes[group].losses += weight;
             }
@@ -204,6 +228,8 @@ fn sealed_votes(d: &Draft, b: &Build, copies: &[usize], group: usize, tallies: &
     // One sample per stem, with equal win and loss mass at this pool's inclusion rate.
     for (i, (available, played)) in counts {
         let x = played as f64 / available as f64;
+        tallies[i].evidence.sealed_played += played;
+        tallies[i].evidence.sealed_available += available;
         let votes = &mut tallies[i].votes[group];
         votes.samples += 1;
         votes.wins += x * (1.0 - r);

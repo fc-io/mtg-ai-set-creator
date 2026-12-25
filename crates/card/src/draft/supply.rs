@@ -10,6 +10,7 @@ use crate::Card;
 use crate::faces::CardLayout;
 use crate::print_run::content::{RunContent, copies_of};
 use crate::print_run::{self, BoosterCount, Folder, Generated, Run, SetCard, Warning, boosters, collate, sheets};
+use serde::{Deserialize, Serialize};
 
 /// Deal three rounds from a booster recipe or a single shuffled print run.
 /// `name` is the file stem in the corresponding folder. Only a cube uses
@@ -166,21 +167,52 @@ pub fn arena(
     history: &[Draft],
     filter: ranking::Filter,
 ) -> Result<Deal> {
+    arena_with_strength(root, name, recipe, seed, history, filter, 100)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArenaSampling {
+    pub strength: u8,
+    pub evidence: BTreeMap<String, Offer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    /// Tickets per 1,000 neutral tickets, not the probability of inclusion in a trio.
+    pub tickets: usize,
+    pub samples: usize,
+    pub counts: ranking::ArenaCounts,
+}
+
+/// Interpolate toward a uniform deal without changing the pool or the seed.
+pub fn arena_with_strength(
+    root: &Path,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    history: &[Draft],
+    filter: ranking::Filter,
+    strength: u8,
+) -> Result<Deal> {
+    ensure!(strength <= 100, "Arena history strength must be between 0 and 100%.");
     let (mut deal, Supply { cards, runs, .. }) = load(root, name, recipe, seed, Format::Arena)?;
     deal.cards = snapshot(cards, runs.iter().flat_map(|r| r.copies.iter().map(|c| &c.card)));
     ensure!(deal.cards.len() >= ARENA_CHOICES, "Arena needs at least three distinct eligible cards.");
     deal.arena_filter = Some(filter);
-    let mut weights = HashMap::new();
+    let mut evidence = BTreeMap::new();
     for row in ranking::arena_scores(history, filter) {
         if let Some(card) = deal.cards.get(&row.stem)
             && ranking::revision(card, &deal.keywords) == row.revision
         {
-            weights.insert(row.stem, weight(row.score, row.samples));
+            let full = weight(row.score, row.samples);
+            let tickets = (NEUTRAL * (100 - strength as usize) + full * strength as usize + 50) / 100;
+            evidence.insert(row.stem, Offer { tickets, samples: row.samples, counts: row.counts });
         }
     }
-    deal.arena_ranked = weights.len();
+    deal.arena_ranked = evidence.len();
     // Stable stem order, independent of file order and hash iteration.
-    let pool: Vec<_> = deal.cards.keys().map(|stem| (stem, weights.get(stem).copied().unwrap_or(NEUTRAL))).collect();
+    let pool: Vec<_> =
+        deal.cards.keys().map(|stem| (stem, evidence.get(stem).map_or(NEUTRAL, |o| o.tickets))).collect();
     let total: usize = pool.iter().map(|(_, weight)| weight).sum();
     let mut rng = sheets::Rng::new(deal.seed);
     for _ in 0..ARENA_STEPS * SEATS {
@@ -203,6 +235,7 @@ pub fn arena(
         }
         deal.packs.push((start..deal.copies.len()).collect());
     }
+    deal.arena_sampling = Some(ArenaSampling { strength, evidence });
     Ok(deal)
 }
 
@@ -529,6 +562,15 @@ notes='private'"#;
         let count = |deal: &Deal, stem: &str| deal.copies.iter().filter(|&s| s == stem).count();
         assert!(count(&human, "a") > count(&d.deal, "a"));
         assert!(count(&local, "d") > count(&d.deal, "d"));
+        let tuned = |n| arena_with_strength(root, "tiny", false, Some(82), history, Filter::Human, n);
+        assert_eq!(tuned(100)?, human);
+        assert_eq!(tuned(0)?.copies, d.deal.copies);
+        let offer = |n| tuned(n).unwrap().arena_sampling.unwrap().evidence["a"].clone();
+        assert_eq!(offer(0).tickets, NEUTRAL);
+        assert!(offer(50).tickets > NEUTRAL && offer(50).tickets < offer(100).tickets);
+        assert_eq!(offer(0).counts, offer(100).counts);
+        assert_eq!(offer(100).counts.picked, offer(100).counts.offered);
+        assert!(tuned(101).is_err());
         let weighted = Draft { deal: human, id: store::new_id(), ..Default::default() };
         store::save(root, &weighted)?;
         fs::write(root.join("card/a.toml"), "name='A'\nmana_cost='{2}'")?;

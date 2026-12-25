@@ -97,11 +97,31 @@ pub fn validate(d: &Draft) -> Result<()> {
     let count = deal.format.packs_per_seat() * SEATS;
     ensure!(deal.packs.len() == count, "Expected {count} packs for {}.", deal.format.label());
     if deal.format == Format::Arena {
+        if let Some(s) = &deal.arena_sampling {
+            ensure!(
+                s.strength <= 100
+                    && s.evidence.len() == deal.arena_ranked
+                    && s.evidence.iter().all(|(stem, o)| {
+                        let c = &o.counts;
+                        deal.cards.contains_key(stem)
+                            && (500..=1500).contains(&o.tickets)
+                            && (s.strength != 0 || o.tickets == 1000)
+                            && o.samples > 0
+                            && c.picked <= c.offered
+                            && c.played <= c.built
+                            && c.sealed_played <= c.sealed_available
+                    }),
+                "Invalid Arena sampling evidence."
+            );
+        }
         ensure!(size == ARENA_CHOICES, "Arena offers must contain three cards.");
         ensure!(deal.arena_ranked <= deal.cards.len() && deal.arena_filter.is_some(), "Invalid Arena ranking source.");
     } else {
         ensure!((1..=MAX_PACK_SIZE).contains(&size), "Invalid booster size.");
-        ensure!(deal.arena_ranked == 0 && deal.arena_filter.is_none(), "Unexpected Arena ranking source.");
+        ensure!(
+            deal.arena_ranked == 0 && deal.arena_filter.is_none() && deal.arena_sampling.is_none(),
+            "Unexpected Arena ranking source."
+        );
     }
     ensure!(
         deal.copies.len() == deal.packs.len() * size && deal.copies.iter().all(|s| deal.cards.contains_key(s)),

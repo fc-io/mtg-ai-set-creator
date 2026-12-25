@@ -209,3 +209,19 @@ fn draft_night_finishes_offline_with_seven_valid_decks() -> Result<()> {
     }
     crate::draft::validate(&d)
 }
+
+#[test]
+fn cuts_use_working_copies_and_excess_basics_but_stop_at_forty() {
+    let mut d = Draft::default();
+    let mut b = Build { basics: [9, 8, 0, 0, 0], ..Default::default() };
+    for i in 0..23 {
+        b.main.push(take(&mut d, 0, spell(&format!("Body {i}"), if i < 12 { "{W}" } else { "{U}" })));
+    }
+    assert!(cuts(&d, &b).is_empty());
+    let id = take(&mut d, 0, spell("Splash", "{R}"));
+    b.main.push(id);
+    assert!(matches!(cuts(&d,&b)[0],Cut::Pick(i,why) if i==id && why.contains("outside")));
+    b.main.pop();
+    b.basics[4] = 1;
+    assert_eq!(cuts(&d, &b), vec![Cut::Basic(4)]);
+}
