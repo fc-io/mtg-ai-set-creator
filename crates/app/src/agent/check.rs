@@ -111,12 +111,16 @@ pub fn check(root: &Path, applied: &[Applied]) -> Vec<FileProblems> {
         .collect();
     // Who wrote the fields of the cards with problems, from the history.
     if let Some(history) = super::memory::history_of(root) {
-        for file in found.iter_mut().filter(|file| file.name.is_some()) {
-            let Ok(text) = std::fs::read_to_string(root.join(&file.file)) else { continue };
-            if let Some(authorship) = super::memory::authorship::of(&history, &file.file, &text)
-                .filter(super::memory::authorship::Authorship::is_mixed)
-            {
-                file.user_written = authorship.user;
+        let cards: Vec<(usize, (String, String))> = (found.iter().enumerate())
+            .filter(|(_, file)| file.name.is_some())
+            .filter_map(|(ix, file)| {
+                Some((ix, (file.file.clone(), std::fs::read_to_string(root.join(&file.file)).ok()?)))
+            })
+            .collect();
+        let texts: Vec<(String, String)> = cards.iter().map(|(_, card)| card.clone()).collect();
+        for ((ix, _), authorship) in cards.iter().zip(super::memory::authorship::of_each(&history, &texts)) {
+            if let Some(authorship) = authorship.filter(super::memory::authorship::Authorship::is_mixed) {
+                found[*ix].user_written = authorship.user;
             }
         }
     }
