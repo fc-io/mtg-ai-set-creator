@@ -101,7 +101,7 @@ pub(crate) fn split(
     }
     drop(fonts);
     let mask = canvas.mask(&card_outline(&layout));
-    canvas.pix.apply_mask(&mask);
+    crate::over::apply_mask(&mut canvas.pix, &mask);
     if !sideways {
         return canvas.pix;
     }

@@ -105,7 +105,7 @@ pub(crate) fn draw_on(
     }
 
     let mask = canvas.mask(&card_outline(layout));
-    canvas.pix.apply_mask(&mask);
+    crate::over::apply_mask(&mut canvas.pix, &mask);
     canvas.pix
 }
 

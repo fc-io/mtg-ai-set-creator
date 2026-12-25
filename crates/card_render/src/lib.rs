@@ -142,7 +142,7 @@ pub fn render_with(
         let mut canvas = canvas::Canvas::new(layout.width, layout.height, s);
         canvas.blit(&art::to_pixmap(&art::cover(&image, w, h)), 0, 0, None);
         let mask = canvas.mask(&render::card_outline(layout));
-        canvas.pix.apply_mask(&mask);
+        crate::over::apply_mask(&mut canvas.pix, &mask);
         return Ok(art::to_image(&canvas.pix));
     }
     // The rules text in the set's language with its reminders (before

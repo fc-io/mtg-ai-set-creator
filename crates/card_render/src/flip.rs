@@ -90,6 +90,6 @@ pub(crate) fn meld_back(card: &Card, set: &SetMeta, root: &Path, template: &Temp
     canvas.blit(&crate::art::to_pixmap(&big), 0, y.round() as i32, None);
     let outline = crate::layout::Layout { width: w as u32, height: h as u32, ..portrait.clone() };
     let mask = canvas.mask(&card_outline(&outline));
-    canvas.pix.apply_mask(&mask);
+    crate::over::apply_mask(&mut canvas.pix, &mask);
     turn(&canvas.pix)
 }

@@ -82,6 +82,13 @@ pub(crate) fn draw_masked(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, mask: 
 /// zero and makes the rect at least a pixel, so a line one pixel wide (or
 /// high) just off the left (or top) edge still draws column (or row) 0
 /// from its clamped pattern; and it tiles pixmaps over 8191 pixels.
+/// Keeps `pix` only where `mask` lets it show: each channel times the
+/// mask's value (tiny-skia's `apply_mask`, destination-in). A mask of
+/// another size changes nothing, as tiny-skia's doesn't.
+pub(crate) fn apply_mask(pix: &mut Pixmap, mask: &Mask) {
+    pix.apply_mask(mask);
+}
+
 fn plain(dst: &Pixmap, src: &Pixmap, x: i32, y: i32) -> bool {
     !((src.width() == 1 && x == -1) || (src.height() == 1 && y == -1) || dst.width() > 8191 || dst.height() > 8191)
 }
@@ -294,6 +301,66 @@ mod tests {
             draw_masked(&mut ours, &src, x, y, &shade);
             reference_masked(&mut theirs, &src, x, y, &shade);
             assert!(ours.data() == theirs.data(), "case {case}: {sw}×{sh} at ({x}, {y}) on {dw}×{dh}");
+        }
+    }
+
+    fn reference_apply(pix: &mut Pixmap, mask: &Mask) {
+        pix.apply_mask(mask);
+    }
+
+    /// Every pixel value under every mask value.
+    #[test]
+    fn apply_mask_matches_tiny_skia_for_every_value() {
+        for a in 0..=255u8 {
+            let pix = pixmap(256, 256, |x, _| {
+                let c = (x as u8).min(a);
+                [c, a - c, c / 2, a]
+            });
+            let shade = mask(256, 256, |_, y| y as u8);
+            let mut ours = pix.clone();
+            let mut theirs = pix;
+            apply_mask(&mut ours, &shade);
+            reference_apply(&mut theirs, &shade);
+            assert!(ours.data() == theirs.data(), "alpha {a}");
+        }
+    }
+
+    #[test]
+    fn apply_mask_matches_tiny_skia_on_random_sizes() {
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        for case in 0..500 {
+            let (w, h) = (1 + rng.below(70), 1 + rng.below(70));
+            let pix = pixmap(w, h, |_, _| rng.pixel());
+            // Now and then a mask of another size, which changes nothing.
+            let (mw, mh) = if case % 25 == 0 { (w + 1, h) } else { (w, h) };
+            let shade = mask(mw, mh, |_, _| match rng.below(3) {
+                0 => 0,
+                1 => 255,
+                _ => rng.below(256) as u8,
+            });
+            let mut ours = pix.clone();
+            let mut theirs = pix;
+            apply_mask(&mut ours, &shade);
+            reference_apply(&mut theirs, &shade);
+            assert!(ours.data() == theirs.data(), "case {case}: {w}×{h}, mask {mw}×{mh}");
+        }
+    }
+
+    /// A card's rounded outline over a whole card, at 1× and 2×, as every
+    /// render ends.
+    #[test]
+    fn apply_mask_matches_tiny_skia_on_a_card_outline() {
+        let mut rng = Rng(7);
+        let layout = crate::Layout::m15();
+        for s in [1., 2.] {
+            let (w, h) = ((layout.width as f32 * s) as u32, (layout.height as f32 * s) as u32);
+            let canvas = crate::canvas::Canvas { pix: pixmap(w, h, |_, _| rng.pixel()), s };
+            let outline = canvas.mask(&crate::render::card_outline(layout));
+            let mut ours = canvas.pix.clone();
+            let mut theirs = canvas.pix;
+            apply_mask(&mut ours, &outline);
+            reference_apply(&mut theirs, &outline);
+            assert!(ours.data() == theirs.data(), "at {s}×");
         }
     }
 
