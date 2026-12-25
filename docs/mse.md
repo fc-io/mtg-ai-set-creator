@@ -49,7 +49,9 @@ mtg-ai-set-creator export-mse <set-dir> <file.mse-set> [--stylesheet NAME] [--no
 A `.mse-set` is a zip: a `set` file and the files it names, card images
 `image1`, `image2`, … (no extension; MSE reads PNG and JPEG), the set
 symbol (`symbol1.mse-symbol`, [below](#the-set-symbol)). MSE can also save it as a folder of those
-files; import reads either. The `set` file is MSE's indented text format
+files; import reads either. Export deflates the `set` file and the symbol
+and stores the images as they are (deflate can't shrink a JPEG or PNG,
+and took most of the export's time). The `set` file is MSE's indented text format
 (`mse::tree`): `key: value` lines, one tab per level, a key with nothing
 after its colon followed by its block (`card:`) or a multi-line value
 (`rule_text:`). Keys are compared with spaces as underscores, so MSE
