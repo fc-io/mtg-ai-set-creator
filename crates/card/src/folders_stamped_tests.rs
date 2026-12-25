@@ -140,3 +140,28 @@ fn a_stamped_cache_follows_files_in_a_symlinked_folder() {
     std::fs::write(elsewhere.join("sub/two.png"), "a").unwrap();
     cache.expect(&art, true, "added in a folder in the linked folder");
 }
+
+/// A hit is checked on every card image key and every art lint, so it
+/// mustn't read the folder: with 1,000 images in it, a hit takes a few
+/// microseconds (a `stat` of the folder), not a listing of every file.
+/// `cargo test --release -p card --lib stamped_hit -- --ignored --nocapture`
+#[test]
+#[ignore = "timing; run in release"]
+fn time_a_stamped_hit_in_a_big_art_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let art = dir.path().join("card art");
+    std::fs::create_dir_all(art.join("old")).unwrap();
+    for n in 0..1000 {
+        std::fs::write(art.join(format!("Card {n}.png")), "").unwrap();
+    }
+    let cache: StampedCache<usize> = StampedCache::new();
+    cache.get(&art, || 1).unwrap();
+    let calls = 2000;
+    let start = std::time::Instant::now();
+    for _ in 0..calls {
+        assert_eq!(*cache.get(&art, || 2).unwrap(), 1);
+    }
+    let each = start.elapsed() / calls;
+    println!("a stamped hit over 1,000 images: {each:?}");
+    assert!(each < std::time::Duration::from_micros(40), "{each:?} a hit");
+}

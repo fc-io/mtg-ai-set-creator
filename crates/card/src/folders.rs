@@ -121,13 +121,47 @@ pub fn tree_stamp(dir: &Path) -> Option<std::time::SystemTime> {
     Some(stamp)
 }
 
+/// The modification time of `dir` and of each folder under it when it was
+/// read. A file added, removed or renamed anywhere under `dir` changes one
+/// of them, and so does a folder made, removed or renamed (in its parent),
+/// so checking these folders alone, without listing them again, is the
+/// same as comparing [`tree_stamp`]s.
+struct TreeStamps(Vec<(PathBuf, SystemTime)>);
+
+impl TreeStamps {
+    fn modified(dir: &Path) -> Option<SystemTime> {
+        std::fs::metadata(dir).and_then(|meta| meta.modified()).ok()
+    }
+
+    /// `dir` and every folder under it now; `None` if `dir` isn't there.
+    fn read(dir: &Path) -> Option<Self> {
+        let mut stamps = vec![(dir.to_path_buf(), Self::modified(dir)?)];
+        for sub in dirs_under(dir) {
+            if let Some(time) = Self::modified(&sub) {
+                stamps.push((sub, time));
+            }
+        }
+        Some(TreeStamps(stamps))
+    }
+
+    /// Whether every folder is still there with the same time: a `stat` of
+    /// each folder, no listing.
+    fn still(&self) -> bool {
+        self.0.iter().all(|(dir, time)| Self::modified(dir) == Some(*time))
+    }
+}
+
 /// What was read from folders, per folder, kept while the folder's
 /// [`tree_stamp`] is the same: an index of file names (the set's art, its
-/// part overrides) that is cheap enough to ask for on every render. Hold
-/// one in a `static`.
+/// part overrides) that is cheap enough to ask for on every render (a hit
+/// `stat`s the folder and its subfolders, [`TreeStamps`]). Hold one in a
+/// `static`.
 pub struct StampedCache<T> {
-    entries: Mutex<BTreeMap<PathBuf, (SystemTime, Arc<T>)>>,
+    entries: Mutex<BTreeMap<PathBuf, Stamped<T>>>,
 }
+
+/// A folder's value with the stamps it was read at.
+type Stamped<T> = (Arc<TreeStamps>, Arc<T>);
 
 impl<T> StampedCache<T> {
     pub const fn new() -> Self {
@@ -137,15 +171,18 @@ impl<T> StampedCache<T> {
     /// What `read` gives for `dir`, read again only when a file was added,
     /// removed or renamed under it since; `None` if `dir` isn't there.
     pub fn get(&self, dir: &Path, read: impl FnOnce() -> T) -> Option<Arc<T>> {
-        let stamp = tree_stamp(dir)?;
         let lock = || self.entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((seen, value)) = lock().get(dir)
-            && *seen == stamp
+        // Checked outside the lock, so threads asking at once don't queue.
+        let seen = lock().get(dir).cloned();
+        if let Some((stamps, value)) = seen
+            && stamps.still()
         {
-            return Some(value.clone());
+            return Some(value);
         }
+        // Stamped before reading: a change while reading is read next time.
+        let stamps = Arc::new(TreeStamps::read(dir)?);
         let value = Arc::new(read());
-        lock().insert(dir.to_path_buf(), (stamp, value.clone()));
+        lock().insert(dir.to_path_buf(), (stamps, value.clone()));
         Some(value)
     }
 }
