@@ -10,7 +10,7 @@
 //! - `move:<XxY>` moves the mouse with no button pressed,
 //! - `down:<XxY>` / `up:<XxY>` press and release the left button,
 //! - `drag:<XxY>` moves to the point in steps with the left button pressed,
-//! - `click:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
+//! - `click:<XxY>`, `double:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
 //! - `scroll:<dy>` scrolls by `dy` points at the mouse (negative: down),
 //! - `shot:<path.png>` renders the current frame offscreen and saves it
 //!   (macOS and Windows; on Linux it says so and waits a second, for a
@@ -79,13 +79,13 @@ fn mouse_move(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> P
     MouseMoveEvent { position, pressed_button, modifiers: Modifiers::default() }.to_platform_input()
 }
 
-fn mouse_down(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
-    MouseDownEvent { button, position, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }
+fn mouse_down(position: Point<Pixels>, button: MouseButton, click_count: usize) -> PlatformInput {
+    MouseDownEvent { button, position, modifiers: Modifiers::default(), click_count, first_mouse: false }
         .to_platform_input()
 }
 
-fn mouse_up(position: Point<Pixels>, button: MouseButton) -> PlatformInput {
-    MouseUpEvent { button, position, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input()
+fn mouse_up(position: Point<Pixels>, button: MouseButton, click_count: usize) -> PlatformInput {
+    MouseUpEvent { button, position, modifiers: Modifiers::default(), click_count }.to_platform_input()
 }
 
 pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::Workspace>, cx: &mut App) {
@@ -143,11 +143,11 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                 }
                 ("down", Some(at)) => {
                     dispatch(window, mouse_move(at, None), cx);
-                    dispatch(window, mouse_down(at, MouseButton::Left), cx);
+                    dispatch(window, mouse_down(at, MouseButton::Left, 1), cx);
                     cursor = at;
                 }
                 ("up", Some(at)) => {
-                    dispatch(window, mouse_up(at, MouseButton::Left), cx);
+                    dispatch(window, mouse_up(at, MouseButton::Left, 1), cx);
                     cursor = at;
                 }
                 ("drag", Some(to)) => {
@@ -160,15 +160,17 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     }
                     cursor = to;
                 }
-                ("click" | "rclick" | "mclick", Some(at)) => {
+                ("click" | "double" | "rclick" | "mclick", Some(at)) => {
                     let button = match kind {
                         "rclick" => MouseButton::Right,
                         "mclick" => MouseButton::Middle,
                         _ => MouseButton::Left,
                     };
                     dispatch(window, mouse_move(at, None), cx);
-                    dispatch(window, mouse_down(at, button), cx);
-                    dispatch(window, mouse_up(at, button), cx);
+                    for count in 1..=if kind == "double" { 2 } else { 1 } {
+                        dispatch(window, mouse_down(at, button, count), cx);
+                        dispatch(window, mouse_up(at, button, count), cx);
+                    }
                     cursor = at;
                 }
                 ("frames", _) => {

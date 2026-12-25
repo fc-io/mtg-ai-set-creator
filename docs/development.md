@@ -1346,7 +1346,7 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `open:.mtg/drafts-view,wait:500,simulator` to open and target the Draft
 Simulator window, `editor` to return to the editor,
 `key:cmd-comma` for `⌘,`,
-`type:<text>` (`_` presses enter), `click:<XxY>`, `move:`, `shot:<png>`,
+`type:<text>` (`_` presses enter), `click:<XxY>`, `double:<XxY>` (double-click), `move:`, `shot:<png>`,
 `size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
 120 points and draw, `n` times, and print the draw times), `frames:<ms>` (draw
 a frame every 16 ms for that long without saving, and write the draw times
