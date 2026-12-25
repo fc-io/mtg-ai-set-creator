@@ -121,6 +121,42 @@ fn the_set_views_follow_the_filter_and_the_zoom(cx: &mut TestAppContext) {
     }
 }
 
+/// An agent that is an AI as far as the views' buttons go.
+struct Claude;
+
+impl crate::agent::AgentBackend for Claude {
+    fn name(&self) -> &str {
+        "Claude CLI"
+    }
+
+    fn reply(
+        &self,
+        _: crate::agent::AgentRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::agent::AgentReply>> {
+        Box::pin(async { anyhow::bail!("not in this test") })
+    }
+}
+
+/// Their AI actions (Issues' Review, the set page's Fill skeleton gaps)
+/// lock and unlock as the agent is picked again after a settings change.
+#[gpui_kit::test]
+fn the_set_views_follow_the_agent_picked(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    for view in VIEWS {
+        open(view, &workspace, cx);
+        let stub = check_frame(&format!("{view} with the stub agent"), cx);
+        workspace.update(cx, |this, cx| this.use_agent_backend(std::sync::Arc::new(Claude), None, cx));
+        let claude = check_frame(&format!("{view} with Claude"), cx);
+        if matches!(view, "set page" | "Issues") {
+            assert_ne!(stub, claude, "{view}: its AI actions unlock");
+        }
+        let back: std::sync::Arc<dyn crate::agent::AgentBackend> = std::sync::Arc::new(crate::agent::stub::StubBackend);
+        workspace.update(cx, |this, cx| this.use_agent_backend(back, None, cx));
+        check_frame(&format!("{view} with the stub agent again"), cx);
+    }
+}
+
 #[gpui_kit::test]
 fn the_set_views_follow_the_wheel_and_keys_beside_them(cx: &mut TestAppContext) {
     let names: Vec<(String, String)> =

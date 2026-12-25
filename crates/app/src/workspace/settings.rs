@@ -111,12 +111,7 @@ impl Workspace {
                 cx.background_spawn(async { (crate::agent::choose_backend(), crate::agent::models::default_choice()) });
             cx.spawn(async move |this, cx| {
                 let (backend, choice) = task.await;
-                this.update(cx, |this, cx| {
-                    cx.set_global(crate::agent::AgentBackendName(backend.name().to_string().into()));
-                    this.agent.update(cx, |agent, cx| agent.set_backend(backend, Some(choice), cx));
-                    cx.notify();
-                })
-                .ok();
+                this.update(cx, |this, cx| this.use_agent_backend(backend, Some(choice), cx)).ok();
             })
             .detach();
         }
@@ -125,6 +120,20 @@ impl Workspace {
             self.art_fingerprint = art;
             self.pick_art_backend(cx);
         }
+        cx.notify();
+    }
+
+    /// Makes `backend` the agent's, picked again after a settings change:
+    /// named in the app's globals (what [`crate::ai_gate`] reads) and
+    /// told to the agent panel.
+    pub(super) fn use_agent_backend(
+        &mut self,
+        backend: Arc<dyn crate::agent::AgentBackend>,
+        choice: Option<crate::agent::models::Choice>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.set_global(crate::agent::AgentBackendName(backend.name().to_string().into()));
+        self.agent.update(cx, |agent, cx| agent.set_backend(backend, choice, cx));
         cx.notify();
     }
 
