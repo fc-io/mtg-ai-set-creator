@@ -1367,6 +1367,13 @@ and `/usr/bin/time`, the app driven offscreen with the `frames:` and
 | `warm` of the 90-card set, debug build | 50 s | 11.6 s |
 
 Every exported image and PDF was byte-for-byte the same as before.
+Export Card Images, `render` and print (the CLI and the print page,
+through `print::Job::renders`) read a card's render from the disk cache
+under its key when it is there (`render::from_disk_cache`), the same
+pixels: printing the sample's default run at standard quality with its
+renders cached takes about 0.56 s of CPU instead of 1.3 s
+(`render::tests::time_printing_from_the_disk_cache`, ignored; it checks
+the PDFs are the same).
 Before, `card_render` held one lock on its fonts for a whole card, so
 renders ran one at a time whatever the thread count; a card a view
 waited for queued behind the warm's and every other view's.
@@ -1405,11 +1412,18 @@ same time) and `History::files_at` many versions in one
 per card and version cost 0.75–1 s a message on a 400-card set with 60
 commits (2–2.5 s for the first), now 0.15–0.25 s
 (`history_reads_tests::a_message_reads_the_history_in_a_few_git_runs`
-counts the runs: 144 before, at most 6 now). The prompt is built two or
-three times a message (the request, the context inspector's plan, the
-session's record); on 400 cards a build takes about 20 ms of CPU, of
-which the print section, which reads every card file again, is the
-biggest part. `agent/perf_tests.rs` times each step on the big eval
+counts the runs: 144 before, at most 5 now). The recent and rejected
+changes share one `card::news::load` (the rejected changes' 14 days; the
+recent changes take its newest commits back to the first one committed
+before their 7 days, where `git log --since` stops), and an open card's
+earlier versions are kept by their log's commits, so a later message
+reads only the logs again. A message's request context is built once
+(`prompt::Parts`): the prompt, the context inspector's plan (fitted
+with the thread) and a session's record (fitted with the message alone)
+all come from it (`session::tests`' check counts the builds); a build
+takes about 19 ms on 400 cards, about 28 ms before its print section
+used the request's cards instead of reading every card file again, and
+was made two or three times a message. `agent/perf_tests.rs` times each step on the big eval
 fixture and a 400-card set, profiles prompt building and writes prompts
 to compare two builds byte for byte (ignored; run alone in release, with
 `GIT_COUNT_FILE` and a counting `git` on the `PATH` to count git runs).

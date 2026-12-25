@@ -154,7 +154,10 @@ runs/<name>"` or just a name (a booster file first, then a run);
 without it, the set's only print file (with several, it lists them and
 fails). A file not generated yet is refused; one that is stale (its
 recipe changed, or a print run its boosters were collated from changed
-since) too, unless `--stale-ok`. The flags override the file's `[print]`
+since) too, unless `--stale-ok`. A card the app has drawn already at
+the size the print needs (standard and draft quality: 1×) is read from
+its disk cache instead of drawn again, as `render` does: the same
+image, so the same PDF. The flags override the file's `[print]`
 table:
 
 | Flag | Meaning |
