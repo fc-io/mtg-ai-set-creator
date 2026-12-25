@@ -405,8 +405,8 @@ fn open_card(context: &AgentContext, lints: bool) -> String {
                 let _ = write!(out, "{style}");
             }
             if let Some(card) = card.filter(|_| lints) {
-                let mut lints = card::lint::lint_in_set(&card, &context.set.keywords);
-                lints.extend(card::checks::lint(&card, &context.set.checks, &context.set.keywords));
+                // Its translations' lints too ("Swedish: …").
+                let lints = card::lint::lint_for_set(&card, &context.set);
                 let found = if lints.is_empty() { "none".into() } else { card::lint::summary(&lints) };
                 let _ = writeln!(out, "# Lints for the open card\n{found}");
             }
@@ -600,7 +600,10 @@ pub const ART_PROMPT_CONTENT: &str = "An art_prompt describes only the content: 
 /// lint's id and the cards that have it.
 pub const FIX_LINTS: &str = "These cards all have the same lint: a finding of the app's checks against modern \
      Oracle templating and the card format. Fix it on each card with set_fields (or update_card), changing only \
-     what the lint is about and keeping the card's design. Each card's current text for it is given below (the \
+     what the lint is about and keeping the card's design. Fix every language the card has: where the fix changes a \
+     field its translation ([lang.sv], [faces.lang.sv]) also has, change the translated field the same way in that \
+     language in the same set_fields (lang.sv.rules_text), and a lint that names a language (\"Swedish: …\") is \
+     in that translation. Each card's current text for it is given below (the \
      fields the lint is about, or the whole file): fix every card whose text is given in this answer, as many as \
      fit, with set_fields, without opening the cards one by one, and give \"remaining\" for the rest. When a \
      card's fix needs a person's decision, say what the options are and leave that card as it is.";

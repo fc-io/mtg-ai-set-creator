@@ -90,6 +90,74 @@ const NON_EVERGREEN: [&str; 47] = [
     "scry",
 ];
 
+/// The words a rule writes: English, or a translation's through its
+/// language's dictionary ([`crate::lang::Dictionary`]).
+#[derive(Clone, Copy)]
+pub(super) enum Words<'a> {
+    English,
+    Dictionary(&'a crate::lang::Dictionary),
+}
+
+impl Words<'_> {
+    /// "this creature" (or "This creature" at a sentence's start) in
+    /// this language: the dictionary's `[reminder.this]`; `None` when it
+    /// has no words for it.
+    fn this(self, noun: &str, capital: bool) -> Option<String> {
+        match self {
+            Words::English => Some(this(noun, capital)),
+            Words::Dictionary(dict) => {
+                let words = dict.reminder.this_phrase(&format!("this {}", noun.to_lowercase()))?;
+                Some(if capital { capitalise(words) } else { words.to_string() })
+            }
+        }
+    }
+
+    /// The words before a card's name that make it another card's
+    /// ("named Bolt"), where `self-name` leaves it.
+    fn named(self) -> &'static [&'static str] {
+        match self {
+            Words::English => &["named "],
+            Words::Dictionary(_) => &["named ", "heter ", "namnet "],
+        }
+    }
+
+    /// The evergreen keyword `word` (as written in this language) in
+    /// English, lower case: `flygande` → `flying`.
+    fn evergreen(self, word: &str) -> Option<String> {
+        let lower = word.trim().to_lowercase();
+        match self {
+            Words::English => KEYWORD_ORDER.contains(&lower.as_str()).then_some(lower),
+            Words::Dictionary(dict) => dict
+                .keywords
+                .iter()
+                .find(|(english, own)| {
+                    own.to_lowercase() == lower && KEYWORD_ORDER.contains(&english.to_lowercase().as_str())
+                })
+                .map(|(english, _)| english.to_lowercase()),
+        }
+    }
+
+    /// The English evergreen keyword `english` (lower case) in this
+    /// language, lower case.
+    fn keyword(self, english: &str) -> String {
+        match self {
+            Words::English => english.to_string(),
+            Words::Dictionary(dict) => dict.keyword(english).unwrap_or_else(|| english.to_string()).to_lowercase(),
+        }
+    }
+
+    /// Whether `word` is a keyword ability in this language (which isn't
+    /// an ability word, though written `Word — …`).
+    fn is_keyword(self, word: &str) -> bool {
+        let lower = word.to_lowercase();
+        let english = KEYWORD_ORDER.contains(&lower.as_str()) || NON_EVERGREEN.contains(&lower.as_str());
+        match self {
+            Words::English => english,
+            Words::Dictionary(dict) => english || dict.keywords.values().any(|own| own.to_lowercase() == lower),
+        }
+    }
+}
+
 pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
     let checks: [fn(&Card, &mut Vec<Lint>); 18] = [
@@ -241,7 +309,7 @@ fn mana_cost_syntax(card: &Card, lints: &mut Vec<Lint>) {
     lints.push(lint("mana-cost-syntax", Severity::Error, format!("Mana cost {cost}: {}.", problems.join("; ")), fix));
 }
 
-fn rules_symbols(card: &Card, lints: &mut Vec<Lint>) {
+pub(super) fn rules_symbols(card: &Card, lints: &mut Vec<Lint>) {
     let bad: Vec<String> = mana::pieces(rules(card))
         .into_iter()
         .filter_map(|piece| match piece {
@@ -259,22 +327,10 @@ fn rules_symbols(card: &Card, lints: &mut Vec<Lint>) {
     }
 }
 
-fn type_line_dash(card: &Card, lints: &mut Vec<Lint>) {
+pub(super) fn type_line_dash(card: &Card, lints: &mut Vec<Lint>) {
     let Some(types) = card.type_line.as_deref() else { return };
-    if types.contains('—') {
+    if types.contains('—') || type_line_hyphen(types, lints) {
         return;
-    }
-    for hyphen in [" -- ", " – ", " - "] {
-        if types.contains(hyphen) {
-            let fixed = types.replacen(hyphen, " — ", 1);
-            lints.push(lint(
-                "type-line-hyphen",
-                Severity::Warn,
-                "The type line uses a hyphen where an em dash (—) goes before the subtypes.",
-                Some(Fix::set("Use an em dash", "type_line", fixed)),
-            ));
-            return;
-        }
     }
     let words: Vec<&str> = types.split_whitespace().collect();
     let first_subtype = words.iter().position(|word| {
@@ -290,6 +346,44 @@ fn type_line_dash(card: &Card, lints: &mut Vec<Lint>) {
             Some(Fix::set("Add the em dash", "type_line", fixed)),
         ));
     }
+}
+
+/// `type-line-hyphen` on `types` (a type line in any language): a
+/// hyphen where the em dash goes; whether it found one.
+pub(super) fn type_line_hyphen(types: &str, lints: &mut Vec<Lint>) -> bool {
+    if types.contains('—') {
+        return false;
+    }
+    for hyphen in [" -- ", " – ", " - "] {
+        if types.contains(hyphen) {
+            let fixed = types.replacen(hyphen, " — ", 1);
+            lints.push(lint(
+                "type-line-hyphen",
+                Severity::Warn,
+                "The type line uses a hyphen where an em dash (—) goes before the subtypes.",
+                Some(Fix::set("Use an em dash", "type_line", fixed)),
+            ));
+            return true;
+        }
+    }
+    false
+}
+
+/// `type-line-dash` for a translation's type line `own`, whose face's
+/// English type line has subtypes: when `own` has no em dash, the
+/// dictionary's translation of the English (`expected`) when it has the
+/// same words, else a lint without a fix.
+pub(super) fn translated_type_dash(own: &str, expected: &str, lints: &mut Vec<Lint>) {
+    if own.contains('—') || [" -- ", " – ", " - "].iter().any(|hyphen| own.contains(hyphen)) {
+        return;
+    }
+    let words = |line: &str| line.split_whitespace().filter(|w| *w != "—").map(str::to_lowercase).collect::<Vec<_>>();
+    let fix = (words(own) == words(expected)).then(|| Fix::set("Add the em dash", "type_line", expected));
+    let message = match fix {
+        Some(_) => format!("The type line needs an em dash before the subtypes: \"{expected}\"."),
+        None => "The type line needs an em dash before the subtypes, as the English has; add it by hand.".to_string(),
+    };
+    lints.push(lint("type-line-dash", Severity::Error, message, fix));
 }
 
 fn power_toughness(card: &Card, lints: &mut Vec<Lint>) {
@@ -371,45 +465,71 @@ fn counter(card: &Card, lints: &mut Vec<Lint>) {
 }
 
 fn self_name(card: &Card, lints: &mut Vec<Lint>) {
+    self_name_in(card, Words::English, lints);
+}
+
+/// What the dictionary lacks for a fix in another language.
+fn no_words(words: Words, noun: &str) -> String {
+    match words {
+        Words::English => String::new(),
+        Words::Dictionary(_) => format!(
+            " The dictionary has no words for \"this {noun}\" ([reminder.this]): rewrite it by hand, or add them \
+             to the set's dictionary."
+        ),
+    }
+}
+
+/// `self-name` in `words`' language: `card` is the face with its name
+/// and rules text in that language (its type line English).
+pub(super) fn self_name_in(card: &Card, words: Words, lints: &mut Vec<Lint>) {
     if has_type(card, "legendary") || card.name.trim().is_empty() {
         return;
     }
     let noun = self_noun(card);
-    let Some(fixed) = replace_word(rules(card), card.name.trim(), &["named "], |capital| this(noun, capital)) else {
+    let phrase = words.this(noun, false);
+    let with = |capital| words.this(noun, capital).unwrap_or_default();
+    let Some(fixed) = replace_word(rules(card), card.name.trim(), words.named(), with) else {
         return;
     };
     // Modern Oracle text still names some instants and sorceries; only a
     // suggestion for those.
     let severity = if noun == "spell" { Severity::Info } else { Severity::Warn };
-    lints.push(lint(
-        "self-name",
-        severity,
-        format!("Modern templating calls the card \"this {noun}\", not \"{}\".", card.name.trim()),
-        Some(Fix::set(format!("Use \"this {noun}\""), "rules_text", fixed)),
-    ));
+    let shown = phrase.clone().unwrap_or_else(|| format!("this {noun}"));
+    let message = format!(
+        "Modern templating calls the card \"{shown}\", not \"{}\".{}",
+        card.name.trim(),
+        if phrase.is_none() { no_words(words, noun) } else { String::new() }
+    );
+    let fix = phrase.map(|phrase| Fix::set(format!("Use \"{phrase}\""), "rules_text", fixed));
+    lints.push(lint("self-name", severity, message, fix));
 }
 
 fn cardname(card: &Card, lints: &mut Vec<Lint>) {
+    cardname_in(card, Words::English, lints);
+}
+
+/// `cardname` in `words`' language, as [`self_name_in`].
+pub(super) fn cardname_in(card: &Card, words: Words, lints: &mut Vec<Lint>) {
     let text = rules(card);
     let legendary = has_type(card, "legendary");
     let noun = self_noun(card);
+    let phrase = if legendary { Some(short_name(card).to_string()) } else { words.this(noun, false) };
     let mut fixed = text.to_string();
     for placeholder in ["CARDNAME", "~"] {
         let with = |capital: bool| {
-            if legendary { short_name(card).to_string() } else { this(noun, capital) }
+            if legendary { short_name(card).to_string() } else { words.this(noun, capital).unwrap_or_default() }
         };
         if let Some(next) = replace_word(&fixed, placeholder, &[], with) {
             fixed = next;
         }
     }
     if fixed != text {
-        let name = if legendary { short_name(card).to_string() } else { format!("this {noun}") };
-        lints.push(lint(
-            "cardname",
-            Severity::Error,
-            "The rules text has a CARDNAME placeholder.",
-            Some(Fix::set(format!("Use \"{name}\""), "rules_text", fixed)),
-        ));
+        let message = match &phrase {
+            Some(_) => "The rules text has a CARDNAME placeholder.".to_string(),
+            None => format!("The rules text has a CARDNAME placeholder.{}", no_words(words, noun)),
+        };
+        let fix = phrase.map(|name| Fix::set(format!("Use \"{name}\""), "rules_text", fixed));
+        lints.push(lint("cardname", Severity::Error, message, fix));
     }
 }
 
@@ -429,7 +549,7 @@ fn etb_wording(card: &Card, lints: &mut Vec<Lint>) {
     }
 }
 
-fn hyphens_in_rules(card: &Card, lints: &mut Vec<Lint>) {
+pub(super) fn hyphens_in_rules(card: &Card, lints: &mut Vec<Lint>) {
     let text = rules(card);
     let mut loyalty = false;
     let lines: Vec<String> = text
@@ -471,10 +591,10 @@ fn hyphens_in_rules(card: &Card, lints: &mut Vec<Lint>) {
     }
 }
 
-/// The evergreen keywords of a paragraph that is only keywords.
-fn keyword_line(line: &str) -> Option<Vec<String>> {
-    let words: Vec<String> = line.split(',').map(|w| w.trim().to_lowercase()).collect();
-    words.iter().all(|w| KEYWORD_ORDER.contains(&w.as_str())).then_some(words)
+/// The evergreen keywords of a paragraph that is only keywords, in
+/// English: `words`' language's keywords looked up.
+fn keyword_line(line: &str, words: Words) -> Option<Vec<String>> {
+    line.split(',').map(|w| words.evergreen(w)).collect()
 }
 
 fn capitalise(text: &str) -> String {
@@ -486,17 +606,24 @@ fn capitalise(text: &str) -> String {
 }
 
 fn keyword_lines(card: &Card, lints: &mut Vec<Lint>) {
+    keyword_lines_in(card, Words::English, lints);
+}
+
+/// `keywords-one-line` and `keyword-order` on rules text in `words`'
+/// language: the keywords ordered as Oracle orders them in English.
+pub(super) fn keyword_lines_in(card: &Card, words: Words, lints: &mut Vec<Lint>) {
     let text = rules(card);
     let lines: Vec<&str> = text.split('\n').collect();
     // Keyword paragraphs at the top, as one line in order.
-    let leading: Vec<Vec<String>> = lines.iter().map_while(|line| keyword_line(line)).collect();
+    let leading: Vec<Vec<String>> = lines.iter().map_while(|line| keyword_line(line, words)).collect();
     if leading.is_empty() {
         return;
     }
     let mut ordered: Vec<String> = leading.concat();
     ordered.sort_by_key(|w| KEYWORD_ORDER.iter().position(|k| k == w));
     ordered.dedup();
-    let joined = capitalise(&ordered.join(", "));
+    let own: Vec<String> = ordered.iter().map(|w| words.keyword(w)).collect();
+    let joined = capitalise(&own.join(", "));
     let rest = &lines[leading.len()..];
     let fixed = std::iter::once(joined.as_str()).chain(rest.iter().copied()).collect::<Vec<_>>().join("\n");
     if fixed == text {
@@ -540,17 +667,18 @@ fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
 
 /// An ability word (`Landfall — …`) is printed in italics: `<i>Landfall</i>`.
 fn ability_words(card: &Card, lints: &mut Vec<Lint>) {
+    ability_words_in(card, Words::English, lints);
+}
+
+/// `ability-word` on rules text in `words`' language.
+pub(super) fn ability_words_in(card: &Card, language: Words, lints: &mut Vec<Lint>) {
     let text = rules(card);
     let mut words = Vec::new();
     let lines: Vec<String> = text
         .split('\n')
         .map(|line| {
-            let found = crate::rules_markup::bare_ability_word(line).filter(|(word, _)| {
-                let lower = word.to_lowercase();
-                !lower.starts_with("choose")
-                    && !KEYWORD_ORDER.contains(&lower.as_str())
-                    && !NON_EVERGREEN.contains(&lower.as_str())
-            });
+            let found = crate::rules_markup::bare_ability_word(line)
+                .filter(|(word, _)| !word.to_lowercase().starts_with("choose") && !language.is_keyword(word));
             match found {
                 Some((word, rest)) => {
                     words.push(word.to_string());

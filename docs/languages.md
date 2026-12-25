@@ -283,8 +283,10 @@ dictionary is the machine-readable side the app and the agent use.
 - **File names, history, print runs and the agent's review** name cards
   in English; the rest of the app shows the Swedish names unless you ask
   for English ([Names in the app](#names-in-the-app)).
-- **Lints** check the English rules text, as before. Two lints are about
-  the translation: `translation-missing` (info), on a card (or face) of a
+- **Lints** check the English card, and the rules that make sense in
+  any language check each translation too ([Lints and
+  translations](#lints-and-translations)). Two lints are only about the
+  translation: `translation-missing` (info), on a card (or face) of a
   set in another language with English text in a field and no
   translation of it in `[lang.<code>]`. The type line counts only when
   the dictionary leaves a word of it untranslated; the rules text not
@@ -296,6 +298,46 @@ dictionary is the machine-readable side the app and the agent use.
 - **Search** finds a card by its English or translated name and text,
   in the filters, the pickers and the file tree's filter.
 - **Magic Set Editor** exports the English ([Exports](#exports)).
+
+## Lints and translations
+
+A lint fix changes every language the card has, not only the English
+(`card::lint::translated`):
+
+- The lints that make sense in any language run on each translation's
+  own name, rules text and type line, in every `[lang.<code>]` the card
+  (or a face) has, whatever the set's language: `self-name`,
+  `cardname`, `rules-symbol`, `rules-hyphen`, `loyalty-hyphen`,
+  `keywords-one-line`, `keyword-order`, `ability-word`, `type-reminder`,
+  `type-line-hyphen` and `type-line-dash`. Their messages start with the
+  language ("Swedish: …", "Swedish, Night: …" for a later face), and
+  their fixes edit that translation's field.
+- The words a fix writes come from the language's dictionary (the set's
+  own over the built-in one; a language the set isn't in, the built-in
+  one): "this spell" is `[reminder.this]`'s `"this spell" = "denna
+  besvärjelse"`, keywords are `[keywords]` (`Vaksamhet\nFlygande` →
+  `Flygande, vaksamhet`), and a missing em dash goes where the
+  dictionary's translation of the English type line has it.
+- An English lint whose translation has the same problem takes the
+  translation's fix into its own: one click (or Issues' "Fix all")
+  fixes both, the message says so ("The fix changes the Swedish rules
+  text too.") and the translation's lint isn't listed twice. So a
+  `self-name` fix on Runebolt changes "Runebolt deals …" to "This spell
+  deals …" and "Runblixt gör …" to "Denna besvärjelse gör …".
+- What can't be changed mechanically stays flagged: the translation's
+  lint has no fix and says to update it by hand (the dictionary has no
+  words for "this Rune", a Saga's reminder text to translate, an em dash
+  the dictionary can't place), and the English lint's message says the
+  fix doesn't change that translation.
+- Lints about English wording only (`etb-wording`, `reminder-text`)
+  leave translations alone.
+
+The agent fixes every language too: a fix-lints request shows each
+card's translated fields beside the English (`lang.sv.rules_text = …`)
+and asks for each language to be fixed in the same `set_fields`; the
+repair round after an answer says the same and gives each fix's
+translated text (`Use "this creature"; lang.sv.rules_text = "…"`), and
+the open card's lints in the prompt include its translations'.
 
 ## The agent
 
@@ -382,6 +424,7 @@ to give a new card its `[lang.sv]` translation in the same answer.
 `Locale` on `SetMeta::locale`, read by `load_set`), `card::lang::dictionary`
 (type lines, keyword lines, merging), `card::lang::shown` (the rules text
 drawn, with Swedish reminders), `card::lang::missing` (the lint),
+`card::lint::translated` (lints on translations and their fixes),
 `card::face_edit::set_path` (dotted keys). The renderer draws through
 `Locale::name`, `type_line`, `rules`, `flavor` and `text`; its Swedish
 goldens are `crates/card_render/tests/golden-sv/`. The app lists cards

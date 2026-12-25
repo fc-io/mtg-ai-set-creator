@@ -1,6 +1,7 @@
 //! Issues' one-click fixes: a lint kind's "Fix all (n)" and a row's "Fix"
 //! apply the fix `card::lint` gives each card ([`card::lint::fix_all_of`],
-//! from the card's text now, open tabs included) without the agent, as
+//! from the card's text now, open tabs included; its translations fixed
+//! with it, `docs/languages.md`) without the agent, as
 //! one history commit ("Fix etb-wording on 11 cards") the Timeline undoes.
 //! A card whose lint has no fix this time is left as it is, still listed.
 
@@ -41,7 +42,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> String {
         let root = self.root(cx);
-        let keywords = self.project.read(cx).set.keywords.clone();
+        let set = self.project.read(cx).set.clone();
         let set_cards = self.set_cards(cx);
         let mut seen = HashSet::new();
         let cards: Vec<(PathBuf, String)> = set_cards
@@ -61,7 +62,7 @@ impl Workspace {
         let mut written = HashSet::new();
         for (path, name) in cards {
             let Some(text) = self.current_text(&path, cx) else { continue };
-            match card::lint::fix_all_of(&root, &text, id, &keywords) {
+            match card::lint::fix_all_of(&root, &text, id, &set) {
                 Ok(Some(new)) => {
                     self.write_text(&path, &new, window, cx);
                     written.insert(path);

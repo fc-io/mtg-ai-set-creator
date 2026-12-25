@@ -107,7 +107,7 @@ fn extension_lint(root: &Path, rel: &str, art: Option<&str>, card_image: Option<
     let edits: Vec<FieldEdit> = [("art", art), ("card_image", card_image)]
         .into_iter()
         .filter(|(_, named)| *named == Some(rel))
-        .map(|(field, _)| FieldEdit { field, value: Some(to.clone()) })
+        .map(|(field, _)| FieldEdit { field, value: Some(to.clone()), lang: None })
         .collect();
     let fix = (!root.join(&to).exists()).then(|| Fix {
         label: format!("Rename to {}", file(&to)),

@@ -111,6 +111,15 @@ pub fn english_name(language: &str) -> String {
     match code(language).as_str() {
         "en" => "English".into(),
         "sv" => "Swedish".into(),
+        "da" => "Danish".into(),
+        "nb" | "no" => "Norwegian".into(),
+        "fi" => "Finnish".into(),
+        "de" => "German".into(),
+        "fr" => "French".into(),
+        "es" => "Spanish".into(),
+        "it" => "Italian".into(),
+        "pt" | "pt-br" => "Portuguese".into(),
+        "ja" => "Japanese".into(),
         other => other.to_uppercase(),
     }
 }

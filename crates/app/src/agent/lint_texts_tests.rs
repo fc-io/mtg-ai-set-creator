@@ -164,3 +164,23 @@ fn review_flagged_requests_carry_the_cards_files_and_follow_ups_the_still_flagge
     assert!(!next.contains("a.toml"), "{next}");
     assert!(next.contains("--- b.toml (B)"), "{next}");
 }
+
+#[test]
+fn a_fix_lints_request_carries_each_translation_of_the_lints_fields() {
+    let text = "name = \"Day\"\nlayout = \"transform\"\ntype_line = \"Creature — Human\"\nrules_text = \"Day gets +1/+1.\"\nart_prompt = \"x\"\n\n[lang.sv]\nname = \"Dag\"\nrules_text = \"Dag får +1/+1.\"\nflavor_text = \"Ljus.\"\n\n[[faces]]\nname = \"Night\"\nrules_text = \"Night gets +2/+2.\"\n\n[faces.lang.sv]\nrules_text = \"Natt får +2/+2.\"\n";
+    let shown = card_text(text, lint_fields("self-name"));
+    assert!(shown.contains("rules_text = \"Day gets +1/+1.\""), "{shown}");
+    assert!(shown.contains("lang.sv.name = \"Dag\""), "{shown}");
+    assert!(shown.contains("lang.sv.rules_text = \"Dag får +1/+1.\""), "{shown}");
+    assert!(!shown.contains("Ljus"), "only the lint's fields: {shown}");
+    assert!(shown.contains("face 2 (Night): name = \"Night\"; rules_text = \"Night gets +2/+2.\""), "{shown}");
+    assert!(shown.contains("face 2 (Night): lang.sv.rules_text = \"Natt får +2/+2.\""), "{shown}");
+    // The request says to fix every language.
+    let (_dir, paths) = set(&[("day.toml", text.to_string())]);
+    let message = fix_lints_request("self-name", &items(&paths, "self-name"));
+    assert!(message.contains("Fix every language the card has"), "{message}");
+    assert!(message.contains("lang.sv.rules_text = \"Dag får +1/+1.\""), "{message}");
+    // An art prompt has one version: no translations shown for it.
+    let shown = card_text(text, lint_fields("art-prompt-style"));
+    assert!(!shown.contains("lang.sv"), "{shown}");
+}

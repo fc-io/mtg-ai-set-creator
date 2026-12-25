@@ -150,3 +150,27 @@ fn changed_fields_go_into_faces_and_translations() {
     assert_eq!(changed, ["name", "power"]);
     assert!(changed_fields(None, before).contains("rules_text"), "a new card: every field");
 }
+
+#[test]
+fn a_repair_fixes_every_language_of_the_card() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "set.toml", "name = \"T\"\ncode = \"TST\"\nlanguage = \"sv\"\n");
+    let text = format!(
+        "{}\n[lang.sv]\nname = \"Björn\"\nrules_text = \"Trampa\\nNär Björn kommer in drar du ett kort.\"\n",
+        BEAR.replace("Trample", "Trample\\nWhen Bear enters, draw a card.")
+    );
+    let path = write(dir.path(), "card/bear.toml", &text);
+    let found = check(dir.path(), &[created(&path)]);
+    let problem = found[0].problems.iter().find(|problem| problem.id == "self-name").expect("self-name");
+    assert!(problem.message.contains("Swedish rules text too"), "{problem:?}");
+    let fix = problem.fix.as_deref().unwrap();
+    assert!(fix.contains("lang.sv.rules_text = \"Trampa\\nNär denna varelse kommer in drar du ett kort.\""), "{fix}");
+    let message = repair_request(&found);
+    assert!(message.contains("Fix every language of a card"), "{message}");
+    // A problem in the Swedish only names the language.
+    let english_ok = text.replace("When Bear enters", "When this creature enters");
+    std::fs::write(&path, &english_ok).unwrap();
+    let found = check(dir.path(), &[created(&path)]);
+    let problem = found[0].problems.iter().find(|problem| problem.id == "self-name").expect("Swedish self-name");
+    assert!(problem.message.starts_with("Swedish: "), "{problem:?}");
+}

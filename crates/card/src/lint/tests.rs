@@ -243,7 +243,7 @@ fn back_face_fixes_edit_that_face_only() {
 fn fix_all_of_fixes_every_face_and_only_its_kind() {
     let root = tempfile::tempdir().unwrap();
     let text = "name = \"Day\"\nlayout = \"transform\"\nmana_cost = \"{1}{W}\"\ntype_line = \"Creature — Human\"\npower = \"2\"\ntoughness = \"2\"\nart_prompt = \"x\"\nrules_text = \"When Day enters the battlefield, draw a card.\" # front\n\n[[faces]]\nname = \"Night\"\ntype_line = \"Creature — Werewolf\"\npower = \"4\"\ntoughness = \"4\"\nart_prompt = \"y\"\nrules_text = \"When Night enters the battlefield, it deals 2 damage to any target.\" # back\n";
-    let out = fix_all_of(root.path(), text, "self-name", &[]).unwrap().expect("fixed");
+    let out = fix_all_of(root.path(), text, "self-name", &crate::SetMeta::default()).unwrap().expect("fixed");
     let (front, faces) = out.split_once("[[faces]]").unwrap();
     assert!(front.contains("\"When this creature enters the battlefield, draw a card.\" # front"), "{out}");
     assert!(
@@ -251,12 +251,12 @@ fn fix_all_of_fixes_every_face_and_only_its_kind() {
         "{out}"
     );
     // Then etb-wording, on both faces, the rest untouched.
-    let out = fix_all_of(root.path(), &out, "etb-wording", &[]).unwrap().expect("fixed");
+    let out = fix_all_of(root.path(), &out, "etb-wording", &crate::SetMeta::default()).unwrap().expect("fixed");
     assert_eq!(out.matches("enters, ").count(), 2, "{out}");
     assert!(out.contains("power = \"4\""));
     // Nothing left of that kind, or no fix for it: none.
-    assert_eq!(fix_all_of(root.path(), &out, "etb-wording", &[]).unwrap(), None);
-    assert_eq!(fix_all_of(root.path(), BEAR, "pt-missing", &[]).unwrap(), None);
+    assert_eq!(fix_all_of(root.path(), &out, "etb-wording", &crate::SetMeta::default()).unwrap(), None);
+    assert_eq!(fix_all_of(root.path(), BEAR, "pt-missing", &crate::SetMeta::default()).unwrap(), None);
 }
 
 #[test]

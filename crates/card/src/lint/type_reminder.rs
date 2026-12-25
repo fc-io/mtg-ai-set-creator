@@ -46,6 +46,34 @@ pub(super) fn check(card: &Card, lints: &mut Vec<Lint>) {
     lints.push(Lint { id: "type-reminder", severity: Severity::Warn, message, fix });
 }
 
+/// `type-reminder` on a translation's rules text `own` of `face` (the
+/// English face): a Saga or Class whose translation has no reminder
+/// text, or a set-defined card type's whose English has one. No fix:
+/// the reminder is translated by hand.
+pub(super) fn check_translation(face: &Card, own: &str, lints: &mut Vec<Lint>) {
+    if face.auto_reminder == Some(false) || has_reminder(&crate::rules_markup::plain(own)) {
+        return;
+    }
+    let english = crate::rules_markup::plain(face.rules_text.as_deref().unwrap_or(""));
+    let subtypes = subtypes(face);
+    let kind = if subtypes.iter().any(|word| word == "saga") {
+        "Saga".to_string()
+    } else if subtypes.iter().any(|word| word == "class") {
+        "Class".to_string()
+    } else if let Some(def) = face.type_line.as_deref().and_then(|line| face.types.matching(line))
+        && has_reminder(&english)
+    {
+        def.name.clone()
+    } else {
+        return;
+    };
+    let message = format!(
+        "A {kind} starts with its reminder text, in parentheses: translate the English one into this rules text by \
+         hand."
+    );
+    lints.push(Lint { id: "type-reminder", severity: Severity::Warn, message, fix: None });
+}
+
 /// Whether a line of `rules` (plain text) is reminder text: it starts
 /// with "(".
 fn has_reminder(rules: &str) -> bool {

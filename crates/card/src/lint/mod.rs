@@ -6,7 +6,10 @@
 //! read the disk, are in [`art`]; an art prompt not in English in
 //! [`art_prompt`], one with style words in [`art_prompt_style`]; keys the
 //! app doesn't know in [`unknown_field`]; a Saga, Class or set card type
-//! without its reminder text in [`type_reminder`].
+//! without its reminder text in [`type_reminder`]. The rules that make
+//! sense in any language also run on each translation (`[lang.<code>]`),
+//! and an English fix changes the translation the same way where it can
+//! ([`translated`]).
 
 pub mod art;
 pub mod art_prompt;
@@ -14,6 +17,7 @@ pub mod art_prompt_style;
 mod faces;
 mod rename_key;
 mod rules;
+mod translated;
 pub(crate) use rules::KEYWORD_ORDER;
 pub(crate) use rules::reserved_type;
 pub mod type_reminder;
@@ -22,9 +26,12 @@ pub mod unknown_field;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod translated_tests;
+#[cfg(test)]
 mod unknown_field_tests;
 
 use crate::Card;
+use toml_edit::Item;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Severity {
@@ -95,6 +102,9 @@ pub struct FieldEdit {
     pub field: &'static str,
     /// The new value; `None` removes the field.
     pub value: Option<String>,
+    /// The translation it edits: `sv` for the face's `[lang.sv]`
+    /// (`[faces.lang.sv]`); `None` for the face's own (English) field.
+    pub lang: Option<String>,
 }
 
 impl Fix {
@@ -102,14 +112,14 @@ impl Fix {
         Fix {
             label: label.into(),
             face: 0,
-            edits: vec![FieldEdit { field, value: Some(value.into()) }],
+            edits: vec![FieldEdit { field, value: Some(value.into()), lang: None }],
             rename: None,
             key: None,
         }
     }
 
     pub(crate) fn remove(label: impl Into<String>, fields: &[&'static str]) -> Fix {
-        let edits = fields.iter().map(|&field| FieldEdit { field, value: None }).collect();
+        let edits = fields.iter().map(|&field| FieldEdit { field, value: None, lang: None }).collect();
         Fix { label: label.into(), face: 0, edits, rename: None, key: None }
     }
 }
@@ -173,14 +183,21 @@ pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Li
 }
 
 /// [`lint_in_set`] with the set's keywords, the set's own checks
-/// ([`crate::checks`], `checks.toml`), and, when the set's language
-/// isn't English, `translation-missing` for each face whose text has no
-/// translation ([`crate::lang::missing`]) and `keyword-translation` for a
-/// set keyword its translation leaves out ([`crate::lang::keyword_lint`]). The other lints check the
-/// English, the card itself.
+/// ([`crate::checks`], `checks.toml`), the rules that make sense in any
+/// language run on each of the card's translations, in every language
+/// it has (an English lint's fix then changes the translation too where
+/// it can; [`translated`]), and, when the set's language isn't English,
+/// `translation-missing` for each face whose text has no translation
+/// ([`crate::lang::missing`]) and `keyword-translation` for a set keyword
+/// its translation leaves out ([`crate::lang::keyword_lint`]).
 pub fn lint_for_set(card: &Card, set: &crate::SetMeta) -> Vec<Lint> {
     let card = &*set.bind(card);
     let mut lints = lint_in_set(card, &set.keywords);
+    let found = translated::run(card, &set.locale);
+    if !found.is_empty() {
+        lints = translated::fold(card, lints, found);
+        lints.sort_by_key(|lint| lint.severity);
+    }
     if !set.checks.checks.is_empty() {
         lints.extend(crate::checks::lint(card, &set.checks, &set.keywords));
         lints.sort_by_key(|lint| lint.severity);
@@ -221,28 +238,44 @@ pub fn apply_fix(text: &str, fix: &Fix) -> anyhow::Result<String> {
     let mut doc: toml_edit::DocumentMut = text.parse()?;
     let table = crate::face_edit::table_mut(&mut doc, fix.face)?;
     for edit in &fix.edits {
-        match &edit.value {
-            None => {
-                table.remove(edit.field);
-            }
-            Some(value) => match table.get_mut(edit.field) {
-                Some(toml_edit::Item::Value(old)) => {
-                    let decor = old.decor().clone();
-                    // Keep the old style: a one-line string stays one line.
-                    let repr = old.to_string();
-                    let multiline = repr.trim_start().starts_with("\"\"\"") || repr.trim_start().starts_with("'''");
-                    let mut new =
-                        if multiline { toml_edit::Value::from(value.as_str()) } else { basic_string(value).parse()? };
-                    *new.decor_mut() = decor;
-                    *old = new;
-                }
-                _ => {
-                    table.insert(edit.field, toml_edit::value(value.as_str()));
-                }
-            },
+        let Some(code) = &edit.lang else {
+            set_field(table, edit.field, edit.value.as_deref())?;
+            continue;
+        };
+        // The face's `[lang.<code>]`, made when the card has none.
+        let path = format!("lang.{code}.{}", edit.field);
+        let own = table.get_mut("lang").and_then(|lang| lang.get_mut(code.as_str())).and_then(Item::as_table_mut);
+        match (own, edit.value.as_deref()) {
+            (Some(own), value) => set_field(own, edit.field, value)?,
+            (None, Some(value)) => crate::face_edit::set_path(table, &path, value)?,
+            (None, None) => {}
         }
     }
     Ok(doc.to_string())
+}
+
+/// Sets `field` of `table` to `value` in place, keeping its comments and
+/// its style (a one-line string stays one line), or adds it at the end;
+/// `None` removes it.
+fn set_field(table: &mut toml_edit::Table, field: &str, value: Option<&str>) -> anyhow::Result<()> {
+    let Some(value) = value else {
+        table.remove(field);
+        return Ok(());
+    };
+    match table.get_mut(field) {
+        Some(Item::Value(old)) => {
+            let decor = old.decor().clone();
+            let repr = old.to_string();
+            let multiline = repr.trim_start().starts_with("\"\"\"") || repr.trim_start().starts_with("'''");
+            let mut new = if multiline { toml_edit::Value::from(value) } else { basic_string(value).parse()? };
+            *new.decor_mut() = decor;
+            *old = new;
+        }
+        _ => {
+            table.insert(field, toml_edit::value(value));
+        }
+    }
+    Ok(())
 }
 
 /// Renames the file `fix` renames, if any, under the set at `root`; never
@@ -257,23 +290,24 @@ pub fn apply_rename(root: &std::path::Path, fix: &Fix) -> anyhow::Result<()> {
 
 /// `text` (a card file of the set at `root`) with every fix of the lint
 /// `id` applied, linted again after each (a card may have one per face,
-/// or fixes of the same field), as Issues' one-click fixes do; renames
-/// the files they rename. None when no lint of that kind on it has a fix
-/// (a fix is per occurrence: `self-name` has none where the name is part
-/// of another word).
+/// or fixes of the same field), as Issues' one-click fixes do: the
+/// card's translations included ([`lint_for_set`]); renames the files
+/// they rename. None when no lint of that kind on it has a fix (a fix is
+/// per occurrence: `self-name` has none where the name is part of another
+/// word).
 pub fn fix_all_of(
     root: &std::path::Path,
     text: &str,
     id: &str,
-    keywords: &[crate::keywords::Keyword],
+    set: &crate::SetMeta,
 ) -> anyhow::Result<Option<String>> {
     let mut text = text.to_string();
     let mut fixed = false;
     // Each pass fixes one; a few fixes per card at most, the cap only
     // guards against a fix that brings its lint back.
     for _ in 0..16 {
-        let card = Card::from_toml(&text)?;
-        let mut lints = lint_in_set(&card, keywords);
+        let card = set.parse_card(&text)?;
+        let mut lints = lint_for_set(&card, set);
         lints.extend(art::card_art_lints(root, &card));
         let Some(fix) = lints.into_iter().filter(|lint| lint.id == id).find_map(|lint| lint.fix) else { break };
         apply_rename(root, &fix)?;

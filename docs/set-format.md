@@ -384,13 +384,21 @@ they last ran, and that they are out of date while a card's TOML doesn't
 parse, keeping the last good text's lints until it does
 (`crate::lint_freshness`).
 
+A card's translations (`[lang.sv]`, `[faces.lang.sv]`) are linted too,
+in every language the card has ([languages.md](languages.md#lints-and-translations)):
+the lints marked "any language" below also run on each translation's own
+text, their messages starting with the language ("Swedish: …"), and an
+English fix changes the translation the same way where the dictionary
+can, in the same click (Issues' "Fix all" too). What it can't change
+stays a lint on the translation without a fix, to update by hand.
+
 | Id | Severity | What | Fix |
 | --- | --- | --- | --- |
 | `unknown-field` | warn | A key the app doesn't know, at the top level, in a `[[faces]]` table or in a `[lang.sv]` table (`card::lint::unknown_field`); never `notes`, `x_…`/`x-…` or `[mse]` ([card-format.md](card-format.md#your-own-fields)). Says the known key it is likely a typo of ("Did you mean `rules_text`?"), or that a card's field in a face belongs at the top level | Renames the key, keeping its value and formatting, when a known key is close and not there already |
 | `mana-cost-syntax` | error | Text outside braces, unknown symbols, `{T}` in a cost | `2WW` → `{2}{W}{W}` |
-| `rules-symbol` | warn | An unknown `{…}` symbol in rules text | — |
-| `type-line-hyphen` | warn | `Creature - Angel` | em dash |
-| `type-line-dash` | error | `Creature Angel`: no em dash before subtypes | adds it |
+| `rules-symbol` | warn | An unknown `{…}` symbol in rules text; any language | — |
+| `type-line-hyphen` | warn | `Creature - Angel`; any language | em dash |
+| `type-line-dash` | error | `Creature Angel`: no em dash before subtypes; any language | adds it |
 | `pt-non-creature` | error | Power/toughness on a non-creature (Vehicles are fine) | removes them |
 | `pt-missing` | error | A creature without power or toughness | — |
 | `counter-missing` | error | A custom card type without its required starting counter | — |
@@ -399,16 +407,16 @@ parse, keeping the last good text's lints until it does
 | `counter-ambiguous` | error | Multiple custom types or both a current and a legacy counter field on a face | — |
 | `loyalty-missing` | error | A planeswalker without loyalty | — |
 | `loyalty-non-planeswalker` | warn | Loyalty on anything else | removes it |
-| `self-name` | warn (info on instants/sorceries) | The card's name where modern text says "this creature", "this artifact", "this spell"; legendary cards keep their (short) name | replaces it |
-| `cardname` | error | `CARDNAME` or `~` | "this …", or a legendary card's short name |
+| `self-name` | warn (info on instants/sorceries) | The card's name where modern text says "this creature", "this artifact", "this spell"; legendary cards keep their (short) name; any language | replaces it |
+| `cardname` | error | `CARDNAME` or `~`; any language | "this …", or a legendary card's short name |
 | `etb-wording` | warn | "enters the battlefield" | "enters" |
-| `loyalty-hyphen` | warn | `-2:` with a hyphen | `−2:` |
-| `rules-hyphen` | warn | ` - ` where an em dash goes (`Landfall — …`) | em dash |
-| `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`) | `Flying, vigilance` |
-| `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible) | reorders |
+| `loyalty-hyphen` | warn | `-2:` with a hyphen; any language | `−2:` |
+| `rules-hyphen` | warn | ` - ` where an em dash goes (`Landfall — …`); any language | em dash |
+| `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`); any language | `Flying, vigilance` |
+| `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible); any language | reorders |
 | `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
-| `type-reminder` | warn | A Saga, a Class or a set-defined card type (a Rune, [card-types.md](card-types.md)) whose rules text has no reminder text in parentheses: the app draws reminders only for the set's keywords, so these cards carry their own (`card::lint::type_reminder`); not with `auto_reminder = false` | A Saga's lore counter reminder (up to its last chapter) or a Class's level reminder, put first; none for a set card type |
-| `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`) | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
+| `type-reminder` | warn | A Saga, a Class or a set-defined card type (a Rune, [card-types.md](card-types.md)) whose rules text has no reminder text in parentheses: the app draws reminders only for the set's keywords, so these cards carry their own (`card::lint::type_reminder`); not with `auto_reminder = false`; any language | A Saga's lore counter reminder (up to its last chapter) or a Class's level reminder, put first; none for a set card type |
+| `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`); any language | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
 | `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`, `Stonecast.` for the action `Stonecast {N}.`), or with some when it has none ([keywords.md](keywords.md)) | — |
 | `empty-rules` | warn | No rules text on an instant, sorcery, enchantment, non-creature artifact, planeswalker, battle or non-basic land | — |
 | `missing-art-prompt` | warn | No `art_prompt` (and no `card_image`) | — |

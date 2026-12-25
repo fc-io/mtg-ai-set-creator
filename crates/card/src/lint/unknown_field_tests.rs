@@ -71,7 +71,7 @@ name = "Fire"
 Mana_Cost = "{1}{R}" # cheap
 "#;
     let root = std::path::Path::new("/nowhere");
-    let fixed = fix_all_of(root, text, "unknown-field", &[]).unwrap().unwrap();
+    let fixed = fix_all_of(root, text, "unknown-field", &crate::SetMeta::default()).unwrap().unwrap();
     assert_eq!(
         fixed,
         text.replace("rules_txt   =", "rules_text   =")
@@ -109,7 +109,10 @@ fn no_fix_when_the_key_is_there_already() {
         lints[0].message,
         "Unknown field `rules_txt`. Did you mean `rules_text`? It is there already, so the app reads that one and ignores `rules_txt`; merge them by hand."
     );
-    assert_eq!(fix_all_of(std::path::Path::new("/nowhere"), text, "unknown-field", &[]).unwrap(), None);
+    assert_eq!(
+        fix_all_of(std::path::Path::new("/nowhere"), text, "unknown-field", &crate::SetMeta::default()).unwrap(),
+        None
+    );
     let fix = Fix {
         label: String::new(),
         face: 0,

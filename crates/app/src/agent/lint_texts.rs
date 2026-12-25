@@ -48,7 +48,8 @@ fn counter_feedback_includes_the_actual_field() {
 }
 
 /// What the agent sees of a card file's `text`: `fields` of the front and
-/// of each face that sets its own, as TOML (`art_prompt = "…"`, "(none)"
+/// of each face that sets its own, and of their translations
+/// (`lang.sv.rules_text = "…"`), as TOML (`art_prompt = "…"`, "(none)"
 /// when the front has no value); with no fields, or when it doesn't parse,
 /// the whole file, cut at [`TOML_CHARS`].
 pub fn card_text(text: &str, fields: &[&str]) -> String {
@@ -68,16 +69,38 @@ pub fn card_text(text: &str, fields: &[&str]) -> String {
             }
         }
     }
+    for line in translated(&table, fields) {
+        let _ = writeln!(out, "{line}");
+    }
     let faces = table.get("faces").and_then(|faces| faces.as_array()).map(Vec::as_slice).unwrap_or_default();
     for (ix, face) in faces.iter().enumerate() {
         let Some(face) = face.as_table() else { continue };
         let own: Vec<String> =
             fields.iter().filter_map(|field| Some(format!("{field} = {}", face.get(*field)?))).collect();
-        if own.is_empty() {
-            continue;
-        }
         let name = face.get("name").and_then(|name| name.as_str()).unwrap_or("");
-        let _ = writeln!(out, "face {} ({name}): {}", ix + 2, own.join("; "));
+        if !own.is_empty() {
+            let _ = writeln!(out, "face {} ({name}): {}", ix + 2, own.join("; "));
+        }
+        for line in translated(face, fields) {
+            let _ = writeln!(out, "face {} ({name}): {line}", ix + 2);
+        }
+    }
+    out
+}
+
+/// The `fields` a face's translations (`table`'s `[lang.<code>]`) have,
+/// one line each (`lang.sv.rules_text = "…"`), so a fix changes every
+/// language; only fields a translation can have (`card::lang::FIELDS`).
+fn translated(table: &toml::Table, fields: &[&str]) -> Vec<String> {
+    let Some(langs) = table.get("lang").and_then(|lang| lang.as_table()) else { return Vec::new() };
+    let mut out = Vec::new();
+    for (code, own) in langs {
+        let Some(own) = own.as_table() else { continue };
+        for field in fields.iter().filter(|field| card::lang::FIELDS.contains(field)) {
+            if let Some(value) = own.get(*field) {
+                out.push(format!("lang.{code}.{field} = {value}"));
+            }
+        }
     }
     out
 }

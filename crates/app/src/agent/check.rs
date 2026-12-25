@@ -275,8 +275,21 @@ fn lint_problem(lint: &Lint) -> Problem {
         id: lint.id.to_string(),
         error: lint.severity == Severity::Error,
         message: lint.message.clone(),
-        fix: lint.fix.as_ref().map(|fix| fix.label.clone()),
+        fix: lint.fix.as_ref().map(fix_words),
     }
+}
+
+/// A fix for the repair message: its label, and what it writes in each
+/// translation, so the agent fixes every language the same way
+/// (`Use "this creature"; lang.sv.rules_text = "…"`).
+fn fix_words(fix: &card::lint::Fix) -> String {
+    let mut out = fix.label.clone();
+    for edit in &fix.edits {
+        let (Some(code), Some(value)) = (&edit.lang, &edit.value) else { continue };
+        // One line, quoted and escaped as in a TOML basic string.
+        out.push_str(&format!("; lang.{code}.{} = {value:?}", edit.field));
+    }
+    out
 }
 
 fn overflow_problem(overflow: &Overflow) -> Problem {
@@ -299,7 +312,9 @@ pub fn repair_request(found: &[FileProblems]) -> String {
         "{REPAIR_REQUEST} Fix only these problems, in these files, with set_fields (or update_card); change \
          nothing else, and keep the rest of each card as it is. Don't give \"remaining\" or \"more\": this only \
          fixes your last answer. A problem you can't fix without changing what the user asked for: leave it and \
-         say why.\n"
+         say why. Fix every language of a card: when a fix changes a field its translation ([lang.sv]) also has, \
+         change the translated field the same way (lang.sv.rules_text), and a problem that names a language \
+         (\"Swedish: …\") is in that translation.\n"
     );
     let mut listed = 0;
     let mut ids: BTreeMap<&str, ()> = BTreeMap::new();
