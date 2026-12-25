@@ -377,7 +377,16 @@ fn a_sets_housekeeping_settings_dont_drive_the_apps_git() {
     fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Light."));
     let outcome = housekeeping_on(|| fredrik.sync());
     assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
-    assert!(unreachable.exists(), "pruned under the set's own settings");
+    // Still there, loose or packed (the sync's own packing keeps it).
+    let oid = format!(
+        "{}{}",
+        unreachable.parent().unwrap().file_name().unwrap().to_string_lossy(),
+        unreachable.file_name().unwrap().to_string_lossy()
+    );
+    assert!(
+        fredrik.repo.run(&["cat-file", "-e", &oid]).unwrap().status.success(),
+        "pruned under the set's own settings"
+    );
 }
 
 /// The app's own ssh (none named in the person's environment) only ever
@@ -641,4 +650,26 @@ fn plain_http_is_refused_saying_to_use_https() {
     let outcome = card::git::with_env(&env, || fredrik.sync());
     let told = |message: &str| message.contains("plain http") && message.contains("https://github.com/o/r.git");
     assert!(matches!(&outcome, Outcome::Failed(message) if told(message)), "{outcome:?}");
+}
+
+/// Unreachable objects past the loose limit (`engine::LOOSE_LIMIT`, fewer
+/// in tests) are packed, and kept, at the next sync, so that every sync
+/// after doesn't repack again until enough packs pile up for that.
+#[cfg(unix)]
+#[test]
+fn unreachable_loose_objects_are_packed_once_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _anna) = two_people(dir.path());
+    let blobs: Vec<String> =
+        (0..80).map(|i| fredrik.repo.write_blob(format!("nobody's {i}").as_bytes()).unwrap()).collect();
+    let loose = |person: &Person| {
+        let out = person.repo.git(&["count-objects", "-v"]).unwrap();
+        out.lines().find_map(|line| line.strip_prefix("count:")?.trim().parse::<u64>().ok()).unwrap()
+    };
+    assert!(loose(&fredrik) >= 80);
+    fredrik.write("card/serra_angel.toml", ANGEL.replace("Wings.", "Light."));
+    assert!(matches!(housekeeping_on(|| fredrik.sync()), Outcome::Synced { pushed: true, .. }));
+    assert!(loose(&fredrik) < 20, "{} still loose", loose(&fredrik));
+    let exists = |oid: &str| fredrik.repo.run(&["cat-file", "-e", oid]).unwrap().status.success();
+    assert!(blobs.iter().all(|oid| exists(oid)), "an unreachable object was deleted");
 }

@@ -397,6 +397,7 @@ pub(super) fn run_until(
     args: &[&str],
     deadline: Instant,
     at_work: AtWork,
+    input: Option<Vec<u8>>,
 ) -> anyhow::Result<Output> {
     if Instant::now() >= deadline {
         bail!(TOO_LONG);
@@ -405,6 +406,9 @@ pub(super) fn run_until(
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().context("couldn't run git")?;
+    if let Some(input) = input {
+        feed(&mut child, input);
+    }
     let stdout = read_all(child.stdout.take());
     let stderr = read_all(child.stderr.take());
     let write = !reads(args);
@@ -475,6 +479,16 @@ impl Drop for AtWork {
 /// Whether a git of this app is writing in the repository `git_dir` now.
 pub(super) fn at_work(git_dir: &std::path::Path) -> bool {
     AT_WORK.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|dir| dir == git_dir)
+}
+
+/// Writes `input` to `child`'s stdin on a thread of its own, then closes
+/// it. Never waited for: if git ends without reading it all (it failed,
+/// or was ended), the write fails and the thread ends.
+pub(super) fn feed(child: &mut Child, input: Vec<u8>) {
+    use std::io::Write as _;
+    if let Some(mut stdin) = child.stdin.take() {
+        std::thread::spawn(move || stdin.write_all(&input));
+    }
 }
 
 /// Reads all of `pipe` on a thread of its own.

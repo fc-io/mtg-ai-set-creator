@@ -222,8 +222,8 @@ pub fn sync_with(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, pus
 
 /// How many loose objects, and how many packs, make a shared set's
 /// repository worth packing ([`housekeep`]): git's own `gc.auto` and
-/// `gc.autoPackLimit` defaults (fewer packs in tests, which make them).
-const LOOSE_LIMIT: u64 = 6700;
+/// `gc.autoPackLimit` defaults (fewer in tests, which make them).
+const LOOSE_LIMIT: u64 = if cfg!(test) { 60 } else { 6700 };
 const PACK_LIMIT: u64 = if cfg!(test) { 3 } else { 50 };
 
 /// How git packs in [`housekeep`]: git's defaults, over any packing or
@@ -252,9 +252,11 @@ const PACKING: [&str; 14] = [
 /// Packs a shared set's repository when it needs it, as git's own
 /// housekeeping would after a commit or fetch, which the app turns off
 /// there (`card::git::SHARED_PINS`) so that nothing the set's settings say
-/// runs it. Only packs: `git repack -d -l` puts the loose objects in a pack
-/// once there are [`LOOSE_LIMIT`] of them, and `-a -d -l -k` puts all packs
-/// in one, unreachable objects included, once there are [`PACK_LIMIT`]. Not
+/// runs it. Only packs: `git repack -d -l` puts the reachable loose objects
+/// in a pack once there are [`LOOSE_LIMIT`] loose ones, and `-a -d -l -k`
+/// puts all packs in one, unreachable objects included, once there are
+/// [`PACK_LIMIT`] packs, or right away when what stayed loose is still
+/// [`LOOSE_LIMIT`] (unreachable ones, which only it packs). Not
 /// `git gc`, which expires reflogs, prunes unreachable objects and
 /// worktrees and forgets rerere records under the repository's own
 /// settings, some of which no command line can override (a set's
@@ -264,20 +266,34 @@ const PACKING: [&str; 14] = [
 /// anything that was there. Under git's packing defaults ([`PACKING`]), in
 /// the foreground once a sync is through; mostly it finds nothing to do.
 fn housekeep(repo: &Repo) {
-    let Ok(counts) = repo.git(&["count-objects", "-v"]) else { return };
-    let count =
-        |key: &str| counts.lines().find_map(|line| line.strip_prefix(key)?.trim().parse::<u64>().ok()).unwrap_or(0);
-    let repack: &[&str] = if count("packs:") >= PACK_LIMIT {
-        &["repack", "-a", "-d", "-l", "-k", "-q"]
-    } else if count("count:") >= LOOSE_LIMIT {
-        &["repack", "-d", "-l", "-q"]
-    } else {
-        return;
+    let counts = |repo: &Repo| -> Option<(u64, u64)> {
+        let out = repo.git(&["count-objects", "-v"]).ok()?;
+        let count =
+            |key: &str| out.lines().find_map(|line| line.strip_prefix(key)?.trim().parse::<u64>().ok()).unwrap_or(0);
+        Some((count("count:"), count("packs:")))
     };
-    let mut args: Vec<&str> = PACKING.iter().flat_map(|pin| ["-c", pin]).collect();
-    args.extend(repack);
-    if let Err(err) = repo.git(&args) {
-        eprintln!("mtg-ai-set-creator: couldn't pack {}: {err:#}", repo.root.display());
+    let repack = |all: bool| {
+        let mut args: Vec<&str> = PACKING.iter().flat_map(|pin| ["-c", pin]).collect();
+        args.extend(if all {
+            &["repack", "-a", "-d", "-l", "-k", "-q"][..]
+        } else {
+            &["repack", "-d", "-l", "-q"][..]
+        });
+        if let Err(err) = repo.git(&args) {
+            eprintln!("mtg-ai-set-creator: couldn't pack {}: {err:#}", repo.root.display());
+        }
+    };
+    let Some((loose, packs)) = counts(repo) else { return };
+    if packs >= PACK_LIMIT {
+        repack(true);
+    } else if loose >= LOOSE_LIMIT {
+        repack(false);
+        // What's still loose is unreachable, which only `-a -k` packs (and
+        // keeps): once, rather than a small pack at every sync until there
+        // are enough packs for that.
+        if counts(repo).is_some_and(|(loose, _)| loose >= LOOSE_LIMIT) {
+            repack(true);
+        }
     }
 }
 
@@ -473,38 +489,82 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
         Some(0) => Ok((commit_tree(repo, &tree, &[head, theirs], &message)?, Vec::new())),
         Some(1) => {
             // `<mode> <oid> <stage>\t<path>` for each conflicted file.
-            let mut stages: BTreeMap<String, [Option<String>; 3]> = BTreeMap::new();
+            let mut stages: BTreeMap<String, [Option<Entry>; 3]> = BTreeMap::new();
             for field in fields.take_while(|field| !field.is_empty()) {
                 let Some((info, path)) = field.split_once('\t') else { continue };
                 let mut parts = info.split_whitespace();
-                let (_mode, oid, stage) = (parts.next(), parts.next(), parts.next());
-                let (Some(oid), Some(stage)) = (oid, stage.and_then(|stage| stage.parse::<usize>().ok())) else {
+                let (mode, oid, stage) = (parts.next(), parts.next(), parts.next());
+                let (Some(mode), Some(oid), Some(stage)) =
+                    (mode, oid, stage.and_then(|stage| stage.parse::<usize>().ok()))
+                else {
                     continue;
                 };
                 if (1..=3).contains(&stage) {
-                    stages.entry(path.to_string()).or_default()[stage - 1] = Some(oid.to_string());
+                    let entry = Entry { mode: mode.to_string(), oid: oid.to_string() };
+                    stages.entry(path.to_string()).or_default()[stage - 1] = Some(entry);
                 }
             }
             let index = TempIndex::new(repo, &tree)?;
+            // A link against a file: git put one side at `<path>~<commit>`;
+            // back at its path, as one conflict.
+            let moved: Vec<(String, String)> = stages
+                .keys()
+                .filter_map(|path| {
+                    let (original, label) = path.rsplit_once('~')?;
+                    ((label == head || label == theirs) && stages.contains_key(original))
+                        .then(|| (path.clone(), original.to_string()))
+                })
+                .collect();
+            for (moved, original) in moved {
+                index.remove(&moved)?;
+                let entries = stages.remove(&moved).unwrap_or_default();
+                let at = stages.entry(original).or_default();
+                for (slot, entry) in at.iter_mut().zip(entries) {
+                    if entry.is_some() {
+                        *slot = entry;
+                    }
+                }
+            }
             let mut files = Vec::new();
-            for (path, [base, mine, theirs_blob]) in stages {
-                let bytes = |oid: &Option<String>| oid.as_ref().map(|oid| repo.blob(oid)).transpose();
-                let (b, m, t) = (bytes(&base)?, bytes(&mine)?, bytes(&theirs_blob)?);
+            let mut links = Vec::new();
+            for (path, [base, mine, theirs_entry]) in stages {
+                if [&base, &mine, &theirs_entry]
+                    .iter()
+                    .any(|entry| entry.as_ref().is_some_and(|entry| !entry.is_file()))
+                {
+                    // A link (or a repository) on some side: nobody can see
+                    // or settle that in the app. The file, if one side has
+                    // a file and the other a link; else theirs as it is.
+                    let file_of_mine = mine.as_ref().is_some_and(Entry::is_file)
+                        && theirs_entry.as_ref().is_some_and(|entry| !entry.is_file());
+                    let kept = if file_of_mine { &mine } else { &theirs_entry };
+                    match kept {
+                        Some(entry) => index.put(&path, &entry.mode, &entry.oid)?,
+                        None => index.remove(&path)?,
+                    }
+                    links.push(format!("{}\t{path}", if file_of_mine { LINK_FILE_KEPT } else { LINK_THEIRS_KEPT }));
+                    continue;
+                }
+                let bytes = |entry: &Option<Entry>| entry.as_ref().map(|entry| repo.blob(&entry.oid)).transpose();
+                let (b, m, t) = (bytes(&base)?, bytes(&mine)?, bytes(&theirs_entry)?);
+                // The file's mode (executable or not): theirs where they
+                // changed it, else mine.
+                let mode = theirs_entry.as_ref().or(mine.as_ref()).map_or("100644", |entry| entry.mode.as_str());
                 match classify(&path, b.as_deref(), m.as_deref(), t.as_deref()) {
-                    Classified::Auto(Some(merged)) => index.put(&path, &repo.write_blob(&merged)?)?,
+                    Classified::Auto(Some(merged)) => index.put(&path, mode, &repo.write_blob(&merged)?)?,
                     Classified::Auto(None) => index.remove(&path)?,
                     Classified::Ask(kind) => {
                         // Theirs goes ahead; mine waits here.
-                        match &theirs_blob {
-                            Some(oid) => index.put(&path, oid)?,
+                        match &theirs_entry {
+                            Some(entry) => index.put(&path, &entry.mode, &entry.oid)?,
                             None => index.remove(&path)?,
                         }
                         files.push(FileConflict {
                             who: their_name(repo, head, raw, Some(&path)),
                             path,
-                            base,
-                            mine,
-                            theirs: theirs_blob,
+                            base: base.map(|entry| entry.oid),
+                            mine: mine.map(|entry| entry.oid),
+                            theirs: theirs_entry.map(|entry| entry.oid),
                             kind,
                             fields: Default::default(),
                             resolution: None,
@@ -512,6 +572,8 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                     }
                 }
             }
+            // Told in the status, as what a sync left out (`crate::app_dir`).
+            crate::app_dir::note(&repo.root, &links)?;
             let tree = index.write()?;
             Ok((commit_tree(repo, &tree, &[head, theirs], &message)?, files))
         }
@@ -550,6 +612,26 @@ fn their_name(repo: &Repo, head: &str, theirs: &str, path: Option<&str>) -> Stri
         .unwrap_or_else(|| "they".to_string())
 }
 
+/// One side's version of a conflicted path in [`merge`]: its mode and
+/// object.
+#[derive(Clone, Debug, Default)]
+struct Entry {
+    mode: String,
+    oid: String,
+}
+
+impl Entry {
+    /// A file (`100644`, `100755`), not a link or a repository.
+    fn is_file(&self) -> bool {
+        matches!(self.mode.as_str(), "100644" | "100755")
+    }
+}
+
+/// What [`merge`] notes for a link conflict, before the path: theirs was
+/// kept, or the file one side has (`crate::app_dir::describe`).
+pub(crate) const LINK_THEIRS_KEPT: &str = "link: theirs kept";
+pub(crate) const LINK_FILE_KEPT: &str = "link: the file kept";
+
 /// An index of its own (`.mtg/sync/index`) to build a merge's tree in.
 struct TempIndex<'a> {
     repo: &'a Repo,
@@ -570,8 +652,10 @@ impl<'a> TempIndex<'a> {
         self.repo.git_env(args, &[("GIT_INDEX_FILE", &self.path)])
     }
 
-    fn put(&self, path: &str, oid: &str) -> anyhow::Result<()> {
-        self.git(&["update-index", "--add", "--cacheinfo", &format!("100644,{oid},{path}")]).map(drop)
+    /// `oid` at `path` with `mode`: a file's (`100644`, `100755`) or a
+    /// link's (`120000`), as the side it comes from has it.
+    fn put(&self, path: &str, mode: &str, oid: &str) -> anyhow::Result<()> {
+        self.git(&["update-index", "--add", "--cacheinfo", &format!("{mode},{oid},{path}")]).map(drop)
     }
 
     fn remove(&self, path: &str) -> anyhow::Result<()> {

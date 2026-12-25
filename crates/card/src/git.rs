@@ -292,22 +292,99 @@ fn ssh_from_environment(command: &mut Command) -> bool {
     named
 }
 
-/// Whether `program` (a command line's first word when `shell`) would be
-/// looked up from the folder git runs in ([`program_from_the_folder`]); in
-/// a command line, a `~` or `$` at the start is the shell's to expand.
+/// Whether `program` (`GIT_SSH`'s program, or `GIT_SSH_COMMAND`'s command
+/// line when `shell`) would be looked up from the folder git runs in
+/// ([`program_from_the_folder`]), or, for a command line, can't be told
+/// ([`ssh_command_program`]), which counts as the same: the variable is
+/// left out and the app's own ssh used.
 fn runs_from_the_set(program: &str, shell: bool) -> bool {
-    let program = program.trim_start();
-    let first = if !shell {
-        program
-    } else if let Some(quote) = program.chars().next().filter(|c| matches!(c, '\'' | '"')) {
-        program[1..].split(quote).next().unwrap_or_default()
-    } else {
-        program.split(char::is_whitespace).next().unwrap_or_default()
-    };
-    if shell && first.starts_with(['~', '$']) {
-        return false;
+    if !shell {
+        return program_from_the_folder(program, cfg!(windows));
     }
-    program_from_the_folder(first, cfg!(windows))
+    match ssh_command_program(program) {
+        Some(program) => {
+            let home = program.starts_with('~')
+                || ["$HOME", "${HOME}"].iter().any(|home| {
+                    program.strip_prefix(home).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                });
+            !home && (program.contains(['$', '`']) || program_from_the_folder(&program, cfg!(windows)))
+        }
+        None => true,
+    }
+}
+
+/// The program a shell command line (`GIT_SSH_COMMAND`, which git runs
+/// with `sh -c`) starts, as written: its first word after any `NAME=value`
+/// words and an `env` or `exec` in front, quotes taken off; `None` where
+/// that can't be told without being a shell: quotes left open, an operator
+/// outside quotes (`;`, `&`, `|`, `<`, `>`, parentheses, a line end, a
+/// backquote), or an option to `env` or `exec`. Only the program is told:
+/// its arguments (a relative `-F`, `-i` or `ProxyCommand`) are the person's
+/// to get right, as they were when the app ran git in the set's folder
+/// before.
+pub fn ssh_command_program(command: &str) -> Option<String> {
+    let mut words: Vec<String> = Vec::new();
+    let (mut word, mut in_word) = (String::new(), false);
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                in_word = true;
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => word.push(c),
+                    }
+                }
+            }
+            '"' => {
+                in_word = true;
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '\\' => word.push(chars.next()?),
+                        c => word.push(c),
+                    }
+                }
+            }
+            '\\' => {
+                in_word = true;
+                word.push(chars.next()?);
+            }
+            ';' | '&' | '|' | '<' | '>' | '(' | ')' | '\n' | '`' => return None,
+            c if c.is_whitespace() => {
+                if in_word {
+                    words.push(std::mem::take(&mut word));
+                    in_word = false;
+                }
+            }
+            c => {
+                in_word = true;
+                word.push(c);
+            }
+        }
+    }
+    if in_word {
+        words.push(word);
+    }
+    let assignment = |word: &str| {
+        word.split_once('=').is_some_and(|(name, _)| {
+            !name.is_empty()
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !name.starts_with(char::is_numeric)
+        })
+    };
+    let mut words = words.into_iter().peekable();
+    while words.next_if(|word| assignment(word)).is_some() {}
+    // `env` and `exec`, as many as there are, each with its own
+    // `NAME=value` words; not one with options.
+    while words.next_if(|word| matches!(word.as_str(), "env" | "exec")).is_some() {
+        while words.next_if(|word| assignment(word)).is_some() {}
+        if words.peek().is_some_and(|word| word.starts_with('-')) {
+            return None;
+        }
+    }
+    words.next()
 }
 
 /// Whether the GitHub token may go with a git command that reaches `url`
@@ -511,6 +588,13 @@ mod tests {
             ("GIT_SSH_COMMAND", "~/bin/ssh -i key"),
             ("GIT_SSH_COMMAND", "$HOME/bin/ssh"),
             ("GIT_SSH_COMMAND", "\"/usr/local/bin/ssh\" -v"),
+            // A relative -F, -i or ProxyCommand is the person's own to get right.
+            ("GIT_SSH_COMMAND", "ssh -F cfg"),
+            ("GIT_SSH_COMMAND", "FOO=1 ssh -i ~/.ssh/work"),
+            ("GIT_SSH_COMMAND", "exec /usr/bin/ssh"),
+            ("GIT_SSH_COMMAND", "env GIT_TRACE=1 ssh"),
+            ("GIT_SSH_COMMAND", "${HOME}/bin/ssh -v"),
+            ("GIT_SSH_COMMAND", "ssh -o 'ProxyCommand=nc -X 5 %h %p'"),
         ] {
             let other = if name == "GIT_SSH" { "GIT_SSH_COMMAND" } else { "GIT_SSH" };
             let env = [(name, Some(OsStr::new(value))), (other, None)];
@@ -524,10 +608,46 @@ mod tests {
             ("GIT_SSH_COMMAND", "bin/ssh -v"),
             ("GIT_SSH_COMMAND", "'./my ssh' -v"),
             ("GIT_SSH_COMMAND", ""),
+            // What the first word alone missed, and what can't be told.
+            ("GIT_SSH_COMMAND", "FOO=1 bin/ssh"),
+            ("GIT_SSH_COMMAND", "env bin/ssh"),
+            ("GIT_SSH_COMMAND", "exec bin/ssh"),
+            ("GIT_SSH_COMMAND", "$PWD/ssh"),
+            ("GIT_SSH_COMMAND", "\"$PWD\"/ssh"),
+            ("GIT_SSH_COMMAND", "env -u X ssh"),
+            ("GIT_SSH_COMMAND", "ssh; ./x"),
+            ("GIT_SSH_COMMAND", "cd bin && ./ssh"),
+            ("GIT_SSH_COMMAND", "`pwd`/ssh"),
+            ("GIT_SSH_COMMAND", "\"ssh"),
         ] {
             let other = if name == "GIT_SSH" { "GIT_SSH_COMMAND" } else { "GIT_SSH" };
             let env = [(name, Some(OsStr::new(value))), (other, None)];
             assert_eq!(pinned(&env, name), (true, false), "{name}={value}");
+        }
+    }
+
+    /// The program of a shell command line, as `sh -c` would start it, or
+    /// nothing where that can't be told without being a shell.
+    #[test]
+    fn the_program_of_an_ssh_command_line() {
+        for (line, program) in [
+            ("ssh", Some("ssh")),
+            ("  ssh -i ~/.ssh/k", Some("ssh")),
+            ("FOO=1 BAR=x ssh", Some("ssh")),
+            ("env FOO=1 exec bin/ssh -v", Some("bin/ssh")),
+            ("'/opt/my tools/ssh' -v", Some("/opt/my tools/ssh")),
+            ("\"C:/Program Files/OpenSSH/ssh.exe\"", Some("C:/Program Files/OpenSSH/ssh.exe")),
+            ("my\\ ssh -v", Some("my ssh")),
+            ("ssh -o \"ProxyCommand=ssh -W %h:%p bastion\"", Some("ssh")),
+            ("env -i ssh", None),
+            ("ssh | tee x", None),
+            ("ssh >log", None),
+            ("(ssh)", None),
+            ("'ssh", None),
+            ("", None),
+            ("FOO=1", None),
+        ] {
+            assert_eq!(ssh_command_program(line).as_deref(), program, "{line:?}");
         }
     }
 

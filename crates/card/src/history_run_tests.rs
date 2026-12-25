@@ -88,7 +88,7 @@ fn a_stopped_write_keeps_its_lock_until_it_ends(lock: &str, args: &[&str]) {
     let lock_path = dir.path().join(lock);
     let stopper = stop_when_locked(dir.path().join("writer.pid"), lock_path.clone(), &ends);
     let start = Instant::now();
-    let result = run_until(writer(dir.path(), lock), args, start + Duration::from_millis(1500), AtWork::none());
+    let result = run_until(writer(dir.path(), lock), args, start + Duration::from_millis(1500), AtWork::none(), None);
     let took = start.elapsed();
     let pid = stopper.join().unwrap().expect("the writer started and took its lock");
     assert!(result.unwrap_err().to_string().contains(TOO_LONG));

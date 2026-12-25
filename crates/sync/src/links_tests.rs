@@ -94,7 +94,8 @@ fn the_apps_clone_and_syncs_create_no_links() {
         told,
         format!(
             "A link in this set's repository was not created: more art → {}; each is a small text file holding \
-             where it points, as the app never makes a link from GitHub",
+             where it points, as the app never makes a link from GitHub. To use one here, put a link of your own in \
+             its place, not a folder: the next sync would upload a folder there and remove the link for everyone",
             library.display()
         )
     );
@@ -147,4 +148,152 @@ fn a_set_whose_config_says_symlinks_true_gets_placeholders_too() {
     assert!(!is_link(&carol.root.join("more art")));
     assert_eq!(carol.read("more art"), library.to_string_lossy());
     assert_eq!(carol.repo.git(&["config", "--local", "--get", "core.symlinks"]).unwrap().trim(), "true");
+}
+
+/// A plain `git clone` of the bare repository at `remote` (links made as
+/// links, as on macOS and Linux): whether it checks out cleanly.
+fn plain_clone_checks_out(dir: &Path, remote: &str) -> Result<(), String> {
+    let to = dir.join("plain");
+    std::fs::remove_dir_all(&to).ok();
+    let mut command = git::command(None);
+    command.args(["-c", "core.symlinks=true", "clone", "-q", remote]).arg(&to);
+    git::output(command, "clone").map_err(|err| format!("{err:#}"))?;
+    let repo = Repo::new(&to);
+    let status = repo.git(&["-c", "core.symlinks=true", "status", "--porcelain"]).map_err(|err| format!("{err:#}"))?;
+    if status.is_empty() { Ok(()) } else { Err(format!("not clean after checkout: {status}")) }
+}
+
+/// A placeholder Carol rewrites (a page, a large file, one with a NUL
+/// byte, one other line) is committed and pushed as the file it now is,
+/// not as a link holding its bytes; an unchanged one beside them stays a
+/// link and changes nothing; a plain clone of GitHub's copy checks out.
+#[test]
+fn a_placeholder_rewritten_is_pushed_as_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    for name in ["big.md", "nul.md", "other.md"] {
+        symlink("world.md", fredrik.root.join("lore").join(name)).unwrap();
+    }
+    assert_eq!(fredrik.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    let Outcome::Synced { pushed: false, .. } = carol.sync() else { panic!("should sync") };
+    let card_art = on_github(&remote, "card art");
+    carol.write("lore/readme.md", "# Readme\n\nA real page now.\n");
+    carol.write("lore/big.md", "a".repeat(3400));
+    carol.write("lore/nul.md", b"a\0b");
+    carol.write("lore/other.md", "world.md\n");
+    let Outcome::Synced { pushed: true, .. } = carol.sync() else { panic!("should push") };
+    for path in ["lore/readme.md", "lore/big.md", "lore/nul.md", "lore/other.md"] {
+        assert!(on_github(&remote, path).starts_with("100644 "), "{path}: {}", on_github(&remote, path));
+    }
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:lore/readme.md"]);
+    assert_eq!(git::output(command, "show").unwrap(), "# Readme\n\nA real page now.\n");
+    assert_eq!(on_github(&remote, "card art"), card_art, "the unchanged placeholder stays the link");
+    assert_eq!(carol.repo.git(&["status", "--porcelain"]).unwrap(), "");
+    assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
+    plain_clone_checks_out(dir.path(), &remote).unwrap();
+}
+
+/// In a clone with real links (made before the app made placeholders),
+/// the app's own save of a file reached through a link replaces the link
+/// with a file (written to a new file renamed over it): that is pushed as
+/// a file, and the other links stay links.
+#[test]
+fn a_real_link_the_app_saves_over_is_pushed_as_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, _carol, remote, _library) = a_set_with_links(dir.path());
+    assert!(is_link(&fredrik.root.join("lore/readme.md")));
+    card::project::atomic_write(&fredrik.root.join("lore/readme.md"), "# Readme, saved over\n").unwrap();
+    assert!(!is_link(&fredrik.root.join("lore/readme.md")));
+    let Outcome::Synced { pushed: true, .. } = fredrik.sync() else { panic!("should push") };
+    assert!(on_github(&remote, "lore/readme.md").starts_with("100644 "), "{}", on_github(&remote, "lore/readme.md"));
+    assert!(on_github(&remote, "card art").starts_with("120000 "));
+    assert!(is_link(&fredrik.root.join("card art")));
+    plain_clone_checks_out(dir.path(), &remote).unwrap();
+}
+
+/// A link both sides changed (Fredrik retargets it; Carol puts a link of
+/// her own elsewhere in place of her text file): the merge keeps a link,
+/// GitHub's (Fredrik's), never a file holding a target; the status says
+/// so; a plain clone of the pushed merge checks out.
+#[test]
+fn a_link_both_sides_changed_merges_as_theirs_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    let (his, hers) = (dir.path().join("his library"), dir.path().join("her library"));
+    std::fs::create_dir_all(&his).unwrap();
+    std::fs::create_dir_all(&hers).unwrap();
+    std::fs::remove_file(fredrik.root.join("card art")).unwrap();
+    symlink(&his, fredrik.root.join("card art")).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    std::fs::remove_file(carol.root.join("card art")).unwrap();
+    symlink(&hers, carol.root.join("card art")).unwrap();
+    crate::app_dir::take_left_out(&carol.root);
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
+    let entry = on_github(&remote, "card art");
+    assert!(entry.starts_with("120000 "), "{entry}");
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["show", "main:card art"]);
+    assert_eq!(git::output(command, "show").unwrap(), his.to_string_lossy());
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root)).unwrap();
+    assert!(
+        told.contains("A link at card art changed both here and on GitHub") && told.contains("from GitHub was kept")
+    );
+    plain_clone_checks_out(dir.path(), &remote).unwrap();
+}
+
+/// A link on one side, a file on the other (Fredrik retargets a link;
+/// Carol rewrote her text file as a page): the file is kept at its path,
+/// a file, and nothing lands on GitHub under another name
+/// (`lore/readme.md~<commit>`, where git puts one side).
+#[test]
+fn a_link_against_a_file_keeps_the_file_at_its_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    fredrik.write("lore/other.md", "# Other\n");
+    std::fs::remove_file(fredrik.root.join("lore/readme.md")).unwrap();
+    symlink("other.md", fredrik.root.join("lore/readme.md")).unwrap();
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    carol.write("lore/readme.md", "# Readme\n\nCarol's page.\n");
+    crate::app_dir::take_left_out(&carol.root);
+    let outcome = carol.sync();
+    assert!(matches!(outcome, Outcome::Synced { pushed: true, .. }), "{outcome:?}");
+    assert!(on_github(&remote, "lore/readme.md").starts_with("100644 "), "{}", on_github(&remote, "lore/readme.md"));
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["ls-tree", "-r", "--name-only", "main", "--", "lore"]);
+    let listed = git::output(command, "ls-tree").unwrap();
+    assert!(!listed.contains('~'), "{listed}");
+    assert_eq!(carol.read("lore/readme.md"), "# Readme\n\nCarol's page.\n");
+    let told = crate::app_dir::describe(&crate::app_dir::take_left_out(&carol.root)).unwrap();
+    assert!(told.contains("A link at lore/readme.md changed") && told.contains("the file was kept"), "{told}");
+    plain_clone_checks_out(dir.path(), &remote).unwrap();
+}
+
+/// An executable file both sides changed keeps its mode through the
+/// merge (it was written as 100644).
+#[test]
+fn a_merged_files_mode_is_kept() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, carol, remote, _library) = a_set_with_links(dir.path());
+    let script = |person: &Person, text: &str| {
+        person.write("tools/build.sh", text);
+        std::fs::set_permissions(person.root.join("tools/build.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    script(&fredrik, "#!/bin/sh\necho one\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    assert!(matches!(carol.sync(), Outcome::Synced { .. }));
+    script(&fredrik, "#!/bin/sh\necho his\n");
+    assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));
+    script(&carol, "#!/bin/sh\necho hers\n");
+    let outcome = carol.sync();
+    let pushed = matches!(outcome, Outcome::Synced { pushed: true, .. } | Outcome::Conflicts { pushed: true, .. });
+    assert!(pushed, "Carol's merge went up: {outcome:?}");
+    let merge = carol.repo.rev("HEAD").unwrap();
+    assert_eq!(carol.repo.git(&["rev-list", "--parents", "-n1", &merge]).unwrap().split(' ').count(), 3, "a merge");
+    let mut command = git::command(None);
+    command.arg("--git-dir").arg(&remote).args(["rev-parse", "main"]);
+    assert_eq!(git::output(command, "rev-parse").unwrap().trim(), merge);
+    assert!(on_github(&remote, "tools/build.sh").starts_with("100755 "), "{}", on_github(&remote, "tools/build.sh"));
 }

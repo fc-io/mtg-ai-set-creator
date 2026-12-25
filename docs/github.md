@@ -454,8 +454,12 @@ command on a shared set's repository, whatever its own config says).
 The status bar says what wasn't created: "A link in this set's
 repository was not created: card art → /Volumes/Art; each is a small
 text file holding where it points, as the app never makes a link from
-GitHub". Until you put a folder or link of your own there, the art it
-would hold is missing and a save into it fails ("Not a directory").
+GitHub. To use one here, put a link of your own in its place, not a
+folder: …". Until you put a link of your own there (to your own copy of
+what it points to), the art it would hold is missing and a save into it
+fails ("Not a directory"). **Don't put a folder there**: to Git that
+replaces the link with the folder, so the next sync removes the link for
+everyone and uploads every file in the folder.
 The repository's config then says `core.symlinks=false` (unless it
 names a value of its own), so your own Git agrees.
 
@@ -468,15 +472,26 @@ the repository:
   Linux before this) stays one: Git rewrites no file that didn't
   change. Only when someone changes that link on GitHub does a sync
   replace it with the text file.
-- A text file the app wrote is left as the link it stands for: editing
-  other files and syncing pushes nothing about it. Replace it with a
-  link of your own to the same place and nothing changes on GitHub;
-  with a link elsewhere or a folder of your own, that change is yours
-  and the next sync commits it like any other.
+- A text file the app wrote, unchanged, is left as the link it stands
+  for: editing other files and syncing pushes nothing about it. Replace
+  it with a link of your own to the same place and nothing changes on
+  GitHub. A link elsewhere is a change of yours, and the next sync
+  commits it for everyone like any other; so is a folder of your own
+  there, which removes the link for everyone and uploads the folder's
+  files.
+- A file where the repository has a link, with anything else in it
+  (that text file edited, even a line end added; or, in a clone with
+  real links, a page the app saved over a linked one) is committed as
+  the file it now is, for everyone: nobody edits a link by typing into
+  a text file.
 
-The pin is on `status`, `add` and `commit` too, not only on what
-writes files: without it Git takes each such text file for a link
-turned into a file, and would commit that for everyone.
+The pin is on `status` too, where it makes an unchanged text file read
+as no change. The history's staging and commits (`add`, `commit`) run
+with `core.symlinks=true` instead, leaving out the unchanged text
+files: with the pin there, Git would record a file at a link's path as
+a link holding the file's bytes, which a plain clone can't check out
+("File name too long"), and every sync would push it
+(`card::history`'s `links`).
 
 On Windows this is Git's default. If you turned `core.symlinks` on for a
 set (Developer Mode), the app's syncs still bring links as text files;
@@ -509,7 +524,14 @@ set (a link in its folder). The app's Git does none of it
   none, becomes the system's own. The same goes for an `SSH_ASKPASS`, `GIT_SSH` or
   `GIT_SSH_COMMAND` that names its program by a relative path (`bin/x`,
   `.\x`, `C:x`); a rooted one (Git for Windows' `/mingw64/bin/...`) or
-  a bare name, which is looked up on `PATH`, is used.
+  a bare name, which is looked up on `PATH`, is used. Of a
+  `GIT_SSH_COMMAND`, the program is judged after any `NAME=value`,
+  `env` or `exec` in front; one the app can't tell without being a shell
+  (an operator such as `;` or `|`, an expansion such as `$PWD`, an
+  option to `env`) is left out and the app's own ssh used. A relative
+  path in its arguments (`-F config`, `-i key`, a `ProxyCommand`) is
+  yours to get right: Git runs it in the set's folder, as the app always
+  has.
 - A set whose `origin` is an ssh address (`git@github.com:owner/name.git`,
   `ssh://…`) syncs with your own ssh setup: `~/.ssh/config`, your keys
   and ssh-agent, and `GIT_SSH_COMMAND` or `GIT_SSH` if the app starts

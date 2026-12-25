@@ -28,6 +28,7 @@ use anyhow::{Context as _, bail};
 
 use crate::attribution::AgentMark;
 
+mod links;
 mod versions;
 pub use versions::{FileLogs, FileVersions};
 #[path = "history_run.rs"]
@@ -199,6 +200,24 @@ impl std::fmt::Display for Unrecorded {
 static BLOCKED_BY: Mutex<Vec<Blocked>> = Mutex::new(Vec::new());
 
 type Blocked = (PathBuf, PathBuf, Option<std::time::SystemTime>, u32);
+
+/// How a command that takes them there is given its pathspecs on stdin
+/// (`add`, `commit`), with `--pathspec-file-nul`: as many as there are.
+const PATHSPECS_FROM_STDIN: &str = "--pathspec-from-file=-";
+
+/// `specs`, each ended by a NUL, for [`PATHSPECS_FROM_STDIN`].
+fn nul_separated<'a>(specs: impl IntoIterator<Item = &'a str>) -> Vec<u8> {
+    specs.into_iter().flat_map(|spec| spec.bytes().chain([0])).collect()
+}
+
+/// Whether `path` (as git names it, relative to the set) is one of
+/// `files`, or inside one of them as a folder.
+fn within(path: &str, files: &[String]) -> bool {
+    files.iter().any(|file| {
+        let file = file.trim_end_matches('/');
+        path.strip_prefix(file).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
 
 /// When the lock file at `lock` was last written: another time, another
 /// file (a lock that came and went, as each git's does).
@@ -459,15 +478,36 @@ impl History {
     }
 
     fn run(&self, args: &[&str]) -> anyhow::Result<Output> {
+        self.run_input(args, None)
+    }
+
+    /// [`Self::run`] with `input` on git's stdin: the files (or ids) a
+    /// command is given, as many as there are, never on its command line,
+    /// which holds 32,767 characters at most on Windows.
+    fn run_input(&self, args: &[&str], input: Option<Vec<u8>>) -> anyhow::Result<Output> {
         let mut command = self.command();
-        command.args(args).stdin(std::process::Stdio::null());
+        let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+        command.args(args).stdin(stdin);
+        #[cfg(test)]
+        note_command_line(&command);
         // A write's locks are this app's while it runs, and while it is
         // left to end ([`run::run_until`]): never named as in the way.
         let at_work = if reads(args) { AtWork::none() } else { self.at_work() };
-        match deadline() {
-            None => command.output().context("couldn't run git"),
-            Some(deadline) => run_until(command, args, deadline, at_work),
+        match (deadline(), input) {
+            (None, None) => command.output().context("couldn't run git"),
+            (None, Some(input)) => {
+                let mut child =
+                    command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("couldn't run git")?;
+                run::feed(&mut child, input);
+                child.wait_with_output().context("couldn't run git")
+            }
+            (Some(deadline), input) => run_until(command, args, deadline, at_work, input),
         }
+    }
+
+    /// [`Self::git`] with `input` on git's stdin ([`Self::run_input`]).
+    fn git_input(&self, args: &[&str], input: Vec<u8>) -> anyhow::Result<String> {
+        crate::git::check(self.run_input(args, Some(input))?, args.first().unwrap_or(&""))
     }
 
     /// Marks a git of this app at work writing in this history's
@@ -545,11 +585,13 @@ impl History {
         // submodule, `card art/.git`): `add` would run git in it, under
         // its own config (`crate::git_safety`).
         exclude.extend(self.gitlinks()?.iter().map(|path| format!(":(exclude,literal){path}")));
+        // A file is a file, a link a link; an unchanged placeholder stays
+        // the link it stands for (`links`).
+        exclude.extend(self.unchanged_placeholders()?.iter().map(|path| format!(":(exclude,literal){path}")));
         // Not `.mtg/`, even where the repository tracks it (`crate::app_dir`).
-        let mut add = vec!["add", "-A", "--", "."];
-        add.extend(crate::app_dir::PATHSPECS);
-        add.extend(exclude.iter().map(String::as_str));
-        self.git(&add)?;
+        let specs = std::iter::once(".").chain(crate::app_dir::PATHSPECS).chain(exclude.iter().map(String::as_str));
+        let add = self.staging(&["add", "-A", PATHSPECS_FROM_STDIN, "--pathspec-file-nul"]);
+        self.git_input(&add, nul_separated(specs))?;
         let staged = self.run(&["diff", "--cached", "--quiet"])?;
         let has_head = self.run(&["rev-parse", "-q", "--verify", "HEAD"])?.status.success();
         if staged.status.success() && has_head {
@@ -634,10 +676,9 @@ impl History {
         if files.is_empty() {
             return Ok(None);
         }
-        let specs: Vec<String> = files.iter().map(|file| format!(":(literal){file}")).collect();
-        let mut args = vec!["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all", "--"];
-        args.extend(specs.iter().map(String::as_str));
-        let out = self.git(&args)?;
+        // All that changed, then those of `files` (git status takes no
+        // list of files but on its command line).
+        let out = self.git(&["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=all"])?;
         let mut changed = Vec::new();
         let mut entries = out.split('\0').filter(|entry| !entry.is_empty());
         while let Some(entry) = entries.next() {
@@ -648,6 +689,7 @@ impl History {
                 changed.extend(entries.next().map(String::from));
             }
         }
+        changed.retain(|path| within(path, files));
         let Some(first) = changed.first() else { return Ok(None) };
         if self.merging() {
             return Ok(Some(Unrecorded::Merging));
@@ -657,6 +699,13 @@ impl History {
             Some(file) => Unrecorded::Held(file.clone()),
             None => Unrecorded::Changed(first.clone()),
         }))
+    }
+
+    /// `args` as this history stages and commits: with `core.symlinks=true`
+    /// in a shared set (`links`).
+    fn staging<'a>(&self, args: &[&'a str]) -> Vec<&'a str> {
+        let staging: &[&'a str] = if self.shared { &links::STAGING } else { &[] };
+        staging.iter().chain(args).copied().collect()
     }
 
     fn has_head(&self) -> anyhow::Result<bool> {
@@ -710,9 +759,16 @@ impl History {
     /// [`Self::file_logs`] in one `git log`, for a history without merges.
     fn joint_file_logs(&self, files: &[String], limit: usize) -> anyhow::Result<Vec<Vec<Entry>>> {
         let format = format!("--format=%x1e{}%x1f", &LOG_FORMAT["--format=".len()..]);
-        let mut args = vec!["log", &format, "--name-only", "--no-renames", "-z", "--"];
-        args.extend(files.iter().map(String::as_str));
-        let out = self.log_output(&args)?;
+        // The files on stdin, a line each after `--`.
+        anyhow::ensure!(!files.iter().any(|file| file.contains('\n')), "a file name with a line break");
+        let input: String =
+            std::iter::once("--").chain(files.iter().map(String::as_str)).map(|line| format!("{line}\n")).collect();
+        let args = ["log", "--stdin", &format, "--name-only", "--no-renames", "-z"];
+        let out = match self.git_input(&args, input.into_bytes()) {
+            Ok(out) => out,
+            Err(_) if !self.has_head()? => String::new(),
+            Err(err) => return Err(err),
+        };
         let mut logs: Vec<Vec<Entry>> = vec![Vec::new(); files.len()];
         for chunk in out.split('\u{1e}') {
             let Some((header, names)) = chunk.rsplit_once('\u{1f}') else { continue };
@@ -784,27 +840,40 @@ impl History {
         agent: Option<&AgentMark>,
     ) -> anyhow::Result<Option<String>> {
         let held = self.held();
-        let specs = files.iter().filter(|file| !held.contains(file) && !crate::app_dir::is_app_path(file));
-        let specs: Vec<String> = specs.map(|file| format!(":(literal){file}")).collect();
-        if specs.is_empty() || self.merging() {
+        // A file is a file, a link a link; an unchanged placeholder stays
+        // the link it stands for (`links`).
+        let placeholders = if self.merging() { Vec::new() } else { self.unchanged_placeholders()? };
+        let chosen: Vec<String> = files
+            .iter()
+            .filter(|file| !held.contains(file) && !crate::app_dir::is_app_path(file) && !placeholders.contains(file))
+            .cloned()
+            .collect();
+        if chosen.is_empty() || self.merging() {
             return Ok(None);
         }
-        let with = |args: &[&'static str]| {
-            let mut all: Vec<&str> = args.to_vec();
-            all.extend(specs.iter().map(String::as_str));
-            all
-        };
-        self.git(&with(&["add", "-A", "--"]))?;
-        if self.has_head()? && self.run(&with(&["diff", "--cached", "--quiet", "HEAD", "--"]))?.status.success() {
-            return Ok(None);
+        // The files on stdin, as many as there are.
+        let specs: Vec<String> = chosen
+            .iter()
+            .map(|file| format!(":(literal){file}"))
+            .chain(placeholders.iter().map(|path| format!(":(exclude,literal){path}")))
+            .collect();
+        let specs = || nul_separated(specs.iter().map(String::as_str));
+        self.git_input(&self.staging(&["add", "-A", PATHSPECS_FROM_STDIN, "--pathspec-file-nul"]), specs())?;
+        // What is staged against the last version, of these files (git
+        // diff takes no list of files but on its command line).
+        if self.has_head()? {
+            let staged = self.git(&["diff", "--cached", "--name-only", "-z", "--no-renames", "HEAD", "--"])?;
+            if !staged.split('\0').any(|path| !path.is_empty() && within(path, &chosen)) {
+                return Ok(None);
+            }
         }
         let message = match agent {
             Some(mark) => mark.message(message),
             None => message.to_string(),
         };
-        let mut commit = vec!["commit", "-q", "--no-verify", "-m", &message, "--"];
-        commit.extend(specs.iter().map(String::as_str));
-        self.git(&commit)?;
+        // `commit <paths>` reads them from the set's folder again.
+        let commit = ["commit", "-q", "--no-verify", "-m", &message, PATHSPECS_FROM_STDIN, "--pathspec-file-nul"];
+        self.git_input(&self.staging(&commit), specs())?;
         Ok(Some(self.git(&["rev-parse", "HEAD"])?.trim().to_string()))
     }
 
@@ -1076,6 +1145,24 @@ pub fn describe(verb: &str, files: &[String]) -> String {
 #[cfg(test)]
 #[path = "history_lock_tests.rs"]
 mod lock_tests;
+
+#[cfg(test)]
+thread_local! {
+    /// The longest command line this thread's git commands had, in
+    /// characters: for tests, against Windows' 32,767.
+    static LONGEST_COMMAND: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Notes `command`'s command line ([`LONGEST_COMMAND`]).
+#[cfg(test)]
+fn note_command_line(command: &std::process::Command) {
+    let length = command.get_args().map(|arg| arg.len() + 1).sum::<usize>() + "git".len();
+    LONGEST_COMMAND.with(|longest| longest.set(longest.get().max(length)));
+}
+
+#[cfg(test)]
+#[path = "history_paths_tests.rs"]
+mod paths_tests;
 
 #[cfg(test)]
 mod tests {

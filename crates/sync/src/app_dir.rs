@@ -208,7 +208,9 @@ pub fn take_left_out(root: &Path) -> Vec<String> {
 /// paths under `.mtg/`, and links written as placeholders
 /// (`crate::links`, noted as `path → target`).
 pub fn describe(paths: &[String]) -> Option<String> {
-    let (app, links): (Vec<&String>, Vec<&String>) = paths.iter().partition(|path| is_app_path(path));
+    // A link conflict a merge settled (`crate::engine`): `<what>\t<path>`.
+    let (merged, paths): (Vec<&String>, Vec<&String>) = paths.iter().partition(|path| path.contains('\t'));
+    let (app, links): (Vec<&String>, Vec<&String>) = paths.into_iter().partition(|path| is_app_path(path));
     let mut told = Vec::new();
     match app.as_slice() {
         [] => {}
@@ -228,8 +230,25 @@ pub fn describe(paths: &[String]) -> Option<String> {
     }
     if !links.is_empty() {
         let last = told.len() - 1;
-        told[last]
-            .push_str("; each is a small text file holding where it points, as the app never makes a link from GitHub");
+        told[last].push_str(
+            "; each is a small text file holding where it points, as the app never makes a link from GitHub. To \
+                 use one here, put a link of your own in its place, not a folder: the next sync would upload a \
+                 folder there and remove the link for everyone",
+        );
+    }
+    for (what, says) in [
+        (crate::engine::LINK_THEIRS_KEPT, "the version from GitHub was kept"),
+        (crate::engine::LINK_FILE_KEPT, "the file was kept, the other side's link left out"),
+    ] {
+        let paths: Vec<&str> = merged.iter().filter_map(|line| line.strip_prefix(what)?.strip_prefix('\t')).collect();
+        if let [first, ..] = paths.as_slice() {
+            let what =
+                if paths.len() == 1 { first.to_string() } else { format!("{} paths ({first}, …)", paths.len()) };
+            told.push(format!(
+                "A link at {what} changed both here and on GitHub, which the app can't show you to settle: {says}; \
+                 the other version is in the set's history"
+            ));
+        }
     }
     (!told.is_empty()).then(|| told.join(". "))
 }
