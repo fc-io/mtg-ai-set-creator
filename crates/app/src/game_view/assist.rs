@@ -12,8 +12,10 @@ use std::time::Instant;
 /// One request someone asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// A ruling on the log entry; `true`: one of the judge's comments.
-    Judge(usize, bool),
+    /// A ruling on the log entry; `true`: one of the judge's comments;
+    /// the seat that asked, whose view the judge gets (the viewer when
+    /// asked: the table may turn before the reply).
+    Judge(usize, bool, usize),
     /// "What would you do?" for the seat.
     Coach(usize),
     Review,
@@ -82,6 +84,7 @@ impl GameView {
     pub(crate) fn ask_for(&mut self, ask: Ask, cx: &mut Context<Self>) -> Result<()> {
         ensure!(self.game.is_some(), "Open a game first.");
         ensure!(!self.closed(), "This game is closed: reopen it to play on.");
+        ensure!(ask != Ask::Review || self.state.loser.is_some(), "A game is reviewed once it is over.");
         ensure!(self.assistant_model().is_some(), "Connect an AI to use the judge, the coach or the review.");
         if !self.assist.waiting(ask) {
             self.assist.queue.push_back(ask);
@@ -95,7 +98,19 @@ impl GameView {
         let game = self.game.as_ref().context("Open a game first.")?;
         ensure!(index >= game.setup_len(), "The opening shuffles and hands need no ruling.");
         ensure!(game.log.get(index).is_some_and(|e| !e.action.is_talk()), "There is nothing to rule on in talk.");
-        self.ask_for(Ask::Judge(index, false), cx)
+        self.ask_for(Ask::Judge(index, false, self.viewer), cx)
+    }
+
+    /// Turn the judge's comments on or off, remembered for the game. Off
+    /// drops the comments still queued: nothing more is sent for them.
+    pub(crate) fn set_judge_comments(&mut self, on: bool) {
+        self.prefs.judge = on;
+        if !on {
+            let queued = self.assist.queue.len();
+            self.assist.queue.retain(|ask| !matches!(ask, Ask::Judge(_, true, _)));
+            self.prefs.comments -= (queued - self.assist.queue.len()).min(self.prefs.comments);
+        }
+        self.save_prefs();
     }
 
     /// The judge's comments on the entries from `from` on, if they're on.
@@ -109,7 +124,7 @@ impl GameView {
             .collect();
         for index in picked {
             self.prefs.comments += 1;
-            self.assist.queue.push_back(Ask::Judge(index, true));
+            self.assist.queue.push_back(Ask::Judge(index, true, self.viewer));
         }
         self.next_ask(cx);
     }
@@ -124,8 +139,17 @@ impl GameView {
             self.assist.queue.clear();
             return;
         };
+        // A play taken back since it was asked about: nothing to rule on.
+        if let Ask::Judge(index, comment, _) = ask
+            && !game::live(&game.log).get(index).copied().unwrap_or(false)
+        {
+            if comment {
+                self.prefs.comments = self.prefs.comments.saturating_sub(1);
+            }
+            return self.next_ask(cx);
+        }
         let request = match ask {
-            Ask::Judge(index, _) => bot::judge_request(&game, index),
+            Ask::Judge(index, _, asker) => bot::judge_request_as(&game, index, asker),
             Ask::Coach(seat) => bot::coach_request(&game, seat),
             Ask::Review => bot::review_request(&game),
         };
@@ -165,8 +189,8 @@ impl GameView {
         let game = self.game.as_ref().context("The game was closed.")?;
         let at = now_ms();
         match ask {
-            Ask::Judge(index, _) => {
-                let entry = bot::judge_reply(game, index, model, text, at)?;
+            Ask::Judge(index, _, asker) => {
+                let entry = bot::judge_reply_as(game, index, asker, model, text, at)?;
                 self.commit(vec![entry], cx)
             }
             Ask::Coach(seat) => {
@@ -186,7 +210,7 @@ impl GameView {
     pub(crate) fn assist_status(&self) -> Option<String> {
         let (ask, since) = self.assist.asking?;
         let what = match ask {
-            Ask::Judge(index, _) => format!("The judge is looking at #{}", index + 1),
+            Ask::Judge(index, ..) => format!("The judge is looking at #{}", index + 1),
             Ask::Coach(_) => "The coach is thinking".to_owned(),
             Ask::Review => "The reviewer is reading the game".to_owned(),
         };

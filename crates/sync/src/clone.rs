@@ -12,6 +12,10 @@
 //!    reports objects, megabytes and speed;
 //! 3. the checkout.
 //!
+//! What is checked out is the newest commit without the app's own
+//! folder, `.mtg/` ([`crate::app_dir`]): those files are neither
+//! downloaded nor written.
+//!
 //! Each step's stderr is read as it comes ([`crate::progress`]). Cancel
 //! kills git and removes what was downloaded. A remote that can't filter
 //! sends everything in step 1, and step 2 finds nothing missing.
@@ -76,9 +80,13 @@ fn steps(
     command.args(["clone", "--progress", "--filter=blob:none", "--no-checkout", "--origin", "origin", url]).arg(dest);
     run(command, Step::History, None, on_progress, cancel, "clone")?;
     let repo = Repo::new(dest);
-    if repo.rev("HEAD").is_none() {
+    let Some(head) = repo.rev("HEAD") else {
         // An empty repository: nothing to download or write.
         return Ok(repo);
+    };
+    let clean = crate::app_dir::without(&repo, &head)?;
+    if clean != head {
+        repo.git(&["update-ref", "HEAD", &clean, &head])?;
     }
     let missing = missing_blobs(&repo)?;
     if !missing.is_empty() {

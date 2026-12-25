@@ -11,6 +11,7 @@
 //!
 //! The file format is documented in `docs/card-format.md`.
 
+pub mod app_dir;
 pub mod archive;
 pub mod archive_fixups;
 pub mod art;

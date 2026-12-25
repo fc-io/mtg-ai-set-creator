@@ -52,7 +52,7 @@ pub type Extra = serde_json::Map<String, serde_json::Value>;
 /// [`Extra`] fields, as compact JSON.
 const MAX_EXTRA: usize = 4 * MAX_TEXT;
 
-fn extra_fits(extra: &Extra) -> bool {
+pub(crate) fn extra_fits(extra: &Extra) -> bool {
     extra.is_empty() || serde_json::to_vec(extra).is_ok_and(|json| json.len() <= MAX_EXTRA)
 }
 
@@ -213,7 +213,9 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to: Option<Id>,
     },
-    /// A sticky note on an object: "+3/+3 until end of turn", "red".
+    /// A sticky note on an object: "+3/+3 until end of turn", "red". On
+    /// a card in a hand or library only the seats that know the card
+    /// read it; anywhere else, face down or not, everyone does.
     Note {
         id: Id,
         text: String,
@@ -388,11 +390,17 @@ pub struct Game {
     /// ([`crate::frozen`]). Older games have none: drawn live.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// Files of that set followed live, as a deal's
+    /// ([`crate::draft::Deal::live`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub live: Vec<String>,
     /// A constructed game's commit of each set its cards come from, by
     /// set code (the `CODE` of `~set/CODE/…` stems, [`crate::frozen::pin_constructed`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub set_commits: BTreeMap<String, String>,
     pub log: Vec<Entry>,
+    /// Looks back at the game, with every hidden card. Show them through
+    /// [`Game::visible_reviews`]: a concession taken back hides them again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reviews: Vec<Review>,
     /// The players stopped this game without a result. Not an entry: it
@@ -468,6 +476,15 @@ impl Game {
 
     pub fn act(&mut self, seat: usize, source: Source, action: Action, at: i64) -> Result<State> {
         self.record(Entry::new(seat, source, action, at))
+    }
+
+    /// The reviews anyone may read: all of them once a concession has
+    /// ended the game, none while it goes on (they name both hands and
+    /// the bots' plans, and a concession can be taken back). `state` is
+    /// this game's table, as [`Game::state`] gives it. Show reviews only
+    /// through this, to the seats and to watchers alike.
+    pub fn visible_reviews(&self, state: &State) -> &[Review] {
+        if state.loser.is_some() { &self.reviews } else { &[] }
     }
 
     /// A bot's current plan: its latest strategy note, else its brief.

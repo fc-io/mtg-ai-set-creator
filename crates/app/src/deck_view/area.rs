@@ -44,6 +44,14 @@ pub(crate) fn ghost(this: &WeakEntity<DeckView>, drag: &Drag, width: f32, cx: &m
     cx.new(|_| Ghost { card, width })
 }
 
+/// How much of a stack shows above the next one in its column: its title
+/// bar, then a band of its art holding its count and − / +, so they never
+/// cover the card's name.
+fn strip(width: f32, cx: &App) -> (f32, f32) {
+    let title = (width * 0.15).floor();
+    (title, (title + 20. * crate::zoom::get(cx)).max(21.))
+}
+
 fn part_id(part: Part) -> &'static str {
     match part {
         Part::Main => "main",
@@ -100,7 +108,7 @@ impl DeckView {
     ) -> AnyElement {
         let c = theme::colors(cx);
         let Some(open) = &self.open else { return div().into_any_element() };
-        let count = open.deck.stack_count(part, slot);
+        let count = open.counts.stack(part, slot);
         let height = f32::from(crate::card_image::height_for(px(width)));
         let key = match slot {
             Slot::Card(key) => key.clone(),
@@ -129,7 +137,7 @@ impl DeckView {
                 .child(note("Not in the pool", cx))
                 .into_any_element(),
         };
-        let strip = (width * 0.17).max(21.);
+        let (title, strip) = strip(width, cx);
         let group = SharedString::from(format!("deck-tile-{}-{key}", part_id(part)));
         let this = cx.entity().downgrade();
         let drag = Drag { stem: open.stem.clone(), from: Some(part), slot: slot.clone() };
@@ -156,7 +164,7 @@ impl DeckView {
         };
         let pill = div()
             .absolute()
-            .top(px(((strip - 18.) / 2.).max(1.)))
+            .top(px(title + 1.))
             .right(px(width * 0.03))
             .flex()
             .items_center()
@@ -251,7 +259,7 @@ impl DeckView {
     fn basics_row(&self, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
         let counts = open.deck.basics.counts();
-        let mut lands = row().gap_3().child(note("Basic lands", cx));
+        let mut lands = row().gap_2().child(note("Basics", cx));
         for (i, count) in counts.into_iter().enumerate() {
             let slot = Slot::Basic(i);
             let step = |label: &'static str, delta: i32, id: (&'static str, usize)| {
@@ -272,7 +280,7 @@ impl DeckView {
                     .child(step("+", 1, ("basic-plus", i))),
             );
         }
-        lands.child(button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx)))
+        lands
     }
 
     /// Fills the added basics up to a 60-card deck by the colored mana
@@ -316,12 +324,18 @@ impl DeckView {
         if area.sort == Sort::Custom {
             header = header.child(note(Sort::Custom.label(), cx));
         }
-        let strip = (width * 0.17).max(21.);
+        if part == Part::Main {
+            header =
+                header
+                    .child(div().flex_1())
+                    .child(button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx)));
+        }
+        let (_, strip) = strip(width, cx);
         let full = f32::from(crate::card_image::height_for(px(width)));
         let mut columns = div().flex().flex_row().flex_wrap().gap(px(8. * crate::zoom::get(cx))).items_stretch();
         let n = area.columns.len();
         for (ci, col) in area.columns.iter().enumerate() {
-            let count: u32 = col.iter().map(|slot| open.deck.stack_count(part, slot)).sum();
+            let count: u32 = col.iter().map(|slot| open.counts.stack(part, slot)).sum();
             let label = match col.first().and_then(|slot| decks::heading(area.sort, slot, &self.pool.cards)) {
                 Some(name) => format!("{name}  ·  {count}"),
                 None if col.is_empty() => "Empty".into(),
@@ -376,13 +390,12 @@ impl DeckView {
         let width = self.column_width(available, &layout, cx);
         stack()
             .gap_3()
-            .child(note(
-                "Drag cards to rearrange them, to an empty column, between the main deck and the sideboard \
-                 (one copy) or back to the pool (one copy out) · Double-click moves one copy across · \
-                 Right-click for more",
-                cx,
-            ))
             .child(self.area(&layout, Part::Main, width, window, cx))
             .child(self.area(&layout, Part::Sideboard, width, window, cx))
+            .child(note(
+                "Drag to rearrange, to an empty column, to the other part (one copy) or to the pool (one copy \
+                 out) · Double-click moves one across · Right-click for more",
+                cx,
+            ))
     }
 }

@@ -1,5 +1,5 @@
 //! The Games page: saved games, and a new game's decks and players.
-//! The small layout helpers are the Draft Simulator's.
+//! The small layout helpers are Play Mode's.
 use super::*;
 use crate::ui;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -60,12 +60,33 @@ pub(super) fn stamp(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-/// "Ann vs Bo · Turn 4 · Bo won".
-pub(super) fn summary(game: &Game) -> String {
-    let names = game.players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(" vs ");
-    let Ok(state) = game.state() else { return format!("{names}   ·   can't be replayed") };
+/// What New Game says when no person plays: the bots stop and wait.
+pub(super) fn bots_only(setup: &Setup) -> Option<String> {
+    (!setup.who.iter().any(|w| matches!(w, Who::You | Who::Person))).then(|| {
+        format!(
+            "Nobody but bots at this table: they stop every {} moves and wait for Resume, so they never spend requests on their own for long.",
+            super::llm::MAX_MOVES
+        )
+    })
+}
+
+/// The reviews a saved game's row shows: none while the game is on.
+pub(super) fn listed_reviews<'a>(game: &'a Game, state: Option<&State>) -> &'a [card::game::Review] {
+    state.map_or(&[], |state| game.visible_reviews(state))
+}
+
+/// "Ann vs Bo · Turn 4 · Bo won", the players as they show
+/// ([`shown_names`]: `me` is the person's first name).
+pub(super) fn summary(game: &Game, me: Option<&str>) -> String {
+    summary_of(game, game.state().ok().as_ref(), me)
+}
+
+/// [`summary`] of `game` at `state`, its table (`None`: it doesn't replay).
+pub(super) fn summary_of(game: &Game, state: Option<&State>, me: Option<&str>) -> String {
+    let names = shown_names(game, me);
+    let Some(state) = state else { return format!("{names}   ·   can't be replayed") };
     let status = match state.loser {
-        Some(loser) => format!("{} won", game.players[Game::opponent(loser)].name),
+        Some(loser) => format!("{} won", old_names::shown_name(game, Game::opponent(loser), me)),
         None if game.closed => "Closed without a result".to_owned(),
         None => "In progress".to_owned(),
     };
@@ -73,6 +94,21 @@ pub(super) fn summary(game: &Game) -> String {
 }
 
 impl GameView {
+    /// The Games page's subtitle: the set's name, or "Constructed" for the
+    /// Play library's games.
+    pub(crate) fn games_title(&self) -> String {
+        if self.library.is_some() { "Constructed".to_owned() } else { self.set.name.clone() }
+    }
+
+    /// Where a new game and its log are saved, for New Game.
+    pub(crate) fn saved_where(&self) -> &'static str {
+        if self.library.is_some() {
+            "Decks and the log are saved in the Play library."
+        } else {
+            "Decks and the log are saved to games/ in the set repository."
+        }
+    }
+
     /// What an LLM opponent costs, before Start.
     fn cost_note(&self, cx: &Context<Self>) -> Div {
         use card::game::bot;
@@ -81,12 +117,8 @@ impl GameView {
             .child(div().font_weight(FontWeight::SEMIBOLD).child("What the LLM opponent costs"))
             .child(note(bot::cost_note(), cx))
             .child(note(
-                format!(
-                    "Typically {} requests a move, at most {}; a game is many moves, so expect dozens of requests. \
-                     A saved game reopens paused, and Pause stops it at any time.",
-                    bot::TYPICAL_REQUESTS,
-                    bot::MAX_REQUESTS
-                ),
+                "A game is many moves, so expect dozens of requests. A saved game reopens paused, Pause stops it \
+                 at any time, and a move interrupted waits for Resume.",
                 cx,
             ))
             .child(note("Provider limits and charges may apply.", cx))
@@ -99,6 +131,12 @@ impl GameView {
             Who::Local => "Non-LLM bot",
             Who::Llm => "LLM bot",
         }
+    }
+
+    /// Whether New Game shows the LLM bot's model beside `seat`: only
+    /// when the LLM bot plays it.
+    pub(super) fn shows_model(&self, seat: usize) -> bool {
+        self.setup.who[seat] == Who::Llm
     }
 
     fn seat_setup(&self, seat: usize, cx: &Context<Self>) -> Div {
@@ -128,8 +166,10 @@ impl GameView {
                         Ok(())
                     },
                 ));
-                // The model the LLM bot plays, as the draft's bots pick it.
+                // The model the LLM bot plays, as the draft's bots pick it:
+                // only beside a seat the LLM bot plays.
                 match crate::draft_view::bots::choice_for_label(&model) {
+                    _ if !self.shows_model(seat) => who,
                     Some(current) => {
                         let this = cx.entity().downgrade();
                         who.child(crate::draft_view::model_menu("game-model", &current, move |choice, cx| {
@@ -197,7 +237,7 @@ impl GameView {
 
     pub(super) fn home(&self, cx: &Context<Self>) -> Stateful<Div> {
         let colors = theme::colors(cx);
-        let mut page = stack().gap_3().p_4().child(ui::page_heading("Games", self.set.name.clone(), cx).child(note(
+        let mut page = stack().gap_3().p_4().child(ui::page_heading("Games", self.games_title(), cx).child(note(
             "A table that plays like paper Magic: nothing is refused, everything is logged and can be taken back.",
             cx,
         )));
@@ -237,11 +277,14 @@ impl GameView {
         if self.setup.who.contains(&Who::Llm) {
             new_game = new_game.child(self.cost_note(cx));
         }
+        if let Some(text) = bots_only(&self.setup) {
+            new_game = new_game.child(note(text, cx));
+        }
         new_game = new_game.child(
             first
                 .child(div().w(pt(16.)))
                 .child(button(cx, "start", "Start game →", true, |v, cx| v.start(cx)))
-                .child(note(format!("{tokens} Decks and the log are saved to games/ in the set repository."), cx)),
+                .child(note(format!("{tokens} {}", self.saved_where()), cx)),
         );
         page = page.child(panel(cx).child(new_game)).child(row().child(heading("Saved games")).when(
             !self.games.is_empty(),
@@ -253,6 +296,16 @@ impl GameView {
             },
         ));
         let (games, closed) = self.listed();
+        if !self.broken_games.is_empty() {
+            let count = match self.broken_games.len() {
+                1 => "One game file doesn’t read and isn’t listed:".to_owned(),
+                n => format!("{n} game files don’t read and aren’t listed:"),
+            };
+            page = page.child(note(count, cx).text_color(colors.error));
+            for broken in &self.broken_games {
+                page = page.child(note(format!("{}: {}", broken.file, broken.error), cx));
+            }
+        }
         if games.is_empty() {
             page = page.child(note("Your games will appear here.", cx));
         }
@@ -260,9 +313,15 @@ impl GameView {
             let id = game.id.clone();
             let replay_id = id.clone();
             let close_id = id.clone();
+            let state = game.state().ok();
+            let reviews = listed_reviews(game, state.as_ref());
             page = page.child(
                 panel(cx)
-                    .child(row().child(heading(summary(game))).child(note(stamp(&game.id), cx)))
+                    .child(
+                        row()
+                            .child(heading(summary_of(game, state.as_ref(), self.setup.me.as_deref())))
+                            .child(note(stamp(&game.id), cx)),
+                    )
                     .child(note(
                         format!(
                             "{} actions{}",
@@ -288,10 +347,10 @@ impl GameView {
                                     v.close_game(&close_id, cx)
                                 }))
                             })
-                            .when(!game.reviews.is_empty(), |el| {
+                            .when(!reviews.is_empty(), |el| {
                                 let open = self.expanded.as_ref() == Some(&game.id);
                                 let id = game.id.clone();
-                                let label = match game.reviews.len() {
+                                let label = match reviews.len() {
                                     1 => "Review".to_owned(),
                                     n => format!("Reviews ({n})"),
                                 };
@@ -302,7 +361,7 @@ impl GameView {
                             }),
                     )
                     .when(self.expanded.as_ref() == Some(&game.id), |el| {
-                        el.children(game.reviews.iter().map(|r| super::ai_bar::review_text(r, cx)))
+                        el.children(reviews.iter().map(|r| super::ai_bar::review_text(r, cx)))
                     }),
             );
         }
@@ -333,7 +392,9 @@ impl GameView {
             let (id, replay_id) = (game.id.clone(), game.id.clone());
             group = group.child(
                 panel(cx)
-                    .child(row().child(heading(summary(game))).child(note(stamp(&game.id), cx)))
+                    .child(
+                        row().child(heading(summary(game, self.setup.me.as_deref()))).child(note(stamp(&game.id), cx)),
+                    )
                     .child(note(format!("{} actions", game.log.len()), cx))
                     .child(
                         row()

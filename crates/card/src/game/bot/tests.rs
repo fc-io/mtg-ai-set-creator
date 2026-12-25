@@ -394,8 +394,60 @@ fn a_move_refuses_a_table_that_changed_or_isnt_its_turn() {
     let (mut turn, _) = Turn::begin(&g, 1, MODEL).unwrap();
     g.act(0, Source::Human, Action::Say { text: "Hurry up".into() }, 0).unwrap();
     assert!(turn.answer(&g, PLAN, 0).is_err());
+    // Another table of the same length is refused too.
+    let other = |change: fn(&mut Game)| {
+        let mut g = game();
+        let (mut turn, _) = Turn::begin(&g, 1, MODEL).unwrap();
+        change(&mut g);
+        turn.answer(&g, PLAN, 0).err().map(|e| e.to_string())
+    };
+    let changes: [fn(&mut Game); 4] =
+        [|g| g.log.last_mut().unwrap().at += 1, |g| g.id = "another".into(), |g| g.seed += 1, |g| g.close().unwrap()];
+    for (i, change) in changes.into_iter().enumerate() {
+        let err = other(change).unwrap_or_else(|| panic!("change {i} went unnoticed"));
+        assert!(err.contains("table changed"), "{err}");
+    }
+    assert!(other(|_| {}).is_none(), "the same table");
     assert!(Turn::begin(&g, 0, MODEL).is_err(), "Ann doesn't hold the priority marker");
     assert!(Turn::begin(&g, 1, " ").is_err());
+}
+
+#[test]
+fn a_ruling_asked_for_by_the_other_seat_is_judged_from_its_view() {
+    let mut g = game();
+    // Bo's turn ends; on Ann's, Bo plays a Bear face down: the rules hint
+    // on its timing names it.
+    g.act(1, Source::Human, Action::Turn, 0).unwrap();
+    g.act(0, Source::Human, Action::Pass, 0).unwrap();
+    let s = g.state().unwrap();
+    let bear = *s.sides[1].hand.iter().find(|&&id| s.card(&g, id).unwrap().name == "Bear").unwrap();
+    let held: Vec<String> = s.sides[1].hand.iter().map(|&id| s.card(&g, id).unwrap().name.clone()).collect();
+    let down =
+        Action::Move { ids: vec![bear], to: Zone::Battlefield, place: Place::Top, face_down: true, controller: None };
+    g.act(1, Source::Llm(MODEL.into()), down, 0).unwrap();
+    let index = g.log.len() - 1;
+    // Bo's own view knows its hand, as its judge before a play should.
+    let mine = judge_request(&g, index).unwrap();
+    assert!(mine.input.contains("Bear"), "{}", mine.input);
+    // Ann asks: the judge sees what Ann saw.
+    let asked = judge_request_as(&g, index, 0).unwrap();
+    let input: Value = serde_json::from_str(&asked.input).unwrap();
+    assert_eq!((input["view"]["seat"].as_u64(), input["actor"].as_str()), (Some(0), Some("opponent")));
+    assert_eq!(input["batch"][0]["reads"], "Bo moves a card from the hand to the battlefield face down.");
+    for name in held.iter().map(String::as_str).chain(["Trample"]) {
+        assert!(!asked.input.contains(name), "Ann's ruling input names {name}: {}", asked.input);
+    }
+    for &id in &s.sides[1].hand {
+        assert!(!asked.input.contains(&format!("\"id\":{id},")), "Bo's hand leaked into Ann's ruling");
+    }
+    assert_eq!(serde_json::from_str::<Value>(&mine.input).unwrap()["actor"], "you");
+    // Recorded as Ann's request, public.
+    let reply = r#"{"legal":true,"at":null,"rule":"A face-down play is allowed here.","fix":""}"#;
+    let ruling = judge_reply_as(&g, index, 0, MODEL, reply, 9).unwrap();
+    assert_eq!(ruling.seat, 0);
+    assert!(matches!(ruling.action, Action::Ruling { on, private: false, .. } if on == index));
+    g.record(ruling).unwrap();
+    assert!(judge_request_as(&g, index, SEATS).is_err(), "a seat asks");
 }
 
 #[test]
@@ -431,6 +483,8 @@ fn judge_coach_and_review_replies_are_valid_entries() {
     g.record(advice).unwrap();
     assert!(coach_reply(&g, 0, MODEL, "{}", 0).is_err());
 
+    assert!(review_request(&g).is_err(), "the game isn't over");
+    g.act(0, Source::Human, Action::Concede, 0).unwrap();
     let request = review_request(&g).unwrap();
     assert_eq!(request.role, Role::Reviewer);
     assert!(request.input.contains("Hidden Hydra") && request.input.contains("Bear"), "both decks");
@@ -485,8 +539,99 @@ fn no_reply_text_panics() {
         let _ = review_reply(MODEL, reply, 0);
     }
     let (outcome, _) = drive(&g, &[PLAN, &huge]).unwrap();
-    assert!(outcome.entries[0].reason.chars().count() == 300);
+    // The reason is on the batch's first move: the pass after the talk.
+    assert_eq!((&outcome.entries[1].action, outcome.entries[1].reason.chars().count()), (&Action::Pass, 300));
     assert!(matches!(&outcome.entries[0].action, Action::Say { text } if text.chars().count() <= 300));
+}
+
+/// Bo's batch, which must ask nothing.
+fn at_once(g: &Game) -> Outcome {
+    let (_, step) = Turn::begin(g, 1, MODEL).unwrap();
+    let Step::Done(outcome) = step else { panic!("Bo asked for {step:?}") };
+    assert_eq!(outcome.requests, 0);
+    outcome
+}
+
+#[test]
+fn a_bot_that_has_lost_by_the_rules_concedes_without_a_request() {
+    // At 0 life in its own turn, and with ten poison on the other seat's.
+    let mut g = game();
+    g.act(0, Source::Human, Action::Life { seat: 1, delta: -20 }, 0).unwrap();
+    let outcome = at_once(&g);
+    assert_eq!((actions(&outcome), outcome.handed_over), (vec![&Action::Concede], true));
+    assert_eq!((outcome.entries[0].reason.as_str(), outcome.entries[0].seat), ("Conceding: no life left.", 1));
+    assert_eq!(g.record_all(outcome.entries).unwrap().loser, Some(1));
+    let mut g = game();
+    g.act(1, Source::Human, Action::Turn, 0).unwrap();
+    g.act(0, Source::Human, Action::PlayerCounter { seat: 1, kind: "poison".into(), delta: 10 }, 0).unwrap();
+    g.act(0, Source::Human, Action::Pass, 0).unwrap();
+    assert_eq!(at_once(&g).entries[0].reason, "Conceding: ten poison counters.");
+    // It must draw at the start of its turn from an empty library.
+    let mut g = game();
+    let left = g.state().unwrap().sides[1].library.len();
+    g.act(1, Source::Human, Action::Draw { count: left }, 0).unwrap();
+    g.act(1, Source::Human, Action::Turn, 0).unwrap();
+    g.act(0, Source::Human, Action::Turn, 0).unwrap();
+    let outcome = at_once(&g);
+    assert_eq!(
+        (actions(&outcome), outcome.entries[0].reason.as_str()),
+        (vec![&Action::Concede], "Conceding: no cards left to draw.")
+    );
+    // Its tactician knows when to concede on its own.
+    assert!(prompts::TACTICIAN.contains("Concede when you can't win"));
+}
+
+#[test]
+fn a_review_is_asked_for_and_read_only_once_the_game_is_over() {
+    let mut g = game();
+    assert!(review_request(&g).is_err(), "the reviewer sees both hands and Bo's plans");
+    let at = g.log.len();
+    let s = g.act(0, Source::Human, Action::Concede, 0).unwrap();
+    assert_eq!(review_request(&g).unwrap().role, Role::Reviewer);
+    g.reviews.push(review_reply(MODEL, r#"{"review":"Bo held Bear all game."}"#, 1).unwrap());
+    assert_eq!(g.visible_reviews(&s), g.reviews.as_slice());
+    // The concession is taken back: the game goes on, and the review is hidden.
+    let s = g.act(0, Source::Human, Action::TakeBack { to: at }, 0).unwrap();
+    assert!(g.visible_reviews(&s).is_empty() && review_request(&g).is_err());
+    let s = g.act(1, Source::Human, Action::Concede, 0).unwrap();
+    assert_eq!(g.visible_reviews(&s).len(), 1);
+}
+
+#[test]
+fn the_cost_note_says_what_each_kind_of_move_costs() {
+    let mut g = game();
+    let land = hand(&g, 1)[0];
+    let cost = |g: &mut Game, replies: &[&str]| {
+        let (outcome, asked) = drive(g, replies).unwrap();
+        g.record_all(outcome.entries).unwrap();
+        asked.len()
+    };
+    let pass = r#"[{"do":"pass"}]"#;
+    // Bo's turn: its first move plays a land; later moves tap it, then end the turn.
+    let first_play = cost(&mut g, &[PLAN, &batch(&[play(land)]), LEGAL]);
+    g.act(0, Source::Human, Action::Pass, 0).unwrap();
+    let tap = format!(r#"{{"do":"tap","ids":[{land}]}}"#);
+    let typical = cost(&mut g, &[&batch(&[tap]), LEGAL]);
+    g.act(0, Source::Human, Action::Pass, 0).unwrap();
+    let only_pass = cost(&mut g, &[r#"[{"do":"turn"}]"#]);
+    // Ann's turn: Bo's first move there only passes, and so does its next.
+    g.act(0, Source::Human, Action::Pass, 0).unwrap();
+    let first_pass = cost(&mut g, &[PLAN, pass]);
+    g.act(0, Source::Human, Action::Pass, 0).unwrap();
+    assert_eq!(cost(&mut g, &[pass]), only_pass);
+    assert_eq!((typical, only_pass), (TYPICAL_REQUESTS, PASS_REQUESTS));
+    let plan = first_play - typical;
+    assert_eq!((plan, first_pass), (PLAN_REQUESTS, PLAN_REQUESTS + PASS_REQUESTS), "its own turn or the other seat's");
+    let note = cost_note();
+    for says in [
+        format!("a play costs {typical} "),
+        format!("only passes, talks or ends the turn costs {only_pass}."),
+        format!("adds {plan} for a plan update: {first_play} for a play, {first_pass} for a pass."),
+        format!("at most {MAX_REQUESTS} requests"),
+        "A turn is several moves".to_owned(),
+    ] {
+        assert!(note.contains(&says), "the cost note doesn't say {says:?}: {note}");
+    }
 }
 
 #[test]

@@ -168,17 +168,24 @@ impl DraftView {
             } else {
                 "Resume"
             };
-            let mut actions = row().child(button(cx, ("load", i), title, true, move |v, cx| {
-                let d = store::read(&v.root, &v.history[i].id)?;
-                v.activate(d, true);
-                v.drive(cx);
-                Ok(())
-            }));
+            // Each button keeps its draft's id, not its row: the list may
+            // change (a sync, the watcher) before the click.
+            let id = d.id.clone();
+            let mut actions = row().child(
+                button(cx, ("load", i), title, true, move |v, cx| {
+                    let d = store::read(&v.root, &id).map_err(|_| anyhow::anyhow!("That draft is gone."))?;
+                    v.activate(d, true);
+                    v.drive(cx);
+                    Ok(())
+                })
+                .test_support(),
+            );
             if d.unfinished() {
                 let id = d.id.clone();
                 actions = actions.child(button(cx, ("close", i), "Close", false, move |v, cx| v.close_draft(&id, cx)));
             }
             if d.complete() {
+                let (same, exclude) = (d.id.clone(), d.id.clone());
                 actions = actions
                     .child(button(
                         cx,
@@ -186,7 +193,8 @@ impl DraftView {
                         if d.deal.format == Format::Arena { "Same offers" } else { "Same packs" },
                         false,
                         move |v, _| {
-                            let deal = v.history[i].deal.clone();
+                            let deal = v.history.iter().find(|d| d.id == same).map(|d| d.deal.clone());
+                            let deal = deal.ok_or_else(|| anyhow::anyhow!("That draft is gone."))?;
                             v.format = deal.format;
                             v.navigate(Page::Setup);
                             v.selected = None;
@@ -206,7 +214,7 @@ impl DraftView {
                         },
                         false,
                         move |v, cx| {
-                            let mut record = store::read(&v.root, &v.history[i].id)?;
+                            let mut record = store::read(&v.root, &exclude)?;
                             record.excluded = !record.excluded;
                             store::save(&v.root, &record)?;
                             cx.emit(DraftEvent::Changed(format!("drafts/{}.json", record.id)));

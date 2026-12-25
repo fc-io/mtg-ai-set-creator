@@ -11,7 +11,6 @@
 //! [`CODEX_EFFORT`].
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -373,45 +372,39 @@ pub fn entries(engine: Engine, list: &[Model], default: Option<&str>) -> Vec<Mod
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Runs `bin` with `args` and returns its output, or `None` if it fails
-/// or takes longer than [`ASK_TIMEOUT`]. The child is guarded as the
+/// or takes longer than [`ASK_TIMEOUT`]. The CLI is guarded as the
 /// agent's are, so quitting kills it ([`crate::cli_process::kill_all`]):
 /// asked at launch, it would otherwise outlive a quick quit.
 fn ask(bin: &Path, args: &[&str]) -> Option<String> {
-    let mut child = crate::find_bin::command(bin)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let child = std::sync::Arc::new(Mutex::new(Some(child)));
+    ask_within(bin, args, ASK_TIMEOUT)
+}
+
+/// [`ask`], with `timeout` for its output. Stopped, the CLI is killed with
+/// whatever it started ([`crate::cli_process::Process`]).
+fn ask_within(bin: &Path, args: &[&str], timeout: Duration) -> Option<String> {
+    let mut command = crate::find_bin::command(bin);
+    command.args(args);
+    let mut process = crate::cli_process::Process::spawn(&mut command).ok()?;
+    let (stdin, mut stdout, mut stderr) = process.pipes();
+    // Nothing to tell it, and its stderr is read only so that it never
+    // waits on a full pipe.
+    drop(stdin);
+    std::thread::spawn(move || std::io::copy(&mut stderr, &mut std::io::sink()));
+    let child = Arc::new(Mutex::new(Some(process)));
+    // Dropped on every way out: kills the CLI unless it was reaped below.
     let _guard = crate::cli_process::KillOnDrop::new(child.clone());
-    let reader = std::thread::spawn(move || {
+    let (done, output) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut out = String::new();
-        std::io::Read::read_to_string(&mut stdout, &mut out).ok().map(|_| out)
+        let read = std::io::Read::read_to_string(&mut stdout, &mut out).is_ok();
+        done.send(read.then_some(out)).ok();
     });
-    let started = std::time::Instant::now();
-    loop {
-        let status = {
-            let mut slot = child.lock().ok()?;
-            // Taken: killed by the quit.
-            let running = slot.as_mut()?;
-            match running.try_wait() {
-                Ok(None) if started.elapsed() > ASK_TIMEOUT => {
-                    running.kill().ok();
-                    running.wait().ok();
-                    return None;
-                }
-                status => status,
-            }
-        };
-        match status {
-            Ok(Some(status)) if status.success() => return reader.join().ok().flatten(),
-            Ok(Some(_)) | Err(_) => return None,
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-        }
-    }
+    // Its output closed in time, then how it ended.
+    let out = output.recv_timeout(timeout).ok()??;
+    // Taken already: killed by the quit. The lock is let go before the
+    // wait, so a quit meanwhile isn't held up.
+    let process = child.lock().ok()?.take()?;
+    process.wait().ok()?.success().then_some(out)
 }
 
 /// Asks the installed CLIs for their models (blocking: run it off the
@@ -552,8 +545,41 @@ mod tests {
         crate::cli_process::kill_all();
         assert_eq!(asking.join().unwrap(), None);
         assert!(started.elapsed() < Duration::from_secs(5), "waited for the CLI: {:?}", started.elapsed());
-        let alive = std::process::Command::new("kill").args(["-0", &pid]).stderr(Stdio::null()).status().unwrap();
+        let alive =
+            std::process::Command::new("kill").args(["-0", &pid]).stderr(std::process::Stdio::null()).status().unwrap();
         assert!(!alive.success(), "the CLI outlived the quit");
+    }
+
+    /// As npm's `codex` is `node codex.js` running the real `codex`: the
+    /// CLI's own process holds the output open, and is stopped with it.
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_asked_for_its_models_answers_or_is_stopped_with_what_it_started() {
+        use crate::cli_process::tests::{GUARDED_CHILDREN, fake_cli};
+        let _children = GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let quick = fake_cli(dir.path(), "quick", "echo noise >&2\necho '{}'");
+        assert_eq!(ask(&quick, &["debug", "models"]).as_deref(), Some("{}\n"));
+        let failing = fake_cli(dir.path(), "failing", "echo '{}'\nexit 3");
+        assert_eq!(ask(&failing, &[]), None);
+
+        let pid_file = dir.path().join("pid");
+        let slow = fake_cli(dir.path(), "slow", &format!("sleep 10 &\necho $! > '{}'\nwait", pid_file.display()));
+        let started = std::time::Instant::now();
+        assert_eq!(ask_within(&slow, &[], Duration::from_millis(1500)), None);
+        assert!(started.elapsed() < Duration::from_secs(6), "waited for the CLI: {:?}", started.elapsed());
+        let pid = std::fs::read_to_string(&pid_file).unwrap().trim().to_string();
+        assert!(!pid.is_empty(), "the CLI didn't start a process of its own");
+        // Killed, though the system may take a moment to clear it away.
+        let alive = || {
+            let status =
+                std::process::Command::new("kill").args(["-0", &pid]).stderr(std::process::Stdio::null()).status();
+            status.unwrap().success()
+        };
+        while alive() {
+            assert!(started.elapsed() < Duration::from_secs(8), "what the CLI started outlived it");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

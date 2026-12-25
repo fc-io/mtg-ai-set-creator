@@ -3,47 +3,42 @@
 //!
 //! The library is `mtg-ai-set-creator/play` in the app's data folder
 //! (`~/Library/Application Support/` on macOS), beside `recent.toml`;
-//! `MTG_PLAY_DIR` puts it elsewhere (tests, screenshots), and unit tests
-//! have none unless they set it, so they never touch the user's decks.
-//! The sets offered to it ([`candidates`]) are the editor's open set, the
-//! Recent list's sets whose folders are still there, and the app's copy
-//! of the Sample Set.
-
-// Play Mode's window doesn't open the library yet.
-#![allow(dead_code)]
+//! `MTG_PLAY_DIR` puts it elsewhere. A run scripted by
+//! `MTG_SCREENSHOT_STEPS` without `MTG_PLAY_DIR` gets a fresh folder of
+//! its own in the temporary folder ([`dir_for`]), and unit tests have
+//! none unless they set it: neither touches the user's decks, games or
+//! sets. The sets offered to it ([`candidates`]) are the editor's open
+//! set, the Recent list's sets whose folders are still there, and the
+//! app's copy of the Sample Set.
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Context as _;
-use card::play::{Candidate, Library, Registered, Sets};
+use card::play::Candidate;
 
 use crate::recent::{RecentSet, RecentSets};
 
-/// The library's folder; `MTG_PLAY_DIR` overrides it.
+/// The library's folder ([`dir_for`] of this run).
 pub fn dir() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("MTG_PLAY_DIR") {
-        return Some(PathBuf::from(path));
-    }
     // Unit tests never read or write the user's library.
+    let play_dir = std::env::var_os("MTG_PLAY_DIR").map(PathBuf::from);
     if cfg!(test) {
-        return None;
+        return play_dir;
     }
-    Some(dirs::data_dir()?.join("mtg-ai-set-creator").join("play"))
+    let scripted = std::env::var_os("MTG_SCREENSHOT_STEPS").is_some();
+    let run = std::env::temp_dir().join(format!("mtg-ai-set-creator-play-{}", std::process::id()));
+    dir_for(play_dir, scripted, run, dirs::data_dir())
 }
 
-/// The library, made if it isn't there ([`Library::open`]).
-pub fn open() -> anyhow::Result<Library> {
-    let dir = dir().context("There is no folder for the Play library")?;
-    Library::open(&dir)
-}
-
-/// Opens the library and registers the sets the app knows of
-/// ([`Library::register`]): what Play Mode does as it opens. `editor` is
-/// the set an editor window has open, if any.
-pub fn open_with_sets(editor: Option<&Path>) -> anyhow::Result<(Library, Sets, Registered, Vec<String>)> {
-    let library = open()?;
-    let (sets, registered, problems) = library.register(&candidates(editor))?;
-    Ok((library, sets, registered, problems))
+/// Where the library is: `play_dir` (`MTG_PLAY_DIR`) when it is set; in a
+/// `scripted` run (`MTG_SCREENSHOT_STEPS`), the run's own folder `run`, so
+/// a screenshot or agent run never registers its sets in, or writes games
+/// and decks to, the user's library; else `play` in the app's data folder.
+fn dir_for(play_dir: Option<PathBuf>, scripted: bool, run: PathBuf, data: Option<PathBuf>) -> Option<PathBuf> {
+    match (play_dir, scripted) {
+        (Some(dir), _) => Some(dir),
+        (None, true) => Some(run),
+        (None, false) => Some(data?.join("mtg-ai-set-creator").join("play")),
+    }
 }
 
 /// The sets Play Mode may know ([`candidates_from`] of the Recent list
@@ -92,8 +87,22 @@ mod tests {
     fn unit_tests_have_no_play_library_unless_they_name_one() {
         if std::env::var_os("MTG_PLAY_DIR").is_none() {
             assert_eq!(dir(), None);
-            assert!(open().is_err());
         }
+    }
+
+    #[test]
+    fn a_scripted_run_keeps_its_play_library_to_itself() {
+        let (run, data) = (PathBuf::from("/tmp/run-play"), PathBuf::from("/Users/ann/Library/Application Support"));
+        let users = data.join("mtg-ai-set-creator").join("play");
+        // A screenshot or agent run: its own folder, never the user's.
+        assert_eq!(dir_for(None, true, run.clone(), Some(data.clone())), Some(run.clone()));
+        // MTG_PLAY_DIR names one, scripted or not.
+        let named = PathBuf::from("/tmp/named");
+        assert_eq!(dir_for(Some(named.clone()), true, run.clone(), Some(data.clone())), Some(named.clone()));
+        assert_eq!(dir_for(Some(named.clone()), false, run.clone(), Some(data.clone())), Some(named));
+        // The app as people run it: the data folder's.
+        assert_eq!(dir_for(None, false, run.clone(), Some(data)), Some(users));
+        assert_eq!(dir_for(None, false, run, None), None);
     }
 
     #[test]
@@ -127,7 +136,7 @@ mod tests {
         );
 
         // Registered in a library, the editor's set comes once, in the pool.
-        let library = Library::open(&dir.path().join("play")).unwrap();
+        let library = card::play::Library::open(&dir.path().join("play")).unwrap();
         let (sets, registered, problems) = library.register(&found).unwrap();
         assert!(problems.is_empty());
         assert_eq!(registered.added, ["EDI", "OLD", "SMP"]);

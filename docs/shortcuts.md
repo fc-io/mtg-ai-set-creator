@@ -251,8 +251,23 @@ the game's log; ⌘Z takes back your last one.
 - Right-click a card, a pile or a log entry for everything else, each
   item with its key: zone moves, Give Control, counters, Note…, Attach
   To… and Unattach, Create a Copy, Edit Card; Draw, Shuffle, Look at
-  Top… and Reveal Top Card on a library; Take Back to Here, Ask Judge and
+  Top… and Reveal Top Card on a library; Browse and the top card's own
+  items on a graveyard or exile; Take Back to Here, Ask Judge and
   Replay from Here on a log entry.
 - Attach: Attach To…, then click the permanent (Escape cancels), or drop
   the card on a permanent while holding Option (Alt).
 - In Replay: ← and → step through the log, Escape returns to the table.
+
+### Decks
+
+In the constructed deck builder (Play Mode's Decks page;
+[Constructed](play-mode.md#constructed)):
+
+- H: draw a sample hand of seven (again for a new one). Escape puts it
+  away, or cancels a deck name being typed.
+- ⌘F (Ctrl+F): go to the pool's search box.
+- Double-click a pool card: one copy to the main deck. Double-click a
+  stack: one copy across, between the main deck and the sideboard.
+- Drag a pool card into a column; drag a stack within its part (that
+  part becomes Custom), to the other part (one copy) or back to the pool
+  (one copy out). Right-click a card for everything else.

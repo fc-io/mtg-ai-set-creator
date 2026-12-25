@@ -16,6 +16,9 @@ mod flag_notes_migration;
 #[path = "partial_clone_tests.rs"]
 mod partial_clone;
 
+#[path = "app_dir_tests.rs"]
+mod app_dir;
+
 const ANGEL: &str = "name = \"Serra Angel\"\nmana_cost = \"{3}{W}{W}\"\ntype_line = \"Creature — Angel\"\n\
 rules_text = \"Flying, vigilance\"\nflavor_text = \"Wings.\"\npower = \"4\"\ntoughness = \"4\"\n";
 

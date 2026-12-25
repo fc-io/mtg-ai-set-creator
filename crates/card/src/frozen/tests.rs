@@ -5,19 +5,19 @@ use std::collections::BTreeMap;
 use std::fs;
 use tempfile::TempDir;
 
-fn write(root: &Path, rel: &str, bytes: impl AsRef<[u8]>) {
+pub(super) fn write(root: &Path, rel: &str, bytes: impl AsRef<[u8]>) {
     let path = root.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, bytes).unwrap();
 }
 
-fn read(root: &Path, rel: &str) -> String {
+pub(super) fn read(root: &Path, rel: &str) -> String {
     fs::read_to_string(root.join(rel)).unwrap()
 }
 
 /// A set with two cards and their art, a symbol, a template file and a
 /// keyword, all committed.
-fn new_set() -> (TempDir, History) {
+pub(super) fn new_set() -> (TempDir, History) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write(root, "set.toml", "name = \"Test\"\ncode = \"TST\"\nsymbol = \"symbol.svg\"\n");
@@ -33,7 +33,26 @@ fn new_set() -> (TempDir, History) {
     (dir, history)
 }
 
-fn cards(root: &Path, stems: &[&str]) -> BTreeMap<String, Card> {
+/// A set shared on GitHub: its own `.git`, its files committed.
+pub(super) fn shared_set() -> (TempDir, History) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "set.toml", "name = \"Test\"\n");
+    write(root, "card/bear.toml", "name = \"Bear\"\n");
+    write(root, "card art/Bear.png", "old bear");
+    let git = |args: &[&str]| {
+        let output = crate::git::command().current_dir(root).args(args).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    };
+    git(&["init", "-q", "--initial-branch=main"]);
+    git(&["config", "mtg.sync", "true"]);
+    let history = History::open(root).unwrap();
+    assert!(history.is_shared());
+    history.commit("Snapshot").unwrap().unwrap();
+    (dir, history)
+}
+
+pub(super) fn cards(root: &Path, stems: &[&str]) -> BTreeMap<String, Card> {
     stems
         .iter()
         .map(|stem| (stem.to_string(), Card::from_toml(&read(root, &format!("card/{stem}.toml"))).unwrap()))
@@ -41,7 +60,7 @@ fn cards(root: &Path, stems: &[&str]) -> BTreeMap<String, Card> {
 }
 
 /// A booster draft of `stems`, pinned as the app deals one.
-fn deal(root: &Path, stems: &[&str]) -> Draft {
+pub(super) fn deal(root: &Path, stems: &[&str]) -> Draft {
     let mut d = Draft { id: store::new_id(), local: true, ..Default::default() };
     d.deal.cards = cards(root, stems);
     d.deal.copies = (0..24).map(|i| stems[i % stems.len()].to_string()).collect();
@@ -179,17 +198,32 @@ fn a_snapshot_is_pruned_when_its_draft_is_gone() {
 
     let first = Frozen::for_draft(root, &a);
     assert_eq!(read(first.root(), "card art/Bear.png"), "old bear");
+    let snap = first.root().to_path_buf();
+    drop(first);
+    let first = snap;
     fs::remove_file(root.join(format!("drafts/{}.json", a.id))).unwrap();
+    // Closed, and last used two hours ago.
+    let two_hours_ago = |snap: &Path| {
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 60 * 60);
+        fs::File::options().write(true).open(snap.join(".mtg/used")).unwrap().set_modified(then).unwrap();
+    };
+    two_hours_ago(&first);
     let second = Frozen::for_draft(root, &b);
     assert_eq!(read(second.root(), "card art/Bear.png"), "middle bear");
-    assert!(!first.root().exists(), "its draft is gone");
+    assert!(!first.exists(), "its draft is gone");
     assert!(second.root().exists());
     // Pruning keeps what a draft names, and what is in use.
     assert_eq!(snapshot::prune(root, &[]), 0);
     assert_eq!(snapshot::prune(root, &[b.deal.commit.as_deref().unwrap()]), 0);
     fs::remove_file(root.join(format!("drafts/{}.json", b.id))).unwrap();
     assert_eq!(snapshot::prune(root, &[b.deal.commit.as_deref().unwrap()]), 0);
+    assert_eq!(snapshot::prune(root, &[]), 0, "open still");
+    let snap = second.root().to_path_buf();
+    drop(second);
+    let second = snap;
+    two_hours_ago(&second);
     assert_eq!(snapshot::prune(root, &[]), 1);
+    assert!(!second.exists());
 }
 
 #[test]
@@ -285,4 +319,64 @@ fn games_are_pinned_to_their_set_and_constructed_ones_to_each_set() {
     let frozen = Frozen::for_constructed(other.path(), "SWE", &constructed);
     assert_eq!(read(frozen.root(), "card art/Wolf.png"), "old wolf");
     assert!(!frozen.root().join("card art/Bear.png").exists());
+}
+
+#[test]
+fn a_pin_that_takes_too_long_deals_unpinned() {
+    let (dir, _history) = new_set();
+    let root = dir.path();
+    write(root, "card art/Bear.png", "new bear");
+    let pin = pin_within(root, &cards(root, &["bear"]), std::time::Duration::ZERO);
+    assert!(matches!(&pin, Pin::Unpinned(why) if why.ends_with("took too long.")), "{pin:?}");
+    let pin = pin_within(root, &cards(root, &["bear"]), PIN_WAIT);
+    assert!(pin.commit().is_some(), "{pin:?}");
+}
+
+#[test]
+fn a_meld_back_keeps_the_art_its_partner_card_names() {
+    let (dir, history) = new_set();
+    let root = dir.path();
+    write(
+        root,
+        "card/gisela.toml",
+        "name = \"Gisela\"\nlayout = \"meld\"\nmeld_with = \"Bruna\"\n\n[[faces]]\nname = \"Brisela\"\nart = \"card art/melded/big.png\"\n",
+    );
+    write(
+        root,
+        "card/bruna.toml",
+        "name = \"Bruna\"\nlayout = \"meld\"\nmeld_with = \"Gisela\"\nmelds_into = \"Brisela\"\n",
+    );
+    write(root, "card art/melded/big.png", "old big");
+    history.commit("Add the meld pair").unwrap().unwrap();
+    // Only Bruna is dealt: its back is Gisela's second face.
+    let d = deal(root, &["bruna"]);
+    write(root, "card art/melded/big.png", "new big");
+    history.commit("Edit card art/melded/big.png").unwrap().unwrap();
+    let frozen = Frozen::for_draft(root, &d);
+    assert_ne!(frozen.root(), root);
+    assert_eq!(read(frozen.root(), "card art/melded/big.png"), "old big");
+    assert_eq!(read(frozen.root(), "card/gisela.toml"), read(root, "card/gisela.toml"), "the partner's file too");
+}
+
+#[test]
+fn a_sets_cards_are_read_as_a_commit_had_them() {
+    let (dir, history) = new_set();
+    let root = dir.path();
+    write(root, "card/tokens/goblin.toml", "name = \"Goblin\"\ntype_line = \"Token Creature — Goblin\"\n");
+    write(root, "card/.hidden.toml", "name = \"Hidden\"\n");
+    let commit = history.commit("Add a goblin").unwrap().unwrap();
+    write(
+        root,
+        "card/tokens/goblin.toml",
+        "name = \"Goblin\"\ntype_line = \"Token Creature — Goblin\"\nrules_text = \"Haste\"\n",
+    );
+    write(root, "card/new.toml", "name = \"New\"\n");
+    history.commit("Edit 2 files").unwrap().unwrap();
+    let then = set_cards_at(root, &commit).unwrap();
+    assert_eq!(then.keys().collect::<Vec<_>>(), ["bear", "goblin", "wolf"]);
+    assert_eq!(then["goblin"].rules_text, None);
+    let now = crate::game::setup::set(root);
+    assert_eq!(now["goblin"].rules_text.as_deref(), Some("Haste"));
+    assert!(set_cards_at(root, "HEAD").is_err());
+    assert!(set_cards_at(root, &"c".repeat(40)).is_err());
 }

@@ -228,7 +228,7 @@ impl GameView {
                     v.show_home();
                     Ok(())
                 }))
-                .child(crate::ui::page_heading("Statistics", self.set.name.clone(), cx)),
+                .child(crate::ui::page_heading("Statistics", self.games_title(), cx)),
         );
         let Some(report) = self.report.clone() else {
             return div().id("game-stats").child(page);

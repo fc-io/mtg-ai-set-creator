@@ -252,8 +252,8 @@ columns = [["SWE:shock"]]
     // The deck holds shock (once) and troll; troll and the bad entries were
     // left out where they were written, so troll is placed anew.
     assert_eq!(keys(&shown.main.columns), [vec!["SWE:shock", "SWE:troll"], vec![]]);
-    assert_eq!(shown.sideboard.sort, Sort::Cost, "an unknown sort is by mana cost");
-    assert!(shown.sideboard.columns.is_empty(), "the sideboard holds nothing");
+    assert_eq!(shown.sideboard.sort, Sort::Custom, "a sort this version doesn't know shows as arranged by hand");
+    assert!(shown.sideboard.columns.iter().all(Vec::is_empty), "the sideboard holds nothing");
     for broken in ["layout = 3", "[layout]\nmain = \"x\"", "[layout.main]\ncolumns = 4\nsort = 5"] {
         let deck = DeckFile::parse(&format!("main = [\"1 SWE:shock\"]\n{broken}")).unwrap();
         assert_eq!(keys(&deck.shown_layout(&library_cards()).main.columns), [vec!["SWE:shock"]], "{broken}");
@@ -382,4 +382,93 @@ fn suggested_lands_fill_the_deck_to_sixty_by_its_colored_mana_symbols() {
     assert_eq!(suggest_basics(&colorless, &cards, MIN_MAIN).plains, 2);
     deck.main.push("30 NOR:peak".into());
     assert_eq!(suggest_basics(&deck, &cards, MIN_MAIN).total(), 0);
+}
+
+#[test]
+fn a_deck_never_gets_a_windows_device_name_as_its_file_name() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let deck = DeckFile::named("Con");
+    for device in ["con", "CON", "Nul", "prn", "aux", "com1", "LPT9", "con.backup", "nul "] {
+        assert!(write(root, device, &deck).is_err(), "{device:?} was taken as a file name");
+        assert!(read(root, device).is_err(), "{device:?} was read");
+    }
+    // Names that only start like one are fine.
+    for fine in ["console", "com10", "com", "nul_2", "aux_deck"] {
+        write(root, fine, &deck)?;
+    }
+    assert_eq!(new_stem(root, "Con"), "con_2");
+    assert_eq!(new_stem(root, "COM1"), "com1_2");
+    assert_eq!(new_stem(root, "Nul"), "nul_3", "nul_2 is taken");
+    Ok(())
+}
+
+#[test]
+fn a_newer_builds_sort_and_slots_survive_this_version_saving_the_deck() -> Result<()> {
+    let text = r#"name = "Trolls"
+main = ["4 SWE:troll", "4 SWE:shock"]
+
+[layout.main]
+sort = "rarity"
+columns = [["SWE:shock", { group = "Burn" }, "SWE:troll"], [7, { basic = "Wastes" }]]
+"#;
+    let cards = library_cards();
+    let mut deck = DeckFile::parse(text)?;
+    assert_eq!(deck.layout.main.sort, Sort::Custom, "shown as arranged by hand");
+    assert_eq!(keys(&deck.shown_layout(&cards).main.columns), [vec!["SWE:shock", "SWE:troll"], vec![]]);
+    assert_eq!(DeckFile::parse(&deck.to_toml())?, deck);
+    let columns = |deck: &DeckFile| -> Result<(toml::Value, toml::Value)> {
+        let table: toml::Table = deck.to_toml().parse()?;
+        let main = &table["layout"]["main"];
+        Ok((main["sort"].clone(), main.get("columns").cloned().unwrap_or(toml::Value::Array(vec![]))))
+    };
+    // Edits that don't arrange this area keep the sort and the slots in place.
+    deck.drop_copy(None, &Slot::Card("NOR:owl".into()), Part::Main, None, &cards)?;
+    deck.drop_copy(None, &Slot::Card("SWE:giant".into()), Part::Sideboard, None, &cards)?;
+    let expected: toml::Table =
+        r#"columns = [["SWE:shock", { group = "Burn" }, "SWE:troll", "NOR:owl"], [7, { basic = "Wastes" }]]"#
+            .parse()?;
+    assert_eq!(columns(&deck)?, (toml::Value::from("rarity"), expected["columns"].clone()));
+    // Arranged here, it is this version's custom order, the slots still in place.
+    deck.place(Part::Main, &Slot::Card("NOR:owl".into()), 0, 0, &cards)?;
+    let expected: toml::Table =
+        r#"columns = [["NOR:owl", { group = "Burn" }, "SWE:shock", "SWE:troll"], [7, { basic = "Wastes" }]]"#
+            .parse()?;
+    assert_eq!(columns(&deck)?, (toml::Value::from("custom"), expected["columns"].clone()));
+    // Sorted here, the arrangement and what this version didn't know go.
+    deck.sort_area(Part::Main, Sort::Cost, &cards);
+    assert!(deck.layout.is_empty() && !deck.to_toml().contains("Burn"), "{}", deck.to_toml());
+    Ok(())
+}
+
+#[test]
+fn a_deck_of_the_most_lines_is_counted_laid_out_and_checked_in_linear_time() {
+    // As many lines as a list may have, each its own card, and a few
+    // repeated: what the builder works out each time such a deck changes.
+    let mut cards = BTreeMap::new();
+    let mut deck = DeckFile::named("Pile");
+    for n in 0..MAX_LINES {
+        let key = format!("SWE:card{n}");
+        cards.insert(key.clone(), costed(&format!("Card {n}"), "{1}{R}", "Creature — Goblin"));
+        deck.main.push(format!("1 {key}"));
+        if n % 5 == 0 {
+            deck.sideboard.push(format!("1 {key}"));
+        }
+    }
+    deck.sideboard.extend((0..MAX_LINES - deck.sideboard.len()).map(|n| format!("1 SWE:card{}", n % 10)));
+    deck.sort_area(Part::Main, Sort::Custom, &cards);
+    let clock = std::time::Instant::now();
+    for round in 0..10u32 {
+        let counts = Counts::of(&deck);
+        let shown = deck.shown_layout(&cards);
+        let stacks: u32 = shown.main.columns.iter().flatten().map(|slot| counts.stack(Part::Main, slot)).sum();
+        let held: u32 = cards.keys().map(|key| counts.get(Part::Main, key) + counts.get(Part::Sideboard, key)).sum();
+        assert_eq!((stacks, held), (500 + round, 1000 + round));
+        assert!(check(&deck, &cards).iter().any(|hint| hint.contains("sideboard has 500")));
+        deck.add(Part::Main, &format!("SWE:card{round}"), 1);
+        deck.repair_layout(&cards);
+    }
+    assert_eq!(deck.counts(Part::Sideboard)["SWE:card3"], 40, "repeated lines add up");
+    let took = clock.elapsed();
+    assert!(took < std::time::Duration::from_secs(1), "ten rounds took {took:?}");
 }

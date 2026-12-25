@@ -254,19 +254,22 @@ pub(super) fn judge(game: &Game, seat: usize, actions: &[Action], reason: &str, 
         })
         .collect();
     input["task"] = json!("judge");
+    input["actor"] = json!("you");
     input["batch"] = json!(batch);
     input["reason"] = json!(reason);
     input["notes"] = json!(notes);
     Ok(input)
 }
 
-/// One recorded entry, from its actor's view just before it.
-pub(super) fn judge_one(game: &Game, index: usize, notes: &[String]) -> Result<Value> {
+/// One recorded entry, from `asker`'s view just before it (its actor's,
+/// or the other seat's), as `asker` reads it.
+pub(super) fn judge_one(game: &Game, index: usize, asker: usize, notes: &[String]) -> Result<Value> {
     let e = game.log.get(index).context("No such action.")?;
-    let lines = narrated(game, e.seat)?;
-    let mut input = table(game, e.seat, index, turn_start(game, index), &lines)?;
+    let lines = narrated(game, asker)?;
+    let mut input = table(game, asker, index, turn_start(game, index), &lines)?;
     let reads = lines.get(index).map_or("", |l| l.text.as_str());
     input["task"] = json!("judge");
+    input["actor"] = json!(if e.seat == asker { "you" } else { "opponent" });
     input["batch"] = json!([{"action": e.action, "reads": reads}]);
     input["reason"] = json!("");
     input["notes"] = json!(notes);

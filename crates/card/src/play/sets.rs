@@ -47,12 +47,13 @@ use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::Library;
+use super::merge::Base;
 use crate::platform::canonical;
 use crate::project;
 
 /// The file, in the library.
 pub const SETS_FILE: &str = "sets.toml";
-const MAX_BYTES: u64 = 1 << 20;
+pub(super) const MAX_BYTES: u64 = 1 << 20;
 const MAX_SETS: usize = 500;
 const MAX_NAME: usize = 200;
 
@@ -155,15 +156,19 @@ pub struct Suggestion {
     pub path: PathBuf,
 }
 
-/// `sets.toml` read ([`Sets::parse`]).
+/// `sets.toml` read ([`Sets::parse`], [`Library::sets`]). Two are equal
+/// when they hold the same sets and choices, whatever their bases.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sets {
-    sets: Vec<KnownSet>,
-    limited: Option<String>,
+    pub(super) sets: Vec<KnownSet>,
+    pub(super) limited: Option<String>,
     /// Top-level fields this version doesn't know.
-    extra: toml::Table,
+    pub(super) extra: toml::Table,
     /// `[[set]]` entries that didn't read, written back as they were.
-    rejected: Vec<toml::Value>,
+    pub(super) rejected: Vec<toml::Value>,
+    /// What these were read or last saved as, so that saving writes only
+    /// what changed here ([`super::merge`]).
+    pub(super) base: Base,
 }
 
 /// Whether `code` is a set code a deck line can carry: 1 to 16 ASCII
@@ -182,7 +187,7 @@ fn plain_absolute(path: &Path) -> bool {
 }
 
 /// Whether two folders are the same: canonically when both are there.
-fn same_place(a: &Path, b: &Path) -> bool {
+pub(super) fn same_place(a: &Path, b: &Path) -> bool {
     match (canonical(a), canonical(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
@@ -218,7 +223,11 @@ impl Sets {
         let mut problems = Vec::new();
         let mut table: toml::Table = match text.parse() {
             Ok(table) => table,
-            Err(err) => return (Sets::default(), vec![format!("{SETS_FILE} doesn't read: {err}")]),
+            Err(err) => {
+                let sets = Sets::default();
+                sets.rebase();
+                return (sets, vec![format!("{SETS_FILE} doesn't read: {err}")]);
+            }
         };
         let mut sets = Sets::default();
         let (entries, limited) = (table.remove("set"), table.remove("limited"));
@@ -247,6 +256,7 @@ impl Sets {
             Some(toml::Value::String(code)) if sets.get(&code).is_some() => sets.limited = Some(code),
             Some(other) => problems.push(format!("{SETS_FILE}: limited = {other} isn't a known set; left out")),
         }
+        sets.rebase();
         (sets, problems)
     }
 
@@ -471,7 +481,7 @@ impl Sets {
 }
 
 /// `sets.toml`'s text, if it is a file of a sane size.
-fn read_bounded(file: &Path) -> Result<String> {
+pub(super) fn read_bounded(file: &Path) -> Result<String> {
     let meta = file.symlink_metadata()?;
     ensure!(meta.is_file() && meta.len() <= MAX_BYTES, "{SETS_FILE} is not a file of at most 1 MiB");
     let mut bytes = Vec::new();
@@ -484,42 +494,39 @@ impl Library {
     /// The sets Play Mode knows, and what in `sets.toml` was skipped
     /// (shown to the person, never an error).
     pub fn sets(&self) -> (Sets, Vec<String>) {
-        let file = self.root.join(SETS_FILE);
-        match read_bounded(&file) {
-            Ok(text) => Sets::parse(&text),
-            Err(_) if file.symlink_metadata().is_err() => (Sets::default(), Vec::new()),
-            Err(err) => (Sets::default(), vec![format!("{SETS_FILE} doesn't read: {err:#}")]),
-        }
+        let (_, sets, problems, _) = self.read_sets();
+        (sets, problems)
     }
 
-    /// Writes `sets.toml`. A file there that doesn't read at all is moved
-    /// to the library's archive first, so a hand edit gone wrong isn't
-    /// lost.
+    /// Saves what changed in `sets` since it was read or last saved onto
+    /// `sets.toml` as it is now, keeping what another app saved meanwhile
+    /// ([`Self::merge_sets`], [`super::merge`]). A file there that doesn't
+    /// read at all is moved to the library's archive first, so a hand edit
+    /// gone wrong isn't lost.
     pub fn save_sets(&self, sets: &Sets) -> Result<()> {
-        let file = self.root.join(SETS_FILE);
-        let unreadable = file.symlink_metadata().is_ok()
-            && read_bounded(&file).ok().and_then(|text| text.parse::<toml::Table>().ok()).is_none();
-        if unreadable {
-            crate::archive::Archive::new(&self.root).archive(SETS_FILE, None, Vec::new())?;
-        }
-        project::atomic_write(&file, &sets.to_toml()).with_context(|| format!("Can't save {SETS_FILE}"))
+        self.merge_sets(sets).map(|_| ())
     }
 
     /// [`Self::save_sets`], committed with `message`.
     pub fn save_sets_and_commit(&self, sets: &Sets, message: &str) -> Result<()> {
         self.save_sets(sets)?;
-        self.commit_only(message, &[SETS_FILE.to_owned()])?;
+        self.record(message, &[SETS_FILE.to_owned()]);
         Ok(())
     }
 
-    /// Reads the sets, registers `candidates` ([`Sets::register`]), and
-    /// saves and commits when that changed them: what Play Mode does as it
-    /// opens. The sets, what changed, and what `sets.toml` skipped.
+    /// Registers `candidates` ([`Sets::register`]) in `sets.toml` as it is
+    /// now, saving and committing when that changed it: what Play Mode
+    /// does as it opens. Registering runs again on a fresh read when
+    /// another app saved the file meanwhile. The sets, what changed, and
+    /// what `sets.toml` skipped.
     pub fn register(&self, candidates: &[Candidate]) -> Result<(Sets, Registered, Vec<String>)> {
-        let (mut sets, problems) = self.sets();
-        let registered = sets.register(candidates);
+        let mut registered = Registered::default();
+        let (sets, problems) = self.update_sets(|sets, _| {
+            registered = sets.register(candidates);
+            registered.changed()
+        })?;
         if registered.changed() {
-            self.save_sets_and_commit(&sets, &registered.message())?;
+            self.record(&registered.message(), &[SETS_FILE.to_owned()]);
         }
         Ok((sets, registered, problems))
     }

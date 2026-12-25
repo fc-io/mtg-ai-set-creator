@@ -79,7 +79,12 @@ impl Workspace {
         self.history_first_change = None;
         self.history_logs = Default::default();
         self.history = match History::open(root) {
-            Ok(history) => Some(Arc::new(Mutex::new(history))),
+            Ok(history) => {
+                let history = Arc::new(Mutex::new(history));
+                // Play Mode's pins commit through it (`card::frozen::pin`).
+                history::share(&history);
+                Some(history)
+            }
             Err(err) => {
                 self.notice = Some(format!("No history for this set: {err:#}").into());
                 None

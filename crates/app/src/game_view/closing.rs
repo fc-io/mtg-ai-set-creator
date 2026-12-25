@@ -14,6 +14,19 @@ impl GameView {
         self.game.as_ref().is_some_and(|g| g.closed)
     }
 
+    /// A standing concession ended the open game: its table only looks,
+    /// as a closed game's does, and the strip says who won, until Undo
+    /// takes the concession back and play goes on.
+    pub(crate) fn over(&self) -> bool {
+        self.game.is_some() && !self.closed() && self.state.loser.is_some()
+    }
+
+    /// How the open game's table is drawn: read-only once it is closed
+    /// or over.
+    pub(super) fn table_mode(&self) -> object::Mode {
+        if self.closed() || self.over() { object::Mode::Closed } else { object::Mode::Live }
+    }
+
     /// Whether `game` can be closed: it isn't already, and no concession
     /// ended it.
     pub(crate) fn can_close(game: &Game) -> bool {
@@ -30,7 +43,7 @@ impl GameView {
     /// editor, and keep it where this view shows it.
     pub(super) fn put(&mut self, game: Game, cx: &mut Context<Self>) -> Result<()> {
         card::game::validate(&game)?;
-        store::save(&self.root, &game)?;
+        store::save(&self.root, &self.for_file(&game))?;
         cx.emit(GameEvent::Changed(file(&game.id)));
         if let Some(saved) = self.games.iter_mut().find(|g| g.id == game.id) {
             *saved = game.clone();
@@ -86,4 +99,12 @@ impl GameView {
         }
         Ok(())
     }
+}
+
+/// "Bo won · Ann conceded on turn 4", once a concession ended `game` at
+/// `state`; `None` while it goes on.
+pub(super) fn result_line(game: &Game, state: &State) -> Option<String> {
+    let loser = state.loser?;
+    let who = |seat: usize| game.players.get(seat).map_or("?", |p| p.name.as_str());
+    Some(format!("{} won   ·   {} conceded on turn {}", who(Game::opponent(loser)), who(loser), state.turn))
 }

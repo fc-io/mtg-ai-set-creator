@@ -1,26 +1,114 @@
-//! Running the CLIs the agent and the art backends use (`claude`,
-//! `codex`, `curl`, `mflux-generate`) as child processes: each guarded so
-//! it is killed when its answer is dropped (canceled) or the app quits
+//! Running the CLIs the agent, the bots and the art backends use
+//! (`claude`, `codex`, `curl`, `mflux-generate`) as child processes, each
+//! with whatever it starts in turn ([`Process`]): guarded so all of it is
+//! killed when its answer is dropped (canceled) or the app quits
 //! ([`KillOnDrop`], [`kill_all`]), and the agent's streamed line by line
 //! ([`stream_lines`]).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context as _, anyhow, bail};
 use futures::channel::oneshot;
 
-/// Kills the child when the answer is dropped (canceled) before it's done.
-pub(crate) struct KillOnDrop(Arc<Mutex<Option<Child>>>);
+/// A CLI the app started, with every process it starts in turn: on Unix
+/// in a process group of its own, on Windows in a job object. Killing only
+/// the child isn't enough: npm's `codex` is `node codex.js` running the
+/// real `codex` (and [`crate::find_bin::command`] runs it so on Windows),
+/// which would go on with the request, on the person's plan, and hold the
+/// output pipe open.
+pub(crate) struct Process {
+    child: Child,
+    /// Its process group (its own id) is in [`group`]'s list.
+    #[cfg(unix)]
+    listed: bool,
+    #[cfg(windows)]
+    job: Option<job::Job>,
+}
 
-/// Every child a [`KillOnDrop`] guards, so quitting can kill them all
+impl Process {
+    /// Starts `command` with stdin, stdout and stderr piped.
+    pub(crate) fn spawn(command: &mut Command) -> std::io::Result<Self> {
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        // Its own group also keeps the terminal's Ctrl-C from reaching it
+        // when the app runs in one: [`group`] passes that on.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(command, 0);
+        let child = command.spawn()?;
+        Ok(Self {
+            #[cfg(unix)]
+            listed: group::list(child.id()),
+            #[cfg(windows)]
+            job: job::Job::holding(&child),
+            child,
+        })
+    }
+
+    /// Its stdin, stdout and stderr (once).
+    pub(crate) fn pipes(&mut self) -> (ChildStdin, ChildStdout, ChildStderr) {
+        let child = &mut self.child;
+        (
+            child.stdin.take().expect("piped stdin"),
+            child.stdout.take().expect("piped stdout"),
+            child.stderr.take().expect("piped stderr"),
+        )
+    }
+
+    /// Kills it and everything it started (as `Child::kill`, at once and
+    /// for good); [`Self::wait`] then reaps it.
+    pub(crate) fn kill(&mut self) {
+        // Not reaped yet (`wait` takes the process), so the group's id
+        // can't belong to anyone else.
+        #[cfg(unix)]
+        group::kill(self.child.id());
+        #[cfg(windows)]
+        if let Some(job) = &mut self.job {
+            job.kill();
+        }
+        self.child.kill().ok();
+    }
+
+    /// Waits for it to exit. What it left running when it exited by itself
+    /// goes on.
+    pub(crate) fn wait(mut self) -> std::io::Result<ExitStatus> {
+        #[cfg(unix)]
+        self.unlist();
+        let status = self.child.wait();
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            job.release();
+        }
+        status
+    }
+
+    /// Off [`group`]'s list, before it is reaped and its id is free again.
+    #[cfg(unix)]
+    fn unlist(&mut self) {
+        if std::mem::take(&mut self.listed) {
+            group::unlist(self.child.id());
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Process {
+    fn drop(&mut self) {
+        self.unlist();
+    }
+}
+
+/// Kills the process when the answer is dropped (canceled) before it's
+/// done.
+pub(crate) struct KillOnDrop(Arc<Mutex<Option<Process>>>);
+
+/// Every process a [`KillOnDrop`] guards, so quitting can kill them all
 /// ([`kill_all`]): the app exits without dropping its tasks.
-static GUARDED: Mutex<Vec<Weak<Mutex<Option<Child>>>>> = Mutex::new(Vec::new());
+static GUARDED: Mutex<Vec<Weak<Mutex<Option<Process>>>>> = Mutex::new(Vec::new());
 
 impl KillOnDrop {
-    pub(crate) fn new(child: Arc<Mutex<Option<Child>>>) -> Self {
+    pub(crate) fn new(child: Arc<Mutex<Option<Process>>>) -> Self {
         if let Ok(mut guarded) = GUARDED.lock() {
             guarded.retain(|child| child.strong_count() > 0);
             guarded.push(Arc::downgrade(&child));
@@ -29,23 +117,209 @@ impl KillOnDrop {
     }
 }
 
-/// Kills every CLI child still running (the agent's and the art's), when
-/// the app quits.
+/// Kills every CLI still running (the agent's, the bots', the art's) and
+/// what it started, when the app quits. Safe to call more than once.
 pub fn kill_all() {
     let guarded = GUARDED.lock().map(|mut guarded| std::mem::take(&mut *guarded)).unwrap_or_default();
     for child in guarded.iter().filter_map(Weak::upgrade) {
-        if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-            child.kill().ok();
-            child.wait().ok();
+        if let Some(mut process) = child.lock().ok().and_then(|mut child| child.take()) {
+            process.kill();
+            process.wait().ok();
         }
     }
 }
 
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
-        if let Some(mut child) = self.0.lock().ok().and_then(|mut child| child.take()) {
-            child.kill().ok();
-            child.wait().ok();
+        if let Some(mut process) = self.0.lock().ok().and_then(|mut child| child.take()) {
+            process.kill();
+            process.wait().ok();
+        }
+    }
+}
+
+/// The CLIs' process groups (Unix). A group's id is its first process's,
+/// the CLI's own. The ones running are listed, so that a signal ending the
+/// app (Ctrl-C in the terminal it runs in, `kill`, the terminal closing)
+/// ends them too: in groups of their own they no longer get the terminal's
+/// Ctrl-C, and the app dies without dropping its tasks.
+#[cfg(unix)]
+mod group {
+    use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering::SeqCst};
+
+    /// The groups running, for [`on_signal`] (which may take no lock); 0
+    /// is a free place. More than this many at once go unlisted: they are
+    /// still killed when canceled, timed out or on quit, not on a signal.
+    static LISTED: [AtomicI32; 64] = [const { AtomicI32::new(0) }; 64];
+
+    /// How many [`on_signal`]s are killing the listed groups. A CLI is
+    /// reaped, which frees its id for another process, only once it is
+    /// unlisted and none is ([`unlist`]): one that read its id before it
+    /// was unlisted kills it before it is reaped, never a stranger's group.
+    static KILLING: AtomicUsize = AtomicUsize::new(0);
+
+    /// The signals that end the app and so end the listed groups first.
+    const SIGNALS: [libc::c_int; 4] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP, libc::SIGQUIT];
+
+    /// What `kill` takes to signal group `id` (a CLI's id, not reaped):
+    /// `-id`, for an id above 1 only. `kill(0)` would signal the app's own
+    /// group and `kill(-1)` every process it may signal.
+    pub(super) fn target(id: i32) -> Option<i32> {
+        (id > 1).then(|| -id)
+    }
+
+    /// Kills group `id`, the id of a CLI not reaped yet.
+    pub(super) fn kill(id: u32) {
+        if let Some(group) = i32::try_from(id).ok().and_then(target) {
+            // SAFETY: a plain system call.
+            unsafe { libc::kill(group, libc::SIGKILL) };
+        }
+    }
+
+    /// Lists group `id`; whether it was.
+    pub(super) fn list(id: u32) -> bool {
+        catch_signals();
+        let Some(id) = i32::try_from(id).ok().filter(|&id| target(id).is_some()) else { return false };
+        LISTED.iter().any(|place| place.compare_exchange(0, id, SeqCst, SeqCst).is_ok())
+    }
+
+    /// Unlists group `id`; then it may be reaped.
+    pub(super) fn unlist(id: u32) {
+        let Ok(id) = i32::try_from(id) else { return };
+        let _ = LISTED.iter().any(|place| place.compare_exchange(id, 0, SeqCst, SeqCst).is_ok());
+        // A handler that read `id` before it was unlisted has signaled it
+        // once this is 0; it runs no longer than 64 loads and kills.
+        while KILLING.load(SeqCst) > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// Whether group `id` is listed.
+    #[cfg(test)]
+    pub(super) fn listed(id: u32) -> bool {
+        i32::try_from(id).is_ok_and(|id| LISTED.iter().any(|place| place.load(SeqCst) == id))
+    }
+
+    /// Handles [`SIGNALS`] the app leaves at their default (ending it),
+    /// from the first CLI on; one ignored (`nohup`) or handled elsewhere
+    /// stays so.
+    fn catch_signals() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            for signal in SIGNALS {
+                // SAFETY: `sigaction` reads and writes these structs, zeroed
+                // (no handler, no flags, an empty mask) before use.
+                unsafe {
+                    let mut old: libc::sigaction = std::mem::zeroed();
+                    if libc::sigaction(signal, std::ptr::null(), &mut old) != 0 || old.sa_sigaction != libc::SIG_DFL {
+                        continue;
+                    }
+                    let mut new: libc::sigaction = std::mem::zeroed();
+                    new.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+                    // Back to the default as it runs, so raising it again
+                    // ends the app as it would have.
+                    new.sa_flags = libc::SA_RESETHAND;
+                    libc::sigemptyset(&mut new.sa_mask);
+                    libc::sigaction(signal, &new, std::ptr::null_mut());
+                }
+            }
+        });
+    }
+
+    /// Kills the listed groups, then ends the app with `signal`. Only
+    /// async-signal-safe calls: atomics, `kill` and `raise`.
+    extern "C" fn on_signal(signal: libc::c_int) {
+        KILLING.fetch_add(1, SeqCst);
+        for place in &LISTED {
+            if let Some(group) = target(place.load(SeqCst)) {
+                // SAFETY: a plain system call.
+                unsafe { libc::kill(group, libc::SIGKILL) };
+            }
+        }
+        KILLING.fetch_sub(1, SeqCst);
+        // SAFETY: as above; the handler is the default again.
+        unsafe { libc::raise(signal) };
+    }
+}
+
+/// A job object (Windows) holding a CLI and what it starts. Untested on
+/// Windows itself: built by the platform check only.
+#[cfg(windows)]
+mod job {
+    use std::os::windows::io::AsRawHandle as _;
+    use std::process::Child;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        TerminateJobObject,
+    };
+
+    pub(super) struct Job {
+        handle: HANDLE,
+        killed: bool,
+    }
+
+    // SAFETY: a kernel handle, which any thread may use; the one that
+    // kills or reaps the process does.
+    unsafe impl Send for Job {}
+
+    impl Job {
+        /// A job holding `child` that kills what is in it when its last
+        /// handle closes: ours when the job is dropped, or when the app
+        /// exits however it does. `None` if Windows won't make one (then
+        /// only the child is killed). A process the child started before it
+        /// was put in (right after it started; `node` takes far longer to
+        /// start the real `codex`) stays out.
+        pub(super) fn holding(child: &Child) -> Option<Self> {
+            // SAFETY: no security attributes and no name; the handle is
+            // closed on drop.
+            let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+            if handle.is_null() {
+                return None;
+            }
+            let job = Self { handle, killed: false };
+            // SAFETY: both handles are open (`child` isn't reaped yet).
+            let held = job.limit(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+                && unsafe { AssignProcessToJobObject(job.handle, child.as_raw_handle()) } != 0;
+            held.then_some(job)
+        }
+
+        fn limit(&self, flags: JOB_OBJECT_LIMIT) -> bool {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = flags;
+            // SAFETY: the struct this information class takes, and its size.
+            unsafe {
+                SetInformationJobObject(
+                    self.handle,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const limits).cast(),
+                    std::mem::size_of_val(&limits) as u32,
+                ) != 0
+            }
+        }
+
+        /// Kills every process in it.
+        pub(super) fn kill(&mut self) {
+            self.killed = true;
+            // SAFETY: the handle is open.
+            unsafe { TerminateJobObject(self.handle, 1) };
+        }
+
+        /// After the child exited by itself, what it left running goes on
+        /// when the job closes, as on Unix.
+        pub(super) fn release(&self) {
+            if !self.killed {
+                self.limit(0);
+            }
+        }
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            // SAFETY: ours, closed once.
+            unsafe { CloseHandle(self.handle) };
         }
     }
 }
@@ -86,16 +360,9 @@ where
     S: Send + 'static,
     T: Send + 'static,
 {
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("couldn't start {}", bin.display()))?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
-    let stdout = child.stdout.take().expect("piped stdout");
-    let mut stderr = child.stderr.take().expect("piped stderr");
-    let child = Arc::new(Mutex::new(Some(child)));
+    let mut process = Process::spawn(&mut command).with_context(|| format!("couldn't start {}", bin.display()))?;
+    let (mut stdin, stdout, mut stderr) = process.pipes();
+    let child = Arc::new(Mutex::new(Some(process)));
     let guard = KillOnDrop::new(child.clone());
 
     let (done_tx, done_rx) = oneshot::channel();
@@ -115,8 +382,8 @@ where
             }
             writer.join().ok();
             let errors = errors.join().unwrap_or_default();
-            if let Some(mut child) = child.lock().ok().and_then(|mut child| child.take()) {
-                child.wait().ok();
+            if let Some(process) = child.lock().ok().and_then(|mut child| child.take()) {
+                process.wait().ok();
             }
             finish(state, &errors)
         })();
@@ -133,7 +400,8 @@ pub(crate) mod tests {
 
     /// [`kill_all`] kills every guarded child in the process: the test of
     /// it takes this for writing, tests that run guarded children for
-    /// reading, so it never kills theirs.
+    /// reading, so it never kills theirs. Those all run `sh`, so Unix only.
+    #[cfg(unix)]
     pub(crate) static GUARDED_CHILDREN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
     /// A fake CLI at `dir/name`: a shell script running `body`.
@@ -150,8 +418,8 @@ pub(crate) mod tests {
     #[test]
     fn quitting_kills_the_guarded_children() {
         let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
-        let child = Command::new("sleep").arg("30").spawn().unwrap();
-        let pid = child.id();
+        let child = Process::spawn(Command::new("sleep").arg("10")).unwrap();
+        let pid = child.child.id();
         let child = Arc::new(Mutex::new(Some(child)));
         let guard = KillOnDrop::new(child.clone());
         kill_all();
@@ -160,6 +428,49 @@ pub(crate) mod tests {
         let alive = Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().unwrap();
         assert!(!alive.success());
         drop(guard);
+    }
+
+    /// Never `kill(0)` (the app's own group), `kill(-1)` (every process)
+    /// or a positive id (one process, not a group).
+    #[cfg(unix)]
+    #[test]
+    fn never_signals_its_own_group_or_every_process() {
+        assert_eq!(group::target(0), None);
+        assert_eq!(group::target(1), None);
+        assert_eq!(group::target(-7), None);
+        assert_eq!(group::target(i32::MIN), None);
+        assert_eq!(group::target(4321), Some(-4321));
+        // Nor are such ids listed for a signal to kill.
+        for id in [0, 1, u32::MAX, 1 << 31] {
+            assert!(!group::list(id), "{id}");
+        }
+    }
+
+    /// A CLI is off the list a signal reads before it is reaped, when its id
+    /// may go to another process; however it ends.
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_is_unlisted_before_it_is_reaped() {
+        // No other test lists a process meanwhile, which may get the id.
+        let _alone = GUARDED_CHILDREN.write().unwrap_or_else(|e| e.into_inner());
+        let done = Process::spawn(&mut Command::new("true")).unwrap();
+        let pid = done.child.id();
+        assert!(group::listed(pid));
+        assert!(done.wait().unwrap().success());
+        assert!(!group::listed(pid));
+
+        let mut killed = Process::spawn(Command::new("sleep").arg("10")).unwrap();
+        let pid = killed.child.id();
+        assert!(group::listed(pid));
+        killed.kill();
+        assert!(group::listed(pid), "listed until reaped");
+        killed.wait().unwrap();
+        assert!(!group::listed(pid));
+
+        let child = Arc::new(Mutex::new(Some(Process::spawn(Command::new("sleep").arg("10")).unwrap())));
+        let pid = child.lock().unwrap().as_ref().unwrap().child.id();
+        drop(KillOnDrop::new(child));
+        assert!(!group::listed(pid));
     }
 
     #[test]

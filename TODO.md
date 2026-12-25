@@ -10,8 +10,12 @@ note what's left of it.
 - [Play Mode](docs/play-mode.md): its own window, the limited set picked
   in it, the Play library for constructed. Booster, Sealed and Arena have
   offline coverage. Try a live provider draft and review latency, usage
-  and strategy quality. Next: the constructed deck builder on the Decks
-  page; the Windows and Linux menu bar's Play Mode button on those
+  and strategy quality. The constructed deck builder is on the Decks page
+  ([Constructed](docs/play-mode.md#constructed)); left of it: time a
+  1,000-card pool in a release build (debug: about 77 ms a frame while
+  scrolling), and try its drags with a real mouse (tests and screenshots
+  drive the same drop code without one). Next: the Windows and Linux
+  menu bar's Play Mode button on those
   platforms (tested offscreen on macOS only). Later: per-seat model
   selection, named guide snapshots, and separate foil and art versions in
   the draft preview.

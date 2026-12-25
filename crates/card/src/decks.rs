@@ -14,7 +14,7 @@
 //! columns. The lists stay the truth for what the deck holds, in the
 //! layout's order. The file format: `docs/deck-format.md`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -224,14 +224,22 @@ impl DeckFile {
     }
 
     /// A list's lines that read, in order, with the same card's lines
-    /// added up; and the lines that don't read, as messages.
+    /// added up; and the lines that don't read, as messages. Linear in the
+    /// list: a card's first line is found by its key.
     pub fn lines(&self, part: Part) -> (Vec<Line>, Vec<String>) {
         let (mut lines, mut problems) = (Vec::<Line>::new(), Vec::new());
+        let mut first: HashMap<String, usize> = HashMap::new();
         for text in self.list(part) {
             match Line::parse(text) {
-                Ok(line) => match lines.iter_mut().find(|l| l.key() == line.key()) {
-                    Some(old) => old.count = old.count.saturating_add(line.count).min(MAX_COUNT),
-                    None => lines.push(line),
+                Ok(line) => match first.entry(line.key()) {
+                    std::collections::hash_map::Entry::Occupied(at) => {
+                        let old = &mut lines[*at.get()];
+                        old.count = old.count.saturating_add(line.count).min(MAX_COUNT);
+                    }
+                    std::collections::hash_map::Entry::Vacant(at) => {
+                        at.insert(lines.len());
+                        lines.push(line);
+                    }
                 },
                 Err(problem) => problems.push(problem),
             }
@@ -239,7 +247,13 @@ impl DeckFile {
         (lines, problems)
     }
 
-    /// How many copies of a card (by pool key) a list holds.
+    /// How many copies of each card (by pool key) a list holds.
+    pub fn counts(&self, part: Part) -> HashMap<String, u32> {
+        self.lines(part).0.into_iter().map(|line| (line.key(), line.count)).collect()
+    }
+
+    /// How many copies of a card (by pool key) a list holds. Reads the
+    /// list: to count many cards, take [`Counts::of`] once.
     pub fn count_of(&self, part: Part, key: &str) -> u32 {
         self.lines(part).0.iter().find(|l| l.key() == key).map_or(0, |l| l.count)
     }
@@ -283,6 +297,40 @@ impl DeckFile {
 #[path = "decks_layout.rs"]
 mod layout;
 pub use layout::{Area, DeckLayout, MAX_COLUMNS, Slot, Sort, heading};
+
+/// How many copies each card and each stack of a deck stand for, worked
+/// out once: the deck builder takes them when the deck changes, not for
+/// each card it draws.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Counts {
+    main: HashMap<String, u32>,
+    sideboard: HashMap<String, u32>,
+    basics: Basics,
+}
+
+impl Counts {
+    pub fn of(deck: &DeckFile) -> Counts {
+        Counts { main: deck.counts(Part::Main), sideboard: deck.counts(Part::Sideboard), basics: deck.basics }
+    }
+
+    /// A card's copies in `part`, by pool key ([`DeckFile::count_of`]).
+    pub fn get(&self, part: Part, key: &str) -> u32 {
+        let counts = match part {
+            Part::Main => &self.main,
+            Part::Sideboard => &self.sideboard,
+        };
+        counts.get(key).copied().unwrap_or(0)
+    }
+
+    /// What a stack in `part` stands for ([`DeckFile::stack_count`]).
+    pub fn stack(&self, part: Part, slot: &Slot) -> u32 {
+        match slot {
+            Slot::Card(key) => self.get(part, key),
+            Slot::Basic(index) if part == Part::Main => self.basics.counts()[index % BASICS.len()],
+            Slot::Basic(_) => 0,
+        }
+    }
+}
 
 /// A card a deck may hold any number of.
 fn unlimited(card: &Card) -> bool {
@@ -438,6 +486,7 @@ fn check_stem(stem: &str) -> Result<()> {
             && stem.trim() == stem,
         "Invalid deck file name: {stem}"
     );
+    ensure!(!crate::platform::is_device_name(stem), "Reserved deck file name: {stem}");
     Ok(())
 }
 
@@ -480,13 +529,16 @@ pub fn write(root: &Path, stem: &str, deck: &DeckFile) -> Result<()> {
         .with_context(|| format!("Cannot save {DIR}/{stem}.toml"))
 }
 
-/// A file stem for a new deck called `name` that no deck has yet.
+/// A file stem for a new deck called `name` that no deck has yet, and
+/// that every platform can save: a deck called "Con" is `con_2`, as
+/// `con` is a device on Windows ([`crate::platform::is_device_name`]).
 pub fn new_stem(root: &Path, name: &str) -> String {
     let slug = crate::project::slug(name);
-    let base = if check_stem(&slug).is_ok() { slug } else { "deck".to_owned() };
+    let base =
+        if check_stem(&slug).is_ok() || crate::platform::is_device_name(&slug) { slug } else { "deck".to_owned() };
     let taken = stems(root);
-    let free = |stem: &String| !taken.iter().any(|t| t.eq_ignore_ascii_case(stem));
-    std::iter::once(base.clone()).chain((2..).map(|n| format!("{base}_{n}"))).find(free).unwrap_or(base)
+    let usable = |stem: &String| check_stem(stem).is_ok() && !taken.iter().any(|t| t.eq_ignore_ascii_case(stem));
+    std::iter::once(base.clone()).chain((2..).map(|n| format!("{base}_{n}"))).find(usable).unwrap_or(base)
 }
 
 #[cfg(test)]

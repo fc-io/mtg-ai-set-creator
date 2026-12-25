@@ -3,7 +3,8 @@
 //! apart, each through the same save as a person's. A takeback, a
 //! person's move, leaving the table or closing the game cancels the rest
 //! (the epoch); the bot then looks at the new table. The LLM opponent's
-//! loop is `llm.rs`.
+//! loop is `llm.rs`. No bot plays while they are held (Pause, a reopened
+//! game, the cap on moves without a person) or an LLM seat has failed.
 use super::*;
 use std::time::Duration;
 
@@ -20,12 +21,17 @@ impl GameView {
             return;
         }
         let seat = self.state.priority;
-        match &game.players[seat].control {
+        let control = game.players[seat].control.clone();
+        if control == Control::Human || self.ai.held || self.ai.failure.is_some() {
+            return;
+        }
+        if self.ai.moves >= llm::MAX_MOVES {
+            self.hold_bots();
+            return;
+        }
+        match control {
             Control::Human => {}
-            Control::Llm(model) => {
-                let model = model.clone();
-                self.drive_llm(seat, model, cx);
-            }
+            Control::Llm(model) => self.drive_llm(seat, model, cx),
             Control::Local => {
                 if self.stalled != Some(game.log.len()) {
                     self.play_local(seat, false, cx);
@@ -86,6 +92,7 @@ impl GameView {
                 }
                 this.busy = false;
                 this.job = None;
+                this.ai.end_move();
                 let len = this.game.as_ref().map_or(0, |g| g.log.len());
                 let holds = this.state.priority == seat && this.state.loser.is_none();
                 if once {

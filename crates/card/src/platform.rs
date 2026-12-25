@@ -1,6 +1,7 @@
 //! What differs on Windows, in one place for every crate: starting the
 //! command-line tools the app runs (`git`, `curl`, `codex`, …) without a
-//! console window, and absolute paths without the `\\?\` prefix.
+//! console window, absolute paths without the `\\?\` prefix, and the file
+//! names Windows keeps for its devices.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -35,9 +36,31 @@ pub fn canonical_or_same(path: &Path) -> PathBuf {
     canonical(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Whether a file named `name` (with whatever extension) would be one of
+/// Windows' devices, `CON`, `PRN`, `AUX`, `NUL`, `COM0`…`COM9` or
+/// `LPT0`…`LPT9`, in any case: there, `nul.toml` and `Con.json` name the
+/// device, not a file. The part before the first `.` counts, trailing
+/// spaces dropped. Checked on every platform, so a name made on a Mac
+/// still works on Windows.
+pub fn is_device_name(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
+    matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4 && base.as_bytes()[3].is_ascii_digit() && matches!(&base[..3], "COM" | "LPT"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_device_names_are_known_in_any_case_and_with_any_extension() {
+        for device in ["CON", "con", "Nul", "aux.json", "prn.tar.gz", "COM1", "lpt9.toml", "com0", "nul "] {
+            assert!(is_device_name(device), "{device}");
+        }
+        for file in ["console", "com10", "com", "lpt", "nul_2", "xcon", "", ".con", "comx"] {
+            assert!(!is_device_name(file), "{file}");
+        }
+    }
 
     #[test]
     fn canonical_paths_join_with_slashes() {

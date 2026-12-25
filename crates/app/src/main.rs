@@ -298,6 +298,15 @@ fn main() {
         updates::init(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        // Every CLI still running (the agent's, the bots', the art's),
+        // whichever windows are open: quitting doesn't drop their tasks, and
+        // closing the last window releases its views, and their own quit
+        // hooks with them, before the app quits.
+        cx.on_app_quit(|_| {
+            cli_process::kill_all();
+            async {}
+        })
+        .detach();
         workspace::init_window_menu(cx);
         menus::refresh(cx);
         cx.on_window_closed(|cx, _| {

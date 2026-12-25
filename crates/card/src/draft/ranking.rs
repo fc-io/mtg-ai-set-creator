@@ -173,12 +173,24 @@ pub fn rank_for_model(drafts: &[Draft], filter: Filter, model: Option<&str>) -> 
     let combined = filter == Filter::Both;
     let mut rows: Vec<_> =
         tallies(drafts, filter, model, false).into_iter().filter_map(|t| t.finish(combined)).collect();
-    rows.sort_by(|a, b| {
-        (b.score.total_cmp(&a.score))
-            .then_with(|| b.tiebreak.total_cmp(&a.tiebreak))
-            .then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
-    });
+    rows.sort_by(order);
     rows
+}
+
+/// Scores closer than this are level. Weighted picks added up in another
+/// order differ in their last bits, and that must not decide a place or
+/// keep the tie-break from being asked.
+const LEVEL: f64 = 1e-9;
+
+fn level(score: f64) -> i64 {
+    (score / LEVEL).round() as i64
+}
+
+/// Best first: by score, then by the tie-break, then by name.
+fn order(a: &Row, b: &Row) -> std::cmp::Ordering {
+    (level(b.score).cmp(&level(a.score)))
+        .then_with(|| level(b.tiebreak).cmp(&level(a.tiebreak)))
+        .then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
 }
 
 /// Only Arena sampling mixes Sealed builds into each group's pick evidence.

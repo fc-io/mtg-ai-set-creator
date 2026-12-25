@@ -32,9 +32,7 @@ fn check_id(id: &str) -> Result<()> {
         "Invalid game ID"
     );
     // These are devices even with a .json extension on Windows.
-    let upper = id.to_ascii_uppercase();
-    let device = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (upper.len() == 4 && upper.as_bytes()[3].is_ascii_digit() && matches!(&upper[..3], "COM" | "LPT"));
+    let device = crate::platform::is_device_name(id);
     ensure!(!device, "Reserved game ID: {id}");
     Ok(())
 }
@@ -60,6 +58,7 @@ fn validate(g: &Game) -> Result<()> {
     }
     // Set versions are passed to git.
     g.commit.iter().chain(g.set_commits.values()).try_for_each(|commit| crate::frozen::validate(commit))?;
+    ensure!(crate::frozen::valid_live(&g.live), "Invalid live files in game");
     let codes = g.set_commits.keys().all(|code| (1..=32).contains(&code.len()));
     ensure!(codes && g.set_commits.len() <= 64, "Invalid set versions in game");
     Ok(())
@@ -156,6 +155,7 @@ pub fn save(root: &Path, g: &Game) -> Result<()> {
             && g.keywords == old.keywords
             && g.origin == old.origin
             && g.commit == old.commit
+            && g.live == old.live
             && g.set_commits == old.set_commits;
         ensure!(
             same && g.extra == old.extra && g.log.starts_with(&old.log) && g.reviews.starts_with(&old.reviews),

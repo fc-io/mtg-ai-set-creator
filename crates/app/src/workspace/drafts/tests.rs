@@ -37,6 +37,13 @@ fn settle(cx: &mut VisualTestContext) {
     }
 }
 
+/// Lets one commit timer run out.
+fn tick(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.executor().advance_clock(IDLE_DELAY);
+    cx.run_until_parked();
+}
+
 fn commits(root: &Path, file: &str) -> usize {
     History::open(root).unwrap().file_log(file, 0, 10).unwrap().len()
 }
@@ -236,11 +243,30 @@ fn an_editor_closing_commits_what_play_mode_left_with_it(cx: &mut TestAppContext
     cx.run_until_parked();
     // Another editor stays, as the app would go on.
     let mut same_app = TestAppContext::clone(cx);
+    let mut third = TestAppContext::clone(cx);
     cx.update(|window, _| window.remove_window());
     let (_, still) = open_on(other.path(), &mut same_app);
     still.run_until_parked();
     assert_eq!(commits(&root, file), 1, "committed as the editor closed, not lost with it");
     assert_eq!(still.update(|_, cx| play_mode_window(cx)), Some(handle));
+
+    // Play Mode hands a pick to another editor's timer, then closes, and the
+    // editor closes before the timer is due: the editor still commits it.
+    let later = set_folder("name = \"Later\"\n", &[]);
+    let (editor, editor_cx) = open_on(later.path(), &mut third);
+    let later_root = editor.read_with(editor_cx, |this, cx| this.root(cx));
+    view.update(still, |view, cx| view.use_set(Some(later_root.clone()), cx));
+    let pick = "drafts/handed-over.json";
+    write_draft(&later_root, pick);
+    view.update(still, |_, cx| cx.emit(DraftEvent::Changed(pick.into())));
+    still.run_until_parked();
+    assert_eq!(commits(&later_root, pick), 0, "waiting on the editor's timer");
+    still.update(|_, cx| handle.update(cx, |_, window, _| window.remove_window())).unwrap();
+    still.run_until_parked();
+    assert!(still.update(|_, cx| play_mode_window(cx)).is_none());
+    editor_cx.update(|window, _| window.remove_window());
+    still.run_until_parked();
+    assert_eq!(commits(&later_root, pick), 1, "committed by the editor closing after Play Mode");
 }
 
 #[gpui_kit::test]
@@ -352,4 +378,68 @@ fn a_constructed_game_plays_the_librarys_decks_and_is_committed_there(cx: &mut T
     assert!(library.history().unwrap().file_log(&file, 0, 10).unwrap().len() >= 1);
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
     assert!(!dir.path().join("games").exists(), "nothing written in the set");
+}
+
+/// Play Mode's window shell, to call what the watcher and the window
+/// would (tests have no watcher).
+fn shell(cx: &mut VisualTestContext) -> Entity<super::Simulator> {
+    cx.update(|_, cx| cx.global::<super::Shell>().0.upgrade()).expect("Play Mode's shell")
+}
+
+#[gpui_kit::test]
+fn with_no_editor_the_watcher_queues_play_modes_files_that_no_event_named(cx: &mut TestAppContext) {
+    let editor = set_folder("name = \"Editor\"\n", &[]);
+    let alone = set_folder("name = \"Alone\"\n", &[]);
+    let (workspace, cx) = open_on(editor.path(), cx);
+    let (_, view) = open(&workspace, cx);
+    let root = card::platform::canonical_or_same(alone.path());
+    view.update(cx, |view, cx| view.use_set(Some(root.clone()), cx));
+    // A game saved in the background after Play Mode moved on: only the
+    // watcher sees it. Its temporary and hidden neighbors aren't Play Mode's.
+    std::fs::create_dir_all(root.join("games")).unwrap();
+    let game = "games/saved-later.json";
+    std::fs::write(root.join(game), "{}\n").unwrap();
+    std::fs::write(root.join("games/.x.partial"), "{").unwrap();
+    std::fs::write(root.join("games/.hidden.json"), "{}").unwrap();
+    std::fs::write(root.join("notes.txt"), "not Play Mode's").unwrap();
+    let paths = ["games/saved-later.json", "games/.x.partial", "games/.hidden.json", "notes.txt"].map(|p| root.join(p));
+    let shell = shell(cx);
+    shell.update(cx, |this, cx| this.limited_changed(&root, paths.into_iter().collect(), cx));
+    settle(cx);
+    assert_eq!(commits(&root, game), 1);
+    let waiting = History::open(&root).unwrap().changed_files().unwrap();
+    assert!(waiting.contains(&"notes.txt".to_owned()), "{waiting:?}");
+}
+
+#[gpui_kit::test]
+fn a_commit_that_fails_is_tried_again_once(cx: &mut TestAppContext) {
+    let editor = set_folder("name = \"Editor\"\n", &[]);
+    let alone = set_folder("name = \"Alone\"\n", &[]);
+    let (workspace, cx) = open_on(editor.path(), cx);
+    let (_, view) = open(&workspace, cx);
+    let root = card::platform::canonical_or_same(alone.path());
+    view.update(cx, |view, cx| view.use_set(Some(root.clone()), cx));
+    History::open(&root).unwrap();
+    // Another commit of the set holds its index, as a deal being pinned does.
+    let lock = root.join(".mtg/history.git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    let file = "drafts/held.json";
+    write_draft(&root, file);
+    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(file.into())));
+    tick(cx);
+    assert_eq!(commits(&root, file), 0, "the index was held");
+    std::fs::remove_file(&lock).unwrap();
+    tick(cx);
+    assert_eq!(commits(&root, file), 1, "kept and tried again, not forgotten");
+    // Only once: a second failure leaves it for the set's next editor.
+    let next = "drafts/held-twice.json";
+    std::fs::write(&lock, "").unwrap();
+    write_draft(&root, next);
+    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(next.into())));
+    tick(cx);
+    tick(cx);
+    assert_eq!(commits(&root, next), 0);
+    std::fs::remove_file(&lock).unwrap();
+    tick(cx);
+    assert_eq!(commits(&root, next), 0, "tried twice, then left for an editor");
 }

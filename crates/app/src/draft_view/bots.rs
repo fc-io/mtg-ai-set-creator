@@ -37,7 +37,12 @@ const STYLES: [&str; SEATS - 1] = [
 
 /// Resolve Codex's defaults explicitly: isolated runs skip its config file.
 /// The game's AI roles use the same model (`game_llm.rs`).
+/// Unit tests have none, whatever CLI the machine has: a test that starts
+/// a draft or a game with the default bots never sends a real request.
 pub(crate) fn configured() -> Option<Choice> {
+    if cfg!(test) {
+        return None;
+    }
     resolve(models::default_choice())
 }
 
@@ -65,7 +70,11 @@ pub(crate) fn picked(engine: Engine, model: &str) -> Option<Choice> {
     resolve(Choice::new(engine, model).with_effort(models::effort_setting()))
 }
 
+/// Never in unit tests, as [`configured`].
 fn installed(engine: Engine) -> bool {
+    if cfg!(test) {
+        return false;
+    }
     match engine {
         Engine::Codex => codex_cli::find_codex().is_some(),
         Engine::Claude => claude_cli::find_claude().is_some(),

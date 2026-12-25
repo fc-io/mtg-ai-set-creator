@@ -120,7 +120,7 @@ impl DeckView {
         let Some(facts) = self.facts() else { return div() };
         let c = theme::colors(cx);
         let max = facts.curve.into_iter().max().unwrap_or(0).max(1) as f32;
-        let mut bars = div().flex().gap_1().items_end().w(pt(190.));
+        let mut bars = div().flex().gap_1().items_end().w(pt(160.));
         for (i, n) in facts.curve.into_iter().enumerate() {
             bars = bars.child(
                 stack()
@@ -146,7 +146,7 @@ impl DeckView {
                 ColorGroup::Green,
                 ColorGroup::Colorless,
             ][i];
-            if n > 0 || i < 5 {
+            if n > 0 {
                 colors = colors.child(
                     row()
                         .gap_1()
@@ -155,12 +155,15 @@ impl DeckView {
                 );
             }
         }
+        if facts.colors.iter().all(|&n| n == 0) {
+            colors = colors.child(note("No spells yet", cx));
+        }
         let size = if facts.main == decks_min() {
             heading(format!("{} cards", facts.main))
         } else {
             heading(format!("{} cards", facts.main)).text_color(c.text_muted)
         };
-        let counts = stack().gap_0p5().child(size).child(note(
+        let counts = stack().flex_none().min_w(pt(150.)).gap_0p5().child(size).child(note(
             format!(
                 "Sideboard {} · {} · {}",
                 facts.sideboard,
@@ -174,8 +177,10 @@ impl DeckView {
                 .gap_6()
                 .items_start()
                 .child(counts)
-                .child(stack().gap_0p5().child(note("Mana curve · spells", cx)).child(bars))
-                .child(stack().gap_1().child(note("Spells by color · multicolor in each", cx)).child(colors)),
+                .child(stack().flex_none().gap_0p5().child(note("Mana curve · spells", cx)).child(bars))
+                .child(
+                    stack().flex_none().gap_1().child(note("Spells by color · multicolor in each", cx)).child(colors),
+                ),
         );
         for hint in facts.hints.iter().take(HINTS) {
             panel = panel.child(note(format!("· {hint}"), cx));
@@ -233,10 +238,14 @@ impl DeckView {
         let slot = shown.slot();
         let (card, look) = self.slot_card(&slot)?;
         let sides = card.sides().clamp(1, 2);
-        let each = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
-        let stacked = sides == 2 && !brief;
-        let each = if stacked { width } else { each };
-        let mut images = div().flex().gap(px(6.)).items_start().when(stacked, |el| el.flex_col());
+        // Two sides side by side, or one above the other when that draws
+        // them larger and both still fit the window's height with the text.
+        let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
+        let room = f32::from(window.viewport_size().height) - if brief { 190. } else { 330. };
+        let above = (room / 2. / 1.4).floor().min(width);
+        let stacked = sides == 2 && above > beside + 12.;
+        let each = if stacked { above } else { beside };
+        let mut images = div().flex().gap(px(6.)).items_start().when(stacked, |el| el.flex_col().items_center());
         for side in 0..sides {
             let slot_name = format!("deck-preview-{side}");
             images = images.child(crate::card_image::view_side(
@@ -265,8 +274,8 @@ impl DeckView {
             };
             info = info.child(note(set, cx));
             if let Some(open) = &self.open {
-                let main = open.deck.stack_count(Part::Main, &slot);
-                let side = open.deck.stack_count(Part::Sideboard, &slot);
+                let main = open.counts.stack(Part::Main, &slot);
+                let side = open.counts.stack(Part::Sideboard, &slot);
                 let held = match (main, side) {
                     (0, 0) => "Not in this deck".to_owned(),
                     (m, 0) => format!("{m} in the main deck"),

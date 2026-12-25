@@ -44,8 +44,13 @@ impl GameView {
         let (vw, vh) = (f32::from(size.width) / z, f32::from(size.height) / z);
         let rail = (vw * 0.24).clamp(240., 340.);
         // The simulator's navigation, the game bar, the turn strip, the
-        // seat's buttons and the gaps between rows.
-        let chrome = 46. + 38. + 40. + 62. + 40.;
+        // seat's buttons and the gaps between rows; a line for an error or
+        // a notice, kept so cards don't change size as they come and go;
+        // and the lines that stay a while: a failure, the judge or coach
+        // at work.
+        let lines = [self.ai.failure.is_some(), self.assist_line_shows()];
+        let extra = (1 + lines.iter().filter(|&&on| on).count()) as f32 * 26.;
+        let chrome = 46. + 38. + 40. + 62. + 40. + extra;
         let top = if open_top { 0.8 } else { 0.42 };
         let h = ((vh - chrome) / (4. + 1.12 + top)).clamp(56., 200.);
         let w = (h / ratio()).floor();
@@ -173,7 +178,8 @@ impl GameView {
     }
 
     /// The marker strip: turn, phase (click to move it), who acts, and
-    /// the facts the rules hints know.
+    /// the facts the rules hints know; once a concession ends the game,
+    /// who won instead of who acts, and nothing to click.
     fn strip(&self, state: &State, game: &Game, mode: Mode, narrow: bool, cx: &Context<Self>) -> Div {
         let c = theme::colors(cx);
         let who = |seat: usize| game.players.get(seat).map_or("?", |p| p.name.as_str());
@@ -186,7 +192,9 @@ impl GameView {
             .border_color(c.border_variant)
             .bg(c.panel_background)
             .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).child(format!("Turn {}", state.turn)));
-        if mode == Mode::Closed {
+        if let Some(result) = super::closing::result_line(game, state) {
+            strip = strip.child(div().flex_none().text_color(c.text_accent).child(result));
+        } else if mode == Mode::Closed {
             strip = strip.child(note("Closed without a result", cx).text_color(c.text_accent));
         } else if let Some(status) = self.opponent_status(narrow).filter(|_| mode == Mode::Live) {
             strip = strip.child(note(status, cx).text_color(c.text_accent));
@@ -212,9 +220,6 @@ impl GameView {
         strip = strip.child(phases);
         for fact in self.facts(game, state, mode) {
             strip = strip.child(note(fact, cx));
-        }
-        if let Some(loser) = state.loser {
-            strip = strip.child(div().text_color(c.text_accent).child(format!("{} won", who(Game::opponent(loser)))));
         }
         if mode == Mode::Live {
             let mine = state.active == self.viewer;
@@ -254,7 +259,7 @@ impl GameView {
         let c = theme::colors(cx);
         let me = self.viewer;
         let them = Game::opponent(me);
-        let open_top = mode == Mode::Replay || (self.show_both && self.two_humans());
+        let open_top = (mode == Mode::Replay && self.full_replay()) || (self.show_both && self.two_humans());
         let top_width = if open_top { d.top_hand } else { d.top_hand.min(d.w * 0.5) };
         let top_rows = self.battlefield(game, state, them, true, d, mode, window, cx);
         let bottom_rows = self.battlefield(game, state, me, false, d, mode, window, cx);
@@ -320,7 +325,10 @@ impl GameView {
         area
     }
 
-    /// The card under the pointer (or last clicked), large, with its text.
+    /// The card under the pointer (or last clicked), large, with its text:
+    /// the rail's top, a fixed height above the log. The card stays put
+    /// and its text scrolls in its own area under it, so a long rules text
+    /// never runs into the log.
     pub(super) fn inspector(
         &self,
         game: &Game,
@@ -340,31 +348,33 @@ impl GameView {
             .hover
             .or(self.focus)
             .filter(|&id| state.object(id).is_ok_and(|o| self.sees(o, mode)) && state.card(game, id).is_some());
-        let mut el = stack()
+        let el = stack()
             .id("inspector")
-            .gap_1()
-            .p_3()
+            .gap_0()
             .h(px(height))
             .flex_none()
-            .overflow_y_scroll()
+            .overflow_hidden()
             .border_b_1()
             .border_color(c.border_variant);
         let Some(id) = shown else {
-            return el.justify_center().items_center().child(note("Hover over a card to see it here.", cx)).when(
-                mode == Mode::Live,
-                |el| {
+            return el
+                .p_3()
+                .gap_1()
+                .justify_center()
+                .items_center()
+                .child(note("Hover over a card to see it here.", cx))
+                .when(mode == Mode::Live, |el| {
                     el.child(note("Click to select · Shift-click for more · Double-click to play", cx))
                         .child(note("Right-click a card, a pile or a log entry for the rest", cx))
-                },
-            );
+                });
         };
         let o = &state.objects[id];
         let card = self.shown_card(game, state, id).expect("checked above");
         let side = o.side.min(card.sides().saturating_sub(1));
         let image = crate::card_image::view_side(
             card,
-            self.card_set(),
-            self.card_root(),
+            self.card_set_of(&o.card),
+            self.card_root_of(&o.card),
             px(width),
             side,
             format!("game-inspect-{id}-{side}"),
@@ -388,23 +398,23 @@ impl GameView {
         if o.face_down {
             facts.push_str("   ·   face down");
         }
-        el =
-            el.child(div().flex().justify_center().child(image)).child(heading(self.name(card))).child(note(facts, cx));
+        let mut text = stack().gap_1().child(heading(self.name(card))).child(note(facts, cx));
         let counters: Vec<String> = o.counters.iter().map(|(kind, n)| format!("{kind} × {n}")).collect();
         if !counters.is_empty() {
-            el = el.child(note(format!("Counters: {}", counters.join(", ")), cx).text_color(rgb(0x98c379)));
+            text = text.child(note(format!("Counters: {}", counters.join(", ")), cx).text_color(rgb(0x98c379)));
         }
         if !o.note.is_empty() {
-            el = el.child(note(format!("Note: {}", o.note), cx).text_color(rgb(0xe5c07b)));
+            text = text.child(note(format!("Note: {}", o.note), cx).text_color(rgb(0xe5c07b)));
         }
         if let Some(host) = o.attached.filter(|&h| state.object(h).is_ok_and(|h| h.zone == Some(Zone::Battlefield))) {
             let name = state.card(game, host).map_or_else(|| "a card".to_owned(), |c| self.name(c));
-            el = el.child(note(format!("Attached to {name}"), cx));
+            text = text.child(note(format!("Attached to {name}"), cx));
         }
-        for (types, rules) in inspector_text(card, self.card_set()) {
-            el = el.child(note(types, cx)).child(div().text_size(theme::TEXT_UI_SM_SIZE).child(rules));
+        for (types, rules) in inspector_text(card, self.card_set_of(&o.card)) {
+            text = text.child(note(types, cx)).child(div().text_size(theme::TEXT_UI_SM_SIZE).child(rules));
         }
-        el
+        el.child(div().flex().flex_none().justify_center().pt_3().px_3().pb_1().child(image))
+            .child(div().id("inspector-text").flex_1().min_h_0().overflow_y_scroll().px_3().pb_3().child(text))
     }
 
     /// The game's own bar: back to all games, table or replay, the view.
@@ -523,11 +533,13 @@ impl GameView {
             main = main.child(div().px_3().text_color(c.error).child(error.clone()));
         } else if !self.notice.is_empty() {
             main = main.child(div().px_3().text_color(c.text_accent).child(self.notice.clone()));
+        } else if let Some(why) = self.frozen_note() {
+            main = main.child(div().px_3().truncate().text_color(c.text_muted).child(why));
         }
         if let Some(line) = self.assist_line(cx) {
             main = main.child(line.px_3());
         }
-        let mode = if game.closed { Mode::Closed } else { Mode::Live };
+        let mode = self.table_mode();
         let board = self.board(&game, &state, &d, mode, window, cx);
         main = main.child(board.children(self.review_panel(&game, &d, cx)));
         if let Some(prompt) = self.prompt_row(&game, cx) {

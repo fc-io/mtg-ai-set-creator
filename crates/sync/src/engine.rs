@@ -15,6 +15,9 @@
 //! file refresh its "theirs", new conflicts join the same state. Settling
 //! is a commit of its own on top, with the chosen versions.
 //!
+//! Nothing in the app's own folder, `.mtg/`, comes in: what is merged or
+//! fast-forwarded to is their commit without it ([`crate::app_dir`]).
+//!
 //! The history (`card::history::History`) commits to the same repository
 //! from other threads; everything that changes the index, `HEAD` or the
 //! files holds its lock, the network doesn't.
@@ -208,6 +211,8 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
     }
     {
         let guard = lock(history)?;
+        // A clone from before `.mtg/` was left out stops tracking it.
+        crate::app_dir::untrack(repo)?;
         // The README's generated part follows the set's name and remote.
         if let Err(err) = crate::readme::refresh(&repo.root) {
             eprintln!("mtg-ai-set-creator: couldn't update {}: {err}", crate::readme::FILE);
@@ -272,7 +277,8 @@ fn is_rejected(message: &str) -> bool {
 
 /// Brings commit `theirs` into `HEAD`: nothing, a fast-forward or a merge
 /// made in memory; files both changed that need a person join the
-/// [`MergeState`] and are held back ([`crate::held`]).
+/// [`MergeState`] and are held back ([`crate::held`]). Never anything in
+/// `.mtg/`: what comes in is `theirs` without it ([`crate::app_dir`]).
 pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow::Result<Integrated> {
     let guard = lock(history)?;
     let mut state = MergeState::load(&repo.root);
@@ -289,22 +295,26 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
     commit_local(&guard)?;
     let Some(head) = repo.rev("HEAD") else {
         // Nothing here yet: take theirs.
-        repo.git(&["update-ref", &format!("refs/heads/{BRANCH}"), theirs])?;
-        repo.git(&["reset", "-q", "--hard", theirs])?;
-        return Ok(Integrated::Updated(names_in(repo, theirs)?));
+        let theirs = crate::app_dir::without(repo, theirs)?;
+        repo.git(&["update-ref", &format!("refs/heads/{BRANCH}"), &theirs])?;
+        repo.git(&["reset", "-q", "--hard", &theirs])?;
+        return Ok(Integrated::Updated(names_in(repo, &theirs)?));
     };
+    // Theirs as it is (who made it), and without `.mtg/` (what comes in).
+    let raw = theirs;
+    let theirs = &if repo.is_ancestor(raw, &head) { raw.to_string() } else { crate::app_dir::without(repo, raw)? };
     let (target, new_files) = if repo.is_ancestor(theirs, &head) {
         (None, Vec::new())
     } else if repo.is_ancestor(&head, theirs) {
         (Some(theirs.to_string()), Vec::new())
     } else {
-        let (merge, files) = merge(repo, &head, theirs)?;
+        let (merge, files) = merge(repo, &head, theirs, raw)?;
         (Some(merge), files)
     };
     let mut state = state.unwrap_or_else(|| MergeState {
         ours: head.clone(),
         theirs: theirs.to_string(),
-        their_name: their_name(repo, &head, theirs, None),
+        their_name: their_name(repo, &head, raw, None),
         held: true,
         since: now(),
         ..Default::default()
@@ -339,8 +349,9 @@ pub fn integrate(repo: &Repo, history: &Mutex<History>, theirs: &str) -> anyhow:
 }
 
 /// Merges `theirs` into `head` in memory: the merge commit, with their
-/// version of each file a person has to settle, and those files.
-fn merge(repo: &Repo, head: &str, theirs: &str) -> anyhow::Result<(String, Vec<FileConflict>)> {
+/// version of each file a person has to settle, and those files. Who made
+/// them is read from `raw`, their commit before `.mtg/` was left out.
+fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(String, Vec<FileConflict>)> {
     let unrelated = repo.run(&["merge-base", head, theirs])?.stdout.is_empty();
     let mut args = vec!["merge-tree", "--write-tree", "-z", "--no-messages"];
     if unrelated {
@@ -351,7 +362,7 @@ fn merge(repo: &Repo, head: &str, theirs: &str) -> anyhow::Result<(String, Vec<F
     let out = String::from_utf8_lossy(&output.stdout).into_owned();
     let mut fields = out.split('\0');
     let tree = fields.next().unwrap_or_default().trim().to_string();
-    let message = format!("Merge changes from {}", their_name(repo, head, theirs, None));
+    let message = format!("Merge changes from {}", their_name(repo, head, raw, None));
     match output.status.code() {
         Some(0) => Ok((commit_tree(repo, &tree, &[head, theirs], &message)?, Vec::new())),
         Some(1) => {
@@ -383,7 +394,7 @@ fn merge(repo: &Repo, head: &str, theirs: &str) -> anyhow::Result<(String, Vec<F
                             None => index.remove(&path)?,
                         }
                         files.push(FileConflict {
-                            who: their_name(repo, head, theirs, Some(&path)),
+                            who: their_name(repo, head, raw, Some(&path)),
                             path,
                             base,
                             mine,

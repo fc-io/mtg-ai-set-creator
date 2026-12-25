@@ -359,6 +359,9 @@ impl DraftView {
                     .child(self.controls(d, cx)),
             );
         }
+        if let Some(why) = self.frozen_note(d) {
+            page = page.child(note(why.to_owned(), cx));
+        }
         if let Some(turn) = d.turn(0) {
             let hint = if arena {
                 "1–3 or click to select · Double-click or Enter to pick, Shift+Enter for the sideboard · \

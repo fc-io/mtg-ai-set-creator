@@ -31,6 +31,9 @@ impl GameView {
     }
 
     fn step(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) -> Result<()> {
+        // Every step that can ask (the LLM bot, the judge, the coach, the
+        // review) asks the canned transport: never a provider.
+        self.set_transport(canned());
         match name {
             "quick" | "bot" | "hotseat" => {
                 self.setup.who = match name {

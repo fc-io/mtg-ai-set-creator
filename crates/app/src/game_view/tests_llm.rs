@@ -412,6 +412,7 @@ fn without_an_ai_the_judge_coach_and_review_are_off_and_ask_nothing(cx: &mut Tes
         assert!(v.ask_judge(index, cx).is_err());
         assert!(v.ask_for(assist::Ask::Coach(0), cx).is_err());
         assert!(v.assistant_model().is_none());
+        assert!(ai_bar::editor_window(&v.root, cx).is_none(), "no editor window: the plain line, no link");
         assert!(v.menu_items(menus::Target::Line(index)).into_iter().flatten().all(|i| i.act != menus::Act::AskJudge));
     });
     settle(cx);

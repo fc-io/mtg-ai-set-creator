@@ -635,9 +635,10 @@ an empty one isn't saved at all.
   its answer.
 - Switching sets stops every chat's answer (each says "Stopped."): an
   answer applies its changes to the set that is open, so it can't finish
-  in another. Quitting stops them too and kills every CLI the agent or the
-  art started (`cli_process::kill_all`; quitting doesn't drop the tasks
-  that would kill them).
+  in another. Quitting stops them too and kills every CLI the agent, the
+  Play Mode bots or the art started, with what each started in turn
+  (`cli_process::kill_all`; quitting doesn't drop the tasks that would
+  kill them).
 - `.mtg/` is neither in the set's history nor shared on GitHub (it is in
   the set's `.gitignore` and the history's `info/exclude`), so chats stay
   on this computer: a collaborator doesn't see them, and a copied or
@@ -2342,7 +2343,15 @@ Claude and Codex CLIs do. Others ignore `chat`.
 pressed Stop: release whatever is running (kill the process, abort the
 request) in a `Drop` impl, as `cli_process::KillOnDrop` does (the Claude
 and Codex backends run their CLI through `cli_process::stream_lines`,
-which guards it, and the art backends through `art::process`).
+which guards it, and the art backends and Play Mode's bots through
+`art::process`). Killing a CLI kills what it started too
+(`cli_process::Process`: a process group of its own on Unix, a job object
+on Windows), so a stopped request really stops rather than finishing on
+the user's plan: npm's `codex` is `node` running the real `codex`. That
+holds for Stop, a timeout, pausing or closing a draft, leaving or closing
+a game, quitting (the app's quit hook calls `cli_process::kill_all`) and a
+signal that ends the app, such as Ctrl-C in the terminal running a
+subcommand.
 
 For example, an Anthropic API backend (`agent/anthropic_api.rs`) using
 `ANTHROPIC_API_KEY`:

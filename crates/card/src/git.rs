@@ -6,12 +6,17 @@
 use std::process::{Command, Output};
 
 /// A `git` command that reads no system or global config and no index
-/// from the environment, and runs no hooks, signs nothing, keeps line
-/// endings as written and writes paths unquoted. Callers add the
-/// repository and what else they need.
+/// or pathspec settings from the environment, and runs no hooks, signs
+/// nothing, keeps line endings as written and writes paths unquoted.
+/// Callers add the repository and what else they need.
 pub fn command() -> Command {
     let mut command = crate::platform::command("git");
-    command.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").env_remove("GIT_INDEX_FILE").args([
+    command.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").env_remove("GIT_INDEX_FILE");
+    // Pathspecs as the app writes them (`:(exclude,literal)…`, `card::app_dir`).
+    for name in ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"] {
+        command.env_remove(name);
+    }
+    command.args([
         "-c",
         "core.hooksPath=/dev/null",
         "-c",

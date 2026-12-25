@@ -258,10 +258,11 @@ builds.
 
 **Pick order** ranks cards by what people picked, or by what LLMs picked.
 The combined order is people's: LLM picks never move a card past one
-people ranked differently, they only break ties. Two cards people picked
-equally often are ordered by the LLMs, and cards no person has been
-offered yet sit in the middle, level with a card picked as often as
-passed, in the LLMs' order among themselves. Non-LLM bots pick by fixed
+people ranked differently, they only break ties. Because early picks
+count more, two cards are level mostly when people always took them,
+never took them, or have not been offered them yet. Those the LLMs
+order: cards no person has been offered sit in the middle, level with a
+card picked as often as passed, in the LLMs' order among themselves. Non-LLM bots pick by fixed
 rules, so their picks say nothing about the cards: they are never ranked
 and never counted as LLM picks, even when they finish an LLM draft. Historical human picks are
 from seat one across the set's drafts, not restricted to the current user.
@@ -324,7 +325,9 @@ lists the latest games of both to resume:
 **Who plays.** Each seat of **New game** is you, another person at the
 same keyboard, the **Non-LLM bot** (scripted, free, no provider) or an
 **LLM bot** (the model picked). Name the players there; the defaults are
-"You", "Player 2" and the bot's kind. Between two people, **Tab** turns
+your first name (from your GitHub account or git's user.name), else
+"Player 1" and "Player 2", and the bot's kind, so the log reads "Ann draws
+a card". Between two people, **Tab** turns
 the table; it can cover the table until the next player is ready, or show
 both hands. The Non-LLM bot casts no instants or sorceries and never
 carries out card text, so its games say little about balance.
@@ -337,44 +340,59 @@ the table; a rejected play is retried once. It may stop to see what it
 drew and play on, at most three batches in a row. Its entries appear one
 at a time, and the turn strip says what it waits for ("Opponent is
 thinking · tactician · 12 s"); the game bar counts the requests this turn
-and this game. Its reasons and plan show in Replay or with **Show bot
-reasoning**.
+and this game. Its reasons and plan show with **Show bot reasoning**, and
+in the Replay of a finished game: Replay of a game still on shows only
+your view, as the table does, and both hands once it is over.
 
-**What it costs.** A move is usually 2 requests (its play and the judge),
-3 at its first move in a turn, 1 when it only passes, and at most 16; a
-turn of its own is usually about 5, and a game is dozens of requests. New
-Game shows this before **Start**. Provider limits and charges may apply.
+**What it costs.** A move (from getting the table to handing it back) is
+usually 2 requests, its play and the judge, and 1 when it only passes,
+talks or ends the turn. Its first move in each turn, its own or yours,
+adds 1 for a plan update: 3 for a play, 2 for a pass. Untapping and
+drawing at the start of its turn is free. A rejected play or stopping to
+see what it drew adds more, up to 16 for one move. A turn is several
+moves, and a game is dozens of requests. New Game shows this before
+**Start**. Provider limits and charges may apply.
 It never spends a request you didn't start: a saved game reopens paused
 (**Resume the LLM opponent**), **Pause the LLM opponent** stops after the
 reply in flight and goes on from there, and a failure (a timeout, no CLI,
 a changed model, a reply it can't read) stops with **Retry** and **Let
 the Non-LLM bot take this move**, never retrying by itself. A takeback,
-your move that changes the table, leaving the table or closing the game
-drops the reply in flight, and nothing of it is recorded; chat doesn't.
+your move that changes the table, leaving the table (Replay, Statistics,
+another page) or closing the game drops the reply in flight, and nothing
+of it is recorded; chat doesn't. Then the bot waits ("The opponent's move
+was interrupted · Resume"): going on, and paying for that move again, is
+your click. Bots playing each other (two LLM bots, or one against the
+Non-LLM bot) stop after 5 moves without you and wait for **Resume the
+bots**, so at most 5 moves' worth of requests go out without a click; New
+Game says so when no seat is a person.
 
 **The judge.** Right-click a log entry for **Ask Judge** (1 request): the
 ruling (legal or not, the rule, the fix) shows under the entry, with
-**Take Back to Here** when it says your play wasn't legal. It never
-blocks anything. **Judge comments** in the log's header (off by default,
+**Take Back to Here** when it says your play wasn't legal. The judge
+rules from what you saw at that moment, even on the bot's move, and the
+ruling is yours. It never blocks anything. **Judge comments** in the log's header (off by default,
 remembered per game) has the judge look at your plays without being
 asked: 1 request for each play that puts a card on the stack or the
 battlefield, attacks or blocks, and that the free rules hints said
-nothing about. Off, nothing is sent. **Hints** (on by default) shows the
+nothing about. Off, nothing is sent: turning it off drops the comments
+still waiting, and a play taken back is never put to the judge. **Hints** (on by default) shows the
 free local rules hints under log lines.
 
 **The coach and the review.** **What Would You Do?** asks the coach about
 the seat you're playing (1 request); its advice is private to that seat
 while the game is on. Once a game is over, **Review** ▸ **Review This
 Game** (1 request) writes a look back at it, saved with the game and
-shown from its row on the Games page. The judge, coach and reviewer use
+shown from its row on the Games page while the game is over: it names
+both hands, so taking the concession back hides it again. The judge, coach and reviewer use
 the LLM bot's model, else the connected one; with no AI connected they
-are off. Their prompts are in **Help ▸ AI Prompts**.
+are off, with a **Set Up AI…** link that opens that page in an editor
+window. Their prompts are in **Help ▸ AI Prompts**.
 
 **What is private.** Each request holds only what its seat may know: its
 own hand, the public zones, its narration of the log. While the game is
 on the other seat never sees your hand, the coach's advice to you or a
-bot's reasons, plans and rejected proposals; rulings you ask for are
-public.
+bot's reasons, plans and rejected proposals, nor a note on a card it
+can't see; rulings you ask for are public.
 
 **Statistics.** **Saved games ▸ Statistics** reads the folder's games:
 results (finished and not, on the play and on the draw, by deck colors,
@@ -391,13 +409,74 @@ view state in `.mtg/game-view.toml`, not in the game file.
 ## Constructed
 
 Constructed decks belong to no set: they are files in the Play library's
-`decks/` folder, naming each card by its set's code (`4 SWE:shock`), and
-they may use the cards of every set in the constructed pool
-([choosing sets](#choosing-sets)). Home's **Constructed** area lists them
-with their card counts and colors, and the hints of a deck that names a
-set outside the pool. **New Deck** and a deck's name open the **Decks**
-page, where the deck builder is being built; until it arrives, the page
-says so. Constructed games are played on the [Games](#games) page.
+`decks/` folder ([deck files](deck-format.md)), naming each card by its
+set's code (`4 SWE:shock`), built from the cards of every set in the
+constructed pool ([choosing sets](#choosing-sets)). Home's
+**Constructed** area lists them with their card counts and colors;
+**New Deck** and a deck's name open the **Decks** page. Constructed games
+are played on the [Games](#games) page.
+
+**Decks** lists the library's decks with their card counts, colors and
+first hint; a deck whose file doesn't read says why. **New Deck** asks for
+a name and opens the builder; click a deck to build it. Right-click a deck
+for **Open**, **Play This Deck**, **Rename…**, **Duplicate** (name the copy
+right away) and **Delete**, which asks nothing: the deck goes to the
+library's archive, and **Recently Deleted** under the list restores it.
+Each of these is a step in the library's history ("Rename deck Burn to
+Fire").
+
+The builder has three columns:
+
+- **The pool**, on the left: every card of the sets in the constructed
+  pool, tokens left out, each showing how many copies the deck holds.
+  Search names, type lines and rules text; filter by color and mana
+  value, and under **More Filters** by type, rarity and set; sort by
+  name, mana value, color or set. It draws only the rows in view, so a
+  pool of a thousand cards scrolls as fast as a small one. With no set in
+  the pool, or no cards in its sets, it says so: pick sets under
+  **Constructed** on Home. It follows the sets: a card edited, added or
+  deleted, or a set turned on or off on Home, shows within a few seconds.
+- **The deck area**, in the middle: the main deck and the sideboard, each
+  a row of columns of overlapping cards as in the draft's deck area. A
+  card's copies are one stack, with its count and − / + under its name.
+  **By mana cost** and **By color** lay an area out; drag a stack up or
+  down its column, to another column or to the empty column at the end,
+  and that area is **Custom**; the deck file keeps its columns. Add a
+  card by double-clicking it in the pool (to the main deck), by dragging
+  it into a column, or from its right-click menu (**Add to Main Deck**,
+  **Add to Sideboard**, **Edit Card**). Dragging a stack to the other part
+  moves one copy, dragging it back to the pool takes one out, and a
+  double-click moves one across. A stack's right-click menu has **Add
+  One**, **Remove One**, **Remove All**, **Move to Sideboard** (or **Main
+  Deck**; **Move One …** and **Move All …** with several copies) and **Edit
+  Card**. **Basics** adds and removes ordinary basic lands, which show as
+  stacks in the main deck; **Suggest Lands** sets them to make a 60-card
+  deck, by the colored mana symbols of its spells.
+- **The preview**, on the right: the card last hovered over, large, with
+  its type line, rules text, set and how many the deck holds; below it,
+  the deck's notes. In a narrow window the card floats beside the cards
+  while the pointer is on one, and the notes go under the sideboard.
+
+Always in view above the deck area: the main deck's and the sideboard's
+counts, lands and creatures, the mana curve, the spells by color, and
+hints: more than four copies of a card, a main deck under 60 cards, a
+sideboard over 15, a card the pool doesn't have (its set turned off,
+missing, or unknown). Hints never stop you saving or playing.
+
+Type the deck's name at the top: that renames the deck, not its file.
+**Notes** say what the deck is trying to do; an LLM opponent playing the
+deck is told them. **Draw Seven** (or H) shows a sample hand from the main
+deck, a new one each time; Escape puts it away. **Play This Deck** opens
+the constructed Games page's New Game with the deck in seat 1: pick the
+opponent's deck and who plays it, and start.
+**Edit Card** opens the card's file in an editor of its set.
+
+The builder saves each change half a second after the last one (at once
+when you go back to the decks or open another), and the library records
+the deck in its history once the edits settle ("Save deck Burn"). When
+the deck's file changes on disk while it is open (a hand edit, another
+app), the builder reads it again, unless edits of yours wait to be
+saved: those are kept, saved over it, and the builder says so.
 
 ## Where things are saved
 
@@ -455,24 +534,54 @@ progress, nor a game.
   So when a draft is dealt, the app first records those files in the
   set's history if they changed since the last version (only those, as
   the editor would record them anyway), and the draft file keeps that
-  version's commit id (`commit` in its deal). A game keeps the version
-  of its set when it starts (`commit`; a constructed game one per set
-  code, `set_commits`).
-- While nothing the draft's cards are drawn from has changed since, they
-  are drawn from the set itself. Once something has (an art file is
-  painted over, the template, `set.toml` or a keyword is edited), the
-  app writes the files those cards need, as they were, to
+  version's commit id (`commit` in its deal). The Start button says
+  "Dealing…" meanwhile; if the history takes more than five seconds, the
+  draft is dealt without a version.
+- A game keeps the version of its set when it starts (`commit`), dealt
+  the same way. A game of two decks from one draft keeps the draft's
+  version instead, with the set's tokens as of that version and the
+  keywords as the draft dealt them, so a card edited since the draft
+  shows its old text and its old art together (if that version's
+  tokens can't be read, they are the set's as it is now). A constructed
+  game keeps one version per set its cards come from (`set_commits`, by
+  set code), and each card is drawn from its own set's; added basic
+  lands and made-up tokens are drawn as before.
+- While nothing the cards are drawn from has changed since, they are
+  drawn from the set itself. Once something has (an art file is painted
+  over, the template, `set.toml` or a keyword is edited), the app writes
+  the files those cards need, as they were, to
   `.mtg/snapshots/<commit>/` in the set and draws the cards from there.
   A new art version, or a card pointed at another one, changes nothing:
-  the dealt card keeps the art it was dealt with.
+  the dealt card keeps the art it was dealt with. A meld card's back
+  drawn from another card keeps the art that card named.
+- The app compares the set with a draft's or game's version in the
+  background: opening one, its cards show the set as it is now for a
+  moment, then as dealt.
 - Snapshots are a cache in `.mtg/`, never recorded or synced. Whenever
-  one is written, those no draft or game names are deleted, and so are
-  those unused for 30 days; past 1 GiB in all, the least recently used go
-  first. A draft whose snapshot was deleted writes it again when opened.
+  one is written, those no draft or game of the set names are deleted
+  once unused for an hour (a constructed game's is named only in the
+  Play library), and so are those unused for 30 days; past 1 GiB in
+  all, the least recently used go first. One a draft or game is drawn
+  from is never deleted. A draft whose snapshot was deleted writes it
+  again when opened.
+- Nothing put in a set's `.mtg/` by someone else is followed or used: a
+  set from GitHub could carry files there. A `.mtg` that is a link is
+  never followed; inside it, a link or file where a snapshot's
+  folder belongs is replaced by a folder, and a snapshot keeps only the
+  files the app checked against the version; a set whose repository
+  records files under `.mtg/` gets no snapshots.
 - Drafts and games from before versions were kept, and those dealt in a
   set whose history couldn't record one (no git, a read-only folder),
-  are drawn from the set as it is now, as before. Files a sync conflict
-  holds back are never recorded, so cards follow those as they are until
-  the conflict is settled. In a set opened from GitHub, old versions
-  download when first needed; offline, the current file stands in until
-  the draft is opened again.
+  are drawn from the set as it is now, as before, and a line on the
+  draft table or the game table says so ("Not pinned to a set version:
+  …"). Files a sync conflict holds back are never recorded, so cards
+  follow those as they are until the conflict is settled. In a set an
+  editor of this app has open, the deal is recorded through that
+  editor's history; in a set another app has open, nothing is recorded:
+  the deal keeps the newest version, and the changed files its cards use
+  are followed as they are (`live` in the deal or game), as are files
+  that keep changing while the deal is recorded. In a set opened from
+  GitHub, old versions download when first needed, a minute at most;
+  offline, the current file stands in, the table's line says how many,
+  and the old version shows when the draft is opened again online. A
+  file this disk can't hold is left out, and the line says so.

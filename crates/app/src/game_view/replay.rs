@@ -1,5 +1,8 @@
-//! Replay: any moment of a game, read-only, both hands open. Scrub with
-//! the bar or ← and →, or click a log entry to see its moment.
+//! Replay: any moment of a game, read-only. Scrub with the bar or ← and
+//! →, or click a log entry to see its moment. A finished game's replay
+//! shows both hands and every bot's reasons; one still on (a closed game
+//! too: it can be reopened) shows exactly the viewer's view, as the table
+//! does, reasons only with "Show bot reasoning".
 use super::object::Mode;
 use super::{pages::*, *};
 
@@ -7,11 +10,22 @@ use super::{pages::*, *};
 const SEGMENTS: usize = 240;
 
 impl GameView {
-    /// Replay the open game at `pos` entries (default: the end).
+    /// Whether the replay shows everything: once a concession has ended
+    /// the game, never while it is on.
+    pub(crate) fn full_replay(&self) -> bool {
+        self.state.loser.is_some()
+    }
+
+    /// Replay the open game at `pos` entries (default: the end). Not while
+    /// the table is covered for the next player in a game of two people.
     pub(crate) fn show_replay(&mut self, pos: Option<usize>) {
         let Some(game) = self.game.clone() else { return };
+        if self.covered {
+            return;
+        }
         self.stop();
-        self.replay_lines = self.narrate(&game, None);
+        let viewer = (!self.full_replay()).then_some(self.viewer);
+        self.replay_lines = self.narrate(&game, viewer);
         self.page = Page::Replay;
         self.clear_table();
         self.covered = false;
@@ -103,13 +117,15 @@ impl GameView {
                 Ok(())
             }))
             .child(note(format!("{} of {len}   ·   Turn {turn}", self.pos), cx))
+            .child(note(if self.full_replay() { "Both hands" } else { "Your view" }, cx).text_color(c.text_accent))
             .child(bar)
     }
 
     pub(super) fn replay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(game) = self.game.clone() else { return div() };
         let state = self.replay_state.clone();
-        let d = self.dims(true, window, cx);
+        let full = self.full_replay();
+        let d = self.dims(full || (self.show_both && self.two_humans()), window, cx);
         let c = theme::colors(cx);
         let main = stack()
             .gap_0()
@@ -119,11 +135,7 @@ impl GameView {
             .child(self.game_bar(&game, d.narrow, cx))
             .child(self.scrubber(&game, cx))
             .child(self.board(&game, &state, &d, Mode::Replay, window, cx))
-            .child(
-                note("Replay shows both hands and every bot’s reasons. ← → step, Esc returns to the table.", cx)
-                    .px_3()
-                    .py_1(),
-            );
+            .child(note(replay_note(full), cx).px_3().py_1());
         let rail = stack()
             .gap_0()
             .w(px(d.rail))
@@ -135,5 +147,14 @@ impl GameView {
             .child(self.inspector(&game, &state, &d, Mode::Replay, window, cx))
             .child(self.replay_log(&game, cx));
         div().flex().flex_row().size_full().min_h_0().child(main).child(rail)
+    }
+}
+
+/// What a replay shows, under its table.
+fn replay_note(full: bool) -> &'static str {
+    if full {
+        "A finished game: both hands and every bot’s reasons. ← → step, Esc returns to the table."
+    } else {
+        "A game still on: your view, as the table showed it. Both hands and the bots’ reasons show once it is over. ← → step, Esc returns to the table."
     }
 }

@@ -65,7 +65,8 @@ impl Slot {
     }
 
     /// A slot as written; anything else (a number, a line with a count,
-    /// an unknown land) is `None`, and left out.
+    /// an unknown land, a kind of a newer version) is `None`: it is kept
+    /// where it was and never drawn ([`Area`]).
     fn from_value(value: &toml::Value) -> Option<Slot> {
         match value {
             toml::Value::String(key) => {
@@ -90,11 +91,35 @@ pub struct Area {
     pub columns: Vec<Vec<Slot>>,
     /// Fields this version doesn't know are kept as they were.
     extra: toml::Table,
+    /// A sort this version doesn't know (a newer one's), as written: the
+    /// area shows as [`Sort::Custom`] with its columns, and the sort is
+    /// written back until the area is sorted or arranged here.
+    unknown_sort: Option<toml::Value>,
+    /// Entries of the columns that aren't slots this version knows, each
+    /// with its column and its place in it as written: never drawn, and
+    /// written back in place until the area is sorted.
+    unknown_slots: Vec<(usize, usize, toml::Value)>,
 }
 
 impl Area {
     fn is_default(&self) -> bool {
-        self.sort == Sort::Cost && self.extra.is_empty()
+        self.sort == Sort::Cost && self.extra.is_empty() && self.unknown_sort.is_none()
+    }
+
+    /// Sorts the area by `sort` or (`Sort::Custom`) marks it arranged by
+    /// hand here: a sort of a newer version is forgotten, and a sorted
+    /// area keeps no columns of its own, so neither entries it didn't know.
+    fn set_sort(&mut self, sort: Sort) {
+        self.sort = sort;
+        self.unknown_sort = None;
+        if sort != Sort::Custom {
+            self.unknown_slots.clear();
+        }
+    }
+
+    /// The area as `columns`, keeping what this version didn't know.
+    fn with_columns(&self, columns: Vec<Vec<Slot>>) -> Area {
+        Area { columns, ..self.clone() }
     }
 
     /// The column and position of `slot`.
@@ -124,27 +149,52 @@ impl Area {
 
     fn to_value(&self) -> toml::Value {
         let mut table = self.extra.clone();
-        table.insert("sort".into(), self.sort.key().into());
+        let sort = self.unknown_sort.clone().unwrap_or_else(|| self.sort.key().into());
+        table.insert("sort".into(), sort);
         if self.sort == Sort::Custom {
-            let column = |col: &Vec<Slot>| toml::Value::Array(col.iter().map(Slot::to_value).collect());
-            table.insert("columns".into(), toml::Value::Array(self.columns.iter().map(column).collect()));
+            let mut columns: Vec<Vec<toml::Value>> =
+                self.columns.iter().map(|col| col.iter().map(Slot::to_value).collect()).collect();
+            // Entries this version didn't know go back where they were (a
+            // column since merged away: the last).
+            for (column, index, value) in &self.unknown_slots {
+                if columns.is_empty() {
+                    columns.push(Vec::new());
+                }
+                let col = &mut columns[(*column).min(self.columns.len().max(1) - 1)];
+                col.insert((*index).min(col.len()), value.clone());
+            }
+            let columns = columns.into_iter().map(toml::Value::Array).collect();
+            table.insert("columns".into(), toml::Value::Array(columns));
         }
         toml::Value::Table(table)
     }
 
-    /// Never fails: what doesn't read is left out, and an unknown sort is
-    /// by mana cost.
+    /// Never fails: what doesn't read is left out, and a sort this
+    /// version doesn't know shows as arranged by hand, it and the entries
+    /// of the columns it doesn't know kept as they were.
     fn from_value(value: toml::Value) -> Area {
         let toml::Value::Table(mut table) = value else { return Area::default() };
-        let sort = table.remove("sort").and_then(|sort| sort.as_str().and_then(Sort::from_key)).unwrap_or_default();
-        let columns = match table.remove("columns") {
-            Some(toml::Value::Array(columns)) if sort == Sort::Custom => columns
-                .iter()
-                .filter_map(|col| Some(col.as_array()?.iter().filter_map(Slot::from_value).collect()))
-                .collect(),
-            _ => Vec::new(),
+        let (sort, unknown_sort) = match table.remove("sort") {
+            None => (Sort::Cost, None),
+            Some(value) => match value.as_str().and_then(Sort::from_key) {
+                Some(sort) => (sort, None),
+                None => (Sort::Custom, Some(value)),
+            },
         };
-        Area { sort, columns, extra: table }
+        let (mut columns, mut unknown_slots) = (Vec::new(), Vec::new());
+        if let (Some(toml::Value::Array(raw)), Sort::Custom) = (table.remove("columns"), sort) {
+            for entries in raw.iter().filter_map(toml::Value::as_array) {
+                let mut column = Vec::new();
+                for (index, value) in entries.iter().enumerate() {
+                    match Slot::from_value(value) {
+                        Some(slot) => column.push(slot),
+                        None => unknown_slots.push((columns.len(), index, value.clone())),
+                    }
+                }
+                columns.push(column);
+            }
+        }
+        Area { sort, columns, extra: table, unknown_sort, unknown_slots }
     }
 }
 
@@ -381,7 +431,7 @@ impl DeckFile {
             } else {
                 sorted(wanted, from.sort, cards)
             };
-            *out.area_mut(part) = Area { sort: from.sort, columns, extra: from.extra.clone() };
+            *out.area_mut(part) = from.with_columns(columns);
         }
         out
     }
@@ -391,18 +441,17 @@ impl DeckFile {
     /// were written, side by side; lines that don't read go last.
     fn keep_layout(&mut self, shown: DeckLayout) {
         for part in [Part::Main, Part::Sideboard] {
-            let order: Vec<&str> = shown
-                .area(part)
-                .columns
-                .iter()
-                .flatten()
-                .filter_map(|slot| match slot {
-                    Slot::Card(key) => Some(key.as_str()),
-                    Slot::Basic(_) => None,
-                })
-                .collect();
+            let mut order: HashMap<&str, usize> = HashMap::new();
+            let cards = shown.area(part).columns.iter().flatten().filter_map(|slot| match slot {
+                Slot::Card(key) => Some(key.as_str()),
+                Slot::Basic(_) => None,
+            });
+            for key in cards {
+                let next = order.len();
+                order.entry(key).or_insert(next);
+            }
             let rank = |text: &String| match Line::parse(text) {
-                Ok(line) => order.iter().position(|key| *key == line.key()).unwrap_or(order.len()),
+                Ok(line) => order.get(line.key().as_str()).copied().unwrap_or(order.len()),
                 Err(_) => usize::MAX,
             };
             let mut list = self.list(part).clone();
@@ -424,7 +473,7 @@ impl DeckFile {
     pub fn sort_area(&mut self, part: Part, sort: Sort, cards: &BTreeMap<String, Card>) {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
-        area.sort = sort;
+        area.set_sort(sort);
         if sort != Sort::Custom {
             area.columns = sorted(area.columns.drain(..).flatten().collect(), sort, cards);
         }
@@ -445,7 +494,7 @@ impl DeckFile {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
         area.move_to(slot, column, index)?;
-        area.sort = Sort::Custom;
+        area.set_sort(Sort::Custom);
         self.keep_layout(shown);
         Ok(())
     }
@@ -490,7 +539,7 @@ impl DeckFile {
             // the pointer even when adding it would sort the columns anew.
             let mut shown = self.shown_layout(cards);
             let area = shown.area_mut(to);
-            area.sort = Sort::Custom;
+            area.set_sort(Sort::Custom);
             match area.find(slot) {
                 Some(_) => area.move_to(slot, column, index)?,
                 None => area.insert_at(slot.clone(), column, index),

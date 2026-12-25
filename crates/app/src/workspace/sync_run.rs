@@ -5,6 +5,8 @@
 //! others' changes, and on Sync Now (the cloud). Syncs run in the
 //! background; files they bring in reach the open tabs through the
 //! watcher. A merge that needs a person opens the Resolve changes tab.
+//! What a sync left out of the app's own `.mtg/` (`sync::app_dir`) is
+//! told in the status bar.
 
 use std::time::{Duration, SystemTime};
 
@@ -239,6 +241,10 @@ impl Workspace {
             Outcome::Offline(_) => self.sync.problem = Some(Problem::Offline),
             Outcome::Refused(err) => self.sync.problem = Some(Problem::SignIn(err)),
             Outcome::Failed(err) => self.sync.problem = Some(Problem::Failed(err)),
+        }
+        // What the clone or a sync left out of the app's own folder.
+        if let Some(text) = sync::app_dir::describe(&sync::app_dir::take_left_out(&self.root(cx))) {
+            self.notice = Some(text.into());
         }
         self.refresh_sync_status(cx);
         if auto_sync() && self.is_shared(cx) {

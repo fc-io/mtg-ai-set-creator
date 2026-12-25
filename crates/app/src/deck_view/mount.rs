@@ -2,7 +2,7 @@
 //! library and mounted in its slot ([`DraftView::mount_deck_builder`]),
 //! its events handled there. Edit Card opens the card in an editor as
 //! the draft's does ([`DraftEvent::Open`]); Play This Deck opens the
-//! constructed Games page.
+//! constructed Games page's New Game with the deck in seat 1.
 use super::{DeckEvent, DeckView};
 use crate::draft_view::{DraftEvent, DraftView};
 use gpui_kit::*;
@@ -19,9 +19,12 @@ impl DraftView {
             // the library's changes with the rest.
             DeckEvent::Changed => cx.notify(),
             DeckEvent::EditCard(path) => cx.emit(DraftEvent::Open(path.clone())),
-            // The Games page's New Game offers the library's decks; the
-            // table can't be handed this one to put in seat 1 yet.
-            DeckEvent::Play(_stem) => this.open_constructed_games(cx),
+            DeckEvent::Play(stem) => {
+                this.open_constructed_games(cx);
+                if let Some(games) = this.constructed_games().cloned() {
+                    games.update(cx, |games, _| games.setup_with_deck(stem));
+                }
+            }
         })
         .detach();
         self.mount_deck_builder(decks.into(), cx);

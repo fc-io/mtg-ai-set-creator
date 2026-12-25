@@ -10,10 +10,15 @@
 //!
 //! It never spends a request nobody asked for: a reopened game starts
 //! paused, a failure waits for Retry (or the Non-LLM bot) and Pause stops
-//! after the reply in flight, keeping the move to go on from there. A
+//! after the reply in flight, keeping the move to go on from there. Bots
+//! playing each other stop after [`MAX_MOVES`] moves without a person
+//! and wait for Resume. Every seat is driven alike: two LLM seats, each
+//! on its own model, pause, fail and resume as one opponent does. A
 //! takeback, a person's move that changes the table, leaving the table
 //! or closing the game drops the reply in flight (the epoch); talk (chat,
-//! the judge, the coach) doesn't.
+//! the judge, the coach) doesn't. A move dropped for any reason but Close
+//! leaves the bots held ([`Why::Interrupted`]): going on would pay for it
+//! again, so that is the person's click.
 use super::*;
 use crate::game_llm::Transport;
 use card::game::bot::{self, Outcome, Request, Role, Step, Turn};
@@ -25,6 +30,22 @@ use std::time::{Duration, Instant};
 /// above the pipeline's own bound (its tactician batches and the start
 /// of its turn): a bug can never loop requests.
 pub(crate) const MAX_BATCHES: usize = bot::MAX_BATCHES + 2;
+
+/// Bot moves (a seat's batches until it hands over), LLM or Non-LLM, since
+/// a person last acted or pressed Resume, before every bot waits: what
+/// bots playing each other may spend without a click is this many moves,
+/// at most [`bot::MAX_REQUESTS`] each.
+pub(crate) const MAX_MOVES: usize = 5;
+
+/// Why the bots wait, when it isn't a plain Pause or a reopened game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Why {
+    /// They played [`MAX_MOVES`] moves without a person.
+    Moves,
+    /// An LLM move was dropped (the person acted, left the table, …):
+    /// going on would pay for it again.
+    Interrupted,
+}
 
 /// A move stopped by Pause between two requests.
 struct Parked {
@@ -49,8 +70,14 @@ pub(crate) struct Ai {
     pub failure: Option<String>,
     /// The table's turn number and the requests sent in it.
     pub turn_requests: (usize, usize),
-    /// The seat whose batches ran in a row, and how many.
+    /// The seat whose batches ran in a row in its move, and how many.
     batches: (usize, usize),
+    /// Bot moves since a person acted or pressed Resume.
+    pub moves: usize,
+    /// Why they wait, said in the strip.
+    pub why: Option<Why>,
+    /// An LLM move is under way: its requests are spent or in flight.
+    pub live: bool,
     ticker: Option<Task<()>>,
 }
 
@@ -65,6 +92,9 @@ impl Ai {
             failure: None,
             turn_requests: (0, 0),
             batches: (0, 0),
+            moves: 0,
+            why: None,
+            live: false,
             ticker: None,
         }
     }
@@ -78,11 +108,30 @@ impl Ai {
         self.failure = None;
         self.turn_requests = (0, 0);
         self.batches = (0, 0);
+        self.moves = 0;
+        self.why = None;
+        self.live = false;
     }
 
-    /// A person acted: the opponent's run of batches starts over.
+    /// An LLM move was under way and is dropped: hold the bots, so the
+    /// person decides whether to pay for it again.
+    pub(crate) fn interrupt(&mut self) {
+        if std::mem::take(&mut self.live) {
+            self.held = true;
+            self.why = Some(Why::Interrupted);
+        }
+    }
+
+    /// A person acted: the bots' count of moves starts over.
     pub(crate) fn person_acted(&mut self) {
         self.batches = (0, 0);
+        self.moves = 0;
+    }
+
+    /// A bot handed the table over: one move more.
+    pub(crate) fn end_move(&mut self) {
+        self.batches = (0, 0);
+        self.moves += 1;
     }
 
     /// Count a batch of `seat`'s; `false` once it has had [`MAX_BATCHES`]
@@ -115,7 +164,39 @@ fn chunks(entries: Vec<Entry>) -> Vec<Vec<Entry>> {
 }
 
 impl GameView {
-    /// The model the game's LLM seat plays with, if it has one.
+    /// The seat to act and its model, while it is an LLM seat and the
+    /// game is on: the one Pause, Retry and the failure strip are about.
+    pub(crate) fn acting_llm(&self) -> Option<(usize, String)> {
+        let game = self.game.as_ref()?;
+        let seat = self.state.priority;
+        match &game.players.get(seat)?.control {
+            Control::Llm(model) if self.state.loser.is_none() => Some((seat, model.clone())),
+            _ => None,
+        }
+    }
+
+    /// Whether the table shows the bots' Pause and Resume: an LLM seat
+    /// (requests to stop), or nobody but bots (they wait every few moves).
+    pub(crate) fn has_bots(&self) -> bool {
+        self.game.as_ref().is_some_and(|g| {
+            g.players.iter().any(|p| matches!(p.control, Control::Llm(_)))
+                || g.players.iter().all(|p| p.control != Control::Human)
+        })
+    }
+
+    /// A person plays a seat of the open game.
+    pub(crate) fn has_person(&self) -> bool {
+        self.game.as_ref().is_some_and(|g| g.players.iter().any(|p| p.control == Control::Human))
+    }
+
+    /// The bots have played [`MAX_MOVES`] moves without a person: every
+    /// one of them waits for Resume.
+    pub(super) fn hold_bots(&mut self) {
+        self.ai.held = true;
+        self.ai.why = Some(Why::Moves);
+    }
+
+    /// The first LLM seat's model: the judge, coach and reviewer use it.
     pub(crate) fn llm_seat(&self) -> Option<(usize, String)> {
         let game = self.game.as_ref()?;
         (0..SEATS).find_map(|seat| match &game.players[seat].control {
@@ -165,17 +246,16 @@ impl GameView {
     pub(super) fn llm_failed(&mut self, why: String) {
         self.busy = false;
         self.job = None;
+        self.ai.live = false;
         self.ai.thinking = None;
         self.ai.pausing = false;
         self.ai.failure = Some(why);
     }
 
     /// Let the LLM seat act if it holds priority: from a parked move if
-    /// the table is as it was, else a new [`Turn`].
+    /// the table is as it was, else a new [`Turn`]. [`Self::drive`] has
+    /// checked that the bots may play.
     pub(super) fn drive_llm(&mut self, seat: usize, model: String, cx: &mut Context<Self>) {
-        if self.ai.held || self.ai.failure.is_some() {
-            return;
-        }
         let Some(game) = self.game.clone() else { return };
         if !self.ai.note_batch(seat) {
             self.ai.failure = Some(format!(
@@ -185,6 +265,7 @@ impl GameView {
         }
         let parked = self.ai.parked.take().filter(|p| p.seat == seat && p.snapshot.log == game.log);
         self.busy = true;
+        self.ai.live = true;
         self.notice.clear();
         let epoch = self.epoch;
         self.job = Some(cx.spawn(async move |this, cx| {
@@ -247,11 +328,16 @@ impl GameView {
                 }
                 v.busy = false;
                 v.job = None;
+                v.ai.live = false;
+                if handed_over {
+                    v.ai.end_move();
+                }
                 let holds = v.state.priority == seat && v.state.loser.is_none();
                 if std::mem::take(&mut v.ai.pausing) {
                     v.ai.held = true;
-                } else if handed_over && holds {
-                    // Handed over to itself: wait for the person.
+                } else if handed_over && holds && v.has_person() {
+                    // Handed over to itself: wait for the person. With
+                    // nobody but bots it plays on, within the cap on moves.
                     v.ai.held = true;
                     v.notice = "The LLM opponent is done. Your move.".into();
                 } else {
@@ -265,31 +351,31 @@ impl GameView {
         }));
     }
 
-    /// Pause: now if nothing is in flight, else after its reply.
+    /// Pause every bot: an LLM seat's move in flight stops after its reply
+    /// (and goes on from there at Resume), a Non-LLM bot after its move.
     pub(crate) fn pause_llm(&mut self) {
-        if self.busy && self.llm_seat().is_some_and(|(seat, _)| self.state.priority == seat) {
+        self.ai.held = true;
+        if self.busy && self.acting_llm().is_some() {
             self.ai.pausing = true;
-        } else {
-            self.ai.held = true;
         }
     }
 
-    /// Resume (or Retry): the opponent goes on, from a parked move if the
-    /// table is as it left it.
+    /// Resume (or Retry): the bots go on, from a parked move if the table
+    /// is as it left it, with their count of moves started over.
     pub(crate) fn resume_llm(&mut self, cx: &mut Context<Self>) {
         self.ai.held = false;
         self.ai.pausing = false;
         self.ai.failure = None;
-        self.ai.batches = (0, 0);
+        self.ai.why = None;
+        self.ai.person_acted();
         self.error = None;
         self.drive(cx);
     }
 
     /// "Let the Non-LLM bot take this move": the scripted opponent plays
-    /// the LLM seat's move once, recorded as its own.
+    /// the acting LLM seat's move once, recorded as its own.
     pub(crate) fn local_move(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let (seat, _) = self.llm_seat().context("This game has no LLM opponent.")?;
-        ensure!(self.state.priority == seat, "It isn’t the LLM opponent’s move.");
+        let (seat, _) = self.acting_llm().context("It isn’t an LLM bot’s move.")?;
         self.stop();
         self.ai.failure = None;
         self.ai.parked = None;
@@ -358,6 +444,7 @@ async fn think(
                     v.ai.parked = Some(Parked { seat, turn, request, snapshot });
                     v.ai.pausing = false;
                     v.ai.held = true;
+                    v.ai.live = false;
                     v.busy = false;
                     v.job = None;
                     cx.notify();

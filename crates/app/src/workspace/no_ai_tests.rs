@@ -206,3 +206,25 @@ fn one_click_fix_all_works_and_the_agents_is_locked(cx: &mut TestAppContext) {
     assert!(text.contains("When this creature enters, draw a card."), "{text}");
     assert!(!setup_open(&workspace, cx));
 }
+
+/// Play Mode's Set Up AI links (a new event's and the game table's) open
+/// the page in the set's editor window, which comes forward.
+#[gpui_kit::test]
+fn play_modes_set_up_ai_link_opens_the_page_in_an_editor_window(cx: &mut TestAppContext) {
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let handle = workspace.update_in(cx, |this, window, cx| {
+        this.open_drafts(window, cx);
+        super::drafts::play_mode(cx).unwrap().0
+    });
+    cx.run_until_parked();
+    assert!(!setup_open(&workspace, cx));
+    let mut play = VisualTestContext::from_window(handle, cx);
+    play.update(|_, cx| {
+        assert!(crate::game_view::editor_window(&root, cx).is_some(), "an editor window: the link shows");
+        crate::game_view::open_set_up_ai(&root, cx).unwrap();
+    });
+    cx.run_until_parked();
+    assert!(setup_open(&workspace, cx));
+}

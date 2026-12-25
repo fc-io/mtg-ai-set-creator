@@ -388,6 +388,38 @@ outer one, so sharing it is refused; the dialog offers **Share a Copy…**:
 The original is left as it was, still in the recent sets; its later edits
 don't reach the copy.
 
+### What a shared set never brings
+
+A clone or a sync brings whatever the repository has (cards, art, lore,
+the README; a link committed in the set is a link here too, or a small
+text file on Windows, where git doesn't make links by default), except
+the app's own folder: **`.mtg/` never comes from GitHub**, in any letter
+case (`.MTG/`, `.Mtg/`), nor a link named `.mtg`. That folder is each
+computer's own (the session, caches, the lock, the archive, agent chats,
+Play Mode's snapshots, an unshared set's history), and the app trusts
+what is in it, so nobody may put files there through the repository, nor
+a link that would send the app's writes and deletions out of the set. The
+app never commits it either: the `.gitignore`, and for files a repository
+already tracks there, a pathspec on every commit (`card::app_dir`).
+
+- A clone or sync whose incoming commit has `.mtg/` entries (someone
+  committed them with their own Git) checks out, fast-forwards to or
+  merges a commit on top of it that leaves them out: "Leave out .mtg/,
+  each computer's own app folder", by the app, listing what it left out.
+  It goes up with the next push, so GitHub's copy loses them too; nothing
+  is rewritten, and they stay in the history. A partial clone doesn't
+  even download them. The status bar says what was left out: "Left out
+  .mtg/x from GitHub: .mtg/ is the app's own folder on each computer and
+  never comes from a shared set" (`sync::app_dir`).
+- A set cloned by an older version that took them, or updated with a
+  plain `git pull`, stops tracking them on its next sync, and the status
+  bar says so too: the files stay in the folder (ignored from then on, the
+  app's own again), but links are removed (never what they point to).
+- A `.mtg` that is itself a link is removed before the app writes
+  anything in a set it opens (taking the set's lock, opening its history),
+  and the app makes a folder of its own in its place; what the link
+  pointed to is left as it was.
+
 ### The README
 
 The README a share writes is generated from one template,
@@ -495,7 +527,8 @@ it began).
   for GitHub): `git.rs` (running git, the auth header), `setup.rs`
   (sharing, cloning, the `.gitignore`, a GitHub copy turned on, a
   duplicate shared), `engine.rs` (syncing, merging,
-  finishing a merge), `force.rs` (Force Sync: counting each side's
+  finishing a merge), `app_dir.rs` (`.mtg/` left out of what comes in,
+  and no longer tracked by older clones), `force.rs` (Force Sync: counting each side's
   changes, settling every file with one side), `held.rs` (the files held back while they wait),
   `unfinished.rs` (a merge or rebase left half-done by hand), `merge.rs` (the TOML field merge), `conflict.rs`
   (what to ask, how to say it, "Keep Both" naming), `ai.rs` (the AI merge

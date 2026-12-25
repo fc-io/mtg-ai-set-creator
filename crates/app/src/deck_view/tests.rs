@@ -199,7 +199,17 @@ fn cards_are_added_by_double_click_drag_and_menu_and_held_as_stacks(cx: &mut Tes
 }
 
 fn deck_count(v: &DeckView, part: Part, key: &str) -> u32 {
-    v.open.as_ref().unwrap().deck.count_of(part, key)
+    let open = v.open.as_ref().unwrap();
+    assert_eq!(open.counts, decks::Counts::of(&open.deck), "the counts follow every edit");
+    open.counts.get(part, key)
+}
+
+/// The counts the view draws with are the deck's as it is now.
+fn counts_follow_the_deck(view: &Entity<DeckView>, cx: &mut TestAppContext) {
+    view.read_with(cx, |v, _| {
+        let open = v.open.as_ref().unwrap();
+        assert_eq!(open.counts, decks::Counts::of(&open.deck));
+    });
 }
 
 #[gpui_kit::test]
@@ -370,6 +380,7 @@ fn a_deck_changed_on_disk_is_read_again_unless_edits_wait(cx: &mut TestAppContex
     view.update(cx, |v, cx| v.poll_now(cx));
     cx.run_until_parked();
     assert_eq!(deck(&view, cx).count_of(Part::Main, "ALP:bear"), 3, "read again");
+    counts_follow_the_deck(&view, cx);
     // With an edit waiting, the edit is kept and saved over the file.
     view.update(cx, |v, cx| v.add_card("ALP:bolt", Part::Main, cx).unwrap());
     outside.main = vec!["1 ALP:giant".into()];
@@ -379,6 +390,7 @@ fn a_deck_changed_on_disk_is_read_again_unless_edits_wait(cx: &mut TestAppContex
     cx.run_until_parked();
     let kept = deck(&view, cx);
     assert_eq!((kept.count_of(Part::Main, "ALP:bolt"), kept.count_of(Part::Main, "ALP:giant")), (1, 0));
+    counts_follow_the_deck(&view, cx);
     assert!(view.read_with(cx, |v, _| v.notice.clone()).unwrap().contains("your edits are kept"));
     settle(cx);
     assert_eq!(fixture.deck_file(&stem), kept);

@@ -277,7 +277,6 @@ impl DraftView {
     }
 
     /// The constructed games' table.
-    #[cfg(test)]
     pub(crate) fn constructed_games(&self) -> Option<&Entity<GameView>> {
         self.constructed.as_ref()
     }

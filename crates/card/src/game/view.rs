@@ -5,6 +5,12 @@
 //! library or a hand. A seat past the last one watches: it knows only
 //! what both seats know.
 //!
+//! A note ([`Action::Note`]) is as public as the table: on an object in a
+//! public zone, face down or not, everyone reads it, as a sticky note on
+//! the table; on a card in a hand or library, only the seats that know
+//! that card read it (and in the log, the seat that wrote it), and the
+//! others read only that a note was written.
+//!
 //! Known limits: the table refuses what has no meaning, and a refusal can
 //! tell a little. Turning the other seat's face-down permanent with
 //! `side: 1` works only if it is double-faced, and making a token by
@@ -36,6 +42,7 @@ pub struct Seen {
     pub attached: Option<Id>,
     pub attacking: bool,
     pub blocking: Option<Id>,
+    /// Empty for a card in a hand or library this seat doesn't know.
     pub note: String,
     pub token: bool,
     pub turn: usize,
@@ -84,7 +91,7 @@ impl State {
             attached: o.attached,
             attacking: o.attacking,
             blocking: o.blocking,
-            note: o.note.clone(),
+            note: if known || o.zone.is_some_and(Zone::public) { o.note.clone() } else { String::new() },
             token: o.token,
             turn: o.turn,
         }
@@ -268,7 +275,15 @@ impl Teller<'_> {
                 format!("{me} attaches {} to {}.", self.card(after, *id), self.card(after, *to))
             }
             Action::Attach { id, to: None } => format!("{me} unattaches {}.", self.card(after, *id)),
-            Action::Note { id, text } => format!("{me} notes on {}: {text}", self.card(after, *id)),
+            Action::Note { id, text } => {
+                let public = before.zone(*id).is_some_and(Zone::public);
+                let known = after.objects.get(*id).is_some_and(|o| self.viewer.is_none_or(|v| knows(o, v)));
+                if public || known || self.viewer == Some(e.seat) {
+                    format!("{me} notes on {}: {text}", self.card(after, *id))
+                } else {
+                    format!("{me} notes on a card.")
+                }
+            }
             Action::Reveal { ids } => format!("{me} reveals {}.", cards(ids)),
             Action::Look { seat, count: n } => {
                 let whose = if *seat == e.seat { "their".to_owned() } else { format!("{}'s", self.who(*seat)) };

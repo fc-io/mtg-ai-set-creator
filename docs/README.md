@@ -164,6 +164,8 @@ people changed the same card: [github.md](github.md).
   what the app's TOML errors mean
 - [set-format.md](set-format.md): goals, archetypes, collector numbers,
   lints
+- [deck-format.md](deck-format.md): constructed deck files, and where the
+  deck builder keeps its columns (`[layout]`)
 - [templates.md](templates.md): card templates: frames, symbols, fonts,
   layouts and making your own frame
 - [pickorder.md](pickorder.md): the old pick order, and where it went

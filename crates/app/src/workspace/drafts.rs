@@ -161,15 +161,23 @@ impl Workspace {
 
     /// An editor window closing doesn't close Play Mode, which may be
     /// drafting in its set: what waits for this set's history is committed
-    /// now (a draft's last picks too), and synced as a set switch would.
+    /// now (a draft's last picks too, even when Play Mode closed first and
+    /// handed them to this editor's timer), and synced as a set switch
+    /// would. With nothing waiting, nothing is committed.
     pub(super) fn editor_closed(&mut self, cx: &mut Context<Self>) {
-        if self.has_set_open() && play_mode(cx).is_some() {
+        if self.has_set_open() {
             self.write_all(cx);
             self.commit_history_now(None);
             self.github_project_closing(cx);
         }
     }
 }
+
+/// The shell, for tests to call what its watcher and window would.
+#[cfg(test)]
+struct Shell(WeakEntity<Simulator>);
+#[cfg(test)]
+impl Global for Shell {}
 
 struct Simulator {
     view: Entity<DraftView>,
@@ -191,6 +199,8 @@ impl Simulator {
         });
         view.read(cx).focus_handle(cx).focus(window, cx);
         cx.set_global(PlayModeWindow(Some((handle, view.downgrade()))));
+        #[cfg(test)]
+        cx.set_global(Shell(cx.weak_entity()));
         let subscriptions = vec![
             cx.subscribe(&view, |this, _, event, cx| this.draft_event(event, cx)),
             cx.observe_window_bounds(window, |this, window, cx| {

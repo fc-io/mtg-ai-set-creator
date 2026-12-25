@@ -114,7 +114,15 @@ fn the_piles_and_log_entries_have_menus_too(cx: &mut TestAppContext) {
         assert_eq!(last(v), Action::Reveal { ids: vec![top] });
         v.menu_act(library, Act::LookAtTop, cx).unwrap();
         assert_eq!(v.prompt, Some(Prompt::Look(0)));
-        assert_eq!(labels(v, Target::Pile(0, Zone::Graveyard)), ["Browse"]);
+        assert_eq!(labels(v, Target::Pile(0, Zone::Graveyard)), ["Browse"], "an empty graveyard");
+        let card = v.state.sides[0].hand[0];
+        v.menu_act(Target::Card(card), Act::To(Zone::Graveyard), cx).unwrap();
+        let grave = labels(v, Target::Pile(0, Zone::Graveyard));
+        assert_eq!(grave[0], "Browse", "Browse first, then the top card's own menu");
+        assert!(grave.contains(&"To Hand".to_owned()) && grave.contains(&"To Exile".to_owned()));
+        assert!(!grave.contains(&"To Graveyard".to_owned()));
+        v.menu_act(Target::Pile(0, Zone::Graveyard), Act::To(Zone::Hand), cx).unwrap();
+        assert_eq!(v.state.objects[card].zone, Some(Zone::Hand), "the top card goes back to hand");
         v.menu_act(Target::Pile(1, Zone::Exile), Act::Browse, cx).unwrap();
         assert_eq!(v.browse, Some((1, Zone::Exile)));
 
@@ -164,17 +172,33 @@ fn players_are_named_on_new_game_with_sensible_defaults(cx: &mut TestAppContext)
     let dir = sample_copy();
     let view = cx.new(|cx| GameView::new(dir.path().to_owned(), cx));
     view.update(cx, |v, cx| {
+        v.setup.me = None;
         v.setup.who = [Who::You, Who::Local];
-        assert_eq!((v.setup.name(0), v.setup.name(1)), ("You".into(), "Non-LLM bot".into()));
+        assert_eq!((v.setup.name(0), v.setup.name(1)), ("Player 1".into(), "Non-LLM bot".into()));
+        v.setup.me = Some("Ada".into());
+        assert_eq!(v.setup.name(0), "Ada", "the person's own first name when the app knows it");
         v.setup.who = [Who::You, Who::You];
-        assert_eq!(v.setup.name(1), "Player 2");
+        assert_eq!((v.setup.name(0), v.setup.name(1)), ("Ada".into(), "Player 2".into()));
         v.setup.who = [Who::Llm, Who::Llm];
         assert_eq!(v.setup.name(0), "LLM bot 1");
+        for who in [Who::You, Who::Person, Who::Local, Who::Llm] {
+            v.setup.who = [who, Who::Person];
+            v.setup.me = None;
+            assert_ne!(v.setup.name(0), "You", "never a name that reads wrong in the log");
+        }
         v.setup.who = [Who::You, Who::Person];
+        v.setup.names = ["   ".into(), String::new()];
+        assert_eq!(
+            (v.setup.name(0), v.setup.name(1)),
+            ("Player 1".into(), "Player 2".into()),
+            "a blank name is the default"
+        );
         v.setup.names = ["  Ann ".into(), String::new()];
         v.start(cx).unwrap();
         let names: Vec<&str> = v.game.as_ref().unwrap().players.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Ann", "Player 2"]);
+        v.act(Action::Draw { count: 1 }, cx).unwrap();
+        assert!(v.lines.last().unwrap().text.starts_with("Ann draws"));
     });
 }
 
@@ -204,5 +228,47 @@ fn the_statistics_page_shows_the_reports_numbers_for_the_folders_games(cx: &mut 
         let game = report.games.iter().find(|g| g.finished()).unwrap().game;
         v.show_moment(game, 5, cx).unwrap();
         assert_eq!((v.page, v.pos), (Page::Replay, 6));
+    });
+}
+
+#[gpui_kit::test]
+fn new_game_shows_the_llm_bots_model_only_beside_a_seat_it_plays(cx: &mut TestAppContext) {
+    let dir = sample_copy();
+    let view = cx.new(|cx| GameView::new(dir.path().to_owned(), cx));
+    view.update(cx, |v, _| {
+        for who in [Who::You, Who::Person, Who::Local] {
+            v.setup.who = [who, who];
+            assert!(!v.shows_model(0) && !v.shows_model(1), "no model menu beside {who:?}");
+        }
+        v.setup.who = [Who::You, Who::Llm];
+        assert!(!v.shows_model(0) && v.shows_model(1));
+    });
+}
+
+#[gpui_kit::test]
+fn an_old_saves_you_shows_and_narrates_as_the_default_name_and_the_file_keeps_it(cx: &mut TestAppContext) {
+    let dir = sample_copy();
+    let root = dir.path();
+    let view = start(cx, root, [Who::You, Who::Person]);
+    // A game saved before players were named by first name.
+    let id = view.update(cx, |v, _| v.game.as_ref().unwrap().id.clone());
+    let mut old = store::read(root, &id).unwrap();
+    old.players[0].name = "You".into();
+    // A save never renames a player: write the old file afresh.
+    std::fs::remove_file(root.join(file(&id))).unwrap();
+    store::save(root, &old).unwrap();
+    view.update(cx, |v, cx| {
+        v.setup.me = Some("Ada".into());
+        v.open(store::read(root, &id).unwrap(), cx).unwrap();
+        assert_eq!(v.game.as_ref().unwrap().players[0].name, "Ada");
+        v.act(Action::Draw { count: 1 }, cx).unwrap();
+        assert!(v.lines.last().unwrap().text.starts_with("Ada draws"), "{}", v.lines.last().unwrap().text);
+        let disk = store::read(root, &id).unwrap();
+        assert_eq!((disk.players[0].name.as_str(), disk.log.len()), ("You", old.log.len() + 1), "saved, still You");
+        v.files_changed(&[root.join(file(&id))].into(), None, cx);
+        assert!(!v.paused, "its own save isn't a change from outside");
+        assert_eq!(pages::summary(&disk, Some("Ada")), pages::summary(v.game.as_ref().unwrap(), None));
+        v.setup.me = None;
+        assert!(pages::summary(&disk, None).starts_with("Player 1 vs Player 2"));
     });
 }

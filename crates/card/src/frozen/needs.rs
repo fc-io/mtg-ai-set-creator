@@ -32,8 +32,9 @@ pub(super) struct Needs {
     keys: BTreeSet<String>,
     /// Images named outright: finished card images and own set symbols.
     images: BTreeSet<String>,
-    /// A meld card whose back is another card's face: the card files.
-    meld: bool,
+    /// Meld cards whose back is another card's face: drawing them reads
+    /// the card files, and the art of that face ([`Self::add_face`]).
+    melds: Vec<Card>,
 }
 
 /// Where the needs resolve in one version of the set: at a commit, or in
@@ -42,6 +43,9 @@ pub(super) struct Needs {
 pub(super) struct Resolved {
     /// Each face's art in [`Needs`]' order; `None` without art.
     pub art: Vec<Option<String>>,
+    /// The card files holding the melded halves of meld cards' backs
+    /// ([`Needs::partners`]).
+    pub partners: Vec<String>,
     /// `set.toml`'s set symbol.
     pub symbol: Option<String>,
     /// The art folder's name (`card art`, or `art` in an older set).
@@ -66,6 +70,14 @@ pub(super) fn set_symbol(text: &str) -> Option<String> {
     trimmed(set.extra.get("symbol").and_then(|v| v.as_str()))
 }
 
+/// The name a content folder has in a commit whose files are `paths`: as
+/// `folders::resolve` picks it, the new name unless only the legacy one
+/// is there (a folder is in a commit when a file is).
+pub(super) fn folder_at<'a>(paths: impl Iterator<Item = &'a str> + Clone, new: &str, legacy: &str) -> String {
+    let has = |dir: &str| paths.clone().any(|path| under(path, dir));
+    if !has(new) && has(legacy) { legacy.to_string() } else { new.to_string() }
+}
+
 /// Whether `path` is inside the folder `dir` (both set-relative, `/`).
 pub(super) fn under(path: &str, dir: &str) -> bool {
     path.len() > dir.len() && path.starts_with(dir) && path.as_bytes()[dir.len()] == b'/'
@@ -88,13 +100,44 @@ impl Needs {
             }
             needs.images.extend(trimmed(card.card_image.as_deref()));
             if card.is_meld() && card.face_count() == 1 {
-                needs.meld = true;
+                needs.melds.push(card.clone());
                 for name in [&card.melds_into, &card.meld_with].into_iter().flatten() {
                     face(&mut needs, name, None);
                 }
             }
         }
         needs
+    }
+
+    /// The meld cards whose back is another card's face.
+    pub(super) fn melds(&self) -> &[Card] {
+        &self.melds
+    }
+
+    /// Of `files` (a version's card files, each with its path), those
+    /// holding a meld card's back: a melded face, or the card it melds
+    /// with.
+    pub(super) fn partners<'a>(&self, files: impl IntoIterator<Item = (&'a str, &'a Card)>) -> Vec<String> {
+        if self.melds.is_empty() {
+            return Vec::new();
+        }
+        files
+            .into_iter()
+            .filter(|(_, other)| {
+                self.melds.iter().any(|card| crate::faces::meld_result_among(card, [(*other).clone()]).is_some())
+            })
+            .map(|(path, _)| path.to_string())
+            .collect()
+    }
+
+    /// One more face to draw: a melded card's half held by another card,
+    /// with that card's `art` for it as it is in the version drawn.
+    pub(super) fn add_face(&mut self, name: &str, art: Option<&str>) {
+        let art = trimmed(art);
+        if !self.faces.iter().any(|(n, a)| n == name && *a == art) {
+            self.keys.extend(name_keys(name));
+            self.faces.push((name.to_string(), art));
+        }
     }
 
     /// Where the needs resolve at a commit whose files are `paths` and
@@ -104,14 +147,8 @@ impl Needs {
         paths: impl Iterator<Item = &'a str> + Clone,
         set_toml: Option<&str>,
     ) -> Resolved {
-        // A folder is in a commit when a file is: as `folders::resolve`
-        // picks the new name unless only the legacy one is there.
-        let pick = |new: &str, legacy: &str| {
-            let has = |dir: &str| paths.clone().any(|path| under(path, dir));
-            if !has(new) && has(legacy) { legacy.to_string() } else { new.to_string() }
-        };
-        let art_dir = pick(ART_DIR, LEGACY_ART_DIR);
-        let cards_dir = pick(CARDS_DIR, LEGACY_CARDS_DIR);
+        let art_dir = folder_at(paths.clone(), ART_DIR, LEGACY_ART_DIR);
+        let cards_dir = folder_at(paths.clone(), CARDS_DIR, LEGACY_CARDS_DIR);
         // The art folder's images by key, as `ArtIndex` reads them:
         // hidden files and folders left out.
         let mut index: Vec<(String, u32, &str)> = paths
@@ -137,7 +174,7 @@ impl Needs {
                 })
             })
             .collect();
-        Resolved { art, symbol: set_toml.and_then(set_symbol), art_dir, cards_dir }
+        Resolved { art, partners: Vec::new(), symbol: set_toml.and_then(set_symbol), art_dir, cards_dir }
     }
 
     /// Where the needs resolve in the live folder at `root`.
@@ -152,8 +189,20 @@ impl Needs {
             })
             .collect();
         let set_toml = std::fs::read_to_string(root.join(crate::project::SET_FILE)).ok();
+        let files: Vec<(String, Card)> = if self.melds.is_empty() {
+            Vec::new()
+        } else {
+            crate::project::card_files(root)
+                .into_iter()
+                .filter_map(|path| {
+                    let card = Card::from_toml(&std::fs::read_to_string(&path).ok()?).ok()?;
+                    Some((crate::paths::rel(root, &path), card))
+                })
+                .collect()
+        };
         Resolved {
             art,
+            partners: self.partners(files.iter().map(|(path, card)| (path.as_str(), card))),
             symbol: set_toml.as_deref().and_then(set_symbol),
             art_dir: crate::folders::art_dir_name(root).to_string(),
             cards_dir: crate::folders::cards_dir_name(root).to_string(),
@@ -181,7 +230,7 @@ impl Resolved {
             || self.art.iter().flatten().any(|art| art == path)
             || self.symbol.as_deref() == Some(path)
             || needs.images.contains(path)
-            || needs.meld && under(path, &self.cards_dir) && path.ends_with(".toml")
+            || self.partners.iter().any(|file| file == path)
     }
 
     /// Whether a change at `path` (a file or a folder the watcher names)

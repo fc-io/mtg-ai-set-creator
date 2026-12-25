@@ -30,7 +30,7 @@ pub fn basic(index: usize) -> (String, Card) {
 }
 
 /// Preserve both faces and the rendering fields, not private design metadata.
-fn freeze(mut card: Card) -> Card {
+pub(crate) fn freeze(mut card: Card) -> Card {
     card.archetype.clear();
     card.lore.clear();
     card.flag = None;

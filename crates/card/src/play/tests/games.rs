@@ -1,6 +1,7 @@
 use super::*;
 use crate::draft::Source;
 use crate::game::{Action, Control, Player, SavedDeck};
+use crate::play::GamesReport;
 use std::collections::BTreeMap;
 
 #[test]
@@ -93,4 +94,91 @@ fn a_player_without_a_saved_deck_is_written_as_before() {
     assert!(!json.contains("saved_deck"), "{json}");
     let read: Player = serde_json::from_str(r#"{"name":"Ann","control":"Human","deck":["x"]}"#).unwrap();
     assert_eq!(read.saved_deck, None);
+}
+
+/// A game of two decks of Forests, saved in the library's `games/`.
+fn forest_game(library: &Library, seed: u64) -> crate::game::Game {
+    let (stem, card) = crate::game::setup::basic(4);
+    let deck = crate::game::setup::Deck {
+        name: "Forests".into(),
+        stems: vec![stem.clone(); 10],
+        cards: BTreeMap::from([(stem, card)]),
+        ..Default::default()
+    };
+    let seat = |name: &str| crate::game::setup::Seat { name: name.into(), control: Control::Human, deck: deck.clone() };
+    let game =
+        crate::game::setup::new_game(seed, 0, [seat("Ann"), seat("Bo")], BTreeMap::new(), BTreeMap::new(), None, 0);
+    let game = game.unwrap();
+    crate::game::store::save(library.root(), &game).unwrap();
+    game
+}
+
+#[test]
+fn a_broken_game_file_is_reported_and_never_hides_the_others() {
+    let (_dir, library) = library();
+    assert_eq!(library.games_report(), GamesReport::default());
+    let (older, newer) = (forest_game(&library, 1), forest_game(&library, 2));
+    let games = library.root().join("games");
+    std::fs::write(games.join("broken.json"), "{ not json").unwrap();
+    let mut renamed = serde_json::to_value(&older).unwrap();
+    renamed["id"] = "other".into();
+    std::fs::write(games.join("mismatch.json"), format!("{{\"version\":1,\"game\":{renamed}}}")).unwrap();
+    std::fs::write(games.join(".x.partial"), "half").unwrap();
+    std::fs::write(games.join(".hidden.json"), "half").unwrap();
+    std::fs::write(games.join("notes.txt"), "mine").unwrap();
+    std::fs::write(games.join("x y.json"), "{}").unwrap();
+
+    let report = library.games_report();
+    let ids: Vec<&str> = report.games.iter().map(|game| game.id.as_str()).collect();
+    assert_eq!(ids, [newer.id.as_str(), older.id.as_str()], "newest first");
+    let broken: Vec<&str> = report.broken.iter().map(|file| file.file.as_str()).collect();
+    assert_eq!(broken, ["games/broken.json", "games/mismatch.json", "games/x y.json"]);
+    assert!(report.broken[1].error.contains("does not match"), "{:?}", report.broken[1]);
+    assert_eq!(library.games().unwrap(), report.games);
+    assert!(crate::game::store::load(library.root()).is_err(), "the store's own list stops at the first");
+
+    std::fs::remove_dir_all(&games).unwrap();
+    std::fs::write(&games, "not a folder").unwrap();
+    let report = library.games_report();
+    assert!(report.games.is_empty() && report.broken[0].file == "games", "{report:?}");
+}
+
+#[test]
+fn a_deleted_game_goes_to_the_archive_and_comes_back_under_its_own_id() {
+    let (_dir, library) = library();
+    let game = forest_game(&library, 3);
+    std::fs::write(library.root().join("games/broken.json"), "{ not json").unwrap();
+    library.save_deck("burn", &deck("Burn", &[])).unwrap();
+    library.commit(None).unwrap().unwrap();
+
+    let archived = library.delete_game(&game.id).unwrap();
+    assert!(library.games_report().games.is_empty());
+    assert_eq!(messages(&library)[0], "Delete game Ann against Bo");
+    let deleted = library.deleted_games();
+    assert_eq!((deleted.len(), deleted[0].card.as_deref()), (1, Some("Ann against Bo")));
+    let broken = library.delete_game("broken").unwrap();
+    assert_eq!(messages(&library)[0], "Delete game broken", "a file that doesn't read can go too");
+    assert!(library.games_report().broken.is_empty());
+    library.delete_deck("burn").unwrap();
+    assert_eq!((library.deleted_games().len(), library.deleted_decks().len()), (2, 1), "decks and games apart");
+    assert!(library.restore_deck(&archived).is_err() && library.restore_game(&library.deleted_decks()[0].id).is_err());
+
+    assert_eq!(library.restore_game(&archived).unwrap(), game.id);
+    assert_eq!(library.game(&game.id).unwrap(), game);
+    assert_eq!(messages(&library)[0], "Restore game Ann against Bo");
+    assert!(library.pending().unwrap().is_empty());
+    assert!(library.restore_game(&archived).is_err(), "restored once");
+
+    // A game with the same ID came back meanwhile: the archived one waits.
+    let again = library.delete_game(&game.id).unwrap();
+    crate::game::store::save(library.root(), &game).unwrap();
+    let err = library.restore_game(&again).unwrap_err();
+    assert!(format!("{err:#}").contains("in the library again"), "{err:#}");
+    assert!(library.deleted_games().iter().any(|entry| entry.id == again));
+    assert_eq!(library.restore_game(&broken).unwrap(), "broken");
+
+    for bad in ["", "../x", "a/b", "x y", "nope", "CON", "com1"] {
+        assert!(library.delete_game(bad).is_err(), "{bad:?}");
+        assert!(library.restore_game(bad).is_err(), "{bad:?}");
+    }
 }

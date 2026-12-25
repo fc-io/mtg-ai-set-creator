@@ -78,6 +78,20 @@ impl DraftView {
         self.bots = default;
     }
 
+    /// "Set up Codex or Claude…" with the Set Up AI link the game table
+    /// has: the page opens in an editor window
+    /// ([`crate::game_view::open_set_up_ai`]); the plain line when Play
+    /// Mode has no editor to open it in.
+    fn set_up_ai(&self, cx: &Context<Self>) -> Div {
+        let line = note("Set up Codex or Claude to draft against LLM bots.", cx);
+        if crate::game_view::editor_window(&self.root, cx).is_none() {
+            return line;
+        }
+        row().gap_1().child(line).child(button(cx, "set-up-ai", "Set Up AI…", false, |v, cx| {
+            crate::game_view::open_set_up_ai(&v.root, cx)
+        }))
+    }
+
     /// LLM bots with their model menu, and Non-LLM bots.
     fn opponents(&self, cx: &Context<Self>) -> Div {
         let mut choices = row().child(div().w(pt(96.)).child("Opponents"));
@@ -123,8 +137,10 @@ impl DraftView {
             let mut choices = row().child(div().w(pt(96.)).child("Boosters"));
             for (i, name) in boosters {
                 let active = self.selected.as_ref().is_some_and(|s| s.1 && s.0 == name);
+                // The booster file itself, not its place in a list that may change.
+                let source = (name.clone(), true);
                 choices = choices.child(button(cx, ("source", i), name, active, move |v, _| {
-                    v.selected = Some(v.sources[i].clone());
+                    v.selected = Some(source.clone());
                     v.prepare(v.new_seed());
                     Ok(())
                 }));
@@ -194,7 +210,7 @@ impl DraftView {
             let requests = 7 * (deal.picks_per_seat() + 1);
             page = page.child(note(format!("Starting sends each opponent’s visible cards and strategy to the provider. {requests} requests including seven builds, plus any retries. Provider limits and charges may apply."), cx));
         } else if self.bots.is_none() {
-            page = page.child(note("Set up Codex or Claude to draft against LLM bots.", cx));
+            page = page.child(self.set_up_ai(cx));
         } else {
             page = page.child(note(
                 "Non-LLM bots score cards offline by color, curve and deck fit, and explain each pick. Their picks are labeled Non-LLM.",
@@ -232,6 +248,7 @@ impl DraftView {
             }
         }
         let start = match (self.local, self.format) {
+            _ if self.dealing() => "Dealing…",
             (true, Format::Sealed) => "Open sealed pool →",
             (false, Format::Sealed) => "Open pool & start LLM builds →",
             (true, _) => "Start draft →",

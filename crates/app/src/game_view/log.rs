@@ -17,9 +17,9 @@ impl GameView {
     }
 
     /// A bot's reason and plan for an entry, when the viewer may read them.
-    fn reasoning(&self, game: &Game, index: usize, replay: bool) -> Option<String> {
+    pub(super) fn reasoning(&self, game: &Game, index: usize, replay: bool) -> Option<String> {
         let e = game.log.get(index)?;
-        if e.source == Source::Human || (!replay && !self.reasoning) {
+        if e.source == Source::Human || (!self.reasoning && !(replay && self.full_replay())) {
             return None;
         }
         let mut text = vec![];
@@ -159,7 +159,7 @@ impl GameView {
         for (line, rulings) in self.nested(game, &self.lines[start..]) {
             lines = lines.child(self.log_line(game, line, None, &rulings, cx));
         }
-        let mut chat = row().flex_nowrap().p_2().border_t_1().border_color(c.border_variant);
+        let mut chat = row().flex_none().flex_nowrap().p_2().border_t_1().border_color(c.border_variant);
         if game.closed {
             // A closed game records nothing, chat included.
             chat = chat.child(note("Closed: reopen the game to chat.", cx));
@@ -177,7 +177,9 @@ impl GameView {
             .flex_1()
             .min_h_0()
             .child(
+                // The header keeps its line: the entries scroll under it.
                 row()
+                    .flex_none()
                     .px_3()
                     .py_1()
                     .child(heading("Log"))
@@ -208,7 +210,14 @@ impl GameView {
             .gap_0()
             .flex_1()
             .min_h_0()
-            .child(row().px_3().py_1().child(heading("Log")).child(note("Click an entry to see its moment.", cx)))
+            .child(
+                row()
+                    .flex_none()
+                    .px_3()
+                    .py_1()
+                    .child(heading("Log"))
+                    .child(note("Click an entry to see its moment.", cx)),
+            )
             .child(
                 div()
                     .id("replay-log")

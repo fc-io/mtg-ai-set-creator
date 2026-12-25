@@ -42,10 +42,33 @@ impl GameView {
         }
     }
 
-    /// A constructed game from the setup's decks and players, saved and
-    /// committed to the library.
-    pub(super) fn new_constructed_game(&self, controls: [Control; SEATS], first: usize, seed: u64) -> Result<Game> {
-        let library = self.library.as_ref().context("No Play library.")?;
+    /// New Game with the library's deck `stem` in seat 1 (the deck
+    /// builder's Play This Deck) and another of its decks in seat 2.
+    pub(crate) fn setup_with_deck(&mut self, stem: &str) {
+        self.show_home();
+        if !self.saved_decks.iter().any(|deck| deck.stem == stem) {
+            self.notice = "That deck doesn’t read: open it on the Decks page to see why.".into();
+            return;
+        }
+        let mine = DeckChoice::Saved(stem.to_owned());
+        if self.setup.decks[1] == mine {
+            let other = self.saved_decks.iter().find(|deck| deck.stem != stem);
+            self.setup.decks[1] = other.map_or(mine.clone(), |deck| DeckChoice::Saved(deck.stem.clone()));
+        }
+        self.setup.decks[0] = mine;
+        self.notice = "Your deck is seat 1. Choose the opponent’s deck and press Start.".into();
+    }
+
+    /// Makes a constructed game from the setup's decks and players, pinned
+    /// to its sets' versions, saved and committed to the library: the
+    /// returned job does, off the UI thread ([`GameView::deal`]).
+    pub(super) fn new_constructed_game(
+        &self,
+        controls: [Control; SEATS],
+        first: usize,
+        seed: u64,
+    ) -> Result<impl FnOnce() -> Result<Game> + Send + 'static> {
+        let library = self.library.clone().context("No Play library.")?;
         let mut seats = Vec::new();
         for (seat, control) in controls.into_iter().enumerate() {
             let DeckChoice::Saved(stem) = &self.setup.decks[seat] else {
@@ -54,7 +77,8 @@ impl GameView {
             seats.push(ConstructedSeat { deck: stem.clone(), name: self.setup.name(seat), control });
         }
         let seats: [ConstructedSeat; SEATS] = seats.try_into().map_err(|_| anyhow!("A game has two seats."))?;
-        library.new_constructed_game(seats, first, seed, now_ms())
+        let at = now_ms();
+        Ok(move || library.new_constructed_game(seats, first, seed, at))
     }
 
     /// A seat's choice of the library's decks.

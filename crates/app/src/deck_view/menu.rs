@@ -46,7 +46,7 @@ impl DeckView {
                 Some(("Edit Card", Edit)),
             ],
             Target::Stack(part, slot) => {
-                let count = self.open.as_ref().map_or(0, |open| open.deck.stack_count(*part, slot));
+                let count = self.open.as_ref().map_or(0, |open| open.counts.stack(*part, slot));
                 let mut items =
                     vec![Some(("Add One", AddOne)), Some(("Remove One", RemoveOne)), Some(("Remove All", RemoveAll))];
                 if let Slot::Card(_) = slot {

@@ -122,7 +122,11 @@ left behind never blocks anything. Who holds it is in
 build, `dev` or the release tag; pid, computer and when), written after
 taking the lock and removed before letting go; not in the locked file,
 which no other process can read on Windows. `.mtg/` is in neither the
-history nor GitHub sync.
+history nor GitHub sync. Taking the lock is the first thing opening a set
+does, so it is where a `.mtg` that is a link is replaced by a folder of
+the app's own (`card::app_dir::unlink`; the history does the same):
+nothing the app writes there may land outside the set
+([github.md](github.md#what-a-shared-set-never-brings)).
 
 Messages name the holder once, with its kind of build, tag and pid:
 "Card Set Creator (Dev, pid 123)", "Card Set Creator (Beta,
@@ -1090,11 +1094,15 @@ hand: `GIT_DIR=<set>/.mtg/history.git git log --stat`.
 Drafts and games are pinned to a commit of this history (`card::frozen`,
 [play-mode.md](play-mode.md#what-a-draft-is-frozen-to)): when one is
 dealt, the files its cards are drawn from are committed first if they
-changed, and the commit's id is kept in its file. Once one of those files
-changes, the files its cards need are written as they were to
+changed (`card::frozen::pin_within`, at most five seconds), and the
+commit's id is kept in its file. Once one of those files changes, the
+files its cards need are written as they were to
 `<set>/.mtg/snapshots/<commit>/` and the cards are drawn from there
-(`card::frozen::Frozen`; the draft view's `draft_view/frozen.rs`). A
-snapshot is a cache, pruned whenever another is written. A content
+(`card::frozen::Frozen`; the views' `draft_view/frozen.rs` and
+`game_view/frozen.rs`, which pin, read and refresh it on the background
+executor, never the UI thread). A snapshot is a cache, pruned whenever
+another is written. Its partial-clone path is tested against a local
+bare repository standing in for GitHub (`card/src/frozen/tests_partial.rs`). A content
 folder inside one (its `keywords/`, `card/`) is the snapshot's own:
 `card::folders::content_ancestor` looks for `.mtg/` only up to the nearest
 `set.toml`.
@@ -1471,6 +1479,15 @@ cargo build -p app --features screenshot
 MTG_SCREENSHOT_STEPS="wait:1000,open:card/shivan_dragon.toml,wait:300,shot:/tmp/a.png,wait:800,shot:/tmp/a.png,key:cmd-e,wait:300,shot:/tmp/b.png,quit" \
   ./target/debug/mtg-ai-set-creator
 ```
+
+A screenshot run finds no AI CLI by itself (`find_bin::looks_around`), so
+LLM bots, the agent and the game's judge are off in it unless
+`MTG_SCREENSHOT_AI=1` is set (a CLI path set in Settings still counts);
+never set it in automated runs, which would spend the account's credits.
+Play Mode's library is the run's own too: without `MTG_PLAY_DIR`, a
+screenshot run uses a new `mtg-ai-set-creator-play-<pid>` folder in the
+temporary folder (`play_library::dir`), so it never registers its sets in
+the user's library or writes games and decks there.
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `open:.mtg/drafts-view,wait:500,simulator` (or `key:cmd-shift-d`) to open

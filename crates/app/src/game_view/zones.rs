@@ -8,6 +8,9 @@ use super::{pages::*, *};
 use gpui_kit::prelude::FluentBuilder as _;
 use std::collections::HashSet;
 
+/// An empty battlefield row's height, in points.
+pub(super) const EMPTY_ROW: f32 = 34.;
+
 /// Lay out cards of the given widths in a row that fits `avail`,
 /// overlapping them evenly when they don't.
 pub(super) fn fan(items: Vec<(AnyElement, f32)>, avail: f32, gap: f32) -> Div {
@@ -107,7 +110,9 @@ impl GameView {
                 .flex()
                 .flex_row()
                 .items_center()
-                .min_h(px(d.h + 4.))
+                // An empty row is a strip to drop on, so the hand below
+                // keeps whole cards on a sparse board.
+                .min_h(px(if empty { EMPTY_ROW } else { d.h + 4. }))
                 .px_1()
                 .rounded(pt(5.))
                 .child(fan(items, d.table, 4.))
@@ -244,8 +249,8 @@ impl GameView {
         let image = match card {
             Some(card) if self.sees(o, mode) && !o.face_down => crate::card_image::view_side(
                 card,
-                self.card_set(),
-                self.card_root(),
+                self.card_set_of(&o.card),
+                self.card_root_of(&o.card),
                 px(width),
                 o.side.min(card.sides().saturating_sub(1)),
                 format!("game-pile-{id}"),

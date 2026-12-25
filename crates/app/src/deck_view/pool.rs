@@ -52,11 +52,18 @@ pub(crate) struct PoolFilter {
     /// Color, type, rarity and mana value.
     pub cards: CardFilter,
     pub sort: PoolSort,
+    /// The type, rarity and set filters show (More Filters).
+    pub more: bool,
 }
 
 impl PoolFilter {
     fn is_empty(&self) -> bool {
         self.text.trim().is_empty() && self.sets.is_empty() && self.cards.is_empty()
+    }
+
+    /// The filters More Filters folds away that are on.
+    fn hidden(&self) -> usize {
+        self.cards.types.len() + self.cards.rarities.len() + self.sets.len()
     }
 }
 
@@ -224,20 +231,29 @@ impl DeckView {
                 }));
             }
         }
-        let mut sort = row().gap_1().child(note("Sort", cx));
+        let hidden = f.hidden();
+        let toggle = match (f.more, hidden) {
+            (true, _) => "Fewer Filters".to_owned(),
+            (false, 0) => "More Filters".to_owned(),
+            (false, n) => format!("More Filters ({n})"),
+        };
+        let mut sort = row().gap_1().child(chip(cx, "pool-more", toggle, hidden > 0 && !f.more, |f| f.more = !f.more));
+        sort = sort.child(note("Sort", cx));
         for (i, by) in PoolSort::ALL.into_iter().enumerate() {
             sort = sort.child(chip(cx, ("pool-sort", i), by.label(), f.sort == by, move |f| f.sort = by));
         }
         if !f.is_empty() {
             sort = sort.child(button(cx, "pool-clear", "Clear Filters", false, |v, cx| {
-                v.filter = PoolFilter { sort: v.filter.sort, ..PoolFilter::default() };
+                v.filter = PoolFilter { sort: v.filter.sort, more: v.filter.more, ..PoolFilter::default() };
                 v.search_value = Some(String::new());
                 v.refilter();
                 cx.notify();
                 Ok(())
             }));
         }
-        stack().gap_1().child(colors).child(mana).child(types).child(more).child(sort)
+        let bar = stack().gap_1().child(colors).child(mana);
+        let bar = if f.more { bar.child(types).child(more) } else { bar };
+        bar.child(sort)
     }
 
     /// The rows `range` of the grid.
@@ -267,9 +283,10 @@ impl DeckView {
                     window,
                     cx,
                 );
-                let (main, side) = self.open.as_ref().map_or((0, 0), |open| {
-                    (open.deck.count_of(Part::Main, &key), open.deck.count_of(Part::Sideboard, &key))
-                });
+                let (main, side) = self
+                    .open
+                    .as_ref()
+                    .map_or((0, 0), |open| (open.counts.get(Part::Main, &key), open.counts.get(Part::Sideboard, &key)));
                 let badge = (main + side > 0).then(|| {
                     let text = match (main, side) {
                         (m, 0) => format!("×{m}"),
@@ -278,8 +295,8 @@ impl DeckView {
                     };
                     div()
                         .absolute()
-                        .top(px(height * 0.06))
-                        .right(px(width * 0.05))
+                        .top(px(height * 0.12))
+                        .right(px(width * 0.08))
                         .px_1()
                         .rounded(pt(4.))
                         .bg(c.editor_background)
@@ -371,11 +388,14 @@ impl DeckView {
         } else if rows == 0 {
             div().p_3().child(note("No card matches the filters.", cx)).into_any_element()
         } else {
-            uniform_list("deck-pool", rows, cx.processor(|this, range, window, cx| this.pool_rows(range, window, cx)))
-                .track_scroll(&self.pool_scroll)
-                .pt_2()
-                .flex_1()
-                .into_any_element()
+            let list = uniform_list(
+                "deck-pool",
+                rows,
+                cx.processor(|this, range, window, cx| this.pool_rows(range, window, cx)),
+            )
+            .track_scroll(&self.pool_scroll)
+            .size_full();
+            div().flex_1().min_h_0().pt_2().child(list).into_any_element()
         };
         div()
             .id("deck-pool-column")

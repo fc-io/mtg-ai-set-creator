@@ -412,12 +412,7 @@ impl DraftView {
     fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let d = self.new_draft()?;
         draft::validate(&d)?;
-        let d = self.pinned(d);
-        store::save(&self.root, &d)?;
-        self.activate(d, false);
-        self.changed(cx);
-        self.drive(cx);
-        Ok(())
+        self.deal(d, cx)
     }
     fn activate(&mut self, d: Draft, resuming: bool) {
         self.job = None;
@@ -429,7 +424,7 @@ impl DraftView {
         self.seat = 0;
         self.compare = 1;
         self.pos = 0;
-        self.frozen = frozen::Pinned::of(&self.root, &d);
+        self.frozen.want(&d);
         self.navigate(if d.revealed { Page::Results } else { Page::Table });
         self.edited = play::edits(&self.root, &d.deal);
         self.current = Some(d);

@@ -6,14 +6,29 @@
 
 use std::collections::BTreeSet;
 
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 
+use super::files::{self as disk, Fingerprint, TRIES};
 use super::{Library, Pool, Sets, deck_file};
 use crate::archive::{self, Archive};
 use crate::decks::{self as files, DeckFile, Part};
 use crate::mana::{self, ManaColor};
 
 const MAX_NAME: usize = 200;
+/// What [`files::read`] reads of a deck at most.
+const MAX_BYTES: u64 = 1 << 20;
+
+/// What [`Library::save_deck_checked`] did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DeckSave {
+    Saved,
+    /// The file isn't the deck that was loaded any more: another window or
+    /// app saved it. Nothing was written; this is the deck it holds now.
+    Changed(Box<DeckFile>),
+    /// The file was deleted, or doesn't read any more (why). Nothing was
+    /// written.
+    Gone(String),
+}
 
 /// A deck as the library lists it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -102,7 +117,7 @@ pub(super) fn set_hints(deck: &DeckFile, sets: &Sets) -> Vec<(String, String)> {
 }
 
 /// An archive entry's id is one plain folder name.
-fn plain_id(id: &str) -> bool {
+pub(super) fn plain_id(id: &str) -> bool {
     !id.is_empty() && !id.starts_with('.') && !id.contains(['/', '\\', ':', '\0'])
 }
 
@@ -137,10 +152,39 @@ impl Library {
         files::write(&self.root, stem, deck)
     }
 
+    /// [`Self::save_deck`] if the file still holds `loaded`, the deck as
+    /// the editor last read or wrote it: else nothing is written and the
+    /// editor learns what is there now ([`DeckSave`]), to reload rather
+    /// than overwrite another window's or app's save. `None` writes
+    /// whatever is there, as [`Self::save_deck`].
+    pub fn save_deck_checked(&self, stem: &str, deck: &DeckFile, loaded: Option<&DeckFile>) -> Result<DeckSave> {
+        let Some(loaded) = loaded else {
+            self.save_deck(stem, deck)?;
+            return Ok(DeckSave::Saved);
+        };
+        let file = files::path(&self.root, stem);
+        ensure!(files::stem_of(&self.root, &file).as_deref() == Some(stem), "Invalid deck file name: {stem}");
+        for _ in 0..TRIES {
+            let seen = Fingerprint::of(&file, MAX_BYTES);
+            let now = match self.deck(stem) {
+                Ok(now) => now,
+                Err(_) if !seen.exists() => return Ok(DeckSave::Gone("The deck was deleted.".into())),
+                Err(err) => return Ok(DeckSave::Gone(format!("{err:#}"))),
+            };
+            if &now != loaded {
+                return Ok(DeckSave::Changed(Box::new(now)));
+            }
+            if disk::replace_if_unchanged(&file, seen, MAX_BYTES, &deck.to_toml())? {
+                return Ok(DeckSave::Saved);
+            }
+        }
+        bail!("{} kept changing while it was saved (another app?); try again", deck_file(stem))
+    }
+
     /// [`Self::save_deck`], committed as "Save deck Burn".
     pub fn save_deck_and_commit(&self, stem: &str, deck: &DeckFile) -> Result<()> {
         self.save_deck(stem, deck)?;
-        self.commit_only(&format!("Save deck {}", shown(deck, stem)), &[deck_file(stem)])?;
+        self.record(&format!("Save deck {}", shown(deck, stem)), &[deck_file(stem)]);
         Ok(())
     }
 
@@ -149,7 +193,7 @@ impl Library {
         let name = clean_name(name)?;
         let stem = files::new_stem(&self.root, &name);
         files::write(&self.root, &stem, &DeckFile::named(name.clone()))?;
-        self.commit_only(&format!("Create deck {name}"), &[deck_file(&stem)])?;
+        self.record(&format!("Create deck {name}"), &[deck_file(&stem)]);
         Ok(stem)
     }
 
@@ -163,7 +207,7 @@ impl Library {
         }
         deck.name = name.clone();
         files::write(&self.root, stem, &deck)?;
-        self.commit_only(&format!("Rename deck {old} to {name}"), &[deck_file(stem)])?;
+        self.record(&format!("Rename deck {old} to {name}"), &[deck_file(stem)]);
         Ok(())
     }
 
@@ -176,7 +220,7 @@ impl Library {
         deck.name = name.clone();
         let copy = files::new_stem(&self.root, &name);
         files::write(&self.root, &copy, &deck)?;
-        self.commit_only(&format!("Duplicate deck {old} as {name}"), &[deck_file(&copy)])?;
+        self.record(&format!("Duplicate deck {old} as {name}"), &[deck_file(&copy)]);
         Ok(copy)
     }
 
@@ -188,7 +232,7 @@ impl Library {
         let name = self.deck_name(stem);
         let rel = deck_file(stem);
         let entry = Archive::new(&self.root).archive(&rel, Some(name.clone()), Vec::new())?;
-        self.commit_only(&format!("Delete deck {name}"), &[rel])?;
+        self.record(&format!("Delete deck {name}"), &[rel]);
         Ok(entry.id)
     }
 
@@ -212,7 +256,7 @@ impl Library {
         let stem = files::stem_of(&self.root, &self.root.join(&plan.target)).context("That isn't a deck file.")?;
         archive.finish_restore(&plan)?;
         let name = self.deck_name(&stem);
-        self.commit_only(&format!("Restore deck {name}"), &[deck_file(&stem)])?;
+        self.record(&format!("Restore deck {name}"), &[deck_file(&stem)]);
         Ok(stem)
     }
 }

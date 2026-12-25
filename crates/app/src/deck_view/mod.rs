@@ -26,7 +26,7 @@
 
 use crate::{theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
-use card::decks::{DeckFile, Part, Slot};
+use card::decks::{Counts, DeckFile, Part, Slot};
 use card::play::{DeckSummary, Library, Pool, Sets};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::*;
@@ -87,6 +87,9 @@ impl Shown {
 pub(crate) struct Open {
     pub stem: String,
     pub deck: DeckFile,
+    /// Every stack's and card's copies in `deck`, worked out when it
+    /// changes, not for each card drawn.
+    pub counts: Counts,
     /// The file as last read or written: what tells a change made
     /// elsewhere from this view's own.
     saved: Option<DeckFile>,
@@ -314,7 +317,8 @@ impl DeckView {
         self.ensure_pool(cx);
         let deck = self.library.deck(stem)?;
         let stamp = modified(&card::decks::path(self.library.root(), stem));
-        self.open = Some(Open { stem: stem.to_owned(), saved: Some(deck.clone()), deck, stamp, dirty: false });
+        let counts = Counts::of(&deck);
+        self.open = Some(Open { stem: stem.to_owned(), saved: Some(deck.clone()), deck, counts, stamp, dirty: false });
         self.page = Page::Builder;
         self.hover = None;
         self.over = None;
@@ -373,6 +377,7 @@ impl DeckView {
             if deck.main != open.deck.main || deck.basics != open.deck.basics {
                 self.hand.clear();
             }
+            open.counts = Counts::of(&deck);
             open.deck = deck;
             open.dirty = true;
             self.schedule_save(cx);
@@ -530,6 +535,7 @@ impl DeckView {
         }
         match disk {
             Some(deck) if !open.dirty => {
+                open.counts = Counts::of(&deck);
                 open.deck = deck.clone();
                 open.saved = Some(deck);
                 self.fill_inputs = true;

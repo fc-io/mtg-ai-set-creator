@@ -24,11 +24,19 @@ pub(crate) struct Scripted {
     answer: Option<Box<dyn Fn(&Request) -> Result<String>>>,
     /// Every request asked for, in order.
     pub asked: RefCell<Vec<Request>>,
+    /// The model each went to.
+    pub models: RefCell<Vec<String>>,
 }
 
 impl Scripted {
     pub(crate) fn new(model: &str) -> Self {
-        Self { model: Some(model.to_owned()), replies: Default::default(), answer: None, asked: Default::default() }
+        Self {
+            model: Some(model.to_owned()),
+            replies: Default::default(),
+            answer: None,
+            asked: Default::default(),
+            models: Default::default(),
+        }
     }
 
     /// No AI connected.
@@ -67,7 +75,8 @@ impl Transport for Scripted {
         self.model.clone()
     }
 
-    fn ask(&self, _: &str, request: Request) -> BoxFuture<'static, Result<String>> {
+    fn ask(&self, model: &str, request: Request) -> BoxFuture<'static, Result<String>> {
+        self.models.borrow_mut().push(model.to_owned());
         let next = self.replies.borrow_mut().pop_front();
         let reply = match next {
             Some(reply) => reply,

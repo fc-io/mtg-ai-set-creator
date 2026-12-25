@@ -1,7 +1,7 @@
 //! A game table that plays like paper Magic: zones and cards, no rules.
 //! Every move, a person's or a bot's, is one entry in the game's log,
 //! recorded and saved through [`GameView::commit`]; the table drawn is
-//! that log replayed. Mounted as the Draft Simulator's Games page.
+//! that log replayed. Mounted as Play Mode's Games page.
 use crate::{theme, zoom::pt};
 use anyhow::{Context as _, Result, anyhow, ensure};
 use card::draft::Source;
@@ -11,6 +11,7 @@ use gpui_kit::*;
 use std::path::PathBuf;
 
 mod ai_bar;
+pub(crate) use ai_bar::{editor_window, open_set_up_ai};
 mod assist;
 #[cfg(feature = "screenshot")]
 mod canned;
@@ -24,6 +25,8 @@ mod llm;
 mod log;
 mod menus;
 mod object;
+mod old_names;
+pub(crate) use old_names::shown_names;
 mod pages;
 mod prefs;
 mod replay;
@@ -91,16 +94,29 @@ pub(crate) struct Setup {
     pub only: Option<String>,
     /// The players' names; empty: [`Setup::default_name`].
     pub names: [String; SEATS],
+    /// The person's first name, when the app knows it ([`first_name`]).
+    pub me: Option<String>,
+}
+
+/// The first word of the person's name: the signed-in GitHub account's,
+/// else git's user.name, as review comments are signed
+/// ([`crate::workspace::reviews::author`]).
+pub(crate) fn first_name(root: &std::path::Path, cx: &App) -> Option<String> {
+    let name = crate::workspace::reviews::author(root, cx).name;
+    let name = name.or_else(|| crate::workspace::reviews::git_user_name(root))?;
+    let first: String = name.split_whitespace().next()?.chars().take(40).collect();
+    (!first.is_empty()).then_some(first)
 }
 
 impl Setup {
-    /// "You", "Player 2", or the bot's kind.
+    /// A seat's name unless one is typed: the person's first name, else
+    /// "Player 1" / "Player 2"; a bot's kind. Never "You": the log reads
+    /// "Ann draws a card", and "You draws" would read wrong.
     pub(crate) fn default_name(&self, seat: usize) -> String {
         let same = self.who.iter().filter(|&&w| w == self.who[seat]).count() > 1;
         match self.who[seat] {
-            Who::You if same && seat > 0 => format!("Player {}", seat + 1),
-            Who::You => "You".into(),
-            Who::Person => format!("Player {}", seat + 1),
+            Who::You if !same || seat == 0 => self.me.clone().unwrap_or_else(|| format!("Player {}", seat + 1)),
+            Who::You | Who::Person => format!("Player {}", seat + 1),
             Who::Local if same => format!("Non-LLM bot {}", seat + 1),
             Who::Local => "Non-LLM bot".into(),
             Who::Llm if same => format!("LLM bot {}", seat + 1),
@@ -123,6 +139,7 @@ impl Default for Setup {
             first: None,
             only: None,
             names: Default::default(),
+            me: None,
         }
     }
 }
@@ -148,6 +165,8 @@ pub struct GameView {
     page: Page,
     /// Saved games, newest first.
     games: Vec<Game>,
+    /// The Play library's game files that don't read, shown on its page.
+    broken_games: Vec<card::play::BrokenFile>,
     builds: Vec<BuildOption>,
     /// The Play library, for constructed games ([`constructed`]).
     library: Option<card::play::Library>,
@@ -157,6 +176,9 @@ pub struct GameView {
     bot_model: Option<String>,
     setup: Setup,
     game: Option<Game>,
+    /// The open game's seats saved as "You", shown by their default name
+    /// and saved as "You" still ([`old_names`]).
+    renamed: Vec<usize>,
     /// The open game's table, kept with it.
     state: State,
     /// The open game's log as the viewer may read it.
@@ -255,12 +277,14 @@ impl GameView {
             root,
             page: Page::Home,
             games: vec![],
+            broken_games: vec![],
             builds: vec![],
             library: None,
             saved_decks: vec![],
             bot_model: None,
             setup: Setup::default(),
             game: None,
+            renamed: vec![],
             state: State::default(),
             lines: vec![],
             facts: rules::Facts::default(),
@@ -310,16 +334,14 @@ impl GameView {
             report: None,
             stats_local: false,
         };
+        view.setup.me = first_name(&view.root, cx);
         view.refresh();
         view
     }
 
     /// Read the saved games and the drafts' builds again.
     pub(crate) fn refresh(&mut self) {
-        match store::load(&self.root) {
-            Ok(games) => self.games = games,
-            Err(e) => self.error = Some(format!("{e:#}")),
-        }
+        self.load_games();
         self.tokens = setup::set(&self.root).values().filter(|c| setup::is_token(c)).count();
         self.builds.clear();
         match card::draft::store::load(&self.root) {
@@ -348,6 +370,22 @@ impl GameView {
         self.refresh_saved_decks();
     }
 
+    /// Read the saved games again. The Play library's through its report:
+    /// a file that doesn't read is listed apart and never hides the rest.
+    /// A set's all at once, keeping the list as it was if one doesn't.
+    fn load_games(&mut self) {
+        if let Some(library) = &self.library {
+            let report = library.games_report();
+            self.games = report.games;
+            self.broken_games = report.broken;
+            return;
+        }
+        match store::load(&self.root) {
+            Ok(games) => self.games = games,
+            Err(e) => self.error = Some(format!("{e:#}")),
+        }
+    }
+
     /// Stop the bot and forget the open game: the Games page's home.
     pub fn show_home(&mut self) {
         self.stop();
@@ -365,8 +403,10 @@ impl GameView {
         self.wants_focus = true;
     }
 
-    /// Cancel a bot's remaining entries, and the LLM opponent's reply in
-    /// flight. Pause pressed meanwhile holds it.
+    /// Cancel a bot's remaining entries, the LLM opponent's reply in
+    /// flight and a new game still being dealt (it is only listed). Pause
+    /// pressed meanwhile holds the bots; an LLM move dropped holds them
+    /// too, so going on is the person's click (Close resets that).
     pub fn stop(&mut self) {
         self.job = None;
         self.epoch += 1;
@@ -375,6 +415,7 @@ impl GameView {
         if std::mem::take(&mut self.ai.pausing) {
             self.ai.held = true;
         }
+        self.ai.interrupt();
     }
 
     /// Remember the open game's toggles and request counts.
@@ -411,6 +452,7 @@ impl GameView {
             first: None,
             only: Some(draft.id.clone()),
             names: std::mem::take(&mut self.setup.names),
+            me: self.setup.me.take(),
         };
         self.notice = "Your deck is seat 1. Choose the opponent’s deck and press Start.".into();
     }
@@ -429,7 +471,8 @@ impl GameView {
         let drafts = self.root.join("drafts");
         let touches = |dir: &PathBuf| paths.iter().any(|p| p.starts_with(dir) || dir.starts_with(p));
         if let Some(g) = &self.game {
-            if touches(&games) && !matches!(store::read(&self.root, &g.id), Ok(ref disk) if disk == g) {
+            if touches(&games) && !matches!(store::read(&self.root, &g.id), Ok(ref disk) if *disk == *self.for_file(g))
+            {
                 self.stop();
                 self.paused = true;
                 self.error = Some("This game changed outside this window. Reopen it from Games to continue.".into());
@@ -441,7 +484,7 @@ impl GameView {
     }
 
     pub(crate) fn name(&self, card: &card::Card) -> String {
-        crate::card_names::locale(self.card_set()).full_name(card)
+        crate::card_names::locale(self.table_set()).full_name(card)
     }
 
     fn narrate(&self, game: &Game, viewer: Option<usize>) -> Vec<Line> {
@@ -450,8 +493,9 @@ impl GameView {
     }
 
     /// Show `game` at its table.
-    pub(crate) fn open(&mut self, game: Game, cx: &mut Context<Self>) -> Result<()> {
+    pub(crate) fn open(&mut self, mut game: Game, cx: &mut Context<Self>) -> Result<()> {
         let state = game.state()?;
+        self.renamed = old_names::rename_old_you(&mut game, self.setup.me.as_deref());
         self.stop();
         self.assist.drop_all();
         self.clear_table();
@@ -459,6 +503,7 @@ impl GameView {
         self.error = None;
         self.notice.clear();
         self.stalled = None;
+        self.reasoning = false;
         self.prefs = prefs::load(&self.root, &game.id);
         self.hide_hands = self.prefs.hide_hands;
         self.show_both = self.prefs.show_both;
@@ -466,7 +511,7 @@ impl GameView {
         let llm = game.players.iter().any(|p| matches!(p.control, Control::Llm(_)));
         self.ai.reset(llm && state.loser.is_none());
         let humans: Vec<usize> = (0..SEATS).filter(|&s| game.players[s].control == Control::Human).collect();
-        self.frozen = frozen::Pinned::of(&self.root, &game);
+        self.load_frozen(&game, cx);
         self.viewer = humans.first().copied().unwrap_or(0);
         self.covered = false;
         self.lines = self.narrate(&game, Some(self.viewer));
@@ -496,7 +541,7 @@ impl GameView {
         ensure!(!self.paused, "This game changed outside this window. Reopen it from Games to continue.");
         let mut game = self.game.clone().context("Open a game first.")?;
         let state = game.record_all(entries)?;
-        store::save(&self.root, &game)?;
+        store::save(&self.root, &self.for_file(&game))?;
         self.lines = self.narrate(&game, Some(self.viewer));
         self.selected.retain(|&id| state.object(id).is_ok());
         if self.focus.is_some_and(|id| state.object(id).is_err()) {
@@ -552,7 +597,7 @@ impl GameView {
         if result.is_ok() {
             // A failure stays until Retry while the opponent still holds
             // priority; a move that hands the table back settles it.
-            if self.llm_seat().is_none_or(|(seat, _)| self.state.priority != seat) {
+            if self.acting_llm().is_none() {
                 self.ai.failure = None;
             }
             self.comment_on(from, cx);
@@ -618,6 +663,9 @@ impl GameView {
 
     /// A new game from the setup choices.
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        if self.dealing() {
+            return Ok(());
+        }
         let seed = chrono::Utc::now().timestamp_micros() as u64;
         if self.library.is_some() {
             return self.start_constructed(seed, cx);
@@ -651,17 +699,18 @@ impl GameView {
         }
         let seats: [setup::Seat; SEATS] = seats.try_into().map_err(|_| anyhow!("A game has two seats."))?;
         let first = self.setup.first.unwrap_or((seed % SEATS as u64) as usize);
-        let extra = cards.into_iter().filter(|(_, c)| setup::is_token(c)).collect();
+        let tokens = cards.into_iter().filter(|(_, c)| setup::is_token(c)).collect();
         let origin = match &self.setup.decks {
             [DeckChoice::Build { draft: a, seat: s0 }, DeckChoice::Build { draft: b, seat: s1 }] if a == b => {
                 Some(Origin { draft: a.clone(), seats: [*s0, *s1], ..Origin::default() })
             }
             _ => None,
         };
-        let game = setup::new_game(seed, first, seats, extra, setup::keywords(&self.root), origin, now_ms())?;
-        let game = self.pinned(game);
-        store::save(&self.root, &game)?;
-        self.started(game, cx)
+        // Both decks are one pinned draft's: the game is that version.
+        let of_draft = origin.as_ref().and_then(|origin| drafts.iter().find(|d| d.id == origin.draft));
+        let draft = of_draft.and_then(|d| Some((d.deal.commit.clone()?, d.deal.live.clone(), d.deal.keywords.clone())));
+        let job = frozen::NewGame { root: self.root.clone(), seed, first, seats, tokens, origin, at: now_ms(), draft };
+        self.deal(move || job.make(), cx)
     }
 
     /// Who plays each seat of a new game: an LLM bot the model picked.
@@ -680,8 +729,8 @@ impl GameView {
     /// A constructed game of the library's decks ([`constructed`]).
     fn start_constructed(&mut self, seed: u64, cx: &mut Context<Self>) -> Result<()> {
         let first = self.setup.first.unwrap_or((seed % SEATS as u64) as usize);
-        let game = self.new_constructed_game(self.controls()?, first, seed)?;
-        self.started(game, cx)
+        let job = self.new_constructed_game(self.controls()?, first, seed)?;
+        self.deal(job, cx)
     }
 
     /// A new game, saved: tell the window, and sit down at it.
@@ -692,7 +741,7 @@ impl GameView {
         self.show_both = yourself;
         self.hide_hands = !yourself;
         self.save_prefs();
-        self.games = store::load(&self.root).unwrap_or_default();
+        self.load_games();
         // The New Game page showed what an LLM opponent costs: it plays.
         self.ai.held = false;
         self.drive(cx);
@@ -818,6 +867,8 @@ impl Render for GameView {
 mod tests;
 #[cfg(test)]
 mod tests_close;
+#[cfg(test)]
+mod tests_guards;
 #[cfg(test)]
 mod tests_llm;
 #[cfg(test)]

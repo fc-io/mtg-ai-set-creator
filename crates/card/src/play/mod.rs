@@ -21,10 +21,17 @@
 //! changed (the UI debounces it, as the editor does with
 //! `history::commit_due`), and each deck action that is one step
 //! (rename, duplicate, delete, restore, a new game) commits itself with a
-//! message a person can read ("Delete deck Burn").
+//! message a person can read ("Delete deck Burn"). Every commit goes
+//! through [`History::commit_files`]. When an action's own commit fails
+//! (another app's git holds the index, git is missing), the action still
+//! stands: its files stay pending ([`Library::pending`]) and the next
+//! [`Library::commit`] records them. Only [`Library::commit`] itself
+//! reports a failed commit, so the UI can say so.
 
 mod decks;
+mod files;
 mod games;
+mod merge;
 mod pool;
 mod set_files;
 mod sets;
@@ -36,10 +43,10 @@ use anyhow::{Context as _, Result};
 
 use crate::history::History;
 
-pub use decks::DeckSummary;
-pub use games::{ConstructedSeat, merge_keywords};
+pub use decks::{DeckSave, DeckSummary};
+pub use games::{BrokenFile, ConstructedSeat, GamesReport, merge_keywords};
 pub use pool::{Pool, PoolCard, PoolStamp};
-pub use set_files::{SetCommit, commit_set_files};
+pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
 
 /// One commit at a time in this process: the UI may commit from several
@@ -71,9 +78,9 @@ impl Library {
             crate::project::atomic_write(&sets, &Sets::default().to_toml())
                 .with_context(|| format!("Can't write {}", sets.display()))?;
         }
-        let history = library.history()?;
-        if new || history.log(0, 1)?.is_empty() {
-            library.commit_only("Create the Play library", &[SETS_FILE.to_owned()])?;
+        let empty = || library.history().and_then(|history| history.log(0, 1)).is_ok_and(|log| log.is_empty());
+        if new || empty() {
+            library.record("Create the Play library", &[SETS_FILE.to_owned()]);
         }
         Ok(library)
     }
@@ -108,10 +115,27 @@ impl Library {
     }
 
     /// Commits `files` (relative to the library) alone, other changes left
-    /// for the next commit.
+    /// for the next commit. A file made and gone again since the last
+    /// commit is in no version, so there is nothing to record of it (and
+    /// git refuses a name that matches nothing).
     fn commit_only(&self, message: &str, files: &[String]) -> Result<Option<String>> {
         let _one = commit_lock();
-        self.history()?.commit_files(message, files)
+        let history = self.history()?;
+        let changed = history.changed_files()?;
+        let files: Vec<String> = files.iter().filter(|file| changed.contains(file)).cloned().collect();
+        if files.is_empty() {
+            return Ok(None);
+        }
+        history.commit_files(message, &files)
+    }
+
+    /// An action's own commit ([`Self::commit_only`]). Failing doesn't
+    /// undo or fail the action: its files stay pending for the next
+    /// [`Self::commit`].
+    fn record(&self, message: &str, files: &[String]) {
+        if let Err(err) = self.commit_only(message, files) {
+            eprintln!("mtg-ai-set-creator: Play library history ({message}): {err:#}");
+        }
     }
 
     fn is_library_file(&self, rel: &str) -> bool {

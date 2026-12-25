@@ -310,6 +310,51 @@ fn a_ruling_on_a_play_never_made_is_its_seats_own_while_the_game_goes_on() {
 }
 
 #[test]
+fn a_note_on_a_hidden_card_is_read_by_those_who_know_the_card() {
+    let mut g = table(8);
+    let s = g.state().unwrap();
+    let (held, morph) = (s.sides[0].hand[0], s.sides[0].hand[1]);
+    let held_name = name(&g, &s, held);
+    let note = |id: Id, text: &str| Action::Note { id, text: text.into() };
+    // In a hand: Ann's own; the others read only that she wrote one.
+    act(&mut g, 0, note(held, "Bluff with it"));
+    let at = g.log.len() - 1;
+    assert_eq!(lines(&g, Some(0))[at], format!("Ann notes on {held_name}: Bluff with it"));
+    assert_eq!(lines(&g, None)[at], lines(&g, Some(0))[at]);
+    for viewer in [Some(1), Some(SEATS)] {
+        assert_eq!(lines(&g, viewer)[at], "Ann notes on a card.", "{viewer:?}");
+    }
+    // On the top of her library, unknown even to her: she wrote it, so she reads it.
+    let top = *g.state().unwrap().sides[0].library.last().unwrap();
+    act(&mut g, 0, note(top, "Next turn"));
+    assert_eq!(lines(&g, Some(0)).last().unwrap(), "Ann notes on a card: Next turn");
+    assert_eq!(lines(&g, Some(1)).last().unwrap(), "Ann notes on a card.");
+    // Bo comes to know the card in her hand: his view shows its note.
+    let s = act(&mut g, 0, Action::Reveal { ids: vec![held] });
+    let known = s.view(1).sides[0].hand_known.iter().find(|c| c.id == held).unwrap().note.clone();
+    assert_eq!(known, "Bluff with it");
+    // On the table, face down or not, a note is public, as a sticky note is.
+    act(&mut g, 0, mv(&[morph], Zone::Battlefield, true));
+    let s = act(&mut g, 0, note(morph, "3/3 when turned up"));
+    for viewer in [Some(1), Some(SEATS), Some(0)] {
+        assert_eq!(
+            lines(&g, viewer).last().unwrap(),
+            &format!(
+                "Ann notes on {}: 3/3 when turned up",
+                match viewer {
+                    Some(0) => name(&g, &s, morph),
+                    _ => "a card".into(),
+                }
+            )
+        );
+    }
+    for seat in [1, SEATS] {
+        let seen = s.view(seat).sides[0].battlefield.iter().find(|c| c.id == morph).unwrap().clone();
+        assert_eq!((seen.card, seen.note.as_str()), (None, "3/3 when turned up"), "seat {seat}");
+    }
+}
+
+#[test]
 fn a_watcher_sees_only_what_both_seats_see() {
     let mut g = table(6);
     let s = g.state().unwrap();

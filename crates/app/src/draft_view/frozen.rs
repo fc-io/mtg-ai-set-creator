@@ -1,45 +1,164 @@
 //! The open draft's cards drawn as of the set's version it was dealt from
 //! (`card::frozen`): from the live set while nothing they are drawn from
-//! changed, else from the snapshot of that commit. Read when a draft is
-//! activated (at once: a few git commands, or writing its snapshot the
-//! first time it needs one), and again in the background when the
-//! watcher sees one of its files change. An unpinned draft (dealt before
-//! drafts were pinned, or in a set without a usable history) is drawn
-//! from the live set as before.
-use super::DraftView;
-use card::draft::Draft;
+//! changed, else from the snapshot of that commit. Nothing here runs git
+//! on the UI thread:
+//!
+//! - a new draft is pinned ([`card::frozen::pin_within`]) in the
+//!   background, and saved and opened only then ([`DraftView::deal`]),
+//!   "Dealing…" meanwhile; past [`card::frozen::PIN_WAIT`] it is dealt
+//!   unpinned;
+//! - a draft opened is drawn from the live set until its [`Frozen`] is
+//!   read in the background ([`DraftView::load_frozen`], from the next
+//!   frame or bot turn), then from wherever that says;
+//! - the watcher's changes are looked at again in the background.
+//!
+//! A result for a draft that is no longer open is dropped. An unpinned
+//! draft (dealt before drafts were pinned, or in a set without a usable
+//! history) is drawn from the live set as before, with a note saying so.
+use super::{DraftView, Page};
+use anyhow::Result;
+use card::draft::{Draft, store};
 use card::frozen::Frozen;
 use gpui_kit::*;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// The open draft's [`Frozen`], with the draft's id.
-#[derive(Default)]
+/// Where the open draft's cards are drawn from.
 pub(super) struct Pinned {
-    of: Option<(String, Frozen)>,
-    /// Bumped by each refresh, so an older one finishing late is dropped.
+    /// The open draft's id, and its [`Frozen`] once read.
+    of: Option<(String, Option<Frozen>)>,
+    /// The open draft's version and cards, which its [`Frozen`] is read
+    /// from.
+    source: Option<(Option<String>, Vec<String>, Vec<card::Card>)>,
+    /// The next [`DraftView::load_frozen`] reads it.
+    wanted: bool,
+    /// Bumped by each read, so one finishing late is dropped.
     generation: u64,
+    /// A new draft is being pinned ([`DraftView::deal`]).
+    dealing: bool,
+    /// Tests only: deal in the background, as the app always does;
+    /// otherwise a test deals at once and reads the table right after.
+    #[cfg(test)]
+    background: bool,
+}
+
+impl Default for Pinned {
+    fn default() -> Self {
+        Self {
+            of: None,
+            source: None,
+            wanted: false,
+            generation: 0,
+            dealing: false,
+            #[cfg(test)]
+            background: false,
+        }
+    }
 }
 
 impl Pinned {
-    /// Where `d`'s cards in the set at `root` are drawn from.
-    pub(super) fn of(root: &Path, d: &Draft) -> Pinned {
-        Pinned { of: Some((d.id.clone(), Frozen::for_draft(root, d))), generation: 0 }
+    /// `d` is the open draft now: drawn from the live set until its
+    /// [`Frozen`] is read.
+    pub(super) fn want(&mut self, d: &Draft) {
+        self.generation += 1;
+        self.of = Some((d.id.clone(), None));
+        self.source = Some((d.deal.commit.clone(), d.deal.live.clone(), d.deal.cards.values().cloned().collect()));
+        self.wanted = true;
     }
 
-    /// `d`'s, when it is the draft read and it is pinned.
+    /// `d`'s, when it is the open draft, it is read and pinned.
     fn get(&self, d: &Draft) -> Option<&Frozen> {
-        self.of.as_ref().filter(|(id, frozen)| *id == d.id && frozen.commit().is_some()).map(|(_, frozen)| frozen)
+        match &self.of {
+            Some((id, Some(frozen))) if *id == d.id && frozen.commit().is_some() => Some(frozen),
+            _ => None,
+        }
     }
 }
 
 impl DraftView {
-    /// `d`, a new draft, pinned to the set's version its cards are dealt
-    /// from ([`card::frozen::pin`]: recording their files first if they
-    /// changed). Unpinned when the set's history can't record one.
-    pub(super) fn pinned(&self, mut d: Draft) -> Draft {
-        d.deal.commit = card::frozen::pin(&self.root, &d.deal.cards).commit();
-        d
+    /// Pins `d`, a new draft, to the set's version its cards are dealt
+    /// from, then saves and opens it ([`Self::dealt`]). In the background
+    /// with "Dealing…" meanwhile; dropped if setup was left or another
+    /// draft opened before it finished.
+    pub(super) fn deal(&mut self, mut d: Draft, cx: &mut Context<Self>) -> Result<()> {
+        if self.frozen.dealing {
+            return Ok(());
+        }
+        let (root, cards) = (self.root.clone(), d.deal.cards.clone());
+        #[cfg(test)]
+        if !self.frozen.background {
+            let pin = card::frozen::pin_within(&root, &cards, card::frozen::PIN_WAIT);
+            (d.deal.commit, d.deal.live) = (pin.commit(), pin.live());
+            return self.dealt(d, cx);
+        }
+        self.frozen.dealing = true;
+        self.notice = "Dealing…".into();
+        let epoch = self.epoch;
+        let task = cx.background_spawn(async move { card::frozen::pin_within(&root, &cards, card::frozen::PIN_WAIT) });
+        cx.spawn(async move |this, cx| {
+            let pin = task.await;
+            this.update(cx, |v, cx| {
+                v.frozen.dealing = false;
+                v.notice.clear();
+                if v.epoch == epoch && v.page == Page::Setup && v.current.is_none() {
+                    (d.deal.commit, d.deal.live) = (pin.commit(), pin.live());
+                    if let Err(e) = v.dealt(d, cx) {
+                        v.error = Some(format!("{e:#}"));
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        Ok(())
+    }
+
+    /// Whether a new draft is being dealt: the Start button waits.
+    pub(super) fn dealing(&self) -> bool {
+        self.frozen.dealing
+    }
+
+    /// `d`, dealt and pinned (or not): saved, opened and played.
+    fn dealt(&mut self, d: Draft, cx: &mut Context<Self>) -> Result<()> {
+        store::save(&self.root, &d)?;
+        self.activate(d, false);
+        self.changed(cx);
+        self.drive(cx);
+        Ok(())
+    }
+
+    /// Reads the open draft's [`Frozen`] in the background, if
+    /// [`Pinned::want`] asked for it: from the next frame, and the next
+    /// bot turn, after a draft is opened.
+    pub(super) fn load_frozen(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.frozen.wanted) {
+            return;
+        }
+        let (Some((id, _)), Some((commit, live, cards))) = (&self.frozen.of, self.frozen.source.clone()) else {
+            return;
+        };
+        self.frozen.generation += 1;
+        let (id, root, generation) = (id.clone(), self.root.clone(), self.frozen.generation);
+        let task =
+            cx.background_spawn(async move { Frozen::for_cards_live(&root, commit.as_deref(), &live, cards.iter()) });
+        self.put_frozen(id, generation, task, cx);
+    }
+
+    /// Takes `task`'s [`Frozen`] for draft `id` when it finishes, unless
+    /// another draft opened or another read started meanwhile.
+    fn put_frozen(&mut self, id: String, generation: u64, task: Task<Frozen>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let frozen = task.await;
+            this.update(cx, |v, cx| {
+                if v.frozen.generation == generation && v.frozen.of.as_ref().is_some_and(|(of, _)| *of == id) {
+                    v.frozen.of = Some((id, Some(frozen)));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The folder `d`'s cards are drawn from: the snapshot of its commit
@@ -54,17 +173,23 @@ impl DraftView {
     }
 
     /// Why `d`'s cards follow the set as it is now, as one line: it isn't
-    /// pinned, or some old files couldn't be read.
-    #[allow(dead_code)]
+    /// pinned, or some old files couldn't be read. Nothing until known.
     pub(super) fn frozen_note(&self, d: &Draft) -> Option<&str> {
-        let (id, frozen) = self.frozen.of.as_ref()?;
-        (*id == d.id).then(|| frozen.unpinned_reason()).flatten()
+        match &self.frozen.of {
+            Some((id, Some(frozen))) if *id == d.id => frozen.unpinned_reason(),
+            _ => None,
+        }
     }
 
     /// The watcher saw `paths` change: look again, in the background, if
     /// that may change what the open draft's cards are drawn from.
     pub(super) fn refresh_frozen(&mut self, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
-        let Some((id, frozen)) = &self.frozen.of else { return };
+        // Still being read: read it again, after this change.
+        if matches!(&self.frozen.of, Some((_, None))) {
+            self.frozen.wanted = true;
+        }
+        self.load_frozen(cx);
+        let Some((id, Some(frozen))) = &self.frozen.of else { return };
         if frozen.commit().is_none() || !frozen.affected_by(paths.iter().map(PathBuf::as_path)) {
             return;
         }
@@ -76,89 +201,9 @@ impl DraftView {
             frozen.refresh(paths.iter().map(PathBuf::as_path));
             frozen
         });
-        cx.spawn(async move |this, cx| {
-            let frozen = task.await;
-            this.update(cx, |v, cx| {
-                if v.frozen.generation == generation && v.frozen.of.as_ref().is_some_and(|(of, _)| *of == id) {
-                    v.frozen.of = Some((id, frozen));
-                    cx.notify();
-                }
-            })
-            .ok();
-        })
-        .detach();
+        self.put_frozen(id, generation, task, cx);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::DraftView;
-    use card::draft::{Draft, store};
-    use gpui_kit::{AppContext as _, TestAppContext};
-    use std::fs;
-    use std::path::Path;
-
-    fn write(root: &Path, rel: &str, text: &str) {
-        let path = root.join(rel);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-
-    /// A set whose one card is dealt in a draft pinned as the app pins
-    /// one, and saved.
-    fn pinned_draft(root: &Path) -> Draft {
-        write(root, "set.toml", "name = 'Test'\n");
-        write(root, "card/bear.toml", "name = 'Bear'\n");
-        write(root, "card art/Bear.png", "old bear");
-        card::history::History::open(root).unwrap().commit("Snapshot").unwrap();
-        let mut d = Draft { id: store::new_id(), local: true, ..Default::default() };
-        d.deal.cards.insert("bear".into(), card::Card::named("Bear"));
-        d.deal.copies = vec!["bear".into(); 24];
-        d.deal.packs = (0..24).map(|i| vec![i]).collect();
-        d.deal.commit = card::frozen::pin(root, &d.deal.cards).commit();
-        assert!(d.deal.commit.is_some());
-        store::save(root, &d).unwrap();
-        d
-    }
-
-    fn snapshot(root: &Path, d: &Draft) -> std::path::PathBuf {
-        root.join(card::frozen::snapshot::DIR).join(d.deal.commit.as_deref().unwrap())
-    }
-
-    #[gpui_kit::test]
-    fn a_draft_opened_after_its_cards_art_changed_draws_from_the_snapshot(cx: &mut TestAppContext) {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path();
-        let d = pinned_draft(root);
-        write(root, "card art/Bear.png", "new bear");
-        let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
-        view.update(cx, |v, _| {
-            v.activate(store::read(root, &d.id).unwrap(), true);
-            assert_eq!(v.card_root(&d), snapshot(root, &d));
-            assert_eq!(fs::read_to_string(v.card_root(&d).join("card art/Bear.png")).unwrap(), "old bear");
-            assert_eq!(v.frozen_note(&d), None);
-            // Any other draft is drawn from the set, as before.
-            let other = Draft { id: store::new_id(), ..d.clone() };
-            assert_eq!(v.card_root(&other), root);
-        });
-    }
-
-    #[gpui_kit::test]
-    fn the_open_draft_keeps_its_art_when_the_file_changes_while_drafting(cx: &mut TestAppContext) {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path();
-        let d = pinned_draft(root);
-        let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
-        view.update(cx, |v, _| {
-            v.activate(store::read(root, &d.id).unwrap(), true);
-            assert_eq!(v.card_root(&d), root, "nothing changed: drawn from the set");
-        });
-        write(root, "card art/Bear.png", "new bear");
-        view.update(cx, |v, cx| v.files_changed(&[root.join("card art/Bear.png")].into(), None, false, cx));
-        cx.run_until_parked();
-        view.update(cx, |v, _| {
-            assert_eq!(v.card_root(&d), snapshot(root, &d));
-            assert_eq!(fs::read_to_string(v.card_root(&d).join("card art/Bear.png")).unwrap(), "old bear");
-        });
-    }
-}
+mod tests;

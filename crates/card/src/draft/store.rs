@@ -1,5 +1,8 @@
 //! One versioned file per table, in the set's work tree. The workspace
-//! commits it through `History` along with the set's other edits.
+//! commits it through `History` along with the set's other edits. Fields
+//! a newer version added are kept (`extra` on the draft and its deal) and
+//! count as part of the draft here: a save that would drop or change the
+//! draft's is refused like a rewritten pick.
 use super::Draft;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -38,9 +41,7 @@ fn check_id(id: &str) -> Result<()> {
         "Invalid draft ID"
     );
     // These are devices even with a .json extension on Windows.
-    let upper = id.to_ascii_uppercase();
-    let device = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (upper.len() == 4 && upper.as_bytes()[3].is_ascii_digit() && matches!(&upper[..3], "COM" | "LPT"));
+    let device = crate::platform::is_device_name(id);
     ensure!(!device, "Reserved draft ID: {id}");
     Ok(())
 }
@@ -60,6 +61,9 @@ fn validate(d: &Draft) -> Result<()> {
     }
     // The set version is passed to git.
     d.deal.commit.as_deref().map_or(Ok(()), crate::frozen::validate)?;
+    ensure!(crate::frozen::valid_live(&d.deal.live), "Invalid live files in draft");
+    let extra = crate::game::extra_fits(&d.extra) && crate::game::extra_fits(&d.deal.extra);
+    ensure!(extra, "This draft holds too much this version doesn't know");
     Ok(())
 }
 
@@ -140,7 +144,10 @@ pub fn save(root: &Path, d: &Draft) -> Result<()> {
     let path = dir.join(format!("{}.json", d.id));
     if let Some(old) = read_file(&path, &d.id).with_context(|| format!("Cannot replace drafts/{}.json", d.id))? {
         ensure!(
-            d.deal == old.deal && d.picks.starts_with(&old.picks) && d.builds.starts_with(&old.builds),
+            d.deal == old.deal
+                && d.extra == old.extra
+                && d.picks.starts_with(&old.picks)
+                && d.builds.starts_with(&old.builds),
             "Draft {} changed on disk; reopen it to avoid losing picks or builds",
             d.id
         );

@@ -383,6 +383,18 @@ impl Card {
 /// else the face named `melds_into` (or the second face of the card named
 /// `meld_with`) on another card in the set at `root` (the bottom half).
 pub fn meld_result(root: &std::path::Path, card: &Card) -> Option<(Card, MeldHalf)> {
+    if card.is_meld() && card.face_count() == 1 {
+        let others = crate::project::card_files(root)
+            .into_iter()
+            .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok());
+        return meld_result_among(card, others);
+    }
+    meld_result_among(card, [])
+}
+
+/// [`meld_result`] with the set's cards at hand (`others`): as another
+/// version of the set has them, say.
+pub fn meld_result_among(card: &Card, others: impl IntoIterator<Item = Card>) -> Option<(Card, MeldHalf)> {
     if !card.is_meld() {
         return None;
     }
@@ -393,10 +405,7 @@ pub fn meld_result(root: &std::path::Path, card: &Card) -> Option<(Card, MeldHal
     let into = card.melds_into.as_deref().map(key).filter(|k| !k.is_empty());
     let with = card.meld_with.as_deref().map(key).filter(|k| !k.is_empty());
     let own = key(&card.name);
-    let others = crate::project::card_files(root)
-        .into_iter()
-        .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
-        .filter(|other| other.face_count() > 1 && key(&other.name) != own);
+    let others = others.into_iter().filter(|other| other.face_count() > 1 && key(&other.name) != own);
     let mut partner = None;
     for other in others {
         if let Some(ix) = other.faces.iter().position(|face| Some(key(&face.name)) == into) {

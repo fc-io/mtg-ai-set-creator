@@ -72,6 +72,15 @@ pub struct Deal {
     /// history couldn't record one, have none: drawn from the live set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+    /// Files the cards are drawn from that changed when the deal was
+    /// pinned but another app had the set open, so they weren't recorded
+    /// in `commit`: followed live ([`crate::frozen::Pin::live`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub live: Vec<String>,
+    /// Fields a newer version wrote that this one doesn't know, written
+    /// back as they were ([`crate::game::Extra`]).
+    #[serde(flatten)]
+    pub extra: crate::game::Extra,
 }
 
 impl Deal {
@@ -152,6 +161,10 @@ pub struct Draft {
     /// have none, and older versions of the app ignore it.
     #[serde(default, skip_serializing_if = "Layout::is_empty", deserialize_with = "layout::lenient")]
     pub layout: Layout,
+    /// Fields a newer version wrote that this one doesn't know, written
+    /// back as they were ([`crate::game::Extra`]).
+    #[serde(flatten)]
+    pub extra: crate::game::Extra,
 }
 
 impl Draft {

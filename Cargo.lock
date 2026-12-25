@@ -204,6 +204,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "keyring",
+ "libc",
  "lsp-types",
  "mse",
  "notify",
@@ -222,6 +223,7 @@ dependencies = [
  "trash",
  "ureq",
  "velopack",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -70,7 +70,7 @@ fn a_moved_set_is_new_until_relinked_and_its_old_code_comes_back() {
         make_set(&dir.path().join("old"), "Swedish Tales", "SWE", "", &[("shock", card("Shock", "Instant", "{R}"))]);
     let (mut sets, ..) = library.register(&[candidate(&old, "Swedish Tales", "SWE")]).unwrap();
     std::fs::rename(&old, dir.path().join("new")).unwrap();
-    let new = dir.path().join("new").canonicalize().unwrap();
+    let new = canonical(&dir.path().join("new"));
     assert!(sets.get("SWE").unwrap().is_missing());
     assert!(Pool::load(&sets).cards.is_empty(), "a missing set's cards are left out");
 
@@ -114,21 +114,24 @@ fn a_set_whose_own_code_changes_keeps_its_code_here() {
 
 #[test]
 fn choices_round_trip_and_unknown_fields_are_kept() {
-    let text = r#"theme = "dark"
+    let (swe, nor) = (absolute("/sets/swe"), absolute("/sets/nor"));
+    let text = format!(
+        r#"theme = "dark"
 limited = "SWE"
 
 [[set]]
 code = "SWE"
 name = "Swedish Tales"
-path = "/sets/swe"
+path = "{swe}"
 constructed = true
 color = "red"
 
 [[set]]
 code = "NOR"
-path = "/sets/nor"
-"#;
-    let (mut sets, problems) = Sets::parse(text);
+path = "{nor}"
+"#
+    );
+    let (mut sets, problems) = Sets::parse(&text);
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(sets.limited().unwrap().code, "SWE");
     assert_eq!(sets.pool_sets(), [], "both folders are missing");
@@ -142,7 +145,7 @@ path = "/sets/nor"
     assert!(problems.is_empty());
     assert_eq!(again, sets);
     assert_eq!(again.get("SWE").unwrap().extra["color"].as_str(), Some("red"));
-    assert_eq!(sets.root_of_stem("~set/SWE/red/bolt"), Some(Path::new("/sets/swe")));
+    assert_eq!(sets.root_of_stem("~set/SWE/red/bolt"), Some(Path::new(&swe)));
     for other in ["~set/XYZ/bolt", "~basic/forest", "card/bolt", "~set/SWE"] {
         assert_eq!(sets.root_of_stem(other), None, "{other}");
     }
@@ -156,7 +159,7 @@ fn bad_entries_are_skipped_reported_and_written_back() {
 
 [[set]]
 code = "a/b"
-path = "/sets/a"
+path = "{}"
 
 [[set]]
 code = "UP"
@@ -168,20 +171,20 @@ path = "sets/rel"
 
 [[set]]
 code = "DOT"
-path = "/sets/../etc"
+path = "{}"
 
 [[set]]
 code = "OK"
 name = "{long}"
-path = "/sets/ok"
+path = "{}"
 
 [[set]]
 code = "ok"
-path = "/sets/other"
+path = "{}"
 
 [[set]]
 code = "TWIN"
-path = "/sets/ok"
+path = "{}"
 
 [[set]]
 code = 7
@@ -189,7 +192,12 @@ code = 7
 [[set]]
 code = "BAD"
 path = 3
-"#
+"#,
+        absolute("/sets/a"),
+        absolute("/sets/../etc"),
+        absolute("/sets/ok"),
+        absolute("/sets/other"),
+        absolute("/sets/ok"),
     );
     let (mut sets, problems) = Sets::parse(&text);
     assert_eq!(sets.list().iter().map(|set| set.code.as_str()).collect::<Vec<_>>(), ["OK"]);
@@ -208,7 +216,8 @@ path = 3
 
     assert_eq!(Sets::parse("set = 3").1.len(), 1);
     assert_eq!(Sets::parse("set = [1]").1.len(), 1);
-    let many: String = (0..600).map(|i| format!("[[set]]\ncode = \"S{i}\"\npath = \"/s/{i}\"\n")).collect();
+    let many: String =
+        (0..600).map(|i| format!("[[set]]\ncode = \"S{i}\"\npath = \"{}\"\n", absolute(&format!("/s/{i}")))).collect();
     let (sets, problems) = Sets::parse(&many);
     assert_eq!((sets.list().len(), problems.len()), (500, 1));
 }
@@ -237,4 +246,30 @@ fn a_sets_file_that_doesnt_read_is_archived_before_it_is_replaced() {
         std::os::unix::fs::symlink("/etc/hosts", &file).unwrap();
         assert_eq!(library.sets().1.len(), 1, "a link isn't followed");
     }
+}
+
+#[test]
+fn saving_over_a_sets_file_that_doesnt_read_keeps_every_set_this_app_knows() {
+    let (dir, library) = library();
+    let swe = make_set(&dir.path().join("swe"), "Swedish Tales", "SWE", "", &[]);
+    let nor = make_set(&dir.path().join("nor"), "Norse", "NOR", "", &[]);
+    library.register(&[candidate(&swe, "Swedish Tales", "SWE")]).unwrap();
+    let (mut sets, _) = library.sets();
+    sets.set_limited(Some("SWE"));
+    sets.register(&[candidate(&nor, "Norse", "NOR")]);
+    let file = library.root().join(SETS_FILE);
+    std::fs::write(&file, "limited = [[[ oops").unwrap();
+
+    library.save_sets(&sets).unwrap();
+    let (now, problems) = library.sets();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(now, sets, "what this app knows, all of it, not only what is new since it read the file");
+    assert_eq!(now.limited().unwrap().code, "SWE");
+    let archived = crate::archive::Archive::new(library.root()).list();
+    assert_eq!(archived.len(), 1, "the broken file is kept");
+
+    // Saved again after that, only later changes are carried, as before.
+    sets.set_constructed("NOR", false);
+    library.save_sets(&sets).unwrap();
+    assert_eq!(library.sets().0, sets);
 }

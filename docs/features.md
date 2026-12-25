@@ -1155,10 +1155,19 @@ another person at the same keyboard, the scripted Non-LLM bot or an LLM bot whos
 about a play, the coach what it would do, and for a review once the game
 is over (one request each, never sent unasked); replay any game, and read
 the Statistics of a set's games. Limited games are saved in the set's
-`games/<id>.json`, constructed ones in the Play library. The constructed
-deck builder is on its way; Home lists the library's decks meanwhile.
+`games/<id>.json`, constructed ones in the Play library.
 Keys: [shortcuts](shortcuts.md#games); costs and privacy:
 [Games](play-mode.md#games).
+
+Its **Decks** page builds constructed decks from the cards of several
+sets: a pool of every card of the sets picked for constructed, searched,
+filtered and sorted, and the main deck and sideboard as columns of
+stacks sorted by mana cost or color or arranged by dragging, with basic
+lands and Suggest Lands, the curve, colors and the usual limits as hints
+that never block, notes for an LLM opponent, a sample hand and Play This
+Deck. Decks are files in the Play library, saved as you build and kept in
+its history ([Constructed](play-mode.md#constructed),
+[deck files](deck-format.md), keys: [shortcuts](shortcuts.md#decks)).
 
 ## Print runs, boosters and printing
 

@@ -12,6 +12,12 @@
 //!   in an editor. Edit Card opens the set in an editor first.
 //! - The Play library: watched, and committed to its own history.
 //!
+//! Play Mode's own commits take the writes it is told of
+//! (`DraftEvent::Changed`) and, as a second source, what its watcher sees
+//! change directly in the set's `drafts/` and `games/` (a game saved in the
+//! background after Play Mode moved on). A commit that fails (the set's
+//! index held by another commit) is tried once more.
+//!
 //! The route is chosen when a write is committed, not when it happened: a
 //! write waiting when an editor opens the set goes to that editor's
 //! history, and one an editor was waiting on when it closed is committed
@@ -45,6 +51,21 @@ pub(super) struct Routes {
     library_watch: Option<Watch>,
     /// A card to open once its set is open in the editor opened for it.
     open_card: Option<Subscription>,
+    /// Files whose commit failed once and are being tried again: a second
+    /// failure leaves them for the set's next editor.
+    retried: BTreeSet<(PathBuf, String)>,
+}
+
+/// `path` relative to the set at `root` when it is a file Play Mode
+/// writes there: directly in `drafts/` or `games/`, not hidden, not a
+/// save still being written (`*.partial`).
+fn play_file(root: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(root).ok()?;
+    let mut parts = rel.components();
+    let dir = parts.next()?.as_os_str().to_str()?;
+    let name = parts.next()?.as_os_str().to_str()?;
+    let ours = matches!(dir, "drafts" | card::game::store::DIR) && parts.next().is_none();
+    (ours && !name.starts_with('.') && !name.ends_with(".partial")).then(|| format!("{dir}/{name}"))
 }
 
 /// The set folder `path` is in: the nearest one with a `set.toml`.
@@ -74,7 +95,36 @@ impl Simulator {
     /// has opened it meanwhile, else to the set's history from here.
     fn commit_set_files(&mut self, cx: &mut Context<Self>) {
         for (root, files) in self.take_pending(cx) {
-            cx.background_spawn(async move { commit(&root, &files) }).detach();
+            let task = cx.background_spawn({
+                let (root, files) = (root.clone(), files.clone());
+                async move { commit(&root, &files) }
+            });
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                this.update(cx, |this, cx| this.committed(root, files, result, cx)).ok();
+            })
+            .detach();
+        }
+    }
+
+    /// A commit of `files` in the set at `root` is done: on an error, they
+    /// go back in the queue to be tried once more.
+    fn committed(&mut self, root: PathBuf, files: Vec<String>, result: anyhow::Result<()>, cx: &mut Context<Self>) {
+        let Err(err) = result else {
+            for file in files {
+                self.routes.retried.remove(&(root.clone(), file));
+            }
+            return;
+        };
+        let again: Vec<String> =
+            files.into_iter().filter(|file| self.routes.retried.insert((root.clone(), file.clone()))).collect();
+        eprintln!(
+            "mtg-ai-set-creator: Play Mode can't commit in {}: {err:#}{}",
+            root.display(),
+            if again.is_empty() { "; the set's next editor commits them" } else { "; trying again" }
+        );
+        for file in again {
+            self.set_file_changed(root.clone(), file, cx);
         }
     }
 
@@ -116,7 +166,9 @@ impl Simulator {
     /// app quits.
     pub(super) fn commit_now(&mut self, cx: &mut App) {
         for (root, files) in self.take_pending(cx) {
-            commit(&root, &files);
+            if let Err(err) = commit(&root, &files) {
+                eprintln!("mtg-ai-set-creator: Play Mode can't commit in {}: {err:#}", root.display());
+            }
         }
         self.routes.library_first = None;
         self.routes.library_commit = None;
@@ -181,9 +233,16 @@ impl Simulator {
 
     /// The limited set's files changed with no editor open on it: the
     /// view follows them as it follows an editor's watcher.
-    fn limited_changed(&mut self, root: &Path, paths: HashSet<PathBuf>, cx: &mut Context<Self>) {
+    pub(super) fn limited_changed(&mut self, root: &Path, paths: HashSet<PathBuf>, cx: &mut Context<Self>) {
         if self.view.read(cx).limited() != Some(root) {
             return;
+        }
+        // Writes no event named (a game saved in the background) are
+        // committed too; one named twice is committed once.
+        let mut files: Vec<String> = paths.iter().filter_map(|path| play_file(root, path)).collect();
+        files.sort();
+        for file in files {
+            self.set_file_changed(root.to_path_buf(), file, cx);
         }
         let read_with_set =
             [card::folders::keywords_dir(root), root.join(card::lang::LOCALES_DIR), root.join(card::card_types::DIR)];
@@ -265,20 +324,37 @@ fn show(handle: AnyWindowHandle, editor: Entity<Workspace>, path: PathBuf, cx: &
 }
 
 /// Commits a set's Play Mode files to its history, nothing else.
-fn commit(root: &Path, files: &[String]) {
+fn commit(root: &Path, files: &[String]) -> anyhow::Result<()> {
     let message = history::describe("Play Mode: save", files);
-    match card::play::commit_set_files(root, files, &message) {
-        Ok(card::play::SetCommit::Deferred(holder)) => {
-            // Another app has the set open: its editor commits them.
-            eprintln!("mtg-ai-set-creator: {} is open in {holder:?}; it commits Play Mode's files", root.display());
-        }
-        Ok(_) => {}
-        Err(err) => eprintln!("mtg-ai-set-creator: Play Mode can't commit in {}: {err:#}", root.display()),
+    if let card::play::SetCommit::Deferred(holder) = card::play::commit_set_files(root, files, &message)? {
+        // Another app has the set open: its editor commits them.
+        eprintln!("mtg-ai-set-creator: {} is open in {holder:?}; it commits Play Mode's files", root.display());
     }
+    Ok(())
 }
 
 fn commit_library(library: &card::play::Library) {
     if let Err(err) = library.commit(None) {
         eprintln!("mtg-ai-set-creator: the Play library: {err:#}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::play_file;
+    use std::path::Path;
+
+    #[test]
+    fn only_saved_draft_and_game_files_are_play_modes() {
+        let root = Path::new("/sets/Alone");
+        let of = |rel: &str| play_file(root, &root.join(rel));
+        assert_eq!(of("drafts/123-abc.json").as_deref(), Some("drafts/123-abc.json"));
+        assert_eq!(of("games/9.json").as_deref(), Some("games/9.json"));
+        for not in
+            ["drafts/.123.partial", "games/.x.json", "games/x.partial", "card/a.toml", "drafts", "games/a/b.json"]
+        {
+            assert_eq!(of(not), None, "{not}");
+        }
+        assert_eq!(play_file(root, Path::new("/elsewhere/drafts/1.json")), None);
     }
 }

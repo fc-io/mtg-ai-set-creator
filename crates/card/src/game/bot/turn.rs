@@ -33,8 +33,10 @@ struct Rejected {
 pub struct Turn {
     seat: usize,
     model: String,
-    /// The log's length at the start: the table mustn't move meanwhile.
+    /// The log's length at the start: the batch's rulings name it.
     len: usize,
+    /// [`fingerprint`] of the game at the start: the table mustn't move meanwhile.
+    table: u64,
     stage: Stage,
     /// The strategist's new plan, if it ran and answered.
     plan: String,
@@ -55,8 +57,8 @@ pub struct Turn {
 /// The reason on a bot's start of turn, which tells it apart from a batch
 /// the tactician chose.
 pub(super) const ROUTINE: &str = "Start of turn: untap and draw.";
-/// The reason on a batch whose tactician gave none: every batch's first
-/// entry has one, so the log shows where each batch starts.
+/// The reason on a batch whose tactician gave none: the first move of
+/// every batch has one, so the log shows where each batch starts.
 const NO_REASON: &str = "No reason given.";
 
 fn is_routine(e: &Entry) -> bool {
@@ -81,7 +83,7 @@ fn needs_plan(game: &Game, seat: usize) -> bool {
         if !alive[i] || e.action.is_talk() || e.seat != seat || !matches!(e.source, Source::Llm(_)) {
             continue;
         }
-        // A batch's first entry carries its reason; the rest are empty.
+        // A batch's first move carries its reason; the rest are empty.
         if !e.reason.is_empty() {
             routine = is_routine(e);
         }
@@ -94,8 +96,9 @@ fn needs_plan(game: &Game, seat: usize) -> bool {
 
 /// The batches `seat`'s bot has played since the table last came to it:
 /// its live moves back to the other seat's last move or its own last
-/// hand-over, each batch known by the reason on its first entry. The
-/// start of its turn isn't one.
+/// hand-over, each batch known by the reason on its first move (talk
+/// before it doesn't count, and is never all of a batch). The start of
+/// its turn isn't one.
 fn held(game: &Game, seat: usize) -> usize {
     let alive = live(&game.log);
     let mut batches = 0;
@@ -113,13 +116,19 @@ fn held(game: &Game, seat: usize) -> usize {
     batches
 }
 
-/// The plain start of `seat`'s turn while it hasn't moved, untapped or
-/// drawn this turn: untap everything, then draw unless it is the first
-/// turn of the seat that started (or the library is empty). Empty when
-/// it isn't due.
-fn routine(game: &Game, seat: usize, state: &State) -> Vec<Action> {
+/// What `seat`'s bot does at once, asking nothing, and the reason: it
+/// concedes when it has lost by the rules ([`rules::Facts::should_lose`],
+/// or it must draw from an empty library), else plays the plain start of
+/// its turn while it hasn't moved, untapped or drawn this turn: untap
+/// everything, then draw unless it is the first turn of the seat that
+/// started. `None` when neither is due.
+fn at_once(game: &Game, seat: usize, state: &State) -> Option<(Vec<Action>, String)> {
+    let facts = rules::facts(game, state);
+    if let Some(why) = facts.should_lose[seat] {
+        return Some((vec![Action::Concede], format!("Conceding: {why}.")));
+    }
     if state.active != seat {
-        return Vec::new();
+        return None;
     }
     let alive = live(&game.log);
     let moved = game
@@ -128,16 +137,18 @@ fn routine(game: &Game, seat: usize, state: &State) -> Vec<Action> {
         .enumerate()
         .skip(this_turn(game))
         .any(|(i, e)| alive[i] && e.seat == seat && !e.action.is_talk());
-    let facts = rules::facts(game, state);
     if moved || facts.untapped || facts.seats[seat].drawn > 0 {
-        return Vec::new();
+        return None;
+    }
+    let first = state.turn == 1 && seat == game.first;
+    if !first && state.sides[seat].library.is_empty() {
+        return Some((vec![Action::Concede], "Conceding: no cards left to draw.".into()));
     }
     let mut actions = vec![Action::UntapAll];
-    let first = state.turn == 1 && seat == game.first;
-    if !first && !state.sides[seat].library.is_empty() {
+    if !first {
         actions.push(Action::Draw { count: 1 });
     }
-    actions
+    Some((actions, ROUTINE.into()))
 }
 
 /// Whether recording `actions` changes anything the bot could look at
@@ -154,7 +165,21 @@ fn changes(game: &Game, seat: usize, actions: &[Action]) -> Result<bool> {
     Ok(after != before)
 }
 
-fn named(action: &Action) -> Vec<Id> {
+/// Which game and which moment of it: its identity, whether it is
+/// closed, the log's length and its last entry. The log only grows, so a
+/// caller that passes the game it began with, or an unchanged copy, gets
+/// the same value; another game, a recorded entry or a rewritten last one
+/// changes it. Cheap: it never reads the whole log.
+fn fingerprint(game: &Game) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    (&game.id, game.seed, game.first, game.closed, game.players.len(), game.log.len()).hash(&mut h);
+    serde_json::to_vec(&game.log.last()).unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+/// The objects an action names.
+pub(super) fn named(action: &Action) -> Vec<Id> {
     match action {
         Action::Move { ids, .. }
         | Action::Tap { ids }
@@ -222,7 +247,8 @@ fn screen(game: &Game, seat: usize, actions: &[Action]) -> Result<(Option<Object
 impl Turn {
     /// Start `seat`'s next batch. It must hold the table's priority marker.
     /// At the start of its turn this is at once a [`Step::Done`] that
-    /// untaps and draws, asks nothing and keeps the table.
+    /// untaps and draws, asks nothing and keeps the table; when the seat
+    /// has lost by the rules, at once one that concedes.
     pub fn begin(game: &Game, seat: usize, model: &str) -> Result<(Turn, Step)> {
         ensure!(seat < SEATS, "No such seat.");
         ensure!(!model.trim().is_empty(), "Missing game model.");
@@ -230,11 +256,12 @@ impl Turn {
         let state = game.state()?;
         ensure!(state.loser.is_none(), "The game is over.");
         ensure!(state.priority == seat, "It isn't this seat's move.");
-        let start = routine(game, seat, &state);
+        let now = at_once(game, seat, &state);
         let mut turn = Turn {
             seat,
             model: model.to_owned(),
             len: game.log.len(),
+            table: fingerprint(game),
             stage: Stage::Done,
             plan: String::new(),
             reason: String::new(),
@@ -246,16 +273,16 @@ impl Turn {
             continues: false,
             may_continue: held(game, seat) + 1 < MAX_BATCHES,
         };
-        if !start.is_empty() {
+        if let Some((actions, reason)) = now {
             // `begin` has no clock: the time of the entry before it.
             let at = game.log.last().map_or(0, |e| e.at);
             let source = Source::Llm(model.to_owned());
-            let mut entries: Vec<Entry> = start.into_iter().map(|a| Entry::new(seat, source.clone(), a, at)).collect();
-            entries[0].reason = ROUTINE.into();
-            game.clone()
-                .record_all(entries.clone())
-                .context("The start of the AI opponent's turn doesn't fit the table.")?;
-            return Ok((turn, Step::Done(Outcome { entries, requests: 0, handed_over: false })));
+            let handed_over = actions.last().is_some_and(hands_over);
+            let mut entries: Vec<Entry> =
+                actions.into_iter().map(|a| Entry::new(seat, source.clone(), a, at)).collect();
+            entries[0].reason = reason;
+            game.clone().record_all(entries.clone()).context("The AI opponent's move doesn't fit the table.")?;
+            return Ok((turn, Step::Done(Outcome { entries, requests: 0, handed_over })));
         }
         let step = if needs_plan(game, seat) {
             turn.stage = Stage::Strategist;
@@ -270,7 +297,8 @@ impl Turn {
     /// [`Turn::begin`]. A reply that can't be read gets one more try,
     /// then fails the move; a strategist's keeps the old plan instead.
     pub fn answer(&mut self, game: &Game, reply: &str, at: i64) -> Result<Step> {
-        ensure!(game.log.len() == self.len, "The table changed while the AI opponent was thinking.");
+        let same = game.log.len() == self.len && fingerprint(game) == self.table;
+        ensure!(same, "The table changed while the AI opponent was thinking.");
         match std::mem::replace(&mut self.stage, Stage::Done) {
             Stage::Strategist => {
                 if let Some(plan) = parse::field(reply, "plan", parse::PLAN, MAX_TEXT) {
@@ -390,9 +418,14 @@ impl Turn {
         let source = Source::Llm(self.model.clone());
         let mut entries: Vec<Entry> =
             actions.into_iter().map(|action| Entry::new(self.seat, source.clone(), action, at)).collect();
+        // On its first move, not on talk before it: talk survives a
+        // takeback of the batch, and the counts above skip it. A batch
+        // that keeps the table changed it, so it has a move; one that
+        // hands over ends with one.
+        let first = entries.iter().position(|e| !e.action.is_talk()).unwrap_or(0);
         let reason = std::mem::take(&mut self.reason);
-        entries[0].reason = if reason.is_empty() || reason == ROUTINE { NO_REASON.into() } else { reason };
-        entries[0].strategy = std::mem::take(&mut self.plan);
+        entries[first].reason = if reason.is_empty() || reason == ROUTINE { NO_REASON.into() } else { reason };
+        entries[first].strategy = std::mem::take(&mut self.plan);
         for r in self.rejected.drain(..) {
             let ruling = Action::Ruling { on: self.len, legal: false, rule: r.rule, fix: r.fix, private: true };
             entries.push(Entry::new(self.seat, r.source, ruling, at));

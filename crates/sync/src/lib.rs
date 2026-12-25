@@ -1,6 +1,7 @@
 //! Sharing a set on GitHub, with no GPUI: the set's git repository
 //! ([`git`], [`setup`]; cloning one with progress, [`clone`] and
-//! [`progress`]), syncing it ([`engine`]), merging card files field
+//! [`progress`]), syncing it ([`engine`]) without ever taking the app's
+//! own `.mtg/` from GitHub ([`app_dir`]), merging card files field
 //! by field ([`merge`]), the conflicts a person settles ([`conflict`]),
 //! settling them all at once as a last resort ([`force`]),
 //! asking the AI to merge a file ([`ai`]), the GitHub API ([`github`]), the
@@ -10,6 +11,7 @@
 //! `crates/app/src/github`. Design and use: `docs/github.md`.
 
 pub mod ai;
+pub mod app_dir;
 pub mod clone;
 pub mod conflict;
 pub mod engine;

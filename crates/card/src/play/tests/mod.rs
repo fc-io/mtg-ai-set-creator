@@ -2,6 +2,8 @@ use super::*;
 use crate::decks::DeckFile;
 use std::path::{Path, PathBuf};
 
+mod commits;
+mod concurrent;
 mod decks;
 mod games;
 mod set_files;
@@ -19,14 +21,29 @@ fn card(name: &str, types: &str, cost: &str) -> String {
 }
 
 /// A set at `root`: `set.toml` with `name`, `code` and `more`, and a card
-/// file per `(id, text)`; its canonical path.
+/// file per `(id, text)`; its path as the app has it ([`canonical`]).
 fn make_set(root: &Path, name: &str, code: &str, more: &str, cards: &[(&str, String)]) -> PathBuf {
     std::fs::create_dir_all(root.join("card")).unwrap();
     std::fs::write(root.join("set.toml"), format!("name = \"{name}\"\ncode = \"{code}\"\n{more}")).unwrap();
     for (id, text) in cards {
         std::fs::write(root.join(format!("card/{id}.toml")), text).unwrap();
     }
-    root.canonicalize().unwrap()
+    canonical(root)
+}
+
+/// `path` resolved as the app resolves a set's folder: on Windows `C:\…`,
+/// never the `\\?\C:\…` that `Path::canonicalize` gives there, which git
+/// refuses and the library never stores.
+fn canonical(path: &Path) -> PathBuf {
+    crate::platform::canonical(path).unwrap()
+}
+
+/// `unix`, an absolute path with `/`, as an absolute path on this
+/// platform, still with `/`: on Windows `C:/sets/swe` for `/sets/swe`,
+/// since `/sets/swe` names no drive there and isn't absolute.
+fn absolute(unix: &str) -> String {
+    assert!(unix.starts_with('/'));
+    if cfg!(windows) { format!("C:{unix}") } else { unix.to_owned() }
 }
 
 fn candidate(path: &Path, name: &str, code: &str) -> Candidate {

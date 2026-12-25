@@ -219,7 +219,7 @@ fn a_local_bot_takes_its_turn_after_yours_and_a_takeback_stops_it(cx: &mut TestA
         assert_eq!((v.state.turn, v.state.active), (3, 0));
         let bot: Vec<_> = game.log.iter().filter(|e| e.seat == 1 && e.source == Source::Local).collect();
         assert!(bot.len() >= 3, "untap, draw and end the turn at least");
-        assert!(bot.iter().any(|e| !e.reason.is_empty()), "the local bot explains its moves");
+        assert!(bot.iter().any(|e| !e.reason.is_empty()), "the Non-LLM bot explains its moves");
         assert!(matches!(bot.last().unwrap().action, Action::Turn));
         assert!(v.lines.iter().all(|l| !l.text.contains("Why:")));
         assert_eq!(on_disk(v, root), game);
@@ -258,7 +258,7 @@ fn a_saved_game_reopens_and_replays_its_earlier_table(cx: &mut TestAppContext) {
     let other = cx.new(|cx| GameView::new(root.to_owned(), cx));
     other.update(cx, |v, cx| {
         assert_eq!(v.games.len(), 1);
-        assert!(pages::summary(&v.games[0]).contains("In progress"));
+        assert!(pages::summary(&v.games[0], None).contains("In progress"));
         let game = store::read(root, &id).unwrap();
         let len = game.log.len();
         v.open(game.clone(), cx).unwrap();

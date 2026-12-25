@@ -79,34 +79,56 @@ fn a_bot_draws_continues_and_plays_what_it_drew_in_the_same_move() {
     assert_eq!((s.priority, s.objects[top].zone), (0, Some(Zone::Battlefield)));
 }
 
-#[test]
-fn a_bot_hands_over_after_its_last_batch_in_a_row_and_a_move_costs_at_most_max_requests() {
-    let mut g = game();
+/// A batch that talks first, then rolls and asks to see the result.
+fn say_roll_on(reason: &str) -> String {
+    let actions = r#"[{"do":"say","text":"Let's see."},{"do":"roll","sides":6},{"do":"continue"}]"#;
+    format!(r#"{{"actions":{actions},"reason":"{reason}"}}"#)
+}
+
+/// Play `MAX_BATCHES` batches of `batch` in a row in Bo's own turn, each
+/// the worst case: the judge can't be read, then turns the play down, and
+/// the retry passes. What they cost, and the moves of each.
+fn worst_move(g: &mut Game, batch: &str) -> (usize, Vec<Vec<Action>>) {
     let mut requests = 0;
-    // The worst case each time: the judge can't be read, then turns the
-    // play down, and the retry passes.
-    for batch in 0..MAX_BATCHES {
-        let plan = if batch == 0 { vec![PLAN] } else { Vec::new() };
-        let draw = draw_on("Dig.");
-        let replies: Vec<&str> = plan.into_iter().chain([draw.as_str(), "?", NOT_FIRST, &draw, LEGAL]).collect();
-        let (outcome, asked) = drive(&g, &replies).unwrap();
-        let last = batch + 1 == MAX_BATCHES;
+    let mut moves = Vec::new();
+    for at in 0..MAX_BATCHES {
+        let plan = if at == 0 { vec![PLAN] } else { Vec::new() };
+        let replies: Vec<&str> = plan.into_iter().chain([batch, "?", NOT_FIRST, batch, LEGAL]).collect();
+        let (outcome, asked) = drive(g, &replies).unwrap();
+        let last = at + 1 == MAX_BATCHES;
         let tactician = asked.iter().find(|r| r.role == Role::Tactician).unwrap();
-        assert_eq!(input(tactician)["can_continue"], !last, "batch {batch}");
-        assert_eq!(outcome.handed_over, last, "batch {batch}");
-        let moves: Vec<&Action> = actions(&outcome).into_iter().filter(|a| !a.is_talk()).collect();
-        let draw = Action::Draw { count: 1 };
-        assert_eq!(moves, if last { vec![&draw, &Action::Pass] } else { vec![&draw] }, "batch {batch}");
+        assert_eq!(input(tactician)["can_continue"], !last, "batch {at}: {batch}");
+        assert_eq!(outcome.handed_over, last, "batch {at}: {batch}");
+        let plan = if at == 0 { 0 } else { PLAN_REQUESTS };
+        assert_eq!(outcome.requests, MAX_BATCH_REQUESTS - plan, "batch {at}: one plan a turn");
         requests += outcome.requests;
+        moves.push(actions(&outcome).into_iter().filter(|a| !a.is_talk()).cloned().collect());
         g.record_all(outcome.entries).unwrap();
     }
-    assert_eq!(requests, MAX_REQUESTS);
-    assert!(cost_note().contains(&format!("at most {MAX_REQUESTS} requests")));
-    // Ann passes back: the count starts over.
-    g.act(0, Source::Human, Action::Pass, 0).unwrap();
-    let (outcome, asked) = drive(&g, &[&draw_on("Again."), LEGAL]).unwrap();
-    assert_eq!(input(&asked[0])["can_continue"], true);
-    assert!(!outcome.handed_over);
+    (requests, moves)
+}
+
+#[test]
+fn a_bot_hands_over_after_its_last_batch_in_a_row_and_a_move_costs_at_most_max_requests() {
+    let draw = Action::Draw { count: 1 };
+    let roll = Action::Roll { sides: 6 };
+    // A batch that opens with talk counts as one too, and plans nothing.
+    for (batch, play) in [(draw_on("Dig."), &draw), (say_roll_on("Roll for it."), &roll)] {
+        let mut g = game();
+        let (requests, moves) = worst_move(&mut g, &batch);
+        let one = vec![play.clone()];
+        assert_eq!(moves, [one.clone(), one, vec![play.clone(), Action::Pass]], "{batch}");
+        assert_eq!(requests, MAX_REQUESTS, "{batch}");
+        assert!(cost_note().contains(&format!("at most {MAX_REQUESTS} requests")));
+        // Every batch's reason is on a move, where `held` counts it.
+        let reasons = g.log.iter().filter(|e| !e.reason.is_empty());
+        assert!(reasons.clone().all(|e| !e.action.is_talk()), "{:?}", reasons.collect::<Vec<_>>());
+        // Ann passes back: the count starts over.
+        g.act(0, Source::Human, Action::Pass, 0).unwrap();
+        let (outcome, asked) = drive(&g, &[&batch, LEGAL]).unwrap();
+        assert_eq!(input(&asked[0])["can_continue"], true);
+        assert!(!outcome.handed_over);
+    }
 }
 
 #[test]

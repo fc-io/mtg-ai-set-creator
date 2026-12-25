@@ -103,8 +103,9 @@ impl GameView {
             }
             return true;
         }
-        if self.closed() && !matches!(key, "escape" | "tab") {
-            // A closed game's table only looks.
+        if (self.closed() || self.over()) && !matches!(key, "escape" | "tab") {
+            // A closed or finished game's table only looks (Undo above
+            // takes a concession back).
             return false;
         }
         let shift = m.shift;
@@ -364,6 +365,23 @@ impl GameView {
                 .border_color(c.border_variant)
                 .child(note("Closed without a result. Reopen it to play on, exactly where it stopped.", cx))
                 .child(button(cx, "reopen-seat", "Reopen", true, move |v, cx| v.reopen_game(&id, cx)));
+        }
+        if let Some(result) =
+            self.game.as_ref().filter(|_| self.over()).and_then(|g| closing::result_line(g, &self.state))
+        {
+            // A finished game: nothing to play, the way back and on.
+            return row()
+                .gap_1()
+                .px_3()
+                .py_1p5()
+                .border_t_1()
+                .border_color(c.border_variant)
+                .child(note(format!("{result}. Undo takes the concession back and play goes on."), cx))
+                .child(div().flex_1())
+                .child(button(cx, "over-statistics", "Statistics", false, |v, _| {
+                    v.show_stats();
+                    Ok(())
+                }));
         }
         let mut bar = row()
             .gap_1()

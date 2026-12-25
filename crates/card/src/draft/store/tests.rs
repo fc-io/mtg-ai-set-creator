@@ -232,3 +232,24 @@ fn closing_a_draft_saves_over_its_file_and_an_old_file_reads_as_open() -> Result
     assert!(!fs::read_to_string(&path)?.contains("closed"));
     Ok(())
 }
+
+#[test]
+fn fields_a_newer_version_wrote_are_kept_when_this_one_saves() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut d = table();
+    save(dir.path(), &d)?;
+    let path = dir.path().join(format!("drafts/{}.json", d.id));
+    let mut file: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+    file["draft"]["future_draft"] = serde_json::json!({ "seats": [1, 2] });
+    file["draft"]["deal"]["future_deal"] = serde_json::json!("kept");
+    fs::write(&path, serde_json::to_vec_pretty(&file)?)?;
+    // This version picks and saves.
+    d = read(dir.path(), &d.id)?;
+    choose(&mut d, 0);
+    save(dir.path(), &d)?;
+    let saved: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+    assert_eq!(saved["draft"]["future_draft"], serde_json::json!({ "seats": [1, 2] }));
+    assert_eq!(saved["draft"]["deal"]["future_deal"], "kept");
+    assert_eq!(read(dir.path(), &d.id)?, d);
+    Ok(())
+}

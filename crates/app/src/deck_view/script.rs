@@ -3,16 +3,19 @@
 //! the same paths as the mouse.
 //!
 //! - `deck:list`, `deck:new=<name>`, `deck:open=<stem>`, `deck:back`;
-//! - `deck:sets=SWE,NOR`: the sets used for constructed, and nothing else;
+//! - `deck:sets=SWE/NOR`: the sets used for constructed, and nothing else
+//!   (`/`, as `,` separates steps);
 //! - `deck:fill=60`: four copies of the pool's first spells in its two
 //!   most common colors, then Suggest Lands, to that many cards;
-//! - `deck:add=<key>`, `deck:side=<key>`, `deck:copies=<key>:<n>`;
+//! - `deck:add=<key>`, `deck:side=<key>`, `deck:copies=<key>:<n>`,
+//!   `deck:basics=0/13/0/8/0` (WUBRG);
 //! - `deck:sort=main:cost`, `deck:sort=side:color`;
 //! - `deck:place=main:0:0>main:5:0` (area, column and position, to where);
 //! - `deck:search=<words>`, `deck:color=R`, `deck:type=creature`,
 //!   `deck:mana=3`, `deck:clear`;
 //! - `deck:hover=pool:<n>` or `deck:hover=main:<column>:<position>`;
-//! - `deck:hand`, `deck:notes=<text>`, `deck:delete=<stem>`.
+//! - `deck:hand`, `deck:notes=<text>` (`_` for spaces), `deck:delete=<stem>`,
+//!   `deck:play` (Play This Deck).
 use super::*;
 use anyhow::{anyhow, bail};
 use card::decks::{Slot, Sort};
@@ -60,7 +63,7 @@ impl DeckView {
                 Ok(())
             }
             "sets" => {
-                let codes: Vec<&str> = arg.split(',').map(str::trim).filter(|c| !c.is_empty()).collect();
+                let codes: Vec<&str> = arg.split(['/', ',']).map(str::trim).filter(|c| !c.is_empty()).collect();
                 let (mut sets, _) = self.library.sets();
                 let all: Vec<String> = sets.list().iter().map(|set| set.code.clone()).collect();
                 for code in all {
@@ -81,6 +84,14 @@ impl DeckView {
                 let (key, n) = (self.find_key(key)?, n.parse::<u32>()?);
                 self.edit(cx, |deck, _| {
                     deck.set_count(Part::Main, &key, n);
+                    Ok(())
+                })
+            }
+            "basics" => {
+                let counts: Vec<u32> = arg.split(['/', ',']).map(|n| n.trim().parse().unwrap_or(0)).collect();
+                let counts: [u32; 5] = counts.try_into().map_err(|_| anyhow!("Write five counts, WUBRG."))?;
+                self.edit(cx, |deck, _| {
+                    deck.basics = card::decks::Basics::from_counts(counts);
                     Ok(())
                 })
             }
@@ -157,6 +168,7 @@ impl DeckView {
                 })
             }
             "delete" => self.deck_action(arg, list::DeckAction::Delete, cx),
+            "play" => self.play(cx),
             other => Err(anyhow!("No deck step {other}.")),
         }
     }

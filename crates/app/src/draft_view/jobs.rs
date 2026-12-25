@@ -36,6 +36,7 @@ fn apply(d: &mut Draft, seat: usize, reply: Reply) -> Result<()> {
 
 impl DraftView {
     pub(super) fn drive(&mut self, cx: &mut Context<Self>) {
+        self.load_frozen(cx);
         if self.busy || self.paused {
             return;
         }

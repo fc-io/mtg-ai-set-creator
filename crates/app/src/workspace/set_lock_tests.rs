@@ -157,3 +157,26 @@ fn escape_cancels_the_question(cx: &mut TestAppContext) {
     assert_eq!(asked(&workspace, cx), None);
     assert!(workspace.read_with(cx, |this, _| this.has_set_open()));
 }
+
+/// A set whose `.mtg` is a link (an unzipped folder, a clone from before
+/// shared sets left `.mtg/` out): opening it keeps the lock, session and
+/// history in a folder of the app's own, nothing where the link points
+/// (`card::app_dir`).
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_set_whose_mtg_is_a_link_opens_in_a_folder_of_its_own(cx: &mut TestAppContext) {
+    let temp = card::platform::canonical_or_same(&std::env::temp_dir());
+    let dir = tempfile::tempdir_in(temp).unwrap();
+    let (root, outside) = (dir.path().join("linked"), dir.path().join("outside"));
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Linked\"\ncode = \"LNK\"\n").unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join(".mtg")).unwrap();
+    let (workspace, cx) = window_on(root.clone(), cx);
+    assert!(workspace.read_with(cx, |this, _| this.has_set_open()));
+    let meta = root.join(".mtg").symlink_metadata().unwrap();
+    assert!(meta.is_dir() && !meta.is_symlink());
+    assert!(root.join(".mtg/open.lock").is_file());
+    workspace.read_with(cx, |this, cx| this.save_session(cx));
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "nothing written through the link");
+}

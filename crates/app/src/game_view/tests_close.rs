@@ -59,7 +59,7 @@ fn closed_games_are_grouped_read_only_and_reopen_exactly_as_they_were(cx: &mut T
         let (open, closed) = v.listed();
         assert!(open.iter().all(|g| g.id != game.id) && open.iter().any(|g| g.id == kept));
         assert_eq!(closed.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), [game.id.as_str()]);
-        assert!(pages::summary(closed[0]).ends_with("Closed without a result"));
+        assert!(pages::summary(closed[0], None).ends_with("Closed without a result"));
         (game.id.clone(), game)
     });
     view.update(cx, |v, cx| {
@@ -126,5 +126,31 @@ fn a_finished_game_offers_no_close_and_statistics_count_closed_games_apart(cx: &
         let s = &v.report.as_ref().unwrap().summary;
         assert_eq!((s.finished.without_local, s.unfinished.without_local, s.closed.without_local), (1, 0, 1));
         assert_eq!(v.listed().0.len(), 1, "the finished game stays in the list");
+    });
+}
+
+#[gpui_kit::test]
+fn a_conceded_game_only_looks_says_who_won_and_undo_takes_it_back(cx: &mut TestAppContext) {
+    use super::object::Mode;
+    let dir = sample_copy();
+    let t = Rc::new(Scripted::none());
+    let view = game_with(cx, dir.path(), [Who::You, Who::Person], 0, &t);
+    view.update(cx, |v, cx| {
+        assert!(!v.over());
+        assert_eq!(v.table_mode(), Mode::Live);
+        v.answer(Prompt::Concede, "", cx).unwrap();
+        assert!(v.over() && !v.closed());
+        assert_eq!(v.table_mode(), Mode::Closed, "the table only looks, as a closed game's does");
+        let game = v.game.clone().unwrap();
+        let (me, other) = (&game.players[0].name, &game.players[1].name);
+        let result = closing::result_line(&game, &v.state).unwrap();
+        assert_eq!(result, format!("{other} won   ·   {me} conceded on turn {}", v.state.turn));
+        let len = game.log.len();
+        assert!(!v.table_key("d", None, Modifiers::default(), cx), "D draws nothing once it's over");
+        assert_eq!(v.game.as_ref().unwrap().log.len(), len);
+        v.undo(cx).unwrap();
+        assert!(!v.over() && v.state.loser.is_none(), "taking the concession back reopens play");
+        assert_eq!(v.table_mode(), Mode::Live);
+        assert!(closing::result_line(v.game.as_ref().unwrap(), &v.state).is_none());
     });
 }

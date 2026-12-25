@@ -63,8 +63,12 @@ pub(super) fn back(width: f32, turned: bool, cx: &App) -> Div {
         )
 }
 
+/// A mark on a card: one line, cut with an ellipsis at the card's width
+/// (the inspector shows a note whole).
 fn chip(text: impl Into<SharedString>, color: Hsla) -> Div {
     div()
+        .max_w_full()
+        .truncate()
         .px(px(4.))
         .rounded(px(3.))
         .bg(hsla(0., 0., 0., 0.78))
@@ -88,9 +92,22 @@ pub(super) fn is_land(card: Option<&card::Card>) -> bool {
 }
 
 impl GameView {
-    /// Whether the viewer may see this card's face, wherever it is.
+    /// Whether an object's marks (its note and counters) show: when the
+    /// viewer sees the card, or it lies where both seats see it. A note on
+    /// a card back in the other hand would tell what the card is.
+    pub(super) fn marks_shown(&self, o: &Object, mode: Mode) -> bool {
+        self.sees(o, mode) || o.zone.is_some_and(Zone::public)
+    }
+
+    /// The note drawn on an object at the table, if it shows.
+    pub(super) fn note_shown<'a>(&self, o: &'a Object, mode: Mode) -> Option<&'a str> {
+        (!o.note.is_empty() && self.marks_shown(o, mode)).then_some(o.note.as_str())
+    }
+
+    /// Whether the viewer may see this card's face, wherever it is: in a
+    /// finished game's replay, every card.
     pub(super) fn sees(&self, o: &Object, mode: Mode) -> bool {
-        mode == Mode::Replay
+        (mode == Mode::Replay && self.full_replay())
             || o.known[self.viewer]
             || (self.show_both && self.two_humans() && o.known[Game::opponent(self.viewer)])
     }
@@ -132,8 +149,8 @@ impl GameView {
         let image = match card {
             Some(card) if face_up => crate::card_image::view_side_turned(
                 card,
-                self.card_set(),
-                self.card_root(),
+                self.card_set_of(&o.card),
+                self.card_root_of(&o.card),
                 px(width),
                 o.side.min(card.sides().saturating_sub(1)),
                 u8::from(turned),
@@ -163,11 +180,11 @@ impl GameView {
         if o.face_down {
             marks = marks.child(chip("Face down", c.text_muted));
         }
-        if !o.note.is_empty() {
-            marks = marks.child(chip(o.note.clone(), rgb(0xe5c07b).into()));
+        if let Some(note) = self.note_shown(o, mode) {
+            marks = marks.child(chip(note.to_owned(), rgb(0xe5c07b).into()));
         }
         let mut counters = div().absolute().bottom(px(3.)).left(px(3.)).right(px(3.)).flex().flex_wrap().gap(px(2.));
-        for (kind, n) in &o.counters {
+        for (kind, n) in o.counters.iter().filter(|_| self.marks_shown(o, mode)) {
             counters = counters.child(chip(format!("{kind} × {n}"), rgb(0x98c379).into()));
         }
         let mut el = div()

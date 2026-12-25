@@ -125,6 +125,7 @@ impl DraftView {
 }
 impl Render for DraftView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.load_frozen(cx);
         let colors = theme::colors(cx);
         let mut tabs = vec![(Page::History, if self.current.is_some() { "← Home" } else { "Home" })];
         if let Some(d) = &self.current {

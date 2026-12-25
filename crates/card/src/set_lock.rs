@@ -129,9 +129,13 @@ pub enum LockError {
 
 impl SetLock {
     /// Takes the lock on the set at `root` for `holder`, making `.mtg/`
-    /// if needed, and writes `open.toml`. A second handle on the same set
-    /// fails, in this process too: keep one per set.
+    /// if needed (a folder of its own where it was a link), and writes
+    /// `open.toml`. A second handle on the same set fails, in this process
+    /// too: keep one per set.
     pub fn acquire(root: &Path, holder: &Holder) -> Result<SetLock, LockError> {
+        // The first thing opening a set does: never in a `.mtg` that is a
+        // link (`crate::app_dir`).
+        crate::app_dir::unlink(root).map_err(LockError::Io)?;
         std::fs::create_dir_all(root.join(APP_DIR)).map_err(LockError::Io)?;
         let file = OpenOptions::new()
             .read(true)

@@ -538,3 +538,68 @@ fn only_history_rows_near_the_screen_draw_their_card() {
     let seen = super::home::Seen::default();
     assert!(seen.near(0) && seen.near(5) && !seen.near(6));
 }
+
+/// Clicks at `at` against the frame last drawn, without drawing another
+/// (a test helper's click draws first): a click that lands before the
+/// next frame, as a person's can after a sync changed the list.
+fn click_drawn(cx: &mut gpui_kit::VisualTestContext, at: gpui_kit::Point<gpui_kit::Pixels>) {
+    use gpui_kit::{InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    cx.update(|window, cx| {
+        let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+        let down = MouseDownEvent { button, position: at, modifiers, click_count: 1, first_mouse: false };
+        window.dispatch_event(down.to_platform_input(), cx);
+        window.dispatch_event(MouseUpEvent { button, position: at, modifiers, click_count: 1 }.to_platform_input(), cx);
+    });
+    cx.run_until_parked();
+}
+
+/// A history row's buttons act on the draft they were drawn for, even when
+/// the list changed (a sync, the watcher) before the click.
+#[gpui_kit::test]
+fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{VisualTestContext, px, size};
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().to_owned();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\n").unwrap();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let deal = draft::supply::deal(&sample, "draft-night", true, Some(5), 15).unwrap();
+    let save = |root: &Path| {
+        let d = draft::Draft { id: draft::store::new_id(), deal: deal.clone(), local: true, ..Default::default() };
+        draft::store::save(root, &d).unwrap();
+        d.id
+    };
+    let (older, drawn_first) = (save(&root), save(&root));
+    let window = cx.add_window(|_, cx| DraftView::new(root.clone(), cx));
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    cx.simulate_resize(size(px(1400.), px(1400.)));
+    let button = |cx: &mut VisualTestContext, row: usize| {
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find(("load", row)).bounds().center()
+        })
+    };
+    // A newer draft arrives after the frame: the rows move down, unseen.
+    let at = button(cx, 0);
+    save(&root);
+    window.update(cx, |v, _, _| v.refresh()).unwrap();
+    click_drawn(cx, at);
+    let opened = window.update(cx, |v, _, _| v.current.as_ref().map(|d| d.id.clone())).unwrap();
+    assert_eq!(opened, Some(drawn_first), "the row drawn, not the new one in its place");
+    // A draft drawn but gone by the click: an error, not a panic.
+    window.update(cx, |v, _, _| v.navigate(Page::History)).unwrap();
+    let at = button(cx, 2);
+    std::fs::remove_file(root.join(format!("drafts/{older}.json"))).unwrap();
+    window.update(cx, |v, _, _| v.refresh()).unwrap();
+    click_drawn(cx, at);
+    window
+        .update(cx, |v, _, _| {
+            assert!(v.current.is_none());
+            assert_eq!(v.error.as_deref(), Some("That draft is gone."));
+        })
+        .unwrap();
+}

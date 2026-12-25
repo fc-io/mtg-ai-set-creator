@@ -1,6 +1,7 @@
 //! Right-click menus at the table: every card action (each item shows
 //! its key, where it has one), the piles' (library: Draw, Shuffle, Look
-//! at Top…, Reveal Top Card; graveyard and exile: Browse) and a log
+//! at Top…, Reveal Top Card; graveyard and exile: Browse, then their top
+//! card's own menu, as returning it is the common case) and a log
 //! entry's (Take Back to Here, Ask Judge, Replay from Here). Each item is
 //! the same entry a key or a drag records. The items are worked out when
 //! the menu opens, as in the draft's (`draft_view/play/menu.rs`).
@@ -110,7 +111,14 @@ impl GameView {
                 items.push(item("Browse", None, Act::Browse));
                 items
             }
-            Target::Pile(..) => vec![item("Browse", None, Act::Browse)],
+            Target::Pile(seat, zone) => {
+                let mut items = vec![item("Browse", None, Act::Browse)];
+                if let Some(&top) = self.state.zone(seat, zone).last() {
+                    items.push(None);
+                    items.extend(self.card_items(game, top));
+                }
+                items
+            }
             Target::Line(index) => {
                 let mut items = vec![];
                 if index >= game.setup_len() && game::live(&game.log)[index] {
@@ -197,6 +205,10 @@ impl GameView {
     pub(crate) fn menu_act(&mut self, target: Target, act: Act, cx: &mut Context<Self>) -> Result<()> {
         match target {
             Target::Card(id) => self.card_act(id, act, cx),
+            Target::Pile(seat, zone) if zone != Zone::Library && act != Act::Browse => {
+                let top = *self.state.zone(seat, zone).last().context("That pile is empty.")?;
+                self.card_act(top, act, cx)
+            }
             Target::Pile(seat, zone) => self.pile_act(seat, zone, act, cx),
             Target::Line(index) => match act {
                 Act::TakeBack => self.take_back(index, cx),
