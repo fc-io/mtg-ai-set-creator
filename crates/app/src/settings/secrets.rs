@@ -153,8 +153,17 @@ fn stored(secret: Secret) -> Option<String> {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Keys looked up on this thread, for the test that the window's
+    /// thread reads none while it opens (a Keychain read can hang).
+    pub(crate) static LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The key and where it came from.
 pub fn lookup(secret: Secret) -> Option<(String, KeySource)> {
+    #[cfg(test)]
+    LOOKUPS.with(|n| n.set(n.get() + 1));
     if let Some(value) = std::env::var(secret.env()).ok().filter(|value| !value.trim().is_empty()) {
         return Some((value.trim().to_string(), KeySource::Env));
     }

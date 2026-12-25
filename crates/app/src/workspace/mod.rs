@@ -475,7 +475,9 @@ pub struct Workspace {
     /// What picked the backends and the overlay's default, to see when a
     /// settings change needs them picked again ([`settings`]).
     agent_fingerprint: String,
-    art_fingerprint: String,
+    /// `None` until the first pick has read the keys (a Keychain read
+    /// can hang, so never on the window's thread).
+    art_fingerprint: Option<String>,
     overlay_default: bool,
     /// Card names as last listed: in English ([`crate::card_names`]).
     names_in_english: bool,
@@ -593,7 +595,8 @@ impl Workspace {
             switcher: None,
             palette: None,
             agent_fingerprint: settings::fingerprint(crate::settings::Key::affects_agent, false),
-            art_fingerprint: settings::fingerprint(crate::settings::Key::affects_art, true),
+            // With the keys: read in the background ([`Self::pick_art_backend`]).
+            art_fingerprint: None,
             overlay_default: crate::settings::get_bool(crate::settings::Key::LayoutOverlay),
             names_in_english: crate::card_names::in_english(),
             #[cfg(test)]

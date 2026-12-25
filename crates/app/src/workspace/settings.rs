@@ -115,11 +115,20 @@ impl Workspace {
             })
             .detach();
         }
-        let art = fingerprint(Key::affects_art, true);
-        if art != self.art_fingerprint {
-            self.art_fingerprint = art;
-            self.pick_art_backend(cx);
-        }
+        // The keys too, off the window's thread: a Keychain read can hang.
+        let art = cx.background_spawn(async { fingerprint(Key::affects_art, true) });
+        cx.spawn(async move |this, cx| {
+            let art = art.await;
+            this.update(cx, |this, cx| {
+                // Changed, or changed while the first pick read them.
+                if this.art_fingerprint.as_ref() != Some(&art) {
+                    this.art_fingerprint = Some(art);
+                    this.pick_art_backend(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
         cx.notify();
     }
 
@@ -149,13 +158,15 @@ impl Workspace {
     pub(super) fn pick_art_backend(&mut self, cx: &mut Context<Self>) {
         let standin = Arc::new(crate::art::deferred::Deferred::new(crate::art::choose_backend));
         self.art_backend = standin.clone();
+        // What the pick read (the settings and keys), for settings changes.
         let task = cx.background_spawn({
             let standin = standin.clone();
-            async move { standin.pick() }
+            async move { (fingerprint(Key::affects_art, true), standin.pick()) }
         });
         cx.spawn(async move |this, cx| {
-            let backend = task.await;
+            let (read, backend) = task.await;
             this.update(cx, |this, cx| {
+                this.art_fingerprint.get_or_insert(read);
                 if !std::ptr::addr_eq(Arc::as_ptr(&this.art_backend), Arc::as_ptr(&standin)) {
                     return;
                 }

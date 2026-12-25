@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{AppContext as _, TestAppContext};
 
 use super::TabItem;
 use super::tests::{NoArt, card, workspace};
@@ -115,4 +115,41 @@ fn opening_a_set_and_its_tabs_waits_for_no_art_backend(cx: &mut TestAppContext) 
     // Something that draws does wait for it.
     workspace.read_with(cx, |this, _| assert_eq!(this.art_backend.name(), "No art"));
     assert!(PICKED.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+/// Opening the window reads no key on its thread: a Keychain that hangs
+/// (it did on a test machine) would freeze the window before its first
+/// frame. The keys are read with the art backend's pick, in the
+/// background, and what they were is kept for settings changes.
+#[gpui_kit::test]
+fn opening_the_window_reads_no_key_on_its_thread(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("set.toml"), "name = \"Test\"\n").unwrap();
+    std::fs::create_dir(dir.path().join("card")).unwrap();
+    let root = dir.path().to_path_buf();
+    let lookups = || crate::settings::secrets::LOOKUPS.with(std::cell::Cell::get);
+    let mut read = None;
+    let mut workspace = None;
+    let window = cx.add_window(|window, cx| {
+        let backend: Arc<dyn crate::agent::AgentBackend> = Arc::new(crate::agent::stub::StubBackend);
+        let before = lookups();
+        let view = cx.new(|cx| {
+            let mut this = super::Workspace::new(root, backend, window, cx);
+            this._watcher = None;
+            this._watch_task = None;
+            this
+        });
+        read = Some(lookups() - before);
+        workspace = Some(view.clone());
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    assert_eq!(read, Some(0), "keys read while the window opened");
+    let cx = gpui_kit::VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.run_until_parked();
+    let kept = workspace.unwrap().read_with(cx, |this, _| this.art_fingerprint.clone());
+    assert_eq!(kept, Some(super::settings::fingerprint(crate::settings::Key::affects_art, true)));
 }
