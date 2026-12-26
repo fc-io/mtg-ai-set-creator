@@ -451,7 +451,7 @@ fn a_rule_is_never_added_over_notes_that_cant_be_read(cx: &mut TestAppContext) {
     let notes = root.join("notes.md");
     let latin1 = b"# Notes\n- Bj\xe4ra stays.\n".to_vec();
     std::fs::write(&notes, &latin1).unwrap();
-    let added = workspace.update_in(cx, |this, window, cx| this.add_set_note("Keep it short.", window, cx));
+    let added = workspace.update_in(cx, |this, window, cx| this.add_agent_instruction("Keep it short.", window, cx));
     let err = format!("{:#}", added.expect_err("added over the notes"));
     assert!(err.contains("notes.md") && err.contains("can't be read"), "{err}");
     assert_eq!(std::fs::read(&notes).unwrap(), latin1);

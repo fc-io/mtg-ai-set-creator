@@ -77,7 +77,7 @@ fn nothing_behind_a_link_nobody_allowed_goes_into_a_request() {
     assert!(!text.contains("# Not sent"), "{text}");
 }
 
-/// Each file a request reads besides the cards and lore (the set notes,
+/// Each file a request reads besides the cards and lore (the Agent Instructions,
 /// sent with every request; `checks.toml`, a keyword file, the
 /// dictionary, a card type, an art style, a print run, the goals), a link
 /// out of the set nobody allowed: none of them is in the request, and
@@ -153,7 +153,7 @@ fn no_file_a_request_reads_comes_through_a_link_nobody_allowed() {
     assert!(not_sent.contains(&"set.toml".to_string()));
 }
 
-/// The agent's changes that read a file and write it back (the set notes,
+/// The agent's changes that read a file and write it back (the Agent Instructions,
 /// a card's fields) are refused for a file behind a link nobody allowed,
 /// saying why, so the edited text never lands in the set.
 #[test]

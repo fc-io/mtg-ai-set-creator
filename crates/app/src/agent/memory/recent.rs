@@ -70,7 +70,7 @@ type Cached = HashMap<(PathBuf, String), (Vec<RecentFile>, usize)>;
 static CACHE: LazyLock<Mutex<Cached>> = LazyLock::new(Default::default);
 
 /// The files whose changes are worth telling the model: cards, lore
-/// pages, keywords, art styles, the set notes.
+/// pages, keywords, art styles, the Agent Instructions.
 fn listed(file: &str) -> bool {
     let kind = card::news::ItemKind::of(file);
     kind.is_some_and(|kind| kind != card::news::ItemKind::Template) || file == super::notes::NOTES_FILE

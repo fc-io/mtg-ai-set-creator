@@ -252,7 +252,7 @@ pub struct AgentPanel {
     /// Whether answers are reviewed before they are written, over the
     /// setting (tests; [`crate::agent::self_review`]).
     review: Option<bool>,
-    /// The rule for the set notes a repeated rejection suggests
+    /// The rule for the Agent Instructions a repeated rejection suggests
     /// ([`memory`]).
     suggestion: Option<crate::agent::memory::rejected::Suggestion>,
     _subscriptions: Vec<Subscription>,

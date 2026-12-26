@@ -1,6 +1,6 @@
 //! The AI Prompts page's entries for the agent's memory of a set
 //! ([`crate::agent::memory`]): the recent changes, who wrote a card's
-//! fields, the changes the user rejected, the set notes and the request
+//! fields, the changes the user rejected, the Agent Instructions and the request
 //! to save a chat's decisions to them.
 
 use crate::agent::memory::{authorship, notes, recent, rejected};
@@ -40,7 +40,7 @@ pub fn docs() -> Vec<PromptDoc> {
                     0,
                 )
             },
-            dynamic: "The last 8 commits of the past 7 days that touched cards, lore pages, keywords, art styles or the set notes, newest first: when, who (the user, another person, or the agent with who asked and the request), and per file (4 at most) whether it was new, archived or renamed and the fields it changed, before → after (values cut at 120 characters); an Undo says so. 4,000 characters at most.",
+            dynamic: "The last 8 commits of the past 7 days that touched cards, lore pages, keywords, art styles or the Agent Instructions, newest first: when, who (the user, another person, or the agent with who asked and the request), and per file (4 at most) whether it was new, archived or renamed and the fields it changed, before → after (values cut at 120 characters); an Undo says so. 4,000 characters at most.",
             current: None,
             example: |sample| {
                 let section = crate::agent::memory::history_of(&sample.context.root)
@@ -105,10 +105,10 @@ pub fn docs() -> Vec<PromptDoc> {
         },
         PromptDoc {
             id: "agent-notes",
-            title: "Set notes",
-            purpose: "The set's notes.md in full: the user's standing decisions for the set, which the agent follows in every answer and proposes additions to with update_notes.",
+            title: "Agent Instructions",
+            purpose: "The set's Agent Instructions (notes.md) in full: standing instructions sent with every AI request for this set, which the agent follows in every answer and proposes additions to with update_notes.",
             backend: "The agent backend, as part of the request context near the top, after the set's own rules (stable, for the prompt caches).",
-            fixed: || notes::prompt_section_of("<the notes, in full>"),
+            fixed: || notes::prompt_section_of("<the Agent Instructions, in full>"),
             dynamic: "The whole file, cut at 8,000 characters with a note.",
             current: None,
             example: |sample| match notes::prompt_section(&sample.context.root) {
@@ -118,11 +118,11 @@ pub fn docs() -> Vec<PromptDoc> {
         },
         PromptDoc {
             id: "agent-save-decisions",
-            title: "Save decisions to the set notes",
-            purpose: "The chat's “Save decisions to the set notes” link: asks the agent to draft the chat's decisions and preferences as update_notes lines, which are written with Undo like any change.",
-            backend: "The agent backend, as a message in the chat (shown as “Save this chat's decisions to the set notes”), with the request context.",
+            title: "Save this chat's decisions as Agent Instructions",
+            purpose: "The chat's “Save this chat's decisions as Agent Instructions” link: asks the agent to draft the chat's decisions and preferences as update_notes lines, which are written with Undo like any change.",
+            backend: "The agent backend, as a message in the chat (shown as “Save this chat's decisions as Agent Instructions”), with the request context.",
             fixed: || notes::SAVE_DECISIONS.to_string(),
-            dynamic: "Nothing: the chat so far and the set notes go with it as with any message.",
+            dynamic: "Nothing: the chat so far and the Agent Instructions go with it as with any message.",
             current: None,
             example: |sample: &Sample| super::agent_prompt(sample, notes::SAVE_DECISIONS),
         },

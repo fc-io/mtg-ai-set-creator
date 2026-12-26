@@ -1,6 +1,9 @@
-//! The set notes (`docs/set-format.md`, "Set notes"): `notes.md` in the
-//! set's folder, the decisions that hold for the whole set ("flavor text
-//! stays under 15 words", "no new keywords at common"). Every request
+//! The Agent Instructions (`docs/set-format.md`, "Agent Instructions"):
+//! `notes.md` in the set's folder (the name it had as the set's notes,
+//! kept so older sets read the same), the decisions that hold for the
+//! whole set ("flavor text stays under 15 words", "no new keywords at
+//! common"). The user only ever sees them called Agent Instructions,
+//! with what they are ([`INTRO`]). Every request
 //! carries it in full near the top, before the cards ([`prompt_section`]),
 //! where it changes least, for the prompt caches. It is the user's file:
 //! the agent proposes additions with `update_notes` ([`add`]), written as
@@ -21,30 +24,33 @@ pub const NOTES_FILE: &str = "notes.md";
 /// The most of it a request carries.
 pub const MAX_CHARS: usize = 8_000;
 /// A new file's first line.
-pub const HEADING: &str = "# Set notes";
+pub const HEADING: &str = "# Agent Instructions";
+/// A new file's line under it: what the file is, for whoever opens it.
+pub const INTRO: &str =
+    "Standing instructions for the AI agent, sent with every AI request for this set. Edit them freely.";
 /// The start of the action's title, `Update notes.md`.
 pub const TITLE: &str = "Update ";
 
-/// The chat's "Save decisions to the set notes" request.
+/// The chat's "Save this chat's decisions as Agent Instructions" request.
 /// AI prompt: agent-save-decisions
-pub const SAVE_DECISIONS: &str = "Save this chat's decisions to the set notes: go through our conversation above \
-     and propose, with one update_notes action, a short line for each decision or preference I stated or agreed to \
-     that should hold for the whole set (style, wording, mechanics, what to avoid). Leave out one-off requests, \
-     anything the set notes already say, and anything I didn't decide. If there is nothing to save, say so and \
-     change nothing.";
+pub const SAVE_DECISIONS: &str = "Save this chat's decisions as Agent Instructions: go through our conversation \
+     above and propose, with one update_notes action, a short instruction for each decision or preference I stated \
+     or agreed to that should hold for the whole set (style, wording, mechanics, what to avoid). Leave out one-off \
+     requests, anything the Agent Instructions already say, and anything I didn't decide. If there is nothing to \
+     save, say so and change nothing.";
 /// How the chat shows that request.
-pub const SAVE_DECISIONS_SHOWN: &str = "Save this chat's decisions to the set notes";
+pub const SAVE_DECISIONS_SHOWN: &str = "Save this chat's decisions as Agent Instructions";
 
 pub fn path(root: &Path) -> std::path::PathBuf {
     root.join(NOTES_FILE)
 }
 
-/// Whether `path` is the set notes of the set at `root`.
+/// Whether `path` is the Agent Instructions file of the set at `root`.
 pub fn is_notes(root: &Path, path: &Path) -> bool {
     path == self::path(root)
 }
 
-/// The set's notes, empty when it has none.
+/// The set's Agent Instructions, empty when it has none.
 /// None behind a link out of the set nobody allowed on this computer: they
 /// go with every request ([`super::super::linked`]).
 pub fn read(root: &Path) -> String {
@@ -70,8 +76,8 @@ pub fn prompt_section_of(text: &str) -> String {
     let len = text.chars().count();
     let shown: String = text.chars().take(MAX_CHARS).collect();
     let mut out = format!(
-        "# The set notes ({NOTES_FILE}: the user's decisions for this set; follow them in every answer, over your \
-         own taste and the design guidelines)\n{shown}\n"
+        "# Agent Instructions ({NOTES_FILE}: the user's standing decisions for this set; follow them in every \
+         answer, over your own taste and the design guidelines)\n{shown}\n"
     );
     if len > MAX_CHARS {
         out.push_str(&format!("(Cut: only the first {MAX_CHARS} of its {len} characters are here.)\n"));
@@ -82,7 +88,8 @@ pub fn prompt_section_of(text: &str) -> String {
 
 /// `text` with `add` appended as list items (a line already there, any
 /// case, isn't added again) and the lines of `remove` taken out; a new
-/// file starts with [`HEADING`].
+/// file starts with [`HEADING`] and [`INTRO`]. A list after a heading or
+/// a paragraph starts after a blank line.
 pub fn edited(text: &str, add: &[String], remove: &[String]) -> String {
     let norm = |line: &str| line.trim().trim_start_matches(['-', '*']).trim().to_lowercase();
     let removed: Vec<String> = remove.iter().map(|line| norm(line)).filter(|line| !line.is_empty()).collect();
@@ -92,7 +99,7 @@ pub fn edited(text: &str, add: &[String], remove: &[String]) -> String {
         .map(str::to_string)
         .collect();
     if lines.iter().all(|line| line.trim().is_empty()) {
-        lines = vec![HEADING.to_string(), String::new()];
+        lines = vec![HEADING.to_string(), String::new(), INTRO.to_string()];
     }
     while lines.last().is_some_and(|line| line.trim().is_empty()) {
         lines.pop();
@@ -104,8 +111,8 @@ pub fn edited(text: &str, add: &[String], remove: &[String]) -> String {
         if line.is_empty() || had.contains(&norm(line)) {
             continue;
         }
-        // A list after the heading starts after a blank line.
-        if !added && lines.last().is_some_and(|last| last.starts_with('#')) {
+        let item = |line: &str| ["- ", "* "].iter().any(|start| line.trim_start().starts_with(start));
+        if !added && lines.last().is_some_and(|last| !last.trim().is_empty() && !item(last)) {
             lines.push(String::new());
         }
         added = true;
@@ -130,7 +137,7 @@ pub fn add(context: &AgentContext, action: &Value, actions: &mut Vec<AgentAction
     };
     let (add, remove) = (lines("add"), lines("remove"));
     if add.is_empty() && remove.is_empty() {
-        bail!("update_notes needs \"add\" (lines for the set notes) or \"remove\" (lines to take out)");
+        bail!("update_notes needs \"add\" (lines for the Agent Instructions) or \"remove\" (lines to take out)");
     }
     if context.root.as_os_str().is_empty() {
         bail!("update_notes needs a set folder");
@@ -162,14 +169,14 @@ pub fn add(context: &AgentContext, action: &Value, actions: &mut Vec<AgentAction
     Ok(())
 }
 
-/// The review list's lines: "2 notes added, 1 removed", then each line.
+/// The review list's lines: "2 instructions added, 1 removed", then each line.
 fn summary(before: &str, after: &str) -> Vec<String> {
     let old: Vec<&str> = before.lines().collect();
     let new: Vec<&str> = after.lines().collect();
     let added: Vec<&str> = new.iter().filter(|line| !line.trim().is_empty() && !old.contains(line)).copied().collect();
     let removed: Vec<&str> =
         old.iter().filter(|line| !line.trim().is_empty() && !new.contains(line)).copied().collect();
-    let count = |n: usize, what: &str| format!("{n} note{} {what}", if n == 1 { "" } else { "s" });
+    let count = |n: usize, what: &str| format!("{n} instruction{} {what}", if n == 1 { "" } else { "s" });
     let head = match (added.len(), removed.len()) {
         (a, 0) => count(a, "added"),
         (0, r) => count(r, "removed"),
@@ -183,7 +190,7 @@ fn summary(before: &str, after: &str) -> Vec<String> {
 
 /// The stub's answer to [`SAVE_DECISIONS`]: each message of the user's in
 /// `history` that states a decision ("always", "never", "from now on",
-/// "don't") as a line for the notes; nothing when there are none.
+/// "don't") as an instruction; nothing when there are none.
 pub fn stub_answer(context: &AgentContext, history: &[(super::super::Role, String)]) -> super::super::AgentReply {
     use super::super::{AgentReply, Role};
     let decisions: Vec<String> = history
@@ -198,13 +205,15 @@ pub fn stub_answer(context: &AgentContext, history: &[(super::super::Role, Strin
         .map(|text| text.strip_prefix("From now on, ").map(capitalized).unwrap_or_else(|| text.to_string()))
         .collect();
     if decisions.is_empty() {
-        return AgentReply::text("I found no decisions for the whole set in this chat, so the notes stay as they are.");
+        return AgentReply::text(
+            "I found no decisions for the whole set in this chat, so the Agent Instructions stay as they are.",
+        );
     }
     let saved = match decisions.len() {
         1 => "a decision".to_string(),
         n => format!("{n} decisions"),
     };
-    let mut reply = AgentReply::text(format!("I saved {saved} to the set notes."));
+    let mut reply = AgentReply::text(format!("I saved {saved} to the Agent Instructions."));
     let action = serde_json::json!({"type": "update_notes", "add": decisions});
     if let Err(err) = add(context, &action, &mut reply.actions) {
         reply.errors.push(format!("{err:#}"));

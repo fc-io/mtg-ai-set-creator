@@ -29,7 +29,7 @@ cargo run -p app -- agent-eval --compare evals/results/<earlier>.json
 | `--backend auto\|codex\|claude\|stub\|scripted` | Who answers (default `auto`: the Codex CLI if installed, else the Claude CLI; unlike the app, it never falls back to the stub). `stub` is the app's stub agent; `scripted` answers each case with its `[scripted] answer`. |
 | `--model <id>`, `--effort <effort>` | The model and reasoning effort, as the panel's header picks them; default: the settings' (`MTG_CODEX_MODEL`, `MTG_CLAUDE_MODEL`, `MTG_REASONING_EFFORT`), else the CLI's own. |
 | `--cases <id>,…`, `--tag <tag>` | Only these cases. |
-| `--memory on\|off` | Give the agent its memory of the set ([Memory](agent.md#memory)): the set notes, and in a case with a `[[history]]` the recent changes, who wrote what and the rejected changes; default on. Off measures what they gain. |
+| `--memory on\|off` | Give the agent its memory of the set ([Memory](agent.md#memory)): the Agent Instructions, and in a case with a `[[history]]` the recent changes, who wrote what and the rejected changes; default on. Off measures what they gain. |
 | `--repair on\|off` | Run the panel's check-and-repair round after each answer, or not ([The repair round](#the-repair-round)); default: the Check and fix the agent's changes setting (on). |
 | `--self-review on\|off` | Review each answer once before it is written, as the panel does ([The self-review](#the-self-review)); default: the Review answers before writing them setting (off). |
 | `--tools on\|off` | Give the agent its read-only lookup tools, or not ([Tools](agent.md#tools)); default: the Let the agent look things up setting (on). Each case's report says which tools it called. |

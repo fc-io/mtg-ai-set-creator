@@ -206,7 +206,60 @@ fn a_repeated_kind_of_edit_suggests_a_rule_once() {
 
     let removed: Vec<_> = (10..13).map(|t| rejection("art_prompt", "A scene", None, t)).collect();
     let record = rejected::Record { rejected: removed, ..Default::default() };
-    assert_eq!(rejected::suggest(&record).unwrap().rule, "Leave art prompts empty unless the request asks for it.");
+    assert_eq!(rejected::suggest(&record).unwrap().rule, "Leave art prompts empty unless asked.");
+}
+
+/// Each kind of rule reads as an instruction to the agent that the user
+/// understands as it is: never "the user", never a quoted example.
+#[test]
+fn suggested_rules_read_plainly() {
+    let long = "The kiln remembers every name it has ever been given, and it burns them all.";
+    let three = |field: &str, wrote: &str, kept: Option<&str>, kind: rejected::Kind| {
+        let rejected = (1..=3).map(|t| rejected::Rejection { kind, ..rejection(field, wrote, kept, t) }).collect();
+        rejected::suggest(&rejected::Record { rejected, ..Default::default() }).expect(field)
+    };
+    let cases = [
+        (
+            three("rules_text", "Haste", Some("Haste, trample"), rejected::Kind::Undone),
+            "You undid the agent's changes to rules text 3 times.",
+            "Don't change rules text unless asked.",
+        ),
+        (
+            three("art_prompt", "A scene", None, rejected::Kind::Rewritten),
+            "You removed the agent's art prompts 3 times.",
+            "Leave art prompts empty unless asked.",
+        ),
+        (
+            three("flavor_text", long, Some("Burn bright."), rejected::Kind::Rewritten),
+            "You shortened the agent's flavor text 3 times.",
+            "Keep flavor text short: 2 words at most.",
+        ),
+        (
+            three("rules_text", "Flying", Some("Flying, vigilance, lifelink"), rejected::Kind::Rewritten),
+            "You lengthened the agent's rules text 3 times.",
+            "Write fuller rules text: at least 3 words.",
+        ),
+    ];
+    for (suggestion, why, rule) in cases {
+        assert_eq!((suggestion.why.as_str(), suggestion.rule.as_str()), (why, rule));
+        assert!(!suggestion.rule.to_lowercase().contains("the user"), "{}", suggestion.rule);
+    }
+}
+
+/// A rewording the app can't put a name to (neither shorter, longer,
+/// emptied nor undone) suggests no rule, however often it repeats.
+#[test]
+fn plain_rewordings_suggest_nothing() {
+    let rejected: Vec<_> = (1..=6)
+        .map(|t| rejection("rules_text", "Deal 3 damage to any target.", Some("It deals 3 damage to any target."), t))
+        .collect();
+    assert_eq!(rejected::category(&rejected[0]), "reworded");
+    let mut record = rejected::Record { rejected, ..Default::default() };
+    assert_eq!(rejected::suggest(&record), None);
+    // A concrete kind beside them still is.
+    let long = "The kiln remembers every name it has ever been given, and it burns them all.";
+    record.rejected.extend((7..=9).map(|t| rejection("flavor_text", long, Some("Burn bright."), t)));
+    assert_eq!(rejected::suggest(&record).unwrap().key, "flavor_text shorter");
 }
 
 #[test]
@@ -314,17 +367,22 @@ fn collector_numbers_never_go_with_a_request() {
 
 #[test]
 fn notes_lines_are_added_once_and_removed_by_their_text() {
+    let top = format!("{}\n\n{}\n\n", notes::HEADING, notes::INTRO);
+    assert_eq!(
+        top,
+        "# Agent Instructions\n\nStanding instructions for the AI agent, sent with every AI request for this set. Edit them freely.\n\n"
+    );
     let text = notes::edited("", &["Flavor text stays under 15 words.".into()], &[]);
-    assert_eq!(text, "# Set notes\n\n- Flavor text stays under 15 words.\n");
+    assert_eq!(text, format!("{top}- Flavor text stays under 15 words.\n"));
     let text = notes::edited(&text, &["- flavor text stays under 15 words.".into(), "No hybrid mana.".into()], &[]);
-    assert_eq!(text, "# Set notes\n\n- Flavor text stays under 15 words.\n- No hybrid mana.\n");
+    assert_eq!(text, format!("{top}- Flavor text stays under 15 words.\n- No hybrid mana.\n"));
     let text = notes::edited(&text, &[], &["Flavor text stays under 15 words.".into()]);
-    assert_eq!(text, "# Set notes\n\n- No hybrid mana.\n");
-    // The user's own text stays as it is.
-    let own = "# Notes\n\nWe decided on a dark tone.\n";
+    assert_eq!(text, format!("{top}- No hybrid mana.\n"));
+    // The user's own text stays as it is (an older file's heading too).
+    let own = "# Set notes\n\nWe decided on a dark tone.\n";
     assert_eq!(
         notes::edited(own, &["No dragons.".into()], &[]),
-        "# Notes\n\nWe decided on a dark tone.\n- No dragons.\n"
+        "# Set notes\n\nWe decided on a dark tone.\n\n- No dragons.\n"
     );
 }
 
@@ -342,7 +400,7 @@ fn update_notes_is_a_file_change_with_its_lines() {
     assert!(reply.errors.is_empty(), "{:?}", reply.errors);
     let [AgentAction::PrintFiles(change)] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
     assert_eq!(change.title, "Update notes.md");
-    assert_eq!(change.summary, ["1 note added, 1 removed", "+ - No Goblins in red.", "− - Old rule."]);
+    assert_eq!(change.summary, ["1 instruction added, 1 removed", "+ - No Goblins in red.", "− - Old rule."]);
     assert_eq!(change.writes, [(root.join("notes.md"), Some("# Set notes\n\n- No Goblins in red.\n".to_string()))]);
     let reply =
         crate::agent::actions::parse_reply(&context, "```actions\n{\"actions\": [{\"type\": \"update_notes\"}]}\n```");
@@ -371,7 +429,7 @@ fn the_notes_go_in_full_near_the_top_and_the_history_parts_after_the_lore() {
     assert!(at("notes") < at("cards") && at("lore") < at("recent") && at("recent") < at("rejected"));
     assert!(at("rejected") < at("relevant"));
     let notes = &sections[at("notes")];
-    assert!(notes.text.starts_with("# The set notes (notes.md"), "{}", notes.text);
+    assert!(notes.text.starts_with("# Agent Instructions (notes.md"), "{}", notes.text);
     assert!(notes.text.contains("- Red creatures are Dwarves."));
     assert!(!notes.per_message && notes.priority == prompt::Priority::LoreAlways);
     let rejected = &sections[at("rejected")];
@@ -421,8 +479,39 @@ fn the_stub_saves_the_users_decisions_from_the_chat() {
         (Role::User, "From now on, red creatures are never Goblins.".to_string()),
     ];
     let reply = notes::stub_answer(&context, &history);
-    assert_eq!(reply.text, "I saved a decision to the set notes.");
+    assert_eq!(reply.text, "I saved a decision to the Agent Instructions.");
     let [AgentAction::PrintFiles(change)] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
-    assert_eq!(change.writes[0].1.as_deref(), Some("# Set notes\n\n- Red creatures are never Goblins.\n"));
-    assert!(notes::stub_answer(&context, &history[..2]).actions.is_empty());
+    let written = notes::edited("", &["Red creatures are never Goblins.".into()], &[]);
+    assert_eq!(change.writes[0].1.as_deref(), Some(written.as_str()));
+    let none = notes::stub_answer(&context, &history[..2]);
+    assert!(none.actions.is_empty());
+    assert_eq!(
+        none.text,
+        "I found no decisions for the whole set in this chat, so the Agent Instructions stay as they are."
+    );
+}
+
+/// What the user sees of `notes.md` calls it Agent Instructions, never
+/// the set notes: the panel's strip and link, the review list, the AI
+/// Prompts page, the agent's own words and a new file.
+#[test]
+fn agent_instructions_are_never_called_set_notes() {
+    let sources = [
+        include_str!("../panel/memory.rs"),
+        include_str!("../panel/review.rs"),
+        include_str!("../../ai_prompts/memory.rs"),
+        include_str!("notes.rs"),
+        include_str!("../../workspace/history.rs"),
+        include_str!("../prompt.rs"),
+    ];
+    for source in sources {
+        let lower = source.to_lowercase();
+        assert!(!lower.contains("set notes") && !lower.contains("set note"), "{}", &source[..80]);
+    }
+    for text in [notes::SAVE_DECISIONS, notes::SAVE_DECISIONS_SHOWN, notes::HEADING, notes::INTRO] {
+        assert!(text.contains("Agent Instructions") || text.contains("AI agent"), "{text}");
+    }
+    assert_eq!(notes::SAVE_DECISIONS_SHOWN, "Save this chat's decisions as Agent Instructions");
+    // The file keeps its name, so sets made before read the same.
+    assert_eq!(notes::NOTES_FILE, "notes.md");
 }

@@ -84,9 +84,13 @@ impl AgentPanel {
             ReviewKind::Rename => "⇄",
             ReviewKind::Restore => "↺",
         };
-        // The set notes' update (`update_notes`) is written as print files are.
+        // The Agent Instructions' update (`update_notes`) is written as print files are.
         let notes = format!("{}{}", crate::agent::memory::notes::TITLE, crate::agent::memory::notes::NOTES_FILE);
-        let what = if item.kind == ReviewKind::Print && item.title == notes { "Set notes" } else { item.kind.label() };
+        let what = if item.kind == ReviewKind::Print && item.title == notes {
+            "Agent Instructions"
+        } else {
+            item.kind.label()
+        };
         let root = self.root.clone().unwrap_or_default();
         // A rename reads "Rename singe.toml → sveda.toml", the card's name after.
         // The file the name opens: a rename's new one; a print action's

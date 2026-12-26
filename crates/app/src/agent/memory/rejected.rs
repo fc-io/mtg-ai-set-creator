@@ -11,8 +11,10 @@
 //! card's tab or one from another program all count, and nothing is
 //! hooked into the editors. When the same kind of edit repeats
 //! ([`REPEATS`] times: the agent's flavor text shortened, say) the panel
-//! suggests a rule for the set notes, which the user adds with one click
-//! or dismisses ([`Suggestion`]); nothing is added by itself.
+//! suggests a rule for the Agent Instructions ([`super::notes`]), which
+//! the user adds with one click or dismisses ([`Suggestion`]); nothing is
+//! added by itself. Only kinds the app can name do (undone, emptied,
+//! shorter, longer): a plain rewording says nothing a rule could.
 //!
 //! Fields the app rewrites by itself ([`APP_WRITTEN`]) never count: a
 //! change to them says nothing about what the user wants.
@@ -119,14 +121,16 @@ pub struct Record {
     pub suggested: BTreeMap<String, String>,
 }
 
-/// A rule for the set notes that a repeated edit suggests.
+/// A rule for the Agent Instructions that a repeated edit suggests.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suggestion {
     /// "flavor_text shorter".
     pub key: String,
-    /// Why: "You shortened the agent's flavor text 3 times."
+    /// Why, to the user: "You shortened the agent's flavor text 3 times."
     pub why: String,
-    /// The line for the notes: "Keep flavor text short: 12 words at most."
+    /// The instruction as saved, to the agent and as plain to the user
+    /// who reads it before adding it: "Keep flavor text short: 12 words at
+    /// most." Never "the user".
     pub rule: String,
 }
 
@@ -313,10 +317,13 @@ pub fn label(field: &str) -> String {
 }
 
 /// The rule the first kind of edit made [`REPEATS`] times suggests, of
-/// those not suggested before (fields that [`counts`]).
+/// those not suggested before (fields that [`counts`]). A plain rewording
+/// ("reworded": neither undone, emptied, shorter nor longer) suggests
+/// none: the app can't tell what changed, so it has no rule to offer.
 pub fn suggest(record: &Record) -> Option<Suggestion> {
     let mut groups: BTreeMap<String, Vec<&Rejection>> = BTreeMap::new();
-    for rejection in record.rejected.iter().filter(|rejection| counts(&rejection.field)) {
+    let named = record.rejected.iter().filter(|rejection| category(rejection) != "reworded");
+    for rejection in named.filter(|rejection| counts(&rejection.field)) {
         let key = format!("{} {}", bare(&rejection.field), category(rejection));
         groups.entry(key).or_default().push(rejection);
     }
@@ -331,12 +338,11 @@ pub fn suggest(record: &Record) -> Option<Suggestion> {
     let (why, rule) = match category(group[0]) {
         "undone" => (
             format!("You undid the agent's changes to {label} {n} times."),
-            format!("Don't change {label} unless the request asks for it."),
+            format!("Don't change {label} unless asked."),
         ),
-        "removed" => (
-            format!("You removed the agent's {label} {n} times."),
-            format!("Leave {label} empty unless the request asks for it."),
-        ),
+        "removed" => {
+            (format!("You removed the agent's {label} {n} times."), format!("Leave {label} empty unless asked."))
+        }
         "shorter" => (
             format!("You shortened the agent's {label} {n} times."),
             format!("Keep {label} short: {} words at most.", kept_words.iter().max().copied().unwrap_or(1).max(1)),
@@ -345,13 +351,8 @@ pub fn suggest(record: &Record) -> Option<Suggestion> {
             format!("You lengthened the agent's {label} {n} times."),
             format!("Write fuller {label}: at least {} words.", kept_words.iter().min().copied().unwrap_or(1).max(1)),
         ),
-        _ => {
-            let latest = group.iter().max_by_key(|r| r.time).and_then(|r| r.kept.as_deref()).unwrap_or_default();
-            (
-                format!("You rewrote the agent's {label} {n} times."),
-                format!("Write {label} the way the user rewrites them, as in {}.", cut_quoted(latest, 80)),
-            )
-        }
+        // "reworded" never gets here.
+        _ => return None,
     };
     Some(Suggestion { key, why, rule })
 }

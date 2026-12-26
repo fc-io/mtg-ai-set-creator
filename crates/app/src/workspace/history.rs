@@ -404,9 +404,15 @@ impl Workspace {
         }
     }
 
-    /// Adds `rule` to the set notes (`notes.md`, made when missing), as
-    /// one history step: a rule the agent panel suggested, accepted.
-    pub fn add_set_note(&mut self, rule: &str, window: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    /// Adds `rule` to the Agent Instructions (`notes.md`, made when
+    /// missing), as one history step: a rule the agent panel suggested,
+    /// accepted.
+    pub fn add_agent_instruction(
+        &mut self,
+        rule: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
         let root = self.root(cx);
         let path = crate::agent::memory::notes::path(&root);
         // Never the rule alone over notes that couldn't be read.
@@ -417,7 +423,10 @@ impl Workspace {
         }
         self.write_text(&path, &text, window, cx);
         self.refresh_entries_from(cx);
-        self.commit_history(Some(format!("Add a rule to {}", crate::agent::memory::notes::NOTES_FILE)), cx);
+        self.commit_history(
+            Some(format!("Add an Agent Instruction to {}", crate::agent::memory::notes::NOTES_FILE)),
+            cx,
+        );
         cx.notify();
         Ok(())
     }

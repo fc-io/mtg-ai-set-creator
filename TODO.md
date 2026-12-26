@@ -80,8 +80,8 @@ note what's left of it.
   wrote each field (the user's marked on cards both wrote, also in the
   repair round), the changes the user undid or rewrote soon after
   (recorded in `.mtg/agent/memory.json`, the most relevant few sent;
-  three of a kind suggest a rule), and the set notes (`notes.md`, in
-  full near the top; `update_notes`, Save decisions to the set notes).
+  three of a kind suggest a rule), and the Agent Instructions (`notes.md`, in
+  full near the top; `update_notes`, Save this chat's decisions as Agent Instructions).
   With Codex the eval suite went from 99.0 and 98.1 to 100 and 100
   (`docs/agent-evals.md`, "Memory"); "do the same for blue" from 476,000
   input tokens on average (and one failure in two) to 31,000. Fredrik to try. Left: a keep-my-wording case Codex fails

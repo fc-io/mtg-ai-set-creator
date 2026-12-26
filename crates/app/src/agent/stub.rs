@@ -46,7 +46,7 @@ impl AgentBackend for StubBackend {
             {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
             }
-            // "Save decisions to the set notes": the user's decisions in the chat.
+            // "Save this chat's decisions as Agent Instructions": the user's decisions in the chat.
             let mut reply = match request.message.starts_with(super::memory::notes::SAVE_DECISIONS_SHOWN) {
                 true => super::memory::notes::stub_answer(&request.context, &request.history),
                 false => answer(&request.context, &request.message),

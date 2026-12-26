@@ -700,18 +700,18 @@ request for a fresh value of one field doesn't carry them.
 
 Besides the chat, the agent remembers a set through its history and two
 files of its own (`agent/memory/`): what changed lately and why, who
-wrote each field, which of its changes the user rejected, and the set
-notes. The panel reads them with git off the main thread when a message
+wrote each field, which of its changes the user rejected, and the
+[Agent Instructions](#agent-instructions). The panel reads them with git off the main thread when a message
 is sent, with the [earlier versions](#earlier-versions)
 (`memory::collect`); each is a part of the request
 ([Choosing what goes in full](#choosing-what-goes-in-full)) only when it
-has something to say, so a set without a history or notes pays nothing
+has something to say, so a set without a history or instructions pays nothing
 for it. The system prompt says what each means.
 
 ### Recent changes
 
 The set's last 8 history commits of the past 7 days that touched cards,
-lore pages, keywords, art styles or the set notes, newest first
+lore pages, keywords, art styles or the Agent Instructions, newest first
 (`memory/recent.rs`, from the commits [Set News](features.md#set-news-n)
 reads): when, who (the user, a collaborator, or the agent's answer to
 the request in its `Prompt` trailer, [Who asked, and which
@@ -788,20 +788,36 @@ only from the past day:
 ```
 
 When the same kind of edit comes up 3 times (the same field shortened,
-lengthened, emptied, undone or reworded), the panel suggests a rule for
-the [set notes](#set-notes) above the composer: "You shortened the
-agent's flavor text 3 times. Add to the set notes: “Keep flavor text
-short: 12 words at most.”" with **Add to set notes** and **Not now**
-(`panel/memory.rs`). Nothing is added by itself; either answer is
-recorded, and that rule isn't suggested again. The panel looks again
-after each history commit. Added, the rule is a line in `notes.md`, a
-history step of its own ("Add a rule to notes.md"), and a note in the
-chat.
+lengthened, emptied or undone), the panel suggests an instruction for
+the [Agent Instructions](#agent-instructions) above the composer
+(`panel/memory.rs`):
 
-### Set notes
+> You shortened the agent's flavor text 3 times.\
+> Suggested instruction: “Keep flavor text short: 12 words at most.”\
+> Agent Instructions are standing instructions sent with every AI
+> request for this set, so the agent follows them from now on. They're
+> kept in notes.md in the set's folder, where you can view and edit them.\
+> **Add to Agent Instructions** · **Not now** · **Open notes.md**
 
-`notes.md` in the set's folder holds the user's standing decisions for
-the set ([set-format.md](set-format.md#set-notes)). Every request
+The first line says why; the instruction is written to the agent and
+reads plainly as it is ("Don't change rules text unless asked.", "Leave
+art prompts empty unless asked.", "Write fuller rules text: at least 20
+words."), never about "the user". **Open notes.md** shows once the file
+exists. A plain rewording (the text changed but neither shorter,
+longer, emptied nor undone) suggests nothing: the app can't tell what
+the rule would be. Nothing is added by itself; either answer is
+recorded, and that instruction isn't suggested again. The panel looks
+again after each history commit. Added, the instruction is a line in
+`notes.md`, a history step of its own ("Add an Agent Instruction to
+notes.md"), and a note in the chat.
+
+### Agent Instructions
+
+Agent Instructions are the user's standing decisions for the set, kept
+in `notes.md` in the set's folder
+([set-format.md](set-format.md#agent-instructions)); the file kept the
+name it had when they were called the set notes, so older sets read the
+same. The app only ever calls them Agent Instructions. Every request
 carries it in full near the top, right after the set's own rules (lore
 pages marked `Agent: always`, [lore.md](lore.md#the-agent-and-lore)),
 where it changes least, for the prompt caches; cut at 8,000 characters
@@ -816,16 +832,18 @@ to save the chat's decisions, to propose lines with an action:
 `add` appends list items (a line the file already has, in any case,
 isn't added twice), `remove` takes lines out by their text; the user's
 own text and order stay. It is written as the dictionary is: a review
-item ("Update notes.md", "1 note added" and each line), a chip and
-**↶ Undo this reply**; no tab opens. A chat with three messages of the
-user's offers **✎ Save decisions to the set notes** above the composer:
-it asks the agent to draft the chat's decisions as one `update_notes`
-([AI prompt: Save decisions to the set notes](#the-ai-prompts-page)),
-shown in the chat as "Save this chat's decisions to the set notes", and
-the answer is written with Undo like any other. The notes are the
-user's file, in the set's history and shared on GitHub with the set.
-Lore pages marked `Agent: always` stay the place for the world's rules
-(names, wording); the notes are for decisions about the cards.
+item labeled Agent Instructions ("Update notes.md", "1 instruction
+added" and each line), a chip and **↶ Undo this reply**; no tab opens.
+A chat with three messages of the user's offers **✎ Save this chat's
+decisions as Agent Instructions** above the composer, its tooltip
+saying what they are: it asks the agent to draft the chat's decisions
+as one `update_notes` ([AI prompt: Save this chat's decisions as Agent
+Instructions](#the-ai-prompts-page)), shown in the chat as "Save this
+chat's decisions as Agent Instructions", and the answer is written with
+Undo like any other. The file is the user's, in the set's history and
+shared on GitHub with the set. Lore pages marked `Agent: always` stay
+the place for the world's rules (names, wording); Agent Instructions are
+for decisions about the cards.
 
 ## Sessions and compaction
 
@@ -1601,7 +1619,7 @@ The request is a list of named parts (`prompt::all_sections`, each a
 `prompt_parts::Section` with a key, label, text, size and priority), in
 an order that puts what changes least first, for the backends' prompt
 caches: the system prompt; `set.toml`, the goals and card types; the
-set's own rules (lore always) and the set notes; the keywords, language and dictionary;
+set's own rules (lore always) and the Agent Instructions; the keywords, language and dictionary;
 print runs and other sets; the set facts; the set map; the goals and gaps; the card
 list; the lore digest; the recent changes. Then what depends on the message: art styles,
 wording, other sets' cards, the archive, the set's voice, real cards as
@@ -1619,7 +1637,7 @@ outgrow it, `prompt_parts::fit` trims by fixed priority from the bottom:
 the rest (art styles, wording, print runs, other sets, the archive, the
 voice, real cards), then
 the lore digest, the card list, the lore pages in full with the recent
-and rejected changes, the lore always pages with the set notes, the goals and gaps (and the set map), the set facts. A part goes in a smaller form
+and rejected changes, the lore always pages with the Agent Instructions, the goals and gaps (and the set map), the set facts. A part goes in a smaller form
 when it has one (the card list grouped by color and rarity as "file
 Name {cost}", then file names only, `card_map::smaller`), else it is left
 out with a note naming it and its size. The thread, the message and the

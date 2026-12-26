@@ -914,12 +914,14 @@ adds 10 more, and it follows every new commit
   the recent changes and the request each came from ("Do the same for
   blue" works in a new chat), which fields you wrote yourself (it keeps
   your wording unless you ask about it), and its changes you undid or
-  rewrote, as examples of what not to do. The set's **notes**
-  (`notes.md`, [set-format.md](set-format.md#set-notes)) go with every
+  rewrote, as examples of what not to do. The set's **Agent
+  Instructions** (standing instructions in `notes.md`,
+  [set-format.md](set-format.md#agent-instructions)) go with every
   request; the agent proposes additions as a change with Undo, a chat
-  offers **✎ Save decisions to the set notes**, and after you rewrite
-  its text the same way three times the panel suggests a rule to add
-  with one click.
+  offers **✎ Save this chat's decisions as Agent Instructions**, and
+  after you shorten, lengthen, empty or undo its text the same way
+  three times the panel suggests an instruction to add with one click,
+  saying why and what Agent Instructions are.
   The agent finishes a whole request in one answer (up to 200 changes,
   written a batch at a time); a big job ("translate all 380 cards to
   Swedish") goes on in rounds by itself until it is done ("Round 7 · 68

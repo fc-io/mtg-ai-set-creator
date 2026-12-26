@@ -86,7 +86,7 @@ pub struct Options {
     /// Check the answer's changes and send one repair round for the
     /// problems it brought, as the panel does (`agent/check.rs`).
     pub repair: bool,
-    /// Give the agent its memory of the set: the set notes, and in a case
+    /// Give the agent its memory of the set: the Agent Instructions, and in a case
     /// with a history the recent changes, who wrote what and the rejected
     /// changes (`agent/memory`); off, to measure what they gain.
     pub memory: bool,

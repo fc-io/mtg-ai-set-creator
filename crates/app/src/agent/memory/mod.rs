@@ -7,8 +7,8 @@
 //!   the text it has now, so the agent leaves the user's wording alone;
 //! - [`rejected`]: the agent's changes the user undid or rewrote soon
 //!   after, kept in `.mtg/agent/memory.json` as negative examples, and
-//!   the rules for the set notes a repeated pattern suggests;
-//! - [`notes`]: the set notes, `notes.md`, the user's decisions for the
+//!   the rules for the Agent Instructions a repeated pattern suggests;
+//! - [`notes`]: the Agent Instructions, `notes.md`, the user's decisions for the
 //!   set, which every request carries in full near the top, and the
 //!   `update_notes` action.
 //!
@@ -38,7 +38,7 @@ pub struct Memory {
     pub authors: Vec<(PathBuf, authorship::Authorship)>,
     /// The agent's changes the user undid or rewrote ([`rejected`]).
     pub rejected: Vec<rejected::Rejection>,
-    /// The set notes' text, as `notes.md` has it ([`notes`]).
+    /// The Agent Instructions' text, as `notes.md` has it ([`notes`]).
     pub notes: String,
 }
 
@@ -90,7 +90,7 @@ pub fn history_of(root: &std::path::Path) -> Option<card::history::History> {
 /// Reads the memory for `message` in `context` from the set's history:
 /// the recent changes, the authorship of the cards the request shows
 /// whole, and the rejected changes (recording new ones first), and the
-/// set notes. Only the notes without a history. Runs git, so call it off the main
+/// Agent Instructions. Only those without a history. Runs git, so call it off the main
 /// thread.
 pub fn collect(context: &AgentContext, message: &str) -> Memory {
     let notes = notes::read(&context.root);
