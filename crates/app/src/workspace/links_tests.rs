@@ -441,9 +441,10 @@ fn a_file_that_cant_be_read_is_never_saved_over(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read_to_string(&card).unwrap(), "name = \"Bjära\"\npower = \"2\"\n");
 }
 
-/// The agent panel's "Add a rule" never writes the rule alone over a
-/// `notes.md` that is there but can't be read (here saved as Latin-1, no
-/// tab open): it said "Added" and replaced the notes.
+/// The agent panel's "Add to Agent Instructions" never writes the
+/// instruction alone over a `notes.md` that is there but can't be read
+/// (here saved as Latin-1, no tab open): it said "Added" and replaced the
+/// file.
 #[gpui_kit::test]
 fn a_rule_is_never_added_over_notes_that_cant_be_read(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["alpha"], cx);
