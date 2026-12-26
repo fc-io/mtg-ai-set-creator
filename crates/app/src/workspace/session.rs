@@ -468,15 +468,35 @@ mod tests {
         assert_eq!(Session::load(dir.path()), session);
     }
 
+    /// A session.toml from when Including and Each face were the defaults
+    /// (and so left out) opens with the new ones.
+    #[test]
+    fn an_old_filter_without_its_modes_opens_exactly_by_card_cost() {
+        use card::filter::{ColorMode, CostMode};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".mtg")).unwrap();
+        for (text, colors) in [("tabs = []\n", ""), ("[filter]\ncolors = \"WU\"\n", "WU")] {
+            std::fs::write(dir.path().join(".mtg/session.toml"), text).unwrap();
+            let filter = super::load_card_filter(dir.path());
+            assert_eq!(filter.colors, colors);
+            assert_eq!((filter.color_mode, filter.costs), (ColorMode::Exactly, CostMode::Card));
+        }
+    }
+
     #[test]
     fn keeps_a_filter_setting_that_filters_nothing_alone() {
-        // Card's mana cost only lets every card through by itself, but is
-        // kept as the other filter settings are.
+        // Including and Each face let every card through by themselves,
+        // but are kept as the other filter settings are.
+        use card::filter::{ColorMode, CostMode};
         let dir = tempfile::tempdir().unwrap();
-        let filter = CardFilter { costs: card::filter::CostMode::Card, ..Default::default() };
-        assert!(filter.is_empty());
-        super::save_card_filter(dir.path(), &filter);
-        assert_eq!(super::load_card_filter(dir.path()), filter);
+        for filter in [
+            CardFilter { costs: CostMode::EachFace, ..Default::default() },
+            CardFilter { color_mode: ColorMode::Including, ..Default::default() },
+        ] {
+            assert!(filter.is_empty());
+            super::save_card_filter(dir.path(), &filter);
+            assert_eq!(super::load_card_filter(dir.path()), filter);
+        }
         super::save_card_filter(dir.path(), &CardFilter::default());
         assert!(!std::fs::read_to_string(dir.path().join(".mtg/session.toml")).unwrap().contains("[filter]"));
     }

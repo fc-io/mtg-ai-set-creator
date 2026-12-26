@@ -374,3 +374,35 @@ fn pages_with_the_bar_scroll_whole(cx: &mut gpui_kit::TestAppContext) {
         assert!(gone, "{toggle} stays on screen: {:?}", bounds(&toggle, cx));
     }
 }
+
+#[gpui_kit::test]
+fn a_fresh_bar_hides_nothing_and_clear_all_goes_back_to_it(cx: &mut gpui_kit::TestAppContext) {
+    use card::filter::{CardFilter, ColorMode, CostMode};
+    const STOMPER: &str = "name = \"Stomper\"\nlayout = \"adventure\"\nmana_cost = \"{2}{R}{G}\"\n\
+        type_line = \"Creature — Giant\"\nrarity = \"rare\"\npower = \"4\"\ntoughness = \"3\"\n\
+        [[faces]]\nname = \"Stomp\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Instant — Adventure\"\n";
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("stomper", STOMPER)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    draw(cx);
+    let state = |cx: &mut VisualTestContext| filters.read_with(cx, |s, _| (s.filter().clone(), s.counts()));
+    assert_eq!(state(cx), (CardFilter::default(), (2, 2)));
+    assert!(bounds("cards-filter-clear", cx).is_none(), "nothing to clear");
+    // The pills alone filter nothing either.
+    click("cards-filter-color-mode", cx);
+    click("cards-filter-costs", cx);
+    let (filter, counts) = state(cx);
+    assert_eq!((filter.color_mode, filter.costs, counts), (ColorMode::Including, CostMode::EachFace, (2, 2)));
+    assert!(bounds("cards-filter-clear", cx).is_none());
+    // Including green finds the red-green card too; Exactly doesn't.
+    click("cards-filter-pip-G", cx);
+    assert_eq!(state(cx).1, (2, 2));
+    click("cards-filter-color-mode", cx);
+    assert_eq!(state(cx).1, (1, 2));
+    // Each face stays when the set opens again.
+    assert_eq!(super::load_card_filter(dir.path()).costs, CostMode::EachFace);
+    click("cards-filter-clear", cx);
+    assert_eq!(state(cx), (CardFilter::default(), (2, 2)));
+    assert!(bounds("cards-filter-clear", cx).is_none());
+}

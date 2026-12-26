@@ -11,14 +11,14 @@
 //! ([`crate::rules_text`]).
 //!
 //! Colors: the WUBRG toggles match by the mana cost's colors, either
-//! *including* (the card has any of the chosen colors) or *exactly* (its
-//! colors are the chosen ones, no more); the multicolor, colorless and
+//! *including* (the card has any of the chosen colors) or *exactly* (the
+//! default: its colors are all of the chosen ones, no more); the multicolor, colorless and
 //! land toggles add those cards. Types match a word of the type line
 //! ("creature", "token", "saga"), a face's, or the card's layout
 //! (`adventure`, `transform`, …).
 //!
 //! Type, color and mana value judge a card together, by its costs
-//! ([`CostMode`]): with Each face and a type word chosen, a card passes when
+//! ([`CostMode`]; Card's mana cost only is the default): with Each face and a type word chosen, a card passes when
 //! one face (one the overviews count, [`crate::compare::counted_faces`])
 //! has the type, the color and the mana value by its own type line and
 //! cost, so "Instant, mana value 2" finds Bonecrusher Giant by Stomp's
@@ -45,8 +45,10 @@ use crate::stats;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ColorMode {
-    #[default]
+    /// Any of the chosen colors. Written out in a saved filter.
     Including,
+    /// All of the chosen colors and no others.
+    #[default]
     Exactly,
 }
 
@@ -57,11 +59,11 @@ pub enum ColorMode {
 pub enum CostMode {
     /// Each face with its own cost when a type word is chosen: an
     /// adventure's spell, each half of a split card, each face of a modal
-    /// double-faced card.
-    #[default]
+    /// double-faced card. Written out in a saved filter.
     EachFace,
     /// The card once, by its front's type line and its own mana cost and
     /// mana value; no alternative costs.
+    #[default]
     Card,
 }
 

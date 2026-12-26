@@ -128,7 +128,8 @@ pub(super) fn with_virtual_rows(root: &Path, mut entries: Vec<Entry>) -> Vec<Ent
 
 /// `filter` showing only a skeleton cell's cards: the color group (a mono
 /// color exactly, multicolor, colorless or land), the rarity and the
-/// type, if one; the rest of the filter cleared.
+/// type, if one; the rest of the filter cleared. Card's mana cost only (the
+/// default), as the skeleton counts: each card once, by its front's type.
 pub(super) fn cell_filter(
     group: usize,
     rarity: usize,
@@ -421,6 +422,8 @@ mod tests {
         assert_eq!((red_common.colors.as_str(), red_common.color_mode), ("R", ColorMode::Exactly));
         assert_eq!(red_common.rarities, ["common"]);
         assert!(red_common.types.is_empty());
+        // As the skeleton counts: by the front's type, each card once.
+        assert_eq!(red_common.costs, card::filter::CostMode::Card);
         let gold = cell_filter(5, 3, Some(card::stats::CardType::Creature));
         assert!(gold.multicolor && gold.colors.is_empty());
         assert_eq!(

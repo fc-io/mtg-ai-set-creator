@@ -155,6 +155,22 @@ impl Sample {
     }
 }
 
+/// How the overviews count the cards under `filter`, for the line by their
+/// legend; none with no type picked, when each card counts once whatever
+/// the costs setting.
+pub fn counting_note(filter: &CardFilter) -> Option<&'static str> {
+    if filter.types.is_empty() {
+        return None;
+    }
+    Some(match filter.costs {
+        CostMode::Card => "Card cost: each card counts once, by its front's type and its own mana cost.",
+        CostMode::EachFace => {
+            "Each face: an adventure, each half of a split card and each face of a modal double-faced card \
+             counts by its own type and cost."
+        }
+    })
+}
+
 /// The faces of `card` the overviews count with a type filter: the
 /// front, and the others of a split, adventure or modal double-faced
 /// card (each is cast or played from the hand), but a back with no cost

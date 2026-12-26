@@ -640,7 +640,8 @@ rules with `update_dictionary`. ([languages.md](languages.md))
   value. A click never changes the filter or leaves the page. The set
   page's MANA CURVE columns aren't clickable.
 - **Faces** follow the Type filter and the Costs setting
-  ([Filters](#filters)). With Each face and a type picked, each face
+  ([Filters](#filters)). With Card's mana cost only (the default), each card
+  counts once, by its front's type and its own cost. With Each face and a type picked, each face
   of that type that passes the color and mana value filters counts, with its own cost, mana value, pips, cost shape,
   color group and power/toughness: under Type: Instant, Bonecrusher
   Giant counts as its adventure Stomp (`{1}{R}`, mana value 2), not the
@@ -786,8 +787,11 @@ adds 10 more, and it follows every new commit
 
 - **Compact filter bar**: choose a type, colors (W U B R G), M for
   multicolor, C for colorless, L for lands, or rarities (C U R M S).
-  Switch between **Including** and **Exactly**, or **Each face** and
-  **Card cost**. **More filters** opens the mana value range (two
+  **Exactly** (the default) shows cards of all the chosen colors and no
+  others: W and U together show only white-blue cards. Click it for
+  **Including**, any of the chosen colors. **Card cost** (the default)
+  judges each card once by its own mana cost; click it for **Each face**
+  ([Costs](#filters), below). Neither hides anything by itself. **More filters** opens the mana value range (two
   dropdowns, from 0–6 to 0–6 or Any; picking one end past the other moves
   that one along, and a value above 6 set on the Filters tab shows as
   itself), multiple types, rules text, lints, art and review flags. When closed it counts
@@ -802,7 +806,7 @@ adds 10 more, and it follows every new commit
   "n of N") and Cards shows only its cards; Go to File (`⌘P`) still
   finds every file. Print runs and printing always use every card.
 - The Filters tab (the funnel in the Search box, or View ▸ Filters…) has a
-  section for each part: color (WUBRG with "including"/"exactly",
+  section for each part: color (WUBRG with "exactly", the default, or "including",
   multicolor, colorless, land), rarity, card type (tokens, sagas,
   double-faced cards and [custom types](card-types.md#custom-card-types) used in the set), a mana value range, costs
   (**Each face** or **Card's mana cost only**: what type, color and
@@ -812,19 +816,22 @@ adds 10 more, and it follows every new commit
   number of parts on it, and its tooltip lists them. View ▸ Clear Filters
   clears the filter and the search. Each set keeps its filter
   ([development.md](development.md#card-filters)).
-- **Costs**: with **Each face** (the default) and a card type picked,
+- **Costs**: with **Each face** and a card type picked,
   type, color and mana value judge each face by its own type line and
   cost, and one face must meet all three: Type: Instant and MV 2 finds
   Bonecrusher Giant by Stomp (`{1}{R}`), but Instant, MV 2 and red
   wouldn't find a card whose only red face is its creature. Each half of
   a split card and each face of a modal double-faced card counts the
-  same way. With **Card's mana cost only**, every card is judged once,
+  same way. With **Card's mana cost only** (the default), every card is judged once,
   by its front's type line and its own mana cost and mana value
   (Bonecrusher Giant is a creature at MV 3, a split card its halves added
   up, a modal card its front); no alternative costs. With Type: All, both
   judge the card whole (its colors a split card's halves together). The
   file tree, Cards overview and the overviews (both sides) follow
-  it.
+  it, and with a type picked the Creature and Mana cost overviews say
+  under their legend how they count.
+- A set whose filter was saved before **Exactly** and **Card's mana cost
+  only** were the defaults opens with them.
 - **Rules text**, in Magic's own terms: **Any**; **Has rules text**;
   **Vanilla** (none: no rules text, only flavor text if any); **French
   vanilla** (keyword abilities only, as "Flying", "Vigilance, lifelink",

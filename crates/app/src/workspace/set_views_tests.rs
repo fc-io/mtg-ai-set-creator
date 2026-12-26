@@ -277,7 +277,11 @@ fn a_mana_value_column_lists_its_cards_and_leaves_the_filter(cx: &mut TestAppCon
     std::fs::write(dir.path().join("goals.toml"), "preset = \"zendikar\"\nsize = 60\n").unwrap();
     let (workspace, cx) = open_on(dir.path(), cx);
     // Not the default filter, so a change to it would show.
-    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "RG".into(), cx)));
+    workspace.update(cx, |this, cx| {
+        this.filters.update(cx, |state, cx| {
+            state.change(|f| (f.colors, f.color_mode) = ("RG".into(), card::filter::ColorMode::Including), cx)
+        })
+    });
     let filter = |cx: &mut VisualTestContext| workspace.read_with(cx, |this, cx| this.filters.read(cx).with_search());
     let before = filter(cx);
     let click = |selector: &'static str, cx: &mut VisualTestContext| {
@@ -348,11 +352,15 @@ fn the_mana_cost_overviews_colour_mode_filters_both_sides(cx: &mut TestAppContex
         view.read_with(cx, |view, _| (view.counts().0, view.comparison().unwrap().goal.len()))
     };
     // W and U on: Including lets any white or blue card through.
-    workspace.update(cx, |this, cx| this.filters.update(cx, |state, cx| state.change(|f| f.colors = "WU".into(), cx)));
+    workspace.update(cx, |this, cx| {
+        this.filters.update(cx, |state, cx| {
+            state.change(|f| (f.colors, f.color_mode) = ("WU".into(), card::filter::ColorMode::Including), cx)
+        })
+    });
     cx.run_until_parked();
     let (ours, goal) = sides(cx);
     assert_eq!(ours, 3);
-    // The row's Including pill, clicked: Exactly, in the shared filter.
+    // The row's Including pill, clicked: Exactly again, in the shared filter.
     workspace.update(cx, |this, cx| {
         this.filters.update(cx, |state, cx| state.change(crate::filter_bar::row::toggle_color_mode, cx))
     });
@@ -451,9 +459,10 @@ fn the_costs_setting_changes_what_the_overviews_count(cx: &mut TestAppContext) {
             (view.counts().0, comparison.ours.len(), comparison.goal.iter().map(|s| s.weight).sum::<f32>())
         })
     };
-    // Instant, MV 2: Stomp by its own cost.
+    // Instant, MV 2, Each face: Stomp by its own cost.
     change(
         &|f| {
+            f.costs = card::filter::CostMode::EachFace;
             f.types = vec!["instant".into()];
             (f.mana_min, f.mana_max) = (Some(2), Some(2));
         },

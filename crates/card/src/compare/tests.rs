@@ -26,6 +26,16 @@ fn set() -> Vec<Card> {
     ]
 }
 
+/// Including and Each face, set out loud: what the tests about those two
+/// choices judge by, whatever the defaults are.
+fn by_face() -> CardFilter {
+    CardFilter {
+        color_mode: crate::filter::ColorMode::Including,
+        costs: crate::filter::CostMode::EachFace,
+        ..Default::default()
+    }
+}
+
 fn compare(cards: &[Card], filter: &CardFilter, preset: &str) -> Comparison {
     let preset = presets::find(preset).unwrap();
     let ours = cards.iter().enumerate().filter(|(_, c)| filter.matches(c, Default::default()));
@@ -61,7 +71,7 @@ fn the_goal_follows_the_colour_mode() {
     use crate::mana::ManaColor::{Blue, White};
     let goal = |filter: &CardFilter| compare(&[], filter, "invasion").goal.len();
     // Including W: any card with white; Exactly W: mono-white.
-    let mut filter = CardFilter { colors: "W".into(), ..Default::default() };
+    let mut filter = CardFilter { colors: "W".into(), ..by_face() };
     let including = goal(&filter);
     assert_eq!(including, goal_with(|c| c.contains(&White)));
     filter.color_mode = ColorMode::Exactly;
@@ -69,7 +79,7 @@ fn the_goal_follows_the_colour_mode() {
     assert_eq!(mono, goal_with(|c| c == [White]));
     assert!(0 < mono && mono < including, "{mono} of {including}");
     // Including W+U: white or blue; Exactly W+U: white-blue only.
-    let mut filter = CardFilter { colors: "WU".into(), ..Default::default() };
+    let mut filter = CardFilter { colors: "WU".into(), ..by_face() };
     assert_eq!(goal(&filter), goal_with(|c| c.contains(&White) || c.contains(&Blue)));
     filter.color_mode = ColorMode::Exactly;
     let pair = goal(&filter);
@@ -77,12 +87,12 @@ fn the_goal_follows_the_colour_mode() {
     assert!(pair > 0);
     // M and C add their cards whatever the mode, as on the set's side:
     // Exactly W + M is mono-white or any multicolor.
-    filter = CardFilter { colors: "W".into(), color_mode: ColorMode::Exactly, multicolor: true, ..Default::default() };
+    filter = CardFilter { colors: "W".into(), color_mode: ColorMode::Exactly, multicolor: true, ..by_face() };
     assert_eq!(goal(&filter), goal_with(|c| c == [White] || c.len() > 1));
     filter.color_mode = ColorMode::Including;
     assert_eq!(goal(&filter), goal_with(|c| c.contains(&White) || c.len() > 1));
     // C alone: colorless nonlands, the same in either mode.
-    let colorless = CardFilter { colorless: true, ..Default::default() };
+    let colorless = CardFilter { colorless: true, ..by_face() };
     let n = goal(&colorless);
     assert_eq!(n, goal(&CardFilter { color_mode: ColorMode::Exactly, ..colorless }));
     let inv = crate::reference::own_cards("invasion");
@@ -102,7 +112,7 @@ fn the_colour_mode_filters_both_sides_alike() {
         card("{W}{U}", "Creature — Bird", Some(("1", "1")), "common"),
         card("{U}{B}", "Instant", None, "common"),
     ];
-    let mut filter = CardFilter { colors: "WU".into(), ..Default::default() };
+    let mut filter = CardFilter { colors: "WU".into(), ..by_face() };
     let both = |filter: &CardFilter| {
         let cmp = compare(&cards, filter, "zendikar");
         (cmp.ours.len(), cmp.goal.len())
@@ -401,7 +411,7 @@ const DELVER: &str = "name = \"Delver of Secrets\"\nlayout = \"transform\"\nmana
 /// The set's entries for `text` with the type words `types`.
 fn entries(text: &str, types: &[&str]) -> Vec<Sample> {
     let card = Card::from_toml(text).unwrap();
-    let filter = CardFilter { types: types.iter().map(|t| t.to_string()).collect(), ..Default::default() };
+    let filter = CardFilter { types: types.iter().map(|t| t.to_string()).collect(), ..by_face() };
     assert!(filter.matches(&card, Default::default()), "{types:?}");
     compare(&[card], &filter, "zendikar").ours
 }
@@ -428,7 +438,7 @@ fn an_adventure_counts_its_adventure_under_instant() {
     assert_eq!((split.len(), split[0].mana_value), (1, 4));
     // The type summary follows it.
     let card = Card::from_toml(BONECRUSHER).unwrap();
-    let filter = CardFilter { types: vec!["instant".into()], ..Default::default() };
+    let filter = CardFilter { types: vec!["instant".into()], ..by_face() };
     let shown = compare(std::slice::from_ref(&card), &filter, "zendikar");
     let untyped = compare(&[card], &CardFilter::default(), "zendikar");
     let s = super::types::TypeSummary::of(&shown, &untyped, &filter.types);
@@ -441,7 +451,7 @@ fn a_types_share_counts_faces_both_above_and_below() {
     // Fire // Ice under Instant: two instants out of the cards shown, not
     // two out of one card (200%).
     let cards = [Card::from_toml(FIRE_ICE).unwrap(), Card::from_toml(BONECRUSHER).unwrap()];
-    let filter = CardFilter { types: vec!["instant".into()], ..Default::default() };
+    let filter = CardFilter { types: vec!["instant".into()], ..by_face() };
     let untyped = filter.untyped();
     let shown = compare(&cards, &filter, "zendikar");
     let all = compare(&cards, &untyped, "zendikar");
@@ -463,7 +473,7 @@ fn a_split_card_counts_each_half() {
     // Listed once, though both halves match.
     let cmp = compare(
         &[Card::from_toml(FIRE_ICE).unwrap()],
-        &CardFilter { types: vec!["instant".into()], ..Default::default() },
+        &CardFilter { types: vec!["instant".into()], ..by_face() },
         "zendikar",
     );
     assert_eq!(Selection::Pips(1).ours(&cmp), [0]);
@@ -483,7 +493,7 @@ fn a_double_faced_card_counts_its_faces() {
     assert_eq!(
         ManaCostStats::of(&compare(
             &[Card::from_toml(MDFC).unwrap()],
-            &CardFilter { types: vec!["land".into()], ..Default::default() },
+            &CardFilter { types: vec!["land".into()], ..by_face() },
             "zendikar"
         ))
         .cards
@@ -501,7 +511,7 @@ fn the_goal_counts_its_face_rows() {
     let text = "h\nr,R,C,3,{2}{R},4,3\n+,R,I,2,{1}{R},,\nu,M,I,4,{1}{R},,\n+,U,I,2,{1}{U},,\nc,G,C,1,{G},1,1\n";
     let cards = crate::reference::parse(text).unwrap();
     let words = |w: &[&str]| w.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-    let typed = |w: &[&str]| CardFilter { types: words(w), ..Default::default() };
+    let typed = |w: &[&str]| CardFilter { types: words(w), ..by_face() };
     let instant = Sample::entries_of_reference(&cards[0], 1., &typed(&["instant"]));
     assert_eq!((instant.len(), instant[0].cost.as_str(), instant[0].mana_value), (1, "{1}{R}", 2));
     let creature = Sample::entries_of_reference(&cards[0], 1., &typed(&["creature"]));
@@ -520,7 +530,7 @@ fn the_goal_counts_its_face_rows() {
     // Sorcery each half counts at its own mana value.
     let inv = crate::reference::own_cards("invasion");
     assert_eq!(inv.iter().filter(|c| !c.faces.is_empty()).count(), 5);
-    let filter = CardFilter { types: words(&["instant", "sorcery"]), ..Default::default() };
+    let filter = CardFilter { types: words(&["instant", "sorcery"]), ..by_face() };
     let goal = compare(&[], &filter, "invasion").goal;
     let spells =
         inv.iter().filter(|c| c.all_types().iter().any(|t| matches!(t, CardType::Instant | CardType::Sorcery)));
@@ -536,8 +546,7 @@ fn entries_under(text: &str, filter: &CardFilter) -> Vec<Sample> {
 #[test]
 fn costs_decide_which_faces_pass_and_count() {
     use crate::filter::CostMode;
-    let instant_mv2 =
-        CardFilter { types: vec!["instant".into()], mana_min: Some(2), mana_max: Some(2), ..Default::default() };
+    let instant_mv2 = CardFilter { types: vec!["instant".into()], mana_min: Some(2), mana_max: Some(2), ..by_face() };
     // Each face: Stomp passes MV 2 under Instant and counts at {1}{R}.
     let card = Card::from_toml(BONECRUSHER).unwrap();
     assert!(instant_mv2.matches(&card, Default::default()));
@@ -552,17 +561,17 @@ fn costs_decide_which_faces_pass_and_count() {
         mana_min: Some(3),
         mana_max: Some(3),
         costs: CostMode::Card,
-        ..Default::default()
+        ..by_face()
     };
     let whole = entries_under(BONECRUSHER, &creature_mv3);
     assert_eq!((whole.len(), whole[0].cost.as_str()), (1, "{2}{R}"));
     // A split card under Card's mana cost only: once, at the halves' MV 4.
-    let split = CardFilter { types: vec!["instant".into()], costs: CostMode::Card, ..Default::default() };
+    let split = CardFilter { types: vec!["instant".into()], costs: CostMode::Card, ..by_face() };
     let fire_ice = entries_under(FIRE_ICE, &split);
     assert_eq!((fire_ice.len(), fire_ice[0].mana_value), (1, 4));
     assert!(entries_under(FIRE_ICE, &CardFilter { mana_max: Some(2), ..split.clone() }).is_empty());
     // Each face: only the blue half passes blue, and only it counts.
-    let blue = CardFilter { types: vec!["instant".into()], colors: "U".into(), ..Default::default() };
+    let blue = CardFilter { types: vec!["instant".into()], colors: "U".into(), ..by_face() };
     let ice = entries_under(FIRE_ICE, &blue);
     assert_eq!(ice.iter().map(|s| s.cost.as_str()).collect::<Vec<_>>(), ["{1}{U}"]);
     // Exactly blue: Ice's half is mono-blue; the whole card isn't.
@@ -571,7 +580,7 @@ fn costs_decide_which_faces_pass_and_count() {
     assert!(entries_under(FIRE_ICE, &CardFilter { costs: CostMode::Card, ..exactly }).is_empty());
     // Type: All counts the card once, whatever the costs setting.
     for costs in [CostMode::EachFace, CostMode::Card] {
-        let all = entries_under(BONECRUSHER, &CardFilter { costs, ..Default::default() });
+        let all = entries_under(BONECRUSHER, &CardFilter { costs, ..by_face() });
         assert_eq!((all.len(), all[0].mana_value), (1, 3));
     }
 }
@@ -581,7 +590,7 @@ fn the_goal_follows_the_costs_setting() {
     use crate::filter::CostMode;
     let text = "h\nr,R,C,3,{2}{R},4,3\n+,R,I,2,{1}{R},,\nu,M,I,4,{1}{R},,\n+,U,I,2,{1}{U},,\n";
     let cards = crate::reference::parse(text).unwrap();
-    let instant_mv2 = CardFilter { types: vec!["instant".into()], mana_max: Some(2), ..Default::default() };
+    let instant_mv2 = CardFilter { types: vec!["instant".into()], mana_max: Some(2), ..by_face() };
     let each = Sample::entries_of_reference(&cards[0], 1., &instant_mv2);
     assert_eq!((each.len(), each[0].cost.as_str()), (1, "{1}{R}"));
     let card_only = CardFilter { costs: CostMode::Card, ..instant_mv2.clone() };
@@ -592,7 +601,7 @@ fn the_goal_follows_the_costs_setting() {
     let whole = CardFilter { mana_max: None, ..card_only };
     assert_eq!(Sample::entries_of_reference(&cards[1], 1., &whole)[0].mana_value, 4);
     // Blue: only Ice by face; the whole split card by both halves' colors.
-    let blue = CardFilter { types: vec!["instant".into()], colors: "U".into(), ..Default::default() };
+    let blue = CardFilter { types: vec!["instant".into()], colors: "U".into(), ..by_face() };
     let ice = Sample::entries_of_reference(&cards[1], 1., &blue);
     assert_eq!(ice.iter().map(|s| s.cost.as_str()).collect::<Vec<_>>(), ["{1}{U}"]);
     let blue_card = CardFilter { costs: CostMode::Card, ..blue };
@@ -600,7 +609,42 @@ fn the_goal_follows_the_costs_setting() {
     assert!(Sample::entries_of_reference(&cards[0], 1., &blue_card).is_empty());
     // Type: All: once, in both modes.
     for costs in [CostMode::EachFace, CostMode::Card] {
-        let all = Sample::entries_of_reference(&cards[0], 1., &CardFilter { costs, ..Default::default() });
+        let all = Sample::entries_of_reference(&cards[0], 1., &CardFilter { costs, ..by_face() });
         assert_eq!((all.len(), all[0].mana_value), (1, 3));
     }
+}
+
+/// With no color, type or mana value picked, the two modes count alike, so
+/// an unfiltered overview shows the same numbers in either: the curve, the
+/// colors, the creature table, on both sides.
+#[test]
+fn an_unfiltered_overview_counts_the_same_in_every_mode() {
+    use super::creatures::CreatureStats;
+    use crate::filter::{ColorMode, CostMode};
+    let mut cards = set();
+    cards.extend([BONECRUSHER, FIRE_ICE].map(|text| Card::from_toml(text).unwrap()));
+    for preset in ["zendikar", "invasion", "default"] {
+        let old = compare(&cards, &by_face(), preset);
+        assert_eq!(old.ours.len(), cards.len() - 1, "each card once, the basic land left out");
+        for color_mode in [ColorMode::Including, ColorMode::Exactly] {
+            for costs in [CostMode::EachFace, CostMode::Card] {
+                let new = compare(&cards, &CardFilter { color_mode, costs, ..Default::default() }, preset);
+                assert_eq!((&new.ours, &new.goal), (&old.ours, &old.goal), "{preset} {color_mode:?} {costs:?}");
+                let stats = |cmp: &Comparison| format!("{:?} {:?}", CreatureStats::of(cmp), ManaCostStats::of(cmp));
+                assert_eq!(stats(&new), stats(&old));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_note_says_how_the_cards_are_counted() {
+    // Type: All counts each card once in both modes: nothing to say.
+    assert_eq!(counting_note(&CardFilter::default()), None);
+    assert_eq!(counting_note(&by_face()), None);
+    let types = vec!["instant".to_string()];
+    let card = counting_note(&CardFilter { types: types.clone(), ..Default::default() }).unwrap();
+    assert!(card.starts_with("Card cost: each card counts once"), "{card}");
+    let face = counting_note(&CardFilter { types, ..by_face() }).unwrap();
+    assert!(face.starts_with("Each face: "), "{face}");
 }

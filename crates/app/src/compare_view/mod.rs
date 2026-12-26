@@ -249,6 +249,7 @@ impl CompareView {
                     .child(div().text_color(colors.text_muted).child(comparison.heading())),
             )
             .child(charts::legend(&colors))
+            .children(card::compare::counting_note(&self.applied).map(|text| note(text.into())))
             .when(!self.has_goals, |el| {
                 el.child(
                     div()

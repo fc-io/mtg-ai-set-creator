@@ -231,8 +231,8 @@ impl Criterion {
     /// the compact bar.
     pub fn help(self) -> String {
         match self {
-            Criterion::Colour => "By the mana cost. Including: any of the chosen colors; exactly: those colors \
-                                  and no others. Multicolor, colorless and land add those cards."
+            Criterion::Colour => "By the mana cost. Exactly: all of the chosen colors and no others (W and U: only \
+                                  white-blue cards); including: any of the chosen colors. Multicolor, colorless and land add those cards."
                 .into(),
             Criterion::Rarity => "Cards of any chosen rarity.".into(),
             Criterion::CardType => "Cards with any chosen word in their type line (a face's too) or that layout. \
@@ -338,8 +338,8 @@ mod tests {
     fn everything() -> CardFilter {
         CardFilter {
             colors: "WU".into(),
-            color_mode: ColorMode::Exactly,
-            costs: CostMode::Card,
+            color_mode: ColorMode::Including,
+            costs: CostMode::EachFace,
             multicolor: true,
             colorless: true,
             land: true,

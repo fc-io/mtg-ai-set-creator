@@ -103,6 +103,15 @@ pub(super) fn color_mode_label(filter: &CardFilter) -> &'static str {
     }
 }
 
+/// The color match mode pill's tooltip: Exactly with two colors is easily
+/// taken for "either".
+pub(super) fn color_mode_tip(filter: &CardFilter) -> &'static str {
+    match filter.color_mode {
+        ColorMode::Including => "Cards with any of the chosen colors. W and U: every white or blue card",
+        ColorMode::Exactly => "Cards of all the chosen colors and no others. W and U: only white-blue cards",
+    }
+}
+
 /// Switches the color letters between Including and Exactly, as the
 /// Filters tab's Color row does; M and C add their cards either way.
 pub(crate) fn toggle_color_mode(filter: &mut CardFilter) {
@@ -145,10 +154,15 @@ pub(crate) fn row(side: Pixels) -> Div {
 
 /// Clear all: every part of the filter.
 pub(crate) fn clear_button(id: &'static str, filters: &Entity<FilterState>) -> Button {
-    Button::new((id, 2usize)).label("Clear all").ghost().xsmall().on_click({
-        let filters = filters.clone();
-        move |_, _, cx| filters.update(cx, |state, cx| state.clear(cx))
-    })
+    Button::new((id, 2usize))
+        .label("Clear all")
+        .ghost()
+        .xsmall()
+        .debug_selector(move || format!("{id}-clear"))
+        .on_click({
+            let filters = filters.clone();
+            move |_, _, cx| filters.update(cx, |state, cx| state.clear(cx))
+        })
 }
 
 /// "`shown` of `total` cards", at the row's end.
@@ -236,7 +250,9 @@ pub(crate) fn controls<V: 'static>(
             .child(key.to_string())
     });
     let color_mode = {
-        let exactly = filter.color_mode == ColorMode::Exactly;
+        // Lit while it isn't the default, as the other controls are.
+        let changed = filter.color_mode != ColorMode::default();
+        let tip = color_mode_tip(&filter);
         // Only the letters follow the mode: dimmed while none is on.
         let letters = !filter.colors.is_empty();
         div()
@@ -249,15 +265,17 @@ pub(crate) fn controls<V: 'static>(
             .border_1()
             .text_size(theme::TEXT_UI_SM_SIZE)
             .cursor_pointer()
-            .when(exactly, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
-            .when(!exactly, |el| el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover)))
+            .when(changed, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
+            .when(!changed, |el| el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover)))
             .text_color(if !letters {
                 colors.text_placeholder
-            } else if exactly {
+            } else if changed {
                 colors.text
             } else {
                 colors.text_muted
             })
+            .debug_selector(move || format!("{id}-color-mode"))
+            .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(tip).build(window, cx))
             .on_click({
                 let change = change.clone();
                 move |_, _, cx| change(&toggle_color_mode, cx)
@@ -265,7 +283,7 @@ pub(crate) fn controls<V: 'static>(
             .child(color_mode_label(&filter))
     };
     let costs = {
-        let card_only = filter.costs == CostMode::Card;
+        let changed = filter.costs != CostMode::default();
         div()
             .id((id, 4usize))
             .h(pt(20.))
@@ -276,9 +294,9 @@ pub(crate) fn controls<V: 'static>(
             .border_1()
             .text_size(theme::TEXT_UI_SM_SIZE)
             .cursor_pointer()
-            .when(card_only, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
-            .when(!card_only, |el| el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover)))
-            .text_color(if card_only { colors.text } else { colors.text_muted })
+            .when(changed, |el| el.bg(Hsla { a: 0.18, ..colors.text_accent }).border_color(colors.text_accent))
+            .when(!changed, |el| el.border_color(colors.border_variant).hover(|el| el.bg(colors.ghost_element_hover)))
+            .text_color(if changed { colors.text } else { colors.text_muted })
             .debug_selector(move || format!("{id}-costs"))
             .on_click({
                 let change = change.clone();
@@ -326,8 +344,8 @@ pub(crate) fn controls<V: 'static>(
 #[cfg(test)]
 mod tests {
     use super::{
-        CardFilter, ColorMode, color_mode_label, colour_on, pick_type, toggle_color_mode, toggle_colour, toggle_rarity,
-        type_label,
+        CardFilter, ColorMode, color_mode_label, color_mode_tip, colour_on, costs_label, pick_type, toggle_color_mode,
+        toggle_colour, toggle_costs, toggle_rarity, type_label,
     };
 
     #[test]
@@ -345,12 +363,20 @@ mod tests {
         toggle_colour(&mut filter, 'W');
         assert_eq!(filter.colors, "U");
         // The match mode is the Filters tab's Including / Exactly.
-        assert_eq!(color_mode_label(&filter), "Including");
-        toggle_color_mode(&mut filter);
         assert_eq!((filter.color_mode, color_mode_label(&filter)), (ColorMode::Exactly, "Exactly"));
         assert!(filter.active_groups().contains(&"Color: exactly U, multicolor".to_string()));
+        assert!(color_mode_tip(&filter).contains("no others"), "it's what people meet first");
         toggle_color_mode(&mut filter);
-        assert_eq!(filter.color_mode, ColorMode::Including);
+        assert_eq!((filter.color_mode, color_mode_label(&filter)), (ColorMode::Including, "Including"));
+        assert!(filter.active_groups().contains(&"Color: U, multicolor".to_string()));
+        assert!(color_mode_tip(&filter).contains("any of"));
+        toggle_color_mode(&mut filter);
+        assert_eq!(filter.color_mode, ColorMode::Exactly);
+        // The costs pill starts on Card cost.
+        assert_eq!(costs_label(&filter), "Card cost");
+        toggle_costs(&mut filter);
+        assert_eq!(costs_label(&filter), "Each face");
+        toggle_costs(&mut filter);
         toggle_rarity(&mut filter, "rare");
         toggle_rarity(&mut filter, "mythic");
         toggle_rarity(&mut filter, "rare");

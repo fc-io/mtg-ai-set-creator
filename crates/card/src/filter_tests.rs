@@ -23,6 +23,12 @@ fn cards() -> Vec<Card> {
     ]
 }
 
+/// Including and Each face, set out loud: what the tests about those two
+/// choices judge by, whatever the defaults are.
+fn by_face() -> CardFilter {
+    CardFilter { color_mode: ColorMode::Including, costs: CostMode::EachFace, ..Default::default() }
+}
+
 fn names(filter: &CardFilter) -> Vec<String> {
     cards().iter().filter(|card| filter.matches(card, Facts::default())).map(|card| card.name.clone()).collect()
 }
@@ -39,29 +45,28 @@ fn an_empty_filter_lets_everything_through() {
 
 #[test]
 fn colours_including_or_exactly() {
-    let blue = CardFilter { colors: "U".into(), ..Default::default() };
+    let blue = CardFilter { colors: "U".into(), ..by_face() };
     assert_eq!(names(&blue), ["Counterspell", "Jace, the Mind Sculptor", "Niv-Mizzet, Parun"]);
     let mono_blue = CardFilter { color_mode: ColorMode::Exactly, ..blue.clone() };
     assert_eq!(names(&mono_blue), ["Counterspell", "Jace, the Mind Sculptor"]);
-    let izzet = CardFilter { colors: "UR".into(), color_mode: ColorMode::Exactly, ..Default::default() };
+    let izzet = CardFilter { colors: "UR".into(), color_mode: ColorMode::Exactly, ..by_face() };
     assert_eq!(names(&izzet), ["Niv-Mizzet, Parun"]);
-    let groups = CardFilter { multicolor: true, land: true, ..Default::default() };
+    let groups = CardFilter { multicolor: true, land: true, ..by_face() };
     assert_eq!(names(&groups), ["Niv-Mizzet, Parun", "Island"]);
-    let colorless = CardFilter { colorless: true, ..Default::default() };
+    let colorless = CardFilter { colorless: true, ..by_face() };
     assert_eq!(names(&colorless), ["Sol Ring", "Spirit"]);
 }
 
 #[test]
 fn rarity_and_type_words_or_within_and_across() {
-    let blue_rare =
-        CardFilter { colors: "U".into(), rarities: vec!["rare".into(), "mythic".into()], ..Default::default() };
+    let blue_rare = CardFilter { colors: "U".into(), rarities: vec!["rare".into(), "mythic".into()], ..by_face() };
     assert_eq!(names(&blue_rare), ["Jace, the Mind Sculptor", "Niv-Mizzet, Parun"]);
-    let creatures = CardFilter { types: vec!["creature".into()], ..Default::default() };
+    let creatures = CardFilter { types: vec!["creature".into()], ..by_face() };
     assert_eq!(names(&creatures), ["Serra Angel", "Niv-Mizzet, Parun", "Spirit"]);
-    let tokens_sagas = CardFilter { types: vec!["token".into(), "saga".into()], ..Default::default() };
+    let tokens_sagas = CardFilter { types: vec!["token".into(), "saga".into()], ..by_face() };
     assert_eq!(names(&tokens_sagas), ["Spirit", "The Eldest Reborn"]);
     // A word, not a substring: "art" isn't "artifact".
-    assert!(names(&CardFilter { types: vec!["art".into()], ..Default::default() }).is_empty());
+    assert!(names(&CardFilter { types: vec!["art".into()], ..by_face() }).is_empty());
 }
 
 #[test]
@@ -152,7 +157,7 @@ fn active_groups_name_each_part_that_filters() {
         lints: LintFilter::Errors,
         art: ArtFilter::Has,
         text: "ignored".into(),
-        ..Default::default()
+        ..by_face()
     };
     assert_eq!(
         filter.active_groups(),
@@ -165,8 +170,7 @@ fn active_groups_name_each_part_that_filters() {
             "Art: has art"
         ]
     );
-    let exactly =
-        CardFilter { colors: "WU".into(), color_mode: ColorMode::Exactly, mana_max: Some(3), ..Default::default() };
+    let exactly = CardFilter { colors: "WU".into(), color_mode: ColorMode::Exactly, mana_max: Some(3), ..by_face() };
     assert_eq!(exactly.active_groups(), ["Color: exactly WU", "Mana value: 0–3"]);
 }
 
@@ -212,8 +216,7 @@ const SPLIT_FACES: &str = "name = \"Trinket\"\nlayout = \"adventure\"\nmana_cost
 fn one_face_must_meet_type_colour_and_mana_value() {
     let card = Card::from_toml(SPLIT_FACES).unwrap();
     let pass = |filter: &CardFilter| filter.matches(&card, Facts::default());
-    let instant =
-        CardFilter { types: vec!["instant".into()], mana_min: Some(2), mana_max: Some(2), ..Default::default() };
+    let instant = CardFilter { types: vec!["instant".into()], mana_min: Some(2), mana_max: Some(2), ..by_face() };
     assert!(pass(&instant));
     assert_eq!(instant.passing_parts(&card), [Some(1)]);
     // Red comes from the creature face, MV 2 from the instant one.
@@ -228,18 +231,54 @@ fn one_face_must_meet_type_colour_and_mana_value() {
     assert!(!pass(&CardFilter { costs: CostMode::Card, ..instant }));
     // Type: All judges the whole card: red, MV 4, in both modes.
     for costs in [CostMode::EachFace, CostMode::Card] {
-        let all = CardFilter { costs, colors: "R".into(), mana_min: Some(4), ..Default::default() };
+        let all = CardFilter { costs, colors: "R".into(), mana_min: Some(4), ..by_face() };
         assert_eq!(all.passing_parts(&card), [None]);
         assert!(!pass(&CardFilter { mana_max: Some(2), ..all }));
     }
 }
 
 #[test]
-fn the_costs_setting_round_trips_and_defaults_to_each_face() {
-    let filter: CardFilter = toml::from_str("costs = \"card\"").unwrap();
-    assert_eq!(filter.costs, CostMode::Card);
-    assert_eq!(toml::to_string(&filter).unwrap().trim(), "costs = \"card\"");
-    assert_eq!(toml::to_string(&CardFilter::default()).unwrap().trim(), "");
+fn the_defaults_are_exactly_and_card_cost_and_hide_nothing() {
+    let filter = CardFilter::default();
+    assert_eq!((filter.color_mode, filter.costs), (ColorMode::Exactly, CostMode::Card));
+    assert_eq!(names(&filter).len(), cards().len());
+    for card in [SPLIT_FACES, "name = \"Blank\""].map(|text| Card::from_toml(text).unwrap()) {
+        assert!(filter.matches(&card, Facts::default()), "{}", card.name);
+    }
+    // A mode alone, either way, is no filter: no badge, no Clear all.
+    for filter in [filter, by_face()] {
+        assert!(filter.is_empty() && filter.active_groups().is_empty(), "{filter:?}");
+    }
+    // Exactly from the first color picked; with two, cards of both and no other.
+    let blue = CardFilter { colors: "U".into(), ..Default::default() };
+    assert_eq!(names(&blue), ["Counterspell", "Jace, the Mind Sculptor"]);
+    let izzet = CardFilter { colors: "UR".into(), ..Default::default() };
+    assert_eq!(names(&izzet), ["Niv-Mizzet, Parun"], "no mono-blue card, no mono-red one");
+    assert_eq!(izzet.active_groups(), ["Color: exactly UR"]);
+}
+
+#[test]
+fn a_file_without_the_modes_opens_with_the_new_defaults() {
+    // As every filter saved while Including and Each face were left out.
+    let old: CardFilter = toml::from_str("colors = \"WU\"\ntypes = [\"instant\"]\n").unwrap();
+    assert_eq!((old.color_mode, old.costs), (ColorMode::Exactly, CostMode::Card));
+    // One that names the modes keeps them.
+    let named: CardFilter = toml::from_str("color_mode = \"exactly\"\ncosts = \"card\"\n").unwrap();
+    assert_eq!(named, CardFilter::default());
+    let named: CardFilter = toml::from_str("color_mode = \"including\"\ncosts = \"each_face\"\n").unwrap();
+    assert_eq!(named, by_face());
+}
+
+#[test]
+fn including_and_each_face_are_written_out_and_come_back() {
+    assert_eq!(toml::to_string(&CardFilter::default()).unwrap(), "");
+    let text = toml::to_string(&by_face()).unwrap();
+    assert_eq!(text, "color_mode = \"including\"\ncosts = \"each_face\"\n");
+    assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), by_face());
+    // Clear all: back to the defaults, the modes too.
+    let mut cleared = CardFilter { colors: "U".into(), ..by_face() };
+    cleared.clear();
+    assert_eq!((cleared.color_mode, cleared.costs), (ColorMode::Exactly, CostMode::Card));
 }
 
 #[test]

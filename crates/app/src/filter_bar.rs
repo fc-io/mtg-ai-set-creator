@@ -8,7 +8,8 @@
 //! · 2 active") and lists them on hover. Then Clear and "n of N cards".
 //!
 //! Labels only: what a criterion or choice means is the Filters tab's
-//! to say (`Criterion::help`, `Choice::tip`), never the bar's. The bar
+//! to say (`Criterion::help`, `Choice::tip`), never the bar's; only the
+//! color match mode explains itself on hover (Exactly, the default). The bar
 //! changes the shared [`FilterState`], so every other view follows it;
 //! whether More filters is open is kept there too, for every bar.
 
@@ -530,8 +531,8 @@ mod tests {
         assert_eq!((min.as_str(), min_choices.len(), min_on), ("0", 7, Some(0)));
     }
 
-    /// Labels only: no criterion's help, no choice's tooltip, and the row's
-    /// pills without their explanations.
+    /// Labels only: no criterion's help and no choice's tooltip (the color
+    /// match mode's own is `row::color_mode_tip`).
     #[test]
     fn the_bar_shows_no_help_text() {
         let mut filter = CardFilter { land: true, rules_text: RulesFilter::Vanilla, ..Default::default() };

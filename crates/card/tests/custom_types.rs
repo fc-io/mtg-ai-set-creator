@@ -137,6 +137,8 @@ fn custom_choices_are_unique_and_come_from_used_types_on_any_face() {
     let words = type_words([&back, &gate, &gate, &aura]);
     assert!(words.ends_with(&[ALL_CUSTOM_TYPES, "fortress", "rune"]));
     assert!(!words.contains(&"quest"));
+    // Each face: a back's type counts.
+    let filter = |word: &str| CardFilter { costs: CostMode::EachFace, ..filter(word) };
     let all = filter(ALL_CUSTOM_TYPES);
     assert!(all.matches(&gate, Facts::default()));
     assert!(all.untyped().matches(&gate, Facts::default()));

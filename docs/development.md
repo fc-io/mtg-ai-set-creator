@@ -859,7 +859,7 @@ any, by `card::rules_text::kind_of` with the set's keywords, in
 text as typed or as a name key (`art_match::normalize`). Parts are AND-ed,
 choices within a part OR-ed. Type, color and mana value are judged
 together by `CardFilter::passing_parts`, by the `costs` setting
-(`CostMode`, kept as `costs = "card"`; Each face is the default): with
+(`CostMode`; Card's mana cost only is the default): with
 Each face and a type word, the counted faces (`compare::counted_faces`)
 of that type, each by its own cost, and the card passes when one face
 passes all three; else the card whole. The overviews count exactly the
@@ -877,7 +877,9 @@ filters by the parts and the search's words. Print runs, their tab and
 the PDF never filter: printing draws from the whole set.
 
 The filter is kept in `<set>/.mtg/session.toml` under `[filter]`
-(`workspace::save_card_filter`). A file from before had the overview's
+(`workspace::save_card_filter`), its defaults left out: `color_mode =
+"including"` and `costs = "each_face"` are written, Exactly and Card's
+mana cost only aren't, so a file without them opens with those. A file from before had the overview's
 filter under `[overview]` with an archetype pair and text:
 `Session::parse` takes it as the filter, without those (and ignores the
 overview's old `sort` and `stats_filtered` there).
@@ -914,7 +916,9 @@ The bar's first row includes L for Land. More filters shows the mana range
 (two dropdowns, `criteria::set_mana_min`/`set_mana_max`, which keep the
 range from emptying; the Filters tab keeps its − / + steps) and other
 criteria; when closed it counts active hidden criteria and
-lists them on hover. The full Filters tab retains the explanations.
+lists them on hover. The full Filters tab retains the explanations; the bar's one is the
+Exactly / Including pill's tooltip. That pill and the costs pill are lit
+only away from their defaults, so a fresh bar has nothing lit.
 `FilterState` shares the expanded state for the session. Older sessions
 open the prototype's `.mtg/cards2` as `.mtg/cards`, once per pane.
 
