@@ -46,7 +46,7 @@ impl DraftView {
             return;
         }
         let Some(d) = &self.current else { return };
-        let todo = (1..SEATS)
+        let todo = (1..d.seats())
             .filter(|&s| if d.complete() { d.latest(s).is_none() } else { d.turn(s).is_some() })
             .collect::<Vec<_>>();
         if !todo.is_empty() {

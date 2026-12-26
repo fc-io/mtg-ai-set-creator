@@ -441,13 +441,15 @@ impl DraftView {
     fn new_draft(&self) -> Result<Draft> {
         let deal = self.preview.clone().ok_or_else(|| anyhow::anyhow!("Select a print run first."))?;
         let guide = if self.guided && deal.format == Format::Booster { self.guide(&deal) } else { vec![] };
-        let (model, model_key) = if self.local {
+        // A Sealed or Arena event has no opponents: no bots, no model.
+        let local = self.local || deal.seats() == 1;
+        let (model, model_key) = if local {
             ("Local".to_owned(), None)
         } else {
             let choice = self.bots.clone().ok_or_else(|| anyhow::anyhow!("Connect an AI before starting."))?;
             (choice.label(None), Some(choice.key()))
         };
-        Ok(Draft { id: store::new_id(), deal, local: self.local, model, model_key, guide, ..Draft::default() })
+        Ok(Draft { id: store::new_id(), deal, local, model, model_key, guide, ..Draft::default() })
     }
     fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let d = self.new_draft()?;
@@ -458,7 +460,7 @@ impl DraftView {
         self.job = None;
         self.epoch += 1;
         self.busy = false;
-        self.paused = resuming && !d.local && (!d.complete() || (1..SEATS).any(|s| d.latest(s).is_none()));
+        self.paused = resuming && !d.local && (!d.complete() || (1..d.seats()).any(|s| d.latest(s).is_none()));
         self.format = d.deal.format;
         self.collapsed = false;
         self.seat = 0;
@@ -517,7 +519,11 @@ impl DraftView {
             d.builds.push(b);
             Ok(())
         })?;
-        self.notice = "Build saved. You can keep editing or reveal the table.".into();
+        self.notice = match self.current.as_ref().is_some_and(Draft::has_opponents) {
+            true => "Build saved. You can keep editing or reveal the table.",
+            false => "Build saved. You can keep editing or play it.",
+        }
+        .into();
         Ok(())
     }
 }

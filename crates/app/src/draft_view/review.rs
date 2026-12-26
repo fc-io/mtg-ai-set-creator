@@ -139,7 +139,7 @@ impl DraftView {
         pane.child(note(text, cx))
     }
     pub(super) fn results(&self, d: &Draft, cx: &Context<Self>) -> Div {
-        let done = (0..SEATS).filter(|&s| d.latest(s).is_some()).count();
+        let done = (0..d.seats()).filter(|&s| d.latest(s).is_some()).count();
         stack()
             .gap_3()
             .child(
@@ -264,7 +264,7 @@ impl DraftView {
         if analytics {
             let mut colors = std::collections::BTreeMap::<String, usize>::new();
             for d in self.history.iter().filter(|d| d.complete() && !d.excluded && d.guide.is_empty()) {
-                for b in (0..SEATS).filter_map(|s| d.latest(s)) {
+                for b in (0..d.seats()).filter_map(|s| d.latest(s)) {
                     if !matches!(
                         (&b.source, filter),
                         (Source::Human, Filter::Human | Filter::Both) | (Source::Llm(_), Filter::Llm | Filter::Both)

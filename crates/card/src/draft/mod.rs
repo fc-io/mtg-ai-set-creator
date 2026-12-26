@@ -90,6 +90,33 @@ impl Deal {
     pub fn size(&self) -> usize {
         self.packs.first().map_or(0, Vec::len)
     }
+    /// The seats dealt: a Booster draft deals all eight (the bots you pass
+    /// packs to); a Sealed or Arena event deals only yours, as there are no
+    /// opponents while you build. Events from before that dealt eight seats
+    /// for those too, and still read as dealt.
+    pub fn seats(&self) -> usize {
+        match self.format {
+            Format::Sealed | Format::Arena if self.packs.len() == self.format.packs_per_seat() => 1,
+            _ => SEATS,
+        }
+    }
+    /// This deal with only your seat's packs (or offers), for a new event
+    /// with the same cards: a Sealed or Arena event dealt for eight seats
+    /// before those were solo replays as solo. A deal that is already solo,
+    /// and a Booster draft, stay as they are.
+    pub fn only_your_seat(&self) -> Deal {
+        let seats = self.seats();
+        if self.format == Format::Booster || seats == 1 {
+            return self.clone();
+        }
+        let mut deal = Deal { copies: Vec::new(), packs: Vec::new(), ..self.clone() };
+        for pack in self.packs.iter().step_by(seats) {
+            let start = deal.copies.len();
+            deal.copies.extend(pack.iter().map(|&id| self.copies[id].clone()));
+            deal.packs.push((start..deal.copies.len()).collect());
+        }
+        deal
+    }
     pub fn picks_per_seat(&self) -> usize {
         match self.format {
             Format::Booster => ROUNDS * self.size(),
@@ -178,11 +205,12 @@ pub struct Draft {
 
 impl Draft {
     pub fn pool(&self, seat: usize) -> Vec<Id> {
-        if seat >= SEATS {
+        let seats = self.seats();
+        if seat >= seats {
             return Vec::new();
         }
         if self.deal.format == Format::Sealed {
-            return self.deal.packs.iter().skip(seat).step_by(SEATS).flatten().copied().collect();
+            return self.deal.packs.iter().skip(seat).step_by(seats).flatten().copied().collect();
         }
         self.picks.iter().filter(|p| p.seat == seat).map(|p| p.chosen).collect()
     }
@@ -190,9 +218,19 @@ impl Draft {
         !self.deal.copies.is_empty()
             && match self.deal.format {
                 Format::Booster => self.picks.len() == self.deal.copies.len(),
-                Format::Sealed => self.picks.is_empty() && self.deal.packs.len() == SEATS * SEALED_PACKS,
-                Format::Arena => self.picks.len() == SEATS * ARENA_STEPS,
+                Format::Sealed => self.picks.is_empty() && self.deal.packs.len() == self.seats() * SEALED_PACKS,
+                Format::Arena => self.picks.len() == self.seats() * ARENA_STEPS,
             }
+    }
+    /// The seats dealt ([`Deal::seats`]): 1 for a Sealed or Arena event
+    /// without opponents.
+    pub fn seats(&self) -> usize {
+        self.deal.seats()
+    }
+    /// Whether there are bots at the table: a Booster draft, or a Sealed
+    /// or Arena event dealt for eight seats before those were solo.
+    pub fn has_opponents(&self) -> bool {
+        self.seats() > 1
     }
     pub fn latest(&self, seat: usize) -> Option<&Build> {
         self.builds.iter().rev().find(|b| b.seat == seat)

@@ -385,16 +385,18 @@ impl DraftView {
                 controls =
                     controls.child(button(cx, "play-deck", "Play this deck →", false, |v, cx| v.play_deck(cx)));
             }
-            controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx))).child(
-                button(cx, "reveal", "Reveal table →", false, |v, cx| {
+            controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)));
+            // A Sealed or Arena event has no table to reveal: no opponents.
+            if d.has_opponents() {
+                controls = controls.child(button(cx, "reveal", "Reveal table →", false, |v, cx| {
                     v.change(cx, |d| {
                         d.revealed = true;
                         Ok(())
                     })?;
                     v.navigate(Page::Results);
                     Ok(())
-                }),
-            );
+                }));
+            }
         }
         let mut lands = row().child(note("Basic lands", cx));
         for (i, basic) in self.basics(d).iter().enumerate() {

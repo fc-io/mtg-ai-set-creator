@@ -14,12 +14,13 @@ pub struct Turn {
 
 /// The same schedule drives live play and validation of recorded picks.
 fn position(deal: &Deal, t: usize, seat: usize) -> Option<(usize, usize, usize)> {
-    if seat >= SEATS || t >= deal.picks_per_seat() {
+    let seats = deal.seats();
+    if seat >= seats || t >= deal.picks_per_seat() {
         return None;
     }
     match deal.format {
         Format::Sealed => None,
-        Format::Arena => Some((0, t, t * SEATS + seat)),
+        Format::Arena => Some((0, t, t * seats + seat)),
         Format::Booster => {
             let (round, number) = (t / deal.size(), t % deal.size());
             let shift = if round % 2 == 0 { SEATS - number % SEATS } else { number % SEATS };
@@ -31,9 +32,10 @@ fn position(deal: &Deal, t: usize, seat: usize) -> Option<(usize, usize, usize)>
 impl Draft {
     /// A locked seat waits while the others finish this pick.
     pub fn turn(&self, seat: usize) -> Option<Turn> {
-        let t = self.picks.len() / SEATS;
+        let seats = self.seats();
+        let t = self.picks.len() / seats;
         let (round, number, pack) = position(&self.deal, t, seat)?;
-        if self.picks[t * SEATS..].iter().any(|p| p.seat == seat) {
+        if self.picks[t * seats..].iter().any(|p| p.seat == seat) {
             return None;
         }
         let mut offered = self.deal.packs.get(pack)?.clone();
@@ -94,7 +96,8 @@ fn decision(p: &Pick) -> Result<()> {
 pub fn validate(d: &Draft) -> Result<()> {
     let deal = &d.deal;
     let size = deal.size();
-    let count = deal.format.packs_per_seat() * SEATS;
+    let seats = deal.seats();
+    let count = deal.format.packs_per_seat() * seats;
     ensure!(deal.packs.len() == count, "Expected {count} packs for {}.", deal.format.label());
     if deal.format == Format::Arena {
         if let Some(s) = &deal.arena_sampling {
@@ -139,13 +142,13 @@ pub fn validate(d: &Draft) -> Result<()> {
         }
     }
     ensure!(d.watched.iter().all(|i| ids.contains(i)), "Invalid watched card.");
-    ensure!(d.picks.len() <= deal.picks_per_seat() * SEATS, "Too many picks.");
+    ensure!(d.picks.len() <= deal.picks_per_seat() * seats, "Too many picks.");
     let mut packs = deal.packs.clone();
-    for (t, step) in d.picks.chunks(SEATS).enumerate() {
+    for (t, step) in d.picks.chunks(seats).enumerate() {
         let mut locked = [false; SEATS];
         for p in step {
             decision(p)?;
-            ensure!(!locked[p.seat], "Repeated pick.");
+            ensure!(p.seat < seats && !locked[p.seat], "Repeated pick.");
             locked[p.seat] = true;
             ensure!(
                 position(deal, t, p.seat) == Some((p.round, p.number, p.pack)) && p.offered == packs[p.pack],
@@ -164,6 +167,7 @@ pub fn validate(d: &Draft) -> Result<()> {
     for b in &d.builds {
         ensure!(d.complete(), "Builds require a completed draft.");
         author(b.seat, &b.source)?;
+        ensure!(b.seat < seats, "A build for a seat that wasn't dealt.");
         super::deck::validate(d, b)?;
     }
     Ok(())
@@ -174,9 +178,65 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sealed_opens_six_normal_boosters_and_builds_without_making_or_ranking_picks() -> Result<()> {
+    fn a_new_sealed_or_arena_event_deals_only_your_seat_and_takes_no_bot_build() -> Result<()> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         let deal = supply::sealed(&root, "draft-night", true, None, 0)?;
+        assert_eq!((deal.packs.len(), deal.seats()), (6, 1));
+        let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
+        assert!(d.complete() && !d.has_opponents() && d.turn(0).is_none());
+        assert_eq!((d.pool(0).len(), d.pool(1).len()), (90, 0));
+        d.working.main = d.pool(0)[..23].to_vec();
+        d.working.basics = [4, 4, 3, 3, 3];
+        d.builds.push(d.working.clone());
+        validate(&d)?;
+        let mut bot = d.clone();
+        bot.builds.push(Build { seat: 1, source: Source::Local, ..Build::default() });
+        assert!(validate(&bot).is_err(), "no seat to build for");
+
+        let deal = supply::arena(&root, "draft-night", true, Some(5), &[], ranking::Filter::Both)?;
+        assert_eq!((deal.packs.len(), deal.copies.len(), deal.seats()), (45, 135, 1));
+        let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
+        for number in 0..45 {
+            assert!(!d.complete() && d.turn(1).is_none());
+            let t = d.turn(0).unwrap();
+            assert_eq!((t.number, t.pack), (number, number));
+            let id = t.offered[0];
+            d.lock(0, t, id, Source::Human, String::new(), String::new())?;
+        }
+        assert!(d.complete() && !d.has_opponents());
+        assert_eq!(d.pool(0).len(), 45);
+        validate(&d)?;
+
+        // Same packs of an event dealt for eight seats: your seat's alone.
+        for old in [
+            supply::sealed_table(&root, "draft-night", true, Some(3), 0)?,
+            supply::arena_table(&root, "draft-night", true, Some(3), &[], ranking::Filter::Both)?,
+        ] {
+            let mine = Draft { deal: old.clone(), ..Default::default() };
+            let solo = Draft { deal: old.only_your_seat(), ..Default::default() };
+            assert_eq!(solo.seats(), 1);
+            validate(&solo)?;
+            let stems = |d: &Draft| {
+                d.deal
+                    .packs
+                    .iter()
+                    .step_by(d.seats())
+                    .flatten()
+                    .map(|&id| d.deal.copies[id].clone())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(stems(&solo), stems(&mine));
+        }
+        let booster = supply::deal(&root, "draft-night", true, Some(3), 0)?;
+        assert_eq!(booster.only_your_seat(), booster);
+        Ok(())
+    }
+
+    /// Sealed as dealt before it was solo, for eight seats: still read.
+    #[test]
+    fn sealed_opens_six_normal_boosters_and_builds_without_making_or_ranking_picks() -> Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+        let deal = supply::sealed_table(&root, "draft-night", true, None, 0)?;
         assert_eq!((deal.format, deal.size(), deal.picks_per_seat()), (Format::Sealed, 15, 0));
         assert_eq!(deal.forced_picks_per_seat(), 0);
         let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
@@ -217,7 +277,8 @@ mod tests {
     #[test]
     fn arena_locks_each_offer_once_and_rejects_malformed_deals_and_logs() -> Result<()> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-        let deal = supply::arena(&root, "draft-night", true, None, &[], ranking::Filter::Both)?;
+        // As dealt before Arena was solo, for eight seats: still read.
+        let deal = supply::arena_table(&root, "draft-night", true, None, &[], ranking::Filter::Both)?;
         assert_eq!((deal.format, deal.size(), deal.picks_per_seat()), (Format::Arena, 3, 45));
         // Every offer has a choice: no forced picks.
         assert!(deal.packs.iter().all(|offer| offer.len() == 3));

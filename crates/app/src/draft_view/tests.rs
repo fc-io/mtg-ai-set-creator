@@ -154,9 +154,12 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
                 }
                 _ => unreachable!(),
             });
-            v.local = true;
+            // LLM bots chosen for a Booster draft don't carry over: no opponents.
+            v.local = false;
             v.start(cx).unwrap();
-            assert_eq!(v.current.as_ref().unwrap().deal.arena_ranked > 0, format == Format::Arena);
+            let d = v.current.as_ref().unwrap();
+            assert_eq!(d.deal.arena_ranked > 0, format == Format::Arena);
+            assert_eq!((d.seats(), d.local, d.model_key.as_deref()), (1, true, None));
         });
         if format == Format::Arena {
             for i in 0..45 {
@@ -179,12 +182,12 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
             assert!(v.error.is_none(), "{:?}", v.error);
             let d = v.current.as_ref().unwrap();
             assert!(d.complete());
-            assert_eq!(d.builds.len(), 7);
+            assert!(d.builds.is_empty(), "no opponents build: you alone");
             if format == Format::Sealed {
                 assert_eq!(d.pool(0).len(), 90);
                 assert!(d.picks.is_empty());
             } else {
-                assert_eq!(d.picks.len(), 360);
+                assert_eq!(d.picks.len(), 45);
                 assert!(d.picks.iter().all(|p| p.offered.len() == 3));
             }
             let b = deck::local_build(d, 0);
@@ -204,7 +207,7 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
             v.finish(cx).unwrap();
             let d = v.current.as_ref().unwrap();
             assert_eq!(&draft::store::read(root, &d.id).unwrap(), d);
-            assert_eq!(d.builds.len(), 8);
+            assert_eq!(d.builds.len(), 1);
             for b in &d.builds {
                 deck::validate(d, b).unwrap();
             }
@@ -246,7 +249,9 @@ fn a_finished_draft_plays_your_deck_against_a_drafted_one_on_the_games_page(cx: 
         assert_eq!(v.page, Page::Game);
         assert!(v.games().read(cx).current().is_none());
         v.navigate(Page::History);
-        v.preview = Some(draft::supply::sealed(&sample, "draft-night", true, Some(93), 15).unwrap());
+        // Sealed dealt for eight seats, as before it was solo: its bots'
+        // decks are there to play against.
+        v.preview = Some(draft::supply::sealed_table(&sample, "draft-night", true, Some(93), 15).unwrap());
         v.local = true;
         v.start(cx).unwrap();
         assert!(v.play_deck(cx).is_err(), "no saved build yet");
@@ -845,5 +850,41 @@ fn one_unreadable_game_file_doesnt_empty_homes_games(cx: &mut TestAppContext) {
         assert_eq!(v.play.broken_games.len(), 1, "and the file that doesn't is shown");
         assert_eq!(v.play.broken_games[0].0, Games::Limited);
         assert_eq!(v.play.broken_games[0].1.file, format!("games/{broken}"));
+    });
+}
+
+/// A Sealed or Arena event dealt for eight seats, before those were solo,
+/// still resumes as dealt: its bots build (and pick), and the table can be
+/// revealed. Same packs replays it with your seat's packs alone.
+#[gpui_kit::test]
+fn an_old_eight_seat_sealed_event_resumes_with_its_bots_and_same_packs_is_solo(cx: &mut TestAppContext) {
+    use draft::{Format, supply};
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let deal = supply::sealed_table(&sample, "draft-night", true, Some(95), 15).unwrap();
+    let old =
+        draft::Draft { id: draft::store::new_id(), deal, local: true, model: "Local".into(), ..Default::default() };
+    draft::store::save(root, &old).unwrap();
+    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    view.update(cx, |v, cx| {
+        v.activate(draft::store::read(root, &old.id).unwrap(), true);
+        v.drive(cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, cx| {
+        let d = v.current.as_ref().unwrap();
+        assert_eq!((d.seats(), d.builds.len()), (draft::SEATS, 7), "the seven bots built");
+        let b = deck::local_build(d, 0);
+        v.edit_deck(cx, |work| {
+            work.main = b.main;
+            work.basics = b.basics;
+        })
+        .unwrap();
+        v.finish(cx).unwrap();
+        v.navigate(Page::History);
+        v.refresh();
+        let same = v.history[0].deal.only_your_seat();
+        assert_eq!((same.format, same.seats(), same.packs.len()), (Format::Sealed, 1, 6));
     });
 }

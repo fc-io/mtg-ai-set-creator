@@ -205,15 +205,21 @@ impl DraftView {
             ),
             _ => runs,
         };
-        page = page.child(panel(cx).child(info).child(note(from, cx))).child(self.opponents(cx));
-        if !self.local {
+        page = page.child(panel(cx).child(info).child(note(from, cx)));
+        // Only a Booster draft has opponents: the bots you pass packs to.
+        // Sealed and Arena are you building a deck, nobody else.
+        let bots = self.format == Format::Booster;
+        if bots {
+            page = page.child(self.opponents(cx));
+        }
+        if bots && !self.local {
             let requests = bots::requests(&deal);
             let forced =
                 if deal.forced_picks_per_seat() > 0 { " (each pack’s last card is taken without one)" } else { "" };
             page = page.child(note(format!("Starting sends each opponent’s visible cards and strategy to the provider. {requests} requests including seven builds{forced}, plus any retries. Provider limits and charges may apply."), cx));
-        } else if self.bots.is_none() {
+        } else if bots && self.bots.is_none() {
             page = page.child(self.set_up_ai(cx));
-        } else {
+        } else if bots {
             page = page.child(note(
                 "Non-LLM bots score cards offline by color, curve and deck fit, and explain each pick. Their picks are labeled Non-LLM.",
                 cx,
@@ -251,10 +257,10 @@ impl DraftView {
         }
         let start = match (self.local, self.format) {
             _ if self.dealing() => "Dealing…",
-            (true, Format::Sealed) => "Open sealed pool →",
-            (false, Format::Sealed) => "Open pool & start LLM builds →",
-            (true, _) => "Start draft →",
-            (false, _) => "Start LLM draft →",
+            (_, Format::Sealed) => "Open sealed pool →",
+            (_, Format::Arena) => "Start Arena →",
+            (true, Format::Booster) => "Start draft →",
+            (false, Format::Booster) => "Start LLM draft →",
         };
         page.child(note(
             "Packs, picks, strategy notes and decks are saved to drafts/ in the set repository, visible to collaborators.",

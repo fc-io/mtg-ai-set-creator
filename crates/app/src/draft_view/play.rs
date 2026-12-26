@@ -285,7 +285,11 @@ impl DraftView {
     }
     pub(super) fn controls(&self, d: &Draft, cx: &Context<Self>) -> Div {
         let mut controls = row();
-        let needs_bots = !d.complete() || (1..SEATS).any(|s| d.latest(s).is_none());
+        if !d.has_opponents() {
+            // A Sealed or Arena event: you alone, no bots to pause or name.
+            return controls;
+        }
+        let needs_bots = !d.complete() || (1..d.seats()).any(|s| d.latest(s).is_none());
         if self.paused && needs_bots {
             controls = controls.child(button(cx, "retry", "Resume / retry", true, |v, cx| {
                 v.paused = false;
@@ -322,7 +326,7 @@ impl DraftView {
     }
     pub(super) fn table(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut page = stack().gap_3();
-        let t = d.picks.len() / SEATS;
+        let t = d.picks.len() / d.seats();
         let size = d.deal.size();
         let arena = d.deal.format == Format::Arena;
         if !d.complete() {
@@ -348,7 +352,7 @@ impl DraftView {
                     Ok(())
                 },
             )));
-            page = page.child(row().children((0..SEATS).map(|s| {
+            page = page.child(row().children((0..d.seats()).filter(|_| d.has_opponents()).map(|s| {
                 let label = if s == 0 { "You".to_string() } else { format!("Seat {}", s + 1) };
                 note(format!("{label} {}", if d.turn(s).is_some() { "…" } else { "✓" }), cx)
             })));

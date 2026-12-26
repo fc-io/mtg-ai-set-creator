@@ -42,20 +42,25 @@ Play library's `sets.toml` ([storage](#where-things-are-saved)).
 
 ## Choose a format
 
-You and seven opponents each build a Limited deck. A draft compares decks;
-play them against each other on the [Games](#games) page. Try the sample
-set's **draft-night** booster file.
+In a Booster draft you and seven opponents each build a Limited deck; in
+Sealed and Arena you build yours alone, with no opponents. Play the decks
+on the [Games](#games) page. Try the sample set's **draft-night** booster
+file.
 
 - **Booster draft:** three packs per seat. Pick a card, then pass the
   remaining pack left, right, then left across the three rounds.
-- **Sealed:** each seat opens six boosters from an independently shuffled
-  copy of the selected runs. A source with six packs is enough for all
-  eight seats. Open the full pool straight in the deck builder. Saved
-  Sealed decks inform future Arena offers without creating artificial picks.
-- **Arena:** choose one of three distinct cards 45 times. Each seat gets
-  its own offers. Nothing passes between seats. Cards can appear again on
-  later picks. Use **Human** (the default) or **LLM** to select the
-  history that weights the offers, not a guide to show to the bots.
+- **Sealed:** open six boosters from a freshly shuffled copy of the
+  selected runs, straight into the deck builder. Saved Sealed decks inform
+  future Arena offers without creating artificial picks.
+- **Arena:** choose one of three distinct cards 45 times. Nothing passes;
+  cards can appear again on later picks. Use **Human** (the default) or
+  **LLM** to select the history that weights the offers.
+
+Sealed and Arena events deal only your seat: there are no bots to pick or
+build, no table to reveal and nothing sent to a provider. Events saved
+before this dealt eight seats; they still open as dealt, with their bots,
+and **Same packs** (or **Same offers**) on one deals your seat's packs
+alone.
 
 ### How Arena weights offers
 
@@ -125,7 +130,7 @@ single print run before this still open, replay and offer **Same packs**.
 
 ## Opponents and costs
 
-Choose who drafts against you:
+A Booster draft has opponents: choose who drafts against you.
 
 - **LLM bots**, the default when Codex or Claude is set up ([Set Up
   AI](agent.md)): seven independent seats played by one model. Pick it in
@@ -150,9 +155,9 @@ The last card of a booster pack is a **forced pick**: every bot takes it
 without a request, its reason says it was forced and its plan stays as it
 was. Each build asks for the list, deck assessment and a separate review
 of how well the drafting strategy worked. Booster with 15-card packs uses
-**294 pick requests plus 7 builds** (301), Arena, whose offers always
-hold three cards, **315 pick requests plus 7 builds** (322), and Sealed
-**7 builds only**, before retries or rebuilds. Up to three requests run
+**294 pick requests plus 7 builds** (301), before retries or rebuilds;
+an old Arena event of eight seats 315 pick requests plus 7 builds, and an
+old Sealed one 7 builds. Up to three requests run
 at once. Provider charges, usage limits and CLI version
 requirements apply.
 

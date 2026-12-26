@@ -215,7 +215,9 @@ impl DraftView {
                             v.format = deal.format;
                             v.navigate(Page::Setup);
                             v.selected = None;
-                            v.preview = Some(deal);
+                            // An old Sealed or Arena event of eight seats
+                            // replays with your seat's packs alone.
+                            v.preview = Some(deal.only_your_seat());
                             v.error = None;
                             Ok(())
                         },

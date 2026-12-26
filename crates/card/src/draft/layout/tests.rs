@@ -5,7 +5,9 @@ use std::path::Path;
 /// A Sealed pool of 90 from the sample set, with nothing in the deck yet.
 fn draft() -> Draft {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-    let deal = supply::sealed(&root, "draft-night", true, Some(91), 15).unwrap();
+    // Eight seats' pools, as Sealed was dealt before it was solo: some
+    // copies are another seat's.
+    let deal = supply::sealed_table(&root, "draft-night", true, Some(91), 15).unwrap();
     Draft { id: store::new_id(), deal, local: true, ..Draft::default() }
 }
 

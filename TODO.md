@@ -16,7 +16,8 @@ note what's left of it.
   scrolling), and try its drags with a real mouse (tests and screenshots
   drive the same drop code without one). Next: the Windows and Linux
   menu bar's Play Mode button on those
-  platforms (tested offscreen on macOS only). Later: per-seat model
+  platforms (tested offscreen on macOS only). Sealed and Arena: generate
+  opponents after the deck is built. Later: per-seat model
   selection, named guide snapshots, and separate foil and art versions in
   the draft preview.
 - The game table's LLM bot, judge, coach and review

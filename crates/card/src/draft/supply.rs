@@ -25,12 +25,21 @@ pub const ALL_RUNS: &str = "*";
 /// corresponding folder. Only a pile uses `size`; a recipe sets its own
 /// pack size. By default use the file's seed.
 pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
-    boosters_for(root, name, recipe, seed, size, Format::Booster)
+    boosters_for(root, name, recipe, seed, size, Format::Booster, SEATS)
 }
 
-/// Each seat opens six packs from its own fresh copy of the same runs.
+/// Your six packs, from a fresh copy of the runs. There are no opponents
+/// while you build ([`Deal::seats`]).
 pub fn sealed(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
-    boosters_for(root, name, recipe, seed, size, Format::Sealed)
+    boosters_for(root, name, recipe, seed, size, Format::Sealed, 1)
+}
+
+/// Sealed as it was dealt before it was solo: each of the eight seats
+/// opens six packs from its own fresh copy of the same runs. Saved events
+/// dealt so still read; only tests deal new ones.
+#[doc(hidden)]
+pub fn sealed_table(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
+    boosters_for(root, name, recipe, seed, size, Format::Sealed, SEATS)
 }
 
 struct Supply {
@@ -110,10 +119,18 @@ fn snapshot<'a>(cards: Vec<SetCard>, stems: impl Iterator<Item = &'a String>) ->
     cards.into_iter().filter(|c| keep.contains(&c.name)).map(|c| (c.name, freeze(c.card))).collect()
 }
 
-fn boosters_for(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize, format: Format) -> Result<Deal> {
+fn boosters_for(
+    root: &Path,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    size: usize,
+    format: Format,
+    seats: usize,
+) -> Result<Deal> {
     let (mut deal, Supply { cards, booster, runs }) = load(root, name, recipe, seed, format)?;
-    let batches = if format == Format::Sealed { SEATS } else { 1 };
-    let count = format.packs_per_seat() * SEATS / batches;
+    let batches = if format == Format::Sealed { seats } else { 1 };
+    let count = format.packs_per_seat() * seats / batches;
     // Seat zero uses the file's seed. Vary high bits so reshuffling by one
     // doesn't just move seven unchanged pools around the table.
     let seed_for = |batch: usize| deal.seed ^ ((batch as u64) << 32);
@@ -230,6 +247,34 @@ pub fn arena_with_strength(
     filter: ranking::Filter,
     strength: u8,
 ) -> Result<Deal> {
+    arena_for_seats(root, name, recipe, seed, history, filter, strength, 1)
+}
+
+/// Arena as it was dealt before it was solo: offers for all eight seats.
+/// Saved events dealt so still read; only tests deal new ones.
+#[doc(hidden)]
+pub fn arena_table(
+    root: &Path,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    history: &[Draft],
+    filter: ranking::Filter,
+) -> Result<Deal> {
+    arena_for_seats(root, name, recipe, seed, history, filter, 100, SEATS)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn arena_for_seats(
+    root: &Path,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    history: &[Draft],
+    filter: ranking::Filter,
+    strength: u8,
+    seats: usize,
+) -> Result<Deal> {
     ensure!(strength <= 100, "Arena history strength must be between 0 and 100%.");
     let (mut deal, Supply { cards, runs, .. }) = load(root, name, recipe, seed, Format::Arena)?;
     deal.cards = snapshot(cards, runs.iter().flat_map(|r| r.copies.iter().map(|c| &c.card)));
@@ -251,7 +296,7 @@ pub fn arena_with_strength(
         deal.cards.keys().map(|stem| (stem, evidence.get(stem).map_or(NEUTRAL, |o| o.tickets))).collect();
     let total: usize = pool.iter().map(|(_, weight)| weight).sum();
     let mut rng = sheets::Rng::new(deal.seed);
-    for _ in 0..ARENA_STEPS * SEATS {
+    for _ in 0..ARENA_STEPS * seats {
         let start = deal.copies.len();
         // Remove the winner's tickets for this trio only.
         let mut remaining = total;
@@ -565,7 +610,8 @@ notes='private'"#;
         assert!(error.contains("All print runs has 54") && error.contains("72"), "{error}");
         // Sealed and Arena take the same pile.
         let pools = sealed(root, ALL_RUNS, false, None, 1).unwrap();
-        assert_eq!(pools.packs.len(), 48);
+        assert_eq!(pools.packs.len(), 6, "your six packs alone");
+        assert_eq!(sealed_table(root, ALL_RUNS, false, None, 1).unwrap().packs.len(), 48);
         let offers = arena(root, ALL_RUNS, false, None, &[], ranking::Filter::Both);
         assert!(offers.unwrap_err().to_string().contains("three distinct"));
         // One named run still deals only itself.
@@ -580,11 +626,18 @@ notes='private'"#;
             print_run::run_path(root, "cube"),
             "kind='print-run'\nseed=7\n[sheet]\norder='list'\ncards=['6 a','6 b','5 t']",
         )?;
-        let deal = sealed(root, "cube", false, None, 2)?;
-        assert_eq!(deal, sealed(root, "cube", false, Some(7), 2)?);
-        assert_ne!(deal.copies, sealed(root, "cube", false, Some(8), 2)?.copies);
-        assert_eq!((deal.packs.len(), deal.size(), deal.leftovers), (48, 2, 0));
-        assert!(sealed(root, "cube", false, None, 3).is_err());
+        // A new event: your six packs, no opponents.
+        let solo = sealed(root, "cube", false, None, 2)?;
+        assert_eq!((solo.packs.len(), solo.size(), solo.seats()), (6, 2, 1));
+        let d = Draft { deal: solo, ..Draft::default() };
+        validate(&d)?;
+        assert_eq!((d.pool(0).len(), d.pool(1).len(), d.complete(), d.has_opponents()), (12, 0, true, false));
+        // As dealt before, for eight seats: still read as dealt.
+        let deal = sealed_table(root, "cube", false, None, 2)?;
+        assert_eq!(deal, sealed_table(root, "cube", false, Some(7), 2)?);
+        assert_ne!(deal.copies, sealed_table(root, "cube", false, Some(8), 2)?.copies);
+        assert_eq!((deal.packs.len(), deal.size(), deal.leftovers, deal.seats()), (48, 2, 0, SEATS));
+        assert!(sealed_table(root, "cube", false, None, 3).is_err());
         let d = Draft { deal, ..Draft::default() };
         validate(&d)?;
         let mut orders = HashSet::new();
@@ -648,7 +701,10 @@ notes='private'"#;
             "kind='print-run'\n[sheet]\norder='list'\ncards=['a','b','c','d']",
         )?;
         let sample = |history: &[Draft], filter| arena(root, "tiny", false, Some(82), history, filter);
-        let deal = sample(&[], Filter::Both)?;
+        // The history: an Arena event as dealt before it was solo, with
+        // bots that favor another card.
+        let table = |history: &[Draft], filter| arena_table(root, "tiny", false, Some(82), history, filter);
+        let deal = table(&[], Filter::Both)?;
         assert_eq!(deal.arena_ranked, 0);
         let mut d = Draft { deal, id: store::new_id(), ..Default::default() };
         for _ in 0..45 {
@@ -666,14 +722,16 @@ notes='private'"#;
         assert_eq!(human.arena_ranked, 4);
         assert_eq!(human, sample(history, Filter::Human)?);
         assert_eq!(human.copies, sample(history, Filter::Both)?.copies);
-        assert_eq!(d.deal.copies, sample(history, Filter::Llm)?.copies);
-        let local = sample(history, Filter::Local)?;
+        assert_eq!(d.deal.copies, table(history, Filter::Llm)?.copies);
+        let neutral = sample(&[], Filter::Both)?;
+        assert_eq!((neutral.packs.len(), neutral.seats()), (45, 1), "a new event: your offers alone");
+        let local = table(history, Filter::Local)?;
         let count = |deal: &Deal, stem: &str| deal.copies.iter().filter(|&s| s == stem).count();
-        assert!(count(&human, "a") > count(&d.deal, "a"));
+        assert!(count(&human, "a") > count(&neutral, "a"));
         assert!(count(&local, "d") > count(&d.deal, "d"));
         let tuned = |n| arena_with_strength(root, "tiny", false, Some(82), history, Filter::Human, n);
         assert_eq!(tuned(100)?, human);
-        assert_eq!(tuned(0)?.copies, d.deal.copies);
+        assert_eq!(tuned(0)?.copies, neutral.copies);
         let offer = |n| tuned(n).unwrap().arena_sampling.unwrap().evidence["a"].clone();
         assert_eq!(offer(0).tickets, NEUTRAL);
         assert!(offer(50).tickets > NEUTRAL && offer(50).tickets < offer(100).tickets);

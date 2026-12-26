@@ -1132,10 +1132,10 @@ games are saved in that set, and recorded by its editor when one has it
 open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.
 
-Draft Booster, six-pack Sealed or Arena (45 picks, one of three cards
-each time) from the set’s booster file, or all its print runs as one pile,
-against seven LLM bots (one model, picked from the agent's list) or
-Non-LLM bots.
+Draft Booster against seven LLM bots (one model, picked from the agent's
+list) or Non-LLM bots, or build alone from six-pack Sealed or Arena (45
+picks, one of three cards each time), from the set’s booster file, or
+all its print runs as one pile.
 Hover a card for a large preview (marked if edited since the deal),
 right-click it to pick or move it, build in columns sorted by mana cost
 or color or arranged by dragging, and replay key decisions from Results.

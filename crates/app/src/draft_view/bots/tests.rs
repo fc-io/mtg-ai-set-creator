@@ -211,9 +211,11 @@ echo '{"type":"result","is_error":false,"result":"done"}'
 
 #[test]
 fn sealed_build_gets_only_its_pool_and_arena_never_signals_a_pass() {
+    // Events dealt for eight seats, before Sealed and Arena were solo:
+    // their bots still build and pick when they resume.
     let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     let d = Draft {
-        deal: card::draft::supply::sealed(&sample, "draft-night", true, None, 15).unwrap(),
+        deal: card::draft::supply::sealed_table(&sample, "draft-night", true, None, 15).unwrap(),
         ..Default::default()
     };
     let view: Value = serde_json::from_str(&prompt(&d, 2, None).unwrap()).unwrap();
@@ -223,7 +225,7 @@ fn sealed_build_gets_only_its_pool_and_arena_never_signals_a_pass() {
     assert_eq!(pool.iter().map(|c| c["id"].as_u64().unwrap() as usize).collect::<Vec<_>>(), d.pool(2));
     assert!(pool.iter().all(|c| c.get("strategy_after_pick").is_none()));
     let d = Draft {
-        deal: card::draft::supply::arena(
+        deal: card::draft::supply::arena_table(
             &sample,
             "draft-night",
             true,
