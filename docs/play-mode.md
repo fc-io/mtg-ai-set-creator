@@ -569,8 +569,9 @@ played nor sideboarded). Each section:
   them by dragging (any drag in a sorted section makes it so), and
   **Free** drops the columns: each card stays wherever you put it;
 - holds each card's copies as one stack, with its count and − / +;
-- adds and removes ordinary basic lands (− n Plains + …), drawn as the
-  format's own basic lands when a set of it has them. **Suggest Lands**
+- in the main deck and the sideboard, adds and removes ordinary basic
+  lands (− n Plains + …), drawn as the format's own basic lands when a set
+  of it has them. **Suggest Lands**
   sets the main deck's to make a 60-card deck, by the colored mana symbols
   of its spells.
 

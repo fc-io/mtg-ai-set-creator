@@ -8,7 +8,8 @@
 //! section, or to another section (one copy moves); a drag in a sorted
 //! section makes it **Columns**. A card dragged from the format's card
 //! overview (in another pane) lands where it is dropped, one copy more
-//! ([`PoolDrag`]). Each section adds and removes ordinary basic lands.
+//! ([`PoolDrag`]). The main deck and the sideboard add and remove
+//! ordinary basic lands.
 //! Where each stack sits is the deck file's `[layout]`
 //! (`card::decks::DeckLayout`).
 use super::menu::Target;
@@ -412,7 +413,8 @@ impl DeckView {
             .id(SharedString::from(format!("{}-area", part_id(part))))
             .debug_selector(move || format!("deck-area {}", part_id(part)))
             .child(header)
-            .child(self.basics_row(part, cx))
+            // The cards of interest are kept in mind, not played: no basics row.
+            .when(part != Part::Interest, |el| el.child(self.basics_row(part, cx)))
             .child(body)
             .drag_over::<PoolDrag>(move |s, _, _, _| s.border_color(c.border_focused))
             .on_drop(cx.listener(move |v, drag: &Drag, _, cx| {

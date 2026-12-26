@@ -66,7 +66,8 @@ impl DeckText {
         if self.input.is_some() {
             return;
         }
-        let input = cx.new(|cx| TextareaState::new(window, cx).placeholder("The deck's TOML"));
+        // As tall as the text, the page scrolling: a deck file is short.
+        let input = cx.new(|cx| TextareaState::new(window, cx).placeholder("The deck's TOML").auto_grow(16, 2000));
         self._subscriptions.push(cx.subscribe(&input, |this, input, event: &InputEvent, cx| {
             if let InputEvent::Change = event {
                 let text = input.read(cx).value().to_string();
@@ -110,13 +111,14 @@ impl Render for DeckText {
                     .px_2()
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(DeckTextEvent::ShowPreview))),
             );
-        let mut body = stack().p_4().gap_2().flex_1().min_h_0();
+        let mut body = stack().p_4().gap_2();
         if let Some(error) = &self.error {
             body = body.child(div().text_color(c.error).child(error.clone()));
         }
         if let Some(input) = &self.input {
-            body = body.child(div().flex_1().min_h_0().child(crate::textarea_keys::textarea(input).h_full()));
+            body = body.child(crate::textarea_keys::textarea(input).font_family(theme::BUFFER_FONT_FAMILY));
         }
+        let body = div().id("deck-text-scroll").flex_1().min_h_0().overflow_y_scroll().child(body);
         div()
             .id("deck-text")
             .flex()

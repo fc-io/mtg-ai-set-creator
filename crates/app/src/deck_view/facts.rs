@@ -368,16 +368,25 @@ impl DeckView {
         if rail.is_none() {
             scroll = scroll.child(self.notes_box(cx));
         }
-        let middle =
-            div().flex().flex_col().flex_1().min_w_0().min_h_0().child(self.facts_panel(cx).flex_none()).child(
-                div()
-                    .id("deck-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.deck_scroll)
-                    .child(scroll.child(div().h(pt(24.)))),
-            );
+        // The facts stay in view, on a band of their own with a rule under
+        // it: the sections scroll below, never under them.
+        let c = theme::colors(cx);
+        let facts = div()
+            .flex_none()
+            .pb_3()
+            .border_b_1()
+            .border_color(c.border)
+            .bg(c.editor_background)
+            .child(self.facts_panel(cx));
+        let middle = div().flex().flex_col().flex_1().min_w_0().min_h_0().child(facts).child(
+            div()
+                .id("deck-scroll")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(&self.deck_scroll)
+                .child(scroll.child(div().h(pt(24.)))),
+        );
         let mut body = div().flex().flex_row().flex_1().min_h_0().child(middle);
         if let Some(rail) = rail {
             body = body.child(self.rail(rail, window, cx));
