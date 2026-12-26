@@ -199,3 +199,28 @@ fn unrestore_puts_the_entry_back_as_it_was() {
     assert_eq!(read(root, "card/bolt.toml").unwrap(), "name = \"Other\"\n", "the other file stays");
     assert!(archive.unrestore(&entry.id, &text, &moved).is_err(), "not over an entry that is there");
 }
+
+/// An archive entry's folder is made by this call or not used: something
+/// already at the name it would take (another entry made that second, here
+/// a link to nowhere, which looks like nothing is there) is left alone and
+/// the next name taken. The name was taken, the folder couldn't be made,
+/// and the cleanup removed what was there.
+#[cfg(unix)]
+#[test]
+fn keeping_text_never_takes_or_removes_what_is_at_its_entrys_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Archive::new(dir.path());
+    std::fs::create_dir_all(archive.dir()).unwrap();
+    let now = now();
+    let others: Vec<PathBuf> =
+        (now..now + 3).map(|secs| archive.dir().join(format!("{}-1", utc_stamp(secs)))).collect();
+    for other in &others {
+        std::os::unix::fs::symlink(dir.path().join("elsewhere"), other).unwrap();
+    }
+    let entry = archive.keep_text("card/bear.toml", "name = \"Bear\"\n", None).expect("kept");
+    assert!(entry.id.ends_with("-2"), "{}", entry.id);
+    for other in &others {
+        assert!(other.symlink_metadata().is_ok(), "{} left alone", other.display());
+    }
+    assert_eq!(std::fs::read_to_string(archive.file_path(&entry)).unwrap(), "name = \"Bear\"\n");
+}

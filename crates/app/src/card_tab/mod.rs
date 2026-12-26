@@ -244,6 +244,12 @@ pub struct CardTab {
     /// Reading the file again off the UI thread, after the UI thread found
     /// it held by another program ([`Self::read_off_ui`]).
     reread: Option<Task<()>>,
+    /// Counts the tab's writes and its reloads in place: a read off the UI
+    /// thread started before either is out of date when it comes back.
+    reads: u64,
+    /// Whether the person typed since the tab last wrote its file (rather
+    /// than the agent or a command setting its text, [`Self::set_text`]).
+    typed: bool,
     /// The tab's body as last drawn ([`fit`]).
     measured: fit::Measured,
     /// The sidebar toggle asked for the sidebar in a pane too narrow for
@@ -339,6 +345,8 @@ impl CardTab {
             wrote: false,
             save_task: None,
             reread: None,
+            reads: 0,
+            typed: false,
             read_only: false,
             unreadable,
             measured: Default::default(),
@@ -416,12 +424,12 @@ impl CardTab {
         self.deleted
     }
 
-    /// What was typed in the tab after its file was deleted outside the
-    /// app, never written (a deleted file isn't written again but by
-    /// Restore): closing the tab or quitting would drop it
-    /// (`Workspace::keep_unsaved_of_deleted`).
-    pub fn unsaved_of_deleted(&self, cx: &App) -> Option<String> {
-        (self.deleted && self.save == SaveState::Pending).then(|| self.shown_text(cx))
+    /// The tab's text not written after its file was deleted outside the
+    /// app (a deleted file isn't written again but by Restore), and whether
+    /// the person typed it (else the agent or a command set it): closing
+    /// the tab or quitting would drop it (`Workspace::keep_unsaved_of_deleted`).
+    pub fn unsaved_of_deleted(&self, cx: &App) -> Option<(String, bool)> {
+        (self.deleted && self.save == SaveState::Pending).then(|| (self.shown_text(cx), self.typed))
     }
 
     /// The tab's unwritten text was kept elsewhere (the archive): nothing
@@ -583,6 +591,7 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) {
         if let EditorInputEvent::Change = event {
+            self.typed = true;
             let text = editor.read(cx).text().to_string();
             if crate::card_image::logging() {
                 crate::card_image::log(format_args!("edit in {}", self.path.display()));
@@ -630,6 +639,11 @@ impl CardTab {
         }
         match project::atomic_write(&self.path, &text) {
             Ok(()) => {
+                // A read off the UI thread started before has the file as
+                // it was: dropped.
+                self.reads += 1;
+                self.reread = None;
+                self.typed = false;
                 self.disk_text = text;
                 self.save = SaveState::Saved;
                 self.wrote = true;
@@ -661,6 +675,9 @@ impl CardTab {
             }
             return;
         }
+        // Read in place: a read off the UI thread started before is older.
+        self.reads += 1;
+        self.reread = None;
         self.take_read(read, window, cx);
     }
 
@@ -669,7 +686,7 @@ impl CardTab {
     /// and takes what it reads in ([`Self::take_read`]). Held still, the tab
     /// stays as it is until the watcher next sees the set change.
     fn read_off_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let path = self.path.clone();
+        let (path, started) = (self.path.clone(), self.reads);
         let read = cx
             .background_executor()
             .spawn(async move { card::platform::patiently(|| card::platform::read_text_lossy(&path)) });
@@ -677,7 +694,11 @@ impl CardTab {
             let read = read.await;
             this.update_in(cx, |this, window, cx| {
                 this.reread = None;
-                this.take_read(read, window, cx);
+                // The tab wrote its file, or read it in place, since: what
+                // this read is older than what the tab has.
+                if this.reads == started {
+                    this.take_read(read, window, cx);
+                }
             })
             .ok();
         }));

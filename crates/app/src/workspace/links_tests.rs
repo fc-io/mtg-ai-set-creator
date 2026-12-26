@@ -588,3 +588,68 @@ fn typing_in_a_deleted_files_tab_is_kept_when_it_closes(cx: &mut TestAppContext)
     let notice = workspace.read_with(cx, |this, _| this.notice.clone().map(|notice| notice.to_string()));
     assert!(notice.as_deref().is_some_and(|notice| notice.contains("kept in the Archive")), "{notice:?}");
 }
+
+/// A read off the UI thread (the file held by another program when the
+/// watcher reloaded it) that finishes after the person's save is dropped:
+/// it read the file as it was before the save, and took that in over the
+/// saved text, so the next key wrote the older text back.
+#[gpui_kit::test]
+fn a_read_off_the_ui_thread_never_brings_back_older_text(cx: &mut TestAppContext) {
+    card::platform::mark_ui_thread();
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let card = root.join("card/alpha.toml");
+    workspace.update_in(cx, |this, window, cx| this.open_path(card.clone(), window, cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&card, cx)).expect("its tab");
+    // The save landing at every point of the read: before it, between the
+    // read and its taking in (2 ticks), after.
+    for ticks in 0..6 {
+        std::fs::write(&card, format!("name = \"alpha\"\ntype_line = \"Older {ticks}\"\n")).unwrap();
+        card::platform::hold_for_test(&card, 6);
+        tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
+        // The read off the UI thread reads the file as it is…
+        for _ in 0..ticks {
+            cx.executor().tick();
+        }
+        // …then the person's save lands.
+        let typed = format!("name = \"alpha\"\ntype_line = \"Typed {ticks}\"\n");
+        tab.update_in(cx, |tab, window, cx| {
+            tab.set_text(&typed, window, cx);
+            tab.write_now(cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), typed, "after {ticks} ticks");
+        assert_eq!(std::fs::read_to_string(&card).unwrap(), typed, "after {ticks} ticks");
+    }
+}
+
+/// Text the agent (or a command) set in a deleted file's tab is kept too,
+/// and labelled as what it is, not as typing; closing the tab's pane keeps
+/// it as closing the tab does (it was dropped without a word).
+#[gpui_kit::test]
+fn a_deleted_files_unsaved_text_is_kept_and_labelled_when_its_pane_closes(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["alpha"], cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let alpha = root.join("card/alpha.toml");
+    workspace.update_in(cx, |this, window, cx| this.open_path_in_split(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    let tab = workspace.read_with(cx, |this, cx| this.card_tab_for(&alpha, cx)).expect("its tab");
+    std::fs::remove_file(&alpha).unwrap();
+    tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
+    let set = "name = \"alpha\"\ntype_line = \"Creature\"\nrules_text = \"Set by the agent\"\n";
+    tab.update_in(cx, |tab, window, cx| tab.set_text(set, window, cx));
+    workspace.update_in(cx, |this, window, cx| this.close_active_pane(window, cx));
+    cx.run_until_parked();
+    let archive = card::archive::Archive::new(&root);
+    let kept: Vec<String> = archive
+        .list()
+        .iter()
+        .filter(|entry| entry.original == "card/alpha.toml")
+        .filter_map(|entry| std::fs::read_to_string(archive.file_path(entry)).ok())
+        .collect();
+    assert_eq!(kept, [set], "kept in the archive");
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().map(|notice| notice.to_string()));
+    let notice = notice.unwrap_or_default();
+    assert!(!notice.contains("you typed") && notice.contains("not saved"), "{notice}");
+}

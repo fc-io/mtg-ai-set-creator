@@ -688,7 +688,8 @@ impl AgentPanel {
         };
         let mut extra: Vec<Message> = errors.into_iter().map(|error| Message::new(Role::Error, error)).collect();
         if let Some(err) = failed {
-            extra.push(Message::new(Role::Error, format!("Couldn't apply that: {err}")));
+            // With its causes: "stopped partway (…): couldn't update …".
+            extra.push(Message::new(Role::Error, format!("Couldn't apply that: {err:#}")));
         }
         Delivered { message, extra, first, later: batches.collect() }
     }
@@ -712,7 +713,7 @@ fn keep_failed(root: &Path, raw: &str, errors: &mut [String]) {
     let kept = match crate::agent::failed::keep(root, raw) {
         Ok(path) => format!("The whole answer is kept in {}.", card::paths::rel(root, &path)),
         Err(err) => {
-            eprintln!("couldn't keep the agent's answer: {err}");
+            eprintln!("couldn't keep the agent's answer: {err:#}");
             return;
         }
     };

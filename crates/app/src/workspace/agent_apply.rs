@@ -56,7 +56,10 @@ impl Workspace {
         // nothing. Then every file the batch rewrites is checked first: one
         // that can't be read refuses the whole batch, nothing written.
         self.reread_unreadable_tabs(window, cx);
-        self.check_agent_batch(&actions, cx)?;
+        // Checked as it will be carried out: an update of a card the batch
+        // renames goes to the file's old path ([`crate::agent::rename::order`]).
+        let steps = crate::agent::rename::order(actions);
+        self.check_agent_batch(&steps, cx)?;
         let root = self.root(cx);
         let mut batch = Batch {
             applied: Vec::new(),
@@ -70,7 +73,7 @@ impl Workspace {
         };
         // A write that fails stops it: what it wrote before is kept, a
         // history step and chips, so Undo reaches it.
-        let stopped = self.apply_agent_steps(actions, &mut batch, window, cx).err();
+        let stopped = self.apply_agent_steps(steps, &mut batch, window, cx).err();
         let Batch { applied, created, placeholders, .. } = batch;
         if created {
             self.refresh_entries_soon(cx);
@@ -118,8 +121,12 @@ impl Workspace {
     /// `Err` when a file the batch would rewrite (a card, a lore page, a
     /// print file, the notes or a dictionary) is there but can't be read,
     /// by its tab or now: the batch is refused before anything is written.
-    fn check_agent_batch(&self, actions: &[AgentAction], cx: &App) -> anyhow::Result<()> {
+    fn check_agent_batch(&self, steps: &[crate::agent::rename::Step], cx: &App) -> anyhow::Result<()> {
         let mut refused = Vec::new();
+        let actions = steps.iter().filter_map(|step| match step {
+            crate::agent::rename::Step::Action(action) => Some(action),
+            crate::agent::rename::Step::Renames(_) => None,
+        });
         for action in actions {
             let paths: Vec<&Path> = match action {
                 AgentAction::UpdateCard { path, .. } | AgentAction::WriteLore { path, .. } => vec![path],
@@ -143,7 +150,7 @@ impl Workspace {
     /// the first that fails stops it, what came before kept in `batch`.
     fn apply_agent_steps(
         &mut self,
-        actions: Vec<AgentAction>,
+        steps: Vec<crate::agent::rename::Step>,
         batch: &mut Batch,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -152,7 +159,7 @@ impl Workspace {
         // With renames: the changes to files first, by their old paths,
         // then the renames together, then new cards, art and tabs.
         let mut unmade = std::collections::HashMap::new();
-        for step in crate::agent::rename::order(actions) {
+        for step in steps {
             let mut action = match step {
                 crate::agent::rename::Step::Renames(renames) => {
                     unmade = self.apply_agent_renames(renames, &mut batch.applied, window, cx);
@@ -203,7 +210,8 @@ impl Workspace {
                     let (text, copied) = own_art_text(&root, &path, &old, text)?;
                     match open {
                         Some(tab) => tab.update(cx, |tab, cx| tab.set_text(&text, window, cx)),
-                        None => files::atomic_write(&path, &text)?,
+                        None => files::atomic_write(&path, &text)
+                            .with_context(|| format!("couldn't write {}", card::paths::rel(&root, &path)))?,
                     }
                     if !std::mem::replace(&mut batch.card_opened, true) {
                         self.open_path(path.clone(), window, cx);
@@ -418,5 +426,38 @@ mod tests {
         workspace.update(cx, |this, cx| this.write_all(cx));
         cx.run_until_parked();
         assert_eq!(fs::read_to_string(&alpha).unwrap(), "name = \"alpha\"\n", "undone");
+    }
+
+    /// A batch renaming a card and updating it by its new name is checked
+    /// at the paths it writes: the update goes to the old file, before the
+    /// rename moves it, and that file can't be read (here saved as
+    /// Latin-1), so the whole batch is refused, nothing written. The check
+    /// read the new path (not there yet) and passed, and the batch stopped
+    /// at that update, alpha's change already written.
+    #[gpui_kit::test]
+    fn a_batch_is_checked_at_the_paths_its_renames_send_it_to(cx: &mut gpui_kit::TestAppContext) {
+        let (workspace, cx, _dir) = workspace(&["alpha", "beta"], cx);
+        let root = workspace.read_with(cx, |this, cx| this.root(cx));
+        let (alpha, beta, renamed) =
+            (root.join("card/alpha.toml"), root.join("card/beta.toml"), root.join("card/bjara.toml"));
+        let alpha_text = fs::read_to_string(&alpha).unwrap();
+        let latin1 = b"name = \"B\xe9ta\"\ntype_line = \"Creature\"\n".to_vec();
+        fs::write(&beta, &latin1).unwrap();
+        let actions = vec![
+            AgentAction::UpdateCard { path: alpha.clone(), text: "name = \"alpha\"\ntype_line = \"Instant\"\n".into() },
+            AgentAction::Rename { from: beta.clone(), to: renamed.clone() },
+            AgentAction::UpdateCard {
+                path: renamed.clone(),
+                text: "name = \"Bjara\"\ntype_line = \"Instant\"\n".into(),
+            },
+        ];
+        let result = workspace
+            .update_in(cx, |this, window, cx| this.apply_agent_actions(actions, &Default::default(), window, cx));
+        let err = result.expect_err("applied over beta");
+        assert!(err.downcast_ref::<crate::agent::Stopped>().is_none(), "refused whole, not stopped partway: {err:#}");
+        assert!(format!("{err:#}").contains("beta.toml"), "{err:#}");
+        assert_eq!(fs::read_to_string(&alpha).unwrap(), alpha_text, "nothing written");
+        assert_eq!(fs::read(&beta).unwrap(), latin1);
+        assert!(!renamed.exists());
     }
 }

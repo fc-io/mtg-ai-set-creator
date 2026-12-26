@@ -303,3 +303,31 @@ fn a_card_copied_from_another_set_brings_its_art_and_keyword_and_undo_removes_th
     assert!(root.join("card/Bolt.toml").exists());
     assert_eq!(other::snapshot(source.path()), before, "the other set is never changed");
 }
+
+/// A first batch a failing write stops partway says why it stopped, not
+/// only that it did: the panel applies a first batch of changes at once
+/// when it has no set of its own to list them against. Its message showed
+/// "Couldn't apply that: stopped partway (…)" and not the cause.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_first_batch_stopped_partway_says_why(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let replies = Arc::new(Replies::default());
+    let (_workspace, agent, cx, dir) = crate::workspace::tests::workspace_and_agent(&["alpha"], replies, cx);
+    let alpha = dir.path().join("card/alpha.toml");
+    let locked = dir.path().join("card/locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    let gamma = locked.join("gamma.toml");
+    std::fs::write(&gamma, "name = \"gamma\"\n").unwrap();
+    let update = |path: &Path| AgentAction::UpdateCard { path: path.to_path_buf(), text: "name = \"x\"\n".into() };
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let delivered = agent.update_in(cx, |panel, window, cx| {
+        panel.root = None;
+        let message = crate::agent::panel::Message::new(Role::Agent, "Changed them.");
+        panel.deliver(message, vec![update(&alpha), update(&gamma)], Vec::new(), &Default::default(), window, cx)
+    });
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let said: Vec<String> = delivered.extra.iter().map(|message| message.text.to_string()).collect();
+    assert!(said.iter().any(|text| text.contains("stopped partway") && text.contains("gamma.toml")), "{said:?}");
+    assert_eq!(delivered.message.applied.len(), 1, "alpha's change, for Undo");
+}

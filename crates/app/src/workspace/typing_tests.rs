@@ -170,3 +170,42 @@ fn card_completions_are_keyboard_accessible_and_saved(cx: &mut TestAppContext) {
         assert_eq!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)), format!("{name}{result}"));
     }
 }
+
+/// Keys typed in a deleted file's tab are kept, on closing it, as what the
+/// person typed ([`Workspace::keep_unsaved_of_deleted`]; text set by the
+/// agent is labelled otherwise).
+#[gpui_kit::test]
+fn keys_typed_in_a_deleted_files_tab_are_kept_as_typed(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    cx.update(|_, cx| super::bind_keys(cx));
+    let path = card(&workspace, "alpha", cx);
+    let tab = workspace.update_in(cx, |this, window, cx| {
+        this.open_path(path.clone(), window, cx);
+        let tab = this.active_card_tab().unwrap().clone();
+        tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Toml, window, cx));
+        tab
+    });
+    let draw = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.run_until_parked();
+    };
+    draw(cx);
+    std::fs::remove_file(&path).unwrap();
+    tab.update_in(cx, |tab, window, cx| tab.reload_from_disk(window, cx));
+    let end = if cfg!(target_os = "macos") { "cmd-down" } else { "ctrl-end" };
+    cx.update(|window, cx| window.press(end, cx));
+    draw(cx);
+    cx.simulate_keystrokes("x");
+    draw(cx);
+    assert!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)).ends_with('x'));
+    workspace.update_in(cx, |this, window, cx| {
+        let ix = this.pane().active;
+        this.close_tab(ix, window, cx);
+    });
+    cx.run_until_parked();
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().map(|notice| notice.to_string()));
+    assert!(notice.as_deref().is_some_and(|notice| notice.contains("what you typed in it is kept")), "{notice:?}");
+    let archive = card::archive::Archive::new(dir.path());
+    assert!(archive.list().iter().any(|entry| entry.original == "card/alpha.toml"));
+}

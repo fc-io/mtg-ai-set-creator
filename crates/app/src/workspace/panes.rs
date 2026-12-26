@@ -323,10 +323,18 @@ impl Workspace {
             .find_map(|direction| self.center.neighbour(pane, direction));
         self.center.remove(pane);
         if let Some(ix) = self.pane_ix(pane) {
-            for tab in &self.panes[ix].tabs {
-                if let TabItem::Card(tab) = &tab.item {
-                    tab.update(cx, |tab, cx| tab.write_now(cx));
-                }
+            let tabs: Vec<_> = self.panes[ix]
+                .tabs
+                .iter()
+                .filter_map(|tab| match &tab.item {
+                    TabItem::Card(tab) => Some(tab.clone()),
+                    _ => None,
+                })
+                .collect();
+            for tab in tabs {
+                // A deleted file's unwritten text is kept, as closing the tab does.
+                self.keep_unsaved_of_deleted(&tab, cx);
+                tab.update(cx, |tab, cx| tab.write_now(cx));
             }
             self.panes.remove(ix);
         }

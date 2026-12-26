@@ -245,11 +245,13 @@ impl Archive {
         }
         let with: Vec<String> = with.into_iter().filter(|file| file != rel && self.root.join(file).is_file()).collect();
         let deleted_at = now();
-        let stamp = utc_stamp(deleted_at);
-        let id = (1..).map(|n| format!("{stamp}-{n}")).find(|id| !self.dir().join(id).exists()).unwrap_or(stamp);
+        let (id, entry_dir) = self.new_entry_dir(deleted_at)?;
         let entry = Entry { id, original: rel.to_string(), deleted_at, kind: Kind::of(rel), card, fixups, with };
-        let files_dir = self.dir().join(&entry.id).join(FILES_DIR);
-        std::fs::create_dir_all(&files_dir)?;
+        let files_dir = entry_dir.join(FILES_DIR);
+        if let Err(err) = std::fs::create_dir_all(&files_dir) {
+            std::fs::remove_dir_all(&entry_dir).ok();
+            return Err(err.into());
+        }
         let text = toml::to_string(&entry)?;
         std::fs::write(self.dir().join(&entry.id).join(ENTRY_FILE), text)?;
         let mut moved: Vec<&str> = Vec::new();
@@ -264,7 +266,8 @@ impl Archive {
                 for done in moved {
                     crate::links::rename(&files_dir.join(done), &self.root.join(done)).ok();
                 }
-                std::fs::remove_dir_all(self.dir().join(&entry.id)).ok();
+                // The entry's folder is this call's own ([`Self::new_entry_dir`]).
+                std::fs::remove_dir_all(&entry_dir).ok();
                 return Err(err).with_context(|| format!("couldn't move {file} into the archive"));
             }
             moved.push(file);
@@ -279,8 +282,7 @@ impl Archive {
     /// written is never listed; a failed one leaves nothing.
     pub fn keep_text(&self, rel: &str, text: &str, card: Option<String>) -> anyhow::Result<Entry> {
         let deleted_at = now();
-        let stamp = utc_stamp(deleted_at);
-        let id = (1..).map(|n| format!("{stamp}-{n}")).find(|id| !self.dir().join(id).exists()).unwrap_or(stamp);
+        let (id, dir) = self.new_entry_dir(deleted_at)?;
         let entry = Entry {
             id,
             original: rel.to_string(),
@@ -290,7 +292,6 @@ impl Archive {
             fixups: Vec::new(),
             with: Vec::new(),
         };
-        let dir = self.dir().join(&entry.id);
         let result = (|| -> anyhow::Result<()> {
             let file = dir.join(FILES_DIR).join(rel);
             std::fs::create_dir_all(file.parent().context("no folder")?)?;
@@ -299,10 +300,31 @@ impl Archive {
             Ok(())
         })();
         if let Err(err) = result {
+            // The entry's folder is this call's own ([`Self::new_entry_dir`]).
             std::fs::remove_dir_all(&dir).ok();
             return Err(err).with_context(|| format!("couldn't keep {rel} in the archive"));
         }
         Ok(entry)
+    }
+
+    /// A new entry's id and folder, made here for `deleted_at`: the first
+    /// `<stamp>-<n>` with nothing at its name (made with `create_dir`, which
+    /// fails for anything there, another entry made that second by a
+    /// background job too), so the folder is this call's own, and only it is
+    /// ever removed when the entry can't be finished.
+    fn new_entry_dir(&self, deleted_at: i64) -> anyhow::Result<(String, PathBuf)> {
+        let stamp = utc_stamp(deleted_at);
+        std::fs::create_dir_all(self.dir())?;
+        for n in 1.. {
+            let id = format!("{stamp}-{n}");
+            let dir = self.dir().join(&id);
+            match std::fs::create_dir(&dir) {
+                Ok(()) => return Ok((id, dir)),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(err).context("couldn't make the archive entry's folder"),
+            }
+        }
+        unreachable!("some number is free")
     }
 
     /// Every entry, newest first.

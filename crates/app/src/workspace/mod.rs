@@ -767,14 +767,17 @@ impl Workspace {
         self.project.read(cx).root.clone()
     }
 
-    /// Writes every tab's edits not yet written.
-    /// Keeps in the archive what was typed in `tab` after its file was
-    /// deleted outside the app and never written ([`CardTab::unsaved_of_deleted`]),
-    /// as the file it would have been: closing the tab or quitting dropped
-    /// it without a word. Restore in the Archive puts it back; the notice
-    /// says so.
+    /// Keeps in the archive the text of `tab` not written after its file
+    /// was deleted outside the app ([`CardTab::unsaved_of_deleted`]), as the
+    /// file it would have been: closing the tab, its pane or quitting
+    /// dropped it without a word. Restore in the Archive puts it back; the
+    /// notice says so, and whether the person typed it.
     pub(super) fn keep_unsaved_of_deleted(&mut self, tab: &Entity<crate::card_tab::CardTab>, cx: &mut Context<Self>) {
-        let Some(text) = tab.read(cx).unsaved_of_deleted(cx) else { return };
+        let Some((text, typed)) = tab.read(cx).unsaved_of_deleted(cx) else { return };
+        let what = match typed {
+            true => "what you typed in it",
+            false => "the changes made to it since (not saved)",
+        };
         let root = self.root(cx);
         let Some(rel) = card::paths::try_rel(&root, tab.read(cx).path()) else { return };
         let name = card::Card::from_toml(&text).ok().map(|card| card.name).filter(|name| !name.is_empty());
@@ -784,18 +787,16 @@ impl Workspace {
                     tab.update(cx, |tab, _| tab.kept_elsewhere());
                     self.reload_archive_view(cx);
                     format!(
-                        "{rel} was deleted outside the app: what you typed in it is kept in the Archive, where \
-                         Restore puts it back"
+                        "{rel} was deleted outside the app: {what} is kept in the Archive, where Restore puts it back"
                     )
                 }
-                Err(err) => {
-                    format!("{rel} was deleted outside the app, and what you typed in it couldn't be kept: {err:#}")
-                }
+                Err(err) => format!("{rel} was deleted outside the app, and {what} couldn't be kept: {err:#}"),
             }
             .into(),
         );
     }
 
+    /// Writes every tab's edits not yet written.
     fn write_all(&mut self, cx: &mut Context<Self>) {
         for tab in self.all_items() {
             if let TabItem::Card(tab) = tab {
