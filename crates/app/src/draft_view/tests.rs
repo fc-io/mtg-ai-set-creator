@@ -615,39 +615,6 @@ fn only_history_rows_near_the_screen_draw_their_card() {
     assert!(seen.near(0) && seen.near(5) && !seen.near(6));
 }
 
-#[gpui_kit::test]
-fn home_says_why_a_new_game_cant_start_yet(cx: &mut TestAppContext) {
-    use super::sets::Play;
-    let view = cx.new(|cx| DraftView::play_mode(None, Play::default(), cx));
-    view.update(cx, |v, _| {
-        let blockers = [Some("Pick a set under Limited first."), Some("Constructed needs the Play library.")];
-        assert_eq!(v.new_game_blockers(), blockers);
-    });
-    let library = tempfile::tempdir().unwrap();
-    let set = sample_copy(&[]);
-    let play = Play::open(Some(library.path().join("play")), &[], vec![]);
-    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
-    view.update(cx, |v, _| {
-        assert_eq!(v.new_game_blockers(), [None, Some("Build a deck first: New Deck under Constructed.")]);
-        let broken = card::play::DeckSummary { error: Some("Can't read it.".into()), ..Default::default() };
-        v.play.decks = vec![broken.clone()];
-        assert_eq!(v.new_game_blockers()[1], Some("Build a deck first: New Deck under Constructed."));
-        v.play.decks.push(card::play::DeckSummary { stem: "burn".into(), main: 60, ..Default::default() });
-        assert_eq!(v.new_game_blockers(), [None, None]);
-    });
-}
-
-#[test]
-fn homes_game_list_names_an_old_saves_you_as_the_table_does() {
-    use card::game::{Game, Player};
-    let player = |name: &str| Player { name: name.into(), ..Default::default() };
-    let old = Game { id: "old".into(), players: vec![player("You"), player("Bo")], ..Default::default() };
-    assert_eq!(super::home::game_line(&old, Some("Ada")), "Ada vs Bo   ·   old");
-    assert_eq!(super::home::game_line(&old, None), "Player 1 vs Bo   ·   old");
-    let new = Game { id: "new".into(), players: vec![player("Ann"), player("Bo")], ..Default::default() };
-    assert_eq!(super::home::game_line(&new, Some("Ada")), "Ann vs Bo   ·   new");
-}
-
 /// Clicks at `at` against the frame last drawn, without drawing another
 /// (a test helper's click draws first): a click that lands before the
 /// next frame, as a person's can after a sync changed the list.
@@ -714,62 +681,6 @@ fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn home_reads_its_lists_in_the_background(cx: &mut TestAppContext) {
-    use super::sets::Play;
-    let library = tempfile::tempdir().unwrap();
-    let set = sample_copy(&[]);
-    let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
-    let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
-    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
-    view.update(cx, |v, cx| v.reload_home(cx));
-    cx.run_until_parked();
-    let lib = view.read_with(cx, |v, _| v.library().cloned()).unwrap();
-    let format = lib.new_format(&["SMP".to_owned()], None).unwrap();
-    lib.new_deck(&format.folder, "Burn").unwrap();
-    view.update(cx, |v, cx| {
-        v.library_changed(&Default::default(), cx);
-        assert!(v.play.decks.is_empty(), "read in the background, not while handling the change");
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |v, _| assert_eq!(v.play.decks.len(), 1));
-}
-
-#[gpui_kit::test]
-fn homes_deck_list_calls_only_a_deck_of_colorless_spells_colorless(cx: &mut TestAppContext) {
-    use super::sets::Play;
-    let library = tempfile::tempdir().unwrap();
-    let set = sample_copy(&[]);
-    let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
-    let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
-    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
-    let lib = view.read_with(cx, |v, _| v.library().cloned()).unwrap();
-    let format = lib.new_format(&["SMP".to_owned()], None).unwrap().folder;
-    for (name, main) in [
-        ("Empty", vec![]),
-        ("Lands", vec!["20 SMP:island"]),
-        ("Robots", vec!["4 SMP:ornithopter", "4 SMP:bonesplitter"]),
-        ("Burn", vec!["4 SMP:avalanche_riders"]),
-    ] {
-        let stem = lib.new_deck(&format, name).unwrap();
-        let mut deck = lib.deck(&stem).unwrap();
-        deck.main = main.into_iter().map(String::from).collect();
-        lib.save_deck(&stem, &deck).unwrap();
-    }
-    view.update(cx, |v, cx| v.reload_home(cx));
-    cx.run_until_parked();
-    view.read_with(cx, |v, _| {
-        let facts = |name: &str| {
-            let deck = v.play.decks.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{name} listed"));
-            super::home::deck_facts(deck)
-        };
-        assert!(!facts("Empty").contains("colorless"), "an empty deck: {}", facts("Empty"));
-        assert!(!facts("Lands").contains("colorless"), "lands alone: {}", facts("Lands"));
-        assert!(facts("Robots").contains("colorless"), "{}", facts("Robots"));
-        assert!(facts("Burn").contains("R") && !facts("Burn").contains("colorless"), "{}", facts("Burn"));
-    });
-}
-
-#[gpui_kit::test]
 fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut TestAppContext) {
     use super::sets::Play;
     use gpui_kit::VisualTestContext;
@@ -817,31 +728,6 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     draw(cx);
     builder.update(cx, |b, cx| b.want(false, Some(&other_deck), cx));
     assert_eq!(builder.read_with(cx, |b, _| b.notice.clone()), None);
-}
-
-#[gpui_kit::test]
-fn one_unreadable_game_file_doesnt_empty_homes_games(cx: &mut TestAppContext) {
-    use super::sets::{Games, Play};
-    let set = sample_copy(&[]);
-    let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), Play::default(), cx));
-    let games = view.read_with(cx, |v, _| v.games().clone());
-    games.update(cx, |g, cx| g.start(cx)).unwrap();
-    cx.run_until_parked();
-    // A game of the set, and a file beside it that doesn't read.
-    let dir = set.path().join(card::game::store::DIR);
-    let saved: Vec<String> =
-        std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    let [saved] = saved.as_slice() else { panic!("{saved:?}") };
-    let broken = saved.replace(".json", "0.json");
-    std::fs::write(dir.join(&broken), "{ half a sync").unwrap();
-    view.update(cx, |v, cx| v.reload_home(cx));
-    cx.run_until_parked();
-    view.read_with(cx, |v, _| {
-        assert_eq!(v.play.games.len(), 1, "the game that reads stays listed");
-        assert_eq!(v.play.broken_games.len(), 1, "and the file that doesn't is shown");
-        assert_eq!(v.play.broken_games[0].0, Games::Limited);
-        assert_eq!(v.play.broken_games[0].1.file, format!("games/{broken}"));
-    });
 }
 
 /// A Sealed or Arena event dealt for eight seats, before those were solo,

@@ -11,7 +11,7 @@
 //! is the window's business (`workspace/drafts.rs`): an editor with the
 //! set open, else Play Mode itself.
 use super::*;
-use card::play::{Candidate, DeckSummary, KnownSet, Library, Sets};
+use card::play::{Candidate, KnownSet, Library, Sets};
 
 /// The Play library as Play Mode sees it.
 #[derive(Default)]
@@ -24,13 +24,6 @@ pub(crate) struct Play {
     pub problems: Vec<String>,
     /// The sets editor windows have open: first in the picker.
     pub editors: Vec<PathBuf>,
-    /// The formats' decks, each summed up against its format's cards.
-    pub decks: Vec<DeckSummary>,
-    /// Home's games, newest first: the limited set's and the library's.
-    pub games: Vec<(Games, card::game::Game)>,
-    /// The files in their `games/` that don't read: shown, never hiding
-    /// the rest.
-    pub broken_games: Vec<(Games, card::play::BrokenFile)>,
     /// Home's lists need reading again ([`DraftView::reload_home`]).
     pub stale: bool,
     /// Which reading of Home's lists is the latest: an older one that
@@ -39,35 +32,15 @@ pub(crate) struct Play {
     reading: Option<Task<()>>,
 }
 
-/// Home's lists as read in the background ([`DraftView::reload_home`]).
+/// Home's sets as read in the background ([`DraftView::reload_home`]).
 struct HomeRead {
     sets: Option<(Sets, Vec<String>)>,
-    decks: Vec<DeckSummary>,
-    games: Vec<(Games, card::game::Game)>,
-    broken_games: Vec<(Games, card::play::BrokenFile)>,
 }
 
 impl HomeRead {
-    /// Reads `sets.toml`, the formats' decks (each against its format's
-    /// cards) and the games of the set at `limited` and of the library.
-    /// Off the UI thread: it reads every card of the formats' sets and
-    /// every game.
-    fn read(library: Option<&Library>, limited: Option<&Path>) -> HomeRead {
-        let sets = library.map(Library::sets);
-        let decks = match (library, &sets) {
-            (Some(library), Some((sets, _))) => library.all_decks(sets).into_iter().map(|(_, deck)| deck).collect(),
-            _ => Vec::new(),
-        };
-        // A file that doesn't read is listed apart, never hiding the rest.
-        let (mut games, mut broken_games) = (Vec::new(), Vec::new());
-        for (kind, root) in [(Games::Limited, limited), (Games::Constructed, library.map(Library::root))] {
-            let Some(root) = root else { continue };
-            let report = card::game::store::report(root);
-            games.extend(report.games.into_iter().map(|game| (kind, game)));
-            broken_games.extend(report.broken.into_iter().map(|file| (kind, file)));
-        }
-        games.sort_by(|a, b| b.1.id.cmp(&a.1.id));
-        HomeRead { sets, decks, games, broken_games }
+    /// Reads `sets.toml`, off the UI thread.
+    fn read(library: Option<&Library>) -> HomeRead {
+        HomeRead { sets: library.map(Library::sets) }
     }
 }
 
@@ -87,7 +60,7 @@ impl Play {
             Err(err) => Play { error: Some(format!("Can't open the Play library: {err:#}")), ..Play::default() },
         };
         play.editors = editors;
-        // Home's decks and games are read in the background once it shows.
+        // Home's sets are read again in the background once it shows.
         play.stale = true;
         play
     }
@@ -96,7 +69,6 @@ impl Play {
         if let Some((sets, problems)) = read.sets {
             (self.sets, self.problems) = (sets, problems);
         }
-        (self.decks, self.games, self.broken_games) = (read.decks, read.games, read.broken_games);
     }
 
     /// The sets to pick for limited: those editor windows have open
@@ -134,10 +106,13 @@ pub(crate) enum Games {
     Constructed,
 }
 
-/// What the deck builder is asked for when Play Mode opens its page.
+/// What the deck builder is asked for when Play Mode opens its page
+/// ([`DraftView::open_decks`]). Constructed's view asks for a deck; until
+/// it lands, nothing does.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
 pub(crate) enum DeckWanted {
-    /// The Constructed area's New Deck.
+    /// A new deck.
     New,
     /// A deck of the library, by stem.
     Open(String),
@@ -154,7 +129,6 @@ impl DraftView {
             let games = cx.new(|cx| GameView::constructed(library, cx));
             view._constructed = Some(cx.subscribe(&games, |this, _, event: &GameEvent, cx| match event {
                 GameEvent::Changed(_) => {
-                    // Home's games are read again when it shows.
                     this.play.stale = true;
                     cx.emit(DraftEvent::Library)
                 }
@@ -179,7 +153,9 @@ impl DraftView {
 
     /// Drafts and plays limited in the set at `root` from now on (`None`:
     /// none), remembered in `sets.toml`. An open draft or game is left as
-    /// Home leaves it: both are saved as they go, so nothing is lost.
+    /// Home leaves it: both are saved as they go, so nothing is lost. A
+    /// format's setup page stays, dealing from the new set; the start
+    /// screen and New event stay too; any other page goes to Home.
     pub(crate) fn use_set(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
         let root = root.map(|root| card::platform::canonical_or_same(&root));
         if root.as_deref() == self.limited() {
@@ -192,7 +168,10 @@ impl DraftView {
         self.history.clear();
         self.closed.clear();
         self.set_games(cx);
-        self.navigate(Page::History);
+        self.navigate(match self.page {
+            page @ (Page::Start | Page::Formats | Page::Setup) => page,
+            _ => Page::History,
+        });
         if let Some(code) = root.as_deref().and_then(|root| self.play.code_of(root))
             && self.play.sets.set_limited(Some(&code))
         {
@@ -202,14 +181,14 @@ impl DraftView {
         cx.notify();
     }
 
-    /// Reads Home's sets, decks and games again in the background; what an
+    /// Reads Home's sets again in the background; what an
     /// older reading finds after a newer one started is dropped.
     pub(crate) fn reload_home(&mut self, cx: &mut Context<Self>) {
         self.play.stale = false;
         self.play.epoch += 1;
         let epoch = self.play.epoch;
-        let (library, limited) = (self.play.library.clone(), self.limited().map(Path::to_path_buf));
-        let read = cx.background_spawn(async move { HomeRead::read(library.as_ref(), limited.as_deref()) });
+        let library = self.play.library.clone();
+        let read = cx.background_spawn(async move { HomeRead::read(library.as_ref()) });
         self.play.reading = Some(cx.spawn(async move |this, cx| {
             let read = read.await;
             this.update(cx, |this, cx| {
@@ -263,7 +242,7 @@ impl DraftView {
     }
 
     /// Files of the library changed (a deck saved, a game played, a hand
-    /// edit): Home's sets, decks and games follow (now when it shows, else
+    /// edit): Home's sets follow (now when it shows, else
     /// as it opens), and so does the constructed game at the table.
     pub(crate) fn library_changed(&mut self, paths: &std::collections::HashSet<PathBuf>, cx: &mut Context<Self>) {
         if self.page == Page::History {
@@ -321,20 +300,33 @@ impl DraftView {
         games.update(cx, |games, _| games.show_home());
     }
 
-    /// A `play:<command>` screenshot step: `home`, `setup`, `bots-demo`
-    /// or `bots-demo=<engine:model>` (LLM bots on made-up models,
-    /// [`Self::screenshot_bots_demo`]),
-    /// `set=<n>` (the picker's nth set), `games`, `constructed`, `decks`,
-    /// `closed`.
+    /// A `play:<command>` screenshot step: `start`, `limited`,
+    /// `constructed-mode` (the modes, as the start screen opens them),
+    /// `home`, `formats` (New event), `bots-demo` or `bots-demo=<engine:model>` (LLM
+    /// bots on made-up models, [`Self::screenshot_bots_demo`]), `setup` (the format last chosen),
+    /// `setup=booster|sealed|arena`, `set=<n>` (the picker's nth set),
+    /// `games`, `constructed` (its games), `decks`, `closed`.
     #[cfg(feature = "screenshot")]
     pub(crate) fn screenshot_play(&mut self, command: &str, cx: &mut Context<Self>) {
         match command.split_once('=') {
             Some(("bots-demo", key)) => self.screenshot_bots_demo(key),
+            Some(("setup", format)) => {
+                let format = match format {
+                    "sealed" => Format::Sealed,
+                    "arena" => Format::Arena,
+                    _ => Format::Booster,
+                };
+                self.choose_format(format, cx);
+            }
             Some(("set", n)) => {
                 let path = n.parse::<usize>().ok().and_then(|n| self.play.picker().get(n).map(|set| set.path.clone()));
                 self.use_set(path, cx);
             }
             _ => match command {
+                "start" => self.open_start(cx),
+                "limited" => self.open_limited(cx),
+                "constructed-mode" => self.open_constructed_mode(cx),
+                "formats" => self.navigate(Page::Formats),
                 "home" => self.navigate(Page::History),
                 "setup" => self.navigate(Page::Setup),
                 "bots-demo" => self.screenshot_bots_demo("codex:gpt-quick"),

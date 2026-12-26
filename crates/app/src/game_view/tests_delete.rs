@@ -1,5 +1,5 @@
 //! Deleting the Play library's games ([`super::deleting`]): from the
-//! Games page and from Home, Undo and Recently Deleted, the open game
+//! Games page, Undo and Recently Deleted, the open game
 //! closed first with its bot's move dropped, a game deleted in another
 //! window never saved again, and a file that doesn't read cleared.
 use super::scripted::Scripted;
@@ -107,14 +107,14 @@ fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
     assert!(file(&first).exists() && file(&second).exists());
 }
 
-/// Delete on Home of the game open at the constructed table, its LLM
-/// opponent's move in flight: the game closes first (as a deck open in
-/// the builder does), its file goes to the archive, and the move that
-/// comes back afterwards is dropped: never saved, never a failure, nothing
-/// more asked. Home's Undo brings it back.
+/// Delete of the game open at the constructed table, its LLM opponent's
+/// move in flight: the game closes first (as a deck open in the builder
+/// does), its file goes to the archive, and the move that comes back
+/// afterwards is dropped: never saved, never a failure, nothing more
+/// asked. Undo brings it back.
 #[gpui_kit::test]
 fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppContext) {
-    let (view, table, dirs) = play_mode(cx);
+    let (_view, table, dirs) = play_mode(cx);
     let t = Rc::new(Scripted::new(MODEL));
     let held = t.hold();
     table.update(cx, |v, cx| {
@@ -130,7 +130,7 @@ fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppCont
         v.game.as_ref().unwrap().id.clone()
     });
     let file = dirs[0].path().join(file(&id));
-    view.update(cx, |v, cx| v.delete_library_game(&id, 1, cx)).unwrap();
+    table.update(cx, |v, cx| v.delete_listed(&id, 1, cx)).unwrap();
     table.read_with(cx, |v, _| {
         assert!(v.game.is_none() && !v.busy, "closed first");
         assert_eq!(v.page, Page::Home);
@@ -145,16 +145,11 @@ fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppCont
     });
     assert_eq!(t.roles().len(), 1, "nothing more asked");
 
-    let (notice, undo) = view.read_with(cx, |v, _| v.home_undo());
-    let undo = undo.expect("Home's Undo");
-    assert!(
-        notice.ends_with(": Undo brings it back; later, Restore under Recently Deleted on the Games page does."),
-        "{notice}"
-    );
-    view.update(cx, |v, cx| v.undo_library_game(&undo.entry, cx)).unwrap();
+    let undo = table.read_with(cx, |v, _| v.undoable().cloned()).expect("Undo");
+    table.update(cx, |v, cx| v.run(cx, |v, cx| v.restore_listed(&undo.entry, cx)));
     cx.run_until_parked();
     assert!(file.exists(), "back");
-    assert_eq!(view.read_with(cx, |v, _| v.home_games()).0, [id], "Home lists it again");
+    assert_eq!(listed(&table, cx), [id], "listed again");
 }
 
 /// A game open in another window, deleted here: that window's next move
@@ -190,7 +185,7 @@ fn a_game_deleted_in_another_window_is_never_saved_again(cx: &mut TestAppContext
 /// with Delete, which clears it into the archive; Undo brings it back.
 #[gpui_kit::test]
 fn a_game_file_that_doesnt_read_can_be_cleared_and_brought_back(cx: &mut TestAppContext) {
-    let (view, table, dirs) = play_mode(cx);
+    let (_view, table, dirs) = play_mode(cx);
     let games = dirs[0].path().join(store::DIR);
     std::fs::create_dir_all(&games).unwrap();
     std::fs::write(games.join("broken.json"), "{ half a sync").unwrap();
@@ -206,15 +201,6 @@ fn a_game_file_that_doesnt_read_can_be_cleared_and_brought_back(cx: &mut TestApp
     table.update(cx, |v, cx| v.run(cx, |v, cx| v.restore_listed(&undo.entry, cx)));
     assert_eq!(table.read_with(cx, |v, _| v.broken_games.len()), 1, "back, as it was");
     assert_eq!(std::fs::read_to_string(games.join("broken.json")).unwrap(), "{ half a sync");
-
-    // Home lists it with Delete too.
-    view.update(cx, |v, cx| v.reload_home(cx));
-    cx.run_until_parked();
-    table.update(cx, |v, _| v.last_delete = None);
-    view.update(cx, |v, cx| v.delete_library_game("broken", 1, cx)).unwrap();
-    cx.run_until_parked();
-    assert_eq!(view.read_with(cx, |v, _| v.home_games()).1, 0);
-    assert!(!games.join("broken.json").exists());
 }
 
 #[test]
@@ -228,12 +214,11 @@ fn a_broken_files_game_id_is_its_name_in_games() {
 /// A double-click on Delete deletes one game: its second click lands on
 /// the row that moved up under the pointer, and deletes nothing; so does
 /// a second single click a moment later; the notice and its Undo stay the
-/// first's. On Home, whose list is read again in the background, a Delete
-/// of the game already gone does nothing and keeps the notice. Both games
-/// went, the notice naming only the second; Home's said "isn't a file".
+/// first's. A Delete of a game already gone (the list not read again yet)
+/// does nothing and keeps the notice.
 #[gpui_kit::test]
 fn a_double_click_on_delete_deletes_one_game(cx: &mut TestAppContext) {
-    let (view, table, _dirs) = play_mode(cx);
+    let (_view, table, dirs) = play_mode(cx);
     for _ in 0..3 {
         new_game(&table, cx);
     }
@@ -250,16 +235,16 @@ fn a_double_click_on_delete_deletes_one_game(cx: &mut TestAppContext) {
     table.update(cx, |v, cx| v.delete_listed(&ids[1], 1, cx)).unwrap();
     assert_eq!(listed(&table, cx), ids[2..]);
 
-    // Home: its row of a game already deleted, its list not read again yet.
-    view.update(cx, |v, cx| v.reload_home(cx));
-    cx.run_until_parked();
+    // A row of a game already deleted, the list not read again yet.
     table.update(cx, |v, _| v.last_delete = None);
-    view.update(cx, |v, cx| v.delete_library_game(&ids[2], 1, cx)).unwrap();
-    let said = view.read_with(cx, |v, _| v.home_undo());
-    assert!(said.1.is_some());
-    table.update(cx, |v, _| v.last_delete = None);
-    view.update(cx, |v, cx| v.delete_library_game(&ids[2], 1, cx)).expect("nothing, no error");
-    assert_eq!(view.read_with(cx, |v, _| v.home_undo()), said, "the notice and its Undo kept");
+    let said = table.read_with(cx, |v, _| (v.notice.clone(), v.undoable().cloned()));
+    std::fs::remove_file(dirs[0].path().join(file(&ids[2]))).unwrap();
+    table.update(cx, |v, cx| v.delete_listed(&ids[2], 1, cx)).expect("nothing, no error");
+    assert_eq!(
+        table.read_with(cx, |v, _| (v.notice.clone(), v.undoable().cloned())),
+        said,
+        "the notice and its Undo kept"
+    );
 }
 
 /// A limited game whose file is gone (a sync, Finder): its table says the

@@ -1,6 +1,6 @@
 //! Play Mode's window, set-wide draft history and new draft setup.
+use super::start::Mode;
 use super::*;
-use gpui_kit::prelude::FluentBuilder as _;
 
 pub(super) fn button(
     cx: &Context<DraftView>,
@@ -49,50 +49,6 @@ pub(super) fn stamp(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 impl DraftView {
-    pub(super) fn formats(&self, cx: &Context<Self>) -> Div {
-        let c = theme::colors(cx);
-        let mut choices = row().items_stretch().gap_3();
-        for (i, (format, title, caption)) in [
-            (Format::Booster, "Booster draft", "Pass three packs left, right, then left."),
-            (Format::Sealed, "Sealed", "Open six boosters and build from the full pool."),
-            (Format::Arena, "Arena", "Choose one of three cards, 45 times. No passing."),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let active = self.page == Page::Setup && self.format == format;
-            choices = choices.child(
-                panel(cx)
-                    .id(("format", i))
-                    .flex_1()
-                    .min_w(pt(205.))
-                    .p_4()
-                    .cursor_pointer()
-                    .hover(|h| h.border_color(c.text_accent).bg(c.ghost_element_hover))
-                    .when(active, |el| el.border_color(c.text_accent).bg(c.ghost_element_selected))
-                    .child(
-                        row()
-                            .justify_between()
-                            .child(heading(title))
-                            .child(div().text_color(c.text_accent).child(if active { "✓" } else { "→" })),
-                    )
-                    .child(note(caption, cx))
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        v.format = format;
-                        if v.page != Page::Setup || v.selected.is_none() {
-                            v.navigate(Page::Setup);
-                        } else {
-                            v.guided = false;
-                            v.prepare(v.new_seed());
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        choices
-    }
-}
-impl DraftView {
     fn shortcut(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let keys = &e.keystroke;
         let m = keys.modifiers;
@@ -128,51 +84,44 @@ impl Render for DraftView {
         self.reload_home_if_stale(cx);
         self.load_frozen(cx);
         let colors = theme::colors(cx);
-        let mut tabs = vec![(Page::History, if self.current.is_some() { "← Home" } else { "Home" })];
-        if let Some(d) = &self.current {
-            tabs.push((Page::Table, if d.complete() { "Deck builder" } else { "Draft table" }));
-            if d.revealed {
-                tabs.push((Page::Results, "Results"));
-                if d.deal.format != Format::Sealed {
-                    tabs.push((Page::Replay, "Replay"));
-                }
-            }
-        } else if self.limited().is_some() {
-            tabs.extend([(Page::Setup, "New event"), (Page::Rank, "Pick order"), (Page::Analytics, "Set analytics")]);
+        let title = match (&self.current, self.mode()) {
+            (Some(d), _) => format!("{}   ·   {}", self.set.name, d.deal.format.label()),
+            (None, None) => "Play Mode".to_owned(),
+            (None, Some(Mode::Limited)) => "Limited".to_owned(),
+            (None, Some(Mode::Constructed)) => "Constructed".to_owned(),
+        };
+        let mut nav = row().px_4().py_2().bg(colors.panel_background);
+        if self.page != Page::Start {
+            // Back to the start screen, to choose the other mode.
+            nav = nav
+                .child(
+                    ui::small_button("play-mode-start", "Play Mode", cx)
+                        .py_1()
+                        .px_2()
+                        .tooltip(|window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new("Choose Limited or Constructed")
+                                .build(window, cx)
+                        })
+                        .on_click(cx.listener(|v, _, _, cx| v.open_start(cx)))
+                        .test_support(),
+                )
+                .child(div().text_color(colors.text_muted).child("›"));
         }
-        if self.game.is_some() || self.constructed.is_some() {
-            tabs.push((Page::Game, "Games"));
-        }
-        if self.library().is_some() {
-            tabs.push((Page::Decks, DECKS_TAB));
-        }
-        let nav = row()
-            .px_4()
-            .py_2()
-            .bg(colors.panel_background)
-            .child(heading(self.current.as_ref().map_or_else(
-                || "Play Mode".to_owned(),
-                |d| format!("{}   ·   {}", self.set.name, d.deal.format.label()),
-            )))
-            .children(tabs.into_iter().enumerate().map(|(i, (page, label))| {
-                button(cx, ("tab", i), label, self.page == page, move |v, cx| {
-                    if page == Page::Game && v.game.is_some() {
-                        v.open_games(cx);
-                    } else if page == Page::Game {
-                        v.open_constructed_games(cx);
-                    } else if v.page != page {
-                        v.leave_games(cx);
-                        v.navigate(page);
-                    }
-                    Ok(())
-                })
-            }));
+        let nav = nav.child(heading(title)).children(self.menu().into_iter().enumerate().map(|(i, (page, label))| {
+            button(cx, ("tab", i), label, self.tab_active(page), move |v, cx| {
+                v.open_tab(page, cx);
+                Ok(())
+            })
+            .test_support()
+        }));
         let set = self.limited().is_some();
         let body = match (&self.current, self.page) {
             (Some(d), Page::Table) => self.table(d, window, cx),
             (Some(d), Page::Results) => self.results(d, cx),
             (Some(d), Page::Replay) => self.replay(d, window, cx),
-            (_, Page::Setup) if set => self.setup_page(cx),
+            (_, Page::Start) => self.start_page(cx),
+            (_, Page::Formats) => self.formats_page(cx),
+            (_, Page::Setup) => self.setup_page(cx),
             (_, Page::Rank | Page::Analytics) if set => self.ranks(cx),
             (_, Page::Game | Page::Decks) => div(),
             _ => self.home_page(window, cx),
@@ -182,14 +131,7 @@ impl Render for DraftView {
             area = area.child(div().text_color(colors.error).child(error.clone()));
         }
         if !self.notice.is_empty() {
-            let mut line = row().child(div().text_color(colors.text_accent).child(self.notice.clone()));
-            // Home's Delete of a library game: Undo while its notice shows.
-            if let Some(deleted) = self.undo_game.as_ref().filter(|deleted| deleted.notice == self.notice) {
-                let entry = deleted.entry.clone();
-                line = line
-                    .child(button(cx, "undo-delete-game", "Undo", false, move |v, cx| v.undo_library_game(&entry, cx)));
-            }
-            area = area.child(line);
+            area = area.child(row().child(div().text_color(colors.text_accent).child(self.notice.clone())));
         }
         let content = div().flex().flex_1().min_h_0();
         let games = match self.games_of {

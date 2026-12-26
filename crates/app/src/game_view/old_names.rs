@@ -41,11 +41,6 @@ pub(crate) fn rename_old_you(game: &mut Game, me: Option<&str>) -> Vec<usize> {
 }
 
 impl GameView {
-    /// The person's first name, when the app knows it ([`first_name`]).
-    pub(crate) fn me(&self) -> Option<&str> {
-        self.setup.me.as_deref()
-    }
-
     /// `game` as its file has it: the open game's seats renamed from
     /// "You" ([`rename_old_you`]) are "You" again, so saving it changes
     /// no name and the file on disk still matches it.

@@ -1129,8 +1129,10 @@ adds 10 more, and it follows every new commit
 
 **Play Mode** (the app menu on macOS, the menu bar's own button on Windows
 and Linux, `⌘⇧D`, or Play Mode in the project tree) opens a window of its
-own, one for the app, with or without a set open: pick the set to draft
-in, and the sets whose cards constructed decks may use. Drafts and their
+own, one for the app, with or without a set open. It starts with two
+choices, **Limited** (one set: New event, its format pages, draft history,
+pick order, analytics and games) and **Constructed** (decks from the
+cards of several sets), each with its own menu. Drafts and their
 games are saved in that set, and recorded by its editor when one has it
 open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.

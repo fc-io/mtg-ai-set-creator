@@ -1,8 +1,9 @@
 # Play Mode
 
-Play Mode is where you play your sets: draft one in a Booster draft,
-Sealed or Arena event against seven bots, play the decks on a paper-style
-table, and build constructed decks from the cards of several sets.
+Play Mode is where you play your sets. **Limited** is one set at a time:
+draft it in a Booster draft against seven bots, or build alone from a
+Sealed or Arena event, and play the decks on a paper-style table.
+**Constructed** builds decks from the cards of several sets.
 
 ## Opening Play Mode
 
@@ -16,24 +17,40 @@ Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
 while editor windows switch sets or close, until you close it (`⌘W`) or
 quit; everything in it saves as it goes, so close it whenever you like and
-pick up from **Home** later. It remembers its size and position.
-**Simulate Draft** on a booster file's tab goes straight to **New event**
-with that booster file; on a print run's tab, with the set's own source.
+pick up from Limited's **Home** later. It remembers its size and position.
+**Simulate Draft** on a booster file's tab goes straight to the Booster
+draft's setup with that booster file; on a print run's tab, with the
+set's own source.
+
+## Limited and Constructed
+
+A new Play Mode window starts with two choices, **Limited** and
+**Constructed**. Each has its own menu along the top; **Play Mode** at its
+left goes back to the two choices.
+
+- **Limited:** **Home** · **New event** · **Pick order** · **Set
+  analytics** · **Games** (the set's games). While a draft is open: **←
+  Home** · **Draft table** (once drafting ends, **Deck builder**) ·
+  **Results** · **Replay**. Choosing Limited opens **New event**: Booster
+  draft, Sealed or Arena, each opening its own setup page with what that
+  format needs and **Start** ([choose a format](#choose-a-format)).
+  **Home** has the set and its draft history.
+- **Constructed:** **Constructed Decks** · **Games** (the Play library's
+  games).
 
 ## Choosing sets
 
-**Home** has three areas: **Limited**, **Games** and **Constructed**.
-
 - **Limited** is one set at a time: you draft in it and play its drafted
-  decks. Pick it under **Set**. The sets listed are those Play Mode knows:
-  the sets open in editor windows (first), your recent sets and the Sample
-  Set. Opening Play Mode from a set's editor picks that set when Play Mode
-  has none yet, and **Simulate Draft** always picks its set. Switching sets
-  leaves an open draft or game the way going Home does: both are saved as
-  they go, and they wait in their set's history on Home.
-- **Constructed** draws from several sets: on Home, turn each set's cards
-  in the constructed pool on or off. A set first seen open in an editor
-  starts in the pool.
+  decks. Pick it under **Set** on Home or on a format's setup page. The
+  sets listed are those Play Mode knows: the sets open in editor windows
+  (first), your recent sets and the Sample Set. Opening Play Mode from a
+  set's editor picks that set when Play Mode has none yet, and **Simulate
+  Draft** always picks its set. Switching sets leaves an open draft or game
+  the way going Home does: both are saved as they go, and they wait in
+  their set's history on Home. On a setup page, the page stays and deals
+  from the new set.
+- **Constructed** draws from several sets: each deck's format names the
+  sets its cards come from ([deck files](deck-format.md)).
 
 A set whose folder is gone (moved, renamed, deleted) shows as missing and
 can't be picked; its cards are left out of the pool, and decks naming them
@@ -353,17 +370,13 @@ and cards, no rules enforced, every action a line in the game's log that
 can be taken back (a takeback is a new line). Keys:
 [shortcuts](shortcuts.md#games).
 
-There are two kinds, both started from Home's **Games** area, which also
-lists the latest games of both to resume:
+There are two kinds, each on its mode's **Games** page with its saved
+games to resume:
 
-- **New limited game** plays in the limited set: your drafted decks (its
+- **Limited** games play in the limited set: your drafted decks (its
   drafts' saved builds) or quick random decks of its cards.
-- **New constructed game** plays two of the Play library's decks
+- **Constructed** games play two of the Play library's decks
   ([constructed](#constructed)).
-
-Each is grayed out, with the reason beside it, until there is something to
-play: a set picked under **Limited**, a deck that reads under
-**Constructed**.
 
 **Who plays.** Each seat of **New game** is you, another person at the
 same keyboard, the **Non-LLM bot** (scripted, free, no provider) or an
@@ -460,12 +473,12 @@ page says when there are too few games to mean much.
 Games are saved in `games/<id>.json`. The toggles and request counts are
 view state in `.mtg/game-view.toml`, not in the game file. A game file
 that doesn't read (a newer version's, a hand edit, a half-synced copy)
-is named on the Games page and on Home with why, and the other games
-are listed as usual.
+is named on the Games page with why, and the other games are listed as
+usual.
 
 **Deleting a game.** A constructed game, and a file of the Play
-library's that doesn't read, has **Delete** on its row on the Games page
-and on Home: the file moves into the library's archive (committed to its
+library's that doesn't read, has **Delete** on its row on the Games page:
+the file moves into the library's archive (committed to its
 history, never removed outright), and the notice's **Undo** brings it
 back; later, **Restore** under **Recently Deleted** at the bottom of the
 constructed Games page does. A game open at its table closes first, and a
@@ -483,11 +496,10 @@ is there under a new ID. A second click on Delete within half a second
 Constructed decks belong to no set: they are files in the Play library's
 `decks/` folder ([deck files](deck-format.md)), naming each card by its
 set's code (`4 SWE:shock`), built from the cards of every set in the
-constructed pool ([choosing sets](#choosing-sets)). Home's
-**Constructed** area lists them with their card counts and colors;
-**New Deck** and a deck's name open the **Constructed Decks** page (the
-open draft's own deck is on its **Deck builder** tab). Constructed games
-are played on the [Games](#games) page.
+constructed pool ([choosing sets](#choosing-sets)). Choose
+**Constructed** to open the **Constructed Decks** page (the open draft's
+own deck is on its **Deck builder** tab). Constructed games are played on
+Constructed's [Games](#games) page.
 
 **Constructed Decks** lists the library's decks with their card counts,
 colors and first hint; a deck whose file doesn't read says why. **New
@@ -506,9 +518,8 @@ The builder has three columns:
   value, and under **More Filters** by type, rarity and set; sort by
   name, mana value, color or set. It draws only the rows in view, so a
   pool of a thousand cards scrolls as fast as a small one. With no set in
-  the pool, or no cards in its sets, it says so: pick sets under
-  **Constructed** on Home. It follows the sets: a card edited, added or
-  deleted, or a set turned on or off on Home, shows within a few seconds.
+  the pool, or no cards in its sets, it says so. It follows the sets: a
+  card edited, added or deleted shows within a few seconds.
 - **The deck area**, in the middle: the main deck and the sideboard, each
   a row of columns of overlapping cards as in the draft's deck area. A
   card's copies are one stack, with its count and − / + under its name.
@@ -600,7 +611,7 @@ elsewhere, [cli.md](cli.md)). In it are `decks/<name>.toml`,
 `games/<id>.json` and `sets.toml`: the sets by code, their folders,
 which of them the constructed pool holds and the set last used for
 limited. It isn't synced anywhere. When the folder can't be made or
-opened, Home says why, and the Constructed Decks page says why and where
+opened, Limited's Home says why, and the Constructed Decks page says why and where
 the folder is: make it writable, or point `MTG_PLAY_DIR` at another
 folder, and open Play Mode again.
 

@@ -193,6 +193,8 @@ impl Simulator {
         let set = set.or_else(|| play.last_limited());
         let view = cx.new(|cx| {
             let mut view = DraftView::play_mode(None, play, cx);
+            // The start screen, which a new set leaves as it is.
+            view.open_start(cx);
             view.use_set(set, cx);
             view
         });

@@ -27,6 +27,7 @@ mod play;
 mod review;
 mod sets;
 mod setup;
+mod start;
 mod table;
 
 pub(crate) use home::DECKS_TAB;
@@ -48,7 +49,13 @@ pub enum DraftEvent {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    /// Play Mode's start: Limited or Constructed ([`start`]).
+    Start,
+    /// Limited's Home: the set and its draft history.
     History,
+    /// Limited's New event: the formats to choose from ([`start`]).
+    Formats,
+    /// The chosen format's setup page ([`setup`]).
     Setup,
     Table,
     Results,
@@ -117,9 +124,6 @@ pub struct DraftView {
     epoch: u64,
     error: Option<String>,
     notice: String,
-    /// The library game Home's Delete moved to the archive last: Undo
-    /// brings it back while `notice` still says so.
-    undo_game: Option<crate::game_view::Deleted>,
     /// The selected offer, for Enter and Shift+Enter.
     focus: Option<Id>,
     seat: usize,
@@ -225,7 +229,6 @@ impl DraftView {
             epoch: 0,
             error: None,
             notice: String::new(),
-            undo_game: None,
             focus: None,
             seat: 0,
             compare: 1,
@@ -337,7 +340,17 @@ impl DraftView {
         self.error = None;
         self.hand.clear();
         self.version = None;
-        if matches!(page, Page::History | Page::Setup | Page::Rank | Page::Analytics | Page::Game | Page::Decks) {
+        if matches!(
+            page,
+            Page::Start
+                | Page::History
+                | Page::Formats
+                | Page::Setup
+                | Page::Rank
+                | Page::Analytics
+                | Page::Game
+                | Page::Decks
+        ) {
             self.job = None;
             self.epoch += 1;
             self.busy = false;
@@ -542,5 +555,7 @@ impl DraftView {
     }
 }
 
+#[cfg(test)]
+mod start_tests;
 #[cfg(test)]
 mod tests;

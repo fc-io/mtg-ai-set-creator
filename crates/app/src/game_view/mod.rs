@@ -27,9 +27,9 @@ mod log;
 mod menus;
 mod object;
 mod old_names;
-pub(crate) use deleting::Deleted;
 pub(crate) use old_names::shown_names;
-pub(crate) use pages::broken_id;
+#[cfg(test)]
+use pages::broken_id;
 mod pages;
 mod prefs;
 mod replay;

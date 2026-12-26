@@ -1,10 +1,8 @@
-//! Play Mode's Home page, in three areas: **Limited** (the set to draft
-//! in, a new event, the set's draft history), **Games** (the set's and the
-//! library's games) and **Constructed** (the sets in the constructed pool
-//! and the library's decks). And the Constructed Decks page, where the
-//! deck builder mounts ([`DraftView::mount_deck_builder`]).
+//! Limited's Home: the set to draft in and its draft history. And the
+//! Constructed Decks page, where the deck builder mounts
+//! ([`DraftView::mount_deck_builder`]).
 use super::pages::{button, heading, note, panel, row, stack, stamp};
-use super::sets::{DeckWanted, Games};
+use super::sets::DeckWanted;
 use super::*;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -56,31 +54,6 @@ fn unavailable(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &Ap
     ui::small_button(id, label, cx).py_1().px_3().cursor_default().text_color(theme::colors(cx).text_placeholder)
 }
 
-/// Whether a game was closed without a result ([`card::game::Game::close`]):
-/// it waits under Closed, as closed drafts do.
-fn game_closed(game: &card::game::Game) -> bool {
-    game.closed
-}
-
-/// "Ann vs Bo · Mar 3, 2027 14:05", for a game in a list: the players
-/// as the table shows them (`me`, the person's first name, for an old
-/// save's "You"; [`crate::game_view::shown_names`]).
-pub(super) fn game_line(game: &card::game::Game, me: Option<&str>) -> String {
-    format!("{}   ·   {}", crate::game_view::shown_names(game, me), stamp(&game.id))
-}
-
-/// Home's Delete for the library game `id`: it never clears the notice by
-/// itself ([`DraftView::delete_library_game`]), so a click that deletes
-/// nothing keeps its Undo.
-fn delete_button(cx: &Context<DraftView>, button: impl Into<ElementId>, id: String) -> Stateful<Div> {
-    ui::small_button(button, "Delete", cx).py_1().px_3().on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
-        if let Err(err) = v.delete_library_game(&id, e.click_count(), cx) {
-            v.error = Some(format!("{err:#}"));
-        }
-        cx.notify();
-    }))
-}
-
 impl DraftView {
     /// A history row's card: the most costly one you drafted
     /// ([`Draft::signature_card`]), as dealt; an empty outline before your
@@ -118,24 +91,24 @@ impl DraftView {
             .into_any_element()
     }
 
+    /// Limited's Home: the set, and its draft history.
     pub(super) fn home_page(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let mut page = stack().gap_4().child(ui::page_heading(
-            "Home",
-            "Draft and play your sets: limited in one set, constructed across several",
-            cx,
-        ));
+        let mut page =
+            stack().gap_4().child(ui::page_heading("Home", "Booster draft, Sealed and Arena in one set", cx));
         for problem in self.play.error.iter().chain(&self.play.problems) {
             page = page.child(note(problem.clone(), cx));
         }
-        page.child(self.limited_area(window, cx)).child(self.games_area(cx)).child(self.constructed_area(cx))
+        page = page.child(self.set_picker(cx));
+        if self.limited().is_none() {
+            return page.child(note("Pick a set to draft in.", cx));
+        }
+        page.child(self.draft_history(window, cx))
     }
 
-    fn limited_area(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let mut area = panel(cx).gap_3().child(row().child(heading("Limited")).child(note(
-            "Booster draft, Sealed and Arena in one set. Drafts and their games are saved in the set’s drafts/ and games/.",
-            cx,
-        )));
-        let mut picker = row().child(div().w(pt(56.)).child("Set"));
+    /// The set to draft in: the sets Play Mode knows, those open in an
+    /// editor first. On Home and each format's setup page.
+    pub(super) fn set_picker(&self, cx: &Context<Self>) -> Div {
+        let mut picker = row().child(div().w(pt(96.)).child("Set"));
         let known = self.play.picker();
         for (i, set) in known.iter().enumerate() {
             let active = self.limited().is_some_and(|root| card::platform::canonical_or_same(&set.path) == root);
@@ -144,10 +117,13 @@ impl DraftView {
                 continue;
             }
             let path = set.path.clone();
-            picker = picker.child(button(cx, ("limited-set", i), set.label(), active, move |v, cx| {
-                v.use_set(Some(path.clone()), cx);
-                Ok(())
-            }));
+            picker = picker.child(
+                button(cx, ("limited-set", i), set.label(), active, move |v, cx| {
+                    v.use_set(Some(path.clone()), cx);
+                    Ok(())
+                })
+                .test_support(),
+            );
         }
         if known.is_empty() {
             match self.limited() {
@@ -162,17 +138,13 @@ impl DraftView {
                 }
             }
         }
-        area = area.child(picker);
-        if self.limited().is_none() {
-            return area.child(note("Pick a set to draft in.", cx));
-        }
-        area.child(div().child(heading("New event"))).child(self.formats(cx)).child(self.draft_history(window, cx))
+        picker
     }
 
     fn draft_history(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut list = stack().child(heading("Draft history"));
         if self.history.is_empty() {
-            list = list.child(note("Choose a format above. Your saved events will appear here.", cx));
+            list = list.child(note("Your saved events will appear here: start one under New event.", cx));
         }
         let drawn: Vec<bool> = (0..self.history.len()).map(|ix| self.history_rows.near(ix)).collect();
         let mut rows = stack();
@@ -352,182 +324,6 @@ impl DraftView {
         Ok(())
     }
 
-    /// Why Home's New limited game and New constructed game can't start
-    /// a game now, each `None` when it can: a limited game needs a set, a
-    /// constructed one the Play library and a deck that reads.
-    pub(super) fn new_game_blockers(&self) -> [Option<&'static str>; 2] {
-        let limited = self.limited().is_none().then_some("Pick a set under Limited first.");
-        let constructed = if self.constructed.is_none() {
-            Some("Constructed needs the Play library.")
-        } else if self.play.decks.iter().all(|deck| deck.error.is_some()) {
-            Some("Build a deck first: New Deck under Constructed.")
-        } else {
-            None
-        };
-        [limited, constructed]
-    }
-
-    fn games_area(&self, cx: &Context<Self>) -> Div {
-        let [limited, constructed] = self.new_game_blockers();
-        let mut actions = row();
-        actions = match limited {
-            None => actions.child(button(cx, "new-limited-game", "New limited game →", true, |v, cx| {
-                v.open_games(cx);
-                Ok(())
-            })),
-            Some(why) => actions.child(unavailable("new-limited-game", "New limited game", cx)).child(note(why, cx)),
-        };
-        actions = match constructed {
-            None => actions.child(button(cx, "new-constructed-game", "New constructed game →", false, |v, cx| {
-                v.open_constructed_games(cx);
-                Ok(())
-            })),
-            Some(why) => {
-                actions.child(unavailable("new-constructed-game", "New constructed game", cx)).child(note(why, cx))
-            }
-        };
-        let mut area =
-            panel(cx).gap_3().child(row().child(heading("Games")).child(note(
-                "A paper-style table: nothing is refused, everything is logged and can be taken back.",
-                cx,
-            )));
-        area = area.child(actions);
-        // Closed games go to a Closed group as closed drafts do; the Games
-        // page reopens them.
-        let (closed, open): (Vec<_>, Vec<_>) = self.play.games.iter().partition(|(_, game)| game_closed(game));
-        let games = self.game.as_ref().or(self.constructed.as_ref());
-        let me = games.and_then(|games| games.read(cx).me().map(str::to_owned));
-        for (i, (kind, game)) in open.iter().take(6).enumerate() {
-            let (kind, id) = (*kind, game.id.clone());
-            let label = match kind {
-                Games::Limited => format!("Limited   ·   {}", self.set.name),
-                Games::Constructed => "Constructed".to_owned(),
-            };
-            let delete_id = id.clone();
-            let resume = button(cx, ("resume-game", i), "Resume", false, move |v, cx| v.resume_game(kind, &id, cx));
-            let line = row().child(resume).child(game_line(game, me.as_deref())).child(note(label, cx));
-            // The library's games; a limited one goes from the editor's
-            // file tree, into its set's Archive.
-            area =
-                area.child(line.when(kind == Games::Constructed, |line| {
-                    line.child(delete_button(cx, ("delete-game", i), delete_id))
-                }));
-        }
-        if open.is_empty() {
-            area = area.child(note("Your games will appear here.", cx));
-        }
-        if !closed.is_empty() {
-            area = area.child(note(format!("Closed ({}): reopen them on the Games page.", closed.len()), cx));
-        }
-        if !self.play.broken_games.is_empty() {
-            let count = match self.play.broken_games.len() {
-                1 => "One game file doesn’t read and isn’t listed:".to_owned(),
-                n => format!("{n} game files don’t read and aren’t listed:"),
-            };
-            area = area.child(note(count, cx).text_color(theme::colors(cx).error));
-            for (i, (kind, broken)) in self.play.broken_games.iter().enumerate() {
-                let place = match kind {
-                    Games::Limited => self.set.name.clone(),
-                    Games::Constructed => "the Play library".to_owned(),
-                };
-                let line = note(format!("{} in {place}: {}", broken.file, broken.error), cx);
-                let id = (*kind == Games::Constructed).then(|| crate::game_view::broken_id(&broken.file)).flatten();
-                area = area.child(match id {
-                    Some(id) => row().child(delete_button(cx, ("delete-broken-game", i), id)).child(line),
-                    None => line,
-                });
-            }
-        }
-        area
-    }
-
-    fn constructed_area(&self, cx: &Context<Self>) -> Div {
-        let mut area =
-            panel(cx).gap_3().child(row().child(heading("Constructed")).child(note(
-                "Decks of cards from several sets, kept in the Play library with a history of its own.",
-                cx,
-            )));
-        if self.library().is_none() {
-            return area.child(note("Constructed needs the Play library, which isn’t available.", cx));
-        }
-        area = area.child(row().child(heading("Decks")).child(button(cx, "new-deck", "New Deck", true, |v, cx| {
-            v.open_decks(Some(DeckWanted::New), cx);
-            Ok(())
-        })));
-        if self.play.decks.is_empty() {
-            area = area.child(note("No decks yet.", cx));
-        }
-        for (i, deck) in self.play.decks.iter().enumerate() {
-            let facts = deck_facts(deck);
-            let stem = deck.stem.clone();
-            area = area.child(
-                row()
-                    .child(button(cx, ("deck", i), deck.name.clone(), false, move |v, cx| {
-                        v.open_decks(Some(DeckWanted::Open(stem.clone())), cx);
-                        Ok(())
-                    }))
-                    .child(note(facts, cx)),
-            );
-        }
-        area
-    }
-
-    /// Delete on Home's row of a library game (or a file of the library's
-    /// that doesn't read): through the constructed table, which closes it
-    /// first if it is open there. The notice offers Undo.
-    pub(crate) fn delete_library_game(&mut self, id: &str, clicks: usize, cx: &mut Context<Self>) -> Result<()> {
-        let games = self.constructed.clone().ok_or_else(|| anyhow::anyhow!("Constructed needs the Play library."))?;
-        // The second click of a double-click, one within a moment of the
-        // last Delete, or one on a game already gone (the list not read
-        // again yet): nothing, the notice and its Undo as they are.
-        let Some(mut deleted) = games.update(cx, |games, cx| games.delete_clicked(id, clicks, cx))? else {
-            return Ok(());
-        };
-        deleted.notice = format!(
-            "Deleted {}: Undo brings it back; later, Restore under Recently Deleted on the Games page does.",
-            deleted.label
-        );
-        self.notice = deleted.notice.clone();
-        self.undo_game = Some(deleted);
-        self.reload_home(cx);
-        Ok(())
-    }
-
-    /// Undo of Home's notice: the deleted library game `entry` back.
-    pub(crate) fn undo_library_game(&mut self, entry: &str, cx: &mut Context<Self>) -> Result<()> {
-        let games = self.constructed.clone().ok_or_else(|| anyhow::anyhow!("Constructed needs the Play library."))?;
-        let label = games.update(cx, |games, cx| games.restore_game(entry, cx))?;
-        self.undo_game = None;
-        self.notice = format!("Restored {label}.");
-        self.reload_home(cx);
-        Ok(())
-    }
-
-    /// Home's notice and the delete its Undo would take back, while it shows.
-    #[cfg(test)]
-    pub(crate) fn home_undo(&self) -> (String, Option<crate::game_view::Deleted>) {
-        let undo = self.undo_game.clone().filter(|deleted| deleted.notice == self.notice);
-        (self.notice.clone(), undo)
-    }
-
-    /// Home's games by ID, and how many files don't read.
-    #[cfg(test)]
-    pub(crate) fn home_games(&self) -> (Vec<String>, usize) {
-        (self.play.games.iter().map(|(_, game)| game.id.clone()).collect(), self.play.broken_games.len())
-    }
-
-    /// Opens a saved game of `kind` at its table.
-    fn resume_game(&mut self, kind: Games, id: &str, cx: &mut Context<Self>) -> Result<()> {
-        let (games, root) = match kind {
-            Games::Limited => (self.game.clone(), self.limited().map(Path::to_path_buf)),
-            Games::Constructed => (self.constructed.clone(), self.library().map(|l| l.root().to_path_buf())),
-        };
-        let (Some(games), Some(root)) = (games, root) else { return Ok(()) };
-        let game = card::game::store::read(&root, id)?;
-        self.show_games(kind, cx);
-        games.update(cx, |games, cx| games.open(game, cx))
-    }
-
     /// The Constructed Decks page: the deck builder, mounted with the Play
     /// library ([`DraftView::mount_decks`]); without one, why not.
     pub(super) fn decks_page(&self, cx: &Context<Self>) -> AnyElement {
@@ -562,27 +358,4 @@ impl DraftView {
             })
             .into_any_element()
     }
-}
-
-/// What Home's list says of a deck beside its name: its cards, sideboard,
-/// colors and hints, or why it doesn't read.
-pub(super) fn deck_facts(deck: &card::play::DeckSummary) -> String {
-    if let Some(error) = &deck.error {
-        return error.clone();
-    }
-    let colors: String = deck.colors.iter().map(|c| c.letter()).collect();
-    let mut facts = vec![format!("{} cards", deck.main)];
-    if deck.sideboard > 0 {
-        facts.push(format!("{} in the sideboard", deck.sideboard));
-    }
-    // As the Decks page: no color named for a deck with no spells.
-    if !colors.is_empty() {
-        facts.push(colors);
-    } else if deck.is_colorless() {
-        facts.push("colorless".to_owned());
-    }
-    if !deck.hints.is_empty() {
-        facts.push(crate::ui::count(deck.hints.len(), "hint", "hints"));
-    }
-    facts.join("   ·   ")
 }

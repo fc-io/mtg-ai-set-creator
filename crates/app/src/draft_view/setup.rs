@@ -127,15 +127,28 @@ impl DraftView {
                 );
             }
         }
-        choices.child(button(cx, "non-llm-bots", NON_LLM_BOTS, self.local, |v, _| {
-            v.local = true;
-            Ok(())
-        }))
+        choices.child(
+            button(cx, "non-llm-bots", NON_LLM_BOTS, self.local, |v, _| {
+                v.local = true;
+                Ok(())
+            })
+            .test_support(),
+        )
     }
 
+    /// A format's setup page: what that format needs, then Start. Every
+    /// format: the set, where its packs come from and the deal. A pile:
+    /// the pack size. Arena: the history its offers are weighted by.
+    /// Booster draft: the opponents, and a guide and balance test.
     pub(super) fn setup_page(&self, cx: &Context<Self>) -> Div {
-        let mut page =
-            stack().gap_3().child(ui::page_heading("New event", self.set.name.clone(), cx)).child(self.formats(cx));
+        let subtitle = if self.limited().is_some() { self.set.name.clone() } else { "No set yet".into() };
+        let mut page = stack()
+            .gap_3()
+            .child(ui::page_heading(super::start::title(self.format), subtitle, cx))
+            .child(self.set_picker(cx));
+        if self.limited().is_none() {
+            return page.child(note("Pick a set to draft in.", cx));
+        }
         let boosters: Vec<(usize, String)> =
             self.sources.iter().enumerate().filter(|(_, s)| s.1).map(|(i, s)| (i, s.0.clone())).collect();
         if boosters.len() > 1 {
@@ -164,17 +177,21 @@ impl DraftView {
                         v.prepare(v.new_seed());
                         Ok(())
                     })
+                    .test_support()
                 }),
             ));
         }
         if self.format == Format::Arena && self.selected.is_some() {
             let mut sampling = row().child("History for Arena offers");
             for (i, (f, label)) in [(Filter::Human, "Human"), (Filter::Llm, "LLM")].into_iter().enumerate() {
-                sampling = sampling.child(button(cx, ("sampling", i), label, self.sampling == f, move |v, _| {
-                    v.sampling = f;
-                    v.prepare(v.preview.as_ref().map(|d| d.seed));
-                    Ok(())
-                }));
+                sampling = sampling.child(
+                    button(cx, ("sampling", i), label, self.sampling == f, move |v, _| {
+                        v.sampling = f;
+                        v.prepare(v.preview.as_ref().map(|d| d.seed));
+                        Ok(())
+                    })
+                    .test_support(),
+                );
             }
             page = page.child(stack().child(sampling).child(self.arena_settings(cx)).child(note(
                 "At 100%, top Booster and Arena picks and frequent Sealed inclusions get the full history bonus. \
@@ -186,7 +203,7 @@ impl DraftView {
         let detail = match deal.format {
             Format::Booster => format!("24 packs × {} cards   ·   {} left over", deal.size(), deal.leftovers),
             Format::Sealed => {
-                format!("6 packs × {} cards per player   ·   {} cards in your pool", deal.size(), 6 * deal.size())
+                format!("6 packs × {} cards   ·   {} cards in your pool", deal.size(), 6 * deal.size())
             }
             Format::Arena if self.selected.is_none() => "45 rounds   ·   Original offers, unchanged".into(),
             Format::Arena if self.arena_strength == 0 => "Uniform draw   ·   All cards equally likely".into(),
@@ -271,7 +288,7 @@ impl DraftView {
             "Packs, picks, strategy notes and decks are saved to drafts/ in the set repository, visible to collaborators.",
             cx,
         ))
-        .child(row().child(button(cx, "start", start, true, |v, cx| v.start(cx))))
+        .child(row().child(button(cx, "start", start, true, |v, cx| v.start(cx)).test_support()))
         .when(self.format == Format::Booster && self.selected.is_some(), |el| el.child(self.batch_panel(cx)))
     }
 }

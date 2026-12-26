@@ -121,7 +121,7 @@ impl GameView {
     /// A Delete button's click on the game `id` ([`delete_button`]): none
     /// for the second click of a double-click, within a moment of the last
     /// Delete (the row below moved up under the pointer), or of a game
-    /// already gone (Home's list not read again yet). What became of it.
+    /// already gone (the list not read again yet). What became of it.
     pub(crate) fn delete_clicked(
         &mut self,
         id: &str,

@@ -135,6 +135,10 @@ pub(crate) fn choice_for_label(label: &str) -> Option<Choice> {
 /// ("Codex · gpt-6.3-astra · high · Fast"). Picks and decks keep the
 /// model's label alone ([`Source::Llm`]).
 pub(crate) fn opponents_label(d: &Draft) -> String {
+    if !d.has_opponents() {
+        // A Sealed or Arena event: you alone.
+        return "No opponents".to_owned();
+    }
     if d.local {
         return super::setup::NON_LLM_BOTS.to_owned();
     }
