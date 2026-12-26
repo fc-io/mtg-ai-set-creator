@@ -43,7 +43,7 @@ impl GameView {
     /// editor, and keep it where this view shows it.
     pub(super) fn put(&mut self, game: Game, cx: &mut Context<Self>) -> Result<()> {
         card::game::validate(&game)?;
-        store::save(&self.root, &self.for_file(&game))?;
+        self.save_existing(&game)?;
         cx.emit(GameEvent::Changed(file(&game.id)));
         if let Some(saved) = self.games.iter_mut().find(|g| g.id == game.id) {
             *saved = game.clone();
@@ -59,7 +59,7 @@ impl GameView {
     fn flags_of(&self, id: &str) -> Result<Game> {
         match &self.game {
             Some(g) if g.id == id => {
-                ensure!(!self.paused, "This game changed outside this window. Reopen it from Games to continue.");
+                ensure!(!self.paused, "{}", self.outside_why());
                 Ok(g.clone())
             }
             _ => store::read(&self.root, id),

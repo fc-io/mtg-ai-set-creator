@@ -296,3 +296,21 @@ fn rejects_linked_files_and_directories() -> Result<()> {
     assert_eq!(store::read(other.path(), &g.id)?.log.len(), g.log.len() - 1, "the linked game was written");
     Ok(())
 }
+
+/// A game saved before whose file is gone (deleted in another window, by a
+/// sync) isn't written again by a later save of it: the save says Gone.
+/// A new game's first save makes its file as ever.
+#[test]
+fn a_saved_game_whose_file_is_gone_is_never_written_again() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let g = game();
+    store::save(dir.path(), &g)?;
+    store::save_existing(dir.path(), &g)?;
+    fs::remove_file(path(dir.path(), &g))?;
+    let err = store::save_existing(dir.path(), &g).unwrap_err();
+    assert!(err.downcast_ref::<store::Gone>().is_some(), "{err:#}");
+    assert!(!path(dir.path(), &g).exists(), "not written again");
+    store::save(dir.path(), &g)?;
+    assert!(path(dir.path(), &g).exists(), "a new game's save makes its file");
+    Ok(())
+}

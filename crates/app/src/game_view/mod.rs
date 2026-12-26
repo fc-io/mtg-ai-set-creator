@@ -17,6 +17,7 @@ mod assist;
 mod canned;
 mod closing;
 mod constructed;
+mod deleting;
 mod input;
 pub use input::bind_keys;
 mod frozen;
@@ -26,7 +27,9 @@ mod log;
 mod menus;
 mod object;
 mod old_names;
+pub(crate) use deleting::Deleted;
 pub(crate) use old_names::shown_names;
+pub(crate) use pages::broken_id;
 mod pages;
 mod prefs;
 mod replay;
@@ -233,6 +236,15 @@ pub struct GameView {
     covered: bool,
     reasoning: bool,
     paused: bool,
+    /// The open game's file was deleted (in another window, by a sync):
+    /// paused for good, and its saves never write it again
+    /// ([`store::save_existing`]).
+    gone: bool,
+    /// The Play library's deleted games, newest first ([`deleting`]).
+    deleted: Vec<card::archive::Entry>,
+    /// The game Delete moved to the archive last, and the notice saying
+    /// so: Undo brings it back while that notice shows.
+    undo: Option<deleting::Deleted>,
     busy: bool,
     /// The log length at which the local bot last stopped without passing.
     stalled: Option<usize>,
@@ -322,6 +334,9 @@ impl GameView {
             covered: false,
             reasoning: false,
             paused: false,
+            gone: false,
+            deleted: vec![],
+            undo: None,
             busy: false,
             stalled: None,
             epoch: 0,
@@ -383,6 +398,7 @@ impl GameView {
         };
         self.games = report.games;
         self.broken_games = report.broken;
+        self.deleted = self.library.as_ref().map(card::play::Library::deleted_games).unwrap_or_default();
     }
 
     /// Stop the bot and forget the open game: the Games page's home.
@@ -395,6 +411,7 @@ impl GameView {
         self.lines.clear();
         self.page = Page::Home;
         self.paused = false;
+        self.gone = false;
         self.error = None;
         self.notice.clear();
         self.clear_table();
@@ -472,9 +489,13 @@ impl GameView {
         if let Some(g) = &self.game {
             if touches(&games) && !matches!(store::read(&self.root, &g.id), Ok(ref disk) if *disk == *self.for_file(g))
             {
-                self.stop();
-                self.paused = true;
-                self.error = Some("This game changed outside this window. Reopen it from Games to continue.".into());
+                if self.root.join(file(&g.id)).symlink_metadata().is_err() {
+                    self.went();
+                } else {
+                    self.stop();
+                    self.paused = true;
+                    self.error = Some(self.outside_why());
+                }
             }
         } else if touches(&games) || touches(&drafts) {
             self.refresh();
@@ -499,6 +520,7 @@ impl GameView {
         self.assist.drop_all();
         self.clear_table();
         self.paused = false;
+        self.gone = false;
         self.error = None;
         self.notice.clear();
         self.stalled = None;
@@ -537,10 +559,10 @@ impl GameView {
     /// The one way a game changes: add entries, save, keep the new table
     /// and tell the editor. On an error nothing changes.
     pub(crate) fn commit(&mut self, entries: Vec<Entry>, cx: &mut Context<Self>) -> Result<()> {
-        ensure!(!self.paused, "This game changed outside this window. Reopen it from Games to continue.");
+        ensure!(!self.paused, "{}", self.outside_why());
         let mut game = self.game.clone().context("Open a game first.")?;
         let state = game.record_all(entries)?;
-        store::save(&self.root, &self.for_file(&game))?;
+        self.save_existing(&game)?;
         self.lines = self.narrate(&game, Some(self.viewer));
         self.selected.retain(|&id| state.object(id).is_ok());
         if self.focus.is_some_and(|id| state.object(id).is_err()) {
@@ -561,7 +583,7 @@ impl GameView {
 
     /// Add a review to the open game and save it.
     pub(crate) fn add_review(&mut self, review: card::game::Review, cx: &mut Context<Self>) -> Result<()> {
-        ensure!(!self.paused, "This game changed outside this window. Reopen it from Games to continue.");
+        ensure!(!self.paused, "{}", self.outside_why());
         let mut game = self.game.clone().context("Open a game first.")?;
         game.reviews.push(review);
         self.put(game, cx)
@@ -866,6 +888,8 @@ impl Render for GameView {
 mod tests;
 #[cfg(test)]
 mod tests_close;
+#[cfg(test)]
+mod tests_delete;
 #[cfg(test)]
 mod tests_guards;
 #[cfg(test)]

@@ -161,8 +161,12 @@ impl DraftView {
         if let Some(library) = &play.library {
             let library = library.clone();
             let games = cx.new(|cx| GameView::constructed(library, cx));
-            view._constructed = Some(cx.subscribe(&games, |_, _, event: &GameEvent, cx| match event {
-                GameEvent::Changed(_) => cx.emit(DraftEvent::Library),
+            view._constructed = Some(cx.subscribe(&games, |this, _, event: &GameEvent, cx| match event {
+                GameEvent::Changed(_) => {
+                    // Home's games are read again when it shows.
+                    this.play.stale = true;
+                    cx.emit(DraftEvent::Library)
+                }
                 GameEvent::Open(path) => cx.emit(DraftEvent::Open(path.clone())),
             }));
             view.constructed = Some(games);

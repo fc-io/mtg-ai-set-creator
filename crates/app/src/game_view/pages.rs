@@ -245,7 +245,7 @@ impl GameView {
             page = page.child(div().text_color(colors.error).child(error.clone()));
         }
         if !self.notice.is_empty() {
-            page = page.child(div().text_color(colors.text_accent).child(self.notice.clone()));
+            page = page.child(self.notice_row(cx));
             if let Some(told) = self.told.as_ref().filter(|told| self.notice.starts_with(&told.line)) {
                 told.mark_shown();
             }
@@ -305,8 +305,17 @@ impl GameView {
                 n => format!("{n} game files don’t read and aren’t listed:"),
             };
             page = page.child(note(count, cx).text_color(colors.error));
-            for broken in &self.broken_games {
-                page = page.child(note(format!("{}: {}", broken.file, broken.error), cx));
+            for (i, broken) in self.broken_games.iter().enumerate() {
+                let line = note(format!("{}: {}", broken.file, broken.error), cx);
+                // The library's: Delete clears it from the list, into the
+                // archive (a set's goes from the editor's file tree).
+                let id = self.library.as_ref().and_then(|_| broken_id(&broken.file));
+                page = page.child(match id {
+                    Some(id) => row()
+                        .child(button(cx, ("delete-broken", i), "Delete", false, move |v, cx| v.delete_listed(&id, cx)))
+                        .child(line),
+                    None => line,
+                });
             }
         }
         if games.is_empty() {
@@ -316,6 +325,7 @@ impl GameView {
             let id = game.id.clone();
             let replay_id = id.clone();
             let close_id = id.clone();
+            let delete_id = id.clone();
             let state = game.state().ok();
             let reviews = listed_reviews(game, state.as_ref());
             page = page.child(
@@ -350,6 +360,11 @@ impl GameView {
                                     v.close_game(&close_id, cx)
                                 }))
                             })
+                            .when(self.library.is_some(), |el| {
+                                el.child(button(cx, ("delete", i), "Delete", false, move |v, cx| {
+                                    v.delete_listed(&delete_id, cx)
+                                }))
+                            })
                             .when(!reviews.is_empty(), |el| {
                                 let open = self.expanded.as_ref() == Some(&game.id);
                                 let id = game.id.clone();
@@ -370,6 +385,9 @@ impl GameView {
         }
         if !closed.is_empty() {
             page = page.child(self.closed_group(&closed, cx));
+        }
+        if let Some(deleted) = self.deleted_group(cx) {
+            page = page.child(deleted);
         }
         div().id("game-home").size_full().overflow_y_scroll().child(page.child(div().h(pt(24.))))
     }
@@ -392,7 +410,7 @@ impl GameView {
             return group;
         }
         for (i, game) in closed.iter().enumerate() {
-            let (id, replay_id) = (game.id.clone(), game.id.clone());
+            let (id, replay_id, delete_id) = (game.id.clone(), game.id.clone(), game.id.clone());
             group = group.child(
                 panel(cx)
                     .child(
@@ -407,10 +425,22 @@ impl GameView {
                                 v.open(game, cx)?;
                                 v.show_replay(None);
                                 Ok(())
-                            })),
+                            }))
+                            .when(self.library.is_some(), |el| {
+                                el.child(button(cx, ("closed-delete", i), "Delete", false, move |v, cx| {
+                                    v.delete_listed(&delete_id, cx)
+                                }))
+                            }),
                     ),
             );
         }
         group
     }
+}
+
+/// The game ID of a `games/` file that doesn't read (`games/x.json` is
+/// `x`), as Delete takes it; none for another name.
+pub(crate) fn broken_id(file: &str) -> Option<String> {
+    let name = file.strip_prefix(&format!("{}/", store::DIR))?.strip_suffix(".json")?;
+    (!name.is_empty() && !name.contains('/')).then(|| name.to_owned())
 }

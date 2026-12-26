@@ -389,8 +389,16 @@ impl DraftView {
                 Games::Limited => format!("Limited   ·   {}", self.set.name),
                 Games::Constructed => "Constructed".to_owned(),
             };
+            let delete_id = id.clone();
             let resume = button(cx, ("resume-game", i), "Resume", false, move |v, cx| v.resume_game(kind, &id, cx));
-            area = area.child(row().child(resume).child(game_line(game, me.as_deref())).child(note(label, cx)));
+            let line = row().child(resume).child(game_line(game, me.as_deref())).child(note(label, cx));
+            // The library's games; a limited one goes from the editor's
+            // file tree, into its set's Archive.
+            area = area.child(line.when(kind == Games::Constructed, |line| {
+                line.child(button(cx, ("delete-game", i), "Delete", false, move |v, cx| {
+                    v.delete_library_game(&delete_id, cx)
+                }))
+            }));
         }
         if open.is_empty() {
             area = area.child(note("Your games will appear here.", cx));
@@ -404,12 +412,21 @@ impl DraftView {
                 n => format!("{n} game files don’t read and aren’t listed:"),
             };
             area = area.child(note(count, cx).text_color(theme::colors(cx).error));
-            for (kind, broken) in &self.play.broken_games {
+            for (i, (kind, broken)) in self.play.broken_games.iter().enumerate() {
                 let place = match kind {
                     Games::Limited => self.set.name.clone(),
                     Games::Constructed => "the Play library".to_owned(),
                 };
-                area = area.child(note(format!("{} in {place}: {}", broken.file, broken.error), cx));
+                let line = note(format!("{} in {place}: {}", broken.file, broken.error), cx);
+                let id = (*kind == Games::Constructed).then(|| crate::game_view::broken_id(&broken.file)).flatten();
+                area = area.child(match id {
+                    Some(id) => row()
+                        .child(button(cx, ("delete-broken-game", i), "Delete", false, move |v, cx| {
+                            v.delete_library_game(&id, cx)
+                        }))
+                        .child(line),
+                    None => line,
+                });
             }
         }
         area
@@ -466,6 +483,41 @@ impl DraftView {
             );
         }
         area
+    }
+
+    /// Delete on Home's row of a library game (or a file of the library's
+    /// that doesn't read): through the constructed table, which closes it
+    /// first if it is open there. The notice offers Undo.
+    pub(crate) fn delete_library_game(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
+        let games = self.constructed.clone().ok_or_else(|| anyhow::anyhow!("Constructed needs the Play library."))?;
+        let deleted = games.update(cx, |games, cx| games.delete_game(id, cx))?;
+        self.notice = deleted.notice.clone();
+        self.undo_game = Some(deleted);
+        self.reload_home(cx);
+        Ok(())
+    }
+
+    /// Undo of Home's notice: the deleted library game `entry` back.
+    pub(crate) fn undo_library_game(&mut self, entry: &str, cx: &mut Context<Self>) -> Result<()> {
+        let games = self.constructed.clone().ok_or_else(|| anyhow::anyhow!("Constructed needs the Play library."))?;
+        let label = games.update(cx, |games, cx| games.restore_game(entry, cx))?;
+        self.undo_game = None;
+        self.notice = format!("Restored {label}.");
+        self.reload_home(cx);
+        Ok(())
+    }
+
+    /// Home's notice and the delete its Undo would take back, while it shows.
+    #[cfg(test)]
+    pub(crate) fn home_undo(&self) -> (String, Option<crate::game_view::Deleted>) {
+        let undo = self.undo_game.clone().filter(|deleted| deleted.notice == self.notice);
+        (self.notice.clone(), undo)
+    }
+
+    /// Home's games by ID, and how many files don't read.
+    #[cfg(test)]
+    pub(crate) fn home_games(&self) -> (Vec<String>, usize) {
+        (self.play.games.iter().map(|(_, game)| game.id.clone()).collect(), self.play.broken_games.len())
     }
 
     /// Opens a saved game of `kind` at its table.

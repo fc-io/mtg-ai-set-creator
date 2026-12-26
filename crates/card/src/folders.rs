@@ -121,12 +121,164 @@ pub fn tree_stamp(dir: &Path) -> Option<std::time::SystemTime> {
     Some(stamp)
 }
 
+/// How long after a read its folders' times can't yet tell a change from
+/// none, by the times' own grain: whole seconds (FAT keeps 2 s, HFS+ and
+/// some network shares 1 s; FAT may round up), and finer (Windows stamps a
+/// change with its clock's last tick, up to 15.6 ms old; exFAT keeps
+/// 10 ms), each with room ([`TreeStamps`]).
+const COARSE_WINDOW: std::time::Duration = std::time::Duration::from_millis(2100);
+const FINE_WINDOW: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// This computer's clocks, as the stamps use them; tests can pin the wall
+/// clock and move the monotonic one ahead ([`test_clock`]).
+fn wall_now() -> SystemTime {
+    #[cfg(test)]
+    if let Some(pinned) = test_clock::WALL.with(std::cell::Cell::get) {
+        return pinned;
+    }
+    SystemTime::now()
+}
+
+fn mono_now() -> std::time::Instant {
+    #[cfg(test)]
+    let now = test_clock::MONO.with(std::cell::Cell::get).unwrap_or_else(std::time::Instant::now)
+        + test_clock::AHEAD.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let now = std::time::Instant::now();
+    now
+}
+
+/// Tests only: the clocks the stamps read, and how many listings their
+/// checks made, for this thread.
+#[cfg(test)]
+pub(crate) mod test_clock {
+    use std::cell::Cell;
+    use std::path::Path;
+    use std::time::{Duration, Instant, SystemTime};
+
+    /// Pins this thread's clocks: the wall clock at `wall`, the monotonic
+    /// one where it is now (until [`ahead`]).
+    pub(crate) fn pin(wall: SystemTime) {
+        WALL.with(|at| at.set(Some(wall)));
+        MONO.with(|at| at.set(Some(Instant::now())));
+        AHEAD.with(|at| at.set(Duration::ZERO));
+    }
+
+    /// Moves this thread's monotonic clock `by` ahead.
+    pub(crate) fn ahead(by: Duration) {
+        AHEAD.with(|at| at.set(at.get() + by));
+    }
+
+    /// The listings checks made on this thread so far.
+    pub(crate) fn listings() -> usize {
+        LISTINGS.with(Cell::get)
+    }
+
+    /// Sets the modification time of `dir` and of every folder under it to
+    /// `time`: as a change made in the same tick as the last leaves them.
+    #[cfg(unix)]
+    pub(crate) fn set_folder_times(dir: &Path, time: SystemTime) {
+        for folder in std::iter::once(dir.to_path_buf()).chain(super::dirs_under(dir)) {
+            std::fs::File::open(&folder).unwrap().set_modified(time).unwrap();
+        }
+    }
+
+    thread_local! {
+        /// The wall clock, pinned.
+        pub(crate) static WALL: Cell<Option<SystemTime>> = const { Cell::new(None) };
+        /// The monotonic clock, pinned (time stands still for the stamps).
+        pub(crate) static MONO: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+        /// Added to the monotonic clock.
+        pub(crate) static AHEAD: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+        /// Listings a check of unchanged times made ([`super::TreeStamps::still`]).
+        pub(crate) static LISTINGS: Cell<usize> = const { Cell::new(0) };
+    }
+}
+
+/// Whether `time` is on a whole second: a disk whose times have that grain.
+fn whole_second(time: SystemTime) -> bool {
+    match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(since) => since.subsec_nanos() == 0,
+        Err(before) => before.duration().subsec_nanos() == 0,
+    }
+}
+
+/// The names under `dir` (not hidden ones, at any depth to [`MAX_DEPTH`],
+/// a link to a folder followed as [`files_under`] follows it), each with
+/// whether it is a folder, as one fingerprint; and, when `stamps` is given,
+/// each folder's modification time into it, `dir`'s first, each folder
+/// `stat`ed before it is listed. `None` if `dir` isn't there (when stamped).
+fn scan(dir: &Path, mut stamps: Option<&mut Vec<(PathBuf, SystemTime)>>) -> Option<u64> {
+    use std::hash::{Hash as _, Hasher as _};
+    fn into(
+        root: &Path,
+        dir: &Path,
+        depth: usize,
+        names: &mut Vec<(Vec<u8>, bool)>,
+        stamps: &mut Option<&mut Vec<(PathBuf, SystemTime)>>,
+    ) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if hidden(&entry.file_name()) {
+                continue;
+            }
+            let path = entry.path();
+            let is_dir = match entry.file_type() {
+                Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+                _ => path.is_dir(),
+            };
+            let rel = path.strip_prefix(root).unwrap_or(&path).as_os_str().as_encoded_bytes().to_vec();
+            names.push((rel, is_dir));
+            if is_dir {
+                if let Some(stamps) = stamps.as_deref_mut()
+                    && let Some(time) = TreeStamps::modified(&path)
+                {
+                    stamps.push((path.clone(), time));
+                }
+                into(root, &path, depth + 1, names, stamps);
+            }
+        }
+    }
+    if let Some(stamps) = stamps.as_deref_mut() {
+        stamps.push((dir.to_path_buf(), TreeStamps::modified(dir)?));
+    }
+    let mut names = Vec::new();
+    into(dir, dir, 0, &mut names, &mut stamps);
+    names.sort();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    names.hash(&mut hasher);
+    Some(hasher.finish())
+}
+
 /// The modification time of `dir` and of each folder under it when it was
 /// read. A file added, removed or renamed anywhere under `dir` changes one
 /// of them, and so does a folder made, removed or renamed (in its parent),
 /// so checking these folders alone, without listing them again, is the
-/// same as comparing [`tree_stamp`]s.
-struct TreeStamps(Vec<(PathBuf, SystemTime)>);
+/// same as comparing [`tree_stamp`]s: once the times are safely in the
+/// past. A disk stamps a change with a time of some grain (Windows with
+/// its clock's last tick, FAT to 2 s, HFS+ to 1 s), so a change made in
+/// the same grain as the newest time read leaves every time as it was. As
+/// git does for its index's "racy" entries, a read whose newest time is
+/// within [`COARSE_WINDOW`] or [`FINE_WINDOW`] (by the times' own grain) of
+/// this computer's clock, or ahead of it, also keeps the names under the
+/// folder ([`scan`]), and until a check made at least that long after the
+/// read finds the times and the names as they were, unchanged times are
+/// checked against the names again (a listing, never the caller's read).
+/// From then on a change can no longer leave the times as they were (a
+/// change after the newest time's grain has a newer time, whatever the
+/// clock of the disk, a share's server's included), and a check is a
+/// `stat` per folder again.
+struct TreeStamps {
+    folders: Vec<(PathBuf, SystemTime)>,
+    /// The names under the folder when read, and until when (this
+    /// computer's monotonic clock) a change could leave the times as they
+    /// were; `None` for times safely before the read.
+    racy: Option<(u64, std::time::Instant)>,
+    /// Set once a check after `racy`'s end found the names as they were.
+    settled: std::sync::atomic::AtomicBool,
+}
 
 impl TreeStamps {
     fn modified(dir: &Path) -> Option<SystemTime> {
@@ -135,27 +287,48 @@ impl TreeStamps {
 
     /// `dir` and every folder under it now; `None` if `dir` isn't there.
     fn read(dir: &Path) -> Option<Self> {
-        let mut stamps = vec![(dir.to_path_buf(), Self::modified(dir)?)];
-        for sub in dirs_under(dir) {
-            if let Some(time) = Self::modified(&sub) {
-                stamps.push((sub, time));
-            }
-        }
-        Some(TreeStamps(stamps))
+        let before = wall_now();
+        let mut folders = Vec::new();
+        let names = scan(dir, Some(&mut folders))?;
+        let after = mono_now();
+        let window = if folders.iter().all(|(_, time)| whole_second(*time)) { COARSE_WINDOW } else { FINE_WINDOW };
+        let newest = folders.iter().map(|(_, time)| *time).max()?;
+        // Too close to the read, or ahead of this computer's clock (a
+        // share's server's ahead): racy, for the window after the read.
+        let racy = newest.checked_add(window).is_none_or(|end| end > before).then_some((names, after + window));
+        Some(TreeStamps { folders, racy, settled: std::sync::atomic::AtomicBool::new(false) })
     }
 
-    /// Whether every folder is still there with the same time: a `stat` of
-    /// each folder, no listing.
+    /// Whether every folder is still there with the same time (a `stat`
+    /// of each folder, no listing), and, while the read is racy, the same
+    /// names under it (a listing).
     fn still(&self) -> bool {
-        self.0.iter().all(|(dir, time)| Self::modified(dir) == Some(*time))
+        use std::sync::atomic::Ordering::Relaxed;
+        if !self.folders.iter().all(|(dir, time)| Self::modified(dir) == Some(*time)) {
+            return false;
+        }
+        let Some((names, until)) = self.racy else { return true };
+        if self.settled.load(Relaxed) {
+            return true;
+        }
+        // Taken before the listing: a change after it can't leave the times
+        // as they were once it is past the window.
+        let now = mono_now();
+        #[cfg(test)]
+        test_clock::LISTINGS.with(|listings| listings.set(listings.get() + 1));
+        let same = scan(&self.folders[0].0, None) == Some(names);
+        if same && now >= until {
+            self.settled.store(true, Relaxed);
+        }
+        same
     }
 }
 
 /// What was read from folders, per folder, kept while the folder's
 /// [`tree_stamp`] is the same: an index of file names (the set's art, its
 /// part overrides) that is cheap enough to ask for on every render (a hit
-/// `stat`s the folder and its subfolders, [`TreeStamps`]). Hold one in a
-/// `static`.
+/// `stat`s the folder and its subfolders, [`TreeStamps`]; for a short while
+/// after a change, it lists them too). Hold one in a `static`.
 pub struct StampedCache<T> {
     entries: Mutex<BTreeMap<PathBuf, Stamped<T>>>,
 }

@@ -71,6 +71,24 @@ impl GameView {
                 self.resume_llm(cx);
                 Ok(())
             }
+            // The Games page's list, and its Delete and Undo as their
+            // buttons do: `delete=<n>` the nth game listed (`broken` the
+            // first file that doesn't read), `undo` the notice's Undo.
+            "home" => {
+                self.show_home();
+                Ok(())
+            }
+            "delete" => {
+                let id = match arg {
+                    "broken" => self.broken_games.first().and_then(|broken| pages::broken_id(&broken.file)),
+                    n => self.listed().0.get(n.parse::<usize>().unwrap_or(0)).map(|game| game.id.clone()),
+                };
+                self.delete_listed(&id.context("No such game.")?, cx)
+            }
+            "undo" => {
+                let entry = self.undoable().map(|deleted| deleted.entry.clone()).context("Nothing to undo.")?;
+                self.restore_listed(&entry, cx)
+            }
             "reopen" => {
                 let id = self.game.as_ref().map(|g| g.id.clone()).context("Open a game first.")?;
                 self.show_home();

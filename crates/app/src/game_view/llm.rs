@@ -312,7 +312,11 @@ impl GameView {
                     } else {
                         Err(anyhow!("The LLM opponent answered for the wrong seat."))
                     };
-                    if let Err(e) = result {
+                    // A game deleted meanwhile says so on its table, and
+                    // the move goes nowhere: not a failure of the move.
+                    if let Err(e) = result
+                        && !v.gone
+                    {
                         v.llm_failed(format!("The LLM opponent’s move didn’t fit the table: {e:#}"));
                     }
                     cx.notify();

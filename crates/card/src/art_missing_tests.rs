@@ -82,6 +82,27 @@ fn needs_art_follows_new_files() {
     assert!(!needs_art(dir.path(), &card));
 }
 
+/// An art file saved in the same tick as the art folder was last read (on
+/// Windows, within a few milliseconds; on a FAT or HFS+ disk, in the same
+/// second), which leaves the folder's time as it was: the card no longer
+/// needs art.
+#[cfg(unix)]
+#[test]
+fn needs_art_follows_a_file_saved_in_the_same_tick() {
+    use crate::folders::test_clock::{pin, set_folder_times};
+    let dir = set(&[("bolt.toml", "name = \"Lightning Bolt\"\n")], &[], &["art/lightning_bolt.png"]);
+    let card = Card::from_toml("name = \"Lightning Bolt\"\n").unwrap();
+    let tick =
+        std::time::SystemTime::now() - std::time::Duration::from_secs(3600) + std::time::Duration::from_millis(7);
+    pin(tick);
+    let art = dir.path().join("art");
+    set_folder_times(&art, tick);
+    assert!(needs_art(dir.path(), &card));
+    image::RgbImage::new(64, 48).save(art.join("lightning_bolt-2.png")).unwrap();
+    set_folder_times(&art, tick);
+    assert!(!needs_art(dir.path(), &card));
+}
+
 #[test]
 fn each_face_that_wants_art_is_checked_by_its_own_name() {
     let dfc = "name = \"Delver of Secrets\"\nlayout = \"transform\"\n\n[[faces]]\nname = \"Insectile Aberration\"\nart_prompt = \"A bug\"\n";

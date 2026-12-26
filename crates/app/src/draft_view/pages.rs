@@ -182,7 +182,14 @@ impl Render for DraftView {
             area = area.child(div().text_color(colors.error).child(error.clone()));
         }
         if !self.notice.is_empty() {
-            area = area.child(div().text_color(colors.text_accent).child(self.notice.clone()));
+            let mut line = row().child(div().text_color(colors.text_accent).child(self.notice.clone()));
+            // Home's Delete of a library game: Undo while its notice shows.
+            if let Some(deleted) = self.undo_game.as_ref().filter(|deleted| deleted.notice == self.notice) {
+                let entry = deleted.entry.clone();
+                line = line
+                    .child(button(cx, "undo-delete-game", "Undo", false, move |v, cx| v.undo_library_game(&entry, cx)));
+            }
+            area = area.child(line);
         }
         let content = div().flex().flex_1().min_h_0();
         let games = match self.games_of {

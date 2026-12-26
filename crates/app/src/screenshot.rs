@@ -14,6 +14,11 @@
 //! - `game:<command>` drives Play Mode's Games page: `game:open`,
 //!   then `game:quick`, `game:bot`, `game:mid`, `game:key=d`… (see
 //!   `crate::game_view::script`),
+//! - `cgame:<command>` drives the constructed Games page (the Play
+//!   library's) as `game:` drives the limited one: `cgame:open`,
+//!   `cgame:bot` (two library decks, the Non-LLM bot second),
+//!   `cgame:home`, `cgame:delete=0` (Delete on the first game listed,
+//!   `cgame:delete=broken` on a file that doesn't read), `cgame:undo`,
 //! - `draft:<command>` plays a local draft and arranges its deck area:
 //!   `draft:booster`, `draft:picks=12`, `draft:hover=offer:0`,
 //!   `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… (see
@@ -144,6 +149,13 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     let command = arg.to_string();
                     cx.update(|cx| match crate::workspace::play_mode(cx) {
                         Some((_, view)) => view.update(cx, |view, cx| view.screenshot_game(&command, cx)),
+                        None => eprintln!("screenshot: Play Mode isn't open"),
+                    });
+                }
+                ("cgame", _) => {
+                    let command = arg.to_string();
+                    cx.update(|cx| match crate::workspace::play_mode(cx) {
+                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_constructed(&command, cx)),
                         None => eprintln!("screenshot: Play Mode isn't open"),
                     });
                 }

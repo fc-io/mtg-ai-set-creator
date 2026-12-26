@@ -182,11 +182,36 @@ pub fn load(root: &Path) -> Result<Vec<Game>> {
     Ok(games)
 }
 
+/// A game saved with [`save_existing`] whose file isn't there any more:
+/// deleted (moved to an archive) in another window, or by a sync.
+#[derive(Debug)]
+pub struct Gone;
+
+impl std::fmt::Display for Gone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the game's file was deleted")
+    }
+}
+
+impl std::error::Error for Gone {}
+
+/// [`save`] of a game already saved before: refused with [`Gone`] when its
+/// file isn't there any more, so a move or a flag saved after the game
+/// was deleted never brings it back.
+pub fn save_existing(root: &Path, g: &Game) -> Result<()> {
+    save_with(root, g, true)
+}
+
 /// The log on disk only ever grows: a save that would drop or rewrite an
 /// entry another window recorded is refused. Closing or reopening the
 /// game ([`Game::closed`]) is the one other change a save may make: it
 /// flips either way, as the players choose.
 pub fn save(root: &Path, g: &Game) -> Result<()> {
+    save_with(root, g, false)
+}
+
+/// [`save`], or [`save_existing`] when `existing`.
+fn save_with(root: &Path, g: &Game, existing: bool) -> Result<()> {
     check_id(&g.id)?;
     let mut bytes = serde_json::to_vec_pretty(&Record { version: VERSION, game: g })?;
     bytes.push(b'\n');
@@ -202,7 +227,11 @@ pub fn save(root: &Path, g: &Game) -> Result<()> {
         fs::create_dir(&dir)?;
     }
     let path = dir.join(format!("{}.json", g.id));
-    if let Some(old) = read_file(&path, &g.id).with_context(|| format!("Cannot replace {DIR}/{}.json", g.id))? {
+    let old = read_file(&path, &g.id).with_context(|| format!("Cannot replace {DIR}/{}.json", g.id))?;
+    if existing && old.is_none() {
+        return Err(Gone.into());
+    }
+    if let Some(old) = old {
         let same = g.seed == old.seed
             && g.first == old.first
             && g.players == old.players

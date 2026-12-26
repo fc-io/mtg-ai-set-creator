@@ -174,7 +174,10 @@ impl GameView {
                 v.assist.asking = None;
                 v.assist.job = None;
                 let result = reply.and_then(|text| v.take_answer(ask, &model, &text, cx));
-                if let Err(e) = result {
+                // A game deleted meanwhile says so on its table instead.
+                if let Err(e) = result
+                    && !v.gone
+                {
                     v.error = Some(format!("The {} couldn’t answer: {e:#}", ask.role().label()));
                 }
                 v.next_ask(cx);

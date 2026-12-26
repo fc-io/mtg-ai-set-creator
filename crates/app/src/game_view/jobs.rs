@@ -75,7 +75,10 @@ impl GameView {
                     } else {
                         Err(anyhow!("The bot answered for the wrong seat."))
                     };
-                    if let Err(e) = result {
+                    // A game deleted meanwhile says so on its table instead.
+                    if let Err(e) = result
+                        && !this.gone
+                    {
                         this.busy = false;
                         this.error = Some(format!("The Non-LLM bot’s move didn’t fit the table: {e:#}"));
                     }

@@ -428,6 +428,18 @@ that doesn't read (a newer version's, a hand edit, a half-synced copy)
 is named on the Games page and on Home with why, and the other games
 are listed as usual.
 
+**Deleting a game.** A constructed game, and a file of the Play
+library's that doesn't read, has **Delete** on its row on the Games page
+and on Home: the file moves into the library's archive (committed to its
+history, never removed outright), and the notice's **Undo** brings it
+back; later, **Restore** under **Recently Deleted** at the bottom of the
+constructed Games page does. A game open at its table closes first, and a
+bot's move or a judge's answer still on its way is dropped; a window
+where it is open elsewhere stops its table and says so, and never saves
+it again. A limited game is a file of its set: delete it from the
+editor's file tree (`games/<id>.json`, Move to Archive) and bring it back
+from **Set ▸ Archive**.
+
 ## Constructed
 
 Constructed decks belong to no set: they are files in the Play library's

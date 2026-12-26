@@ -109,6 +109,9 @@ pub struct DraftView {
     epoch: u64,
     error: Option<String>,
     notice: String,
+    /// The library game Home's Delete moved to the archive last: Undo
+    /// brings it back while `notice` still says so.
+    undo_game: Option<crate::game_view::Deleted>,
     /// The selected offer, for Enter and Shift+Enter.
     focus: Option<Id>,
     seat: usize,
@@ -211,6 +214,7 @@ impl DraftView {
             epoch: 0,
             error: None,
             notice: String::new(),
+            undo_game: None,
             focus: None,
             seat: 0,
             compare: 1,
@@ -363,6 +367,17 @@ impl DraftView {
             self.open_games(cx);
         } else if let Some(game) = &self.game {
             game.update(cx, |game, cx| game.script(command, cx));
+        }
+        cx.notify();
+    }
+    /// A `cgame:<command>` screenshot step: `open` shows the constructed
+    /// Games page, anything else goes to its table ([`GameView::script`]).
+    #[cfg(feature = "screenshot")]
+    pub(crate) fn screenshot_constructed(&mut self, command: &str, cx: &mut Context<Self>) {
+        if command == "open" {
+            self.open_constructed_games(cx);
+        } else if let Some(games) = &self.constructed {
+            games.update(cx, |games, cx| games.script(command, cx));
         }
         cx.notify();
     }
