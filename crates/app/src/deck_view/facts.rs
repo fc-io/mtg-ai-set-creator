@@ -201,7 +201,7 @@ impl DeckView {
             ),
             cx,
         ));
-        let mut panel = panel(cx).id("deck-facts").mx_4().mt_3().gap_2().child(
+        let mut panel = panel(cx).id("deck-facts").gap_2().child(
             row()
                 .gap_6()
                 .items_start()
@@ -363,7 +363,9 @@ impl DeckView {
         let center = width - rail.unwrap_or(0.);
         // The deck area's padding and its panels'.
         let available = center - 2. * 16. * z - 2. * 12. * z - 4.;
-        let mut scroll = stack().p_4().gap_3();
+        // The facts scroll with the sections, as the set's pages and the
+        // draft's deck builder do.
+        let mut scroll = stack().p_4().gap_3().child(self.facts_panel(cx));
         if !self.hand.is_empty() {
             scroll = scroll.child(self.hand_view(available, window, cx));
         }
@@ -371,25 +373,14 @@ impl DeckView {
         if rail.is_none() {
             scroll = scroll.child(self.notes_box(cx));
         }
-        // The facts stay in view, on a band of their own with a rule under
-        // it: the sections scroll below, never under them.
-        let c = theme::colors(cx);
-        let facts = div()
-            .flex_none()
-            .pb_3()
-            .border_b_1()
-            .border_color(c.border)
-            .bg(c.editor_background)
-            .child(self.facts_panel(cx));
-        let middle = div().flex().flex_col().flex_1().min_w_0().min_h_0().child(facts).child(
-            div()
-                .id("deck-scroll")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&self.deck_scroll)
-                .child(scroll.child(div().h(pt(24.)))),
-        );
+        let middle = div()
+            .id("deck-scroll")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.deck_scroll)
+            .child(scroll.child(div().h(pt(24.))));
         let mut body = div().flex().flex_row().flex_1().min_h_0().child(middle);
         if let Some(rail) = rail {
             body = body.child(self.rail(rail, window, cx));

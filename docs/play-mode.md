@@ -582,7 +582,7 @@ to the main deck). A stack's right-click menu has **Add One**, **Remove
 One**, **Remove All**, **Move to** each other section (**Move One …** and
 **Move All …** with several copies) and **Edit Card**.
 
-Always in view above the sections: the main deck's and the sideboard's
+At the top, scrolling with the sections: the main deck's and the sideboard's
 counts, lands and creatures, the mana curve, the spells by color, and
 hints: a card that isn't **legal** in the format (in red: its set isn't
 one of the format's), more than four copies of a card, a main deck under
