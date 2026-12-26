@@ -173,7 +173,8 @@ impl Render for DraftView {
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text)
             .bg(colors.editor_background)
-            .child(nav.flex_none())
+            // The start screen has nothing to go to but its two choices.
+            .children((self.page != Page::Start).then(|| nav.flex_none()))
             .child(content)
             .children(self.floating_preview(window, cx))
     }

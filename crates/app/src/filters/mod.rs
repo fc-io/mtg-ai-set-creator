@@ -38,6 +38,11 @@ pub struct FilterState {
 }
 
 impl FilterState {
+    /// Its folder is `root` now (a format renamed), its filter with it.
+    pub fn set_root(&mut self, root: &Path) {
+        self.root = root.to_path_buf();
+    }
+
     /// The filter `root` had last time.
     pub fn load(root: &Path) -> FilterState {
         FilterState {

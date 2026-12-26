@@ -239,6 +239,13 @@ impl Workspace {
             Some(TabItem::Card(tab)) if tab.read(cx).view() == crate::card_tab::CardView::Toml => {
                 tab.read(cx).focus_handle(cx).focus(window, cx);
             }
+            // A deck's own keys (H, Escape), the workspace's around them.
+            Some(TabItem::Card(tab)) if tab.read(cx).deck().is_some() => {
+                let deck = tab.read(cx).deck().cloned();
+                if let Some(deck) = deck {
+                    deck.focus_handle(cx).focus(window, cx);
+                }
+            }
             _ => self.focus_handle.focus(window, cx),
         }
         cx.notify();
@@ -289,7 +296,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(pane_ix) = self.pane_ix(pane) else { return };
+        let indices = self.closable(pane, indices, cx);
+        let Some(pane_ix) = self.pane_ix(pane).filter(|_| !(self.is_constructed() && indices.is_empty())) else {
+            return;
+        };
         for &ix in &indices {
             if let Some(TabItem::Card(tab)) = self.panes[pane_ix].tabs.get(ix).map(|tab| &tab.item) {
                 let tab = tab.clone();
@@ -459,6 +469,10 @@ impl Workspace {
                 let page = view.read(cx).page();
                 self.new_setup(page, window, cx)
             }
+            TabItem::FormatCards(view) => {
+                let folder = view.read(cx).folder().to_owned();
+                self.new_format_cards(&folder, window, cx)?
+            }
         })
     }
 
@@ -501,6 +515,9 @@ impl Workspace {
         let pane = self.active_pane;
         let all: Vec<usize> = (0..self.pane().len()).collect();
         self.remember_closed(pane, &all, cx);
+        if self.closable(pane, all.clone(), cx).len() < all.len() {
+            return;
+        }
         if self.panes.len() > 1 {
             self.remove_pane(pane, window, cx);
         } else {

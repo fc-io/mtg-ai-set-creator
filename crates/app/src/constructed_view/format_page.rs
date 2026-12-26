@@ -1,14 +1,15 @@
 //! A format's `format.toml`, as a page (as the editor's `set.toml` has
 //! one): its name (Enter renames it, and its folder), its sets (each a
-//! toggle), where its file is and the file as it reads. And the New
-//! Format / Edit Sets dialog over the view: pick the sets; a new format is
-//! named after them ("SWE + NOR"), renamable from then on.
-use super::*;
+//! toggle) and where its file is: the Preview of the file's tab
+//! (`card_tab/play.rs`), whose TOML is beside it.
+use card::play::{Format, Library};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::*;
+
 use crate::theme;
 use crate::zoom::pt;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::Input;
-use gpui_kit::prelude::FluentBuilder as _;
 
 pub(crate) enum FormatPageEvent {
     Rename(String),
@@ -75,7 +76,7 @@ impl FormatPage {
 }
 
 /// A set's toggle: ✓ when picked; a missing set can't be picked.
-fn set_toggle(id: impl Into<ElementId>, set: &card::play::KnownSet, on: bool, cx: &App) -> Stateful<Div> {
+pub(crate) fn set_toggle(id: impl Into<ElementId>, set: &card::play::KnownSet, on: bool, cx: &App) -> Stateful<Div> {
     let c = theme::colors(cx);
     let missing = set.is_missing();
     let label = format!("{} {}{}", if on { "✓" } else { "+" }, set.label(), if missing { " (missing)" } else { "" });
@@ -133,109 +134,6 @@ impl Render for FormatPage {
         }
         page =
             page.child(div().text_color(c.text_muted).child("Sets: the cards its decks are built from")).child(toggles);
-        let text = std::fs::read_to_string(self.library.root().join(&rel)).unwrap_or_default();
-        page = page.child(
-            div()
-                .mt_2()
-                .p_3()
-                .rounded(pt(6.))
-                .border_1()
-                .border_color(c.border)
-                .bg(c.panel_background)
-                .font_family(theme::BUFFER_FONT_FAMILY)
-                .child(crate::selectable::text("format-toml-text", text)),
-        );
         div().id("format-page").size_full().overflow_y_scroll().bg(c.editor_background).child(page)
-    }
-}
-
-impl ConstructedView {
-    /// The New Format (or Edit Sets) dialog, over the view.
-    pub(super) fn render_dialog(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = theme::colors(cx);
-        let Some(dialog) = &self.dialog else { return div() };
-        let title = match &dialog.editing {
-            Some(folder) => {
-                format!("Edit Sets of {}", self.format(folder).map_or(folder.as_str(), |f| f.name.as_str()))
-            }
-            None => "New Format".to_owned(),
-        };
-        let mut toggles = div().flex().flex_row().flex_wrap().gap_2();
-        for (i, set) in self.sets.list().iter().enumerate() {
-            let on = dialog.codes.contains(&set.code);
-            let code = set.code.clone();
-            let missing = set.is_missing();
-            toggles =
-                toggles.child(set_toggle(("dialog-set", i), set, on, cx).on_click(cx.listener(move |v, _, _, cx| {
-                    if let Some(dialog) = v.dialog.as_mut() {
-                        if on {
-                            dialog.codes.retain(|c| *c != code);
-                        } else if !missing {
-                            dialog.codes.push(code.clone());
-                        }
-                    }
-                    cx.notify();
-                })));
-        }
-        if self.sets.list().is_empty() {
-            toggles =
-                toggles.child(div().text_color(c.text_placeholder).child("No sets yet: open one in an editor window."));
-        }
-        let name = card::play::auto_name(&dialog.codes);
-        let editing = dialog.editing.clone();
-        let say = match &editing {
-            Some(_) => "A format still named after its sets is named after its new ones.".to_owned(),
-            None => format!("It is called {name}; rename it from its right-click menu or its format.toml."),
-        };
-        let ok = crate::ui::small_button("dialog-ok", if editing.is_some() { "Save" } else { "Create Format" }, cx)
-            .py_1()
-            .px_3()
-            .on_click(cx.listener(move |v, _, _, cx| {
-                let codes = v.dialog.as_ref().map(|d| d.codes.clone()).unwrap_or_default();
-                let result = match &editing {
-                    Some(folder) => v.set_format_sets(folder, &codes, cx),
-                    None => v.new_format(&codes, None, cx).map(drop),
-                };
-                if let Err(err) = result {
-                    v.error = Some(format!("{err:#}"));
-                }
-                cx.notify();
-            }));
-        let cancel = crate::ui::small_button("dialog-cancel", "Cancel", cx).py_1().px_3().on_click(cx.listener(
-            |v, _, _, cx| {
-                v.dialog = None;
-                cx.notify();
-            },
-        ));
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_start()
-            .justify_center()
-            .pt(pt(80.))
-            .bg(hsla(0., 0., 0., 0.35))
-            .child(
-                div()
-                    .id("sets-dialog")
-                    .debug_selector(|| "sets-dialog".to_owned())
-                    .w(pt(560.))
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .p_5()
-                    .rounded(pt(8.))
-                    .border_1()
-                    .border_color(c.border)
-                    .bg(c.panel_background)
-                    .shadow_lg()
-                    .child(div().text_size(pt(17.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(div().text_color(c.text_muted).child("Pick the sets whose cards its decks are built from."))
-                    .child(toggles)
-                    .child(div().text_color(c.text_muted).child(say))
-                    .child(div().flex().flex_row().gap_2().justify_end().child(cancel).when(true, |el| el.child(ok))),
-            )
     }
 }

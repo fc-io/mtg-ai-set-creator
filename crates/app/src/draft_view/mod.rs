@@ -144,7 +144,9 @@ pub struct DraftView {
     games_of: sets::Games,
     play: sets::Play,
     /// Constructed's view on the Decks page; none without a library.
-    constructed_view: Option<Entity<crate::constructed_view::ConstructedView>>,
+    constructed_view: Option<Entity<crate::workspace::Workspace>>,
+    /// Its window, once Constructed is mounted.
+    window: Option<AnyWindowHandle>,
     /// What each page answers when the window is asked to close
     /// ([`Self::close_checks`]).
     close_checks: Vec<CloseCheck>,
@@ -171,7 +173,11 @@ impl DraftView {
 pub(crate) type CloseCheck = std::rc::Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 
 impl Focusable for DraftView {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        // Constructed's keys are its workspace's.
+        if let Some(view) = self.shown_constructed() {
+            return view.focus_handle(cx);
+        }
         self.keys.clone()
     }
 }
@@ -244,6 +250,7 @@ impl DraftView {
             games_of: Default::default(),
             play: Default::default(),
             constructed_view: None,
+            window: None,
             close_checks: Vec::new(),
         };
         view.set_games(cx);

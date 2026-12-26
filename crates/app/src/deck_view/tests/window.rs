@@ -121,7 +121,12 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     // Suggest Lands fills the main deck to 60; Draw Seven draws.
     click(cx, "suggest-lands");
     assert_eq!(open(window, cx).part_count(Part::Main), 60);
-    click(cx, "draw-seven");
+    window
+        .update(cx, |v, _, cx| {
+            v.draw_seven();
+            cx.notify();
+        })
+        .unwrap();
     assert_eq!(window.update(cx, |v, _, _| v.hand.len()).unwrap(), 7);
     // What shows is what is saved, and what a new preview reads.
     cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));

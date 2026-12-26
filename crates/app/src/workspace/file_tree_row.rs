@@ -40,6 +40,78 @@ pub(super) struct TreeFrame {
 }
 
 impl Workspace {
+    /// What every file's and folder's row has, a set's and a library's: its
+    /// height and indent, the active tab's highlight, the keys' outline and
+    /// the click.
+    pub(super) fn tree_row_base(
+        &self,
+        frame: &TreeFrame,
+        ix: usize,
+        entry: &Entry,
+        renaming: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colors = theme::colors(cx);
+        let (path, is_dir) = (entry.path.clone(), entry.is_dir);
+        let selected = frame.active_path.as_ref() == Some(&path);
+        // The keys' row: an outline, apart from the active tab's
+        // highlight (dimmer while the tree hasn't the keys).
+        let key_selected = self.tree_selected.as_ref() == Some(&path);
+        let tree_focused = self.tree_focus.is_focused(window);
+        div()
+            .id(("tree-row", ix))
+            // The list lays a row out on its own: as wide as the tree.
+            .w_full()
+            .debug_selector({
+                let name = file_name(&path).to_string();
+                move || format!("tree-row {name}")
+            })
+            .group("tree-row")
+            .relative()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .h(TREE_ROW_HEIGHT)
+            // A name that can't be used says why under the field.
+            .when(renaming, |el| el.h_auto().min_h(TREE_ROW_HEIGHT))
+            .pl(px(10. + entry.depth as f32 * 14.))
+            .pr_1()
+            .text_size(theme::TEXT_UI_SIZE)
+            .text_color(if selected { colors.text } else { colors.text_muted })
+            .when(selected, |el| el.bg(colors.ghost_element_selected).border_l_2().border_color(colors.border_focused))
+            .hover(|el| el.bg(colors.ghost_element_hover))
+            .cursor_pointer()
+            .when(key_selected, |el| {
+                el.child(div().absolute().top_0().left_0().size_full().border_1().border_color(if tree_focused {
+                    colors.border_focused
+                } else {
+                    colors.border_variant
+                }))
+            })
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                this.click_row(path.clone(), is_dir, event.click_count(), window, cx)
+            }))
+    }
+
+    /// A row's name, what the search matched in it highlighted.
+    pub(super) fn tree_row_label(&self, name: String, query: Option<&tree_filter::Query>, cx: &App) -> AnyElement {
+        let ranges = query.map(|query| tree_filter::highlights(&name, query)).unwrap_or_default();
+        let highlight = HighlightStyle {
+            color: Some(theme::colors(cx).text_accent),
+            font_weight: Some(FontWeight::SEMIBOLD),
+            ..Default::default()
+        };
+        div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .child(StyledText::new(name).with_highlights(ranges.into_iter().map(|r| (r, highlight))))
+            .into_any_element()
+    }
+
     /// Row `ix` of the tree.
     pub(super) fn render_tree_row(
         &self,
@@ -111,7 +183,10 @@ impl Workspace {
         let key_selected = self.tree_selected.as_deref() == Some(entry.path.as_path());
         let path = entry.path.clone();
         if let Some(v) = super::set_views::Virtual::of(root, &path) {
-            return self.render_virtual_row(ix, v, path, selected, key_selected, tree_focused, cx);
+            return self.render_virtual_row(ix, v, entry, selected, key_selected, tree_focused, cx);
+        }
+        if self.is_constructed() {
+            return self.render_library_row(frame, ix, entry, window, cx);
         }
         let is_dir = entry.is_dir;
         let is_set_file = path == *set_file;
@@ -136,47 +211,10 @@ impl Workspace {
         let renaming = rename_field.is_some();
         let label = match rename_field {
             Some(field) => field,
-            None => {
-                let name = file_name(&entry.path);
-                let ranges = query.as_ref().map(|q| tree_filter::highlights(&name, q)).unwrap_or_default();
-                let highlight = HighlightStyle {
-                    color: Some(colors.text_accent),
-                    font_weight: Some(FontWeight::SEMIBOLD),
-                    ..Default::default()
-                };
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(StyledText::new(name).with_highlights(ranges.into_iter().map(|r| (r, highlight))))
-                    .into_any_element()
-            }
+            None => self.tree_row_label(file_name(&entry.path), query.as_ref(), cx),
         };
-        let row = div()
-            .id(("tree-row", ix))
-            // The list lays a row out on its own: as wide as the tree.
-            .w_full()
-            .debug_selector({
-                let name = file_name(&path).to_string();
-                move || format!("tree-row {name}")
-            })
-            .group("tree-row")
-            .relative()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .h(TREE_ROW_HEIGHT)
-            // A name that can't be used says why under the field.
-            .when(renaming, |el| el.h_auto().min_h(TREE_ROW_HEIGHT))
-            .pl(px(10. + entry.depth as f32 * 14.))
-            .pr_1()
-            .text_size(theme::TEXT_UI_SIZE)
-            .text_color(if selected { colors.text } else { colors.text_muted })
-            .when(selected, |el| el.bg(colors.ghost_element_selected).border_l_2().border_color(colors.border_focused))
-            .hover(|el| el.bg(colors.ghost_element_hover))
-            .cursor_pointer()
+        let row = self
+            .tree_row_base(frame, ix, entry, renaming, window, cx)
             .when(in_drop_target, |el| el.bg(colors.ghost_element_hover))
             .when(is_drop_target, |el| el.bg(colors.ghost_element_active).text_color(colors.text))
             .when(movable, |el| {
@@ -208,19 +246,6 @@ impl Workspace {
                     }
                 }))
             })
-            .when(key_selected, |el| {
-                el.child(div().absolute().top_0().left_0().size_full().border_1().border_color(if tree_focused {
-                    colors.border_focused
-                } else {
-                    colors.border_variant
-                }))
-            })
-            .on_click(cx.listener({
-                let path = path.clone();
-                move |this, event: &ClickEvent, window, cx| {
-                    this.click_row(path.clone(), is_dir, event.click_count(), window, cx)
-                }
-            }))
             .child({
                 let icon = file_icon(&entry.path, is_dir, is_card, open);
                 let name = file_name(&path).to_string();

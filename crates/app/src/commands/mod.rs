@@ -18,19 +18,19 @@
 //! Recently run commands float to the top of the palette ([`History`],
 //! kept beside the recent sets).
 
-use std::path::PathBuf;
-
 use gpui_kit::*;
-use serde::{Deserialize, Serialize};
 
 use card::fresh::FreshField;
 
 use crate::workspace::*;
 use MenuBar::{
-    App as AppMenu, Card as CardMenu, Edit, File, GitHub, Help, Play as PlayMenu, Print as PrintMenu, Set,
-    View as ViewMenu, Window,
+    App as AppMenu, Card as CardMenu, Edit, File, Format as FormatMenu, GitHub, Help, Play as PlayMenu,
+    Print as PrintMenu, Set, View as ViewMenu, Window,
 };
 use gpui_kit::component::input;
+
+mod history;
+pub use history::History;
 
 /// When a command applies: the palette leaves out the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +38,11 @@ pub enum When {
     Always,
     /// The active tab is a card file.
     Card,
+    /// The active tab is a card file or, in Constructed, a deck or a
+    /// `format.toml`: a file with a Preview and its TOML.
+    Views,
+    /// The active tab is a card file or a deck: its Preview has a sidebar.
+    Sidebar,
     /// The set still has the older `cards/` or `art/` folder.
     LegacyFolders,
     /// Never in the palette: a menu item only (the palette itself).
@@ -48,6 +53,13 @@ pub enum When {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Scope {
     pub card: bool,
+    /// In Constructed: a deck.
+    pub deck: bool,
+    /// In Constructed: a `format.toml`.
+    pub format_file: bool,
+    /// In Constructed: there is a format to act on (the active tab's, or
+    /// the only one).
+    pub format: bool,
     pub legacy_folders: bool,
 }
 
@@ -56,10 +68,21 @@ impl When {
         match self {
             When::Always => true,
             When::Card => scope.card,
+            When::Views => scope.card || scope.deck || scope.format_file,
+            When::Sidebar => scope.card || scope.deck,
             When::LegacyFolders => scope.legacy_folders,
             When::MenuOnly => false,
         }
     }
+}
+
+/// Which windows have a command: a set's editor, Play Mode's Constructed
+/// (the same workspace on the Play library), or both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Set,
+    Constructed,
+    Both,
 }
 
 /// What the active card tab's card allows, as its sidebar decides
@@ -115,6 +138,8 @@ impl CardFacts {
 pub struct MenuState {
     /// An independent simulator window, and whether it's in full screen.
     pub draft_fullscreen: Option<bool>,
+    /// Constructed, and whether its window (Play Mode's) is in full screen.
+    pub constructed: Option<bool>,
     pub scope: Scope,
     /// The active card tab's card, when `scope.card`.
     pub card: CardFacts,
@@ -173,6 +198,8 @@ pub enum MenuBar {
     File,
     Edit,
     View,
+    /// Constructed's formats and decks (`workspace/constructed/`).
+    Format,
     Card,
     Set,
     Print,
@@ -184,11 +211,12 @@ pub enum MenuBar {
 }
 
 impl MenuBar {
-    pub const ALL: [MenuBar; 11] = [
+    pub const ALL: [MenuBar; 12] = [
         MenuBar::App,
         MenuBar::File,
         MenuBar::Edit,
         MenuBar::View,
+        MenuBar::Format,
         MenuBar::Card,
         MenuBar::Set,
         MenuBar::Print,
@@ -215,6 +243,7 @@ impl MenuBar {
             MenuBar::File => "File",
             MenuBar::Edit => "Edit",
             MenuBar::View => "View",
+            MenuBar::Format => "Format",
             MenuBar::Card => "Card",
             MenuBar::Set => "Set",
             MenuBar::Print => "Print",
@@ -250,6 +279,9 @@ pub struct Command {
     /// "Card: Duplicate": the part before the colon is its context.
     pub name: &'static str,
     pub when: When,
+    /// The windows that have it: a set's editor unless it says otherwise,
+    /// so a new command of a set's never shows in Constructed.
+    pub place: Place,
     pub action: fn() -> Box<dyn Action>,
     /// Its menu item, if it has one.
     pub menu: Option<MenuSpot>,
@@ -268,10 +300,31 @@ fn always(_: &MenuState) -> bool {
 }
 
 const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>) -> Command {
-    Command { name, when, action, menu: None, shown: always, enabled: always, needs: None }
+    Command { name, when, place: Place::Set, action, menu: None, shown: always, enabled: always, needs: None }
 }
 
 impl Command {
+    /// In a set's editor and in Constructed.
+    const fn both(mut self) -> Command {
+        self.place = Place::Both;
+        self
+    }
+
+    /// In Constructed only.
+    const fn constructed(mut self) -> Command {
+        self.place = Place::Constructed;
+        self
+    }
+
+    /// Whether the window `state` is of has it.
+    fn here(&self, state: &MenuState) -> bool {
+        match self.place {
+            Place::Both => true,
+            Place::Set => state.constructed.is_none(),
+            Place::Constructed => state.constructed.is_some(),
+        }
+    }
+
     /// Puts the command in `menu`, at `order`.
     const fn menu(mut self, menu: MenuBar, order: u16) -> Command {
         self.menu = Some(MenuSpot { menu, order, separated: false, label: None, submenu: None, os_action: None });
@@ -356,13 +409,13 @@ impl Command {
 
     /// Whether the palette offers it.
     pub fn applies(&self, state: &MenuState) -> bool {
-        self.when.applies(state.scope) && (self.shown)(state) && (self.enabled)(state)
+        self.here(state) && self.when.applies(state.scope) && (self.shown)(state) && (self.enabled)(state)
     }
 
     /// Its menu item: `None` hidden, else whether it is enabled. A
     /// menu-only item ([`When::MenuOnly`]) is always enabled.
     pub fn menu_item_state(&self, state: &MenuState) -> Option<bool> {
-        if !(self.shown)(state) {
+        if !self.here(state) || !(self.shown)(state) {
             return None;
         }
         let applies = self.when == When::MenuOnly || self.when.applies(state.scope);
@@ -388,6 +441,10 @@ impl Command {
                 label
                     .replace(" ({zoom})", &zoom)
                     .replace("{app}", crate::build_info::current().full_name())
+                    .replace(
+                        "{fullscreen}",
+                        if state.constructed == Some(true) { "Exit Full Screen" } else { "Enter Full Screen" },
+                    )
                     .replace("{side}", state.card.flip_label())
                     .replace("{language}", state.language.as_deref().unwrap_or("the Set's Language"))
             }
@@ -407,7 +464,7 @@ pub static COMMANDS: &[Command] = &[
         .label("Set Overview"),
     command("Set: Edit Goals", When::Always, || Box::new(EditGoals)).menu(Set, 11),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(Set, 5),
-    command("File: Go to File…", When::Always, || Box::new(GoToFile)).menu(File, 50),
+    command("File: Go to File…", When::Always, || Box::new(GoToFile)).menu(File, 50).both(),
     // Magic Set Editor (docs/mse.md)
     command("File: Import Magic Set Editor Set (.mse-set)…", When::Always, || Box::new(ImportMse))
         .menu(File, 60)
@@ -525,11 +582,14 @@ pub static COMMANDS: &[Command] = &[
         .label("Sign Out ({user})")
         .shown_if(|s| s.signed_in()),
     // Filters
-    command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)),
+    command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)).both(),
     command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 37).separated(),
     command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 38),
     // Card
-    command("Card: Toggle Preview / TOML", When::Card, || Box::new(ToggleCardView)).menu(ViewMenu, 45).separated(),
+    command("Card: Toggle Preview / TOML", When::Views, || Box::new(ToggleCardView))
+        .menu(ViewMenu, 45)
+        .separated()
+        .both(),
     command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)).menu(CardMenu, 10),
     command("Card: Rename File…", When::Card, || Box::new(RenameCard)).menu(CardMenu, 20),
     command("Card: Move to Archive", When::Card, || Box::new(ArchiveCard)).menu(CardMenu, 30),
@@ -637,13 +697,19 @@ pub static COMMANDS: &[Command] = &[
     command("Agent: Make a Variant", When::Card, || Box::new(AgentMakeVariant)).needs_ai(),
     command("Agent: Write Flavor Text from the Lore", When::Card, || Box::new(AgentLoreFlavorText)).needs_ai(),
     command("Agent: Link Card to Lore", When::Card, || Box::new(AgentLinkToLore)).needs_ai(),
-    command("Agent: Focus Input", When::Always, || Box::new(FocusAgent)).menu(ViewMenu, 120).label("Focus Agent"),
+    command("Agent: Focus Input", When::Always, || Box::new(FocusAgent))
+        .menu(ViewMenu, 120)
+        .label("Focus Agent")
+        .both(),
     // View
-    command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10),
-    command("View: Zoom In", When::Always, || Box::new(ZoomIn)).menu(ViewMenu, 70),
-    command("View: Zoom Out", When::Always, || Box::new(ZoomOut)).menu(ViewMenu, 80),
-    command("View: Actual Size", When::Always, || Box::new(ResetZoom)).menu(ViewMenu, 90).label("Actual Size ({zoom})"),
-    command("View: Toggle Card Sidebar", When::Card, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50),
+    command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10).both(),
+    command("View: Zoom In", When::Always, || Box::new(ZoomIn)).menu(ViewMenu, 70).both(),
+    command("View: Zoom Out", When::Always, || Box::new(ZoomOut)).menu(ViewMenu, 80).both(),
+    command("View: Actual Size", When::Always, || Box::new(ResetZoom))
+        .menu(ViewMenu, 90)
+        .label("Actual Size ({zoom})")
+        .both(),
+    command("View: Toggle Card Sidebar", When::Sidebar, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50).both(),
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
         .menu(CardMenu, 50)
         .separated()
@@ -651,59 +717,87 @@ pub static COMMANDS: &[Command] = &[
         .enabled_if(|s| s.card.has_back),
     command("View: Rotate Card Clockwise", When::Card, || Box::new(RotateClockwise)).menu(CardMenu, 60),
     command("View: Rotate Card Counterclockwise", When::Card, || Box::new(RotateCounterclockwise)).menu(CardMenu, 70),
-    command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock)).menu(ViewMenu, 20).separated(),
-    command("View: Focus Project Panel", When::Always, || Box::new(FocusProjectPanel)).menu(ViewMenu, 25),
-    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30),
-    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated(),
-    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110),
-    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)).menu(File, 140).separated(),
+    command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock))
+        .menu(ViewMenu, 20)
+        .separated()
+        .both(),
+    command("View: Focus Project Panel", When::Always, || Box::new(FocusProjectPanel)).menu(ViewMenu, 25).both(),
+    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30).both(),
+    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated().both(),
+    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110).both(),
+    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)).menu(File, 140).separated().both(),
     // Tabs and panes (workspace/panes.rs)
-    command("Tab: Close Others", When::Always, || Box::new(CloseOtherTabs)),
-    command("Tab: Close Left", When::Always, || Box::new(CloseTabsToTheLeft)),
-    command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)),
-    command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)),
-    command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150),
+    command("Tab: Close Others", When::Always, || Box::new(CloseOtherTabs)).both(),
+    command("Tab: Close Left", When::Always, || Box::new(CloseTabsToTheLeft)).both(),
+    command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)).both(),
+    command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)).both(),
+    command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150).both(),
     command("Tab: Reopen Closed Tab", When::Always, || Box::new(ReopenClosedTab))
         .menu(File, 145)
-        .label("Reopen Closed Tab"),
+        .label("Reopen Closed Tab")
+        .both(),
     // File ▸ Print…, as on macOS: the Print page (workspace/print_page.rs).
     command("File: Print…", When::Always, || Box::new(Print)).menu(File, 160).separated(),
-    command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)),
+    command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)).both(),
     command("Tab: Toggle Read-Only", When::Card, || Box::new(ToggleReadOnlyTab)),
     command("Tab: Move to Next Pane", When::Always, || Box::new(MoveTabToNextPane))
         .menu(ViewMenu, 136)
         .submenu("Editor Layout")
         .separated()
-        .label("Move Tab to Next Pane"),
+        .label("Move Tab to Next Pane")
+        .both(),
     command("Pane: Split Up", When::Always, || Box::new(SplitUp))
         .menu(ViewMenu, 130)
         .separated()
-        .submenu("Editor Layout"),
-    command("Pane: Split Down", When::Always, || Box::new(SplitDown)).menu(ViewMenu, 131).submenu("Editor Layout"),
-    command("Pane: Split Left", When::Always, || Box::new(SplitLeft)).menu(ViewMenu, 132).submenu("Editor Layout"),
-    command("Pane: Split Right", When::Always, || Box::new(SplitRight)).menu(ViewMenu, 133).submenu("Editor Layout"),
-    command("Pane: Close Pane", When::Always, || Box::new(ClosePane)).menu(ViewMenu, 135).submenu("Editor Layout"),
-    command("Pane: Close All Tabs and Panes", When::Always, || Box::new(CloseAllTabsAndPanes)),
-    command("Pane: Focus Left", When::Always, || Box::new(ActivatePaneLeft)),
-    command("Pane: Focus Right", When::Always, || Box::new(ActivatePaneRight)),
-    command("Pane: Focus Up", When::Always, || Box::new(ActivatePaneUp)),
-    command("Pane: Focus Down", When::Always, || Box::new(ActivatePaneDown)),
+        .submenu("Editor Layout")
+        .both(),
+    command("Pane: Split Down", When::Always, || Box::new(SplitDown))
+        .menu(ViewMenu, 131)
+        .submenu("Editor Layout")
+        .both(),
+    command("Pane: Split Left", When::Always, || Box::new(SplitLeft))
+        .menu(ViewMenu, 132)
+        .submenu("Editor Layout")
+        .both(),
+    command("Pane: Split Right", When::Always, || Box::new(SplitRight))
+        .menu(ViewMenu, 133)
+        .submenu("Editor Layout")
+        .both(),
+    command("Pane: Close Pane", When::Always, || Box::new(ClosePane))
+        .menu(ViewMenu, 135)
+        .submenu("Editor Layout")
+        .both(),
+    command("Pane: Close All Tabs and Panes", When::Always, || Box::new(CloseAllTabsAndPanes)).both(),
+    command("Pane: Focus Left", When::Always, || Box::new(ActivatePaneLeft)).both(),
+    command("Pane: Focus Right", When::Always, || Box::new(ActivatePaneRight)).both(),
+    command("Pane: Focus Up", When::Always, || Box::new(ActivatePaneUp)).both(),
+    command("Pane: Focus Down", When::Always, || Box::new(ActivatePaneDown)).both(),
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
-    command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}"),
-    command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).separated().label("Settings…"),
-    command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
+    command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}").both(),
+    command("App: Settings", When::Always, || Box::new(OpenSettings))
+        .menu(AppMenu, 10)
+        .separated()
+        .label("Settings…")
+        .both(),
+    command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}").both(),
     // Edit: the text fields' own actions, so menu-only.
-    command("Edit: Undo", When::MenuOnly, || Box::new(input::Undo)).menu(Edit, 10).os(OsAction::Undo),
-    command("Edit: Redo", When::MenuOnly, || Box::new(input::Redo)).menu(Edit, 20).os(OsAction::Redo),
-    command("Edit: Cut", When::MenuOnly, || Box::new(input::Cut)).menu(Edit, 30).separated().os(OsAction::Cut),
-    command("Edit: Copy", When::MenuOnly, || Box::new(input::Copy)).menu(Edit, 40).os(OsAction::Copy),
-    command("Edit: Paste", When::MenuOnly, || Box::new(input::Paste)).menu(Edit, 50).os(OsAction::Paste),
-    command("Edit: Select All", When::MenuOnly, || Box::new(input::SelectAll)).menu(Edit, 60).os(OsAction::SelectAll),
+    command("Edit: Undo", When::MenuOnly, || Box::new(input::Undo)).menu(Edit, 10).os(OsAction::Undo).both(),
+    command("Edit: Redo", When::MenuOnly, || Box::new(input::Redo)).menu(Edit, 20).os(OsAction::Redo).both(),
+    command("Edit: Cut", When::MenuOnly, || Box::new(input::Cut)).menu(Edit, 30).separated().os(OsAction::Cut).both(),
+    command("Edit: Copy", When::MenuOnly, || Box::new(input::Copy)).menu(Edit, 40).os(OsAction::Copy).both(),
+    command("Edit: Paste", When::MenuOnly, || Box::new(input::Paste)).menu(Edit, 50).os(OsAction::Paste).both(),
+    command("Edit: Select All", When::MenuOnly, || Box::new(input::SelectAll))
+        .menu(Edit, 60)
+        .os(OsAction::SelectAll)
+        .both(),
     // Window (workspace/window_menu.rs)
-    command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10),
-    command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20),
-    command("Window: Bring All to Front", When::Always, || Box::new(BringAllToFront)).menu(Window, 30).separated(),
+    command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10).both(),
+    command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20).both(),
+    command("Window: Bring All to Front", When::Always, || Box::new(BringAllToFront))
+        .menu(Window, 30)
+        .separated()
+        .both(),
     // Play Mode: its own window (workspace/drafts.rs), on its start screen,
     // or in a mode, skipping it. The palette keeps the names it had in the
     // app menu.
@@ -711,25 +805,93 @@ pub static COMMANDS: &[Command] = &[
     command("App: Play Mode – Limited", When::Always, || Box::new(OpenPlayLimited))
         .menu(PlayMenu, 20)
         .separated()
-        .label("Limited"),
+        .label("Limited")
+        .both(),
     command("App: Play Mode – Constructed", When::Always, || Box::new(OpenPlayConstructed))
         .menu(PlayMenu, 30)
-        .label("Constructed"),
+        .label("Constructed")
+        .both(),
+    // Constructed (workspace/constructed/): its formats and decks, and Play
+    // Mode's other pages.
+    command("Format: New Format…", When::Always, || Box::new(NewFormat)).menu(FormatMenu, 10).constructed(),
+    command("Format: New Deck…", When::Always, || Box::new(NewDeck))
+        .menu(FormatMenu, 20)
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Format: Cards Overview", When::Always, || Box::new(OpenFormatCards))
+        .menu(FormatMenu, 30)
+        .separated()
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Format: Edit Sets…", When::Always, || Box::new(EditFormatSets))
+        .menu(FormatMenu, 40)
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Format: Rename Format…", When::Always, || Box::new(RenameFormat))
+        .menu(FormatMenu, 50)
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Format: Delete Format", When::Always, || Box::new(DeleteFormat))
+        .menu(FormatMenu, 60)
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Deck: Draw Seven", When::Always, || Box::new(DrawSeven))
+        .menu(FormatMenu, 70)
+        .separated()
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Play This Deck", When::Always, || Box::new(PlayThisDeck))
+        .menu(FormatMenu, 80)
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Suggest Lands", When::Always, || Box::new(SuggestLands))
+        .menu(FormatMenu, 90)
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Duplicate Deck…", When::Always, || Box::new(DuplicateDeck))
+        .menu(FormatMenu, 100)
+        .separated()
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Rename Deck…", When::Always, || Box::new(RenameDeck))
+        .menu(FormatMenu, 110)
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Move Deck to Archive", When::Always, || Box::new(ArchiveDeck))
+        .menu(FormatMenu, 120)
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Format: Archive…", When::Always, || Box::new(OpenArchive)).menu(FormatMenu, 130).separated().constructed(),
+    command("Play Mode: Start Screen", When::Always, || Box::new(OpenPlayStart)).menu(PlayMenu, 15).constructed(),
+    command("Play Mode: Constructed Games", When::Always, || Box::new(OpenConstructedGames))
+        .menu(PlayMenu, 40)
+        .constructed(),
+    command("View: Enter Full Screen", When::Always, || Box::new(ToggleDraftFullscreen))
+        .menu(ViewMenu, 140)
+        .separated()
+        .label("{fullscreen}")
+        .constructed(),
     // Help
-    command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help"),
-    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20),
-    command("Help: Set Up AI", When::Always, || Box::new(SetUpAi)).menu(Help, 25).separated().label("Set Up AI…"),
+    command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help").both(),
+    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20).both(),
+    command("Help: Set Up AI", When::Always, || Box::new(SetUpAi))
+        .menu(Help, 25)
+        .separated()
+        .label("Set Up AI…")
+        .both(),
     command("Help: Set Up GitHub", When::Always, || Box::new(SetUpGitHub)).menu(Help, 26).label("Set Up GitHub…"),
-    command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated(),
+    command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated().both(),
     command("Help: Open Source Licenses", When::Always, || Box::new(OpenLicenses))
         .menu(Help, 35)
-        .label("Open Source Licenses…"),
+        .label("Open Source Licenses…")
+        .both(),
     // Only in an app that updates itself (crate::updates).
     command("Help: Check for Updates", When::Always, || Box::new(crate::updates::CheckForUpdates))
         .menu(Help, 40)
         .separated()
         .shown_if(|state| state.updates)
-        .label("Check for Updates…"),
+        .label("Check for Updates…")
+        .both(),
 ];
 
 /// The keys bound to `action`, as the palette shows them ([`crate::keys`]); the
@@ -738,61 +900,9 @@ pub fn keys_for(action: &dyn Action, cx: &App) -> String {
     crate::keys::first_binding(action, cx, crate::keys::keystroke)
 }
 
-/// How many recent commands are remembered.
-const HISTORY_LEN: usize = 12;
-
-/// The commands run lately, most recent first, by name.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct History {
-    #[serde(default)]
-    pub recent: Vec<String>,
-}
-
-fn history_file() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("MTG_COMMAND_HISTORY_FILE") {
-        return Some(PathBuf::from(path));
-    }
-    Some(crate::recent::file()?.with_file_name("commands.toml"))
-}
-
-impl History {
-    pub fn load() -> History {
-        history_file()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|text| toml::from_str(&text).ok())
-            .unwrap_or_default()
-    }
-
-    /// Puts `name` first.
-    pub fn touch(&mut self, name: &str) {
-        self.recent.retain(|recent| recent != name);
-        self.recent.insert(0, name.to_string());
-        self.recent.truncate(HISTORY_LEN);
-    }
-
-    /// How recently `name` ran: `HISTORY_LEN` for the last command, down
-    /// to 1; 0 if not lately.
-    pub fn recency(&self, name: &str) -> usize {
-        self.recent.iter().position(|recent| recent == name).map_or(0, |ix| HISTORY_LEN - ix)
-    }
-
-    pub fn save(&self) {
-        let Some(path) = history_file() else { return };
-        let written = toml::to_string(self).map_err(std::io::Error::other).and_then(|text| {
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir)?;
-            }
-            card::project::atomic_write(&path, &text)
-        });
-        if let Err(err) = written {
-            eprintln!("couldn't write {}: {err}", path.display());
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{COMMANDS, CardFacts, HISTORY_LEN, History};
+    use super::{COMMANDS, CardFacts};
     use card::Card;
     use card::fresh::FreshField;
 
@@ -827,20 +937,5 @@ mod tests {
         // A card that doesn't parse allows nothing.
         let none = CardFacts::of(None, 0, false, false);
         assert!(!none.suggests(FreshField::Name) && !none.missing_fields);
-    }
-
-    #[test]
-    fn history_keeps_the_latest_first() {
-        let mut history = History::default();
-        for name in ["A", "B", "A", "C"] {
-            history.touch(name);
-        }
-        assert_eq!(history.recent, ["C", "A", "B"]);
-        assert!(history.recency("C") > history.recency("A"));
-        assert_eq!(history.recency("Z"), 0);
-        for ix in 0..20 {
-            history.touch(&ix.to_string());
-        }
-        assert_eq!(history.recent.len(), HISTORY_LEN);
     }
 }

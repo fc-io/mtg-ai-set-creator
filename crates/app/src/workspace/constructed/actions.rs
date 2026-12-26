@@ -1,0 +1,411 @@
+//! What Constructed's menus, its tree's right-click menus and a deck's
+//! commands do: new, renamed, duplicated, moved and deleted decks and
+//! formats, each through `card::play::Library` (a step of the library's
+//! history), and the ways to Play Mode's other pages.
+
+use anyhow::{Context as _, Result};
+use card::decks::{Part, Slot};
+use card::play::split_key;
+
+use super::super::palette::PaletteKind;
+use super::*;
+use crate::palette::Palette;
+
+actions!(
+    constructed,
+    [
+        NewFormat,
+        NewDeck,
+        OpenFormatCards,
+        EditFormatSets,
+        RenameFormat,
+        DeleteFormat,
+        DrawSeven,
+        PlayThisDeck,
+        SuggestLands,
+        DuplicateDeck,
+        RenameDeck,
+        ArchiveDeck,
+        /// Play Mode's start screen, from Constructed.
+        OpenPlayStart,
+        /// The constructed games.
+        OpenConstructedGames,
+    ]
+);
+
+/// The key context of a workspace on the Play library, beside the editor's.
+pub(in crate::workspace) const CONTEXT: &str = "Constructed";
+
+/// Constructed's own keys: New Deck and New Format where the editor has
+/// New Card and New Set.
+pub(in crate::workspace) fn bind_constructed_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("secondary-n", NewDeck, Some(CONTEXT)),
+        KeyBinding::new("secondary-shift-n", NewFormat, Some(CONTEXT)),
+        KeyBinding::new("secondary-shift-c", OpenFormatCards, Some(CONTEXT)),
+    ]);
+}
+
+impl Workspace {
+    /// Constructed's actions, in place of the set's.
+    pub(in crate::workspace) fn constructed_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        /// An action on the format in the active tab.
+        fn on_format(
+            this: &mut Workspace,
+            cx: &mut Context<Workspace>,
+            act: impl FnOnce(&mut Workspace, String, &mut Context<Workspace>),
+        ) {
+            match this.active_format(cx) {
+                Some(folder) => act(this, folder, cx),
+                None => {
+                    this.notice = Some("Open a format's cards or one of its decks first".into());
+                    cx.notify();
+                }
+            }
+        }
+        /// An action on the deck in the active tab.
+        fn on_deck(
+            this: &mut Workspace,
+            cx: &mut Context<Workspace>,
+            act: impl FnOnce(&mut Workspace, String, &mut Context<Workspace>),
+        ) {
+            match this.active_deck(cx).and_then(|deck| deck.read(cx).key().map(str::to_owned)) {
+                Some(key) => act(this, key, cx),
+                None => {
+                    this.notice = Some("Open a deck first".into());
+                    cx.notify();
+                }
+            }
+        }
+        el.on_action(cx.listener(|this, _: &NewFormat, _, cx| this.ask_new_format(cx)))
+            .on_action(cx.listener(|this, _: &NewDeck, window, cx| {
+                on_format(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &OpenFormatCards, window, cx| {
+                on_format(this, cx, |this, folder, cx| this.open_format_cards(&folder, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &EditFormatSets, _, cx| {
+                on_format(this, cx, |this, folder, cx| this.ask_format_sets(&folder, cx))
+            }))
+            .on_action(cx.listener(|this, _: &RenameFormat, window, cx| {
+                on_format(this, cx, |this, folder, cx| this.start_rename(this.format_path(&folder), window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &DeleteFormat, window, cx| {
+                on_format(this, cx, |this, folder, cx| {
+                    let result = this.delete_format(&folder, window, cx);
+                    this.say_error(result, cx);
+                })
+            }))
+            .on_action(cx.listener(|this, _: &DrawSeven, window, cx| this.draw_seven(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &PlayThisDeck, _, cx| {
+                    on_deck(this, cx, |this, key, cx| this.play_deck(&key, cx))
+                }),
+            )
+            .on_action(cx.listener(|this, _: &SuggestLands, _, cx| {
+                if let Some(deck) = this.active_deck(cx) {
+                    let result = deck.update(cx, |deck, cx| deck.suggest_lands(cx));
+                    this.say_error(result, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &DuplicateDeck, window, cx| {
+                on_deck(this, cx, |this, key, cx| this.ask_duplicate_deck(key, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &RenameDeck, window, cx| {
+                on_deck(this, cx, |this, key, cx| {
+                    if let Some(path) = this.deck_file(&key) {
+                        this.start_rename(path, window, cx)
+                    }
+                })
+            }))
+            .on_action(cx.listener(|this, _: &ArchiveDeck, window, cx| {
+                on_deck(this, cx, |this, key, cx| {
+                    let result = this.delete_deck(&key, window, cx);
+                    this.say_error(result, cx);
+                })
+            }))
+            .on_action(cx.listener(|_, _: &OpenPlayStart, _, cx| cx.emit(ConstructedEvent::Go(PlayPage::Start))))
+            .on_action(cx.listener(|_, _: &OpenPlayLimited, _, cx| cx.emit(ConstructedEvent::Go(PlayPage::Limited))))
+            .on_action(cx.listener(|_, _: &OpenConstructedGames, _, cx| cx.emit(ConstructedEvent::Go(PlayPage::Games))))
+    }
+
+    /// Asks for a name with the editor's name prompt (New Creature Type…'s).
+    fn ask_name(
+        &mut self,
+        question: String,
+        text: &str,
+        hint: &'static str,
+        kind: PaletteKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = cx.new(|cx| Palette::prompt(question, text, hint, window, cx));
+        self.show_palette(view, kind, window, cx);
+    }
+
+    pub(in crate::workspace) fn ask_new_deck(&mut self, folder: String, window: &mut Window, cx: &mut Context<Self>) {
+        let format = self.format(&folder).map_or_else(|| folder.clone(), |format| format.name.clone());
+        let hint = "A file in the format's decks/ folder, named after the deck";
+        self.ask_name(format!("New deck in {format}: its name?"), "", hint, PaletteKind::NewDeck(folder), window, cx);
+    }
+
+    pub(in crate::workspace) fn ask_duplicate_deck(
+        &mut self,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = format!("{} copy", self.deck_name(&key));
+        let hint = "The copy goes beside the deck, in its format";
+        self.ask_name(
+            "Duplicate deck: the copy's name?".into(),
+            &name,
+            hint,
+            PaletteKind::DuplicateDeck(key),
+            window,
+            cx,
+        );
+    }
+
+    /// Draw Seven: a sample hand, in the deck's Preview.
+    pub(in crate::workspace) fn draw_seven(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.active_card_tab().cloned() else { return };
+        let Some(deck) = tab.read(cx).deck().cloned() else { return };
+        tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Preview, window, cx));
+        deck.update(cx, |deck, cx| {
+            deck.draw_seven();
+            cx.notify();
+        });
+        self.focus_active_tab(window, cx);
+    }
+
+    /// Saves what an open deck's preview waits to write.
+    fn save_deck(&mut self, key: &str, cx: &mut Context<Self>) {
+        if let Some(view) = self.open_deck_view(key) {
+            view.update(cx, |view, cx| view.save_now(cx));
+        }
+    }
+
+    fn library_or_err(&self) -> Result<Library> {
+        self.library().cloned().context("There is no Play library.")
+    }
+
+    /// Adds a copy of the card `card` to the deck `deck`'s `part`: through
+    /// its preview when it is open, else to its file, committed.
+    pub(crate) fn add_to_deck(&mut self, deck: &str, card: &str, part: Part, cx: &mut Context<Self>) -> Result<()> {
+        if let Some(view) = self.open_deck_view(deck) {
+            view.update(cx, |view, cx| view.add_card(card, part, cx))?;
+        } else {
+            let library = self.library_or_err()?;
+            let mut file = library.deck(deck)?;
+            let folder = split_key(deck).map(|(folder, _)| folder).unwrap_or_default();
+            // To place it: the cards of an overview of the format, if open.
+            let cards = self.all_items().find_map(|item| match item {
+                TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).cards()),
+                _ => None,
+            });
+            file.drop_copy(None, &Slot::Card(card.to_owned()), part, None, &cards.unwrap_or_default())?;
+            library.save_deck_and_commit(deck, &file)?;
+            self.library_edited(cx);
+        }
+        self.notice = Some(format!("Added {card} to {} ({}).", self.deck_name(deck), part.title()).into());
+        cx.notify();
+        Ok(())
+    }
+
+    /// A new deck called `name` in the format in `folder`, opened.
+    pub(crate) fn new_deck(
+        &mut self,
+        folder: &str,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String> {
+        let key = self.library_or_err()?.new_deck(folder, name)?;
+        self.expanded.extend(self.format_folders(folder));
+        self.library_edited(cx);
+        self.open_deck(&key, window, cx);
+        Ok(key)
+    }
+
+    /// A copy of the deck `key` called `name`, opened.
+    pub(crate) fn duplicate_deck(
+        &mut self,
+        key: &str,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String> {
+        self.save_deck(key, cx);
+        let copy = self.library_or_err()?.duplicate_deck(key, name)?;
+        self.library_edited(cx);
+        self.open_deck(&copy, window, cx);
+        Ok(copy)
+    }
+
+    /// Renames a deck (its file follows its name); its tabs follow.
+    pub(crate) fn rename_deck(&mut self, key: &str, name: &str, cx: &mut Context<Self>) -> Result<()> {
+        self.save_deck(key, cx);
+        let new = self.library_or_err()?.rename_deck(key, name)?;
+        self.deck_moved(key, &new, cx);
+        self.library_edited(cx);
+        Ok(())
+    }
+
+    /// Moves a deck to another format.
+    pub(crate) fn move_deck(&mut self, key: &str, to: &str, cx: &mut Context<Self>) -> Result<()> {
+        self.save_deck(key, cx);
+        let new = self.library_or_err()?.move_deck(key, to)?;
+        self.expanded.extend(self.format_folders(to));
+        self.deck_moved(key, &new, cx);
+        self.library_edited(cx);
+        Ok(())
+    }
+
+    /// Moves a deck to the library's archive; its tabs close.
+    pub(crate) fn delete_deck(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        self.save_deck(key, cx);
+        let name = self.deck_name(key);
+        self.library_or_err()?.delete_deck(key)?;
+        if let Some(path) = self.deck_file(key) {
+            self.close_path(&path, window, cx);
+        }
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.views.remove(key);
+        }
+        self.notice = Some(format!("Moved {name} to the archive (Format ▸ Archive…)").into());
+        self.library_edited(cx);
+        Ok(())
+    }
+
+    /// Play This Deck: from its preview when it is open.
+    pub(crate) fn play_deck(&mut self, key: &str, cx: &mut Context<Self>) {
+        match self.open_deck_view(key) {
+            Some(view) => {
+                let result = view.update(cx, |view, cx| view.play(cx));
+                self.say_error(result, cx);
+            }
+            None => cx.emit(ConstructedEvent::Play(key.to_owned(), None)),
+        }
+    }
+
+    /// A new format of `codes`, called `name` or after its sets, its cards
+    /// opened.
+    pub(crate) fn new_format(
+        &mut self,
+        codes: &[String],
+        name: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String> {
+        let format = self.library_or_err()?.new_format(codes, name)?;
+        self.expanded.extend(self.format_folders(&format.folder));
+        self.library_edited(cx);
+        self.open_format_cards(&format.folder, window, cx);
+        Ok(format.folder)
+    }
+
+    /// Writes what a format's open decks and its `format.toml` tabs wait
+    /// to write.
+    fn save_format(&mut self, folder: &str, cx: &mut Context<Self>) {
+        let dir = self.format_path(folder);
+        let tabs = self.all_items().filter_map(TabItem::as_card);
+        let tabs: Vec<_> = tabs.filter(|tab| tab.read(cx).path().starts_with(&dir)).cloned().collect();
+        for tab in tabs {
+            tab.update(cx, |tab, cx| tab.write_now(cx));
+        }
+    }
+
+    /// After the format `old` was written as the one in `new`: everything
+    /// on it follows, its `format.toml` tabs too.
+    fn format_written(&mut self, old: &str, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.format_moved(old, new, cx);
+        let dir = self.format_path(new);
+        let tabs = self.all_items().filter_map(TabItem::as_card);
+        let tabs: Vec<_> = tabs.filter(|tab| tab.read(cx).path().parent() == Some(dir.as_path())).cloned().collect();
+        for tab in tabs {
+            tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
+        }
+    }
+
+    /// Renames a format, and its folder; its tabs follow.
+    pub(crate) fn rename_format(
+        &mut self,
+        folder: &str,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        self.save_format(folder, cx);
+        let format = self.library_or_err()?.rename_format(folder, name)?;
+        self.format_written(folder, &format.folder, window, cx);
+        Ok(())
+    }
+
+    /// Gives a format other sets (its folder may follow its name).
+    pub(crate) fn set_format_sets(
+        &mut self,
+        folder: &str,
+        codes: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        self.save_format(folder, cx);
+        let format = self.library_or_err()?.set_format_sets(folder, codes)?;
+        self.format_written(folder, &format.folder, window, cx);
+        Ok(())
+    }
+
+    /// Deletes a format: its decks go to the archive, its tabs close.
+    pub(crate) fn delete_format(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        self.save_format(folder, cx);
+        let name = self.format(folder).map_or(folder.to_owned(), |f| f.name.clone());
+        let dir = self.format_path(folder);
+        self.library_or_err()?.delete_format(folder)?;
+        let paths: std::collections::HashSet<PathBuf> =
+            self.all_items().map(|item| item.path(cx).to_path_buf()).filter(|path| path.starts_with(&dir)).collect();
+        for path in paths {
+            self.close_path(&path, window, cx);
+        }
+        self.expanded.retain(|path| !path.starts_with(&dir));
+        self.notice = Some(format!("Deleted the format {name}: its decks are in the archive").into());
+        self.library_edited(cx);
+        Ok(())
+    }
+
+    /// Restore, in the Archive tab: puts a deck back, and opens it.
+    pub(in crate::workspace) fn restore_deck(
+        &mut self,
+        id: &str,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let key = self.library_or_err()?.restore_deck(id)?;
+        self.library_edited(cx);
+        self.notice = Some(format!("Restored {}", self.deck_name(&key)).into());
+        if open {
+            self.open_deck(&key, window, cx);
+        }
+        Ok(())
+    }
+
+    /// The name typed for `path`'s row: a deck's or a format's.
+    pub(in crate::workspace) fn rename_library_row(
+        &mut self,
+        path: &Path,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        anyhow::ensure!(!name.trim().is_empty(), "A name can't be empty");
+        if let Some(key) = self.deck_key_of(path) {
+            return if self.deck_name(&key) == name.trim() { Ok(()) } else { self.rename_deck(&key, name, cx) };
+        }
+        let folder = self.format_of(path).context("Only decks and formats can be renamed.")?;
+        if self.format(&folder).is_some_and(|format| format.name == name.trim()) {
+            return Ok(());
+        }
+        self.rename_format(&folder, name, window, cx)
+    }
+}

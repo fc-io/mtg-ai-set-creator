@@ -41,10 +41,13 @@ pub(super) enum Virtual {
     Issues,
     /// The cards added, changed and archived, day by day.
     News,
+    /// A format's card overview, in Constructed's tree
+    /// ([`super::constructed`]); never a set's.
+    FormatCards,
 }
 
 impl Virtual {
-    /// In the tree's order: by label, ignoring case.
+    /// A set's, in the tree's order: by label, ignoring case.
     pub const ALL: [Virtual; 7] = [
         Virtual::Cards,
         Virtual::Creatures,
@@ -58,7 +61,8 @@ impl Virtual {
     pub fn rel(self) -> &'static str {
         match self {
             Virtual::Overview => crate::set_overview::TAB_FILE,
-            Virtual::Cards => cards_view::TAB_FILE,
+            // In its format's folder.
+            Virtual::Cards | Virtual::FormatCards => cards_view::TAB_FILE,
             Virtual::Creatures => Kind::Creatures.tab_file(),
             Virtual::Drafts => crate::draft_view::TAB_FILE,
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
@@ -70,7 +74,7 @@ impl Virtual {
     pub fn label(self) -> &'static str {
         match self {
             Virtual::Overview => "Set overview",
-            Virtual::Cards => "Cards overview",
+            Virtual::Cards | Virtual::FormatCards => "Cards overview",
             Virtual::Creatures => Kind::Creatures.title(),
             Virtual::Drafts => "Play Mode",
             Virtual::ManaCosts => Kind::ManaCosts.title(),
@@ -83,7 +87,7 @@ impl Virtual {
         match self {
             // As `set.toml`'s row had it, when it opened the set page.
             Virtual::Overview => "⚙",
-            Virtual::Cards => "▦",
+            Virtual::Cards | Virtual::FormatCards => "▦",
             Virtual::Creatures => "⚔",
             Virtual::Drafts => "▥",
             Virtual::ManaCosts => "◈",
@@ -95,8 +99,20 @@ impl Virtual {
     /// Which virtual entry `path` is, in the set at `root`, of those this
     /// build shows.
     pub fn of(root: &Path, path: &Path) -> Option<Virtual> {
-        Virtual::ALL.into_iter().find(|v| root.join(v.rel()) == path)
+        Virtual::ALL
+            .into_iter()
+            .find(|v| root.join(v.rel()) == path)
+            .or_else(|| format_of_cards(root, path).map(|_| Virtual::FormatCards))
     }
+}
+
+/// The format folder whose card overview `path` is, in the Play library at
+/// `root`: `formats/<folder>/.mtg/cards`.
+pub(super) fn format_of_cards(root: &Path, path: &Path) -> Option<String> {
+    let dir = path.strip_prefix(root.join(card::play::FORMATS_DIR)).ok()?;
+    let mut parts = dir.components();
+    let folder = parts.next()?.as_os_str().to_str()?;
+    (parts.as_path() == Path::new(cards_view::TAB_FILE)).then(|| folder.to_owned())
 }
 
 /// The tree's rows with the virtual entries right under `set.toml` (at the
@@ -186,6 +202,10 @@ impl Workspace {
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
             Virtual::News => self.new_news(window, cx),
+            Virtual::FormatCards => {
+                let folder = format_of_cards(&self.root(cx), path)?;
+                self.new_format_cards(&folder, window, cx)?
+            }
         })
     }
 

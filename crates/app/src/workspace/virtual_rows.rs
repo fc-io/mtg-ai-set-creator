@@ -3,8 +3,6 @@
 //! count of errors (else warnings), no drag and drop, and a menu that only
 //! opens them.
 
-use std::path::PathBuf;
-
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -42,13 +40,14 @@ impl Workspace {
         &self,
         ix: usize,
         v: Virtual,
-        path: PathBuf,
+        entry: &crate::project::Entry,
         selected: bool,
         key_selected: bool,
         tree_focused: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = theme::colors(cx);
+        let path = entry.path.clone();
         let badge = match v {
             Virtual::Issues => self.issue_badge(cx),
             _ => None,
@@ -57,6 +56,7 @@ impl Workspace {
         // muted icon.
         let tip: Option<SharedString> = match v {
             Virtual::Overview => None,
+            Virtual::FormatCards => Some("Every card of the format's sets, to drag onto a deck".into()),
             Virtual::Cards => {
                 Some(format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into())
             }
@@ -96,7 +96,7 @@ impl Workspace {
             .items_center()
             .gap_1p5()
             .h(px(24.))
-            .pl(px(10.))
+            .pl(px(10. + entry.depth as f32 * 14.))
             .pr_2()
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(if selected { colors.text } else { colors.text_muted })

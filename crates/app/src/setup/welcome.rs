@@ -97,6 +97,23 @@ pub fn render(cx: &App) -> AnyElement {
             )
             .into_any_element(),
     };
+    frame(Some(welcome), "Open a card from the project tree", hints(), cx)
+}
+
+/// Constructed's empty center: its hints alone, as the editor's.
+pub fn render_constructed(cx: &App) -> AnyElement {
+    let hints = vec![
+        (keys::label("secondary-n"), "new deck"),
+        (keys::label("secondary-shift-n"), "new format"),
+        (keys::label("secondary-shift-c"), "cards overview"),
+        (format!("{} / {}", keys::label("secondary-b"), keys::label("secondary-r")), "toggle docks"),
+        (keys::label("secondary-e"), "preview/TOML"),
+    ];
+    frame(None, "Open a format's Cards overview or a deck from the project tree", hints, cx)
+}
+
+fn frame(welcome: Option<AnyElement>, lead: &'static str, hints: Vec<(String, &'static str)>, cx: &App) -> AnyElement {
+    let colors = theme::colors(cx);
     div()
         .size_full()
         .overflow_hidden()
@@ -107,7 +124,7 @@ pub fn render(cx: &App) -> AnyElement {
         .gap_6()
         .px_4()
         .bg(colors.editor_background)
-        .child(welcome)
+        .children(welcome)
         .child(
             div()
                 .w_full()
@@ -118,10 +135,10 @@ pub fn render(cx: &App) -> AnyElement {
                 .gap_1()
                 .text_color(colors.text_placeholder)
                 .text_size(theme::TEXT_UI_SIZE)
-                .child("Open a card from the project tree")
+                .child(lead)
                 // A hint never breaks inside; the line breaks between them.
                 .child(div().w_full().flex().flex_row().flex_wrap().justify_center().gap_x_4().children(
-                    hints().into_iter().map(|(keys, what)| {
+                    hints.into_iter().map(|(keys, what)| {
                         div().flex_none().whitespace_nowrap().child(
                             div()
                                 .flex()

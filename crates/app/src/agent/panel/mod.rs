@@ -199,6 +199,8 @@ impl Chat {
 
 pub struct AgentPanel {
     reconnect: reconnect::Reconnect,
+    /// The first message, when not the backend's (Constructed's).
+    greeting: Option<&'static str>,
     /// The default backend: chats without a pick of their own ask it.
     backend: Arc<dyn AgentBackend>,
     /// What the default backend is, for the header ([`model_menu`]).
@@ -300,6 +302,7 @@ impl AgentPanel {
         ];
         let greeting = Message::new(Role::Agent, backend.greeting().to_string());
         Self {
+            greeting: None,
             backend,
             reconnect: Default::default(),
             default_choice: None,
@@ -330,6 +333,11 @@ impl AgentPanel {
             suggestion: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The first message of its chats, in place of the backend's.
+    pub fn set_greeting(&mut self, greeting: &'static str) {
+        self.greeting = Some(greeting);
     }
 
     /// The default backend.

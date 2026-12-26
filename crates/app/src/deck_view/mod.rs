@@ -1,11 +1,11 @@
 //! A constructed deck's preview: one deck of a format of the Play library
-//! (`card::play`), open in a tab of Play Mode's Constructed view
-//! (`crate::constructed_view`). It shows the deck's three sections, main
+//! (`card::play`), the Preview of its file's tab in Constructed
+//! (`workspace/constructed/`, `card_tab/play.rs`). It shows the deck's three sections, main
 //! deck, sideboard and cards of interest ([`area`]), each sorted by mana
 //! value or color, in columns arranged by hand or placed freely; the facts
 //! and the legality lints, the preview of the card last hovered over
-//! ([`facts`]), each card's right-click menu ([`menu`]). Its TOML is
-//! edited as text in [`text`], on the same deck. Cards come from the
+//! (in the sidebar right of it, [`facts`]), each card's right-click menu
+//! ([`menu`]). Its TOML is the tab's, on the same deck. Cards come from the
 //! format's card overview: dragged onto a section, or onto the deck in the
 //! sidebar. The cards it draws are its format's sets', and every set its
 //! cards name ([`deck_codes`]).
@@ -56,7 +56,6 @@ mod saving;
 mod script;
 #[cfg(test)]
 mod tests;
-mod text;
 
 /// How long after the last edit the deck file is written.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -76,14 +75,10 @@ pub enum DeckEvent {
     /// Show its tab: it has something to say there that can't wait (its
     /// window was asked to close with edits it can't save).
     Show,
-    /// Show the deck's TOML in this tab ([`DeckText`]).
-    ShowToml,
     /// The tab shows another deck now (the old key, the new): its edits
     /// became a deck of their own.
     Rekeyed(String, String),
 }
-
-pub(crate) use text::{DeckText, DeckTextEvent};
 
 /// A card the preview may show: a stack of the deck.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -167,9 +162,12 @@ pub struct DeckView {
     looks: HashMap<String, Look>,
     pub(crate) open: Option<Open>,
     deck_scroll: ScrollHandle,
-    /// The view's width as last drawn (its pane's): what the sections and
-    /// the preview are laid out for.
-    width: std::rc::Rc<std::cell::Cell<f32>>,
+    /// The room its tab gives it ([`Self::lay_out`]): what the sections
+    /// and the preview are laid out for; zero before the first frame.
+    width: f32,
+    /// Its tab's sidebar shows, with the facts, the hovered card and the
+    /// notes.
+    side: bool,
     /// Where each free section's cards were last drawn, for a drop's place.
     pub(crate) free_bounds: crate::deck_sections::FreeBounds,
     /// The card the preview shows: the last one hovered.
@@ -308,7 +306,7 @@ fn version_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// What to say once when Play Mode opens, of edits that couldn't be saved
-/// when it last closed: kept in the library's Recently Deleted, or (when
+/// when it last closed: kept in the library's archive, or (when
 /// not even the library could be written) in a file outside it.
 pub(crate) fn startup_notices(library: &Library) -> Vec<String> {
     let mut out = Vec::new();
@@ -316,7 +314,7 @@ pub(crate) fn startup_notices(library: &Library) -> Vec<String> {
     if !unsaved.is_empty() {
         let names: Vec<String> = unsaved.iter().filter_map(|e| e.card.as_ref()).map(|n| format!("\"{n}\"")).collect();
         out.push(format!(
-            "Edits that couldn't be saved when Play Mode last closed are in Recently Deleted as {}: Restore \
+            "Edits that couldn't be saved when Play Mode last closed are in Constructed's Archive as {}: Restore \
              brings them back as a deck of their own.",
             names.join(", ")
         ));
@@ -368,7 +366,8 @@ impl DeckView {
             looks: HashMap::new(),
             open: None,
             deck_scroll: ScrollHandle::new(),
-            width: Default::default(),
+            width: 0.,
+            side: false,
             free_bounds: Default::default(),
             hover: None,
             over: None,
@@ -400,6 +399,27 @@ impl DeckView {
     /// The deck's key, as the view has it open.
     pub(crate) fn key(&self) -> Option<&str> {
         self.open.as_ref().map(|open| open.stem.as_str())
+    }
+
+    /// The deck's file as it would be written now, for its tab's TOML.
+    pub(crate) fn text(&self) -> Option<String> {
+        self.open.as_ref().map(|open| open.deck.to_toml())
+    }
+
+    /// Whether its file has what is shown here, for its tab.
+    pub(crate) fn save_state(&self) -> crate::card_tab::SaveState {
+        use crate::card_tab::SaveState;
+        match (&self.save_error, self.open.as_ref().is_some_and(|open| open.dirty)) {
+            (Some(err), true) => SaveState::Failed(err.clone()),
+            (None, true) => SaveState::Pending,
+            (_, false) => SaveState::Saved,
+        }
+    }
+
+    /// The room its tab draws it in now, and whether the tab's sidebar
+    /// shows beside it.
+    pub(crate) fn lay_out(&mut self, width: f32, side: bool) {
+        (self.width, self.side) = (width, side);
     }
 
     /// The deck's name, else its stem.
@@ -751,7 +771,6 @@ impl Render for DeckView {
             let why = self.error.clone().unwrap_or_else(|| "This deck isn't open.".into());
             div().p_4().text_color(colors.error).child(why).into_any_element()
         };
-        let width = self.width.clone();
         div()
             .id("deck-view")
             .key_context("DeckView")
@@ -765,21 +784,6 @@ impl Render for DeckView {
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text)
             .bg(colors.editor_background)
-            // The pane's width, for the next frame's layout.
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        let now = f32::from(bounds.size.width);
-                        if (width.get() - now).abs() > 0.5 {
-                            width.set(now);
-                            window.refresh();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
             .child(body)
     }
 }

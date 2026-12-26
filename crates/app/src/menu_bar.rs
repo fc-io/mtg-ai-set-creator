@@ -51,6 +51,8 @@ impl BarMenu {
 pub fn mnemonic(menu: MenuBar) -> char {
     match menu {
         MenuBar::Play => 'm',
+        // File has the f.
+        MenuBar::Format => 'o',
         _ => menu.title().chars().next().unwrap_or_default().to_ascii_lowercase(),
     }
 }
@@ -213,7 +215,7 @@ mod tests {
 
     fn card_tab() -> MenuState {
         MenuState {
-            scope: Scope { card: true, legacy_folders: false },
+            scope: Scope { card: true, ..Scope::default() },
             card: CardFacts::default(),
             ..MenuState::default()
         }

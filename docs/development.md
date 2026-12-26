@@ -185,23 +185,49 @@ set open" window's menus have it too), and editors switching or closing
 sets don't close it. Its view drafts in one **limited** set at a time
 (`draft_view/sets.rs`; picked on Home, remembered in the Play library's
 `sets.toml`) and keeps constructed formats, decks and games in the **Play
-library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Constructed
-is its own view on Play Mode's Decks page (`constructed_view/`, entered by
-`DraftView::open_constructed_mode` in `draft_view/constructed_mode.rs`):
-a sidebar of the library's formats (`card::play::formats`, each
-`formats/<folder>/format.toml` with its `decks/`), and the editor's panes
-and splits drawn on the workspace's own models (`workspace::pane`,
-`workspace::pane_group`, `workspace::resize`): a format's card overview
-(`constructed_view/overview.rs`, on the Cards overview's grid sizes, the
-shared `FilterState` and `filter_bar`), a deck's preview
-(`deck_view::DeckView`, one per open deck, shared by its tabs) or TOML
-(`deck_view::DeckText`), a format's page. A card dragged from an overview
-is a `deck_view::area::PoolDrag`, which a deck's row in the sidebar and
-each section of a preview accept. Libraries from before formats are moved
-into one when opened (`card::play::migrate`). Tests:
-`constructed_view/tests.rs` (the sidebar and its +, New Format, the
-overviews, drags onto the sidebar and across panes, the Decks menu, tabs
-and splits, renames, legality, the TOML view). Who serves
+library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Libraries
+from before formats are moved into one when opened (`card::play::migrate`).
+
+Constructed is not a view of its own but the editor's `Workspace` on the
+Play library (`workspace/constructed/`, `Workspace::constructed`): the
+title bar, sidebar, search, tabs, panes, sub-tabs, card sidebar, agent
+panel, status bar, zoom, keys and session are the same code, and
+`constructed_and_an_editor_window_have_the_same_layout` compares where
+they are drawn. `Workspace::constructed` (a field, `None` in an editor)
+holds what it adds. Where the two differ:
+
+- `Workspace::build` makes either; an editor then takes a set's lock,
+  registers its window and opens the set (`open_claimed`), Constructed
+  reads the library (`open_library`). Play Mode's window (`Simulator`)
+  shows the workspace whole while `DraftView` is on its Decks page, and
+  watches and commits the library.
+- `render.rs` hooks up a set's actions (`set_actions`) or Constructed's
+  (`constructed_actions`); the rest are both's. A `Command` is a set's
+  unless it says `.both()` or `.constructed()` (`commands::Place`), so a
+  new command of a set's never shows in Constructed's menus or palette.
+- The tree's rows are `constructed::library_entries` instead of the
+  folder's, drawn on the same `tree_row_base`; `tree_filter::Index::of`
+  indexes them for the search and Go to File. A format's card overview is
+  a virtual row (`Virtual::FormatCards`).
+- A deck and a `format.toml` are `CardTab`s with a `PlayTab`
+  (`card_tab/play.rs`): the Preview is a `DeckView` (one per open deck,
+  shared by its tabs) or a `FormatPage`. A deck's `DeckView` writes its
+  file, never over another window's save, so its tab doesn't: typed TOML
+  that reads becomes the deck, and a change of the deck goes back into the
+  editor.
+- The agent's context is the format and the open deck as text
+  (`constructed/agent.rs`, `AgentContext::play`), with instructions of its
+  own (`agent/play.rs`), no tools and no actions; the workspace refuses
+  any. Actions on decks would be added there, through `add_to_deck` and
+  `DeckView::edit`, which write only the library's decks.
+
+A card dragged from an overview (`constructed_view/overview.rs`) is a
+`deck_view::area::PoolDrag`, which a deck's row in the tree and each
+section of a deck's preview take. Tests: `workspace/constructed/tests.rs`
+(the shell, search, sub-tabs, menus, session, agent, drags and renames)
+and `deck_view/tests/`.
+
+Who serves
 the limited set is decided when a file is committed, not when the set was
 picked (`workspace/drafts/routes.rs`):
 
@@ -445,7 +471,7 @@ stricter match (`workspace/finder_rank.rs`, tested). Its rows
 (`workspace/tree_filter.rs`, read again as files change), never from the
 filter's rows, and opening it reads no file; the files opened in the
 window (`Project::recent_files`) come first. Every command lives in one table,
-`COMMANDS` in `crates/app/src/commands.rs`:
+`COMMANDS` in `crates/app/src/commands/mod.rs`:
 
 ```rust
 command("Card: Duplicate", When::Card, || Box::new(DuplicateCard)),
@@ -701,7 +727,7 @@ crates/
     │                    it in the title bar (workspace/menu_bar.rs)
     ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
     ├── set_switcher.rs  the set switcher (recent sets picker)
-    ├── commands.rs      every command, for the command palette (COMMANDS)
+    ├── commands/        every command, for the command palette (COMMANDS)
     ├── dropdown.rs      dropdown items: every dropdown ticks its current choice
     ├── palette/         the fuzzy picker: command palette and go to (fuzzy.rs tested)
     ├── theme.rs         One Dark colors and fonts, after Zed (and forska)
@@ -770,10 +796,9 @@ crates/
     │                    dialog/ (sign in, share, open, invite), resolve/ (the
     │                    Resolve changes page, merge_all.rs: Let AI Merge All),
     │                    ai_merge.rs (Let AI merge)
-    ├── constructed_view/ Play Mode's Constructed: formats as folders (sidebar.rs),
-    │                    the editor's panes and splits (center.rs), a format's card
-    │                    overview (overview.rs), format.toml's page and the New Format
-    │                    dialog (format_page.rs)
+    ├── constructed_view/ what Constructed's tabs show beside decks: a format's
+    │                    cards (overview.rs), its format.toml (format_page.rs);
+    │                    the shell is workspace/constructed/
     ├── deck_view/       a constructed deck's preview: its three sections (area.rs),
     │                    facts and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
     ├── deck_sections/   the deck sections both deck builders draw (Limited's and a
@@ -1603,7 +1628,7 @@ draft and arrange its deck area the same way
 `deck:c:format=SMP/SEC`, `deck:c:deck=SMP + SEC/Burn`,
 `deck:c:overview=SMP + SEC`, `deck:c:split=right`, then `deck:fill=60`,
 `deck:sort=main:free`… to make formats and decks in Constructed and
-arrange the deck in the active tab (`crates/app/src/constructed_view/script.rs`,
+arrange the deck in the active tab (`crates/app/src/workspace/constructed/script.rs`,
 `crates/app/src/deck_view/script.rs`; a debug build draws each card in
 seconds, so give a deck or an overview `frames:30000` before its `shot:`),
 `key:cmd-comma` for `⌘,`,

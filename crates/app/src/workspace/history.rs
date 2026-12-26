@@ -127,6 +127,9 @@ impl Workspace {
         let Some(history) = self.history.clone() else { return };
         self.history_idle = None;
         self.history_first_change = None;
+        if let Some(library) = self.library().cloned() {
+            return self.commit_library(library, message, cx);
+        }
         let (message, agent, pending) = self.with_agent(message, agent);
         let kept = agent.clone().map(|mark| (message.clone(), mark));
         // In the background, so it may wait a moment for another git.
@@ -143,6 +146,19 @@ impl Workspace {
                 cx.notify();
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// [`Self::commit_history_as`] in Constructed: the library commits its
+    /// own files.
+    fn commit_library(&mut self, library: card::play::Library, message: Option<String>, cx: &mut Context<Self>) {
+        let task = cx.background_spawn(async move { library.commit(message.as_deref()) });
+        cx.spawn(async move |this, cx| {
+            if let Err(err) = task.await {
+                eprintln!("mtg-ai-set-creator: the Play library's history: {err:#}");
+            }
+            this.update(cx, |this, cx| this.sync_history(cx)).ok();
         })
         .detach();
     }
@@ -238,6 +254,13 @@ impl Workspace {
         self.history_idle = None;
         self.history_first_change = None;
         let Some(history) = self.history.clone() else { return true };
+        if let Some(library) = self.library() {
+            let recorded = library.commit(None);
+            if let Err(err) = &recorded {
+                self.notice = Some(format!("Couldn't {what}: the changes since couldn't be recorded: {err:#}").into());
+            }
+            return recorded.is_ok();
+        }
         let (message, agent, pending) = self.with_agent(None, None);
         let recorded = commit_waiting(&history, message.as_deref(), agent.as_ref());
         if recorded.is_err() {
@@ -257,6 +280,10 @@ impl Workspace {
     /// Files changed: commit them once the burst is over
     /// (`history::commit_due`).
     pub(super) fn schedule_history_commit(&mut self, paths: &[PathBuf], root: &Path, cx: &mut Context<Self>) {
+        // The library's commits are Play Mode's (`drafts/routes.rs`).
+        if self.is_constructed() {
+            return;
+        }
         // A print run or an old folder may have come or gone.
         self.refresh_menu_facts(cx);
         let recorded = paths.iter().any(|path| {

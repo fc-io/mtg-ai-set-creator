@@ -159,7 +159,6 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
 
 impl CardTab {
     pub(super) fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
         let flip = match (self.has_back(), self.shows_back()) {
             (true, _) if self.both_fit(cx) => {
                 let label = match (self.sides_state.both, self.shows_back()) {
@@ -212,18 +211,7 @@ impl CardTab {
         });
         let balance = Row::new("Balance check", "", CardCommand::BalanceCheck).needs(Need::Text, cx);
         let agent = [fix, flavor, art_prompt, art, balance, variant];
-        div()
-            .id("card-sidebar")
-            .w(crate::workspace::resize::sidebar_width(cx))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll()
-            .pb_2()
-            .bg(colors.panel_background)
-            .border_l_1()
-            .border_color(colors.border)
+        frame("card-sidebar", cx)
             .children(self.render_flag(cx))
             .child(self.render_lints(cx))
             .child(self.section("View", view, cx))
@@ -235,27 +223,11 @@ impl CardTab {
             .child(self.render_card_parts(cx))
             .when(!self.deleted, |el| {
                 el.child(
-                    div()
-                        .id("archive-card")
-                        .flex_none()
-                        .mx_2()
-                        .mt_3()
-                        .py_1()
-                        .rounded(pt(4.))
-                        .border_1()
-                        .border_color(colors.border)
-                        .bg(colors.element_background)
-                        .text_center()
-                        .text_size(theme::TEXT_UI_SIZE)
-                        .text_color(colors.text)
-                        .cursor_pointer()
-                        .hover(|el| el.bg(colors.ghost_element_hover))
-                        .active(|el| el.bg(colors.ghost_element_active))
+                    archive_button(cx)
                         .tooltip(|window, cx| {
                             Tooltip::new("You can restore the card from Set ▸ Archive…").build(window, cx)
                         })
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::Delete)))
-                        .child("Move to Archive")
                         .test_support(),
                 )
             })
@@ -383,17 +355,7 @@ impl CardTab {
             .children(rows.into_iter().map(|row| {
                 let Row { label, keys, command, tooltip, ai } = row;
                 let enabled = command.is_some() && ai.is_none();
-                div()
-                    .id(label.clone())
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .h(pt(24.))
-                    .px_2()
-                    .gap_2()
-                    .rounded(pt(4.))
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(if enabled || ai.is_some() { colors.text } else { colors.text_placeholder })
+                command_row(label.clone(), enabled || ai.is_some(), cx)
                     .when_some(command.filter(|_| ai.is_none()), |el, command| {
                         el.hover(|el| el.bg(colors.ghost_element_hover))
                             .active(|el| el.bg(colors.ghost_element_active))
@@ -452,8 +414,63 @@ impl Row {
     }
 }
 
+/// The sidebar's column: a card's, and a deck's in Constructed.
+pub(super) fn frame(id: &'static str, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id(id)
+        .w(crate::workspace::resize::sidebar_width(cx))
+        .flex_none()
+        .h_full()
+        .flex()
+        .flex_col()
+        .overflow_y_scroll()
+        .pb_2()
+        .bg(colors.panel_background)
+        .border_l_1()
+        .border_color(colors.border)
+}
+
+/// The button at a sidebar's end, Move to Archive.
+pub(crate) fn archive_button(cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id("archive-card")
+        .flex_none()
+        .mx_2()
+        .mt_3()
+        .py_1()
+        .rounded(pt(4.))
+        .border_1()
+        .border_color(colors.border)
+        .bg(colors.element_background)
+        .text_center()
+        .text_size(theme::TEXT_UI_SIZE)
+        .text_color(colors.text)
+        .cursor_pointer()
+        .hover(|el| el.bg(colors.ghost_element_hover))
+        .active(|el| el.bg(colors.ghost_element_active))
+        .child("Move to Archive")
+}
+
+/// A row of a sidebar's section: its label, and its keys on the right.
+pub(crate) fn command_row(label: SharedString, enabled: bool, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id(label)
+        .flex()
+        .flex_row()
+        .items_center()
+        .h(pt(24.))
+        .px_2()
+        .gap_2()
+        .rounded(pt(4.))
+        .text_size(theme::TEXT_UI_SIZE)
+        .text_color(if enabled { colors.text } else { colors.text_placeholder })
+}
+
 /// A section's title, small and muted, as Zed's panels have.
-pub(super) fn section_header(title: &'static str, cx: &App) -> impl IntoElement {
+pub(crate) fn section_header(title: &'static str, cx: &App) -> impl IntoElement {
     let colors = theme::colors(cx);
     div()
         .px_2()

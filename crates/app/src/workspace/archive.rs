@@ -105,6 +105,10 @@ impl Workspace {
 
     pub(super) fn new_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TabItem {
         let view = cx.new(|cx| ArchiveView::new(self.project.clone(), cx));
+        if self.is_constructed() {
+            let decks = crate::archive_view::Listing::read_decks(&self.root(cx));
+            view.update(cx, |view, cx| view.set_listing(decks, cx));
+        }
         self._subscriptions.push(cx.subscribe_in(
             &view,
             window,
@@ -121,6 +125,10 @@ impl Workspace {
     /// its card fix-ups where they still apply, and commits that, in the
     /// background ([`Self::run_archive_job`]).
     pub(super) fn restore_archived(&mut self, id: &str, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_constructed() {
+            let result = self.restore_deck(id, open, window, cx);
+            return self.say_error(result, cx);
+        }
         let id = id.to_string();
         self.when_archive_free(move |this, window, cx| this.restore_archived_now(&id, open, window, cx), window, cx);
     }
@@ -234,7 +242,9 @@ impl Workspace {
     /// background.
     fn empty_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let archive = Archive::new(&self.root(cx));
-        let count = archive.list().len();
+        // Constructed's holds deleted games too, which stay.
+        let decks = self.is_constructed().then(|| crate::archive_view::Listing::read_decks(&self.root(cx)).entries);
+        let count = decks.as_ref().map_or_else(|| archive.list().len(), Vec::len);
         if count == 0 {
             return;
         }
@@ -245,7 +255,10 @@ impl Workspace {
             &["Empty Archive", "Cancel"],
             cx,
         );
-        let dir: PathBuf = archive.dir();
+        let dirs: Vec<PathBuf> = match decks {
+            Some(decks) => decks.iter().map(|entry| archive.entry_dir(&entry.id)).collect(),
+            None => vec![archive.dir()],
+        };
         cx.spawn_in(window, async move |this, cx| {
             if answer.await.ok() != Some(0) {
                 return;
@@ -256,7 +269,10 @@ impl Workspace {
                         this.run_archive_job(
                             "Emptying the archive…".into(),
                             Commits::No,
-                            move || Ok((move_to_trash(&dir).map_err(|err| err.to_string()), String::new())),
+                            move || {
+                                let moved = dirs.iter().try_for_each(|dir| move_to_trash(dir));
+                                Ok((moved.map_err(|err| err.to_string()), String::new()))
+                            },
                             |this, result, _, _| {
                                 this.notice = Some(match result {
                                     Ok(Ok(())) => "Emptied the archive into the Trash".into(),

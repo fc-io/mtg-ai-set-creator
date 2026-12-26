@@ -52,6 +52,8 @@ struct ClaudeRun {
     effort: Option<String>,
     /// Give it the app's read-only tools ([`super::tools`]).
     tools: bool,
+    /// Constructed's instructions ([`super::play`]), without tools.
+    play: bool,
 }
 
 impl ClaudeCliBackend {
@@ -73,7 +75,7 @@ impl ClaudeCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled() } })
+        Some(Self { name, cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled(), play: false } })
     }
 }
 
@@ -100,6 +102,9 @@ impl AgentBackend for ClaudeCliBackend {
         if cli.effort.is_none() && super::models::cached().is_none_or(|found| found.claude_effort) {
             cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
         }
+        if request.context.play.is_some() {
+            (cli.play, cli.tools) = (true, false);
+        }
         async move { super::session::reply(&cli, request).await }.boxed()
     }
 
@@ -118,7 +123,10 @@ impl SessionCli for ClaudeRun {
     }
 
     fn instructions(&self) -> String {
-        super::tools::system_prompt(self.tools)
+        match self.play {
+            true => super::play::SYSTEM_PROMPT.to_string(),
+            false => super::tools::system_prompt(self.tools),
+        }
     }
 
     fn reads_files(&self) -> bool {
@@ -132,11 +140,11 @@ impl SessionCli for ClaudeRun {
         input: String,
         stream: Option<UnboundedSender<String>>,
     ) -> BoxFuture<'static, anyhow::Result<Turn>> {
-        let ClaudeRun { bin, model, effort, tools } = self.clone();
+        let ClaudeRun { bin, model, effort, tools, play } = self.clone();
         let cwd = cwd.to_path_buf();
         async move {
             let server = tools.then(|| super::tools::Server::for_set(&cwd)).flatten();
-            let options = Options { model: &model, effort: effort.as_deref(), tools: server.as_ref() };
+            let options = Options { model: &model, effort: effort.as_deref(), tools: server.as_ref(), play };
             run(&bin, options, &mode, &cwd, input, stream).await
         }
         .boxed()
@@ -171,12 +179,14 @@ struct Options<'a> {
     effort: Option<&'a str>,
     /// The app's MCP server, when the agent has its tools.
     tools: Option<&'a super::tools::Server>,
+    /// Constructed's ([`super::play`]).
+    play: bool,
 }
 
 impl<'a> Options<'a> {
     #[cfg(test)]
     fn plain(model: &'a str, effort: Option<&'a str>) -> Self {
-        Self { model, effort, tools: None }
+        Self { model, effort, tools: None, play: false }
     }
 }
 
@@ -184,8 +194,11 @@ impl<'a> Options<'a> {
 /// only when one is picked; for [`Mode::New`], `--session-id new_id`;
 /// with the tools, our MCP server and only its tools allowed.
 fn args(options: Options, mode: &Mode, new_id: &str) -> Vec<String> {
-    let Options { model, effort, tools } = options;
-    let system = super::tools::system_prompt(tools.is_some());
+    let Options { model, effort, tools, play } = options;
+    let system = match play {
+        true => super::play::SYSTEM_PROMPT.to_string(),
+        false => super::tools::system_prompt(tools.is_some()),
+    };
     let mut args: Vec<String> = [
         "-p",
         "--output-format",
@@ -543,7 +556,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
     #[test]
     fn the_tools_add_only_our_server_and_allow_only_its_tools() {
         let server = crate::agent::tools::Server::with_command("/bin/mtg".into(), Path::new("/sets/a"));
-        let options = Options { model: "opus", effort: None, tools: Some(&server) };
+        let options = Options { model: "opus", effort: None, tools: Some(&server), play: false };
         for mode in [Mode::OneShot, Mode::New, Mode::Resume("id".into())] {
             let args = args(options, &mode, "new-id");
             let pair = |a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);

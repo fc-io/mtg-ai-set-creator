@@ -98,6 +98,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Keywords(_) => plain("Keywords".into()),
         TabItem::Print(_) => plain("Print".into()),
         TabItem::Setup(view) => plain(view.read(cx).page().title().into()),
+        TabItem::FormatCards(view) => plain(format!("{} · Cards", view.read(cx).format_name()).into()),
     }
 }
 
@@ -122,7 +123,10 @@ impl Workspace {
     pub(super) fn render_center(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let nothing_open = self.panes.len() == 1 && self.panes[0].is_empty();
         let content = if nothing_open {
-            crate::setup::welcome::render(cx)
+            match self.is_constructed() {
+                true => crate::setup::welcome::render_constructed(cx),
+                false => crate::setup::welcome::render(cx),
+            }
         } else {
             self.render_member(&self.center.root, Vec::new(), window, cx)
         };
@@ -263,6 +267,7 @@ impl Workspace {
             TabItem::Keywords(view) => view.clone().into_any_element(),
             TabItem::Print(view) => view.clone().into_any_element(),
             TabItem::Setup(view) => view.clone().into_any_element(),
+            TabItem::FormatCards(view) => view.clone().into_any_element(),
             TabItem::Image(path) if crate::symbol_preview::is_symbol_file(&self.root(cx), path) => {
                 let set = self.project.read(cx).set.clone();
                 crate::symbol_preview::view(&self.root(cx), path, &set, cx)
@@ -306,6 +311,7 @@ impl Workspace {
         let end = pane.len();
         div()
             .id(("tab-bar", id.0))
+            .debug_selector(|| "tab-bar".into())
             .flex()
             .flex_row()
             .h(TAB_BAR_HEIGHT)

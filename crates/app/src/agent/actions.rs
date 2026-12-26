@@ -55,6 +55,9 @@ pub fn visible_text(answer: &str) -> &str {
 /// its `"more"`; one whose JSON doesn't parse keeps the answer for a
 /// look ([`AgentReply::raw`]).
 pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
+    if context.play.is_some() {
+        return super::play::reply(answer);
+    }
     let mut reply = AgentReply::text(visible_text(answer));
     let Some(block) = block(answer) else {
         return reply;

@@ -10,11 +10,11 @@ note what's left of it.
 - [Play Mode](docs/play-mode.md): its own window, the limited set picked
   in it, the Play library for constructed. Booster, Sealed and Arena have
   offline coverage. Try a live provider draft and review latency, usage
-  and strategy quality. Constructed is a view of formats and decks
-  ([Constructed](docs/play-mode.md#constructed)); left of it: time a
+  and strategy quality. Constructed is the editor's workspace on
+  the Play library ([Constructed](docs/play-mode.md#constructed)); left of
+  it: deck edits by the agent (it answers in text only), time a
   format's card overview of 1,000 cards in a release build, try its drags
-  with a real mouse (tests drive real mouse events offscreen), keep each
-  pane's tabs across restarts as the editor's session does, and share the
+  with a real mouse (tests drive real mouse events offscreen), and share the
   deck area's columns with the Limited deck builder's
   (`draft_view/play/builder.rs`) as one component. Next: the Windows and Linux
   menu bar's Play Mode menu on those

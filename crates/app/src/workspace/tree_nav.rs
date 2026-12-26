@@ -175,9 +175,13 @@ impl Workspace {
         }
         let root = self.root(cx);
         let mut changed = false;
-        if super::set_views::Virtual::of(&root, &path).is_none() {
+        // A set's virtual rows are in no folder; a format's cards are.
+        if self.is_constructed() || super::set_views::Virtual::of(&root, &path).is_none() {
             let mut opened = false;
             for folder in path.ancestors().skip(1).take_while(|folder| *folder != root && folder.starts_with(&root)) {
+                if folder.ends_with(card::history::APP_DIR) {
+                    continue;
+                }
                 opened |= self.expanded.insert(folder.to_path_buf());
             }
             if opened {
@@ -331,9 +335,14 @@ impl Workspace {
     /// row.
     fn archive_selected_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.selected_row(cx) else { return };
+        if let Some(key) = self.deck_key_of(&row.path) {
+            let result = self.delete_deck(&key, window, cx);
+            self.tree_focus.focus(window, cx);
+            return self.say_error(result, cx);
+        }
         let root = self.root(cx);
         let is_card = !row.is_dir && files::is_card_file(&row.path);
-        if !is_card && (row.is_dir || !file_delete::can_delete(&root, &row.path)) {
+        if !is_card && (row.is_dir || self.is_constructed() || !file_delete::can_delete(&root, &row.path)) {
             self.notice = Some(format!("{} can't be moved to the archive", super::render::file_name(&row.path)).into());
             cx.notify();
             return;

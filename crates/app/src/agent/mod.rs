@@ -45,6 +45,7 @@ pub mod panel;
 #[cfg(test)]
 mod perf_tests;
 pub mod placement;
+pub mod play;
 pub mod print;
 pub mod prompt;
 pub mod prompt_parts;
@@ -182,6 +183,9 @@ pub struct AgentContext {
     /// Parts to leave out by key, whatever the request (the evals'
     /// `--without`, to measure what a part brings).
     pub without: Vec<String>,
+    /// Play Mode's Constructed: the format and the open deck as text, in
+    /// place of everything of a set ([`play`]).
+    pub play: Option<String>,
 }
 
 impl AgentContext {

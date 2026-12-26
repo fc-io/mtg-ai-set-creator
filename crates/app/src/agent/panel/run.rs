@@ -240,7 +240,11 @@ impl AgentPanel {
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
         // Reviewed before it is written: an answer to a message, not a
         // job's round, a repair or a fresh value.
-        let review = self.review_on() && !request.round && request.repair.is_none() && request.fresh.is_none();
+        let review = self.review_on()
+            && context.play.is_none()
+            && !request.round
+            && request.repair.is_none()
+            && request.fresh.is_none();
         let gate = self.art_gate.clone();
         let chat = match &id {
             Some(id) => self.chat_mut(id),
@@ -282,12 +286,14 @@ impl AgentPanel {
             if let Some(delay) = delay {
                 delay.await;
             }
+            // Constructed's says it all itself.
+            let read_cards = read_cards && context.play.is_none();
             if read_cards {
                 context.cards = crate::workspace::Workspace::agent_cards(&context.root, &context.set);
             }
             // Nothing behind a link out of the set nobody allowed here.
             crate::agent::linked::leave_out(&mut context);
-            if context.fresh.is_none() {
+            if context.fresh.is_none() && context.play.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
                 context.edited = crate::agent::working_on::collect_edited(&context.root);
                 // Real cards like the one asked for, within a few seconds.

@@ -1,11 +1,13 @@
-//! The deck preview's page around its sections: its header (the deck's
-//! name and format, Preview or TOML, Draw Seven, Play This Deck), the facts
-//! always in view (counts, the mana curve, colors, lands, and the usual
-//! limits as quiet hints that never block anything), the sample hand, the
-//! notes ("what this deck is trying to do"; an LLM opponent playing the
-//! deck is told this) and the preview: the last card hovered, large, with
-//! its type line, rules text, set and how many the deck holds.
+//! What goes with the deck preview's sections: in the sidebar right of it
+//! ([`DeckView::render_side`], where a card's tab has its commands), the
+//! legality and the usual limits as quiet hints that never block anything,
+//! the deck's commands, its facts (counts, the mana curve, colors, lands),
+//! the last card hovered, large, with its type line, rules text, set and
+//! how many the deck holds, and the notes ("what this deck is trying to
+//! do"; an LLM opponent playing the deck is told this); above the sections,
+//! what became of the person's edits, and the sample hand.
 use super::*;
+use crate::card_tab::sidebar;
 use card::stats::ColorGroup;
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -80,51 +82,26 @@ impl DeckView {
         Some(facts)
     }
 
-    /// The view's width: its pane's, as last drawn (the window's before).
-    pub(super) fn pane_width(&self, window: &Window) -> f32 {
-        match self.width.get() {
+    /// The view's width: its tab's room for it (the window's before the
+    /// first frame).
+    fn room(&self, window: &Window) -> f32 {
+        match self.width {
             w if w > 1. => w,
             _ => f32::from(window.viewport_size().width),
         }
     }
 
-    /// The preview rail's width, in a pane wide enough for one.
-    pub(super) fn rail_width(&self, window: &Window, cx: &App) -> Option<f32> {
-        let z = crate::zoom::get(cx);
-        let width = self.pane_width(window);
-        (width >= 980. * z).then(|| (width * 0.24).clamp(230. * z, 320. * z))
-    }
-
-    fn header(&self, cx: &mut Context<Self>) -> Div {
+    /// What went wrong and what became of the edits, above the sections as
+    /// the editor's own banners are.
+    fn banners(&self, cx: &mut Context<Self>) -> Div {
         let c = theme::colors(cx);
-        let format = self.format.as_ref().map_or_else(|| "No format".to_owned(), |format| format.name.clone());
-        let title =
-            stack().gap_0().min_w_0().child(heading(self.deck_name())).child(note(format!("Deck of {format}"), cx));
-        let header = row()
-            .px_4()
-            .py_2()
-            .border_b_1()
-            .border_color(c.border)
-            .child(title)
-            .child(div().flex_1())
-            .child(button(cx, "show-toml", "TOML", false, |_, cx| {
-                cx.emit(DeckEvent::ShowToml);
-                Ok(())
-            }))
-            .child(
-                button(cx, "draw-seven", "Draw Seven", false, |v, _| {
-                    v.draw_seven();
-                    Ok(())
-                })
-                .test_support(),
-            )
-            .child(button(cx, "play-deck", "Play This Deck →", true, |v, cx| v.play(cx)));
         let mut all = stack().gap_0();
-        all = all.child(header);
+        let line = || row().px_3().py_1p5().gap_3().border_b_1().border_color(c.border_variant);
+        let line = move || line().text_size(theme::TEXT_UI_SM_SIZE);
         if let Some(error) = &self.error {
-            let mut line = row().px_4().py_1().gap_2().child(div().min_w_0().text_color(c.error).child(error.clone()));
+            let mut line = line().bg(c.error.opacity(0.15)).child(div().flex_1().min_w_0().child(error.clone()));
             // A close held for edits that can't be saved: close anyway,
-            // keeping them in Recently Deleted.
+            // keeping them in the archive.
             if self.close_refused {
                 let close = ui::small_button("close-anyway", "Close Anyway", cx).py_1().px_2().flex_none();
                 line = line.child(close.on_click(cx.listener(|v, _, window, cx| v.close_anyway(window, cx))));
@@ -133,8 +110,8 @@ impl DeckView {
         }
         if let Some(notice) = &self.notice {
             // The text wraps in a narrow pane, the button beside it.
-            let text = div().min_w_0().text_color(c.text_accent).child(notice.clone());
-            let mut line = row().px_4().py_1().gap_2().child(text);
+            let text = div().flex_1().min_w_0().text_color(c.text_accent).child(notice.clone());
+            let mut line = line().child(text);
             // A deck deleted elsewhere, nothing edited here.
             let deleted = self.open.as_ref().is_some_and(|open| open.gone == Some(Gone::Deleted));
             if deleted {
@@ -145,11 +122,60 @@ impl DeckView {
         all
     }
 
-    fn facts_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let Some(facts) = self.facts() else { return div().id("deck-facts") };
+    /// The legality first (a card the format doesn't allow, in red), then
+    /// the hints: a card's lints' place.
+    fn side_lints(&self, facts: &DeckFacts, cx: &App) -> Option<Div> {
+        if facts.illegal.is_empty() && facts.hints.is_empty() {
+            return None;
+        }
+        let c = theme::colors(cx);
+        let mut list = stack().gap_1().px_2();
+        for (i, illegal) in facts.illegal.iter().enumerate().take(HINTS) {
+            let line =
+                div().text_size(theme::TEXT_UI_SM_SIZE).text_color(c.error).child(format!("⚠ {}", illegal.message));
+            list = list.child(line.id(("illegal", i)));
+        }
+        if facts.illegal.len() > HINTS {
+            list = list.child(note(format!("· and {} more not legal in this format", facts.illegal.len() - HINTS), cx));
+        }
+        for hint in facts.hints.iter().take(HINTS) {
+            list = list.child(note(format!("· {hint}"), cx));
+        }
+        if facts.hints.len() > HINTS {
+            list = list.child(note(format!("· and {} more", facts.hints.len() - HINTS), cx));
+        }
+        Some(side_section("Checks", list, cx))
+    }
+
+    /// The deck's commands, as a card's are rows there.
+    fn side_commands(&self, cx: &mut Context<Self>) -> Div {
+        type Row = (&'static str, &'static str, fn() -> Box<dyn Action>);
+        let rows: [Row; 4] = [
+            ("Draw Seven", "H", || Box::new(crate::workspace::DrawSeven)),
+            ("Play This Deck", "", || Box::new(crate::workspace::PlayThisDeck)),
+            ("Duplicate Deck…", "", || Box::new(crate::workspace::DuplicateDeck)),
+            ("Rename Deck…", "", || Box::new(crate::workspace::RenameDeck)),
+        ];
+        let c = theme::colors(cx);
+        let rows = rows.into_iter().map(|(label, keys, action)| {
+            sidebar::command_row(label.into(), true, cx)
+                .hover(|el| el.bg(c.ghost_element_hover))
+                .active(|el| el.bg(c.ghost_element_active))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| window.dispatch_action(action(), cx))
+                .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
+                .when(!keys.is_empty(), |el| {
+                    el.child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(c.text_placeholder).child(keys))
+                })
+                .test_support()
+        });
+        side_section("Deck", div().flex().flex_col().children(rows), cx)
+    }
+
+    fn side_facts(&self, facts: &DeckFacts, cx: &App) -> Div {
         let c = theme::colors(cx);
         let max = facts.curve.into_iter().max().unwrap_or(0).max(1) as f32;
-        let mut bars = div().flex().gap_1().items_end().w(pt(160.));
+        let mut bars = div().flex().gap_1().items_end();
         for (i, n) in facts.curve.into_iter().enumerate() {
             bars = bars.child(
                 stack()
@@ -165,7 +191,7 @@ impl DeckView {
                     .child(note(if i == 6 { "6+".into() } else { i.to_string() }, cx)),
             );
         }
-        let mut colors = row().gap_2();
+        let mut colors = row().gap_2().flex_wrap();
         for (i, n) in facts.colors.into_iter().enumerate() {
             let group = [
                 ColorGroup::White,
@@ -187,47 +213,48 @@ impl DeckView {
         if facts.colors.iter().all(|&n| n == 0) {
             colors = colors.child(note("No spells yet", cx));
         }
-        let size = if facts.main == decks_min() {
-            heading(format!("{} cards", facts.main))
-        } else {
-            heading(format!("{} cards", facts.main)).text_color(c.text_muted)
-        };
-        let counts = stack().flex_none().min_w(pt(150.)).gap_0p5().child(size).child(note(
-            format!(
-                "Sideboard {} · {} · {}",
-                facts.sideboard,
-                ui::count(facts.lands, "land", "lands"),
-                ui::count(facts.creatures, "creature", "creatures")
-            ),
-            cx,
-        ));
-        let mut panel = panel(cx).id("deck-facts").gap_2().child(
-            row()
-                .gap_6()
-                .items_start()
-                .child(counts)
-                .child(stack().flex_none().gap_0p5().child(note("Mana curve · spells", cx)).child(bars))
-                .child(
-                    stack().flex_none().gap_1().child(note("Spells by color · multicolor in each", cx)).child(colors),
+        let size = div().child(format!("{} cards", facts.main));
+        let size = if facts.main == decks_min() { size } else { size.text_color(c.text_muted) };
+        let list = stack()
+            .gap_2()
+            .px_2()
+            .child(stack().gap_0p5().child(size).child(note(
+                format!(
+                    "Sideboard {} · {} · {}",
+                    facts.sideboard,
+                    ui::count(facts.lands, "land", "lands"),
+                    ui::count(facts.creatures, "creature", "creatures")
                 ),
-        );
-        // Legality first: a card the format doesn't allow, in red.
-        for (i, illegal) in facts.illegal.iter().enumerate().take(HINTS) {
-            let line =
-                div().text_size(theme::TEXT_UI_SM_SIZE).text_color(c.error).child(format!("⚠ {}", illegal.message));
-            panel = panel.child(line.id(("illegal", i)));
-        }
-        if facts.illegal.len() > HINTS {
-            panel =
-                panel.child(note(format!("· and {} more not legal in this format", facts.illegal.len() - HINTS), cx));
-        }
-        for hint in facts.hints.iter().take(HINTS) {
-            panel = panel.child(note(format!("· {hint}"), cx));
-        }
-        if facts.hints.len() > HINTS {
-            panel = panel.child(note(format!("· and {} more", facts.hints.len() - HINTS), cx));
-        }
-        panel
+                cx,
+            )))
+            .child(stack().gap_0p5().child(note("Mana curve · spells", cx)).child(bars))
+            .child(stack().gap_1().child(note("Spells by color · multicolor in each", cx)).child(colors));
+        side_section("Facts", list, cx)
+    }
+
+    /// The sidebar right of the preview, `width` wide.
+    pub(crate) fn render_side(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.ensure_inputs(window, cx);
+        let Some(facts) = self.facts() else { return div().into_any_element() };
+        // The rows' own padding, on both sides.
+        let inner = width - 2. * 12. * crate::zoom::get(cx) - 2.;
+        let card = match self.hover.as_ref().and_then(|shown| self.card_preview(shown, inner, false, window, cx)) {
+            Some(preview) => preview,
+            None => div().child(note("Hover over a card to see it here.", cx)),
+        };
+        stack()
+            .gap_0()
+            .children(self.side_lints(&facts, cx))
+            .child(self.side_commands(cx))
+            .child(self.side_facts(&facts, cx))
+            .child(side_section("Card", div().px_2().child(card), cx))
+            .child(side_section("Notes", div().px_2().child(self.notes_box(cx)), cx))
+            .child(
+                sidebar::archive_button(cx)
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::ArchiveDeck), cx))
+                    .test_support(),
+            )
+            .into_any_element()
     }
 
     fn hand_view(&self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -267,7 +294,7 @@ impl DeckView {
         let Some(inputs) = &self.inputs else { return div() };
         stack()
             .gap_1()
-            .child(note("Notes · what this deck is trying to do (an LLM opponent playing it is told this)", cx))
+            .child(note("What this deck is trying to do (an LLM opponent playing it is told this)", cx))
             .child(crate::textarea_keys::textarea(&inputs.notes))
     }
 
@@ -326,53 +353,29 @@ impl DeckView {
         Some(stack().gap_3().child(images).child(info))
     }
 
-    fn rail(&self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        let inner = width - 2. * 12. * crate::zoom::get(cx) - 2.;
-        let preview = match self.hover.as_ref().and_then(|shown| self.card_preview(shown, inner, false, window, cx)) {
-            Some(preview) => panel(cx).child(preview),
-            None => panel(cx).child(note("Hover over a card to see it here.", cx)),
-        };
-        div()
-            .id("deck-rail")
-            .w(px(width))
-            .flex_none()
-            .overflow_y_scroll()
-            .p_3()
-            .child(stack().gap_3().child(preview).child(self.notes_box(cx)))
-    }
-
-    /// Without a rail, the card under the pointer floats over the side of
-    /// the pane away from it, while the pointer is on a card.
+    /// Without the sidebar, the card under the pointer floats over the side
+    /// of the pane away from it, while the pointer is on a card.
     fn floating_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
-        if self.rail_width(window, cx).is_some() {
+        if self.side {
             return None;
         }
         let shown = self.over.as_ref()?;
-        let pane = self.pane_width(window);
-        let width = (pane * 0.3).clamp(170., 250.);
+        let width = (self.room(window) * 0.3).clamp(170., 250.);
         let preview = self.card_preview(shown, width, true, window, cx)?;
         let left = f32::from(window.mouse_position().x) > f32::from(window.viewport_size().width) / 2.;
-        let el = div().absolute().top(px(56.)).w(px(width + 26.)).shadow_lg().child(panel(cx).child(preview));
+        let el = div().absolute().top(px(16.)).w(px(width + 26.)).shadow_lg().child(panel(cx).child(preview));
         Some(if left { el.left(px(16.)) } else { el.right(px(16.)) })
     }
 
     pub(super) fn builder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let z = crate::zoom::get(cx);
-        let width = self.pane_width(window);
-        let rail = self.rail_width(window, cx);
-        let center = width - rail.unwrap_or(0.);
         // The deck area's padding and its panels'.
-        let available = center - 2. * 16. * z - 2. * 12. * z - 4.;
-        // The facts scroll with the sections, as the set's pages and the
-        // draft's deck builder do.
-        let mut scroll = stack().p_4().gap_3().child(self.facts_panel(cx));
+        let available = self.room(window) - 2. * 16. * z - 2. * 12. * z - 4.;
+        let mut scroll = stack().p_4().gap_3();
         if !self.hand.is_empty() {
             scroll = scroll.child(self.hand_view(available, window, cx));
         }
         scroll = scroll.child(self.areas(available, window, cx));
-        if rail.is_none() {
-            scroll = scroll.child(self.notes_box(cx));
-        }
         let middle = div()
             .id("deck-scroll")
             .flex_1()
@@ -381,19 +384,20 @@ impl DeckView {
             .overflow_y_scroll()
             .track_scroll(&self.deck_scroll)
             .child(scroll.child(div().h(pt(24.))));
-        let mut body = div().flex().flex_row().flex_1().min_h_0().child(middle);
-        if let Some(rail) = rail {
-            body = body.child(self.rail(rail, window, cx));
-        }
         div()
             .flex()
             .flex_col()
             .size_full()
             .min_h_0()
-            .child(self.header(cx).flex_none())
-            .child(body)
+            .child(self.banners(cx).flex_none())
+            .child(middle)
             .children(self.floating_preview(window, cx))
     }
+}
+
+/// A section of the sidebar under its title, as a card's.
+fn side_section(title: &'static str, content: impl IntoElement, cx: &App) -> Div {
+    div().flex().flex_col().px_1().child(sidebar::section_header(title, cx)).child(content)
 }
 
 fn decks_min() -> usize {

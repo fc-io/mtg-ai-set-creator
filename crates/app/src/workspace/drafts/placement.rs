@@ -98,7 +98,7 @@ pub(super) fn options(near: Option<Rc<dyn PlatformDisplay>>, cx: &App) -> Window
     }
     let display = display.or(near).or_else(|| cx.primary_display());
     let mut area = display.as_ref().map(|d| d.visible_bounds()).unwrap_or(Bounds::new(Point::default(), DEFAULT));
-    // Leave room for the native titlebar and window frame.
+    // Leave room for the window frame.
     area.size.height = (area.size.height - px(36.)).max(px(1.));
     let bounds = fit(saved.as_ref(), area);
     WindowOptions {
@@ -107,8 +107,9 @@ pub(super) fn options(near: Option<Rc<dyn PlatformDisplay>>, cx: &App) -> Window
         window_min_size: Some(MIN.min(&bounds.size)),
         titlebar: Some(TitlebarOptions {
             title: Some("Play Mode".into()),
-            appears_transparent: false,
-            traffic_light_position: None,
+            // The app draws it, as an editor window's (`crate::open_set_window`).
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(10.), px(10.))),
         }),
         ..Default::default()
     }

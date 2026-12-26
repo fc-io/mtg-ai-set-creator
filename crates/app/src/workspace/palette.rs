@@ -64,6 +64,10 @@ pub(super) enum PaletteKind {
     FlagNote(Vec<PathBuf>),
     /// New Creature Type… asking for the type's name.
     NewCreatureType,
+    /// Constructed's New Deck… in this format's folder, and Duplicate… of
+    /// this deck (its key), asking for the name.
+    NewDeck(String),
+    DuplicateDeck(String),
 }
 
 pub(super) struct OpenPalette {
@@ -121,6 +125,14 @@ impl Workspace {
                 (PaletteEvent::Text(name), PaletteKind::NewLoreName(template, folder)) => {
                     this.create_lore_page_in(*template, folder.clone(), name, window, cx)
                 }
+                (PaletteEvent::Text(name), PaletteKind::NewDeck(folder)) => {
+                    let result = this.new_deck(folder, name, window, cx).map(drop);
+                    this.say_error(result, cx);
+                }
+                (PaletteEvent::Text(name), PaletteKind::DuplicateDeck(key)) => {
+                    let result = this.duplicate_deck(key, name, window, cx).map(drop);
+                    this.say_error(result, cx);
+                }
                 _ => {}
             }
             if let PaletteEvent::Confirm(ix) | PaletteEvent::ConfirmSplit(ix) = event {
@@ -151,7 +163,11 @@ impl Workspace {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
                         }
                     }
-                    PaletteKind::FlagNote(_) | PaletteKind::NewCreatureType | PaletteKind::NewLoreName(..) => {}
+                    PaletteKind::FlagNote(_)
+                    | PaletteKind::NewCreatureType
+                    | PaletteKind::NewLoreName(..)
+                    | PaletteKind::NewDeck(_)
+                    | PaletteKind::DuplicateDeck(_) => {}
                 }
             }
             cx.notify();
@@ -183,6 +199,12 @@ impl Workspace {
     }
 
     /// Hooks this file's actions up to the workspace's element.
+    /// The pickers' own actions: a set's and Constructed's.
+    pub(super) fn picker_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        el.on_action(cx.listener(|this, _: &ToggleCommandPalette, w, cx| this.toggle_command_palette(w, cx)))
+            .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
+    }
+
     pub(super) fn palette_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         fn ask(ix: usize) -> CardCommand {
             CardCommand::Ask(AGENT_PROMPTS[ix].1)
@@ -191,9 +213,7 @@ impl Workspace {
         fn fresh(field: card::fresh::FreshField) -> CardCommand {
             CardCommand::SuggestFresh(field)
         }
-        el.on_action(cx.listener(|this, _: &ToggleCommandPalette, w, cx| this.toggle_command_palette(w, cx)))
-            .on_action(cx.listener(|this, _: &GoToFile, w, cx| this.toggle_go_to_file(w, cx)))
-            .on_action(cx.listener(|this, _: &FillSkeletonGaps, w, cx| this.fill_skeleton_gaps(w, cx)))
+        el.on_action(cx.listener(|this, _: &FillSkeletonGaps, w, cx| this.fill_skeleton_gaps(w, cx)))
             .on_action(cx.listener(|this, _: &DuplicateCard, w, cx| this.on_active_card(CardCommand::Duplicate, w, cx)))
             .on_action(cx.listener(|this, _: &RenameCard, w, cx| this.on_active_card(CardCommand::Rename, w, cx)))
             .on_action(cx.listener(|this, _: &ArchiveCard, w, cx| this.on_active_card(CardCommand::Delete, w, cx)))

@@ -25,7 +25,7 @@
 //!   `crate::draft_view::play::script`),
 //! - `deck:<command>` shows Constructed and drives it: `deck:c:format=SWE/NOR`,
 //!   `deck:c:deck=SWE + NOR/Burn`, `deck:c:overview=SWE + NOR`,
-//!   `deck:c:split=right` (see `crate::constructed_view::script`); any
+//!   `deck:c:split=right` (see `crate::workspace::constructed`); any
 //!   other step goes to the deck in the active tab: `deck:fill=60`,
 //!   `deck:sort=main:free`, `deck:place=main:0:0>main:5:0`,
 //!   `deck:hover=main:0:0`… (see `crate::deck_view::script`),
@@ -172,10 +172,20 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                 }
                 ("deck", _) => {
                     let command = arg.to_string();
-                    cx.update(|cx| match crate::workspace::play_mode(cx) {
-                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_deck(&command, cx)),
-                        None => eprintln!("screenshot: Play Mode isn't open"),
-                    });
+                    let Some((play, view)) = cx.update(|cx| crate::workspace::play_mode(cx)) else {
+                        eprintln!("screenshot: Play Mode isn't open");
+                        continue;
+                    };
+                    cx.update_window(play, |_, window, cx| {
+                        view.update(cx, |view, cx| view.open_constructed_mode(cx));
+                        match view.read(cx).constructed_view().cloned() {
+                            Some(workspace) => workspace.update(cx, |workspace, cx| {
+                                workspace.script_constructed(&command, window, cx);
+                            }),
+                            None => eprintln!("screenshot: deck:{command}: Play Mode has no Play library"),
+                        }
+                    })
+                    .ok();
                 }
                 ("wait", _) => {
                     let ms = arg.parse().unwrap_or(500);

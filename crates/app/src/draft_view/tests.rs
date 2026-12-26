@@ -698,7 +698,11 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
     let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
     let root = set.path().to_owned();
-    let window = cx.add_window(|_, cx| DraftView::play_mode(Some(root), play, cx));
+    let window = cx.add_window(|window, cx| {
+        let mut view = DraftView::play_mode(Some(root), play, cx);
+        view.mount_constructed(window, cx);
+        view
+    });
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
     let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
     let constructed = window.update(cx, |v, _, _| v.constructed_view().cloned()).unwrap().expect("Constructed");
@@ -707,11 +711,11 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     let other_deck = lib.new_deck(&format, "Other").unwrap();
     let burn = lib.new_deck(&format, "Burn").unwrap();
     window.update(cx, |v, _, cx| v.open_constructed_mode(cx)).unwrap();
-    constructed.update(cx, |c, cx| {
-        c.reload_now();
-        c.open_deck(&burn, cx);
+    constructed.update_in(cx, |c, window, cx| {
+        c.library_edited(cx);
+        c.open_deck(&burn, window, cx);
     });
-    let builder = constructed.read_with(cx, |c, _| c.open_decks()[&burn].clone());
+    let builder = constructed.read_with(cx, |c, _| c.open_deck_view(&burn).unwrap());
     cx.run_until_parked();
     draw(cx);
     // Another app saves Burn; then Play This Deck, with an edit not yet

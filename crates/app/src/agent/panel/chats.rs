@@ -112,7 +112,7 @@ impl AgentPanel {
     }
 
     fn greeting(&self) -> Message {
-        Message::new(Role::Agent, self.backend.greeting().to_string())
+        Message::new(Role::Agent, self.greeting.unwrap_or_else(|| self.backend.greeting()).to_string())
     }
 
     /// Shows `chat`; the one shown before keeps waiting for its answer in

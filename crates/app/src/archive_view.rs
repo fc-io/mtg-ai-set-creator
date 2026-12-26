@@ -68,6 +68,17 @@ impl Listing {
     }
 }
 
+impl Listing {
+    /// Reads the Play library's archive for Constructed: its decks (its
+    /// deleted games are on the Games page), none drawn as a card.
+    pub fn read_decks(root: &std::path::Path) -> Listing {
+        let mut entries = Archive::new(root).list();
+        entries.retain(|entry| card::play::key_of_rel(&entry.original).is_some());
+        let cards = vec![None; entries.len()];
+        Listing { entries, cards }
+    }
+}
+
 impl EventEmitter<ArchiveEvent> for ArchiveView {}
 
 impl ArchiveView {

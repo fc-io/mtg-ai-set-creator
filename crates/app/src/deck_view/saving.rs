@@ -127,6 +127,7 @@ impl DeckView {
     pub(crate) fn save_now(&mut self, cx: &mut Context<Self>) {
         match self.write_pending() {
             Ok(true) => {
+                cx.notify();
                 if self.save_error.take().is_some() {
                     self.error = None;
                 }
@@ -141,6 +142,7 @@ impl DeckView {
             // Said once: a later try that fails too (the poll's, say) leaves
             // what is shown, which may say more (no game was started).
             Err(err) => {
+                cx.notify();
                 let first = self.save_error.is_none() || self.error.is_none();
                 self.save_error = Some(format!("{err:#}"));
                 if first {
@@ -186,7 +188,7 @@ impl DeckView {
     /// is left unsaved, after saving what waits. Edits that can't be saved
     /// hold the close once, saying why and what closing again does, in its
     /// tab ([`DeckEvent::Show`]); the next close (or Close Anyway) keeps them
-    /// in Recently Deleted ([`Self::keep_unsaved`]) and closes.
+    /// in the Archive ([`Self::keep_unsaved`]) and closes.
     pub(crate) fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
         self.save_now(cx);
         let Some(open) = self.open.as_ref().filter(|open| open.dirty) else { return true };
@@ -199,7 +201,7 @@ impl DeckView {
         let why = self.save_error.clone().unwrap_or_default();
         self.error = Some(format!(
             "Your edits couldn't be saved: {why}. The window stays open with them. Close the window again, or Close Anyway, to close it: they \
-             are then kept in Recently Deleted as \"{kept}\", to restore."
+             are then kept in the Archive as \"{kept}\", to restore."
         ));
         cx.emit(DeckEvent::Show);
         cx.notify();
@@ -223,7 +225,7 @@ impl DeckView {
         let Some(open) = self.open.as_mut().filter(|open| open.dirty) else { return };
         match self.library.keep_unsaved_deck(&open.stem, &open.deck) {
             Ok(name) => {
-                eprintln!("deck builder: edits that couldn't be saved are in Recently Deleted as \"{name}\"");
+                eprintln!("deck builder: edits that couldn't be saved are in the Archive as \"{name}\"");
                 open.dirty = false;
             }
             Err(err) => match keep_outside(self.library.root(), &open.stem, &open.deck) {
@@ -376,7 +378,7 @@ impl DeckView {
     }
 
     /// Restore, for the open deck deleted elsewhere: puts back its latest
-    /// deleted file, as Recently Deleted does, and opens
+    /// deleted file, as the Archive does, and opens
     /// it in its place.
     pub(crate) fn restore_open(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let open = self.open.as_ref().context("Open a deck first.")?;

@@ -55,6 +55,7 @@ impl Workspace {
         // the watcher not yet run): looked at again, so a stale mark refuses
         // nothing. Then every file the batch rewrites is checked first: one
         // that can't be read refuses the whole batch, nothing written.
+        self.check_play_actions(&actions)?;
         self.reread_unreadable_tabs(window, cx);
         // Checked as it will be carried out: an update of a card the batch
         // renames goes to the file's old path ([`crate::agent::rename::order`]).

@@ -134,6 +134,12 @@ pub(super) fn expanded_folders(root: &Path) -> HashSet<PathBuf> {
     }
 }
 
+/// The folders that were open last time; none before the first.
+pub(super) fn saved_expanded(root: &Path) -> Option<HashSet<PathBuf>> {
+    let folders = Session::load(root).expanded?;
+    Some(folders.iter().map(|rel| root.join(rel)).collect())
+}
+
 fn session_path(root: &Path) -> PathBuf {
     root.join(card::history::APP_DIR).join(SESSION_FILE)
 }
@@ -226,6 +232,12 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 }
 
 impl Workspace {
+    /// Whether `path` is the card overview of a format that is there.
+    fn format_cards_there(&self, path: &Path, cx: &App) -> bool {
+        self.is_constructed()
+            && set_views::format_of_cards(&self.root(cx), path).is_some_and(|folder| self.format(&folder).is_some())
+    }
+
     /// A tab's path as `session.toml` names it.
     pub(super) fn session_name(&self, tab: &TabItem, root: &Path, cx: &App) -> String {
         let path = tab.path(cx).strip_prefix(root).unwrap_or(tab.path(cx));
@@ -317,7 +329,7 @@ impl Workspace {
             self.new_print_page(None, window, cx)
         } else if rel == crate::github::resolve::TAB_FILE {
             self.restore_resolve(window, cx)?
-        } else if path.is_file() {
+        } else if path.is_file() || self.format_cards_there(&path, cx) {
             self.new_file_item(path, window, cx)?
         } else {
             return None;

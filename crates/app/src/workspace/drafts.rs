@@ -15,6 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use card::print_run::{self, Folder};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CloseActiveTab, MinimizeWindow, ResetZoom, Workspace, ZoomIn, ZoomOut, ZoomWindow, switcher};
@@ -214,6 +215,9 @@ impl Global for Shell {}
 
 struct Simulator {
     view: Entity<DraftView>,
+    /// A press on empty title bar, as the editor's
+    /// (`Workspace::title_bar_should_move`).
+    title_bar_should_move: bool,
     placement: Option<placement::Placement>,
     routes: routes::Routes,
     _subscriptions: Vec<Subscription>,
@@ -232,6 +236,8 @@ impl Simulator {
             view.use_set(set, cx);
             view
         });
+        view.update(cx, |view, cx| view.mount_constructed(window, cx));
+        // The start screen's keys, not Constructed's, which made its tabs.
         view.read(cx).focus_handle(cx).focus(window, cx);
         // The window's one close handler (a window has one): it asks each
         // page of Play Mode, in order, until one holds the close
@@ -273,6 +279,7 @@ impl Simulator {
         ];
         let mut this = Self {
             placement: placement::Placement::capture(window, cx),
+            title_bar_should_move: false,
             routes: Default::default(),
             view,
             _subscriptions: subscriptions,
@@ -326,9 +333,22 @@ pub(super) fn bind_keys(cx: &mut App) {
     crate::game_view::bind_keys(cx);
 }
 
+impl Simulator {
+    /// The title bar of Play Mode's other pages: the window's is the app's
+    /// own ([`placement::options`]), since Constructed has the editor's.
+    fn render_title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        super::render::title_bar_frame(window, cx, |this: &mut Self| &mut this.title_bar_should_move)
+            .child(div().px_1p5().font_weight(FontWeight::SEMIBOLD).child("Play Mode"))
+            .children(super::render::title_bar_end(window, cx))
+    }
+}
+
 impl Render for Simulator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if window.is_window_active() {
+        // Constructed is the editor's workspace, whole: its title bar, its
+        // menus and its zoom are its own.
+        let constructed = self.view.read(cx).shown_constructed();
+        if constructed.is_none() && window.is_window_active() {
             crate::menus::update(
                 crate::commands::MenuState { draft_fullscreen: Some(window.is_fullscreen()), ..Default::default() },
                 cx,
@@ -350,7 +370,14 @@ impl Render for Simulator {
             .on_action(|_: &ZoomIn, _, cx| zoom::step(zoom::Step::In, cx))
             .on_action(|_: &ZoomOut, _, cx| zoom::step(zoom::Step::Out, cx))
             .on_action(|_: &ResetZoom, _, cx| zoom::step(zoom::Step::Reset, cx))
-            .child(zoom::zoomed(self.view.clone(), zoom::get(cx)))
+            .flex()
+            .flex_col()
+            .map(|el| match constructed {
+                Some(workspace) => el.child(workspace),
+                None => el
+                    .child(self.render_title_bar(window, cx))
+                    .child(div().flex_1().min_h_0().child(zoom::zoomed(self.view.clone(), zoom::get(cx)))),
+            })
     }
 }
 

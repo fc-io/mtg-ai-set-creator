@@ -520,6 +520,38 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
+            id: "constructed-system",
+            title: "Agent in Constructed",
+            purpose: "Play Mode's Constructed has the agent panel too: these are its instructions there, in place of the set agent's. It answers questions about the open deck in text; it has no actions, tools or files.",
+            backend: "The agent backend, as the agent system prompt. The stub uses no prompt.",
+            fixed: || crate::agent::play::SYSTEM_PROMPT.to_string(),
+            dynamic: "Nothing: it is the same for every deck and format.",
+            current: None,
+            example: |_| crate::agent::play::SYSTEM_PROMPT.to_string(),
+        },
+        PromptDoc {
+            id: "constructed-request",
+            title: "Agent request in Constructed",
+            purpose: "What every message in Constructed's agent panel is sent with.",
+            backend: "The agent backend.",
+            fixed: || {
+                "# Format: <name>\nIts sets: <codes>\nIts decks: <names>\n\n# Open deck: <name>\nNotes: <notes>\n\n\
+                 ## Main Deck (<count>)\n<count> <card: name, cost, type line, stats, rules text>\n…\n\n\
+                 ## The app's notes on it\n…\n\n## The format's other cards\n…"
+                    .to_string()
+            },
+            dynamic: "The open tab's format (its name, sets and decks); the open deck (its notes, each section's cards with their text and counts, the app's checks); the format's other cards, up to 400; the chat's thread; the message.",
+            current: None,
+            example: |sample| {
+                let play = "# Format: SMP\nIts sets: SMP\n\n# Open deck: Skies\n\n## Main Deck (4)\n4 Serra Angel {3}{W}{W} \
+                            · Creature — Angel · 4/4 · Flying, vigilance"
+                    .to_string();
+                let context =
+                    crate::agent::AgentContext { root: sample.context.root.clone(), play: Some(play), ..Default::default() };
+                prompt::user_prompt(&context, &[], "What does this deck lack?")
+            },
+        },
+        PromptDoc {
             id: "card-quick-actions",
             title: "Card quick actions",
             purpose: "The card sidebar's agent buttons (also in the palette). On a back face each adds “Work on face N of the card, <name>.”",

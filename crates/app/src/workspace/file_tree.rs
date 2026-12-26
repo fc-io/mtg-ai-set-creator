@@ -456,6 +456,7 @@ impl Workspace {
             .border_color(colors.border)
             .child(
                 div()
+                    .debug_selector(|| "tree-heading".into())
                     .flex()
                     .items_center()
                     .h(px(32.))
@@ -466,27 +467,31 @@ impl Workspace {
                     .text_color(colors.text_muted)
                     .justify_between()
                     .child("PROJECT")
-                    .child(
-                        div()
-                            .id("tree-filter-toggle")
-                            .debug_selector(|| "tree-filter-toggle".into())
-                            .cursor_pointer()
-                            .hover(|el| el.text_color(colors.text))
-                            .when(self.tree_filters_open || card_counts.is_some(), |el| {
-                                el.text_color(colors.text_accent)
-                            })
-                            .child(if self.tree_filters_open { "Card filters ▴" } else { "Card filters ▾" })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.tree_filters_open = !this.tree_filters_open;
-                                cx.notify();
-                            })),
-                    ),
+                    .when(self.is_constructed(), |el| el.child(self.render_new_format(cx)))
+                    .when(!self.is_constructed(), |el| {
+                        el.child(
+                            div()
+                                .id("tree-filter-toggle")
+                                .debug_selector(|| "tree-filter-toggle".into())
+                                .cursor_pointer()
+                                .hover(|el| el.text_color(colors.text))
+                                .when(self.tree_filters_open || card_counts.is_some(), |el| {
+                                    el.text_color(colors.text_accent)
+                                })
+                                .child(if self.tree_filters_open { "Card filters ▴" } else { "Card filters ▾" })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.tree_filters_open = !this.tree_filters_open;
+                                    cx.notify();
+                                })),
+                        )
+                    }),
             )
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
+                    .debug_selector(|| "tree-search".into())
                     .gap_1p5()
                     .px_2()
                     .py_1p5()
@@ -508,7 +513,8 @@ impl Workspace {
                                                 .child(count.to_string()),
                                         )
                                     })
-                                    .child(self.filter_button(cx)),
+                                    // The card filter: a format's is in its Cards overview.
+                                    .when(!self.is_constructed(), |el| el.child(self.filter_button(cx))),
                             ),
                         ),
                     ),
@@ -547,11 +553,15 @@ impl Workspace {
                                 .text_color(colors.text_placeholder)
                                 .child("No files match"),
                         )
+                    })
+                    .when(self.is_constructed() && self.formats().is_empty(), |el| {
+                        el.child(self.render_no_formats(cx))
                     }),
             )
             .child(
                 div()
                     .id("tree-archive")
+                    .debug_selector(|| "tree-archive".into())
                     .flex()
                     .flex_row()
                     .items_center()

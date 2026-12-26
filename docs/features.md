@@ -1168,11 +1168,12 @@ the Statistics of a set's games. Limited games are saved in the set's
 Keys: [shortcuts](shortcuts.md#games); costs and privacy:
 [Games](play-mode.md#games).
 
-Its **Constructed** view is laid out like a set's editor: a sidebar of
-**formats** (combinations of sets you pick, named after them and
-renamable), each a folder with its card overview, its `format.toml` and
-its `decks/` folder (**+** for a new deck), and tabs and split panes in
-the middle. A format's **card overview** shows every card of its sets with
+Its **Constructed** view is the set editor's window on your **formats**
+(combinations of sets you pick, named after them and renamable) and decks:
+the same sidebar and search, tabs and split panes, Preview, TOML and
+History, commands beside the preview, agent panel and View menu. Each
+format is a folder with its card overview, its `format.toml` and its
+`decks/` folder (**+** for a new deck). A format's **card overview** shows every card of its sets with
 the Cards overview's filters and search; drag a card onto a deck in the
 sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main

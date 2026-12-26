@@ -327,7 +327,7 @@ pub(crate) fn columns<V: Sections>(
             column = column.child(tile(v, part, slot, (ci, index, index + 1 == col.len()), width, window, cx));
         }
         let zone =
-            drop_zone::<V>((SharedString::from(format!("{pid}-end")), ci), (part, ci, col.len()), strip * 2., cx);
+            drop_zone::<V>((SharedString::from(format!("{pid}-end")), ci), (part, ci, col.len()), strip * 0.75, cx);
         let zone = if col.is_empty() { zone.min_h(px(full)).border_color(c.border_variant) } else { zone };
         column = column.child(zone.test_support());
         row = row.child(column);

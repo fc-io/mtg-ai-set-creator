@@ -10,7 +10,13 @@
 //! (`deck_view::area::PoolDrag`). Right-click a card for **Decks** ▸ each
 //! deck of the format ▸ Main Deck, Sideboard or Cards of Interest, and
 //! **Edit Card**.
-use super::*;
+use card::decks::Part;
+use card::play::{Format, Library, Sets};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::*;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use crate::cards_view::CARD_WIDTH;
 use crate::cards_view::grid::{card_width_for, columns_for, resize_rows};
 use crate::deck_view::area::PoolDrag;
@@ -40,6 +46,8 @@ pub(crate) enum OverviewEvent {
 pub struct FormatCards {
     library: Library,
     folder: String,
+    /// Its tab's path: no file, a name only (`formats/<folder>/.mtg/cards`).
+    path: PathBuf,
     format: Option<Format>,
     sets: Sets,
     pool: Arc<Pool>,
@@ -63,8 +71,9 @@ pub struct FormatCards {
 impl EventEmitter<OverviewEvent> for FormatCards {}
 
 impl FormatCards {
-    pub(crate) fn new(library: Library, folder: &str, cx: &mut Context<Self>) -> Self {
-        let filters = cx.new(|_| FilterState::load(&library.format_dir(folder)));
+    /// The cards of the format in `folder`, through `filters` (the
+    /// format's, shared by its overviews).
+    pub(crate) fn new(library: Library, folder: &str, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
         let subscriptions = vec![cx.observe(&filters, |this, _, cx| {
             this.refilter(cx);
             cx.notify();
@@ -72,6 +81,7 @@ impl FormatCards {
         let mut view = Self {
             format: library.format(folder).ok(),
             sets: library.sets().0,
+            path: library.format_dir(folder).join(crate::cards_view::TAB_FILE),
             library,
             folder: folder.to_owned(),
             pool: Arc::new(Pool::default()),
@@ -91,6 +101,10 @@ impl FormatCards {
         };
         view.load(cx);
         view
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 
     pub(crate) fn folder(&self) -> &str {
@@ -115,6 +129,7 @@ impl FormatCards {
     /// The format's folder is `new` now.
     pub(crate) fn refolder(&mut self, new: &str, cx: &mut Context<Self>) {
         self.folder = new.to_owned();
+        self.path = self.library.format_dir(new).join(crate::cards_view::TAB_FILE);
         self.format_changed(cx);
     }
 

@@ -104,7 +104,10 @@ pub(super) fn target(root: &Path, path: &Path, typed: &str) -> Result<Option<Pat
 impl Workspace {
     /// Turns `path`'s row into a field to rename it, the name selected.
     pub(super) fn start_rename(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let (name, _) = name_and_extension(&path);
+        let (name, _) = match self.library_row_name(&path) {
+            Some(name) => (name, None),
+            None => name_and_extension(&path),
+        };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
         let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| match event {
             InputEvent::PressEnter { .. } => this.finish_rename(true, window, cx),
@@ -124,15 +127,24 @@ impl Workspace {
     /// Shows why the name typed can't be used, as it's typed.
     fn check_rename(&mut self, cx: &mut Context<Self>) {
         let root = self.root(cx);
+        let library = self.is_constructed();
         let Some(rename) = self.renaming.as_mut() else { return };
         let typed = rename.input.read(cx).value().to_string();
-        rename.error = target(&root, &rename.path, &typed).err().map(SharedString::from);
+        rename.error = match library {
+            // A deck's or format's name, any but an empty one.
+            true => typed.trim().is_empty().then(|| "A name can't be empty".into()),
+            false => target(&root, &rename.path, &typed).err().map(SharedString::from),
+        };
         cx.notify();
     }
 
     /// The field lost the keys: renames, or drops a name that can't be
     /// used (saying why), since the field can't stay open without them.
     fn rename_on_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_constructed() {
+            let empty = self.renaming.as_ref().is_some_and(|r| r.input.read(cx).value().trim().is_empty());
+            return self.finish_rename(!empty, window, cx);
+        }
         let root = self.root(cx);
         let Some(rename) = self.renaming.as_ref() else { return };
         let typed = rename.input.read(cx).value().to_string();
@@ -151,6 +163,20 @@ impl Workspace {
     /// row; a name that can't be used keeps the field open, saying why.
     pub(super) fn finish_rename(&mut self, commit: bool, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
+        if self.is_constructed() {
+            let Some(rename) = self.renaming.as_ref() else { return };
+            let (path, typed) = (rename.path.clone(), rename.input.read(cx).value().to_string());
+            let result = if commit { self.rename_library_row(&path, &typed, window, cx) } else { Ok(()) };
+            if let Err(err) = result {
+                if let Some(rename) = self.renaming.as_mut() {
+                    rename.error = Some(format!("{err:#}").into());
+                }
+                return cx.notify();
+            }
+            self.renaming = None;
+            self.tree_focus.focus(window, cx);
+            return cx.notify();
+        }
         let Some(rename) = self.renaming.as_mut() else { return };
         let (path, typed) = (rename.path.clone(), rename.input.read(cx).value().to_string());
         let to = match commit.then(|| target(&root, &path, &typed)) {
@@ -225,7 +251,10 @@ impl Workspace {
         let root = self.root(cx);
         let row = self.tree_selected.clone().and_then(|path| self.entries.iter().find(|entry| entry.path == path));
         match row.map(|entry| (entry.path.clone(), entry.is_dir)) {
-            Some((path, is_dir)) if can_rename(&root, &path, is_dir) => self.start_rename(path, window, cx),
+            Some((path, _)) if self.library_row_name(&path).is_some() => self.start_rename(path, window, cx),
+            Some((path, is_dir)) if !self.is_constructed() && can_rename(&root, &path, is_dir) => {
+                self.start_rename(path, window, cx)
+            }
             _ => self.open_selected_row(false, window, cx),
         }
     }
@@ -237,7 +266,7 @@ impl Workspace {
     pub(super) fn rename_field(&self, path: &Path, cx: &mut Context<Self>) -> Option<AnyElement> {
         let rename = self.renaming.as_ref().filter(|rename| rename.path == path)?;
         let colors = theme::colors(cx);
-        let extension = name_and_extension(path).1;
+        let extension = if self.is_constructed() { None } else { name_and_extension(path).1 };
         let field = Input::new(&rename.input).small().when_some(extension, |input, ext| {
             input.suffix(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(ext))
         });

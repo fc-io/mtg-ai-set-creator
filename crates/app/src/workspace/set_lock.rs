@@ -46,6 +46,11 @@ pub(super) struct LockState {
 }
 
 impl LockState {
+    /// Constructed's library, which has no lock: it is open.
+    pub(super) fn opened_library(&mut self) {
+        self.open = true;
+    }
+
     pub(super) fn opened(&mut self, lock: Opened) {
         self.held = lock.held;
         self.also_open_in = lock.also_open_in;

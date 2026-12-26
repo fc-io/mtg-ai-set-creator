@@ -51,7 +51,7 @@ pub fn tree(state: &MenuState) -> Vec<(MenuBar, Vec<Entry>)> {
                     (of == menu).then_some((order, separated, Entry::Command(command)))
                 })
                 .collect();
-            if OPEN_RECENT.0 == menu {
+            if OPEN_RECENT.0 == menu && state.constructed.is_none() {
                 items.push((OPEN_RECENT.1, false, Entry::OpenRecent));
             }
             items.sort_by_key(|(order, ..)| *order);
@@ -262,7 +262,7 @@ mod tests {
         fresh[8] = false; // defense
         fresh[9] = false; // custom counter
         MenuState {
-            scope: Scope { card: true, legacy_folders: false },
+            scope: Scope { card: true, ..Scope::default() },
             card: CardFacts { fresh, ..CardFacts::default() },
             has_runs: true,
             language: Some("Swedish".into()),
@@ -657,7 +657,10 @@ Help
             scope: Scope { legacy_folders: true, ..creature_tab().scope },
             ..creature_tab()
         };
-        let states = [creature_tab(), everything];
+        // And Constructed's own commands, on a deck.
+        let deck = Scope { deck: true, format: true, ..Scope::default() };
+        let constructed = MenuState { constructed: Some(false), scope: deck, ..MenuState::default() };
+        let states = [creature_tab(), everything, constructed];
         let trees: Vec<_> = states.iter().map(tree).collect();
         for command in COMMANDS {
             let Some(spot) = command.menu else { continue };

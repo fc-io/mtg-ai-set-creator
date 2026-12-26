@@ -232,6 +232,9 @@ pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Secti
 /// referenced with @, the open card with its lints when `lints`, the
 /// earlier versions). Each has its [`Priority`] for the budget.
 pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Section> {
+    if let Some(play) = &context.play {
+        return super::play::sections(play);
+    }
     use Priority::*;
     let mut out = Vec::new();
     // The goals are in goals.toml (or an older set.toml's [targets]).

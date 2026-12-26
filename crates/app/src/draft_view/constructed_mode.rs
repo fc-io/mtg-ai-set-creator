@@ -1,18 +1,24 @@
-//! Play Mode's Constructed mode: the Constructed view
-//! (`crate::constructed_view`, the Play library's formats and decks) on the
-//! **Decks** page. Its top menu (`start.rs`) is **← Home** (back to Play
-//! Mode's start), **Decks** and **Games** (the constructed games, the
-//! library's); [`DraftView::open_constructed_mode`] is the way in.
+//! Play Mode's Constructed mode: the editor's workspace on the Play
+//! library (`crate::workspace::constructed`), which Play Mode's window
+//! shows whole on the **Decks** page, and the constructed games.
+//! [`DraftView::open_constructed_mode`] is the way in; the workspace's
+//! title bar and Play Mode menu lead back.
 use super::*;
-use crate::constructed_view::{ConstructedEvent, ConstructedView};
+use crate::workspace::Workspace;
+use crate::workspace::constructed::{ConstructedEvent, PlayPage};
 
 impl DraftView {
-    /// Makes the Constructed view for Play Mode's library (none without
-    /// one), its events handled here.
-    pub(crate) fn mount_constructed(&mut self, cx: &mut Context<Self>) {
+    /// Makes Constructed for Play Mode's library (none without one) in
+    /// Play Mode's window, its events handled here.
+    pub(crate) fn mount_constructed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = self.library().cloned() else { return };
-        let view = cx.new(|cx| ConstructedView::new(library, cx));
-        cx.subscribe(&view, |this, _, event: &ConstructedEvent, cx| match event {
+        self.window = Some(window.window_handle());
+        #[cfg(test)]
+        let backend = std::sync::Arc::new(crate::agent::stub::StubBackend);
+        #[cfg(not(test))]
+        let backend = crate::agent::choose_backend();
+        let view = cx.new(|cx| Workspace::constructed(library, backend, window, cx));
+        cx.subscribe_in(&view, window, |this, _, event: &ConstructedEvent, window, cx| match event {
             ConstructedEvent::Open(path) => cx.emit(DraftEvent::Open(path.clone())),
             ConstructedEvent::Library => {
                 // Home reads the decks again as it opens; the window
@@ -21,12 +27,13 @@ impl DraftView {
                 cx.emit(DraftEvent::Library);
             }
             ConstructedEvent::Play(key, told) => {
-                this.open_constructed_games(cx);
+                this.go(PlayPage::Games, window, cx);
                 if let Some(games) = this.constructed_games().cloned() {
                     games.update(cx, |games, _| games.setup_with_deck(key, told.clone()));
                 }
             }
             ConstructedEvent::Show => this.open_constructed_mode(cx),
+            ConstructedEvent::Go(page) => this.go(*page, window, cx),
         })
         .detach();
         // Its answer when the window is asked to close: every open deck saved.
@@ -36,7 +43,7 @@ impl DraftView {
         }));
         // Edits kept when Play Mode last closed: it opens on Constructed,
         // which says so.
-        let tell = view.read(cx).notice.is_some();
+        let tell = view.read(cx).has_notice();
         self.constructed_view = Some(view);
         if tell {
             let this = cx.weak_entity();
@@ -46,17 +53,31 @@ impl DraftView {
         }
     }
 
-    /// The Constructed view, if Play Mode has a library.
-    #[cfg(test)]
-    pub(crate) fn constructed_view(&self) -> Option<&Entity<ConstructedView>> {
+    /// From Constructed to another page, which takes the keys.
+    fn go(&mut self, page: PlayPage, window: &mut Window, cx: &mut Context<Self>) {
+        match page {
+            PlayPage::Start => self.open_start(cx),
+            PlayPage::Limited => self.open_limited(cx),
+            PlayPage::Games => self.open_constructed_games(cx),
+        }
+        self.keys.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Constructed's workspace, if Play Mode has a library.
+    #[cfg(any(test, feature = "screenshot"))]
+    pub(crate) fn constructed_view(&self) -> Option<&Entity<Workspace>> {
         self.constructed_view.as_ref()
     }
 
-    /// The Decks page: the Constructed view, or why there is none.
+    /// Constructed's workspace while it shows: the window draws it in
+    /// place of this view.
+    pub(crate) fn shown_constructed(&self) -> Option<Entity<Workspace>> {
+        self.constructed_view.clone().filter(|_| self.page == Page::Decks)
+    }
+
+    /// The Decks page without a workspace: why there is none.
     pub(super) fn decks_page(&self, cx: &Context<Self>) -> AnyElement {
-        if let Some(view) = &self.constructed_view {
-            return view.clone().into_any_element();
-        }
         let folder = crate::play_library::dir().map(|dir| dir.display().to_string()).unwrap_or_default(); // slash-ok: a real folder, to find
         let why = self.play.error.clone().unwrap_or_else(|| "There is no Play library.".into());
         pages::stack()
@@ -70,19 +91,5 @@ impl DraftView {
                 cx,
             ))
             .into_any_element()
-    }
-
-    /// A `deck:<command>` screenshot step: Constructed shows, and the
-    /// command goes to the deck in its active tab
-    /// (`crate::deck_view::DeckView::script`), or (`deck:c:<command>`) to
-    /// the view (`ConstructedView::script`).
-    #[cfg(feature = "screenshot")]
-    pub(crate) fn screenshot_deck(&mut self, command: &str, cx: &mut Context<Self>) {
-        self.open_constructed_mode(cx);
-        match &self.constructed_view {
-            Some(view) => view.update(cx, |view, cx| view.script(command, cx)),
-            None => eprintln!("screenshot: deck:{command}: Play Mode has no Play library"),
-        }
-        cx.notify();
     }
 }

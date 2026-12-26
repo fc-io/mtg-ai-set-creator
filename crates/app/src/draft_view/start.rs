@@ -58,11 +58,17 @@ impl DraftView {
     }
 
     /// Constructed, skipping the start screen: its view of formats and
-    /// decks on the Decks page (`crate::constructed_view`).
+    /// decks on the Decks page (`crate::workspace::constructed`).
     pub(crate) fn open_constructed_mode(&mut self, cx: &mut Context<Self>) {
         if self.page != Page::Decks {
             self.leave_games(cx);
             self.navigate(Page::Decks);
+            // The keys go to its workspace.
+            if let (Some(view), Some(window)) = (self.constructed_view.clone(), self.window) {
+                cx.defer(move |cx| {
+                    window.update(cx, |_, window, cx| view.focus_handle(cx).focus(window, cx)).ok();
+                });
+            }
         }
         cx.notify();
     }

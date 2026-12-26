@@ -91,7 +91,11 @@ impl Workspace {
     pub(super) fn filter_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         el.on_action(cx.listener(|this, _: &OpenFilters, w, cx| this.open_filters(w, cx)))
             .on_action(cx.listener(|this, _: &ClearFilters, w, cx| this.clear_filters(w, cx)))
-            .on_action(cx.listener(|this, _: &FocusSearch, w, cx| this.focus_search(w, cx)))
+    }
+
+    /// Search Files, a set's and Constructed's.
+    pub(super) fn search_action(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        el.on_action(cx.listener(|this, _: &FocusSearch, w, cx| this.focus_search(w, cx)))
     }
 
     /// The search box's magnifying glass.

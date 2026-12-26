@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gpui_kit::*;
 
-use super::{CardTab, CardView, run_preview, sheet_zoom, sidebar, zoom};
+use super::{CardTab, run_preview, sheet_zoom, sidebar, zoom};
 use crate::workspace::resize;
 
 /// The least room the preview keeps beside the sidebar: a 248 pt sidebar
@@ -89,10 +89,7 @@ impl CardTab {
     /// Whether the sidebar shows: on the card preview, when it is open
     /// and fits, or in a narrow pane after the toggle asked for it there.
     pub fn shows_sidebar(&self, cx: &App) -> bool {
-        self.view == CardView::Preview
-            && (self.is_card() || self.is_lore(cx))
-            && sidebar::is_open(cx)
-            && (self.sidebar_fits(cx) || self.sidebar_forced)
+        self.has_sidebar(cx) && sidebar::is_open(cx) && (self.sidebar_fits(cx) || self.sidebar_forced)
     }
 
     /// The sidebar toggle (`⌘⇧K`): in a pane too narrow for it, shows or

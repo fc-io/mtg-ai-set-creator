@@ -60,6 +60,14 @@ pub fn developer_instructions(tools: bool) -> String {
     format!("{}{rule}", super::tools::system_prompt(tools))
 }
 
+/// The instructions of a set's agent, or Constructed's.
+fn instructions(tools: bool, play: bool) -> String {
+    match play {
+        true => super::play::SYSTEM_PROMPT.to_string(),
+        false => developer_instructions(tools),
+    }
+}
+
 pub struct CodexCliBackend {
     cli: CodexRun,
     name: String,
@@ -74,6 +82,9 @@ struct CodexRun {
     effort: Option<String>,
     /// Give it the app's read-only tools ([`super::tools`]).
     tools: bool,
+    /// Constructed's instructions ([`super::play`]), without tools or a
+    /// shell.
+    play: bool,
 }
 
 impl CodexCliBackend {
@@ -92,7 +103,7 @@ impl CodexCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, cli: CodexRun { bin, model, effort, tools: super::tools::enabled() } })
+        Some(Self { name, cli: CodexRun { bin, model, effort, tools: super::tools::enabled(), play: false } })
     }
 }
 
@@ -119,6 +130,9 @@ impl AgentBackend for CodexCliBackend {
         if cli.effort.is_none() {
             cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
         }
+        if request.context.play.is_some() {
+            (cli.play, cli.tools) = (true, false);
+        }
         async move { super::session::reply(&cli, request).await }.boxed()
     }
 
@@ -137,12 +151,12 @@ impl SessionCli for CodexRun {
     }
 
     fn instructions(&self) -> String {
-        developer_instructions(self.tools)
+        instructions(self.tools, self.play)
     }
 
     fn reads_files(&self) -> bool {
         // With the app's tools, the shell is off ([`SHELL_FEATURES`]).
-        !self.tools
+        !self.tools && !self.play
     }
 
     fn run(
@@ -152,12 +166,12 @@ impl SessionCli for CodexRun {
         input: String,
         stream: Option<UnboundedSender<String>>,
     ) -> BoxFuture<'static, anyhow::Result<Turn>> {
-        let CodexRun { bin, model, effort: picked, tools } = self.clone();
+        let CodexRun { bin, model, effort: picked, tools, play } = self.clone();
         let cwd = cwd.to_path_buf();
         async move {
             let configured = super::models::codex_config_effort();
             let effort = super::models::codex_effort_arg(picked.as_deref(), configured.as_deref());
-            let options = Options { model: model.as_deref(), effort: effort.as_deref(), tools };
+            let options = Options { model: model.as_deref(), effort: effort.as_deref(), tools, play };
             run(&bin, options, &mode, &cwd, input, stream).await
         }
         .boxed()
@@ -174,6 +188,8 @@ struct Options<'a> {
     effort: Option<&'a str>,
     /// The app's read-only tools ([`super::tools`]).
     tools: bool,
+    /// Constructed's ([`super::play`]).
+    play: bool,
 }
 
 /// Codex features turned off for the app's runs: it only answers with
@@ -288,7 +304,7 @@ fn tools_args(tools: bool, cwd: &Path) -> Vec<String> {
 /// on with one. Resuming takes no `--sandbox` or `-C`: the sandbox is set
 /// in the config and the folder is the process's.
 fn args(options: Options, cwd: &Path, isolation: Vec<String>, mode: &Mode) -> Vec<String> {
-    let instructions = developer_instructions(options.tools);
+    let instructions = instructions(options.tools, options.play);
     let mut args: Vec<String> = match mode {
         Mode::Resume(_) => vec!["exec".into(), "resume".into()],
         _ => vec!["exec".into()],
@@ -343,7 +359,7 @@ async fn run(
     servers.retain(|name| !options.tools || name != super::tools::SERVER);
     let known = known_features(bin);
     let mut isolation = isolation_args(&servers, &known);
-    if options.tools {
+    if options.tools || options.play {
         isolation.extend(shell_off_args(&known));
     }
     let mut command = crate::find_bin::command(bin);
@@ -497,7 +513,7 @@ mod tests {
 
     #[test]
     fn a_chats_first_turn_starts_a_session_and_later_ones_resume_it() {
-        let options = Options { model: Some("gpt-5.4-mini"), effort: Some("low"), tools: false };
+        let options = Options { model: Some("gpt-5.4-mini"), effort: Some("low"), tools: false, play: false };
         let isolation = || isolation_args(&["node_repl".to_string()], &["plugins".to_string()]);
         let cwd = Path::new("/tmp/set");
         let pair = |args: &[String], a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
@@ -582,7 +598,7 @@ echo '{"type":"item.completed","item":{"type":"agent_message","text":"Done."}}'
 echo '{"type":"turn.completed"}'"#,
         );
         let (tx, rx) = futures::channel::mpsc::unbounded();
-        let options = Options { model: Some("gpt-test"), effort: Some("low"), tools: false };
+        let options = Options { model: Some("gpt-test"), effort: Some("low"), tools: false, play: false };
         let run = run(&bin, options, &Mode::New, dir.path(), "the prompt".into(), Some(tx));
         let turn = futures::executor::block_on(run).unwrap();
         assert_eq!(turn.answer, "Done.");
@@ -686,7 +702,7 @@ echo '{"type":"turn.completed"}'"#,
         let known = ["shell_tool".to_string(), "plugins".to_string()];
         assert_eq!(shell_off_args(&known), ["--disable", "shell_tool"], "only the features it knows");
         assert!(shell_off_args(&[]).is_empty());
-        let run = |tools| CodexRun { bin: "codex".into(), model: None, effort: None, tools };
+        let run = |tools| CodexRun { bin: "codex".into(), model: None, effort: None, tools, play: false };
         assert!(run(false).reads_files() && !run(true).reads_files(), "no chat file to read without a shell");
         assert_ne!(run(false).instructions(), run(true).instructions(), "a new session when the setting changes");
     }

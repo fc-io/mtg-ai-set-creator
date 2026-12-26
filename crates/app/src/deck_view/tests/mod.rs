@@ -85,7 +85,6 @@ fn events(cx: &mut TestAppContext, view: &Entity<DeckView>) -> Rc<RefCell<Vec<St
                 DeckEvent::EditCard(path) => format!("edit {}", path.file_name().unwrap().to_string_lossy()),
                 DeckEvent::Play(stem, _) => format!("play {stem}"),
                 DeckEvent::Show => "show".to_owned(),
-                DeckEvent::ShowToml => "toml".to_owned(),
                 DeckEvent::Rekeyed(old, new) => format!("rekeyed {old} {new}"),
             })
         })

@@ -25,6 +25,7 @@ mod card_commands;
 mod closed_tabs;
 #[cfg(test)]
 mod closed_tabs_tests;
+pub(crate) mod constructed;
 mod drafts;
 mod duplicate_set;
 mod export;
@@ -47,6 +48,7 @@ mod goals;
 mod history;
 #[cfg(test)]
 mod history_tabs_tests;
+mod keymap;
 mod keyword_rename;
 mod keywords;
 mod licenses;
@@ -147,6 +149,11 @@ pub use ai_prompts::OpenAiPrompts;
 pub use archive::OpenArchive;
 pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
+pub use constructed::{
+    ArchiveDeck, DeleteFormat, DrawSeven, DuplicateDeck, EditFormatSets, NewDeck, NewFormat, OpenConstructedGames,
+    OpenFormatCards, OpenPlayStart, PlayThisDeck, RenameDeck, RenameFormat, SuggestLands,
+};
+pub use drafts::ToggleDraftFullscreen;
 pub(crate) use drafts::draft_menus;
 #[cfg(feature = "screenshot")]
 pub(crate) use drafts::{open_play_mode, play_mode};
@@ -160,6 +167,7 @@ pub use github::{
     RevealSetFolder, ShareOnGitHub, SignInToGitHub, SyncNow, TurnOnSyncing, UpdateReadme,
 };
 pub use goals::EditGoals;
+pub use keymap::bind_keys;
 pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewCardType, NewKeyword, OpenKeywords};
 pub use licenses::OpenLicenses;
@@ -223,76 +231,6 @@ actions!(
     ]
 );
 
-/// The app's keys; see the README's "Shortcuts". `secondary` is ⌘ on
-/// macOS and Ctrl on Windows and Linux (where `cmd` would be the Windows
-/// key, whose shortcuts the system takes).
-pub fn bind_keys(cx: &mut App) {
-    bind_pane_keys(cx);
-    drafts::bind_keys(cx);
-    // The file tree, as Zed's project panel (⌃0 on macOS, below).
-    tree_nav::bind_keys(cx);
-    crate::selectable::bind_keys(cx);
-    crate::textarea_keys::bind_keys(cx);
-    cx.bind_keys([KeyBinding::new("ctrl-space", gpui_kit::component::input::ShowCompletions, Some("TomlEditor"))]);
-    // Ctrl shortcuts as Zed's on macOS; elsewhere Ctrl is `secondary`,
-    // where ⌃R and ⌃0 would clash with Ctrl+R and Ctrl+0.
-    if cfg!(target_os = "macos") {
-        cx.bind_keys([KeyBinding::new("ctrl-r", SwitchSet, None), KeyBinding::new("ctrl-0", FocusProjectPanel, None)]);
-    }
-    cx.bind_keys([
-        KeyBinding::new("secondary-b", ToggleLeftDock, None),
-        KeyBinding::new("secondary-r", ToggleRightDock, None),
-        KeyBinding::new("secondary-e", ToggleCardView, None),
-        KeyBinding::new("secondary-shift-k", ToggleCardSidebar, None),
-        KeyBinding::new("secondary-shift-f", FlipCard, None),
-        // Flag the card for later review (flags.rs).
-        KeyBinding::new("secondary-shift-l", FlagForReview, None),
-        KeyBinding::new("alt-secondary-right", RotateClockwise, None),
-        KeyBinding::new("alt-secondary-left", RotateCounterclockwise, None),
-        KeyBinding::new("secondary-w", CloseActiveTab, None),
-        KeyBinding::new("secondary-shift-]", ActivateNextTab, None),
-        KeyBinding::new("secondary-shift-[", ActivatePreviousTab, None),
-        KeyBinding::new("ctrl-tab", ActivateNextTab, None),
-        KeyBinding::new("ctrl-shift-tab", ActivatePreviousTab, None),
-        KeyBinding::new("secondary-o", OpenFolder, None),
-        // The set switcher, as Zed's recent projects (and ⌃R on macOS, below).
-        KeyBinding::new("alt-secondary-o", SwitchSet, None),
-        KeyBinding::new("secondary-n", NewCard, None),
-        KeyBinding::new("secondary-shift-n", NewSet, None),
-        KeyBinding::new("secondary-shift-a", FocusAgent, None),
-        KeyBinding::new("secondary-shift-e", ExportCockatrice, None),
-        KeyBinding::new("alt-secondary-shift-p", Print, None),
-        KeyBinding::new("secondary-shift-r", OpenPrintRun, None),
-        KeyBinding::new("secondary-shift-o", OpenSetOverview, None),
-        // Cards and Issues, beside set.toml in the tree (set_views.rs).
-        KeyBinding::new("secondary-shift-c", OpenCards, None),
-        KeyBinding::new("secondary-shift-i", OpenIssues, None),
-        KeyBinding::new("alt-secondary-c", OpenCreatures, None),
-        KeyBinding::new("alt-secondary-m", OpenManaCosts, None),
-        KeyBinding::new("alt-secondary-n", OpenNews, None),
-        // Set history, as Safari's History.
-        KeyBinding::new("secondary-y", OpenHistory, None),
-        KeyBinding::new("secondary-=", ZoomIn, None),
-        KeyBinding::new("secondary-+", ZoomIn, None),
-        KeyBinding::new("secondary--", ZoomOut, None),
-        KeyBinding::new("secondary-0", ResetZoom, None),
-        // The layout overlay (card_tab/overlay.rs): hidden, for tuning.
-        // Never Option alone with a printable key: on macOS Option types
-        // characters (Option+[ is å on Swedish layouts), which a global
-        // binding would take from the text field.
-        KeyBinding::new("alt-secondary-shift-l", ToggleLayoutOverlay, None),
-        KeyBinding::new("alt-secondary-]", OverlayMoreOpaque, None),
-        KeyBinding::new("alt-secondary-[", OverlayLessOpaque, None),
-        KeyBinding::new("secondary-,", OpenSettings, None),
-        KeyBinding::new("secondary-q", Quit, None),
-        KeyBinding::new("secondary-m", MinimizeWindow, None),
-        // The pickers: Zed's command palette, Go to File (finder.rs; ⌘T too).
-        KeyBinding::new("secondary-shift-p", ToggleCommandPalette, None),
-        KeyBinding::new("secondary-t", GoToFile, None),
-        KeyBinding::new("secondary-p", GoToFile, None),
-    ]);
-}
-
 /// What a tab shows.
 #[derive(Clone)]
 pub enum TabItem {
@@ -332,9 +270,19 @@ pub enum TabItem {
     Print(Entity<crate::print_page::PrintPage>),
     /// Connecting an AI or GitHub ([`setup`]).
     Setup(Entity<crate::setup::SetupView>),
+    /// A format's card overview, in Constructed ([`constructed`]).
+    FormatCards(Entity<crate::constructed_view::FormatCards>),
 }
 
 impl TabItem {
+    /// The file tab, if it is one.
+    fn as_card(&self) -> Option<&Entity<CardTab>> {
+        match self {
+            TabItem::Card(tab) => Some(tab),
+            _ => None,
+        }
+    }
+
     fn path<'a>(&'a self, cx: &'a App) -> &'a Path {
         match self {
             TabItem::Card(tab) => tab.read(cx).path(),
@@ -355,12 +303,16 @@ impl TabItem {
             TabItem::Keywords(view) => view.read(cx).path(),
             TabItem::Print(view) => view.read(cx).path(),
             TabItem::Setup(view) => view.read(cx).path(),
+            TabItem::FormatCards(view) => view.read(cx).path(),
         }
     }
 }
 
 pub struct Workspace {
     project: Entity<Project>,
+    /// What Play Mode's Constructed adds, when this is it rather than a
+    /// set's editor ([`constructed`]): its project is the Play library.
+    constructed: Option<Box<constructed::Constructed>>,
     /// The panes, each a row of tabs ([`pane`]), laid out by `center`
     /// ([`pane_group`]); one until a split.
     panes: Vec<pane::Pane<TabItem>>,
@@ -463,6 +415,8 @@ pub struct Workspace {
     shown_cards: Option<Entity<crate::shown_cards::ShownCards>>,
     /// What the menus know of the set's folder.
     menu_facts: menu_state::MenuFacts,
+    /// Whether the window is in full screen, as last drawn.
+    fullscreen: bool,
     focus_handle: FocusHandle,
     /// A passing message for the status bar.
     notice: Option<SharedString>,
@@ -523,6 +477,23 @@ fn outside_template_notice(outside: &[String]) -> Option<String> {
 
 impl Workspace {
     pub fn new(root: PathBuf, backend: Arc<dyn AgentBackend>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut workspace = Self::build(root.clone(), backend, None, window, cx);
+        workspace._subscriptions.push(switcher::register_window(window, cx));
+        workspace.pick_art_backend(cx);
+        workspace.retake_lock_when_active(window, cx);
+        workspace.open_project(root, window, cx);
+        workspace
+    }
+
+    /// The window's shell with nothing open yet: a set's editor's, or
+    /// Constructed's.
+    fn build(
+        root: PathBuf,
+        backend: Arc<dyn AgentBackend>,
+        constructed: Option<Box<constructed::Constructed>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let weak = cx.entity().downgrade();
         let agent = cx.new(|cx| AgentPanel::new(backend, weak, window, cx));
         let tree_view = {
@@ -541,7 +512,6 @@ impl Workspace {
         }
         let (filter, filter_subscription) = file_tree::new_filter(window, cx);
         let subscriptions = vec![
-            switcher::register_window(window, cx),
             cx.on_app_quit(|this, cx| {
                 // The agent's answers are stopped (each chat says so) and
                 // every CLI it or the art started is killed: quitting
@@ -563,8 +533,11 @@ impl Workspace {
                 this.write_all(cx);
                 this.save_session(cx);
                 this.archive_jobs.wait_for_running();
-                this.commit_history_now(None);
-                this.github_quit(cx);
+                // Play Mode commits the library as it goes.
+                if !this.is_constructed() {
+                    this.commit_history_now(None);
+                    this.github_quit(cx);
+                }
                 async {}
             }),
             filter_subscription,
@@ -577,6 +550,7 @@ impl Workspace {
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
+            constructed,
             panes: vec![pane::Pane::new(pane::PaneId(0))],
             center: pane_group::PaneGroup::new(pane::PaneId(0)),
             active_pane: pane::PaneId(0),
@@ -627,6 +601,7 @@ impl Workspace {
             set_cards: None,
             shown_cards: None,
             menu_facts: Default::default(),
+            fullscreen: false,
             focus_handle: cx.focus_handle(),
             notice: None,
             lock: Default::default(),
@@ -650,11 +625,8 @@ impl Workspace {
             tree_rows_drawn: Default::default(),
             _subscriptions: subscriptions,
         };
-        workspace.pick_art_backend(cx);
         workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));
         workspace.watch_tree_focus(window, cx);
-        workspace.retake_lock_when_active(window, cx);
-        workspace.open_project(root, window, cx);
         workspace
     }
 
@@ -831,11 +803,12 @@ impl Workspace {
         if let Some(item) = self.new_virtual_item(&path, window, cx) {
             return Some(item);
         }
+        let play = self.play_tab(&path, window, cx);
         let ext = path.extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();
         let item = match ext.as_str() {
             "toml" | "md" | "txt" | "markdown" => {
                 let project = self.project.clone();
-                TabItem::Card(cx.new(|cx| CardTab::open(path, project, window, cx)))
+                TabItem::Card(cx.new(|cx| CardTab::open_with(path, project, play, window, cx)))
             }
             "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" => TabItem::Image(path),
             _ => return None,
@@ -864,7 +837,7 @@ impl Workspace {
         self.refresh_tree_rows(cx);
         // One still being read would be older than this.
         self.search_build = None;
-        self.search = tree_filter::Index::build(&self.root(cx));
+        self.search = tree_filter::Index::of(&self.root(cx), self.library());
         self.sync_filter_facts(cx);
     }
 
@@ -876,8 +849,9 @@ impl Workspace {
         self.refresh_tree_rows(cx);
         let root = self.root(cx);
         let filter = self.filters.read(cx).filter().clone();
+        let library = self.library().cloned();
         let index = cx.background_spawn(async move {
-            let index = tree_filter::Index::build(&root);
+            let index = tree_filter::Index::of(&root, library.as_ref());
             index.prepare(&filter);
             index
         });
@@ -900,6 +874,10 @@ impl Workspace {
     fn refresh_tree_rows(&mut self, cx: &App) {
         let root = self.root(cx);
         let expanded = &self.expanded;
+        if let Some(library) = self.library() {
+            self.entries = constructed::library_entries(library, &|path| expanded.contains(path));
+            return;
+        }
         self.entries = set_views::with_virtual_rows(&root, project::entries(&root, &|path| expanded.contains(path)));
         self.card_count = files::card_files(&root).len();
     }
@@ -935,6 +913,9 @@ impl Workspace {
 
     /// [`Self::agent_context`] without its cards ([`Self::agent_cards`]).
     pub fn agent_context_without_cards(&self, cx: &App) -> AgentContext {
+        if self.is_constructed() {
+            return self.constructed_context(cx);
+        }
         let project = self.project.read(cx);
         // A tab whose file couldn't be read gives nothing of it
         // ([`CardTab::file_text`]): not the file's text, which the agent

@@ -125,7 +125,6 @@ impl DraftView {
             view.constructed = Some(games);
         }
         view.play = play;
-        view.mount_constructed(cx);
         view
     }
 
@@ -244,7 +243,15 @@ impl DraftView {
         // The sidebar follows the formats and decks; open decks look for
         // themselves.
         if let Some(view) = &self.constructed_view {
-            view.update(cx, |view, cx| view.library_changed(cx));
+            let view = view.clone();
+            if let Some(window) = self.window {
+                // The window may be updating now.
+                cx.defer(move |cx| {
+                    window
+                        .update(cx, |_, window, cx| view.update(cx, |view, cx| view.library_changed(window, cx)))
+                        .ok();
+                });
+            }
         }
         cx.notify();
     }

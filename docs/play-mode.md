@@ -513,20 +513,29 @@ is there under a new ID. A second click on Delete within half a second
 
 ## Constructed
 
-Constructed is a view of its own, laid out like a set's editor: a sidebar
-of files on the left, tabs and split panes in the middle. Choose
-**Constructed** on Play Mode's start, or **Play Mode ▸ Constructed** in
-the menu bar. Its top menu is **← Home**
-(back to Play Mode's start), **Decks** (this view) and **Games** (the
-constructed games, on the [Games](#games) page).
+Constructed is the set editor's own window on the Play library instead of
+a set: the same title bar, sidebar, search, tabs, split panes, row of
+views under a tab, sidebar right of a preview, agent panel, status bar,
+zoom and keys ([shortcuts](shortcuts.md)). Choose **Constructed** on Play
+Mode's start, or **Play Mode ▸ Constructed** in the menu bar.
+
+The title bar says **Constructed ▾** where the editor has the set's name,
+with the open tab's format beside it. Click it for Play Mode's other
+pages: **Constructed Games** (on the [Games](#games) page), **Limited** and
+**Play Mode Start**. The **Play Mode** menu has them too. From the games,
+**Decks** at the top comes back.
+
+What only a set has is left out: the Card, Set, Print and GitHub menus,
+the card filters in the sidebar, syncing. A **Format** menu takes their
+place, and the command palette lists what applies.
 
 ### Formats
 
 A **format** is a combination of sets you pick: its decks are built from
-their cards. There are no built-in formats and no rotation. **Format ▸
-New Format…** in the view's toolbar asks for the sets; the format is named
-after them ("SWE + NOR") and can be renamed. Several formats may share
-sets.
+their cards. There are no built-in formats and no rotation. **New format
++** at the top of the sidebar, or **Format ▸ New Format…**, asks for the
+sets; the format is named after them ("SWE + NOR") and can be renamed.
+Several formats may share sets.
 
 The sidebar mirrors the files. Each format is a folder holding:
 
@@ -535,21 +544,24 @@ The sidebar mirrors the files. Each format is a folder holding:
   bar (colors, rarity, type, mana value and the rest under More filters)
   and a search box for names, type lines and rules text. Tokens are left
   out. Each format has its own, with its own filter.
-- **format.toml**: the format's page: its name (Enter renames the format,
-  and its folder), its sets, each a toggle, and the file as it reads.
+- **format.toml**: its **Preview** has the format's name (Enter renames the
+  format, and its folder) and its sets, each a toggle; its **TOML** is the
+  file.
 - **decks**, with a **+** for a new deck, as the editor's `card/` folder
   has one for a new card, and a row per deck with its colors and card
   count.
 
-Right-click a format for **New Deck**, **Open Cards Overview**,
-**Rename…**, **Edit Sets…** and **Delete Format** (its decks go to
-Recently Deleted). A format still named after its sets is named after its
-new sets when they change. Right-click a deck for **Open**, **Play This
-Deck**, **Rename…** (its file is renamed after it), **Duplicate**, **Move
-to Format ▸** and **Delete**. Deleting asks nothing: the deck goes to the
-library's archive, and **Recently Deleted** at the bottom of the sidebar
-restores it. Each of these is a step in the library's history ("Rename
-deck Burn to Fire", "Create format SWE + NOR").
+The **Search** box above finds decks by name or file name, and formats, as
+the editor's finds files; **Go to File…** lists them too.
+
+Right-click a format for **New Deck…**, **Open Cards Overview**,
+**Rename…**, **Edit Sets…** and **Delete Format** (its decks go to the
+archive). A format still named after its sets is named after its new sets
+when they change. Right-click a deck for **Open**, **Play This Deck**,
+**Duplicate…**, **Rename…** (its file is renamed after it), **Move to
+Format ▸** and **Move to Archive**. That asks nothing: **Archive** at the
+bottom of the sidebar restores the deck. Each of these is a step in the
+library's history ("Rename deck Burn to Fire", "Create format SWE + NOR").
 
 ### Building a deck
 
@@ -564,11 +576,11 @@ Cards come from the format's card overview:
   **Sideboard** or **Cards of Interest**. **Edit Card** opens it in an
   editor of its set.
 
-Opening a deck shows its **preview**, a page for its TOML file as a card
-has one. **TOML** in its header shows the file as text instead, and
-**Preview** brings the page back; both are the same deck, so an edit in
-one shows in the other. Text that doesn't read as a deck is left in the
-box with why, and the deck stays as it was until it reads.
+A deck's tab has the views a card's has: **Preview**, **TOML** and
+**History**. The TOML is the editor's, on the same deck, so an edit in one
+shows in the other. Text that doesn't read as a deck is left in the editor
+with why, and the deck stays as it was until it reads. History lists the
+deck's versions and restores one.
 
 The preview has three sections: the **Main Deck**, the **Sideboard** and
 the **Cards of Interest** (cards to keep in mind for the deck, neither
@@ -594,18 +606,26 @@ to the main deck). A stack's right-click menu has **Add One**, **Remove
 One**, **Remove All**, **Move to** each other section (**Move One …** and
 **Move All …** with several copies) and **Edit Card**.
 
-At the top, scrolling with the sections: the main deck's and the sideboard's
-counts, lands and creatures, the mana curve, the spells by color, and
-hints: a card that isn't **legal** in the format (in red: its set isn't
-one of the format's), more than four copies of a card, a main deck under
-60 cards, a sideboard over 15, a card no known set has. Hints never stop
-you saving or playing; a game draws on the format's sets and every set the
-decks name. **Notes** say what the deck is trying to do; an LLM opponent
-playing the deck is told them. **Draw Seven** (or H) shows a sample hand
-from the main deck, a new one each time; Escape puts it away. **Play This
-Deck** (in the preview or the deck's right-click menu) opens the
-constructed Games page's New Game with the deck in seat 1: pick the
-opponent's deck, from any format, and who plays it, and start.
+The sidebar right of the preview (**◨ Commands**, as a card's) has:
+
+- **Checks**: a card that isn't **legal** in the format (in red: its set
+  isn't one of the format's), more than four copies of a card, a main deck
+  under 60 cards, a sideboard over 15, a card no known set has. They never
+  stop you saving or playing; a game draws on the format's sets and every
+  set the decks name;
+- **Deck**: **Draw Seven** (or H) shows a sample hand from the main deck, a
+  new one each time (Escape puts it away); **Play This Deck** opens the
+  constructed Games page's New Game with the deck in seat 1: pick the
+  opponent's deck, from any format, and who plays it, and start;
+  **Duplicate Deck…** and **Rename Deck…**;
+- **Facts**: the main deck's and the sideboard's counts, lands and
+  creatures, the mana curve and the spells by color;
+- **Card**: the card last hovered, large, with its text and how many the
+  deck holds (with the sidebar closed, it floats beside the pointer);
+- **Notes**: what the deck is trying to do; an LLM opponent playing the
+  deck is told them.
+
+The same commands, and **Suggest Lands**, are in the **Format** menu.
 
 The preview saves each change half a second after the last one (at once
 when its last tab closes), and the library records the deck in its history
@@ -622,8 +642,7 @@ delete either deck. When edits can't be saved at all, nothing half-made
 is left: the preview says so and keeps them open, trying again with your
 next edit. Closing its tab or Play Mode then waits once, in the deck's
 tab, to say so; closing again (or **Close Anyway**) keeps the edits in
-Recently Deleted as "Burn (unsaved edits)", to restore as a deck of their
-own. A quit can't wait: the edits are kept the same way, and Play Mode
+the archive as "Burn (unsaved edits)", to restore as a deck of their own. A quit can't wait: the edits are kept the same way, and Play Mode
 says so when it next opens. If not even the Play library can be written,
 they go to a file in the system's temporary folder, and Play Mode names
 that file when it next opens. Without an edit of yours it writes nothing:
@@ -631,16 +650,18 @@ a deck deleted elsewhere stays deleted (**Restore** beside the notice
 brings it back), and a file that no longer reads is left alone until it
 reads again.
 
-### Tabs and splits
+### Tabs, splits and the agent
 
-The center works as the editor's: one tab per open overview, deck or
-format page, opened again shows the tab it has. Drag a tab to another
-pane's tab bar; the split button at the end of a tab bar, or a tab's
-right-click menu (**Split Right**, **Left**, **Up**, **Down**), splits the
-pane, showing its tab in the new one too; dividers drag, and a
-double-click evens them. **Close**, **Close Others** and **Close All** are
-in a tab's menu; a pane closes with its last tab. The sidebar's width
-drags too.
+Tabs, splits, dragging and pinning are the editor's
+([Tabs and panes](development.md#tabs-and-panes)), and so is **View ▸
+Editor Layout**. The tabs, splits, open folders and widths come back when
+Play Mode next opens.
+
+The agent panel on the right (**Focus Agent**, **Toggle Agent Panel**) is
+the editor's too, with chats of the Play library's own. It is told the
+open tab's format and its cards, and the open deck's list, checks and
+notes, and answers questions about them in text. It can't change decks:
+it is given no actions, tools or files.
 
 ### Formats and the move from the constructed pool
 
@@ -651,7 +672,7 @@ format of the pool's sets named after them (or, with no set turned on, of
 the sets the decks name), and takes the pool's marks out of `sets.toml`:
 one step of the library's history, "Move the constructed decks into
 format SWE + NOR". Nothing is deleted. A deck from before formats restored
-from Recently Deleted joins that format too. Games played before keep
+from the archive joins that format too. Games played before keep
 their decks' cards as they were played.
 
 ## Where things are saved

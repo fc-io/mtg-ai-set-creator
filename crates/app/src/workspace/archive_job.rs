@@ -202,7 +202,13 @@ impl Workspace {
     /// background.
     pub(super) fn reload_archive_view(&mut self, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let listing = cx.background_spawn(async move { crate::archive_view::Listing::read(&root) });
+        let decks = self.is_constructed();
+        let listing = cx.background_spawn(async move {
+            match decks {
+                true => crate::archive_view::Listing::read_decks(&root),
+                false => crate::archive_view::Listing::read(&root),
+            }
+        });
         self.archive_jobs.load = Some(cx.spawn(async move |this, cx| {
             let listing = listing.await;
             this.update(cx, |this, cx| {

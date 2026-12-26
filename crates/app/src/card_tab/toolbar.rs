@@ -99,6 +99,7 @@ impl CardTab {
                 })
                 .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
                 .child(label)
+                .test_support()
         };
         // Only problems show: the file saves itself, and the tab's title
         // says which file it is.
@@ -208,7 +209,7 @@ impl CardTab {
                         .child(if english { "EN".to_string() } else { code }),
                 )
             })
-            .when(self.view == CardView::Preview && (self.is_card() || self.is_lore(cx)), |el| {
+            .when(self.has_sidebar(cx), |el| {
                 let open = self.shows_sidebar(cx);
                 el.child(
                     div()
@@ -232,7 +233,7 @@ impl CardTab {
                             // Other card tabs show it or not too.
                             window.refresh();
                         }))
-                        .child(match (fit, self.is_card()) {
+                        .child(match (fit, self.is_card() || self.deck().is_some()) {
                             (ToolbarFit::Full, true) => "◨ Commands",
                             (ToolbarFit::Full, false) => "◨ References",
                             _ => "◨",

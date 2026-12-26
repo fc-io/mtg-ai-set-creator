@@ -115,6 +115,9 @@ impl Workspace {
     }
 
     pub(super) fn files_changed(&mut self, paths: HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_constructed() {
+            return self.library_changed(window, cx);
+        }
         let root = self.root(cx);
         let list: Vec<PathBuf> = paths.iter().cloned().collect();
         self.links_changed(&paths, cx);
@@ -226,7 +229,8 @@ impl Workspace {
                 | TabItem::Resolve(_)
                 | TabItem::AiPrompts(_)
                 | TabItem::Licenses(_)
-                | TabItem::Setup(_) => {}
+                | TabItem::Setup(_)
+                | TabItem::FormatCards(_) => {}
                 TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Keywords(view) => view.update(cx, |view, cx| view.files_changed(&paths, window, cx)),
             }

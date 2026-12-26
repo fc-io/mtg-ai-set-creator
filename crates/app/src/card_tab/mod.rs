@@ -37,6 +37,7 @@ mod lints;
 mod lore;
 mod markdown_view;
 pub mod overlay;
+mod play;
 pub mod review_view;
 pub mod rotation;
 mod run_config;
@@ -61,6 +62,7 @@ pub use art_style_menu::ArtStyleChoices;
 pub use art_versions::{ArtBackendInfo, ArtBackendName, PendingArt};
 pub use history_view::ago;
 pub use kind::TabKind;
+pub use play::PlayTab;
 /// The print setup's controls, for the Print page ([`crate::print_page`]).
 pub(crate) use run_config::{Control, print_section};
 pub(crate) use run_menu::{Row, RunAction, apply as apply_run_action};
@@ -137,6 +139,8 @@ impl Unreadable {
 pub struct CardTab {
     path: PathBuf,
     project: Entity<Project>,
+    /// What Constructed adds to the tab of a deck or a format ([`play`]).
+    play: Option<play::PlayState>,
     editor: Entity<EditorState>,
     /// The last text that parsed, as a card; `None` until one does.
     card: Option<Card>,
@@ -264,7 +268,20 @@ impl CardTab {
     /// read (not UTF-8, not readable, not downloaded from a cloud folder,
     /// not a regular file) opens empty too, but says why, takes no edits
     /// and never saves over the file ([`Self::unreadable`]).
+    #[cfg(test)]
     pub fn open(path: PathBuf, project: Entity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::open_with(path, project, None, window, cx)
+    }
+
+    /// [`Self::open`], with `play`'s Preview when it is a deck or a format
+    /// of the Play library.
+    pub fn open_with(
+        path: PathBuf,
+        project: Entity<Project>,
+        play: Option<PlayTab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let read = card::platform::read_text_lossy(&path);
         // Held by another program past the UI thread's moment: read again
         // off it, below.
@@ -293,10 +310,12 @@ impl CardTab {
             cx.subscribe_in(&editor, window, Self::handle_editor_event),
             cx.observe(&project, |_, _, cx| cx.notify()),
         ];
-        let preview = TabKind::of(&path).opens_on_preview(&text);
+        let play = play.map(|play| play::PlayState::new(play, cx));
+        let preview = play.is_some() || TabKind::of(&path).opens_on_preview(&text);
         let mut tab = Self {
             path,
             project,
+            play,
             editor,
             card: None,
             preview_card: None,
@@ -353,6 +372,7 @@ impl CardTab {
             sidebar_forced: false,
             _subscriptions: subscriptions,
         };
+        tab.follow_play(window, cx);
         tab.parse(&text, cx);
         tab.preview_card = tab.card.clone();
         tab.refresh_art_versions(cx);
@@ -389,7 +409,11 @@ impl CardTab {
 
     /// What the file is, and so which views the tab has.
     pub fn kind(&self) -> TabKind {
-        TabKind::of(&self.path)
+        match self.play_tab() {
+            Some(PlayTab::Deck(_)) => TabKind::Deck,
+            Some(PlayTab::Format(_)) => TabKind::Format,
+            None => TabKind::of(&self.path),
+        }
     }
 
     /// The card as its text last parsed.
@@ -472,6 +496,13 @@ impl CardTab {
     /// The tab's title: the card's name as the app lists it (in the set's
     /// language, [`crate::card_names`]), or the file's name.
     pub fn title(&self, cx: &App) -> SharedString {
+        match self.play_tab() {
+            Some(PlayTab::Deck(deck)) => return deck.read(cx).deck_name().into(),
+            Some(PlayTab::Format(page)) => {
+                return format!("{} · {}", page.read(cx).format_name(), card::play::FORMAT_FILE).into();
+            }
+            None => {}
+        }
         if self.is_run() {
             return match self.run.as_ref().map(|s| s.run.recipe.name.clone()).filter(|n| !n.is_empty()) {
                 Some(name) => name.into(),
@@ -551,6 +582,10 @@ impl CardTab {
             self.parse_keyword(text);
             return;
         }
+        if self.kind() == TabKind::Deck {
+            self.parse_error = card::decks::DeckFile::parse(text).err().map(|err| format!("{err:#}"));
+            return;
+        }
         if self.kind() == TabKind::Goals {
             self.parse_error = card::goals::from_toml(text).err().map(|err| describe_error(text, &err));
             return;
@@ -608,6 +643,11 @@ impl CardTab {
                 .ok();
             }));
             self.parse(&text, cx);
+            if self.deck().is_some() {
+                // The deck's own save writes it; its other tabs follow it.
+                self.deck_typed(&text, cx);
+                return cx.notify();
+            }
             self.refresh_art_versions(cx);
             self.schedule_save(cx);
             cx.emit(CardCommand::Edited);
@@ -627,6 +667,9 @@ impl CardTab {
     /// there; the tab's close and the app's quit call this too.
     pub fn write_now(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
+        if let Some(deck) = self.deck() {
+            return deck.clone().update(cx, |deck, cx| deck.save_now(cx));
+        }
         let text = self.shown_text(cx);
         if self.deleted || (text == self.disk_text && self.save == SaveState::Saved) {
             return;
@@ -660,6 +703,9 @@ impl CardTab {
     /// not yet written, which win. A file gone shows as deleted; when it
     /// comes back, the tab follows it again.
     pub fn reload_from_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(deck) = self.deck() {
+            return deck.clone().update(cx, |deck, cx| deck.poll_now(cx));
+        }
         if self.is_run() {
             // The cards it prints may have changed.
             let text = self.shown_text(cx);
@@ -794,6 +840,10 @@ impl CardTab {
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
         self.parse(text, cx);
+        if self.deck().is_some() {
+            self.deck_typed(text, cx);
+            return cx.notify();
+        }
         self.refresh_art_versions(cx);
         self.refresh_lore(cx);
         self.schedule_save(cx);
@@ -1055,6 +1105,7 @@ impl Render for CardTab {
             CardView::Preview if self.kind() == TabKind::ArtStyle => self.render_style_preview(cx),
             CardView::Preview if self.kind() == TabKind::Keyword => self.render_keyword_preview(window, cx),
             CardView::Preview if self.kind() == TabKind::Goals => self.render_goals_preview(window, cx),
+            CardView::Preview if self.play.is_some() => self.render_play_preview(cx),
             CardView::Preview if self.kind() == TabKind::Set => self.render_set_preview(window, cx),
             // A tab renamed to a file with no preview.
             CardView::Preview if !self.kind().has_preview() => {
@@ -1107,7 +1158,9 @@ impl Render for CardTab {
                             },
                             cx,
                         ))
-                        .child(if self.is_card() {
+                        .child(if let Some(deck) = self.deck().cloned() {
+                            self.render_deck_sidebar(&deck, window, cx)
+                        } else if self.is_card() {
                             self.render_sidebar(cx).into_any_element()
                         } else {
                             self.render_lore_sidebar(cx).into_any_element()

@@ -50,6 +50,12 @@ impl Workspace {
 /// before a query.
 fn kind(root: &Path, path: &Path) -> (&'static str, u8) {
     let under = |dir: PathBuf| path.starts_with(dir);
+    if set_views::format_of_cards(root, path).is_none()
+        && let Ok(rel) = path.strip_prefix(root.join(card::play::FORMATS_DIR))
+    {
+        // Constructed's: a deck, or its format's format.toml.
+        return if rel.components().count() > 2 { ("Deck", 0) } else { ("Format", 2) };
+    }
     if set_views::Virtual::of(root, path).is_some() {
         ("Overview", 1)
     } else if path == root.join(card::project::SET_FILE) {
@@ -169,7 +175,11 @@ fn card_item(card: &Card, listed: &card::lang::Locale, own: &card::lang::Locale)
 /// one), else its file name; or an overview's label.
 fn file_item(root: &Path, path: &Path, names: &Names, code: &str) -> (PaletteItem, RowExtra) {
     if let Some(view) = set_views::Virtual::of(root, path) {
-        return (PaletteItem { label: view.label().to_string(), ..Default::default() }, RowExtra::default());
+        let label = match set_views::format_of_cards(root, path) {
+            Some(folder) => format!("{folder} · {}", view.label()),
+            None => view.label().to_string(),
+        };
+        return (PaletteItem { label, ..Default::default() }, RowExtra::default());
     }
     let own = names.translated.iter().find(|(lang, _)| lang == code).map(|(_, name)| name.clone());
     let (label, note) = match (own, &names.title) {

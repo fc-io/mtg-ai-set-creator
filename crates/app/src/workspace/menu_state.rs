@@ -36,7 +36,14 @@ impl Workspace {
         let account = crate::github::account::get(cx);
         MenuState {
             draft_fullscreen: None,
-            scope: Scope { card, legacy_folders: self.menu_facts.legacy_folders },
+            constructed: self.is_constructed().then_some(self.fullscreen),
+            scope: Scope {
+                card,
+                deck: tab.is_some_and(|tab| tab.deck().is_some()),
+                format_file: tab.is_some_and(|tab| tab.kind() == crate::card_tab::TabKind::Format),
+                format: self.is_constructed() && self.active_format(cx).is_some(),
+                legacy_folders: self.menu_facts.legacy_folders,
+            },
             card: tab.filter(|_| card).map(|tab| tab.menu_facts(cx)).unwrap_or_default(),
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
             remote: self.sync.remote.clone(),
@@ -56,7 +63,8 @@ impl Workspace {
     }
 
     /// Sends this window's state to the menus, if it is the active one.
-    pub(super) fn push_menu_state(&self, window: &Window, cx: &mut App) {
+    pub(super) fn push_menu_state(&mut self, window: &Window, cx: &mut App) {
+        self.fullscreen = window.is_fullscreen();
         if window.is_window_active() {
             let state = self.menu_state(cx);
             crate::menus::update(state, cx);

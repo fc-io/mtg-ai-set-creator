@@ -181,7 +181,19 @@ impl Index {
     /// Reads the project at `root`: its files, its cards and which card
     /// each image in `card art/` belongs to.
     pub fn build(root: &Path) -> Index {
-        let entries = super::set_views::with_virtual_rows(root, project::entries(root, &|_| true));
+        Index::read(root, super::set_views::with_virtual_rows(root, project::entries(root, &|_| true)))
+    }
+
+    /// The set at `root`'s, or the Play library's: its formats and decks,
+    /// found by their file names and their own.
+    pub fn of(root: &Path, library: Option<&card::play::Library>) -> Index {
+        match library {
+            Some(library) => Index::read(root, super::constructed::library_entries(library, &|_| true)),
+            None => Index::build(root),
+        }
+    }
+
+    fn read(root: &Path, entries: Vec<Entry>) -> Index {
         let set = files::load_set(root).unwrap_or_default();
         let cards: Vec<(PathBuf, Card)> = files::card_files(root)
             .into_iter()
@@ -245,6 +257,11 @@ impl Index {
                     None => file_name(path),
                 };
                 let mut text = name.clone();
+                // A format's card overview by the format too.
+                if let Some(folder) = super::set_views::format_of_cards(root, path) {
+                    text.push('\n');
+                    text.push_str(&folder);
+                }
                 let mut flagged = false;
                 let mut names = Names::default();
                 let scope = if files::is_card_file(path) {
