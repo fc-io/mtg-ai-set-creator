@@ -255,7 +255,7 @@ impl FormatCards {
                 .child(format!("{} · Cards overview", self.format_name())),
         );
         heading = heading.child(div().text_color(c.text_muted).child(if sets.is_empty() {
-            "This format has no sets yet: its format.toml picks them.".to_owned()
+            "This format has no sets yet: right-click it in the sidebar for Edit Sets…, or pick them in its format.toml.".to_owned()
         } else {
             format!("{shown} of {total} cards · sets {sets} · drag a card onto a deck, or right-click it for Decks")
         }));
