@@ -6,13 +6,19 @@
 //!
 //! The layout, all of it made by [`Library::open`]:
 //!
-//! - `decks/<stem>.toml`: constructed decks ([`crate::decks`]), naming
-//!   cards by set code (`4 SWE:shock`);
+//! - `formats/<folder>/format.toml`: a constructed format, its name and
+//!   the sets its cards come from ([`Format`]);
+//! - `formats/<folder>/decks/<stem>.toml`: its decks ([`crate::decks`]),
+//!   naming cards by set code (`4 SWE:shock`);
 //! - `games/<id>.json`: constructed games ([`crate::game::store`]);
 //! - `sets.toml`: the sets Play Mode knows, by code, and its choices
 //!   ([`Sets`]);
 //! - `.mtg/`: the history ([`crate::history`]) and deleted decks
 //!   ([`crate::archive`], `.mtg/archive/`).
+//!
+//! A library from before formats had its decks in `decks/<stem>.toml`
+//! and one shared pool; opening it moves them into a format
+//! ([`Library::migrate_constructed`]).
 //!
 //! Nothing else is written there. Every function works on the library a
 //! [`Library`] was opened at: nothing here knows where the app keeps it.
@@ -30,8 +36,10 @@
 
 mod decks;
 mod files;
+mod formats;
 mod games;
 mod merge;
+mod migrate;
 mod pool;
 mod set_files;
 mod sets;
@@ -45,7 +53,12 @@ use crate::history::History;
 
 pub use crate::game::store::{BrokenFile, GamesReport};
 pub use decks::{DeckSave, DeckSummary};
+pub use formats::{
+    FORMAT_FILE, FORMATS_DIR, Format, Formats, Illegal, auto_name, deck_key, deck_rel, deck_stem_for, folder_for,
+    format_of_rel, key_of_path, key_of_rel, legality, split_key,
+};
 pub use games::{ConstructedSeat, merge_keywords};
+pub use migrate::Migrated;
 pub use pool::{Pool, PoolCard, PoolStamp};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
@@ -67,9 +80,10 @@ pub struct Library {
 
 impl Library {
     /// The library at `root`, made if it isn't there: its folders, an
-    /// empty `sets.toml`, and its history with a first commit.
+    /// empty `sets.toml`, and its history with a first commit. Decks from
+    /// before formats move into one ([`Self::migrate_constructed`]).
     pub fn open(root: &Path) -> Result<Library> {
-        for dir in [root.to_path_buf(), root.join(crate::decks::DIR), root.join(crate::game::store::DIR)] {
+        for dir in [root.to_path_buf(), root.join(FORMATS_DIR), root.join(crate::game::store::DIR)] {
             std::fs::create_dir_all(&dir).with_context(|| format!("Can't make {}", dir.display()))?;
         }
         let library = Library { root: root.to_path_buf() };
@@ -82,6 +96,9 @@ impl Library {
         let empty = || library.history().and_then(|history| history.log(0, 1)).is_ok_and(|log| log.is_empty());
         if new || empty() {
             library.record("Create the Play library", &[SETS_FILE.to_owned()]);
+        }
+        if let Err(err) = library.migrate_constructed() {
+            eprintln!("mtg-ai-set-creator: Play library: moving the decks into a format: {err:#}");
         }
         Ok(library)
     }
@@ -97,7 +114,8 @@ impl Library {
     }
 
     /// The library's files that changed since the last commit, relative
-    /// to it: decks, games and `sets.toml`, nothing else.
+    /// to it: decks, games, formats' `format.toml` and `sets.toml`,
+    /// nothing else.
     pub fn pending(&self) -> Result<Vec<String>> {
         Ok(self.history()?.changed_files()?.into_iter().filter(|file| self.is_library_file(file)).collect())
     }
@@ -141,7 +159,8 @@ impl Library {
 
     fn is_library_file(&self, rel: &str) -> bool {
         rel == SETS_FILE
-            || crate::decks::stem_of(&self.root, &self.root.join(rel)).is_some_and(|stem| rel == deck_file(&stem))
+            || format_of_rel(rel).is_some()
+            || key_of_rel(rel).is_some()
             || rel
                 .strip_prefix("games/")
                 .and_then(|name| name.strip_suffix(".json"))
@@ -155,10 +174,17 @@ impl Library {
             let exists = self.root.join(file).is_file();
             let part = if file == SETS_FILE {
                 "Change the sets".to_owned()
-            } else if let Some(stem) = crate::decks::stem_of(&self.root, &self.root.join(file)) {
+            } else if let Some(folder) = format_of_rel(file) {
                 match exists {
-                    true => format!("Save deck {}", self.deck_name(&stem)),
-                    false => format!("Delete deck {stem}"),
+                    true => {
+                        format!("Change format {}", self.format(folder).map_or_else(|_| folder.to_owned(), |f| f.name))
+                    }
+                    false => format!("Delete format {folder}"),
+                }
+            } else if let Some(key) = key_of_rel(file) {
+                match exists {
+                    true => format!("Save deck {}", self.deck_name(&key)),
+                    false => format!("Delete deck {}", split_key(&key).map_or(key.as_str(), |(_, stem)| stem)),
                 }
             } else {
                 let id = file.trim_start_matches("games/").trim_end_matches(".json");
@@ -177,11 +203,6 @@ impl Library {
             n => format!("Change {n} files of the Play library"),
         }
     }
-}
-
-/// `decks/<stem>.toml`, relative to the library, with `/`.
-fn deck_file(stem: &str) -> String {
-    format!("{}/{stem}.toml", crate::decks::DIR)
 }
 
 fn lower_first(text: &str) -> String {

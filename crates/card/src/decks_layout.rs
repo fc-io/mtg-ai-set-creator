@@ -198,8 +198,8 @@ impl Area {
     }
 }
 
-/// Where the deck builder shows each card: `[layout.main]` and
-/// `[layout.sideboard]`, each with its sort and, when arranged by hand,
+/// Where the deck preview shows each card: `[layout.main]`,
+/// `[layout.sideboard]` and `[layout.interest]`, each with its sort and, when arranged by hand,
 /// its columns of card keys (`"SWE:shock"`) and added basics
 /// (`{ basic = "Mountain" }`). Only where each stack sits: a layout that
 /// names cards the deck doesn't hold, or leaves some out, is repaired
@@ -209,6 +209,7 @@ impl Area {
 pub struct DeckLayout {
     pub main: Area,
     pub sideboard: Area,
+    pub interest: Area,
     /// Fields this version doesn't know are kept as they were.
     extra: toml::Table,
 }
@@ -216,13 +217,14 @@ pub struct DeckLayout {
 impl DeckLayout {
     /// Both areas by mana cost, nothing else: the file leaves it out.
     pub fn is_empty(&self) -> bool {
-        self.main.is_default() && self.sideboard.is_default() && self.extra.is_empty()
+        self.main.is_default() && self.sideboard.is_default() && self.interest.is_default() && self.extra.is_empty()
     }
 
     pub fn area(&self, part: Part) -> &Area {
         match part {
             Part::Main => &self.main,
             Part::Sideboard => &self.sideboard,
+            Part::Interest => &self.interest,
         }
     }
 
@@ -230,12 +232,13 @@ impl DeckLayout {
         match part {
             Part::Main => &mut self.main,
             Part::Sideboard => &mut self.sideboard,
+            Part::Interest => &mut self.interest,
         }
     }
 
     /// What the file keeps: a sorted area's columns left out.
     fn stored(mut self) -> DeckLayout {
-        for part in [Part::Main, Part::Sideboard] {
+        for part in Part::ALL {
             let area = self.area_mut(part);
             if area.sort != Sort::Custom {
                 area.columns.clear();
@@ -246,7 +249,7 @@ impl DeckLayout {
 
     fn to_value(&self) -> toml::Value {
         let mut table = self.extra.clone();
-        for (name, area) in [("main", &self.main), ("sideboard", &self.sideboard)] {
+        for (name, area) in [("main", &self.main), ("sideboard", &self.sideboard), ("interest", &self.interest)] {
             if !area.is_default() {
                 table.insert(name.into(), area.to_value());
             }
@@ -257,8 +260,8 @@ impl DeckLayout {
     fn from_value(value: toml::Value) -> DeckLayout {
         let toml::Value::Table(mut table) = value else { return DeckLayout::default() };
         let mut area = |name: &str| table.remove(name).map(Area::from_value).unwrap_or_default();
-        let (main, sideboard) = (area("main"), area("sideboard"));
-        DeckLayout { main, sideboard, extra: table }
+        let (main, sideboard, interest) = (area("main"), area("sideboard"), area("interest"));
+        DeckLayout { main, sideboard, interest, extra: table }
     }
 }
 
@@ -404,7 +407,7 @@ impl DeckFile {
     /// [`MAX_COLUMNS`] columns. Never fails.
     pub fn shown_layout(&self, cards: &BTreeMap<String, Card>) -> DeckLayout {
         let mut out = DeckLayout { extra: self.layout.extra.clone(), ..DeckLayout::default() };
-        for part in [Part::Main, Part::Sideboard] {
+        for part in Part::ALL {
             let from = self.layout.area(part);
             let wanted = self.stacks(part);
             let columns = if from.sort == Sort::Custom {
@@ -440,7 +443,7 @@ impl DeckFile {
     /// lists in its column order. Lines of the same card stay as they
     /// were written, side by side; lines that don't read go last.
     fn keep_layout(&mut self, shown: DeckLayout) {
-        for part in [Part::Main, Part::Sideboard] {
+        for part in Part::ALL {
             let mut order: HashMap<&str, usize> = HashMap::new();
             let cards = shown.area(part).columns.iter().flatten().filter_map(|slot| match slot {
                 Slot::Card(key) => Some(key.as_str()),

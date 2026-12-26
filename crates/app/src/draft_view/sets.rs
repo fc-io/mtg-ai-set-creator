@@ -11,8 +11,7 @@
 //! is the window's business (`workspace/drafts.rs`): an editor with the
 //! set open, else Play Mode itself.
 use super::*;
-use card::play::{Candidate, DeckSummary, KnownSet, Library, Pool, Sets};
-use std::sync::Arc;
+use card::play::{Candidate, DeckSummary, KnownSet, Library, Sets};
 
 /// The Play library as Play Mode sees it.
 #[derive(Default)]
@@ -25,16 +24,13 @@ pub(crate) struct Play {
     pub problems: Vec<String>,
     /// The sets editor windows have open: first in the picker.
     pub editors: Vec<PathBuf>,
-    /// The library's decks, summed up against the constructed pool.
+    /// The formats' decks, each summed up against its format's cards.
     pub decks: Vec<DeckSummary>,
     /// Home's games, newest first: the limited set's and the library's.
     pub games: Vec<(Games, card::game::Game)>,
     /// The files in their `games/` that don't read: shown, never hiding
     /// the rest.
     pub broken_games: Vec<(Games, card::play::BrokenFile)>,
-    /// The constructed pool the decks were summed up against, kept while
-    /// its sets' cards don't change ([`Pool::is_stale`]).
-    pub pool: Option<Arc<Pool>>,
     /// Home's lists need reading again ([`DraftView::reload_home`]).
     pub stale: bool,
     /// Which reading of Home's lists is the latest: an older one that
@@ -46,25 +42,20 @@ pub(crate) struct Play {
 /// Home's lists as read in the background ([`DraftView::reload_home`]).
 struct HomeRead {
     sets: Option<(Sets, Vec<String>)>,
-    pool: Option<Arc<Pool>>,
     decks: Vec<DeckSummary>,
     games: Vec<(Games, card::game::Game)>,
     broken_games: Vec<(Games, card::play::BrokenFile)>,
 }
 
 impl HomeRead {
-    /// Reads `sets.toml`, the decks (against `pool` if it is still fresh,
-    /// else the pool read again) and the games of the set at `limited`
-    /// and of the library. Off the UI thread: it reads every card of the
-    /// constructed sets and every game.
-    fn read(library: Option<&Library>, limited: Option<&Path>, pool: Option<Arc<Pool>>) -> HomeRead {
+    /// Reads `sets.toml`, the formats' decks (each against its format's
+    /// cards) and the games of the set at `limited` and of the library.
+    /// Off the UI thread: it reads every card of the formats' sets and
+    /// every game.
+    fn read(library: Option<&Library>, limited: Option<&Path>) -> HomeRead {
         let sets = library.map(Library::sets);
-        let pool = sets.as_ref().map(|(sets, _)| match pool {
-            Some(pool) if !pool.is_stale(sets) => pool,
-            _ => Arc::new(Pool::load(sets)),
-        });
-        let decks = match (library, &sets, &pool) {
-            (Some(library), Some((sets, _)), Some(pool)) => library.decks(sets, pool),
+        let decks = match (library, &sets) {
+            (Some(library), Some((sets, _))) => library.all_decks(sets).into_iter().map(|(_, deck)| deck).collect(),
             _ => Vec::new(),
         };
         // A file that doesn't read is listed apart, never hiding the rest.
@@ -76,7 +67,7 @@ impl HomeRead {
             broken_games.extend(report.broken.into_iter().map(|file| (kind, file)));
         }
         games.sort_by(|a, b| b.1.id.cmp(&a.1.id));
-        HomeRead { sets, pool, decks, games, broken_games }
+        HomeRead { sets, decks, games, broken_games }
     }
 }
 
@@ -105,7 +96,7 @@ impl Play {
         if let Some((sets, problems)) = read.sets {
             (self.sets, self.problems) = (sets, problems);
         }
-        (self.pool, self.decks, self.games, self.broken_games) = (read.pool, read.decks, read.games, read.broken_games);
+        (self.decks, self.games, self.broken_games) = (read.decks, read.games, read.broken_games);
     }
 
     /// The sets to pick for limited: those editor windows have open
@@ -211,25 +202,14 @@ impl DraftView {
         cx.notify();
     }
 
-    /// Puts the set `code`'s cards in the constructed pool, or takes them
-    /// out, in `sets.toml`.
-    pub(crate) fn set_constructed(&mut self, code: &str, on: bool, cx: &mut Context<Self>) {
-        if self.play.sets.set_constructed(code, on) {
-            self.save_sets(cx);
-            self.reload_home(cx);
-            cx.notify();
-        }
-    }
-
     /// Reads Home's sets, decks and games again in the background; what an
     /// older reading finds after a newer one started is dropped.
     pub(crate) fn reload_home(&mut self, cx: &mut Context<Self>) {
         self.play.stale = false;
         self.play.epoch += 1;
         let epoch = self.play.epoch;
-        let (library, limited, pool) =
-            (self.play.library.clone(), self.limited().map(Path::to_path_buf), self.play.pool.clone());
-        let read = cx.background_spawn(async move { HomeRead::read(library.as_ref(), limited.as_deref(), pool) });
+        let (library, limited) = (self.play.library.clone(), self.limited().map(Path::to_path_buf));
+        let read = cx.background_spawn(async move { HomeRead::read(library.as_ref(), limited.as_deref()) });
         self.play.reading = Some(cx.spawn(async move |this, cx| {
             let read = read.await;
             this.update(cx, |this, cx| {

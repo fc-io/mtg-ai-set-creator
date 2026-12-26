@@ -450,32 +450,10 @@ impl DraftView {
         if self.library().is_none() {
             return area.child(note("Constructed needs the Play library, which isn’t available.", cx));
         }
-        let mut pool = row().child(div().w(pt(56.)).child("Sets"));
-        for (i, set) in self.play.sets.list().iter().enumerate() {
-            let label = format!("{} {}", if set.constructed { "✓" } else { "+" }, set.label());
-            if set.is_missing() {
-                pool = pool.child(unavailable(("pool-set", i), format!("{label} (missing)"), cx));
-                continue;
-            }
-            let (code, on) = (set.code.clone(), !set.constructed);
-            pool = pool.child(button(cx, ("pool-set", i), label, set.constructed, move |v, cx| {
-                v.set_constructed(&code, on, cx);
-                Ok(())
-            }));
-        }
-        if self.play.sets.list().is_empty() {
-            pool = pool.child(note("No sets yet: open one in an editor window.", cx));
-        }
-        area = area.child(pool).child(row().child(heading("Decks")).child(button(
-            cx,
-            "new-deck",
-            "New Deck",
-            true,
-            |v, cx| {
-                v.open_decks(Some(DeckWanted::New), cx);
-                Ok(())
-            },
-        )));
+        area = area.child(row().child(heading("Decks")).child(button(cx, "new-deck", "New Deck", true, |v, cx| {
+            v.open_decks(Some(DeckWanted::New), cx);
+            Ok(())
+        })));
         if self.play.decks.is_empty() {
             area = area.child(note("No decks yet.", cx));
         }

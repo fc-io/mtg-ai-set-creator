@@ -191,11 +191,11 @@ fn a_constructed_game_draws_each_card_from_its_own_sets_version(cx: &mut TestApp
     write(&set, "card art/Alpha.png", "old alpha");
     card::history::History::open(&set).unwrap().commit("Snapshot").unwrap();
     let library = card::play::Library::open(library_dir.path()).unwrap();
-    let candidate =
-        card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into(), constructed: true };
+    let candidate = card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into() };
     library.register(&[candidate]).unwrap();
+    let format = library.new_format(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Ann", "Bo"] {
-        let stem = library.new_deck(name).unwrap();
+        let stem = library.new_deck(&format, name).unwrap();
         let mut deck = library.deck(&stem).unwrap();
         deck.set_count(card::decks::Part::Main, "TST:alpha", 40);
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);

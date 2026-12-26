@@ -218,7 +218,7 @@ impl DeckView {
                 }
             }));
         }
-        let pool_sets = self.sets.pool_sets();
+        let pool_sets = self.pool_sets();
         if pool_sets.len() > 1 {
             for (i, (code, _)) in pool_sets.into_iter().enumerate() {
                 let on = f.sets.contains(&code);
@@ -371,7 +371,7 @@ impl DeckView {
         let rows = self.shown.len().div_ceil(columns);
         let body = if !self.pool_loaded {
             div().p_3().child(note("Reading the cards…", cx)).into_any_element()
-        } else if self.sets.pool_sets().is_empty() {
+        } else if self.pool_sets().is_empty() {
             div()
                 .p_3()
                 .child(note(

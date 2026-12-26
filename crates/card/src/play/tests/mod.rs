@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 mod commits;
 mod concurrent;
 mod decks;
+mod formats;
 mod games;
+mod migrate;
 mod set_files;
 mod sets;
 
@@ -47,7 +49,7 @@ fn absolute(unix: &str) -> String {
 }
 
 fn candidate(path: &Path, name: &str, code: &str) -> Candidate {
-    Candidate { path: path.to_path_buf(), name: name.into(), code: code.into(), constructed: true }
+    Candidate { path: path.to_path_buf(), name: name.into(), code: code.into() }
 }
 
 /// The library's commit messages, newest first.
@@ -62,4 +64,19 @@ fn last_files(history: &crate::history::History) -> Vec<(char, String)> {
 
 fn deck(name: &str, main: &[&str]) -> DeckFile {
     DeckFile { main: main.iter().map(|line| line.to_string()).collect(), ..DeckFile::named(name) }
+}
+
+/// Set codes, as a format or pool takes them.
+fn codes(list: &[&str]) -> Vec<String> {
+    list.iter().map(|code| code.to_string()).collect()
+}
+
+/// A deck's key in the format folder `F`, the tests' usual one.
+fn f(stem: &str) -> String {
+    deck_key("F", stem)
+}
+
+/// `formats/F/decks/<stem>.toml`.
+fn f_rel(stem: &str) -> String {
+    format!("formats/F/decks/{stem}.toml")
 }

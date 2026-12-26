@@ -714,9 +714,8 @@ fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn home_reads_its_lists_in_the_background_and_keeps_a_fresh_pool(cx: &mut TestAppContext) {
+fn home_reads_its_lists_in_the_background(cx: &mut TestAppContext) {
     use super::sets::Play;
-    use std::sync::Arc;
     let library = tempfile::tempdir().unwrap();
     let set = sample_copy(&[]);
     let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
@@ -724,24 +723,15 @@ fn home_reads_its_lists_in_the_background_and_keeps_a_fresh_pool(cx: &mut TestAp
     let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
     view.update(cx, |v, cx| v.reload_home(cx));
     cx.run_until_parked();
-    let pool = view.read_with(cx, |v, _| v.play.pool.clone()).expect("the pool, read");
-    assert!(!pool.cards.is_empty());
     let lib = view.read_with(cx, |v, _| v.library().cloned()).unwrap();
-    lib.new_deck("Burn").unwrap();
+    let format = lib.new_format(&["SMP".to_owned()], None).unwrap();
+    lib.new_deck(&format.folder, "Burn").unwrap();
     view.update(cx, |v, cx| {
         v.library_changed(&Default::default(), cx);
         assert!(v.play.decks.is_empty(), "read in the background, not while handling the change");
     });
     cx.run_until_parked();
-    view.read_with(cx, |v, _| {
-        assert_eq!(v.play.decks.len(), 1);
-        assert!(Arc::ptr_eq(v.play.pool.as_ref().unwrap(), &pool), "the sets' cards didn't change: the same pool");
-    });
-    // A card of a constructed set is added: the pool is read again.
-    std::fs::write(set.path().join("card/new_card.toml"), "name = \"New Card\"\n").unwrap();
-    view.update(cx, |v, cx| v.reload_home(cx));
-    cx.run_until_parked();
-    view.read_with(cx, |v, _| assert!(!Arc::ptr_eq(v.play.pool.as_ref().unwrap(), &pool)));
+    view.read_with(cx, |v, _| assert_eq!(v.play.decks.len(), 1));
 }
 
 #[gpui_kit::test]
@@ -753,13 +743,14 @@ fn homes_deck_list_calls_only_a_deck_of_colorless_spells_colorless(cx: &mut Test
     let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
     let view = cx.new(|cx| DraftView::play_mode(Some(set.path().to_owned()), play, cx));
     let lib = view.read_with(cx, |v, _| v.library().cloned()).unwrap();
+    let format = lib.new_format(&["SMP".to_owned()], None).unwrap().folder;
     for (name, main) in [
         ("Empty", vec![]),
         ("Lands", vec!["20 SMP:island"]),
         ("Robots", vec!["4 SMP:ornithopter", "4 SMP:bonesplitter"]),
         ("Burn", vec!["4 SMP:avalanche_riders"]),
     ] {
-        let stem = lib.new_deck(name).unwrap();
+        let stem = lib.new_deck(&format, name).unwrap();
         let mut deck = lib.deck(&stem).unwrap();
         deck.main = main.into_iter().map(String::from).collect();
         lib.save_deck(&stem, &deck).unwrap();
@@ -797,7 +788,7 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
     let builder = window.update(cx, |v, _, _| v.deck_builder_view()).unwrap().expect("a deck builder");
     let lib = window.update(cx, |v, _, _| v.library().cloned()).unwrap().unwrap();
-    let other_deck = lib.new_deck("Other").unwrap();
+    let other_deck = lib.new_deck(&lib.new_format(&["SMP".to_owned()], None).unwrap().folder, "Other").unwrap();
     window.update(cx, |v, _, cx| v.open_decks(None, cx)).unwrap();
     builder.update(cx, |b, cx| b.new_deck("Burn", cx).unwrap());
     cx.run_until_parked();
@@ -805,9 +796,9 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     // Another app saves Burn; then Play This Deck, with an edit not yet
     // saved: the edit becomes a deck of its own, and that is played.
     let elsewhere = card::play::Library::open(lib.root()).unwrap();
-    let mut saved = elsewhere.deck("burn").unwrap();
+    let mut saved = elsewhere.deck("SMP/Burn").unwrap();
     saved.main = vec!["4 SMP:avalanche_riders".into()];
-    elsewhere.save_deck("burn", &saved).unwrap();
+    elsewhere.save_deck("SMP/Burn", &saved).unwrap();
     builder.update(cx, |b, cx| {
         b.add_card("SMP:bonesplitter", card::decks::Part::Main, cx).unwrap();
         b.play(cx).unwrap();
@@ -818,7 +809,7 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
         let (says, seat) = g.new_game_says();
         (says.to_owned(), seat.map(str::to_owned))
     });
-    assert_eq!(seat.as_deref(), Some("burn_your_version"));
+    assert_eq!(seat.as_deref(), Some("SMP/Burn (your version)"));
     assert!(says.contains("your edits are now the deck \"Burn (your version)\""), "New Game says: {says}");
     assert!(says.contains("seat 1"), "{says}");
     // New Game has been drawn with it (the window draws as each update

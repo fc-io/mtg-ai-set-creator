@@ -54,24 +54,24 @@ pub fn candidates(editor: Option<&Path>) -> Vec<Candidate> {
     candidates_from(editor, &recent, sample.as_deref())
 }
 
-/// `editor`'s set (put in the constructed pool when it is new), then the
+/// `editor`'s set, then the
 /// `recent` sets whose folders are still sets, then `sample`; each with
 /// its name and code as its `set.toml` says now (else as the Recent list
 /// remembers them). The library leaves out those it knows already.
 pub fn candidates_from(editor: Option<&Path>, recent: &[RecentSet], sample: Option<&Path>) -> Vec<Candidate> {
-    let editor = editor.map(|root| candidate(root, "", "", true));
-    let recent = recent.iter().filter(|set| set.exists()).map(|set| candidate(&set.path, &set.name, &set.code, false));
-    let sample = sample.map(|root| candidate(root, "", "", false));
+    let editor = editor.map(|root| candidate(root, "", ""));
+    let recent = recent.iter().filter(|set| set.exists()).map(|set| candidate(&set.path, &set.name, &set.code));
+    let sample = sample.map(|root| candidate(root, "", ""));
     editor.into_iter().chain(recent).chain(sample).filter(|c| c.path.join(card::project::SET_FILE).is_file()).collect()
 }
 
-fn candidate(root: &Path, name: &str, code: &str, constructed: bool) -> Candidate {
+fn candidate(root: &Path, name: &str, code: &str) -> Candidate {
     let meta = card::platform::read_text(&root.join(card::project::SET_FILE))
         .ok()
         .and_then(|text| card::project::SetMeta::from_toml(&text).ok())
         .unwrap_or_default();
     let or = |now: &str, then: &str| if now.trim().is_empty() { then.trim().to_owned() } else { now.trim().to_owned() };
-    Candidate { path: root.to_path_buf(), name: or(&meta.name, name), code: or(&meta.code, code), constructed }
+    Candidate { path: root.to_path_buf(), name: or(&meta.name, name), code: or(&meta.code, code) }
 }
 
 #[cfg(test)]
@@ -124,24 +124,15 @@ mod tests {
             recent(editor.clone(), "Editor Set", "EDI"),
         ];
         let found = candidates_from(Some(&editor), &list, Some(&sample));
-        let summary: Vec<(&str, &str, bool)> =
-            found.iter().map(|c| (c.name.as_str(), c.code.as_str(), c.constructed)).collect();
-        assert_eq!(
-            summary,
-            [
-                ("Editor Set", "EDI", true),
-                ("New Name", "OLD", false),
-                ("Editor Set", "EDI", false),
-                ("Sample Set", "SMP", false)
-            ]
-        );
+        let summary: Vec<(&str, &str)> = found.iter().map(|c| (c.name.as_str(), c.code.as_str())).collect();
+        assert_eq!(summary, [("Editor Set", "EDI"), ("New Name", "OLD"), ("Editor Set", "EDI"), ("Sample Set", "SMP")]);
 
-        // Registered in a library, the editor's set comes once, in the pool.
+        // Registered in a library, the editor's set comes once.
         let library = card::play::Library::open(&dir.path().join("play")).unwrap();
         let (sets, registered, problems) = library.register(&found).unwrap();
         assert!(problems.is_empty());
         assert_eq!(registered.added, ["EDI", "OLD", "SMP"]);
-        assert_eq!(sets.pool_sets().into_iter().map(|(code, _)| code).collect::<Vec<_>>(), ["EDI"]);
+        assert_eq!(sets.list().len(), 3);
         assert!(candidates(None).is_empty(), "unit tests never read the user's sets");
     }
 }

@@ -230,6 +230,34 @@ impl Focusable for DeckView {
     }
 }
 
+/// The file of the library's deck `key`.
+pub(crate) fn deck_path(root: &Path, key: &str) -> PathBuf {
+    root.join(card::play::deck_rel(key))
+}
+
+/// Every known set's code.
+fn all_codes(sets: &Sets) -> Vec<String> {
+    sets.list().iter().map(|set| set.code.clone()).collect()
+}
+
+/// The sets of every format, once each.
+fn format_codes(library: &Library) -> Vec<String> {
+    let mut codes: Vec<String> = library.formats().0.list.into_iter().flat_map(|format| format.sets).collect();
+    codes.sort();
+    codes.dedup();
+    codes
+}
+
+/// The folder new decks go in: the first format's, made from every known
+/// set when there is none.
+fn first_format(library: &Library) -> Result<String> {
+    if let Some(format) = library.formats().0.list.first() {
+        return Ok(format.folder.clone());
+    }
+    let (sets, _) = library.sets();
+    Ok(library.new_format(&all_codes(&sets), None)?.folder)
+}
+
 /// When the file was last written, if it is there.
 fn modified(path: &Path) -> Option<SystemTime> {
     path.metadata().and_then(|meta| meta.modified()).ok()
@@ -264,7 +292,7 @@ fn keep_outside(root: &Path, stem: &str, deck: &DeckFile) -> Result<PathBuf> {
     let mut deck = deck.clone();
     deck.name = DeckFile::unsaved_name(&shown_name(&deck, stem));
     let at = (1..)
-        .map(|n| dir.join(format!("{stem}-{}-{n}.toml", card::archive::now())))
+        .map(|n| dir.join(format!("{}-{}-{n}.toml", stem.replace('/', "-"), card::archive::now())))
         .find(|at| !at.exists())
         .context("no free file name")?;
     std::fs::write(&at, deck.to_toml())?;
@@ -421,18 +449,24 @@ impl DeckView {
 
     /// Reads the decks and the deleted ones again, against the pool.
     pub(crate) fn refresh_decks(&mut self) {
-        self.decks = self.library.decks(&self.sets, &self.pool);
+        self.decks = self.library.all_decks(&self.sets).into_iter().map(|(_, deck)| deck).collect();
         self.deleted = self.library.deleted_decks();
+    }
+
+    /// The sets the pool holds: every format's.
+    pub(crate) fn pool_sets(&self) -> Vec<(String, PathBuf)> {
+        self.sets.roots_of(self.pool.codes())
     }
 
     /// Reads the pool again, off the main thread; the decks are summed up
     /// against it once it is read.
     pub(crate) fn load_pool(&mut self, cx: &mut Context<Self>) {
         let sets = self.sets.clone();
+        let codes = format_codes(&self.library);
         let task = cx.background_spawn(async move {
-            let pool = Pool::load(&sets);
+            let pool = Pool::load(&sets, &codes);
             let looks: HashMap<String, Look> = sets
-                .pool_sets()
+                .roots_of(&codes)
                 .into_iter()
                 .map(|(code, root)| {
                     let meta = card::project::load_set(&root).unwrap_or_default();
@@ -464,7 +498,7 @@ impl DeckView {
     /// What added basics are drawn with: the first pool set's look, else
     /// a plain one.
     pub(crate) fn basic_look(&self) -> Look {
-        let first = self.sets.pool_sets().into_iter().find_map(|(code, _)| self.looks.get(&code).cloned());
+        let first = self.pool_sets().into_iter().find_map(|(code, _)| self.looks.get(&code).cloned());
         first.unwrap_or_else(|| Look { root: self.library.root().to_path_buf(), meta: Default::default() })
     }
 
@@ -475,7 +509,7 @@ impl DeckView {
         }
         self.ensure_pool(cx);
         let deck = self.library.deck(stem)?;
-        let stamp = modified(&card::decks::path(self.library.root(), stem));
+        let stamp = modified(&deck_path(self.library.root(), stem));
         let counts = Counts::of(&deck);
         self.open = Some(Open {
             stem: stem.to_owned(),
@@ -531,7 +565,7 @@ impl DeckView {
 
     /// A new deck called `name`, opened in the builder.
     pub(crate) fn new_deck(&mut self, name: &str, cx: &mut Context<Self>) -> Result<()> {
-        let stem = self.library.new_deck(name)?;
+        let stem = self.library.new_deck(&first_format(&self.library)?, name)?;
         self.naming = None;
         cx.emit(DeckEvent::Changed);
         self.open_deck(&stem, cx)
@@ -581,7 +615,7 @@ impl DeckView {
     fn write_pending(&mut self) -> Result<bool> {
         self.save_task = None;
         let Some(open) = self.open.as_mut().filter(|open| open.dirty) else { return Ok(false) };
-        let file = card::decks::path(self.library.root(), &open.stem);
+        let file = deck_path(self.library.root(), &open.stem);
         let name = shown_name(&open.deck, &open.stem);
         match self.library.save_deck_checked(&open.stem, &open.deck, open.saved.as_ref())? {
             DeckSave::Saved => {}
@@ -613,7 +647,7 @@ impl DeckView {
         // What the file holds now, as it reads back: the next save checks
         // the file against this, so its own write is never another's.
         open.saved = Some(open.deck.as_written());
-        open.stamp = modified(&card::decks::path(self.library.root(), &open.stem));
+        open.stamp = modified(&deck_path(self.library.root(), &open.stem));
         Ok(true)
     }
 
@@ -622,14 +656,20 @@ impl DeckView {
     /// and open here in place of the old one; its name. Made whole or not
     /// at all: when it can't be written, nothing changes here.
     fn keep_apart(&mut self, name: &str) -> Result<String> {
-        let root = self.library.root();
-        let names: Vec<String> = card::decks::stems(root)
+        let names: Vec<String> = self
+            .library
+            .all_deck_keys()
             .into_iter()
-            .filter_map(|stem| self.library.deck(&stem).ok().map(|deck| shown_name(&deck, &stem).to_lowercase()))
+            .filter_map(|(_, key)| self.library.deck(&key).ok().map(|deck| shown_name(&deck, &key).to_lowercase()))
             .collect();
         let copy = version_name(name, |candidate| names.contains(&candidate.to_lowercase()));
         let open = self.open.as_ref().context("Open a deck first.")?;
-        let (stem, written) = self.library.new_deck_from(&copy, &open.deck)?;
+        let folder = card::play::split_key(&open.stem).map(|(folder, _)| folder.to_owned());
+        let folder = match folder {
+            Some(folder) => folder,
+            None => first_format(&self.library)?,
+        };
+        let (stem, written) = self.library.new_deck_from(&folder, &copy, &open.deck)?;
         let open = self.open.as_mut().context("Open a deck first.")?;
         // Named as the file names it (cleaned as a deck's name is).
         open.deck.name = written.name.clone();
@@ -843,9 +883,9 @@ impl DeckView {
         let file = self.open.as_ref().map(|open| (open.stem.clone(), open.stamp));
         let task = cx.background_spawn(async move {
             let (sets, _) = library.sets();
-            let stale = pool.is_stale(&sets);
+            let stale = pool.is_stale(&sets) || pool.codes() != format_codes(&library);
             let disk = file.and_then(|(stem, stamp)| {
-                let now = modified(&card::decks::path(library.root(), &stem));
+                let now = modified(&deck_path(library.root(), &stem));
                 (now != stamp).then(|| (stem.clone(), now, library.deck(&stem).ok()))
             });
             (sets, stale, disk)
@@ -876,7 +916,7 @@ impl DeckView {
     /// which keeps both (`write_pending`). A file deleted or broken
     /// elsewhere is left so, and nothing is written, until an edit here.
     fn deck_on_disk(&mut self, stem: &str, stamp: Option<SystemTime>, disk: Option<DeckFile>, cx: &mut Context<Self>) {
-        let file = card::decks::path(self.library.root(), stem);
+        let file = deck_path(self.library.root(), stem);
         let Some(open) = self.open.as_mut().filter(|open| open.stem == stem) else { return };
         open.stamp = stamp;
         let name = shown_name(&open.deck, stem);
@@ -929,7 +969,7 @@ impl DeckView {
             self.save_now(cx);
             return Ok(());
         }
-        let file = format!("{}/{}.toml", card::decks::DIR, open.stem);
+        let file = card::play::deck_rel(&open.stem);
         let entry = self.library.deleted_decks().into_iter().find(|entry| entry.original == file);
         let entry = entry.context("This deck isn't among the deleted ones any more.")?;
         let stem = self.library.restore_deck(&entry.id)?;

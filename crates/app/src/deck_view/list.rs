@@ -233,7 +233,7 @@ impl DeckView {
         if let Some(notice) = &self.notice {
             page = page.child(div().text_color(c.text_accent).child(notice.clone()));
         }
-        if self.pool_loaded && self.sets.pool_sets().is_empty() {
+        if self.pool_loaded && self.pool_sets().is_empty() {
             page = page.child(note(
                 "No set is used for constructed yet: pick the sets under Constructed on Play Mode's Home page. \
                  Their cards are what decks are built from.",

@@ -9,37 +9,38 @@ fn index_lock(library: &Library) -> PathBuf {
 #[test]
 fn a_failed_commit_leaves_the_change_standing_and_pending_for_the_next() {
     let (_dir, library) = library();
-    let stem = library.new_deck("Burn").unwrap();
-    library.save_deck_and_commit("spare", &deck("Spare", &[])).unwrap();
+    let stem = library.new_deck("F", "Burn").unwrap();
+    library.save_deck_and_commit(&f("spare"), &deck("Spare", &[])).unwrap();
     let before = messages(&library).len();
     std::fs::write(index_lock(&library), "").unwrap();
 
-    library.rename_deck(&stem, "Sligh").unwrap();
-    let archived = library.delete_deck("spare").unwrap();
+    let stem = library.rename_deck(&stem, "Sligh").unwrap();
+    let archived = library.delete_deck(&f("spare")).unwrap();
     assert_eq!(library.deck(&stem).unwrap().name, "Sligh", "the action stands");
     assert_eq!(library.deleted_decks()[0].id, archived);
-    assert_eq!(library.pending().unwrap(), ["decks/burn.toml", "decks/spare.toml"]);
+    assert_eq!(library.pending().unwrap(), [f_rel("Burn"), f_rel("spare"), f_rel("Sligh")]);
     assert!(library.commit(None).is_err(), "the explicit commit says it failed");
-    assert_eq!(library.pending().unwrap().len(), 2, "still pending");
+    assert_eq!(library.pending().unwrap().len(), 3, "still pending");
     assert_eq!(messages(&library).len(), before, "no commit was made");
 
     std::fs::remove_file(index_lock(&library)).unwrap();
     library.commit(None).unwrap().unwrap();
-    assert_eq!(messages(&library)[0], "Save deck Sligh, delete deck spare");
+    assert_eq!(messages(&library)[0], "Delete deck Burn, delete deck spare, save deck Sligh");
     assert!(library.pending().unwrap().is_empty());
     let history = library.history().unwrap();
-    assert_eq!(last_files(&history), [('M', "decks/burn.toml".to_owned()), ('D', "decks/spare.toml".to_owned())]);
+    let files = last_files(&history);
+    assert!(files.contains(&('D', f_rel("spare"))) && files.iter().any(|(_, f)| *f == f_rel("Sligh")), "{files:?}");
 }
 
 #[test]
 fn a_deck_made_and_deleted_between_commits_leaves_nothing_to_record() {
     let (_dir, library) = library();
-    library.save_deck("draft", &deck("Draft", &["1 SWE:shock"])).unwrap();
+    library.save_deck(&f("draft"), &deck("Draft", &["1 SWE:shock"])).unwrap();
     let before = messages(&library);
-    let archived = library.delete_deck("draft").unwrap();
+    let archived = library.delete_deck(&f("draft")).unwrap();
     assert_eq!(messages(&library), before, "nothing was ever committed of it");
     assert!(library.pending().unwrap().is_empty());
-    assert_eq!(library.restore_deck(&archived).unwrap(), "draft");
+    assert_eq!(library.restore_deck(&archived).unwrap(), f("draft"));
     assert_eq!(messages(&library)[0], "Restore deck Draft");
     assert_eq!(library.commit(Some("Nothing")).unwrap(), None);
 }

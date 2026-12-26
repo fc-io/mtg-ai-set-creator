@@ -1,9 +1,10 @@
-//! Constructed games: two of the library's decks shuffled up against the
-//! constructed pool and kept in the library's `games/`
-//! ([`crate::game::store`]). Each seat records the deck it played
-//! ([`SavedDeck`]), for statistics afterwards.
+//! Constructed games: two of the library's decks shuffled up and kept in
+//! the library's `games/` ([`crate::game::store`]). The game's pool is the
+//! sets of both decks' formats and every set their cards name. Each seat
+//! records the deck it played ([`SavedDeck`]: its key), for statistics
+//! afterwards.
 //!
-//! What a game freezes besides the decks: the tokens of every set in the
+//! What a game freezes besides the decks: the tokens of every set in its
 //! pool (`~set/SWE/goblin`), and those sets' keywords merged
 //! ([`merge_keywords`]).
 //!
@@ -24,7 +25,7 @@ use crate::game::{self, Control, Game, SEATS, SavedDeck, setup, store};
 /// Who sits at one side of a constructed game.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConstructedSeat {
-    /// The deck's stem in the library.
+    /// The deck's key in the library ([`super::deck_key`]).
     pub deck: String,
     /// The player's name, as the table shows it.
     pub name: String,
@@ -85,11 +86,22 @@ impl Library {
         at: i64,
     ) -> Result<Game> {
         let (sets, _) = self.sets();
-        let pool = Pool::load(&sets);
+        let (formats, _) = self.formats();
+        let mut codes: Vec<String> = Vec::new();
+        let mut read = Vec::new();
+        for seat in &seats {
+            let file = self.deck(&seat.deck)?;
+            let format = super::split_key(&seat.deck).and_then(|(folder, _)| formats.get(folder));
+            codes.extend(format.map(|format| format.sets.clone()).unwrap_or_default());
+            codes.extend(super::decks::codes_of(&file));
+            read.push(file);
+        }
+        codes.sort();
+        codes.dedup();
+        let pool = Pool::load(&sets, &codes);
         let mut saved = Vec::new();
         let mut built = Vec::new();
-        for seat in seats {
-            let file = self.deck(&seat.deck)?;
+        for (seat, file) in seats.into_iter().zip(read) {
             let shown = super::decks::shown(&file, &seat.deck);
             if let Some((_, hint)) = super::decks::set_hints(&file, &sets).into_iter().next() {
                 bail!("Can't play {shown}: {hint}");
@@ -102,7 +114,7 @@ impl Library {
             built.push(setup::Seat { name: seat.name.trim().to_owned(), control: seat.control, deck });
         }
         let seats: [setup::Seat; SEATS] = built.try_into().map_err(|_| anyhow::anyhow!("A game has two seats."))?;
-        let mut game = setup::new_game(seed, first, seats, pool.tokens(), keywords(&sets), None, at)?;
+        let mut game = setup::new_game(seed, first, seats, pool.tokens(), keywords(&sets, &codes), None, at)?;
         for (player, deck) in game.players.iter_mut().zip(saved) {
             player.saved_deck = Some(deck);
         }
@@ -215,9 +227,9 @@ fn game_file(id: &str) -> String {
     format!("{}/{id}.json", store::DIR)
 }
 
-/// The keywords of the pool's sets, merged.
-fn keywords(sets: &Sets) -> BTreeMap<String, String> {
+/// The keywords of the sets with `codes`, merged.
+fn keywords(sets: &Sets, codes: &[String]) -> BTreeMap<String, String> {
     let each: Vec<(String, BTreeMap<String, String>)> =
-        sets.pool_sets().into_iter().map(|(code, root)| (code, setup::keywords(&root))).collect();
+        sets.roots_of(codes).into_iter().map(|(code, root)| (code, setup::keywords(&root))).collect();
     merge_keywords(&each)
 }

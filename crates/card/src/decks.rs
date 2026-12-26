@@ -35,7 +35,7 @@ pub const MAX_COUNT: u32 = 250;
 pub const MAX_NAME: usize = 200;
 const MAX_LINES: usize = 500;
 
-const HEADER: &str = "# A constructed deck for Play Mode. Each line is a count and a card's id: its\n# file name in card/ without .toml. [basics] are ordinary lands outside the set.\n";
+const HEADER: &str = "# A constructed deck for Play Mode. Each line is a count and a card: its set's\n# code and its id, its file name in card/ without .toml (2 SWE:shock). main is\n# the main deck, interest the cards of interest. [basics] are ordinary lands.\n";
 
 /// Ordinary basic lands that aren't cards of the set, as a draft build's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +173,10 @@ pub struct DeckFile {
     pub main: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sideboard: Vec<String>,
+    /// Cards of interest: cards to keep in mind for the deck, neither
+    /// played nor in the sideboard. Lines as `main`'s.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interest: Vec<String>,
     #[serde(default, skip_serializing_if = "Basics::is_empty")]
     pub basics: Basics,
     /// Where the deck builder shows each card ([`DeckLayout`]).
@@ -183,11 +187,36 @@ pub struct DeckFile {
     pub extra: BTreeMap<String, toml::Value>,
 }
 
-/// Which of a deck's two lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which of a deck's three lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
     Main,
     Sideboard,
+    /// Cards of interest ([`DeckFile::interest`]).
+    Interest,
+}
+
+impl Part {
+    pub const ALL: [Part; 3] = [Part::Main, Part::Sideboard, Part::Interest];
+
+    /// What the deck's sections are called: "Main Deck", "Sideboard",
+    /// "Cards of Interest".
+    pub fn title(self) -> &'static str {
+        match self {
+            Part::Main => "Main Deck",
+            Part::Sideboard => "Sideboard",
+            Part::Interest => "Cards of Interest",
+        }
+    }
+
+    /// Its list's key in the file: `main`, `sideboard`, `interest`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Part::Main => "main",
+            Part::Sideboard => "sideboard",
+            Part::Interest => "interest",
+        }
+    }
 }
 
 impl DeckFile {
@@ -197,7 +226,7 @@ impl DeckFile {
 
     pub fn parse(text: &str) -> Result<DeckFile> {
         let deck: DeckFile = toml::from_str(text)?;
-        ensure!(deck.main.len() <= MAX_LINES && deck.sideboard.len() <= MAX_LINES, "That deck has too many lines.");
+        ensure!(Part::ALL.iter().all(|&part| deck.list(part).len() <= MAX_LINES), "That deck has too many lines.");
         ensure!(deck.basics.counts().iter().all(|&n| n <= MAX_COUNT), "Too many added basic lands.");
         Ok(deck)
     }
@@ -233,6 +262,7 @@ impl DeckFile {
         match part {
             Part::Main => &self.main,
             Part::Sideboard => &self.sideboard,
+            Part::Interest => &self.interest,
         }
     }
 
@@ -240,6 +270,7 @@ impl DeckFile {
         match part {
             Part::Main => &mut self.main,
             Part::Sideboard => &mut self.sideboard,
+            Part::Interest => &mut self.interest,
         }
     }
 
@@ -317,6 +348,14 @@ impl DeckFile {
     pub fn sideboard_count(&self) -> usize {
         self.lines(Part::Sideboard).0.iter().map(|l| l.count as usize).sum()
     }
+
+    /// Cards in a part: the main deck with its added basics.
+    pub fn part_count(&self, part: Part) -> usize {
+        match part {
+            Part::Main => self.main_count(),
+            _ => self.lines(part).0.iter().map(|l| l.count as usize).sum(),
+        }
+    }
 }
 
 #[path = "decks_layout.rs"]
@@ -330,12 +369,18 @@ pub use layout::{Area, DeckLayout, MAX_COLUMNS, Slot, Sort, heading};
 pub struct Counts {
     main: HashMap<String, u32>,
     sideboard: HashMap<String, u32>,
+    interest: HashMap<String, u32>,
     basics: Basics,
 }
 
 impl Counts {
     pub fn of(deck: &DeckFile) -> Counts {
-        Counts { main: deck.counts(Part::Main), sideboard: deck.counts(Part::Sideboard), basics: deck.basics }
+        Counts {
+            main: deck.counts(Part::Main),
+            sideboard: deck.counts(Part::Sideboard),
+            interest: deck.counts(Part::Interest),
+            basics: deck.basics,
+        }
     }
 
     /// A card's copies in `part`, by pool key ([`DeckFile::count_of`]).
@@ -343,6 +388,7 @@ impl Counts {
         let counts = match part {
             Part::Main => &self.main,
             Part::Sideboard => &self.sideboard,
+            Part::Interest => &self.interest,
         };
         counts.get(key).copied().unwrap_or(0)
     }
@@ -371,7 +417,7 @@ fn unlimited(card: &Card) -> bool {
 pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
     let mut hints = Vec::new();
     let mut copies = BTreeMap::<String, u32>::new();
-    for part in [Part::Main, Part::Sideboard] {
+    for part in Part::ALL {
         let (lines, problems) = deck.lines(part);
         hints.extend(problems);
         for line in lines {
@@ -379,6 +425,8 @@ pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
             match cards.get(&key) {
                 None => hints.push(format!("No card \"{key}\" in the sets this deck uses.")),
                 Some(card) if setup::is_token(card) => hints.push(format!("{} is a token.", card.full_name())),
+                // Cards of interest aren't played: no copies to count.
+                Some(_) if part == Part::Interest => {}
                 Some(_) => *copies.entry(key).or_default() += line.count,
             }
         }

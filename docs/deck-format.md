@@ -1,19 +1,22 @@
 # Deck files
 
-A constructed deck is one TOML file, `decks/<name>.toml`, in the
-[Play library](play-mode.md#where-things-are-saved) (or in a set's own
-`decks/` folder). The deck builder on Play Mode's **Constructed Decks** page writes
-it as you build ([Constructed](play-mode.md#constructed)); you can also
-write one by hand. The model is `card::decks` (`crates/card/src/decks.rs`,
-`decks_layout.rs`).
+A constructed deck is one TOML file in its format's folder of the
+[Play library](play-mode.md#where-things-are-saved),
+`formats/<format>/decks/<deck name>.toml` (or in a set's own `decks/`
+folder). Play Mode's [Constructed](play-mode.md#constructed) view writes it
+as you build; you can also write one by hand, and its TOML view edits the
+file as text. The model is `card::decks` (`crates/card/src/decks.rs`,
+`decks_layout.rs`); formats are `card::play::formats`.
 
 ```toml
-# A constructed deck for Play Mode. Each line is a count and a card's id: its
-# file name in card/ without .toml. [basics] are ordinary lands outside the set.
+# A constructed deck for Play Mode. Each line is a count and a card: its set's
+# code and its id, its file name in card/ without .toml (2 SWE:shock). main is
+# the main deck, interest the cards of interest. [basics] are ordinary lands.
 name = "Red-Green Stompy"
 notes = "Curve out with two- and three-drops and burn the last points."
 main = ["4 SWE:shock", "2 NOR:owl", "4 SWE:troll", "4 NOR:peak"]
 sideboard = ["2 SWE:giant"]
+interest = ["1 NOR:dragon", "SWE:hydra"]
 
 [basics]
 mountain = 10
@@ -34,31 +37,44 @@ sort = "color"
 
 ## The deck
 
-- **`name`**: what the deck is called. Renaming a deck changes this, never
-  the file's name, so the games played with it keep finding it.
+- **`name`**: what the deck is called. Renaming a deck changes this and
+  renames its file after it (`Stompy.toml`, numbered when another deck of
+  the format has that name). A game keeps the deck's cards as it was
+  played, so it needs the file no more.
 - **`notes`**: what the deck is trying to do. A bot (an LLM opponent)
   playing the deck is told this.
-- **`main`** and **`sideboard`**: lines of a count and a card: `4 shock`,
-  `4x shock` or `shock` (one copy). A card of another set than the one the
-  deck lives in carries that set's code: `2 SWE:shock`. In the Play
-  library every card does, by the code Play Mode knows its set by
-  (`sets.toml`). A card in a subfolder of `card/` goes by its path there:
-  `red/bolt`. Counts are 1 to 250; the same card on two lines adds up.
+- **`main`**, **`sideboard`** and **`interest`** (the cards of interest:
+  cards to keep in mind for the deck, neither played nor sideboarded):
+  lines of a count and a card: `4 shock`, `4x shock` or `shock` (one
+  copy). A card of another set than the one the deck lives in carries that
+  set's code: `2 SWE:shock`. In the Play library every card does, by the
+  code Play Mode knows its set by (`sets.toml`).
+- **How a card is named.** The set's code and the card's **id**, as print
+  runs and booster files name cards ([print runs](print-runs.md)): its file
+  name in `card/` without `.toml`, which stays when the card's name, text
+  or folder changes; a card in a subfolder of `card/` whose file name
+  another file shares goes by its path there (`red/bolt`). The code is the
+  one `sets.toml` keeps for its set, which never changes, even when the
+  set's own code does. Counts are 1 to 250; the same card on two lines
+  adds up.
 - **`[basics]`**: ordinary basic lands that aren't cards of any set,
   `plains`, `island`, `swamp`, `mountain`, `forest`, each a count. They
   are in the main deck.
 
-A line that doesn't read, a card no set in the pool has, a token, more
-than four copies, a main deck under 60 cards or a sideboard over 15 are
-**hints** the builder and Home show, never errors: the file saves and
-the deck is listed whatever it holds. Only playing it needs every main
-deck card to be found.
+A line that doesn't read, a card no known set has, a token, more than
+four copies (main deck and sideboard together), a main deck under 60
+cards or a sideboard over 15 are **hints** the deck preview and Home
+show, never errors; so is a card of a set outside the deck's format (a
+**legality** lint, in any of the three sections). The file saves and the
+deck is listed whatever it holds. Only playing it needs every main deck
+card to be found: a game draws on the format's sets and every set its
+decks name.
 
 ## `[layout]`: where the builder shows each card
 
-The deck builder shows the main deck and the sideboard as columns of
-cards, each card's copies one stack. `[layout.main]` and
-`[layout.sideboard]` say how each area is laid out:
+The deck preview shows each section as columns of cards, each card's
+copies one stack. `[layout.main]`, `[layout.sideboard]` and
+`[layout.interest]` say how each is laid out:
 
 - **`sort`**: `"cost"` (by mana value, 0 to 6+, then lands), `"color"`
   (white, blue, black, red, green, multicolor, colorless, then lands) or
@@ -89,10 +105,13 @@ the area, or arranging it here, makes it this version's.
 
 Fields this version doesn't know, in the deck or in `[layout]`, are kept
 as they were. A file of more than 500 lines, or more than 250 of one added
-basic, doesn't read. The builder saves every change half a second after
+basic, doesn't read. The deck preview saves every change half a second after
 the last one, and the library records the deck in its history once the
 edits settle ("Save deck Red-Green Stompy"). Deleting a deck moves its
 file to the library's archive, where Play Mode's **Recently Deleted**
-restores it. A new deck's file is named after the deck, but never as one
-of the devices Windows keeps the names of (`con`, `nul`, `com1`…): a deck
-called "Con" is `con_2.toml`.
+restores it. A deck's file is named after the deck, with what a file
+name can't hold on some platform (`/ \ : * ? " < > |`) as `-`, but never
+as one of the devices Windows keeps the names of (`con`, `nul`, `com1`…):
+a deck called "Con" is `Con deck.toml`. Decks from before formats were in
+the library's `decks/` folder; Play Mode moves them into a format
+([Constructed](play-mode.md#formats-and-the-move-from-the-constructed-pool)).

@@ -4,7 +4,7 @@ use super::*;
 fn opening_a_library_makes_its_folders_its_sets_file_and_a_first_commit() {
     let (dir, library) = library();
     let root = dir.path().join("play");
-    assert!(root.join("decks").is_dir() && root.join("games").is_dir() && root.join(SETS_FILE).is_file());
+    assert!(root.join("formats").is_dir() && root.join("games").is_dir() && root.join(SETS_FILE).is_file());
     assert_eq!(messages(&library), ["Create the Play library"]);
     let again = Library::open(&root).unwrap();
     assert_eq!(again, library);
@@ -12,7 +12,7 @@ fn opening_a_library_makes_its_folders_its_sets_file_and_a_first_commit() {
     let mut names: Vec<String> =
         std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    assert_eq!(names, [".mtg", "decks", "games", "sets.toml"], "nothing else is written");
+    assert_eq!(names, [".mtg", "formats", "games", "sets.toml"], "nothing else is written");
     let (sets, problems) = library.sets();
     assert_eq!((sets, problems), (Sets::default(), Vec::<String>::new()));
     assert!(library.pending().unwrap().is_empty());
@@ -72,22 +72,21 @@ fn a_moved_set_is_new_until_relinked_and_its_old_code_comes_back() {
     std::fs::rename(&old, dir.path().join("new")).unwrap();
     let new = canonical(&dir.path().join("new"));
     assert!(sets.get("SWE").unwrap().is_missing());
-    assert!(Pool::load(&sets).cards.is_empty(), "a missing set's cards are left out");
+    assert!(Pool::load(&sets, &codes(&["SWE"])).cards.is_empty(), "a missing set's cards are left out");
 
     let registered = sets.register(&[candidate(&new, "Swedish Tales", "SWE")]);
     assert_eq!(registered.added, ["SWE2"], "a moved folder is a new set by its path");
     sets.set_limited(Some("SWE2"));
-    sets.set_constructed("SWE", false);
     assert_eq!(sets.suggestions(), [Suggestion { missing: "SWE".into(), found: "SWE2".into(), path: new.clone() }]);
 
     assert_eq!(sets.relink("SWE", &new).unwrap(), Some("SWE2".to_owned()));
     let swe = sets.get("SWE").unwrap();
-    assert_eq!((swe.path.as_path(), swe.is_missing(), swe.constructed), (new.as_path(), false, true));
+    assert_eq!((swe.path.as_path(), swe.is_missing()), (new.as_path(), false));
     assert!(sets.get("SWE2").is_none());
     assert_eq!(sets.limited().map(|set| set.code.as_str()), Some("SWE"));
     assert!(sets.suggestions().is_empty());
     assert!(!sets.register(&[candidate(&new, "Swedish Tales", "SWE")]).changed());
-    assert_eq!(Pool::load(&sets).cards.keys().collect::<Vec<_>>(), ["SWE:shock"]);
+    assert_eq!(Pool::load(&sets, &codes(&["SWE"])).cards.keys().collect::<Vec<_>>(), ["SWE:shock"]);
 
     assert!(sets.relink("NOPE", &new).is_err());
     assert!(sets.relink("SWE", &dir.path().join("nowhere")).is_err());
@@ -123,7 +122,6 @@ limited = "SWE"
 code = "SWE"
 name = "Swedish Tales"
 path = "{swe}"
-constructed = true
 color = "red"
 
 [[set]]
@@ -134,9 +132,7 @@ path = "{nor}"
     let (mut sets, problems) = Sets::parse(&text);
     assert!(problems.is_empty(), "{problems:?}");
     assert_eq!(sets.limited().unwrap().code, "SWE");
-    assert_eq!(sets.pool_sets(), [], "both folders are missing");
-    assert!(sets.get("SWE").unwrap().constructed && !sets.get("NOR").unwrap().constructed);
-    assert!(sets.set_constructed("NOR", true) && !sets.set_constructed("NOR", true));
+    assert_eq!(sets.roots_of(&codes(&["SWE", "NOR"])), [], "both folders are missing");
     assert!(!sets.set_limited(Some("XYZ")) && sets.set_limited(Some("NOR")));
     let written = sets.to_toml();
     assert!(written.starts_with("# The sets Play Mode knows"));
@@ -269,7 +265,7 @@ fn saving_over_a_sets_file_that_doesnt_read_keeps_every_set_this_app_knows() {
     assert_eq!(archived.len(), 1, "the broken file is kept");
 
     // Saved again after that, only later changes are carried, as before.
-    sets.set_constructed("NOR", false);
+    sets.set_limited(Some("NOR"));
     library.save_sets(&sets).unwrap();
     assert_eq!(library.sets().0, sets);
 }

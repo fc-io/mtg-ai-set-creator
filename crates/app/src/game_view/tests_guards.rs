@@ -473,12 +473,12 @@ fn the_games_tab_at_a_constructed_game_holds_the_table_it_hides(cx: &mut TestApp
     std::fs::create_dir(set.join("card")).unwrap();
     std::fs::write(set.join("card/alpha.toml"), "name = 'Alpha'\ntype_line = 'Creature'\nmana_cost = '{G}'\n").unwrap();
     card::history::History::open(&set).unwrap().commit("Snapshot").unwrap();
-    let candidate =
-        card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into(), constructed: true };
+    let candidate = card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into() };
     let play = crate::draft_view::Play::open(Some(library_dir.path().to_owned()), &[candidate], vec![]);
     let library = play.library.clone().unwrap();
+    let format = library.new_format(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Ann", "Bo"] {
-        let stem = library.new_deck(name).unwrap();
+        let stem = library.new_deck(&format, name).unwrap();
         let mut deck = library.deck(&stem).unwrap();
         deck.set_count(card::decks::Part::Main, "TST:alpha", 40);
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);

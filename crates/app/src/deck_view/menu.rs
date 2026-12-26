@@ -29,7 +29,7 @@ pub(crate) enum CardAction {
 fn other(part: Part) -> Part {
     match part {
         Part::Main => Part::Sideboard,
-        Part::Sideboard => Part::Main,
+        Part::Sideboard | Part::Interest => Part::Main,
     }
 }
 
@@ -54,8 +54,8 @@ impl DeckView {
                     let moves: &[(&'static str, CardAction)] = match (part, count > 1) {
                         (Part::Main, false) => &[("Move to Sideboard", MoveOne)],
                         (Part::Main, true) => &[("Move One to Sideboard", MoveOne), ("Move All to Sideboard", MoveAll)],
-                        (Part::Sideboard, false) => &[("Move to Main Deck", MoveOne)],
-                        (Part::Sideboard, true) => {
+                        (Part::Sideboard | Part::Interest, false) => &[("Move to Main Deck", MoveOne)],
+                        (Part::Sideboard | Part::Interest, true) => {
                             &[("Move One to Main Deck", MoveOne), ("Move All to Main Deck", MoveAll)]
                         }
                     };

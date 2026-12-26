@@ -537,7 +537,7 @@ pub fn validate(game: &Game) -> Result<()> {
         ensure!((1..=MAX_DECK).contains(&p.deck.len()), "A deck needs 1 to {MAX_DECK} cards.");
         ensure!(p.deck.iter().all(|stem| game.cards.contains_key(stem)), "A deck names a card this game lacks.");
         ensure!(p.brief.len() <= 4 * MAX_TEXT, "That deck brief is too long.");
-        let saved = p.saved_deck.as_ref().is_none_or(|d| d.stem.len() <= 96 && d.name.len() <= MAX_TEXT);
+        let saved = p.saved_deck.as_ref().is_none_or(|d| d.stem.len() <= 200 && d.name.len() <= MAX_TEXT);
         ensure!(saved, "Invalid saved deck.");
         ensure!(extra_fits(&p.extra), "A player holds too much this version doesn't know.");
         if let Control::Llm(model) = &p.control {

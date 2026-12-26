@@ -14,22 +14,36 @@ fn codes(sets: &Sets) -> Vec<&str> {
     sets.list().iter().map(|set| set.code.as_str()).collect()
 }
 
+/// A choice of one set's: a field of a newer version (`starred`), which
+/// two apps merge as any other.
 fn on(sets: &Sets, code: &str) -> bool {
-    sets.get(code).unwrap().constructed
+    sets.get(code).unwrap().extra.get("starred").and_then(toml::Value::as_bool) == Some(true)
+}
+
+/// Sets that choice; whether it changed.
+fn star(sets: &mut Sets, code: &str, value: bool) -> bool {
+    let set = sets.list_mut().iter_mut().find(|set| set.code == code).unwrap();
+    let was = set.extra.insert("starred".into(), toml::Value::Boolean(value));
+    was != Some(toml::Value::Boolean(value))
 }
 
 #[test]
 fn saving_sets_in_one_app_keeps_what_the_other_registered_and_chose() {
     let (_dir, a, b, [x, y, z]) = two_apps();
     a.register(&[candidate(&x, "X", "x"), candidate(&y, "Y", "y")]).unwrap();
+    let mut both = a.sets().0;
+    star(&mut both, "x", true);
+    star(&mut both, "y", true);
+    a.save_sets(&both).unwrap();
     let mut mine = b.sets().0;
     // The other app registers Z and turns Y off.
     a.register(&[candidate(&z, "Z", "z")]).unwrap();
     let mut theirs = a.sets().0;
-    theirs.set_constructed("y", false);
+    star(&mut theirs, "z", true);
+    star(&mut theirs, "y", false);
     a.save_sets(&theirs).unwrap();
 
-    mine.set_constructed("x", false);
+    star(&mut mine, "x", false);
     mine.set_limited(Some("x"));
     b.save_sets(&mine).unwrap();
     let now = a.sets().0;
@@ -39,7 +53,7 @@ fn saving_sets_in_one_app_keeps_what_the_other_registered_and_chose() {
 
     // Saving the same value again carries only what changed since.
     let mut later = a.sets().0;
-    later.set_constructed("x", true);
+    star(&mut later, "x", true);
     a.save_sets(&later).unwrap();
     mine.set_limited(None);
     b.save_sets(&mine).unwrap();
@@ -72,8 +86,8 @@ fn only_a_deliberate_forget_removes_a_set() {
     assert!(a.sets().0.limited().is_none(), "the limited choice went with its set");
 
     // The other app's copy still has X: changing it doesn't bring it back.
-    theirs.set_constructed("x", false);
-    theirs.set_constructed("y", false);
+    star(&mut theirs, "x", false);
+    star(&mut theirs, "y", false);
     b.save_sets(&theirs).unwrap();
     let now = a.sets().0;
     assert_eq!(codes(&now), ["y"]);
@@ -122,6 +136,9 @@ fn a_relink_folds_away_the_set_the_other_app_registered_at_the_new_folder() {
 fn a_save_reads_and_merges_again_when_the_file_changes_meanwhile() {
     let (_dir, a, b, [x, y, z]) = two_apps();
     a.register(&[candidate(&x, "X", "x")]).unwrap();
+    let mut starred = a.sets().0;
+    star(&mut starred, "x", true);
+    a.save_sets(&starred).unwrap();
     let mut calls = 0;
     let (sets, _) = a
         .update_sets(|sets, _| {
@@ -130,7 +147,7 @@ fn a_save_reads_and_merges_again_when_the_file_changes_meanwhile() {
                 // Another app saves between this read and this write.
                 b.register(&[candidate(&y, "Y", "y")]).unwrap();
             }
-            sets.set_constructed("x", false)
+            star(sets, "x", false)
         })
         .unwrap();
     assert_eq!(calls, 2);
@@ -143,7 +160,7 @@ fn a_save_reads_and_merges_again_when_the_file_changes_meanwhile() {
         .update_sets(|sets, _| {
             n += 1;
             let mut other = b.sets().0;
-            other.set_constructed("y", n % 2 == 0);
+            star(&mut other, "y", n % 2 == 0);
             b.save_sets(&other).unwrap();
             sets.register(&[candidate(&z, "Z", "z")]).changed()
         })
@@ -161,30 +178,31 @@ fn a_save_reads_and_merges_again_when_the_file_changes_meanwhile() {
 #[test]
 fn the_deck_builder_never_overwrites_a_deck_another_app_saved() {
     let (_dir, a, b, _) = two_apps();
-    a.save_deck("burn", &deck("Burn", &["4 SWE:shock"])).unwrap();
-    let loaded = a.deck("burn").unwrap();
+    let burn = f("burn");
+    a.save_deck(&burn, &deck("Burn", &["4 SWE:shock"])).unwrap();
+    let loaded = a.deck(&burn).unwrap();
     let theirs = deck("Burn", &["4 SWE:shock", "2 SWE:bolt"]);
-    b.save_deck("burn", &theirs).unwrap();
+    b.save_deck(&burn, &theirs).unwrap();
 
     let mine = deck("Burn", &["3 SWE:shock"]);
-    let outcome = a.save_deck_checked("burn", &mine, Some(&loaded)).unwrap();
+    let outcome = a.save_deck_checked(&burn, &mine, Some(&loaded)).unwrap();
     assert_eq!(outcome, DeckSave::Changed(Box::new(theirs.clone())));
-    assert_eq!(a.deck("burn").unwrap(), theirs, "nothing was written");
-    assert_eq!(a.save_deck_checked("burn", &mine, Some(&theirs)).unwrap(), DeckSave::Saved);
-    assert_eq!(b.deck("burn").unwrap(), mine);
+    assert_eq!(a.deck(&burn).unwrap(), theirs, "nothing was written");
+    assert_eq!(a.save_deck_checked(&burn, &mine, Some(&theirs)).unwrap(), DeckSave::Saved);
+    assert_eq!(b.deck(&burn).unwrap(), mine);
 
-    std::fs::write(a.root().join("decks/burn.toml"), "main = [").unwrap();
-    assert!(matches!(a.save_deck_checked("burn", &mine, Some(&mine)).unwrap(), DeckSave::Gone(_)));
-    b.save_deck_and_commit("burn", &mine).unwrap();
-    b.delete_deck("burn").unwrap();
-    let gone = a.save_deck_checked("burn", &mine, Some(&mine)).unwrap();
+    std::fs::write(a.root().join(f_rel("burn")), "main = [").unwrap();
+    assert!(matches!(a.save_deck_checked(&burn, &mine, Some(&mine)).unwrap(), DeckSave::Gone(_)));
+    b.save_deck_and_commit(&burn, &mine).unwrap();
+    b.delete_deck(&burn).unwrap();
+    let gone = a.save_deck_checked(&burn, &mine, Some(&mine)).unwrap();
     assert_eq!(gone, DeckSave::Gone("The deck was deleted.".into()));
-    assert!(!a.root().join("decks/burn.toml").exists());
+    assert!(!a.root().join(f_rel("burn")).exists());
     // Unchecked, as before: written whatever is there.
-    assert_eq!(a.save_deck_checked("burn", &mine, None).unwrap(), DeckSave::Saved);
-    assert_eq!(a.deck("burn").unwrap(), mine);
-    assert!(a.save_deck_checked("../burn", &mine, Some(&mine)).is_err());
-    let names: Vec<String> = std::fs::read_dir(a.root().join("decks"))
+    assert_eq!(a.save_deck_checked(&burn, &mine, None).unwrap(), DeckSave::Saved);
+    assert_eq!(a.deck(&burn).unwrap(), mine);
+    assert!(a.save_deck_checked("F/../burn", &mine, Some(&mine)).is_err());
+    let names: Vec<String> = std::fs::read_dir(a.root().join("formats/F/decks"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();

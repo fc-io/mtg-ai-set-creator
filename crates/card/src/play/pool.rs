@@ -1,8 +1,9 @@
-//! The constructed pool: the cards of the sets enabled for constructed
-//! ([`Sets::pool_sets`]), frozen as a game keeps them, by the key decks
-//! name them with (`SWE:shock`). A set whose folder is missing adds
-//! nothing. The deck builder lists [`Pool::iter`]; [`Pool::is_stale`]
-//! tells it when to read the pool again.
+//! A pool of cards: the cards of some of the sets Play Mode knows (a
+//! format's, [`super::Format::sets`]; or those a game's decks name),
+//! frozen as a game keeps them, by the key decks name them with
+//! (`SWE:shock`). A set whose folder is missing adds nothing. A format's
+//! card overview and its decks' previews list [`Pool::iter`];
+//! [`Pool::is_stale`] tells them when to read the pool again.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -64,7 +65,7 @@ impl Eq for PoolStamp {}
 
 /// Each pool set's code, folder, newest time and file count, and every
 /// time read (for their grain).
-fn scan(sets: &Sets) -> Vec<((String, PathBuf, Option<SystemTime>, usize), Vec<SystemTime>)> {
+fn scan(sets: &Sets, codes: &[String]) -> Vec<((String, PathBuf, Option<SystemTime>, usize), Vec<SystemTime>)> {
     let one = |(code, root): (String, PathBuf)| {
         let dir = folders::cards_dir(&root);
         let files = folders::files_under(&dir);
@@ -74,7 +75,7 @@ fn scan(sets: &Sets) -> Vec<((String, PathBuf, Option<SystemTime>, usize), Vec<S
         let newest = times.iter().max().copied();
         ((code, root, newest, files.len()), times)
     };
-    sets.pool_sets().into_iter().map(one).collect()
+    sets.roots_of(codes).into_iter().map(one).collect()
 }
 
 /// A hash of the card files of the set at `root` the pool reads, by the
@@ -105,9 +106,9 @@ thread_local! {
 }
 
 impl PoolStamp {
-    pub fn of(sets: &Sets) -> PoolStamp {
+    pub fn of(sets: &Sets, codes: &[String]) -> PoolStamp {
         let mut stamp = PoolStamp::default();
-        for (set, times) in scan(sets) {
+        for (set, times) in scan(sets, codes) {
             let contents = contents(&set.1);
             let until = folders::mono_now() + folders::window(&times);
             stamp.racy.push(std::sync::Arc::new(RacySet { contents, until, settled: Default::default() }));
@@ -119,12 +120,12 @@ impl PoolStamp {
     /// Whether `sets`' cards are no longer what this stamp was taken from:
     /// times or counts changed, or, until a set is settled, its card files'
     /// paths or contents.
-    fn stale(&self, sets: &Sets) -> bool {
+    fn stale(&self, sets: &Sets, codes: &[String]) -> bool {
         use std::sync::atomic::Ordering::Relaxed;
         if self.untaken {
             return true;
         }
-        let scanned = scan(sets);
+        let scanned = scan(sets, codes);
         if scanned.len() != self.sets.len() || scanned.iter().zip(&self.sets).any(|((now, _), was)| now != was) {
             return true;
         }
@@ -169,15 +170,17 @@ impl PoolCard<'_> {
 pub struct Pool {
     /// By key, as [`decks::check`] and [`decks::to_game_deck`] take them.
     pub cards: BTreeMap<String, Card>,
+    /// The codes of the sets it was read from, as asked.
+    codes: Vec<String>,
     stamp: PoolStamp,
 }
 
 impl Pool {
-    /// The cards of `sets`' constructed sets, read now.
-    pub fn load(sets: &Sets) -> Pool {
+    /// The cards of the sets with `codes` ([`Sets::roots_of`]), read now.
+    pub fn load(sets: &Sets, codes: &[String]) -> Pool {
         // Taken first: a change while the cards are read shows as stale.
-        let stamp = PoolStamp::of(sets);
-        Pool { cards: decks::pool(None, &sets.pool_sets()), stamp }
+        let stamp = PoolStamp::of(sets, codes);
+        Pool { cards: decks::pool(None, &sets.roots_of(codes)), codes: codes.to_vec(), stamp }
     }
 
     /// [`Self::load`] without a stamp, for a caller that reads the pool
@@ -186,9 +189,14 @@ impl Pool {
     /// `stat` or hash for a stamp (about a third of a load). Such a pool
     /// can't tell whether its cards changed, so it is always stale: asked,
     /// it says to read it again.
-    pub fn load_unstamped(sets: &Sets) -> Pool {
+    pub fn load_unstamped(sets: &Sets, codes: &[String]) -> Pool {
         let stamp = PoolStamp { untaken: true, ..PoolStamp::default() };
-        Pool { cards: decks::pool(None, &sets.pool_sets()), stamp }
+        Pool { cards: decks::pool(None, &sets.roots_of(codes)), codes: codes.to_vec(), stamp }
+    }
+
+    /// The codes of the sets it was read from.
+    pub fn codes(&self) -> &[String] {
+        &self.codes
     }
 
     /// Every card, by key (so by set code, then id); the UI filters and
@@ -208,11 +216,11 @@ impl Pool {
         &self.stamp
     }
 
-    /// Whether the sets' cards (or which sets are in the pool) changed
+    /// Whether the sets' cards (or which of them are there) changed
     /// since this pool was read: time to [`Self::load`] again. Always, for
     /// a pool read without a stamp ([`Self::load_unstamped`]).
     pub fn is_stale(&self, sets: &Sets) -> bool {
-        self.stamp.stale(sets)
+        self.stamp.stale(sets, &self.codes)
     }
 
     /// The pool's tokens as a game's extra cards, under their game stems

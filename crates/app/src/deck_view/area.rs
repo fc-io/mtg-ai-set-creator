@@ -56,6 +56,7 @@ fn part_id(part: Part) -> &'static str {
     match part {
         Part::Main => "main",
         Part::Sideboard => "side",
+        Part::Interest => "interest",
     }
 }
 
@@ -320,12 +321,9 @@ impl DeckView {
         let area = layout.area(part);
         let total = match part {
             Part::Main => open.deck.main_count(),
-            Part::Sideboard => open.deck.sideboard_count(),
+            _ => open.deck.part_count(part),
         };
-        let title = match part {
-            Part::Main => "Main Deck",
-            Part::Sideboard => "Sideboard",
-        };
+        let title = part.title();
         let mut header = row().child(heading(format!("{title} · {total}"))).child(note("Sort", cx));
         for (i, sort) in [Sort::Cost, Sort::Color].into_iter().enumerate() {
             header = header.child(button(

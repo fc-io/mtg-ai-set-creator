@@ -1,6 +1,9 @@
 //! `sets.toml`: the sets Play Mode knows, each under the code its cards go
-//! by in decks (`2 SWE:shock`), and Play Mode's choices: which sets the
-//! constructed pool holds, and the set last used for limited.
+//! by in decks (`2 SWE:shock`), and the set last used for limited. Which
+//! sets a format draws from is the format's ([`super::Formats`]); an older
+//! file's `constructed = true` (the one shared constructed pool) is read
+//! once, by the move to formats ([`super::Library::migrate_constructed`]),
+//! and then left out.
 //!
 //! ```toml
 //! limited = "SWE"
@@ -9,7 +12,6 @@
 //! code = "SWE"
 //! name = "Swedish Folk Tales"
 //! path = "/Users/ann/Documents/MTG Sets/Swedish Folk Tales"
-//! constructed = true
 //!
 //! [[set]]
 //! code = "SWE2"
@@ -59,10 +61,6 @@ const MAX_NAME: usize = 200;
 
 const HEADER: &str = "# The sets Play Mode knows. A deck names a card of one as CODE:card, so a\n# code keeps naming its set: when a set moves, change its path (Play Mode can\n# relink it), not its code.\n";
 
-fn is_false(b: &bool) -> bool {
-    !*b
-}
-
 /// A set Play Mode knows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KnownSet {
@@ -73,9 +71,6 @@ pub struct KnownSet {
     pub name: String,
     /// Its folder, absolute (canonical when registered).
     pub path: PathBuf,
-    /// Whether its cards are in the constructed pool.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub constructed: bool,
     /// Fields this version doesn't know are kept as they were.
     #[serde(flatten)]
     pub extra: BTreeMap<String, toml::Value>,
@@ -104,8 +99,6 @@ pub struct Candidate {
     pub name: String,
     /// Its `set.toml` code; may be empty or invalid.
     pub code: String,
-    /// Put its cards in the constructed pool if it is new.
-    pub constructed: bool,
 }
 
 /// What [`Sets::register`] changed.
@@ -299,6 +292,11 @@ impl Sets {
         &self.sets
     }
 
+    /// Every known set, to change their fields.
+    pub(super) fn list_mut(&mut self) -> &mut [KnownSet] {
+        &mut self.sets
+    }
+
     /// The set with `code`, exactly as decks write it.
     pub fn get(&self, code: &str) -> Option<&KnownSet> {
         self.sets.iter().find(|set| set.code == code)
@@ -308,32 +306,20 @@ impl Sets {
         self.sets.iter_mut().find(|set| set.code == code)
     }
 
-    /// The sets in the constructed pool whose folders are there, as
-    /// [`crate::decks::pool`] takes them, in code order.
-    pub fn pool_sets(&self) -> Vec<(String, PathBuf)> {
+    /// The sets with `codes` whose folders are there, as
+    /// [`crate::decks::pool`] takes them, in code order. Codes no set has
+    /// are left out.
+    pub fn roots_of(&self, codes: &[String]) -> Vec<(String, PathBuf)> {
         let mut sets: Vec<(String, PathBuf)> = self
             .sets
             .iter()
-            .filter(|set| set.constructed && !set.is_missing())
+            .filter(|set| codes.contains(&set.code) && !set.is_missing())
             .map(|set| (set.code.clone(), set.path.clone()))
             .collect();
         sets.sort();
         sets
     }
 
-    /// Puts a set's cards in the constructed pool or takes them out;
-    /// whether anything changed.
-    pub fn set_constructed(&mut self, code: &str, on: bool) -> bool {
-        match self.get_mut(code) {
-            Some(set) if set.constructed != on => {
-                set.constructed = on;
-                true
-            }
-            _ => false,
-        }
-    }
-
-    /// The set last used for limited, if it is still known.
     pub fn limited(&self) -> Option<&KnownSet> {
         self.limited.as_deref().and_then(|code| self.get(code))
     }
@@ -418,8 +404,7 @@ impl Sets {
             }
             let code = self.free_code(&candidate.code, &name);
             out.added.push(code.clone());
-            let constructed = candidate.constructed;
-            self.sets.push(KnownSet { code, name, path, constructed, extra: BTreeMap::new() });
+            self.sets.push(KnownSet { code, name, path, extra: BTreeMap::new() });
         }
         out
     }
@@ -443,7 +428,6 @@ impl Sets {
             set.name = name;
         }
         let Some(dropped) = dropped else { return Ok(None) };
-        set.constructed |= dropped.constructed;
         if self.limited.as_deref() == Some(dropped.code.as_str()) {
             self.limited = Some(code.to_owned());
         }

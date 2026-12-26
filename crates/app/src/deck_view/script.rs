@@ -72,14 +72,9 @@ impl DeckView {
                 Ok(())
             }
             "sets" => {
-                let codes: Vec<&str> = arg.split(['/', ',']).map(str::trim).filter(|c| !c.is_empty()).collect();
-                let (mut sets, _) = self.library.sets();
-                let all: Vec<String> = sets.list().iter().map(|set| set.code.clone()).collect();
-                for code in all {
-                    sets.set_constructed(&code, codes.contains(&code.as_str()));
-                }
-                self.library.save_sets_and_commit(&sets, "Change the sets")?;
-                self.sets = sets;
+                let codes: Vec<String> =
+                    arg.split(['/', ',']).map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned).collect();
+                self.library.new_format(&codes, None)?;
                 self.load_pool(cx);
                 Ok(())
             }
@@ -188,7 +183,9 @@ impl DeckView {
             "jam" | "unjam" => {
                 use std::os::unix::fs::PermissionsExt as _;
                 let mode = if name == "jam" { 0o555 } else { 0o755 };
-                let mut dirs = vec![self.library.root().join(card::decks::DIR)];
+                let key = self.open.as_ref().map_or_else(|| "x".to_owned(), |open| open.stem.clone());
+                let file = super::deck_path(self.library.root(), &key);
+                let mut dirs = vec![file.parent().map(Path::to_path_buf).unwrap_or_default()];
                 if arg == "library" {
                     let mut at = 0;
                     dirs = vec![self.library.root().to_path_buf()];
@@ -221,7 +218,7 @@ impl DeckView {
                         other.save_deck_and_commit(&stem, &deck)
                     }
                     "delete" => other.delete_deck(&stem).map(drop),
-                    "break" => Ok(std::fs::write(card::decks::path(other.root(), &stem), "main = [")?),
+                    "break" => Ok(std::fs::write(super::deck_path(other.root(), &stem), "main = [")?),
                     other => bail!("No change elsewhere {other}."),
                 }
             }

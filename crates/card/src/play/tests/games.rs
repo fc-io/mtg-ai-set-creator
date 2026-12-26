@@ -47,19 +47,19 @@ fn a_constructed_game_is_created_saved_reloaded_and_played() {
     burn.notes = "Go face.".into();
     let mut green = deck("Green", &["4 SWE:bear"]);
     green.basics.forest = 10;
-    library.save_deck("burn", &burn).unwrap();
-    library.save_deck("green", &green).unwrap();
+    library.save_deck(&f("burn"), &burn).unwrap();
+    library.save_deck(&f("green"), &green).unwrap();
     library.commit(None).unwrap().unwrap();
     assert_eq!(messages(&library)[0], "Save deck Burn, save deck Green");
 
     let seats = [
-        ConstructedSeat { deck: "burn".into(), name: " Ann ".into(), control: Control::Human },
-        ConstructedSeat { deck: "green".into(), name: "Bo".into(), control: Control::Local },
+        ConstructedSeat { deck: f("burn"), name: " Ann ".into(), control: Control::Human },
+        ConstructedSeat { deck: f("green"), name: "Bo".into(), control: Control::Local },
     ];
     let game = library.new_constructed_game(seats, 1, 7, 1_000).unwrap();
     let saved = |stem: &str, name: &str| Some(SavedDeck { stem: stem.into(), name: name.into() });
-    assert_eq!(game.players[0].saved_deck, saved("burn", "Burn"));
-    assert_eq!(game.players[1].saved_deck, saved("green", "Green"));
+    assert_eq!(game.players[0].saved_deck, saved("F/burn", "Burn"));
+    assert_eq!(game.players[1].saved_deck, saved("F/green", "Green"));
     assert_eq!((game.players[0].name.as_str(), game.players[0].brief.as_str()), ("Ann", "Go face."));
     assert_eq!((game.players[1].control.clone(), game.first, game.players[0].deck.len()), (Control::Local, 1, 16));
     for stem in ["~set/SWE/shock", "~set/NOR/troll", "~set/SWE/bear", "~set/SWE/goblin", "~basic/mountain"] {
@@ -84,7 +84,7 @@ fn a_constructed_game_is_created_saved_reloaded_and_played() {
     assert_eq!(messages(&library)[0], format!("Record game {}", game.id));
 
     // The deck changing later leaves the game as it was.
-    library.save_deck("burn", &deck("Burn", &["1 SWE:bear"])).unwrap();
+    library.save_deck(&f("burn"), &deck("Burn", &["1 SWE:bear"])).unwrap();
     assert_eq!(library.game(&game.id).unwrap().players[0].deck.len(), 16);
 }
 
@@ -148,7 +148,7 @@ fn a_deleted_game_goes_to_the_archive_and_comes_back_under_its_own_id() {
     let (_dir, library) = library();
     let game = forest_game(&library, 3);
     std::fs::write(library.root().join("games/broken.json"), "{ not json").unwrap();
-    library.save_deck("burn", &deck("Burn", &[])).unwrap();
+    library.save_deck(&f("burn"), &deck("Burn", &[])).unwrap();
     library.commit(None).unwrap().unwrap();
 
     let archived = library.delete_game(&game.id).unwrap();
@@ -159,7 +159,7 @@ fn a_deleted_game_goes_to_the_archive_and_comes_back_under_its_own_id() {
     let broken = library.delete_game("broken").unwrap();
     assert_eq!(messages(&library)[0], "Delete game broken", "a file that doesn't read can go too");
     assert!(library.games_report().broken.is_empty());
-    library.delete_deck("burn").unwrap();
+    library.delete_deck(&f("burn")).unwrap();
     assert_eq!((library.deleted_games().len(), library.deleted_decks().len()), (2, 1), "decks and games apart");
     assert!(library.restore_deck(&archived).is_err() && library.restore_game(&library.deleted_decks()[0].id).is_err());
 

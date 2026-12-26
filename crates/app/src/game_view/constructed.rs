@@ -4,7 +4,7 @@
 //! folder and offers its decks; one made with [`GameView::new`] works in
 //! a set and offers quick decks and the drafts' builds.
 use super::*;
-use card::play::{ConstructedSeat, Library, Pool};
+use card::play::{ConstructedSeat, Library};
 
 /// A library deck a seat may play: its stem and how it is listed.
 #[derive(Clone, Debug)]
@@ -26,13 +26,15 @@ impl GameView {
     pub(super) fn refresh_saved_decks(&mut self) {
         let Some(library) = &self.library else { return };
         let (sets, _) = library.sets();
-        // Read once, never asked whether stale: no stamp to take.
-        let pool = Pool::load_unstamped(&sets);
+        // Every format's decks, labeled with their format.
         self.saved_decks = library
-            .decks(&sets, &pool)
+            .all_decks(&sets)
             .into_iter()
-            .filter(|deck| deck.error.is_none())
-            .map(|deck| SavedDeckOption { label: format!("{}  ·  {} cards", deck.name, deck.main), stem: deck.stem })
+            .filter(|(_, deck)| deck.error.is_none())
+            .map(|(format, deck)| SavedDeckOption {
+                label: format!("{}  ·  {}  ·  {} cards", deck.name, format.name, deck.main),
+                stem: deck.stem,
+            })
             .collect();
         for seat in 0..SEATS {
             let known = |stem: &String| self.saved_decks.iter().any(|deck| &deck.stem == stem);
