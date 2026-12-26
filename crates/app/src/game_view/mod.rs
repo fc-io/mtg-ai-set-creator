@@ -245,6 +245,8 @@ pub struct GameView {
     /// The game Delete moved to the archive last, and the notice saying
     /// so: Undo brings it back while that notice shows.
     undo: Option<deleting::Deleted>,
+    /// When Delete last deleted a game ([`deleting::GameView::delete_clicked`]).
+    last_delete: Option<std::time::Instant>,
     busy: bool,
     /// The log length at which the local bot last stopped without passing.
     stalled: Option<usize>,
@@ -337,6 +339,7 @@ impl GameView {
             gone: false,
             deleted: vec![],
             undo: None,
+            last_delete: None,
             busy: false,
             stalled: None,
             epoch: 0,
@@ -489,7 +492,10 @@ impl GameView {
         if let Some(g) = &self.game {
             if touches(&games) && !matches!(store::read(&self.root, &g.id), Ok(ref disk) if *disk == *self.for_file(g))
             {
-                if self.root.join(file(&g.id)).symlink_metadata().is_err() {
+                // Only a file not there is a deletion; another error of
+                // looking at it is a change like any other.
+                let gone = self.root.join(file(&g.id)).symlink_metadata();
+                if gone.is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound) {
                     self.went();
                 } else {
                     self.stop();

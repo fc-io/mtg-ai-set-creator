@@ -214,3 +214,21 @@ fn a_change_while_the_drafts_version_is_read_starts_no_second_read(cx: &mut Test
         assert_eq!(fs::read_to_string(v.card_root(&d).join("card art/Bear.png")).unwrap(), "old bear");
     });
 }
+
+/// A deal finishing in the background clears its own "Dealing…" only:
+/// a notice that took its place since (Home, gone to meanwhile, and its
+/// Delete with its Undo) stays.
+#[gpui_kit::test]
+fn a_background_deal_never_clears_another_notice(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    new_set(root);
+    let view = setup(cx, root, &draft());
+    view.update(cx, |v, cx| {
+        v.start(cx).unwrap();
+        v.navigate(Page::History);
+        v.notice = "Deleted Ann vs Bo: Undo brings it back.".into();
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, _| assert_eq!(v.notice, "Deleted Ann vs Bo: Undo brings it back."));
+}

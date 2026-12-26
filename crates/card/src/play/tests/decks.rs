@@ -82,6 +82,200 @@ fn a_pool_lists_its_cards_and_knows_when_they_changed() {
     assert!(Pool::load(&sets).get("NOR:troll").is_some());
 }
 
+/// Sets the time of SWE's card folder and of every card file in it to
+/// `time`: as a change made in the same grain as the last leaves them.
+#[cfg(unix)]
+fn swe_times(dir: &Path, time: std::time::SystemTime) {
+    let cards = dir.join("swe/card");
+    crate::folders::test_clock::set_folder_times(&cards, time);
+    for file in crate::folders::files_under(&cards) {
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(time).unwrap();
+    }
+}
+
+/// A time some way into a second (a disk with fine times), an hour ago.
+#[cfg(unix)]
+fn a_fine_time() -> std::time::SystemTime {
+    std::time::SystemTime::now() - std::time::Duration::from_secs(3600) + std::time::Duration::from_millis(123)
+}
+
+#[cfg(unix)]
+fn content_reads() -> usize {
+    crate::play::pool::CONTENT_READS.with(std::cell::Cell::get)
+}
+
+/// A card edited in place, renamed, or added with another removed, in the
+/// same grain as the pool was read (on Windows within a few milliseconds;
+/// on a FAT or HFS+ disk in the same second), leaves every time and count
+/// as it was: imitated by putting the times back. The pool is stale at
+/// once, and a pool just read isn't.
+#[cfg(unix)]
+#[test]
+fn a_card_changed_in_the_same_grain_as_the_pool_read_makes_it_stale() {
+    use crate::folders::test_clock::pin;
+    let (dir, _library, sets) = with_sets();
+    let tick = a_fine_time();
+    pin();
+    swe_times(dir.path(), tick);
+    let pool = Pool::load(&sets);
+    assert!(!pool.is_stale(&sets), "just read");
+    let shock = dir.path().join("swe/card/shock.toml");
+    // The same length: only the contents tell.
+    std::fs::write(&shock, card("Shock", "Instant", "{G}")).unwrap();
+    swe_times(dir.path(), tick);
+    assert!(pool.is_stale(&sets), "a card edited in place");
+    let pool = Pool::load(&sets);
+    assert_eq!(pool.get("SWE:shock").unwrap().mana_cost.as_deref(), Some("{G}"));
+    assert!(!pool.is_stale(&sets));
+    std::fs::rename(dir.path().join("swe/card/bear.toml"), dir.path().join("swe/card/bruin.toml")).unwrap();
+    swe_times(dir.path(), tick);
+    assert!(pool.is_stale(&sets), "a card renamed");
+    let pool = Pool::load(&sets);
+    std::fs::remove_file(dir.path().join("swe/card/bruin.toml")).unwrap();
+    std::fs::write(dir.path().join("swe/card/elk.toml"), card("Elk", "Creature", "{G}")).unwrap();
+    swe_times(dir.path(), tick);
+    assert!(pool.is_stale(&sets), "one card removed, another added");
+}
+
+/// After a pool is read, a check reads the card files; once past the
+/// window, once more, then never: a `stat` per card file, as before,
+/// whatever the files' times.
+#[cfg(unix)]
+#[test]
+fn a_settled_pool_reads_no_card_file_to_check() {
+    use crate::folders::test_clock::{ahead, pin};
+    let (dir, _library, sets) = with_sets();
+    let tick = a_fine_time();
+    pin();
+    swe_times(dir.path(), tick);
+    let pool = Pool::load(&sets);
+    let before = content_reads();
+    assert!(!pool.is_stale(&sets));
+    assert_eq!(content_reads() - before, 1, "in the window");
+    ahead(crate::folders::COARSE_WINDOW);
+    assert!(!pool.is_stale(&sets));
+    assert_eq!(content_reads() - before, 2, "once past it");
+    for _ in 0..5 {
+        assert!(!pool.is_stale(&sets));
+    }
+    assert_eq!(content_reads() - before, 2, "then never");
+    // Old files (the app's start, a share whose server's clock is behind):
+    // read in the window too, once past it, then never.
+    pin();
+    swe_times(dir.path(), tick - std::time::Duration::from_secs(24 * 3600));
+    let pool = Pool::load(&sets);
+    let before = content_reads();
+    assert!(!pool.is_stale(&sets));
+    ahead(crate::folders::COARSE_WINDOW);
+    for _ in 0..5 {
+        assert!(!pool.is_stale(&sets));
+    }
+    assert_eq!(content_reads() - before, 2, "old files: in the window, and once past it");
+}
+
+/// Card times far ahead of this computer's clock (a share whose server's
+/// clock is ahead) are racy only for the window after a read; a change
+/// there, its times moving on, is still seen.
+#[cfg(unix)]
+#[test]
+fn card_times_far_ahead_cost_reads_only_in_the_window() {
+    use crate::folders::test_clock::{ahead, pin};
+    let (dir, _library, sets) = with_sets();
+    let now = a_fine_time();
+    pin();
+    let server = now + std::time::Duration::from_secs(24 * 3600);
+    swe_times(dir.path(), server);
+    let pool = Pool::load(&sets);
+    let before = content_reads();
+    assert!(!pool.is_stale(&sets));
+    ahead(crate::folders::COARSE_WINDOW);
+    for _ in 0..5 {
+        assert!(!pool.is_stale(&sets));
+    }
+    assert_eq!(content_reads() - before, 2, "in the window, and once past it");
+    std::fs::write(dir.path().join("swe/card/shock.toml"), card("Shock", "Instant", "{G}")).unwrap();
+    swe_times(dir.path(), server + std::time::Duration::from_secs(3));
+    assert!(pool.is_stale(&sets));
+}
+
+/// Card times a day behind this computer's clock (a share whose server's
+/// clock is behind): a card edited in place in the same grain right after
+/// the pool was read, its times put back, makes the pool stale at once.
+#[cfg(unix)]
+#[test]
+fn a_card_edited_on_a_share_whose_clock_is_behind_makes_the_pool_stale() {
+    use crate::folders::test_clock::pin;
+    let (dir, _library, sets) = with_sets();
+    pin();
+    let server = a_fine_time() - std::time::Duration::from_secs(24 * 3600);
+    swe_times(dir.path(), server);
+    let pool = Pool::load(&sets);
+    assert!(!pool.is_stale(&sets));
+    std::fs::write(dir.path().join("swe/card/shock.toml"), card("Shock", "Instant", "{G}")).unwrap();
+    swe_times(dir.path(), server);
+    assert!(pool.is_stale(&sets), "a card edited in place");
+}
+
+/// One card file on a whole second among fine times (copied from a FAT or
+/// HFS+ stick): the coarse window, so an edit 0.1 to 2 s after the read in
+/// the same grain is seen.
+#[cfg(unix)]
+#[test]
+fn one_whole_second_card_file_gives_the_pool_the_coarse_window() {
+    use crate::folders::test_clock::{ahead, pin};
+    let (dir, _library, sets) = with_sets();
+    pin();
+    let fine = a_fine_time();
+    let whole = std::time::UNIX_EPOCH
+        + std::time::Duration::from_secs(fine.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs());
+    let shock = dir.path().join("swe/card/shock.toml");
+    let times = || {
+        swe_times(dir.path(), fine);
+        std::fs::File::options().write(true).open(&shock).unwrap().set_modified(whole).unwrap();
+    };
+    times();
+    let pool = Pool::load(&sets);
+    ahead(crate::folders::FINE_WINDOW + std::time::Duration::from_millis(400));
+    assert!(!pool.is_stale(&sets));
+    std::fs::write(&shock, card("Shock", "Instant", "{G}")).unwrap();
+    times();
+    assert!(pool.is_stale(&sets), "edited in the same second");
+}
+
+/// A pool read without a stamp has the same cards, takes no stamp (no
+/// card file read for one: each read once, by the pool), and is always
+/// stale, as it can't tell.
+#[test]
+fn a_pool_read_without_a_stamp_reads_each_card_once_and_is_always_stale() {
+    let (_dir, _library, sets) = with_sets();
+    let before = crate::play::pool::CONTENT_READS.with(std::cell::Cell::get);
+    let once = Pool::load_unstamped(&sets);
+    assert_eq!(crate::play::pool::CONTENT_READS.with(std::cell::Cell::get), before, "no card file read for a stamp");
+    let stamped = Pool::load(&sets);
+    assert!(crate::play::pool::CONTENT_READS.with(std::cell::Cell::get) > before, "a load's stamp reads them");
+    assert_eq!(once.cards, stamped.cards);
+    assert!(once.is_stale(&sets), "can't tell: always stale");
+    assert!(!stamped.is_stale(&sets));
+}
+
+/// A named pipe in a set's card folder, named as a card or not: the pool
+/// is read and asked whether stale without opening it (either would wait
+/// for a writer for ever), as the pool's own read skips it.
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_the_card_folder_is_never_opened_for_the_stamp() {
+    let (dir, _library, sets) = with_sets();
+    for name in ["pipe.toml", "notes.fifo"] {
+        let fifo = dir.path().join("swe/card").join(name);
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    }
+    let pool = Pool::load(&sets);
+    assert!(pool.get("SWE:shock").is_some());
+    assert!(!pool.is_stale(&sets));
+    crate::folders::test_clock::ahead(crate::folders::COARSE_WINDOW);
+    assert!(!pool.is_stale(&sets));
+}
+
 #[test]
 fn a_deck_naming_a_card_of_a_disabled_set_shows_one_hint_for_the_set() {
     let (dir, library, sets) = with_sets();

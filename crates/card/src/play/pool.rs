@@ -5,7 +5,7 @@
 //! tells it when to read the pool again.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::Sets;
@@ -16,19 +16,133 @@ use crate::{Card, decks, folders};
 /// change in its card folder (a file added, removed, renamed or written)
 /// and how many files it has. Taking one costs a walk of the card folders
 /// and a `stat` per card file, no reads: cheap enough every few seconds.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PoolStamp(Vec<(String, PathBuf, Option<SystemTime>, usize)>);
+///
+/// A disk stamps a change with a time of some grain (Windows with its
+/// clock's last tick, FAT to 2 s, HFS+ to 1 s), so a card written, added
+/// with another removed, or renamed in the same grain as the newest change
+/// before the stamp was taken leaves every time and count as it was. As
+/// the folder caches do (`folders::window`): every stamp also keeps a hash
+/// of each set's card files' paths and contents (the files the pool reads,
+/// read as it reads them), which [`Pool::is_stale`] compares while the
+/// times are unchanged (reading those files, no parse),
+/// until a check made at least the window after the stamp, by this
+/// computer's monotonic clock, finds them as they were: from then on,
+/// times as before, whatever the disk's clock or this computer's wall clock
+/// say. Every caller of [`Pool::is_stale`] runs off the UI thread (the
+/// deck builder's poll, a draft home's read); taking a stamp, in
+/// [`Pool::load`], reads each card file once more than the pool needs.
+#[derive(Clone, Debug, Default)]
+pub struct PoolStamp {
+    sets: Vec<(String, PathBuf, Option<SystemTime>, usize)>,
+    /// Per set (as in `sets`): its card files when stamped, until settled.
+    racy: Vec<std::sync::Arc<RacySet>>,
+    /// None was taken ([`Pool::load_unstamped`]): nothing to tell a change
+    /// by, so always stale.
+    untaken: bool,
+}
+
+/// A set's card files when its stamp was taken, while its times can't yet
+/// tell a change from none ([`PoolStamp`]).
+#[derive(Debug)]
+struct RacySet {
+    contents: u64,
+    until: std::time::Instant,
+    /// Set once a check past `until` found the contents as they were.
+    settled: std::sync::atomic::AtomicBool,
+}
+
+/// Two stamps are the same when their times and counts are, and both were
+/// taken or neither: the contents kept while racy are what
+/// [`Pool::is_stale`] checks besides.
+impl PartialEq for PoolStamp {
+    fn eq(&self, other: &PoolStamp) -> bool {
+        self.sets == other.sets && self.untaken == other.untaken
+    }
+}
+
+impl Eq for PoolStamp {}
+
+/// Each pool set's code, folder, newest time and file count, and every
+/// time read (for their grain).
+fn scan(sets: &Sets) -> Vec<((String, PathBuf, Option<SystemTime>, usize), Vec<SystemTime>)> {
+    let one = |(code, root): (String, PathBuf)| {
+        let dir = folders::cards_dir(&root);
+        let files = folders::files_under(&dir);
+        let modified = |path: &PathBuf| path.metadata().and_then(|meta| meta.modified()).ok();
+        let times: Vec<SystemTime> =
+            std::iter::once(folders::tree_stamp(&dir)).chain(files.iter().map(modified)).flatten().collect();
+        let newest = times.iter().max().copied();
+        ((code, root, newest, files.len()), times)
+    };
+    sets.pool_sets().into_iter().map(one).collect()
+}
+
+/// A hash of the card files of the set at `root` the pool reads, by the
+/// rule that picks them (`game::setup::set`: the set's card files, none
+/// behind a link nobody allowed): each path, and its bytes read as the
+/// pool reads them, a regular file only (`platform::read_regular`), so a
+/// pipe, a device or a link to one is never opened, nor a file that isn't
+/// a card read. One that can't be read counts by why.
+fn contents(root: &Path) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    #[cfg(test)]
+    CONTENT_READS.with(|reads| reads.set(reads.get() + 1));
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for id in crate::card_ids::ids(root) {
+        if !crate::links::may_take(&id.path) {
+            continue;
+        }
+        id.path.hash(&mut hasher);
+        crate::platform::read_regular(&id.path).map_err(|err| err.kind()).hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: how many times this thread hashed a set's card files.
+    pub(crate) static CONTENT_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 impl PoolStamp {
     pub fn of(sets: &Sets) -> PoolStamp {
-        let one = |(code, root): (String, PathBuf)| {
-            let dir = folders::cards_dir(&root);
-            let files = folders::files_under(&dir);
-            let modified = |path: &PathBuf| path.metadata().and_then(|meta| meta.modified()).ok();
-            let newest = std::iter::once(folders::tree_stamp(&dir)).chain(files.iter().map(modified)).flatten().max();
-            (code, root, newest, files.len())
-        };
-        PoolStamp(sets.pool_sets().into_iter().map(one).collect())
+        let mut stamp = PoolStamp::default();
+        for (set, times) in scan(sets) {
+            let contents = contents(&set.1);
+            let until = folders::mono_now() + folders::window(&times);
+            stamp.racy.push(std::sync::Arc::new(RacySet { contents, until, settled: Default::default() }));
+            stamp.sets.push(set);
+        }
+        stamp
+    }
+
+    /// Whether `sets`' cards are no longer what this stamp was taken from:
+    /// times or counts changed, or, until a set is settled, its card files'
+    /// paths or contents.
+    fn stale(&self, sets: &Sets) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        if self.untaken {
+            return true;
+        }
+        let scanned = scan(sets);
+        if scanned.len() != self.sets.len() || scanned.iter().zip(&self.sets).any(|((now, _), was)| now != was) {
+            return true;
+        }
+        for (((_, root, ..), _), racy) in scanned.iter().zip(&self.racy) {
+            if racy.settled.load(Relaxed) {
+                continue;
+            }
+            // Taken before the read: a change after it can't leave the
+            // times as they were once it is past the window.
+            let now = folders::mono_now();
+            if contents(root) != racy.contents {
+                return true;
+            }
+            if now >= racy.until {
+                racy.settled.store(true, Relaxed);
+            }
+        }
+        false
     }
 }
 
@@ -66,6 +180,17 @@ impl Pool {
         Pool { cards: decks::pool(None, &sets.pool_sets()), stamp }
     }
 
+    /// [`Self::load`] without a stamp, for a caller that reads the pool
+    /// once and never asks [`Self::is_stale`] (the constructed game view's
+    /// saved decks, on the UI thread): each card file read once, no walk,
+    /// `stat` or hash for a stamp (about a third of a load). Such a pool
+    /// can't tell whether its cards changed, so it is always stale: asked,
+    /// it says to read it again.
+    pub fn load_unstamped(sets: &Sets) -> Pool {
+        let stamp = PoolStamp { untaken: true, ..PoolStamp::default() };
+        Pool { cards: decks::pool(None, &sets.pool_sets()), stamp }
+    }
+
     /// Every card, by key (so by set code, then id); the UI filters and
     /// sorts.
     pub fn iter(&self) -> impl Iterator<Item = PoolCard<'_>> {
@@ -84,9 +209,10 @@ impl Pool {
     }
 
     /// Whether the sets' cards (or which sets are in the pool) changed
-    /// since this pool was read: time to [`Self::load`] again.
+    /// since this pool was read: time to [`Self::load`] again. Always, for
+    /// a pool read without a stamp ([`Self::load_unstamped`]).
     pub fn is_stale(&self, sets: &Sets) -> bool {
-        PoolStamp::of(sets) != self.stamp
+        self.stamp.stale(sets)
     }
 
     /// The pool's tokens as a game's extra cards, under their game stems

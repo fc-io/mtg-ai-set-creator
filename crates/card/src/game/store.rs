@@ -75,6 +75,13 @@ fn metadata(path: &Path) -> Result<Option<fs::Metadata>> {
     Ok(Some(meta))
 }
 
+/// Whether the game file at `path` is gone: not found, and only that. A
+/// link there, or a failure to look (a `games` that is a file: "not a
+/// directory"), is the error it is, a failed save, never a deleted game.
+pub(crate) fn is_gone(path: &Path) -> Result<bool> {
+    Ok(metadata(path)?.is_none())
+}
+
 fn directory_exists(dir: &Path) -> Result<bool> {
     let Some(meta) = metadata(dir)? else { return Ok(false) };
     ensure!(meta.is_dir(), "Expected a games directory");
@@ -224,6 +231,10 @@ fn save_with(root: &Path, g: &Game, existing: bool) -> Result<()> {
     let g = &written;
     let dir = root.join(DIR);
     if !directory_exists(&dir)? {
+        // A game saved before whose whole folder is gone: refused, nothing made.
+        if existing {
+            return Err(Gone.into());
+        }
         fs::create_dir(&dir)?;
     }
     let path = dir.join(format!("{}.json", g.id));
@@ -252,14 +263,22 @@ fn save_with(root: &Path, g: &Game, existing: bool) -> Result<()> {
     // *.partial is excluded from History even if the app stops mid-write.
     let tmp = dir.join(format!(".{}.partial", new_id()));
     let mut file = File::create_new(&tmp)?;
-    let result = (|| {
+    let result = (|| -> Result<()> {
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
-        fs::rename(&tmp, &path)
+        // Deleted in another window while this was written: dropped, not
+        // brought back. Looked at again right before the rename.
+        if existing && is_gone(&path)? {
+            return Err(Gone.into());
+        }
+        Ok(fs::rename(&tmp, &path)?)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
-    result.with_context(|| format!("Cannot save {DIR}/{}.json", g.id))
+    match result {
+        Err(err) if err.downcast_ref::<Gone>().is_some() => Err(err),
+        result => result.with_context(|| format!("Cannot save {DIR}/{}.json", g.id)),
+    }
 }

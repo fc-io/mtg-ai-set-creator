@@ -68,21 +68,38 @@ fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
     assert_eq!(before.len(), 2);
     let file = |id: &str| dirs[0].path().join(file(id));
 
-    table.update(cx, |v, cx| v.run(cx, |v, cx| v.delete_listed(&first, cx)));
+    table.update(cx, |v, cx| v.run(cx, |v, cx| v.delete_listed(&first, 1, cx)));
+    assert!(table.read_with(cx, |v, _| v.error.is_none()));
     assert!(!file(&first).exists(), "moved to the archive");
     assert_eq!(listed(&table, cx), [second.clone()]);
     let (notice, undo) = table.read_with(cx, |v, _| (v.notice.clone(), v.undoable().cloned()));
-    assert_eq!(notice, "Deleted Burn against Green: Undo brings it back.");
-    let first_entry = undo.expect("Undo offered").entry;
+    let undo = undo.expect("Undo offered");
+    // Named as its row names it, with its decks and when it started.
+    let named = table.read_with(cx, |v, _| {
+        card::game::store::read(&dirs[0].path().join(".mtg/archive").join(&undo.entry).join("files"), &first)
+            .map(|g| v.deleted_name(&g))
+    });
+    let named = named.expect("the archived game");
+    assert!(named.contains(" vs ") && named.contains(" (Burn against Green, started "), "{named}");
+    assert_eq!(notice, format!("Deleted {named}: Undo brings it back."));
+    let recently =
+        table.read_with(cx, |v, _| v.deleted.iter().map(|e| e.card.clone().unwrap_or_default()).collect::<Vec<_>>());
+    assert_eq!(recently, [named.clone()], "the same under Recently Deleted");
+    let first_entry = undo.entry;
 
-    table.update(cx, |v, cx| v.run(cx, |v, cx| v.delete_listed(&second, cx)));
+    table.update(cx, |v, cx| {
+        v.run(cx, |v, cx| {
+            v.last_delete = None;
+            v.delete_listed(&second, 1, cx)
+        })
+    });
     let undo = table.read_with(cx, |v, _| v.undoable().cloned()).expect("Undo of the second");
     assert_ne!(undo.entry, first_entry, "Undo is the second's");
     assert_eq!(table.read_with(cx, |v, _| v.deleted.len()), 2, "both under Recently Deleted");
 
     table.update(cx, |v, cx| v.run(cx, |v, cx| v.restore_listed(&undo.entry, cx)));
     assert_eq!(listed(&table, cx), [second.clone()]);
-    assert_eq!(table.read_with(cx, |v, _| v.notice.clone()), "Restored Burn against Green.");
+    assert!(table.read_with(cx, |v, _| v.notice.starts_with("Restored ") && v.notice.contains("(Burn against Green")));
     assert!(table.read_with(cx, |v, _| v.undoable().is_none()), "no Undo of a restore");
     table.update(cx, |v, cx| v.run(cx, |v, cx| v.restore_listed(&first_entry, cx)));
     assert_eq!(listed(&table, cx), before, "the list as before");
@@ -113,7 +130,7 @@ fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppCont
         v.game.as_ref().unwrap().id.clone()
     });
     let file = dirs[0].path().join(file(&id));
-    view.update(cx, |v, cx| v.delete_library_game(&id, cx)).unwrap();
+    view.update(cx, |v, cx| v.delete_library_game(&id, 1, cx)).unwrap();
     table.read_with(cx, |v, _| {
         assert!(v.game.is_none() && !v.busy, "closed first");
         assert_eq!(v.page, Page::Home);
@@ -130,7 +147,10 @@ fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppCont
 
     let (notice, undo) = view.read_with(cx, |v, _| v.home_undo());
     let undo = undo.expect("Home's Undo");
-    assert_eq!(notice, "Deleted Burn against Green: Undo brings it back.");
+    assert!(
+        notice.ends_with(": Undo brings it back; later, Restore under Recently Deleted on the Games page does."),
+        "{notice}"
+    );
     view.update(cx, |v, cx| v.undo_library_game(&undo.entry, cx)).unwrap();
     cx.run_until_parked();
     assert!(file.exists(), "back");
@@ -178,7 +198,7 @@ fn a_game_file_that_doesnt_read_can_be_cleared_and_brought_back(cx: &mut TestApp
     let broken = table.read_with(cx, |v, _| v.broken_games.clone());
     assert_eq!(broken.len(), 1);
     let id = broken_id(&broken[0].file).expect("a game file's name");
-    table.update(cx, |v, cx| v.run(cx, |v, cx| v.delete_listed(&id, cx)));
+    table.update(cx, |v, cx| v.run(cx, |v, cx| v.delete_listed(&id, 1, cx)));
     assert!(table.read_with(cx, |v, _| v.broken_games.is_empty()), "cleared from the list");
     assert!(!games.join("broken.json").exists());
     let undo = table.read_with(cx, |v, _| v.undoable().cloned()).expect("Undo");
@@ -190,7 +210,8 @@ fn a_game_file_that_doesnt_read_can_be_cleared_and_brought_back(cx: &mut TestApp
     // Home lists it with Delete too.
     view.update(cx, |v, cx| v.reload_home(cx));
     cx.run_until_parked();
-    view.update(cx, |v, cx| v.delete_library_game("broken", cx)).unwrap();
+    table.update(cx, |v, _| v.last_delete = None);
+    view.update(cx, |v, cx| v.delete_library_game("broken", 1, cx)).unwrap();
     cx.run_until_parked();
     assert_eq!(view.read_with(cx, |v, _| v.home_games()).1, 0);
     assert!(!games.join("broken.json").exists());
@@ -202,4 +223,74 @@ fn a_broken_files_game_id_is_its_name_in_games() {
     for not in ["games/.json", "games/a/b.json", "drafts/x.json", "games/x.toml"] {
         assert_eq!(broken_id(not), None, "{not}");
     }
+}
+
+/// A double-click on Delete deletes one game: its second click lands on
+/// the row that moved up under the pointer, and deletes nothing; so does
+/// a second single click a moment later; the notice and its Undo stay the
+/// first's. On Home, whose list is read again in the background, a Delete
+/// of the game already gone does nothing and keeps the notice. Both games
+/// went, the notice naming only the second; Home's said "isn't a file".
+#[gpui_kit::test]
+fn a_double_click_on_delete_deletes_one_game(cx: &mut TestAppContext) {
+    let (view, table, _dirs) = play_mode(cx);
+    for _ in 0..3 {
+        new_game(&table, cx);
+    }
+    table.update(cx, |v, _| v.show_home());
+    let ids = listed(&table, cx);
+    table.update(cx, |v, cx| v.delete_listed(&ids[0], 1, cx)).unwrap();
+    let notice = table.read_with(cx, |v, _| v.notice.clone());
+    table.update(cx, |v, cx| v.delete_listed(&ids[1], 2, cx)).unwrap();
+    table.update(cx, |v, cx| v.delete_listed(&ids[1], 1, cx)).unwrap();
+    assert_eq!(listed(&table, cx), ids[1..], "one game deleted");
+    assert_eq!(table.read_with(cx, |v, _| (v.notice.clone(), v.undoable().is_some())), (notice, true));
+    // After the moment, Delete deletes again.
+    table.update(cx, |v, _| v.last_delete = Some(std::time::Instant::now() - std::time::Duration::from_secs(1)));
+    table.update(cx, |v, cx| v.delete_listed(&ids[1], 1, cx)).unwrap();
+    assert_eq!(listed(&table, cx), ids[2..]);
+
+    // Home: its row of a game already deleted, its list not read again yet.
+    view.update(cx, |v, cx| v.reload_home(cx));
+    cx.run_until_parked();
+    table.update(cx, |v, _| v.last_delete = None);
+    view.update(cx, |v, cx| v.delete_library_game(&ids[2], 1, cx)).unwrap();
+    let said = view.read_with(cx, |v, _| v.home_undo());
+    assert!(said.1.is_some());
+    table.update(cx, |v, _| v.last_delete = None);
+    view.update(cx, |v, cx| v.delete_library_game(&ids[2], 1, cx)).expect("nothing, no error");
+    assert_eq!(view.read_with(cx, |v, _| v.home_undo()), said, "the notice and its Undo kept");
+}
+
+/// A limited game whose file is gone (a sync, Finder): its table says the
+/// Archive brings it back only if it went there, and Save as a new game
+/// keeps it as it is, under a new ID. A file that can't be looked at
+/// (here its folder unreadable) isn't taken for a deleted one.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_limited_game_whose_file_is_gone_can_be_saved_as_a_new_game(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let set = super::tests::sample_copy();
+    let view = super::tests_llm::game_with(cx, set.path(), [Who::You, Who::Person], 0, &Rc::new(Scripted::none()));
+    let id = view.read_with(cx, |v, _| v.game.as_ref().unwrap().id.clone());
+    let games = set.path().join(store::DIR);
+    let paths = [games.clone()].into_iter().collect();
+
+    std::fs::set_permissions(&games, std::fs::Permissions::from_mode(0o000)).unwrap();
+    view.update(cx, |v, cx| v.files_changed(&paths, None, cx));
+    std::fs::set_permissions(&games, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (error, gone) = view.read_with(cx, |v, _| (v.error.clone().unwrap_or_default(), v.gone));
+    assert!(!gone && error.contains("changed outside this window"), "{error}");
+
+    view.update(cx, |v, cx| v.open(store::read(set.path(), &id).unwrap(), cx)).unwrap();
+    std::fs::remove_file(set.path().join(file(&id))).unwrap();
+    view.update(cx, |v, cx| v.files_changed(&paths, None, cx));
+    let error = view.read_with(cx, |v, _| v.error.clone().unwrap_or_default());
+    assert!(error.contains("If it was moved to the set’s Archive") && error.contains("Save as a new game"), "{error}");
+    view.update(cx, |v, cx| v.save_as_new(cx)).unwrap();
+    let (new, gone, error) = view.read_with(cx, |v, _| (v.game.as_ref().unwrap().id.clone(), v.gone, v.error.clone()));
+    assert!(new != id && !gone && error.is_none());
+    assert!(set.path().join(file(&new)).exists() && !set.path().join(file(&id)).exists());
+    view.update(cx, |v, cx| v.record(vec![Action::Say { text: "Here again.".into() }], cx))
+        .expect("it saves as it goes");
 }

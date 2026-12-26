@@ -69,6 +69,18 @@ pub(super) fn game_line(game: &card::game::Game, me: Option<&str>) -> String {
     format!("{}   ·   {}", crate::game_view::shown_names(game, me), stamp(&game.id))
 }
 
+/// Home's Delete for the library game `id`: it never clears the notice by
+/// itself ([`DraftView::delete_library_game`]), so a click that deletes
+/// nothing keeps its Undo.
+fn delete_button(cx: &Context<DraftView>, button: impl Into<ElementId>, id: String) -> Stateful<Div> {
+    ui::small_button(button, "Delete", cx).py_1().px_3().on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
+        if let Err(err) = v.delete_library_game(&id, e.click_count(), cx) {
+            v.error = Some(format!("{err:#}"));
+        }
+        cx.notify();
+    }))
+}
+
 impl DraftView {
     /// A history row's card: the most costly one you drafted
     /// ([`Draft::signature_card`]), as dealt; an empty outline before your
@@ -394,11 +406,10 @@ impl DraftView {
             let line = row().child(resume).child(game_line(game, me.as_deref())).child(note(label, cx));
             // The library's games; a limited one goes from the editor's
             // file tree, into its set's Archive.
-            area = area.child(line.when(kind == Games::Constructed, |line| {
-                line.child(button(cx, ("delete-game", i), "Delete", false, move |v, cx| {
-                    v.delete_library_game(&delete_id, cx)
-                }))
-            }));
+            area =
+                area.child(line.when(kind == Games::Constructed, |line| {
+                    line.child(delete_button(cx, ("delete-game", i), delete_id))
+                }));
         }
         if open.is_empty() {
             area = area.child(note("Your games will appear here.", cx));
@@ -420,11 +431,7 @@ impl DraftView {
                 let line = note(format!("{} in {place}: {}", broken.file, broken.error), cx);
                 let id = (*kind == Games::Constructed).then(|| crate::game_view::broken_id(&broken.file)).flatten();
                 area = area.child(match id {
-                    Some(id) => row()
-                        .child(button(cx, ("delete-broken-game", i), "Delete", false, move |v, cx| {
-                            v.delete_library_game(&id, cx)
-                        }))
-                        .child(line),
+                    Some(id) => row().child(delete_button(cx, ("delete-broken-game", i), id)).child(line),
                     None => line,
                 });
             }
@@ -488,9 +495,18 @@ impl DraftView {
     /// Delete on Home's row of a library game (or a file of the library's
     /// that doesn't read): through the constructed table, which closes it
     /// first if it is open there. The notice offers Undo.
-    pub(crate) fn delete_library_game(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
+    pub(crate) fn delete_library_game(&mut self, id: &str, clicks: usize, cx: &mut Context<Self>) -> Result<()> {
         let games = self.constructed.clone().ok_or_else(|| anyhow::anyhow!("Constructed needs the Play library."))?;
-        let deleted = games.update(cx, |games, cx| games.delete_game(id, cx))?;
+        // The second click of a double-click, one within a moment of the
+        // last Delete, or one on a game already gone (the list not read
+        // again yet): nothing, the notice and its Undo as they are.
+        let Some(mut deleted) = games.update(cx, |games, cx| games.delete_clicked(id, clicks, cx))? else {
+            return Ok(());
+        };
+        deleted.notice = format!(
+            "Deleted {}: Undo brings it back; later, Restore under Recently Deleted on the Games page does.",
+            deleted.label
+        );
         self.notice = deleted.notice.clone();
         self.undo_game = Some(deleted);
         self.reload_home(cx);

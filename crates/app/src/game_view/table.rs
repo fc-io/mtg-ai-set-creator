@@ -530,7 +530,11 @@ impl GameView {
             main = main.child(failure);
         }
         if let Some(error) = &self.error {
-            main = main.child(div().px_3().text_color(c.error).child(error.clone()));
+            let line = pages::row().px_3().child(div().text_color(c.error).child(error.clone()));
+            // Its file gone: kept as it is here, as a new game.
+            main = main.child(line.when(self.gone, |line| {
+                line.child(pages::button(cx, "save-as-new", "Save as a new game", false, |v, cx| v.save_as_new(cx)))
+            }));
         } else if !self.notice.is_empty() {
             main = main.child(div().px_3().text_color(c.text_accent).child(self.notice.clone()));
         } else if let Some(why) = self.frozen_note() {

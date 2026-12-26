@@ -120,7 +120,10 @@ impl DraftView {
             let pin = task.await;
             this.update(cx, |v, cx| {
                 v.frozen.dealing = false;
-                v.notice.clear();
+                // Its own word only: never another notice, an Undo's.
+                if v.notice == "Dealing…" {
+                    v.notice.clear();
+                }
                 if v.epoch == epoch && v.page == Page::Setup && v.current.is_none() {
                     (d.deal.commit, d.deal.live) = (pin.commit(), pin.live());
                     if let Err(e) = v.dealt(d, cx) {

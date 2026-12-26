@@ -13,6 +13,12 @@
 //! and Archive: the editor's file tree deletes it (Move to Archive) and
 //! Set ▸ Archive restores it.
 use super::*;
+use std::time::{Duration, Instant};
+
+/// After a Delete, how long another takes no click: the second click of
+/// a double-click, or one landing on the row that moved up under the
+/// pointer, deletes nothing.
+const DELETE_PAUSE: Duration = Duration::from_millis(500);
 
 /// The game Delete moved to the archive last ([`GameView::undo`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,8 +39,9 @@ impl GameView {
             (true, true) => "This game was deleted in another window. It stays deleted: Restore brings it back from \
                              Recently Deleted on the Games page."
                 .into(),
-            (true, false) => "This game’s file was deleted outside this window. It stays deleted: Set ▸ Archive in \
-                              the editor brings it back."
+            (true, false) => "This game’s file is gone (deleted outside this window). If it was moved to the set’s \
+                              Archive, Set ▸ Archive in the editor brings it back; else Save as a new game keeps \
+                              it as it is here."
                 .into(),
             (false, _) => "This game changed outside this window. Reopen it from Games to continue.".into(),
         }
@@ -71,7 +78,9 @@ impl GameView {
             self.save_prefs();
             self.show_home();
         }
-        let entry = library.delete_game(id)?;
+        // Named as its row names it; a file that doesn't read by its name.
+        let name = self.games.iter().find(|game| game.id == id).map(|game| self.deleted_name(game));
+        let entry = library.delete_game_as(id, name.as_deref())?;
         let label = library
             .deleted_games()
             .into_iter()
@@ -87,6 +96,61 @@ impl GameView {
         Ok(Deleted { entry, label, notice })
     }
 
+    /// What a deleted game is called, in the notice and Recently Deleted:
+    /// as its row names it, with what tells two rematches apart ("Fredrik
+    /// vs Non-LLM bot (Burn against Green, started Dec 26 09:32)").
+    pub(super) fn deleted_name(&self, game: &Game) -> String {
+        let names = shown_names(game, self.setup.me.as_deref());
+        let decks: Vec<&str> =
+            game.players.iter().filter_map(|p| p.saved_deck.as_ref()).map(|deck| deck.name.as_str()).collect();
+        let started = game
+            .id
+            .split('-')
+            .next()
+            .and_then(|s| s.parse::<i64>().ok())
+            .and_then(chrono::DateTime::from_timestamp_micros)
+            .map(|at| at.with_timezone(&chrono::Local).format("started %b %-d %H:%M").to_string());
+        let about: Vec<String> =
+            [(decks.len() == SEATS).then(|| decks.join(" against ")), started].into_iter().flatten().collect();
+        match about.is_empty() {
+            true => names,
+            false => format!("{names} ({})", about.join(", ")),
+        }
+    }
+
+    /// A Delete button's click on the game `id` ([`delete_button`]): none
+    /// for the second click of a double-click, within a moment of the last
+    /// Delete (the row below moved up under the pointer), or of a game
+    /// already gone (Home's list not read again yet). What became of it.
+    pub(crate) fn delete_clicked(
+        &mut self,
+        id: &str,
+        clicks: usize,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<Deleted>> {
+        let paused = self.last_delete.is_some_and(|at| at.elapsed() < DELETE_PAUSE);
+        let there = self.root.join(file(id)).symlink_metadata().is_ok();
+        if clicks > 1 || paused || !there {
+            return Ok(None);
+        }
+        let deleted = self.delete_game(id, cx)?;
+        self.last_delete = Some(Instant::now());
+        Ok(Some(deleted))
+    }
+
+    /// Saves the open game, whose file is gone, as a new game: a copy of it
+    /// as it is here, under a new ID, opened in its place.
+    pub(crate) fn save_as_new(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        ensure!(self.gone, "This game is saved as it goes.");
+        let mut game = self.game.clone().context("Open a game first.")?;
+        game.id = store::new_id();
+        store::save(&self.root, &self.for_file(&game))?;
+        cx.emit(GameEvent::Changed(file(&game.id)));
+        self.open(game, cx)?;
+        self.notice = "Saved as a new game.".into();
+        Ok(())
+    }
+
     /// Puts the deleted game `entry` (an archive entry's id) back. Its label.
     pub(crate) fn restore_game(&mut self, entry: &str, cx: &mut Context<Self>) -> Result<String> {
         let library = self.library.clone().context("Only the Play library’s games are restored here.")?;
@@ -97,12 +161,29 @@ impl GameView {
         Ok(label.unwrap_or(id))
     }
 
-    /// Delete, from the Games page: the notice says so and offers Undo.
-    pub(super) fn delete_listed(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
-        let deleted = self.delete_game(id, cx)?;
-        self.notice = deleted.notice.clone();
-        self.undo = Some(deleted);
+    /// Delete, from the Games page: the notice says so and offers Undo. A
+    /// click that deletes nothing ([`Self::delete_clicked`]) leaves the
+    /// notice as it is.
+    pub(super) fn delete_listed(&mut self, id: &str, clicks: usize, cx: &mut Context<Self>) -> Result<()> {
+        if let Some(deleted) = self.delete_clicked(id, clicks, cx)? {
+            self.notice = deleted.notice.clone();
+            self.undo = Some(deleted);
+        }
         Ok(())
+    }
+
+    /// The Games page's Delete for the game `id`: it never clears the
+    /// notice by itself ([`Self::delete_listed`]).
+    pub(super) fn delete_button(&self, cx: &Context<Self>, button: impl Into<ElementId>, id: String) -> Stateful<Div> {
+        crate::ui::small_button(button, "Delete", cx).py_1().px_3().on_click(cx.listener(
+            move |v, e: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                if let Err(err) = v.delete_listed(&id, e.click_count(), cx) {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.notify();
+            },
+        ))
     }
 
     /// Undo of the notice, or Restore under Recently Deleted.
@@ -137,7 +218,8 @@ impl GameView {
             return None;
         }
         let mut group = pages::stack().gap_1().child(pages::heading("Recently Deleted"));
-        for (index, entry) in self.deleted.iter().take(12).enumerate() {
+        // All of them: the page scrolls.
+        for (index, entry) in self.deleted.iter().enumerate() {
             let name = entry.card.clone().unwrap_or_else(|| entry.original.clone());
             let when = chrono::DateTime::from_timestamp(entry.deleted_at, 0)
                 .map(|at| at.with_timezone(&chrono::Local).format("%b %e, %H:%M").to_string())

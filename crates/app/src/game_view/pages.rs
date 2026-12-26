@@ -311,9 +311,7 @@ impl GameView {
                 // archive (a set's goes from the editor's file tree).
                 let id = self.library.as_ref().and_then(|_| broken_id(&broken.file));
                 page = page.child(match id {
-                    Some(id) => row()
-                        .child(button(cx, ("delete-broken", i), "Delete", false, move |v, cx| v.delete_listed(&id, cx)))
-                        .child(line),
+                    Some(id) => row().child(self.delete_button(cx, ("delete-broken", i), id)).child(line),
                     None => line,
                 });
             }
@@ -361,9 +359,7 @@ impl GameView {
                                 }))
                             })
                             .when(self.library.is_some(), |el| {
-                                el.child(button(cx, ("delete", i), "Delete", false, move |v, cx| {
-                                    v.delete_listed(&delete_id, cx)
-                                }))
+                                el.child(self.delete_button(cx, ("delete", i), delete_id))
                             })
                             .when(!reviews.is_empty(), |el| {
                                 let open = self.expanded.as_ref() == Some(&game.id);
@@ -427,9 +423,7 @@ impl GameView {
                                 Ok(())
                             }))
                             .when(self.library.is_some(), |el| {
-                                el.child(button(cx, ("closed-delete", i), "Delete", false, move |v, cx| {
-                                    v.delete_listed(&delete_id, cx)
-                                }))
+                                el.child(self.delete_button(cx, ("closed-delete", i), delete_id))
                             }),
                     ),
             );

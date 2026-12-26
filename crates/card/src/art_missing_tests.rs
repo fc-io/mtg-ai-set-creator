@@ -94,7 +94,7 @@ fn needs_art_follows_a_file_saved_in_the_same_tick() {
     let card = Card::from_toml("name = \"Lightning Bolt\"\n").unwrap();
     let tick =
         std::time::SystemTime::now() - std::time::Duration::from_secs(3600) + std::time::Duration::from_millis(7);
-    pin(tick);
+    pin();
     let art = dir.path().join("art");
     set_folder_times(&art, tick);
     assert!(needs_art(dir.path(), &card));

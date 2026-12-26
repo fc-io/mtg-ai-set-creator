@@ -314,3 +314,44 @@ fn a_saved_game_whose_file_is_gone_is_never_written_again() -> Result<()> {
     assert!(path(dir.path(), &g).exists(), "a new game's save makes its file");
     Ok(())
 }
+
+/// A game saved before whose whole `games/` folder is gone: refused as
+/// Gone, and no empty folder made in its place.
+#[test]
+fn a_saved_game_whose_folder_is_gone_makes_no_folder() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let g = game();
+    store::save(dir.path(), &g)?;
+    fs::remove_dir_all(dir.path().join(store::DIR))?;
+    let err = store::save_existing(dir.path(), &g).unwrap_err();
+    assert!(err.downcast_ref::<store::Gone>().is_some(), "{err:#}");
+    assert!(!dir.path().join(store::DIR).exists(), "no folder made");
+    Ok(())
+}
+
+/// Only a game file not found is gone: a link where it was, or a failure to
+/// look at it (here a `games` that is a file, so the look fails with "not
+/// a directory"), is an error of the save, never a deleted game. The look
+/// right before the rename took any such error for a deletion.
+#[cfg(unix)]
+#[test]
+fn only_a_game_file_not_found_is_gone() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let g = game();
+    store::save(dir.path(), &g)?;
+    let file = path(dir.path(), &g);
+    assert!(!store::is_gone(&file)?, "there");
+    let link = dir.path().join("link.json");
+    std::os::unix::fs::symlink(&file, &link)?;
+    assert!(store::is_gone(&link).is_err(), "a link is an error");
+    let flat = tempfile::tempdir()?;
+    fs::write(flat.path().join(store::DIR), "a file")?;
+    let under = flat.path().join(store::DIR).join(format!("{}.json", g.id));
+    assert!(store::is_gone(&under).is_err(), "not a directory is an error");
+    // The save's first looks say the same: an error, not Gone.
+    let err = store::save_existing(flat.path(), &g).unwrap_err();
+    assert!(err.downcast_ref::<store::Gone>().is_none(), "{err:#}");
+    fs::remove_file(&file)?;
+    assert!(store::is_gone(&file)?, "not found is gone");
+    Ok(())
+}

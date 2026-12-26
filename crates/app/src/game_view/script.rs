@@ -83,7 +83,8 @@ impl GameView {
                     "broken" => self.broken_games.first().and_then(|broken| pages::broken_id(&broken.file)),
                     n => self.listed().0.get(n.parse::<usize>().unwrap_or(0)).map(|game| game.id.clone()),
                 };
-                self.delete_listed(&id.context("No such game.")?, cx)
+                self.last_delete = None;
+                self.delete_listed(&id.context("No such game.")?, 1, cx)
             }
             "undo" => {
                 let entry = self.undoable().map(|deleted| deleted.entry.clone()).context("Nothing to undo.")?;

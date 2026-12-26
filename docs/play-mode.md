@@ -438,7 +438,10 @@ bot's move or a judge's answer still on its way is dropped; a window
 where it is open elsewhere stops its table and says so, and never saves
 it again. A limited game is a file of its set: delete it from the
 editor's file tree (`games/<id>.json`, Move to Archive) and bring it back
-from **Set ▸ Archive**.
+from **Set ▸ Archive**. A game whose file went some other way (a sync,
+Finder) stops its table with **Save as a new game**, which keeps it as it
+is there under a new ID. A second click on Delete within half a second
+(a double-click) deletes nothing more.
 
 ## Constructed
 

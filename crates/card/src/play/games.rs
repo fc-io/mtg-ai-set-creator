@@ -143,8 +143,18 @@ impl Library {
     /// [`Self::restore_game`]. A file that doesn't read
     /// ([`Self::games_report`]) can be deleted too.
     pub fn delete_game(&self, id: &str) -> Result<String> {
+        self.delete_game_as(id, None)
+    }
+
+    /// [`Self::delete_game`], the game called `name` in its archive entry
+    /// and commit ("Ann vs Bo (Burn against Green, started Dec 26 09:32)",
+    /// as the app lists it); else as [`Self::delete_game`] calls it.
+    pub fn delete_game_as(&self, id: &str, name: Option<&str>) -> Result<String> {
         ensure!(is_game_id(id), "Invalid game ID: {id}");
-        let label = self.game(id).map(|game| label(&game)).unwrap_or_else(|_| id.to_owned());
+        let label = match name.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => name.to_owned(),
+            None => self.game(id).map(|game| label(&game)).unwrap_or_else(|_| id.to_owned()),
+        };
         let rel = game_file(id);
         let entry = Archive::new(&self.root).archive(&rel, Some(label.clone()), Vec::new())?;
         self.record(&format!("Delete game {label}"), &[rel]);

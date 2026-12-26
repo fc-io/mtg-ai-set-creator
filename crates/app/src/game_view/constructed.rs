@@ -26,7 +26,8 @@ impl GameView {
     pub(super) fn refresh_saved_decks(&mut self) {
         let Some(library) = &self.library else { return };
         let (sets, _) = library.sets();
-        let pool = Pool::load(&sets);
+        // Read once, never asked whether stale: no stamp to take.
+        let pool = Pool::load_unstamped(&sets);
         self.saved_decks = library
             .decks(&sets, &pool)
             .into_iter()

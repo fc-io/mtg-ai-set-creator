@@ -127,20 +127,21 @@ pub fn read_text_patiently(path: &Path) -> std::io::Result<String> {
 }
 
 /// Paths a test holds, as another program's lease would, and how many
-/// opens more each refuses (debug builds only).
-#[cfg(debug_assertions)]
+/// opens more each refuses (tests only: feature `test-writes`, which the
+/// app's tests turn on, as for `project::refuse_writes`).
+#[cfg(any(test, feature = "test-writes"))]
 static HELD_FOR_TEST: std::sync::Mutex<Vec<(PathBuf, usize)>> = std::sync::Mutex::new(Vec::new());
 
 /// Makes the next `opens` non-blocking opens of `path` fail as one of a
-/// file another program holds does (`EWOULDBLOCK`): for a test. Debug
-/// builds only.
-#[cfg(debug_assertions)]
+/// file another program holds does (`EWOULDBLOCK`): for a test, never the
+/// app (feature `test-writes`).
+#[cfg(any(test, feature = "test-writes"))]
 #[doc(hidden)]
 pub fn hold_for_test(path: &Path, opens: usize) {
     HELD_FOR_TEST.lock().unwrap_or_else(|e| e.into_inner()).push((path.to_path_buf(), opens));
 }
 
-#[cfg(debug_assertions)]
+#[cfg(any(test, feature = "test-writes"))]
 fn held_for_test(path: &Path) -> bool {
     let mut held = HELD_FOR_TEST.lock().unwrap_or_else(|e| e.into_inner());
     match held.iter_mut().find(|(held, left)| held == path && *left > 0) {
@@ -198,7 +199,7 @@ const LEASE_WAITS: [u64; 9] = [2, 5, 10, 20, 40, 80, 160, 300, 400];
 /// pipe swapped in after the look at it opens at once rather than waiting
 /// for a writer.
 fn open_nonblocking(path: &Path) -> std::io::Result<std::fs::File> {
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, feature = "test-writes"))]
     if held_for_test(path) {
         return Err(std::io::ErrorKind::WouldBlock.into());
     }

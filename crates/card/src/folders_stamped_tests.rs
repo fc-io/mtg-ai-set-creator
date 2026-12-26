@@ -159,7 +159,7 @@ fn time_a_stamped_hit_in_a_big_art_folder() {
     }
     let cache: StampedCache<usize> = StampedCache::new();
     // The clock held still: every hit in the window after the read.
-    super::test_clock::pin(std::time::SystemTime::now());
+    super::test_clock::pin();
     cache.get(&art, || 1).unwrap();
     let in_window = 200;
     let start = std::time::Instant::now();
@@ -181,6 +181,7 @@ fn time_a_stamped_hit_in_a_big_art_folder() {
 }
 
 /// A time some way into a second (a disk with fine times), an hour ago.
+#[cfg(unix)]
 fn a_fine_time() -> std::time::SystemTime {
     std::time::SystemTime::now() - std::time::Duration::from_secs(3600) + std::time::Duration::from_millis(123)
 }
@@ -199,7 +200,7 @@ fn a_change_in_the_same_tick_as_the_read_is_read_again() {
     std::fs::create_dir_all(art.join("old/deeper")).unwrap();
     std::fs::write(art.join("bolt.png"), "a").unwrap();
     let tick = a_fine_time();
-    pin(tick);
+    pin();
     set_folder_times(&art, tick);
     let cache = Counted::new();
     cache.expect(&art, true, "first");
@@ -232,7 +233,7 @@ fn a_recent_read_lists_for_its_window_then_never() {
     let art = dir.path().join("art");
     std::fs::create_dir_all(art.join("old")).unwrap();
     let tick = a_fine_time();
-    pin(tick);
+    pin();
     set_folder_times(&art, tick);
     let cache = Counted::new();
     assert_eq!(cache.get(&art), Some((1, true)));
@@ -251,25 +252,59 @@ fn a_recent_read_lists_for_its_window_then_never() {
     assert_eq!(listings() - before, 4, "then none");
 }
 
-/// A folder whose times are safely before the read (every folder of a set
-/// at the app's start) costs no listing, even right after the read.
+/// A folder whose times are long before the read (every folder of a set at
+/// the app's start, or a share whose server's clock is behind) lists in the
+/// window after its read too, once past it, then never: no listing is
+/// left to this computer's wall clock.
 #[cfg(unix)]
 #[test]
-fn an_old_folder_costs_no_listing_after_its_read() {
-    use super::test_clock::{listings, pin, set_folder_times};
+fn an_old_folder_lists_in_its_window_once_after_then_never() {
+    use super::test_clock::{ahead, listings, pin, set_folder_times};
     let dir = tempfile::tempdir().unwrap();
     let art = dir.path().join("art");
     std::fs::create_dir_all(art.join("old")).unwrap();
     let tick = a_fine_time();
-    pin(tick + std::time::Duration::from_secs(60));
+    pin();
     set_folder_times(&art, tick);
     let cache = Counted::new();
     assert_eq!(cache.get(&art), Some((1, true)));
     let before = listings();
+    assert_eq!(cache.get(&art), Some((1, false)));
+    // Past either window (the temp folder may be on a disk of either grain).
+    ahead(super::COARSE_WINDOW);
     for _ in 0..5 {
         assert_eq!(cache.get(&art), Some((1, false)));
     }
-    assert_eq!(listings(), before);
+    assert_eq!(listings() - before, 2, "in the window, and once past it");
+}
+
+/// A folder on a share whose server's clock is far behind this computer's:
+/// its newest time looks old, but a change made in the same grain right
+/// after the read (an art save's temporary file renamed into place, a
+/// render between) leaves the times as they were all the same, and is read
+/// again at the next `get`.
+#[cfg(unix)]
+#[test]
+fn a_change_on_a_share_whose_clock_is_behind_is_read_again() {
+    use super::test_clock::{pin, set_folder_times};
+    let dir = tempfile::tempdir().unwrap();
+    let art = dir.path().join("art");
+    std::fs::create_dir_all(art.join("old")).unwrap();
+    std::fs::write(art.join("bolt.png"), "a").unwrap();
+    let now = a_fine_time();
+    pin();
+    let server = now - std::time::Duration::from_secs(24 * 3600);
+    set_folder_times(&art, server);
+    let cache = Counted::new();
+    cache.expect(&art, true, "first");
+    std::fs::write(art.join(".bolt.png.partial"), "b").unwrap();
+    set_folder_times(&art, server);
+    std::fs::rename(art.join(".bolt.png.partial"), art.join("bolt-2.png")).unwrap();
+    set_folder_times(&art, server);
+    cache.expect(&art, true, "saved through a temporary file");
+    std::fs::write(art.join("old/x.png"), "a").unwrap();
+    set_folder_times(&art, server);
+    cache.expect(&art, true, "added a folder down");
 }
 
 /// A folder time far ahead of this computer's clock (a share whose server's
@@ -283,7 +318,7 @@ fn a_folder_time_far_ahead_costs_listings_only_in_the_window() {
     let art = dir.path().join("art");
     std::fs::create_dir_all(art.join("old")).unwrap();
     let now = a_fine_time();
-    pin(now);
+    pin();
     let server = now + std::time::Duration::from_secs(24 * 3600);
     set_folder_times(&art, server);
     let cache = Counted::new();
@@ -353,4 +388,36 @@ fn on_a_coarse_disk_every_change_is_read_again() {
         std::fs::write(art.join("bolt.png"), "a new image").unwrap();
         cache.expect(&art, false, &format!("{fs}: written over in place"));
     }
+}
+
+/// A fine-grained `card art/` with one folder on a whole second (a folder
+/// linked in from a FAT or HFS+ stick, which the walk follows): the coarse
+/// window, so a change there 0.1 to 2 s after the read, in the same grain,
+/// is read again.
+#[cfg(unix)]
+#[test]
+fn one_whole_second_folder_gives_the_coarse_window() {
+    use super::test_clock::{ahead, pin, set_folder_times};
+    let dir = tempfile::tempdir().unwrap();
+    let art = dir.path().join("art");
+    let stick = art.join("stick");
+    std::fs::create_dir_all(&stick).unwrap();
+    std::fs::write(art.join("bolt.png"), "a").unwrap();
+    let fine = a_fine_time();
+    let whole = std::time::UNIX_EPOCH
+        + std::time::Duration::from_secs(fine.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs());
+    pin();
+    let times = || {
+        set_folder_times(&art, fine);
+        set_folder_times(&stick, whole);
+    };
+    times();
+    let cache = Counted::new();
+    cache.expect(&art, true, "first");
+    // Past the fine window, inside the coarse one.
+    ahead(super::FINE_WINDOW + std::time::Duration::from_millis(400));
+    assert_eq!(cache.get(&art), Some((1, false)));
+    std::fs::write(stick.join("x.png"), "a").unwrap();
+    times();
+    cache.expect(&art, true, "added on the stick in the same second");
 }
