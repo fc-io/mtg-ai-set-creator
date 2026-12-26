@@ -120,8 +120,10 @@ is drawn; type lines too, the translation's or else the dictionary's.
   cards**.
 - **Pickers**: Go to File (`⌘P`), the agent's `@` and a print
   run's Add/Replace card list show the Swedish name and type line, sorted
-  by it, and find a card by either name. The file tree's filter matches
-  the translations too.
+  by it, and find a card by either name. The file tree's Search matches
+  the translations too: a card by either name (each face's), its art
+  images with it, and a keyword, card type or art style by its own
+  translated name ("Stenkast" finds `keywords/stonecast.toml`).
 
 **View ▸ Show Card Names in English** switches all of these to English,
 and **Show Card Names in Swedish** back; it's Settings ▸ Appearance ▸

@@ -1,6 +1,10 @@
 //! What the file tree's filter matches: every file of the project by its
-//! name, cards also by name, type line and rules text, and art images also
-//! by the name of the card they belong to (`card::art_match`). Words are
+//! name; cards also by name, type line and rules text, each face's and
+//! every translation's (`[lang.sv]`); art images also by the name of the
+//! card or face they are named after (`card::art_match`) or that has them
+//! as its `art`, translated or not; a TOML file (a keyword, a card type, an art style, a print run,
+//! `set.toml`) also by its `name` and its `[lang.<code>]` names, and a
+//! Markdown file by its `# ` title. Words are
 //! AND-ed and matched case-insensitively, either as typed or as name keys
 //! (only ASCII letters and spaces, [`card::art_match::normalize`]), so
 //! "niv mizzet" finds `Niv-Mizzet, Parun.png`. Lore pages are matched by
@@ -204,14 +208,30 @@ impl Index {
         let art_dir = card::folders::art_dir(root);
         let template_dir = root.join(card_render::template::DIR);
         let lore_dir = card::folders::lore_dir(root);
-        // Each card by file, and the cards by name key in set order, so a
-        // file or image finds its cards at once rather than by a search.
+        // Each card by file, and by an image's key (in set order) the
+        // names that image is found by: those of the card or face it is
+        // named after, or that names it as its `art`, translations too. So
+        // a file or image finds its cards at once rather than by a search.
         let mut by_path: HashMap<&Path, &Card> = HashMap::new();
-        let mut by_key: HashMap<String, Vec<&Card>> = HashMap::new();
+        let mut by_key: HashMap<String, Vec<&str>> = HashMap::new();
         for (path, card) in &cards {
             by_path.entry(path.as_path()).or_insert(card);
-            for key in art_match::name_keys(&card.name) {
-                by_key.entry(key).or_default().push(card);
+            let faces = card.faces.iter().map(|face| (&face.name, &face.lang, &face.art));
+            for (name, lang, art) in std::iter::once((&card.name, &card.lang, &card.art)).chain(faces) {
+                let translated = lang.values().filter_map(|t| t.field("name"));
+                let names: Vec<&str> = std::iter::once(name.as_str()).chain(translated).collect();
+                let mut keys = art_match::name_keys(name);
+                // Its own image, whatever that file is called.
+                let own = art.as_deref().and_then(|art| Path::new(art.trim()).file_stem());
+                if let Some(key) = own.map(|stem| art_match::art_key(&stem.to_string_lossy()).0)
+                    && !key.is_empty()
+                    && !keys.contains(&key)
+                {
+                    keys.push(key);
+                }
+                for key in keys {
+                    by_key.entry(key).or_default().extend(&names);
+                }
             }
         }
         let items = entries
@@ -230,14 +250,19 @@ impl Index {
                 let scope = if files::is_card_file(path) {
                     if let Some(card) = by_path.get(path.as_path()) {
                         flagged = card.is_flagged();
-                        let parts = [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref()];
-                        // Its translations too (`[lang.sv]`, a face's), so
-                        // either name finds it.
+                        let own = [Some(&card.name), card.type_line.as_ref(), card.rules_text.as_ref()];
+                        // Its other faces too (an adventure's spell, a back
+                        // face), and every translation (`[lang.sv]`, a
+                        // face's), so any name it has finds it.
+                        let faces = card
+                            .faces
+                            .iter()
+                            .flat_map(|face| [Some(&face.name), face.type_line.as_ref(), face.rules_text.as_ref()]);
                         let langs = std::iter::once(&card.lang).chain(card.faces.iter().map(|face| &face.lang));
                         let translated = langs.flat_map(|lang| lang.values()).flat_map(|t| {
                             ["name", "type_line", "rules_text"].into_iter().filter_map(|key| t.field(key))
                         });
-                        for part in parts.into_iter().flatten().map(String::as_str).chain(translated) {
+                        for part in own.into_iter().chain(faces).flatten().map(String::as_str).chain(translated) {
                             text.push('\n');
                             text.push_str(part);
                         }
@@ -252,9 +277,9 @@ impl Index {
                     if art_match::has_art_extension(path) {
                         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         let (key, _) = art_match::art_key(&stem);
-                        for card in by_key.get(&key).into_iter().flatten() {
+                        for name in by_key.get(&key).into_iter().flatten() {
                             text.push('\n');
-                            text.push_str(&card.name);
+                            text.push_str(name);
                         }
                     }
                     Scope::Art
@@ -273,12 +298,18 @@ impl Index {
                 } else {
                     Scope::All
                 };
-                // Other files' names, for Go to File; a set's few, read once.
+                // Other files' names, for Go to File and found by here too
+                // (a keyword's `name` and its `[lang.sv]` one, an art
+                // style's, a Markdown file's title); a set's few, read once.
                 if scope != Scope::Lore && scope != Scope::Cards && scope != Scope::Art {
                     match path.extension().and_then(|ext| ext.to_str()) {
                         Some("toml") => names = Names::of_toml(&card::platform::read_text(path).unwrap_or_default()),
                         Some("md") => names = Names::of_markdown(&card::platform::read_text(path).unwrap_or_default()),
                         _ => {}
+                    }
+                    for name in names.title.iter().chain(names.translated.iter().map(|(_, name)| name)) {
+                        text.push('\n');
+                        text.push_str(name);
                     }
                 }
                 // Lines kept apart, so a word never matches across two.
@@ -560,6 +591,91 @@ mod tests {
         let angel = index.card(&dir.path().join("cards/serra_angel.toml")).unwrap();
         assert_eq!(angel.name, "Serra Angel");
         assert!(index.card(&dir.path().join("notes.toml")).is_none());
+    }
+
+    #[test]
+    fn matches_a_card_by_its_other_faces_too() {
+        let dir = project();
+        std::fs::write(
+            dir.path().join("cards/aland.toml"),
+            "name = \"Åland\"\nlayout = \"adventure\"\ntype_line = \"Creature — Giant Rogue\"\n\n[[faces]]\nname = \"Carry Off the Mermaid\"\ntype_line = \"Sorcery — Adventure\"\nrules_text = \"Detain target creature.\"\n\n[faces.lang.sv]\nname = \"Röva bort sjöjungfrun\"\n",
+        )
+        .unwrap();
+        let aland = ["cards/", "cards/aland.toml"];
+        // The spell's own name, type line and rules text, as the card's.
+        assert_eq!(names(&dir, "carry off the mermaid"), aland);
+        assert_eq!(names(&dir, "sorcery adventure"), aland);
+        assert_eq!(names(&dir, "detain"), aland);
+        // Its translated name, with or without its marks.
+        assert_eq!(names(&dir, "röva bort"), aland);
+        assert_eq!(names(&dir, "rova sjojungfrun"), aland);
+        // A word of the card and one of its spell together.
+        assert_eq!(names(&dir, "åland mermaid"), aland);
+    }
+
+    #[test]
+    fn matches_art_by_its_cards_translated_name() {
+        let dir = project();
+        std::fs::write(
+            dir.path().join("cards/serra_angel.toml"),
+            "name = \"Serra Angel\"\ntype_line = \"Creature — Angel\"\n\n[lang.sv]\nname = \"Serras ängel\"\nrules_text = \"Flygande\"\n\n[[faces]]\nname = \"Fallen Seraph\"\n\n[faces.lang.sv]\nname = \"Fallen seraf\"\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("art/fallen_seraph.png"), "").unwrap();
+        let card = ["cards/", "cards/serra_angel.toml"];
+        // The Swedish name finds the images the English one does.
+        let art = ["art/", "art/Serra Angel – 2.png", "art/serra_angel.png"];
+        assert_eq!(names(&dir, "serras ängel"), [&art[..], &card[..]].concat());
+        assert_eq!(names(&dir, "art: serras angel"), art);
+        // A face's image is found by the face's names, not the card's.
+        assert_eq!(names(&dir, "art: fallen seraf"), ["art/", "art/fallen_seraph.png"]);
+        assert_eq!(names(&dir, "art: seraph"), ["art/", "art/fallen_seraph.png"]);
+        // Translated rules text is the card's, not its art's.
+        assert_eq!(names(&dir, "flygande"), card);
+        // An image a card has as its `art` under another name, and that
+        // image's other versions.
+        std::fs::write(
+            dir.path().join("cards/counterspell.toml"),
+            "name = \"Counterspell\"\ntype_line = \"Instant\"\nart = \"art/spell.png\"\n\n[lang.sv]\nname = \"Motbesvärjelse\"\n",
+        )
+        .unwrap();
+        for art in ["spell.png", "spell-2.png"] {
+            std::fs::write(dir.path().join("art").join(art), "").unwrap();
+        }
+        assert_eq!(
+            names(&dir, "art: motbesvärjelse"),
+            ["art/", "art/counterspell.png", "art/spell-2.png", "art/spell.png"]
+        );
+        assert_eq!(names(&dir, "art: counterspell"), names(&dir, "art: motbesvärjelse"));
+    }
+
+    #[test]
+    fn matches_other_files_by_their_names() {
+        let dir = project();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("keywords")).unwrap();
+        std::fs::write(
+            root.join("keywords/stonecast.toml"),
+            "name = \"Stonecast\"\nreminder = \"Throw a stone.\"\n\n[lang.sv]\nname = \"Stenkast\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("keywords/outnumbered.toml"),
+            "name = \"Reinforcements\"\n\n[lang.sv]\nname = \"Undsättning\"\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("keywords/README.md"), "Some words first.\n\n# Ability words\n").unwrap();
+        // A keyword by its translated name, and by a name its file doesn't have.
+        assert_eq!(names(&dir, "stenkast"), ["keywords/", "keywords/stonecast.toml"]);
+        assert_eq!(names(&dir, "reinforcements"), ["keywords/", "keywords/outnumbered.toml"]);
+        assert_eq!(names(&dir, "undsattning"), ["keywords/", "keywords/outnumbered.toml"]);
+        // A Markdown file by its title.
+        assert_eq!(names(&dir, "ability words"), ["keywords/", "keywords/README.md"]);
+        // Only names: the rest of a file isn't read for the filter.
+        assert!(names(&dir, "throw a stone").is_empty());
+        // The set's own name.
+        std::fs::write(root.join("set.toml"), "name = \"Sagoland\"").unwrap();
+        assert_eq!(names(&dir, "sagoland"), ["set.toml"]);
     }
 
     #[test]

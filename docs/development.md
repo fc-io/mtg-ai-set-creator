@@ -341,9 +341,15 @@ folder closed by hand stays closed until another tab is shown.
 The Search box at the top filters the whole tree: every file
 in every folder (`card art/`, `card/`, `template/` and its subfolders,
 `export/`, `set.toml`, …) by its name, card files also by the card's name,
-type line and rules text, and images in `card art/` also by the name of the
-card they belong to (`card::art_match`), so "serra" shows `Serra Angel –
-2.png` and a card's name shows its art versions. Matching ignores case,
+type line and rules text (each face's, and every translation's in
+`[lang.<code>]`), and images in `card art/` also by the names of the
+card or face they belong to (the one they are named after,
+`card::art_match`, or that has them as its `art`; its translated names
+too), so "serra" shows `Serra Angel – 2.png` and a card's name, in either
+language, shows its art versions. A TOML file with a `name` (a keyword, a
+card type, an art style, a print run, `set.toml`) is found by it and by
+its `[lang.<code>]` names, a Markdown file by its `# ` title: what Go to
+File finds them by. Matching ignores case,
 every word must match, and a word matches as typed or as a name key (only
 ASCII letters and spaces), so "niv mizzet" finds `Niv-Mizzet, Parun.png`.
 A word `art:`, `card:` or `template:` (alone or before a word:

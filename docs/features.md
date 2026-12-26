@@ -91,8 +91,11 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   on macOS. The palette
   leaves out the same commands ([development.md](development.md#the-command-palette)).
 - The file tree's Search box (🔍) searches every file (art, cards, template, by
-  file name; cards also by name, type line and rules text; art also by its
-  card; `art:`, `card:` and `template:` narrow it, `flag:` to the cards
+  file name; cards also by name, type line and rules text, every face's
+  and every translation's; art also by its card's names, in either
+  language; a keyword, card type, art style, print run or `set.toml` also
+  by its `name` and its translated one, a Markdown file by its title;
+  `art:`, `card:` and `template:` narrow it, `flag:` to the cards
   flagged for review, matched by the comments of their review thread too); its words narrow
   Cards' cards too. **Card filters** next to **PROJECT** opens the compact
   bar above the files. The funnel in Search opens the Filters tab
