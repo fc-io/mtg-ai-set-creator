@@ -179,7 +179,7 @@ impl Workspace {
                     let copied = own_art(&root, &mut card, None)?;
                     let path = files::create_card_in(&root, &folder, &card)?;
                     self.agent_flag_note_on_disk(&root, &path, cx);
-                    batch.placeholders.push(card);
+                    batch.placeholders.push(*card);
                     self.refresh_tree_rows(cx);
                     batch.created = true;
                     if !std::mem::replace(&mut batch.card_opened, true) {

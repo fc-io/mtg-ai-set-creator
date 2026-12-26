@@ -60,7 +60,7 @@ pub enum Stage {
     },
     Working(SharedString),
     Imported {
-        report: ImportReport,
+        report: Box<ImportReport>,
         root: PathBuf,
         file: String,
     },

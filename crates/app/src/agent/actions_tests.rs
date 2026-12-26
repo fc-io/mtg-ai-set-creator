@@ -256,7 +256,7 @@ fn each_cap_batches_its_own_kind() {
     let mut actions: Vec<AgentAction> = (0..super::super::lore::BATCH_LORE + 1).map(lore).collect();
     actions.extend([art(4), art(4), art(1), art(1)]);
     actions.push(AgentAction::CreateCard {
-        card: Card::named("After"),
+        card: Box::new(Card::named("After")),
         art: Vec::new(),
         folder: String::new(),
         from: None,

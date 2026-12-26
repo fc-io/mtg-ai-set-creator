@@ -200,9 +200,14 @@ pub fn stored_actions(actions: &[ReviewAction], root: &Path) -> Vec<AgentAction>
 
 fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
     match action {
-        ReviewAction::Create { toml, folder, from } => card::Card::from_toml(toml)
-            .ok()
-            .map(|card| AgentAction::CreateCard { card, art: Vec::new(), folder: folder.clone(), from: from.clone() }),
+        ReviewAction::Create { toml, folder, from } => {
+            card::Card::from_toml(toml).ok().map(|card| AgentAction::CreateCard {
+                card: Box::new(card),
+                art: Vec::new(),
+                folder: folder.clone(),
+                from: from.clone(),
+            })
+        }
         ReviewAction::Update { file, text } => {
             Some(AgentAction::UpdateCard { path: root.join(file), text: text.clone() })
         }
@@ -641,7 +646,7 @@ mod tests {
             AgentAction::UpdateCard { path: angel.clone(), text: ANGEL.replace("power = \"4\"", "power = \"5\"") },
             AgentAction::GenerateArt { path: angel.clone(), n: 2 },
             AgentAction::Open(angel.clone()),
-            AgentAction::CreateCard { card: new_card, art: Vec::new(), folder: String::new(), from: None },
+            AgentAction::CreateCard { card: Box::new(new_card), art: Vec::new(), folder: String::new(), from: None },
         ];
         let (now, items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
         assert_eq!(now, vec![AgentAction::Open(angel)]);
@@ -673,7 +678,7 @@ mod tests {
         let new_card = card::Card::from_toml(&format!("{DRAKE}art_prompt = \"{swedish}\"\n")).unwrap();
         let actions = vec![
             update(swedish),
-            AgentAction::CreateCard { card: new_card, art: Vec::new(), folder: String::new(), from: None },
+            AgentAction::CreateCard { card: Box::new(new_card), art: Vec::new(), folder: String::new(), from: None },
         ];
         let (_, items) = split(actions, root, |path| std::fs::read_to_string(path).unwrap_or_default());
         for item in &items {
@@ -744,7 +749,7 @@ mod tests {
     fn new_card_with_art(root: &Path) -> Vec<ReviewItem> {
         let actions = vec![
             AgentAction::CreateCard {
-                card: card::Card::from_toml(ANGEL).unwrap(),
+                card: Box::new(card::Card::from_toml(ANGEL).unwrap()),
                 art: vec![2, 1],
                 folder: String::new(),
                 from: None,
@@ -828,7 +833,7 @@ mod tests {
         let root = Path::new("/sets/demo");
         let actions = vec![
             AgentAction::CreateCard {
-                card: card::Card::from_toml(DRAKE).unwrap(),
+                card: Box::new(card::Card::from_toml(DRAKE).unwrap()),
                 art: vec![2, 1],
                 folder: String::new(),
                 from: None,

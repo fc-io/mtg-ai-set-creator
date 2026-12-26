@@ -428,7 +428,7 @@ fn edit_new_card(
     if let Some(AgentAction::UpdateCard { text, .. }) =
         parse_action(context, &edits, renames, Some(&path), action, errors)?
     {
-        *card = Card::from_toml(&text)?;
+        **card = Card::from_toml(&text)?;
     }
     Ok(())
 }
@@ -495,7 +495,12 @@ fn parse_action(
                 bail!("create_card {filename}: {}", outside_art(&art));
             }
             add_placeholder_art(&context.root, &mut card);
-            Ok(Some(AgentAction::CreateCard { card, art: Vec::new(), folder: String::new(), from: None }))
+            Ok(Some(AgentAction::CreateCard {
+                card: Box::new(card),
+                art: Vec::new(),
+                folder: String::new(),
+                from: None,
+            }))
         }
         "update_card" => {
             let path = card_path(context, filename)?;

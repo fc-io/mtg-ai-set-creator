@@ -236,7 +236,7 @@ fn a_new_card_showing_another_cards_art_gets_its_own_copy_and_undo_archives_both
     // As parse_reply makes it from create_card and a set_fields or copy_art.
     let mut tower = card::Card::named("The Leaning Tower of Norrbärke");
     tower.art = Some(format!("{art_dir}/Bolt-2.png"));
-    let action = AgentAction::CreateCard { card: tower, art: vec![], folder: String::new(), from: None };
+    let action = AgentAction::CreateCard { card: Box::new(tower), art: vec![], folder: String::new(), from: None };
     replies.0.lock().unwrap().push_back(reply("Made it.", vec![action]));
 
     let ix = ask(&agent, "Copy Bolt's image to a new enchantment", cx);

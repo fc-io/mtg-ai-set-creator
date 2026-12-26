@@ -389,7 +389,7 @@ fn dragging_over_messages_selects_them_and_copies_symbols_as_text(cx: &mut TestA
     let to = gpui_kit::point(bubble.left() - gpui_kit::px(40.), y);
     cx.update(|window, cx| window.drag(from, to, cx));
     cx.update(|window, cx| window.render_frame(cx));
-    let selected = cx.update(|window, cx| gpui_kit::base::TextSelection::selected_text(window, cx));
+    let selected = cx.update(gpui_kit::base::TextSelection::selected_text);
     assert_eq!(selected.trim(), "Make it {2}{W}");
     cx.update(|window, cx| window.press("secondary-c", cx));
     let copied = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
@@ -436,7 +436,7 @@ fn new_cards(from: usize, n: usize) -> Vec<crate::agent::AgentAction> {
     let card = |i| card::Card::named(format!("Card {i}"));
     (from..from + n)
         .map(|i| crate::agent::AgentAction::CreateCard {
-            card: card(i),
+            card: Box::new(card(i)),
             art: Vec::new(),
             folder: String::new(),
             from: None,
@@ -740,7 +740,12 @@ pub(super) fn numbered_reply(names: &[&str], number: &str, remaining: Option<u32
         .map(|name| {
             let mut card = card::Card::named(*name);
             card.collector_number = Some(number.into());
-            crate::agent::AgentAction::CreateCard { card, art: Vec::new(), folder: String::new(), from: None }
+            crate::agent::AgentAction::CreateCard {
+                card: Box::new(card),
+                art: Vec::new(),
+                folder: String::new(),
+                from: None,
+            }
         })
         .collect();
     AgentReply {

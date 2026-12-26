@@ -98,7 +98,7 @@ fn created(actions: &[AgentAction]) -> Vec<(&Card, Option<&copy::CopiedFrom>)> {
     actions
         .iter()
         .filter_map(|action| match action {
-            AgentAction::CreateCard { card, from, .. } => Some((card, from.as_deref())),
+            AgentAction::CreateCard { card, from, .. } => Some((card.as_ref(), from.as_deref())),
             _ => None,
         })
         .collect()

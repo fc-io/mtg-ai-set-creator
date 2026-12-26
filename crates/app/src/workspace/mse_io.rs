@@ -180,7 +180,7 @@ impl Workspace {
                 let stage = match result {
                     Ok((report, root)) => {
                         this.notice = Some(report.summary().into());
-                        Stage::Imported { report, root, file: shown }
+                        Stage::Imported { report: Box::new(report), root, file: shown }
                     }
                     Err(err) => Stage::Failed(format!("Import failed: {err:#}").into()),
                 };

@@ -36,7 +36,7 @@ pub enum KeywordsEvent {
     /// The keyword at `path` renamed from `old` to `new` (its file's new
     /// text `text`): the workspace writes it and renames it on the set's
     /// cards, as one history step.
-    Rename { path: PathBuf, text: String, old: Keyword, new: Keyword },
+    Rename { path: PathBuf, text: String, old: Box<Keyword>, new: Box<Keyword> },
 }
 
 impl EventEmitter<KeywordsEvent> for KeywordsView {}

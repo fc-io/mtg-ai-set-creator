@@ -214,7 +214,12 @@ impl KeywordsView {
         if let Some(fields) = &mut self.fields {
             fields.show(&new, window, cx);
         }
-        cx.emit(KeywordsEvent::Rename { path: self.entries[ix].path.clone(), text, old, new });
+        cx.emit(KeywordsEvent::Rename {
+            path: self.entries[ix].path.clone(),
+            text,
+            old: Box::new(old),
+            new: Box::new(new),
+        });
         cx.notify();
     }
 }

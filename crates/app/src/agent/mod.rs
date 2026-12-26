@@ -200,7 +200,7 @@ pub enum AgentAction {
     /// then generate its art: a job of `n` versions per `n` in `art` (the
     /// answer's `generate_art`s for the card it creates). `from`: the card
     /// is another set's, copied ([`other_sets::copy`]), with its art.
-    CreateCard { card: Card, art: Vec<u32>, folder: String, from: Option<Box<other_sets::copy::CopiedFrom>> },
+    CreateCard { card: Box<Card>, art: Vec<u32>, folder: String, from: Option<Box<other_sets::copy::CopiedFrom>> },
     /// Replace the card file at `path` with `text` (the tab follows).
     UpdateCard { path: PathBuf, text: String },
     /// Open `path` in a tab, or show its tab.

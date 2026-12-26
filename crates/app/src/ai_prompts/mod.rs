@@ -300,7 +300,7 @@ pub fn all() -> Vec<PromptDoc> {
                     .iter()
                     .take(2)
                     .map(|(_, card)| crate::agent::AgentAction::CreateCard {
-                        card: card.clone(),
+                        card: Box::new(card.clone()),
                         art: Vec::new(),
                         folder: String::new(),
                         from: None,
@@ -687,7 +687,7 @@ pub fn all() -> Vec<PromptDoc> {
                 out
             },
             dynamic: "The card's art_prompt (of several, the one picked in the sidebar, else the first; without one, its name, type line and flavor text); the framing: none for a written art_prompt or a style with composition notes; otherwise for each image a distance, angle, gaze (creatures only) and placement at random from the lists for the card's type line, each image a different one, leaving out what the style already says (close-up, looking…, centered) and clashing pairs (the example below shows the one the card's name picks); the style: a one-off “Generate in style” choice, else the face's or card's art_style, else the set's, else classic-painterly, read from art styles/<id>.toml (else the built-in), or used as it is when it isn't a style id; whether its art window is wide or tall.",
-            current: Some(|sample| current_style(sample)),
+            current: Some(current_style),
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
                 let root = &sample.context.root;

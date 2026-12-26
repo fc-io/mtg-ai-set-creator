@@ -436,7 +436,7 @@ fn create(context: &AgentContext, message: &str) -> AgentReply {
     );
     AgentReply {
         text: summary,
-        actions: vec![AgentAction::CreateCard { card, art, folder: String::new(), from: None }],
+        actions: vec![AgentAction::CreateCard { card: Box::new(card), art, folder: String::new(), from: None }],
         ..Default::default()
     }
 }
@@ -507,11 +507,11 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
         card.name = name.clone();
         changes.push(format!("renamed it to {name}"));
     }
-    if lower.starts_with("make it") || lower.contains("color to") || lower.contains("colour to") {
-        if let Some(frame) = Frame::ALL.iter().find(|f| lower.contains(f.name())) {
-            card.color = Some(frame.name().into());
-            changes.push(format!("made the frame {}", frame.name()));
-        }
+    if (lower.starts_with("make it") || lower.contains("color to") || lower.contains("colour to"))
+        && let Some(frame) = Frame::ALL.iter().find(|f| lower.contains(f.name()))
+    {
+        card.color = Some(frame.name().into());
+        changes.push(format!("made the frame {}", frame.name()));
     }
     for (field, label) in [("power", "power"), ("toughness", "toughness"), ("loyalty", "loyalty")] {
         if let Some(value) = number_after(&lower, &format!("{field} to ")) {
@@ -523,12 +523,13 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
             changes.push(format!("set {label} to {value}"));
         }
     }
-    if (lower.starts_with("make it") || lower.starts_with("set")) && changes.is_empty() {
-        if let Some((p, t)) = power_toughness(&lower) {
-            changes.push(format!("made it {p}/{t}"));
-            card.power = Some(p);
-            card.toughness = Some(t);
-        }
+    if (lower.starts_with("make it") || lower.starts_with("set"))
+        && changes.is_empty()
+        && let Some((p, t)) = power_toughness(&lower)
+    {
+        changes.push(format!("made it {p}/{t}"));
+        card.power = Some(p);
+        card.toughness = Some(t);
     }
     if let Some(rarity) = ["mythic", "rare", "uncommon", "common"]
         .into_iter()
