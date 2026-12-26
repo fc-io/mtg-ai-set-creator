@@ -263,3 +263,93 @@ fn a_draft_asks_the_model_chosen_at_setup_and_an_old_one_resumes_by_label() {
     assert_eq!(choose_for(&old, Some(changed), all), None);
     assert_eq!(choose_for(&old, None, all), None);
 }
+
+/// The draft bots' whole command line, as it is without a thinking level
+/// or speed picked: the defaults must keep sending exactly this.
+#[test]
+fn the_default_draft_command_line_is_pinned() {
+    let cwd = Scratch::new().unwrap();
+    let args = |choice: &Choice| -> Vec<String> {
+        let cmd = command_with(Path::new("fake"), choice, &cwd.0, "INSTRUCTIONS").unwrap();
+        cmd.get_args().map(|arg| arg.to_str().unwrap().to_owned()).collect()
+    };
+    let codex: Vec<&str> = vec![
+        "exec",
+        "--json",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "read-only",
+        "-c",
+        "approval_policy=\"never\"",
+        "-c",
+        "web_search=\"disabled\"",
+        "-c",
+        "project_doc_max_bytes=0",
+        "-c",
+        "skills.include_instructions=false",
+        "-c",
+        "skills.bundled.enabled=false",
+        "-c",
+        "tools.update_plan.enabled=false",
+        "--disable",
+        "shell_tool",
+        "--disable",
+        "unified_exec",
+        "--disable",
+        "view_image",
+        "--disable",
+        "image_generation",
+        "--disable",
+        "plugins",
+        "--disable",
+        "apps",
+        "--disable",
+        "hooks",
+        "--disable",
+        "computer_use",
+        "--disable",
+        "browser_use",
+        "--disable",
+        "in_app_browser",
+        "--disable",
+        "multi_agent",
+        "--disable",
+        "memories",
+        "--disable",
+        "skill_mcp_dependency_install",
+        "-c",
+        "developer_instructions=\"INSTRUCTIONS\"",
+        "-c",
+        "model_reasoning_effort=\"xhigh\"",
+        "--model",
+        "gpt-test",
+        "-",
+    ];
+    assert_eq!(args(&Choice::new(Engine::Codex, "gpt-test").with_effort("xhigh")), codex);
+    // Codex's default model with no effort: neither is passed.
+    let plain = args(&Choice::new(Engine::Codex, ""));
+    assert!(!plain.iter().any(|arg| arg == "--model" || arg.starts_with("model_reasoning_effort")));
+    let claude: Vec<&str> = vec![
+        "-p",
+        "--output-format",
+        "json",
+        "--no-session-persistence",
+        "--safe-mode",
+        "--tools",
+        "",
+        "--setting-sources",
+        "",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--system-prompt",
+        "INSTRUCTIONS",
+        "--model",
+        "opus",
+    ];
+    assert_eq!(args(&Choice::new(Engine::Claude, "opus")), claude);
+    let mut high = claude.clone();
+    high.extend(["--effort", "high"]);
+    assert_eq!(args(&Choice::new(Engine::Claude, "opus").with_effort("high")), high);
+}
