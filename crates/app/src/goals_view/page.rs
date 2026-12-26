@@ -144,7 +144,7 @@ impl GoalsView {
     pub(super) fn sync_goal_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for goal in all_goals() {
             let value = goal.value(&self.resolved).to_string();
-            if !self.inputs.inputs.contains_key(&goal) {
+            if let std::collections::hash_map::Entry::Vacant(e) = self.inputs.inputs.entry(goal) {
                 let input = cx.new(|cx| InputState::new(window, cx).default_value(value.clone()));
                 let sub =
                     cx.subscribe_in(&input, window, move |this: &mut Self, input, event: &InputEvent, window, cx| {
@@ -161,7 +161,7 @@ impl GoalsView {
                             _ => {}
                         }
                     });
-                self.inputs.inputs.insert(goal, (input, sub));
+                e.insert((input, sub));
                 continue;
             }
             let input = &self.inputs.inputs[&goal].0;

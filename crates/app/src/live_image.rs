@@ -113,7 +113,7 @@ fn raster_image(format: image::ImageFormat, bytes: Vec<u8>, renderer: &SvgRender
         return Image::from_bytes(known, bytes).to_image_data(renderer.clone()).ok();
     }
     let mut pixels = image::load_from_memory_with_format(&bytes, format).ok()?.into_rgba8();
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
@@ -133,7 +133,7 @@ fn animated_webp(bytes: &[u8]) -> Option<Vec<image::Frame>> {
         .into_frames()
         .filter_map(Result::ok)
         .map(|mut frame| {
-            for pixel in frame.buffer_mut().chunks_exact_mut(4) {
+            for pixel in frame.buffer_mut().as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
             }
             frame

@@ -33,8 +33,11 @@ pub struct TimedOut {
 impl std::fmt::Display for TimedOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let seconds = self.timeout.as_secs();
-        let limit =
-            if seconds >= 120 && seconds % 60 == 0 { format!("{} min", seconds / 60) } else { format!("{seconds} s") };
+        let limit = if seconds >= 120 && seconds.is_multiple_of(60) {
+            format!("{} min", seconds / 60)
+        } else {
+            format!("{seconds} s")
+        };
         write!(f, "{} took longer than {limit} and was stopped", self.program)
     }
 }

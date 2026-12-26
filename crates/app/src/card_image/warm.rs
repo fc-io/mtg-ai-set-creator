@@ -202,10 +202,10 @@ fn warm_one(
             return Warmed { drawn: false, full: None };
         }
     };
-    if let Some(dir) = disk {
-        if let Err(err) = store::save_disk(dir, &key, &image) {
-            eprintln!("card image cache: {err:#}");
-        }
+    if let Some(dir) = disk
+        && let Err(err) = store::save_disk(dir, &key, &image)
+    {
+        eprintln!("card image cache: {err:#}");
     }
     Warmed { drawn: true, full: load.then_some(image) }
 }

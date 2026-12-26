@@ -44,8 +44,12 @@ pub enum Arrange {
 /// the melded card's name for a meld card's back label.
 pub(super) struct SidesState {
     pub both: bool,
-    meld: RefCell<Option<(String, Option<(String, MeldHalf)>)>>,
+    meld: RefCell<Option<MeldCache>>,
 }
+
+/// The card [`SidesState::meld`] was looked up for (its name, meld fields
+/// and language), and the melded card's name and half, if found.
+type MeldCache = (String, Option<(String, MeldHalf)>);
 
 impl Default for SidesState {
     fn default() -> Self {

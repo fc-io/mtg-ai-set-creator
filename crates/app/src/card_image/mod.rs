@@ -232,6 +232,7 @@ pub fn view(
 
 /// [`view`] of side `face` (0 the front, 1 a double-faced card's back;
 /// [`card::Card::sides`]).
+#[allow(clippy::too_many_arguments)] // As view_opts: the card, where it's drawn, and GPUI's window and context.
 pub fn view_side(
     card: &Card,
     set: &SetMeta,
@@ -345,7 +346,7 @@ fn view_opts(
         }
         let mut first_wait = false;
         let shown = match image {
-            Some(image) if turns % 4 != 0 => {
+            Some(image) if !turns.is_multiple_of(4) => {
                 let fade = state.arrived(&slot, pw);
                 Shown::Image(turn::turned(&mut state, &slot, image, turns), fade)
             }
@@ -510,13 +511,13 @@ impl State {
         let widths: Vec<u32> = self.sized.keys().filter(|(k, _)| *k == key).map(|(_, w)| *w).collect();
         let pick = match closest_larger(&widths, width) {
             Some(w) => Some(w),
-            None => self.from_full(key, width).or_else(|| widths.iter().max().copied()),
+            None => self.copy_full(key, width).or_else(|| widths.iter().max().copied()),
         };
-        if let Some(w) = pick {
-            if let Some(image) = self.touch(&(key, w)) {
-                self.show(slot.clone(), (key, w));
-                return (Some(image), w == width);
-            }
+        if let Some(w) = pick
+            && let Some(image) = self.touch(&(key, w))
+        {
+            self.show(slot.clone(), (key, w));
+            return (Some(image), w == width);
         }
         let old = self.slots.get(slot).and_then(|old| self.sized.get(old)).map(|sized| sized.image.clone());
         (old, false)
@@ -526,7 +527,7 @@ impl State {
     /// frame has time left; the copy is the full render's size, or `width`
     /// if that is larger (then it's the copy wanted: copies are never
     /// enlarged). Returns its width.
-    fn from_full(&mut self, key: blake3::Hash, width: u32) -> Option<u32> {
+    fn copy_full(&mut self, key: blake3::Hash, width: u32) -> Option<u32> {
         let now = Instant::now();
         if self.sync_frame.is_none_or(|at| now - at > FRAME) {
             self.sync_frame = Some(now);
@@ -591,10 +592,11 @@ impl State {
         let Some(old) = self.slots.insert(slot, key) else {
             return;
         };
-        if old != key && !self.slots.values().any(|shown| *shown == old) {
-            if let Some(sized) = self.sized.get(&old) {
-                self.to_drop.push(sized.image.clone());
-            }
+        if old != key
+            && !self.slots.values().any(|shown| *shown == old)
+            && let Some(sized) = self.sized.get(&old)
+        {
+            self.to_drop.push(sized.image.clone());
         }
     }
 
@@ -626,7 +628,7 @@ fn closest_larger(widths: &[u32], width: u32) -> Option<u32> {
 
 /// An RGBA image as GPUI's `RenderImage`, which wants BGRA.
 fn render_image(mut image: RgbaImage) -> RenderImage {
-    for pixel in image.chunks_exact_mut(4) {
+    for pixel in image.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     RenderImage::new(vec![image::Frame::new(image)])
@@ -751,10 +753,10 @@ impl Job {
                         from = "render";
                         match draw(&self.card, &self.set, &self.root, &self.opts) {
                             Ok(image) => {
-                                if let Some(dir) = &self.disk {
-                                    if let Err(err) = store::save_disk(dir, &self.key, &image) {
-                                        eprintln!("card image cache: {err:#}");
-                                    }
+                                if let Some(dir) = &self.disk
+                                    && let Err(err) = store::save_disk(dir, &self.key, &image)
+                                {
+                                    eprintln!("card image cache: {err:#}");
                                 }
                                 image
                             }

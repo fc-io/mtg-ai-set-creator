@@ -207,7 +207,7 @@ mod tests {
         };
         assert_eq!(ours().len(), 2);
         assert_eq!(allow(&now).unwrap(), Kept::Settings);
-        assert_eq!(ours(), [now.clone()]);
+        assert_eq!(ours(), std::slice::from_ref(&now));
         allow(&now).unwrap();
         assert_eq!(ours(), [now]);
     }

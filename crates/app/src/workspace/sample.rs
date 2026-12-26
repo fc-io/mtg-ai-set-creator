@@ -236,8 +236,8 @@ impl Workspace {
                     .update(cx, |this, cx| {
                         if let Some(dialog) = &this.sample.dialog {
                             dialog.update(cx, |dialog, cx| dialog.progress(done, total, cx));
-                        } else if total > 0 {
-                            this.notice = Some(format!("Downloading the sample set… {}%", done * 100 / total).into());
+                        } else if let Some(percent) = (done * 100).checked_div(total) {
+                            this.notice = Some(format!("Downloading the sample set… {percent}%").into());
                             cx.notify();
                         }
                     })

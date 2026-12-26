@@ -86,7 +86,7 @@ impl RunState {
     /// only extras (a copy and whether after it); `None` when it's empty.
     pub fn end_marker(&self, group: usize) -> Option<(usize, bool)> {
         let copies = self.plan.copies.iter().enumerate().filter(|(_, c)| c.group == group);
-        let last = copies.clone().filter(|(_, c)| c.extra.is_none()).last().map(|(ix, _)| (ix, true));
+        let last = copies.clone().rfind(|(_, c)| c.extra.is_none()).map(|(ix, _)| (ix, true));
         last.or_else(|| copies.clone().next().map(|(ix, _)| (ix, false)))
     }
 
@@ -96,7 +96,9 @@ impl RunState {
             let versions = self.plan.cards[card].versions.get(side)?;
             versions.iter().find(|v| Some(&v.path) == art.as_ref()).map(|v| v.number)
         };
-        let mut arts: Vec<(usize, (Option<u32>, Option<u32>))> = self
+        // Each copy's place in the line, and its front's and back's numbers.
+        type Placed = (usize, (Option<u32>, Option<u32>));
+        let mut arts: Vec<Placed> = self
             .plan
             .copies
             .iter()

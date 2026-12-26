@@ -108,10 +108,10 @@ pub fn set(percent: u32, cx: &mut App) {
     }
     cx.set_global(Zoom(percent));
     let value = percent.to_string();
-    if let Err(err) = settings::set(Key::Zoom, (percent != 100).then_some(value.as_str())) {
-        if !cfg!(test) {
-            eprintln!("mtg-ai-set-creator: couldn't keep the zoom in settings.toml: {err}");
-        }
+    if let Err(err) = settings::set(Key::Zoom, (percent != 100).then_some(value.as_str()))
+        && !cfg!(test)
+    {
+        eprintln!("mtg-ai-set-creator: couldn't keep the zoom in settings.toml: {err}");
     }
     cx.refresh_windows();
 }

@@ -291,9 +291,9 @@ impl CardTab {
         // starts mid-page (beside it, or above it at a row's start).
         let starts = place.group.is_some() && (slot == 0 || places[slot - 1].group != place.group);
         let label = starts.then(|| state.plan.groups[place.group.expect("a booster")].clone());
-        let mid_page = starts && slot % PER_PAGE != 0;
-        let divider_left = mid_page && slot % COLUMNS != 0;
-        let divider_top = mid_page && slot % COLUMNS == 0;
+        let mid_page = starts && !slot.is_multiple_of(PER_PAGE);
+        let divider_left = mid_page && !slot.is_multiple_of(COLUMNS);
+        let divider_top = mid_page && slot.is_multiple_of(COLUMNS);
         let bar = |right: bool| {
             div()
                 .absolute()

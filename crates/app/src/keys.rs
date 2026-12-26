@@ -58,8 +58,7 @@ fn format(spec: &str, mac: bool) -> String {
 fn chord_label(chord: &str, mac: bool) -> String {
     let mut modifiers = Modifiers::default();
     let mut rest = chord;
-    loop {
-        let Some((name, after)) = rest.split_once('-') else { break };
+    while let Some((name, after)) = rest.split_once('-') {
         // The key itself may be "-" ("secondary--").
         if after.is_empty() {
             break;

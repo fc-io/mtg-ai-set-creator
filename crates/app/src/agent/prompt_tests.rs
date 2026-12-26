@@ -278,8 +278,10 @@ fn referenced_files_come_ahead_of_the_open_card() {
 
 #[test]
 fn prompt_lists_target_gaps() {
-    let mut set = card::SetMeta::default();
-    set.targets = Some(card::targets::Targets { size: Some(20), ..Default::default() });
+    let set = card::SetMeta {
+        targets: Some(card::targets::Targets { size: Some(20), ..Default::default() }),
+        ..Default::default()
+    };
     let context = AgentContext { set, ..Default::default() };
     let prompt = user_prompt(&context, &[], "fill gaps");
     assert!(prompt.contains("# The set's goals\n- 20 cards (goals based on Default), basic lands apart"));

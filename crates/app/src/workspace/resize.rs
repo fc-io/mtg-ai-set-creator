@@ -81,6 +81,8 @@ impl Widths {
 /// A width dragged to `wanted`: within [`MIN_WIDTH`]..[`MAX_WIDTH`], and
 /// leaving the center [`MIN_CENTER`] of a `window` wide window beside
 /// `others` (the other dock).
+// Not clamp(): with a NaN width that gives NaN, and the clamp below panics.
+#[allow(clippy::manual_clamp)]
 pub fn clamp_width(wanted: f32, window: f32, others: f32) -> f32 {
     let max = (window - others - MIN_CENTER).min(MAX_WIDTH).max(MIN_WIDTH);
     wanted.clamp(MIN_WIDTH, max)

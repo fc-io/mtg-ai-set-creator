@@ -26,8 +26,12 @@ pub fn find(setting: crate::settings::Key, name: &str, known_places: &[&str]) ->
         vec![name.to_string()]
     };
     std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).flat_map(|dir| names.iter().map(move |name| dir.join(name))).collect())
-        .unwrap_or_else(Vec::new)
+        .map(|path| {
+            std::env::split_paths(&path)
+                .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
         .into_iter()
         .chain(known_places.iter().map(|place| match place.strip_prefix("~/") {
             Some(rest) => home.join(rest),
@@ -89,8 +93,7 @@ fn npm_shim_script(bin: &Path) -> Option<PathBuf> {
 fn shim_script_in(text: &str) -> Option<String> {
     text.split('"')
         .filter_map(|part| part.strip_prefix("%dp0%\\").or_else(|| part.strip_prefix("%~dp0\\")))
-        .filter(|rest| [".js", ".mjs", ".cjs"].iter().any(|ext| rest.to_ascii_lowercase().ends_with(ext)))
-        .last()
+        .rfind(|rest| [".js", ".mjs", ".cjs"].iter().any(|ext| rest.to_ascii_lowercase().ends_with(ext)))
         .map(|rest| rest.replace('\\', std::path::MAIN_SEPARATOR_STR))
 }
 

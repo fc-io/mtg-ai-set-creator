@@ -184,10 +184,10 @@ impl Queue {
     pub fn push(&self, spec: Spec, work: impl FnOnce() + Send + 'static) -> Arc<Ticket> {
         let ticket = Ticket::new();
         let mut inner = self.inner();
-        if spec.class != Class::Background {
-            if let Some(key) = spec.key {
-                inner.queued.retain(|entry| entry.spec.class != Class::Background || entry.spec.key != Some(key));
-            }
+        if spec.class != Class::Background
+            && let Some(key) = spec.key
+        {
+            inner.queued.retain(|entry| entry.spec.class != Class::Background || entry.spec.key != Some(key));
         }
         inner.seq += 1;
         let seq = inner.seq;

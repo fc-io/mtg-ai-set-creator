@@ -131,6 +131,7 @@ fn overlaps(a: &Box2, b: &Box2) -> bool {
 
 /// `image` (side `side` of `card`, `width` wide), with the overlay over
 /// it when it's on.
+#[allow(clippy::too_many_arguments)] // The image, the card it shows, and GPUI's window and context.
 pub fn wrap(
     image: AnyElement,
     card: &Card,

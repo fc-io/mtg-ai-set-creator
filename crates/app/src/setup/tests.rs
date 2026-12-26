@@ -102,5 +102,5 @@ fn pages_render_without_network(cx: &mut TestAppContext) {
     }
     assert!(shown(cx, "setup-github-share"));
     assert!(!shown(cx, "setup-use-Codex"), "one page at a time");
-    assert_eq!(view.read_with(cx, |view, _| view.path().ends_with(TAB_FILE)), true);
+    assert!(view.read_with(cx, |view, _| view.path().ends_with(TAB_FILE)));
 }

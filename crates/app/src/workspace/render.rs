@@ -547,25 +547,6 @@ impl Render for Workspace {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{TitleBarDoubleClick, title_bar_double_click};
-
-    #[test]
-    fn only_a_double_click_on_the_title_bar_acts() {
-        assert_eq!(title_bar_double_click(1), None);
-        assert_eq!(title_bar_double_click(3), None);
-        let expected = if cfg!(target_os = "macos") {
-            Some(TitleBarDoubleClick::System)
-        } else if cfg!(target_os = "linux") {
-            Some(TitleBarDoubleClick::Zoom)
-        } else {
-            None
-        };
-        assert_eq!(title_bar_double_click(2), expected);
-    }
-}
-
 impl Workspace {
     /// The status bar's words about the active tab, and whether they tell
     /// of a problem.
@@ -584,5 +565,24 @@ impl Workspace {
             },
             None => (String::new(), false),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TitleBarDoubleClick, title_bar_double_click};
+
+    #[test]
+    fn only_a_double_click_on_the_title_bar_acts() {
+        assert_eq!(title_bar_double_click(1), None);
+        assert_eq!(title_bar_double_click(3), None);
+        let expected = if cfg!(target_os = "macos") {
+            Some(TitleBarDoubleClick::System)
+        } else if cfg!(target_os = "linux") {
+            Some(TitleBarDoubleClick::Zoom)
+        } else {
+            None
+        };
+        assert_eq!(title_bar_double_click(2), expected);
     }
 }

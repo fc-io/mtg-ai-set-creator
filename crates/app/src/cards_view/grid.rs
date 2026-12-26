@@ -244,6 +244,41 @@ impl Render for CardsView {
     }
 }
 
+/// "⇋" at the bottom right of a card with a back side (the grid shows
+/// its front), the back's name as `names` lists it in its tooltip.
+fn faces_badge(
+    card: &card::Card,
+    names: &card::lang::Locale,
+    ix: usize,
+    colors: &theme::ThemeColors,
+) -> Option<Stateful<Div>> {
+    let back = card.face(1).filter(|_| card.sides() > 1).map(|face| names.name(&face).to_string());
+    let tip: SharedString = match back {
+        Some(name) if !name.is_empty() => format!("Double-faced: the back is {name}").into(),
+        _ if card.sides() > 1 => "Double-faced".into(),
+        _ => return None,
+    };
+    Some(
+        div()
+            .id(("cards-faces", ix))
+            .absolute()
+            .bottom(pt(-2.))
+            .right(pt(-2.))
+            .size(pt(20.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(colors.panel_background)
+            .border_1()
+            .border_color(colors.border)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text)
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child("⇋"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CARD_PADDING, CARD_WIDTH, GAP, SIDE, card_width_for, columns_for, px, resize_rows};
@@ -309,39 +344,4 @@ mod tests {
     fn padded(width: f32) -> usize {
         ((width - 48. + 12.) / (176. * 0.85 + 8. + 12.)).floor() as usize
     }
-}
-
-/// "⇋" at the bottom right of a card with a back side (the grid shows
-/// its front), the back's name as `names` lists it in its tooltip.
-fn faces_badge(
-    card: &card::Card,
-    names: &card::lang::Locale,
-    ix: usize,
-    colors: &theme::ThemeColors,
-) -> Option<Stateful<Div>> {
-    let back = card.face(1).filter(|_| card.sides() > 1).map(|face| names.name(&face).to_string());
-    let tip: SharedString = match back {
-        Some(name) if !name.is_empty() => format!("Double-faced: the back is {name}").into(),
-        _ if card.sides() > 1 => "Double-faced".into(),
-        _ => return None,
-    };
-    Some(
-        div()
-            .id(("cards-faces", ix))
-            .absolute()
-            .bottom(pt(-2.))
-            .right(pt(-2.))
-            .size(pt(20.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .bg(colors.panel_background)
-            .border_1()
-            .border_color(colors.border)
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .text_color(colors.text)
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            .child("⇋"),
-    )
 }

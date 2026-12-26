@@ -148,6 +148,7 @@ impl Workspace {
     /// `text`, the set's cards that use it, and the file moved to
     /// `move_to` if given, as one history commit. Returns the summary
     /// ("Renamed Pack to Herd on 24 cards"), which the status bar shows.
+    #[allow(clippy::too_many_arguments)] // The rename's parts, and GPUI's window and context.
     pub(super) fn rename_keyword(
         &mut self,
         path: &Path,

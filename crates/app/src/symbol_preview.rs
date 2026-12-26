@@ -41,13 +41,16 @@ pub fn is_symbol_file(root: &Path, path: &Path) -> bool {
 
 /// The images drawn, per symbol file, with what they were drawn from.
 #[derive(Default)]
-struct Drawn(RefCell<HashMap<PathBuf, (Option<FileStamp>, blake3::Hash, Vec<Arc<RenderImage>>)>>);
+struct Drawn(RefCell<HashMap<PathBuf, DrawnFile>>);
+
+/// A symbol file's stamp and hash when drawn, and its images.
+type DrawnFile = (Option<FileStamp>, blake3::Hash, Vec<Arc<RenderImage>>);
 
 impl Global for Drawn {}
 
 /// An RGBA image as GPUI's `RenderImage`, which wants BGRA.
 fn render_image(mut image: image::RgbaImage) -> Arc<RenderImage> {
-    for pixel in image.chunks_exact_mut(4) {
+    for pixel in image.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![image::Frame::new(image)]))

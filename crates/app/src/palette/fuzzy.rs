@@ -144,7 +144,7 @@ mod tests {
     fn ranked<'a>(query: &str, texts: &[&'a str]) -> Vec<&'a str> {
         let mut matched: Vec<(i32, &str)> =
             texts.iter().filter_map(|text| Some((fuzzy_match(query, text)?.score, *text))).collect();
-        matched.sort_by(|a, b| b.0.cmp(&a.0));
+        matched.sort_by_key(|&(score, _)| std::cmp::Reverse(score));
         matched.into_iter().map(|(_, text)| text).collect()
     }
 
