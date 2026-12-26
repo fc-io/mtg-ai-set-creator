@@ -10,38 +10,13 @@
 //! "columns": [[12, 40], [], ["Plains"]]}, "side": {...}}`: copy IDs, and
 //! the English names of added basics.
 use super::{Draft, Id, deck::BASICS};
+use crate::deck_columns::{self, Stack};
+pub use crate::deck_columns::{MAX_COLUMNS, Sort};
 use crate::{Card, stats};
 use anyhow::{Result, ensure};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashSet;
-
-/// The most columns an area keeps; a longer layout's extra columns are
-/// merged into its last.
-pub const MAX_COLUMNS: usize = 16;
-
-/// How an area's columns were laid out.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Sort {
-    /// By mana value, 0 to 6+, then lands.
-    #[default]
-    Cost,
-    /// White, blue, black, red, green, multicolor, colorless, then lands.
-    Color,
-    /// Arranged by hand.
-    Custom,
-}
-
-impl Sort {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Cost => "By mana cost",
-            Self::Color => "By color",
-            Self::Custom => "Custom",
-        }
-    }
-}
 
 /// A card in a column: a copy from the pool, or the stack of one kind of
 /// added basic land (an index into [`BASICS`]) with all its copies.
@@ -49,6 +24,15 @@ impl Sort {
 pub enum Slot {
     Card(Id),
     Basic(usize),
+}
+
+impl Stack for Slot {
+    fn basic(&self) -> Option<usize> {
+        match *self {
+            Self::Basic(i) => Some(i),
+            Self::Card(_) => None,
+        }
+    }
 }
 
 impl Serialize for Slot {
@@ -103,10 +87,12 @@ impl From<RawArea> for Area {
             RawSlot::Basic(name) => BASICS.iter().position(|b| *b == name).map(Slot::Basic),
             RawSlot::Other(_) => None,
         };
-        Self {
-            sort: raw.sort.map(Lenient::or_default).unwrap_or_default(),
-            columns: raw.columns.into_iter().map(|col| col.into_iter().filter_map(slot).collect()).collect(),
-        }
+        // Limited arranges no area freely: a free one reads as the default.
+        let sort = match raw.sort.map(Lenient::or_default).unwrap_or_default() {
+            Sort::Free => Sort::default(),
+            sort => sort,
+        };
+        Self { sort, columns: raw.columns.into_iter().map(|col| col.into_iter().filter_map(slot).collect()).collect() }
     }
 }
 
@@ -120,7 +106,7 @@ pub struct Area {
 
 impl Area {
     fn find(&self, slot: Slot) -> Option<(usize, usize)> {
-        self.columns.iter().enumerate().find_map(|(c, col)| col.iter().position(|s| *s == slot).map(|i| (c, i)))
+        deck_columns::find(&self.columns, &slot)
     }
     fn slots(&self) -> impl Iterator<Item = Slot> + '_ {
         self.columns.iter().flatten().copied()
@@ -168,33 +154,14 @@ impl Layout {
         let mut out = Layout::default();
         for is_main in [true, false] {
             let from = self.area(is_main);
-            let mut columns: Vec<Vec<Slot>> = from
-                .columns
-                .iter()
-                .map(|col| {
-                    col.iter()
-                        .copied()
-                        .filter(|&slot| {
-                            let fits = match slot {
-                                Slot::Card(id) => {
-                                    id < d.deal.copies.len()
-                                        && if is_main {
-                                            main.contains(&id)
-                                        } else {
-                                            pool.contains(&id) && !main.contains(&id)
-                                        }
-                                }
-                                Slot::Basic(i) => is_main && i < BASICS.len() && basics[i] > 0,
-                            };
-                            fits && seen.insert(slot)
-                        })
-                        .collect()
-                })
-                .collect();
-            if columns.len() > MAX_COLUMNS {
-                let extra: Vec<Slot> = columns.drain(MAX_COLUMNS..).flatten().collect();
-                columns[MAX_COLUMNS - 1].extend(extra);
-            }
+            let fits = |slot: &Slot| match *slot {
+                Slot::Card(id) => {
+                    id < d.deal.copies.len()
+                        && if is_main { main.contains(&id) } else { pool.contains(&id) && !main.contains(&id) }
+                }
+                Slot::Basic(i) => is_main && i < BASICS.len() && basics[i] > 0,
+            };
+            let columns = deck_columns::kept(&from.columns, fits, &mut seen);
             *out.area_mut(is_main) = Area { sort: from.sort, columns };
         }
         // Missing cards, in the deck's order, then the pool's.
@@ -225,95 +192,40 @@ impl Layout {
     /// at the end if there is none), and other cards to the last column
     /// with a spell.
     fn add(&mut self, d: &Draft, main: bool, slot: Slot) {
-        let area = self.area_mut(main);
-        let land = |s: &Slot| match *s {
-            Slot::Card(id) => stats::is_land(d.deal.card(id)),
-            Slot::Basic(_) => true,
-        };
-        let column = if land(&slot) {
-            let lands = area
-                .columns
-                .iter()
-                .position(|col| col.iter().any(|s| matches!(s, Slot::Basic(_))))
-                .or_else(|| area.columns.iter().position(|col| !col.is_empty() && col.iter().all(land)));
-            if lands.is_none() && area.columns.iter().any(|col| !col.is_empty()) && area.columns.len() < MAX_COLUMNS {
-                area.columns.push(Vec::new());
-                Some(area.columns.len() - 1)
-            } else {
-                lands
-            }
-        } else {
-            area.columns.iter().rposition(|col| col.iter().any(|s| !land(s)))
-        }
-        .or_else(|| area.columns.iter().rposition(|col| !col.is_empty()));
-        match column {
-            Some(c) => area.columns[c].push(slot),
-            None if area.columns.is_empty() => area.columns.push(vec![slot]),
-            None => area.columns[0].push(slot),
-        }
+        let land = |s: &Slot| matches!(*s, Slot::Card(id) if stats::is_land(d.deal.card(id)));
+        deck_columns::place_new(&mut self.area_mut(main).columns, slot, land);
+    }
+}
+
+/// A drafted copy's card; an added basic has none here.
+fn card_of<'d>(d: &'d Draft, slot: &Slot) -> Option<&'d Card> {
+    match *slot {
+        Slot::Card(id) => Some(d.deal.card(id)),
+        Slot::Basic(_) => None,
     }
 }
 
 /// Which column of a sort a card goes in: 0–6+ or by color, lands last.
+#[cfg(test)]
 fn group(card: &Card, sort: Sort) -> usize {
-    if stats::is_land(card) {
-        return 7;
-    }
-    match sort {
-        Sort::Color => match crate::mana::colors(&card.colour_costs())[..] {
-            [] => 6,
-            [color] => color as usize,
-            _ => 5,
-        },
-        _ => card.mana_value().min(6) as usize,
-    }
+    deck_columns::group(Some(card), sort)
 }
 
 /// A sorted column's heading, from its first card: "2", "6+", "White",
 /// "Multicolor", "Lands". A custom column has none.
 pub fn heading(d: &Draft, sort: Sort, first: Slot) -> Option<String> {
-    let group = match first {
-        Slot::Basic(_) => 7,
-        Slot::Card(id) => group(d.deal.card(id), sort),
-    };
-    Some(match (sort, group) {
-        (Sort::Custom, _) => return None,
-        (_, 7) => "Lands".into(),
-        (Sort::Cost, 6) => "6+".into(),
-        (Sort::Cost, n) => n.to_string(),
-        (Sort::Color, n) => {
-            ["White", "Blue", "Black", "Red", "Green", "Multicolor", "Colorless"].get(n).copied()?.into()
-        }
-    })
+    deck_columns::heading(sort, deck_columns::group_of(&first, sort, |s| card_of(d, s)))
 }
 
 /// `slots` in the sort's columns, leaving out empty ones. Within a column,
 /// by color then name (by cost) or mana value then name (by color); added
 /// basics after drafted lands.
-fn sorted(d: &Draft, mut slots: Vec<Slot>, sort: Sort) -> Vec<Vec<Slot>> {
-    let key = |slot: &Slot| -> (usize, bool, usize, String, usize) {
-        match *slot {
-            Slot::Card(id) => {
-                let card = d.deal.card(id);
-                let other =
-                    if sort == Sort::Color { card.mana_value().min(6) as usize } else { group(card, Sort::Color) };
-                (group(card, sort), false, other, card.name.clone(), id)
-            }
-            Slot::Basic(i) => (7, true, i, String::new(), 0),
-        }
+fn sorted(d: &Draft, slots: Vec<Slot>, sort: Sort) -> Vec<Vec<Slot>> {
+    let tie = |slot: &Slot, card: Option<&Card>| {
+        let id = if let Slot::Card(id) = *slot { id } else { 0 };
+        (card.map(|card| card.name.clone()).unwrap_or_default(), id)
     };
-    slots.sort_by_cached_key(key);
-    let mut columns: Vec<Vec<Slot>> = Vec::new();
-    let mut last = None;
-    for slot in slots {
-        let g = key(&slot).0;
-        if last != Some(g) {
-            columns.push(Vec::new());
-            last = Some(g);
-        }
-        columns.last_mut().unwrap().push(slot);
-    }
-    columns
+    deck_columns::sorted(slots, sort, |s| card_of(d, s), tie)
 }
 
 impl Draft {
@@ -353,12 +265,7 @@ impl Draft {
         self.layout.area_mut(from_main).columns[from_column].remove(from_index);
         let area = self.layout.area_mut(main);
         area.sort = Sort::Custom;
-        let column = column.min(area.columns.len()).min(MAX_COLUMNS - 1);
-        if column == area.columns.len() {
-            area.columns.push(Vec::new());
-        }
-        let col = &mut area.columns[column];
-        col.insert(index.min(col.len()), slot);
+        deck_columns::insert_at(&mut area.columns, slot, column, index);
         let source = self.layout.area(from_main);
         if from_main != main && source.sort != Sort::Custom {
             let columns = sorted(self, source.slots().collect(), source.sort);
