@@ -106,6 +106,7 @@ impl GameView {
     }
 
     /// Name, life, player counters and the three piles of one seat.
+    #[allow(clippy::too_many_arguments)] // A seat's game, state and layout, and GPUI's window and context.
     fn player(
         &self,
         game: &Game,

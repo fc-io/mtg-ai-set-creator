@@ -71,7 +71,7 @@ fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
     table.update(cx, |v, cx| v.run(cx, |v, cx| v.delete_listed(&first, 1, cx)));
     assert!(table.read_with(cx, |v, _| v.error.is_none()));
     assert!(!file(&first).exists(), "moved to the archive");
-    assert_eq!(listed(&table, cx), [second.clone()]);
+    assert_eq!(listed(&table, cx), std::slice::from_ref(&second));
     let (notice, undo) = table.read_with(cx, |v, _| (v.notice.clone(), v.undoable().cloned()));
     let undo = undo.expect("Undo offered");
     // Named as its row names it, with its decks and when it started.
@@ -84,7 +84,7 @@ fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
     assert_eq!(notice, format!("Deleted {named}: Undo brings it back."));
     let recently =
         table.read_with(cx, |v, _| v.deleted.iter().map(|e| e.card.clone().unwrap_or_default()).collect::<Vec<_>>());
-    assert_eq!(recently, [named.clone()], "the same under Recently Deleted");
+    assert_eq!(recently, std::slice::from_ref(&named), "the same under Recently Deleted");
     let first_entry = undo.entry;
 
     table.update(cx, |v, cx| {
@@ -98,7 +98,7 @@ fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
     assert_eq!(table.read_with(cx, |v, _| v.deleted.len()), 2, "both under Recently Deleted");
 
     table.update(cx, |v, cx| v.run(cx, |v, cx| v.restore_listed(&undo.entry, cx)));
-    assert_eq!(listed(&table, cx), [second.clone()]);
+    assert_eq!(listed(&table, cx), std::slice::from_ref(&second));
     assert!(table.read_with(cx, |v, _| v.notice.starts_with("Restored ") && v.notice.contains("(Burn against Green")));
     assert!(table.read_with(cx, |v, _| v.undoable().is_none()), "no Undo of a restore");
     table.update(cx, |v, cx| v.run(cx, |v, cx| v.restore_listed(&first_entry, cx)));

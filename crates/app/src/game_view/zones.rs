@@ -208,11 +208,12 @@ impl GameView {
             .child(div().relative().child(face).child(count))
             .child(div().text_size(rems(0.58)).text_color(c.text_muted).child(zone_name(zone)))
             .cursor_pointer();
-        if zone != Zone::Library && mode == Mode::Live {
-            if let Some(id) = top {
-                let drag = Drag { game: game.id.clone(), ids: vec![id], name: "A card".into() };
-                el = el.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()));
-            }
+        if zone != Zone::Library
+            && mode == Mode::Live
+            && let Some(id) = top
+        {
+            let drag = Drag { game: game.id.clone(), ids: vec![id], name: "A card".into() };
+            el = el.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()));
         }
         el = el.on_click(cx.listener(move |v, e: &ClickEvent, _, cx| {
             cx.stop_propagation();

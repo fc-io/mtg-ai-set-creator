@@ -384,9 +384,9 @@ impl GameView {
             DeckChoice::Build { draft, seat } => self.builds.iter().any(|b| &b.draft == draft && b.seat == *seat),
             DeckChoice::Saved(_) => self.library.is_some(),
         };
-        for seat in 0..SEATS {
-            if !valid(&self.setup.decks[seat]) {
-                self.setup.decks[seat] = DeckChoice::Quick;
+        for deck in &mut self.setup.decks {
+            if !valid(deck) {
+                *deck = DeckChoice::Quick;
             }
         }
         self.refresh_saved_decks();

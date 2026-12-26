@@ -482,7 +482,11 @@ fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mu
         v.close_draft(&d.id, cx).unwrap();
         assert!(v.job.is_none() && !v.busy && v.current.is_none() && v.epoch > epoch);
         // The reply, coming late, finds no draft to change.
-        assert!(v.change(cx, |d| Ok(d.watched.push(0))).is_err());
+        let late = v.change(cx, |d| {
+            d.watched.push(0);
+            Ok(())
+        });
+        assert!(late.is_err());
         let saved = draft::store::read(&root, &d.id).unwrap();
         assert!(saved.closed);
         assert_eq!((saved.picks, saved.watched), (d.picks.clone(), d.watched.clone()));
@@ -491,7 +495,7 @@ fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mu
         assert_eq!(v.closed.len(), 1);
         v.reopen_draft(&d.id, cx).unwrap();
         assert!(v.closed.is_empty());
-        assert_eq!(v.history, [d.clone()]);
+        assert_eq!(v.history, std::slice::from_ref(&d));
         assert_eq!(draft::store::read(&root, &d.id).unwrap(), d);
         // An LLM draft reopens paused, as any from Home.
         v.activate(v.history[0].clone(), true);

@@ -333,7 +333,10 @@ pub(crate) fn model_menu(
         .dropdown_menu(move |menu, _, _| model_items(menu, &entries, pick.clone()))
 }
 
-fn model_items(mut menu: PopupMenu, entries: &[BotModel], pick: std::rc::Rc<dyn Fn(Choice, &mut App)>) -> PopupMenu {
+/// What a model menu's item does when chosen.
+type Pick = std::rc::Rc<dyn Fn(Choice, &mut App)>;
+
+fn model_items(mut menu: PopupMenu, entries: &[BotModel], pick: Pick) -> PopupMenu {
     let mut engine = None;
     for entry in entries {
         if engine != Some(entry.engine) {

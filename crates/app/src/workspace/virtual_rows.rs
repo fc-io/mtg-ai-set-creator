@@ -37,6 +37,7 @@ pub(super) fn play_mode_of(label: &str) -> Option<crate::draft_view::Mode> {
 }
 
 impl Workspace {
+    #[allow(clippy::too_many_arguments)] // A row's place, path and selection states, and GPUI's context.
     pub(super) fn render_virtual_row(
         &self,
         ix: usize,

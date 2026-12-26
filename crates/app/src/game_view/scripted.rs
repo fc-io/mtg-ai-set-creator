@@ -17,11 +17,14 @@ pub(crate) enum Reply {
     Held(oneshot::Receiver<Result<String>>),
 }
 
+/// An answer for a request the script doesn't cover.
+type Answer = Box<dyn Fn(&Request) -> Result<String>>;
+
 pub(crate) struct Scripted {
     model: Option<String>,
     replies: RefCell<VecDeque<Reply>>,
     /// Answers for whatever the script doesn't cover.
-    answer: Option<Box<dyn Fn(&Request) -> Result<String>>>,
+    answer: Option<Answer>,
     /// Every request asked for, in order.
     pub asked: RefCell<Vec<Request>>,
     /// The model each went to.

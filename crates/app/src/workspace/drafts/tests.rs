@@ -376,7 +376,7 @@ fn a_constructed_game_plays_the_librarys_decks_and_is_committed_there(cx: &mut T
     assert_eq!(decks, ["Ann", "Bo"]);
     settle(cx);
     let file = format!("games/{}.json", game.id);
-    assert!(library.history().unwrap().file_log(&file, 0, 10).unwrap().len() >= 1);
+    assert!(!library.history().unwrap().file_log(&file, 0, 10).unwrap().is_empty());
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
     assert!(!dir.path().join("games").exists(), "nothing written in the set");
 }
