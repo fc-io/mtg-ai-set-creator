@@ -193,43 +193,12 @@ impl AgentPanel {
         cx.notify();
     }
 
-    fn toggle_chat_list(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_chat_list(&mut self, cx: &mut Context<Self>) {
         self.chat_list = match (&self.chat_list, &self.root) {
             (None, Some(root)) => Some(threads::list(root)),
             _ => None,
         };
         cx.notify();
-    }
-
-    /// The header's "Chats" and "New chat" buttons.
-    pub(super) fn render_chat_buttons(&self, cx: &mut Context<Self>) -> Div {
-        let open = self.chat_list.is_some();
-        let colors = theme::colors(cx);
-        // Other chats waiting for an answer, or with one not read yet.
-        let running = self.background.iter().filter(|chat| chat.run.is_some()).count();
-        let note = match (running, self.unread.len()) {
-            (0, 0) => None,
-            (0, _) => Some(div().text_color(colors.border_focused).child("●")),
-            (n, _) => Some(thinking(Some(n), self.dots).text_color(colors.text_placeholder)),
-        };
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_0p5()
-            .child(
-                header_button("agent-chats", if open { "Chats ▴" } else { "Chats ▾" }, cx)
-                    .children(note)
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1()
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_chat_list(cx))),
-            )
-            .child(
-                header_button("agent-new-chat", "+ New chat", cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.new_chat(cx))),
-            )
     }
 
     /// The set's past chats under the header, while open: the title (its
@@ -320,23 +289,10 @@ impl AgentPanel {
 
 /// "thinking…" (with how many chats, `n`), its dots moving in a box of
 /// their own so nothing beside it moves.
-fn thinking(n: Option<usize>, dots: usize) -> Div {
+pub(super) fn thinking(n: Option<usize>, dots: usize) -> Div {
     let label = match n {
         Some(n) => format!("{n} thinking"),
         None => "thinking".to_string(),
     };
     div().flex().flex_row().child(label).child(div().w(px(12.)).child(".".repeat(dots % 4)))
-}
-
-fn header_button(id: &'static str, label: &'static str, cx: &App) -> Stateful<Div> {
-    let colors = theme::colors(cx);
-    div()
-        .id(id)
-        .px_1p5()
-        .py_0p5()
-        .rounded(px(4.))
-        .text_color(colors.text_muted)
-        .cursor_pointer()
-        .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
-        .child(label)
 }

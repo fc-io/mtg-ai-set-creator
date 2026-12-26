@@ -22,6 +22,9 @@ mod chats;
 mod context;
 #[cfg(test)]
 mod context_tests;
+mod header;
+#[cfg(test)]
+mod header_tests;
 #[cfg(test)]
 mod job_tests;
 #[cfg(test)]
@@ -769,40 +772,7 @@ impl Render for AgentPanel {
             .flex_col()
             .size_full()
             .bg(colors.panel_background)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .h(px(32.))
-                    .px_3()
-                    .border_b_1()
-                    .border_color(colors.border_variant)
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1()
-                            .min_w_0()
-                            .child(div().text_color(colors.text).child("Agent"))
-                            .child(self.render_chat_buttons(cx)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1()
-                            .min_w_0()
-                            .text_color(colors.text_placeholder)
-                            .child(div().size(px(6.)).rounded_full().bg(colors.border_focused))
-                            .child(self.render_model_menu(cx))
-                            .children(self.render_effort_menu(cx)),
-                    ),
-            )
+            .child(self.render_header(cx))
             .children(self.render_custom(cx))
             .children(self.render_chat_list(cx))
             .child(

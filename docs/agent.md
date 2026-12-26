@@ -623,7 +623,8 @@ an empty one isn't saved at all.
 - **+ New chat** in the panel's header starts an empty one; **Chats ▾**
   lists the set's past chats, newest first, with how many messages they
   have and when they were last used. Click one to open it; **×** deletes
-  it (the file is removed, not archived).
+  it (the file is removed, not archived). In a narrow panel they are
+  **+** and an icon, named in their tooltips.
 - Each chat has its own answer on its way: switching chats (Chats ▾, +
   New chat) doesn't stop it. The chat waits in the background (in
   memory, its messages saved as usual) and the answer lands in it and in
@@ -1088,6 +1089,11 @@ backend setting (`MTG_AGENT` overrides it):
 | `stub` | The stub: no LLM, understands a few fixed phrasings ("help" lists them; "wait 5" answers after 5 seconds, to try chats waiting in the background; "make 30 test cards" comes in three rounds and "make 380 test cards" in 32, to try [Big requests](#big-requests)) |
 
 ### Switching models
+
+The header (`agent/panel/header.rs`) is laid out for the panel's width: a
+long model name is cut, with the whole of it in its tooltip, then
+"+ New chat" becomes "+", and further down "Agent", the word "Chats" and
+the menus' carets go, so nothing overlaps at the narrowest.
 
 The header's model button (`agent/panel/model_menu.rs`) opens a menu of
 each installed backend and its models (`agent/models.rs`). It is kept

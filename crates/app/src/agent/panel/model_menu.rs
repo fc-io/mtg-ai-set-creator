@@ -11,13 +11,14 @@
 //! [`models::EFFORTS`], picked and remembered the same way. The helper
 //! has none, nor a `claude` too old for `--effort`.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{Sizable as _, menu::PopupMenu};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::AgentPanel;
+use super::header::menu_button;
 use crate::agent::models::{self, Available, Choice, Engine};
 use crate::theme;
 
@@ -103,16 +104,20 @@ impl AgentPanel {
         cx.notify();
     }
 
-    /// The header's model button and its menu.
-    pub(super) fn render_model_menu(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The header's model button and its menu; `max` is its width when
+    /// its label has to be cut, which the tooltip then says whole.
+    pub(super) fn render_model_menu(
+        &self,
+        label: String,
+        caret: bool,
+        max: Option<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let available = self.available();
         let current = self.current_choice();
         let this = cx.entity().downgrade();
-        Button::new("agent-model")
-            .label(self.model_label())
-            .ghost()
-            .xsmall()
-            .dropdown_caret(true)
+        menu_button("agent-model", label.clone(), caret, max)
+            .when(max.is_some(), |button| button.tooltip(label))
             .dropdown_menu(move |menu, window, cx| {
                 model_items(menu, &available, current.as_ref(), this.clone(), window, cx)
             })
@@ -140,9 +145,14 @@ impl AgentPanel {
     }
 
     /// The header's reasoning effort button and its menu, if the shown
-    /// chat's backend takes one.
-    pub(super) fn render_effort_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let label = self.effort_label()?;
+    /// chat's backend takes one ([`Self::effort_label`]).
+    pub(super) fn render_effort_menu(
+        &self,
+        label: String,
+        caret: bool,
+        max: Option<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let choice = self.current_choice()?;
         let entries = effort_entries(&choice, self.codex_effort().as_deref());
         let tip = match choice.effort.as_str() {
@@ -151,11 +161,7 @@ impl AgentPanel {
         };
         let this = cx.entity().downgrade();
         Some(
-            Button::new("agent-effort")
-                .label(label)
-                .ghost()
-                .xsmall()
-                .dropdown_caret(true)
+            menu_button("agent-effort", label, caret, max)
                 .tooltip(tip)
                 .dropdown_menu(move |mut menu, _, _| {
                     menu = menu.label("Reasoning effort");
