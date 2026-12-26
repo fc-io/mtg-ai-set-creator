@@ -20,6 +20,15 @@ note what's left of it.
   opponents after the deck is built. Later: per-seat model
   selection, named guide snapshots, and separate foil and art versions in
   the draft preview.
+- Draft bots' [thinking level and speed](docs/play-mode.md#thinking-level-and-speed):
+  built and tested with fake catalogs and argument builders, never yet
+  against a provider. Check a live draft at Fast on Codex
+  (`service_tier="priority"`) and on Claude (`--fast-mode on` under `-p`
+  with `--setting-sources ""`: does print mode take it, and does it bill
+  as extra usage?). Next: the same speed menu in the agent panel's header
+  (the shared `agent::model_options` already has `Speed`, `offer` and
+  `speed_args`; the panel's backends would pass them), and in the game
+  table's LLM bot, which keeps only a model label today.
 - The game table's LLM bot, judge, coach and review
   ([Games](docs/play-mode.md#games)): built and tested with a scripted
   transport, never yet against a provider. Play a live game against

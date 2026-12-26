@@ -19,7 +19,10 @@ Rendering, Recent Sets, GitHub and Advanced.
 - The Reasoning effort row is a dropdown of **Default** ("Default
   (Codex: high, from its config)", else "Default (Codex: xhigh)") and
   each effort; the header's effort button sets it too
-  ([agent.md](agent.md#reasoning-effort)).
+  ([agent.md](agent.md#reasoning-effort)). It is also the Draft
+  Simulator's **Default** thinking level; a draft can pick its own level
+  and speed at setup
+  ([play-mode.md](play-mode.md#thinking-level-and-speed)).
 - **Reset** beside a value takes it out of the file, back to its default.
 - The Agent and Art sections show what is in use and what is installed:
   "Codex CLI found (0.170.0), signed in with ChatGPT, image generation

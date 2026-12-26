@@ -137,11 +137,41 @@ A Booster draft has opponents: choose who drafts against you.
   the menu beside **LLM bots**, from the same list the agent panel's model
   menu shows; it starts on the agent's default model, at your usual
   reasoning effort. The draft keeps that model to its end, whatever the
-  default is meanwhile.
+  default is meanwhile. Beside it are the
+  [thinking level and speed](#thinking-level-and-speed).
 - **Non-LLM bots** score cards by colors, curve and deck fit, offline and
   free, and explain each pick. They're the only choice until an AI is set
   up; New event then links to **Set Up AI…**, which opens that page in an
   editor window (the plain line when no editor window is open).
+
+### Thinking level and speed
+
+Two menus beside the bots' model set how every request of the draft is
+asked, picks and builds alike. Each lists only what the model's CLI says
+the model has, and the draft keeps both to its end, with its model
+(`effort` and `speed` in `drafts/<id>.json`). Home and the draft table
+show them after the model ("Codex · gpt-6.3-astra · high · Fast").
+
+- **Thinking** is the reasoning effort, as in the agent panel
+  ([agent.md](agent.md#reasoning-effort)). **Default** is what the bots
+  used before there was a choice: the Reasoning effort setting, else the
+  CLI's default (Codex's configured one, else `xhigh`), and adds no flag
+  of its own. Codex lists the levels its model catalog gives the model;
+  Claude all five, if its CLI takes `--effort`.
+- **Speed** is **Standard** unless you pick otherwise, with no flag at
+  all. **Fast** and **Ultrafast** appear only when the CLI says the model
+  has them; when it has neither, the button is grayed out and its tooltip
+  says why.
+  - **Codex**: the speed tiers its model catalog (`codex debug models`)
+    lists for the model; a tier named Fast (id `priority` today) is Fast,
+    one with the id `ultrafast` Ultrafast. Sent as
+    `-c service_tier="<id>"`. Codex's default model counts only when its
+    config names it.
+  - **Claude**: Claude Code's fast mode (`--fast-mode on`, Claude Code
+    2.1.352 or later), for a full model id (`claude-opus-5-5`, not the
+    alias `opus`) that Claude's own model list (`~/.claude.json`) prices
+    in fast mode. On a subscription it **may use extra usage credits**,
+    which the menu says. Claude has no Ultrafast.
 
 Each LLM seat has a different preference, not assigned colors. On each
 pick it gets its own visible cards, pool, relevant keyword text and latest

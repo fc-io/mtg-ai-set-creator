@@ -1532,7 +1532,9 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `open:.mtg/drafts-view,wait:500,simulator` (or `key:cmd-shift-d`) to open
 Play Mode on the editor's set and target its window, `play` to open it as
 from no editor (the set it drafted in last; a fresh `MTG_PLAY_DIR` has
-none), `play:home`, `play:setup`, `play:set=<n>`, `play:games`,
+none), `play:home`, `play:setup`, `play:bots-demo` or `play:bots-demo=<engine:model>`
+(LLM bots on made-up models, to look at the thinking and speed menus with
+no CLI), `play:set=<n>`, `play:games`,
 `play:constructed`, `play:decks` and `play:closed` to move around in it
 without aiming clicks (`DraftView::screenshot_play`), `editor` to return
 to the editor,

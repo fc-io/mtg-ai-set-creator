@@ -1133,7 +1133,8 @@ open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.
 
 Draft Booster against seven LLM bots (one model, picked from the agent's
-list) or Non-LLM bots, or build alone from six-pack Sealed or Arena (45
+list, with its [thinking level and speed](play-mode.md#thinking-level-and-speed))
+or Non-LLM bots, or build alone from six-pack Sealed or Arena (45
 picks, one of three cards each time), from the set’s booster file, or
 all its print runs as one pile.
 Hover a card for a large preview (marked if edited since the deal),
