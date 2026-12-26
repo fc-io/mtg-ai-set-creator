@@ -285,6 +285,10 @@ for the app's own checks), `same_spells`, `lands_fit` (each basic within
 lost) and `new_decks`. Every deck case also checks that the set's files are
 as they were, byte for byte. Run them with `--tag deck`.
 
+First run (2026-12-26, Codex `gpt-6.3-astra` at `xhigh`, one run each):
+100 on all three, without a repair round, in 13 to 24 s and 19 to 23k
+input tokens.
+
 ## Memory
 
 The `memory` cases need what the agent remembers of a set rather than

@@ -722,4 +722,25 @@ echo '{"type":"turn.completed"}'"#,
         assert_eq!(events.take(&other), None);
         assert!(events.messages.is_empty(), "a status isn't part of the answer");
     }
+
+    /// In Constructed the same run has the deck instructions and the two
+    /// tools over the open format, and never a set's.
+    #[test]
+    fn constructed_gets_its_instructions_and_its_formats_tools() {
+        let run = |play| {
+            let options = Options { tools: true, play: Some(play), ..Options::default() };
+            args(options, Path::new("/tmp/play"), Vec::new(), &Mode::New).join("\n")
+        };
+        let text = run("SWE + NOR");
+        for part in [
+            "[\"mcp\",\"--play\",\"/tmp/play\",\"--format\",\"SWE + NOR\"]",
+            "enabled_tools=[\"read_card\",\"search_cards\"]",
+            "create_deck",
+            "sandbox\nread-only",
+        ] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
+        assert!(!text.contains("\"--set\"") && !text.contains("create_card"), "{text}");
+        assert!(!run("").contains("--format"), "with no format open, every format's cards");
+    }
 }

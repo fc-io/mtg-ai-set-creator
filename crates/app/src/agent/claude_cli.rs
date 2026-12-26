@@ -576,6 +576,21 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         assert!(isolated(&off));
     }
 
+    /// In Constructed: the deck instructions, and the two tools over the
+    /// open format.
+    #[test]
+    fn constructed_gets_its_instructions_and_its_formats_tools() {
+        let library = std::path::Path::new("/tmp/play");
+        let server = crate::agent::tools::Server::for_request(library, Some("SWE + NOR")).unwrap();
+        assert_eq!(server.args, ["mcp", "--play", "/tmp/play", "--format", "SWE + NOR"]);
+        let options = Options { model: "opus", effort: None, tools: Some(&server), play: true };
+        let args = args(options, &Mode::New, "new-id");
+        let after = |flag: &str| &args[args.iter().position(|arg| arg == flag).unwrap() + 1];
+        assert_eq!(after("--allowedTools"), "mcp__mtg_set__read_card,mcp__mtg_set__search_cards");
+        let system = after("--system-prompt");
+        assert!(system.contains("create_deck") && !system.contains("create_card"), "{system}");
+    }
+
     #[test]
     fn tool_use_sets_the_status_and_the_next_text_is_a_paragraph() {
         let mut events = Events::default();
