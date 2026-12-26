@@ -90,7 +90,16 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items(Virtual::Cards).iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
-    assert_eq!(super::virtual_rows::menu_items(Virtual::Drafts), &[("Open Play Mode", false)]);
+    assert_eq!(
+        super::virtual_rows::menu_items(Virtual::Drafts),
+        &[("Open Play Mode", false), ("Open Play Mode – Limited", false), ("Open Play Mode – Constructed", false)]
+    );
+    use crate::draft_view::Mode;
+    let modes: Vec<_> = super::virtual_rows::menu_items(Virtual::Drafts)
+        .iter()
+        .map(|(label, _)| super::virtual_rows::play_mode_of(label))
+        .collect();
+    assert_eq!(modes, [None, Some(Mode::Limited), Some(Mode::Constructed)]);
     // Opened from the tree's rows (as a click does) or the commands.
     workspace.update_in(cx, |this, window, cx| this.open_path(rows[at + 1].clone(), window, cx));
     workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));

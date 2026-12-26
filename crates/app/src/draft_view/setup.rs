@@ -211,7 +211,7 @@ impl DraftView {
             Format::Arena => format!("Matching history for {} of {} cards", deal.arena_ranked, deal.cards.len()),
         };
         let mut info =
-            row().child(heading(deal.name.clone())).child(detail).child(note(format!("Seed {}", deal.seed), cx));
+            row().child(heading(deal_title(&deal))).child(detail).child(note(format!("Seed {}", deal.seed), cx));
         if self.selected.is_some() {
             info = info.child(button(cx, "shuffle", "Reshuffle", false, |v, _| {
                 v.prepare(Some(chrono::Utc::now().timestamp_micros() as u64));
@@ -290,6 +290,17 @@ impl DraftView {
         ))
         .child(row().child(button(cx, "start", start, true, |v, cx| v.start(cx)).test_support()))
         .when(self.format == Format::Booster && self.selected.is_some(), |el| el.child(self.batch_panel(cx)))
+    }
+}
+
+/// What the setup page's deal is called: a Booster draft's packs by their
+/// source ("Draft night"); Sealed's pool and Arena's offers as what they
+/// are, from that source ("Sealed pool · Draft night").
+pub(super) fn deal_title(deal: &Deal) -> String {
+    match deal.format {
+        Format::Booster => deal.name.clone(),
+        Format::Sealed => format!("Sealed pool   ·   {}", deal.name),
+        Format::Arena => format!("Arena offers   ·   {}", deal.name),
     }
 }
 

@@ -152,6 +152,13 @@ fn items(
 /// stays when the titles fold.
 pub const PLAY_MODE: &str = "Play Mode";
 
+/// The Play Mode button's right-click menu: Play Mode in a mode, skipping
+/// its start screen, as the app menu's items of the same names.
+pub const PLAY_MODES: [(&str, crate::draft_view::Mode); 2] = [
+    ("Play Mode – Limited", crate::draft_view::Mode::Limited),
+    ("Play Mode – Constructed", crate::draft_view::Mode::Constructed),
+];
+
 /// Roughly how wide the titles are drawn: whether they fit in `room`, or
 /// the bar folds them into one ☰ button. The Play Mode button is drawn
 /// either way: `room` leaves it out ([`play_mode_width`]).

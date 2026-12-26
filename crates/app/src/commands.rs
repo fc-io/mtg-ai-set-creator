@@ -689,6 +689,9 @@ pub static COMMANDS: &[Command] = &[
     // Play Mode's own window (workspace/drafts.rs). Windows and Linux draw
     // it as a button of its own in the bar (`menu_bar.rs`), not in a menu.
     command("App: Play Mode", When::Always, || Box::new(OpenDrafts)).menu(AppMenu, 7).separated(),
+    // The same window, skipping its start screen.
+    command("App: Play Mode – Limited", When::Always, || Box::new(OpenPlayLimited)).menu(AppMenu, 8),
+    command("App: Play Mode – Constructed", When::Always, || Box::new(OpenPlayConstructed)).menu(AppMenu, 9),
     command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).separated().label("Settings…"),
     command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
     // Edit: the text fields' own actions, so menu-only.

@@ -219,8 +219,10 @@ Filters tab and "View: Clear Filters" clears both.
 
 ## Play Mode
 
-- ⌘⇧D (Ctrl+Shift+D): open Play Mode, or bring it forward, from any
-  window ([play-mode.md](play-mode.md)).
+- ⌘⇧D (Ctrl+Shift+D): open Play Mode on its start screen, or bring it
+  forward as it is, from any window ([play-mode.md](play-mode.md)). Play
+  Mode – Limited and Play Mode – Constructed (app menu, command palette)
+  have no keys.
 - ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
 - ⌘W: close the Play Mode window; everything in it is saved.
 - D during picks: hide or show the deck and statistics.

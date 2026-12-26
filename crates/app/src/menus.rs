@@ -278,6 +278,8 @@ Card Set Creator
   About Card Set Creator (with AI integration)
   ---
   Play Mode
+  Play Mode – Limited
+  Play Mode – Constructed
   ---
   Settings…
   ---

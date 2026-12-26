@@ -551,3 +551,48 @@ fn the_window_asks_each_page_before_it_closes_and_any_page_may_hold_it(cx: &mut 
     assert!(cx.simulate_close(), "closes once every page lets it");
     assert_eq!(asked.get(), 2);
 }
+
+/// Play Mode – Limited and Play Mode – Constructed (the app menu, the
+/// command palette, the project tree's row, the bar button's right-click
+/// menu) skip the start screen; plain Play Mode opens on it, and once
+/// Play Mode is open, brings it forward as it is.
+#[gpui_kit::test]
+fn play_mode_limited_and_constructed_skip_the_start_screen(cx: &mut TestAppContext) {
+    use crate::draft_view::Mode;
+    use crate::workspace::{OpenDrafts, OpenPlayConstructed, OpenPlayLimited};
+    let _library = library();
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    cx.update(|_, cx| crate::workspace::bind_keys(cx));
+    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| play_mode(cx).and_then(|(_, view)| view.read(cx).mode()));
+    let dispatch = |action: Box<dyn gpui_kit::Action>, cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| {
+            this.focus_handle(cx).focus(window, cx);
+            window.dispatch_action(action, cx);
+        });
+        cx.run_until_parked();
+    };
+    dispatch(Box::new(OpenDrafts), cx);
+    assert!(cx.update(|_, cx| play_mode(cx)).is_some());
+    assert_eq!(mode(cx), None, "plain Play Mode: the start screen");
+    dispatch(Box::new(OpenPlayLimited), cx);
+    assert_eq!(mode(cx), Some(Mode::Limited));
+    dispatch(Box::new(OpenDrafts), cx);
+    assert_eq!(mode(cx), Some(Mode::Limited), "plain Play Mode leaves it as it is");
+    dispatch(Box::new(OpenPlayConstructed), cx);
+    assert_eq!(mode(cx), Some(Mode::Constructed));
+
+    // A new window, opened in a mode, skips the start screen too.
+    cx.update(|_, cx| play_mode(cx).unwrap().0).update(cx, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| play_mode(cx)).is_none());
+    dispatch(Box::new(OpenPlayLimited), cx);
+    assert_eq!(mode(cx), Some(Mode::Limited));
+
+    // Listed beside Play Mode in the app menu (and so in the palette).
+    let menus = crate::menus::dump(&Default::default());
+    assert!(menus.contains("Play Mode\n") && menus.contains("Play Mode – Limited\n"), "{menus}");
+    assert!(menus.contains("Play Mode – Constructed\n"), "{menus}");
+    let modes: Vec<_> = crate::menu_bar::PLAY_MODES.iter().map(|(label, mode)| (*label, *mode)).collect();
+    assert_eq!(modes, [("Play Mode – Limited", Mode::Limited), ("Play Mode – Constructed", Mode::Constructed)]);
+}

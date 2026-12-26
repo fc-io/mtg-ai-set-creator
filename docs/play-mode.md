@@ -13,6 +13,13 @@ Sealed or Arena event, and play the decks on a paper-style table.
 - Everywhere: `⌘⇧D` (Ctrl+Shift+D), **Play Mode** in a set's project tree
   (under `set.toml`) and **App: Play Mode** in the command palette.
 
+Plain **Play Mode** opens on its start screen. **Play Mode – Limited** and
+**Play Mode – Constructed** skip it: they are beside Play Mode in the app
+menu, in the command palette (**App: Play Mode – Limited**, **App: Play
+Mode – Constructed**), in the right-click menu of the project tree's Play
+Mode row and, on Windows and Linux, of the menu bar's Play Mode button.
+Once Play Mode is open, plain Play Mode brings it forward as it is.
+
 Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
 while editor windows switch sets or close, until you close it (`⌘W`) or

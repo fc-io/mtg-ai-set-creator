@@ -18,7 +18,7 @@ use card::print_run::{self, Folder};
 use gpui_kit::*;
 
 use super::{CloseActiveTab, MinimizeWindow, ResetZoom, Workspace, ZoomIn, ZoomOut, ZoomWindow, switcher};
-use crate::draft_view::{DraftEvent, DraftView, Play};
+use crate::draft_view::{DraftEvent, DraftView, Mode, Play};
 use crate::{theme, zoom};
 
 mod placement;
@@ -84,8 +84,25 @@ fn candidates(editors: &[PathBuf]) -> Vec<card::play::Candidate> {
 /// Opens Play Mode, or brings it to the front. `set` (an editor's) is the
 /// set to draft in when the window opens, or when Play Mode has none yet;
 /// with `switch`, also when it drafts in another (Simulate Draft).
-/// `editors` are the sets editor windows have open.
+/// `editors` are the sets editor windows have open. With `mode`, Play Mode
+/// goes to it, skipping the start screen ([`DraftView::open_mode`]);
+/// without, a new window starts there and an open one stays as it is.
 fn open(
+    set: Option<PathBuf>,
+    switch: bool,
+    editors: Vec<PathBuf>,
+    display: Option<std::rc::Rc<dyn PlatformDisplay>>,
+    mode: Option<Mode>,
+    cx: &mut App,
+) -> anyhow::Result<Entity<DraftView>> {
+    let view = open_window(set, switch, editors, display, cx)?;
+    if mode.is_some() {
+        view.update(cx, |view, cx| view.open_mode(mode, cx));
+    }
+    Ok(view)
+}
+
+fn open_window(
     set: Option<PathBuf>,
     switch: bool,
     editors: Vec<PathBuf>,
@@ -116,8 +133,13 @@ fn open(
 /// Opens Play Mode from no editor (its own window's keys, the screenshot
 /// script): the set it drafted in last.
 pub(crate) fn open_play_mode(cx: &mut App) {
+    open_play_mode_in(None, cx);
+}
+
+/// As [`open_play_mode`], in `mode` (none: as Play Mode itself opens).
+pub(crate) fn open_play_mode_in(mode: Option<Mode>, cx: &mut App) {
     let editors = switcher::open_sets(None, cx);
-    if let Err(err) = open(None, false, editors, None, cx) {
+    if let Err(err) = open(None, false, editors, None, mode, cx) {
         eprintln!("mtg-ai-set-creator: can't open Play Mode: {err:#}");
     }
 }
@@ -125,7 +147,13 @@ pub(crate) fn open_play_mode(cx: &mut App) {
 impl Workspace {
     /// Play Mode, drafting in this window's set if it opens now.
     pub(super) fn open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_play_mode(false, window, cx);
+        self.show_play_mode(false, None, window, cx);
+    }
+
+    /// Play Mode in `mode`, skipping its start screen (Play Mode – Limited,
+    /// Play Mode – Constructed).
+    pub(super) fn open_drafts_in(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_play_mode(false, Some(mode), window, cx);
     }
 
     /// Simulate Draft goes to setup in this set: the booster file's, else
@@ -135,12 +163,18 @@ impl Workspace {
         if !self.has_set_open() {
             return;
         }
-        if let Some(view) = self.show_play_mode(true, window, cx) {
+        if let Some(view) = self.show_play_mode(true, Some(Mode::Limited), window, cx) {
             view.update(cx, |view, cx| view.setup(print_run::stem_of(path), folder == Folder::Boosters, cx));
         }
     }
 
-    fn show_play_mode(&mut self, switch: bool, window: &Window, cx: &mut Context<Self>) -> Option<Entity<DraftView>> {
+    fn show_play_mode(
+        &mut self,
+        switch: bool,
+        mode: Option<Mode>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<DraftView>> {
         let set = self.has_set_open().then(|| self.root(cx));
         if set.is_some() {
             // Setup reads runs, booster files and cards straight from disk.
@@ -148,7 +182,7 @@ impl Workspace {
         }
         let mut editors = switcher::open_sets(Some(&cx.entity()), cx);
         editors.splice(0..0, set.clone());
-        match open(set, switch, editors, window.display(cx), cx) {
+        match open(set, switch, editors, window.display(cx), mode, cx) {
             Ok(view) => Some(view),
             Err(err) => {
                 self.notice = Some(format!("Can't open Play Mode: {err}").into());
@@ -287,6 +321,8 @@ pub(super) fn bind_keys(cx: &mut App) {
     ]);
     // Where no editor takes it: Play Mode's own window.
     cx.on_action(|_: &super::OpenDrafts, cx| open_play_mode(cx));
+    cx.on_action(|_: &super::OpenPlayLimited, cx| open_play_mode_in(Some(Mode::Limited), cx));
+    cx.on_action(|_: &super::OpenPlayConstructed, cx| open_play_mode_in(Some(Mode::Constructed), cx));
     crate::game_view::bind_keys(cx);
 }
 

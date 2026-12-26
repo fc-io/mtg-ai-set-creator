@@ -18,8 +18,21 @@ use crate::theme;
 /// new tab. Nothing that would rename, move or delete a file.
 pub(super) fn menu_items(v: Virtual) -> &'static [(&'static str, bool)] {
     match v {
-        Virtual::Drafts => &[("Open Play Mode", false)],
+        Virtual::Drafts => &[("Open Play Mode", false), (PLAY_LIMITED, false), (PLAY_CONSTRUCTED, false)],
         _ => &[("Open", false), ("Open in New Tab", true)],
+    }
+}
+
+/// Play Mode's row's items that skip its start screen.
+const PLAY_LIMITED: &str = "Open Play Mode – Limited";
+const PLAY_CONSTRUCTED: &str = "Open Play Mode – Constructed";
+
+/// The mode a menu item of Play Mode's row opens Play Mode in, if any.
+pub(super) fn play_mode_of(label: &str) -> Option<crate::draft_view::Mode> {
+    match label {
+        PLAY_LIMITED => Some(crate::draft_view::Mode::Limited),
+        PLAY_CONSTRUCTED => Some(crate::draft_view::Mode::Constructed),
+        _ => None,
     }
 }
 
@@ -129,9 +142,10 @@ impl Workspace {
                     let (workspace, path) = (workspace.clone(), path.clone());
                     menu = menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
                         workspace
-                            .update(cx, |this, cx| match new_tab {
-                                true => this.open_in_new_tab(path.clone(), window, cx),
-                                false => this.open_path(path.clone(), window, cx),
+                            .update(cx, |this, cx| match (play_mode_of(label), new_tab) {
+                                (Some(mode), _) => this.open_drafts_in(mode, window, cx),
+                                (None, true) => this.open_in_new_tab(path.clone(), window, cx),
+                                (None, false) => this.open_path(path.clone(), window, cx),
                             })
                             .ok();
                     }));

@@ -33,6 +33,7 @@ mod table;
 pub(crate) use home::DECKS_TAB;
 pub(crate) use sets::Play;
 pub(crate) use setup::model_menu;
+pub(crate) use start::Mode;
 
 pub const TAB_FILE: &str = ".mtg/drafts-view";
 pub enum DraftEvent {

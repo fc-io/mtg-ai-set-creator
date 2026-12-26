@@ -129,6 +129,13 @@ fn new_event_lists_only_the_formats_and_each_opens_its_own_setup(cx: &mut TestAp
         // A pack size for a pile, but Arena's offers are always three.
         assert_eq!(shown(cx, ("size", 12usize)), format != Format::Arena, "{format:?}");
         assert_eq!(shown(cx, ("sampling", 0usize)), format == Format::Arena, "{format:?}");
+        let title = read(window, cx, |v| v.preview.as_ref().map(super::setup::deal_title));
+        let want = match format {
+            Format::Booster => "All print runs",
+            Format::Sealed => "Sealed pool   ·   All print runs",
+            Format::Arena => "Arena offers   ·   All print runs",
+        };
+        assert_eq!(title.as_deref(), Some(want));
     }
 }
 

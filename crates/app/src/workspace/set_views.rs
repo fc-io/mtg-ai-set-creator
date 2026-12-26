@@ -24,7 +24,10 @@ use crate::set_cards::SetCards;
 use crate::set_overview::{CardsFocus, OverviewEvent, SetOverview};
 use crate::shown_cards::ShownCards;
 
-actions!(workspace, [OpenCards, OpenCreatures, OpenDrafts, OpenManaCosts, OpenIssues]);
+actions!(
+    workspace,
+    [OpenCards, OpenCreatures, OpenDrafts, OpenPlayLimited, OpenPlayConstructed, OpenManaCosts, OpenIssues]
+);
 
 /// A virtual entry of the file tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -327,6 +330,12 @@ impl Workspace {
     pub(super) fn set_view_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         el.on_action(cx.listener(|this, _: &OpenCards, window, cx| this.open_cards(CardsFocus::Filter, window, cx)))
             .on_action(cx.listener(|this, _: &OpenDrafts, window, cx| this.open_drafts(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenPlayLimited, window, cx| {
+                this.open_drafts_in(crate::draft_view::Mode::Limited, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &OpenPlayConstructed, window, cx| {
+                this.open_drafts_in(crate::draft_view::Mode::Constructed, window, cx)
+            }))
             .on_action(cx.listener(|this, _: &OpenIssues, window, cx| this.open_issues(window, cx)))
             .on_action(
                 cx.listener(|this, _: &OpenCreatures, window, cx| this.open_compare(Kind::Creatures, window, cx)),

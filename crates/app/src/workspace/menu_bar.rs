@@ -15,7 +15,7 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::actions::{SelectLeft, SelectRight};
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -368,40 +368,61 @@ impl Workspace {
 
     /// The bar's Play Mode button: never folded into ☰, so Play Mode is
     /// one click away on Windows and Linux as it is in macOS's app menu.
+    /// Its right-click menu has the app menu's Play Mode – Limited and
+    /// Play Mode – Constructed, which skip the start screen.
     fn render_play_mode_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
-        let tip: SharedString =
-            format!("Drafts, games and decks ({})", menu_bar::shortcut(&super::OpenDrafts, cx)).into();
+        let tip: SharedString = format!(
+            "Drafts, games and decks ({}). Right-click for Limited or Constructed",
+            menu_bar::shortcut(&super::OpenDrafts, cx)
+        )
+        .into();
+        let workspace = cx.entity().downgrade();
+        // Its right-click menu wraps it: an observed element takes none.
         div()
-            .id("menu-bar-play-mode")
-            .occlude()
+            .id("menu-bar-play-mode-menu")
             .flex()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .ml_2()
-            .h(px(22.))
-            .px_2()
-            .rounded(px(4.))
-            .border_1()
-            .border_color(colors.border)
-            .text_color(colors.text_accent)
-            .hover(|el| el.bg(colors.ghost_element_hover))
-            .cursor_pointer()
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                    if this.menu_bar.open.is_some() || this.menu_bar.keyboard.is_some() {
-                        this.close_bar_menu(window, cx);
-                    }
-                    this.open_drafts(window, cx);
-                }),
+            .child(
+                div()
+                    .id("menu-bar-play-mode")
+                    .occlude()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .ml_2()
+                    .h(px(22.))
+                    .px_2()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(colors.border)
+                    .text_color(colors.text_accent)
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .cursor_pointer()
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                            if this.menu_bar.open.is_some() || this.menu_bar.keyboard.is_some() {
+                                this.close_bar_menu(window, cx);
+                            }
+                            this.open_drafts(window, cx);
+                        }),
+                    )
+                    .child("▶")
+                    .child(menu_bar::PLAY_MODE)
+                    .test_support(),
             )
-            .child("▶")
-            .child(menu_bar::PLAY_MODE)
-            .test_support()
+            .context_menu(move |mut menu, _, _| {
+                for (label, mode) in menu_bar::PLAY_MODES {
+                    let workspace = workspace.clone();
+                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        workspace.update(cx, |this, cx| this.open_drafts_in(mode, window, cx)).ok();
+                    }));
+                }
+                menu
+            })
     }
 }
