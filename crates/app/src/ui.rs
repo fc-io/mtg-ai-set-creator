@@ -95,6 +95,27 @@ pub fn redraw_at_new_width<V: 'static>(
     }
 }
 
+/// Play Mode's pages' layout: a wrapping row of items, centered.
+pub fn row() -> Div {
+    div().flex().flex_row().flex_wrap().gap_2().items_center()
+}
+
+/// Items one under another.
+pub fn stack() -> Div {
+    div().flex().flex_col().gap_2().min_w_0()
+}
+
+/// A bordered panel of items one under another.
+pub fn panel(cx: &App) -> Div {
+    let c = theme::colors(cx);
+    stack().rounded(pt(7.)).border_1().border_color(c.border).bg(c.panel_background).p_3()
+}
+
+/// A line of small, muted text.
+pub fn note(text: impl Into<SharedString>, cx: &App) -> Div {
+    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(theme::colors(cx).text_muted).child(text.into())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;

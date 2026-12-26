@@ -104,7 +104,12 @@ impl DeckView {
                 let (from_part, _, _, slot) = self.stack_at(from)?;
                 let (to_part, column, index, _) = self.stack_at(to)?;
                 let stem = self.open.as_ref().map(|open| open.stem.clone()).unwrap_or_default();
-                self.drop_on(&area::Drag { stem, from: Some(from_part), slot }, to_part, Some((column, index)), cx)
+                self.drop_on(
+                    &area::Drag { owner: stem, from: Some(from_part), slot },
+                    to_part,
+                    Some((column, index)),
+                    cx,
+                )
             }
             "free" => {
                 let (at, to) = arg.split_once('@').context("Write area:n@x/y.")?;

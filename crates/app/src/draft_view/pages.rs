@@ -24,19 +24,7 @@ pub(super) fn button(
         cx.notify();
     }))
 }
-pub(super) fn row() -> Div {
-    div().flex().flex_row().flex_wrap().gap_2().items_center()
-}
-pub(super) fn stack() -> Div {
-    div().flex().flex_col().gap_2().min_w_0()
-}
-pub(super) fn panel(cx: &App) -> Div {
-    let c = theme::colors(cx);
-    stack().rounded(pt(7.)).border_1().border_color(c.border).bg(c.panel_background).p_3()
-}
-pub(super) fn note(s: impl Into<SharedString>, cx: &App) -> Div {
-    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(theme::colors(cx).text_muted).child(s.into())
-}
+pub(super) use crate::ui::{note, panel, row, stack};
 pub(super) fn heading(s: impl Into<SharedString>) -> Div {
     div().text_size(pt(16.)).font_weight(FontWeight::SEMIBOLD).child(s.into())
 }

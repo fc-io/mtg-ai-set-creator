@@ -50,6 +50,7 @@ mod commands;
 mod compare_view;
 mod console;
 mod constructed_view;
+mod deck_sections;
 mod deck_view;
 mod draft_view;
 mod dropdown;

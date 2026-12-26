@@ -171,7 +171,7 @@ pub struct DeckView {
     /// the preview are laid out for.
     width: std::rc::Rc<std::cell::Cell<f32>>,
     /// Where each free section's cards were last drawn, for a drop's place.
-    pub(crate) free_bounds: std::rc::Rc<std::cell::RefCell<HashMap<Part, Bounds<Pixels>>>>,
+    pub(crate) free_bounds: crate::deck_sections::FreeBounds,
     /// The card the preview shows: the last one hovered.
     pub(crate) hover: Option<Shown>,
     /// The card under the pointer now, for a narrow pane's preview.
@@ -809,22 +809,7 @@ pub(crate) fn button(
     }))
 }
 
-pub(crate) fn row() -> Div {
-    div().flex().flex_row().flex_wrap().gap_2().items_center()
-}
-
-pub(crate) fn stack() -> Div {
-    div().flex().flex_col().gap_2().min_w_0()
-}
-
-pub(crate) fn panel(cx: &App) -> Div {
-    let c = theme::colors(cx);
-    stack().rounded(pt(7.)).border_1().border_color(c.border).bg(c.panel_background).p_3()
-}
-
-pub(crate) fn note(text: impl Into<SharedString>, cx: &App) -> Div {
-    div().text_size(theme::TEXT_UI_SM_SIZE).text_color(theme::colors(cx).text_muted).child(text.into())
-}
+pub(crate) use crate::ui::{note, panel, row, stack};
 
 pub(crate) fn heading(text: impl Into<SharedString>) -> Div {
     div().text_size(pt(15.)).font_weight(FontWeight::SEMIBOLD).child(text.into())

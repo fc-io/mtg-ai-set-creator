@@ -165,7 +165,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         let d = v.current.clone().unwrap();
         let main: Vec<Id> = d.pool(0)[..20].to_vec();
         v.edit_deck(cx, |b| b.main = main.clone()).unwrap();
-        let drag = |slot| Drag { draft: d.id.clone(), slot };
+        let drag = |slot| Drag { owner: d.id.clone(), from: None, slot };
         let d = on_disk(v);
         assert_eq!(d.layout.main.sort, Sort::Cost);
         let columns = d.layout.main.columns.clone();
@@ -206,7 +206,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         v.move_card(id, true, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
         // A drag from another draft does nothing.
-        let stray = Drag { draft: "other".into(), slot: bottom };
+        let stray = Drag { owner: "other".into(), from: None, slot: bottom };
         v.drop_card(&stray, false, 0, 0, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
     });
@@ -225,7 +225,7 @@ fn sorting_then_dragging_makes_an_area_custom_and_the_layout_survives_reopening(
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Color));
         let card = d.layout.side.columns[1][0];
-        v.drop_card(&Drag { draft: d.id.clone(), slot: card }, false, 0, 0, cx).unwrap();
+        v.drop_card(&Drag { owner: d.id.clone(), from: None, slot: card }, false, 0, 0, cx).unwrap();
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Custom));
         v.navigate(Page::History);
@@ -281,7 +281,7 @@ fn added_basics_are_stacks_in_the_main_deck_that_never_go_to_the_sideboard(cx: &
         let lands = d.layout.main.columns.last().unwrap();
         assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
         assert_eq!(v.count(&d, Slot::Basic(0)), 9);
-        let drag = Drag { draft: d.id.clone(), slot: Slot::Basic(3) };
+        let drag = Drag { owner: d.id.clone(), from: None, slot: Slot::Basic(3) };
         v.drop_card(&drag, true, 0, 0, cx).unwrap();
         assert_eq!(on_disk(v).layout.main.columns[0][0], Slot::Basic(3));
         assert!(v.drop_card(&drag, false, 0, 0, cx).is_err(), "basics stay in the main deck");
