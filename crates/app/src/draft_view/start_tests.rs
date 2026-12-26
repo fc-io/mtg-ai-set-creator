@@ -93,11 +93,15 @@ fn each_mode_has_its_own_menu(cx: &mut TestAppContext) {
 
     click(cx, "play-mode-start");
     click(cx, "mode-constructed");
-    assert_eq!(menu(window, cx), [super::DECKS_TAB, "Games"]);
-    click(cx, ("tab", 1usize));
+    assert_eq!(menu(window, cx), ["← Home", "Decks", "Games"]);
+    assert_eq!(read(window, cx, |v| v.page), Page::Decks, "the formats and decks");
+    click(cx, ("tab", 2usize));
     assert_eq!(read(window, cx, |v| (v.page, v.games_of)), (Page::Game, super::sets::Games::Constructed));
     assert_eq!(read(window, cx, |v| v.mode()), Some(Mode::Constructed));
-    assert_eq!(menu(window, cx), [super::DECKS_TAB, "Games"], "no limited page in Constructed's menu");
+    assert_eq!(menu(window, cx), ["← Home", "Decks", "Games"], "no limited page in Constructed's menu");
+    // Home: back to the start.
+    click(cx, ("tab", 0usize));
+    assert_eq!(read(window, cx, |v| v.mode()), None);
 }
 
 #[gpui_kit::test]

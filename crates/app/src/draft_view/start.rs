@@ -57,13 +57,12 @@ impl DraftView {
         cx.notify();
     }
 
-    /// Constructed, skipping the start screen: the one entry point the
-    /// Constructed view hangs on. Until that view lands, the Constructed
-    /// Decks page. Unless Play Mode is in Constructed already.
+    /// Constructed, skipping the start screen: its view of formats and
+    /// decks on the Decks page (`crate::constructed_view`).
     pub(crate) fn open_constructed_mode(&mut self, cx: &mut Context<Self>) {
-        if self.mode() != Some(Mode::Constructed) {
+        if self.page != Page::Decks {
             self.leave_games(cx);
-            self.open_decks(None, cx);
+            self.navigate(Page::Decks);
         }
         cx.notify();
     }
@@ -111,10 +110,8 @@ impl DraftView {
                 tabs
             }
             Some(Mode::Constructed) => {
-                let mut tabs = vec![];
-                if self.library().is_some() {
-                    tabs.push((Page::Decks, home::DECKS_TAB));
-                }
+                // Home: back to the start screen; Decks: the formats and decks.
+                let mut tabs = vec![(Page::Start, "← Home"), (Page::Decks, "Decks")];
                 if self.constructed.is_some() {
                     tabs.push((Page::Game, "Games"));
                 }
@@ -134,10 +131,8 @@ impl DraftView {
         match (page, self.mode()) {
             (Page::Game, Some(Mode::Limited)) => self.open_games(cx),
             (Page::Game, _) => self.open_constructed_games(cx),
-            (Page::Decks, _) => {
-                self.leave_games(cx);
-                self.open_decks(None, cx);
-            }
+            (Page::Start, _) => self.open_start(cx),
+            (Page::Decks, _) => self.open_constructed_mode(cx),
             _ if self.page != page => {
                 self.leave_games(cx);
                 self.navigate(page);

@@ -1,10 +1,14 @@
-//! The deck area: the main deck and the sideboard, each a row of columns
-//! of overlapping cards (each card's title shows, the last one whole), as
-//! the draft's deck builder has them. A card's copies are one stack with
-//! its count and − / + on it. Sorted by mana cost or by color, or
-//! arranged by dragging: up or down a column, to another column, to an
-//! empty one (there is always one at the end) or between the main deck
-//! and the sideboard (one copy moves); any drag makes that area custom.
+//! The deck's three sections: the main deck, the sideboard and the cards
+//! of interest, each a row of columns of overlapping cards (each card's
+//! title shows, the last one whole), as the draft's deck builder has them,
+//! or (**Free**) cards placed anywhere. A card's copies are one stack with
+//! its count and − / + on it. A section is sorted by mana value or by
+//! color, or arranged by dragging: up or down a column, to another column,
+//! to an empty one (there is always one at the end), anywhere in a free
+//! section, or to another section (one copy moves); a drag in a sorted
+//! section makes it **Columns**. A card dragged from the format's card
+//! overview (in another pane) lands where it is dropped, one copy more
+//! ([`PoolDrag`]). Each section adds and removes ordinary basic lands.
 //! Where each stack sits is the deck file's `[layout]`
 //! (`card::decks::DeckLayout`).
 use super::menu::Target;
@@ -12,7 +16,7 @@ use super::*;
 use card::decks::{self, DeckLayout, Sort};
 use gpui_kit::prelude::FluentBuilder as _;
 
-/// A stack, or a card of the pool, being dragged.
+/// A stack of the deck being dragged.
 #[derive(Clone)]
 pub(crate) struct Drag {
     /// The deck open when the drag started.
@@ -20,6 +24,35 @@ pub(crate) struct Drag {
     /// The part it comes from; `None` from the pool.
     pub from: Option<Part>,
     pub slot: Slot,
+}
+
+/// A card of a format's card overview being dragged (onto a deck in the
+/// sidebar, or a section of a deck's preview): one copy more where it
+/// lands.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PoolDrag {
+    /// Its key, `SWE:shock`.
+    pub key: String,
+    /// The format whose overview it comes from.
+    pub folder: String,
+    /// What follows the pointer: the card, as the overview drew it.
+    pub card: Option<std::sync::Arc<card::Card>>,
+    pub look: Option<(PathBuf, card::SetMeta)>,
+}
+
+impl Render for PoolDrag {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (Some(card), Some((root, meta))) = (&self.card, &self.look) else {
+            return div()
+                .px_2()
+                .py_1()
+                .rounded(px(4.))
+                .bg(theme::colors(cx).element_background)
+                .child(self.key.clone());
+        };
+        let image = crate::card_image::view(card, meta, root, px(120.), "pool-drag", window, cx);
+        div().opacity(0.85).shadow_lg().child(image)
+    }
 }
 
 /// What follows the pointer while dragging: the card itself.
@@ -61,6 +94,28 @@ fn part_id(part: Part) -> &'static str {
 }
 
 impl DeckView {
+    /// A card of the overview dropped on `to`, at a column and position
+    /// or (`None`) where the section puts it: one copy more.
+    pub(crate) fn drop_pool(
+        &mut self,
+        drag: &PoolDrag,
+        to: Part,
+        at: Option<(usize, usize)>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let slot = Slot::Card(drag.key.clone());
+        self.edit(cx, |deck, cards| deck.drop_copy(None, &slot, to, at, cards))
+    }
+
+    /// Where the pointer is in the free section `part`, in points at 100%,
+    /// for a card held by its middle top.
+    fn free_point(&self, part: Part, width: f32, window: &Window, cx: &App) -> (f32, f32) {
+        let z = crate::zoom::get(cx);
+        let bounds = self.free_bounds.borrow().get(&part).copied().unwrap_or_default();
+        let at = window.mouse_position() - bounds.origin;
+        ((f32::from(at.x) - width / 2.) / z, (f32::from(at.y) - 12. * z) / z)
+    }
+
     /// `drag` dropped on `to`, at a column and position or (`None`) where
     /// the area puts it.
     pub(crate) fn drop_on(
@@ -90,7 +145,7 @@ impl DeckView {
             let columns = &layout.area(part).columns;
             columns.len() + usize::from(columns.last().is_none_or(|col: &Vec<Slot>| !col.is_empty()))
         };
-        let n = count(Part::Main).max(count(Part::Sideboard)).max(5) as f32;
+        let n = Part::ALL.into_iter().map(count).max().unwrap_or(0).max(5) as f32;
         let gap = 8. * z;
         let fits = ((available + gap) / (112. * z + gap)).floor().max(1.);
         let per_row = n.min(fits);
@@ -225,12 +280,18 @@ impl DeckView {
                 }
                 cx.notify();
             }))
+            .on_drop(cx.listener(move |v, drag: &PoolDrag, _, cx| {
+                if let Err(err) = v.drop_pool(drag, part, Some((column, index)), cx) {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.notify();
+            }))
             .on_click({
                 let slot = slot.clone();
                 cx.listener(move |v, e: &ClickEvent, _, cx| {
                     // A double-click moves one copy across.
                     if e.click_count() == 2 && matches!(slot, Slot::Card(_)) {
-                        let to = if part == Part::Main { Part::Sideboard } else { Part::Main };
+                        let to = super::menu::other(part);
                         if let Err(err) = v.edit(cx, |deck, cards| deck.drop_copy(Some(part), &slot, to, None, cards)) {
                             v.error = Some(format!("{err:#}"));
                         }
@@ -256,33 +317,35 @@ impl DeckView {
             .flex_1()
             .min_h(px(height))
             .rounded(pt(5.))
-            .drag_over::<Drag>(move |s, drag: &Drag, _, _| {
-                if part == Part::Sideboard && matches!(drag.slot, Slot::Basic(_)) {
-                    s
-                } else {
-                    s.bg(c.ghost_element_hover)
-                }
-            })
+            .drag_over::<Drag>(move |s, _, _, _| s.bg(c.ghost_element_hover))
+            .drag_over::<PoolDrag>(move |s, _, _, _| s.bg(c.ghost_element_hover))
             .on_drop(cx.listener(move |v, drag: &Drag, _, cx| {
                 if let Err(err) = v.drop_on(drag, part, Some((column, index)), cx) {
                     v.error = Some(format!("{err:#}"));
                 }
                 cx.notify();
             }))
+            .on_drop(cx.listener(move |v, drag: &PoolDrag, _, cx| {
+                if let Err(err) = v.drop_pool(drag, part, Some((column, index)), cx) {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.notify();
+            }))
     }
 
-    /// The main deck's added basics: − n Plains + …, and Suggest Lands.
-    fn basics_row(&self, cx: &mut Context<Self>) -> Div {
+    /// A section's added basics: − n Plains + … (the main deck's are what
+    /// a game shuffles up).
+    fn basics_row(&self, part: Part, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
-        let counts = open.deck.basics.counts();
+        let counts = open.deck.basics_of(part).counts();
         let mut lands = row().gap_2().child(note("Basics", cx));
         for (i, count) in counts.into_iter().enumerate() {
             let slot = Slot::Basic(i);
-            let step = |label: &'static str, delta: i32, id: (&'static str, usize)| {
+            let step = |label: &'static str, delta: i32, id: &'static str| {
                 let slot = slot.clone();
-                button(cx, id, label, false, move |v, cx| {
+                button(cx, (SharedString::from(format!("{id}-{}", part_id(part))), i), label, false, move |v, cx| {
                     v.edit(cx, |deck, _| {
-                        deck.add_slot(Part::Main, &slot, delta);
+                        deck.add_slot(part, &slot, delta);
                         Ok(())
                     })
                 })
@@ -291,9 +354,9 @@ impl DeckView {
             lands = lands.child(
                 row()
                     .gap_1()
-                    .child(step("−", -1, ("basic-minus", i)))
+                    .child(step("−", -1, "basic-minus"))
                     .child(format!("{count} {}", decks::basic_name(i)))
-                    .child(step("+", 1, ("basic-plus", i))),
+                    .child(step("+", 1, "basic-plus")),
             );
         }
         lands
@@ -308,6 +371,26 @@ impl DeckView {
         })
     }
 
+    /// A section's header: its title and count, how it is laid out.
+    fn area_header(&self, part: Part, sort: Sort, total: usize, cx: &mut Context<Self>) -> Div {
+        let mut header = row().child(heading(format!("{} · {total}", part.title()))).child(note("Sort", cx));
+        for (i, (label, choice)) in
+            [("Mana value", Sort::Cost), ("Color", Sort::Color), ("Columns", Sort::Custom), ("Free", Sort::Free)]
+                .into_iter()
+                .enumerate()
+        {
+            let id = (SharedString::from(format!("sort-{}", part_id(part))), i);
+            header = header.child(button(cx, id, label, sort == choice, move |v, cx| v.sort_area(part, choice, cx)));
+        }
+        if part == Part::Main {
+            header =
+                header
+                    .child(div().flex_1())
+                    .child(button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx)));
+        }
+        header
+    }
+
     fn area(
         &self,
         layout: &DeckLayout,
@@ -319,31 +402,45 @@ impl DeckView {
         let Some(open) = &self.open else { return div().id("no-area") };
         let c = theme::colors(cx);
         let area = layout.area(part);
-        let total = match part {
-            Part::Main => open.deck.main_count(),
-            _ => open.deck.part_count(part),
+        let header = self.area_header(part, area.sort, open.deck.part_count(part), cx);
+        let body = if area.sort == Sort::Free {
+            self.free_area(area, part, width, window, cx).into_any_element()
+        } else {
+            self.columns(area, part, width, window, cx).into_any_element()
         };
-        let title = part.title();
-        let mut header = row().child(heading(format!("{title} · {total}"))).child(note("Sort", cx));
-        for (i, sort) in [Sort::Cost, Sort::Color].into_iter().enumerate() {
-            header = header.child(button(
-                cx,
-                (if part == Part::Main { "sort-main" } else { "sort-side" }, i),
-                sort.label(),
-                area.sort == sort,
-                move |v, cx| v.sort_area(part, sort, cx),
-            ));
-        }
-        if area.sort == Sort::Custom {
-            // Arranged by dragging: a state, not a third choice.
-            header = header.child(note("Custom order", cx).italic().ml_2());
-        }
-        if part == Part::Main {
-            header =
-                header
-                    .child(div().flex_1())
-                    .child(button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx)));
-        }
+        panel(cx)
+            .id(SharedString::from(format!("{}-area", part_id(part))))
+            .debug_selector(move || format!("deck-area {}", part_id(part)))
+            .child(header)
+            .child(self.basics_row(part, cx))
+            .child(body)
+            .drag_over::<PoolDrag>(move |s, _, _, _| s.border_color(c.border_focused))
+            .on_drop(cx.listener(move |v, drag: &Drag, _, cx| {
+                if let Err(err) = v.drop_on(drag, part, None, cx) {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.notify();
+            }))
+            .on_drop(cx.listener(move |v, drag: &PoolDrag, _, cx| {
+                if let Err(err) = v.drop_pool(drag, part, None, cx) {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.notify();
+            }))
+    }
+
+    /// A sorted or arranged section: its columns, a drop zone under each,
+    /// and an empty column at the end.
+    fn columns(
+        &self,
+        area: &card::decks::Area,
+        part: Part,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let Some(open) = &self.open else { return div() };
+        let c = theme::colors(cx);
         let (_, strip) = strip(width, cx);
         let full = f32::from(crate::card_image::height_for(px(width)));
         let mut columns = div().flex().flex_row().flex_wrap().gap(px(8. * crate::zoom::get(cx))).items_stretch();
@@ -360,7 +457,7 @@ impl DeckView {
                 column = column.child(self.tile(part, slot, (ci, index, index + 1 == col.len()), width, window, cx));
             }
             let zone = self.drop_zone(
-                (if part == Part::Main { "main-end" } else { "side-end" }, ci),
+                (SharedString::from(format!("{}-end", part_id(part))), ci),
                 (part, ci, col.len()),
                 strip * 2.,
                 cx,
@@ -374,7 +471,7 @@ impl DeckView {
         }
         if area.columns.last().is_none_or(|col| !col.is_empty()) && n < decks::MAX_COLUMNS {
             let zone = self
-                .drop_zone(if part == Part::Main { "main-new" } else { "side-new" }, (part, n, 0), full, cx)
+                .drop_zone(SharedString::from(format!("{}-new", part_id(part))), (part, n, 0), full, cx)
                 .border_1()
                 .border_color(c.border_variant)
                 .flex()
@@ -385,31 +482,87 @@ impl DeckView {
                 div().flex().flex_col().flex_none().w(px(width)).child(note("", cx).mb_1().min_h(pt(14.))).child(zone),
             );
         }
-        let mut panel = panel(cx).id(SharedString::from(format!("{}-area", part_id(part)))).child(header);
-        if part == Part::Main {
-            panel = panel.child(self.basics_row(cx));
-        }
-        panel.child(columns).on_drop(cx.listener(move |v, drag: &Drag, _, cx| {
-            if let Err(err) = v.drop_on(drag, part, None, cx) {
-                v.error = Some(format!("{err:#}"));
-            }
-            cx.notify();
-        }))
+        columns
     }
 
-    /// Both areas, laid out for `available` points across.
+    /// A free section: each stack where it was put, whole; a card dropped
+    /// anywhere on it lands there.
+    fn free_area(
+        &self,
+        area: &card::decks::Area,
+        part: Part,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let c = theme::colors(cx);
+        let z = crate::zoom::get(cx);
+        let full = f32::from(crate::card_image::height_for(px(width)));
+        let bottom = area.places.iter().map(|(_, _, y)| y * z + full).fold(full, f32::max);
+        let mut field = div()
+            .id(SharedString::from(format!("{}-free", part_id(part))))
+            .relative()
+            .w_full()
+            .h(px(bottom + 24. * z))
+            .rounded(pt(5.))
+            .border_1()
+            .border_color(c.border_variant)
+            .drag_over::<Drag>(move |s, _, _, _| s.bg(c.ghost_element_hover))
+            .drag_over::<PoolDrag>(move |s, _, _, _| s.bg(c.ghost_element_hover));
+        let bounds = self.free_bounds.clone();
+        field = field.child(
+            canvas(
+                move |b, _, _| {
+                    bounds.borrow_mut().insert(part, b);
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        );
+        if area.places.is_empty() {
+            field = field.child(div().p_3().child(note("Drop cards anywhere here", cx)));
+        }
+        for (i, (slot, x, y)) in area.places.iter().enumerate() {
+            let tile = self.tile(part, slot, (0, i, true), width, window, cx);
+            field = field.child(div().absolute().left(px(x * z)).top(px(y * z)).child(tile));
+        }
+        field
+            .on_drop(cx.listener(move |v, drag: &Drag, window, cx| {
+                let at = v.free_point(part, width, window, cx);
+                if v.open.as_ref().is_some_and(|open| open.stem == drag.stem)
+                    && let Err(err) = v.edit(cx, |deck, cards| deck.place_free(drag.from, &drag.slot, part, at, cards))
+                {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .on_drop(cx.listener(move |v, drag: &PoolDrag, window, cx| {
+                let at = v.free_point(part, width, window, cx);
+                let slot = Slot::Card(drag.key.clone());
+                if let Err(err) = v.edit(cx, |deck, cards| deck.place_free(None, &slot, part, at, cards)) {
+                    v.error = Some(format!("{err:#}"));
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }))
+    }
+
+    /// The three sections, laid out for `available` points across.
     pub(super) fn areas(&self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
         let layout = open.deck.shown_layout(&self.pool.cards);
         let width = self.column_width(available, &layout, cx);
-        stack()
-            .gap_3()
-            .child(self.area(&layout, Part::Main, width, window, cx))
-            .child(self.area(&layout, Part::Sideboard, width, window, cx))
-            .child(note(
-                "Drag to rearrange, to an empty column, to the other part (one copy) or to the pool (one copy \
-                 out) · Double-click moves one across · Right-click for more",
-                cx,
-            ))
+        let mut all = stack().gap_3();
+        for part in Part::ALL {
+            all = all.child(self.area(&layout, part, width, window, cx));
+        }
+        all.child(note(
+            "Drag to rearrange, to an empty column, anywhere in a Free section, or to another section (one copy) · \
+             Drag cards in from the format's card overview · Double-click moves one to the main deck or sideboard · \
+             Right-click for more",
+            cx,
+        ))
     }
 }

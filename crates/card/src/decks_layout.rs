@@ -13,8 +13,10 @@ pub enum Sort {
     Cost,
     /// White, blue, black, red, green, multicolor, colorless, then lands.
     Color,
-    /// Arranged by hand: the file keeps the columns.
+    /// Arranged by hand in columns: the file keeps the columns.
     Custom,
+    /// Arranged anywhere, no columns: the file keeps each stack's place.
+    Free,
 }
 
 impl Sort {
@@ -22,7 +24,8 @@ impl Sort {
         match self {
             Sort::Cost => "By mana cost",
             Sort::Color => "By color",
-            Sort::Custom => "Custom",
+            Sort::Custom => "Columns",
+            Sort::Free => "Free",
         }
     }
 
@@ -31,11 +34,12 @@ impl Sort {
             Sort::Cost => "cost",
             Sort::Color => "color",
             Sort::Custom => "custom",
+            Sort::Free => "free",
         }
     }
 
     fn from_key(key: &str) -> Option<Sort> {
-        [Sort::Cost, Sort::Color, Sort::Custom].into_iter().find(|sort| sort.key() == key)
+        [Sort::Cost, Sort::Color, Sort::Custom, Sort::Free].into_iter().find(|sort| sort.key() == key)
     }
 }
 
@@ -45,7 +49,7 @@ pub const MAX_COLUMNS: usize = 16;
 
 /// A stack in a column: all of one card's copies in that area, by its
 /// pool key ([`Line::key`]), or the added basics of one kind (an index
-/// into [`BASICS`]), which stay in the main deck.
+/// into [`BASICS`]).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Slot {
     Card(String),
@@ -99,7 +103,16 @@ pub struct Area {
     /// with its column and its place in it as written: never drawn, and
     /// written back in place until the area is sorted.
     unknown_slots: Vec<(usize, usize, toml::Value)>,
+    /// Where each stack of a free area sits ([`Sort::Free`]), in points
+    /// from the area's top left at 100% zoom; repaired as columns are.
+    pub places: Vec<(Slot, f32, f32)>,
 }
+
+/// How far apart a free area puts stacks it places itself: a card's
+/// width and a little, a card's height and a little.
+pub const FREE_STEP: (f32, f32) = (130., 190.);
+/// The farthest a stack may be put, either way.
+const FREE_MAX: f32 = 20_000.;
 
 impl Area {
     fn is_default(&self) -> bool {
@@ -123,6 +136,17 @@ impl Area {
     }
 
     /// The column and position of `slot`.
+    pub fn place_of(&self, slot: &Slot) -> Option<(f32, f32)> {
+        self.places.iter().find(|(s, ..)| s == slot).map(|(_, x, y)| (*x, *y))
+    }
+
+    /// Puts `slot` at `x`, `y` of a free area (clamped to the area).
+    fn put(&mut self, slot: &Slot, x: f32, y: f32) {
+        let (x, y) = (x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX));
+        self.places.retain(|(s, ..)| s != slot);
+        self.places.push((slot.clone(), x, y));
+    }
+
     pub fn find(&self, slot: &Slot) -> Option<(usize, usize)> {
         self.columns.iter().enumerate().find_map(|(c, col)| col.iter().position(|s| s == slot).map(|i| (c, i)))
     }
@@ -166,6 +190,18 @@ impl Area {
             let columns = columns.into_iter().map(toml::Value::Array).collect();
             table.insert("columns".into(), toml::Value::Array(columns));
         }
+        if self.sort == Sort::Free {
+            let places = self.places.iter().map(|(slot, x, y)| {
+                let mut place = match slot.to_value() {
+                    toml::Value::Table(table) => table,
+                    card => toml::Table::from_iter([("card".to_owned(), card)]),
+                };
+                place.insert("x".into(), toml::Value::Integer(x.round() as i64));
+                place.insert("y".into(), toml::Value::Integer(y.round() as i64));
+                toml::Value::Table(place)
+            });
+            table.insert("places".into(), toml::Value::Array(places.collect()));
+        }
         toml::Value::Table(table)
     }
 
@@ -194,7 +230,24 @@ impl Area {
                 columns.push(column);
             }
         }
-        Area { sort, columns, extra: table, unknown_sort, unknown_slots }
+        let mut places = Vec::new();
+        if let (Some(toml::Value::Array(raw)), Sort::Free) = (table.remove("places"), sort) {
+            for place in raw.iter().filter_map(toml::Value::as_table) {
+                let number = |key: &str| match place.get(key) {
+                    Some(toml::Value::Integer(n)) => Some(*n as f32),
+                    Some(toml::Value::Float(n)) if n.is_finite() => Some(*n as f32),
+                    _ => None,
+                };
+                let slot = match place.get("card") {
+                    Some(card) => Slot::from_value(card),
+                    None => Slot::from_value(&toml::Value::Table(place.clone())),
+                };
+                if let (Some(slot), Some(x), Some(y)) = (slot, number("x"), number("y")) {
+                    places.push((slot, x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX)));
+                }
+            }
+        }
+        Area { sort, columns, extra: table, unknown_sort, unknown_slots, places }
     }
 }
 
@@ -243,6 +296,9 @@ impl DeckLayout {
             if area.sort != Sort::Custom {
                 area.columns.clear();
             }
+            if area.sort != Sort::Free {
+                area.places.clear();
+            }
         }
         self
     }
@@ -277,6 +333,26 @@ impl<'de> Deserialize<'de> for DeckLayout {
     }
 }
 
+/// A free area's places for `wanted` (its stacks): those it has, once
+/// each, and a new stack on the row below the lowest, left to right.
+fn free_places(have: &[(Slot, f32, f32)], wanted: &[Slot]) -> Vec<(Slot, f32, f32)> {
+    let mut places: Vec<(Slot, f32, f32)> = Vec::new();
+    for (slot, x, y) in have {
+        if wanted.contains(slot) && !places.iter().any(|(s, ..)| s == slot) {
+            places.push((slot.clone(), *x, *y));
+        }
+    }
+    let below = places.iter().map(|(_, _, y)| *y + FREE_STEP.1).fold(0., f32::max);
+    let mut next = 0.;
+    for slot in wanted {
+        if !places.iter().any(|(s, ..)| s == slot) {
+            places.push((slot.clone(), next, below));
+            next += FREE_STEP.0;
+        }
+    }
+    places
+}
+
 /// Which column of a sort a stack goes in: 0–6+ or by color, lands 7,
 /// a card the pool doesn't have 8.
 fn group(card: Option<&Card>, sort: Sort) -> usize {
@@ -305,7 +381,7 @@ fn slot_group(slot: &Slot, sort: Sort, cards: &BTreeMap<String, Card>) -> usize 
 /// "Multicolor", "Lands", "Not in the pool". A custom column has none.
 pub fn heading(sort: Sort, first: &Slot, cards: &BTreeMap<String, Card>) -> Option<String> {
     Some(match (sort, slot_group(first, sort, cards)) {
-        (Sort::Custom, _) => return None,
+        (Sort::Custom | Sort::Free, _) => return None,
         (_, 8) => "Not in the pool".into(),
         (_, 7) => "Lands".into(),
         (Sort::Cost, 6) => "6+".into(),
@@ -383,10 +459,8 @@ impl DeckFile {
     /// the main deck the kinds of added basics.
     fn stacks(&self, part: Part) -> Vec<Slot> {
         let mut slots: Vec<Slot> = self.lines(part).0.into_iter().map(|line| Slot::Card(line.key())).collect();
-        if part == Part::Main {
-            let counts = self.basics.counts();
-            slots.extend((0..BASICS.len()).filter(|&i| counts[i] > 0).map(Slot::Basic));
-        }
+        let counts = self.basics_of(part).counts();
+        slots.extend((0..BASICS.len()).filter(|&i| counts[i] > 0).map(Slot::Basic));
         slots
     }
 
@@ -394,8 +468,7 @@ impl DeckFile {
     pub fn stack_count(&self, part: Part, slot: &Slot) -> u32 {
         match slot {
             Slot::Card(key) => self.count_of(part, key),
-            Slot::Basic(index) if part == Part::Main => self.basics.counts()[index % BASICS.len()],
-            Slot::Basic(_) => 0,
+            Slot::Basic(index) => self.basics_of(part).counts()[index % BASICS.len()],
         }
     }
 
@@ -431,10 +504,18 @@ impl DeckFile {
                     }
                 }
                 columns
+            } else if from.sort == Sort::Free {
+                // Columns by cost for whatever needs columns; the places
+                // are what shows.
+                sorted(wanted.clone(), Sort::Cost, cards)
             } else {
                 sorted(wanted, from.sort, cards)
             };
-            *out.area_mut(part) = from.with_columns(columns);
+            let mut area = from.with_columns(columns);
+            if from.sort == Sort::Free {
+                area.places = free_places(&from.places, &self.stacks(part));
+            }
+            *out.area_mut(part) = area;
         }
         out
     }
@@ -476,11 +557,50 @@ impl DeckFile {
     pub fn sort_area(&mut self, part: Part, sort: Sort, cards: &BTreeMap<String, Card>) {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
+        let was = area.sort;
         area.set_sort(sort);
-        if sort != Sort::Custom {
+        if sort == Sort::Free && was != Sort::Free {
+            // Each stack where it showed in its column, overlapping as there.
+            area.places = area
+                .columns
+                .iter()
+                .enumerate()
+                .flat_map(|(c, col)| {
+                    col.iter().enumerate().map(move |(i, slot)| (slot.clone(), c as f32 * FREE_STEP.0, i as f32 * 36.))
+                })
+                .collect();
+        } else if sort != Sort::Custom && sort != Sort::Free {
             area.columns = sorted(area.columns.drain(..).flatten().collect(), sort, cards);
         }
         self.keep_layout(shown);
+    }
+
+    /// Puts a stack of `part` at `x`, `y` of the area, which becomes free
+    /// ([`Sort::Free`]); one the part doesn't hold yet gets a copy (from
+    /// `from`, another part, one moves; from the overview, `None`, one is
+    /// added).
+    pub fn place_free(
+        &mut self,
+        from: Option<Part>,
+        slot: &Slot,
+        to: Part,
+        (x, y): (f32, f32),
+        cards: &BTreeMap<String, Card>,
+    ) -> Result<()> {
+        if from != Some(to) {
+            if let Some(from) = from {
+                self.add_slot(from, slot, -1);
+            }
+            self.add_slot(to, slot, 1);
+        }
+        ensure!(self.stack_count(to, slot) > 0, "That card isn't in this part of the deck.");
+        if self.layout.area(to).sort != Sort::Free {
+            self.sort_area(to, Sort::Free, cards);
+        }
+        let mut shown = self.shown_layout(cards);
+        shown.area_mut(to).put(slot, x, y);
+        self.keep_layout(shown);
+        Ok(())
     }
 
     /// Moves a stack of `part` to column `column` (one past the last: a
@@ -507,13 +627,12 @@ impl DeckFile {
     pub fn add_slot(&mut self, part: Part, slot: &Slot, delta: i32) {
         match slot {
             Slot::Card(key) => self.add(part, key, delta),
-            Slot::Basic(index) if part == Part::Main => {
-                let mut counts = self.basics.counts();
+            Slot::Basic(index) => {
+                let mut counts = self.basics_of(part).counts();
                 let count = &mut counts[index % BASICS.len()];
                 *count = count.saturating_add_signed(delta).min(MAX_COUNT);
-                self.basics = Basics::from_counts(counts);
+                *self.basics_mut(part) = Basics::from_counts(counts);
             }
-            Slot::Basic(_) => {}
         }
     }
 
@@ -536,7 +655,6 @@ impl DeckFile {
                 None => Ok(()),
             };
         }
-        ensure!(to == Part::Main || !matches!(slot, Slot::Basic(_)), "Added basic lands stay in the main deck.");
         if let Some((column, index)) = at {
             // The area as it shows, so the stack lands in the column under
             // the pointer even when adding it would sort the columns anew.

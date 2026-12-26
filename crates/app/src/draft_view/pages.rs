@@ -143,7 +143,16 @@ impl Render for DraftView {
         {
             content.child(games)
         } else if self.page == Page::Decks {
-            content.child(div().id("decks").flex_1().min_w_0().overflow_y_scroll().child(self.decks_page(cx)))
+            // A box of its own size: the view's lists need a definite height.
+            content.child(
+                div()
+                    .id("decks")
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .child(div().absolute().top_0().left_0().size_full().child(self.decks_page(cx))),
+            )
         } else {
             content.child(
                 div()

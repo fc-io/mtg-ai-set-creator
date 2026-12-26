@@ -42,8 +42,8 @@ left goes back to the two choices.
   draft, Sealed or Arena, each opening its own setup page with what that
   format needs and **Start** ([choose a format](#choose-a-format)).
   **Home** has the set and its draft history.
-- **Constructed:** **Constructed Decks** · **Games** (the Play library's
-  games).
+- **Constructed:** **← Home** (back to the start) · **Decks** (the
+  formats and their decks) · **Games** (the Play library's games).
 
 ## Choosing sets
 
@@ -56,11 +56,11 @@ left goes back to the two choices.
   the way going Home does: both are saved as they go, and they wait in
   their set's history on Home. On a setup page, the page stays and deals
   from the new set.
-- **Constructed** draws from several sets: each deck's format names the
-  sets its cards come from ([deck files](deck-format.md)).
+- **Constructed** draws from several sets: each format you make picks its
+  own sets ([Constructed](#constructed)).
 
 A set whose folder is gone (moved, renamed, deleted) shows as missing and
-can't be picked; its cards are left out of the pool, and decks naming them
+can't be picked; its cards are left out of formats, and decks naming them
 show hints rather than errors. Play Mode keeps the sets it knows in the
 Play library's `sets.toml` ([storage](#where-things-are-saved)).
 
@@ -382,8 +382,8 @@ games to resume:
 
 - **Limited** games play in the limited set: your drafted decks (its
   drafts' saved builds) or quick random decks of its cards.
-- **Constructed** games play two of the Play library's decks
-  ([constructed](#constructed)).
+- **New constructed game** plays two of the Play library's decks, of any
+  format ([constructed](#constructed)).
 
 **Who plays.** Each seat of **New game** is you, another person at the
 same keyboard, the **Non-LLM bot** (scripted, free, no provider) or an
@@ -500,93 +500,144 @@ is there under a new ID. A second click on Delete within half a second
 
 ## Constructed
 
-Constructed decks belong to no set: they are files in the Play library's
-`decks/` folder ([deck files](deck-format.md)), naming each card by its
-set's code (`4 SWE:shock`), built from the cards of every set in the
-constructed pool ([choosing sets](#choosing-sets)). Choose
-**Constructed** to open the **Constructed Decks** page (the open draft's
-own deck is on its **Deck builder** tab). Constructed games are played on
-Constructed's [Games](#games) page.
+Constructed is a view of its own, laid out like a set's editor: a sidebar
+of files on the left, tabs and split panes in the middle. Choose
+**Constructed** on Play Mode's start, or the app menu's **Play Mode –
+Constructed**. Its top menu is **← Home**
+(back to Play Mode's start), **Decks** (this view) and **Games** (the
+constructed games, on the [Games](#games) page).
 
-**Constructed Decks** lists the library's decks with their card counts,
-colors and first hint; a deck whose file doesn't read says why. **New
-Deck** asks for a name and opens the builder; click a deck to build it. Right-click a deck
-for **Open**, **Play This Deck**, **Rename…**, **Duplicate** (name the copy
-right away) and **Delete**, which asks nothing: the deck goes to the
-library's archive, and **Recently Deleted** under the list restores it.
-Each of these is a step in the library's history ("Rename deck Burn to
-Fire").
+### Formats
 
-The builder has three columns:
+A **format** is a combination of sets you pick: its decks are built from
+their cards. There are no built-in formats and no rotation. **Format ▸
+New Format…** in the view's toolbar asks for the sets; the format is named
+after them ("SWE + NOR") and can be renamed. Several formats may share
+sets.
 
-- **The pool**, on the left: every card of the sets in the constructed
-  pool, tokens left out, each showing how many copies the deck holds.
-  Search names, type lines and rules text; filter by color and mana
-  value, and under **More Filters** by type, rarity and set; sort by
-  name, mana value, color or set. It draws only the rows in view, so a
-  pool of a thousand cards scrolls as fast as a small one. With no set in
-  the pool, or no cards in its sets, it says so. It follows the sets: a
-  card edited, added or deleted shows within a few seconds.
-- **The deck area**, in the middle: the main deck and the sideboard, each
-  a row of columns of overlapping cards as in the draft's deck area. A
-  card's copies are one stack, with its count and − / + under its name.
-  **By mana cost** and **By color** lay an area out; drag a stack up or
-  down its column, to another column or to the empty column at the end,
-  and that area is in **Custom order**; the deck file keeps its columns. Add a
-  card by double-clicking it in the pool (to the main deck), by dragging
-  it into a column, or from its right-click menu (**Add to Main Deck**,
-  **Add to Sideboard**, **Edit Card**). Dragging a stack to the other part
-  moves one copy, dragging it back to the pool takes one out, and a
-  double-click moves one across. A stack's right-click menu has **Add
-  One**, **Remove One**, **Remove All**, **Move to Sideboard** (or **Main
-  Deck**; **Move One …** and **Move All …** with several copies) and **Edit
-  Card**. **Basics** adds and removes ordinary basic lands, which show as
-  stacks in the main deck; **Suggest Lands** sets them to make a 60-card
-  deck, by the colored mana symbols of its spells.
-- **The preview**, on the right: the card last hovered over, large, with
-  its type line, rules text, set and how many the deck holds; below it,
-  the deck's notes. In a narrow window the card floats beside the cards
-  while the pointer is on one, and the notes go under the sideboard.
+The sidebar mirrors the files. Each format is a folder holding:
 
-Always in view above the deck area: the main deck's and the sideboard's
+- **Cards overview**: every card of every set of the format, as the set
+  editor's Cards overview shows a set's: the same grid, the same filter
+  bar (colors, rarity, type, mana value and the rest under More filters)
+  and a search box for names, type lines and rules text. Tokens are left
+  out. Each format has its own, with its own filter.
+- **format.toml**: the format's page: its name (Enter renames the format,
+  and its folder), its sets, each a toggle, and the file as it reads.
+- **decks**, with a **+** for a new deck, as the editor's `card/` folder
+  has one for a new card, and a row per deck with its colors and card
+  count.
+
+Right-click a format for **New Deck**, **Open Cards Overview**,
+**Rename…**, **Edit Sets…** and **Delete Format** (its decks go to
+Recently Deleted). A format still named after its sets is named after its
+new sets when they change. Right-click a deck for **Open**, **Play This
+Deck**, **Rename…** (its file is renamed after it), **Duplicate**, **Move
+to Format ▸** and **Delete**. Deleting asks nothing: the deck goes to the
+library's archive, and **Recently Deleted** at the bottom of the sidebar
+restores it. Each of these is a step in the library's history ("Rename
+deck Burn to Fire", "Create format SWE + NOR").
+
+### Building a deck
+
+Cards come from the format's card overview:
+
+- drag a card onto a deck in the sidebar: one copy goes to its main deck;
+- drag a card into a deck's preview in another pane (split the view, the
+  deck on one side and the overview on the other): it lands in the section
+  under the pointer, in the column under it, or where it is dropped in a
+  free section;
+- right-click a card: **Decks** ▸ a deck of the format ▸ **Main Deck**,
+  **Sideboard** or **Cards of Interest**. **Edit Card** opens it in an
+  editor of its set.
+
+Opening a deck shows its **preview**, a page for its TOML file as a card
+has one. **TOML** in its header shows the file as text instead, and
+**Preview** brings the page back; both are the same deck, so an edit in
+one shows in the other. Text that doesn't read as a deck is left in the
+box with why, and the deck stays as it was until it reads.
+
+The preview has three sections: the **Main Deck**, the **Sideboard** and
+the **Cards of Interest** (cards to keep in mind for the deck, neither
+played nor sideboarded). Each section:
+
+- lays its cards out by **Mana value** (a column per value, 0 to 6+, then
+  lands) or by **Color** (white, blue, black, red, green, multicolor,
+  colorless, then lands); **Columns** keeps the columns as you arrange
+  them by dragging (any drag in a sorted section makes it so), and
+  **Free** drops the columns: each card stays wherever you put it;
+- holds each card's copies as one stack, with its count and − / +;
+- adds and removes ordinary basic lands (− n Plains + …), drawn as the
+  format's own basic lands when a set of it has them. **Suggest Lands**
+  sets the main deck's to make a 60-card deck, by the colored mana symbols
+  of its spells.
+
+Drag a stack within a section, to an empty column, anywhere in a Free
+section, or to another section (one copy moves). A double-click moves one
+copy between the main deck and the sideboard (from the cards of interest,
+to the main deck). A stack's right-click menu has **Add One**, **Remove
+One**, **Remove All**, **Move to** each other section (**Move One …** and
+**Move All …** with several copies) and **Edit Card**.
+
+Always in view above the sections: the main deck's and the sideboard's
 counts, lands and creatures, the mana curve, the spells by color, and
-hints: more than four copies of a card, a main deck under 60 cards, a
-sideboard over 15, a card the pool doesn't have (its set turned off,
-missing, or unknown). Hints never stop you saving or playing.
+hints: a card that isn't **legal** in the format (in red: its set isn't
+one of the format's), more than four copies of a card, a main deck under
+60 cards, a sideboard over 15, a card no known set has. Hints never stop
+you saving or playing; a game draws on the format's sets and every set the
+decks name. **Notes** say what the deck is trying to do; an LLM opponent
+playing the deck is told them. **Draw Seven** (or H) shows a sample hand
+from the main deck, a new one each time; Escape puts it away. **Play This
+Deck** (in the preview or the deck's right-click menu) opens the
+constructed Games page's New Game with the deck in seat 1: pick the
+opponent's deck, from any format, and who plays it, and start.
 
-Type the deck's name at the top: that renames the deck, not its file.
-**Notes** say what the deck is trying to do; an LLM opponent playing the
-deck is told them. **Draw Seven** (or H) shows a sample hand from the main
-deck, a new one each time; Escape puts it away. **Play This Deck** opens
-the constructed Games page's New Game with the deck in seat 1: pick the
-opponent's deck and who plays it, and start.
-**Edit Card** opens the card's file in an editor of its set.
-
-The builder saves each change half a second after the last one (at once
-when you go back to the decks or open another), and the library records
-the deck in its history once the edits settle ("Save deck Burn"). When
-the deck's file changes on disk while it is open (a hand edit, another
-app), the builder reads it again. It never saves over a change made
-elsewhere: when another window or app saved the deck while you edited
-it, or its file no longer reads, that file is left as it is and your
-edits become a deck of their own, "Burn (your version)", open from then
-on (the next such copy is "Burn (your version 2)"; Play This Deck then
-plays it, and New Game says why seat 1 is that deck); a deck deleted
-elsewhere while you edit it is saved again. The builder says which
-happened, and you keep or delete either deck. When edits can't be
-saved at all, nothing half-made is left: the builder says so and keeps
-them open, trying again with your next edit and when you go back to
-the decks. Closing Play Mode then waits once, on the Decks page, to say
-so; closing again (or **Close Anyway**) keeps the edits in Recently
-Deleted as "Burn (unsaved edits)", to restore as a deck of their own.
-A quit can't wait, and neither can ⌘W on another page: the edits are
-kept the same way, and Play Mode says so when it next opens. If not
-even the Play library can be written, they go to a file in the system's
-temporary folder, and Play Mode names that file when it next opens.
-Without an edit of yours it writes nothing: a deck deleted elsewhere
-stays deleted (**Restore** beside the notice brings it back, as on the
-Decks page), and a file that no longer reads is left alone until it
+The preview saves each change half a second after the last one (at once
+when its last tab closes), and the library records the deck in its history
+once the edits settle ("Save deck Burn"). When the deck's file changes on
+disk while it is open (a hand edit, another app), the preview reads it
+again. It never saves over a change made elsewhere: when another window
+or app saved the deck while you edited it, or its file no longer reads,
+that file is left as it is and your edits become a deck of their own,
+"Burn (your version)", open from then on in the same tab (the next such
+copy is "Burn (your version 2)"; Play This Deck then plays it, and New
+Game says why seat 1 is that deck); a deck deleted elsewhere while you
+edit it is saved again. The preview says which happened, and you keep or
+delete either deck. When edits can't be saved at all, nothing half-made
+is left: the preview says so and keeps them open, trying again with your
+next edit. Closing its tab or Play Mode then waits once, in the deck's
+tab, to say so; closing again (or **Close Anyway**) keeps the edits in
+Recently Deleted as "Burn (unsaved edits)", to restore as a deck of their
+own. A quit can't wait: the edits are kept the same way, and Play Mode
+says so when it next opens. If not even the Play library can be written,
+they go to a file in the system's temporary folder, and Play Mode names
+that file when it next opens. Without an edit of yours it writes nothing:
+a deck deleted elsewhere stays deleted (**Restore** beside the notice
+brings it back), and a file that no longer reads is left alone until it
 reads again.
+
+### Tabs and splits
+
+The center works as the editor's: one tab per open overview, deck or
+format page, opened again shows the tab it has. Drag a tab to another
+pane's tab bar; the split button at the end of a tab bar, or a tab's
+right-click menu (**Split Right**, **Left**, **Up**, **Down**), splits the
+pane, showing its tab in the new one too; dividers drag, and a
+double-click evens them. **Close**, **Close Others** and **Close All** are
+in a tab's menu; a pane closes with its last tab. The sidebar's width
+drags too.
+
+### Formats and the move from the constructed pool
+
+Before formats, Play Mode had one constructed pool (the sets turned on
+under Constructed on Home) and every deck in the library's `decks/`
+folder. Opening such a library moves its decks, each file whole, into a
+format of the pool's sets named after them (or, with no set turned on, of
+the sets the decks name), and takes the pool's marks out of `sets.toml`:
+one step of the library's history, "Move the constructed decks into
+format SWE + NOR". Nothing is deleted. A deck from before formats restored
+from Recently Deleted joins that format too. Games played before keep
+their decks' cards as they were played.
 
 ## Where things are saved
 
@@ -610,17 +661,30 @@ Anyone who can read the set repository can inspect a draft's log,
 including unopened packs, even when the UI hides them. Avoid editing the
 same draft from two machines at once.
 
-**The Play library.** Constructed decks and games, and the sets Play Mode
-knows, live in a folder of their own with a history of its own (in its
-`.mtg/`): `play` in the app's data folder (`~/Library/Application
+**The Play library.** Constructed formats, decks and games, and the sets
+Play Mode knows, live in a folder of their own with a history of its own
+(in its `.mtg/`): `play` in the app's data folder (`~/Library/Application
 Support/mtg-ai-set-creator/play` on macOS; `MTG_PLAY_DIR` puts it
-elsewhere, [cli.md](cli.md)). In it are `decks/<name>.toml`,
-`games/<id>.json` and `sets.toml`: the sets by code, their folders,
-which of them the constructed pool holds and the set last used for
-limited. It isn't synced anywhere. When the folder can't be made or
-opened, Limited's Home says why, and the Constructed Decks page says why and where
-the folder is: make it writable, or point `MTG_PLAY_DIR` at another
-folder, and open Play Mode again.
+elsewhere, [cli.md](cli.md)). In it:
+
+```
+play/
+├── sets.toml                     the sets by code, their folders, the set last used for limited
+├── formats/
+│   └── SWE + NOR/                a format's folder, named after the format
+│       ├── format.toml           its name and sets
+│       └── decks/
+│           └── Burn.toml         a deck, named after the deck (deck-format.md)
+└── games/<id>.json               constructed games
+```
+
+`format.toml` holds the format's name and the codes of its sets
+(`name = "SWE + NOR"`, `sets = ["SWE", "NOR"]`); Play Mode finds the
+formats by these files, and keeps fields it doesn't know. Deck files:
+[deck-format.md](deck-format.md). The library isn't synced anywhere. When
+the folder can't be made or opened, Limited's Home says why, and Constructed says
+why and where the folder is: make it writable, or point `MTG_PLAY_DIR` at
+another folder, and open Play Mode again.
 
 **Play Mode's window** keeps its size and position beside the recent
 sets (`play-window.toml`).

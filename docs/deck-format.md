@@ -22,6 +22,9 @@ interest = ["1 NOR:dragon", "SWE:hydra"]
 mountain = 10
 forest = 8
 
+[sideboard_basics]
+mountain = 2
+
 [layout.main]
 sort = "custom"
 columns = [
@@ -33,6 +36,10 @@ columns = [
 
 [layout.sideboard]
 sort = "color"
+
+[layout.interest]
+sort = "free"
+places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, y = 30 }]
 ```
 
 ## The deck
@@ -58,8 +65,10 @@ sort = "color"
   set's own code does. Counts are 1 to 250; the same card on two lines
   adds up.
 - **`[basics]`**: ordinary basic lands that aren't cards of any set,
-  `plains`, `island`, `swamp`, `mountain`, `forest`, each a count. They
-  are in the main deck.
+  `plains`, `island`, `swamp`, `mountain`, `forest`, each a count, in the
+  main deck: the basics a game shuffles up. **`[sideboard_basics]`** and
+  **`[interest_basics]`** are the other sections' own, counted the same
+  way.
 
 A line that doesn't read, a card no known set has, a token, more than
 four copies (main deck and sideboard together), a main deck under 60
@@ -70,23 +79,28 @@ deck is listed whatever it holds. Only playing it needs every main deck
 card to be found: a game draws on the format's sets and every set its
 decks name.
 
-## `[layout]`: where the builder shows each card
+## `[layout]`: where the preview shows each card
 
 The deck preview shows each section as columns of cards, each card's
 copies one stack. `[layout.main]`, `[layout.sideboard]` and
 `[layout.interest]` say how each is laid out:
 
 - **`sort`**: `"cost"` (by mana value, 0 to 6+, then lands), `"color"`
-  (white, blue, black, red, green, multicolor, colorless, then lands) or
-  `"custom"` (arranged by hand). A sorted area is laid out from its sort
+  (white, blue, black, red, green, multicolor, colorless, then lands),
+  `"custom"` (in columns arranged by hand: **Columns**) or `"free"`
+  (placed anywhere: **Free**). A sorted area is laid out from its sort
   each time and keeps no columns.
 - **`columns`** (custom only): the columns left to right, each a list of
   stacks top to bottom: a card as its line names it (`"SWE:shock"`), or
   an added basic as `{ basic = "Mountain" }`. An empty list is an empty
   column, kept until the area is sorted again.
+- **`places`** (free only): each stack's place, `{ card = "SWE:shock",
+  x = 140, y = 30 }` or `{ basic = "Mountain", x = …, y = … }`, in points
+  from the section's top left at 100% zoom (0 to 20000). A stack without
+  a place goes on a row of its own below the others.
 
-The lists stay the truth for what the deck holds: the builder keeps
-`main` and `sideboard` in the layout's order (left to right, top to
+The lists stay the truth for what the deck holds: the preview keeps
+`main`, `sideboard` and `interest` in the layout's order (left to right, top to
 bottom), and a layout only says where each stack sits. One that names a
 card the deck doesn't hold, names it twice, or isn't a layout at all is
 **repaired** when the deck is read: what doesn't belong is left out,

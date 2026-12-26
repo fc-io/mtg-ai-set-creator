@@ -346,11 +346,14 @@ fn dropping_copies_adds_moves_one_and_lands_where_dropped() -> Result<()> {
     deck.drop_copy(Some(Part::Main), &troll, Part::Sideboard, Some((5, 0)), &cards)?;
     assert_eq!((deck.count_of(Part::Main, "SWE:troll"), deck.count_of(Part::Sideboard, "SWE:troll")), (3, 1));
     assert_eq!(keys(&deck.layout.sideboard.columns), [vec!["SWE:giant"], vec!["SWE:troll"]]);
-    // Added basics stay in the main deck; within an area a drop moves.
-    assert!(deck.drop_copy(Some(Part::Main), &Slot::Basic(3), Part::Sideboard, None, &cards).is_err());
+    // An added basic moves one copy to another part, as a card does;
+    // within an area a drop moves the stack.
+    deck.drop_copy(Some(Part::Main), &Slot::Basic(3), Part::Sideboard, None, &cards)?;
+    assert_eq!((deck.basics.mountain, deck.side_basics.mountain), (7, 1));
+    deck.drop_copy(Some(Part::Sideboard), &Slot::Basic(3), Part::Main, None, &cards)?;
     deck.drop_copy(Some(Part::Main), &Slot::Basic(3), Part::Main, Some((0, 0)), &cards)?;
     assert_eq!(deck.layout.main.columns[0][0], Slot::Basic(3));
-    assert_eq!(deck.basics.mountain, 8);
+    assert_eq!((deck.basics.mountain, deck.side_basics.mountain), (8, 0));
     // The last copy moved out takes its stack along.
     deck.drop_copy(Some(Part::Sideboard), &giant, Part::Main, None, &cards)?;
     assert!(deck.layout.sideboard.find(&giant).is_none());
@@ -471,4 +474,98 @@ fn a_deck_of_the_most_lines_is_counted_laid_out_and_checked_in_linear_time() {
     assert_eq!(deck.counts(Part::Sideboard)["SWE:card3"], 40, "repeated lines add up");
     let took = clock.elapsed();
     assert!(took < std::time::Duration::from_secs(1), "ten rounds took {took:?}");
+}
+
+#[test]
+fn every_section_sorts_by_mana_value_or_color_and_keeps_forced_columns() -> Result<()> {
+    let cards = library_cards();
+    let mut deck = library_deck();
+    deck.interest = vec!["1 SWE:giant".into(), "2 NOR:owl".into(), "1 SWE:shock".into()];
+    deck.repair_layout(&cards);
+    // By mana value: a column per value, lands last.
+    let shown = deck.shown_layout(&cards);
+    assert_eq!(keys(&shown.interest.columns), [vec!["SWE:shock"], vec!["NOR:owl"], vec!["SWE:giant"]]);
+    // By color: blue, then red.
+    deck.sort_area(Part::Interest, Sort::Color, &cards);
+    let shown = deck.shown_layout(&cards);
+    assert_eq!(keys(&shown.interest.columns), [vec!["NOR:owl"], vec!["SWE:shock", "SWE:giant"]], "by mana value");
+    assert_eq!(heading(Sort::Color, &shown.interest.columns[0][0], &cards).as_deref(), Some("Blue"));
+    // Forced columns: arranged by hand, kept through a write and a read.
+    deck.place(Part::Interest, &Slot::Card("SWE:shock".into()), 0, 0, &cards)?;
+    assert_eq!(deck.layout.interest.sort, Sort::Custom);
+    let again = DeckFile::parse(&deck.to_toml())?;
+    assert_eq!(keys(&again.shown_layout(&cards).interest.columns), [vec!["SWE:shock", "NOR:owl"], vec!["SWE:giant"]]);
+    // A new card in a forced-column area joins the last column with a spell.
+    let mut more = again.clone();
+    more.add(Part::Interest, "SWE:troll", 1);
+    more.repair_layout(&cards);
+    assert_eq!(keys(&more.layout.interest.columns)[1], ["SWE:giant", "SWE:troll"]);
+    assert!(deck.to_toml().contains("[layout.interest]"), "{}", deck.to_toml());
+    // The lists are what the deck holds: the layout never changes them.
+    assert_eq!(again.part_count(Part::Interest), 4);
+    Ok(())
+}
+
+#[test]
+fn a_free_area_keeps_each_stack_where_it_was_put_and_reads_back() -> Result<()> {
+    let cards = library_cards();
+    let mut deck = library_deck();
+    deck.repair_layout(&cards);
+    let (shock, troll) = (Slot::Card("SWE:shock".into()), Slot::Card("SWE:troll".into()));
+    // Going free, every stack starts where its column showed it.
+    deck.sort_area(Part::Main, Sort::Free, &cards);
+    let shown = deck.shown_layout(&cards);
+    assert_eq!(shown.main.places.len(), 5, "four cards and the Mountains");
+    assert_eq!(shown.main.place_of(&shock), Some((0., 0.)), "Shock tops the first column");
+    assert_eq!(shown.main.place_of(&Slot::Card("NOR:owl".into())), Some((FREE_STEP.0, 0.)), "the Owl the second");
+    // Moved anywhere: kept, written and read back.
+    deck.place_free(Some(Part::Main), &shock, Part::Main, (412.4, 87.6), &cards)?;
+    let text = deck.to_toml();
+    assert!(text.contains("sort = \"free\"") && text.contains("x = 412"), "{text}");
+    let again = DeckFile::parse(&text)?;
+    assert_eq!(again.shown_layout(&cards).main.place_of(&shock), Some((412., 88.)));
+    assert_eq!(again.main, deck.main, "the lists stay as they were");
+    // From another part, or the overview, a copy comes along.
+    deck.place_free(Some(Part::Sideboard), &Slot::Card("SWE:giant".into()), Part::Main, (10., 300.), &cards)?;
+    assert_eq!((deck.count_of(Part::Main, "SWE:giant"), deck.count_of(Part::Sideboard, "SWE:giant")), (1, 1));
+    deck.place_free(None, &troll, Part::Main, (-50., 1e9), &cards)?;
+    assert_eq!(deck.count_of(Part::Main, "SWE:troll"), 5);
+    let (x, y) = deck.shown_layout(&cards).main.place_of(&troll).unwrap();
+    assert!(x == 0. && y <= 20_000., "kept within the area: {x} {y}");
+    // A card added otherwise goes on a row of its own below the rest.
+    deck.add(Part::Main, "NOR:owl", 0);
+    deck.drop_copy(None, &Slot::Card("SWE:giant".into()), Part::Main, None, &cards)?;
+    deck.set_count(Part::Main, "NOR:owl", 0);
+    deck.repair_layout(&cards);
+    let places = deck.shown_layout(&cards).main.places;
+    assert!(!places.iter().any(|(slot, ..)| *slot == Slot::Card("NOR:owl".into())), "a stack gone takes its place");
+    // Sorting again leaves the free places behind.
+    deck.sort_area(Part::Main, Sort::Cost, &cards);
+    assert!(!deck.to_toml().contains("places"));
+    Ok(())
+}
+
+#[test]
+fn every_section_takes_added_basics_and_only_the_main_deck_plays_them() -> Result<()> {
+    let cards = library_cards();
+    let mut deck = library_deck();
+    deck.add_slot(Part::Sideboard, &Slot::Basic(0), 2);
+    deck.add_slot(Part::Interest, &Slot::Basic(4), 1);
+    deck.add_slot(Part::Interest, &Slot::Basic(4), -3);
+    deck.add_slot(Part::Interest, &Slot::Basic(1), 1);
+    assert_eq!((deck.side_basics.plains, deck.interest_basics.forest, deck.interest_basics.island), (2, 0, 1));
+    assert_eq!((deck.sideboard_count(), deck.part_count(Part::Interest)), (4, 1));
+    let text = deck.to_toml();
+    assert!(text.contains("[sideboard_basics]") && text.contains("[interest_basics]"), "{text}");
+    let again = DeckFile::parse(&text)?;
+    assert_eq!(again, deck);
+    let counts = Counts::of(&again);
+    assert_eq!((counts.stack(Part::Sideboard, &Slot::Basic(0)), counts.stack(Part::Main, &Slot::Basic(0))), (2, 0));
+    let mut layout = again.clone();
+    layout.repair_layout(&cards);
+    assert!(layout.layout.sideboard.columns.is_empty(), "a sorted area keeps no columns");
+    assert!(layout.shown_layout(&cards).sideboard.find(&Slot::Basic(0)).is_some());
+    // Only the main deck's basics are shuffled up.
+    assert_eq!(to_game_deck(&again, &cards)?.stems.len(), deck.main_count());
+    Ok(())
 }

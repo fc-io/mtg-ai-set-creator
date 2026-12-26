@@ -176,8 +176,10 @@ fn a_deck_file_has_three_sections_that_round_trip() {
     let slot = crate::decks::Slot::Card("SWE:shock".into());
     moved.drop_copy(Some(Part::Main), &slot, Part::Interest, None, &cards).unwrap();
     assert_eq!((moved.count_of(Part::Main, "SWE:shock"), moved.count_of(Part::Interest, "SWE:shock")), (3, 1));
-    let basic = crate::decks::Slot::Basic(0);
-    assert!(moved.drop_copy(Some(Part::Main), &basic, Part::Interest, None, &cards).is_err());
+    let mut lands = moved.clone();
+    lands.basics.plains = 2;
+    lands.drop_copy(Some(Part::Main), &crate::decks::Slot::Basic(0), Part::Interest, None, &cards).unwrap();
+    assert_eq!((lands.basics.plains, lands.interest_basics.plains), (1, 1), "an added basic moves as a card does");
 }
 
 #[test]

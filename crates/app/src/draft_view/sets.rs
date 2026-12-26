@@ -2,9 +2,9 @@
 //! and plays limited games in: its `drafts/` and `games/` ([`DraftView`]'s
 //! `root`; none at first when no set is open anywhere). The **Play
 //! library** (`card::play`) holds what belongs to no set: the registry of
-//! sets Play Mode knows (`sets.toml`, with which of them the constructed
-//! pool holds and the set last used for limited), constructed decks and
-//! constructed games, with a history of its own.
+//! sets Play Mode knows (`sets.toml`, with the set last used for
+//! limited), constructed formats, decks and games, with a history of its
+//! own.
 //!
 //! Play Mode never takes a set's lock and writes nothing in a set but its
 //! `drafts/` and `games/` files (and `.mtg/` caches). Who commits those
@@ -106,18 +106,6 @@ pub(crate) enum Games {
     Constructed,
 }
 
-/// What the deck builder is asked for when Play Mode opens its page
-/// ([`DraftView::open_decks`]). Constructed's view asks for a deck; until
-/// it lands, nothing does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub(crate) enum DeckWanted {
-    /// A new deck.
-    New,
-    /// A deck of the library, by stem.
-    Open(String),
-}
-
 impl DraftView {
     /// Play Mode's view: limited play in the set at `root` (none: `None`),
     /// and the Play library `play`.
@@ -137,7 +125,7 @@ impl DraftView {
             view.constructed = Some(games);
         }
         view.play = play;
-        view.mount_decks(cx);
+        view.mount_constructed(cx);
         view
     }
 
@@ -253,6 +241,11 @@ impl DraftView {
         if let Some(games) = &self.constructed {
             games.update(cx, |games, cx| games.files_changed(paths, None, cx));
         }
+        // The sidebar follows the formats and decks; open decks look for
+        // themselves.
+        if let Some(view) = &self.constructed_view {
+            view.update(cx, |view, cx| view.library_changed(cx));
+        }
         cx.notify();
     }
 
@@ -332,7 +325,7 @@ impl DraftView {
                 "bots-demo" => self.screenshot_bots_demo("codex:gpt-quick"),
                 "games" => self.open_games(cx),
                 "constructed" => self.open_constructed_games(cx),
-                "decks" => self.open_decks(None, cx),
+                "decks" => self.open_constructed_mode(cx),
                 "closed" => self.show_closed = !self.show_closed,
                 other => eprintln!("screenshot: bad play step {other:?}"),
             },
@@ -343,37 +336,5 @@ impl DraftView {
     /// The constructed games' table.
     pub(crate) fn constructed_games(&self) -> Option<&Entity<GameView>> {
         self.constructed.as_ref()
-    }
-
-    /// The Decks page, for a new deck or one of the library's.
-    pub(crate) fn open_decks(&mut self, wanted: Option<DeckWanted>, cx: &mut Context<Self>) {
-        self.navigate(Page::Decks);
-        self.deck_wanted = wanted;
-        if let Some(builder) = self.deck_builder_view() {
-            let (new, open) = match self.take_deck_wanted() {
-                Some(DeckWanted::New) => (true, None),
-                Some(DeckWanted::Open(stem)) => (false, Some(stem)),
-                None => (false, None),
-            };
-            builder.update(cx, |builder, cx| builder.want(new, open.as_deref(), cx));
-        }
-        cx.notify();
-    }
-
-    /// Mounts the deck builder on the Decks page ([`Page::Decks`]). The
-    /// builder reads what is wanted with [`Self::take_deck_wanted`].
-    pub(crate) fn mount_deck_builder(&mut self, builder: AnyView, cx: &mut Context<Self>) {
-        self.deck_builder = Some(builder);
-        cx.notify();
-    }
-
-    /// The deck builder mounted on the Decks page (`crate::deck_view`).
-    pub(crate) fn deck_builder_view(&self) -> Option<Entity<crate::deck_view::DeckView>> {
-        self.deck_builder.clone().and_then(|view| view.downcast().ok())
-    }
-
-    /// What the Constructed area asked the Decks page for, once.
-    pub(crate) fn take_deck_wanted(&mut self) -> Option<DeckWanted> {
-        self.deck_wanted.take()
     }
 }

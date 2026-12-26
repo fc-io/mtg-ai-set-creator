@@ -1,35 +1,49 @@
-//! The builder's right-click menus, as the draft and the game table have
-//! them. A pool card: Add to Main Deck, Add to Sideboard, Edit Card. A
-//! stack in the deck area: Add One, Remove One, Remove All, Move to
-//! Sideboard (or Main Deck; with several copies, Move One … and Move
-//! All …), Edit Card. An added basic's stack: Add One, Remove One,
-//! Remove All. Edit Card opens the card's file in its set.
+//! The deck preview's right-click menu on a stack: Add One, Remove One,
+//! Remove All, Move to each other section (with several copies, Move One
+//! … and Move All …), Edit Card. An added basic's stack has no Edit Card.
+//! Edit Card opens the card's file in its set.
 use super::*;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 
 /// What was right-clicked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
-    Pool(String),
     Stack(Part, Slot),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardAction {
-    AddMain,
-    AddSide,
     AddOne,
     RemoveOne,
     RemoveAll,
-    MoveOne,
-    MoveAll,
+    /// One copy, or all, to another section.
+    MoveOne(Part),
+    MoveAll(Part),
     Edit,
 }
 
-fn other(part: Part) -> Part {
+/// Where a double-click sends a copy: from the main deck to the
+/// sideboard, from anywhere else to the main deck.
+pub(crate) fn other(part: Part) -> Part {
     match part {
         Part::Main => Part::Sideboard,
         Part::Sideboard | Part::Interest => Part::Main,
+    }
+}
+
+/// "Move to Sideboard", "Move One to Main Deck", "Move All to Cards of
+/// Interest".
+fn move_label(to: Part, all: Option<bool>) -> &'static str {
+    match (to, all) {
+        (Part::Main, None) => "Move to Main Deck",
+        (Part::Main, Some(false)) => "Move One to Main Deck",
+        (Part::Main, Some(true)) => "Move All to Main Deck",
+        (Part::Sideboard, None) => "Move to Sideboard",
+        (Part::Sideboard, Some(false)) => "Move One to Sideboard",
+        (Part::Sideboard, Some(true)) => "Move All to Sideboard",
+        (Part::Interest, None) => "Move to Cards of Interest",
+        (Part::Interest, Some(false)) => "Move One to Cards of Interest",
+        (Part::Interest, Some(true)) => "Move All to Cards of Interest",
     }
 }
 
@@ -38,65 +52,54 @@ impl DeckView {
     /// separator.
     pub(crate) fn menu_items(&self, target: &Target) -> Vec<Option<(&'static str, CardAction)>> {
         use CardAction::*;
-        match target {
-            Target::Pool(_) => vec![
-                Some(("Add to Main Deck", AddMain)),
-                Some(("Add to Sideboard", AddSide)),
-                None,
-                Some(("Edit Card", Edit)),
-            ],
-            Target::Stack(part, slot) => {
-                let count = self.open.as_ref().map_or(0, |open| open.counts.stack(*part, slot));
-                let mut items =
-                    vec![Some(("Add One", AddOne)), Some(("Remove One", RemoveOne)), Some(("Remove All", RemoveAll))];
-                if let Slot::Card(_) = slot {
-                    items.push(None);
-                    let moves: &[(&'static str, CardAction)] = match (part, count > 1) {
-                        (Part::Main, false) => &[("Move to Sideboard", MoveOne)],
-                        (Part::Main, true) => &[("Move One to Sideboard", MoveOne), ("Move All to Sideboard", MoveAll)],
-                        (Part::Sideboard | Part::Interest, false) => &[("Move to Main Deck", MoveOne)],
-                        (Part::Sideboard | Part::Interest, true) => {
-                            &[("Move One to Main Deck", MoveOne), ("Move All to Main Deck", MoveAll)]
-                        }
-                    };
-                    items.extend(moves.iter().copied().map(Some));
-                    items.push(None);
-                    items.push(Some(("Edit Card", Edit)));
-                }
-                items
+        let Target::Stack(part, slot) = target;
+        let count = self.open.as_ref().map_or(0, |open| open.counts.stack(*part, slot));
+        let mut items =
+            vec![Some(("Add One", AddOne)), Some(("Remove One", RemoveOne)), Some(("Remove All", RemoveAll))];
+        items.push(None);
+        for to in Part::ALL.into_iter().filter(|to| to != part) {
+            if count > 1 {
+                items.push(Some((move_label(to, Some(false)), MoveOne(to))));
+                items.push(Some((move_label(to, Some(true)), MoveAll(to))));
+            } else {
+                items.push(Some((move_label(to, None), MoveOne(to))));
             }
         }
+        if let Slot::Card(_) = slot {
+            items.push(None);
+            items.push(Some(("Edit Card", Edit)));
+        }
+        items
     }
 
     /// Carries out a menu item.
     pub(crate) fn act(&mut self, target: &Target, action: CardAction, cx: &mut Context<Self>) -> Result<()> {
         use CardAction::*;
-        match (target, action) {
-            (Target::Pool(key), AddMain | AddSide) => {
-                self.add_card(key, if action == AddMain { Part::Main } else { Part::Sideboard }, cx)
-            }
-            (Target::Pool(key), Edit) => self.edit_card(key, cx),
-            (Target::Stack(_, Slot::Card(key)), Edit) => self.edit_card(key, cx),
-            (Target::Stack(part, slot), AddOne | RemoveOne) => {
+        let Target::Stack(part, slot) = target;
+        match action {
+            Edit => match slot {
+                Slot::Card(key) => self.edit_card(key, cx),
+                Slot::Basic(_) => Ok(()),
+            },
+            AddOne | RemoveOne => {
                 let delta = if action == AddOne { 1 } else { -1 };
                 self.edit(cx, |deck, _| {
                     deck.add_slot(*part, slot, delta);
                     Ok(())
                 })
             }
-            (Target::Stack(part, slot), RemoveAll) => self.edit(cx, |deck, _| {
+            RemoveAll => self.edit(cx, |deck, _| {
                 let count = deck.stack_count(*part, slot);
                 deck.add_slot(*part, slot, -(count as i32));
                 Ok(())
             }),
-            (Target::Stack(part, slot), MoveOne | MoveAll) => self.edit(cx, |deck, cards| {
-                let times = if action == MoveAll { deck.stack_count(*part, slot) } else { 1 };
+            MoveOne(to) | MoveAll(to) => self.edit(cx, |deck, cards| {
+                let times = if matches!(action, MoveAll(_)) { deck.stack_count(*part, slot) } else { 1 };
                 for _ in 0..times {
-                    deck.drop_copy(Some(*part), slot, other(*part), None, cards)?;
+                    deck.drop_copy(Some(*part), slot, to, None, cards)?;
                 }
                 Ok(())
             }),
-            _ => Ok(()),
         }
     }
 

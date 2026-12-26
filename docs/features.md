@@ -1133,8 +1133,8 @@ adds 10 more, and it follows every new commit
 and Linux, `⌘⇧D`, or Play Mode in the project tree) opens a window of its
 own, one for the app, with or without a set open. It starts with two
 choices, **Limited** (one set: New event, its format pages, draft history,
-pick order, analytics and games) and **Constructed** (decks from the
-cards of several sets), each with its own menu. Drafts and their
+pick order, analytics and games) and **Constructed** (formats of the
+sets you pick, and their decks), each with its own menu. Drafts and their
 games are saved in that set, and recorded by its editor when one has it
 open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.
@@ -1167,15 +1167,21 @@ the Statistics of a set's games. Limited games are saved in the set's
 Keys: [shortcuts](shortcuts.md#games); costs and privacy:
 [Games](play-mode.md#games).
 
-Its **Constructed Decks** page builds constructed decks from the cards of several
-sets: a pool of every card of the sets picked for constructed, searched,
-filtered and sorted, and the main deck and sideboard as columns of
-stacks sorted by mana cost or color or arranged by dragging, with basic
-lands and Suggest Lands, the curve, colors and the usual limits as hints
-that never block, notes for an LLM opponent, a sample hand and Play This
-Deck. Decks are files in the Play library, saved as you build and kept in
-its history ([Constructed](play-mode.md#constructed),
-[deck files](deck-format.md), keys: [shortcuts](shortcuts.md#constructed-decks)).
+Its **Constructed** view is laid out like a set's editor: a sidebar of
+**formats** (combinations of sets you pick, named after them and
+renamable), each a folder with its card overview, its `format.toml` and
+its `decks/` folder (**+** for a new deck), and tabs and split panes in
+the middle. A format's **card overview** shows every card of its sets with
+the Cards overview's filters and search; drag a card onto a deck in the
+sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
+section from its right-click menu. A deck's **preview** shows its main
+deck, sideboard and cards of interest, each sorted by mana value or color,
+in columns arranged by hand or placed freely, with basic lands, legality
+lints (a card outside the format's sets), the curve, notes for an LLM
+opponent, a sample hand and Play This Deck; its **TOML** view edits the
+same file as text. Decks and formats are files in the Play library, saved
+as you build and kept in its history ([Constructed](play-mode.md#constructed),
+[deck files](deck-format.md), keys: [shortcuts](shortcuts.md#constructed)).
 
 ## Print runs, boosters and printing
 

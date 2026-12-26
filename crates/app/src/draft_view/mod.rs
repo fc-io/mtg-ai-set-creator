@@ -18,6 +18,7 @@ mod arena;
 mod batch;
 mod bot_options;
 pub(crate) mod bots;
+mod constructed_mode;
 mod frozen;
 mod home;
 mod insights;
@@ -30,7 +31,6 @@ mod setup;
 mod start;
 mod table;
 
-pub(crate) use home::DECKS_TAB;
 pub(crate) use sets::Play;
 pub(crate) use setup::model_menu;
 pub(crate) use start::Mode;
@@ -65,7 +65,8 @@ enum Page {
     Analytics,
     /// Games: the limited set's or the library's ([`sets::Games`]).
     Game,
-    /// Constructed decks: the deck builder's mount point.
+    /// Constructed: the Play library's formats and decks
+    /// (`crate::constructed_view`).
     Decks,
 }
 
@@ -142,9 +143,8 @@ pub struct DraftView {
     /// Which of the two the Games page shows.
     games_of: sets::Games,
     play: sets::Play,
-    /// The deck builder on the Decks page, once mounted.
-    deck_builder: Option<AnyView>,
-    deck_wanted: Option<sets::DeckWanted>,
+    /// Constructed's view on the Decks page; none without a library.
+    constructed_view: Option<Entity<crate::constructed_view::ConstructedView>>,
     /// What each page answers when the window is asked to close
     /// ([`Self::close_checks`]).
     close_checks: Vec<CloseCheck>,
@@ -243,8 +243,7 @@ impl DraftView {
             _constructed: None,
             games_of: Default::default(),
             play: Default::default(),
-            deck_builder: None,
-            deck_wanted: None,
+            constructed_view: None,
             close_checks: Vec::new(),
         };
         view.set_games(cx);

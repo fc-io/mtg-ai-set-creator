@@ -184,8 +184,24 @@ for the app, not a set's: it opens with or without a set open (the "No
 set open" window's menus have it too), and editors switching or closing
 sets don't close it. Its view drafts in one **limited** set at a time
 (`draft_view/sets.rs`; picked on Home, remembered in the Play library's
-`sets.toml`) and keeps constructed decks and games in the **Play
-library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Who serves
+`sets.toml`) and keeps constructed formats, decks and games in the **Play
+library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Constructed
+is its own view on Play Mode's Decks page (`constructed_view/`, entered by
+`DraftView::open_constructed_mode` in `draft_view/constructed_mode.rs`):
+a sidebar of the library's formats (`card::play::formats`, each
+`formats/<folder>/format.toml` with its `decks/`), and the editor's panes
+and splits drawn on the workspace's own models (`workspace::pane`,
+`workspace::pane_group`, `workspace::resize`): a format's card overview
+(`constructed_view/overview.rs`, on the Cards overview's grid sizes, the
+shared `FilterState` and `filter_bar`), a deck's preview
+(`deck_view::DeckView`, one per open deck, shared by its tabs) or TOML
+(`deck_view::DeckText`), a format's page. A card dragged from an overview
+is a `deck_view::area::PoolDrag`, which a deck's row in the sidebar and
+each section of a preview accept. Libraries from before formats are moved
+into one when opened (`card::play::migrate`). Tests:
+`constructed_view/tests.rs` (the sidebar and its +, New Format, the
+overviews, drags onto the sidebar and across panes, the Decks menu, tabs
+and splits, renames, legality, the TOML view). Who serves
 the limited set is decided when a file is committed, not when the set was
 picked (`workspace/drafts/routes.rs`):
 
@@ -749,6 +765,12 @@ crates/
     │                    dialog/ (sign in, share, open, invite), resolve/ (the
     │                    Resolve changes page, merge_all.rs: Let AI Merge All),
     │                    ai_merge.rs (Let AI merge)
+    ├── constructed_view/ Play Mode's Constructed: formats as folders (sidebar.rs),
+    │                    the editor's panes and splits (center.rs), a format's card
+    │                    overview (overview.rs), format.toml's page and the New Format
+    │                    dialog (format_page.rs)
+    ├── deck_view/       a constructed deck's preview: its three sections (area.rs),
+    │                    facts and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
     ├── setup/           getting started: the empty center's welcome (welcome.rs) and the
@@ -1561,6 +1583,12 @@ the open game and `game:show-closed` unfolds the Games page's Closed group),
 `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… to play a local
 draft and arrange its deck area the same way
 (`crates/app/src/draft_view/play/script.rs`),
+`deck:c:format=SMP/SEC`, `deck:c:deck=SMP + SEC/Burn`,
+`deck:c:overview=SMP + SEC`, `deck:c:split=right`, then `deck:fill=60`,
+`deck:sort=main:free`… to make formats and decks in Constructed and
+arrange the deck in the active tab (`crates/app/src/constructed_view/script.rs`,
+`crates/app/src/deck_view/script.rs`; a debug build draws each card in
+seconds, so give a deck or an overview `frames:30000` before its `shot:`),
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `type-draw:<text>` (as `type:`, with
 the frame a window on screen draws after each key, timed), `click:<XxY>`,

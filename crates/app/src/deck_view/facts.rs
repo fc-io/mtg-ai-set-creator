@@ -1,5 +1,5 @@
-//! The builder page around the pool and the deck area: its header (back
-//! to the decks, the deck's name, Draw Seven, Play This Deck), the facts
+//! The deck preview's page around its sections: its header (the deck's
+//! name and format, Preview or TOML, Draw Seven, Play This Deck), the facts
 //! always in view (counts, the mana curve, colors, lands, and the usual
 //! limits as quiet hints that never block anything), the sample hand, the
 //! notes ("what this deck is trying to do"; an LLM opponent playing the
@@ -7,8 +7,6 @@
 //! its type line, rules text, set and how many the deck holds.
 use super::*;
 use card::stats::ColorGroup;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// What the facts panel shows of the open deck.
@@ -23,6 +21,8 @@ pub(crate) struct DeckFacts {
     /// Spells by color, WUBRG then colorless; a multicolor spell in each.
     pub colors: [usize; 6],
     pub hints: Vec<String>,
+    /// Cards outside the format's sets ([`card::play::legality`]).
+    pub illegal: Vec<card::play::Illegal>,
 }
 
 /// The most hints listed; the rest are counted.
@@ -72,34 +72,45 @@ impl DeckView {
                 facts.colors[color as usize] += n;
             }
         }
-        facts.hints = DeckSummary::of(&open.stem, deck, &self.sets, &self.pool).hints;
+        facts.hints = card::play::DeckSummary::of(&open.stem, deck, &self.sets, &self.pool).hints;
+        if let Some(format) = &self.format {
+            let names = |key: &str| self.pool.get(key).map(|card| card.name.clone());
+            facts.illegal = card::play::legality(deck, format, names);
+        }
         Some(facts)
     }
 
-    /// The preview rail's width, in a window wide enough for one.
+    /// The view's width: its pane's, as last drawn (the window's before).
+    pub(super) fn pane_width(&self, window: &Window) -> f32 {
+        match self.width.get() {
+            w if w > 1. => w,
+            _ => f32::from(window.viewport_size().width),
+        }
+    }
+
+    /// The preview rail's width, in a pane wide enough for one.
     pub(super) fn rail_width(&self, window: &Window, cx: &App) -> Option<f32> {
         let z = crate::zoom::get(cx);
-        let width = f32::from(window.viewport_size().width);
-        (width >= 1180. * z).then(|| (width * 0.2).clamp(250. * z, 320. * z))
+        let width = self.pane_width(window);
+        (width >= 980. * z).then(|| (width * 0.24).clamp(230. * z, 320. * z))
     }
 
     fn header(&self, cx: &mut Context<Self>) -> Div {
         let c = theme::colors(cx);
-        let mut header = row().px_4().py_2().border_b_1().border_color(c.border).child(button(
-            cx,
-            "back-to-decks",
-            "← Decks",
-            false,
-            |v, cx| {
-                v.show_decks(cx);
-                Ok(())
-            },
-        ));
-        if let Some(inputs) = &self.inputs {
-            header = header.child(div().w(pt(260.)).child(Input::new(&inputs.name).small()));
-        }
-        header = header
+        let format = self.format.as_ref().map_or_else(|| "No format".to_owned(), |format| format.name.clone());
+        let title =
+            stack().gap_0().min_w_0().child(heading(self.deck_name())).child(note(format!("Deck of {format}"), cx));
+        let header = row()
+            .px_4()
+            .py_2()
+            .border_b_1()
+            .border_color(c.border)
+            .child(title)
             .child(div().flex_1())
+            .child(button(cx, "show-toml", "TOML", false, |_, cx| {
+                cx.emit(DeckEvent::ShowToml);
+                Ok(())
+            }))
             .child(button(cx, "draw-seven", "Draw Seven", false, |v, _| {
                 v.draw_seven();
                 Ok(())
@@ -118,11 +129,10 @@ impl DeckView {
             all = all.child(line);
         }
         if let Some(notice) = &self.notice {
-            // The text wraps in a narrow window, the button beside it.
+            // The text wraps in a narrow pane, the button beside it.
             let text = div().min_w_0().text_color(c.text_accent).child(notice.clone());
             let mut line = row().px_4().py_1().gap_2().child(text);
-            // A deck deleted elsewhere, nothing edited here: as on the
-            // Decks page's Recently Deleted.
+            // A deck deleted elsewhere, nothing edited here.
             let deleted = self.open.as_ref().is_some_and(|open| open.gone == Some(Gone::Deleted));
             if deleted {
                 line = line.child(button(cx, "restore-open", "Restore", false, |v, cx| v.restore_open(cx)).flex_none());
@@ -132,8 +142,8 @@ impl DeckView {
         all
     }
 
-    fn facts_panel(&self, cx: &mut Context<Self>) -> Div {
-        let Some(facts) = self.facts() else { return div() };
+    fn facts_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(facts) = self.facts() else { return div().id("deck-facts") };
         let c = theme::colors(cx);
         let max = facts.curve.into_iter().max().unwrap_or(0).max(1) as f32;
         let mut bars = div().flex().gap_1().items_end().w(pt(160.));
@@ -188,7 +198,7 @@ impl DeckView {
             ),
             cx,
         ));
-        let mut panel = panel(cx).mx_4().mt_3().gap_2().child(
+        let mut panel = panel(cx).id("deck-facts").mx_4().mt_3().gap_2().child(
             row()
                 .gap_6()
                 .items_start()
@@ -198,6 +208,16 @@ impl DeckView {
                     stack().flex_none().gap_1().child(note("Spells by color · multicolor in each", cx)).child(colors),
                 ),
         );
+        // Legality first: a card the format doesn't allow, in red.
+        for (i, illegal) in facts.illegal.iter().enumerate().take(HINTS) {
+            let line =
+                div().text_size(theme::TEXT_UI_SM_SIZE).text_color(c.error).child(format!("⚠ {}", illegal.message));
+            panel = panel.child(line.id(("illegal", i)));
+        }
+        if facts.illegal.len() > HINTS {
+            panel =
+                panel.child(note(format!("· and {} more not legal in this format", facts.illegal.len() - HINTS), cx));
+        }
         for hint in facts.hints.iter().take(HINTS) {
             panel = panel.child(note(format!("· {hint}"), cx));
         }
@@ -290,14 +310,13 @@ impl DeckView {
             };
             info = info.child(note(set, cx));
             if let Some(open) = &self.open {
-                let main = open.counts.stack(Part::Main, &slot);
-                let side = open.counts.stack(Part::Sideboard, &slot);
-                let held = match (main, side) {
-                    (0, 0) => "Not in this deck".to_owned(),
-                    (m, 0) => format!("{m} in the main deck"),
-                    (0, s) => format!("{s} in the sideboard"),
-                    (m, s) => format!("{m} in the main deck · {s} in the sideboard"),
-                };
+                let held: Vec<String> = Part::ALL
+                    .into_iter()
+                    .map(|part| (part, open.counts.stack(part, &slot)))
+                    .filter(|(_, n)| *n > 0)
+                    .map(|(part, n)| format!("{n} in {}", part.title()))
+                    .collect();
+                let held = if held.is_empty() { "Not in this deck".to_owned() } else { held.join(" · ") };
                 info = info.child(note(held, cx));
             }
         }
@@ -320,26 +339,25 @@ impl DeckView {
     }
 
     /// Without a rail, the card under the pointer floats over the side of
-    /// the window away from it, while the pointer is on a card.
+    /// the pane away from it, while the pointer is on a card.
     fn floating_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         if self.rail_width(window, cx).is_some() {
             return None;
         }
         let shown = self.over.as_ref()?;
-        let size = window.viewport_size();
-        let width = (f32::from(size.width) * 0.3).clamp(170., 250.);
+        let pane = self.pane_width(window);
+        let width = (pane * 0.3).clamp(170., 250.);
         let preview = self.card_preview(shown, width, true, window, cx)?;
-        let left = window.mouse_position().x > size.width / 2.;
+        let left = f32::from(window.mouse_position().x) > f32::from(window.viewport_size().width) / 2.;
         let el = div().absolute().top(px(56.)).w(px(width + 26.)).shadow_lg().child(panel(cx).child(preview));
         Some(if left { el.left(px(16.)) } else { el.right(px(16.)) })
     }
 
     pub(super) fn builder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let z = crate::zoom::get(cx);
-        let width = f32::from(window.viewport_size().width);
-        let pool_width = self.pool_width(window, cx);
+        let width = self.pane_width(window);
         let rail = self.rail_width(window, cx);
-        let center = width - pool_width - rail.unwrap_or(0.);
+        let center = width - rail.unwrap_or(0.);
         // The deck area's padding and its panels'.
         let available = center - 2. * 16. * z - 2. * 12. * z - 4.;
         let mut scroll = stack().p_4().gap_3();
@@ -360,7 +378,7 @@ impl DeckView {
                     .track_scroll(&self.deck_scroll)
                     .child(scroll.child(div().h(pt(24.)))),
             );
-        let mut body = div().flex().flex_row().flex_1().min_h_0().child(self.pool_column(pool_width, cx)).child(middle);
+        let mut body = div().flex().flex_row().flex_1().min_h_0().child(middle);
         if let Some(rail) = rail {
             body = body.child(self.rail(rail, window, cx));
         }

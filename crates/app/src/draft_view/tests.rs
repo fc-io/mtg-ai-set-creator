@@ -697,11 +697,17 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     let window = cx.add_window(|_, cx| DraftView::play_mode(Some(root), play, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
     let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
-    let builder = window.update(cx, |v, _, _| v.deck_builder_view()).unwrap().expect("a deck builder");
+    let constructed = window.update(cx, |v, _, _| v.constructed_view().cloned()).unwrap().expect("Constructed");
     let lib = window.update(cx, |v, _, _| v.library().cloned()).unwrap().unwrap();
-    let other_deck = lib.new_deck(&lib.new_format(&["SMP".to_owned()], None).unwrap().folder, "Other").unwrap();
-    window.update(cx, |v, _, cx| v.open_decks(None, cx)).unwrap();
-    builder.update(cx, |b, cx| b.new_deck("Burn", cx).unwrap());
+    let format = lib.new_format(&["SMP".to_owned()], None).unwrap().folder;
+    let other_deck = lib.new_deck(&format, "Other").unwrap();
+    let burn = lib.new_deck(&format, "Burn").unwrap();
+    window.update(cx, |v, _, cx| v.open_constructed_mode(cx)).unwrap();
+    constructed.update(cx, |c, cx| {
+        c.reload_now();
+        c.open_deck(&burn, cx);
+    });
+    let builder = constructed.read_with(cx, |c, _| c.open_decks()[&burn].clone());
     cx.run_until_parked();
     draw(cx);
     // Another app saves Burn; then Play This Deck, with an edit not yet
@@ -726,7 +732,7 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     // New Game has been drawn with it (the window draws as each update
     // ends): back in the builder, the next deck opens without it.
     draw(cx);
-    builder.update(cx, |b, cx| b.want(false, Some(&other_deck), cx));
+    builder.update(cx, |b, cx| b.open_deck(&other_deck, cx).unwrap());
     assert_eq!(builder.read_with(cx, |b, _| b.notice.clone()), None);
 }
 

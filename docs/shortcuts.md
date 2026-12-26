@@ -261,16 +261,18 @@ the game's log; ⌘Z takes back your last one.
 - In Replay: ← and → step through the log, Home and End go to its start
   and its end, Escape returns to the table.
 
-### Constructed Decks
+### Constructed
 
-In the constructed deck builder (Play Mode's Constructed Decks page;
-[Constructed](play-mode.md#constructed)):
+In Play Mode's Constructed view ([Constructed](play-mode.md#constructed)):
 
-- H: draw a sample hand of seven (again for a new one). Escape puts it
-  away, or cancels a deck name being typed.
-- ⌘F (Ctrl+F): go to the pool's search box.
-- Double-click a pool card: one copy to the main deck. Double-click a
-  stack: one copy across, between the main deck and the sideboard.
-- Drag a pool card into a column; drag a stack within its part (that
-  part is in Custom order), to the other part (one copy) or back to the pool
-  (one copy out). Right-click a card for everything else.
+- H in a deck's preview: draw a sample hand of seven (again for a new
+  one). Escape puts it away.
+- Enter in the sidebar's name box (a new deck, a rename, a copy) does it.
+- Drag a card from a format's card overview onto a deck in the sidebar
+  (one copy to its main deck) or into a section of a deck's preview in
+  another pane. Drag a stack within its section (a sorted section becomes
+  Columns), anywhere in a Free section, or to another section (one copy).
+- Double-click a stack: one copy between the main deck and the sideboard
+  (from the cards of interest, to the main deck). Right-click a card, a
+  deck or a format for everything else.
+- Tabs: a middle click closes one; drag one to another pane's tab bar.

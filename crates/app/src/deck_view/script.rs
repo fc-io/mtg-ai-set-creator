@@ -1,30 +1,28 @@
-//! `deck:<command>` screenshot steps (`crate::screenshot`): build a deck
-//! without aiming clicks at an offscreen window. Each step goes through
-//! the same paths as the mouse.
+//! `deck:<command>` screenshot steps (`crate::screenshot`), for the deck
+//! preview in the Constructed view's active tab: build a deck without
+//! aiming clicks at an offscreen window. Each step goes through the same
+//! paths as the mouse.
 //!
-//! - `deck:list`, `deck:new=<name>`, `deck:open=<stem>`, `deck:back`;
-//! - `deck:sets=SWE/NOR`: the sets used for constructed, and nothing else
-//!   (`/`, as `,` separates steps);
-//! - `deck:fill=60`: four copies of the pool's first spells in its two
+//! - `deck:fill=60`: four copies of the format's first spells in its two
 //!   most common colors, then Suggest Lands, to that many cards;
-//! - `deck:add=<key>`, `deck:side=<key>`, `deck:copies=<key>:<n>`,
-//!   `deck:basics=0/13/0/8/0` (WUBRG);
-//! - `deck:sort=main:cost`, `deck:sort=side:color`;
-//! - `deck:place=main:0:0>main:5:0` (area, column and position, to where);
-//! - `deck:search=<words>`, `deck:color=R`, `deck:type=creature`,
-//!   `deck:mana=3`, `deck:clear`;
-//! - `deck:hover=pool:<n>` or `deck:hover=main:<column>:<position>`;
-//! - `deck:hand`, `deck:notes=<text>` (`_` for spaces), `deck:delete=<stem>`,
-//!   `deck:play` (Play This Deck);
+//! - `deck:add=<key>`, `deck:side=<key>`, `deck:interest=<key>`,
+//!   `deck:copies=<key>:<n>`, `deck:basics=0/13/0/8/0` (WUBRG, main deck),
+//!   `deck:sidebasics=…`;
+//! - `deck:sort=main:cost`, `deck:sort=side:color`, `deck:sort=interest:columns`,
+//!   `deck:sort=main:free`;
+//! - `deck:place=main:0:0>main:5:0` (area, column and position, to where),
+//!   `deck:free=main:<n>@<x>/<y>` (the nth stack of a free area to x, y);
+//! - `deck:hover=main:<column>:<position>`;
+//! - `deck:hand`, `deck:notes=<text>` (`_` for spaces), `deck:play` (Play
+//!   This Deck);
 //! - `deck:elsewhere=save`, `=delete` or `=break`: another app on the same
 //!   Play library saves the open deck with a Plains more, deletes it, or
 //!   leaves its file half written; `deck:poll` looks for such a change now,
 //!   and `deck:save` saves what waits now (the conflict notices);
-//! - `deck:jam` makes the library's decks folder read-only, so nothing
-//!   saves there, and `deck:unjam` writable again (Unix); `=library`, the
-//!   whole library, archive and all; `deck:close`
-//!   asks the builder whether its window may close, as the close button
-//!   does ([`DeckView::may_close`]).
+//! - `deck:jam` makes the deck's folder read-only, so nothing saves there,
+//!   and `deck:unjam` writable again (Unix); `=library`, the whole library,
+//!   archive and all; `deck:close` asks the preview whether its window may
+//!   close, as the close button does ([`DeckView::may_close`]).
 use super::*;
 use anyhow::{anyhow, bail};
 use card::decks::{Slot, Sort};
@@ -33,6 +31,7 @@ fn part(name: &str) -> Result<Part> {
     match name {
         "main" => Ok(Part::Main),
         "side" => Ok(Part::Sideboard),
+        "interest" => Ok(Part::Interest),
         other => bail!("No deck area {other}."),
     }
 }
@@ -60,28 +59,15 @@ impl DeckView {
 
     fn step(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) -> Result<()> {
         match name {
-            "list" | "back" => {
-                self.show_decks(cx);
-                Ok(())
-            }
-            "new" => self.new_deck(if arg.is_empty() { "New Deck" } else { arg }, cx),
-            "open" => self.open_deck(arg, cx),
-            "naming" => {
-                self.show_decks(cx);
-                self.start_naming(Naming::New);
-                Ok(())
-            }
-            "sets" => {
-                let codes: Vec<String> =
-                    arg.split(['/', ',']).map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned).collect();
-                self.library.new_format(&codes, None)?;
-                self.load_pool(cx);
-                Ok(())
-            }
             "fill" => self.fill(arg.parse().unwrap_or(60), cx),
-            "add" | "side" => {
+            "add" | "side" | "interest" => {
                 let key = self.find_key(arg)?;
-                self.add_card(&key, if name == "add" { Part::Main } else { Part::Sideboard }, cx)
+                let to = match name {
+                    "add" => Part::Main,
+                    "side" => Part::Sideboard,
+                    _ => Part::Interest,
+                };
+                self.add_card(&key, to, cx)
             }
             "copies" => {
                 let (key, n) = arg.rsplit_once(':').context("Write key:count.")?;
@@ -91,11 +77,14 @@ impl DeckView {
                     Ok(())
                 })
             }
-            "basics" => {
+            "basics" | "sidebasics" => {
                 let counts: Vec<u32> = arg.split(['/', ',']).map(|n| n.trim().parse().unwrap_or(0)).collect();
                 let counts: [u32; 5] = counts.try_into().map_err(|_| anyhow!("Write five counts, WUBRG."))?;
                 self.edit(cx, |deck, _| {
-                    deck.basics = card::decks::Basics::from_counts(counts);
+                    match name {
+                        "basics" => deck.basics = card::decks::Basics::from_counts(counts),
+                        _ => deck.side_basics = card::decks::Basics::from_counts(counts),
+                    }
                     Ok(())
                 })
             }
@@ -104,6 +93,8 @@ impl DeckView {
                 let sort = match by {
                     "cost" => Sort::Cost,
                     "color" => Sort::Color,
+                    "columns" => Sort::Custom,
+                    "free" => Sort::Free,
                     other => bail!("No sort {other}."),
                 };
                 self.sort_area(part(area)?, sort, cx)
@@ -115,48 +106,21 @@ impl DeckView {
                 let stem = self.open.as_ref().map(|open| open.stem.clone()).unwrap_or_default();
                 self.drop_on(&area::Drag { stem, from: Some(from_part), slot }, to_part, Some((column, index)), cx)
             }
-            "search" => {
-                self.filter.text = arg.to_owned();
-                self.search_value = Some(arg.to_owned());
-                self.refilter();
-                Ok(())
-            }
-            "color" => {
-                let letter = arg.chars().next().context("Write a color letter.")?;
-                if !self.filter.cards.colors.contains(letter) {
-                    self.filter.cards.colors.push(letter);
-                }
-                self.refilter();
-                Ok(())
-            }
-            "type" => {
-                self.filter.cards.toggle_type(arg);
-                self.refilter();
-                Ok(())
-            }
-            "mana" => {
-                let value: u32 = arg.parse()?;
-                (self.filter.cards.mana_min, self.filter.cards.mana_max) = (Some(value), Some(value));
-                self.refilter();
-                Ok(())
-            }
-            "clear" => {
-                self.filter = pool::PoolFilter::default();
-                self.search_value = Some(String::new());
-                self.refilter();
-                Ok(())
+            "free" => {
+                let (at, to) = arg.split_once('@').context("Write area:n@x/y.")?;
+                let (area, n) = at.split_once(':').context("Write area:n@x/y.")?;
+                let (x, y) = to.split_once('/').context("Write area:n@x/y.")?;
+                let area = part(area)?;
+                let open = self.open.as_ref().context("Open a deck first.")?;
+                let layout = open.deck.shown_layout(&self.pool.cards);
+                let slot = layout.area(area).places.get(n.parse::<usize>()?).map(|(slot, ..)| slot.clone());
+                let slot = slot.context("No such stack.")?;
+                let at = (x.parse::<f32>()?, y.parse::<f32>()?);
+                self.edit(cx, |deck, cards| deck.place_free(Some(area), &slot, area, at, cards))
             }
             "hover" => {
-                let shown = match arg.split_once(':') {
-                    Some(("pool", n)) => {
-                        Shown::Pool(self.shown.get(n.parse::<usize>()?).cloned().context("No such pool card.")?)
-                    }
-                    _ => {
-                        let (area, _, _, slot) = self.stack_at(arg)?;
-                        Shown::Stack(area, slot)
-                    }
-                };
-                self.hover = Some(shown);
+                let (area, _, _, slot) = self.stack_at(arg)?;
+                self.hover = Some(Shown::Stack(area, slot));
                 Ok(())
             }
             "hand" => {
@@ -171,7 +135,6 @@ impl DeckView {
                     Ok(())
                 })
             }
-            "delete" => self.deck_action(arg, list::DeckAction::Delete, cx),
             // As the button: its error shown in the builder.
             "play" => {
                 if let Err(err) = self.play(cx) {

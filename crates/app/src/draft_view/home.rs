@@ -1,17 +1,9 @@
-//! Limited's Home: the set to draft in and its draft history. And the
-//! Constructed Decks page, where the deck builder mounts
-//! ([`DraftView::mount_deck_builder`]).
+//! Limited's Home: the set to draft in and its draft history.
 use super::pages::{button, heading, note, panel, row, stack, stamp};
-use super::sets::DeckWanted;
 use super::*;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::prelude::FluentBuilder as _;
 use std::cell::RefCell;
 use std::rc::Rc;
-
-/// The constructed deck builder's tab: "Constructed Decks", so it doesn't
-/// read like the open draft's Deck builder beside it.
-pub(crate) const DECKS_TAB: &str = "Constructed Decks";
 
 /// Where a list's rows were at the last frame, and the window's height:
 /// only rows near the screen draw their card ([`DraftView::signature`]),
@@ -322,40 +314,5 @@ impl DraftView {
             self.show_closed = false;
         }
         Ok(())
-    }
-
-    /// The Constructed Decks page: the deck builder, mounted with the Play
-    /// library ([`DraftView::mount_decks`]); without one, why not.
-    pub(super) fn decks_page(&self, cx: &Context<Self>) -> AnyElement {
-        if let Some(builder) = &self.deck_builder {
-            return builder.clone().into_any_element();
-        }
-        let error = self.play.error.clone().unwrap_or_else(|| "The Play library isn’t open.".to_owned());
-        let folder = match crate::play_library::dir() {
-            // slash-ok: a real folder to look at
-            Some(dir) => format!("the folder {}", dir.display()),
-            None => "the app’s data folder".to_owned(),
-        };
-        stack()
-            .p_4()
-            .gap_3()
-            .child(ui::page_heading(DECKS_TAB, "Constructed, in the Play library", cx))
-            .child(panel(cx).child(heading("The Play library didn’t open")).child(note(error, cx)).child(note(
-                format!(
-                    "Constructed decks and games are files in the Play library, {folder}. Make sure it can be \
-                     created and written to, or set MTG_PLAY_DIR to another folder, then open Play Mode again."
-                ),
-                cx,
-            )))
-            .when_some(self.deck_wanted.as_ref(), |el, wanted| {
-                el.child(note(
-                    match wanted {
-                        DeckWanted::New => "You asked for a new deck.".to_owned(),
-                        DeckWanted::Open(stem) => format!("You asked for the deck {stem}."),
-                    },
-                    cx,
-                ))
-            })
-            .into_any_element()
     }
 }

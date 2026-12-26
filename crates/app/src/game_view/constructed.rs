@@ -64,7 +64,7 @@ impl GameView {
         self.show_home();
         self.told = None;
         if !self.saved_decks.iter().any(|deck| deck.stem == stem) {
-            self.notice = "That deck doesn’t read: open it on the Constructed Decks page to see why.".into();
+            self.notice = "That deck doesn’t read: open it under Constructed ▸ Decks to see why.".into();
             return;
         }
         let mine = DeckChoice::Saved(stem.to_owned());
@@ -116,7 +116,10 @@ impl GameView {
             }));
         }
         if self.saved_decks.is_empty() {
-            decks = decks.child(pages::note("Make a deck on the Constructed Decks page to play it here.", cx));
+            decks = decks.child(pages::note(
+                "Make a deck under Constructed ▸ Decks (a format's decks folder, +) to play it here.",
+                cx,
+            ));
         }
         decks
     }

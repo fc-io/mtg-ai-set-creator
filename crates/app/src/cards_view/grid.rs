@@ -30,7 +30,7 @@ const SIDE: Pixels = px(24.);
 /// row whenever any card file changed (GPUI moves a scroll position inside
 /// a spliced range to its start), which made the overview jump after
 /// edits in other tabs.
-pub(super) fn resize_rows(list: &ListState, len: usize) {
+pub(crate) fn resize_rows(list: &ListState, len: usize) {
     let old = list.item_count();
     if len > old {
         list.splice(old..old, len - old);
@@ -53,7 +53,7 @@ const MAX_SCALE: f32 = 1.3;
 
 /// How many cards fit across `width`: as many as fit at [`MIN_SCALE`],
 /// so a row doesn't leave most of a card's width empty at its end.
-fn columns_for(width: Pixels) -> usize {
+pub(crate) fn columns_for(width: Pixels) -> usize {
     let cell = CARD_WIDTH * MIN_SCALE + CARD_PADDING * 2.;
     let usable = width - SIDE * 2. + GAP;
     ((usable / (cell + GAP)).floor() as usize).max(1)
@@ -62,7 +62,7 @@ fn columns_for(width: Pixels) -> usize {
 /// A card's width in rows of [`columns_for`] across `width`: the row's
 /// width shared out (whole pixels, at most [`MAX_SCALE`]), or less when
 /// one card doesn't fit (a narrow pane), down to a thumbnail.
-fn card_width_for(width: Pixels) -> Pixels {
+pub(crate) fn card_width_for(width: Pixels) -> Pixels {
     if width <= px(0.) {
         return CARD_WIDTH;
     }

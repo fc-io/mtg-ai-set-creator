@@ -23,10 +23,12 @@
 //!   `draft:booster`, `draft:picks=12`, `draft:hover=offer:0`,
 //!   `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… (see
 //!   `crate::draft_view::play::script`),
-//! - `deck:<command>` shows the Decks page and builds a deck:
-//!   `deck:new=Burn`, `deck:fill=60`, `deck:sort=main:color`,
-//!   `deck:place=main:0:0>main:5:0`, `deck:hover=pool:3`… (see
-//!   `crate::deck_view::script`),
+//! - `deck:<command>` shows Constructed and drives it: `deck:c:format=SWE/NOR`,
+//!   `deck:c:deck=SWE + NOR/Burn`, `deck:c:overview=SWE + NOR`,
+//!   `deck:c:split=right` (see `crate::constructed_view::script`); any
+//!   other step goes to the deck in the active tab: `deck:fill=60`,
+//!   `deck:sort=main:free`, `deck:place=main:0:0>main:5:0`,
+//!   `deck:hover=main:0:0`… (see `crate::deck_view::script`),
 //! - `key:<keystroke>` dispatches a keystroke such as `cmd-b` or `cmd-k`
 //!   (`comma` for `,`, which separates steps: `key:cmd-comma`),
 //! - `move:<XxY>` moves the mouse with no button pressed,

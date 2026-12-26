@@ -11,7 +11,7 @@
 
 mod card_menu;
 mod flags;
-mod grid;
+pub(crate) mod grid;
 
 pub use card_menu::CardAction;
 
@@ -32,7 +32,7 @@ use crate::zoom::pt;
 /// Cards' tab path: no file, and the file tree's "Cards overview" row.
 pub const TAB_FILE: &str = ".mtg/cards";
 /// How wide each card is drawn in the grid.
-const CARD_WIDTH: Pixels = px(176.);
+pub(crate) const CARD_WIDTH: Pixels = px(176.);
 
 pub struct CardsView {
     set_cards: Entity<SetCards>,

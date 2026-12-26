@@ -179,6 +179,12 @@ pub struct DeckFile {
     pub interest: Vec<String>,
     #[serde(default, skip_serializing_if = "Basics::is_empty")]
     pub basics: Basics,
+    /// Ordinary basic lands in the sideboard, as `basics` in the main deck.
+    #[serde(default, rename = "sideboard_basics", skip_serializing_if = "Basics::is_empty")]
+    pub side_basics: Basics,
+    /// Ordinary basic lands among the cards of interest.
+    #[serde(default, skip_serializing_if = "Basics::is_empty")]
+    pub interest_basics: Basics,
     /// Where the deck builder shows each card ([`DeckLayout`]).
     #[serde(default, skip_serializing_if = "DeckLayout::is_empty")]
     pub layout: DeckLayout,
@@ -227,7 +233,10 @@ impl DeckFile {
     pub fn parse(text: &str) -> Result<DeckFile> {
         let deck: DeckFile = toml::from_str(text)?;
         ensure!(Part::ALL.iter().all(|&part| deck.list(part).len() <= MAX_LINES), "That deck has too many lines.");
-        ensure!(deck.basics.counts().iter().all(|&n| n <= MAX_COUNT), "Too many added basic lands.");
+        ensure!(
+            Part::ALL.iter().all(|&part| deck.basics_of(part).counts().iter().all(|&n| n <= MAX_COUNT)),
+            "Too many added basic lands."
+        );
         Ok(deck)
     }
 
@@ -271,6 +280,23 @@ impl DeckFile {
             Part::Main => &mut self.main,
             Part::Sideboard => &mut self.sideboard,
             Part::Interest => &mut self.interest,
+        }
+    }
+
+    /// The added basics of a part: `[basics]` are the main deck's.
+    pub fn basics_of(&self, part: Part) -> Basics {
+        match part {
+            Part::Main => self.basics,
+            Part::Sideboard => self.side_basics,
+            Part::Interest => self.interest_basics,
+        }
+    }
+
+    fn basics_mut(&mut self, part: Part) -> &mut Basics {
+        match part {
+            Part::Main => &mut self.basics,
+            Part::Sideboard => &mut self.side_basics,
+            Part::Interest => &mut self.interest_basics,
         }
     }
 
@@ -342,25 +368,23 @@ impl DeckFile {
 
     /// Cards in the main deck, added basics included.
     pub fn main_count(&self) -> usize {
-        self.lines(Part::Main).0.iter().map(|l| l.count as usize).sum::<usize>() + self.basics.total()
+        self.part_count(Part::Main)
     }
 
+    /// Cards in the sideboard, its added basics included.
     pub fn sideboard_count(&self) -> usize {
-        self.lines(Part::Sideboard).0.iter().map(|l| l.count as usize).sum()
+        self.part_count(Part::Sideboard)
     }
 
-    /// Cards in a part: the main deck with its added basics.
+    /// Cards in a part, its added basics included.
     pub fn part_count(&self, part: Part) -> usize {
-        match part {
-            Part::Main => self.main_count(),
-            _ => self.lines(part).0.iter().map(|l| l.count as usize).sum(),
-        }
+        self.lines(part).0.iter().map(|l| l.count as usize).sum::<usize>() + self.basics_of(part).total()
     }
 }
 
 #[path = "decks_layout.rs"]
 mod layout;
-pub use layout::{Area, DeckLayout, MAX_COLUMNS, Slot, Sort, heading};
+pub use layout::{Area, DeckLayout, FREE_STEP, MAX_COLUMNS, Slot, Sort, heading};
 
 /// How many copies each card and each stack of a deck stand for, worked
 /// out once: the deck builder takes them when the deck changes, not for
@@ -370,7 +394,7 @@ pub struct Counts {
     main: HashMap<String, u32>,
     sideboard: HashMap<String, u32>,
     interest: HashMap<String, u32>,
-    basics: Basics,
+    basics: [Basics; 3],
 }
 
 impl Counts {
@@ -379,7 +403,7 @@ impl Counts {
             main: deck.counts(Part::Main),
             sideboard: deck.counts(Part::Sideboard),
             interest: deck.counts(Part::Interest),
-            basics: deck.basics,
+            basics: Part::ALL.map(|part| deck.basics_of(part)),
         }
     }
 
@@ -397,8 +421,7 @@ impl Counts {
     pub fn stack(&self, part: Part, slot: &Slot) -> u32 {
         match slot {
             Slot::Card(key) => self.get(part, key),
-            Slot::Basic(index) if part == Part::Main => self.basics.counts()[index % BASICS.len()],
-            Slot::Basic(_) => 0,
+            Slot::Basic(index) => self.basics[part as usize].counts()[index % BASICS.len()],
         }
     }
 }

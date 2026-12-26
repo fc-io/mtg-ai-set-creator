@@ -1,8 +1,8 @@
 // Not `super::*`: its `gpui_kit::*` would make `#[test]` gpui's own.
 use super::area::Drag;
-use super::list::DeckAction;
+use super::area::PoolDrag;
 use super::menu::{CardAction, Target};
-use super::{DeckEvent, DeckView, Page, SAVE_DELAY, Shown};
+use super::{DeckEvent, DeckView, SAVE_DELAY, Shown};
 use card::decks::{self, DeckFile, Part, Slot, Sort};
 use card::play::{Candidate, Library};
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
@@ -61,23 +61,18 @@ impl Fixture {
     }
 }
 
-fn view(cx: &mut TestAppContext, fixture: &Fixture) -> Entity<DeckView> {
+/// The preview of the deck `key`, its cards read.
+fn view(cx: &mut TestAppContext, fixture: &Fixture, key: &str) -> Entity<DeckView> {
     let library = fixture.library.clone();
-    let view = cx.new(|cx| DeckView::new(library, cx));
-    view.update(cx, |v, cx| v.ensure_pool(cx));
+    let view = cx.new(|cx| DeckView::new(library, key, cx));
     cx.run_until_parked();
     view
 }
 
-/// A view with a new deck called `name` open in the builder.
+/// A preview of a new deck called `name`, in the format Mixed.
 fn building(cx: &mut TestAppContext, fixture: &Fixture, name: &str) -> (Entity<DeckView>, String) {
-    let view = view(cx, fixture);
-    let stem = view.update(cx, |v, cx| {
-        v.new_deck(name, cx).unwrap();
-        assert_eq!(v.page, Page::Builder);
-        v.open.as_ref().unwrap().stem.clone()
-    });
-    (view, stem)
+    let key = fixture.library.new_deck("Mixed", name).unwrap();
+    (view(cx, fixture, &key), key)
 }
 
 fn events(cx: &mut TestAppContext, view: &Entity<DeckView>) -> Rc<RefCell<Vec<String>>> {
@@ -90,6 +85,8 @@ fn events(cx: &mut TestAppContext, view: &Entity<DeckView>) -> Rc<RefCell<Vec<St
                 DeckEvent::EditCard(path) => format!("edit {}", path.file_name().unwrap().to_string_lossy()),
                 DeckEvent::Play(stem, _) => format!("play {stem}"),
                 DeckEvent::Show => "show".to_owned(),
+                DeckEvent::ShowToml => "toml".to_owned(),
+                DeckEvent::Rekeyed(old, new) => format!("rekeyed {old} {new}"),
             })
         })
         .detach()
@@ -114,17 +111,17 @@ fn cards_are_added_by_double_click_drag_and_menu_and_held_as_stacks(cx: &mut Tes
     let fixture = Fixture::new();
     let (view, stem) = building(cx, &fixture, "Burn");
     view.update(cx, |v, cx| {
-        assert!(v.shown.contains(&"ALP:bolt".to_owned()));
-        assert!(!v.shown.iter().any(|key| key == "ALP:goblin"), "tokens are left out of the pool");
-        assert!(!v.shown.iter().any(|key| key.starts_with("BET:")), "only the sets used for constructed");
-        // A double-click adds one to the main deck.
+        assert!(v.pool.get("ALP:bolt").is_some());
+        assert!(v.pool.get("BET:owl").is_none(), "only the format's sets");
+        // From the overview's menu: one to the main deck.
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
-        // A drag from the pool to the main deck's first column.
-        let drag = Drag { stem: stem.clone(), from: None, slot: Slot::Card("ALP:bear".into()) };
-        v.drop_on(&drag, Part::Main, Some((0, 0)), cx).unwrap();
-        // The menu's Add to Sideboard.
-        v.act(&Target::Pool("ALP:giant".into()), CardAction::AddSide, cx).unwrap();
+        // A drag from the overview to the main deck's first column.
+        let drag = PoolDrag { key: "ALP:bear".into(), folder: "Mixed".into(), card: None, look: None };
+        v.drop_pool(&drag, Part::Main, Some((0, 0)), cx).unwrap();
+        // The overview's Decks ▸ Sideboard.
+        v.add_card("ALP:giant", Part::Sideboard, cx).unwrap();
+        let _ = &stem;
         let open = &v.open.as_ref().unwrap().deck;
         assert_eq!(open.count_of(Part::Main, "ALP:bolt"), 2);
         assert_eq!(open.count_of(Part::Main, "ALP:bear"), 1);
@@ -143,14 +140,25 @@ fn cards_are_added_by_double_click_drag_and_menu_and_held_as_stacks(cx: &mut Tes
         let bolt = Target::Stack(Part::Main, Slot::Card("ALP:bolt".into()));
         assert_eq!(
             labels(v, &bolt),
-            ["Add One", "Remove One", "Remove All", "Move One to Sideboard", "Move All to Sideboard", "Edit Card"]
+            [
+                "Add One",
+                "Remove One",
+                "Remove All",
+                "Move One to Sideboard",
+                "Move All to Sideboard",
+                "Move One to Cards of Interest",
+                "Move All to Cards of Interest",
+                "Edit Card"
+            ]
         );
-        assert_eq!(labels(v, &Target::Pool("ALP:bolt".into())), ["Add to Main Deck", "Add to Sideboard", "Edit Card"]);
-        assert_eq!(labels(v, &Target::Stack(Part::Main, Slot::Basic(3))), ["Add One", "Remove One", "Remove All"]);
+        assert_eq!(
+            labels(v, &Target::Stack(Part::Main, Slot::Basic(3))),
+            ["Add One", "Remove One", "Remove All", "Move to Sideboard", "Move to Cards of Interest"]
+        );
         v.act(&bolt, CardAction::AddOne, cx).unwrap();
         v.act(&bolt, CardAction::RemoveOne, cx).unwrap();
         assert_eq!(deck_count(v, Part::Main, "ALP:bolt"), 2);
-        // Dragged back to the pool: one copy out.
+        // One copy out.
         let back = Drag { stem: stem.clone(), from: Some(Part::Main), slot: Slot::Card("ALP:bolt".into()) };
         v.edit(cx, |deck, _| {
             deck.add_slot(back.from.unwrap(), &back.slot, -1);
@@ -187,19 +195,26 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
         }
         let bolt = Slot::Card("ALP:bolt".into());
         let main = Target::Stack(Part::Main, bolt.clone());
-        v.act(&main, CardAction::MoveOne, cx).unwrap();
+        v.act(&main, CardAction::MoveOne(Part::Sideboard), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (3, 1));
         // A drag to the sideboard's new column moves one more.
         let drag = Drag { stem: stem.clone(), from: Some(Part::Main), slot: bolt.clone() };
         v.drop_on(&drag, Part::Sideboard, Some((1, 0)), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (2, 2));
-        v.act(&Target::Stack(Part::Sideboard, bolt.clone()), CardAction::MoveAll, cx).unwrap();
+        v.act(&Target::Stack(Part::Sideboard, bolt.clone()), CardAction::MoveAll(Part::Main), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (4, 0));
-        // An added basic stays in the main deck.
+        // To the cards of interest and back, by the menu and a drag.
+        v.act(&main, CardAction::MoveOne(Part::Interest), cx).unwrap();
+        assert_eq!(deck_count(v, Part::Interest, "ALP:bolt"), 1);
+        let drag = Drag { stem: stem.clone(), from: Some(Part::Interest), slot: bolt.clone() };
+        v.drop_on(&drag, Part::Main, None, cx).unwrap();
+        assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Interest, "ALP:bolt")), (4, 0));
+        // An added basic moves to the sideboard as a card does.
         v.act(&Target::Stack(Part::Main, Slot::Basic(3)), CardAction::AddOne, cx).unwrap();
         let basic = Drag { stem: stem.clone(), from: Some(Part::Main), slot: Slot::Basic(3) };
-        assert!(v.drop_on(&basic, Part::Sideboard, None, cx).is_err());
-        assert_eq!(v.open.as_ref().unwrap().deck.basics.mountain, 1);
+        v.drop_on(&basic, Part::Sideboard, None, cx).unwrap();
+        let open = &v.open.as_ref().unwrap().deck;
+        assert_eq!((open.basics.mountain, open.side_basics.mountain), (0, 1));
     });
 }
 
@@ -236,9 +251,7 @@ fn a_sort_then_a_drag_is_custom_and_survives_saving_and_reopening(cx: &mut TestA
 }
 
 fn view_of(cx: &mut TestAppContext, fixture: &Fixture, stem: &str) -> Entity<DeckView> {
-    let view = view(cx, fixture);
-    view.update(cx, |v, cx| v.open_deck(stem, cx).unwrap());
-    view
+    view(cx, fixture, stem)
 }
 
 #[gpui_kit::test]
@@ -307,7 +320,7 @@ fn edits_are_saved_after_the_debounce_and_committed(cx: &mut TestAppContext) {
             Ok(())
         })
         .unwrap();
-        v.show_decks(cx);
+        v.save_now(cx);
     });
     assert_eq!(fixture.deck_file(&stem).notes, "Burn them out.");
 }
@@ -350,8 +363,7 @@ fn a_deck_changed_on_disk_is_read_again_unless_edits_wait(cx: &mut TestAppContex
 /// round yet.
 fn other_app(cx: &mut TestAppContext, fixture: &Fixture, stem: &str) -> Entity<DeckView> {
     let library = Library::open(fixture.library.root()).unwrap();
-    let view = cx.new(|cx| DeckView::new(library, cx));
-    view.update(cx, |v, cx| v.open_deck(stem, cx).unwrap());
+    let view = cx.new(|cx| DeckView::new(library, stem, cx));
     cx.run_until_parked();
     view
 }
@@ -403,7 +415,7 @@ fn a_save_after_another_app_deleted_the_deck_or_broke_its_file_keeps_both(cx: &m
     let (a, stem) = building(cx, &fixture, "Burn");
     let b = other_app(cx, &fixture, &stem);
     // Deleted in A: B's save writes it again, and says so.
-    a.update(cx, |v, cx| v.deck_action(&stem, DeckAction::Delete, cx).unwrap());
+    a.update(cx, |v, _| v.library.delete_deck(&stem).map(drop).unwrap());
     b.update(cx, |v, cx| {
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         v.save_now(cx);
@@ -484,15 +496,15 @@ fn a_copy_that_cant_be_written_leaves_nothing_and_keeps_the_edits_here(cx: &mut 
     assert!(error.contains("Your edits couldn't be saved"), "{error}");
     assert!(error.contains("They are still in this window"), "{error}");
     assert_eq!((open, edit), (stem.clone(), 1), "B still has the deck open, with its edit");
-    // Going back to the decks doesn't drop them: the builder stays.
-    b.update(cx, |v, cx| v.show_decks(cx));
-    b.read_with(cx, |v, _| assert!(v.page == Page::Builder && v.open.is_some()));
+    // Trying again doesn't drop them: the deck stays open with them.
+    b.update(cx, |v, cx| v.save_now(cx));
+    b.read_with(cx, |v, _| assert!(v.open.as_ref().is_some_and(|open| open.dirty)));
     // Once the file can be written, the next try makes the copy, whole.
     drop(blocker);
-    b.update(cx, |v, cx| v.show_decks(cx));
-    let (page, error, notice) = b.read_with(cx, |v, _| (v.page, v.error.clone(), v.notice.clone().unwrap_or_default()));
-    assert_eq!((page, error), (Page::Decks, None));
-    assert!(notice.contains("your edits are now the deck \"Burn (your version)\""), "on the Decks page: {notice}");
+    b.update(cx, |v, cx| v.save_now(cx));
+    let (error, notice) = b.read_with(cx, |v, _| (v.error.clone(), v.notice.clone().unwrap_or_default()));
+    assert_eq!(error, None);
+    assert!(notice.contains("your edits are now the deck \"Burn (your version)\""), "{notice}");
     let kept = fixture.deck_file(&format!("Mixed/{copy}"));
     assert_eq!((kept.name.as_str(), kept.count_of(Part::Main, "ALP:bear")), ("Burn (your version)", 1));
     let mut files: Vec<String> =
@@ -549,8 +561,7 @@ fn what_a_save_wrote_is_what_the_next_save_checks_against(cx: &mut TestAppContex
     let text = "name = 'Newer'\nmain = ['1 ALP:bolt', '1 ALP:bear']\n\n[layout.main]\nsort = 'custom'\n\
                 columns = [['ALP:bolt'], [{ future = 'x' }, 'ALP:bear']]\n";
     fs::write(decks::path(&fixture.library.format_dir("Mixed"), "newer"), text).unwrap();
-    let view = view(cx, &fixture);
-    view.update(cx, |v, cx| v.open_deck("Mixed/newer", cx).unwrap());
+    let view = view(cx, &fixture, "Mixed/newer");
     // The Bear goes, and its column with it; then two more edits.
     for (card, delta) in [("ALP:bear", -1), ("ALP:giant", 1), ("ALP:bolt", 1)] {
         view.update(cx, |v, cx| {
@@ -610,7 +621,8 @@ fn shell(cx: &mut TestAppContext, fixture: &Fixture, stem: &str) -> (gpui_kit::W
         crate::theme::init(cx);
     });
     let library = Library::open(fixture.library.root()).unwrap();
-    let window = cx.add_window(|_, cx| Shell { builder: cx.new(|cx| DeckView::new(library, cx)), decks_shown: true });
+    let window =
+        cx.add_window(|_, cx| Shell { builder: cx.new(|cx| DeckView::new(library, stem, cx)), decks_shown: true });
     let builder = window.update(cx, |shell, _, _| shell.builder.clone()).unwrap();
     // As Play Mode's window owner does: its one close handler asks the
     // builder (`DraftView::on_close_check`, `workspace::drafts`).
@@ -620,7 +632,6 @@ fn shell(cx: &mut TestAppContext, fixture: &Fixture, stem: &str) -> (gpui_kit::W
             window.on_window_should_close(cx, move |_, cx| asked.update(cx, |b, cx| b.may_close(cx)).unwrap_or(true));
         })
         .unwrap();
-    builder.update(cx, |v, cx| v.open_deck(stem, cx).unwrap());
     cx.run_until_parked();
     (window, builder)
 }
@@ -631,7 +642,9 @@ fn go(cx: &mut TestAppContext, window: gpui_kit::WindowHandle<Shell>, decks: boo
     window
         .update(cx, |shell, _, cx| {
             shell.decks_shown = decks;
-            shell.builder.update(cx, |v, cx| v.want(false, open, cx));
+            if let Some(open) = open {
+                shell.builder.update(cx, |v, cx| v.open_deck(open, cx).unwrap());
+            }
             cx.notify();
         })
         .unwrap();
@@ -714,12 +727,10 @@ fn closing_with_edits_that_cant_be_saved_waits_once_then_keeps_them_to_restore(c
     assert_eq!(fixture.deck_file(&stem).count_of(Part::Main, "ALP:bear"), 0, "A's save stands");
     drop(blocker);
     // The next Play Mode says so, once.
-    let next = view(cx, &fixture);
-    let notice = next.read_with(cx, |v, _| v.notice.clone().unwrap_or_default());
+    let notice = super::startup_notices(&fixture.library).join(" ");
     assert!(notice.contains("couldn't be saved when Play Mode last closed"), "{notice}");
     assert!(notice.contains("\"Burn (unsaved edits)\""), "{notice}");
-    let again = view(cx, &fixture);
-    assert_eq!(again.read_with(cx, |v, _| v.notice.clone()), None);
+    assert!(super::startup_notices(&fixture.library).is_empty(), "said once");
 }
 
 #[gpui_kit::test]
@@ -806,15 +817,13 @@ fn edits_that_not_even_the_archive_can_keep_go_to_a_file_the_next_play_mode_name
     assert!(fixture.library.deleted_decks().is_empty(), "the archive couldn't be written");
     assert_eq!(fixture.deck_file(&stem).count_of(Part::Main, "ALP:bear"), 0);
     // The next Play Mode says where they are, and the file holds them.
-    let next = view(cx, &fixture);
-    let notice = next.read_with(cx, |v, _| v.notice.clone().unwrap_or_default());
+    let notice = super::startup_notices(&fixture.library).join(" ");
     assert!(notice.contains("couldn't be kept in the Play library either"), "{notice}");
     let at = notice.split('"').find(|part| part.ends_with(".toml")).expect("the file, in quotes");
     let kept = DeckFile::parse(&fs::read_to_string(at).unwrap()).unwrap();
     assert_eq!((kept.name.as_str(), kept.count_of(Part::Main, "ALP:bear")), ("Burn (unsaved edits)", 1));
     // Once.
-    let again = view(cx, &fixture);
-    assert_eq!(again.read_with(cx, |v, _| v.notice.clone()), None);
+    assert!(super::startup_notices(&fixture.library).is_empty(), "said once");
     fs::remove_dir_all(std::path::Path::new(at).parent().unwrap()).unwrap();
 }
 
@@ -890,9 +899,7 @@ fn play_this_deck_plays_the_edits_just_made_or_starts_nothing(cx: &mut TestAppCo
     assert_eq!(plays(&seen), Vec::<String>::new(), "no game started");
     assert!(err.starts_with("No game was started: your edits couldn't be saved"), "{err}");
     assert!(err.contains("They are still in this window"), "{err}");
-    b.read_with(cx, |v, _| {
-        assert!(v.page == Page::Builder && v.open.as_ref().unwrap().deck.count_of(Part::Main, "ALP:bolt") == 1)
-    });
+    b.read_with(cx, |v, _| assert!(v.open.as_ref().unwrap().deck.count_of(Part::Main, "ALP:bolt") == 1));
     // Once they can be, Play This Deck plays them.
     drop(blocker);
     b.update(cx, |v, cx| v.play(cx).unwrap());
@@ -930,11 +937,11 @@ fn play_this_deck_hands_its_word_to_new_game_and_keeps_it_until_drawn_there(cx: 
     assert_eq!(played, "Mixed/Burn (your version)");
     assert!(word.line.contains("your edits are now the deck \"Burn (your version)\""), "{}", word.line);
     // Not drawn on New Game: the builder keeps saying it.
-    b.update(cx, |v, cx| v.want(false, Some(&other), cx));
+    b.update(cx, |v, cx| v.open_deck(&other, cx).unwrap());
     assert!(b.read_with(cx, |v, _| v.notice.clone()).is_some_and(|n| n.contains("Burn (your version)")));
     // Drawn there: seen.
     word.mark_shown();
-    b.update(cx, |v, cx| v.want(false, Some(&stem), cx));
+    b.update(cx, |v, cx| v.open_deck(&stem, cx).unwrap());
     assert_eq!(b.read_with(cx, |v, _| v.notice.clone()), None);
     // A plain Play This Deck has nothing to hand on.
     b.update(cx, |v, cx| v.play(cx).unwrap());
@@ -952,27 +959,23 @@ fn a_deck_deleted_or_broken_elsewhere_is_never_written_without_an_edit_here(cx: 
     let file = super::deck_path(fixture.library.root(), &stem);
     // Deleted in A while B shows it: B looks, says so, and leaves it deleted.
     let b = other_app(cx, &fixture, &stem);
-    a.update(cx, |v, cx| v.deck_action(&stem, DeckAction::Delete, cx).unwrap());
+    a.update(cx, |v, _| v.library.delete_deck(&stem).map(drop).unwrap());
     b.update(cx, |v, cx| v.poll_now(cx));
     cx.run_until_parked();
     let (_, notice) = open_and_notice(&b, cx);
-    b.update(cx, |v, cx| v.show_decks(cx));
+    b.update(cx, |v, cx| v.save_now(cx));
     settle(cx);
     assert!(!file.exists(), "B wrote it again");
     assert!(notice.contains("Burn was deleted in another window or app"), "{notice}");
-    b.read_with(cx, |v, _| {
-        assert!(v.decks.iter().all(|deck| deck.stem != stem));
-        assert_eq!(v.deleted.len(), 1, "in Recently Deleted, to restore");
-    });
-    // Or Restore, right in the builder: the deck as it was, open again.
+    assert!(fixture.library.all_deck_keys().iter().all(|(_, key)| *key != stem));
+    let deleted = fixture.library.deleted_decks();
+    assert_eq!(deleted.len(), 1, "in Recently Deleted, to restore");
+    // Or Restore, right in the preview: the deck as it was, open again.
     let b = {
-        a.update(cx, |v, cx| {
-            let id = v.deleted[0].id.clone();
-            v.restore(&id, cx).unwrap();
-        });
+        fixture.library.restore_deck(&deleted[0].id).unwrap();
         other_app(cx, &fixture, &stem)
     };
-    a.update(cx, |v, cx| v.deck_action(&stem, DeckAction::Delete, cx).unwrap());
+    a.update(cx, |v, _| v.library.delete_deck(&stem).map(drop).unwrap());
     b.update(cx, |v, cx| v.poll_now(cx));
     cx.run_until_parked();
     b.update(cx, |v, cx| {
@@ -983,7 +986,7 @@ fn a_deck_deleted_or_broken_elsewhere_is_never_written_without_an_edit_here(cx: 
         assert_eq!(v.notice.as_deref(), Some("Restored Burn."));
     });
     assert_eq!(fixture.deck_file(&stem).count_of(Part::Main, "ALP:bolt"), 1);
-    b.update(cx, |v, cx| v.show_decks(cx));
+    b.update(cx, |v, cx| v.save_now(cx));
 
     // A file that doesn't read (half edited by hand) is left alone too...
     let stem = fixture.library.new_deck("Mixed", "Fire").unwrap();
@@ -997,7 +1000,7 @@ fn a_deck_deleted_or_broken_elsewhere_is_never_written_without_an_edit_here(cx: 
         let (_, notice) = open_and_notice(view, cx);
         assert!(notice.contains("Fire's file no longer reads (being edited by hand?)"), "{notice}");
     }
-    b.update(cx, |v, cx| v.show_decks(cx));
+    b.update(cx, |v, cx| v.save_now(cx));
     settle(cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), "main = [", "B wrote over it");
     // ...and read again once it does, the hand edit kept.
@@ -1009,7 +1012,7 @@ fn a_deck_deleted_or_broken_elsewhere_is_never_written_without_an_edit_here(cx: 
     settle(cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), fixed, "C wrote over the hand edit");
     assert_eq!(deck(&c, cx).count_of(Part::Main, "ALP:bear"), 2, "read again");
-    c.update(cx, |v, cx| v.show_decks(cx));
+    c.update(cx, |v, cx| v.save_now(cx));
     settle(cx);
     assert_eq!(fs::read_to_string(&file).unwrap(), fixed);
 }
@@ -1020,53 +1023,20 @@ fn edit_card_and_play_this_deck_send_their_events(cx: &mut TestAppContext) {
     let (view, stem) = building(cx, &fixture, "Burn");
     let seen = events(cx, &view);
     view.update(cx, |v, cx| {
-        v.act(&Target::Pool("ALP:bolt".into()), CardAction::Edit, cx).unwrap();
+        v.add_card("ALP:bolt", Part::Main, cx).unwrap();
+        v.act(&Target::Stack(Part::Main, Slot::Card("ALP:bolt".into())), CardAction::Edit, cx).unwrap();
         v.add_card("ALP:bear", Part::Main, cx).unwrap();
         v.act(&Target::Stack(Part::Main, Slot::Card("ALP:bear".into())), CardAction::Edit, cx).unwrap();
         // Resolved as the library resolves a set's folder: `C:\…` on
         // Windows, where `Path::canonicalize` would give `\\?\C:\…`.
         let bolt = card::platform::canonical(&fixture.dir.path().join("Alpha/card/bolt.toml")).unwrap();
         assert_eq!(v.card_file("ALP:bolt").unwrap(), bolt);
-        v.deck_action(&stem, DeckAction::Play, cx).unwrap();
+        v.play(cx).unwrap();
     });
     let seen = seen.borrow();
     assert_eq!(seen[0], "edit bolt.toml");
     assert_eq!(seen[1], "edit bear.toml");
     assert!(seen.contains(&format!("play {stem}")));
-}
-
-#[gpui_kit::test]
-fn the_pool_filters_sorts_and_follows_the_sets_used(cx: &mut TestAppContext) {
-    let fixture = Fixture::new();
-    let (view, _) = building(cx, &fixture, "Birds");
-    view.update(cx, |v, _| {
-        v.filter.text = "damage".into();
-        v.refilter();
-        assert_eq!(v.shown, ["ALP:bolt"]);
-        v.filter.text.clear();
-        v.filter.cards.toggle_type("creature");
-        v.refilter();
-        assert_eq!(v.shown, ["ALP:bear", "ALP:giant"]);
-        v.filter.cards.rarities = vec!["rare".into()];
-        v.refilter();
-        assert_eq!(v.shown, ["ALP:giant"]);
-        v.filter = Default::default();
-        v.filter.sort = super::pool::PoolSort::ManaValue;
-        v.refilter();
-        assert_eq!(v.shown, ["ALP:bolt", "ALP:bear", "ALP:giant", "ALP:peak"]);
-        v.hover = Some(Shown::Pool("ALP:bolt".into()));
-    });
-    // Beta used for constructed too: the pool reads it again.
-    fixture.library.set_format_sets("Mixed", &["ALP".to_owned(), "BET".to_owned()]).unwrap();
-    view.update(cx, |v, cx| v.poll_now(cx));
-    cx.run_until_parked();
-    cx.run_until_parked();
-    view.update(cx, |v, _| {
-        assert!(v.shown.contains(&"BET:owl".to_owned()), "{:?}", v.shown);
-        v.filter.sets = vec!["BET".into()];
-        v.refilter();
-        assert_eq!(v.shown, ["BET:owl"]);
-    });
 }
 
 #[gpui_kit::test]
@@ -1098,7 +1068,7 @@ fn every_card_is_drawn_from_its_own_sets_folder_and_settings(cx: &mut TestAppCon
             assert_eq!((look.root, look.meta.code.as_str()), expected(&card.name), "{} in {place}", card.name);
         };
         for key in ["ALP:bolt", "BET:owl"] {
-            check(v, &Shown::Pool(key.into()).slot(), "the pool");
+            check(v, &Shown::Stack(Part::Main, Slot::Card(key.into())).slot(), "the preview");
         }
         let layout = v.open.as_ref().unwrap().deck.shown_layout(&v.pool.cards);
         assert_eq!(layout.main.columns.iter().flatten().count(), 4);
@@ -1128,33 +1098,6 @@ fn a_cards_set_code_shows_only_while_the_pool_has_several_sets(cx: &mut TestAppC
         assert_eq!(v.set_tag(&bolt), Some("ALP"));
         assert_eq!(v.set_tag(&Slot::Card("BET:owl".into())), Some("BET"));
         assert_eq!(v.set_tag(&Slot::Basic(3)), None, "an added basic is no set's");
-    });
-}
-
-#[gpui_kit::test]
-fn a_deck_without_spells_names_no_colors_and_one_of_colorless_spells_says_so(cx: &mut TestAppContext) {
-    let fixture = Fixture::new();
-    let alpha = fixture.dir.path().join("Alpha");
-    fs::write(alpha.join("card/rune.toml"), "name='Rune'\nmana_cost='{2}'\ntype_line='Artifact'").unwrap();
-    for (stem, main) in
-        [("empty", ""), ("lands", "\"4 ALP:peak\""), ("robots", "\"4 ALP:rune\""), ("burn", "\"4 ALP:bolt\"")]
-    {
-        let text = format!("name = \"{stem}\"\nmain = [{main}]\n");
-        fs::write(decks::path(&fixture.library.format_dir("Mixed"), stem), text).unwrap();
-    }
-    fs::write(decks::path(&fixture.library.format_dir("Mixed"), "broken"), "main = [").unwrap();
-    let view = view(cx, &fixture);
-    view.update(cx, |v, _| {
-        v.refresh_decks();
-        let note = |stem: &str| {
-            let key = format!("Mixed/{stem}");
-            super::list::color_note(v.decks.iter().find(|d| d.stem == key).unwrap())
-        };
-        assert_eq!(note("empty"), None, "an empty deck has no colors to name");
-        assert_eq!(note("lands"), None, "nor has a deck of lands alone");
-        assert_eq!(note("robots"), Some("Colorless"));
-        assert_eq!(note("burn"), None, "its red dot says it");
-        assert_eq!(note("broken"), None, "its error says why");
     });
 }
 
