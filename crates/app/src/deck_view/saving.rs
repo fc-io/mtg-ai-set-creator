@@ -167,13 +167,7 @@ impl DeckView {
         let open = self.open.as_ref().context("a deck in a tab doesn't read")?;
         let why = self.save_error.clone().unwrap_or_default();
         anyhow::ensure!(!open.dirty, "the edits to {} couldn't be saved: {why}", shown_name(&open.deck, &open.stem));
-        // Said to the view around by the caller, who follows the key itself.
         Ok(())
-    }
-
-    /// Whether edits saved here aren't in the library's history yet.
-    pub(crate) fn unrecorded(&self) -> bool {
-        self.commit_task.is_some()
     }
 
     /// Takes in the deck's file, just changed by this window from outside

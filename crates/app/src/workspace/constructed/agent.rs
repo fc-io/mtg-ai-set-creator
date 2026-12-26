@@ -116,8 +116,8 @@ impl Workspace {
     }
 
     /// Saves what the open decks and formats `changes` touch wait to
-    /// write, and records it as the person's own step, so the answer's is
-    /// the answer's alone. A deck whose edits became a deck of their own
+    /// write, and records what isn't recorded yet as the person's own step,
+    /// so the answer's is the answer's alone. A deck whose edits became a deck of their own
     /// (its file was saved elsewhere meanwhile) is changed there, where its
     /// tab is. An error when one can't be saved, or a tab holds text that
     /// doesn't read: nothing is written over those.
@@ -144,13 +144,11 @@ impl Workspace {
             }
             tab.update(cx, |tab, cx| tab.write_now(cx));
         }
-        let mut unrecorded = false;
         for (key, view) in self.open_deck_views() {
             if !changes.iter().any(|change| touches(change, &key)) {
                 continue;
             }
             view.update(cx, |view, cx| view.settle(cx))?;
-            unrecorded |= view.read(cx).unrecorded();
             let Some(now) = view.read(cx).key().map(str::to_owned).filter(|now| *now != key) else { continue };
             self.deck_moved(&key, &now, cx);
             for change in changes.iter_mut() {
@@ -161,8 +159,7 @@ impl Workspace {
                 }
             }
         }
-        if unrecorded
-            && let Some(library) = self.library()
+        if let Some(library) = self.library()
             && let Err(err) = library.commit(None)
         {
             // They stay pending, and go in with the answer's.

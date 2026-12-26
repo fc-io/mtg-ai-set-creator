@@ -13,6 +13,7 @@ pub mod answer_json;
 pub mod apply_files;
 pub mod archived;
 pub mod art_style;
+pub mod batches;
 pub mod card_history;
 pub mod card_links;
 pub mod card_map;

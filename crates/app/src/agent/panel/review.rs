@@ -110,6 +110,7 @@ impl AgentPanel {
                     match file.is_empty() {
                         true => what.to_string(),
                         false if item.kind == ReviewKind::Print => what.to_string(),
+                        false if item.kind == ReviewKind::Deck => deck_detail(item, what),
                         false => format!("{what} · {}", file.trim_start_matches("card/")),
                     },
                 )
@@ -198,6 +199,20 @@ impl AgentPanel {
             })
             .into_any_element()
     }
+}
+
+/// "Deck · Main Deck 64 cards → 60 cards · Sideboard 2 cards → 6 cards",
+/// what a deck's row says beside its name.
+fn deck_detail(item: &ReviewItem, what: &str) -> String {
+    let sizes = card::decks::Part::ALL.into_iter().filter_map(|part| {
+        let change = item.changes.iter().find(|change| change.field == part.title())?;
+        let after = change.after.as_deref().unwrap_or_default();
+        Some(match &change.before {
+            Some(before) => format!("{} {before} → {after}", part.title()),
+            None => format!("{} {after}", part.title()),
+        })
+    });
+    std::iter::once(what.to_string()).chain(sizes).collect::<Vec<_>>().join(" · ")
 }
 
 /// A row's name as a link to `rel`: the link color, underlined on
