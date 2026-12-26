@@ -183,6 +183,15 @@ pub struct Draft {
     /// resume while the default model still has the label `model`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_key: Option<String>,
+    /// The thinking level (reasoning effort, "high") picked at setup for
+    /// the LLM bots; none: the agent's usual effort, as before there was a
+    /// choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The speed picked at setup ("fast", "ultrafast"); none: Standard,
+    /// with no speed flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<String>,
     pub local: bool,
     pub revealed: bool,
     pub watched: Vec<Id>,

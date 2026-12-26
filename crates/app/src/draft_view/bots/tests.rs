@@ -266,6 +266,7 @@ fn a_draft_asks_the_model_chosen_at_setup_and_an_old_one_resumes_by_label() {
 
 /// The draft bots' whole command line, as it is without a thinking level
 /// or speed picked: the defaults must keep sending exactly this.
+/// AI prompt: draft-bots
 #[test]
 fn the_default_draft_command_line_is_pinned() {
     let cwd = Scratch::new().unwrap();
@@ -352,4 +353,47 @@ fn the_default_draft_command_line_is_pinned() {
     let mut high = claude.clone();
     high.extend(["--effort", "high"]);
     assert_eq!(args(&Choice::new(Engine::Claude, "opus").with_effort("high")), high);
+}
+
+/// A draft asks with the thinking level and speed picked at setup, each
+/// backend with its own flags; without them, as before.
+#[test]
+fn a_draft_asks_with_its_thinking_level_and_speed() {
+    let all = |_: Engine| true;
+    let d = Draft {
+        model: "Claude · claude-opus-5-5".into(),
+        model_key: Some("claude:claude-opus-5-5".into()),
+        effort: Some("high".into()),
+        speed: Some("fast".into()),
+        ..table()
+    };
+    let choice = choose_for(&d, None, all).unwrap();
+    assert_eq!((choice.effort.as_str(), choice.speed), ("high", Speed::Fast));
+    let cwd = Scratch::new().unwrap();
+    let args = |choice: &Choice| -> Vec<String> {
+        let cmd = command_with(Path::new("fake"), choice, &cwd.0, "I").unwrap();
+        cmd.get_args().map(|arg| arg.to_str().unwrap().to_owned()).collect()
+    };
+    let claude = args(&choice);
+    assert!(claude.windows(2).any(|p| p == ["--effort", "high"]), "{claude:?}");
+    assert!(claude.windows(2).any(|p| p == ["--fast-mode", "on"]), "{claude:?}");
+    let codex = Draft { model_key: Some("codex:gpt-test".into()), effort: Some("low".into()), ..d.clone() };
+    let codex = args(&choose_for(&codex, None, all).unwrap());
+    assert!(codex.windows(2).any(|p| p == ["-c", "model_reasoning_effort=\"low\""]), "{codex:?}");
+    assert!(codex.windows(2).any(|p| p == ["-c", "service_tier=\"priority\""]), "{codex:?}");
+    // Before --model and the prompt's "-", as the other options.
+    let tier = codex.iter().position(|a| a == "service_tier=\"priority\"").unwrap();
+    assert!(tier < codex.iter().position(|a| a == "--model").unwrap());
+    // Picked nothing: no speed flag, the effort as before.
+    let plain = Draft { effort: None, speed: None, ..d.clone() };
+    let choice = choose_for(&plain, None, all).unwrap();
+    assert_eq!(choice.speed, Speed::Standard);
+    assert_eq!(choice, picked(Engine::Claude, "claude-opus-5-5").unwrap());
+    let claude = args(&choice);
+    assert!(!claude.iter().any(|a| a == "--fast-mode" || a.starts_with("service_tier")));
+    assert_eq!(opponents_label(&d), "Claude · claude-opus-5-5 · high · Fast");
+    assert_eq!(opponents_label(&Draft { local: true, ..d.clone() }), "Non-LLM bots");
+    // An unknown speed or level in a file from elsewhere is the default.
+    let odd = Draft { effort: Some("galaxy".into()), speed: Some("warp".into()), ..plain };
+    assert_eq!(choose_for(&odd, None, all), Some(choice));
 }

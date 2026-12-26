@@ -12,6 +12,7 @@ use card::draft::{Build, Draft, Format, SEATS, Source};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::agent::model_options::{self, Speed};
 use crate::agent::models::{self, Choice, Engine};
 use crate::agent::{claude_cli, codex_cli};
 use crate::art::process;
@@ -70,6 +71,19 @@ pub(crate) fn picked(engine: Engine, model: &str) -> Option<Choice> {
     resolve(Choice::new(engine, model).with_effort(models::effort_setting()))
 }
 
+/// [`picked`], with the thinking level (`effort`, `None` for the default
+/// as [`picked`] has it) and speed chosen at setup.
+pub(crate) fn picked_with(engine: Engine, model: &str, effort: Option<&str>, speed: Speed) -> Option<Choice> {
+    let effort = effort.map(models::valid_effort).filter(|effort| !effort.is_empty());
+    let choice = Choice::new(engine, model).with_effort(effort.unwrap_or_else(models::effort_setting));
+    resolve(choice.with_speed(speed))
+}
+
+/// A draft's thinking level and speed, as setup saved them.
+fn draft_options(d: &Draft) -> (Option<&str>, Speed) {
+    (d.effort.as_deref(), d.speed.as_deref().and_then(Speed::from_id).unwrap_or_default())
+}
+
 /// Never in unit tests, as [`configured`].
 fn installed(engine: Engine) -> bool {
     if cfg!(test) {
@@ -95,7 +109,8 @@ fn choose_for(d: &Draft, default: Option<Choice>, installed: impl Fn(Engine) -> 
     match &d.model_key {
         Some(key) => {
             let choice = Choice::parse(key)?;
-            installed(choice.engine).then(|| picked(choice.engine, &choice.model)).flatten()
+            let (effort, speed) = draft_options(d);
+            installed(choice.engine).then(|| picked_with(choice.engine, &choice.model, effort, speed)).flatten()
         }
         None => default.filter(|choice| choice.label(None) == d.model),
     }
@@ -113,6 +128,25 @@ pub(crate) fn choice_for_label(label: &str) -> Option<Choice> {
     let engine = [Engine::Codex, Engine::Claude].into_iter().find(|engine| engine.short() == short)?;
     // "Claude · default" is whatever Claude's default is: only the default's.
     (installed(engine) && model != "default").then(|| picked(engine, model)).flatten()
+}
+
+/// Who the draft's opponents are, as Home and the table say it: Non-LLM
+/// bots, or the model with the thinking level and speed picked at setup
+/// ("Codex · gpt-6.3-astra · high · Fast"). Picks and decks keep the
+/// model's label alone ([`Source::Llm`]).
+pub(crate) fn opponents_label(d: &Draft) -> String {
+    if d.local {
+        return super::setup::NON_LLM_BOTS.to_owned();
+    }
+    let (effort, speed) = draft_options(d);
+    let mut label = d.model.clone();
+    if let Some(effort) = effort.map(models::valid_effort).filter(|effort| !effort.is_empty()) {
+        label.push_str(&format!(" · {effort}"));
+    }
+    if speed != Speed::Standard {
+        label.push_str(&format!(" · {}", speed.label()));
+    }
+    label
 }
 
 /// The label the user approves at setup and the draft keeps on resume.
@@ -370,6 +404,7 @@ fn command_with(bin: &Path, choice: &Choice, cwd: &Path, instructions: &str) -> 
             if !choice.effort.is_empty() {
                 cmd.arg("-c").arg(format!("model_reasoning_effort={}", json!(choice.effort)));
             }
+            cmd.args(speed_args(choice));
             if !choice.model.is_empty() {
                 cmd.arg("--model").arg(&choice.model);
             }
@@ -396,10 +431,19 @@ fn command_with(bin: &Path, choice: &Choice, cwd: &Path, instructions: &str) -> 
             if !choice.effort.is_empty() {
                 cmd.arg("--effort").arg(&choice.effort);
             }
+            cmd.args(speed_args(choice));
         }
         Engine::Stub => bail!("No draft model is connected."),
     }
     Ok(cmd)
+}
+
+/// The speed flags for `choice`, with the tier id Codex's catalog gives
+/// its model, as last asked ([`models::cached`]).
+fn speed_args(choice: &Choice) -> Vec<String> {
+    let available = models::cached();
+    let options = available.as_ref().and_then(|found| found.options(choice.engine, &choice.model));
+    model_options::speed_args(choice, options)
 }
 
 /// Only final answers reach the parser, never an intermediate message,

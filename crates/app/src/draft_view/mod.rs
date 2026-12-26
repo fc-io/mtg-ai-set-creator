@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 mod arena;
 mod batch;
+mod bot_options;
 pub(crate) mod bots;
 mod frozen;
 mod home;
@@ -100,6 +101,13 @@ pub struct DraftView {
     /// The model the LLM bots of a new event use ([`setup`]); `None`
     /// without a connected CLI.
     bots: Option<crate::agent::models::Choice>,
+    /// The LLM bots' thinking level, `""` for Default, and speed
+    /// ([`setup`]'s pickers).
+    bot_effort: String,
+    bot_speed: crate::agent::model_options::Speed,
+    /// What the pickers know of the CLIs' models; `None`: as last asked
+    /// ([`setup`]). Tests and screenshot runs set their own.
+    models: Option<crate::agent::models::Available>,
     local: bool,
     /// In tests, what answers the LLM bots in place of their CLI.
     script: Option<bots::Script>,
@@ -207,6 +215,9 @@ impl DraftView {
             guided: false,
             local: true,
             bots: None,
+            bot_effort: String::new(),
+            bot_speed: Default::default(),
+            models: None,
             script: None,
             job: None,
             busy: false,
@@ -449,7 +460,10 @@ impl DraftView {
             let choice = self.bots.clone().ok_or_else(|| anyhow::anyhow!("Connect an AI before starting."))?;
             (choice.label(None), Some(choice.key()))
         };
-        Ok(Draft { id: store::new_id(), deal, local, model, model_key, guide, ..Draft::default() })
+        // Only what was picked: the defaults add nothing to the file.
+        let effort = (!local && !self.bot_effort.is_empty()).then(|| self.bot_effort.clone());
+        let speed = (!local && self.bot_speed != Default::default()).then(|| self.bot_speed.id().to_owned());
+        Ok(Draft { id: store::new_id(), deal, local, model, model_key, effort, speed, guide, ..Draft::default() })
     }
     fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let d = self.new_draft()?;

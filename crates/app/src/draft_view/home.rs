@@ -257,7 +257,7 @@ impl DraftView {
                     } else {
                         format!("{n} / {} picks", d.deal.picks_per_seat())
                     },
-                    if d.local { setup::NON_LLM_BOTS } else { &d.model },
+                    bots::opponents_label(d),
                     d.builds.len(),
                     d.deal.seed
                 ))

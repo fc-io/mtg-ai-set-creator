@@ -76,6 +76,9 @@ impl DraftView {
     pub(super) fn set_bots(&mut self, default: Option<Choice>) {
         self.local = default.is_none();
         self.bots = default;
+        // Default and Standard: the bots' requests as they always were.
+        self.bot_effort.clear();
+        self.bot_speed = Default::default();
     }
 
     /// "Set up Codex or Claude…" with the Set Up AI link the game table
@@ -106,10 +109,12 @@ impl DraftView {
                     this.update(cx, |v, cx| {
                         v.bots = Some(choice);
                         v.local = false;
+                        v.fit_bot_options();
                         cx.notify();
                     })
                     .ok();
                 }));
+                choices = choices.children(self.bot_option_menus(cx));
             }
             None => {
                 let colors = theme::colors(cx);
@@ -273,7 +278,7 @@ impl DraftView {
 
 /// The models to list: as last asked of the CLIs ([`DraftView::new`]
 /// asks them), else the curated lists of those installed.
-fn listed_models() -> Available {
+pub(super) fn listed_models() -> Available {
     models::cached().unwrap_or_else(|| {
         let codex = crate::agent::codex_cli::find_codex().is_some();
         let claude = crate::agent::claude_cli::find_claude().is_some();

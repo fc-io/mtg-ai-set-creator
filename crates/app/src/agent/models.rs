@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::model_options::{self, ModelOptions, Speed};
 use super::{AgentBackend, claude_cli, codex_cli, stub};
 use crate::settings::{self, Key};
 
@@ -88,18 +89,26 @@ impl Model {
     }
 }
 
-/// A backend, its model and its reasoning effort; an empty model or
-/// effort is the CLI's own default.
+/// A backend, its model, its reasoning effort and its speed; an empty
+/// model or effort is the CLI's own default, [`Speed::Standard`] sends no
+/// flag ([`super::model_options`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub engine: Engine,
     pub model: String,
     pub effort: String,
+    pub speed: Speed,
 }
 
 impl Choice {
     pub fn new(engine: Engine, model: impl Into<String>) -> Self {
-        Self { engine, model: model.into().trim().to_string(), effort: String::new() }
+        Self { engine, model: model.into().trim().to_string(), effort: String::new(), speed: Speed::Standard }
+    }
+
+    /// At `speed` (Standard: the CLI's usual speed).
+    pub fn with_speed(mut self, speed: Speed) -> Self {
+        self.speed = speed;
+        self
     }
 
     /// With reasoning effort `effort` (empty: the default).
@@ -316,6 +325,13 @@ pub struct Available {
     pub codex_effort: Option<String>,
     /// Whether the installed `claude` takes `--effort` (its help names it).
     pub claude_effort: bool,
+    /// What each model the CLIs describe offers (Codex's catalog), by
+    /// backend and model id.
+    pub options: Vec<(Engine, String, ModelOptions)>,
+    /// `claude --version`, when it says.
+    pub claude_version: Option<(u32, u32, u32)>,
+    /// The Claude models with a fast mode ([`model_options::claude_fast_models`]).
+    pub claude_fast: Vec<String>,
 }
 
 impl Available {
@@ -343,7 +359,12 @@ impl Available {
         if engines.is_empty() {
             engines.push((Engine::Stub, Vec::new()));
         }
-        Self { engines, codex_default: None, codex_effort: None, claude_effort: claude }
+        Self { engines, claude_effort: claude, ..Self::default() }
+    }
+
+    /// What `engine`'s `model` offers, if its CLI said.
+    pub fn options(&self, engine: Engine, model: &str) -> Option<&ModelOptions> {
+        self.options.iter().find(|(e, id, _)| *e == engine && id == model).map(|(_, _, options)| options)
     }
 
     /// Whether the header offers a reasoning effort for `engine`.
@@ -395,13 +416,13 @@ pub fn detect() -> Available {
     let mut found = Available::fallback(false, false);
     found.engines.clear();
     if let Some(bin) = codex_cli::find_codex() {
-        let catalog = ask(&bin, &["debug", "models"])
-            .map(|json| codex_from_catalog(&json))
-            .filter(|models| !models.is_empty())
-            .or_else(|| {
-                let json = std::fs::read_to_string(codex_home()?.join("models_cache.json")).ok()?;
-                Some(codex_from_catalog(&json)).filter(|models| !models.is_empty())
-            });
+        let json = ask(&bin, &["debug", "models"]).filter(|json| !codex_from_catalog(json).is_empty()).or_else(|| {
+            let json = std::fs::read_to_string(codex_home()?.join("models_cache.json")).ok()?;
+            Some(json).filter(|json| !codex_from_catalog(json).is_empty())
+        });
+        let catalog = json.as_deref().map(codex_from_catalog);
+        let options = json.as_deref().map(model_options::codex_catalog_options).unwrap_or_default();
+        found.options.extend(options.into_iter().map(|(id, options)| (Engine::Codex, id, options)));
         let models = catalog.unwrap_or_else(|| CODEX_FALLBACK.iter().map(|id| Model::new(id, id)).collect());
         found.engines.push((Engine::Codex, models));
         found.codex_default = codex_default_model();
@@ -413,6 +434,9 @@ pub fn detect() -> Available {
         found.engines.push((Engine::Claude, claude_models(&aliases)));
         // Unknown when the help can't be read: assume a current CLI.
         found.claude_effort = help.is_none_or(|help| claude_takes_effort(&help));
+        found.claude_version = ask(&bin, &["--version"]).as_deref().and_then(model_options::claude_version);
+        found.claude_fast =
+            model_options::claude_json().as_deref().map(model_options::claude_fast_models).unwrap_or_default();
     }
     if found.engines.is_empty() {
         found.engines.push((Engine::Stub, Vec::new()));

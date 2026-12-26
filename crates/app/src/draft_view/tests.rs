@@ -284,7 +284,7 @@ fn a_finished_draft_plays_your_deck_against_a_drafted_one_on_the_games_page(cx: 
 
 /// A copy of the sample set's cards, print runs and `boosters` (each a
 /// copy of its booster file), without its art.
-fn sample_copy(boosters: &[&str]) -> tempfile::TempDir {
+pub(super) fn sample_copy(boosters: &[&str]) -> tempfile::TempDir {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

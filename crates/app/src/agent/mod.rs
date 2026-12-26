@@ -36,6 +36,7 @@ pub mod lint_texts;
 pub mod lore;
 pub mod mana_text;
 pub mod memory;
+pub mod model_options;
 pub mod models;
 pub mod new_cards;
 pub mod numbers;

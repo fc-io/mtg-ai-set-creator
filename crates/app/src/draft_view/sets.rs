@@ -341,11 +341,15 @@ impl DraftView {
         games.update(cx, |games, _| games.show_home());
     }
 
-    /// A `play:<command>` screenshot step: `home`, `setup`, `set=<n>` (the
-    /// picker's nth set), `games`, `constructed`, `decks`, `closed`.
+    /// A `play:<command>` screenshot step: `home`, `setup`, `bots-demo`
+    /// or `bots-demo=<engine:model>` (LLM bots on made-up models,
+    /// [`Self::screenshot_bots_demo`]),
+    /// `set=<n>` (the picker's nth set), `games`, `constructed`, `decks`,
+    /// `closed`.
     #[cfg(feature = "screenshot")]
     pub(crate) fn screenshot_play(&mut self, command: &str, cx: &mut Context<Self>) {
         match command.split_once('=') {
+            Some(("bots-demo", key)) => self.screenshot_bots_demo(key),
             Some(("set", n)) => {
                 let path = n.parse::<usize>().ok().and_then(|n| self.play.picker().get(n).map(|set| set.path.clone()));
                 self.use_set(path, cx);
@@ -353,6 +357,7 @@ impl DraftView {
             _ => match command {
                 "home" => self.navigate(Page::History),
                 "setup" => self.navigate(Page::Setup),
+                "bots-demo" => self.screenshot_bots_demo("codex:gpt-quick"),
                 "games" => self.open_games(cx),
                 "constructed" => self.open_constructed_games(cx),
                 "decks" => self.open_decks(None, cx),

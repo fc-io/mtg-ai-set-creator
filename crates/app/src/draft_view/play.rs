@@ -322,7 +322,7 @@ impl DraftView {
             controls = controls
                 .child(note(if d.complete() { "Building and reviewing decks…" } else { "Opponents picking…" }, cx));
         }
-        controls.child(note(if d.local { super::setup::NON_LLM_BOTS } else { &d.model }, cx))
+        controls.child(note(bots::opponents_label(d), cx))
     }
     pub(super) fn table(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut page = stack().gap_3();
