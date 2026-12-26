@@ -183,7 +183,7 @@ pub(crate) fn resize(src: &Pixmap, w: u32, h: u32) -> Pixmap {
     let filter = if w < sw { FilterType::Lanczos3 } else { FilterType::CatmullRom };
     let mut data = image::imageops::resize(&buffer, w, h, filter).into_raw();
     // Resampling can overshoot: keep colors within their alpha.
-    for px in data.chunks_exact_mut(4) {
+    for px in data.as_chunks_mut::<4>().0 {
         let a = px[3];
         px[0] = px[0].min(a);
         px[1] = px[1].min(a);

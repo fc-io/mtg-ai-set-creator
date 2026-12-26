@@ -108,7 +108,8 @@ pub struct Template {
 static BUILTIN: LazyLock<Arc<Template>> = LazyLock::new(|| Arc::new(Template::load(None)));
 
 /// Loaded templates by set root, and when each was last checked.
-static LOADED: LazyLock<Mutex<HashMap<PathBuf, (Arc<Template>, Instant)>>> = LazyLock::new(Default::default);
+static LOADED: LazyLock<Mutex<Loaded>> = LazyLock::new(Default::default);
+type Loaded = HashMap<PathBuf, (Arc<Template>, Instant)>;
 
 /// How long a template is trusted before its files are looked at again.
 const RECHECK: Duration = Duration::from_millis(500);

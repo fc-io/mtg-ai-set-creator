@@ -55,17 +55,17 @@ fn tree(template: &Template, code: &str, diameter: f32) -> Option<std::sync::Arc
     for stem in &stems {
         if small {
             let rel = format!("{}/small/{stem}.svg", spec.dir);
-            if template.has(&rel) {
-                if let Some(tree) = template.svg(&rel) {
-                    return Some(tree);
-                }
+            if template.has(&rel)
+                && let Some(tree) = template.svg(&rel)
+            {
+                return Some(tree);
             }
         }
         let rel = format!("{}/{stem}.svg", spec.dir);
-        if template.has(&rel) {
-            if let Some(tree) = template.svg(&rel) {
-                return Some(tree);
-            }
+        if template.has(&rel)
+            && let Some(tree) = template.svg(&rel)
+        {
+            return Some(tree);
         }
     }
     template.svg(&format!("{}/blank.svg", spec.dir))

@@ -142,7 +142,7 @@ pub fn source(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<(Ve
 /// behind ([`card::links::taking_through`]). Nothing behind one is copied
 /// into the set; drawing it goes on.
 pub fn source_link(card: &Card, set: &SetMeta, root: &Path, part: &str) -> Option<card::links::OutsideLink> {
-    source_at(card, set, root, part).err()
+    source_at(card, set, root, part).err().map(|link| *link)
 }
 
 fn source_at(
@@ -150,10 +150,10 @@ fn source_at(
     set: &SetMeta,
     root: &Path,
     part: &str,
-) -> Result<Option<(Vec<u8>, String)>, card::links::OutsideLink> {
+) -> Result<Option<(Vec<u8>, String)>, Box<card::links::OutsideLink>> {
     let template = Template::for_set(root);
     let dir = root.join(crate::template::DIR);
-    let taken = |path: &Path| card::links::taking_through(path).map_or(Ok(()), Err);
+    let taken = |path: &Path| card::links::taking_through(path).map_or(Ok(()), |link| Err(Box::new(link)));
     let parts = Parts::for_card(root, card);
     if let Some(rel) = parts.get(part) {
         taken(&dir.join(rel))?;

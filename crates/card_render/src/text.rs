@@ -673,8 +673,7 @@ impl Fonts {
             })
         };
         let mut rows = Vec::new();
-        let fits;
-        if spec.rows {
+        let fits = if spec.rows {
             // Every paragraph a row; the space left over shared between
             // them, each paragraph centered in its row. Reminder text
             // before abilities with a badge (a saga's) takes only its
@@ -692,7 +691,7 @@ impl Fonts {
                 rows.push((area.y + top, area.y + top + h + extra));
                 top += h + extra;
             }
-            fits = top <= area.h + 0.01 && narrow && clear(&shaped);
+            top <= area.h + 0.01 && narrow && clear(&shaped)
         } else {
             let centred = ((area.h - total) / 2.).max(0.);
             let shift = |shaped: &mut Vec<(Shaped, Option<String>, f32, f32)>, by: f32| {
@@ -704,8 +703,8 @@ impl Fonts {
             if !clear(&shaped) {
                 shift(&mut shaped, -centred);
             }
-            fits = total <= area.h && narrow && clear(&shaped);
-        }
+            total <= area.h && narrow && clear(&shaped)
+        };
         let rule_y = if spec.rows {
             // Between the rows of the rules and the flavor.
             let first = paras.iter().position(|para| para.flavor);

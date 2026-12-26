@@ -481,7 +481,7 @@ where
         image.as_raw(),
         image.width(),
         image.height(),
-        P::COLOR_TYPE.into(),
+        P::COLOR_TYPE,
     )?;
     Ok(())
 }

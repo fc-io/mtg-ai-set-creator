@@ -204,10 +204,10 @@ pub(crate) fn overlay(a: &Placed, b: &Placed) -> Placed {
         }
         // Each without its alpha, mixed, then premultiplied again.
         let plain = |p: [u8; 4], c: usize| if p[3] == 0 { 0 } else { (p[c] as u32 * 255 / p[3] as u32).min(255) };
-        for c in 0..3 {
+        for (c, out) in px.iter_mut().take(3).enumerate() {
             let (ca, cb) = (plain(pa, c), plain(pb, c));
             let mixed = (over(ca, cb).min(255) + over(cb, ca).min(255)) / 2;
-            px[c] = (mixed * alpha / 255) as u8;
+            *out = (mixed * alpha / 255) as u8;
         }
         px[3] = alpha as u8;
     }
