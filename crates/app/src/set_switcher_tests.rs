@@ -35,7 +35,32 @@ fn sets_folder() -> tempfile::TempDir {
 fn folder_named(prefix: &str) -> tempfile::TempDir {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    tempfile::Builder::new().prefix(&format!("{prefix}-{}-{n}", std::process::id())).rand_bytes(0).tempdir().unwrap()
+    tempfile::Builder::new()
+        .prefix(&format!("{prefix}-{}-{n}", std::process::id()))
+        .rand_bytes(0)
+        .tempdir_in(sets_root())
+        .unwrap()
+}
+
+/// What the tests type that no set should find by the folder they're in.
+const QUERIES: [&str; 6] = ["gone", "bjb", "jara brod", "sample", "github", "zzzz"];
+
+/// Where the tests' folders go: `/tmp` where there is one, not `TMPDIR`,
+/// whose path can hold what's typed (an agent's
+/// `…/mtg-ai-set-creator/.openclaw/tmp` has "gone"'s g, o and n and
+/// "sample"'s s, a, m, p and l). Checked, so a folder that would match
+/// fails here and says why rather than in a test's list.
+fn sets_root() -> PathBuf {
+    let tmp = Path::new("/tmp");
+    let root = if cfg!(unix) && tmp.is_dir() { tmp.to_path_buf() } else { std::env::temp_dir() };
+    let shown = root.display().to_string();
+    for query in QUERIES {
+        assert!(
+            crate::palette::fuzzy::fuzzy_match(query, &shown).is_none(),
+            "the tests' sets folder {shown} has the letters of {query:?}, so every set would match it"
+        );
+    }
+    root
 }
 
 /// A switcher over three sets (the first open, the last with no folder),
