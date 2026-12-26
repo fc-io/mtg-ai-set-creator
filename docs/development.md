@@ -776,6 +776,8 @@ crates/
     │                    dialog (format_page.rs)
     ├── deck_view/       a constructed deck's preview: its three sections (area.rs),
     │                    facts and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
+    ├── deck_sections/   the deck sections both deck builders draw (Limited's and a
+    │                    constructed deck's): columns, drags, free sections, basics
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
     ├── setup/           getting started: the empty center's welcome (welcome.rs) and the
