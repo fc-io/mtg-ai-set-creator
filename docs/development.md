@@ -1513,6 +1513,12 @@ cargo test -p card        # the model: round-trips, unknown fields, frames, mana
 cargo test -p card_render # the card renderer, with its golden images
 ```
 
+Tests make their folders in the system's temporary folder (`TMPDIR`),
+which must be outside any git repository: sharing refuses a set inside
+another repository, so `sync`'s tests fail with "This set is inside
+another Git repository". Where `TMPDIR` is inside a checkout (an agent's
+workspace), run `TMPDIR=/private/tmp cargo test`.
+
 The app's tests (`#[gpui_kit::test]`) run on GPUI's test executor, whose
 clock moves only when a test advances it (`cx.executor().advance_clock`).
 A wait in the app that checks the time (a debounce, "once the set is

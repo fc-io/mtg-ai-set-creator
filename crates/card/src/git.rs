@@ -532,7 +532,10 @@ mod tests {
         assert_eq!(get("promisor.acceptFromServer"), "None");
         assert_eq!(get("core.quotePath"), "false");
         assert_eq!(get("commit.gpgSign"), "false");
-        let failed = command().current_dir(dir.path()).args(["log"]).output().unwrap();
+        // A repository named outright, not found from the folder: the temp
+        // folder can be inside one (an agent's TMPDIR in its checkout).
+        let missing = dir.path().join("missing");
+        let failed = command().current_dir(dir.path()).arg("--git-dir").arg(&missing).arg("log").output().unwrap();
         let err = check(failed, "log").unwrap_err().to_string();
         assert!(err.starts_with("git log failed: ") && err.len() > "git log failed: ".len(), "{err}");
     }
