@@ -347,10 +347,12 @@ pub fn is_shared(root: &Path) -> bool {
     for line in config.lines().map(str::trim) {
         if line.starts_with('[') {
             in_mtg = line.trim_start_matches('[').trim_end_matches(']').trim().eq_ignore_ascii_case("mtg");
-        } else if in_mtg && let Some((key, value)) = line.split_once('=') {
-            if key.trim().eq_ignore_ascii_case("sync") && value.trim() == "true" {
-                return true;
-            }
+        } else if in_mtg
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim().eq_ignore_ascii_case("sync")
+            && value.trim() == "true"
+        {
+            return true;
         }
     }
     false
@@ -1451,7 +1453,9 @@ mod tests {
         history.commit("Edit").unwrap();
 
         let log = history.log(0, 10).unwrap();
-        let summary: Vec<(&str, Author, Vec<(char, &str)>)> = log
+        // A commit's message, author and files with their status letters.
+        type Summary<'a> = (&'a str, Author, Vec<(char, &'a str)>);
+        let summary: Vec<Summary> = log
             .iter()
             .map(|c| {
                 (c.entry.message.as_str(), c.entry.author, c.files.iter().map(|(s, f)| (*s, f.as_str())).collect())

@@ -440,26 +440,21 @@ fn counter(card: &Card, lints: &mut Vec<Lint>) {
             lints.push(lint(
                 "counter-missing",
                 Severity::Error,
-                &format!("{} needs starting {} ({}).", def.name, c.name.to_lowercase(), c.field),
+                format!("{} needs starting {} ({}).", def.name, c.name.to_lowercase(), c.field),
                 None,
             ));
         } else if !value.is_some_and(|s| c.valid(&s)) {
             lints.push(lint(
                 "counter-invalid",
                 Severity::Error,
-                &format!("{} must be a whole number of at least {}.", c.field, c.minimum),
+                format!("{} must be a whole number of at least {}.", c.field, c.minimum),
                 None,
             ));
         }
     }
     for key in card.extra.keys() {
         if card.types.has_field(key) && counter.is_none_or(|c| !c.accepts(key)) {
-            lints.push(lint(
-                "counter-wrong-type",
-                Severity::Warn,
-                &format!("This card type does not use {key}."),
-                None,
-            ));
+            lints.push(lint("counter-wrong-type", Severity::Warn, format!("This card type does not use {key}."), None));
         }
     }
 }

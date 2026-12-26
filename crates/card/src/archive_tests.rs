@@ -49,7 +49,7 @@ fn archives_and_restores_with_the_card_fixups_undone() {
 
     let archive = Archive::new(root);
     let listed = archive.list();
-    assert_eq!(listed, [entry.clone()]);
+    assert_eq!(listed, std::slice::from_ref(&entry));
     assert_eq!(listed[0].kind, Kind::Art);
     assert_eq!(std::fs::read_to_string(archive.file_path(&entry)).unwrap(), "v2");
     assert!(archive.entry_dir(&entry.id).starts_with(root.join(".mtg/archive")));

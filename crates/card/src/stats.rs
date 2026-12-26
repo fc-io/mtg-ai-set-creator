@@ -319,7 +319,7 @@ mod tests {
         let mut b = card("B", "", "");
         b.collector_number = Some("9".into());
         let c = card("C", "", "");
-        let mut cards = vec![a, c, b];
+        let mut cards = [a, c, b];
         cards.sort_by_key(collector_key);
         let names: Vec<_> = cards.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["B", "A", "C"]);

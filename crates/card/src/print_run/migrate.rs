@@ -141,9 +141,8 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
     let legacy = parse_legacy(&std::fs::read_to_string(root.join(LEGACY_FILE))?).map_err(anyhow::Error::msg)?;
     let (folder, text) = run_text(&legacy);
     let run = super::path(root, folder, DEFAULT_RUN);
-    let notes;
     crate::links::create_dir_all(&super::dir(root, folder))?;
-    if folder == Folder::Boosters {
+    let notes = if folder == Folder::Boosters {
         let cards = super::generate::set_cards(root);
         let sized = super::sizing::size(root, &text, legacy.packs, &cards).map_err(anyhow::Error::msg)?;
         crate::links::create_dir_all(&super::dir(root, Folder::Runs))?;
@@ -151,12 +150,12 @@ pub fn migrate(root: &Path) -> anyhow::Result<Option<Migrated>> {
             crate::project::atomic_write(path, text)?;
         }
         crate::project::atomic_write(&run, &sized.boosters)?;
-        notes = sized.notes;
+        sized.notes
     } else {
         let (text, n) = super::generate::generate_text(root, &text).map_err(anyhow::Error::msg)?;
         crate::project::atomic_write(&run, &text)?;
-        notes = n;
-    }
+        n
+    };
     crate::archive::Archive::new(root).archive(LEGACY_FILE, None, Vec::new())?;
     Ok(Some(Migrated { run, notes }))
 }

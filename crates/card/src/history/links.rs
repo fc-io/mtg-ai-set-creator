@@ -476,7 +476,11 @@ enum Found {
     At { head: String, mode: Option<String> },
 }
 
-static FOUND: std::sync::Mutex<Vec<((std::path::PathBuf, String, bool), Found)>> = std::sync::Mutex::new(Vec::new());
+/// What a look was asked about: the repository, the path and whether it
+/// was [`had_link`] (else [`last_mode`]).
+type FoundKey = (std::path::PathBuf, String, bool);
+
+static FOUND: std::sync::Mutex<Vec<(FoundKey, Found)>> = std::sync::Mutex::new(Vec::new());
 
 /// How a look through the history ended ([`walk`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -556,7 +560,7 @@ fn walk(
 }
 
 /// The answer remembered for `key`, if it still holds at `head`.
-fn remembered(key: &(std::path::PathBuf, String, bool), head: &str) -> Option<Found> {
+fn remembered(key: &FoundKey, head: &str) -> Option<Found> {
     let found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
     let (_, at) = found.iter().find(|(k, _)| k == key)?;
     match at {
@@ -566,7 +570,7 @@ fn remembered(key: &(std::path::PathBuf, String, bool), head: &str) -> Option<Fo
     }
 }
 
-fn remember(key: (std::path::PathBuf, String, bool), at: Found) {
+fn remember(key: FoundKey, at: Found) {
     let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
     found.retain(|(k, _)| *k != key);
     found.push((key, at));

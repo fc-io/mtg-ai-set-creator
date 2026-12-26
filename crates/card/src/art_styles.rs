@@ -256,7 +256,7 @@ pub fn find(root: &Path, id: &str) -> Option<StyleEntry> {
 /// What a card's art is drawn in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Resolved {
-    Style(StyleEntry),
+    Style(Box<StyleEntry>),
     /// `art_style` text that isn't a style id, used as the style itself.
     Inline(String),
 }
@@ -296,10 +296,10 @@ pub fn resolve_in(styles: &[StyleEntry], set_style: &str, wanted: &[Option<&str>
         .unwrap_or_else(|| set_style.trim());
     let by_id = |id: &str| styles.iter().find(|entry| entry.id == id).cloned();
     if pick.is_empty() {
-        return Resolved::Style(by_id(DEFAULT_ID).expect("the default style is built in"));
+        return Resolved::Style(Box::new(by_id(DEFAULT_ID).expect("the default style is built in")));
     }
     match by_id(pick) {
-        Some(entry) => Resolved::Style(entry),
+        Some(entry) => Resolved::Style(Box::new(entry)),
         None => Resolved::Inline(pick.to_string()),
     }
 }

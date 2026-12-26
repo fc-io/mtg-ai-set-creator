@@ -119,7 +119,9 @@ pub fn pin_shared(command: &mut Command) {
 /// `$HOME/.config/git/ignore`; none without either. `var` reads the
 /// environment git starts in. On Windows, Git for Windows sets `HOME`
 /// itself when it isn't set: `%HOMEDRIVE%%HOMEPATH%` when that is a
-/// folder, else `%USERPROFILE%`.
+/// folder, else `%USERPROFILE%`. Not in a `test-writes` build, which
+/// reads none ([`excludes_file`]).
+#[cfg(any(test, feature = "local-remotes", not(feature = "test-writes")))]
 fn git_default_excludes_file(var: impl Fn(&str) -> Option<OsString>) -> Option<OsString> {
     if let Some(mut xdg) = var("XDG_CONFIG_HOME").filter(|dir| !dir.is_empty()) {
         xdg.push("/git/ignore");
@@ -155,9 +157,10 @@ fn excludes_file() -> OsString {
         TEST_ENV.with(|env| env.borrow().iter().find(|(set, _)| set == name).and_then(|(_, value)| value.clone()))
     });
     #[cfg(all(not(any(test, feature = "local-remotes")), feature = "test-writes"))]
-    let file = None;
+    return OsString::new();
     #[cfg(not(any(test, feature = "local-remotes", feature = "test-writes")))]
     let file = git_default_excludes_file(|var| std::env::var_os(var));
+    #[cfg(any(test, feature = "local-remotes", not(feature = "test-writes")))]
     file.unwrap_or_default()
 }
 

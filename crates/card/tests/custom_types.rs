@@ -34,7 +34,7 @@ fn the_starter_works_on_a_real_card_without_changing_the_card_schema() {
     assert_eq!(card.shield_value().as_deref(), Some("4"));
     assert_eq!(card.definition(0).unwrap().counter_label("sv"), Some("Hållbarhet"));
     assert!(set.locale.type_line(&card).contains("Fästning"));
-    assert_eq!(set.locale.dict.type_line("Creature — Fortress").split('—').last().unwrap().trim(), "Fortress");
+    assert_eq!(set.locale.dict.type_line("Creature — Fortress").split('—').next_back().unwrap().trim(), "Fortress");
     assert!(!has(&card, "type-line-dash") && !has(&card, "unknown-field") && !has(&card, "counter-invalid"));
     assert!(filter("fortress").matches(&card, Facts::default()));
     assert!(!filter(OTHER_TYPE).matches(&card, Facts::default()));

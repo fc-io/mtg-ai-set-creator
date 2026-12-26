@@ -211,7 +211,7 @@ fn the_sample_sets_pages_have_no_like_neighbours() {
         let colors: Vec<usize> = slots.iter().map(|&s| color(items[s].1.unwrap())).collect();
         for at in 0..slots.len() {
             let slot = at % PER_PAGE;
-            if slot % COLUMNS > 0 {
+            if !slot.is_multiple_of(COLUMNS) {
                 assert_ne!(colors[at - 1], colors[at], "seed {seed}: beside {at}");
             }
             if slot >= COLUMNS {

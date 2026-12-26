@@ -217,7 +217,7 @@ const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty",
 pub fn english_number(n: u64) -> String {
     match n {
         0..20 => ONES[n as usize].into(),
-        20..100 if n % 10 == 0 => TENS[(n / 10) as usize].into(),
+        20..100 if n.is_multiple_of(10) => TENS[(n / 10) as usize].into(),
         20..100 => format!("{}-{}", TENS[(n / 10) as usize], ONES[(n % 10) as usize]),
         _ => n.to_string(),
     }

@@ -16,24 +16,25 @@ pub(super) const ID: &str = "unknown-field";
 /// The unknown keys of `card`, in the file's order.
 pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
-    check(&card.types, &card.extra, Level::Card, 0, None, &keys_of(card), "", &mut lints);
+    lints.extend(check(&card.types, &card.extra, Level::Card, 0, None, &keys_of(card), ""));
     for (code, lang) in &card.lang {
         let prefix = format!("[lang.{code}]: ");
-        check(&card.types, &lang.extra, Level::Lang, 0, Some(code), &keys_of(lang), &prefix, &mut lints);
+        lints.extend(check(&card.types, &lang.extra, Level::Lang, 0, Some(code), &keys_of(lang), &prefix));
     }
     for (ix, face) in card.faces.iter().enumerate() {
         let name = face.name.trim();
-        check(&card.types, &face.extra, Level::Face, ix + 1, None, &keys_of(face), &format!("{name}: "), &mut lints);
+        lints.extend(check(&card.types, &face.extra, Level::Face, ix + 1, None, &keys_of(face), &format!("{name}: ")));
         for (code, lang) in &face.lang {
             let prefix = format!("{name} [faces.lang.{code}]: ");
-            check(&card.types, &lang.extra, Level::Lang, ix + 1, Some(code), &keys_of(lang), &prefix, &mut lints);
+            lints.extend(check(&card.types, &lang.extra, Level::Lang, ix + 1, Some(code), &keys_of(lang), &prefix));
         }
     }
     lints
 }
 
 /// The lints of the unknown keys in `extra` (a table at `level`, in face
-/// `face`, a language's when `lang`), `present` the keys the table has.
+/// `face`, a language's when `lang`), `present` the keys the table has,
+/// in the table's order.
 fn check(
     catalog: &crate::card_types::Catalog,
     extra: &toml::Table,
@@ -42,8 +43,8 @@ fn check(
     lang: Option<&str>,
     present: &[String],
     prefix: &str,
-    lints: &mut Vec<Lint>,
-) {
+) -> Vec<Lint> {
+    let mut lints = Vec::new();
     for key in extra.keys().filter(|key| !is_own(key) && (level == Level::Lang || !catalog.has_field(key))) {
         let (message, fix) = match suggest(key, known(level)) {
             Some(to) if present.iter().any(|have| have == to) => (
@@ -73,6 +74,7 @@ fn check(
         };
         lints.push(Lint { id: ID, severity: Severity::Warn, message, fix });
     }
+    lints
 }
 
 /// The keys `value` (a card, face or translation) has: the known ones

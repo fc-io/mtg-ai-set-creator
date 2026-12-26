@@ -161,7 +161,7 @@ fn clashes(out: &[usize], before: &[usize], spread: usize, color: impl Fn(usize)
         }
         // Beside and above: the same card (only in this run), or color.
         for (back, card, color) in [(1, 1000, 10), (COLUMNS, 100, 1)] {
-            let on_page = if back == 1 { slot % COLUMNS > 0 } else { slot >= COLUMNS };
+            let on_page = if back == 1 { !slot.is_multiple_of(COLUMNS) } else { slot >= COLUMNS };
             if !on_page || at < back {
                 continue;
             }

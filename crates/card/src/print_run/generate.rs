@@ -162,12 +162,11 @@ pub fn generate_text(root: &Path, text: &str) -> Result<(String, Vec<String>), S
     generate_text_with(text, &set_cards(root), &|stem, cards| super::content::read_run(root, stem, cards))
 }
 
+/// Reads a run by its file stem, given the set's cards.
+pub type ReadRun<'a> = dyn Fn(&str, &[SetCard]) -> Result<RunContent, String> + 'a;
+
 /// [`generate_text`] with the set's cards and a way to read a run.
-pub fn generate_text_with(
-    text: &str,
-    cards: &[SetCard],
-    read: &dyn Fn(&str, &[SetCard]) -> Result<RunContent, String>,
-) -> Result<(String, Vec<String>), String> {
+pub fn generate_text_with(text: &str, cards: &[SetCard], read: &ReadRun<'_>) -> Result<(String, Vec<String>), String> {
     let (run, _) = Run::parse(text)?;
     let stems = run.recipe.runs_used();
     let runs: Vec<Result<RunContent, String>> =

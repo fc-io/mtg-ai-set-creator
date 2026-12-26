@@ -222,7 +222,7 @@ pub fn check(run: &Run, problems: &[Problem], cards: &[SetCard], runs: &[Result<
             first.push(Warning::Unprinted(unprinted));
         }
     }
-    first.extend(warnings.drain(..));
+    first.append(&mut warnings);
     first
 }
 
