@@ -24,7 +24,7 @@ use crate::{theme, zoom};
 mod placement;
 mod routes;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// The window and its view. Only the native window holds them alive:
 /// closing it releases the view, its tasks and its routes.
@@ -150,8 +150,8 @@ impl Workspace {
         self.show_play_mode(false, None, window, cx);
     }
 
-    /// Play Mode in `mode`, skipping its start screen (Play Mode – Limited,
-    /// Play Mode – Constructed).
+    /// Play Mode in `mode`, skipping its start screen (Play Mode ▸ Limited,
+    /// Play Mode ▸ Constructed).
     pub(super) fn open_drafts_in(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         self.show_play_mode(false, Some(mode), window, cx);
     }
@@ -356,8 +356,10 @@ impl Render for Simulator {
 
 /// The native menu bar while Play Mode has focus. Don't offer
 /// workspace actions that would operate on a different window's tabs.
+/// Its Play Mode menu switches to Limited or Constructed, as the editor's
+/// does (plain Play Mode would only bring this window forward).
 pub(crate) fn draft_menus(fullscreen: bool) -> Vec<Menu> {
-    use super::{BringAllToFront, OpenDocs, OpenShortcutsDoc, Quit};
+    use super::{BringAllToFront, OpenDocs, OpenPlayConstructed, OpenPlayLimited, OpenShortcutsDoc, Quit};
     let menu = |name: &'static str, items| Menu { name: name.into(), items, disabled: false };
     let full = if fullscreen { "Exit Full Screen" } else { "Enter Full Screen" };
     vec![
@@ -372,6 +374,10 @@ pub(crate) fn draft_menus(fullscreen: bool) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action(full, ToggleDraftFullscreen),
             ],
+        ),
+        menu(
+            "Play Mode",
+            vec![MenuItem::action("Limited", OpenPlayLimited), MenuItem::action("Constructed", OpenPlayConstructed)],
         ),
         menu(
             "Window",

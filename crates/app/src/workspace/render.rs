@@ -108,7 +108,7 @@ impl Workspace {
     fn render_title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         // File, Edit, … where the system draws no menu bar (Windows, Linux).
-        let menu_bar = crate::menu_bar::SHOWN.then(|| self.render_menu_bar(window, cx));
+        let menu_bar = crate::menu_bar::shown().then(|| self.render_menu_bar(window, cx));
         let project = self.project.read(cx);
         let code = project.set.code.clone();
         // At the right: which build this is (not a release's), then

@@ -1,8 +1,8 @@
 //! The in-window menu bar (`menu_bar.rs`): its titles open their
 //! dropdowns, which list the same items as the macOS menus.
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{Focusable as _, TestAppContext};
 
 use super::menu_bar::Open;
 use super::tests::workspace;
@@ -96,28 +96,51 @@ fn a_title_pressed_just_after_its_menu_closed_stays_closed(cx: &mut TestAppConte
     assert_eq!(open(cx), Some(github));
 }
 
-/// Play Mode is a button of the bar, after the titles: there in a wide
-/// window and still there when the titles fold into ☰, and a click opens
-/// Play Mode's window.
+/// Play Mode is a menu of the bar, after GitHub, as on macOS: Play Mode…
+/// (its start screen, with its keys), then Limited and Constructed, which
+/// skip it. Alt+M opens it (Print has the P), and it folds into ☰ with
+/// the others in a narrow window.
 #[gpui_kit::test]
-fn the_play_mode_button_never_folds_and_opens_play_mode(cx: &mut TestAppContext) {
+fn the_play_mode_menu_opens_play_mode_in_a_mode(cx: &mut TestAppContext) {
+    use crate::draft_view::Mode;
+    let _library = super::drafts::tests::library();
     let (workspace, cx, _dir) = workspace(&["Bitterblossom"], cx);
     cx.update(|_, cx| super::bind_keys(cx));
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(800.)));
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    assert!(cx.update(|window, _| window.try_find("menu-bar-File")).is_some());
-    assert!(cx.update(|window, _| window.try_find("menu-bar-play-mode")).is_some());
+    assert!(cx.update(|window, _| window.try_find("menu-bar-play-mode")).is_none(), "no button any more");
 
+    let play = Open::Menu(MenuBar::Play);
+    cx.update(|window, cx| window.click("menu-bar-Play Mode", cx));
+    cx.run_until_parked();
+    assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), Some(play));
+    for label in ["Play Mode…", "Limited", "Constructed"] {
+        let id = gpui_kit::SharedString::from(format!("menu-item-{label}"));
+        assert!(cx.update(|window, _| window.try_find(id.clone())).is_some(), "{label} in the Play Mode menu");
+    }
+    cx.update(|window, cx| window.click("menu-item-Constructed", cx));
+    cx.run_until_parked();
+    assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), None);
+    let mode = |cx: &mut gpui_kit::VisualTestContext| {
+        cx.update(|_, cx| super::drafts::play_mode(cx).and_then(|(_, view)| view.read(cx).mode()))
+    };
+    assert_eq!(mode(cx), Some(Mode::Constructed), "Constructed skips the start screen");
+
+    // Alt+M opens it from the keyboard.
+    workspace.update_in(cx, |this, window, cx| this.focus_handle(cx).focus(window, cx));
+    workspace.update(cx, |this, _| this.menu_bar.closed = None);
+    cx.simulate_keystrokes("alt-m");
+    cx.run_until_parked();
+    assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), Some(play));
+    cx.update(|window, cx| window.click("menu-item-Limited", cx));
+    cx.run_until_parked();
+    assert_eq!(mode(cx), Some(Mode::Limited));
+
+    // Narrow: in ☰ with the rest.
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(520.), gpui_kit::px(800.)));
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.update(|window, _| window.try_find("menu-bar-all")).is_some(), "the titles fold");
-    assert!(cx.update(|window, _| window.try_find("menu-bar-File")).is_none());
-    assert!(cx.update(|window, _| window.try_find("menu-bar-play-mode")).is_some(), "Play Mode doesn't");
-
-    cx.update(|window, cx| window.click("menu-bar-play-mode", cx));
-    cx.run_until_parked();
-    assert!(cx.update(|_, cx| super::drafts::play_mode_window(cx)).is_some());
-    assert_eq!(workspace.read_with(cx, |this, _| this.menu_bar.open), None);
+    assert!(cx.update(|window, _| window.try_find("menu-bar-Play Mode")).is_none());
 }

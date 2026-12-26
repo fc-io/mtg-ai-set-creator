@@ -3,10 +3,9 @@
 //! menu there. A click on a title opens its dropdown and hovering the
 //! others while one is open opens theirs; Escape or a click elsewhere
 //! closes it. Alt alone puts the keyboard on the bar (←/→ pick a title,
-//! ↓ or Enter opens it), Alt and a title's first letter opens it, and ←/→
-//! in an open dropdown go to the next menu. When the titles don't fit,
-//! one ☰ button holds them all. After the titles, always, a Play Mode
-//! button opens Play Mode's window (macOS has it in the app menu).
+//! ↓ or Enter opens it), Alt and a title's underlined letter opens it, and
+//! ←/→ in an open dropdown go to the next menu. When the titles don't fit,
+//! one ☰ button holds them all.
 //!
 //! The titles occlude the title bar, so presses on them never move the
 //! window; empty title bar still does. The dropdowns are built from the
@@ -15,8 +14,7 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::actions::{SelectLeft, SelectRight};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -187,7 +185,7 @@ impl Workspace {
     fn bar_titles(&self, window: &Window, cx: &App) -> Vec<Open> {
         let menus = menu_bar::titles(&self.menu_state(cx));
         let name = self.project.read(cx).display_name();
-        let others = px(name.chars().count() as f32 * 7.5 + 300.) + menu_bar::play_mode_width();
+        let others = px(name.chars().count() as f32 * 7.5 + 300.);
         if menu_bar::fits(&menus, window.viewport_size().width - others) {
             menus.into_iter().map(Open::Menu).collect()
         } else {
@@ -239,7 +237,7 @@ impl Workspace {
 
     /// The keys of the bar, on the workspace's root: Alt, Alt+letter.
     pub(super) fn menu_bar_keys(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        if !menu_bar::SHOWN {
+        if !menu_bar::shown() {
             return root;
         }
         root.on_modifiers_changed(cx.listener(|this, event: &ModifiersChangedEvent, window, cx| {
@@ -278,13 +276,13 @@ impl Workspace {
             let selected = self.menu_bar.open == Some(open) || self.menu_bar.keyboard == Some(open);
             let label = match open {
                 Open::Menu(menu) => {
-                    let title = menu.title();
-                    let (first, rest) = title.split_at(title.chars().next().map_or(0, char::len_utf8));
+                    let (before, letter, after) = menu_bar::mnemonic_split(menu);
                     div()
                         .flex()
                         .flex_row()
-                        .child(div().when(underline, |el| el.underline()).child(first))
-                        .child(rest)
+                        .child(before)
+                        .child(div().when(underline, |el| el.underline()).child(letter))
+                        .child(after)
                         .into_any_element()
                 }
                 Open::All => div().child("☰").into_any_element(),
@@ -363,66 +361,5 @@ impl Workspace {
                 cx.stop_propagation();
             }))
             .children(children)
-            .child(self.render_play_mode_button(cx))
-    }
-
-    /// The bar's Play Mode button: never folded into ☰, so Play Mode is
-    /// one click away on Windows and Linux as it is in macOS's app menu.
-    /// Its right-click menu has the app menu's Play Mode – Limited and
-    /// Play Mode – Constructed, which skip the start screen.
-    fn render_play_mode_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = theme::colors(cx);
-        let tip: SharedString = format!(
-            "Drafts, games and decks ({}). Right-click for Limited or Constructed",
-            menu_bar::shortcut(&super::OpenDrafts, cx)
-        )
-        .into();
-        let workspace = cx.entity().downgrade();
-        // Its right-click menu wraps it: an observed element takes none.
-        div()
-            .id("menu-bar-play-mode-menu")
-            .flex()
-            .child(
-                div()
-                    .id("menu-bar-play-mode")
-                    .occlude()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1()
-                    .ml_2()
-                    .h(px(22.))
-                    .px_2()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(colors.border)
-                    .text_color(colors.text_accent)
-                    .hover(|el| el.bg(colors.ghost_element_hover))
-                    .cursor_pointer()
-                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                            if this.menu_bar.open.is_some() || this.menu_bar.keyboard.is_some() {
-                                this.close_bar_menu(window, cx);
-                            }
-                            this.open_drafts(window, cx);
-                        }),
-                    )
-                    .child("▶")
-                    .child(menu_bar::PLAY_MODE)
-                    .test_support(),
-            )
-            .context_menu(move |mut menu, _, _| {
-                for (label, mode) in menu_bar::PLAY_MODES {
-                    let workspace = workspace.clone();
-                    menu = menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                        workspace.update(cx, |this, cx| this.open_drafts_in(mode, window, cx)).ok();
-                    }));
-                }
-                menu
-            })
     }
 }

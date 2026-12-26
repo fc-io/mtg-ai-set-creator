@@ -69,15 +69,16 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   Settings…), File (new and open sets, cards, tabs), Edit,
   View, Card (the active card's commands), Set, Print (print runs,
   boosters, printing, exports), GitHub (sign in and out, share, sync),
-  Window and Help ([shortcuts.md](shortcuts.md)). Every command is also
+  Play Mode (Play Mode…, Limited, Constructed), Window and Help ([shortcuts.md](shortcuts.md)). Every command is also
   in the command palette (`⌘⇧P`).
 - On Windows and Linux, which have no menu bar of their own, the window
   draws the same menus in its title bar, left of the set switcher, as Zed
-  does: File, Edit, View, Card, Set, Print, GitHub, Window and Help, with
+  does: File, Edit, View, Card, Set, Print, GitHub, Play Mode, Window and
+  Help, with
   About last in Help and Settings… and Exit last in File (no app menu),
   each item's keys as Ctrl+…, and grayed-out items as on macOS. Click a
-  title (then hover the others) or press Alt, or Alt and a title's first
-  letter (Alt+G is GitHub); Escape or a click elsewhere closes it. In a
+  title (then hover the others) or press Alt, or Alt and a title's
+  underlined letter (Alt+G is GitHub, Alt+M Play Mode); Escape or a click elsewhere closes it. In a
   narrow window the titles fold into one ☰ button. Empty title bar still
   moves the window.
 - The menus follow what's open: the Card menu shows only while a card
@@ -1129,12 +1130,12 @@ adds 10 more, and it follows every new commit
 
 ## Play Mode
 
-**Play Mode** (the app menu on macOS, the menu bar's own button on Windows
-and Linux, `⌘⇧D`, or Play Mode in the project tree) opens a window of its
-own, one for the app, with or without a set open. It starts with two
+**Play Mode** (the menu bar's Play Mode menu, `⌘⇧D`, or Play Mode in the
+project tree) opens a window of its own, one for the app, with or without a set open. It starts with two
 choices, **Limited** (one set: New event, its format pages, draft history,
 pick order, analytics and games) and **Constructed** (formats of the
-sets you pick, and their decks), each with its own menu. Drafts and their
+sets you pick, and their decks), each with its own menu; the Play Mode
+menu's **Limited** and **Constructed** skip that choice. Drafts and their
 games are saved in that set, and recorded by its editor when one has it
 open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.

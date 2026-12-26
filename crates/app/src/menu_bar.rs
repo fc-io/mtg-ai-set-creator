@@ -4,10 +4,6 @@
 //! lay it out ([`layout`]): no application menu, so About goes last in
 //! Help and Settings… and Exit last in File, and shortcuts read Ctrl+…
 //! ([`shortcut`]). The title bar draws it (`workspace/menu_bar.rs`).
-//!
-//! Play Mode, the application menu's other item, is no menu item here: the
-//! bar draws it as a button of its own after the titles ([`PLAY_MODE`]),
-//! which never folds into the ☰ button.
 
 use gpui_kit::*;
 
@@ -17,8 +13,18 @@ use crate::recent::RecentSets;
 use crate::workspace::{OpenRecentSet, SwitchSet};
 
 /// Whether the window draws the menu bar: everywhere but macOS (and in
-/// tests, which run on macOS too).
-pub const SHOWN: bool = cfg!(any(not(target_os = "macos"), test));
+/// tests, which run on macOS too), and on macOS in a screenshot run with
+/// `MTG_SCREENSHOT_MENU_BAR=1`, to look at it without Windows or Linux.
+pub fn shown() -> bool {
+    #[cfg(feature = "screenshot")]
+    {
+        static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *FORCED.get_or_init(|| std::env::var_os("MTG_SCREENSHOT_MENU_BAR").is_some_and(|on| on == "1")) {
+            return true;
+        }
+    }
+    cfg!(any(not(target_os = "macos"), test))
+}
 
 /// The application menu's items, each with the menu it goes to and its
 /// label there when not its own.
@@ -40,10 +46,23 @@ impl BarMenu {
     }
 }
 
-/// Alt and this letter opens `menu`: its title's first, which no other
-/// menu's title starts with.
+/// Alt and this letter opens `menu`: its title's first, or for Play Mode
+/// (Print has the P) its M; no two menus share one.
 pub fn mnemonic(menu: MenuBar) -> char {
-    menu.title().chars().next().unwrap_or_default().to_ascii_lowercase()
+    match menu {
+        MenuBar::Play => 'm',
+        _ => menu.title().chars().next().unwrap_or_default().to_ascii_lowercase(),
+    }
+}
+
+/// `menu`'s title split around its [`mnemonic`] letter, which the bar
+/// underlines while Alt is down: (before, letter, after).
+pub fn mnemonic_split(menu: MenuBar) -> (&'static str, &'static str, &'static str) {
+    let title = menu.title();
+    let letter = mnemonic(menu);
+    let at = title.char_indices().find(|(_, c)| c.to_ascii_lowercase() == letter).map_or(0, |(ix, _)| ix);
+    let end = at + title[at..].chars().next().map_or(0, char::len_utf8);
+    (&title[..at], &title[at..end], &title[end..])
 }
 
 /// The menus [`layout`] gives for `state`, without their items (no
@@ -148,28 +167,11 @@ fn items(
         .collect()
 }
 
-/// The bar's button after the titles: it opens Play Mode's window, and
-/// stays when the titles fold.
-pub const PLAY_MODE: &str = "Play Mode";
-
-/// The Play Mode button's right-click menu: Play Mode in a mode, skipping
-/// its start screen, as the app menu's items of the same names.
-pub const PLAY_MODES: [(&str, crate::draft_view::Mode); 2] = [
-    ("Play Mode – Limited", crate::draft_view::Mode::Limited),
-    ("Play Mode – Constructed", crate::draft_view::Mode::Constructed),
-];
-
 /// Roughly how wide the titles are drawn: whether they fit in `room`, or
-/// the bar folds them into one ☰ button. The Play Mode button is drawn
-/// either way: `room` leaves it out ([`play_mode_width`]).
+/// the bar folds them into one ☰ button.
 pub fn fits(menus: &[MenuBar], room: Pixels) -> bool {
     let width: f32 = menus.iter().map(|menu| menu.title().chars().count() as f32 * 7.5 + 18.).sum();
     px(width) <= room
-}
-
-/// Roughly how wide the Play Mode button is drawn, with its gap.
-pub fn play_mode_width() -> Pixels {
-    px(PLAY_MODE.chars().count() as f32 * 7.5 + 40.)
 }
 
 /// The menus as text, one item a line, a grayed-out one in parentheses
@@ -232,9 +234,10 @@ mod tests {
     fn the_app_menu_goes_to_file_and_help() {
         let bar = layout(&card_tab(), &RecentSets::default(), &none);
         let titles: Vec<&str> = bar.iter().map(|menu| menu.title()).collect();
-        assert_eq!(titles, ["File", "Edit", "View", "Card", "Set", "Print", "GitHub", "Window", "Help"]);
+        assert_eq!(titles, ["File", "Edit", "View", "Card", "Set", "Print", "GitHub", "Play Mode", "Window", "Help"]);
         let mnemonics: String = bar.iter().map(|menu| mnemonic(menu.menu)).collect();
-        assert_eq!(mnemonics, "fevcspgwh");
+        // Play Mode's M: Print has the P.
+        assert_eq!(mnemonics, "fevcspgmwh");
 
         let dump = dump(&bar);
         assert!(menu(&dump, "File").ends_with("Close All\n---\nPrint…\n---\nSettings…\n---\nExit\n"), "{dump}");
@@ -242,8 +245,9 @@ mod tests {
             format!("AI Prompts\nOpen Source Licenses…\n---\nAbout {}\n", crate::build_info::current().full_name());
         assert!(menu(&dump, "Help").ends_with(&about), "{dump}");
         assert!(!dump.contains("Quit"));
-        // Play Mode is the bar's own button, in no menu.
-        assert!(!dump.contains(super::PLAY_MODE), "{dump}");
+        // Play Mode is a menu of its own, as on macOS, and in no other.
+        assert_eq!(menu(&dump, "Play Mode"), "Play Mode…\n---\nLimited\nConstructed\n");
+        assert_eq!(dump.matches("Play Mode").count(), 2, "{dump}");
         // Open Recent with no recent sets: More… alone.
         assert!(menu(&dump, "File").contains("Open Set Folder…\nOpen Recent ▸\nMore…\nOpen Sample Set\n"));
     }
@@ -253,7 +257,7 @@ mod tests {
         let state = card_tab();
         let mac = crate::menus::dump(&state);
         let bar = dump(&layout(&state, &RecentSets::default(), &none));
-        for title in ["Edit", "View", "Card", "Set", "Print", "GitHub", "Window"] {
+        for title in ["Edit", "View", "Card", "Set", "Print", "GitHub", "Play Mode", "Window"] {
             assert_eq!(menu(&bar, title), menu(&mac, title), "{title}");
         }
         // Without a card tab there is no Card menu, as on macOS.
@@ -273,8 +277,21 @@ mod tests {
             assert!(menu(&dump, "Set").starts_with("New Card\tCtrl+N\n---\n"), "{dump}");
             assert!(file.ends_with("Exit\tCtrl+Q\n"), "{file}");
             assert!(menu(&dump, "View").starts_with("Command Palette…\tCtrl+Shift+P\n"), "{dump}");
+            assert_eq!(menu(&dump, "Play Mode"), "Play Mode…\tCtrl+Shift+D\n---\nLimited\nConstructed\n");
             assert!(!dump.contains(['\u{2318}', '\u{21e7}']), "{dump}");
         });
+    }
+
+    #[test]
+    fn the_underlined_letter_is_the_mnemonic() {
+        use crate::commands::MenuBar;
+        assert_eq!(super::mnemonic_split(MenuBar::File), ("", "F", "ile"));
+        assert_eq!(super::mnemonic_split(MenuBar::Play), ("Play ", "M", "ode"));
+        let mut letters: Vec<char> =
+            MenuBar::ALL.iter().filter(|m| **m != MenuBar::App).map(|m| mnemonic(*m)).collect();
+        letters.sort();
+        letters.dedup();
+        assert_eq!(letters.len(), MenuBar::ALL.len() - 1, "no two menus share a letter");
     }
 
     #[test]

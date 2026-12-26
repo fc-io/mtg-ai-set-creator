@@ -66,6 +66,8 @@
 //! For example:
 //! `MTG_SCREENSHOT_STEPS="wait:800,shot:/tmp/a.png,key:cmd-b,wait:300,shot:/tmp/b.png,quit"`.
 //! Rendering offscreen needs no screen-recording permission.
+//! `MTG_SCREENSHOT_MENU_BAR=1` draws the Windows and Linux menu bar on a
+//! Mac too (`crate::menu_bar::shown`).
 
 use std::{env, time::Duration};
 

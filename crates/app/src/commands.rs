@@ -27,7 +27,8 @@ use card::fresh::FreshField;
 
 use crate::workspace::*;
 use MenuBar::{
-    App as AppMenu, Card as CardMenu, Edit, File, GitHub, Help, Print as PrintMenu, Set, View as ViewMenu, Window,
+    App as AppMenu, Card as CardMenu, Edit, File, GitHub, Help, Play as PlayMenu, Print as PrintMenu, Set,
+    View as ViewMenu, Window,
 };
 use gpui_kit::component::input;
 
@@ -176,12 +177,14 @@ pub enum MenuBar {
     Set,
     Print,
     GitHub,
+    /// Play Mode's window, plain or in a mode (`workspace/drafts.rs`).
+    Play,
     Window,
     Help,
 }
 
 impl MenuBar {
-    pub const ALL: [MenuBar; 10] = [
+    pub const ALL: [MenuBar; 11] = [
         MenuBar::App,
         MenuBar::File,
         MenuBar::Edit,
@@ -190,6 +193,7 @@ impl MenuBar {
         MenuBar::Set,
         MenuBar::Print,
         MenuBar::GitHub,
+        MenuBar::Play,
         MenuBar::Window,
         MenuBar::Help,
     ];
@@ -215,6 +219,7 @@ impl MenuBar {
             MenuBar::Set => "Set",
             MenuBar::Print => "Print",
             MenuBar::GitHub => "GitHub",
+            MenuBar::Play => "Play Mode",
             // macOS lists the open windows in the menu named "Window".
             MenuBar::Window => "Window",
             MenuBar::Help => "Help",
@@ -686,12 +691,6 @@ pub static COMMANDS: &[Command] = &[
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
     command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}"),
-    // Play Mode's own window (workspace/drafts.rs). Windows and Linux draw
-    // it as a button of its own in the bar (`menu_bar.rs`), not in a menu.
-    command("App: Play Mode", When::Always, || Box::new(OpenDrafts)).menu(AppMenu, 7).separated(),
-    // The same window, skipping its start screen.
-    command("App: Play Mode – Limited", When::Always, || Box::new(OpenPlayLimited)).menu(AppMenu, 8),
-    command("App: Play Mode – Constructed", When::Always, || Box::new(OpenPlayConstructed)).menu(AppMenu, 9),
     command("App: Settings", When::Always, || Box::new(OpenSettings)).menu(AppMenu, 10).separated().label("Settings…"),
     command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}"),
     // Edit: the text fields' own actions, so menu-only.
@@ -705,6 +704,17 @@ pub static COMMANDS: &[Command] = &[
     command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10),
     command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20),
     command("Window: Bring All to Front", When::Always, || Box::new(BringAllToFront)).menu(Window, 30).separated(),
+    // Play Mode: its own window (workspace/drafts.rs), on its start screen,
+    // or in a mode, skipping it. The palette keeps the names it had in the
+    // app menu.
+    command("App: Play Mode", When::Always, || Box::new(OpenDrafts)).menu(PlayMenu, 10).label("Play Mode…"),
+    command("App: Play Mode – Limited", When::Always, || Box::new(OpenPlayLimited))
+        .menu(PlayMenu, 20)
+        .separated()
+        .label("Limited"),
+    command("App: Play Mode – Constructed", When::Always, || Box::new(OpenPlayConstructed))
+        .menu(PlayMenu, 30)
+        .label("Constructed"),
     // Help
     command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help"),
     command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20),

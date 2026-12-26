@@ -487,7 +487,7 @@ opens and when its files change, the remote when the sync status is.
 A new rule needs its input in `MenuState`, filled in `menu_state.rs`.
 
 For a menu item, chain where it goes: `.menu(MenuBar, order)` puts it in
-that menu (App, File, Edit, View, Card, Set, Print, GitHub, Window,
+that menu (App, File, Edit, View, Card, Set, Print, GitHub, Play, Window,
 Help; a menu with no items isn't shown), items going in ascending `order` (numbers in tens leave
 room between); `.separated()` puts a separator before it, and
 `.label("…")` names the item when the name after the colon won't do
@@ -495,7 +495,8 @@ room between); `.separated()` puts a separator before it, and
 a submenu of its menu (View ▸ Editor Layout, Card ▸ Suggest) and
 `.os(OsAction::…)` marks Edit's items as macOS's own so text fields get
 them. Keep File short: a set's own commands go in Set, print runs and
-exports in Print, the active card's in Card, sharing in GitHub. `menus.rs` builds the menu bar
+exports in Print, the active card's in Card, sharing in GitHub, Play
+Mode's window in Play (titled "Play Mode"). `menus.rs` builds the menu bar
 from the table (`menus::tree`); the one item that isn't a command, File ▸
 Open Recent, goes in at File's order 35. A test dumps the generated menus
 for a card tab and compares them with the expected tree (grayed-out items
@@ -510,10 +511,14 @@ and Exit last in File; keys as Ctrl+… through `keys::keystroke_off_mac`)
 and `workspace/menu_bar.rs` draws it (titles that occlude the title bar's
 drag area, gpui-component `PopupMenu` dropdowns built from the window's
 `MenuState` when they open, Alt and Alt+letter, the ☰ fold when the
-titles don't fit). macOS doesn't draw it (`menu_bar::SHOWN`), but the
+titles don't fit; the underlined Alt letter is `menu_bar::mnemonic`, a
+title's first except Play Mode's M). macOS doesn't draw it
+(`menu_bar::shown`) unless a `screenshot` build runs with
+`MTG_SCREENSHOT_MENU_BAR=1`, to look at it from a Mac, but the
 tests do: `menu_bar.rs` checks the mapping and the Ctrl labels against
 the macOS dump, and `workspace/menu_bar_tests.rs` opens GitHub with a
-click and checks its items, a hover to File and Escape.
+click and checks its items, a hover to File and Escape, and opens Play
+Mode with a click and with Alt+M.
 
 Keys come from the keymap (`workspace::bind_keys`): the palette shows the
 action's shortcut and the native menu its key equivalent, so a key
@@ -1546,6 +1551,9 @@ A screenshot run finds no AI CLI by itself (`find_bin::looks_around`), so
 LLM bots, the agent and the game's judge are off in it unless
 `MTG_SCREENSHOT_AI=1` is set (a CLI path set in Settings still counts);
 never set it in automated runs, which would spend the account's credits.
+`MTG_SCREENSHOT_MENU_BAR=1` draws the Windows and Linux menu bar in the
+title bar on a Mac too, so its menus can be shot there (`key:alt-m` opens
+Play Mode's).
 Play Mode's library is the run's own too: without `MTG_PLAY_DIR`, a
 screenshot run uses a new `mtg-ai-set-creator-play-<pid>` folder in the
 temporary folder (`play_library::dir`), so it never registers its sets in

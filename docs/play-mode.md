@@ -7,18 +7,20 @@ Sealed or Arena event, and play the decks on a paper-style table.
 
 ## Opening Play Mode
 
-- **macOS:** the app menu's **Play Mode** (Card Set Creator ▸ Play Mode).
-- **Windows and Linux:** the **Play Mode** button in the menu bar, after
-  the menus; it stays there when a narrow window folds the menus into ☰.
-- Everywhere: `⌘⇧D` (Ctrl+Shift+D), **Play Mode** in a set's project tree
-  (under `set.toml`) and **App: Play Mode** in the command palette.
+- The **Play Mode** menu, between GitHub and Window in the menu bar (on
+  Windows and Linux, the one in the window's title bar; Alt+M opens it):
+  **Play Mode…** (`⌘⇧D`, Ctrl+Shift+D), then **Limited** and
+  **Constructed**.
+- **Play Mode** in a set's project tree (under `set.toml`); its
+  right-click menu has Limited and Constructed too.
+- The command palette: **App: Play Mode**, **App: Play Mode – Limited**
+  and **App: Play Mode – Constructed**.
 
-Plain **Play Mode** opens on its start screen. **Play Mode – Limited** and
-**Play Mode – Constructed** skip it: they are beside Play Mode in the app
-menu, in the command palette (**App: Play Mode – Limited**, **App: Play
-Mode – Constructed**), in the right-click menu of the project tree's Play
-Mode row and, on Windows and Linux, of the menu bar's Play Mode button.
-Once Play Mode is open, plain Play Mode brings it forward as it is.
+Plain **Play Mode** opens on its start screen. **Limited** and
+**Constructed** skip it, straight to that mode. Once Play Mode is open,
+plain Play Mode brings it forward as it is; Limited and Constructed
+switch it to their mode, and on macOS Play Mode's own window has them in
+its Play Mode menu too.
 
 Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
@@ -502,8 +504,8 @@ is there under a new ID. A second click on Delete within half a second
 
 Constructed is a view of its own, laid out like a set's editor: a sidebar
 of files on the left, tabs and split panes in the middle. Choose
-**Constructed** on Play Mode's start, or the app menu's **Play Mode –
-Constructed**. Its top menu is **← Home**
+**Constructed** on Play Mode's start, or **Play Mode ▸ Constructed** in
+the menu bar. Its top menu is **← Home**
 (back to Play Mode's start), **Decks** (this view) and **Games** (the
 constructed games, on the [Games](#games) page).
 

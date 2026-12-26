@@ -17,7 +17,7 @@ Windows apps:
 | Keys | Action |
 | --- | --- |
 | Alt (alone) | Put the keyboard on the menu bar (again: leave it) |
-| Alt+F, Alt+E, Alt+V, Alt+C, Alt+S, Alt+P, Alt+G, Alt+W, Alt+H | Open File, Edit, View, Card, Set, Print, GitHub, Window or Help |
+| Alt+F, Alt+E, Alt+V, Alt+C, Alt+S, Alt+P, Alt+G, Alt+M, Alt+W, Alt+H | Open File, Edit, View, Card, Set, Print, GitHub, Play Mode (its M: Print has the P), Window or Help |
 | ← / → | The previous or next menu (on the bar, or in an open menu) |
 | ↓ / Enter | Open the menu the keyboard is on; in a menu, move or run the item |
 | Esc | Close the menu |
@@ -63,7 +63,8 @@ text fields), View, Card (the active card: duplicate, rename, archive,
 export, flag for review, flip and rotate, art, Suggest ▸, Balance Check), Set (New Card, overview, art for every
 card, Create New Art Style… and Draw All Art in a Style…, template,
 history, archive), Print (print runs, boosters and
-exports; printing itself is File ▸ Print…), GitHub, Window and Help (these docs, and this page).
+exports; printing itself is File ▸ Print…), GitHub, Play Mode (Play Mode…,
+Limited, Constructed), Window and Help (these docs, and this page).
 
 ## Sets and cards
 
@@ -78,7 +79,7 @@ exports; printing itself is File ▸ Print…), GitHub, Window and Help (these d
 | `⌥⌘C` | Creature overview: the set's creatures (P/T, the P/T grid, stats by mana value) beside the goal set's (View ▸ Creature Overview, or under `set.toml` in the tree) |
 | `⌥⌘M` | Mana cost overview: the set's mana costs (curve, pips, X, cost shapes) beside the goal set's (View ▸ Mana Cost Overview, or under `set.toml` in the tree) |
 | `⌘⇧I` | Issues: every lint by kind, and the flagged cards (View ▸ Issues, or Issues in the tree) |
-| `⌘⇧D` | Play Mode: drafts, games and decks in a window of its own (the app menu's Play Mode; [play-mode.md](play-mode.md)) |
+| `⌘⇧D` | Play Mode: drafts, games and decks in a window of its own (Play Mode ▸ Play Mode…; [play-mode.md](play-mode.md)) |
 | `⌥⌘N` | Set News: the cards, lore, keywords, art styles, print runs and template added, changed and archived, day by day (View ▸ Set News, or Set News in the tree) |
 | `⌘Y` | Set history (Set ▸ History…): every commit and its files |
 | `⌘,` | Settings (the app menu's Settings…; [settings.md](settings.md)) |
@@ -220,9 +221,9 @@ Filters tab and "View: Clear Filters" clears both.
 ## Play Mode
 
 - ⌘⇧D (Ctrl+Shift+D): open Play Mode on its start screen, or bring it
-  forward as it is, from any window ([play-mode.md](play-mode.md)). Play
-  Mode – Limited and Play Mode – Constructed (app menu, command palette)
-  have no keys.
+  forward as it is, from any window (Play Mode ▸ Play Mode…;
+  [play-mode.md](play-mode.md)). Play Mode ▸ Limited and Play Mode ▸
+  Constructed (also in the command palette) have no keys.
 - ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
 - ⌘W: close the Play Mode window; everything in it is saved.
 - D during picks: hide or show the deck and statistics.

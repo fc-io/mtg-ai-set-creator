@@ -17,7 +17,7 @@ note what's left of it.
   pane's tabs across restarts as the editor's session does, and share the
   deck area's columns with the Limited deck builder's
   (`draft_view/play/builder.rs`) as one component. Next: the Windows and Linux
-  menu bar's Play Mode button on those
+  menu bar's Play Mode menu on those
   platforms (tested offscreen on macOS only). Sealed and Arena: generate
   opponents after the deck is built. Later: per-seat model
   selection, named guide snapshots, and separate foil and art versions in
