@@ -274,10 +274,21 @@ or, in a custom order, at the bottom of its last column with a spell
 (lands join the other lands). The draft file keeps the columns, so
 reopening the draft shows the same layout.
 
-Add ordinary basic lands with the − and + buttons, or try **Suggest
-lands**. Added basics appear in the main deck as one stack per land with
-its count; drag a stack to another column like any card (not to the
-sideboard), and right-click it to add or remove one. The live chart counts
+Add ordinary basic lands with the main deck's five **land icons** (the
+mana symbols, white to green), here and in a
+[constructed deck](#building-a-deck) alike:
+
+- double-click an icon to add one of its land to the main deck;
+- drag it to a column of any section to add one there (let go over the
+  icons, it adds nothing);
+- right-click it to add 1, 5, 10 or 20, to remove one, or to remove all of
+  that land from the main deck.
+
+Or try **Suggest lands**. Added basics appear as one stack per land with
+its count, the sideboard's apart from the main deck's; drag a stack to
+another column like any card, or to the other section to move one land
+there, and right-click it to add or remove one. A game deals only the main
+deck's. The live chart counts
 lands separately and counts multicolor spells once in each of their
 colors. Above 40 cards the builder suggests optional cuts based on color
 fit, curve, creature count and a starting point of 23 spells and 17
@@ -569,9 +580,10 @@ played nor sideboarded). Each section:
   them by dragging (any drag in a sorted section makes it so), and
   **Free** drops the columns: each card stays wherever you put it;
 - holds each card's copies as one stack, with its count and − / +;
-- in the main deck and the sideboard, adds and removes ordinary basic
-  lands (− n Plains + …), drawn as the format's own basic lands when a set
-  of it has them. **Suggest Lands**
+- takes ordinary basic lands, drawn as the format's own when a set of it
+  has them: the main deck's **land icons** add them by double-click, drag
+  (to any section) and right-click, as in
+  [Limited](#draft-and-build). **Suggest Lands**
   sets the main deck's to make a 60-card deck, by the colored mana symbols
   of its spells.
 

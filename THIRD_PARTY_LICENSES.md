@@ -38,6 +38,7 @@ The licenses of the crates, each with its full text under Rust crates.
 - **Lucide icons**, built in through gpui-kit-assets, by [Lucide](https://lucide.dev): ISC (some derived from Feather, MIT).
 - **Velopack**'s updater and installers (`Update.exe`, `Setup.exe`), by [Velopack](https://velopack.io): MIT.
 - **Card frames, borders, masks, set symbols and the app icon**: our own, drawn by the app's code or generated; no Wizards of the Coast frame art.
+- **Land icons**, the deck builders' five mana icons: generated with OpenAI Codex's image generation. The symbols they follow are Wizards of the Coast's, used under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
 - **Goal presets**: real sets' rarity, color and type counts from [Scryfall](https://scryfall.com) data; numbers only, no card text or art.
 
 Magic: The Gathering is a trademark of Wizards of the Coast. This app is

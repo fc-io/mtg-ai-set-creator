@@ -122,7 +122,8 @@ fn sealed_draft(root: &Path, pinned: bool) -> Draft {
         let source = if seat == 0 { Source::Human } else { Source::Llm("Test".into()) };
         let (assessment, strategy_review) = ("Bears.".into(), "Bears.".into());
         let main = d.pool(seat);
-        d.builds.push(Build { seat, source, main, basics: [0, 0, 0, 0, 34], assessment, strategy_review });
+        let (basics, side_basics) = ([0, 0, 0, 0, 34], [0; 5]);
+        d.builds.push(Build { seat, source, main, basics, side_basics, assessment, strategy_review });
     }
     if pinned {
         d.deal.commit = card::frozen::pin(root, &d.deal.cards).commit();

@@ -1,7 +1,7 @@
 //! The deck's sections in a window, worked with the mouse as a person
 //! would: the sort buttons, drags within a section, to a new column and
-//! between sections, a double-click, the count's − and +, the basics, a
-//! free section, Suggest Lands and Draw Seven.
+//! between sections, a double-click, the count's − and +, the land icons
+//! and their menu, a free section, Suggest Lands and Draw Seven.
 use super::*;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, VisualTestContext, WindowHandle, point, px, size};
@@ -54,7 +54,7 @@ fn drag(cx: &mut VisualTestContext, from: impl Into<gpui_kit::ElementId>, to: im
 }
 
 #[gpui_kit::test]
-fn the_sections_sort_take_drags_counts_and_basics_by_mouse(cx: &mut TestAppContext) {
+fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let key = fixture.library.new_deck("Mixed", "Burn").unwrap();
     let (window, mut cx) = deck_window(cx, &fixture, &key);
@@ -109,14 +109,6 @@ fn the_sections_sort_take_drags_counts_and_basics_by_mouse(cx: &mut TestAppConte
     cx.update(|window, cx| window.within(tile("main", "ALP:bolt")).click("minus", cx));
     draw(cx);
     assert_eq!(open(window, cx).count_of(Part::Main, "ALP:bolt"), 4);
-    // Basics in the main deck and the sideboard; none for the cards of interest.
-    click(cx, ("basic-plus-main", 3usize));
-    click(cx, ("basic-plus-main", 3usize));
-    click(cx, ("basic-minus-main", 3usize));
-    click(cx, ("basic-plus-side", 0usize));
-    let deck = open(window, cx);
-    assert_eq!((deck.basics.mountain, deck.side_basics.plains), (1, 1));
-    assert!(cx.update(|window, _| window.try_find(("basic-plus-interest", 0usize)).is_none()));
     // To the cards of interest, then free: a stack goes where it is dropped.
     drag(cx, tile("main", "ALP:bolt"), "interest-new");
     assert_eq!(open(window, cx).count_of(Part::Interest, "ALP:bolt"), 1);
@@ -138,4 +130,82 @@ fn the_sections_sort_take_drags_counts_and_basics_by_mouse(cx: &mut TestAppConte
     let saved = fixture.deck_file(&key);
     assert_eq!(saved.to_toml(), open(window, cx).to_toml());
     assert_eq!(keys(&saved.shown_layout(&pool.cards).main.columns), keys(&shown(cx).main.columns));
+}
+
+fn double_click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) {
+    let id = id.into();
+    cx.update(|window, cx| window.double_click(id, cx));
+    draw(cx);
+}
+
+/// Item `item` of the right-click menu of land icon `icon`: Add 1, 5, 10
+/// and 20, a separator, Remove One, Remove All.
+fn menu(cx: &mut VisualTestContext, icon: usize, item: usize) {
+    cx.update(|window, cx| window.right_click(("land-icon", icon), cx));
+    draw(cx);
+    cx.update(|window, cx| window.within("popup-menu").click(item, cx));
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let key = fixture.library.new_deck("Mixed", "Burn").unwrap();
+    let (window, mut cx) = deck_window(cx, &fixture, &key);
+    let cx = &mut cx;
+    window.update(cx, |v, _, cx| v.add_card("ALP:bolt", Part::Main, cx).unwrap()).unwrap();
+    draw(cx);
+    let added = |cx: &mut VisualTestContext| Part::ALL.map(|part| open(window, cx).basics_of(part).counts());
+    let none = [0; 5];
+    // Icons only, in the main deck only: no − and +.
+    let area = |cx: &mut VisualTestContext, id: &'static str| cx.update(|window, _| window.find(id).bounds());
+    let (main, side, interest) = (area(cx, "main-area"), area(cx, "side-area"), area(cx, "interest-area"));
+    for i in 0..5usize {
+        let icon = cx.update(|window, _| window.find(("land-icon", i)).bounds()).center();
+        assert!(main.contains(&icon) && !side.contains(&icon) && !interest.contains(&icon));
+        assert!(cx.update(|window, _| window.try_find(("basic-plus-main", i)).is_none()));
+    }
+    // A single click adds nothing; a double-click one.
+    click(cx, ("land-icon", 3usize));
+    assert_eq!(added(cx), [none; 3]);
+    double_click(cx, ("land-icon", 3usize));
+    double_click(cx, ("land-icon", 3usize));
+    assert_eq!(added(cx), [[0, 0, 0, 2, 0], none, none]);
+    // Dragged to a column of the main deck, the sideboard and the cards of
+    // interest.
+    drag(cx, ("land-icon", 3usize), ("main-end", 0usize));
+    let pool = window.update(cx, |v, _, _| v.pool.clone()).unwrap();
+    let shown = open(window, cx).shown_layout(&pool.cards);
+    assert_eq!(shown.main.columns[0], [Slot::Card("ALP:bolt".into()), Slot::Basic(3)]);
+    drag(cx, ("land-icon", 0usize), "side-new");
+    drag(cx, ("land-icon", 1usize), "interest-new");
+    assert_eq!(added(cx), [[0, 0, 0, 3, 0], [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]);
+    // To a free section, where it is let go.
+    click(cx, ("sort-interest", 3usize));
+    let field = area(cx, "interest-free");
+    let from = cx.update(|window, _| window.find(("land-icon", 4usize)).bounds().center());
+    let to = field.origin + point(px(400.), px(60.));
+    cx.update(|window, cx| window.drag(from, to, cx));
+    draw(cx);
+    assert_eq!(added(cx)[2], [0, 1, 0, 0, 1]);
+    let (x, y) = open(window, cx).shown_layout(&pool.cards).interest.place_of(&Slot::Basic(4)).unwrap();
+    assert!((250. ..400.).contains(&x) && (40. ..60.).contains(&y), "held by its middle top: {x} {y}");
+    // Let go over the icons, it adds nothing.
+    let before = added(cx);
+    drag(cx, ("land-icon", 0usize), ("land-icon", 2usize));
+    assert_eq!(added(cx), before);
+    // The menu, on the main deck.
+    for (item, n) in [(0, 1), (1, 6), (2, 16), (3, 36), (5, 35)] {
+        menu(cx, 0, item);
+        assert_eq!(added(cx)[0], [n, 0, 0, 3, 0]);
+    }
+    menu(cx, 0, 6);
+    assert_eq!(added(cx), [[0, 0, 0, 3, 0], [1, 0, 0, 0, 0], [0, 1, 0, 0, 1]], "the main deck's Plains alone");
+    menu(cx, 1, 6);
+    assert_eq!(added(cx)[2], [0, 1, 0, 0, 1], "nothing to remove from the main deck: disabled");
+    // Saved, each section's own.
+    cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));
+    cx.run_until_parked();
+    let saved = fixture.deck_file(&key);
+    assert_eq!(Part::ALL.map(|part| saved.basics_of(part).counts()), added(cx));
 }

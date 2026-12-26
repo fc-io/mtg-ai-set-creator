@@ -6,8 +6,8 @@
 //! by dragging; a drag in a sorted section makes it **Columns**, and a
 //! drag to another section moves one copy. A card dragged from the
 //! format's card overview (in another pane) lands where it is dropped, one
-//! copy more ([`PoolDrag`]). The main deck and the sideboard add and
-//! remove ordinary basic lands.
+//! copy more ([`PoolDrag`]), as does a basic land dragged from the main
+//! deck's land icons.
 //! Where each stack sits is the deck file's `[layout]`
 //! (`card::decks::DeckLayout`).
 use super::menu::Target;
@@ -165,9 +165,8 @@ impl DeckView {
             .child(step("plus", "+", 1))
     }
 
-    /// A section: its header (with Suggest Lands on the main deck), its
-    /// basics (none for the cards of interest, kept in mind, not played),
-    /// its columns or free field.
+    /// A section: its header and, on the main deck, Suggest Lands and the
+    /// land icons; its columns or free field.
     fn area(
         &self,
         layout: &DeckLayout,
@@ -175,8 +174,8 @@ impl DeckView {
         width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let Some(open) = &self.open else { return div().id("no-area") };
+    ) -> AnyElement {
+        let Some(open) = &self.open else { return div().into_any_element() };
         let area = layout.area(part);
         let choices =
             [("Mana value", Sort::Cost), ("Color", Sort::Color), ("Columns", Sort::Custom), ("Free", Sort::Free)];
@@ -186,18 +185,13 @@ impl DeckView {
             let suggest = button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx));
             header = header.child(div().flex_1()).child(suggest.test_support());
         }
-        let basics = (part != Part::Interest).then(|| {
-            let counts = open.deck.basics_of(part).counts().map(|n| n as usize);
-            let names =
-                (0..card::draft::deck::BASICS.len()).map(|i| decks::basic_name(i).to_owned()).collect::<Vec<_>>();
-            deck_sections::basics_row::<Self>(part, &names, counts, cx)
-        });
+        let lands = (part == Part::Main).then(|| deck_sections::land_icons(self, part, width, window, cx));
         let body = if area.sort == Sort::Free {
             deck_sections::free(self, &area.places, part, width, window, cx)
         } else {
             deck_sections::columns(self, &area.columns, area.sort, part, width, window, cx).into_any_element()
         };
-        deck_sections::section(part, header, basics, body, cx)
+        deck_sections::section(part, header, lands, body, cx)
     }
 
     /// The three sections, laid out for `available` points across.
@@ -222,15 +216,8 @@ impl Sections for DeckView {
     type Slot = Slot;
     type Part = Part;
 
-    const LOOK: Look = Look {
-        title_size: 15.,
-        ghost_scale: 1.,
-        ghost_at_grab: false,
-        empty_width: 0.,
-        basics_label: "Basics",
-        narrow_steps: true,
-        custom_note: false,
-    };
+    const LOOK: Look =
+        Look { title_size: 15., ghost_scale: 1., ghost_at_grab: false, empty_width: 0., custom_note: false };
 
     fn part_id(part: Part) -> &'static str {
         part_id(part)
@@ -383,9 +370,18 @@ impl Sections for DeckView {
         self.sort_area(part, sort, cx)
     }
 
-    fn step_basic(&mut self, part: Part, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()> {
+    fn basic(index: usize) -> Slot {
+        Slot::Basic(index)
+    }
+
+    fn added_basics(&self) -> ([String; 5], [usize; 5]) {
+        let counts = self.open.as_ref().map(|open| open.deck.basics.counts()).unwrap_or_default();
+        (std::array::from_fn(|i| decks::basic_name(i).to_owned()), counts.map(|n| n as usize))
+    }
+
+    fn add_basics(&mut self, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()> {
         self.edit(cx, |deck, _| {
-            deck.add_slot(part, &Slot::Basic(index), delta);
+            deck.add_slot(Part::Main, &Slot::Basic(index), delta);
             Ok(())
         })
     }

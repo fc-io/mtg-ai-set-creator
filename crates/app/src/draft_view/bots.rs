@@ -329,6 +329,7 @@ fn parse_build(answer: &str, d: &Draft, seat: usize) -> Result<Build> {
         source: Source::Llm(d.model.clone()),
         main: b.main,
         basics: b.basics,
+        side_basics: [0; 5],
         assessment: explanation(&b.assessment, 1200)?,
         strategy_review: explanation(&b.strategy_review, 1200)?,
     };

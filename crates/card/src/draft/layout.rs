@@ -1,8 +1,8 @@
 //! Where the deck builder draws each card: the main deck and the
-//! sideboard as columns of cards, the added basics' stacks among the main
-//! deck's, and how each area was last sorted. The deck itself stays
+//! sideboard as columns of cards, each one's added basics as stacks among
+//! them, and how each area was last sorted. The deck itself stays
 //! `working.main` (in column order, left to right, top to bottom) and the
-//! sideboard the pool minus the main deck; a layout only adds where each
+//! sideboard the pool minus the main deck (with `working.side_basics`); a layout only adds where each
 //! card sits. A layout read from a shared set is untrusted:
 //! [`Draft::repair_layout`] makes it show exactly the deck and sideboard.
 //!
@@ -135,7 +135,8 @@ impl Layout {
     pub fn main_cards(&self) -> Vec<Id> {
         self.main.slots().filter_map(|s| if let Slot::Card(id) = s { Some(id) } else { None }).collect()
     }
-    /// Where `slot` is: in the main deck or not, column and position.
+    /// Where `slot` is: in the main deck or not, column and position. An
+    /// added basic may be in both: the main deck's.
     pub fn find(&self, slot: Slot) -> Option<(bool, usize, usize)> {
         self.main.find(slot).map(|(c, i)| (true, c, i)).or_else(|| self.side.find(slot).map(|(c, i)| (false, c, i)))
     }
@@ -149,8 +150,8 @@ impl Layout {
     pub fn repaired(&self, d: &Draft) -> Layout {
         let pool: HashSet<Id> = d.pool(0).into_iter().collect();
         let main: HashSet<Id> = d.working.main.iter().copied().collect();
-        let basics = d.working.basics;
-        let mut seen = HashSet::new();
+        // By area: a card is in one, an added basic's stack may be in both.
+        let mut seen = [HashSet::new(), HashSet::new()];
         let mut out = Layout::default();
         for is_main in [true, false] {
             let from = self.area(is_main);
@@ -159,22 +160,27 @@ impl Layout {
                     id < d.deal.copies.len()
                         && if is_main { main.contains(&id) } else { pool.contains(&id) && !main.contains(&id) }
                 }
-                Slot::Basic(i) => is_main && i < BASICS.len() && basics[i] > 0,
+                Slot::Basic(i) => i < BASICS.len() && d.working.basics_in(is_main)[i] > 0,
             };
-            let columns = deck_columns::kept(&from.columns, fits, &mut seen);
+            let columns = deck_columns::kept(&from.columns, fits, &mut seen[usize::from(is_main)]);
             *out.area_mut(is_main) = Area { sort: from.sort, columns };
         }
         // Missing cards, in the deck's order, then the pool's.
         let mut missing: Vec<(bool, Slot)> = d.working.main.iter().map(|&id| (true, Slot::Card(id))).collect();
-        missing.extend((0..BASICS.len()).filter(|&i| basics[i] > 0).map(|i| (true, Slot::Basic(i))));
+        let basics = |main: bool| {
+            let counts = d.working.basics_in(main);
+            (0..BASICS.len()).filter(move |&i| counts[i] > 0).map(move |i| (main, Slot::Basic(i)))
+        };
+        missing.extend(basics(true));
         missing.extend(d.pool(0).into_iter().filter(|id| !main.contains(id)).map(|id| (false, Slot::Card(id))));
+        missing.extend(basics(false));
         for (is_main, slot) in missing {
             if let Slot::Card(id) = slot
                 && id >= d.deal.copies.len()
             {
                 continue;
             }
-            if seen.insert(slot) {
+            if seen[usize::from(is_main)].insert(slot) {
                 out.add(d, is_main, slot);
             }
         }
@@ -252,12 +258,16 @@ impl Draft {
     /// Move `slot` to `main`'s area (or the sideboard's), in column
     /// `column` (one past the last: a new column) before position `index`
     /// (past the end: at the bottom). The area it lands in becomes
-    /// custom; an added basic stays in the main deck.
+    /// custom. An added basic moves its stack within an area, and one land
+    /// to the other ([`Self::drop_basic`]).
     pub fn place(&mut self, slot: Slot, main: bool, column: usize, index: usize) -> Result<()> {
         self.repair_layout();
+        if let Slot::Basic(i) = slot {
+            let from = if self.working.basics_in(main)[i] > 0 { main } else { !main };
+            return self.drop_basic(i, Some(from), main, Some((column, index)));
+        }
         let (from_main, from_column, from_index) =
             self.layout.find(slot).ok_or_else(|| anyhow::anyhow!("That card isn't in your pool."))?;
-        ensure!(main || !matches!(slot, Slot::Basic(_)), "Added basic lands stay in the main deck.");
         let mut index = index;
         if from_main == main && from_column == column && from_index < index {
             index -= 1;
@@ -272,6 +282,39 @@ impl Draft {
             self.layout.area_mut(from_main).columns = columns;
         }
         self.working.main = self.layout.main_cards();
+        Ok(())
+    }
+
+    /// An added basic of kind `i` dropped on `to`'s area (the main deck,
+    /// or the sideboard): from nowhere (`from` is `None`, a land icon) it
+    /// is one more; from the other area, one moves; within `to`, its stack
+    /// moves. Dropped at `at` (a column and a position, as [`Self::place`]
+    /// takes them) the stack lands there and the area becomes custom; else
+    /// it goes where the area's sort puts it.
+    pub fn drop_basic(&mut self, i: usize, from: Option<bool>, to: bool, at: Option<(usize, usize)>) -> Result<()> {
+        self.repair_layout();
+        if let Some(from) = from {
+            ensure!(self.working.basics_in(from)[i] > 0, "There is no added {} there.", BASICS[i]);
+        }
+        if from != Some(to) {
+            if let Some(from) = from {
+                self.working.add_basics(from, i, -1);
+            }
+            self.working.add_basics(to, i, 1);
+        }
+        if let Some((column, mut index)) = at {
+            let slot = Slot::Basic(i);
+            let area = self.layout.area_mut(to);
+            if let Some((c, at)) = area.find(slot) {
+                area.columns[c].remove(at);
+                if c == column && at < index {
+                    index -= 1;
+                }
+            }
+            area.sort = Sort::Custom;
+            deck_columns::insert_at(&mut area.columns, slot, column, index);
+        }
+        self.repair_layout();
         Ok(())
     }
 }

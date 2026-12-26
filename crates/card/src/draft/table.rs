@@ -161,7 +161,8 @@ pub fn validate(d: &Draft) -> Result<()> {
     ensure!(d.working.seat == 0 && d.working.source == Source::Human, "Wrong working deck owner.");
     let mut pool: HashSet<_> = d.pool(0).into_iter().collect();
     ensure!(
-        d.working.main.iter().all(|i| pool.remove(i)) && d.working.basics.iter().all(|&n| n <= 100),
+        d.working.main.iter().all(|i| pool.remove(i))
+            && d.working.basics.iter().chain(&d.working.side_basics).all(|&n| n <= super::deck::MAX_BASICS),
         "Invalid working deck."
     );
     for b in &d.builds {

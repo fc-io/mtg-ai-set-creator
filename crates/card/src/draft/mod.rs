@@ -163,8 +163,31 @@ pub struct Build {
     pub main: Vec<Id>,
     /// Additional ordinary basics in WUBRG order. Sideboard = pool minus main.
     pub basics: [usize; 5],
+    /// Ordinary basics added to the sideboard: kept there, never dealt
+    /// into a game. Not written when there are none, as in every build
+    /// from before a sideboard could hold them.
+    #[serde(default, skip_serializing_if = "no_basics")]
+    pub side_basics: [usize; 5],
     pub assessment: String,
     pub strategy_review: String,
+}
+
+fn no_basics(basics: &[usize; 5]) -> bool {
+    *basics == [0; 5]
+}
+
+impl Build {
+    /// The basics added to the main deck, or to the sideboard.
+    pub fn basics_in(&self, main: bool) -> [usize; 5] {
+        if main { self.basics } else { self.side_basics }
+    }
+
+    /// `delta` more (or fewer) added basics of kind `index`, from none to
+    /// [`deck::MAX_BASICS`].
+    pub fn add_basics(&mut self, main: bool, index: usize, delta: i32) {
+        let basics = if main { &mut self.basics } else { &mut self.side_basics };
+        basics[index] = basics[index].saturating_add_signed(delta as isize).min(deck::MAX_BASICS);
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

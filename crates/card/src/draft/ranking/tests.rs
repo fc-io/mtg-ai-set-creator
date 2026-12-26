@@ -187,6 +187,7 @@ fn build(seat: usize, source: Source, packs: &[usize]) -> Build {
         source,
         main: packs.iter().map(|&i| i * SEATS + seat).collect(),
         basics: [40 - packs.len(), 0, 0, 0, 0],
+        side_basics: [0; 5],
         assessment: "Deck".into(),
         strategy_review: "Review".into(),
     }

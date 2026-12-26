@@ -1,8 +1,8 @@
 //! A deck's sections, as both deck builders draw them: Limited's main deck
 //! and sideboard (`draft_view::play::builder`) and a constructed deck's
 //! main deck, sideboard and cards of interest (`deck_view::area`). Each
-//! section is a panel with its title, count and sort buttons, its basics'
-//! − and + where it has them, and a row of columns of overlapping cards
+//! section is a panel with its title, count and sort buttons, the main
+//! deck's land icons ([`lands`]), and a row of columns of overlapping cards
 //! (each card's title shows, the last one whole), or (**Free**) cards
 //! placed anywhere ([`free`]). A card is dragged up or down a column, to
 //! another column, under a column's last card, to the empty column at the
@@ -22,10 +22,12 @@ use gpui_kit::*;
 use std::path::PathBuf;
 
 mod free;
+mod lands;
 pub(crate) use free::FreeBounds;
+pub(crate) use lands::land_icons;
 
 /// A stack being dragged: from the draft or deck `owner` (the one open
-/// when the drag started), the section `from` (`None`: from elsewhere).
+/// when the drag started), the section `from` (`None`: from elsewhere, a land icon: one more).
 #[derive(Clone)]
 pub(crate) struct Drag<S, P> {
     pub owner: String,
@@ -54,9 +56,6 @@ pub(crate) struct Look {
     pub ghost_at_grab: bool,
     /// An empty section's only column is at least this wide, for its words.
     pub empty_width: f32,
-    /// The basics row's label, and whether its − and + are narrow.
-    pub basics_label: &'static str,
-    pub narrow_steps: bool,
     /// A section arranged by hand says so beside its sort buttons.
     pub custom_note: bool,
 }
@@ -97,10 +96,6 @@ pub(crate) trait Sections: Render + Sized {
     /// The card a drag of `slot` carries along, with its set's settings
     /// and folder.
     fn ghost_card(&self, slot: &Self::Slot) -> Option<(card::Card, card::SetMeta, PathBuf)>;
-    /// Whether a stack may be dropped on the section `to`.
-    fn takes(_slot: &Self::Slot, _to: Self::Part) -> bool {
-        true
-    }
     /// `drag` dropped on the section `to`, at `at`.
     fn drop_drag(
         &mut self,
@@ -125,8 +120,14 @@ pub(crate) trait Sections: Render + Sized {
         cx: &mut Context<Self>,
     ) -> AnyElement;
     fn sort_section(&mut self, part: Self::Part, sort: Sort, cx: &mut Context<Self>) -> Result<()>;
-    /// One more (`delta` 1) or one fewer (-1) basic land of kind `index`.
-    fn step_basic(&mut self, part: Self::Part, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()>;
+    /// The stack of added basic lands of kind `index`, in WUBRG order.
+    fn basic(index: usize) -> Self::Slot;
+    /// The basic lands' names, and how many of each are added to the main
+    /// deck, in WUBRG order.
+    fn added_basics(&self) -> ([String; 5], [usize; 5]);
+    /// `delta` more (or fewer) basic lands of kind `index` in the main
+    /// deck.
+    fn add_basics(&mut self, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()>;
     /// Shows what went wrong.
     fn fail(&mut self, err: anyhow::Error);
     /// The builder's small button.
@@ -154,20 +155,47 @@ pub(crate) trait Sections: Render + Sized {
 pub(crate) struct Ghost {
     card: Option<(card::Card, card::SetMeta, PathBuf)>,
     width: f32,
-    /// Where the card was grabbed: it shows a little below the pointer's
-    /// right, so the line or column it would land in stays in sight.
-    offset: Option<Point<Pixels>>,
+    /// How far the card is moved from where the dragged element was.
+    shift: Point<Pixels>,
+}
+
+impl Ghost {
+    /// A dragged card, grabbed at `offset`.
+    fn of_card<V: Sections>(
+        card: Option<(card::Card, card::SetMeta, PathBuf)>,
+        width: f32,
+        offset: Point<Pixels>,
+    ) -> Self {
+        let shift = if V::LOOK.ghost_at_grab { below_right(offset) } else { Point::default() };
+        Self { card, width: width * V::LOOK.ghost_scale, shift }
+    }
+
+    /// The land of an icon grabbed at `offset`: below the pointer's right
+    /// as a grabbed card, or held by its middle top, as [`Sections::free_point`]
+    /// places it.
+    fn from_icon<V: Sections>(
+        card: Option<(card::Card, card::SetMeta, PathBuf)>,
+        width: f32,
+        offset: Point<Pixels>,
+        z: f32,
+    ) -> Self {
+        let width = width * V::LOOK.ghost_scale;
+        let held = point(offset.x - px(width / 2.), offset.y - px(12. * z));
+        Self { card, width, shift: if V::LOOK.ghost_at_grab { below_right(offset) } else { held } }
+    }
+}
+
+/// A little below the pointer's right, so the line or column the card
+/// would land in stays in sight.
+fn below_right(offset: Point<Pixels>) -> Point<Pixels> {
+    point(offset.x + px(14.), offset.y + px(14.))
 }
 
 impl Render for Ghost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some((card, meta, root)) = &self.card else { return div() };
         let image = crate::card_image::view(card, meta, root, px(self.width), "deck-drag", window, cx);
-        let card = div().opacity(0.85).shadow_lg().child(image);
-        match self.offset {
-            Some(offset) => div().pl(offset.x + px(14.)).pt(offset.y + px(14.)).child(card),
-            None => card,
-        }
+        div().child(div().relative().left(self.shift.x).top(self.shift.y).opacity(0.85).shadow_lg().child(image))
     }
 }
 
@@ -199,7 +227,6 @@ pub(crate) fn tile<V: Sections>(
     let strip = v.strip(width, cx);
     let this = cx.entity().downgrade();
     let drag = Drag { owner: v.owner().unwrap_or_default(), from: Some(part), slot: slot.clone() };
-    let look = V::LOOK;
     let tile = div()
         .id(id.clone())
         .group(id.clone())
@@ -230,8 +257,7 @@ pub(crate) fn tile<V: Sections>(
         })
         .on_drag(drag, move |drag, offset, _, cx| {
             let card = this.upgrade().and_then(|v| v.read(cx).ghost_card(&drag.slot));
-            let offset = look.ghost_at_grab.then_some(offset);
-            cx.new(|_| Ghost { card, width: width * look.ghost_scale, offset })
+            cx.new(|_| Ghost::of_card::<V>(card, width, offset))
         })
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
             let result = v.drop_drag(drag, part, At::Column(column, index), window, cx);
@@ -264,9 +290,7 @@ fn drop_zone<V: Sections>(
         .rounded(pt(5.))
         .border_1()
         .border_color(transparent_black())
-        .drag_over::<Drag<V::Slot, V::Part>>(move |s, drag, _, _| {
-            if V::takes(&drag.slot, part) { s.bg(c.ghost_element_hover).border_color(c.text_accent) } else { s }
-        })
+        .drag_over::<Drag<V::Slot, V::Part>>(move |s, _, _, _| s.bg(c.ghost_element_hover).border_color(c.text_accent))
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
             let result = v.drop_drag(drag, part, At::Column(column, index), window, cx);
             done(v, result, cx);
@@ -348,50 +372,27 @@ pub(crate) fn header<V: Sections>(
     header
 }
 
-/// A section's basic lands, `names` and `counts` in WUBRG order: − n
-/// Plains + … .
-pub(crate) fn basics_row<V: Sections>(part: V::Part, names: &[String], counts: [usize; 5], cx: &mut Context<V>) -> Div {
-    let pid = V::part_id(part);
-    let mut lands = crate::ui::row().child(note(V::LOOK.basics_label, cx));
-    for (i, count) in counts.into_iter().enumerate() {
-        let step = |label: &'static str, delta: i32, id: &str| {
-            let button = V::button(cx, (SharedString::from(format!("{id}-{pid}")), i), label, false, move |v, cx| {
-                v.step_basic(part, i, delta, cx)
-            });
-            if V::LOOK.narrow_steps { button.px_1p5() } else { button }.test_support()
-        };
-        lands = lands.child(
-            crate::ui::row()
-                .gap_1()
-                .child(step("−", -1, "basic-minus"))
-                .child(format!("{count} {}", names[i]))
-                .child(step("+", 1, "basic-plus")),
-        );
-    }
-    lands
-}
-
-/// A section's panel: `header`, its basics, `body`; a card dropped on it
+/// A section's panel: `header`, the main deck's land icons, `body`; a card dropped on it
 /// anywhere else goes where the section puts it.
 pub(crate) fn section<V: Sections>(
     part: V::Part,
     header: Div,
-    basics: Option<Div>,
+    lands: Option<Div>,
     body: AnyElement,
     cx: &mut Context<V>,
-) -> Stateful<Div> {
+) -> AnyElement {
     let pid = V::part_id(part);
     let panel = crate::ui::panel(cx)
         .id(SharedString::from(format!("{pid}-area")))
         .debug_selector(move || format!("deck-area {pid}"))
         .child(header)
-        .children(basics)
+        .children(lands)
         .child(body)
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
             let result = v.drop_drag(drag, part, At::Section, window, cx);
             done(v, result, cx);
         }));
-    V::more_drops(panel, part, At::Section, cx)
+    V::more_drops(panel, part, At::Section, cx).test_support().into_any_element()
 }
 
 pub(crate) use free::free;

@@ -85,6 +85,7 @@ fn shared_set_history_records_partial_picks_and_every_final_build() -> Result<()
             source: if seat == 0 { Source::Human } else { Source::Llm(d.model.clone()) },
             main: vec![d.pool(seat)[d.builds.len()]],
             basics: [0, 39, 0, 0, 0],
+            side_basics: [0; 5],
             assessment: format!("Playable build {}", d.builds.len()),
             strategy_review: "Tempo was open".into(),
         });

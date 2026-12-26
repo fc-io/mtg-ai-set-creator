@@ -1,6 +1,7 @@
 //! The deck builder's area in a window, worked with the mouse as a person
 //! would: the sort buttons, drags within and between columns, to a new
-//! column and to the sideboard, double-clicks, the basics' − and +.
+//! column and to the sideboard, double-clicks, the land icons and their
+//! menu.
 use super::super::DraftView;
 use card::draft::layout::{Slot, Sort};
 use card::draft::{self, Draft};
@@ -63,7 +64,7 @@ fn drag(cx: &mut VisualTestContext, from: impl Into<gpui_kit::ElementId>, to: im
 }
 
 #[gpui_kit::test]
-fn the_deck_area_sorts_takes_drags_and_basics_by_mouse(cx: &mut TestAppContext) {
+fn the_deck_area_sorts_and_takes_drags_by_mouse(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (window, mut cx) = builder(cx, folder.path());
     let cx = &mut cx;
@@ -103,24 +104,79 @@ fn the_deck_area_sorts_takes_drags_and_basics_by_mouse(cx: &mut TestAppContext) 
     cx.update(|window, cx| window.double_click(tile(false, last), cx));
     draw(cx);
     assert!(draft(window, cx).working.main.contains(&id));
-    // The basics: − and +, a stack in the main deck that never goes to the
-    // sideboard.
-    click(cx, ("basic-plus-main", 1usize));
-    click(cx, ("basic-plus-main", 1usize));
-    click(cx, ("basic-plus-main", 4usize));
-    click(cx, ("basic-minus-main", 4usize));
-    let d = draft(window, cx);
-    assert_eq!(d.working.basics, [0, 2, 0, 0, 0]);
-    assert!(d.layout.main.columns.iter().flatten().any(|s| *s == Slot::Basic(1)));
-    drag(cx, tile(true, Slot::Basic(1)), ("side-end", 0usize));
-    let d = draft(window, cx);
-    assert_eq!(d.layout.find(Slot::Basic(1)).map(|(main, ..)| main), Some(true), "basics stay in the main deck");
-    drag(cx, tile(true, Slot::Basic(1)), ("main-end", 0usize));
-    assert_eq!(draft(window, cx).layout.main.columns[0].last(), Some(&Slot::Basic(1)));
     // Suggest lands and Draw seven.
     click(cx, "suggest");
     let d = draft(window, cx);
     assert_eq!(d.working.main.len() + d.working.basics.iter().sum::<usize>(), 40);
     click(cx, "hand");
     assert_eq!(window.update(cx, |v, _, _| v.hand.len()).unwrap(), 7);
+}
+
+fn double_click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) {
+    let id = id.into();
+    cx.update(|window, cx| window.double_click(id, cx));
+    draw(cx);
+}
+
+/// Item `item` of the right-click menu of land icon `icon`: Add 1, 5, 10
+/// and 20, a separator, Remove One, Remove All.
+fn menu(cx: &mut VisualTestContext, icon: usize, item: usize) {
+    cx.update(|window, cx| window.right_click(("land-icon", icon), cx));
+    draw(cx);
+    cx.update(|window, cx| window.within("popup-menu").click(item, cx));
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let added = |cx: &mut VisualTestContext| {
+        let d = draft(window, cx);
+        (d.working.basics, d.working.side_basics)
+    };
+    // Icons only, in the main deck only: no − and +.
+    let main = cx.update(|window, _| window.find("main-area").bounds());
+    let side = cx.update(|window, _| window.find("side-area").bounds());
+    for i in 0..5usize {
+        let icon = cx.update(|window, _| window.find(("land-icon", i)).bounds());
+        assert!(main.contains(&icon.center()) && !side.contains(&icon.center()));
+        assert!(cx.update(|window, _| window.try_find(("basic-plus-main", i)).is_none()));
+    }
+    // A single click adds nothing; a double-click one.
+    click(cx, ("land-icon", 1usize));
+    assert_eq!(added(cx).0, [0; 5]);
+    double_click(cx, ("land-icon", 1usize));
+    double_click(cx, ("land-icon", 1usize));
+    assert_eq!(added(cx).0, [0, 2, 0, 0, 0]);
+    assert!(draft(window, cx).layout.main.columns.iter().flatten().any(|s| *s == Slot::Basic(1)));
+    // Dragged to a column of the main deck, and to the sideboard.
+    drag(cx, ("land-icon", 1usize), ("main-end", 0usize));
+    let d = draft(window, cx);
+    assert_eq!((d.working.basics[1], d.layout.main.columns[0].last()), (3, Some(&Slot::Basic(1))));
+    drag(cx, ("land-icon", 4usize), "side-new");
+    let d = draft(window, cx);
+    assert_eq!((d.working.side_basics, d.working.basics[4]), ([0, 0, 0, 0, 1], 0));
+    assert_eq!(*d.layout.side.columns.last().unwrap(), [Slot::Basic(4)]);
+    // Let go over the icons, it adds nothing.
+    drag(cx, ("land-icon", 0usize), ("land-icon", 2usize));
+    assert_eq!(added(cx), ([0, 3, 0, 0, 0], [0, 0, 0, 0, 1]));
+    // A stack drags on to the other section, one land at a time.
+    drag(cx, tile(true, Slot::Basic(1)), ("side-end", 0usize));
+    assert_eq!(added(cx), ([0, 2, 0, 0, 0], [0, 1, 0, 0, 1]));
+    drag(cx, tile(false, Slot::Basic(1)), ("main-end", 0usize));
+    // The menu, on the main deck.
+    for (item, n) in [(0, 1), (1, 6), (2, 16), (3, 36), (5, 35)] {
+        menu(cx, 0, item);
+        assert_eq!(added(cx).0, [n, 3, 0, 0, 0]);
+    }
+    menu(cx, 0, 6);
+    assert_eq!(added(cx), ([0, 3, 0, 0, 0], [0, 0, 0, 0, 1]), "all Plains, no other land");
+    // Nothing to remove: the item is disabled.
+    menu(cx, 4, 6);
+    assert_eq!(added(cx), ([0, 3, 0, 0, 0], [0, 0, 0, 0, 1]), "the sideboard's Forest stays");
+    // Saved, and read back.
+    let d = draft(window, cx);
+    assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
 }

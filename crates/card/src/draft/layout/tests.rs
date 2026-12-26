@@ -1,5 +1,5 @@
 use super::*;
-use crate::draft::{store, supply};
+use crate::draft::{deck, store, supply};
 use std::path::Path;
 
 /// A Sealed pool of 90 from the sample set, with nothing in the deck yet.
@@ -11,24 +11,30 @@ fn draft() -> Draft {
     Draft { id: store::new_id(), deal, local: true, ..Draft::default() }
 }
 
-/// Every card of the pool is drawn once, in the right area, the added
-/// basics are stacks in the main deck, and the deck is the main area in
-/// column order.
+/// Every card of the pool is drawn once, in the right area, each area's
+/// added basics are stacks in it, and the deck is the main area in column
+/// order.
 fn check(d: &Draft) {
     let l = &d.layout;
-    let all: Vec<Slot> = l.main.slots().chain(l.side.slots()).collect();
+    let all: Vec<(bool, Slot)> = [true, false]
+        .into_iter()
+        .flat_map(|main| l.area(main).slots().map(move |s| (main && matches!(s, Slot::Basic(_)), s)))
+        .collect();
     assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len(), "a card drawn twice");
     assert_eq!(l.main_cards(), d.working.main);
-    let mut side: Vec<Id> = l.side.slots().map(|s| if let Slot::Card(id) = s { id } else { panic!("{s:?}") }).collect();
+    let mut side: Vec<Id> =
+        l.side.slots().filter_map(|s| if let Slot::Card(id) = s { Some(id) } else { None }).collect();
     side.sort();
     let mut rest: Vec<Id> = d.pool(0).into_iter().filter(|id| !d.working.main.contains(id)).collect();
     rest.sort();
     assert_eq!(side, rest);
-    let basics: Vec<usize> =
-        l.main.slots().filter_map(|s| if let Slot::Basic(i) = s { Some(i) } else { None }).collect();
-    let mut basics = basics;
-    basics.sort();
-    assert_eq!(basics, (0..5).filter(|&i| d.working.basics[i] > 0).collect::<Vec<_>>());
+    for main in [true, false] {
+        let mut basics: Vec<usize> =
+            l.area(main).slots().filter_map(|s| if let Slot::Basic(i) = s { Some(i) } else { None }).collect();
+        basics.sort();
+        let counts = d.working.basics_in(main);
+        assert_eq!(basics, (0..5).filter(|&i| counts[i] > 0).collect::<Vec<_>>());
+    }
     assert!(l.main.columns.len() <= MAX_COLUMNS && l.side.columns.len() <= MAX_COLUMNS);
 }
 
@@ -152,7 +158,7 @@ fn new_cards_go_where_the_sort_puts_them_or_to_the_last_spell_column_of_a_custom
 }
 
 #[test]
-fn added_basics_are_stacks_in_the_main_deck_that_stay_out_of_the_sideboard() {
+fn added_basics_are_stacks_in_the_main_deck() {
     let mut d = draft();
     d.working.main = d.pool(0)[..23].to_vec();
     d.working.basics = [8, 0, 0, 9, 0];
@@ -160,10 +166,9 @@ fn added_basics_are_stacks_in_the_main_deck_that_stay_out_of_the_sideboard() {
     check(&d);
     let lands = d.layout.main.columns.last().unwrap();
     assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
-    // Basics move between columns, never to the sideboard.
+    // Basics move between columns.
     d.place(Slot::Basic(3), true, 0, 0).unwrap();
     assert_eq!(d.layout.main.columns[0][0], Slot::Basic(3));
-    assert!(d.place(Slot::Basic(0), false, 0, 0).is_err());
     check(&d);
     // A custom area puts a new basic with the others; none left, none drawn.
     d.working.basics[1] = 2;
@@ -173,6 +178,62 @@ fn added_basics_are_stacks_in_the_main_deck_that_stay_out_of_the_sideboard() {
     d.repair_layout();
     check(&d);
     assert!(d.place(Slot::Basic(1), true, 0, 0).is_err(), "no stack left to move");
+}
+
+#[test]
+fn a_basic_is_added_where_it_is_dropped_and_one_moves_between_the_deck_and_the_sideboard() {
+    let mut d = draft();
+    d.working.main = d.pool(0)[..23].to_vec();
+    // From an icon: one more each time, where the area's sort puts it.
+    d.drop_basic(1, None, true, None).unwrap();
+    d.drop_basic(1, None, true, None).unwrap();
+    d.drop_basic(1, None, false, None).unwrap();
+    check(&d);
+    assert_eq!((d.working.basics, d.working.side_basics), ([0, 2, 0, 0, 0], [0, 1, 0, 0, 0]));
+    assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Cost, Sort::Cost));
+    // At a column of either area, which is then arranged by hand.
+    d.drop_basic(3, None, false, Some((0, 0))).unwrap();
+    d.drop_basic(1, None, true, Some((0, 1))).unwrap();
+    check(&d);
+    assert_eq!(d.layout.side.columns[0][0], Slot::Basic(3));
+    assert_eq!(d.layout.main.columns[0][1], Slot::Basic(1), "the stack lands there, one land more");
+    assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Custom, Sort::Custom));
+    assert_eq!((d.working.basics, d.working.side_basics), ([0, 3, 0, 0, 0], [0, 1, 0, 1, 0]));
+    // Between the areas one moves; within one, the stack does.
+    d.drop_basic(1, Some(true), false, Some((0, 0))).unwrap();
+    assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
+    d.drop_basic(1, Some(false), false, Some((0, 2))).unwrap();
+    assert_eq!(d.layout.side.columns[0][..2], [Slot::Basic(3), Slot::Basic(1)]);
+    assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
+    check(&d);
+    d.drop_basic(3, Some(false), true, None).unwrap();
+    assert_eq!((d.working.basics[3], d.working.side_basics[3]), (1, 0));
+    assert!(d.drop_basic(3, Some(false), true, None).is_err(), "none left there");
+    check(&d);
+    // Never more than a draft file may hold.
+    d.working.add_basics(true, 0, 500);
+    assert_eq!(d.working.basics[0], deck::MAX_BASICS);
+    d.working.add_basics(true, 0, -500);
+    assert_eq!(d.working.basics[0], 0);
+}
+
+#[test]
+fn sideboard_basics_are_saved_and_a_draft_without_them_is_written_as_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut d = draft();
+    d.working.basics = [4, 0, 0, 0, 0];
+    d.repair_layout();
+    let value = serde_json::to_value(&d).unwrap();
+    assert!(value["working"].get("side_basics").is_none(), "nothing new in a draft without them");
+    let old: Draft = serde_json::from_value(value).unwrap();
+    assert_eq!(old, d, "a draft from before reads unchanged");
+    d.drop_basic(2, None, false, Some((0, 0))).unwrap();
+    store::save(root, &d).unwrap();
+    assert_eq!(store::read(root, &d.id).unwrap(), d);
+    let mut bad = d.clone();
+    bad.working.side_basics[2] = usize::MAX;
+    assert!(store::save(root, &bad).is_err(), "an absurd count isn't taken");
 }
 
 #[test]

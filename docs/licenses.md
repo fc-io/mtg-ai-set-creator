@@ -46,6 +46,13 @@ Zed's GPL crates: GPUI and gpui-component are Apache-2.0.
 More on the template's files and their licenses:
 [templates.md](templates.md#licenses).
 
+## The land icons
+
+The five mana icons that add basic lands in the deck builders
+(`crates/app/assets/mana/`) were generated with Codex's image generation
+([how](../crates/app/assets/mana/README.md)); the symbols they follow are
+Wizards of the Coast's, used under the Fan Content Policy.
+
 ## Sample cards and art
 
 The sample cards use their real Oracle text for illustration. All art in

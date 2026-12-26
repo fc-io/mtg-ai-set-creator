@@ -232,6 +232,9 @@ Filters tab and "View: Clear Filters" clears both.
 - A click selects an offer; a double-click picks it for the main deck, and
   moves a card in the deck area between the main deck and the sideboard.
   Hover over a card to preview it; right-click it for its other actions.
+- The main deck's land icons, here and in a constructed deck: double-click
+  one to add a land, drag it to a section to add one there, right-click it
+  to add 5, 10 or 20 or to remove them.
 
 ### Games
 

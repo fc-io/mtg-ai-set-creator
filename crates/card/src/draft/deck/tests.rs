@@ -225,3 +225,20 @@ fn cuts_use_working_copies_and_excess_basics_but_stop_at_forty() {
     b.basics[4] = 1;
     assert_eq!(cuts(&d, &b), vec![Cut::Basic(4)]);
 }
+
+#[test]
+fn sideboard_basics_are_listed_there_and_count_for_neither_the_deck_nor_a_game() {
+    let mut d = Draft::default();
+    let main = vec![take(&mut d, 0, spell("Bear", "{G}"))];
+    let mut b = Build { main, basics: [0, 0, 0, 0, 38], side_basics: [3, 0, 0, 0, 1], ..Build::default() };
+    assert!(validate(&d, &b).is_err(), "39 cards: the sideboard's don't count");
+    b.basics[4] = 39;
+    validate(&d, &b).unwrap();
+    assert_eq!(list(&d, &b), "Deck\n1 Bear\n39 Forest\n\nSideboard\n1 Forest\n3 Plains\n");
+    let without = Build { side_basics: [0; 5], ..b.clone() };
+    let game = |b: &Build| crate::game::setup::from_build(&d, b, "Ann").unwrap().stems;
+    assert_eq!(game(&b), game(&without));
+    assert_eq!(game(&b).len(), 40);
+    b.side_basics[0] = usize::MAX;
+    assert!(validate(&d, &b).is_err());
+}

@@ -16,6 +16,8 @@ mod tests;
 
 pub const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 const COLORS: [&str; 5] = ["white", "blue", "black", "red", "green"];
+/// The most added basics of one kind a deck or sideboard being built holds.
+pub const MAX_BASICS: usize = 100;
 const DECK_SIZE: usize = 40;
 const SPELLS: usize = 23;
 
@@ -40,8 +42,9 @@ pub(super) fn validate_pool(d: &Draft, b: &Build) -> Result<()> {
         .basics
         .into_iter()
         .try_fold(0usize, usize::checked_add)
-        .filter(|&n| n <= 100)
+        .filter(|&n| n <= MAX_BASICS)
         .context("Too many added basic lands.")?;
+    ensure!(b.side_basics.iter().all(|&n| n <= MAX_BASICS), "Too many added basic lands.");
     ensure!(b.main.len() + basics >= DECK_SIZE, "A finished deck needs at least 40 cards.");
     let mut pool: HashSet<_> = d.pool(b.seat).into_iter().collect();
     for &id in &b.main {
@@ -54,7 +57,7 @@ pub(super) fn validate_pool(d: &Draft, b: &Build) -> Result<()> {
 }
 
 /// A plain counted deck list, including drafted and added basics in the
-/// same totals. One double-faced card still makes just one line.
+/// same totals, each in its section. One double-faced card still makes just one line.
 pub fn list(d: &Draft, b: &Build) -> String {
     list_with_names(d, b, |id| d.deal.card(id).full_name(), BASICS.map(String::from))
 }
@@ -69,9 +72,11 @@ pub fn list_with_names(d: &Draft, b: &Build, name: impl Fn(Id) -> String, basics
         let section = if main.contains(&id) { &mut deck } else { &mut side };
         section.entry(d.deal.card(id).full_name()).or_insert_with(|| (name(id), 0)).1 += 1;
     }
-    for ((key, name), count) in BASICS.into_iter().zip(basics).zip(b.basics) {
-        if count > 0 {
-            deck.entry(key.to_string()).or_insert((name, 0)).1 += count;
+    for (section, counts) in [(&mut deck, b.basics), (&mut side, b.side_basics)] {
+        for ((key, name), count) in BASICS.into_iter().zip(&basics).zip(counts) {
+            if count > 0 {
+                section.entry(key.to_string()).or_insert((name.clone(), 0)).1 += count;
+            }
         }
     }
     let mut text = String::new();

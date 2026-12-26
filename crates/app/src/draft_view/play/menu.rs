@@ -11,8 +11,9 @@ use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Card(Id),
-    /// An added basic land's stack, by its index in `deck::BASICS`.
-    Basic(usize),
+    /// An added basic land's stack in the main deck (`true`) or the
+    /// sideboard, by its index in `deck::BASICS`.
+    Basic(bool, usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +35,7 @@ impl DraftView {
     /// `None` for a separator.
     pub(crate) fn menu_items(&self, d: &Draft, target: Target) -> Vec<Option<(&'static str, CardAction)>> {
         let id = match target {
-            Target::Basic(_) => {
+            Target::Basic(..) => {
                 return vec![Some(("Add One", CardAction::AddBasic)), Some(("Remove One", CardAction::RemoveBasic))];
             }
             Target::Card(id) => id,
@@ -92,8 +93,8 @@ impl DraftView {
                 cx.emit(DraftEvent::Open(path));
                 Ok(())
             }
-            (Target::Basic(i), AddBasic) => self.edit_deck(cx, |b| b.basics[i] += 1),
-            (Target::Basic(i), RemoveBasic) => self.edit_deck(cx, |b| b.basics[i] = b.basics[i].saturating_sub(1)),
+            (Target::Basic(main, i), AddBasic) => self.edit_deck(cx, |b| b.add_basics(main, i, 1)),
+            (Target::Basic(main, i), RemoveBasic) => self.edit_deck(cx, |b| b.add_basics(main, i, -1)),
             _ => Ok(()),
         }
     }
