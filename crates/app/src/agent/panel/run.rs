@@ -286,7 +286,10 @@ impl AgentPanel {
             if let Some(delay) = delay {
                 delay.await;
             }
-            // Constructed's says it all itself.
+            // Constructed's says it all itself, with its format's cards.
+            if let Some(play) = context.play.as_mut() {
+                play.load();
+            }
             let read_cards = read_cards && context.play.is_none();
             if read_cards {
                 context.cards = crate::workspace::Workspace::agent_cards(&context.root, &context.set);

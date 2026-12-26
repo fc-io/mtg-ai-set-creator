@@ -94,7 +94,8 @@ pub struct Applied {
     /// first, then its art versions and part overrides: Undo moves them
     /// back ([`rename`]). For a restore, each file restored, `(its path in
     /// the archive, where it went)`, and `before` the entry's
-    /// `entry.toml`: Undo puts the entry back ([`archived`]).
+    /// `entry.toml`: Undo puts the entry back ([`archived`]). For a deck
+    /// archived, `(its entry's folder, where it was)` ([`play::written`]).
     pub moved: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -183,9 +184,9 @@ pub struct AgentContext {
     /// Parts to leave out by key, whatever the request (the evals'
     /// `--without`, to measure what a part brings).
     pub without: Vec<String>,
-    /// Play Mode's Constructed: the format and the open deck as text, in
+    /// Play Mode's Constructed: the Play library's formats and decks, in
     /// place of everything of a set ([`play`]).
-    pub play: Option<String>,
+    pub play: Option<Box<play::PlayContext>>,
 }
 
 impl AgentContext {
@@ -228,6 +229,9 @@ pub enum AgentAction {
     /// was at `original` (relative to the set), as File ▸ Archive… does
     /// ([`archived`]).
     RestoreArchived { id: String, original: String },
+    /// A deck or format of the Play library made, changed or archived, in
+    /// Constructed only ([`play`]).
+    Play(Box<play::PlayEdit>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

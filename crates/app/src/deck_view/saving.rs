@@ -157,6 +157,46 @@ impl DeckView {
         }
     }
 
+    /// Saves what waits, for a change to the deck's file made from outside
+    /// the preview (the agent's): by [`Self::write_pending`]'s rules, so
+    /// edits that met another window's save are a deck of their own after
+    /// it, and [`Self::key`] is that deck's. An error when they can't be
+    /// saved: they stay here, and nothing may be written over them.
+    pub(crate) fn settle(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        self.save_now(cx);
+        let open = self.open.as_ref().context("a deck in a tab doesn't read")?;
+        let why = self.save_error.clone().unwrap_or_default();
+        anyhow::ensure!(!open.dirty, "the edits to {} couldn't be saved: {why}", shown_name(&open.deck, &open.stem));
+        // Said to the view around by the caller, who follows the key itself.
+        Ok(())
+    }
+
+    /// Whether edits saved here aren't in the library's history yet.
+    pub(crate) fn unrecorded(&self) -> bool {
+        self.commit_task.is_some()
+    }
+
+    /// Takes in the deck's file, just changed by this window from outside
+    /// the preview; nothing when it isn't there.
+    pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
+        let root = self.library.root().to_path_buf();
+        let Some(open) = self.open.as_mut().filter(|open| !open.dirty) else { return };
+        let Ok(deck) = self.library.deck(&open.stem) else { return };
+        open.stamp = modified(&deck_path(&root, &open.stem));
+        open.counts = Counts::of(&deck);
+        open.saved = Some(deck.clone());
+        open.gone = None;
+        open.deck = deck;
+        self.fill_inputs = true;
+        self.hand.clear();
+        // Cards of sets it didn't name before.
+        if self.wanted_codes() != self.pool.codes() {
+            self.load_pool(cx);
+        }
+        cx.emit(DeckEvent::Changed);
+        cx.notify();
+    }
+
     /// Commits the library's changes once edits settle, as the editor's
     /// history does ([`card::history::commit_due`]): a few seconds of
     /// quiet, at most a minute after the first.

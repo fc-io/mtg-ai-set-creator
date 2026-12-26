@@ -382,13 +382,17 @@ money. Details: [agent-evals.md](agent-evals.md).
 
 ```bash
 mtg-ai-set-creator mcp --set <set-dir>
+mtg-ai-set-creator mcp --play <play-library-dir> [--format <folder>]
 ```
 
 The agent's read-only tools for one set, as an MCP server on stdin and
 stdout (JSON-RPC, a message per line), until stdin closes. The Codex and
 Claude CLIs start it themselves when Let the agent look things up is on;
-it isn't meant to be run by hand. Exits with 2 when the folder has no
-`set.toml`. Details: [agent.md](agent.md#tools).
+it isn't meant to be run by hand. With `--play`, only `search_cards` and
+`read_card`, over the cards of the sets of the Play library's format in
+`formats/<folder>/` (every format's without `--format`), for the agent in
+Constructed. Exits with 2 when the folder has no `set.toml` (`sets.toml`
+for `--play`). Details: [agent.md](agent.md#tools).
 
 ## Developer binaries
 

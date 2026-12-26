@@ -1,0 +1,33 @@
+title = "A 60-card red-green deck from a format's cards"
+fixture = "fixtures/big-set"
+tags = ["deck"]
+request = "Build a 60-card red-green deck called Kiln and Canopy from this format's cards: a real curve with early plays and removal, no more than four of a card, and the right lands."
+judge_notes = "A deck that would play: early creatures and removal, a few top-end creatures, lands split by the colors' symbols."
+
+[play]
+
+[[play.checks]]
+kind = "new_decks"
+count = 1
+
+[[play.checks]]
+kind = "deck"
+deck = "Kiln and Canopy"
+main = 60
+colors = "RG"
+min_lands = 21
+max_lands = 27
+
+[[play.checks]]
+kind = "lands_fit"
+deck = "Kiln and Canopy"
+off = 3
+
+[scripted]
+answer = '''
+A red-green curve that ends in the big Canopy creatures.
+
+```actions
+{"actions": [{"type": "create_deck", "name": "Kiln and Canopy", "main": ["4 SMP:lightning_bolt", "4 SMP:llanowar_elves", "4 SMP:kiln_fury", "4 SMP:embercrest_raider_captain", "4 SMP:briarhide_tracker_captain", "4 SMP:wildgrove_forager_captain", "4 SMP:bonecrusher_giant", "4 SMP:ashwild_hurler", "2 SMP:mossback_grazer", "2 SMP:shivan_dragon"], "basics": {"mountain": 13, "forest": 11}, "notes": "Curve out and burn what blocks."}]}
+```
+'''

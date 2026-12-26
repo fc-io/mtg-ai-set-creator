@@ -1,0 +1,137 @@
+//! The check of a deck or format an answer wrote ([`crate::agent::check`]'s
+//! for a card): what the deck's own preview says of it, the legality in its
+//! format and the usual limits (`card::decks::check_kinds`), and what the
+//! answer asked for that wasn't there to write ([`refused`]). No rule of
+//! its own: a deck of any size saves and plays, so a limit counts only when
+//! the answer brought the deck over it.
+
+use std::path::Path;
+
+use card::decks::{DeckFile, HintKind, MAX_SIDEBOARD, MIN_MAIN};
+use card::play::{Format, Library, Pool, format_of_rel, key_of_rel, legality, split_key};
+
+use crate::agent::check::{FileProblems, Problem};
+use crate::agent::review::{ReviewAction, ReviewItem};
+
+/// The id of a problem of what an answer asked for and didn't get.
+pub const REFUSED: &str = "not-made";
+
+/// Whether `file` (relative) is one a set never has: a deck of a format, or
+/// a `format.toml`.
+pub fn is_play_file(file: &str) -> bool {
+    format_of_rel(file).is_some() || key_of_rel(file).is_some_and(|key| split_key(&key).is_some())
+}
+
+/// The problems of the library's deck or format `file`, whose text is
+/// `text` now and was `before` the answer (`None`: made by it).
+pub fn problems(root: &Path, file: &str, text: &str, before: Option<&str>) -> Vec<Problem> {
+    let parse = |what: &str, err: String| Problem {
+        id: "parse".into(),
+        error: true,
+        message: format!("The file doesn't read as {what}: {err}"),
+        fix: None,
+    };
+    if let Some(folder) = format_of_rel(file) {
+        return Format::parse(text, folder).error.map(|err| parse("a format", err)).into_iter().collect();
+    }
+    let deck = match DeckFile::parse(text) {
+        Ok(deck) => deck,
+        Err(err) => return vec![parse("a deck", format!("{err:#}"))],
+    };
+    let old = before.and_then(|text| DeckFile::parse(text).ok());
+    let library = Library::at(root);
+    let (sets, _) = library.sets();
+    let key = key_of_rel(file).unwrap_or_default();
+    let format = split_key(&key).and_then(|(folder, _)| library.format(folder).ok()).unwrap_or_default();
+    let mut codes = format.sets.clone();
+    codes.extend(crate::deck_view::deck_codes(&deck));
+    codes.extend(old.iter().flat_map(crate::deck_view::deck_codes));
+    codes.sort();
+    codes.dedup();
+    let pool = Pool::load_unstamped(&sets, &codes);
+    let found = |deck: &DeckFile| {
+        let names = |key: &str| pool.get(key).map(|card| card.full_name());
+        let illegal = legality(deck, &format, names).into_iter().map(|illegal| (None, illegal.message));
+        let hints = card::decks::check_kinds(deck, &pool.cards).into_iter().map(|hint| (Some(hint.kind), hint.message));
+        illegal.chain(hints).collect::<Vec<_>>()
+    };
+    let known: Vec<String> = old.as_ref().map(&found).unwrap_or_default().into_iter().map(|(_, text)| text).collect();
+    // A size it already broke (a deck half built, a big sideboard) isn't the
+    // answer's; an empty deck is one it filled.
+    let was_main = old.as_ref().map_or(0, DeckFile::main_count);
+    let was_side = old.as_ref().map_or(0, DeckFile::sideboard_count);
+    found(&deck)
+        .into_iter()
+        .filter(|(kind, message)| match kind {
+            Some(HintKind::MainSize) => deck.main_count() > 0 && (was_main == 0 || was_main >= MIN_MAIN),
+            Some(HintKind::SideboardSize) => was_side <= MAX_SIDEBOARD,
+            _ => !known.contains(message),
+        })
+        .map(|(kind, message)| {
+            let (id, error, fix) = match kind {
+                None => ("not-legal", true, "Take it out, or use a card of the format's sets."),
+                Some(HintKind::Line) => ("deck-line", true, "Set the card's count with set_cards."),
+                Some(HintKind::Unknown) => ("no-such-card", true, "Take it out, or use a card the format has."),
+                Some(HintKind::Token) => ("token", true, "Take it out: tokens aren't played in decks."),
+                Some(HintKind::Copies) => {
+                    ("copies", false, "Take copies out, and put other cards in if it needs them.")
+                }
+                Some(HintKind::MainSize) => ("deck-size", false, "Add cards or basic lands until it has 60."),
+                Some(HintKind::SideboardSize) => ("sideboard-size", false, "Take cards out until it has 15."),
+            };
+            Problem { id: id.into(), error, message, fix: Some(fix.into()) }
+        })
+        .collect()
+}
+
+/// What the answer whose list is `review` asked of decks and wasn't made: a
+/// card the format doesn't have, more copies than there were to take.
+pub fn refused(review: &[ReviewItem]) -> Vec<FileProblems> {
+    review
+        .iter()
+        .filter_map(|item| {
+            let refused = item.actions.iter().find_map(|action| match action {
+                ReviewAction::Play { refused, .. } => Some(refused),
+                _ => None,
+            })?;
+            not_made(&item.file, refused)
+        })
+        .collect()
+}
+
+/// [`refused`] of one deck.
+pub fn not_made(file: &str, refused: &[String]) -> Option<FileProblems> {
+    let problem = |why: &String| Problem {
+        id: REFUSED.into(),
+        error: true,
+        message: format!("Not made: {why}."),
+        fix: Some("Do it with a card and a count the deck and its format have, or leave it and say why.".into()),
+    };
+    let problems: Vec<Problem> = refused.iter().map(problem).collect();
+    (!problems.is_empty()).then(|| FileProblems {
+        file: file.to_owned(),
+        name: None,
+        problems,
+        user_written: Vec::new(),
+    })
+}
+
+/// `found` with `more`, a file's problems together.
+pub fn merged(mut found: Vec<FileProblems>, more: Vec<FileProblems>) -> Vec<FileProblems> {
+    for more in more {
+        match found.iter_mut().find(|file| file.file == more.file) {
+            Some(file) => file.problems.extend(more.problems),
+            None => found.push(more),
+        }
+    }
+    found
+}
+
+/// How a repair round's message goes on after
+/// [`crate::agent::check::REPAIR_REQUEST`] for decks.
+/// AI prompt: constructed-repair
+pub const REPAIR: &str = "Fix only these problems, in these decks, with the deck actions; change nothing else. What was \
+                          written is in the decks as the request shows them now: give only the actions that put it \
+                          right, not the whole answer again. Don't give \"remaining\" or \"more\": this only fixes \
+                          your last answer. A problem you can't fix without changing what the player asked for: \
+                          leave it and say why.";

@@ -11,6 +11,8 @@
 //!   errors and warnings, art prompts' language and style words among
 //!   them); and its text fits the frame at a readable size
 //!   ([`card_render::fit`]);
+//! - a deck or format of the Play library: what its preview says of it
+//!   ([`super::play::check`]);
 //! - any other TOML file (a keyword, a print run, an art style): it
 //!   parses; `checks.toml`, the set's own checks, also has no wrong check.
 //!
@@ -134,9 +136,14 @@ fn check_file(root: &Path, set: &SetMeta, path: &Path, before: Option<&str>) -> 
     }
     let text = super::linked::read(path)?;
     let file = card::paths::rel(root, path);
+    let play =
+        super::play::check::is_play_file(&file).then(|| super::play::check::problems(root, &file, &text, before));
     let found = |name, problems: Vec<Problem>| {
         (!problems.is_empty()).then_some(FileProblems { file, name, problems, user_written: Vec::new() })
     };
+    if let Some(problems) = play {
+        return found(None, problems);
+    }
     if !card::project::is_card_file(path) {
         let mut problem = text.parse::<toml::Table>().err().map(|err| parse_problem("TOML", &err.to_string()));
         if problem.is_none() && path == root.join(card::checks::CHECKS_FILE) {
@@ -306,8 +313,9 @@ fn overflow_problem(overflow: &Overflow) -> Problem {
 /// problems with how to fix each, and how to fix the lints whose fix the
 /// agent writes ([`super::lint_texts::how_to_fix`]), once each.
 pub fn repair_request(found: &[FileProblems]) -> String {
+    let decks = found.iter().all(|file| super::play::check::is_play_file(&file.file));
     // AI prompt: agent-repair
-    let mut out = format!(
+    let cards = format!(
         "{REPAIR_REQUEST} Fix only these problems, in these files, with set_fields (or update_card); change \
          nothing else, and keep the rest of each card as it is. Don't give \"remaining\" or \"more\": this only \
          fixes your last answer. A problem you can't fix without changing what the user asked for: leave it and \
@@ -315,6 +323,10 @@ pub fn repair_request(found: &[FileProblems]) -> String {
          change the translated field the same way (lang.sv.rules_text), and a problem that names a language \
          (\"Swedish: …\") is in that translation.\n"
     );
+    let mut out = match decks {
+        true => format!("{REPAIR_REQUEST} {}\n", super::play::check::REPAIR),
+        false => cards,
+    };
     let mut listed = 0;
     let mut ids: BTreeMap<&str, ()> = BTreeMap::new();
     for file in found {

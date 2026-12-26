@@ -32,6 +32,10 @@ pub struct Outcome {
 /// fails is noted and the others still go.
 pub fn apply(root: &Path, actions: Vec<AgentAction>) -> Outcome {
     let mut out = Outcome::default();
+    // A Play library's decks and formats, all together.
+    let (play, actions): (Vec<_>, Vec<_>) =
+        actions.into_iter().partition(|action| matches!(action, AgentAction::Play(_)));
+    apply_play(root, play, &mut out);
     let mut unmade = std::collections::HashMap::new();
     for step in rename::order(actions) {
         let mut action = match step {
@@ -47,6 +51,26 @@ pub fn apply(root: &Path, actions: Vec<AgentAction>) -> Outcome {
         }
     }
     out
+}
+
+/// An answer's changes to the decks and formats of the Play library at
+/// `root`, every one or none (`card::play::Library::apply`).
+fn apply_play(root: &Path, actions: Vec<AgentAction>, out: &mut Outcome) {
+    let changes: Vec<_> = actions
+        .into_iter()
+        .filter_map(|action| match action {
+            AgentAction::Play(edit) => Some(edit.change),
+            _ => None,
+        })
+        .collect();
+    if changes.is_empty() {
+        return;
+    }
+    let done = card::play::Library::at(root).apply(&changes).unwrap_or_else(|halted| {
+        out.failed.push(format!("{:#}", halted.error));
+        halted.done
+    });
+    out.applied.extend(done.iter().map(|done| super::play::written::chip(root, done)));
 }
 
 fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Result<()> {
@@ -122,7 +146,8 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
                 out.applied.push(chip);
             }
         }
-        AgentAction::Open(_) | AgentAction::Rename { .. } => {}
+        // The library's are written together ([`apply_play`]).
+        AgentAction::Open(_) | AgentAction::Rename { .. } | AgentAction::Play(_) => {}
         AgentAction::GenerateArt { path, n } => out.art.push((path, n)),
         AgentAction::RestoreArchived { id, .. } => {
             let archive = card::archive::Archive::new(root);

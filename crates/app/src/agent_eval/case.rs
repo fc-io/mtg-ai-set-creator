@@ -56,6 +56,10 @@ pub struct Case {
     /// What the judge should weigh besides the rubric ([`super::judge`]).
     #[serde(default)]
     pub judge_notes: Option<String>,
+    /// A case about decks: the Play library made of the fixture's set, and
+    /// the checks of its decks ([`super::decks`]).
+    #[serde(default)]
+    pub play: Option<super::decks::Play>,
     /// The answer the `scripted` backend gives for this case.
     #[serde(default)]
     pub scripted: Option<Scripted>,

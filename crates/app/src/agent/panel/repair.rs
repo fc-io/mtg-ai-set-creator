@@ -84,14 +84,16 @@ impl AgentPanel {
         if !message.undone {
             applied.extend(message.applied.iter().cloned());
         }
-        if check::written(&applied).is_empty() {
+        // What it asked of decks that wasn't there to write.
+        let refused = crate::agent::play::check::refused(&message.review);
+        if check::written(&applied).is_empty() && refused.is_empty() {
             chat.repair = None;
             return false;
         }
         chat.checking = true;
         let task = cx.background_spawn({
             let applied = applied.clone();
-            async move { check::check(&root, &applied) }
+            async move { crate::agent::play::check::merged(check::check(&root, &applied), refused) }
         });
         let id = id.to_string();
         cx.spawn_in(window, async move |this, cx| {

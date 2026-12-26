@@ -364,3 +364,31 @@ fn a_cases_history_is_committed_step_by_step() {
     case::write_history(&root, &plain.history).unwrap();
     assert!(!root.join(".mtg").exists());
 }
+
+/// A deck case's answer that leaves the deck short, asks for a card the
+/// format doesn't have and is repaired: the checks see the deck, and the
+/// set is untouched.
+#[test]
+fn deck_cases_are_scored_on_the_library() {
+    let results = tempfile::tempdir().unwrap();
+    let mut options = options(&evals(), results.path());
+    options.cases = vec!["deck-fix-mana".into()];
+    let mut case =
+        case::load_all(&evals().join("cases")).unwrap().into_iter().find(|c| c.id == "deck-fix-mana").unwrap();
+    let block = |actions: &str| format!("Done.\n```actions\n[{actions}]\n```");
+    let short = r#"{"type": "set_basics", "basics": {"mountain": 17, "forest": 5}}, {"type": "add_cards", "cards": ["1 Ancestral Recall"]}"#;
+    let fix = r#"{"type": "set_basics", "basics": {"mountain": 18, "forest": 6}}"#;
+    case.scripted = Some(case::Scripted { answer: block(short), repair: Some(block(fix)), review: None });
+    let work = tempfile::tempdir().unwrap();
+    let report = run_case(&case, &options, None, work.path());
+    assert_eq!(report.error, None);
+    let failed: Vec<_> = report.checks.iter().filter(|check| !check.passed).collect();
+    assert!(failed.iter().any(|check| check.detail.contains("58 cards in the main deck")), "{failed:#?}");
+    assert!(report.checks.iter().any(|check| check.check == "the set is untouched" && check.passed));
+    options.repair = true;
+    let work = tempfile::tempdir().unwrap();
+    let report = run_case(&case, &options, None, work.path());
+    let repair = report.repair.clone().unwrap();
+    assert_eq!((repair.asked, repair.left), (2, 0));
+    assert!(report.checks.iter().all(|check| check.passed), "{:#?}", report.checks);
+}

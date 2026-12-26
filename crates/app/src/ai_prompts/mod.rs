@@ -89,6 +89,51 @@ fn failed(error: impl std::fmt::Display) -> String {
     format!("{EXAMPLE_FAILED}{error}")
 }
 
+/// Constructed with a format of the sample's set and a deck of its first
+/// cards, for the examples.
+fn play_sample(sample: &Sample) -> AgentContext {
+    use crate::agent::play::{Listed, OpenDeck, PlayContext};
+    let set = &sample.context.set;
+    let code = if set.code.trim().is_empty() { "SET" } else { set.code.trim() };
+    let cards = sample.context.cards.iter().filter_map(|(path, card)| {
+        let id = card::card_ids::id_of(&sample.context.root, path)?;
+        Some((format!("{code}:{id}"), card.clone()))
+    });
+    let pool = card::play::Pool::of(cards.collect());
+    let mut deck = card::decks::DeckFile::named("Sample Deck");
+    for card in pool.iter().filter(|card| !card.is_token()).take(12) {
+        deck.set_count(card::decks::Part::Main, card.key, 4);
+    }
+    let format =
+        card::play::Format { name: code.into(), sets: vec![code.into()], folder: code.into(), ..Default::default() };
+    let key = card::play::deck_key(code, "Sample Deck");
+    let listed = Listed { key: key.clone(), name: deck.name.clone(), main: deck.main_count() };
+    let play = PlayContext {
+        formats: vec![format],
+        format: Some(code.into()),
+        decks: vec![listed],
+        open: Some(OpenDeck { key, deck }),
+        pool: pool.into(),
+        ..Default::default()
+    };
+    AgentContext { root: sample.context.root.clone(), play: Some(Box::new(play)), ..Default::default() }
+}
+
+/// A repair round for one deck's problem.
+fn deck_repair(message: &str, fix: &str) -> String {
+    crate::agent::check::repair_request(&[crate::agent::check::FileProblems {
+        file: "formats/SWE + NOR/decks/Burn.toml".into(),
+        name: None,
+        problems: vec![crate::agent::check::Problem {
+            id: "deck-size".into(),
+            error: false,
+            message: message.into(),
+            fix: Some(fix.into()),
+        }],
+        user_written: Vec::new(),
+    }])
+}
+
 /// A stand-in card for the fixed text of builders that take one.
 fn stand_in() -> Card {
     Card::from_toml("name = \"<card name>\"\nmana_cost = \"{1}{R}\"\ntype_line = \"Creature — Elemental\"\n")
@@ -522,33 +567,49 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "constructed-system",
             title: "Agent in Constructed",
-            purpose: "Play Mode's Constructed has the agent panel too: these are its instructions there, in place of the set agent's. It answers questions about the open deck in text; it has no actions, tools or files.",
-            backend: "The agent backend, as the agent system prompt. The stub uses no prompt.",
-            fixed: || crate::agent::play::SYSTEM_PROMPT.to_string(),
+            purpose: "Play Mode's Constructed has the agent panel too: these are its instructions there, in place of the set agent's. It answers questions about decks and changes the Play library's decks and formats through actions of its own; it can't change cards, sets or any other file.",
+            backend: "The agent backend, as the agent system prompt (with the lookup tools' paragraph when they are on). The stub uses no prompt.",
+            fixed: || crate::agent::play::system_prompt(false),
             dynamic: "Nothing: it is the same for every deck and format.",
             current: None,
-            example: |_| crate::agent::play::SYSTEM_PROMPT.to_string(),
+            example: |_| crate::agent::play::system_prompt(true),
+        },
+        PromptDoc {
+            id: "constructed-tools",
+            title: "Lookup tools in Constructed",
+            purpose: "Added to those instructions when Settings ▸ Agent ▸ Let the agent look things up is on: the two tools it has there, over the cards of the open format's sets.",
+            backend: "The Codex and Claude CLIs, at the end of the instructions; the tools are the app's own read-only MCP server.",
+            fixed: || crate::agent::play::TOOLS_PROMPT.trim().to_string(),
+            dynamic: "Nothing.",
+            current: None,
+            example: |_| crate::agent::play::TOOLS_PROMPT.trim().to_string(),
         },
         PromptDoc {
             id: "constructed-request",
             title: "Agent request in Constructed",
-            purpose: "What every message in Constructed's agent panel is sent with.",
+            purpose: "What every message in Constructed's agent panel is sent with, within the same size budget as a set's request: a big format's card list is shortened first.",
             backend: "The agent backend.",
             fixed: || {
-                "# Format: <name>\nIts sets: <codes>\nIts decks: <names>\n\n# Open deck: <name>\nNotes: <notes>\n\n\
-                 ## Main Deck (<count>)\n<count> <card: name, cost, type line, stats, rules text>\n…\n\n\
-                 ## The app's notes on it\n…\n\n## The format's other cards\n…"
-                    .to_string()
+                let context = crate::agent::AgentContext { play: Some(Default::default()), ..Default::default() };
+                prompt::user_prompt(&context, &[], "<the message>")
             },
-            dynamic: "The open tab's format (its name, sets and decks); the open deck (its notes, each section's cards with their text and counts, the app's checks); the format's other cards, up to 400; the chat's thread; the message.",
+            dynamic: "The library's formats with their sets and decks, the other decks open in tabs, the open format's cards (a line each, those most like the request whole), the open deck with its cards' text, notes, facts and checks, the conversation and the message.",
             current: None,
-            example: |sample| {
-                let play = "# Format: SMP\nIts sets: SMP\n\n# Open deck: Skies\n\n## Main Deck (4)\n4 Serra Angel {3}{W}{W} \
-                            · Creature — Angel · 4/4 · Flying, vigilance"
-                    .to_string();
-                let context =
-                    crate::agent::AgentContext { root: sample.context.root.clone(), play: Some(play), ..Default::default() };
-                prompt::user_prompt(&context, &[], "What does this deck lack?")
+            example: |sample| prompt::user_prompt(&play_sample(sample), &[], "Trim this deck to 60 cards."),
+        },
+        PromptDoc {
+            id: "constructed-repair",
+            title: "Repair round in Constructed",
+            purpose: "Sent by itself after an answer's changes to decks are written, when checking them found problems the answer brought: a card its format doesn't have (left out), more than four copies, a main deck under 60 cards or a sideboard over 15 that wasn't before. At most one per answer; Settings ▸ Agent ▸ Check and fix the agent's changes turns it off.",
+            backend: "The agent backend, in the same chat and session, as a set's repair round.",
+            fixed: || deck_repair("<the check's message>", "<how to fix it>"),
+            dynamic: "The decks with problems, each with its problems and their fixes.",
+            current: None,
+            example: |_| {
+                deck_repair(
+                    "The main deck has 58 cards: a constructed deck usually has at least 60.",
+                    "Add cards or basic lands until it has 60.",
+                )
             },
         },
         PromptDoc {

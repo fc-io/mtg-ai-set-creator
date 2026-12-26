@@ -35,6 +35,7 @@
 //! reports a failed commit, so the UI can say so.
 
 mod decks;
+mod edits;
 mod files;
 mod formats;
 mod games;
@@ -49,10 +50,12 @@ use std::sync::Mutex;
 
 use anyhow::{Context as _, Result};
 
+use crate::attribution::AgentMark;
 use crate::history::History;
 
 pub use crate::game::store::{BrokenFile, GamesReport};
 pub use decks::{DeckSave, DeckSummary};
+pub use edits::{DeckOp, Done, Halted, PlayChange, apply_ops, sets_rename, slot_of};
 pub use formats::{
     FORMAT_FILE, FORMATS_DIR, Format, Formats, Illegal, auto_name, deck_key, deck_rel, deck_stem_for, folder_for,
     format_of_rel, key_of_path, key_of_rel, legality, split_key,
@@ -125,19 +128,25 @@ impl Library {
     /// commit's id, or `None` when nothing changed. Call it once edits
     /// settle (`history::commit_due`) and when Play Mode closes.
     pub fn commit(&self, message: Option<&str>) -> Result<Option<String>> {
+        self.commit_as(message, None)
+    }
+
+    /// [`Self::commit`], an agent's change when `agent` says who asked and
+    /// which AI ([`History::commit_as`]).
+    pub fn commit_as(&self, message: Option<&str>, agent: Option<&AgentMark>) -> Result<Option<String>> {
         let files = self.pending()?;
         if files.is_empty() {
             return Ok(None);
         }
         let message = message.map(str::to_owned).unwrap_or_else(|| self.describe(&files));
-        self.commit_only(&message, &files)
+        self.commit_only(&message, &files, agent)
     }
 
     /// Commits `files` (relative to the library) alone, other changes left
     /// for the next commit. A file made and gone again since the last
     /// commit is in no version, so there is nothing to record of it (and
     /// git refuses a name that matches nothing).
-    fn commit_only(&self, message: &str, files: &[String]) -> Result<Option<String>> {
+    fn commit_only(&self, message: &str, files: &[String], agent: Option<&AgentMark>) -> Result<Option<String>> {
         let _one = commit_lock();
         let history = self.history()?;
         let changed = history.changed_files()?;
@@ -145,14 +154,14 @@ impl Library {
         if files.is_empty() {
             return Ok(None);
         }
-        history.commit_files(message, &files)
+        history.commit_files_as(message, &files, agent)
     }
 
     /// An action's own commit ([`Self::commit_only`]). Failing doesn't
     /// undo or fail the action: its files stay pending for the next
     /// [`Self::commit`].
     fn record(&self, message: &str, files: &[String]) {
-        if let Err(err) = self.commit_only(message, files) {
+        if let Err(err) = self.commit_only(message, files, None) {
             eprintln!("mtg-ai-set-creator: Play library history ({message}): {err:#}");
         }
     }

@@ -50,6 +50,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub(crate) mod area;
 mod facts;
+pub(crate) use facts::DeckFacts;
 mod menu;
 mod saving;
 #[cfg(feature = "screenshot")]

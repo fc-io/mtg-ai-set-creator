@@ -419,22 +419,29 @@ impl Library {
     /// "Change the sets of format …". The format as it is now.
     pub fn set_format_sets(&self, folder: &str, codes: &[String]) -> Result<Format> {
         let old = self.format(folder)?;
+        if old.sets == unique(codes) && old.error.is_none() {
+            return Ok(old);
+        }
+        let before = self.format_files(folder);
+        let format = self.set_format_sets_quietly(folder, codes)?;
+        let mut touched = before;
+        touched.extend(self.format_files(&format.folder));
+        self.record(&format!("Change the sets of format {}", format.name), &touched);
+        Ok(format)
+    }
+
+    /// [`Self::set_format_sets`] without its commit.
+    pub(super) fn set_format_sets_quietly(&self, folder: &str, codes: &[String]) -> Result<Format> {
+        let old = self.format(folder)?;
         let codes = unique(codes);
         if old.sets == codes && old.error.is_none() {
             return Ok(old);
         }
-        let before = self.format_files(folder);
-        let mut format = old.clone();
-        format.sets = codes.clone();
-        format.error = None;
-        if old.named_after_sets() && auto_name(&codes) != old.name {
-            format = self.rename_format_quietly(format, &auto_name(&codes))?;
-        } else {
-            self.save_format(&format)?;
+        let mut format = Format { sets: codes.clone(), error: None, ..old.clone() };
+        match super::sets_rename(&old, &codes) {
+            true => format = self.rename_format_quietly(format, &auto_name(&codes))?,
+            false => self.save_format(&format)?,
         }
-        let mut touched = before;
-        touched.extend(self.format_files(&format.folder));
-        self.record(&format!("Change the sets of format {}", format.name), &touched);
         Ok(format)
     }
 

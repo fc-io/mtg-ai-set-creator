@@ -1183,7 +1183,8 @@ Keys: [shortcuts](shortcuts.md#games); costs and privacy:
 Its **Constructed** view is the set editor's window on your **formats**
 (combinations of sets you pick, named after them and renamable) and decks:
 the same sidebar and search, tabs and split panes, Preview, TOML and
-History, commands beside the preview, agent panel and View menu. Each
+History, commands beside the preview, agent panel (it builds and changes decks
+here, with Undo: [Decks](agent.md#decks)) and View menu. Each
 format is a folder with its card overview, its `format.toml` and its
 `decks/` folder (**+** for a new deck). A format's **card overview** shows every card of its sets with
 the Cards overview's filters and search; drag a card onto a deck in the

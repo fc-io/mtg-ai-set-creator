@@ -109,7 +109,7 @@ fn stem_part(key: &str) -> &str {
 }
 
 /// A deck name as given: trimmed, not empty, not overlong.
-fn clean_name(name: &str) -> Result<String> {
+pub(super) fn clean_name(name: &str) -> Result<String> {
     let name = name.trim();
     ensure!(!name.is_empty(), "A deck needs a name.");
     Ok(name[..name.floor_char_boundary(MAX_NAME)].to_owned())
@@ -204,7 +204,7 @@ impl Library {
     }
 
     /// A free key in the format `folder` for a deck called `name`.
-    fn free_key(&self, folder: &str, name: &str) -> Result<String> {
+    pub(super) fn free_key(&self, folder: &str, name: &str) -> Result<String> {
         let (root, _) = self.deck_place(&deck_key(folder, "x"))?;
         Ok(deck_key(folder, &super::formats::deck_stem_for(&root, name, None)))
     }

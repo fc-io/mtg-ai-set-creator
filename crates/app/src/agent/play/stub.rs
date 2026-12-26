@@ -1,0 +1,115 @@
+//! The stub agent in Constructed: a few phrasings answered with the actions
+//! a model would give, read as a model's are, so the list, Undo and the
+//! repair round can be tried (and tested) without an AI.
+
+use serde_json::{Value, json};
+
+use super::PlayContext;
+use crate::agent::{AgentContext, AgentReply, actions, check};
+
+const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
+• create a deck named Burn with 4 Shock, 20 Mountain\n\
+• add 2 Shock to the sideboard / remove 1 Shock / set Shock to 3\n\
+• move 2 Shock to the sideboard / move all Shock to interest\n\
+• set mountain to 12 (basic lands)\n\
+• rename it to Fire / duplicate it as Fire copy / archive it / notes: Curve out.\n\
+• several at once, separated by ;";
+
+/// The stub's answer to `message`.
+pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> AgentReply {
+    let message = message.trim();
+    if message.eq_ignore_ascii_case("help") {
+        return AgentReply::text(HELP);
+    }
+    let actions: Vec<Value> = match message.starts_with(check::REPAIR_REQUEST) {
+        true => repair(play, message),
+        false => message.split(';').filter_map(|part| action(part.trim())).collect(),
+    };
+    if actions.is_empty() {
+        // What it was told of, so that can be tried too.
+        let open = play.open.as_ref().map(|open| super::deck_title(play, open));
+        let format = play.open_format().map(|format| format.name.clone());
+        return AgentReply::text(format!(
+            "I can see: format {}; deck {}; {} cards",
+            format.unwrap_or_else(|| "none".into()),
+            open.unwrap_or_else(|| "none".into()),
+            play.card_count()
+        ));
+    }
+    let block = json!({ "actions": actions });
+    actions::parse_reply(context, &format!("Done.\n```actions\n{block}\n```"))
+}
+
+/// What comes after `start` in `text`, any case.
+fn after<'t>(text: &'t str, start: &str) -> Option<&'t str> {
+    let head = text.get(..start.len())?;
+    head.eq_ignore_ascii_case(start).then(|| text[start.len()..].trim())
+}
+
+/// `text` split at the last " to " (and "the"): what, and the section.
+fn to_section(text: &str) -> (&str, Option<&str>) {
+    let Some((what, section)) = text.rsplit_once(" to ") else { return (text, None) };
+    let section = section.trim().trim_start_matches("the ").trim();
+    match section.to_lowercase().as_str() {
+        "sideboard" | "main" | "main deck" | "interest" | "cards of interest" => (what.trim(), Some(section)),
+        _ => (text, None),
+    }
+}
+
+fn cards(text: &str) -> Vec<&str> {
+    text.split(',').map(str::trim).filter(|card| !card.is_empty()).collect()
+}
+
+fn action(text: &str) -> Option<Value> {
+    if let Some(rest) = after(text, "create a deck named ") {
+        let (name, main) = rest.split_once(" with ").unwrap_or((rest, ""));
+        return Some(json!({"type": "create_deck", "name": name.trim(), "main": cards(main)}));
+    }
+    if let Some(rest) = after(text, "add ") {
+        let (what, section) = to_section(rest);
+        return Some(json!({"type": "add_cards", "section": section, "cards": cards(what)}));
+    }
+    if let Some(rest) = after(text, "remove ") {
+        return Some(json!({"type": "remove_cards", "cards": cards(rest)}));
+    }
+    if let Some(rest) = after(text, "move ") {
+        let (what, section) = to_section(rest);
+        return Some(json!({"type": "move_cards", "from": "main", "to": section?, "cards": cards(what)}));
+    }
+    if let Some(rest) = after(text, "set ") {
+        let (card, count) = rest.rsplit_once(" to ")?;
+        let count: u32 = count.trim().parse().ok()?;
+        return Some(json!({"type": "set_cards", "cards": [format!("{count} {}", card.trim())]}));
+    }
+    if let Some(name) = after(text, "rename it to ") {
+        return Some(json!({"type": "rename_deck", "name": name}));
+    }
+    if let Some(name) = after(text, "duplicate it as ") {
+        return Some(json!({"type": "duplicate_deck", "name": name}));
+    }
+    if after(text, "archive it").is_some() {
+        return Some(json!({"type": "archive_deck"}));
+    }
+    after(text, "notes:").map(|notes| json!({"type": "set_deck_notes", "notes": notes}))
+}
+
+/// Basic lands for each deck the repair round says is too small.
+fn repair(play: &PlayContext, message: &str) -> Vec<Value> {
+    let mut deck = None;
+    let mut out = Vec::new();
+    for line in message.lines() {
+        if let Some(key) = line.strip_suffix(':').and_then(card::play::key_of_rel) {
+            deck = Some(key);
+        }
+        let short =
+            line.contains("(deck-size)").then(|| line.split_whitespace().find_map(|word| word.parse::<u32>().ok()));
+        if let (Some(have), Some(key)) = (short.flatten(), &deck) {
+            let library = card::play::Library::at(&play.root);
+            let basics = library.deck(key).map(|deck| deck.basics.counts()).unwrap_or_default();
+            let land = (0..5).max_by_key(|&ix| (basics[ix], std::cmp::Reverse(ix))).unwrap_or(0);
+            let line = format!("{} {}", 60u32.saturating_sub(have), card::decks::basic_name(land));
+            out.push(json!({"type": "add_cards", "deck": key, "section": "main", "cards": [line]}));
+        }
+    }
+    out
+}

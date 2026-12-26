@@ -56,6 +56,9 @@ impl Workspace {
         // nothing. Then every file the batch rewrites is checked first: one
         // that can't be read refuses the whole batch, nothing written.
         self.check_play_actions(&actions)?;
+        if self.is_constructed() {
+            return self.apply_play_batch(actions, mark, window, cx);
+        }
         self.reread_unreadable_tabs(window, cx);
         // Checked as it will be carried out: an update of a card the batch
         // renames goes to the file's old path ([`crate::agent::rename::order`]).
@@ -271,7 +274,8 @@ impl Workspace {
                     let open = !std::mem::replace(&mut batch.card_opened, true);
                     batch.applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
                 }
-                AgentAction::Rename { .. } => {}
+                // Refused above in an editor.
+                AgentAction::Rename { .. } | AgentAction::Play(_) => {}
                 AgentAction::RestoreArchived { id, .. } => {
                     batch.applied.extend(self.restore_agent_archived(&id, window, cx)?)
                 }

@@ -215,16 +215,19 @@ holds what it adds. Where the two differ:
   file, never over another window's save, so its tab doesn't: typed TOML
   that reads becomes the deck, and a change of the deck goes back into the
   editor.
-- The agent's context is the format and the open deck as text
-  (`constructed/agent.rs`, `AgentContext::play`), with instructions of its
-  own (`agent/play.rs`), no tools and no actions; the workspace refuses
-  any. Actions on decks would be added there, through `add_to_deck` and
-  `DeckView::edit`, which write only the library's decks.
+- The agent's context is the library (`AgentContext::play`, built in
+  `constructed/agent.rs`), with instructions and actions of its own
+  (`agent/play/`, [agent.md](agent.md#decks)). An answer's changes are
+  `card::play::PlayChange`s, which `Library::apply` writes and
+  `Library::undo` takes back, only ever the library's own files; the
+  workspace saves the open decks before (`DeckView::settle`), has their
+  tabs follow after, and refuses a set's actions.
 
 A card dragged from an overview (`constructed_view/overview.rs`) is a
 `deck_view::area::PoolDrag`, which a deck's row in the tree and each
 section of a deck's preview take. Tests: `workspace/constructed/tests.rs`
-(the shell, search, sub-tabs, menus, session, agent, drags and renames)
+(the shell, search, sub-tabs, menus, session, drags and renames),
+`agent_tests.rs` beside it (the agent),
 and `deck_view/tests/`.
 
 Who serves

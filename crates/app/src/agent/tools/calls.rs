@@ -41,6 +41,26 @@ struct CardFile {
     card: Option<Card>,
 }
 
+/// What a server's tools look in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// The set in this folder.
+    Set(PathBuf),
+    /// The sets of a format of the Play library at `library`: the one in
+    /// this folder of it, or every format's.
+    Format { library: PathBuf, folder: Option<String> },
+}
+
+impl Scope {
+    /// The names of the tools it has.
+    pub fn tools(&self) -> &'static [&'static str] {
+        match self {
+            Scope::Set(_) => &super::TOOLS,
+            Scope::Format { .. } => &super::PLAY_TOOLS,
+        }
+    }
+}
+
 /// The set as the tools read it, fresh for each call (the files may have
 /// changed since the last).
 struct Set {
@@ -112,6 +132,33 @@ impl Set {
         Ok(Set { root, meta, cards })
     }
 
+    /// The cards of a format's sets together, tokens left out, each named
+    /// as decks name it (`SWE:shock`). The library is only read.
+    fn load_format(library: &Path, folder: Option<&str>) -> anyhow::Result<Set> {
+        let library = card::play::Library::at(library);
+        let (sets, _) = library.sets();
+        let formats = library.formats().0.list;
+        let mut codes: Vec<String> = match folder {
+            Some(folder) => library.format(folder)?.sets,
+            None => formats.into_iter().flat_map(|format| format.sets).collect(),
+        };
+        codes.sort();
+        codes.dedup();
+        let mut all = Set { root: library.root().to_path_buf(), meta: SetMeta::default(), cards: Vec::new() };
+        for (code, root) in sets.roots_of(&codes) {
+            let ids = card::card_ids::ids(&root);
+            let Ok(set) = Set::load(&root) else { continue };
+            for file in set.cards {
+                let is_token = file.card.as_ref().is_some_and(card::game::setup::is_token);
+                let id = ids.iter().find(|id| file_name(&id.path) == file.name);
+                if let Some(id) = id.filter(|_| !is_token) {
+                    all.cards.push(CardFile { name: format!("{code}:{}", id.id), ..file });
+                }
+            }
+        }
+        Ok(all)
+    }
+
     /// The card a `file` (`bolt.toml`, `card/red/bolt.toml`) or `name`
     /// names: a file name first, then a card name (any case, accents folded).
     fn find(&self, file: Option<&str>, name: Option<&str>) -> anyhow::Result<&CardFile> {
@@ -119,6 +166,11 @@ impl Set {
             let file = file.replace('\\', "/");
             let file = file.trim_start_matches("./");
             let file = file.strip_prefix("card/").or_else(|| file.strip_prefix("cards/")).unwrap_or(file);
+            // A format's cards are named without the ending: `SWE:shock`.
+            let bare = file.trim_end_matches(".toml");
+            if let Some(found) = self.cards.iter().find(|card| card.name.eq_ignore_ascii_case(bare)) {
+                return Ok(found);
+            }
             let with_ext = if file.ends_with(".toml") { file.to_string() } else { format!("{file}.toml") };
             if let Some(found) = self.cards.iter().find(|card| card.name == with_ext) {
                 return Ok(found);
@@ -166,8 +218,22 @@ fn inside(root: &Path, path: &Path) -> bool {
     path.canonicalize().is_ok_and(|real| real.starts_with(root))
 }
 
-/// Runs tool `name` with `args` on the set at `root`: its text answer, or
+/// Runs tool `name` with `args` in `scope`: its text answer, or
 /// what went wrong (an MCP tool error the model reads).
+pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String> {
+    let (library, folder) = match scope {
+        Scope::Set(root) => return call(root, name, args),
+        Scope::Format { library, folder } => (library, folder.as_deref()),
+    };
+    let text = match name {
+        "read_card" => read_card(&Set::load_format(library, folder)?, args)?,
+        "search_cards" => search_cards(&Set::load_format(library, folder)?, args)?,
+        other => bail!("There is no tool {other}."),
+    };
+    Ok(bound(&text, MAX_OUTPUT))
+}
+
+/// [`call_in`] a set.
 pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
     let text = match name {
         "read_card" => read_card(&Set::load(root)?, args)?,

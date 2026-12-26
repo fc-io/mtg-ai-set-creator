@@ -55,9 +55,6 @@ pub fn visible_text(answer: &str) -> &str {
 /// its `"more"`; one whose JSON doesn't parse keeps the answer for a
 /// look ([`AgentReply::raw`]).
 pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
-    if context.play.is_some() {
-        return super::play::reply(answer);
-    }
     let mut reply = AgentReply::text(visible_text(answer));
     let Some(block) = block(answer) else {
         return reply;
@@ -103,6 +100,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                 return reply;
             }
         }
+    }
+    // In Constructed, only what changes decks and formats is read.
+    if let Some(play) = &context.play {
+        super::play::desk::read(play, &actions, &mut reply);
+        limit(&mut reply);
+        return reply;
     }
     super::keyword::fold_updates(context, &mut actions);
     // Another set's cards copied: new cards the other actions can name.
@@ -346,8 +349,9 @@ fn cost(action: &AgentAction) -> [usize; 4] {
         AgentAction::UpdateCardType { .. } | AgentAction::PrintFiles(_) | AgentAction::RestoreArchived { .. } => {
             [0, 0, 0, 1]
         }
-        // Renames always fit ([`batches`] puts them in the last batch).
-        AgentAction::Open(_) | AgentAction::Rename { .. } => [0; 4],
+        // Renames always fit ([`batches`] puts them in the last batch), and
+        // so do decks: an answer's are small files, written as one step.
+        AgentAction::Open(_) | AgentAction::Rename { .. } | AgentAction::Play(_) => [0; 4],
     }
 }
 

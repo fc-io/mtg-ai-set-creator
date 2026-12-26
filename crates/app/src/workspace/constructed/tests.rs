@@ -25,7 +25,7 @@ use crate::deck_view::DeckView;
 const BOLT: &str = "name='Bolt'\nmana_cost='{R}'\ntype_line='Instant'\nrarity='common'\ncollector_number='1'";
 
 /// A library knowing Alpha (ALP) and Beta (BET), with no formats.
-fn library() -> (tempfile::TempDir, Library) {
+pub(super) fn library() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let set = |name: &str, code: &str, cards: &[(&str, &str)]| {
         let root = dir.path().join(name);
@@ -52,7 +52,10 @@ fn library() -> (tempfile::TempDir, Library) {
 }
 
 /// Constructed in a window, drawn.
-fn window<'a>(cx: &'a mut TestAppContext, library: &Library) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+pub(super) fn window<'a>(
+    cx: &'a mut TestAppContext,
+    library: &Library,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
@@ -62,7 +65,10 @@ fn window<'a>(cx: &'a mut TestAppContext, library: &Library) -> (Entity<Workspac
 }
 
 /// Another window on the library (a session later).
-fn open<'a>(cx: &'a mut TestAppContext, library: &Library) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+pub(super) fn open<'a>(
+    cx: &'a mut TestAppContext,
+    library: &Library,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     let library = library.clone();
     let mut workspace = None;
     let window = cx.add_window(|window, cx| {
@@ -76,7 +82,7 @@ fn open<'a>(cx: &'a mut TestAppContext, library: &Library) -> (Entity<Workspace>
     (workspace.unwrap(), vcx)
 }
 
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
 }
@@ -92,7 +98,7 @@ fn overview(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) 
     })
 }
 
-fn preview(view: &Entity<Workspace>, key: &str, cx: &mut VisualTestContext) -> Entity<DeckView> {
+pub(super) fn preview(view: &Entity<Workspace>, key: &str, cx: &mut VisualTestContext) -> Entity<DeckView> {
     view.read_with(cx, |this, _| this.open_deck_view(key).expect("the deck is open"))
 }
 
@@ -136,7 +142,7 @@ fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
 }
 
 /// Lets the overviews and previews read their cards.
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.run_until_parked();
         draw(cx);
@@ -742,44 +748,6 @@ fn the_tabs_splits_and_folders_come_back(cx: &mut TestAppContext) {
 
 fn library_formats(this: &Workspace) -> std::path::PathBuf {
     this.library().unwrap().formats_dir()
-}
-
-#[gpui_kit::test]
-fn the_agent_is_told_the_format_and_the_open_deck_and_changes_nothing(cx: &mut TestAppContext) {
-    let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
-    let mut deck = library.deck(&key).unwrap();
-    deck.main = vec!["4 ALP:bolt".into()];
-    library.save_deck(&key, &deck).unwrap();
-    let (view, cx) = window(cx, &library);
-    view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
-    settle(cx);
-    let context = view.read_with(cx, |this, cx| this.agent_context_without_cards(cx));
-    let play = context.play.clone().unwrap();
-    assert!(play.contains("# Format: ALP") && play.contains("# Open deck: Burn"), "{play}");
-    assert!(play.contains("4 Bolt {R} · Instant"), "{play}");
-    assert!(play.contains("## The format's other cards\nBear {1}{G}"), "{play}");
-    let prompt = crate::agent::prompt::user_prompt(&context, &[], "What does it lack?");
-    assert!(
-        prompt.contains("4 Bolt") && prompt.contains("What does it lack?") && !prompt.contains("set.toml"),
-        "{prompt}"
-    );
-    // An answer's actions aren't read, and a set's are refused.
-    let reply = crate::agent::actions::parse_reply(
-        &context,
-        "Sure.\n```actions\n[{\"type\": \"create_card\", \"toml\": \"name = 'X'\"}]\n```",
-    );
-    assert!(reply.actions.is_empty());
-    let open = crate::agent::AgentAction::Open(library.root().join("sets.toml"));
-    let mark = card::attribution::AgentMark::default();
-    view.update_in(cx, |this, window, cx| {
-        assert!(this.apply_agent_batch(vec![open], true, &mark, window, cx).is_err());
-    });
-    // It chats, in the library's own chats. AI prompt: constructed-request
-    view.update_in(cx, |this, window, cx| this.agent.update(cx, |agent, cx| agent.ask("Hello", window, cx)));
-    settle(cx);
-    assert!(library.root().join(".mtg/agent/chats").is_dir());
 }
 
 #[gpui_kit::test]

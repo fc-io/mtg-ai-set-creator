@@ -2245,6 +2245,93 @@ earlier check"), else the chat says Scryfall is unreachable and nothing is
 sent to the agent. A balance check took about 0.5 s for Scryfall and
 20–60 s for Codex's verdict in testing.
 
+## Decks
+
+In Play Mode's [Constructed](play-mode.md#constructed) the same panel
+works on the Play library instead of a set (`agent/play/`): ask for a
+deck, a better mana base, a trim to 60 or a sideboard, and the answer
+changes the decks and formats themselves. It is this agent with other
+instructions and actions; chats, queued messages, the list of changes,
+[Undo](#applied-changes), the [check and its repair
+round](#checking-the-agents-changes), the marks on its commits and the
+backends (Codex, Claude, the stub) are the ones described above.
+
+**What it can do**, each an action of its answer's block
+(`agent/play/desk.rs`):
+
+| Action | Does |
+| --- | --- |
+| `create_deck` | A deck in a format, whole: its main deck, sideboard, cards of interest, basic lands and notes |
+| `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
+| `move_cards` | Copies from a section to another |
+| `set_basics` | The ordinary basic lands of a section, by type |
+| `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy |
+| `archive_deck` | The deck to the [Archive](play-mode.md#formats) |
+| `create_format`, `set_format_sets` | A format of sets the library knows; all the sets of one |
+
+It can't delete anything for good, delete or rename a format, move a deck
+to another format, change games or `sets.toml`, or touch a set: a set's
+actions are errors here, and the workspace refuses them again before it
+writes (`Workspace::check_play_actions`).
+
+**Finding things.** An action names a deck or format by its name (or its
+key, `SWE + NOR/Burn`, when two share the name), left out the open one's;
+a card by its key (`SWE:shock`), or by a name only one card of the format
+has. They are looked up among what the library holds and what the same
+answer makes, so nothing in an answer is ever read as a path. The
+actions are made on copies first, in order, and become one change per deck
+however many there were. An action on a deck that isn't there is an error
+under the answer. One bad line of a list (a card the format's sets don't
+have, a token, a count of 0 or over 250, more copies than there are to
+take) is left out, shown as "⚠ Not made: …" on the deck's row, and goes to
+the repair round.
+
+**Writing them** (`card::play::Library::apply`, `play/edits.rs`): an
+answer's changes are all checked before any is written, then written
+together and recorded as one step of the library's history ("Agent:
+updated formats/SWE + NOR/decks/Burn.toml") with who asked and which AI. A
+deck's change is a list of steps made on the deck as it is by then, not a
+new text: what you changed meanwhile stays, and so do the columns and
+places you dragged cards to and every field the app doesn't know. The
+library writes only its own decks and `format.toml`s: `own_file` refuses
+every other path (`..`, an absolute one, `sets.toml`, a game) and one that
+leads through a link. Unsaved edits of an open deck are saved first, as a
+step of your own, by the [preview's rules](play-mode.md#building-a-deck):
+when another window saved the deck meanwhile your edits become "Burn (your
+version)" and the answer changes that one, where your tab is; when they
+can't be saved, or the TOML in the tab doesn't read, nothing of the answer
+is written and the chat says why.
+
+**Undo** puts the files back as they were to the byte, renamed ones to
+their names, an archived deck out of the archive; a deck the answer made
+goes to the archive. A change whose deck was renamed or removed since
+stays, and the status bar says so.
+
+**The check** (`agent/play/check.rs`) is what the deck's preview says: a
+card outside the format's sets or that no set has, more than four copies,
+a main deck under 60, a sideboard over 15. A size counts only when the
+answer brought it: a half-built deck you add two cards to isn't "too
+small", and an empty new deck is fine. What `create_deck` or a list
+couldn't do counts too. It never stops a deck from being saved.
+
+**The request** (`play::sections`) has the formats with their sets and
+decks, the other decks open in tabs, the open format's cards, a line each,
+those most like the message whole ([the same ranking](#choosing-what-goes-in-full);
+with no color named, the open deck's colors), and the open deck: each
+card's text, its notes, the facts the app counts (lands, curve, colors,
+mana symbols, what Suggest Lands would give) and its checks. The [size
+budget](#choosing-what-goes-in-full) is a set's, by the format's cards: a
+format of several big sets has its list shortened to names and costs, then
+to keys. The two lookup tools it has, `search_cards` and `read_card`, look
+only at the cards of the open format's sets (`mcp --play`).
+
+Reviewing answers before writing them, art, lore, `@` references to a
+set's files and the memory of a set's history aren't part of it.
+
+The stub knows a few phrasings ("create a deck named Burn with 4 Shock, 20
+Mountain", "add 2 Shock to the sideboard", "help"). The evals have [deck
+cases](agent-evals.md#deck-cases).
+
 ## Suggest text for missing fields
 
 The card sidebar's "Card" section has one item, **Suggest text for

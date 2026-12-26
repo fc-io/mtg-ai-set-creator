@@ -182,7 +182,9 @@ impl Parts {
         let setup = super::request_kind::setup(super::request_kind::of(context, message));
         Parts {
             sections: all_sections(context, message, lints),
-            budget: super::prompt_parts::budget_chars(context.cards.len()),
+            budget: super::prompt_parts::budget_chars(
+                context.play.as_ref().map_or(context.cards.len(), |play| play.card_count()),
+            ),
             kind: setup.kind.label(),
             effort: setup.effort,
         }
@@ -233,7 +235,7 @@ pub fn sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Secti
 /// earlier versions). Each has its [`Priority`] for the budget.
 pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<Section> {
     if let Some(play) = &context.play {
-        return super::play::sections(play);
+        return super::play::sections(play, message);
     }
     use Priority::*;
     let mut out = Vec::new();

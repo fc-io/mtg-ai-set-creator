@@ -58,6 +58,7 @@ pub enum What {
     CardType,
     Print,
     Rename,
+    Deck,
 }
 
 impl What {
@@ -70,6 +71,7 @@ impl What {
             What::CardType => "card type",
             What::Print => "print files",
             What::Rename => "renamed",
+            What::Deck => "deck or format",
         }
     }
 
@@ -82,6 +84,7 @@ impl What {
             What::CardType => ("card type", "card types"),
             What::Print => ("print change", "print changes"),
             What::Rename => ("file renamed", "files renamed"),
+            What::Deck => ("deck or format changed", "decks and formats changed"),
         };
         format!("{n} {}", if n == 1 { one } else { many })
     }
@@ -266,6 +269,12 @@ pub fn done_items(actions: &[AgentAction], root: &Path, folder: &str) -> Vec<Don
                 AgentAction::Rename { from, to } => {
                     Done { file: rel(from), what: What::Rename, name: rel(to), hash: hash(&rel(to)) }
                 }
+                AgentAction::Play(edit) => Done {
+                    file: edit.file.clone(),
+                    what: What::Deck,
+                    name: edit.title.clone(),
+                    hash: hash(&format!("{:?}", edit.change)),
+                },
                 // Restores are few and asked by name, not batched.
                 AgentAction::Open(_) | AgentAction::RestoreArchived { .. } => return None,
             })

@@ -197,6 +197,12 @@ impl Pool {
         Pool { cards: decks::pool(None, &sets.roots_of(codes)), codes: codes.to_vec(), stamp }
     }
 
+    /// `cards`, by key, as a pool that was read from no files (an example's,
+    /// a test's): always stale.
+    pub fn of(cards: BTreeMap<String, Card>) -> Pool {
+        Pool { cards, stamp: PoolStamp { untaken: true, ..PoolStamp::default() }, ..Pool::default() }
+    }
+
     /// The codes of the sets it was read from.
     pub fn codes(&self) -> &[String] {
         &self.codes

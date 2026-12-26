@@ -22,6 +22,8 @@
 
 mod actions;
 mod agent;
+#[cfg(test)]
+mod agent_tests;
 mod dialog;
 mod play_menu;
 #[cfg(feature = "screenshot")]
@@ -155,7 +157,7 @@ impl Workspace {
             self.history = Some(Arc::new(std::sync::Mutex::new(history)));
         }
         self.agent.update(cx, |agent, cx| {
-            agent.set_greeting(agent::GREETING);
+            agent.set_greeting(crate::agent::play::GREETING);
             agent.set_project(root.clone(), cx);
         });
         self.reload_archive_view(cx);

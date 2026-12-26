@@ -128,7 +128,7 @@ impl Workspace {
         self.history_idle = None;
         self.history_first_change = None;
         if let Some(library) = self.library().cloned() {
-            return self.commit_library(library, message, cx);
+            return self.commit_library(library, message, agent, cx);
         }
         let (message, agent, pending) = self.with_agent(message, agent);
         let kept = agent.clone().map(|mark| (message.clone(), mark));
@@ -152,8 +152,14 @@ impl Workspace {
 
     /// [`Self::commit_history_as`] in Constructed: the library commits its
     /// own files.
-    fn commit_library(&mut self, library: card::play::Library, message: Option<String>, cx: &mut Context<Self>) {
-        let task = cx.background_spawn(async move { library.commit(message.as_deref()) });
+    fn commit_library(
+        &mut self,
+        library: card::play::Library,
+        message: Option<String>,
+        agent: Option<AgentMark>,
+        cx: &mut Context<Self>,
+    ) {
+        let task = cx.background_spawn(async move { library.commit_as(message.as_deref(), agent.as_ref()) });
         cx.spawn(async move |this, cx| {
             if let Err(err) = task.await {
                 eprintln!("mtg-ai-set-creator: the Play library's history: {err:#}");
@@ -473,6 +479,9 @@ impl Workspace {
         // Never over an edit the history couldn't record.
         if !self.commit_first("undo this reply", &files) {
             return 0;
+        }
+        if self.is_constructed() {
+            return self.undo_play_reply(applied, window, cx);
         }
         let mut undone = 0;
         let mut renamed: Vec<&Applied> = Vec::new();

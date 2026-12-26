@@ -263,6 +263,28 @@ blue, Goblins in red, …) and one long blue rare, so which cards a request
 carries in full matters. `script/make-eval-big-set` writes it, the same
 files every time; run it again after changing the sample set's cards.
 
+### Deck cases
+
+A case with a `[play]` table is about decks ([agent.md](agent.md#decks),
+`agent_eval/decks.rs`): the fixture set is registered in a Play library
+made for the run, with one format of it holding the case's
+`[[play.decks]]` (written as [deck files](deck-format.md)), `open` the
+deck in the active tab. The request goes as Constructed's panel sends it,
+and the answer is written, checked and repaired by the same code. The
+self-review isn't used, as in the app.
+
+| Case | Asks for |
+| --- | --- |
+| `deck-two-color` | A 60-card red-green deck from the format's cards |
+| `deck-fix-mana` | The lands of a deck put right, its spells kept |
+| `deck-weakest-to-sideboard` | A 66-card deck cut to 60 by moving its weakest cards to the sideboard |
+
+`[[play.checks]]`: `deck` (its size, colors and lands, and nothing left
+for the app's own checks), `same_spells`, `lands_fit` (each basic within
+`off` of what Suggest Lands gives), `moved_to_sideboard` (how many, none
+lost) and `new_decks`. Every deck case also checks that the set's files are
+as they were, byte for byte. Run them with `--tag deck`.
+
 ## Memory
 
 The `memory` cases need what the agent remembers of a set rather than

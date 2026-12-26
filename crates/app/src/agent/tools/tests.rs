@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use super::calls::Scope;
 use super::calls::{self, MAX_OUTPUT, MAX_RESULTS};
 use super::*;
 
@@ -249,7 +250,7 @@ fn the_server_never_writes() {
         })
         .collect();
     let mut output = Vec::new();
-    server::serve(root, Cursor::new(input), &mut output).unwrap();
+    server::serve(&Scope::Set(root.to_path_buf()), Cursor::new(input), &mut output).unwrap();
     let answers: Vec<Value> =
         String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(answers.len(), calls.len());
@@ -263,7 +264,7 @@ fn the_server_never_writes() {
 fn serve(root: &Path, lines: &[Value]) -> Vec<Value> {
     let input: String = lines.iter().map(|line| format!("{line}\n")).collect();
     let mut output = Vec::new();
-    server::serve(root, Cursor::new(input), &mut output).unwrap();
+    server::serve(&Scope::Set(root.to_path_buf()), Cursor::new(input), &mut output).unwrap();
     String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
@@ -321,7 +322,7 @@ fn bad_lines_get_errors_and_the_server_goes_on() {
         json!({"jsonrpc": "2.0", "id": 10, "method": "ping"})
     );
     let mut output = Vec::new();
-    server::serve(root, Cursor::new(input), &mut output).unwrap();
+    server::serve(&Scope::Set(root.to_path_buf()), Cursor::new(input), &mut output).unwrap();
     let answers: Vec<Value> =
         String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(answers.len(), 3, "{answers:?}");
@@ -330,7 +331,7 @@ fn bad_lines_get_errors_and_the_server_goes_on() {
     assert_eq!(answers[2]["id"], 10);
     // An unknown protocol version gets the newest.
     let init = server::answer(
-        root,
+        &Scope::Set(root.to_path_buf()),
         &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}})
             .to_string(),
     )

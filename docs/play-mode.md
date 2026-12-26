@@ -658,10 +658,18 @@ Editor Layout**. The tabs, splits, open folders and widths come back when
 Play Mode next opens.
 
 The agent panel on the right (**Focus Agent**, **Toggle Agent Panel**) is
-the editor's too, with chats of the Play library's own. It is told the
-open tab's format and its cards, and the open deck's list, checks and
-notes, and answers questions about them in text. It can't change decks:
-it is given no actions, tools or files.
+the editor's too, with chats of the Play library's own. It knows the
+formats and decks, the open deck with its facts and checks, the other open
+decks and the open format's cards, and it changes decks when you ask:
+"build a red-green deck from this format", "fix the mana base", "move the
+six weakest cards to the sideboard". It makes, renames, copies and archives
+decks, changes their cards, basic lands and notes, and makes formats and
+picks their sets. What it changed is listed under its answer, with
+**↶ Undo this reply**; it is one step of the library's history, and the app
+checks it against the deck's own Checks and asks the agent once to fix what
+it got wrong. It never changes a set or its cards, and nothing is deleted:
+an archived deck is in the **Archive**. Details:
+[Decks](agent.md#decks).
 
 ### Formats and the move from the constructed pool
 

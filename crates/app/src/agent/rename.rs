@@ -131,7 +131,8 @@ pub fn repath(action: &mut AgentAction, map: &dyn Fn(&Path) -> Option<PathBuf>) 
         | AgentAction::UpdateCardType { .. }
         | AgentAction::PrintFiles(_)
         | AgentAction::Rename { .. }
-        | AgentAction::RestoreArchived { .. } => return,
+        | AgentAction::RestoreArchived { .. }
+        | AgentAction::Play(_) => return,
     };
     if let Some(new) = map(path) {
         *path = new;

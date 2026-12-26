@@ -10,6 +10,7 @@
 
 pub mod case;
 pub mod checks;
+pub mod decks;
 pub mod judge;
 pub mod report;
 pub mod snapshot;
@@ -155,7 +156,7 @@ impl AgentBackend for Scripted {
     }
 }
 
-/// What the agent knows, as `Workspace::agent_context` builds it: the set,
+/// What the agent knows of a set, as `Workspace::agent_context` builds it: the set,
 /// its cards on disk and the open file. No other sets (a run must not
 /// depend on the machine's recent sets).
 pub fn context(root: &Path, open: Option<&str>, tabs: &[String]) -> anyhow::Result<AgentContext> {
@@ -225,12 +226,6 @@ fn run_case_in(
     work: &Path,
     report: &mut CaseReport,
 ) -> anyhow::Result<()> {
-    let root = work.join(&case.id);
-    case::copy_set(&case.fixture_dir(&options.evals), &root)?;
-    case::write_history(&root, &case.history)?;
-    case::write_files(&root, &case.files)?;
-    let root = card::platform::canonical_or_same(&root);
-    let before = Snapshot::take(&root)?;
     let scripted;
     let backend: &dyn AgentBackend = match backend {
         Some(backend) => backend,
@@ -240,67 +235,23 @@ fn run_case_in(
             &scripted
         }
     };
+    if let Some(play) = &case.play {
+        let ask = Exchange { case, options, backend };
+        return decks::run(case, play, options, &ask, work, report);
+    }
+    let root = work.join(&case.id);
+    case::copy_set(&case.fixture_dir(&options.evals), &root)?;
+    case::write_history(&root, &case.history)?;
+    case::write_files(&root, &case.files)?;
+    let root = card::platform::canonical_or_same(&root);
+    let before = Snapshot::take(&root)?;
     let message = case.message(&root)?;
-    // The stream only for the tool calls' status (`agent::tools::Calls`).
-    let (stream, mut chunks) = futures::channel::mpsc::unbounded();
-    let mut start = context(&root, case.open.as_deref(), &case.tabs)?;
-    start.without.clone_from(&options.without);
-    // Real cards as examples, as the panel looks them up for a model.
-    if backend.wants_examples() {
-        start.examples = crate::agent::examples::collect(&start, &message);
-    }
-    let request = AgentRequest {
-        context: remembering(start, case, &message, options.memory),
-        message: message.clone(),
-        history: Vec::new(),
-        stream: Some(stream),
-        chat: None,
+    let start = || {
+        let mut start = context(&root, case.open.as_deref(), &case.tabs)?;
+        start.without.clone_from(&options.without);
+        Ok(start)
     };
-    report.prompt = crate::agent::prompt::plan(&request.context, &request.history, &request.message).summary();
-    let started = Instant::now();
-    let reply = ask(backend, request, options.self_review, options.timeout);
-    report.seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
-    while let Ok(chunk) = chunks.try_recv() {
-        if let Some(status) = crate::agent::tools::status_of(&chunk) {
-            report.tool_calls = status.to_string();
-        }
-    }
-    let reply = reply?;
-    report.usage = reply.usage;
-    report.review = reply.review.as_ref().map(report::Review::of);
-    if let Some(ran) = &reply.ran {
-        report.model.clone_from(&ran.model);
-        report.tool.clone_from(&ran.tool);
-        report.effort = match ran.effort.as_str() {
-            // Codex given no effort runs its config's.
-            "default" if ran.tool.starts_with("codex") => crate::agent::models::codex_config_effort()
-                .map(|effort| format!("{effort} (Codex's config)"))
-                .unwrap_or_else(|| ran.effort.clone()),
-            _ => ran.effort.clone(),
-        };
-    }
-    report.answer = reply.text.chars().take(1_000).collect();
-    report.actions = reply.actions.len();
-    report.salvaged = reply.bad_json.is_some() || reply.cut_off.is_some();
-    report.failed_actions = reply.errors.clone();
-    let mut outcome = crate::agent::apply_files::apply(&root, reply.actions.clone());
-    report.failed_actions.extend(std::mem::take(&mut outcome.failed));
-    commit_answer(&root, case, &message, &outcome.applied);
-    if options.repair {
-        repair(case, options, backend, &root, (&message, &reply), &mut outcome, report)?;
-    }
-    report.changes = outcome
-        .applied
-        .iter()
-        .map(|chip| {
-            let mut line = format!("{} {}", chip.verb, card::paths::rel(&root, &chip.path));
-            if !chip.changes.is_empty() {
-                line.push_str(&format!(" ({})", chip.changes.join(", ")));
-            }
-            line
-        })
-        .chain(outcome.art.iter().map(|(path, n)| format!("Art asked for {} ×{n}", card::paths::rel(&root, path))))
-        .collect();
+    let (_, answer) = Exchange { case, options, backend }.run(&root, &start, &message, report)?;
     let after = Snapshot::take(&root)?;
     report.broken_files = after.broken.difference(&before.broken).cloned().collect();
     use card::lint::Severity;
@@ -311,7 +262,7 @@ fn run_case_in(
     report.new_overflows = after.new_overflows(&before);
     report.checks = case.checks.iter().map(|check| check.run(&before, &after)).collect();
     if options.judge {
-        let message = judge::message(&message, &reply.text, case.judge_notes.as_deref(), &before, &after);
+        let message = judge::message(&message, &answer, case.judge_notes.as_deref(), &before, &after);
         let request = AgentRequest {
             context: context(&root, None, &[])?,
             message,
@@ -327,55 +278,144 @@ fn run_case_in(
     Ok(())
 }
 
-/// The panel's check-and-repair step (`agent/panel/repair.rs`): checks
-/// what the answer wrote (`check::check`) and, when it brought problems,
-/// sends one repair round (`check::repair_request`) with the request and
-/// the answer as the chat's history, writes its answer, and checks again
-/// against the files as they were before the first answer.
-fn repair(
-    case: &Case,
-    options: &Options,
-    backend: &dyn AgentBackend,
-    root: &Path,
-    (message, reply): (&str, &AgentReply),
-    outcome: &mut crate::agent::apply_files::Outcome,
-    report: &mut CaseReport,
-) -> anyhow::Result<()> {
-    use crate::agent::{Role, check};
-    let found = check::check(root, &outcome.applied);
-    let asked = check::count(&found);
-    if asked == 0 {
-        return Ok(());
-    }
-    let request = AgentRequest {
-        context: remembering(context(root, case.open.as_deref(), &case.tabs)?, case, message, options.memory),
-        message: check::repair_request(&found),
-        history: vec![(Role::User, message.to_string()), (Role::Agent, reply.text.clone())],
-        stream: None,
-        chat: None,
-    };
-    let started = Instant::now();
-    let answer = ask(backend, request, false, options.timeout);
-    let seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
-    report.seconds += seconds;
-    let mut repair = report::Repair { asked, left: asked, seconds, ..Default::default() };
-    match answer {
-        Ok(answer) => {
-            repair.usage = answer.usage;
-            report.usage = add_usage(report.usage, answer.usage);
-            report.failed_actions.extend(answer.errors.iter().map(|err| format!("repair: {err}")));
-            report.salvaged |= answer.bad_json.is_some() || answer.cut_off.is_some();
-            report.actions += answer.actions.len();
-            let more = crate::agent::apply_files::apply(root, answer.actions);
-            report.failed_actions.extend(more.failed.into_iter().map(|err| format!("repair: {err}")));
-            outcome.applied.extend(more.applied);
-            outcome.art.extend(more.art);
-            repair.left = check::count(&check::check(root, &outcome.applied));
+/// A case's request and answer: what the panel does with a message, on the
+/// folder `root` (a set's, or a Play library's).
+pub(crate) struct Exchange<'a> {
+    case: &'a Case,
+    options: &'a Options,
+    backend: &'a dyn AgentBackend,
+}
+
+impl Exchange<'_> {
+    /// Asks `message` with the `context` of the files as they are, writes
+    /// the answer's changes and repairs them once; what they were, and the
+    /// answer's text.
+    fn run(
+        &self,
+        root: &Path,
+        context: &dyn Fn() -> anyhow::Result<AgentContext>,
+        message: &str,
+        report: &mut CaseReport,
+    ) -> anyhow::Result<(Vec<crate::agent::Applied>, String)> {
+        let Exchange { case, options, backend } = *self;
+        // The stream only for the tool calls' status (`agent::tools::Calls`).
+        let (stream, mut chunks) = futures::channel::mpsc::unbounded();
+        let mut start = context()?;
+        // Real cards as examples, as the panel looks them up for a model.
+        let decks = start.play.is_some();
+        if backend.wants_examples() && !decks {
+            start.examples = crate::agent::examples::collect(&start, message);
         }
-        Err(err) => repair.error = Some(format!("{err:#}")),
+        let request = AgentRequest {
+            context: remembering(start, case, message, options.memory),
+            message: message.to_string(),
+            history: Vec::new(),
+            stream: Some(stream),
+            chat: None,
+        };
+        report.prompt = crate::agent::prompt::plan(&request.context, &request.history, &request.message).summary();
+        let started = Instant::now();
+        let reply = ask(backend, request, options.self_review && !decks, options.timeout);
+        report.seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        while let Ok(chunk) = chunks.try_recv() {
+            if let Some(status) = crate::agent::tools::status_of(&chunk) {
+                report.tool_calls = status.to_string();
+            }
+        }
+        let reply = reply?;
+        report.usage = reply.usage;
+        report.review = reply.review.as_ref().map(report::Review::of);
+        if let Some(ran) = &reply.ran {
+            report.model.clone_from(&ran.model);
+            report.tool.clone_from(&ran.tool);
+            report.effort = match ran.effort.as_str() {
+                // Codex given no effort runs its config's.
+                "default" if ran.tool.starts_with("codex") => crate::agent::models::codex_config_effort()
+                    .map(|effort| format!("{effort} (Codex's config)"))
+                    .unwrap_or_else(|| ran.effort.clone()),
+                _ => ran.effort.clone(),
+            };
+        }
+        report.answer = reply.text.chars().take(1_000).collect();
+        report.actions = reply.actions.len();
+        report.salvaged = reply.bad_json.is_some() || reply.cut_off.is_some();
+        report.failed_actions = reply.errors.clone();
+        let mut outcome = crate::agent::apply_files::apply(root, reply.actions.clone());
+        report.failed_actions.extend(std::mem::take(&mut outcome.failed));
+        commit_answer(root, case, message, &outcome.applied);
+        if options.repair {
+            self.repair(root, context, (message, &reply), &mut outcome, report)?;
+        }
+        report.changes = outcome
+            .applied
+            .iter()
+            .map(|chip| {
+                let mut line = format!("{} {}", chip.verb, card::paths::rel(root, &chip.path));
+                if !chip.changes.is_empty() {
+                    line.push_str(&format!(" ({})", chip.changes.join(", ")));
+                }
+                line
+            })
+            .chain(outcome.art.iter().map(|(path, n)| format!("Art asked for {} ×{n}", card::paths::rel(root, path))))
+            .collect();
+        Ok((outcome.applied, reply.text))
     }
-    report.repair = Some(repair);
-    Ok(())
+
+    /// The panel's check-and-repair step (`agent/panel/repair.rs`): checks
+    /// what the answer wrote (`check::check`) and, when it brought problems,
+    /// sends one repair round (`check::repair_request`) with the request and
+    /// the answer as the chat's history, writes its answer, and checks again
+    /// against the files as they were before the first answer.
+    fn repair(
+        &self,
+        root: &Path,
+        context: &dyn Fn() -> anyhow::Result<AgentContext>,
+        (message, reply): (&str, &AgentReply),
+        outcome: &mut crate::agent::apply_files::Outcome,
+        report: &mut CaseReport,
+    ) -> anyhow::Result<()> {
+        use crate::agent::{Role, check};
+        let Exchange { case, options, backend } = *self;
+        // What the answer asked of decks and wasn't there to write, too.
+        let refused = reply.actions.iter().filter_map(|action| match action {
+            crate::agent::AgentAction::Play(edit) => crate::agent::play::check::not_made(&edit.file, &edit.refused),
+            _ => None,
+        });
+        let found = crate::agent::play::check::merged(check::check(root, &outcome.applied), refused.collect());
+        let asked = check::count(&found);
+        if asked == 0 {
+            return Ok(());
+        }
+        let request = AgentRequest {
+            context: remembering(context()?, case, message, options.memory),
+            message: check::repair_request(&found),
+            history: vec![(Role::User, message.to_string()), (Role::Agent, reply.text.clone())],
+            stream: None,
+            chat: None,
+        };
+        let started = Instant::now();
+        let answer = ask(backend, request, false, options.timeout);
+        let seconds = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        report.seconds += seconds;
+        let mut repair = report::Repair { asked, left: asked, seconds, ..Default::default() };
+        match answer {
+            Ok(answer) => {
+                repair.usage = answer.usage;
+                report.usage = add_usage(report.usage, answer.usage);
+                report.failed_actions.extend(answer.errors.iter().map(|err| format!("repair: {err}")));
+                report.salvaged |= answer.bad_json.is_some() || answer.cut_off.is_some();
+                report.actions += answer.actions.len();
+                let more = crate::agent::apply_files::apply(root, answer.actions);
+                report.failed_actions.extend(more.failed.into_iter().map(|err| format!("repair: {err}")));
+                outcome.applied.extend(more.applied);
+                outcome.art.extend(more.art);
+                repair.left = check::count(&check::check(root, &outcome.applied));
+            }
+            Err(err) => repair.error = Some(format!("{err:#}")),
+        }
+        report.repair = Some(repair);
+        Ok(())
+    }
 }
 
 /// `context` with what the panel reads from the set's history when a

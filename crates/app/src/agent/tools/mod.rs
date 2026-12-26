@@ -33,6 +33,9 @@ pub const SUBCOMMAND: &str = "mcp";
 pub const TOOLS: [&str; 8] =
     ["read_card", "search_cards", "read_lore", "search_lore", "lint_card", "check_fit", "scryfall_search", "set_facts"];
 
+/// Those it has in Constructed: over the cards of the open format's sets.
+pub const PLAY_TOOLS: [&str; 2] = ["read_card", "search_cards"];
+
 /// Whether the agent gets the tools: the "Let the agent look things up"
 /// setting (`MTG_AGENT_TOOLS`).
 pub fn enabled() -> bool {
@@ -45,6 +48,8 @@ pub fn enabled() -> bool {
 pub struct Server {
     pub command: PathBuf,
     pub args: Vec<String>,
+    /// The tools it has: [`TOOLS`], or [`PLAY_TOOLS`].
+    pub tools: &'static [&'static str],
 }
 
 impl Server {
@@ -54,10 +59,30 @@ impl Server {
         Some(Self::with_command(exe, root))
     }
 
+    /// The server for a request in `root`: a set's, or with `play` the Play
+    /// library's, over the format in that folder of it ("": every format).
+    pub fn for_request(root: &Path, play: Option<&str>) -> Option<Self> {
+        let server = Self::for_set(root)?;
+        Some(match play {
+            Some(format) => server.over_format(root, format),
+            None => server,
+        })
+    }
+
+    /// This server over a format of the Play library at `library`.
+    pub fn over_format(self, library: &Path, format: &str) -> Self {
+        // slash-ok: a real filesystem path the server opens, not shown.
+        let mut args = vec![SUBCOMMAND.into(), "--play".into(), library.display().to_string()];
+        if !format.is_empty() {
+            args.extend(["--format".into(), format.into()]);
+        }
+        Self { args, tools: &PLAY_TOOLS, ..self }
+    }
+
     pub fn with_command(command: PathBuf, root: &Path) -> Self {
         // slash-ok: a real filesystem path the server opens, not shown.
         let set = root.display().to_string();
-        Self { command, args: vec![SUBCOMMAND.into(), "--set".into(), set] }
+        Self { command, args: vec![SUBCOMMAND.into(), "--set".into(), set], tools: &TOOLS }
     }
 
     fn command_text(&self) -> String {
@@ -75,7 +100,7 @@ pub fn codex_args(server: &Server) -> Vec<String> {
         (key("command"), Value::from(server.command_text()).to_string()),
         (key("args"), Value::from(server.args.clone()).to_string()),
         (key("enabled"), "true".into()),
-        (key("enabled_tools"), Value::from(TOOLS.to_vec()).to_string()),
+        (key("enabled_tools"), Value::from(server.tools.to_vec()).to_string()),
         (key("startup_timeout_sec"), "20".into()),
         (key("tool_timeout_sec"), "60".into()),
         // Read-only tools: no approval to ask for (`approval_policy` is "never").
@@ -90,16 +115,21 @@ pub fn claude_mcp_config(server: &Server) -> String {
         .to_string()
 }
 
-/// Claude's tool names for the server's tools: `mcp__mtg_set__read_card`, ….
-pub fn claude_tool_names() -> Vec<String> {
-    TOOLS.iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect()
+/// Claude's names for `tools` of the server: `mcp__mtg_set__read_card`, ….
+pub fn claude_tool_names(tools: &[&str]) -> Vec<String> {
+    tools.iter().map(|tool| format!("mcp__{SERVER}__{tool}")).collect()
 }
 
 /// The flags that give a Claude run our server and allow only its tools
 /// (`--tools ""` keeps the built-in ones off, `--strict-mcp-config` every
 /// other server).
 pub fn claude_args(server: &Server) -> Vec<String> {
-    vec!["--mcp-config".into(), claude_mcp_config(server), "--allowedTools".into(), claude_tool_names().join(",")]
+    vec![
+        "--mcp-config".into(),
+        claude_mcp_config(server),
+        "--allowedTools".into(),
+        claude_tool_names(server.tools).join(","),
+    ]
 }
 
 /// The phrase of [`super::prompt::SYSTEM_PROMPT`] that says the model has

@@ -1,0 +1,416 @@
+//! Reading an answer's deck actions, what a request carries, the check and
+//! the tools, without a window.
+use std::fs;
+
+use card::decks::{DeckFile, Part};
+use card::play::{Candidate, Library, PlayChange};
+
+use super::*;
+use crate::agent::actions::parse_reply;
+use crate::agent::apply_files::{Outcome, apply};
+use crate::agent::{AgentAction, AgentReply, check as repair, prompt};
+
+/// Alpha (Bolt, Bear, an Angel and a token), Beta (Owl, its own Bolt) and
+/// Gamma (Wyrm), a format of the first two with the deck Burn.
+pub(crate) fn library() -> (tempfile::TempDir, Library) {
+    let dir = tempfile::tempdir().unwrap();
+    let set = |name: &str, code: &str, cards: &[(&str, &str)]| {
+        let root = dir.path().join(name);
+        fs::create_dir_all(root.join("card")).unwrap();
+        fs::write(root.join("set.toml"), format!("name = '{name}'\ncode = '{code}'\n")).unwrap();
+        for (id, text) in cards {
+            fs::write(root.join(format!("card/{id}.toml")), text).unwrap();
+        }
+        Candidate { path: root, name: name.into(), code: code.into() }
+    };
+    let card = |name: &str, cost: &str, types: &str, rules: &str| {
+        format!(
+            "name = \"{name}\"\nmana_cost = \"{cost}\"\ntype_line = \"{types}\"\nrules_text = \"{rules}\"\nrarity = \"common\"\n"
+        )
+    };
+    let sets = [
+        set(
+            "Alpha",
+            "ALP",
+            &[
+                ("bolt", &card("Bolt", "{R}", "Instant", "Bolt deals 3 damage to any target.")),
+                ("bear", &card("Runeclaw Bear", "{1}{G}", "Creature — Bear", "")),
+                ("angel", &card("Dawn Angel", "{3}{W}{W}", "Creature — Angel", "Flying, vigilance")),
+                ("goblin", "name='Goblin'\ntype_line='Token Creature — Goblin'"),
+            ],
+        ),
+        set(
+            "Beta",
+            "BET",
+            &[
+                ("owl", &card("Night Owl", "{1}{U}", "Creature — Bird", "Flying")),
+                ("bolt", &card("Bolt", "{1}{R}", "Sorcery", "Bolt deals 4 damage to target creature.")),
+            ],
+        ),
+        set("Gamma", "GAM", &[("wyrm", &card("Old Wyrm", "{6}{G}", "Creature — Wurm", "Trample"))]),
+    ];
+    let library = Library::open(&dir.path().join("play")).unwrap();
+    library.register(&sets).unwrap();
+    library.new_format(&["ALP".into(), "BET".into()], None).unwrap();
+    let mut deck = DeckFile::named("Burn");
+    deck.main = vec!["4 ALP:bolt".into(), "4 ALP:bear".into()];
+    deck.basics.mountain = 52;
+    library.new_deck_from("ALP + BET", "Burn", &deck).unwrap();
+    (dir, library)
+}
+
+const BURN: &str = "ALP + BET/Burn";
+
+fn context(library: &Library, open: Option<&str>) -> AgentContext {
+    let play = PlayContext::of_library(library, open).unwrap();
+    AgentContext { root: library.root().to_path_buf(), play: Some(Box::new(play)), ..Default::default() }
+}
+
+fn answer(library: &Library, actions: &str) -> AgentReply {
+    parse_reply(&context(library, Some(BURN)), &format!("Done.\n```actions\n{{\"actions\": [{actions}]}}\n```"))
+}
+
+fn edits(reply: &AgentReply) -> Vec<&PlayEdit> {
+    let edit = |action: &AgentAction| matches!(action, AgentAction::Play(_));
+    assert!(reply.actions.iter().all(edit), "{:?}", reply.actions);
+    reply
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            AgentAction::Play(edit) => Some(&**edit),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `actions` written, every one of them.
+fn written(library: &Library, actions: &str) -> Outcome {
+    let reply = answer(library, actions);
+    assert_eq!(reply.errors, Vec::<String>::new());
+    let out = apply(library.root(), reply.actions);
+    assert!(out.failed.is_empty(), "{:?}", out.failed);
+    out
+}
+
+#[test]
+fn cards_are_added_taken_out_set_and_moved_as_one_change() {
+    let (_dir, library) = library();
+    let reply = answer(
+        &library,
+        r#"{"type": "add_cards", "cards": ["2 BET:owl", "1x night owl"]},
+           {"type": "remove_cards", "deck": "burn", "cards": ["1 ALP:bolt", "all Runeclaw Bear"]},
+           {"type": "set_cards", "deck": "ALP + BET/Burn", "section": "sideboard", "cards": {"ALP:angel": 2}},
+           {"type": "move_cards", "from": "main", "to": "interest", "cards": ["ALP:bolt"]},
+           {"type": "set_basics", "basics": {"mountain": 50, "Island": 4}},
+           {"type": "set_deck_notes", "notes": "Fly over."}"#,
+    );
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let edits = edits(&reply);
+    let [edit] = edits.as_slice() else { panic!("one change for the deck: {edits:?}") };
+    assert!(edit.refused.is_empty(), "{:?}", edit.refused);
+    assert_eq!((edit.title.as_str(), edit.file.as_str()), ("Burn", "formats/ALP + BET/decks/Burn.toml"));
+    let line = |field: &str| {
+        let change = edit.changes.iter().find(|change| change.field == field);
+        let change = change.unwrap_or_else(|| panic!("{field}: {:?}", edit.changes));
+        (change.before.clone().unwrap_or_default(), change.after.clone().unwrap_or_default())
+    };
+    assert_eq!(line("Main Deck: Night Owl"), (String::new(), "3".into()));
+    assert_eq!(line("Main Deck: Bolt"), ("4".into(), "2".into()));
+    assert_eq!(line("Main Deck: Mountain"), ("52".into(), "50".into()));
+    assert_eq!(line("Main Deck"), ("60 cards".into(), "59 cards".into()));
+    assert_eq!(line("notes"), (String::new(), "Fly over.".into()));
+    // Nothing is written until it is applied.
+    assert_eq!(library.deck(BURN).unwrap().main_count(), 60);
+    let out = apply(library.root(), reply.actions.clone());
+    assert!(out.failed.is_empty() && out.applied.len() == 1, "{out:?}");
+    let deck = library.deck(BURN).unwrap();
+    assert_eq!((deck.main_count(), deck.count_of(Part::Main, "ALP:bear")), (59, 0));
+    assert_eq!((deck.count_of(Part::Sideboard, "ALP:angel"), deck.count_of(Part::Interest, "ALP:bolt")), (2, 1));
+    assert_eq!((deck.basics.island, deck.notes.as_str()), (4, "Fly over."));
+}
+
+#[test]
+fn decks_are_made_copied_renamed_and_archived() {
+    let (_dir, library) = library();
+    written(
+        &library,
+        r#"{"type": "create_deck", "name": "Skies", "main": ["4 Night Owl", "4 ALP:angel"], "sideboard": ["2 ALP:bolt"],
+            "basics": {"island": 26, "plains": 26}, "sideboard_basics": {"plains": 1}, "notes": "Fly."},
+           {"type": "duplicate_deck", "deck": "Skies", "name": "Skies 2"},
+           {"type": "add_cards", "deck": "Skies 2", "cards": ["1 Dawn Angel"]},
+           {"type": "rename_deck", "deck": "Burn", "name": "Fire"}"#,
+    );
+    let skies = library.deck("ALP + BET/Skies").unwrap();
+    assert_eq!((skies.main_count(), skies.sideboard_count(), skies.notes.as_str()), (60, 3, "Fly."));
+    assert_eq!(library.deck("ALP + BET/Skies 2").unwrap().count_of(Part::Main, "ALP:angel"), 5);
+    assert_eq!(library.deck("ALP + BET/Fire").unwrap().name, "Fire");
+    assert!(library.deck(BURN).is_err());
+    let reply = parse_reply(
+        &context(&library, Some("ALP + BET/Fire")),
+        "Gone.\n```actions\n[{\"type\": \"archive_deck\"}]\n```",
+    );
+    assert!(matches!(&edits(&reply)[0].change, PlayChange::ArchiveDeck { key } if key == "ALP + BET/Fire"));
+    apply(library.root(), reply.actions);
+    assert_eq!(library.deleted_decks().len(), 1, "in the archive, not deleted");
+}
+
+#[test]
+fn formats_are_made_from_sets_and_change_them() {
+    let (_dir, library) = library();
+    written(
+        &library,
+        r#"{"type": "create_format", "sets": ["Gamma", "alp"], "name": "Big"},
+           {"type": "create_deck", "format": "Big", "name": "Wyrms", "main": ["4 GAM:wyrm"]},
+           {"type": "set_format_sets", "sets": ["ALP", "BET", "GAM"]},
+           {"type": "add_cards", "deck": "Burn", "cards": ["1 Old Wyrm"]}"#,
+    );
+    assert_eq!(library.format("Big").unwrap().sets, ["GAM", "ALP"]);
+    assert_eq!(library.deck("Big/Wyrms").unwrap().main_count(), 4);
+    // Still called after its sets, so its folder follows, its decks with it.
+    assert_eq!(library.deck("ALP + BET + GAM/Burn").unwrap().count_of(Part::Main, "GAM:wyrm"), 1);
+    let reply = parse_reply(
+        &context(&library, None),
+        "```actions\n[{\"type\": \"create_format\", \"sets\": [\"NOPE\"]}, {\"type\": \"set_format_sets\", \"format\": \"Big\", \"sets\": []}]\n```",
+    );
+    assert!(reply.actions.is_empty());
+    assert!(reply.errors[0].contains("no set NOPE") && reply.errors.len() == 2, "{:?}", reply.errors);
+}
+
+#[test]
+fn a_bad_card_is_left_out_and_the_repair_round_told() {
+    let (_dir, library) = library();
+    let reply = answer(
+        &library,
+        r#"{"type": "add_cards", "cards": ["4 Lightning Bolt", "1 GAM:wyrm", "1 Bolt", "2 ALP:goblin", "0 Night Owl",
+            "-1 Night Owl", "251 BET:owl", "99999999999 BET:owl", "1 Runeclaw Baer", "2 BET:owl"]},
+           {"type": "remove_cards", "cards": ["9 ALP:bolt"]}"#,
+    );
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let edits = edits(&reply);
+    let refused = edits[0].refused.join("\n");
+    for why in [
+        "no card Lightning Bolt in the sets of ALP + BET",
+        "GAM:wyrm",
+        "2 cards are called Bolt: say which (ALP:bolt, BET:bolt)",
+        "a token",
+        "at least 1",
+        "less than 0",
+        "at most 250",
+        "isn't a count",
+        "Did you mean Runeclaw Bear (ALP:bear)?",
+        "has 4 ALP:bolt, not 9",
+    ] {
+        assert!(refused.contains(why), "{why} in\n{refused}");
+    }
+    assert_eq!(edits[0].refused.len(), 10);
+    // The good line of the list is written; the rest go to the repair round.
+    let (_, items) = crate::agent::review::split(reply.actions.clone(), library.root(), |_| String::new());
+    assert!(items[0].changes.iter().any(|change| change.field == crate::agent::review::WARNING));
+    apply(library.root(), reply.actions);
+    assert_eq!(library.deck(BURN).unwrap().count_of(Part::Main, "BET:owl"), 2);
+    let request = repair::repair_request(&check::refused(&items));
+    assert!(request.starts_with(repair::REPAIR_REQUEST) && request.contains("formats/ALP + BET/decks/Burn.toml"));
+    assert!(request.contains("Lightning Bolt") && request.contains("deck actions"), "{request}");
+}
+
+#[test]
+fn no_answer_names_a_path_or_a_sets_file() {
+    let (dir, library) = library();
+    let outside = dir.path().join("Alpha/card/bolt.toml");
+    let before = fs::read_to_string(&outside).unwrap();
+    let absolute = outside.display().to_string();
+    let mut actions = Vec::new();
+    for deck in [
+        "../../Alpha/card/bolt",
+        "formats/ALP + BET/decks/../../../../Alpha/card/bolt.toml",
+        &absolute,
+        "..",
+        "sets.toml",
+    ] {
+        for kind in ["add_cards", "archive_deck", "rename_deck", "set_deck_notes", "duplicate_deck"] {
+            let action =
+                serde_json::json!({"type": kind, "deck": deck, "cards": ["1 BET:owl"], "name": "X", "notes": "X"});
+            actions.push(action.to_string());
+        }
+        let format = serde_json::json!({"type": "create_deck", "format": deck, "name": "X"});
+        actions.push(format.to_string());
+    }
+    // A set's actions do nothing here.
+    for action in [
+        r#"{"type": "create_card", "toml": "name = 'X'"}"#,
+        r#"{"type": "set_fields", "filename": "bolt.toml", "fields": {"name": "X"}}"#,
+        r#"{"type": "create_lore", "path": "x.md", "text": "X"}"#,
+        r#"{"type": "delete_print_run", "file": "x"}"#,
+        r#"{"type": "delete_deck", "deck": "Burn"}"#,
+        r#"{"type": "delete_format", "format": "ALP + BET"}"#,
+    ] {
+        actions.push(action.into());
+    }
+    let n = actions.len();
+    let reply = answer(&library, &actions.join(","));
+    assert!(reply.actions.is_empty(), "{:?}", reply.actions);
+    assert_eq!(reply.errors.len(), n);
+    // A name that looks like a path is a name.
+    written(&library, r#"{"type": "create_deck", "name": "../../../Alpha/card/bolt", "main": ["1 BET:owl"]}"#);
+    let made = library.all_deck_keys().into_iter().map(|(_, key)| key).find(|key| key != BURN).unwrap();
+    assert!(library.root().join(card::play::deck_rel(&made)).is_file(), "{made}");
+    assert_eq!(fs::read_to_string(&outside).unwrap(), before);
+}
+
+#[test]
+fn the_check_finds_what_the_answer_brought_and_nothing_old() {
+    let (_dir, library) = library();
+    let found = |out: &Outcome| repair::check(library.root(), &out.applied);
+    let ids = |found: &[repair::FileProblems]| -> Vec<String> {
+        found.iter().flat_map(|file| file.problems.iter().map(|problem| problem.id.clone())).collect()
+    };
+    // 60 cards, legal: nothing.
+    let fine = written(&library, r#"{"type": "set_deck_notes", "notes": "Race."}"#);
+    assert_eq!(found(&fine), Vec::new());
+    // Under 60 and over four copies, by this answer.
+    let small = written(
+        &library,
+        r#"{"type": "add_cards", "cards": ["2 ALP:bolt"]}, {"type": "set_basics", "basics": {"mountain": 40}}"#,
+    );
+    assert_eq!(ids(&found(&small)), ["copies", "deck-size"]);
+    // It was short already: not this answer's doing.
+    let more = written(&library, r#"{"type": "add_cards", "cards": ["1 BET:owl"]}"#);
+    assert_eq!(ids(&found(&more)), Vec::<String>::new());
+    // A new deck is the answer's own; one made empty isn't short.
+    let new = written(&library, r#"{"type": "create_deck", "name": "New", "main": ["4 BET:owl"]}"#);
+    assert_eq!(ids(&found(&new)), ["deck-size"]);
+    let empty = written(&library, r#"{"type": "create_deck", "name": "Empty"}"#);
+    assert_eq!(found(&empty), Vec::new());
+    let side = written(&library, r#"{"type": "set_basics", "section": "sideboard", "basics": {"forest": 16}}"#);
+    assert_eq!(ids(&found(&side)), ["sideboard-size"]);
+}
+
+#[test]
+fn a_request_has_the_library_the_deck_and_the_formats_cards() {
+    let (_dir, library) = library();
+    let mut context = context(&library, Some(BURN));
+    let text = prompt::user_prompt(&context, &[], "Is the Night Owl any good here?");
+    for part in [
+        "Sets to make formats of: ALP (Alpha), BET (Beta), GAM (Gamma)",
+        "- ALP + BET (the open format): ALP, BET. Decks: Burn (60)",
+        "# The open deck: Burn (format ALP + BET, key ALP + BET/Burn)",
+        "4 ALP:bolt | Bolt {R} · Instant · Bolt deals 3 damage to any target.",
+        "52 Mountain (basic lands)",
+        "60 cards: 52 lands, 4 creatures, 4 other spells",
+        "Colored mana symbols in their costs: 4 red, 4 green",
+        "BET:owl | Night Owl {1}{U} · Creature — Bird · Flying | common",
+        "BET:owl | Night Owl {1}{U} · Creature — Bird · Flying (named in the message",
+        "Is the Night Owl any good here?",
+    ] {
+        assert!(text.contains(part), "{part} in\n{text}");
+    }
+    // No token, no card of a set outside the format, nothing of a set's request.
+    for part in ["Goblin", "GAM:wyrm", "set.toml", "art_prompt"] {
+        assert!(!text.contains(part), "{part} in\n{text}");
+    }
+    let play = context.play.as_mut().unwrap();
+    play.tabs = vec![OpenDeck {
+        key: "ALP + BET/Other".into(),
+        deck: DeckFile { main: vec!["2 BET:owl".into()], ..DeckFile::named("Other") },
+    }];
+    let text = prompt::user_prompt(&context, &[], "Hello");
+    assert!(
+        text.contains("# Other decks open in tabs\n# Other (format ALP + BET")
+            && text.contains("2 BET:owl | Night Owl")
+    );
+}
+
+/// A pool of thousands of cards over several sets and a deck of hundreds of
+/// lines stay within the budget: the list goes in its smaller forms, the
+/// deck and the message whole while they fit.
+#[test]
+fn a_big_formats_request_stays_within_the_budget() {
+    let rules = "Whenever this creature attacks, draw a card, then discard a card. ".repeat(6);
+    let mut cards = std::collections::BTreeMap::new();
+    for set in 0..5 {
+        for n in 0..1200 {
+            let text = format!(
+                "name = \"Card {set} {n}\"\nmana_cost = \"{{2}}{{R}}\"\ntype_line = \"Creature — Elemental\"\nrules_text = \"{rules}\"\nrarity = \"common\"\n"
+            );
+            cards.insert(format!("S{set}:card_{n}"), Card::from_toml(&text).unwrap());
+        }
+    }
+    let format = Format {
+        name: "Big".into(),
+        folder: "Big".into(),
+        sets: (0..5).map(|n| format!("S{n}")).collect(),
+        ..Default::default()
+    };
+    let mut deck = DeckFile::named("Pile");
+    deck.notes = "Long notes. ".repeat(50_000);
+    deck.main = (0..500).map(|n| format!("1 S0:card_{n}")).collect();
+    let play = PlayContext {
+        formats: vec![format],
+        format: Some("Big".into()),
+        open: Some(OpenDeck { key: "Big/Pile".into(), deck }),
+        pool: Pool::of(cards).into(),
+        ..Default::default()
+    };
+    let context = AgentContext { play: Some(Box::new(play)), ..Default::default() };
+    let message = "Swap in Card 3 77 for something weak";
+    let plan = prompt::plan(&context, &[], message);
+    assert!(plan.used() <= plan.budget, "{}", plan.summary());
+    assert!(plan.budget <= crate::agent::prompt_parts::BUDGET_MAX);
+    let text = prompt::user_prompt(&context, &[], message);
+    assert!(text.contains("1 S0:card_499 | Card 0 499"), "the deck is there");
+    assert!(text.contains("S4:card_1199"), "and every card's key");
+    assert!(text.contains("S3:card_77 | Card 3 77 {2}{R} · Creature — Elemental · Whenever"), "the one named, whole");
+}
+
+#[test]
+fn the_tools_look_only_in_the_formats_sets() {
+    use crate::agent::tools::calls::{Scope, call_in};
+    use crate::agent::tools::server::{answer, scope_of};
+    use serde_json::json;
+    let (dir, library) = library();
+    let args = |more: &[&str]| -> Vec<String> {
+        let root = library.root().display().to_string();
+        ["--play".to_owned(), root].into_iter().chain(more.iter().map(|arg| arg.to_string())).collect()
+    };
+    let scope = scope_of(&args(&["--format", "ALP + BET"])).unwrap();
+    assert_eq!(scope, Scope::Format { library: library.root().into(), folder: Some("ALP + BET".into()) });
+    let found = call_in(&scope, "search_cards", &json!({"text": "bolt"})).unwrap();
+    assert!(
+        found.contains("ALP:bolt | Bolt") && found.contains("BET:bolt | Bolt") && !found.contains("Goblin"),
+        "{found}"
+    );
+    let read = call_in(&scope, "read_card", &json!({"file": "BET:owl"})).unwrap();
+    assert!(read.contains("# BET:owl") && read.contains("name = \"Night Owl\""), "{read}");
+    assert!(call_in(&scope, "read_card", &json!({"name": "Old Wyrm"})).is_err(), "not in the format");
+    let outside = dir.path().join("Gamma/card/wyrm.toml").display().to_string();
+    for file in ["GAM:wyrm", "../Gamma/card/wyrm.toml", "../../../Gamma/card/wyrm.toml", outside.as_str(), "sets.toml"]
+    {
+        assert!(call_in(&scope, "read_card", &json!({"file": file})).is_err(), "{file}");
+    }
+    assert!(call_in(&scope, "read_lore", &json!({"page": "x.md"})).is_err());
+    let list = answer(&scope, r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap();
+    let names: Vec<&str> =
+        list["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+    assert_eq!(names, crate::agent::tools::PLAY_TOOLS);
+    let refused =
+        answer(&scope, r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scryfall_search"}}"#)
+            .unwrap();
+    assert!(refused["error"]["message"].as_str().unwrap().contains("Unknown tool"));
+    // Every format's, with none open; never both a set and a library.
+    assert!(call_in(&scope_of(&args(&[])).unwrap(), "read_card", &json!({"name": "Night Owl"})).is_ok());
+    assert!(scope_of(&args(&["--set", "/x"])).is_none());
+    // Reading changes nothing.
+    assert_eq!(library.pending().unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn broken_and_cut_off_answers_are_read_as_a_sets_are() {
+    let (_dir, library) = library();
+    let broken = "Done.\n```actions\n{\"actions\": [{\"type\": \"set_deck_notes\", \"notes\": \"A\"}, {\"type\": \"add_cards\", \"cards\": [\"1 \"BET:owl\"]}]}\n```";
+    let reply = parse_reply(&context(&library, Some(BURN)), broken);
+    assert!(reply.bad_json.is_some() && reply.actions.len() == 1 && reply.raw.is_some());
+    let cut = parse_reply(&context(&library, Some(BURN)), "Done.\n```actions\n{\"actions\": [{\"type\": \"add_ca");
+    assert!(cut.cut_off.is_some() && cut.actions.is_empty());
+    let text = parse_reply(&context(&library, None), "Just an answer.");
+    assert!(text.actions.is_empty() && text.errors.is_empty() && text.text == "Just an answer.");
+}

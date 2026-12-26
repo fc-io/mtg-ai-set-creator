@@ -384,9 +384,9 @@ pub fn split_changes(text: &str) -> (&str, &str) {
 pub fn changes_note(review: &[super::review::ReviewItem], applied: &[(String, &[String])], undone: bool) -> String {
     use super::review::{ReviewKind, ReviewStatus};
     let mut lines = Vec::new();
-    for item in
-        review.iter().filter(|item| matches!(item.kind, ReviewKind::Create | ReviewKind::Update | ReviewKind::Rename))
-    {
+    for item in review.iter().filter(|item| {
+        matches!(item.kind, ReviewKind::Create | ReviewKind::Update | ReviewKind::Rename | ReviewKind::Deck)
+    }) {
         let status = match item.status {
             ReviewStatus::Pending => "not written",
             ReviewStatus::Accepted => "applied",
@@ -395,6 +395,9 @@ pub fn changes_note(review: &[super::review::ReviewItem], applied: &[(String, &[
         if let Some((from, to)) = item.rename() {
             lines.push(format!("- {from}: renamed to {to} ({status})"));
             continue;
+        }
+        if item.kind == ReviewKind::Deck {
+            lines.push(format!("- {}: {} ({status})", item.title, item.what().to_lowercase()));
         }
         let file = item.file.rsplit('/').next().unwrap_or(&item.file);
         let card = if file.is_empty() { item.title.clone() } else { file.to_string() };

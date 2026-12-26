@@ -11,8 +11,8 @@ note what's left of it.
   in it, the Play library for constructed. Booster, Sealed and Arena have
   offline coverage. Try a live provider draft and review latency, usage
   and strategy quality. Constructed is the editor's workspace on
-  the Play library ([Constructed](docs/play-mode.md#constructed)); left of
-  it: deck edits by the agent (it answers in text only), time a
+  the Play library ([Constructed](docs/play-mode.md#constructed)), and its
+  agent changes decks ([Decks](docs/agent.md#decks)); left of it: time a
   format's card overview of 1,000 cards in a release build, try its drags
   with a real mouse (tests drive real mouse events offscreen), and share the
   deck area's columns with the Limited deck builder's

@@ -29,9 +29,9 @@ impl AgentBackend for StubBackend {
     fn reply(&self, request: AgentRequest) -> BoxFuture<'static, anyhow::Result<AgentReply>> {
         async move {
             if let Some(play) = &request.context.play {
-                // Constructed: what it was told of, so it can be tried.
-                let heads: Vec<&str> = play.lines().filter_map(|line| line.strip_prefix("# ")).collect();
-                return Ok(super::play::reply(&format!("I can see: {}", heads.join("; "))));
+                let mut reply = super::play::stub::reply(&request.context, play, &request.message);
+                reply.plan = super::session::plan_of(&request.context, &request.history, &request.message, None);
+                return Ok(reply);
             }
             // "wait 5": answers after that long, to try a chat that runs in
             // the background (blocking: the reply runs on a thread of its own).

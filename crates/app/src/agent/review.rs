@@ -42,6 +42,8 @@ pub enum ReviewKind {
     Rename,
     /// A deleted file brought back from the archive ([`super::archived`]).
     Restore,
+    /// A deck or format of the Play library ([`super::play`]).
+    Deck,
 }
 
 impl ReviewKind {
@@ -55,6 +57,7 @@ impl ReviewKind {
             ReviewKind::Print => "Print",
             ReviewKind::Rename => "Rename",
             ReviewKind::Restore => "Restore",
+            ReviewKind::Deck => "Deck",
         }
     }
 }
@@ -130,6 +133,13 @@ pub enum ReviewAction {
         id: String,
         original: String,
     },
+    /// A deck or format changed ([`super::play::PlayEdit`]), and what the
+    /// answer asked of it that isn't.
+    Play {
+        change: card::play::PlayChange,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        refused: Vec<String>,
+    },
 }
 
 /// A card's changes in the review list.
@@ -164,6 +174,15 @@ impl ReviewItem {
     /// card's art goes with its [`AgentAction::CreateCard`].
     pub fn agent_actions(&self, root: &Path) -> Vec<AgentAction> {
         stored_actions(&self.actions, root)
+    }
+
+    /// What the item is: "New card", "New deck".
+    pub fn what(&self) -> &'static str {
+        let deck = self.actions.iter().find_map(|action| match action {
+            ReviewAction::Play { change, .. } => Some(super::play::label(change)),
+            _ => None,
+        });
+        deck.unwrap_or_else(|| self.kind.label())
     }
 
     /// The rename the item makes, `(from, to)` relative to the set.
@@ -225,6 +244,14 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
         ReviewAction::Restore { id, original } => {
             Some(AgentAction::RestoreArchived { id: id.clone(), original: original.clone() })
         }
+        // Its list was shown already.
+        ReviewAction::Play { change, refused } => Some(AgentAction::Play(Box::new(super::play::PlayEdit {
+            change: change.clone(),
+            title: String::new(),
+            file: String::new(),
+            changes: Vec::new(),
+            refused: refused.clone(),
+        }))),
     }
 }
 
@@ -263,6 +290,9 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
             AgentAction::Rename { from, to } => ReviewAction::Rename { from: relative(from), to: relative(to) },
             AgentAction::RestoreArchived { id, original } => {
                 ReviewAction::Restore { id: id.clone(), original: original.clone() }
+            }
+            AgentAction::Play(edit) => {
+                ReviewAction::Play { change: edit.change.clone(), refused: edit.refused.clone() }
             }
         };
         out.push(stored);
@@ -377,6 +407,18 @@ pub fn split(
                 actions: vec![ReviewAction::Restore { id, original }],
                 status: ReviewStatus::Pending,
             }),
+            AgentAction::Play(edit) => {
+                let super::play::PlayEdit { change, title, file, changes, refused } = *edit;
+                items.push(ReviewItem {
+                    kind: ReviewKind::Deck,
+                    title,
+                    file,
+                    changes,
+                    art: 0,
+                    actions: vec![ReviewAction::Play { change, refused }],
+                    status: ReviewStatus::Pending,
+                })
+            }
             AgentAction::GenerateArt { path, n } => {
                 let ix = item_for(&mut items, &path, ReviewKind::Art);
                 let item = &mut items[ix];
@@ -621,6 +663,7 @@ mod tests {
                     done.push(format!("renamed to {}", to.file_name().unwrap().to_string_lossy()))
                 }
                 AgentAction::RestoreArchived { original, .. } => done.push(format!("restored {original}")),
+                AgentAction::Play(edit) => done.push(edit.title),
             }
         }
         done

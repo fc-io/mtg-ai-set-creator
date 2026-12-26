@@ -52,8 +52,9 @@ struct ClaudeRun {
     effort: Option<String>,
     /// Give it the app's read-only tools ([`super::tools`]).
     tools: bool,
-    /// Constructed's instructions ([`super::play`]), without tools.
-    play: bool,
+    /// In Constructed ([`super::play`]), with its instructions and the
+    /// tools over the open format (its folder; "" for none).
+    play: Option<String>,
 }
 
 impl ClaudeCliBackend {
@@ -75,7 +76,7 @@ impl ClaudeCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled(), play: false } })
+        Some(Self { name, cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled(), play: None } })
     }
 }
 
@@ -102,9 +103,7 @@ impl AgentBackend for ClaudeCliBackend {
         if cli.effort.is_none() && super::models::cached().is_none_or(|found| found.claude_effort) {
             cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
         }
-        if request.context.play.is_some() {
-            (cli.play, cli.tools) = (true, false);
-        }
+        cli.play = request.context.play.as_ref().map(|play| play.format.clone().unwrap_or_default());
         async move { super::session::reply(&cli, request).await }.boxed()
     }
 
@@ -123,8 +122,8 @@ impl SessionCli for ClaudeRun {
     }
 
     fn instructions(&self) -> String {
-        match self.play {
-            true => super::play::SYSTEM_PROMPT.to_string(),
+        match self.play.is_some() {
+            true => super::play::system_prompt(self.tools),
             false => super::tools::system_prompt(self.tools),
         }
     }
@@ -143,8 +142,9 @@ impl SessionCli for ClaudeRun {
         let ClaudeRun { bin, model, effort, tools, play } = self.clone();
         let cwd = cwd.to_path_buf();
         async move {
-            let server = tools.then(|| super::tools::Server::for_set(&cwd)).flatten();
-            let options = Options { model: &model, effort: effort.as_deref(), tools: server.as_ref(), play };
+            let server = tools.then(|| super::tools::Server::for_request(&cwd, play.as_deref())).flatten();
+            let options =
+                Options { model: &model, effort: effort.as_deref(), tools: server.as_ref(), play: play.is_some() };
             run(&bin, options, &mode, &cwd, input, stream).await
         }
         .boxed()
@@ -196,7 +196,7 @@ impl<'a> Options<'a> {
 fn args(options: Options, mode: &Mode, new_id: &str) -> Vec<String> {
     let Options { model, effort, tools, play } = options;
     let system = match play {
-        true => super::play::SYSTEM_PROMPT.to_string(),
+        true => super::play::system_prompt(tools.is_some()),
         false => super::tools::system_prompt(tools.is_some()),
     };
     let mut args: Vec<String> = [
@@ -566,7 +566,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
             let at = args.iter().position(|arg| arg == "--mcp-config").unwrap();
             assert_eq!(args[at + 1], crate::agent::tools::claude_mcp_config(&server));
             let at = args.iter().position(|arg| arg == "--allowedTools").unwrap();
-            assert_eq!(args[at + 1], crate::agent::tools::claude_tool_names().join(","));
+            assert_eq!(args[at + 1], crate::agent::tools::claude_tool_names(&crate::agent::tools::TOOLS).join(","));
             assert!(args[at + 2].starts_with("--"), "a flag ends the list: {args:?}");
             let system = &args[args.iter().position(|arg| arg == "--system-prompt").unwrap() + 1];
             assert!(system.ends_with(crate::agent::tools::TOOLS_PROMPT));

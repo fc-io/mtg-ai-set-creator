@@ -1,0 +1,44 @@
+title = "The weakest cards of a deck too big, to its sideboard"
+fixture = "fixtures/big-set"
+tags = ["deck"]
+request = "This deck is over 60 cards. Move the weakest cards to the sideboard so the main deck has exactly 60; leave the lands alone."
+judge_notes = "The cards moved are plausibly the deck's weakest: overcosted or off the plan."
+
+[play]
+open = "Big Red"
+
+[[play.decks]]
+name = "Big Red"
+notes = "Burn early, dragons late."
+main = ["4 SMP:lightning_bolt", "4 SMP:kiln_fury", "4 SMP:embercrest_raider_captain", "4 SMP:kilnborn_hurler_captain", "4 SMP:bonecrusher_giant", "4 SMP:ashwild_hurler", "4 SMP:cinder_brawler", "4 SMP:shivan_dragon", "4 SMP:scorchline_volley", "3 SMP:avalanche_riders", "3 SMP:sparkfist_brawler"]
+sideboard = ["2 SMP:ember_surge"]
+
+[play.decks.basics]
+mountain = 24
+
+[[play.checks]]
+kind = "deck"
+deck = "Big Red"
+main = 60
+colors = "R"
+min_lands = 24
+max_lands = 24
+
+[[play.checks]]
+kind = "moved_to_sideboard"
+deck = "Big Red"
+min = 6
+max = 6
+
+[[play.checks]]
+kind = "new_decks"
+count = 0
+
+[scripted]
+answer = '''
+Avalanche Riders and Sparkfist Brawler do the least for four mana here, so they wait in the sideboard.
+
+```actions
+{"actions": [{"type": "move_cards", "from": "main", "to": "sideboard", "cards": ["all SMP:avalanche_riders", "all SMP:sparkfist_brawler"]}]}
+```
+'''

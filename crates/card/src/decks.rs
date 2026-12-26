@@ -194,7 +194,8 @@ pub struct DeckFile {
 }
 
 /// Which of a deck's three lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Part {
     Main,
     Sideboard,
@@ -435,19 +436,56 @@ fn unlimited(card: &Card) -> bool {
             .is_some_and(|t| t.to_lowercase().contains("a deck can have any number of cards named"))
 }
 
+/// What kind of hint a [`Hint`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HintKind {
+    /// A line that isn't a count and a card.
+    Line,
+    /// No card of the sets the deck may name.
+    Unknown,
+    Token,
+    /// More than [`MAX_COPIES`] of a card.
+    Copies,
+    /// Fewer than [`MIN_MAIN`] cards in the main deck.
+    MainSize,
+    /// More than [`MAX_SIDEBOARD`] cards in the sideboard.
+    SideboardSize,
+}
+
+/// Something a constructed deck usually respects and this one doesn't.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hint {
+    pub kind: HintKind,
+    /// The card it is about, by key.
+    pub card: Option<String>,
+    pub message: String,
+}
+
+/// [`check_kinds`]' messages.
+pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
+    check_kinds(deck, cards).into_iter().map(|hint| hint.message).collect()
+}
+
 /// What a constructed deck usually respects and this one doesn't, as
 /// hints. `cards` are those the deck may name ([`pool`]).
-pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
+pub fn check_kinds(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<Hint> {
     let mut hints = Vec::new();
+    let mut hint = |kind, card: Option<&str>, message| {
+        hints.push(Hint { kind, card: card.map(str::to_owned), message });
+    };
     let mut copies = BTreeMap::<String, u32>::new();
     for part in Part::ALL {
         let (lines, problems) = deck.lines(part);
-        hints.extend(problems);
+        for problem in problems {
+            hint(HintKind::Line, None, problem);
+        }
         for line in lines {
             let key = line.key();
             match cards.get(&key) {
-                None => hints.push(format!("No card \"{key}\" in the sets this deck uses.")),
-                Some(card) if setup::is_token(card) => hints.push(format!("{} is a token.", card.full_name())),
+                None => hint(HintKind::Unknown, Some(&key), format!("No card \"{key}\" in the sets this deck uses.")),
+                Some(card) if setup::is_token(card) => {
+                    hint(HintKind::Token, Some(&key), format!("{} is a token.", card.full_name()))
+                }
                 // Cards of interest aren't played: no copies to count.
                 Some(_) if part == Part::Interest => {}
                 Some(_) => *copies.entry(key).or_default() += line.count,
@@ -457,16 +495,19 @@ pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
     for (key, n) in copies {
         let card = &cards[&key];
         if n > MAX_COPIES && !unlimited(card) {
-            hints.push(format!("{n} copies of {}: the usual limit is {MAX_COPIES}.", card.full_name()));
+            let message = format!("{n} copies of {}: the usual limit is {MAX_COPIES}.", card.full_name());
+            hint(HintKind::Copies, Some(&key), message);
         }
     }
     let main = deck.main_count();
     if main < MIN_MAIN {
-        hints.push(format!("The main deck has {main} cards: a constructed deck usually has at least {MIN_MAIN}."));
+        let message = format!("The main deck has {main} cards: a constructed deck usually has at least {MIN_MAIN}.");
+        hint(HintKind::MainSize, None, message);
     }
     let side = deck.sideboard_count();
     if side > MAX_SIDEBOARD {
-        hints.push(format!("The sideboard has {side} cards: the usual limit is {MAX_SIDEBOARD}."));
+        let message = format!("The sideboard has {side} cards: the usual limit is {MAX_SIDEBOARD}.");
+        hint(HintKind::SideboardSize, None, message);
     }
     hints
 }

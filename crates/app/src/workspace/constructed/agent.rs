@@ -1,126 +1,248 @@
-//! What the agent is told in Constructed: the format of the active tab
-//! and its sets, its decks, and the open deck's list
-//! ([`crate::agent::AgentContext::play`]). It answers in text only: it is
-//! given no actions, and [`Workspace::check_play_actions`] refuses any.
+//! The agent in Constructed: what a request is told of the library
+//! ([`crate::agent::play::PlayContext`]), and carrying out what an answer
+//! does to its decks and formats, one history step an answer, and undoing
+//! it ([`Workspace::apply_agent_batch`] and
+//! [`Workspace::undo_agent_reply`] come here on the Play library).
 //!
-//! The seam for deck edits by the agent: give it actions of their own
-//! (`crate::agent::play`), carry them out in place of the refusal through
-//! [`Workspace::add_to_deck`] and the open [`DeckView`]'s `edit`, which
-//! write only the Play library's deck files, each in its history. A
-//! set's `AgentAction`s never apply here: their paths are a set's.
+//! The writes are `card::play::Library`'s ([`Library::apply`]), which
+//! checks an answer whole before it writes any of it and never leaves the
+//! library. Here the open tabs are kept in step: an open deck's edits are
+//! saved first, by the preview's own rules ([`DeckView::settle`]: edits
+//! that met another window's save become a deck of their own, and the
+//! answer's changes follow them there), and the previews and tabs then
+//! follow what was written.
 
-use card::decks::Part;
+use anyhow::{Context as _, Result, ensure};
+use card::attribution::AgentMark;
+use card::play::{Done, PlayChange, format_of_rel, key_of_rel};
 
 use super::*;
-use crate::agent::AgentAction;
-
-/// The panel's first message in Constructed.
-pub(super) const GREETING: &str = "Hi! Ask me about your constructed decks: what the open deck is missing, how its \
-                                   mana works out, how it would play. I can read the open deck and its format, but \
-                                   I can't change decks yet.";
-
-/// The most cards of the format listed.
-const POOL_CARDS: usize = 400;
+use crate::agent::play::written::{chip, done_of};
+use crate::agent::play::{Listed, OpenDeck, PlayContext};
+use crate::agent::{AgentAction, Applied, Stopped};
 
 impl Workspace {
     /// The agent's context: the library as its folder and
-    /// [`Self::play_context`].
+    /// [`Self::play_context`], its cards not read yet
+    /// ([`PlayContext::load`]).
     pub(in crate::workspace) fn constructed_context(&self, cx: &App) -> AgentContext {
-        AgentContext { root: self.root(cx), play: Some(self.play_context(cx)), ..Default::default() }
+        AgentContext { root: self.root(cx), play: Some(Box::new(self.play_context(cx))), ..Default::default() }
     }
 
-    /// The format and the open deck, as text.
-    fn play_context(&self, cx: &App) -> String {
-        let mut out = String::new();
-        let Some(folder) = self.active_format(cx) else {
-            let names: Vec<&str> = self.formats().iter().map(|format| format.name.as_str()).collect();
-            return match names.is_empty() {
-                true => "There are no formats yet.\n".into(),
-                false => format!("No format is open. The formats: {}.\n", names.join(", ")),
-            };
+    /// The formats and decks, the open deck and the others in tabs, as
+    /// their previews have them.
+    fn play_context(&self, cx: &App) -> PlayContext {
+        let open_deck = |view: &Entity<DeckView>| {
+            let open = view.read(cx).open.as_ref()?;
+            Some(OpenDeck { key: open.stem.clone(), deck: open.deck.clone() })
         };
-        if let Some(format) = self.format(&folder) {
-            out.push_str(&format!("# Format: {}\nIts sets: {}\n", format.name, format.sets.join(", ")));
-        }
-        let decks: Vec<&str> = self.decks_of(&folder).iter().map(|deck| deck.name.as_str()).collect();
-        if !decks.is_empty() {
-            out.push_str(&format!("Its decks: {}\n", decks.join(", ")));
-        }
-        let Some(deck) = self.active_deck(cx) else { return out };
-        let deck = deck.read(cx);
-        let Some(open) = &deck.open else { return out };
-        out.push_str(&format!("\n# Open deck: {}\n", deck.deck_name()));
-        if !open.deck.notes.trim().is_empty() {
-            out.push_str(&format!("Notes: {}\n", open.deck.notes.trim()));
-        }
-        for part in Part::ALL {
-            let mut lines: Vec<String> = Vec::new();
-            for line in open.deck.lines(part).0 {
-                let key = line.key();
-                lines.push(match deck.pool.get(&key) {
-                    Some(card) => format!("{} {}", line.count, describe(card)),
-                    None => format!("{} {key} (not in the format's sets)", line.count),
-                });
-            }
-            if part != Part::Interest {
-                for (ix, count) in open.deck.basics_of(part).counts().into_iter().enumerate().filter(|(_, n)| *n > 0) {
-                    lines.push(format!("{count} {}", card::decks::basic_name(ix)));
-                }
-            }
-            if !lines.is_empty() {
-                out.push_str(&format!(
-                    "\n## {} ({})\n{}\n",
-                    part.title(),
-                    open.deck.part_count(part),
-                    lines.join("\n")
-                ));
+        let open = self.active_deck(cx).as_ref().and_then(open_deck);
+        let mut tabs: Vec<OpenDeck> = Vec::new();
+        for tab in self.all_items().filter_map(TabItem::as_card) {
+            let deck = tab.read(cx).deck().and_then(open_deck);
+            let new = |deck: &OpenDeck| open.iter().chain(&tabs).all(|other| other.key != deck.key);
+            if let Some(deck) = deck.filter(new) {
+                tabs.push(deck);
             }
         }
-        if let Some(facts) = deck.facts() {
-            let notes = facts.illegal.iter().map(|illegal| &illegal.message).chain(&facts.hints);
-            let notes: Vec<String> = notes.map(|note| format!("- {note}")).collect();
-            if !notes.is_empty() {
-                out.push_str(&format!("\n## The app's notes on it\n{}\n", notes.join("\n")));
-            }
+        let listed = |deck: &DeckSummary| Listed { key: deck.stem.clone(), name: deck.name.clone(), main: deck.main };
+        PlayContext {
+            root: self.root(cx),
+            sets: self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default(),
+            formats: self.formats().to_vec(),
+            decks: self.formats().iter().flat_map(|format| self.decks_of(&format.folder)).map(listed).collect(),
+            format: self.active_format(cx),
+            open,
+            tabs,
+            pool: Default::default(),
         }
-        let others: Vec<String> = deck
-            .pool
-            .iter()
-            .filter(|card| !card.is_token() && Part::ALL.iter().all(|part| open.deck.count_of(*part, card.key) == 0))
-            .map(|card| describe(card.card))
-            .collect();
-        if !others.is_empty() {
-            let more = others.len().saturating_sub(POOL_CARDS);
-            out.push_str(&format!("\n## The format's other cards\n{}\n", others[..others.len() - more].join("\n")));
-            if more > 0 {
-                out.push_str(&format!("(and {more} more)\n"));
-            }
-        }
-        out
     }
 
-    /// Refuses `actions` in Constructed: none are given, and a set's would
-    /// write a set's files.
-    pub(in crate::workspace) fn check_play_actions(&self, actions: &[AgentAction]) -> anyhow::Result<()> {
-        anyhow::ensure!(!self.is_constructed() || actions.is_empty(), "The agent can't change decks yet");
+    /// Refuses `actions` that aren't this workspace's: a set's in
+    /// Constructed, which would write a set's files, and Constructed's in a
+    /// set's editor.
+    pub(in crate::workspace) fn check_play_actions(&self, actions: &[AgentAction]) -> Result<()> {
+        let play = self.is_constructed();
+        let own = |action: &AgentAction| matches!(action, AgentAction::Play(_)) == play;
+        ensure!(
+            actions.iter().all(own),
+            match play {
+                true => "The agent changes only decks and formats here",
+                false => "The agent can't change Play Mode's decks from a set",
+            }
+        );
         Ok(())
     }
-}
 
-/// A card on one line: its name, cost, type line, stats and rules text.
-fn describe(card: &card::Card) -> String {
-    let mut out = card.name.clone();
-    if let Some(cost) = card.mana_cost.as_deref().filter(|cost| !cost.is_empty()) {
-        out.push_str(&format!(" {cost}"));
+    /// Carries out an answer's changes to decks and formats: every one or
+    /// none, committed as one step with `mark`. A deck it makes is shown,
+    /// as New Deck shows one; a deck it changes stays where it is.
+    pub(in crate::workspace) fn apply_play_batch(
+        &mut self,
+        actions: Vec<AgentAction>,
+        mark: &AgentMark,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Vec<Applied>> {
+        let mut changes: Vec<PlayChange> = actions
+            .into_iter()
+            .filter_map(|action| match action {
+                AgentAction::Play(edit) => Some(edit.change),
+                _ => None,
+            })
+            .collect();
+        if changes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let library = self.library().cloned().context("There is no Play library.")?;
+        self.settle_decks(&mut changes, cx).map_err(|err| err.context("nothing of it was written"))?;
+        let (done, error) = match library.apply(&changes) {
+            Ok(done) => (done, None),
+            Err(halted) if halted.done.is_empty() => return Err(halted.error.context("nothing of it was written")),
+            Err(halted) => (halted.done, Some(halted.error)),
+        };
+        self.follow_play(&done, window, cx);
+        let root = library.root().to_path_buf();
+        let applied: Vec<Applied> = done.iter().map(|done| chip(&root, done)).collect();
+        self.show_made(&done, window, cx);
+        if let Some(message) = history::describe_reply(&applied, &root) {
+            self.commit_history_as(Some(message), Some(mark.clone()), cx);
+        }
+        cx.notify();
+        match error {
+            None => Ok(applied),
+            Some(error) => Err(anyhow::Error::new(Stopped { applied, error })),
+        }
     }
-    if let Some(types) = &card.type_line {
-        out.push_str(&format!(" · {types}"));
+
+    /// Saves what the open decks and formats `changes` touch wait to
+    /// write, and records it as the person's own step, so the answer's is
+    /// the answer's alone. A deck whose edits became a deck of their own
+    /// (its file was saved elsewhere meanwhile) is changed there, where its
+    /// tab is. An error when one can't be saved, or a tab holds text that
+    /// doesn't read: nothing is written over those.
+    fn settle_decks(&mut self, changes: &mut [PlayChange], cx: &mut Context<Self>) -> Result<()> {
+        let in_folder = |key: &str, folder: &str| split_key(key).is_some_and(|(own, _)| own == folder);
+        let touches = |change: &PlayChange, key: &str| match change {
+            PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } => own == key,
+            PlayChange::FormatSets { folder, .. } => in_folder(key, folder),
+            PlayChange::NewDeck { .. } | PlayChange::NewFormat { .. } => false,
+        };
+        for tab in self.all_items().filter_map(TabItem::as_card).cloned().collect::<Vec<_>>() {
+            let path = tab.read(cx).path().to_path_buf();
+            let Some(folder) = self.format_of(&path) else { continue };
+            let own = match self.deck_key_of(&path) {
+                Some(key) => changes.iter().any(|change| touches(change, &key)),
+                None => changes.iter().any(|c| matches!(c, PlayChange::FormatSets { folder: f, .. } if *f == folder)),
+            };
+            if !own {
+                continue;
+            }
+            let name = card::paths::rel(&self.root(cx), &path);
+            if let Some(err) = tab.read(cx).parse_error() {
+                anyhow::bail!("the text in {name}'s tab doesn't read ({err}): fix it or undo it first");
+            }
+            tab.update(cx, |tab, cx| tab.write_now(cx));
+        }
+        let mut unrecorded = false;
+        for (key, view) in self.open_deck_views() {
+            if !changes.iter().any(|change| touches(change, &key)) {
+                continue;
+            }
+            view.update(cx, |view, cx| view.settle(cx))?;
+            unrecorded |= view.read(cx).unrecorded();
+            let Some(now) = view.read(cx).key().map(str::to_owned).filter(|now| *now != key) else { continue };
+            self.deck_moved(&key, &now, cx);
+            for change in changes.iter_mut() {
+                if let PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } = change
+                    && *own == key
+                {
+                    own.clone_from(&now);
+                }
+            }
+        }
+        if unrecorded
+            && let Some(library) = self.library()
+            && let Err(err) = library.commit(None)
+        {
+            // They stay pending, and go in with the answer's.
+            eprintln!("mtg-ai-set-creator: the Play library's history: {err:#}");
+        }
+        Ok(())
     }
-    if let (Some(power), Some(toughness)) = (&card.power, &card.toughness) {
-        out.push_str(&format!(" · {power}/{toughness}"));
+
+    /// The tabs, previews and tree after `done` was written.
+    fn follow_play(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
+        for done in done {
+            match done {
+                Done::Created { file } => {
+                    if let Some(folder) = self.library().and_then(|l| self.format_of(&l.root().join(file))) {
+                        self.expanded.extend(self.format_folders(&folder));
+                    }
+                }
+                Done::Updated { file, .. } => match (key_of_rel(file), format_of_rel(file)) {
+                    (Some(key), _) => {
+                        if let Some(view) = self.open_deck_view(&key) {
+                            view.update(cx, |view, cx| view.reread(cx));
+                        }
+                    }
+                    (None, Some(folder)) => self.format_written(folder, folder, window, cx),
+                    (None, None) => {}
+                },
+                Done::Renamed { from, to } => match (key_of_rel(from), key_of_rel(to)) {
+                    (Some(from), Some(to)) => self.deck_moved(&from, &to, cx),
+                    _ => {
+                        let folder = |rel: &str| rel.rsplit('/').next().unwrap_or_default().to_owned();
+                        self.format_written(&folder(from), &folder(to), window, cx);
+                    }
+                },
+                Done::Archived { file, .. } => {
+                    let Some(path) = self.library().map(|library| library.root().join(file)) else { continue };
+                    self.close_path(&path, window, cx);
+                    if let (Some(key), Some(constructed)) = (key_of_rel(file), self.constructed.as_mut()) {
+                        constructed.views.remove(&key);
+                    }
+                }
+            }
+        }
+        self.library_edited(cx);
     }
-    if let Some(rules) = card.rules_text.as_deref().filter(|rules| !rules.trim().is_empty()) {
-        out.push_str(&format!(" · {}", rules.replace('\n', " ")));
+
+    /// Shows the first deck `done` made, else the first format's cards.
+    fn show_made(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
+        let files = done.iter().filter_map(|done| match done {
+            Done::Created { file } => Some(file.as_str()),
+            _ => None,
+        });
+        let files: Vec<&str> = files.collect();
+        if let Some(key) = files.iter().find_map(|file| key_of_rel(file)) {
+            self.open_deck(&key, window, cx);
+        } else if let Some(folder) = files.iter().find_map(|file| format_of_rel(file)) {
+            self.open_format_cards(folder, window, cx);
+        }
     }
-    out
+
+    /// Undoes an answer's changes, last first; the edits made since are
+    /// saved and recorded already. How many it undid; the status bar says
+    /// what it left.
+    pub(in crate::workspace) fn undo_play_reply(
+        &mut self,
+        applied: &[Applied],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        let Some(library) = self.library().cloned() else { return 0 };
+        let done: Vec<Done> = applied.iter().filter_map(|chip| done_of(library.root(), chip)).collect();
+        let (undone, left) = library.undo(&done);
+        self.follow_play(&undone, window, cx);
+        if !left.is_empty() {
+            self.notice = Some(left.join(". ").into());
+        }
+        if !undone.is_empty() {
+            let message = history::describe_reply(applied, library.root()).map(|message| format!("Undo {message}"));
+            self.commit_history(message, cx);
+        }
+        cx.notify();
+        undone.len()
+    }
 }

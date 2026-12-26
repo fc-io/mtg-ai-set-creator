@@ -509,6 +509,15 @@ impl AgentPanel {
         cx.notify();
     }
 
+    /// Tests: ↶ Undo this reply under the shown chat's last answer that
+    /// changed something.
+    #[cfg(test)]
+    pub fn undo_last(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let undoable = |message: &Message| !message.undone && !message.applied.is_empty();
+        let ix = self.chat.messages.iter().rposition(undoable).expect("an answer to undo");
+        self.undo(ix, window, cx);
+    }
+
     fn render_undo(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {
         // Once all of it is written.
         if self.applying_label(ix).is_some() {

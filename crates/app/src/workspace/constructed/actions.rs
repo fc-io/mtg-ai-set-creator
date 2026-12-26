@@ -318,7 +318,7 @@ impl Workspace {
 
     /// After the format `old` was written as the one in `new`: everything
     /// on it follows, its `format.toml` tabs too.
-    fn format_written(&mut self, old: &str, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn format_written(&mut self, old: &str, new: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.format_moved(old, new, cx);
         let dir = self.format_path(new);
         let tabs = self.all_items().filter_map(TabItem::as_card);

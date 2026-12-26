@@ -149,7 +149,7 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
             .review
             .iter()
             .map(|item| {
-                let what = item.kind.label();
+                let what = item.what();
                 let status = match item.status {
                     ReviewStatus::Pending => " (not written)",
                     ReviewStatus::Accepted if message.undone => " (undone)",
@@ -203,6 +203,16 @@ pub(super) fn message_text(message: &Message, root: Option<&Path>) -> String {
 }
 
 impl AgentPanel {
+    /// Tests: the shown chat as text, the notes under its answers too.
+    #[cfg(test)]
+    pub fn chat_text(&self) -> String {
+        let text = |message: &Message| {
+            let note = message.note.as_deref().unwrap_or_default();
+            format!("{}\n{note}\n", message_text(message, self.root.as_deref()))
+        };
+        self.chat.messages.iter().map(text).collect()
+    }
+
     /// Copies message `ix` of the shown chat as text.
     pub(super) fn copy_message(&mut self, ix: usize, cx: &mut Context<Self>) {
         let Some(message) = self.chat.messages.get(ix) else { return };

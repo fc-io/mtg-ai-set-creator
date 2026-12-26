@@ -1,0 +1,503 @@
+//! Changes to the library made as one step: what the agent's answers do in
+//! Constructed (`docs/agent.md`, "Decks"). An answer is a list of
+//! [`PlayChange`]s; [`Library::apply`] checks every one of them first and
+//! writes nothing when one can't be made, then writes them without
+//! committing (the caller records the whole answer as one step,
+//! [`Library::commit_as`]) and says what it did ([`Done`]), which
+//! [`Library::undo`] takes back.
+//!
+//! Only the library's decks and `format.toml`s are ever written: a change
+//! names a deck by its key and a format by its folder, both looked up among
+//! those there are, and [`Library::own_file`] refuses any path that isn't
+//! one of theirs or goes through a link. Nothing is deleted: a deck taken
+//! away goes to the library's archive.
+//!
+//! A deck's change is a list of steps ([`DeckOp`]) made on the deck as its
+//! file holds it when it is written, not a whole new text: an edit made
+//! while the agent was answering stays, and so does everything a step isn't
+//! about (the layout, fields of a newer version).
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+use anyhow::{Context as _, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+
+use super::decks::{clean_name, shown};
+use super::formats::{
+    FORMAT_FILE, FORMATS_DIR, deck_key, deck_rel, deck_stem_for, format_of_rel, key_of_rel, split_key,
+};
+use super::{DeckSave, Format, Library, Pool, Sets};
+use crate::Card;
+use crate::archive::Archive;
+use crate::decks::{self as files, DeckFile, MAX_COUNT, Part, Slot};
+use crate::draft::deck::BASICS;
+
+/// One step of a deck's change. `card` is a card's key (`SWE:shock`) or an
+/// ordinary basic land's name (`Mountain`: the added basics).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum DeckOp {
+    Add {
+        part: Part,
+        card: String,
+        count: u32,
+    },
+    /// `count` copies fewer; every copy for `None`.
+    Remove {
+        part: Part,
+        card: String,
+        count: Option<u32>,
+    },
+    /// Exactly `count` copies; none for 0.
+    Set {
+        part: Part,
+        card: String,
+        count: u32,
+    },
+    /// `count` copies (every one for `None`) from a part to another.
+    Move {
+        from: Part,
+        to: Part,
+        card: String,
+        count: Option<u32>,
+    },
+    Notes {
+        text: String,
+    },
+}
+
+/// The stack a [`DeckOp`]'s `card` names.
+pub fn slot_of(card: &str) -> Slot {
+    match BASICS.iter().position(|basic| basic.eq_ignore_ascii_case(card)) {
+        Some(index) => Slot::Basic(index),
+        None => Slot::Card(card.to_owned()),
+    }
+}
+
+/// Gives `slot` exactly `count` copies in `part`.
+fn set_slot(deck: &mut DeckFile, part: Part, slot: &Slot, card: &str, count: u32) -> Result<()> {
+    ensure!(count <= MAX_COUNT, "{count} copies of {card}: a deck's line holds at most {MAX_COUNT}");
+    match slot {
+        Slot::Card(key) => deck.set_count(part, key, count),
+        Slot::Basic(_) => deck.add_slot(part, slot, count as i32 - deck.stack_count(part, slot) as i32),
+    }
+    ensure!(deck.stack_count(part, slot) == count, "{} has no room for {card}", part.title());
+    Ok(())
+}
+
+impl DeckOp {
+    /// Makes this step on `deck`; an error when it can't be (more copies
+    /// than there are to take, too many to hold), `deck` then half-changed.
+    pub fn apply(&self, deck: &mut DeckFile) -> Result<()> {
+        let have = |deck: &DeckFile, part: Part, card: &str| deck.stack_count(part, &slot_of(card));
+        let taken = |deck: &DeckFile, part: Part, card: &str, count: Option<u32>| -> Result<u32> {
+            let there = have(deck, part, card);
+            let count = count.unwrap_or(there);
+            ensure!(there > 0, "{} has no {card}", part.title());
+            ensure!(count > 0, "a count of {card} is at least 1");
+            ensure!(count <= there, "{} has {there} {card}, not {count}", part.title());
+            Ok(count)
+        };
+        match self {
+            DeckOp::Add { part, card, count } => {
+                ensure!(*count > 0, "a count of {card} is at least 1");
+                let now = have(deck, *part, card).saturating_add(*count);
+                set_slot(deck, *part, &slot_of(card), card, now)
+            }
+            DeckOp::Remove { part, card, count } => {
+                let count = taken(deck, *part, card, *count)?;
+                let left = have(deck, *part, card) - count;
+                set_slot(deck, *part, &slot_of(card), card, left)
+            }
+            DeckOp::Set { part, card, count } => set_slot(deck, *part, &slot_of(card), card, *count),
+            DeckOp::Move { from, to, card, count } => {
+                ensure!(from != to, "{card} is in {} already", to.title());
+                let count = taken(deck, *from, card, *count)?;
+                let (left, there) = (have(deck, *from, card) - count, have(deck, *to, card).saturating_add(count));
+                set_slot(deck, *from, &slot_of(card), card, left)?;
+                set_slot(deck, *to, &slot_of(card), card, there)
+            }
+            DeckOp::Notes { text } => {
+                deck.notes = text.clone();
+                Ok(())
+            }
+        }
+    }
+
+    /// The card it is about, if any.
+    pub fn card(&self) -> Option<&str> {
+        match self {
+            DeckOp::Add { card, .. }
+            | DeckOp::Remove { card, .. }
+            | DeckOp::Set { card, .. }
+            | DeckOp::Move { card, .. } => Some(card),
+            DeckOp::Notes { .. } => None,
+        }
+    }
+}
+
+/// Makes `ops` on `deck`, in order, then repairs its layout as any edit
+/// does ([`DeckFile::repair_layout`]): each stack stays where it was put, a
+/// new one goes where it fits. All of them, or an error and `deck` as it was.
+pub fn apply_ops(deck: &mut DeckFile, ops: &[DeckOp], cards: &BTreeMap<String, Card>) -> Result<()> {
+    let mut new = deck.clone();
+    for op in ops {
+        op.apply(&mut new)?;
+    }
+    new.repair_layout(cards);
+    *deck = new;
+    Ok(())
+}
+
+/// One change of an answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum PlayChange {
+    /// A new format, called after its sets without a `name`. `folder` is
+    /// what the answer's other changes call it by: the folder it gets,
+    /// unless that is taken meanwhile.
+    NewFormat { folder: String, name: Option<String>, sets: Vec<String> },
+    /// The format in `folder` gets these sets.
+    FormatSets { folder: String, sets: Vec<String> },
+    /// The deck goes to the archive.
+    ArchiveDeck { key: String },
+    /// Steps on the deck `key`, and a new name.
+    EditDeck {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rename: Option<String>,
+        #[serde(default)]
+        ops: Vec<DeckOp>,
+    },
+    /// A new deck called `name` in the format `folder`, holding the deck
+    /// `text` reads as.
+    NewDeck { folder: String, name: String, text: String },
+}
+
+impl PlayChange {
+    /// The order changes are made in: formats, then decks taken away, then
+    /// renamed and edited, then made, so a name is free when it is wanted.
+    fn order(&self) -> usize {
+        match self {
+            PlayChange::NewFormat { .. } => 0,
+            PlayChange::FormatSets { .. } => 1,
+            PlayChange::ArchiveDeck { .. } => 2,
+            PlayChange::EditDeck { .. } => 3,
+            PlayChange::NewDeck { .. } => 4,
+        }
+    }
+}
+
+/// What became of one file, paths relative to the library with `/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Done {
+    Created {
+        file: String,
+    },
+    /// `before`: its text until then.
+    Updated {
+        file: String,
+        before: String,
+    },
+    /// A deck's file, or a format's whole folder.
+    Renamed {
+        from: String,
+        to: String,
+    },
+    /// Into the archive, as entry `entry`.
+    Archived {
+        file: String,
+        entry: String,
+    },
+}
+
+/// Why [`Library::apply`] stopped, and what it had done before (nothing,
+/// when a change couldn't be made: they are checked first).
+#[derive(Debug)]
+pub struct Halted {
+    pub done: Vec<Done>,
+    pub error: anyhow::Error,
+}
+
+/// A deck's change worked out against its file, ready to write.
+struct Ready {
+    before: String,
+    old: DeckFile,
+    new: DeckFile,
+}
+
+impl Library {
+    /// The library at `root` as it is: nothing is made, moved or recorded
+    /// ([`Self::open`] does). For reading.
+    pub fn at(root: &std::path::Path) -> Library {
+        Library { root: root.to_path_buf() }
+    }
+
+    /// The path of `rel`, a deck of a format or a `format.toml` of this
+    /// library, for writing: an error for any other path (`..`, absolute,
+    /// `sets.toml`, a game) and for one that leads through a link, which
+    /// could be out of the library.
+    pub fn own_file(&self, rel: &str) -> Result<PathBuf> {
+        let deck = key_of_rel(rel).is_some_and(|key| split_key(&key).is_some());
+        ensure!(deck || format_of_rel(rel).is_some(), "{rel} isn't a deck or a format of the Play library");
+        let mut path = self.root.clone();
+        for part in rel.split('/') {
+            path.push(part);
+            let link = path.symlink_metadata().is_ok_and(|meta| meta.file_type().is_symlink());
+            ensure!(!link, "{rel} is behind a link, so it isn't the Play library's own file");
+        }
+        Ok(path)
+    }
+
+    /// The text of the library's own file `rel`.
+    fn own_text(&self, rel: &str) -> Result<String> {
+        let path = self.own_file(rel)?;
+        std::fs::read_to_string(&path).with_context(|| format!("Can't read {rel}"))
+    }
+
+    /// The deck `key` with `ops` made and its new name, as it would be written.
+    fn ready(&self, sets: &Sets, codes: &[String], key: &str, rename: Option<&str>, ops: &[DeckOp]) -> Result<Ready> {
+        let before = self.own_text(&deck_rel(key))?;
+        let old = DeckFile::parse(&before).with_context(|| format!("Can't read {}", deck_rel(key)))?;
+        let mut new = old.clone();
+        if let Some(name) = rename {
+            new.name = clean_name(name)?;
+        }
+        if !ops.is_empty() {
+            let mut codes = codes.to_vec();
+            let keys = Part::ALL.into_iter().flat_map(|part| old.lines(part).0).filter_map(|line| line.set);
+            codes.extend(keys.chain(ops.iter().filter_map(|op| Some(op.card()?.split_once(':')?.0.to_owned()))));
+            codes.sort();
+            codes.dedup();
+            let pool = Pool::load_unstamped(sets, &codes);
+            apply_ops(&mut new, ops, &pool.cards).with_context(|| shown(&old, key))?;
+        }
+        Ok(Ready { before, old, new })
+    }
+
+    /// Makes `changes` without committing them: every one checked first,
+    /// so one that can't be made leaves the library as it was; what a
+    /// failing write stops partway is in [`Halted::done`]. What was done,
+    /// in order, for [`Self::undo`].
+    pub fn apply(&self, changes: &[PlayChange]) -> Result<Vec<Done>, Halted> {
+        let mut changes: Vec<&PlayChange> = changes.iter().collect();
+        changes.sort_by_key(|change| change.order());
+        self.check(&changes).map_err(|error| Halted { done: Vec::new(), error })?;
+        let mut done = Vec::new();
+        // The folders that turned out otherwise than a change calls them.
+        let mut folders = HashMap::new();
+        for change in changes {
+            if let Err(error) = self.apply_one(change, &mut folders, &mut done) {
+                return Err(Halted { done, error });
+            }
+        }
+        Ok(done)
+    }
+
+    /// Whether every one of `changes` can be made, nothing written.
+    fn check(&self, changes: &[&PlayChange]) -> Result<()> {
+        let (sets, _) = self.sets();
+        let known = |codes: &[String]| -> Result<()> {
+            ensure!(!codes.is_empty(), "A format needs a set.");
+            match codes.iter().find(|code| sets.get(code).is_none()) {
+                Some(code) => bail!("No set has the code {code}."),
+                None => Ok(()),
+            }
+        };
+        let mut new_formats = Vec::new();
+        for change in changes {
+            match change {
+                PlayChange::NewFormat { folder, sets, .. } => {
+                    known(sets)?;
+                    new_formats.push(folder.as_str());
+                }
+                PlayChange::FormatSets { folder, sets } => {
+                    known(sets)?;
+                    self.own_text(&Library::format_rel(folder))?;
+                    let format = self.format(folder)?;
+                    ensure!(format.error.is_none(), "{FORMAT_FILE} of {folder} doesn't read: fix it first.");
+                }
+                PlayChange::ArchiveDeck { key } => drop(self.own_text(&deck_rel(key))?),
+                PlayChange::EditDeck { key, rename, ops } => {
+                    drop(self.ready(&sets, &[], key, rename.as_deref(), ops)?)
+                }
+                PlayChange::NewDeck { folder, name, text } => {
+                    clean_name(name)?;
+                    DeckFile::parse(text).with_context(|| format!("The new deck {name}"))?;
+                    if !new_formats.contains(&folder.as_str()) {
+                        self.own_text(&Library::format_rel(folder))?;
+                        self.own_file(&deck_rel(&deck_key(folder, "Deck")))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_one(
+        &self,
+        change: &PlayChange,
+        folders: &mut HashMap<String, String>,
+        done: &mut Vec<Done>,
+    ) -> Result<()> {
+        // A deck's key now, its format's folder renamed by this answer.
+        let key_now = |folders: &HashMap<String, String>, key: &str| match split_key(key) {
+            Some((folder, stem)) => deck_key(folders.get(folder).map_or(folder, String::as_str), stem),
+            None => key.to_owned(),
+        };
+        match change {
+            PlayChange::NewFormat { folder, name, sets } => {
+                let format = self.add_format(sets, name.as_deref())?;
+                folders.insert(folder.clone(), format.folder.clone());
+                done.push(Done::Created { file: Library::format_rel(&format.folder) });
+            }
+            PlayChange::FormatSets { folder, sets } => {
+                let before = self.own_text(&Library::format_rel(folder))?;
+                let format = self.set_format_sets_quietly(folder, sets)?;
+                if format.folder != *folder {
+                    folders.insert(folder.clone(), format.folder.clone());
+                    let dir = |folder: &str| format!("{FORMATS_DIR}/{folder}");
+                    done.push(Done::Renamed { from: dir(folder), to: dir(&format.folder) });
+                }
+                let file = Library::format_rel(&format.folder);
+                if self.own_text(&file)? != before {
+                    done.push(Done::Updated { file, before });
+                }
+            }
+            PlayChange::ArchiveDeck { key } => done.push(self.archive_own(&deck_rel(&key_now(folders, key)))?),
+            PlayChange::EditDeck { key, rename, ops } => {
+                let mut key = key_now(folders, key);
+                let (sets, _) = self.sets();
+                let folder = split_key(&key).map(|(folder, _)| folder.to_owned()).unwrap_or_default();
+                let codes = self.format(&folder).map(|format| format.sets).unwrap_or_default();
+                let Ready { before, old, new } = self.ready(&sets, &codes, &key, rename.as_deref(), ops)?;
+                if old == new {
+                    return Ok(());
+                }
+                if new.name != old.name {
+                    let (root, stem) = self.deck_place(&key)?;
+                    let to = deck_key(&folder, &deck_stem_for(&root, &new.name, Some(&stem)));
+                    if to != key {
+                        let (from, dest) = (self.own_file(&deck_rel(&key))?, self.own_file(&deck_rel(&to))?);
+                        std::fs::rename(from, dest)
+                            .with_context(|| format!("Can't rename {} after the deck", deck_rel(&key)))?;
+                        done.push(Done::Renamed { from: deck_rel(&key), to: deck_rel(&to) });
+                        key = to;
+                    }
+                }
+                match self.save_deck_checked(&key, &new, Some(&old))? {
+                    DeckSave::Saved => done.push(Done::Updated { file: deck_rel(&key), before }),
+                    _ => bail!("{} was changed elsewhere meanwhile. Ask again.", deck_rel(&key)),
+                }
+            }
+            PlayChange::NewDeck { folder, name, text } => {
+                let folder = folders.get(folder).unwrap_or(folder);
+                let mut deck = DeckFile::parse(text)?;
+                deck.name = clean_name(name)?;
+                let key = self.free_key(folder, &deck.name)?;
+                self.own_file(&deck_rel(&key))?;
+                self.save_deck(&key, &deck)?;
+                done.push(Done::Created { file: deck_rel(&key) });
+            }
+        }
+        Ok(())
+    }
+
+    /// The library's own file `rel` into the archive.
+    fn archive_own(&self, rel: &str) -> Result<Done> {
+        self.own_file(rel)?;
+        let name = match (key_of_rel(rel), format_of_rel(rel)) {
+            (Some(key), _) => self.deck_name(&key),
+            (None, Some(folder)) => self.format(folder).map_or_else(|_| folder.to_owned(), |format| format.name),
+            (None, None) => rel.to_owned(),
+        };
+        let entry = Archive::new(&self.root).archive(rel, Some(name), Vec::new())?;
+        Ok(Done::Archived { file: rel.to_owned(), entry: entry.id })
+    }
+
+    /// Takes back what [`Self::apply`] did, last first, without
+    /// committing: a changed file has its text from before again, a renamed
+    /// one its name, a new one goes to the archive, an archived one comes
+    /// back. What it did, as `apply` says it, and a line for each change
+    /// it left (its file gone or renamed since, a new format with other
+    /// decks in it by now).
+    pub fn undo(&self, done: &[Done]) -> (Vec<Done>, Vec<String>) {
+        let (mut undone, mut left) = (Vec::new(), Vec::new());
+        for change in done.iter().rev() {
+            match self.undo_one(change) {
+                Ok(change) => undone.push(change),
+                Err(err) => left.push(format!("{err:#}")),
+            }
+        }
+        (undone, left)
+    }
+
+    fn undo_one(&self, done: &Done) -> Result<Done> {
+        let there = |file: &str| -> Result<PathBuf> {
+            let path = self.own_file(file)?;
+            ensure!(path.is_file(), "{file} isn't there any more, so its change stays as it is");
+            Ok(path)
+        };
+        match done {
+            Done::Updated { file, before } => {
+                let path = there(file)?;
+                let now = std::fs::read_to_string(&path).unwrap_or_default();
+                crate::project::atomic_write(&path, before).with_context(|| format!("Can't write {file}"))?;
+                Ok(Done::Updated { file: file.clone(), before: now })
+            }
+            Done::Created { file } => {
+                there(file)?;
+                let Some(folder) = format_of_rel(file) else { return self.archive_own(file) };
+                let dir = self.format_dir(folder);
+                ensure!(files::stems(&dir).is_empty(), "The format {folder} has other decks by now, so it stays");
+                let gone = self.archive_own(file)?;
+                // Only what is left empty.
+                std::fs::remove_dir(dir.join(files::DIR)).ok();
+                std::fs::remove_dir(&dir).ok();
+                Ok(gone)
+            }
+            Done::Renamed { from, to } => {
+                // A deck's file; or a format's folder, by the file in it.
+                let own = |rel: &str| match key_of_rel(rel) {
+                    Some(_) => self.own_file(rel),
+                    None => {
+                        let file = self.own_file(&format!("{rel}/{FORMAT_FILE}"))?;
+                        Ok(file.parent().map(PathBuf::from).unwrap_or_default())
+                    }
+                };
+                let (back, now) = (own(from)?, own(to)?);
+                ensure!(now.exists(), "{to} isn't there any more, so it isn't renamed back");
+                let same = back.exists() && from.eq_ignore_ascii_case(to);
+                ensure!(!back.exists() || same, "{from} is another one's by now, so {to} keeps its name");
+                std::fs::rename(&now, &back).with_context(|| format!("Can't rename {to} back"))?;
+                Ok(Done::Renamed { from: to.clone(), to: from.clone() })
+            }
+            Done::Archived { file, entry } => {
+                self.own_file(file)?;
+                let archive = Archive::new(&self.root);
+                let entry =
+                    Some(entry.as_str()).filter(|id| super::decks::plain_id(id)).and_then(|id| archive.entry(id));
+                let entry = entry.with_context(|| format!("{file} isn't in the archive any more"))?;
+                ensure!(entry.original == *file, "{file} isn't that archived file");
+                let plan = archive.plan_restore(&entry, |_| None);
+                self.own_file(&plan.target)?;
+                archive.finish_restore(&plan)?;
+                if let Some((folder, _)) = key_of_rel(&plan.target).as_deref().and_then(split_key) {
+                    self.ensure_format(folder)?;
+                }
+                Ok(Done::Created { file: plan.target.clone() })
+            }
+        }
+    }
+}
+
+/// The format `folder` gets when it is given `codes`: renamed after its
+/// sets while it is called after them ([`Library::set_format_sets`]).
+pub fn sets_rename(format: &Format, codes: &[String]) -> bool {
+    format.named_after_sets() && super::auto_name(codes) != format.name
+}
+
+#[cfg(test)]
+#[path = "edits_tests.rs"]
+mod tests;

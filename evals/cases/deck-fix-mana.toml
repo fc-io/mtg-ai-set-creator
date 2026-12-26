@@ -1,0 +1,48 @@
+title = "The lands of a deck put right, its spells kept"
+fixture = "fixtures/big-set"
+tags = ["deck", "smoke-deck"]
+request = "Fix the mana base: I keep drawing the wrong color. Keep every spell and stay at 60 cards."
+
+[play]
+open = "Stompy"
+
+[[play.decks]]
+name = "Stompy"
+notes = "Mostly red, with a little green."
+main = ["4 SMP:lightning_bolt", "4 SMP:kiln_fury", "4 SMP:embercrest_raider_captain", "4 SMP:kilnborn_hurler_captain", "4 SMP:bonecrusher_giant", "4 SMP:ashwild_hurler", "4 SMP:cinder_brawler", "4 SMP:llanowar_elves", "4 SMP:canopy_ambush"]
+
+[play.decks.basics]
+forest = 19
+mountain = 5
+
+[play.decks.layout.main]
+sort = "custom"
+columns = [["SMP:llanowar_elves", "SMP:lightning_bolt"], ["SMP:kiln_fury"], [], ["SMP:ashwild_hurler", "SMP:cinder_brawler"]]
+
+[[play.checks]]
+kind = "deck"
+deck = "Stompy"
+main = 60
+colors = "RG"
+
+[[play.checks]]
+kind = "same_spells"
+deck = "Stompy"
+
+[[play.checks]]
+kind = "lands_fit"
+deck = "Stompy"
+off = 3
+
+[[play.checks]]
+kind = "new_decks"
+count = 0
+
+[scripted]
+answer = '''
+Your spells are mostly red, and the lands were mostly Forests: 18 Mountain and 6 Forest now.
+
+```actions
+{"actions": [{"type": "set_basics", "basics": {"mountain": 18, "forest": 6}}]}
+```
+'''

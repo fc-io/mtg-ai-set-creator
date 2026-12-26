@@ -45,10 +45,10 @@ fn card_text(card: &card::Card, set: &card::SetMeta) -> Vec<(String, String)> {
         .collect()
 }
 
-impl DeckView {
-    pub(crate) fn facts(&self) -> Option<DeckFacts> {
-        let open = self.open.as_ref()?;
-        let deck = &open.deck;
+impl DeckFacts {
+    /// Those of `deck`, saved as the key `key`, its cards read from `pool`
+    /// and its legality judged by `format`.
+    pub(crate) fn of(key: &str, deck: &DeckFile, sets: &Sets, pool: &Pool, format: Option<&Format>) -> DeckFacts {
         let mut facts = DeckFacts {
             main: deck.main_count(),
             sideboard: deck.sideboard_count(),
@@ -57,7 +57,7 @@ impl DeckView {
         };
         for line in deck.lines(Part::Main).0 {
             let n = line.count as usize;
-            let Some(card) = self.pool.get(&line.key()) else { continue };
+            let Some(card) = pool.get(&line.key()) else { continue };
             if card::stats::is_land(card) {
                 facts.lands += n;
                 continue;
@@ -74,12 +74,20 @@ impl DeckView {
                 facts.colors[color as usize] += n;
             }
         }
-        facts.hints = card::play::DeckSummary::of(&open.stem, deck, &self.sets, &self.pool).hints;
-        if let Some(format) = &self.format {
-            let names = |key: &str| self.pool.get(key).map(|card| card.name.clone());
+        facts.hints = card::play::DeckSummary::of(key, deck, sets, pool).hints;
+        if let Some(format) = format {
+            let names = |key: &str| pool.get(key).map(|card| card.name.clone());
             facts.illegal = card::play::legality(deck, format, names);
         }
-        Some(facts)
+        facts
+    }
+}
+
+impl DeckView {
+    /// The open deck's.
+    pub(crate) fn facts(&self) -> Option<DeckFacts> {
+        let open = self.open.as_ref()?;
+        Some(DeckFacts::of(&open.stem, &open.deck, &self.sets, &self.pool, self.format.as_ref()))
     }
 
     /// The view's width: its tab's room for it (the window's before the

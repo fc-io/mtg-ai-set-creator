@@ -9,10 +9,10 @@
 //! backends start it themselves ([`super::codex_args`],
 //! [`super::claude_args`]).
 
-use std::io::{BufRead, Write};
-use std::path::Path;
-
 use serde_json::{Value, json};
+use std::io::{BufRead, Write};
+
+use super::calls::Scope;
 
 /// The protocol versions the server speaks; it answers with the client's
 /// when it is one of them, else the newest.
@@ -21,40 +21,56 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 /// one is answered with an error.
 pub const MAX_LINE: usize = 256 * 1024;
 
-pub const USAGE: &str = "mcp --set <set-dir>";
+pub const USAGE: &str = "mcp --set <set-dir> | mcp --play <play-library-dir> [--format <folder>]";
 
-/// `mcp --set <dir>`: serves the set's tools on stdin and stdout until
-/// stdin closes.
+/// `mcp --set <dir>` (or `--play <dir>`): serves the tools on stdin and
+/// stdout until stdin closes.
 pub fn run_cli(args: &[String]) {
-    let mut flags = crate::cli_args::Args::new(args);
-    let set = match (flags.value("--set"), flags.positional()) {
-        (Ok(Some(set)), Ok(rest)) if rest.is_empty() => set,
-        _ => {
-            eprintln!("usage: mtg-ai-set-creator {USAGE}");
-            std::process::exit(2);
-        }
+    let Some(scope) = scope_of(args) else {
+        eprintln!("usage: mtg-ai-set-creator {USAGE}");
+        std::process::exit(2);
     };
-    let root = std::path::PathBuf::from(set);
-    if !root.join("set.toml").is_file() {
-        eprintln!("{} isn't a set folder (no set.toml)", root.display());
+    let (root, file) = match &scope {
+        Scope::Set(root) => (root, "set.toml"),
+        Scope::Format { library, .. } => (library, card::play::SETS_FILE),
+    };
+    if !root.join(file).is_file() {
+        let what = if file == "set.toml" { "a set folder" } else { "a Play library" };
+        eprintln!("{} isn't {what} (no {file})", root.display());
         std::process::exit(2);
     }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
-    if let Err(err) = serve(&root, stdin.lock(), stdout.lock()) {
+    if let Err(err) = serve(&scope, stdin.lock(), stdout.lock()) {
         eprintln!("mcp: {err}");
         std::process::exit(1);
     }
 }
 
+/// What the command line asks to serve; none when it isn't one.
+pub fn scope_of(args: &[String]) -> Option<Scope> {
+    let mut flags = crate::cli_args::Args::new(args);
+    let set = flags.value("--set").ok()?;
+    let play = flags.value("--play").ok()?;
+    let format = flags.value("--format").ok()?;
+    if !flags.positional().ok()?.is_empty() {
+        return None;
+    }
+    match (set, play, format) {
+        (Some(set), None, None) => Some(Scope::Set(set.into())),
+        (None, Some(library), folder) => Some(Scope::Format { library: library.into(), folder }),
+        _ => None,
+    }
+}
+
 /// Answers each request line of `input` on `output` until `input` ends.
-pub fn serve(root: &Path, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
+pub fn serve(scope: &Scope, mut input: impl BufRead, mut output: impl Write) -> std::io::Result<()> {
     loop {
         let line = match read_line(&mut input)? {
             Line::End => return Ok(()),
             Line::TooLong => Some(error(Value::Null, -32600, &format!("A request line is over {MAX_LINE} bytes."))),
             Line::Text(line) if line.trim().is_empty() => None,
-            Line::Text(line) => answer(root, &line),
+            Line::Text(line) => answer(scope, &line),
         };
         if let Some(reply) = line {
             writeln!(output, "{reply}")?;
@@ -112,7 +128,7 @@ fn result(id: Value, result: Value) -> Value {
 }
 
 /// The answer to one request line; none for a notification.
-pub fn answer(root: &Path, line: &str) -> Option<Value> {
+pub fn answer(scope: &Scope, line: &str) -> Option<Value> {
     let Ok(request) = serde_json::from_str::<Value>(line) else {
         return Some(error(Value::Null, -32700, "Parse error"));
     };
@@ -129,14 +145,14 @@ pub fn answer(root: &Path, line: &str) -> Option<Value> {
     Some(match method {
         "initialize" => result(id, initialize(&params)),
         "ping" => result(id, json!({})),
-        "tools/list" => result(id, json!({"tools": tool_list()})),
+        "tools/list" => result(id, json!({"tools": tools_of(scope)})),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
-            if !super::TOOLS.contains(&name) {
+            if !scope.tools().contains(&name) {
                 return Some(error(id, -32602, &format!("Unknown tool: {name}")));
             }
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            let (text, is_error) = match super::calls::call(root, name, &args) {
+            let (text, is_error) = match super::calls::call_in(scope, name, &args) {
                 Ok(text) => (text, false),
                 Err(err) => (format!("{err:#}"), true),
             };
@@ -155,6 +171,23 @@ fn initialize(params: &Value) -> Value {
         "serverInfo": {"name": super::SERVER, "title": "Card Set Creator: the open set (read-only)", "version": env!("CARGO_PKG_VERSION")},
         "instructions": "Read-only lookups in the open set (cards, lore, lints, text fit, set facts) and real cards on Scryfall. Nothing here changes the set: changes go in your answer's actions block.",
     })
+}
+
+/// `scope`'s tools with their input schemas; a format's say what they look
+/// in, and how decks name a card.
+fn tools_of(scope: &Scope) -> Vec<Value> {
+    let mut tools = tool_list();
+    tools.retain(|tool| tool["name"].as_str().is_some_and(|name| scope.tools().contains(&name)));
+    if matches!(scope, Scope::Format { .. }) {
+        for tool in &mut tools {
+            tool["description"] = match tool["name"].as_str() {
+                Some("read_card") => "A card of the format's sets: its whole TOML file, by its key (SWE:shock, in file) or name.",
+                _ => "The cards of the format's sets that match every filter given, a line each: card (as decks name it) | name | cost (mana value) | type | rarity | P/T | rules.",
+            }
+            .into();
+        }
+    }
+    tools
 }
 
 /// The tools with their input schemas, all read-only.
