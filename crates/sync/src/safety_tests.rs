@@ -405,7 +405,9 @@ fn the_apps_ssh_trusts_no_new_host_and_forwards_nothing() {
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
     let path = Some(OsStr::new(&path));
     let (path_log, their_log) = (bin.join("ssh.log"), dir.path().join("ssh.log"));
-    let cases: [(&str, [(&str, Option<&OsStr>); 3], bool); 5] = [
+    // A case's name, the environment it runs in and whether their ssh runs.
+    type Case<'a> = (&'a str, [(&'a str, Option<&'a OsStr>); 3], bool);
+    let cases: [Case; 5] = [
         ("nothing named", [("PATH", path), ("GIT_SSH_COMMAND", None), ("GIT_SSH", None)], false),
         ("GIT_SSH_COMMAND", [("PATH", path), ("GIT_SSH_COMMAND", Some(theirs.as_os_str())), ("GIT_SSH", None)], true),
         ("GIT_SSH", [("PATH", path), ("GIT_SSH_COMMAND", None), ("GIT_SSH", Some(theirs.as_os_str()))], true),

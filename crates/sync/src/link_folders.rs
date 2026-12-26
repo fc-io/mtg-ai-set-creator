@@ -255,7 +255,7 @@ pub(crate) fn move_over(
             moved = moved.context(format!("and the files couldn't be put back: {err:#}"));
         }
         if !entries.is_empty() {
-            let was: Vec<(&str, Option<(String, String)>, bool)> = entries
+            let was: Vec<IndexEntry> = entries
                 .iter()
                 .map(|(path, _, _)| {
                     let was = card::history::listed(out).find(|entry| entry.path == *path);
@@ -306,11 +306,15 @@ pub(crate) fn move_over(
     Ok(())
 }
 
+/// An index entry to set: its path, its mode and object (`None`: removed)
+/// and its skip-worktree mark.
+type IndexEntry<'a> = (&'a str, Option<(String, String)>, bool);
+
 /// Sets the index's entries at `entries`' paths (mode and object, or
 /// removed) and their skip-worktree marks in one step: a copy of the index
 /// changed and renamed over it, under git's own lock (`index.lock`), as
 /// git writes its index.
-fn set_entries(repo: &Repo, entries: &[(&str, Option<(String, String)>, bool)]) -> anyhow::Result<()> {
+fn set_entries(repo: &Repo, entries: &[IndexEntry]) -> anyhow::Result<()> {
     let (index, lock) = (repo.git_dir().join("index"), repo.git_dir().join("index.lock"));
     let file = std::fs::OpenOptions::new()
         .write(true)

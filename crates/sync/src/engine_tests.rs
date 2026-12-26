@@ -104,7 +104,7 @@ fn two_people(dir: &Path) -> (Person, Person) {
     std::fs::write(root.join("card/serra_angel.toml"), ANGEL).unwrap();
     let history = History::open(&root).unwrap();
     history.commit("Snapshot on opening").unwrap();
-    std::fs::write(root.join("card/serra_angel.toml"), ANGEL.replace("4\"\ntoughness", "4\"\ntoughness")).unwrap();
+    std::fs::write(root.join("card/serra_angel.toml"), ANGEL).unwrap();
     let history = Mutex::new(history);
     let fredrik_id = Identity { name: "Fredrik".into(), email: "f@example.com".into() };
     let moved = setup::share(&root, &history, &url, &fredrik_id).unwrap();
@@ -193,7 +193,7 @@ fn a_flag_and_an_edit_to_one_card_both_stay() {
     let dir = tempfile::tempdir().unwrap();
     let (fredrik, anna) = two_people(dir.path());
     // Anna flags the card with a note; Fredrik edits its rules after.
-    anna.write("card/serra_angel.toml", &format!("{ANGEL}flag = \"Too strong at 5 mana?\"\n"));
+    anna.write("card/serra_angel.toml", format!("{ANGEL}flag = \"Too strong at 5 mana?\"\n"));
     anna.sync();
     fredrik.write("card/serra_angel.toml", ANGEL.replace("vigilance", "lifelink"));
     assert!(matches!(fredrik.sync(), Outcome::Synced { pushed: true, .. }));

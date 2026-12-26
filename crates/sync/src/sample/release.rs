@@ -56,7 +56,7 @@ pub fn sample_releases(releases: &Value) -> Vec<Release> {
             })
         })
         .collect();
-    found.sort_by(|a, b| b.version.cmp(&a.version));
+    found.sort_by_key(|release| std::cmp::Reverse(release.version));
     found
 }
 

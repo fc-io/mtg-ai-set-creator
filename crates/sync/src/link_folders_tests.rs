@@ -515,7 +515,7 @@ fn a_planted_kept_folders_neither_holds_back_nor_silences() {
     // Carol's empty folder, with a record made for it elsewhere.
     told(&carol);
     a_folder_in_place(&carol, &[]);
-    let elsewhere = format!("/elsewhere/set\0link\0card art");
+    let elsewhere = "/elsewhere/set\0link\0card art".to_string();
     plant(&carol, &format!("{}\t\n{}\t\nnot a hash\tat all\n", hash("card art"), hash(&elsewhere)));
     assert_eq!(carol.sync(), Outcome::Synced { pulled: vec![], pushed: false });
     let said = told(&carol).unwrap();
