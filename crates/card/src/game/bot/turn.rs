@@ -212,9 +212,13 @@ fn foreign(state: &State, seat: usize, at: usize, action: &Action) -> Option<Obj
     theirs.then(|| Objection::new(at, "That is your opponent's choice to make.", "Act only for yourself."))
 }
 
+/// What [`screen`] finds: the first objection, and the hints for the judge
+/// by action index.
+type Screened = (Option<Objection>, Vec<(usize, String)>);
+
 /// The free local checks: the first objection, and the hints for the
 /// judge (by action index).
-fn screen(game: &Game, seat: usize, actions: &[Action]) -> Result<(Option<Objection>, Vec<(usize, String)>)> {
+fn screen(game: &Game, seat: usize, actions: &[Action]) -> Result<Screened> {
     let mut state = game.state()?;
     let len = game.log.len();
     let mut bad = None;

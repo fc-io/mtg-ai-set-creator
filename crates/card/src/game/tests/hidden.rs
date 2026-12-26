@@ -134,12 +134,12 @@ fn no_seat_ever_sees_or_reads_a_card_it_was_never_shown() {
             let Ok(next) = g.record(e) else { continue };
             s = next;
             learn(&mut ever, &s);
-            for i in 0..VIEWERS.len() {
-                check_seat(&g, &s, i, &ever[i], step % 30 == 0);
+            for (i, seen) in ever.iter().enumerate() {
+                check_seat(&g, &s, i, seen, step % 30 == 0);
             }
         }
-        for i in 0..VIEWERS.len() {
-            check_seat(&g, &s, i, &ever[i], true);
+        for (i, seen) in ever.iter().enumerate() {
+            check_seat(&g, &s, i, seen, true);
         }
     }
 }

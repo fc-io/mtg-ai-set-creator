@@ -510,7 +510,7 @@ impl State {
             Action::Look { seat: target, count } => {
                 let library = &self.sides.get(*target).context("No such seat.")?.library;
                 ensure!(*count >= 1 && *count <= library.len(), "Only {} cards in that library.", library.len());
-                for id in library[library.len() - count..].to_vec() {
+                for &id in &library[library.len() - count..] {
                     self.objects[id].known[seat] = true;
                 }
             }
@@ -626,7 +626,7 @@ impl<'a> Walk<'a> {
         self.state.apply(self.game, index, e).with_context(|| format!("Entry {}", index + 1))?;
         if !e.action.is_talk() {
             self.moves.push(index);
-            if self.moves.len() % EVERY == 0 {
+            if self.moves.len().is_multiple_of(EVERY) {
                 self.keep(self.moves.len());
             }
         }

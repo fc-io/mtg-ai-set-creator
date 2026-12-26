@@ -30,8 +30,8 @@ fn game(hands: [&[&str]; SEATS]) -> Game {
     for seat in 0..SEATS {
         g.log.push(Entry::new(seat, Source::Local, Action::Say { text: "Stacked deck.".into() }, 0));
     }
-    for seat in 0..SEATS {
-        g.log.push(Entry::new(seat, Source::Local, Action::Draw { count: hands[seat].len() }, 0));
+    for (seat, hand) in hands.iter().enumerate() {
+        g.log.push(Entry::new(seat, Source::Local, Action::Draw { count: hand.len() }, 0));
     }
     validate(&g).unwrap();
     g
@@ -108,8 +108,11 @@ fn long_log() -> Game {
     // Do and undo, with the whole battlefield in every move.
     while log.len() + 2 <= MAX_LOG {
         let i = log.len();
-        let action =
-            if i % 4 == 0 { Action::Tap { ids: forests.clone() } } else { Action::Phase { phase: Phase::End } };
+        let action = if i.is_multiple_of(4) {
+            Action::Tap { ids: forests.clone() }
+        } else {
+            Action::Phase { phase: Phase::End }
+        };
         push(&mut log, action);
         push(&mut log, Action::TakeBack { to: i });
     }

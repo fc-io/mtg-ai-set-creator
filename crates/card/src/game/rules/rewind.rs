@@ -71,7 +71,7 @@ impl<'a> Rewind<'a> {
                 _ => self.moves.last().and_then(|m| m.owner),
             };
             self.moves.push(Standing { index, trail, parts, paid, owner });
-            if self.moves.len() % EVERY == 0 {
+            if self.moves.len().is_multiple_of(EVERY) {
                 self.keep(self.moves.len());
             }
         }

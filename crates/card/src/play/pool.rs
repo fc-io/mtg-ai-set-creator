@@ -63,9 +63,12 @@ impl PartialEq for PoolStamp {
 
 impl Eq for PoolStamp {}
 
+/// A pool set's code, folder, newest time and file count.
+type Scanned = (String, PathBuf, Option<SystemTime>, usize);
+
 /// Each pool set's code, folder, newest time and file count, and every
 /// time read (for their grain).
-fn scan(sets: &Sets, codes: &[String]) -> Vec<((String, PathBuf, Option<SystemTime>, usize), Vec<SystemTime>)> {
+fn scan(sets: &Sets, codes: &[String]) -> Vec<(Scanned, Vec<SystemTime>)> {
     let one = |(code, root): (String, PathBuf)| {
         let dir = folders::cards_dir(&root);
         let files = folders::files_under(&dir);

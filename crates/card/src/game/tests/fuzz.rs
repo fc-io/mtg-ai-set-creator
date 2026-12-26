@@ -370,7 +370,7 @@ fn twenty_thousand_entries_of_takebacks_replay_quickly() {
     // Do and undo, with the whole battlefield in every move.
     while log.len() + 2 <= MAX_LOG {
         let i = log.len();
-        let action = if i % 4 == 0 { attack.clone() } else { Action::Phase { phase: Phase::Main } };
+        let action = if i.is_multiple_of(4) { attack.clone() } else { Action::Phase { phase: Phase::Main } };
         log.push(Entry::new(0, Source::Human, action, 0));
         log.push(Entry::new(0, Source::Human, Action::TakeBack { to: i }, 0));
     }

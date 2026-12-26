@@ -51,8 +51,8 @@ pub(in crate::game) fn table(hands: [&[&str]; SEATS], draws: [&[&str]; SEATS]) -
     for seat in 0..SEATS {
         game.log.push(Entry::new(seat, Source::Local, Action::Say { text: "Stacked deck.".into() }, 0));
     }
-    for seat in 0..SEATS {
-        game.log.push(Entry::new(seat, Source::Local, Action::Draw { count: hands[seat].len() }, 0));
+    for (seat, hand) in hands.iter().enumerate() {
+        game.log.push(Entry::new(seat, Source::Local, Action::Draw { count: hand.len() }, 0));
     }
     validate(&game).unwrap();
     game

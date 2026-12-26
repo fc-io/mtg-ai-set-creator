@@ -125,7 +125,7 @@ fn decks_are_files_in_the_decks_folder() -> Result<()> {
     let stem = new_stem(root, &deck.name);
     write(root, &stem, &deck)?;
     assert_eq!(read(root, &stem)?, deck);
-    assert_eq!(stems(root), [stem.clone()]);
+    assert_eq!(stems(root), std::slice::from_ref(&stem));
     assert_eq!(stem_of(root, &path(root, &stem)), Some(stem.clone()));
     assert_eq!(stem_of(root, &root.join("card/shock.toml")), None);
     let second = new_stem(root, &deck.name);

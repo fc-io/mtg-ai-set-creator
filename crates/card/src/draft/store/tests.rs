@@ -67,7 +67,7 @@ fn shared_set_history_records_partial_picks_and_every_final_build() -> Result<()
     d.working.main = vec![0];
     d.watched.push(1);
     save(root, &d)?;
-    assert_eq!(history.changed_files()?, [file.clone()]);
+    assert_eq!(history.changed_files()?, std::slice::from_ref(&file));
     assert!(!root.join(".mtg/drafts").exists());
     let first = history.commit("Draft the first two cards")?.unwrap();
     let partial = d.clone();

@@ -190,7 +190,7 @@ fn first_strike_deathtouch_and_trample_change_a_fight() {
     let striker = Body { first: true, ..body(1, 2, 2) };
     assert_eq!(fight(&striker, &[body(2, 3, 2)]).dead, [2], "the blocker dies before it strikes back");
     let rat = Body { deathtouch: true, ..body(3, 1, 1) };
-    assert_eq!(fight(&body(4, 6, 6), &[rat.clone()]).dead, [4, 3]);
+    assert_eq!(fight(&body(4, 6, 6), std::slice::from_ref(&rat)).dead, [4, 3]);
     let wurm = Body { trample: true, lifelink: true, ..body(5, 6, 6) };
     let f = fight(&wurm, &[body(6, 1, 2)]);
     assert_eq!((f.dead, f.to_player, f.gained), (vec![6], 4, [6, 0]));

@@ -104,16 +104,15 @@ fn llm_picks_only_break_ties_between_people_and_local_never_leaks_into_both() {
 #[test]
 fn scores_a_rounding_error_apart_are_level_and_the_tie_break_decides() {
     let row = |name: &str, score: f64, tiebreak: f64| Row { name: name.into(), score, tiebreak, ..Row::default() };
-    let mut rows =
-        vec![row("A", 0.6, 0.2), row("B", 0.6 + 1e-13, 0.1), row("C", 0.6 - 1e-13, 0.9), row("D", 0.61, 0.0)];
+    let mut rows = [row("A", 0.6, 0.2), row("B", 0.6 + 1e-13, 0.1), row("C", 0.6 - 1e-13, 0.9), row("D", 0.61, 0.0)];
     rows.sort_by(order);
     assert_eq!(rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["D", "C", "A", "B"]);
     // Level on both: by name, so the order never depends on the input's.
-    let mut rows = vec![row("B", 0.5, 0.5 + 1e-13), row("A", 0.5, 0.5)];
+    let mut rows = [row("B", 0.5, 0.5 + 1e-13), row("A", 0.5, 0.5)];
     rows.sort_by(order);
     assert_eq!(rows[0].name, "A");
     // A real difference still counts.
-    let mut rows = vec![row("A", 0.6, 1.0), row("B", 0.6 + 1e-6, 0.0)];
+    let mut rows = [row("A", 0.6, 1.0), row("B", 0.6 + 1e-6, 0.0)];
     rows.sort_by(order);
     assert_eq!(rows[0].name, "B");
 }
