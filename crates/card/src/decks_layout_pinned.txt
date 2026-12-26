@@ -1,0 +1,152 @@
+# by cost
+Main (Cost)
+  [1] SWE:aard×2 | SWE:shock×4 | SWE:zap×2
+  [2] NOR:owl×2 | NOR:gold×2 | NOR:rock×2
+  [4] SWE:troll×4
+  [Lands] NOR:peak×4 | Island×2 | Mountain×8
+  [Not in the pool] SWE:lost×1
+Sideboard (Cost)
+  [2] NOR:rock×1
+  [6+] SWE:giant×2
+  [Lands] Plains×1
+Interest (Cost)
+  [1] SWE:shock×1
+  [2] NOR:owl×1
+# by color
+Main (Color)
+  [Blue] NOR:owl×2
+  [Red] SWE:aard×2 | SWE:shock×4 | SWE:zap×2
+  [Green] SWE:troll×4
+  [Multicolor] NOR:gold×2
+  [Colorless] NOR:rock×2
+  [Lands] NOR:peak×4 | Island×2 | Mountain×8
+  [Not in the pool] SWE:lost×1
+Sideboard (Color)
+  [Red] SWE:giant×2
+  [Colorless] NOR:rock×1
+  [Lands] Plains×1
+Interest (Color)
+  [Blue] NOR:owl×1
+  [Red] SWE:shock×1
+# dragged
+Main (Custom)
+  [-] Mountain×8 | NOR:owl×1
+  [-] SWE:aard×2 | SWE:shock×3 | SWE:zap×2
+  [-] SWE:troll×4
+  [-] NOR:gold×2
+  [-] NOR:rock×2
+  [-] NOR:peak×4 | Island×2
+  [-] SWE:lost×1
+  [-] SWE:giant×1
+Sideboard (Custom)
+  [-] SWE:shock×1 | SWE:giant×2
+  [-] NOR:rock×1
+  [-] Plains×1
+Interest (Free)
+  [-] SWE:shock×1
+  [-] NOR:owl×2
+  @130,0 SWE:shock
+  @300,40 NOR:owl
+# added
+Main (Custom)
+  [-] Mountain×8 | NOR:owl×1 | Forest×3
+  [-] SWE:aard×2 | SWE:shock×3 | SWE:zap×2
+  [-] SWE:troll×5
+  [-] NOR:gold×2
+  [-] NOR:rock×2
+  [-] Island×2
+  [-] SWE:lost×1
+  [-] SWE:giant×1
+Sideboard (Custom)
+  [-] SWE:shock×1 | SWE:giant×2
+  [-] NOR:rock×1
+  [-] Plains×1
+Interest (Free)
+  [-] SWE:shock×1
+  [-] NOR:owl×2
+  @130,0 SWE:shock
+  @300,40 NOR:owl
+# saved
+# A constructed deck for Play Mode. Each line is a count and a card: its set's
+# code and its id, its file name in card/ without .toml (2 SWE:shock). main is
+# the main deck, interest the cards of interest. [basics] are ordinary lands.
+name = "Trolls"
+main = [
+    "1 NOR:owl",
+    "2 SWE:aard",
+    "3 SWE:shock",
+    "2 SWE:zap",
+    "5 SWE:troll",
+    "2 NOR:gold",
+    "2 NOR:rock",
+    "1 SWE:lost",
+    "1 SWE:giant",
+]
+sideboard = [
+    "1 SWE:shock",
+    "2 SWE:giant",
+    "1 NOR:rock",
+]
+interest = [
+    "1 SWE:shock",
+    "2 NOR:owl",
+]
+
+[basics]
+plains = 0
+island = 2
+swamp = 0
+mountain = 8
+forest = 3
+
+[sideboard_basics]
+plains = 1
+island = 0
+swamp = 0
+mountain = 0
+forest = 0
+
+[layout.main]
+sort = "custom"
+columns = [
+    [
+    { basic = "Mountain" },
+    "NOR:owl",
+    { basic = "Forest" },
+],
+    [
+    "SWE:aard",
+    "SWE:shock",
+    "SWE:zap",
+],
+    ["SWE:troll"],
+    ["NOR:gold"],
+    ["NOR:rock"],
+    [{ basic = "Island" }],
+    ["SWE:lost"],
+    ["SWE:giant"],
+]
+
+[layout.sideboard]
+sort = "custom"
+columns = [
+    [
+    "SWE:shock",
+    "SWE:giant",
+],
+    ["NOR:rock"],
+    [{ basic = "Plains" }],
+]
+
+[layout.interest]
+sort = "free"
+
+[[layout.interest.places]]
+card = "SWE:shock"
+x = 130
+y = 0
+
+[[layout.interest.places]]
+card = "NOR:owl"
+x = 300
+y = 40

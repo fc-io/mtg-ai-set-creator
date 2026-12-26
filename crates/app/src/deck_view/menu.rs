@@ -3,7 +3,7 @@
 //! … and Move All …), Edit Card. An added basic's stack has no Edit Card.
 //! Edit Card opens the card's file in its set.
 use super::*;
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 
 /// What was right-clicked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +105,12 @@ impl DeckView {
 
     /// `el` with `target`'s right-click menu, its items worked out when it
     /// opens.
-    pub(crate) fn with_menu(&self, el: Stateful<Div>, target: Target, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn with_menu(
+        &self,
+        el: impl ContextMenuExt + IntoElement + 'static,
+        target: Target,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let this = cx.entity().downgrade();
         el.context_menu(move |mut menu, _, cx| {
             let Some(view) = this.upgrade() else { return menu };

@@ -375,3 +375,4 @@ fn open_and_notice(view: &Entity<DeckView>, cx: &mut TestAppContext) -> (String,
 mod closing;
 mod playing;
 mod saving;
+mod window;

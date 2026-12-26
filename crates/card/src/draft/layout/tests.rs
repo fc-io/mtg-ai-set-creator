@@ -232,3 +232,67 @@ fn a_corrupted_layout_is_repaired_and_one_that_does_not_parse_is_laid_out_again(
         check(&read);
     }
 }
+
+/// Checks `text` against the pinned file `name` beside these tests, or
+/// writes it with `UPDATE_PINS=1`: what a layout saves and shows, kept as
+/// it was before the deck builders shared their columns.
+fn pinned(name: &str, text: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/draft/layout").join(name);
+    if std::env::var_os("UPDATE_PINS").is_some() {
+        std::fs::write(&path, text).unwrap();
+    }
+    let want = std::fs::read_to_string(&path).unwrap();
+    assert!(want == text, "{name} changed; got:\n{text}");
+}
+
+/// Each area's columns as names, with each column's heading.
+fn shown(d: &Draft) -> String {
+    let mut out = String::new();
+    for main in [true, false] {
+        let area = d.layout.area(main);
+        out.push_str(&format!("{} ({:?})\n", if main { "main" } else { "sideboard" }, area.sort));
+        for col in &area.columns {
+            let names: Vec<String> = col
+                .iter()
+                .map(|&s| match s {
+                    Slot::Card(id) => format!("{} #{id}", d.deal.card(id).name),
+                    Slot::Basic(i) => format!("{} (basic)", BASICS[i]),
+                })
+                .collect();
+            let head = col.first().and_then(|&s| heading(d, area.sort, s)).unwrap_or_else(|| "-".into());
+            out.push_str(&format!("  [{head}] {}\n", names.join(" | ")));
+        }
+    }
+    out
+}
+
+#[test]
+fn sorts_drags_basics_and_the_saved_layout_are_as_pinned() {
+    let mut d = draft();
+    let pool = d.pool(0);
+    d.working.main = pool[..30].to_vec();
+    d.working.basics = [0, 3, 0, 4, 0];
+    d.repair_layout();
+    let mut out = format!("# by cost\n{}", shown(&d));
+    d.sort_area(true, Sort::Color);
+    d.sort_area(false, Sort::Color);
+    out.push_str(&format!("# by color\n{}", shown(&d)));
+    d.place(Slot::Basic(1), true, 0, 0).unwrap();
+    d.place(Slot::Card(pool[40]), true, 2, 1).unwrap();
+    d.place(Slot::Card(pool[3]), false, 1, 0).unwrap();
+    let n = d.layout.main.columns.len();
+    d.place(Slot::Card(pool[5]), true, n, 0).unwrap();
+    out.push_str(&format!("# dragged\n{}", shown(&d)));
+    d.working.main.push(pool[60]);
+    d.working.basics[4] = 2;
+    d.repair_layout();
+    out.push_str(&format!("# added\n{}", shown(&d)));
+    out.push_str(&format!("# saved\n{}\n", serde_json::to_string(&d.layout).unwrap()));
+    pinned("pinned.txt", &out);
+    // What was saved reads back the same.
+    let read: Layout = serde_json::from_str(out.rsplit("# saved\n").next().unwrap().trim()).unwrap();
+    assert_eq!(read, d.layout);
+    // A sort this version of Limited doesn't offer reads as the default.
+    let free: Layout = serde_json::from_str(r#"{"main": {"sort": "free", "columns": [[1]]}}"#).unwrap();
+    assert_eq!(free.main.sort, Sort::Cost);
+}

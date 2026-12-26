@@ -390,3 +390,5 @@ impl DraftView {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod window_tests;

@@ -111,10 +111,13 @@ impl DeckView {
                 cx.emit(DeckEvent::ShowToml);
                 Ok(())
             }))
-            .child(button(cx, "draw-seven", "Draw Seven", false, |v, _| {
-                v.draw_seven();
-                Ok(())
-            }))
+            .child(
+                button(cx, "draw-seven", "Draw Seven", false, |v, _| {
+                    v.draw_seven();
+                    Ok(())
+                })
+                .test_support(),
+            )
             .child(button(cx, "play-deck", "Play This Deck →", true, |v, cx| v.play(cx)));
         let mut all = stack().gap_0();
         all = all.child(header);

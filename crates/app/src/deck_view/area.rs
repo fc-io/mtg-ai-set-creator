@@ -202,6 +202,7 @@ impl DeckView {
             let slot = slot.clone();
             div()
                 .id(id)
+                .test_support()
                 .px_1()
                 .rounded(pt(3.))
                 .cursor_pointer()
@@ -253,6 +254,7 @@ impl DeckView {
         let shown = Shown::Stack(part, slot.clone());
         let tile = div()
             .id(SharedString::from(format!("deck-tile-{}-{key}", part_id(part))))
+            .test_support()
             .group(group.clone())
             .relative()
             .w(px(width))
@@ -351,6 +353,7 @@ impl DeckView {
                     })
                 })
                 .px_1p5()
+                .test_support()
             };
             lands = lands.child(
                 row()
@@ -381,13 +384,14 @@ impl DeckView {
                 .enumerate()
         {
             let id = (SharedString::from(format!("sort-{}", part_id(part))), i);
-            header = header.child(button(cx, id, label, sort == choice, move |v, cx| v.sort_area(part, choice, cx)));
+            header = header.child(
+                button(cx, id, label, sort == choice, move |v, cx| v.sort_area(part, choice, cx)).test_support(),
+            );
         }
         if part == Part::Main {
-            header =
-                header
-                    .child(div().flex_1())
-                    .child(button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx)));
+            header = header
+                .child(div().flex_1())
+                .child(button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx)).test_support());
         }
         header
     }
@@ -405,7 +409,7 @@ impl DeckView {
         let area = layout.area(part);
         let header = self.area_header(part, area.sort, open.deck.part_count(part), cx);
         let body = if area.sort == Sort::Free {
-            self.free_area(area, part, width, window, cx).into_any_element()
+            self.free_area(area, part, width, window, cx).test_support().into_any_element()
         } else {
             self.columns(area, part, width, window, cx).into_any_element()
         };
@@ -464,11 +468,10 @@ impl DeckView {
                 strip * 2.,
                 cx,
             );
-            column = column.child(if col.is_empty() {
-                zone.min_h(px(full)).border_1().border_color(c.border_variant)
-            } else {
-                zone
-            });
+            column = column.child(
+                if col.is_empty() { zone.min_h(px(full)).border_1().border_color(c.border_variant) } else { zone }
+                    .test_support(),
+            );
             columns = columns.child(column);
         }
         if area.columns.last().is_none_or(|col| !col.is_empty()) && n < decks::MAX_COLUMNS {
@@ -479,7 +482,8 @@ impl DeckView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(note(if n == 0 { "Drop cards here" } else { "New column" }, cx));
+                .child(note(if n == 0 { "Drop cards here" } else { "New column" }, cx))
+                .test_support();
             columns = columns.child(
                 div().flex().flex_col().flex_none().w(px(width)).child(note("", cx).mb_1().min_h(pt(14.))).child(zone),
             );

@@ -569,3 +569,78 @@ fn every_section_takes_added_basics_and_only_the_main_deck_plays_them() -> Resul
     assert_eq!(to_game_deck(&again, &cards)?.stems.len(), deck.main_count());
     Ok(())
 }
+
+/// Checks `text` against the pinned file `name` in `src/`, or writes it
+/// with `UPDATE_PINS=1`: what a deck's layout saves and shows, kept as it
+/// was before the deck builders shared their columns.
+fn pinned(name: &str, text: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(name);
+    if std::env::var_os("UPDATE_PINS").is_some() {
+        std::fs::write(&path, text).unwrap();
+    }
+    let want = std::fs::read_to_string(&path).unwrap();
+    assert!(want == text, "{name} changed; got:\n{text}");
+}
+
+/// Each section's columns (or places) as keys, with each column's heading.
+fn shown_text(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> String {
+    let shown = deck.shown_layout(cards);
+    let mut out = String::new();
+    for part in Part::ALL {
+        let area = shown.area(part);
+        out.push_str(&format!("{part:?} ({:?})\n", area.sort));
+        for col in &area.columns {
+            let head = col.first().and_then(|s| heading(area.sort, s, cards)).unwrap_or_else(|| "-".into());
+            let stacks: Vec<String> = col
+                .iter()
+                .map(|s| format!("{}×{}", keys(&[vec![s.clone()]])[0][0], deck.stack_count(part, s)))
+                .collect();
+            out.push_str(&format!("  [{head}] {}\n", stacks.join(" | ")));
+        }
+        for (slot, x, y) in &area.places {
+            out.push_str(&format!("  @{x},{y} {}\n", keys(&[vec![slot.clone()]])[0][0]));
+        }
+    }
+    out
+}
+
+#[test]
+fn sorts_drags_basics_and_the_saved_layout_are_as_pinned() -> Result<()> {
+    let mut cards = library_cards();
+    cards.insert("SWE:zap".into(), costed("Zap", "{R}", "Instant"));
+    cards.insert("SWE:aard".into(), costed("aardvark", "{R}", "Creature — Aardvark"));
+    cards.insert("NOR:gold".into(), costed("Gold", "{W}{U}", "Creature — Sphinx"));
+    cards.insert("NOR:rock".into(), costed("Rock", "{2}", "Artifact"));
+    let mut deck = library_deck();
+    for key in ["SWE:zap", "SWE:aard", "NOR:gold", "NOR:rock"] {
+        deck.add(Part::Main, key, 2);
+    }
+    deck.add(Part::Main, "SWE:lost", 1);
+    deck.basics.island = 2;
+    deck.add(Part::Sideboard, "NOR:rock", 1);
+    deck.add_slot(Part::Sideboard, &Slot::Basic(0), 1);
+    deck.interest = vec!["1 NOR:owl".into(), "1 SWE:shock".into()];
+    deck.repair_layout(&cards);
+    let mut out = format!("# by cost\n{}", shown_text(&deck, &cards));
+    for part in Part::ALL {
+        deck.sort_area(part, Sort::Color, &cards);
+    }
+    out.push_str(&format!("# by color\n{}", shown_text(&deck, &cards)));
+    deck.place(Part::Main, &Slot::Basic(3), 0, 0, &cards)?;
+    deck.drop_copy(Some(Part::Main), &Slot::Card("SWE:shock".into()), Part::Sideboard, Some((0, 0)), &cards)?;
+    deck.drop_copy(None, &Slot::Card("SWE:giant".into()), Part::Main, Some((9, 0)), &cards)?;
+    deck.place_free(Some(Part::Main), &Slot::Card("NOR:owl".into()), Part::Interest, (300., 40.), &cards)?;
+    out.push_str(&format!("# dragged\n{}", shown_text(&deck, &cards)));
+    deck.add(Part::Main, "SWE:troll", 1);
+    deck.add(Part::Main, "NOR:peak", -4);
+    deck.basics.forest = 3;
+    deck.repair_layout(&cards);
+    out.push_str(&format!("# added\n{}", shown_text(&deck, &cards)));
+    let text = deck.to_toml();
+    out.push_str(&format!("# saved\n{text}"));
+    pinned("decks_layout_pinned.txt", &out);
+    let again = DeckFile::parse(&text)?;
+    assert_eq!(again, deck);
+    assert_eq!(shown_text(&again, &cards), shown_text(&deck, &cards));
+    Ok(())
+}

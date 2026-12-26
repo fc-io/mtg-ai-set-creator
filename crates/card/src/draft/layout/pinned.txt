@@ -1,0 +1,80 @@
+# by cost
+main (Cost)
+  [0] Ornithopter #9 | Ornithopter #125
+  [1] Delver of Secrets #6 | Delver of Secrets #128 | Dark Ritual #10 | Lightning Bolt #5 | Lightning Bolt #131 | Llanowar Elves #11 | Llanowar Elves #133 | Bonesplitter #124 | Sol Ring #2
+  [2] Pacifism #7 | Pacifism #127 | Druid Class #122
+  [3] Kabuto Moth #8 | Kabuto Moth #130 | Divination #129 | Bonecrusher Giant #0 | Bonecrusher Giant #120
+  [4] Fire #1
+  [5] Serra Angel #121 | Kashi-Tribe Warriors #12 | Kashi-Tribe Warriors #132 | Venerable Kumo #13 | Turn #3
+  [6+] Moss Kami #4 | Moss Kami #126 | Destined #123
+  [Lands] Island #14 | Island #134 | Island (basic) | Mountain (basic)
+sideboard (Cost)
+  [0] Ornithopter #245 | Ornithopter #373 | Ornithopter #605
+  [1] Bushi Tenderfoot #241 | Bushi Tenderfoot #602 | Student of Warfare #480 | Delver of Secrets #250 | Delver of Secrets #370 | Delver of Secrets #604 | Dark Ritual #248 | Dark Ritual #484 | Dark Ritual #608 | Lightning Bolt #251 | Lightning Bolt #371 | Lightning Bolt #493 | Llanowar Elves #253 | Llanowar Elves #485 | Llanowar Elves #607 | Bonesplitter #244 | Bonesplitter #366 | Bonesplitter #488 | Sol Ring #361 | Sol Ring #481
+  [2] Pacifism #249 | Pacifism #369 | Pacifism #491 | Pacifism #613 | Counterspell #243 | Druid Class #362
+  [3] Kabuto Moth #252 | Kabuto Moth #372 | Kabuto Moth #492 | Kabuto Moth #612 | Divination #365 | Divination #487 | Divination #609 | Valakut Awakening #600
+  [4] Avalanche Riders #242 | Avalanche Riders #363 | Fire #482
+  [5] Serra Angel #483 | Kashi-Tribe Warriors #364 | Kashi-Tribe Warriors #486 | Kashi-Tribe Warriors #606 | Venerable Kumo #247 | Venerable Kumo #367 | Venerable Kumo #489 | Venerable Kumo #611 | Turn #601
+  [6+] Bruna, the Fading Light #240 | Shivan Dragon #360 | Moss Kami #246 | Moss Kami #368 | Moss Kami #490 | Moss Kami #610 | Destined #603
+  [Lands] Island #254 | Island #374 | Island #494 | Island #614
+# by color
+main (Color)
+  [White] Pacifism #7 | Pacifism #127 | Kabuto Moth #8 | Kabuto Moth #130 | Serra Angel #121
+  [Blue] Delver of Secrets #6 | Delver of Secrets #128 | Divination #129
+  [Black] Dark Ritual #10
+  [Red] Lightning Bolt #5 | Lightning Bolt #131 | Bonecrusher Giant #0 | Bonecrusher Giant #120
+  [Green] Llanowar Elves #11 | Llanowar Elves #133 | Druid Class #122 | Kashi-Tribe Warriors #12 | Kashi-Tribe Warriors #132 | Venerable Kumo #13 | Moss Kami #4 | Moss Kami #126
+  [Multicolor] Fire #1 | Turn #3 | Destined #123
+  [Colorless] Ornithopter #9 | Ornithopter #125 | Bonesplitter #124 | Sol Ring #2
+  [Lands] Island #14 | Island #134 | Island (basic) | Mountain (basic)
+sideboard (Color)
+  [White] Bushi Tenderfoot #241 | Bushi Tenderfoot #602 | Student of Warfare #480 | Pacifism #249 | Pacifism #369 | Pacifism #491 | Pacifism #613 | Kabuto Moth #252 | Kabuto Moth #372 | Kabuto Moth #492 | Kabuto Moth #612 | Serra Angel #483 | Bruna, the Fading Light #240
+  [Blue] Delver of Secrets #250 | Delver of Secrets #370 | Delver of Secrets #604 | Counterspell #243 | Divination #365 | Divination #487 | Divination #609
+  [Black] Dark Ritual #248 | Dark Ritual #484 | Dark Ritual #608
+  [Red] Lightning Bolt #251 | Lightning Bolt #371 | Lightning Bolt #493 | Valakut Awakening #600 | Avalanche Riders #242 | Avalanche Riders #363 | Shivan Dragon #360
+  [Green] Llanowar Elves #253 | Llanowar Elves #485 | Llanowar Elves #607 | Druid Class #362 | Kashi-Tribe Warriors #364 | Kashi-Tribe Warriors #486 | Kashi-Tribe Warriors #606 | Venerable Kumo #247 | Venerable Kumo #367 | Venerable Kumo #489 | Venerable Kumo #611 | Moss Kami #246 | Moss Kami #368 | Moss Kami #490 | Moss Kami #610
+  [Multicolor] Fire #482 | Turn #601 | Destined #603
+  [Colorless] Ornithopter #245 | Ornithopter #373 | Ornithopter #605 | Bonesplitter #244 | Bonesplitter #366 | Bonesplitter #488 | Sol Ring #361 | Sol Ring #481
+  [Lands] Island #254 | Island #374 | Island #494 | Island #614
+# dragged
+main (Custom)
+  [-] Island (basic) | Pacifism #7 | Pacifism #127 | Kabuto Moth #8 | Kabuto Moth #130 | Serra Angel #121
+  [-] Delver of Secrets #6 | Delver of Secrets #128 | Divination #129
+  [-] Dark Ritual #10 | Delver of Secrets #250
+  [-] Lightning Bolt #131 | Bonecrusher Giant #0 | Bonecrusher Giant #120
+  [-] Llanowar Elves #11 | Llanowar Elves #133 | Druid Class #122 | Kashi-Tribe Warriors #12 | Kashi-Tribe Warriors #132 | Venerable Kumo #13 | Moss Kami #4 | Moss Kami #126
+  [-] Fire #1 | Destined #123
+  [-] Ornithopter #9 | Ornithopter #125 | Bonesplitter #124 | Sol Ring #2
+  [-] Island #14 | Island #134 | Mountain (basic)
+  [-] Lightning Bolt #5
+sideboard (Custom)
+  [-] Bushi Tenderfoot #241 | Bushi Tenderfoot #602 | Student of Warfare #480 | Pacifism #249 | Pacifism #369 | Pacifism #491 | Pacifism #613 | Kabuto Moth #252 | Kabuto Moth #372 | Kabuto Moth #492 | Kabuto Moth #612 | Serra Angel #483 | Bruna, the Fading Light #240
+  [-] Turn #3 | Delver of Secrets #370 | Delver of Secrets #604 | Counterspell #243 | Divination #365 | Divination #487 | Divination #609
+  [-] Dark Ritual #248 | Dark Ritual #484 | Dark Ritual #608
+  [-] Lightning Bolt #251 | Lightning Bolt #371 | Lightning Bolt #493 | Valakut Awakening #600 | Avalanche Riders #242 | Avalanche Riders #363 | Shivan Dragon #360
+  [-] Llanowar Elves #253 | Llanowar Elves #485 | Llanowar Elves #607 | Druid Class #362 | Kashi-Tribe Warriors #364 | Kashi-Tribe Warriors #486 | Kashi-Tribe Warriors #606 | Venerable Kumo #247 | Venerable Kumo #367 | Venerable Kumo #489 | Venerable Kumo #611 | Moss Kami #246 | Moss Kami #368 | Moss Kami #490 | Moss Kami #610
+  [-] Fire #482 | Turn #601 | Destined #603
+  [-] Ornithopter #245 | Ornithopter #373 | Ornithopter #605 | Bonesplitter #244 | Bonesplitter #366 | Bonesplitter #488 | Sol Ring #361 | Sol Ring #481
+  [-] Island #254 | Island #374 | Island #494 | Island #614
+# added
+main (Custom)
+  [-] Island (basic) | Pacifism #7 | Pacifism #127 | Kabuto Moth #8 | Kabuto Moth #130 | Serra Angel #121 | Forest (basic)
+  [-] Delver of Secrets #6 | Delver of Secrets #128 | Divination #129
+  [-] Dark Ritual #10 | Delver of Secrets #250
+  [-] Lightning Bolt #131 | Bonecrusher Giant #0 | Bonecrusher Giant #120
+  [-] Llanowar Elves #11 | Llanowar Elves #133 | Druid Class #122 | Kashi-Tribe Warriors #12 | Kashi-Tribe Warriors #132 | Venerable Kumo #13 | Moss Kami #4 | Moss Kami #126
+  [-] Fire #1 | Destined #123
+  [-] Ornithopter #9 | Ornithopter #125 | Bonesplitter #124 | Sol Ring #2
+  [-] Island #14 | Island #134 | Mountain (basic)
+  [-] Lightning Bolt #5 | Student of Warfare #480
+sideboard (Custom)
+  [-] Bushi Tenderfoot #241 | Bushi Tenderfoot #602 | Pacifism #249 | Pacifism #369 | Pacifism #491 | Pacifism #613 | Kabuto Moth #252 | Kabuto Moth #372 | Kabuto Moth #492 | Kabuto Moth #612 | Serra Angel #483 | Bruna, the Fading Light #240
+  [-] Turn #3 | Delver of Secrets #370 | Delver of Secrets #604 | Counterspell #243 | Divination #365 | Divination #487 | Divination #609
+  [-] Dark Ritual #248 | Dark Ritual #484 | Dark Ritual #608
+  [-] Lightning Bolt #251 | Lightning Bolt #371 | Lightning Bolt #493 | Valakut Awakening #600 | Avalanche Riders #242 | Avalanche Riders #363 | Shivan Dragon #360
+  [-] Llanowar Elves #253 | Llanowar Elves #485 | Llanowar Elves #607 | Druid Class #362 | Kashi-Tribe Warriors #364 | Kashi-Tribe Warriors #486 | Kashi-Tribe Warriors #606 | Venerable Kumo #247 | Venerable Kumo #367 | Venerable Kumo #489 | Venerable Kumo #611 | Moss Kami #246 | Moss Kami #368 | Moss Kami #490 | Moss Kami #610
+  [-] Fire #482 | Turn #601 | Destined #603
+  [-] Ornithopter #245 | Ornithopter #373 | Ornithopter #605 | Bonesplitter #244 | Bonesplitter #366 | Bonesplitter #488 | Sol Ring #361 | Sol Ring #481
+  [-] Island #254 | Island #374 | Island #494 | Island #614
+# saved
+{"main":{"sort":"custom","columns":[["Island",7,127,8,130,121,"Forest"],[6,128,129],[10,250],[131,0,120],[11,133,122,12,132,13,4,126],[1,123],[9,125,124,2],[14,134,"Mountain"],[5,480]]},"sideboard":{"sort":"custom","columns":[[241,602,249,369,491,613,252,372,492,612,483,240],[3,370,604,243,365,487,609],[248,484,608],[251,371,493,600,242,363,360],[253,485,607,362,364,486,606,247,367,489,611,246,368,490,610],[482,601,603],[245,373,605,244,366,488,361,481],[254,374,494,614]]}}

@@ -5,7 +5,7 @@
 //! Remove One; a card in Replay: Follow This Copy (Booster), Edit Card.
 //! Edit Card opens the card's current file and never changes the draft.
 use super::*;
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 
 /// What was right-clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,7 +100,12 @@ impl DraftView {
 
     /// `el` with `target`'s right-click menu, its items worked out when
     /// it opens.
-    pub(crate) fn with_menu(&self, el: Stateful<Div>, target: Target, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn with_menu(
+        &self,
+        el: impl ContextMenuExt + IntoElement + 'static,
+        target: Target,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let this = cx.entity().downgrade();
         el.context_menu(move |mut menu, _, cx| {
             let Some(view) = this.upgrade() else { return menu };

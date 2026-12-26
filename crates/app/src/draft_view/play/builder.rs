@@ -119,11 +119,16 @@ impl DraftView {
             cx,
         );
         let strip = (width * 0.17).max(21.);
-        let group = SharedString::from(format!("deck-tile-{key}"));
+        let name = match slot {
+            Slot::Card(id) => id.to_string(),
+            Slot::Basic(i) => format!("~basic/{i}"),
+        };
+        let group = SharedString::from(format!("deck-tile-{}-{name}", if main { "main" } else { "side" }));
         let this = cx.entity().downgrade();
         let drag = Drag { draft: d.id.clone(), slot };
         let tile = div()
-            .id(("deck-tile", key))
+            .id(group.clone())
+            .test_support()
             .group(group.clone())
             .relative()
             .w(px(width))
@@ -249,6 +254,7 @@ impl DraftView {
                     area.sort == sort,
                     move |v, cx| v.sort_area(main, sort, cx),
                 )
+                .test_support()
                 .px_2(),
             );
         }
@@ -274,8 +280,9 @@ impl DraftView {
             }
             let zone =
                 self.drop_zone((if main { "main-end" } else { "side-end" }, ci), (main, ci, col.len()), strip * 2., cx);
-            column =
-                column.child(if col.is_empty() { zone.min_h(px(full)).border_color(c.border_variant) } else { zone });
+            column = column.child(
+                if col.is_empty() { zone.min_h(px(full)).border_color(c.border_variant) } else { zone }.test_support(),
+            );
             columns = columns.child(column);
         }
         if trailing {
@@ -285,7 +292,8 @@ impl DraftView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(note(if n == 0 { "Drop cards here" } else { "New column" }, cx).text_center().px_1());
+                .child(note(if n == 0 { "Drop cards here" } else { "New column" }, cx).text_center().px_1())
+                .test_support();
             // An empty area's only column is wide enough for its words.
             let wide = if n == 0 { width.max(170.) } else { width };
             columns = columns.child(
@@ -357,19 +365,25 @@ impl DraftView {
         let n = b.main.len() + added;
         let bodies = b.main.iter().filter(|&&id| card::stats::is_creature(d.deal.card(id))).count();
         let mut controls = row()
-            .child(button(cx, "suggest", "Suggest lands", false, |v, cx| {
-                v.hand.clear();
-                v.change(cx, |d| {
-                    d.working.basics = deck::suggest(d, &d.working.main);
+            .child(
+                button(cx, "suggest", "Suggest lands", false, |v, cx| {
+                    v.hand.clear();
+                    v.change(cx, |d| {
+                        d.working.basics = deck::suggest(d, &d.working.main);
+                        Ok(())
+                    })
+                })
+                .test_support(),
+            )
+            .child(
+                button(cx, "hand", "Draw seven", false, |v, _| {
+                    if let Some(d) = &v.current {
+                        v.hand = opening(d);
+                    }
                     Ok(())
                 })
-            }))
-            .child(button(cx, "hand", "Draw seven", false, |v, _| {
-                if let Some(d) = &v.current {
-                    v.hand = opening(d);
-                }
-                Ok(())
-            }));
+                .test_support(),
+            );
         if d.complete() {
             if b.main.is_empty() && b.basics == [0; 5] {
                 controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| {
@@ -403,11 +417,19 @@ impl DraftView {
             lands = lands.child(
                 row()
                     .gap_1()
-                    .child(button(cx, ("minus", i), "−", false, move |v, cx| {
-                        v.edit_deck(cx, |b| b.basics[i] = b.basics[i].saturating_sub(1))
-                    }))
+                    .child(
+                        button(cx, ("basic-minus-main", i), "−", false, move |v, cx| {
+                            v.edit_deck(cx, |b| b.basics[i] = b.basics[i].saturating_sub(1))
+                        })
+                        .test_support(),
+                    )
                     .child(format!("{} {basic}", b.basics[i]))
-                    .child(button(cx, ("plus", i), "+", false, move |v, cx| v.edit_deck(cx, |b| b.basics[i] += 1))),
+                    .child(
+                        button(cx, ("basic-plus-main", i), "+", false, move |v, cx| {
+                            v.edit_deck(cx, |b| b.basics[i] += 1)
+                        })
+                        .test_support(),
+                    ),
             );
         }
         let mut summary = panel(cx)
