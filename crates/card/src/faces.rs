@@ -175,6 +175,14 @@ impl CardLayout {
         }
     }
 
+    /// [`CardLayout::name`] for a reader that plays by it (a bot,
+    /// Cockatrice): the planeswalker layout only picks the frame, and the
+    /// type line says whether the card is a planeswalker, so it is
+    /// `"normal"`, as a planeswalker without a `layout` is.
+    pub fn rules_name(self) -> &'static str {
+        if self == CardLayout::Planeswalker { "normal" } else { self.name() }
+    }
+
     /// Whether each face is a side of its own (front and back), not two
     /// parts of one side.
     pub fn double_faced(self) -> bool {

@@ -235,7 +235,8 @@ impl Criterion {
                                   white-blue cards); including: any of the chosen colors. Multicolor, colorless and land add those cards."
                 .into(),
             Criterion::Rarity => "Cards of any chosen rarity.".into(),
-            Criterion::CardType => "Cards with any chosen word in their type line (a face's too) or that layout. \
+            Criterion::CardType => "Cards with any chosen word in their type line (a face's too), or with that \
+                                    layout (split, adventure, …; a frame, as a planeswalker's, isn't a type). \
                                     Tokens, sagas, double-faced cards and the like show once the set has one."
                 .into(),
             Criterion::ManaValue => "Cards whose mana value is in the range (lands and tokens count as 0).".into(),

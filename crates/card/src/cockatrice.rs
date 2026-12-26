@@ -299,7 +299,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
         main,
         // The frame override is visual. Even a real planeswalker is a
         // normal single-sided card in Cockatrice.
-        layout: if layout == CardLayout::Planeswalker { "normal" } else { layout.name() },
+        layout: layout.rules_name(),
         side: "front",
         related: None,
         token,

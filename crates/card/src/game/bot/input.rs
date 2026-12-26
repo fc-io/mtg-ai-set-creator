@@ -43,7 +43,7 @@ pub(super) fn card_data(card: &Card) -> Value {
     match faces.len() {
         0 => json!({"name": card.name}),
         1 => faces.remove(0),
-        _ => json!({"layout": card.card_layout().name(), "faces": faces}),
+        _ => json!({"layout": card.card_layout().rules_name(), "faces": faces}),
     }
 }
 

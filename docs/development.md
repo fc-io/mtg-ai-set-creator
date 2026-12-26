@@ -850,7 +850,9 @@ the mana cost (`including`: any of the chosen colors; `exactly`: those
 colors and no others), the multicolor, colorless (nonland) and land
 toggles OR-ed with them; rarities; type words, matched against the type
 line's words (a face's too) or the card's layout (`Card::card_layout`), so
-`token`, `saga` and `adventure` work, and the Filters tab offers the words
+`token`, `split` and `adventure` work (a layout named as a type,
+`planeswalker`, `battle`, `saga` or `class`, or as a custom type of the
+set, is only a frame: the type line decides those), and the Filters tab offers the words
 some card has (`filter::type_words`); a mana value range; lints (the
 worst lint, or any warning); art (`card::art_missing::needs_art`, as the
 art batch decides); rules text (`RulesFilter`: vanilla, French vanilla or

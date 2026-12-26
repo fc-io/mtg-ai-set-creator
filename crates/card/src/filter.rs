@@ -15,7 +15,8 @@
 //! default: its colors are all of the chosen ones, no more); the multicolor, colorless and
 //! land toggles add those cards. Types match a word of the type line
 //! ("creature", "token", "saga"), a face's, or the card's layout
-//! (`adventure`, `transform`, …).
+//! (`adventure`, `transform`, …; a layout named as a type, such as
+//! `planeswalker`, is only a frame and never counts).
 //!
 //! Type, color and mana value judge a card together, by its costs
 //! ([`CostMode`]; Card's mana cost only is the default): with Each face and a type word chosen, a card passes when
@@ -247,7 +248,18 @@ fn has_type(card: &Card, word: &str) -> bool {
             && !has_type(card, "battle")
             && !(0..card.face_count()).any(|ix| card.definition(ix).is_some());
     }
-    type_lines(card).any(|line| line_has(card, line, word)) || card.card_layout().name() == word
+    type_lines(card).any(|line| line_has(card, line, word)) || is_layout(card, word)
+}
+
+/// Layouts named as a type a type line says. Only the line decides those:
+/// a Rune with `layout = "planeswalker"` is drawn on that frame and is no
+/// planeswalker.
+const TYPED_LAYOUTS: [&str; 4] = ["planeswalker", "battle", "saga", "class"];
+
+/// Whether `word` names the card's layout (`adventure`, `split`, `token`,
+/// …), and isn't a type: one of [`TYPED_LAYOUTS`] or a type of the set's.
+fn is_layout(card: &Card, word: &str) -> bool {
+    !TYPED_LAYOUTS.contains(&word) && card.types.get(word).is_none() && card.card_layout().name() == word
 }
 
 fn type_lines(card: &Card) -> impl Iterator<Item = &str> {
@@ -260,7 +272,7 @@ fn front_has_type(card: &Card, word: &str) -> bool {
     if word == OTHER_TYPE {
         return card.face(0).is_some_and(|front| face_has_type(&front, word));
     }
-    line_has(card, card.type_line.as_deref().unwrap_or(""), word) || card.card_layout().name() == word
+    line_has(card, card.type_line.as_deref().unwrap_or(""), word) || is_layout(card, word)
 }
 
 fn line_has(card: &Card, line: &str, word: &str) -> bool {

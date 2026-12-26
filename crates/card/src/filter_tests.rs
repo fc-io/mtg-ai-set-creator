@@ -317,3 +317,29 @@ fn rules_text_picks_vanilla_french_vanilla_or_any_text() {
     assert_eq!(saved.trim(), "rules_text = \"french_vanilla\"");
     assert_eq!(toml::from_str::<CardFilter>(&saved).unwrap(), french);
 }
+
+/// A layout named as a type decides nothing: the type line does. The
+/// layouts that are no type of their own still match by their name.
+#[test]
+fn a_type_word_is_read_from_the_type_line_never_the_layout() {
+    let with = |layout: &str, type_line: &str| {
+        let mut card = card("X", "{2}", type_line, "common");
+        card.layout = (!layout.is_empty()).then(|| layout.to_string());
+        card
+    };
+    for costs in [CostMode::Card, CostMode::EachFace] {
+        let passes = |card: &Card, word: &str| {
+            CardFilter { types: vec![word.into()], costs, ..Default::default() }.matches(card, Facts::default())
+        };
+        for word in ["planeswalker", "battle", "saga", "class"] {
+            assert!(!passes(&with(word, "Artifact"), word), "{word} by its frame, {costs:?}");
+            // By the type line, with and without the layout written.
+            let line = format!("Enchantment {word}");
+            assert!(passes(&with("", &line), word) && passes(&with(word, &line), word), "{word}, {costs:?}");
+        }
+        for word in ["token", "adventure", "transform", "modal_dfc", "split", "flip", "meld", "leveler"] {
+            assert!(passes(&with(word, "Creature — Elf"), word), "{word}, {costs:?}");
+        }
+        assert!(passes(&with("", "Token Creature — Elf"), "token"));
+    }
+}

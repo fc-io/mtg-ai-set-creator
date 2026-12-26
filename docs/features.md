@@ -830,6 +830,11 @@ adds 10 more, and it follows every new commit
   file tree, Cards overview and the overviews (both sides) follow
   it, and with a type picked the Creature and Mana cost overviews say
   under their legend how they count.
+- **Card types** are read from the type line: a
+  [custom type](card-types.md#custom-card-types)'s card drawn on the
+  planeswalker frame (`layout = "planeswalker"`) is found by its own
+  type, not under Planeswalker. Adventure, split, transform, modal
+  double-faced and token also find cards by that layout.
 - A set whose filter was saved before **Exactly** and **Card's mana cost
   only** were the defaults opens with them.
 - **Rules text**, in Magic's own terms: **Any**; **Has rules text**;

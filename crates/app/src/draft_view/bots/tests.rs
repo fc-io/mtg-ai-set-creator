@@ -397,3 +397,14 @@ fn a_draft_asks_with_its_thinking_level_and_speed() {
     let odd = Draft { effort: Some("galaxy".into()), speed: Some("warp".into()), ..plain };
     assert_eq!(choose_for(&odd, None, all), Some(choice));
 }
+
+/// The bots play by the type line: a Rune on the planeswalker frame isn't
+/// sent as a planeswalker.
+#[test]
+fn a_frame_is_not_sent_as_a_type() {
+    let card = |text: &str| Card::from_toml(text).unwrap();
+    let rune = card("name = \"Stone\"\ntype_line = \"Rune\"\nlayout = \"planeswalker\"\n");
+    assert_eq!(visible_card(1, &rune)["layout"], "normal");
+    let split = card("name = \"Fire\"\ntype_line = \"Instant\"\nlayout = \"split\"\n");
+    assert_eq!(visible_card(1, &split)["layout"], "split");
+}

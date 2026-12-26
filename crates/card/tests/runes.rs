@@ -1,4 +1,4 @@
-use card::filter::{CardFilter, Facts, OTHER_TYPE, type_words};
+use card::filter::{ALL_CUSTOM_TYPES, CardFilter, CostMode, Facts, MAIN_TYPES, OTHER_TYPE, type_words};
 use card::fresh::{FreshField, FreshRequest, strip};
 use card::missing::missing_fields;
 use card::{Card, CardLayout, Frame, lang, lint};
@@ -125,4 +125,29 @@ fn old_counter_files_remain_editable_but_new_cards_use_galder() {
     assert!(has_lint(&both, "counter-ambiguous"));
     let stripped = strip(&format!("{source}galder=4"), request).unwrap();
     assert!(!stripped.contains("strength") && !stripped.contains("galder"));
+}
+
+/// Björketorpsstenen: `layout = "planeswalker"` picks the frame, the type
+/// line says what the card is.
+#[test]
+fn a_rune_on_the_planeswalker_frame_is_no_planeswalker_in_the_filter() {
+    let stone = Card::from_toml(
+        "name = \"The Stone\"\nmana_cost = \"{R}\"\ntype_line = \"Rune\"\ngalder = 4\nlayout = \"planeswalker\"\n",
+    )
+    .unwrap();
+    let jace =
+        Card::from_toml("name = \"Jace\"\ntype_line = \"Legendary Planeswalker — Jace\"\nloyalty = 3\n").unwrap();
+    for costs in [CostMode::Card, CostMode::EachFace] {
+        let passes = |card: &Card, word: &str| {
+            CardFilter { types: vec![word.into()], costs, ..Default::default() }.matches(card, Facts::default())
+        };
+        assert!(!passes(&stone, "planeswalker"), "{costs:?}");
+        assert!(passes(&stone, "rune") && passes(&stone, ALL_CUSTOM_TYPES), "{costs:?}");
+        assert!(!passes(&stone, OTHER_TYPE), "{costs:?}");
+        assert!(passes(&jace, "planeswalker") && !passes(&jace, "rune"), "{costs:?}");
+    }
+    assert_eq!(&type_words([&stone])[MAIN_TYPES.len()..], [ALL_CUSTOM_TYPES, "rune"]);
+    // Nor in the counts, nor to the bots.
+    assert_eq!(card::stats::CardType::all_of(&stone), [card::stats::CardType::Other]);
+    assert_eq!(stone.card_layout().rules_name(), "normal");
 }

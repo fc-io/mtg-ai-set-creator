@@ -212,7 +212,7 @@ fn visible_card(id: usize, card: &Card) -> Value {
             data
         })
         .collect();
-    json!({"id": id, "layout": card.card_layout().name(), "faces": faces})
+    json!({"id": id, "layout": card.card_layout().rules_name(), "faces": faces})
 }
 
 fn mentions(rules: &str, name: &str) -> bool {
