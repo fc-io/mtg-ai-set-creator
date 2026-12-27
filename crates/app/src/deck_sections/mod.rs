@@ -1,8 +1,9 @@
 //! A deck's sections, as both deck builders draw them: Limited's main deck
 //! and sideboard (`draft_view::play::builder`) and a constructed deck's
 //! main deck, sideboard and cards of interest (`deck_view::area`). Each
-//! section is a panel with its title, count and sort buttons, the main
-//! deck's land icons ([`lands`]), and a row of columns of overlapping cards
+//! section is a panel with a top row ([`header`]: its title, count and
+//! Sort dropdown, the main deck's land icons ([`lands`]) and Suggest
+//! Lands), and a row of columns of overlapping cards
 //! (each card's title shows, the last one whole), or (**Free**) cards
 //! placed anywhere ([`free`]). A card is dragged up or down a column, to
 //! another column, under a column's last card, to the empty column at the
@@ -22,9 +23,12 @@ use gpui_kit::*;
 use std::path::PathBuf;
 
 mod free;
+mod header;
 mod lands;
+#[cfg(test)]
+pub(crate) mod test_row;
 pub(crate) use free::FreeBounds;
-pub(crate) use lands::land_icons;
+pub(crate) use header::{Header, header};
 
 /// A stack being dragged: from the draft or deck `owner` (the one open
 /// when the drag started), the section `from` (`None`: from elsewhere, a land icon: one more).
@@ -56,8 +60,6 @@ pub(crate) struct Look {
     pub ghost_at_grab: bool,
     /// An empty section's only column is at least this wide, for its words.
     pub empty_width: f32,
-    /// A section arranged by hand says so beside its sort buttons.
-    pub custom_note: bool,
 }
 
 /// A deck builder that draws its sections with this module.
@@ -130,14 +132,10 @@ pub(crate) trait Sections: Render + Sized {
     fn add_basics(&mut self, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()>;
     /// Shows what went wrong.
     fn fail(&mut self, err: anyhow::Error);
-    /// The builder's small button.
-    fn button(
-        cx: &Context<Self>,
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        active: bool,
-        action: impl Fn(&mut Self, &mut Context<Self>) -> Result<()> + 'static,
-    ) -> Stateful<Div>;
+    /// Fills the main deck's basic lands up, by its spells.
+    fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()>;
+    /// A button is about to act: clears what the last one said.
+    fn acting(&mut self);
     /// Where each free section was last drawn, for a drop's place: a
     /// builder with free sections keeps it.
     fn free_bounds(&self) -> Option<&FreeBounds> {
@@ -349,35 +347,11 @@ pub(crate) fn columns<V: Sections>(
     row
 }
 
-/// A section's title line: its name and count, the sort buttons
-/// (`choices`, each with its label) and, from the builder, `extra`.
-pub(crate) fn header<V: Sections>(
-    title: String,
-    part: V::Part,
-    sort: Sort,
-    choices: &[(&'static str, Sort)],
-    cx: &mut Context<V>,
-) -> Div {
-    let title = div().text_size(pt(V::LOOK.title_size)).font_weight(FontWeight::SEMIBOLD).child(title);
-    let mut header = crate::ui::row().child(title).child(note("Sort", cx));
-    for (i, &(label, choice)) in choices.iter().enumerate() {
-        let id = (SharedString::from(format!("sort-{}", V::part_id(part))), i);
-        let button = V::button(cx, id, label, sort == choice, move |v, cx| v.sort_section(part, choice, cx));
-        header = header.child(button.px_2().test_support());
-    }
-    if V::LOOK.custom_note && sort == Sort::Custom {
-        // Arranged by dragging: a state, not another choice.
-        header = header.child(note("Custom order", cx).italic().ml_2());
-    }
-    header
-}
-
-/// A section's panel: `header`, the main deck's land icons, `body`; a card dropped on it
-/// anywhere else goes where the section puts it.
+/// A section's panel: `header`, `body`; a card dropped on it anywhere else
+/// goes where the section puts it.
 pub(crate) fn section<V: Sections>(
     part: V::Part,
-    header: Div,
-    lands: Option<Div>,
+    header: AnyElement,
     body: AnyElement,
     cx: &mut Context<V>,
 ) -> AnyElement {
@@ -386,7 +360,6 @@ pub(crate) fn section<V: Sections>(
         .id(SharedString::from(format!("{pid}-area")))
         .debug_selector(move || format!("deck-area {pid}"))
         .child(header)
-        .children(lands)
         .child(body)
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
             let result = v.drop_drag(drag, part, At::Section, window, cx);

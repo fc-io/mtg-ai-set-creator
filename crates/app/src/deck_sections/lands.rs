@@ -15,8 +15,15 @@ use gpui_kit::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// An icon's size, in points at 100%.
-const SIZE: f32 = 32.;
+/// Around an icon's image: its padding and border, in points at 100%.
+const PADDING: f32 = 1.;
+/// Between the icons, in points at 100%.
+const GAP: f32 = 2.;
+
+/// How wide the row of icons is, each `size` points at 100%.
+pub(super) fn row_width(size: f32, zoom: f32) -> f32 {
+    5. * (size * zoom + 2. * PADDING * zoom + 2.) + 4. * GAP * zoom
+}
 
 /// The icons in WUBRG order, as [`BASICS`].
 const ICONS: [&[u8]; 5] = [
@@ -64,21 +71,22 @@ pub(crate) fn menu_items(index: usize, name: &str, count: usize) -> Vec<Option<(
     items
 }
 
-/// The row of icons for `part`, the main deck, whose cards are `width`
-/// wide.
-pub(crate) fn land_icons<V: Sections>(
+/// The row of icons, each `size` points at 100%, for `part`, the main deck,
+/// whose cards are `width` wide.
+pub(super) fn land_icons<V: Sections>(
     v: &V,
     part: V::Part,
     width: f32,
+    size: f32,
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> Div {
     let c = theme::colors(cx);
     let z = crate::zoom::get(cx);
     let scale = window.scale_factor();
-    let pixels = (SIZE * z * scale).round().max(1.);
+    let pixels = (size * z * scale).round().max(1.);
     let (names, counts) = v.added_basics();
-    let mut row = crate::ui::row().gap_1();
+    let mut row = div().flex().flex_none().items_center().gap(px(GAP * z));
     for (i, name) in names.into_iter().enumerate() {
         let this = cx.entity().downgrade();
         let tip = SharedString::from(format!(
@@ -89,7 +97,7 @@ pub(crate) fn land_icons<V: Sections>(
         let el = div()
             .id((SharedString::from("land-icon"), i))
             .flex_none()
-            .p(px(2. * z))
+            .p(px(PADDING * z))
             .rounded_full()
             .border_1()
             .border_color(transparent_black())
@@ -118,7 +126,7 @@ pub(crate) fn land_icons<V: Sections>(
     }
     // A land let go over the icons goes back: a click whose pointer slipped
     // adds nothing. A card goes where the section puts it.
-    div().flex().child(row.id("land-icons").on_drop(cx.listener(
+    div().flex().flex_none().child(row.id("land-icons").on_drop(cx.listener(
         move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
             if drag.from.is_some() {
                 let result = v.drop_drag(drag, part, At::Section, window, cx);

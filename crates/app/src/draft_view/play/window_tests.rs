@@ -1,8 +1,9 @@
 //! The deck builder's area in a window, worked with the mouse as a person
-//! would: the sort buttons, drags within and between columns, to a new
+//! would: the Sort dropdowns, drags within and between columns, to a new
 //! column and to the sideboard, double-clicks, the land icons and their
 //! menu.
 use super::super::DraftView;
+use crate::deck_sections::test_row::{main_row, pick_sort};
 use card::draft::layout::{Slot, Sort};
 use card::draft::{self, Draft};
 use gpui_kit::test::TestWindowExt as _;
@@ -68,12 +69,12 @@ fn the_deck_area_sorts_and_takes_drags_by_mouse(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (window, mut cx) = builder(cx, folder.path());
     let cx = &mut cx;
-    // The sort buttons.
-    click(cx, ("sort-main", 1usize));
+    // The Sort dropdowns.
+    pick_sort(cx, "main", 1);
     assert_eq!(draft(window, cx).layout.main.sort, Sort::Color);
-    click(cx, ("sort-side", 1usize));
+    pick_sort(cx, "side", 1);
     assert_eq!(draft(window, cx).layout.side.sort, Sort::Color);
-    click(cx, ("sort-main", 0usize));
+    pick_sort(cx, "main", 0);
     let d = draft(window, cx);
     assert_eq!(d.layout.main.sort, Sort::Cost);
     // A card dragged onto another lands before it; the area is custom.
@@ -104,8 +105,8 @@ fn the_deck_area_sorts_and_takes_drags_by_mouse(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.double_click(tile(false, last), cx));
     draw(cx);
     assert!(draft(window, cx).working.main.contains(&id));
-    // Suggest lands and Draw seven.
-    click(cx, "suggest");
+    // Suggest Lands and Draw seven.
+    click(cx, "suggest-lands");
     let d = draft(window, cx);
     assert_eq!(d.working.main.len() + d.working.basics.iter().sum::<usize>(), 40);
     click(cx, "hand");
@@ -179,4 +180,31 @@ fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
     // Saved, and read back.
     let d = draft(window, cx);
     assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
+}
+
+#[gpui_kit::test]
+fn the_main_decks_top_row_is_one_line_at_any_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let mut at = |width: f32| {
+        cx.simulate_resize(size(px(width), px(4000.)));
+        main_row(cx)
+    };
+    for width in [1900., 1440., 1000.] {
+        let row = at(width);
+        assert!(row.one_line && row.height <= px(32.), "{width}: {:?}", row.height);
+        assert!(row.suggest.size.width > px(60.), "Suggest Lands in words");
+    }
+    let sort = at(1440.).sort.size.width;
+    // Arranged by hand, the dropdown says so, wider than "Mana value".
+    let columns = draft(window, cx).layout.main.columns;
+    drag(cx, tile(true, columns[1][0]), tile(true, columns[0][0]));
+    assert_eq!(draft(window, cx).layout.main.sort, Sort::Custom);
+    assert!(main_row(cx).sort.size.width > sort);
+    // Narrower than the window goes: it gives way, still on one line.
+    for width in [700., 600., 500., 420.] {
+        cx.simulate_resize(size(px(width), px(4000.)));
+        assert!(main_row(cx).one_line, "{width}");
+    }
 }

@@ -67,14 +67,18 @@ impl DraftView {
             Ok(())
         })
     }
+    /// The room inside a section, its panel's padding and border left out.
+    fn section_room(&self, window: &Window, cx: &App) -> f32 {
+        self.available(window, cx) - 26. * crate::zoom::get(cx) - 4.
+    }
     /// One width for both areas' columns, so that the widest fits.
     fn column_width(&self, layout: &Layout, window: &Window, cx: &App) -> f32 {
         let z = crate::zoom::get(cx);
         let count = |main: bool| deck_sections::columns_shown(&layout.area(main).columns);
         let n = count(true).max(count(false)).max(6);
-        ((self.available(window, cx) - 26. * z - 4.) / n as f32 - 8. * z).floor().clamp(76., 165.)
+        (self.section_room(window, cx) / n as f32 - 8. * z).floor().clamp(76., 165.)
     }
-    /// A section: its title, count and sort buttons, its columns.
+    /// A section: its top row, its columns.
     fn area(
         &self,
         d: &Draft,
@@ -86,12 +90,18 @@ impl DraftView {
     ) -> AnyElement {
         let area = layout.area(main);
         let cards: usize = area.columns.iter().flatten().map(|&s| self.count(d, main, s)).sum();
-        let title = format!("{} · {cards}", if main { "Main deck" } else { "Sideboard" });
-        let choices = [Sort::Cost, Sort::Color].map(|sort| (sort.label(), sort));
-        let header = deck_sections::header::<Self>(title, main, area.sort, &choices, cx);
+        let header = deck_sections::Header {
+            title: format!("{} · {cards}", if main { "Main deck" } else { "Sideboard" }),
+            short_title: format!("{} · {cards}", if main { "Main" } else { "Sideboard" }),
+            part: main,
+            sort: area.sort,
+            choices: &[Sort::Cost, Sort::Color],
+            room: self.section_room(window, cx),
+            lands: main.then_some(width),
+        };
+        let header = deck_sections::header(self, header, window, cx);
         let body = deck_sections::columns(self, &area.columns, area.sort, main, width, window, cx);
-        let lands = main.then(|| deck_sections::land_icons(self, main, width, window, cx));
-        deck_sections::section(main, header, lands, body.into_any_element(), cx)
+        deck_sections::section(main, header, body.into_any_element(), cx)
     }
     /// How many cards a slot stands for: an added basic's stack is all of them.
     pub(super) fn count(&self, d: &Draft, main: bool, slot: Slot) -> usize {
@@ -147,26 +157,15 @@ impl DraftView {
         let added = b.basics.iter().sum::<usize>();
         let n = b.main.len() + added;
         let bodies = b.main.iter().filter(|&&id| card::stats::is_creature(d.deal.card(id))).count();
-        let mut controls = row()
-            .child(
-                button(cx, "suggest", "Suggest lands", false, |v, cx| {
-                    v.hand.clear();
-                    v.change(cx, |d| {
-                        d.working.basics = deck::suggest(d, &d.working.main);
-                        Ok(())
-                    })
-                })
-                .test_support(),
-            )
-            .child(
-                button(cx, "hand", "Draw seven", false, |v, _| {
-                    if let Some(d) = &v.current {
-                        v.hand = opening(d);
-                    }
-                    Ok(())
-                })
-                .test_support(),
-            );
+        let mut controls = row().child(
+            button(cx, "hand", "Draw seven", false, |v, _| {
+                if let Some(d) = &v.current {
+                    v.hand = opening(d);
+                }
+                Ok(())
+            })
+            .test_support(),
+        );
         if d.complete() {
             if b.main.is_empty() && b.basics == [0; 5] {
                 controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| {
@@ -248,8 +247,7 @@ impl Sections for DraftView {
     /// The main deck (`true`) or the sideboard.
     type Part = bool;
 
-    const LOOK: Look =
-        Look { title_size: 16., ghost_scale: 0.7, ghost_at_grab: true, empty_width: 170., custom_note: true };
+    const LOOK: Look = Look { title_size: 16., ghost_scale: 0.7, ghost_at_grab: true, empty_width: 170. };
 
     fn part_id(main: bool) -> &'static str {
         if main { "main" } else { "side" }
@@ -391,13 +389,15 @@ impl Sections for DraftView {
         self.error = Some(format!("{err:#}"));
     }
 
-    fn button(
-        cx: &Context<Self>,
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        active: bool,
-        action: impl Fn(&mut Self, &mut Context<Self>) -> Result<()> + 'static,
-    ) -> Stateful<Div> {
-        button(cx, id, label, active, action)
+    fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        self.hand.clear();
+        self.change(cx, |d| {
+            d.working.basics = deck::suggest(d, &d.working.main);
+            Ok(())
+        })
+    }
+
+    fn acting(&mut self) {
+        self.notice.clear();
     }
 }

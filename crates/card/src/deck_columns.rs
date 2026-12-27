@@ -30,8 +30,8 @@ pub enum Sort {
 impl Sort {
     pub fn label(self) -> &'static str {
         match self {
-            Sort::Cost => "By mana cost",
-            Sort::Color => "By color",
+            Sort::Cost => "Mana value",
+            Sort::Color => "Color",
             Sort::Custom => "Columns",
             Sort::Free => "Free",
         }

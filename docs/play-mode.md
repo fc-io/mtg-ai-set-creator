@@ -262,20 +262,20 @@ English names.
 Build as you draft in the deck area under the pack; once drafting ends it
 fills the page. The main deck and the sideboard are each a row of columns
 of overlapping cards: every card's title shows, the last one whole.
-**By mana cost** lays an area out in columns 0 to 6+ with lands last;
-**By color** in white, blue, black, red, green, multicolor, colorless and
-lands. Drag a card to move it up or down its column, into another column,
+Each one's **Sort** dropdown lays it out: by **Mana value** in columns 0 to
+6+ with lands last, or by **Color** in white, blue, black, red, green,
+multicolor, colorless and lands. Drag a card to move it up or down its column, into another column,
 into an empty column (there is always one at the end, and a column you
 empty stays until you sort again) or between the main deck and the
 sideboard; a line or a highlight shows where it will land. Any drag makes
-that area's order **Custom order**. Double-click a card to move it between the
+its order **Custom order**, as the dropdown then says. Double-click a card to move it between the
 main deck and the sideboard. New picks go where the area's sort puts them,
 or, in a custom order, at the bottom of its last column with a spell
 (lands join the other lands). The draft file keeps the columns, so
 reopening the draft shows the same layout.
 
-Add ordinary basic lands with the main deck's five **land icons** (the
-mana symbols, white to green), here and in a
+Add ordinary basic lands with the five **land icons** (the mana symbols,
+white to green) in the main deck's top row, here and in a
 [constructed deck](#building-a-deck) alike:
 
 - double-click an icon to add one of its land to the main deck;
@@ -284,7 +284,7 @@ mana symbols, white to green), here and in a
 - right-click it to add 1, 5, 10 or 20, to remove one, or to remove all of
   that land from the main deck.
 
-Or try **Suggest lands**. Added basics appear as one stack per land with
+Or try **Suggest Lands**, beside them. Added basics appear as one stack per land with
 its count, the sideboard's apart from the main deck's; drag a stack to
 another column like any card, or to the other section to move one land
 there, and right-click it to add or remove one. A game deals only the main
@@ -586,7 +586,7 @@ The preview has three sections: the **Main Deck**, the **Sideboard** and
 the **Cards of Interest** (cards to keep in mind for the deck, neither
 played nor sideboarded). Each section:
 
-- lays its cards out by **Mana value** (a column per value, 0 to 6+, then
+- has a **Sort** dropdown that lays its cards out by **Mana value** (a column per value, 0 to 6+, then
   lands) or by **Color** (white, blue, black, red, green, multicolor,
   colorless, then lands); **Columns** keeps the columns as you arrange
   them by dragging (any drag in a sorted section makes it so), and
@@ -595,9 +595,10 @@ played nor sideboarded). Each section:
 - takes ordinary basic lands, drawn as the format's own when a set of it
   has them: the main deck's **land icons** add them by double-click, drag
   (to any section) and right-click, as in
-  [Limited](#draft-and-build). **Suggest Lands**
-  sets the main deck's to make a 60-card deck, by the colored mana symbols
-  of its spells.
+  [Limited](#draft-and-build). **Suggest Lands**, beside them, sets the
+  main deck's to make a 60-card deck, by the colored mana symbols of its
+  spells. In a narrow pane (a split) the top row stays on one line: words
+  give way to icons, named in their tooltips.
 
 Drag a stack within a section, to an empty column, anywhere in a Free
 section, or to another section (one copy moves). A double-click moves one

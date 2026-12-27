@@ -843,3 +843,48 @@ fn the_land_icons_work_in_a_deck_tab(cx: &mut TestAppContext) {
         assert!(cx.update(|window, _| window.try_find((id, 0usize)).is_none()));
     }
 }
+
+/// The main deck's top row at the default window: both side panels open,
+/// the sidebar closed, and in a split.
+#[gpui_kit::test]
+fn a_decks_top_row_is_one_line_at_the_default_window(cx: &mut TestAppContext) {
+    use crate::deck_sections::test_row::main_row;
+    let (_dir, library) = library();
+    let format = library.new_format(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let (view, cx) = window(cx, &library);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1440.), gpui_kit::px(900.)));
+    view.update_in(cx, |this, window, cx| {
+        this.right_open = true;
+        this.open_deck(&key, window, cx);
+    });
+    settle(cx);
+    let row = main_row(cx);
+    let pane = cx.update(|window, _| window.find("main-area").bounds().size.width);
+    assert!(row.one_line, "in a section {pane:?} wide");
+    assert!(row.height <= gpui_kit::px(32.), "{:?}", row.height);
+    // Beside its overview in a split: nothing overlaps or is cut off
+    // (`main_row`).
+    view.update_in(cx, |this, window, cx| {
+        this.open_format_cards("ALP", window, cx);
+        this.split(SplitDirection::Right, window, cx);
+        this.open_deck(&key, window, cx);
+    });
+    settle(cx);
+    let split = cx.update(|window, _| window.find("main-area").bounds().size.width);
+    assert!(split < pane);
+    let row = main_row(cx);
+    assert!(
+        row.one_line && row.sort.size.width > gpui_kit::px(60.),
+        "the sort by its name in {split:?}: {:?}",
+        row.sort
+    );
+    // With the agent panel closed the split has room for one line.
+    view.update_in(cx, |this, _, cx| {
+        this.right_open = false;
+        cx.notify();
+    });
+    settle(cx);
+    let wider = cx.update(|window, _| window.find("main-area").bounds().size.width);
+    assert!(main_row(cx).one_line, "a split without the agent panel, a section {wider:?} wide after {split:?}");
+}

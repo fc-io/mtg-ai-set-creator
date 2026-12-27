@@ -1,8 +1,9 @@
 //! The deck's sections in a window, worked with the mouse as a person
-//! would: the sort buttons, drags within a section, to a new column and
+//! would: the Sort dropdowns, drags within a section, to a new column and
 //! between sections, a double-click, the count's − and +, the land icons
 //! and their menu, a free section, Suggest Lands and Draw Seven.
 use super::*;
+use crate::deck_sections::test_row::{main_row, pick_sort};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, VisualTestContext, WindowHandle, point, px, size};
 
@@ -71,9 +72,9 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     draw(cx);
     let pool = window.update(cx, |v, _, _| v.pool.clone()).unwrap();
     let shown = |cx: &mut VisualTestContext| open(window, cx).shown_layout(&pool.cards);
-    // The sort buttons: mana value, color, free, columns.
+    // The Sort dropdown: mana value, color, columns, free.
     for (i, sort) in [(1usize, Sort::Color), (3, Sort::Free), (2, Sort::Custom), (0, Sort::Cost)] {
-        click(cx, ("sort-main", i));
+        pick_sort(cx, "main", i);
         assert_eq!(open(window, cx).layout.main.sort, sort);
     }
     let main = |cx: &mut VisualTestContext| keys(&shown(cx).main.columns);
@@ -112,7 +113,7 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     // To the cards of interest, then free: a stack goes where it is dropped.
     drag(cx, tile("main", "ALP:bolt"), "interest-new");
     assert_eq!(open(window, cx).count_of(Part::Interest, "ALP:bolt"), 1);
-    click(cx, ("sort-interest", 3usize));
+    pick_sort(cx, "interest", 3);
     let from = cx.update(|window, _| window.find(tile("interest", "ALP:bolt")).bounds().center());
     cx.update(|window, cx| window.drag(from, from + point(px(200.), px(60.)), cx));
     draw(cx);
@@ -186,7 +187,7 @@ fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
     drag(cx, ("land-icon", 1usize), "interest-new");
     assert_eq!(added(cx), [[0, 0, 0, 3, 0], [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]);
     // To a free section, where it is let go.
-    click(cx, ("sort-interest", 3usize));
+    pick_sort(cx, "interest", 3);
     let field = area(cx, "interest-free");
     let from = cx.update(|window, _| window.find(("land-icon", 4usize)).bounds().center());
     let to = field.origin + point(px(400.), px(60.));
@@ -213,4 +214,51 @@ fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let saved = fixture.deck_file(&key);
     assert_eq!(Part::ALL.map(|part| saved.basics_of(part).counts()), added(cx));
+}
+
+#[gpui_kit::test]
+fn each_section_keeps_its_own_sort_in_the_file(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let key = fixture.library.new_deck("Mixed", "Burn").unwrap();
+    let (window, mut cx) = deck_window(cx, &fixture, &key);
+    let cx = &mut cx;
+    for (part, item) in [("main", 1), ("side", 3), ("interest", 2)] {
+        pick_sort(cx, part, item);
+    }
+    let sorts = |deck: &DeckFile| Part::ALL.map(|part| deck.layout.area(part).sort);
+    let want = [Sort::Color, Sort::Free, Sort::Custom];
+    assert_eq!(sorts(&open(window, cx)), want);
+    cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));
+    cx.run_until_parked();
+    assert_eq!(sorts(&fixture.deck_file(&key)), want);
+}
+
+#[gpui_kit::test]
+fn the_main_decks_top_row_gives_way_before_it_wraps(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let key = fixture.library.new_deck("Mixed", "Burn").unwrap();
+    let (_, mut cx) = deck_window(cx, &fixture, &key);
+    let cx = &mut cx;
+    let mut at = |width: f32| {
+        cx.simulate_resize(size(px(width), px(2000.)));
+        // The view learns its width by drawing once.
+        draw(cx);
+        main_row(cx)
+    };
+    let full = at(1400.);
+    assert!(full.one_line && full.suggest.size.width > px(60.), "Suggest Lands in words");
+    let pane = at(465.);
+    assert!(pane.one_line && pane.height <= px(32.), "one compact line: {:?}", pane.height);
+    assert!(pane.sort.size.width < full.sort.size.width, "no more \"Sort:\"");
+    assert!(pane.suggest.size.width < px(40.), "an icon");
+    // Every width in between; none overlaps or is cut off (`main_row`).
+    let mut lines = Vec::new();
+    for width in (240..1000).step_by(20) {
+        let row = at(width as f32);
+        assert!(row.icon.size.width >= px(18.));
+        lines.push((width, row.one_line));
+    }
+    let first = lines.iter().find(|(_, one)| *one).unwrap().0;
+    assert!(first <= 340, "one line from {first} up");
+    assert!(lines.iter().all(|&(width, one)| one == (width >= first)), "{lines:?}");
 }

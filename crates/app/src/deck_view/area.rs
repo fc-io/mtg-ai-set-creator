@@ -165,33 +165,34 @@ impl DeckView {
             .child(step("plus", "+", 1))
     }
 
-    /// A section: its header and, on the main deck, Suggest Lands and the
-    /// land icons; its columns or free field.
+    /// A section: its top row, its columns or free field.
     fn area(
         &self,
         layout: &DeckLayout,
         part: Part,
-        width: f32,
+        (available, width): (f32, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(open) = &self.open else { return div().into_any_element() };
         let area = layout.area(part);
-        let choices =
-            [("Mana value", Sort::Cost), ("Color", Sort::Color), ("Columns", Sort::Custom), ("Free", Sort::Free)];
-        let title = format!("{} · {}", part.title(), open.deck.part_count(part));
-        let mut header = deck_sections::header::<Self>(title, part, area.sort, &choices, cx);
-        if part == Part::Main {
-            let suggest = button(cx, "suggest-lands", "Suggest Lands", false, |v, cx| v.suggest_lands(cx));
-            header = header.child(div().flex_1()).child(suggest.test_support());
-        }
-        let lands = (part == Part::Main).then(|| deck_sections::land_icons(self, part, width, window, cx));
+        let count = open.deck.part_count(part);
+        let header = deck_sections::Header {
+            title: format!("{} · {count}", part.title()),
+            short_title: format!("{} · {count}", if part == Part::Main { "Main" } else { part.title() }),
+            part,
+            sort: area.sort,
+            choices: &[Sort::Cost, Sort::Color, Sort::Custom, Sort::Free],
+            room: available,
+            lands: (part == Part::Main).then_some(width),
+        };
+        let header = deck_sections::header(self, header, window, cx);
         let body = if area.sort == Sort::Free {
             deck_sections::free(self, &area.places, part, width, window, cx)
         } else {
             deck_sections::columns(self, &area.columns, area.sort, part, width, window, cx).into_any_element()
         };
-        deck_sections::section(part, header, lands, body, cx)
+        deck_sections::section(part, header, body, cx)
     }
 
     /// The three sections, laid out for `available` points across.
@@ -201,7 +202,7 @@ impl DeckView {
         let width = self.column_width(available, &layout, cx);
         let mut all = stack().gap_3();
         for part in Part::ALL {
-            all = all.child(self.area(&layout, part, width, window, cx));
+            all = all.child(self.area(&layout, part, (available, width), window, cx));
         }
         all.child(note(
             "Drag to rearrange, to an empty column, anywhere in a Free section, or to another section (one copy) · \
@@ -216,8 +217,7 @@ impl Sections for DeckView {
     type Slot = Slot;
     type Part = Part;
 
-    const LOOK: Look =
-        Look { title_size: 15., ghost_scale: 1., ghost_at_grab: false, empty_width: 0., custom_note: false };
+    const LOOK: Look = Look { title_size: 15., ghost_scale: 1., ghost_at_grab: false, empty_width: 0. };
 
     fn part_id(part: Part) -> &'static str {
         part_id(part)
@@ -390,14 +390,12 @@ impl Sections for DeckView {
         self.error = Some(format!("{err:#}"));
     }
 
-    fn button(
-        cx: &Context<Self>,
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        active: bool,
-        action: impl Fn(&mut Self, &mut Context<Self>) -> Result<()> + 'static,
-    ) -> Stateful<Div> {
-        button(cx, id, label, active, action)
+    fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        DeckView::suggest_lands(self, cx)
+    }
+
+    fn acting(&mut self) {
+        self.error = None;
     }
 
     fn free_bounds(&self) -> Option<&FreeBounds> {
