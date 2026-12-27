@@ -23,6 +23,7 @@ mod blend;
 mod cache;
 mod canvas;
 mod class;
+mod collector;
 mod compose;
 mod faces;
 pub mod fit;
@@ -57,9 +58,9 @@ pub use sheet::{symbol_sheet, symbol_sheet_with};
 pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
-/// Part of every cache key: bump it when the output changes. 19: art
-/// drawn as its EXIF orientation says (a phone's photo upright).
-pub const RENDERER_VERSION: u32 = 19;
+/// Part of every cache key: bump it when the output changes. 20: the
+/// artist and the copyright never over each other.
+pub const RENDERER_VERSION: u32 = 20;
 
 #[derive(Clone, Debug)]
 pub struct RenderOptions {
