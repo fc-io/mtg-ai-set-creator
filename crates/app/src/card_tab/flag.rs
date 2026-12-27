@@ -2,7 +2,8 @@
 //! comments of its review thread at the top (`card::reviews`, cut as
 //! Issues cuts them), Open Thread (to reply there) and Clear Flag; an
 //! unflagged one has "Flag for review…" among the card's rows
-//! ([`CardTab::flag_row`]), and a resolved thread a line to open it.
+//! ([`CardTab::flag_row`]), and a resolved thread a line to open it. A
+//! constructed deck's sidebar shows the same.
 
 use crate::zoom::pt;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -23,10 +24,13 @@ impl CardTab {
     /// A flagged card's last comments, with Open Thread and Clear Flag; a
     /// resolved thread's count.
     pub(super) fn render_flag(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let card = self.card.as_ref()?;
+        if !self.has_review() || (self.is_card() && self.card.is_none()) {
+            return None;
+        }
+        let what = if self.deck().is_some() { "deck" } else { "card" };
         let colors = theme::colors(cx);
         let comments = self.comments();
-        if !card.is_flagged() {
+        if !self.is_flagged(cx) {
             return (!comments.is_empty()).then(|| {
                 div()
                     .id("sidebar-thread-resolved")
@@ -96,16 +100,27 @@ impl CardTab {
                     div()
                         .flex()
                         .flex_row()
+                        // The count goes under the heading in a sidebar too
+                        // narrow for both, never into the border.
+                        .flex_wrap()
                         .items_center()
-                        .gap_1p5()
+                        .gap_x_1p5()
                         .child(icons::flag(px(12.)))
                         .child(div().font_weight(FontWeight::SEMIBOLD).text_color(amber).child("FLAGGED FOR REVIEW"))
                         .when(!comments.is_empty(), |el| {
-                            el.child(div().text_color(colors.text_placeholder).child(count(comments.len())))
+                            el.child(
+                                div()
+                                    .id("sidebar-flag-count")
+                                    .flex_none()
+                                    .whitespace_nowrap()
+                                    .text_color(colors.text_placeholder)
+                                    .child(count(comments.len()))
+                                    .test_support(),
+                            )
                         }),
                 )
                 .when(comments.is_empty(), |el| {
-                    el.child(div().text_color(colors.text_muted).child("No comments: look the card over."))
+                    el.child(div().text_color(colors.text_muted).child(format!("No comments: look the {what} over.")))
                 })
                 .children(lines)
                 .child(
@@ -117,6 +132,7 @@ impl CardTab {
                         .child(button("flag-thread", "Open Thread", CardCommand::OpenReview))
                         .child(button("flag-clear", "Clear Flag", CardCommand::ClearFlag)),
                 )
+                .test_support()
                 .into_any_element(),
         )
     }

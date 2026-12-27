@@ -106,7 +106,7 @@ stay as they are. It is kept in `settings.toml` (`[ui] zoom`,
 | `Ctrl+Space` | Card TOML: [show suggestions](writing-toml.md#editing-in-the-app) (↑/↓ to select, Enter to accept, Esc to dismiss) |
 | `⌘⇧K` | Show or hide the card's Commands sidebar (Preview only) |
 | `⌘⇧F` | A double-faced card in the preview: both sides → the front only → the back only, when both fit; else the other side. A flip card turns upside down |
-| `⌘⇧L` | Card ▸ Flag for Review…: flag the card with an optional note (its review thread's first comment), or open a flagged card's Review view to reply ([features.md](features.md#flags-for-review)) |
+| `⌘⇧L` | Card ▸ Flag for Review…: flag the card with an optional note (its review thread's first comment), or open a flagged card's Review view to reply; in Constructed, the same for the open deck ([features.md](features.md#flags-for-review)) |
 | `⌥⌘→` / `⌥⌘←` | Rotate the card preview a quarter clockwise / counterclockwise (the tab's own, not saved) |
 | `⌘A` / `⌘C` | In the History view's diff (after a click in it): select all of it / copy the selection without the gutter (`crate::selectable`; [features.md](features.md)) |
 

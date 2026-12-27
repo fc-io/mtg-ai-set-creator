@@ -420,6 +420,11 @@ impl DeckView {
         (self.width, self.side) = (width, side);
     }
 
+    /// Whether the open deck is flagged for review.
+    pub(crate) fn is_flagged(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.deck.is_flagged())
+    }
+
     /// The deck's name, else its stem.
     pub(crate) fn deck_name(&self) -> String {
         self.open.as_ref().map(|open| shown_name(&open.deck, &open.stem)).unwrap_or_default()

@@ -184,8 +184,9 @@ formats/SWE + NOR/reviews/Burn/20261206-154300-fredrik.md
 `<deck>` is the deck's id, made as a card's: its file's name without
 `.toml`, or its path in `decks/` (`aggro/Burn`) when decks in two folders
 have that name, in any case. The threads follow their decks' ids, whatever
-Play Mode does to a deck, and are recorded in the history with them
-("Comment on deck Burn"). In code: `card::play::reviews`
+Play Mode does to a deck, and are recorded in the format's own history with
+them ("Comment on deck Burn"), so sharing the format on GitHub shares the
+threads too. A deck moved to another format takes its thread there. In code: `card::play::reviews`
 (`thread_folder`, `Library::follow_threads`, `Library::flag_deck`) on
 `card::reviews`.
 

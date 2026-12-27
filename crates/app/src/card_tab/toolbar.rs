@@ -1,5 +1,5 @@
 //! The card tab's toolbar: the view switcher (Preview, TOML, History, a
-//! card's Review; the Print Run tab's List and Preview), the flip and sidebar buttons, and
+//! card's or deck's Review; the Print Run tab's List and Preview), the flip and sidebar buttons, and
 //! the file's problems. The zoom is the window's (`crate::zoom`), in the
 //! status bar.
 
@@ -62,7 +62,7 @@ impl CardTab {
                     true,
                 ),
                 ("History", CardView::History, true),
-                ("Review", CardView::Review, self.is_card()),
+                ("Review", CardView::Review, self.has_review()),
             ]
         };
         let view_menu = (fit == ToolbarFit::Tiny).then(|| self.render_view_menu(views.clone(), cx));

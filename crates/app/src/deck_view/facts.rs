@@ -233,17 +233,23 @@ impl DeckView {
 
     /// The deck's commands, as a card's are rows there.
     fn side_commands(&self, cx: &mut Context<Self>) -> Div {
-        type Row = (&'static str, &'static str, fn() -> Box<dyn Action>);
+        type Row = (&'static str, SharedString, fn() -> Box<dyn Action>);
+        // First and only while it isn't flagged, as a card's.
+        let flag: Option<Row> = (!self.is_flagged()).then(|| {
+            let keys = crate::keys::label("secondary-shift-l").into();
+            ("Flag for review…", keys, (|| Box::new(crate::workspace::FlagForReview) as _) as fn() -> _)
+        });
         let rows: [Row; 6] = [
-            ("Draw Seven", "H", || Box::new(crate::workspace::DrawSeven)),
-            ("Play This Deck", "", || Box::new(crate::workspace::PlayThisDeck)),
-            ("Duplicate Deck…", "", || Box::new(crate::workspace::DuplicateDeck)),
-            ("Rename Deck…", "", || Box::new(crate::workspace::RenameDeck)),
-            ("Copy Deck List", "", || Box::new(crate::workspace::CopyDeckList)),
-            ("Export to Cockatrice (.cod)…", "", || Box::new(crate::workspace::ExportDeck)),
+            ("Draw Seven", "H".into(), || Box::new(crate::workspace::DrawSeven)),
+            ("Play This Deck", "".into(), || Box::new(crate::workspace::PlayThisDeck)),
+            ("Duplicate Deck…", "".into(), || Box::new(crate::workspace::DuplicateDeck)),
+            ("Rename Deck…", "".into(), || Box::new(crate::workspace::RenameDeck)),
+            ("Copy Deck List", "".into(), || Box::new(crate::workspace::CopyDeckList)),
+            ("Export to Cockatrice (.cod)…", "".into(), || Box::new(crate::workspace::ExportDeck)),
         ];
+        let rows = flag.into_iter().chain(rows);
         let c = theme::colors(cx);
-        let rows = rows.into_iter().map(|(label, keys, action)| {
+        let rows = rows.map(|(label, keys, action)| {
             sidebar::command_row(label.into(), true, cx)
                 .hover(|el| el.bg(c.ghost_element_hover))
                 .active(|el| el.bg(c.ghost_element_active))

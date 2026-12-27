@@ -223,12 +223,21 @@ holds what it adds. Where the two differ:
   `Library::undo` takes back, only ever the library's own files; the
   workspace saves the open decks before (`DeckView::settle`), has their
   tabs follow after, and refuses a set's actions.
+- A deck is flagged and reviewed by the cards' code (`workspace/flags.rs`,
+  `reviews.rs`, `card_tab/review_view.rs`, `flag.rs`), which asks
+  `CardTab::has_review` and `is_flagged`, not whether the tab is a card.
+  Only the flag's writing differs: the deck's edits are saved first
+  (`Workspace::settle_deck`), `Library::flag_deck` changes the file and
+  the preview rereads it. Whatever changes which decks a format has, or
+  their paths, goes through `Library::threads` and `follow_threads`, so
+  the threads follow.
 
 A card dragged from an overview (`constructed_view/overview.rs`) is a
 `deck_view::area::PoolDrag`, which a deck's row in the tree and each
 section of a deck's preview take. Tests: `workspace/constructed/tests.rs`
 (the shell, search, sub-tabs, menus, session, drags and renames),
-`agent_tests.rs` beside it (the agent),
+`agent_tests.rs` beside it (the agent), `reviews_tests.rs` (flags and
+review threads),
 and `deck_view/tests/`.
 
 Who serves

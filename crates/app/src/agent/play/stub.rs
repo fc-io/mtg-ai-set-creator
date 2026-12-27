@@ -13,6 +13,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • move 2 Shock to the sideboard / move all Shock to interest\n\
 • set mountain to 12 (basic lands)\n\
 • rename it to Fire / duplicate it as Fire copy / archive it / notes: Curve out.\n\
+• flag it: Too slow? / clear the flag\n\
 • several at once, separated by ;";
 
 /// The stub's answer to `message`.
@@ -86,6 +87,13 @@ fn action(text: &str) -> Option<Value> {
     }
     if let Some(name) = after(text, "duplicate it as ") {
         return Some(json!({"type": "duplicate_deck", "name": name}));
+    }
+    if let Some(note) = after(text, "flag it") {
+        let note = note.trim_start_matches(':').trim();
+        return Some(json!({"type": "set_deck_flag", "flag": if note.is_empty() { json!(true) } else { json!(note) }}));
+    }
+    if after(text, "clear the flag").is_some() {
+        return Some(json!({"type": "set_deck_flag", "flag": ""}));
     }
     if after(text, "archive it").is_some() {
         return Some(json!({"type": "archive_deck"}));

@@ -13,7 +13,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 
 use super::super::file_tree::{MenuRow, Plus, folder_menu};
-use super::super::file_tree_row::TreeFrame;
+use super::super::file_tree_row::{TreeFrame, tree_flag};
 use super::super::render::file_name;
 use super::*;
 use crate::deck_view::area::PoolDrag;
@@ -176,7 +176,12 @@ impl Workspace {
             .when(format_error.is_some(), |el| el.text_color(colors.error));
         let this = cx.entity().downgrade();
         if let Some(key) = deck {
-            return self.deck_row(row, key, path, this, cx);
+            let flag = self.search.flag(&path);
+            let row = row.children(flag.map(|note| {
+                let key = key.clone();
+                tree_flag(ix, note).debug_selector(move || format!("deck-flag {key}"))
+            }));
+            return self.deck_row(row, key, path, flag.is_some(), this, cx);
         }
         if !entry.is_dir {
             return row.context_menu(move |menu, _, _| copies(menu, &this, &path)).into_any_element();
@@ -215,13 +220,14 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// A deck's row: its colors and count, a drop target for a card, and
+    /// A deck's row: its flag, its colors and count, a drop target for a card, and
     /// its menu.
     fn deck_row(
         &self,
         row: Stateful<Div>,
         key: String,
         path: PathBuf,
+        flagged: bool,
         this: WeakEntity<Workspace>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -305,6 +311,20 @@ impl Workspace {
                     }))
                 })
             });
+            // As a card's row.
+            let flag_item = match flagged {
+                false => item(&this, "Flag for Review…", &key, |this, key, window, cx| {
+                    let path = this.deck_file(key).into_iter().collect();
+                    this.flag_for_review(path, window, cx);
+                    Ok(())
+                }),
+                true => item(&this, "Clear Flag", &key, |this, key, window, cx| {
+                    let path: Vec<PathBuf> = this.deck_file(key).into_iter().collect();
+                    this.set_flags(&path, None, window, cx);
+                    Ok(())
+                }),
+            };
+            let menu = menu.item(PopupMenuItem::separator()).item(flag_item);
             copies(menu, &this, &path).item(PopupMenuItem::separator()).item(item(
                 &this,
                 "Move to Archive",

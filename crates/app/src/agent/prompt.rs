@@ -701,7 +701,12 @@ fn last_comments(
     threads: &std::collections::HashMap<std::path::PathBuf, Vec<card::reviews::Comment>>,
     path: &std::path::Path,
 ) -> Option<String> {
-    let lines = card::reviews::latest(threads.get(path)?, THREAD_COMMENTS, THREAD_CHARS);
+    comments_text(threads.get(path)?)
+}
+
+/// [`last_comments`] of one thread, a card's or a deck's.
+pub(super) fn comments_text(thread: &[card::reviews::Comment]) -> Option<String> {
+    let lines = card::reviews::latest(thread, THREAD_COMMENTS, THREAD_CHARS);
     (!lines.is_empty())
         .then(|| lines.iter().map(|line| format!("{}: {}", line.author, line.text)).collect::<Vec<_>>().join(" / "))
 }

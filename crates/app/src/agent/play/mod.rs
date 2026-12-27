@@ -13,6 +13,7 @@
 
 pub mod check;
 pub mod desk;
+pub mod flagged;
 pub mod stub;
 pub mod written;
 
@@ -54,6 +55,7 @@ The actions:
 - {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
 - {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12, "forest": 8}}: exactly this many of the ordinary basic lands named; the others stay as they are (0 takes one out).
 - {"type": "set_deck_notes", "deck": "Burn", "notes": "…"}
+- {"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
 - {"type": "rename_deck", "deck": "Burn", "name": "Fire"}
 - {"type": "duplicate_deck", "deck": "Burn", "name": "Burn, slower"}: a copy; later actions can change it by its name.
 - {"type": "archive_deck", "deck": "Burn"}: into the archive, only when the player asks to delete or archive it.
@@ -66,6 +68,8 @@ In them:
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
 Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer and tells you what doesn't fit. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one), and give each color lands in proportion to its mana symbols. The app counts the open deck for you: use its numbers, not your own.
+
+Flags: a deck flagged for review is shown as FLAGGED, the open one with the last comments of its review thread: what to look at and people's discussion of what to change. Asked to address the feedback or the comments, make the changes they ask for and clear the flag in the same answer when that settles them; when they need a person's decision, say what the options are and leave the flag. Flag a deck only when you think it needs a person's look.
 
 You can't change cards, sets, games or files; say so when asked, and that cards are edited in the set's own window. Name cards by their names in your text, not their keys. Be concise."#;
 
@@ -99,6 +103,8 @@ pub struct Listed {
     pub name: String,
     /// Cards in its main deck.
     pub main: usize,
+    /// Flagged for review.
+    pub flagged: bool,
 }
 
 /// What a request knows of the Play library.
@@ -130,6 +136,7 @@ impl PlayContext {
             key: deck.stem,
             name: deck.name,
             main: deck.main,
+            flagged: deck.flagged,
         });
         let mut context = PlayContext {
             root: library.root().to_path_buf(),
@@ -285,7 +292,8 @@ fn library_section(play: &PlayContext) -> Section {
                 .filter(|deck| deck.key.split('/').next() == Some(&format.folder))
                 .map(|deck| {
                     let dir = split_key(&deck.key).map_or("", |(_, stem)| dir_of(stem));
-                    format!("{} ({})", in_dir(dir, &deck.name), deck.main)
+                    let flag = if deck.flagged { ", FLAGGED" } else { "" };
+                    format!("{} ({}{flag})", in_dir(dir, &deck.name), deck.main)
                 })
                 .collect();
             let _ = match (own.is_empty(), decks) {
@@ -426,6 +434,7 @@ fn open_text(play: &PlayContext, text: bool) -> String {
     if !deck.notes.trim().is_empty() {
         let _ = writeln!(out, "## Its notes\n{}", cut(deck.notes.trim(), NOTES_CHARS));
     }
+    out.push_str(&flagged::open_text(&play.root, &open.key, deck).unwrap_or_default());
     let format = open.key.split_once('/').and_then(|(folder, _)| play.format_in(folder));
     let facts = DeckFacts::of(&open.key, deck, &play.sets, &play.pool, format);
     if facts.main > 0 {

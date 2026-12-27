@@ -143,7 +143,7 @@ pub struct MenuState {
     /// Constructed, and whether its window (Play Mode's) is in full screen.
     pub constructed: Option<bool>,
     pub scope: Scope,
-    /// The active card tab's card, when `scope.card`.
+    /// The active card tab's card, when `scope.card`; a deck's flag.
     pub card: CardFacts,
     /// Signed in to GitHub: the username ("" until it is looked up).
     pub github_user: Option<String>,
@@ -914,6 +914,18 @@ pub static COMMANDS: &[Command] = &[
         .menu(FormatMenu, 120)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
+    // As a card's, in its menu (workspace/flags.rs).
+    command("Deck: Flag for Review…", When::Always, || Box::new(FlagForReview))
+        .menu(FormatMenu, 122)
+        .separated()
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Clear Flag", When::Always, || Box::new(ClearFlag))
+        .menu(FormatMenu, 124)
+        .enabled_if(|s| s.scope.deck && s.card.flagged)
+        .constructed(),
+    command("View: Show Flagged Decks", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 42).constructed(),
+    command("Agent: Review Flagged Decks", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai().constructed(),
     command("Format: Archive…", When::Always, || Box::new(OpenArchive)).menu(FormatMenu, 130).separated().constructed(),
     command("Play Mode: Start Screen", When::Always, || Box::new(OpenPlayStart)).menu(PlayMenu, 15).constructed(),
     command("Play Mode: Constructed Games", When::Always, || Box::new(OpenConstructedGames))

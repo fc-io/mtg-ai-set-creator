@@ -130,8 +130,8 @@ impl CardTab {
         }
     }
 
-    /// A deck's sidebar, where a card has its commands: the deck's, its
-    /// facts, the card last hovered and its notes ([`DeckView::render_side`]).
+    /// A deck's sidebar, where a card has its commands: its flag as a
+    /// card's ([`CardTab::render_flag`]), the deck's commands, its facts, the card last hovered and its notes ([`DeckView::render_side`]).
     pub(super) fn render_deck_sidebar(
         &self,
         deck: &Entity<DeckView>,
@@ -140,7 +140,11 @@ impl CardTab {
     ) -> AnyElement {
         let width = resize::sidebar_width(cx);
         let content = deck.update(cx, |deck, cx| deck.render_side(f32::from(width), window, cx));
-        sidebar::frame("deck-sidebar", cx).child(content).test_support().into_any_element()
+        sidebar::frame("deck-sidebar", cx)
+            .children(self.render_flag(cx))
+            .child(content)
+            .test_support()
+            .into_any_element()
     }
 
     /// Whether the tab's Preview has a sidebar, when open: a card's, a

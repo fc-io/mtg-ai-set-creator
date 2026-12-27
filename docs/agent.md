@@ -2066,6 +2066,16 @@ what a person must decide and leave the flag. Its changes are applied as
 any answer's are ([Applied changes](#applied-changes)), with Undo
 (`AgentPanel::ask_shown`).
 
+In Constructed a deck's flag works the same (`agent/play/flagged.rs`): the
+library's list marks a flagged deck `FLAGGED`, and the open deck, while
+flagged, comes with its thread's last three comments. `set_deck_flag`
+takes a note, posted to the thread by "Agent" as the deck is written, or
+`""` to clear the flag; the agent never writes a Resolve comment, for a
+card or a deck. Review Flagged Decks (the palette) sends
+`REVIEW_FLAGGED_DECKS` with each flagged deck's comments and its list
+without the layout (AI prompt `review-flagged-decks`). Undo puts the flag
+back; a note already posted stays, as on a card.
+
 ## Fix all lints of a kind
 
 Issues' "✦ Fix all of this kind" (`Workspace::fix_lints`), shown for a
@@ -2272,6 +2282,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
+| `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
 | `archive_deck` | The deck to the [Archive](play-mode.md#formats) |
 | `create_format`, `set_format_sets` | A format of sets the library knows; all the sets of one |
 

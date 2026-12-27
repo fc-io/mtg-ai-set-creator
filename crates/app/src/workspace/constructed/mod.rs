@@ -32,6 +32,8 @@ mod import;
 #[cfg(test)]
 mod import_tests;
 mod play_menu;
+#[cfg(test)]
+mod reviews_tests;
 #[cfg(feature = "screenshot")]
 mod script;
 #[cfg(test)]
@@ -456,6 +458,7 @@ impl Workspace {
         for tab in tabs {
             tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));
         }
+        self.reviews_changed(cx);
         self.sync_history(cx);
     }
 
@@ -505,6 +508,8 @@ impl Workspace {
         self.expanded = self.expanded.iter().map(|path| moved(path).unwrap_or_else(|| path.clone())).collect();
         self.tree_selected = self.tree_selected.take().map(|path| moved(&path).unwrap_or(path));
         self.revealed = None;
+        // Their decks' threads moved with them.
+        self.reviews_changed(cx);
         self.save_session(cx);
     }
 

@@ -107,7 +107,7 @@ fn play_sample(sample: &Sample) -> AgentContext {
     let format =
         card::play::Format { name: code.into(), sets: vec![code.into()], folder: code.into(), ..Default::default() };
     let key = card::play::deck_key(code, "Sample Deck");
-    let listed = Listed { key: key.clone(), name: deck.name.clone(), main: deck.main_count() };
+    let listed = Listed { key: key.clone(), name: deck.name.clone(), main: deck.main_count(), flagged: false };
     let play = PlayContext {
         formats: vec![format],
         format: Some(code.into()),
@@ -610,6 +610,25 @@ pub fn all() -> Vec<PromptDoc> {
                     "The main deck has 58 cards: a constructed deck usually has at least 60.",
                     "Add cards or basic lands until it has 60.",
                 )
+            },
+        },
+        PromptDoc {
+            id: "review-flagged-decks",
+            title: "Review flagged decks",
+            purpose: "Agent ▸ Review Flagged Decks in Constructed: look at every deck flagged for review and make fixes, applied at once (Undo in the chat).",
+            backend: "The agent backend, as a message with Constructed's request context; its changes are applied as any answer's are.",
+            fixed: || crate::agent::play::flagged::REVIEW_FLAGGED_DECKS.to_string(),
+            dynamic: "Each flagged deck's file and name with the last comments of its review thread, then each deck's list within 40,000 characters; the request context (the library's list marks them FLAGGED).",
+            current: None,
+            example: |sample| {
+                let context = play_sample(sample);
+                let Some(play) = context.play.as_deref() else { return String::new() };
+                let decks: Vec<_> = play.open.iter().map(|open| (open.key.clone(), open.deck.clone())).collect();
+                let message = crate::agent::play::flagged::request(&card::play::Library::at(&play.root), &decks);
+                let mut out = String::new();
+                part(&mut out, "The message", &message);
+                part(&mut out, "The whole request", &prompt::user_prompt(&context, &[], &message));
+                out
             },
         },
         PromptDoc {

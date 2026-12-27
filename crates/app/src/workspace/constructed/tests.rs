@@ -687,7 +687,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     assert_eq!(
         menu("View"),
         "Command Palette…\n---\nToggle Project Panel\nFocus Project Panel\nToggle Agent Panel\n---\n\
-         Toggle Preview / TOML\nToggle Card Sidebar\nZoom In\nZoom Out\nActual Size\n---\nNext Tab\nPrevious Tab\n\
+         Show Flagged Decks\n---\nToggle Preview / TOML\nToggle Card Sidebar\nZoom In\nZoom Out\nActual Size\n---\nNext Tab\nPrevious Tab\n\
          Focus Agent\n---\nEditor Layout ▸\nSplit Up\nSplit Down\nSplit Left\nSplit Right\nClose Pane\n---\n\
          Move Tab to Next Pane\n---\nEnter Full Screen"
     );
@@ -698,6 +698,15 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     ));
     assert!(menu("Format").contains("Rename Format…\n---\nShare on GitHub…\n---\nDelete Format"), "{}", menu("Format"));
     assert_eq!(menu("GitHub"), "Sign In…\n---\nOpen from GitHub…\nShare on GitHub…");
+    // A deck's flag, as the Card menu has a card's; nothing to clear yet.
+    assert!(
+        menu("Format").contains("Move Deck to Archive\n---\nFlag for Review…\n(Clear Flag)\n---\nArchive…"),
+        "{}",
+        menu("Format")
+    );
+    for name in ["Deck: Flag for Review…", "View: Show Flagged Decks", "Agent: Review Flagged Decks"] {
+        assert!(crate::commands::COMMANDS.iter().any(|c| c.name == name && c.applies(&state)), "{name}");
+    }
     // The palette offers the same, none of a set's.
     let offered: Vec<&str> =
         crate::commands::COMMANDS.iter().filter(|c| c.applies(&state)).map(|command| command.name).collect();

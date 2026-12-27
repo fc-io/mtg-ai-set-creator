@@ -45,7 +45,12 @@ impl Workspace {
                 tabs.push(deck);
             }
         }
-        let listed = |deck: &DeckSummary| Listed { key: deck.stem.clone(), name: deck.name.clone(), main: deck.main };
+        let listed = |deck: &DeckSummary| Listed {
+            key: deck.stem.clone(),
+            name: deck.name.clone(),
+            main: deck.main,
+            flagged: deck.flagged,
+        };
         PlayContext {
             root: self.root(cx),
             sets: self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default(),
@@ -106,9 +111,11 @@ impl Workspace {
         let root = library.root().to_path_buf();
         let applied: Vec<Applied> = done.iter().map(|done| chip(&root, done)).collect();
         self.show_made(&done, window, cx);
-        if let Some(message) = history::describe_reply(&applied, &root) {
-            self.commit_history_as(Some(message), Some(mark.clone()), cx);
-        }
+        // None for a note alone, which changes only a deck's thread: the
+        // library then says so itself.
+        let message = history::describe_reply(&applied, &root);
+        self.commit_history_as(message, Some(mark.clone()), cx);
+        self.reviews_changed(cx);
         cx.notify();
         match error {
             None => Ok(applied),
@@ -136,22 +143,18 @@ impl Workspace {
                 Some(key) => changes.iter().any(|change| touches(change, &key)),
                 None => changes.iter().any(|c| matches!(c, PlayChange::FormatSets { folder: f, .. } if *f == folder)),
             };
-            if !own {
-                continue;
+            if own {
+                self.settle_tab(&tab, cx)?;
             }
-            let name = card::paths::rel(&self.root(cx), &path);
-            if let Some(err) = tab.read(cx).parse_error() {
-                anyhow::bail!("the text in {name}'s tab doesn't read ({err}): fix it or undo it first");
-            }
-            tab.update(cx, |tab, cx| tab.write_now(cx));
         }
-        for (key, view) in self.open_deck_views() {
+        for (key, _) in self.open_deck_views() {
             if !changes.iter().any(|change| touches(change, &key)) {
                 continue;
             }
-            view.update(cx, |view, cx| view.settle(cx))?;
-            let Some(now) = view.read(cx).key().map(str::to_owned).filter(|now| *now != key) else { continue };
-            self.deck_moved(&key, &now, cx);
+            let now = self.settle_deck(&key, cx)?;
+            if now == key {
+                continue;
+            }
             for change in changes.iter_mut() {
                 if let PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } = change
                     && *own == key
@@ -167,6 +170,34 @@ impl Workspace {
             eprintln!("mtg-ai-set-creator: the Play library's history: {err:#}");
         }
         Ok(())
+    }
+
+    /// Writes what `tab` waits to write; an error when its text doesn't read.
+    fn settle_tab(&self, tab: &Entity<crate::card_tab::CardTab>, cx: &mut Context<Self>) -> Result<()> {
+        if let Some(err) = tab.read(cx).parse_error() {
+            let name = card::paths::rel(&self.root(cx), tab.read(cx).path());
+            anyhow::bail!("the text in {name}'s tab doesn't read ({err}): fix it or undo it first");
+        }
+        tab.update(cx, |tab, cx| tab.write_now(cx));
+        Ok(())
+    }
+
+    /// Saves what the deck `key` waits to write in its tabs and preview,
+    /// for a change to its file from outside them; its key now (its edits
+    /// may have become a deck of their own, which its tabs then show).
+    pub(in crate::workspace) fn settle_deck(&mut self, key: &str, cx: &mut Context<Self>) -> Result<String> {
+        let Some(view) = self.open_deck_view(key) else { return Ok(key.to_owned()) };
+        for tab in self.all_items().filter_map(TabItem::as_card).cloned().collect::<Vec<_>>() {
+            if tab.read(cx).deck() == Some(&view) {
+                self.settle_tab(&tab, cx)?;
+            }
+        }
+        view.update(cx, |view, cx| view.settle(cx))?;
+        let now = view.read(cx).key().unwrap_or(key).to_owned();
+        if now != key {
+            self.deck_moved(key, &now, cx);
+        }
+        Ok(now)
     }
 
     /// The tabs, previews and tree after `done` was written.

@@ -39,6 +39,20 @@ pub(super) struct TreeFrame {
     pub(super) drop_target: Option<PathBuf>,
 }
 
+/// The flag on a flagged card's or deck's row, its thread's latest
+/// comment (`note`, "" for none) as the tooltip.
+pub(super) fn tree_flag(ix: usize, note: &str) -> Stateful<Div> {
+    let tip: SharedString = match note.trim() {
+        "" => "Flagged for review".into(),
+        note => format!("Flagged for review · {note}").into(),
+    };
+    div()
+        .id(("tree-flag", ix))
+        .flex_none()
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        .child(crate::icons::flag(px(11.)))
+}
+
 impl Workspace {
     /// What every file's and folder's row has, a set's and a library's: its
     /// height and indent, the active tab's highlight, the keys' outline and
@@ -269,19 +283,7 @@ impl Workspace {
                     .child(icon)
             })
             .child(label)
-            .when_some(flag, |el, note| {
-                let tip: SharedString = match note.trim() {
-                    "" => "Flagged for review".into(),
-                    note => format!("Flagged for review · {note}").into(),
-                };
-                el.child(
-                    div()
-                        .id(("tree-flag", ix))
-                        .flex_none()
-                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                        .child(crate::icons::flag(px(11.))),
-                )
-            })
+            .children(flag.map(|note| tree_flag(ix, &note)))
             .when_some(card_counts.filter(|_| is_cards_dir), |el, (shown, total)| {
                 el.child(
                     div()

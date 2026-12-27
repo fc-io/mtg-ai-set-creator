@@ -13,7 +13,7 @@
 //! to the cards flagged for review (`card::flags`), a flagged card matched
 //! by the comments of its review thread too (`card::reviews`, read only
 //! when a card is flagged), and narrows the card views as the Filters
-//! page's Flagged does.
+//! page's Flagged does; in Constructed, to the flagged decks, likewise.
 //! The shared card filter (`card::filter`, [`crate::filters`]) hides the
 //! card files it doesn't let through ([`Index::hidden_cards`]); other
 //! files stay. No GPUI here, so it is tested on its own.
@@ -25,6 +25,7 @@ use std::sync::{Arc, OnceLock};
 
 use card::art_match::{self, normalize};
 use card::filter::{ArtFilter, CardFilter, Facts, LintFilter, RulesFilter};
+use card::reviews::Comment;
 use card::{Card, project as files};
 
 use crate::agent::card_links::LinkNames;
@@ -39,7 +40,7 @@ pub enum Scope {
     Cards,
     Template,
     Lore,
-    /// Card files flagged for review.
+    /// Card files, or decks, flagged for review.
     Flagged,
 }
 
@@ -109,7 +110,7 @@ struct Item {
     key: String,
     /// A folder of decks, not a file.
     folder: bool,
-    /// A card file flagged for review.
+    /// A card file or a deck flagged for review.
     flagged: bool,
     /// What Go to File shows it by ([`Names`]).
     names: Names,
@@ -179,6 +180,27 @@ pub struct Index {
     links: OnceLock<Arc<LinkNames>>,
 }
 
+/// What a flagged row says of its thread: the latest comment, cut.
+fn flag_tip(thread: &[Comment]) -> String {
+    let last = thread.iter().rev().find(|comment| !comment.is_system());
+    let tip = last.map(|comment| format!("{}: {}", comment.author(), comment.text)).unwrap_or_default();
+    card::reviews::cut(&tip, card::reviews::PREVIEW_CHARS)
+}
+
+/// A flagged row's comments, to be searched, a line each.
+fn push_comments(text: &mut String, thread: Option<&Vec<Comment>>) {
+    for comment in thread.into_iter().flatten().filter(|comment| !comment.is_system()) {
+        text.push('\n');
+        text.push_str(&comment.text.replace('\n', " "));
+    }
+}
+
+/// Whether `path` is a deck of a format of the Play library at `root`.
+fn is_deck(root: &Path, path: &Path) -> bool {
+    let key = card::paths::try_rel(root, path).and_then(|rel| card::play::key_of_rel(&rel));
+    key.is_some_and(|key| card::play::split_key(&key).is_some())
+}
+
 impl Index {
     /// Reads the project at `root`: its files, its cards and which card
     /// each image in `card art/` belongs to.
@@ -212,13 +234,20 @@ impl Index {
         let flag_tips: HashMap<PathBuf, String> = cards
             .iter()
             .filter(|(_, card)| card.is_flagged())
-            .map(|(path, _)| {
-                let comments = threads.get(path).map(Vec::as_slice).unwrap_or_default();
-                let last = comments.iter().rev().find(|comment| !comment.is_system());
-                let tip = last.map(|comment| format!("{}: {}", comment.author(), comment.text)).unwrap_or_default();
-                (path.clone(), card::reviews::cut(&tip, card::reviews::PREVIEW_CHARS))
-            })
+            .map(|(path, _)| (path.clone(), flag_tip(threads.get(path).map(Vec::as_slice).unwrap_or_default())))
             .collect();
+        // The library's flagged decks, with their threads.
+        let decks: HashMap<PathBuf, Vec<Comment>> = entries
+            .iter()
+            .filter(|entry| !entry.is_dir && is_deck(root, &entry.path))
+            .filter(|entry| {
+                let text = card::platform::read_text(&entry.path).unwrap_or_default();
+                card::decks::DeckFile::parse(&text).is_ok_and(|deck| deck.is_flagged())
+            })
+            .map(|entry| (entry.path.clone(), card::reviews::thread_of(root, &entry.path)))
+            .collect();
+        let flag_tips =
+            flag_tips.into_iter().chain(decks.iter().map(|(path, thread)| (path.clone(), flag_tip(thread)))).collect();
         let art_dir = card::folders::art_dir(root);
         let template_dir = root.join(card_render::template::DIR);
         let lore_dir = card::folders::lore_dir(root);
@@ -305,11 +334,7 @@ impl Index {
                             text.push('\n');
                             text.push_str(part);
                         }
-                        let thread = threads.get(path).filter(|_| flagged).into_iter().flatten();
-                        for comment in thread.filter(|comment| !comment.is_system()) {
-                            text.push('\n');
-                            text.push_str(&comment.text.replace('\n', " "));
-                        }
+                        push_comments(&mut text, threads.get(path).filter(|_| flagged));
                     }
                     Scope::Cards
                 } else if path.starts_with(&art_dir) {
@@ -335,6 +360,8 @@ impl Index {
                     }
                     Scope::Lore
                 } else {
+                    flagged = decks.contains_key(path);
+                    push_comments(&mut text, decks.get(path));
                     Scope::All
                 };
                 // Other files' names, for Go to File and found by here too

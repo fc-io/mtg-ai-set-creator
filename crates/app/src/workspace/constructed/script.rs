@@ -10,7 +10,8 @@
 //!   `c:open=<key>`; `c:overview=<folder>`; `c:formatpage=<folder>`;
 //! - `c:naming=<folder>`: the + of its decks folder (the name prompt);
 //! - `c:split=right` (or `left`, `up`, `down`); `c:pane=<n>` makes the nth
-//!   pane active; `c:toml`, `c:preview`, `c:history`: the active tab's view;
+//!   pane active; `c:toml`, `c:preview`, `c:history`, `c:review`: the active
+//!   tab's view;
 //! - `c:search=<words>`: the search box (`_` for spaces);
 //! - `c:menu=<title>`: the menu bar's menu, open (`MTG_SCREENSHOT_MENU_BAR=1`);
 //! - `c:github=share` (or `invite`, `stop`): the GitHub dialog on the active
@@ -117,6 +118,7 @@ impl Workspace {
             "toml" => self.set_active_view(CardView::Toml, window, cx),
             "preview" => self.set_active_view(CardView::Preview, window, cx),
             "history" => self.set_active_view(CardView::History, window, cx),
+            "review" => self.set_active_view(CardView::Review, window, cx),
             "search" => {
                 let words = arg.replace('_', " ");
                 self.filter.update(cx, |input, cx| input.set_value(words, window, cx));

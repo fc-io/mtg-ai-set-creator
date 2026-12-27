@@ -782,6 +782,8 @@ adds 10 more, and it follows every new commit
   Cards in the palette; [agent.md](agent.md#flags)); Issues lists the
   flagged cards with their latest comments and Clear Flag. View ▸ Show
   Flagged Cards opens Cards filtered to them.
+- A constructed deck has all of this in Play Mode
+  ([Reviewing a deck](play-mode.md#reviewing-a-deck)).
 
 ## Filters
 
@@ -1192,8 +1194,9 @@ sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main
 deck, sideboard and cards of interest, each sorted by mana value or color,
 in columns arranged by hand or placed freely, with basic lands, legality
-lints (a card outside the format's sets), the curve, a sample hand
-and Play This Deck; its **TOML** view edits the same file as text, with
+lints (a card outside the format's sets), the curve, a sample hand,
+Play This Deck and a [review thread](play-mode.md#reviewing-a-deck); its
+**TOML** view edits the same file as text, with
 the deck's notes for an LLM opponent. Decks and formats are files in the
 Play library, saved as you build, with a history for each format, which
 can be shared on GitHub as a set is ([Constructed](play-mode.md#constructed),

@@ -86,7 +86,7 @@ impl Workspace {
                 }
             }
         }
-        self.github_actions(el, cx)
+        self.flag_actions(self.github_actions(el, cx), cx)
             .on_action(cx.listener(|this, _: &NewFormat, _, cx| this.ask_new_format(cx)))
             .on_action(cx.listener(|this, _: &NewDeck, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
@@ -303,14 +303,19 @@ impl Workspace {
     pub(crate) fn delete_deck(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
         self.save_deck(key, cx);
         let name = self.deck_name(key);
-        self.library_or_err()?.delete_deck(key)?;
+        let library = self.library_or_err()?;
+        let with = match library.deck_thread(key).len() {
+            0 => String::new(),
+            n => format!(" with its {}", crate::ui::count(n, "review comment", "review comments")),
+        };
+        library.delete_deck(key)?;
         if let Some(path) = self.deck_file(key) {
             self.close_path(&path, window, cx);
         }
         if let Some(constructed) = self.constructed.as_mut() {
             constructed.views.remove(key);
         }
-        self.notice = Some(format!("Moved {name} to the archive (Format ▸ Archive…)").into());
+        self.notice = Some(format!("Moved {name}{with} to the archive (Format ▸ Archive…)").into());
         self.library_edited(cx);
         Ok(())
     }

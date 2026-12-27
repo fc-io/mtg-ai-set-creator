@@ -84,7 +84,7 @@ pub enum CardView {
     Toml,
     /// The file's versions and their diffs ([`history_view`]).
     History,
-    /// A card's review thread ([`review_view`]).
+    /// A card's or deck's review thread ([`review_view`]).
     Review,
     /// A print run's or booster file's configuration page
     /// ([`run_config_view`]), opened by the header's cog button.
@@ -381,7 +381,7 @@ impl CardTab {
         if held {
             tab.read_off_ui(window, cx);
         }
-        if tab.is_card() {
+        if tab.has_review() {
             tab._tick = Some(cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor().timer(Duration::from_secs(30)).await;

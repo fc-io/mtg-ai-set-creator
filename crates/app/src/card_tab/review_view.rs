@@ -1,4 +1,4 @@
-//! A card tab's Review view: the card's review thread
+//! A card tab's Review view, and a constructed deck's: its review thread
 //! ([`card::reviews`]) oldest first, each comment with its author
 //! ("@fredrik") and when, a box to write one (Enter or ⌘Enter sends,
 //! Shift+Enter starts a new line) and Resolve / Reopen, which clear or set
@@ -16,7 +16,7 @@ use gpui_kit::*;
 use super::history_view::ago;
 use super::sidebar::CardCommand;
 use super::{CardTab, CardView};
-use crate::workspace::reviews::{author_or, git_user_name, is_own};
+use crate::workspace::reviews::{author_or, git_user_name, home, is_own};
 use crate::{icons, theme};
 
 /// What the Review view asks the workspace to do.
@@ -54,7 +54,7 @@ impl CardTab {
     /// Reads the card's thread again (after a comment file changed, or the
     /// card moved).
     pub fn refresh_review(&mut self, cx: &mut Context<Self>) {
-        if !self.is_card() {
+        if !self.has_review() {
             return;
         }
         let root = self.project.read(cx).root.clone();
@@ -65,6 +65,19 @@ impl CardTab {
             }
             self.review.comments = comments;
             cx.notify();
+        }
+    }
+
+    /// Whether the tab has a Review view: a card's, a deck's.
+    pub fn has_review(&self) -> bool {
+        self.is_card() || self.deck().is_some()
+    }
+
+    /// Whether its card or deck is flagged for review.
+    pub fn is_flagged(&self, cx: &App) -> bool {
+        match self.deck() {
+            Some(deck) => deck.read(cx).is_flagged(),
+            None => self.is_card() && self.card().is_some_and(card::Card::is_flagged),
         }
     }
 
@@ -83,7 +96,7 @@ impl CardTab {
     /// Who the user is to the thread: the account as it is now, else the
     /// kept git user.name.
     fn review_me(&mut self, cx: &App) -> Author {
-        let root = self.project.read(cx).root.clone();
+        let root = home(&self.project.read(cx).root, &self.path);
         let git_name = &mut self.review.git_name;
         author_or(cx, || git_name.get_or_insert_with(|| git_user_name(&root)).clone())
     }
@@ -132,7 +145,8 @@ impl CardTab {
         let input = self.review_input(window, cx);
         let me = self.review_me(cx);
         let now = card::archive::now();
-        let flagged = self.card.as_ref().is_some_and(|card| card.is_flagged());
+        let flagged = self.is_flagged(cx);
+        let is_deck = self.deck().is_some();
         let amber: Hsla = rgb(icons::FLAG_COLOR).into();
         let comments = &self.review.comments;
         let state = match (flagged, comments.is_empty()) {
@@ -212,9 +226,15 @@ impl CardTab {
             })
             .collect();
         let empty = comments.is_empty().then(|| {
-            div().text_color(colors.text_placeholder).text_size(theme::TEXT_UI_SIZE).child(
-                "No comments yet. The first one flags the card for review; everyone sharing the set sees the thread.",
-            )
+            div().text_color(colors.text_placeholder).text_size(theme::TEXT_UI_SIZE).child(match is_deck {
+                false => {
+                    "No comments yet. The first one flags the card for review; everyone sharing the set sees the thread."
+                }
+                true => {
+                    "No comments yet. The first one flags the deck for review; everyone sharing the format sees the \
+                     thread."
+                }
+            })
         });
         let button = |id: &'static str, label: &'static str| {
             div()
@@ -233,13 +253,17 @@ impl CardTab {
                 .child(label)
         };
         let toggle = if flagged {
-            Some(button("review-resolve", "Resolve").on_click(cx.listener(|_, _, _, cx| {
-                cx.emit(CardCommand::Review(ReviewAction::Resolve));
-            })))
+            Some(
+                button("review-resolve", "Resolve")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::Review(ReviewAction::Resolve))))
+                    .test_support(),
+            )
         } else if !comments.is_empty() {
-            Some(button("review-reopen", "Reopen").on_click(cx.listener(|_, _, _, cx| {
-                cx.emit(CardCommand::Review(ReviewAction::Reopen));
-            })))
+            Some(
+                button("review-reopen", "Reopen")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::Review(ReviewAction::Reopen))))
+                    .test_support(),
+            )
         } else {
             None
         };

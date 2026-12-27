@@ -564,7 +564,8 @@ GitHub…** and **Delete Format** (its decks go to the archive). A format still
 named after its sets is named after its new sets when they change.
 Right-click a deck for **Open**, **Play This Deck**,
 **Duplicate…**, **Rename…** (its file is renamed after it), **Move to
-Format ▸** and **Move to Archive**. That asks nothing: **Archive** at the
+Format ▸**, **Flag for Review…** (or **Clear Flag**,
+[below](#reviewing-a-deck)) and **Move to Archive**. That asks nothing: **Archive** at the
 bottom of the sidebar restores the deck. Each of these is a step in the
 format's history ("Rename deck Burn to Fire", "Create format SWE + NOR"),
 which every format has of its own ([storage](#where-things-are-saved)).
@@ -684,6 +685,34 @@ as a Cockatrice deck, with the names and set codes the set's own
 [Cockatrice export](cli.md#export-cockatrice) gives its cards. Both are among
 the deck's commands in its sidebar, in the Format menu and in its right-click
 menu. Neither has a place for the cards of interest, which are left out.
+
+### Reviewing a deck
+
+A deck is flagged and discussed as a card is
+([Flags for review](features.md#flags-for-review)): **Flag for Review…**
+(`⌘⇧L`, the Format menu, the deck's sidebar, its row's menu, the command
+palette) asks for an optional note, the first comment of the deck's review
+thread. The deck's **Review** view, beside History, holds the thread
+("Review 3" counts the comments): write a comment, **Resolve** it, which
+clears the flag, or **Reopen** it. On a flagged deck Flag for Review… opens
+that view to reply.
+
+A flagged deck shows a yellow flag on its row and its tab, and its last
+comments at the top of its sidebar. `flag:` in the Search box finds the
+flagged decks, `flag:lands` those whose comments say so; **View ▸ Show
+Flagged Decks** searches for them. **Agent: Review Flagged Decks** in the
+palette asks the agent to look at each one's comments and make fixes, and
+the agent sees the open deck's flag and comments in any request
+([agent.md](agent.md#decks)).
+
+The flag is a line of the deck's file and each comment a file of the
+format's `reviews/` folder ([deck files](deck-format.md#flag-and-review-thread)),
+so they go wherever the format's folder goes, and a comment somebody else
+wrote shows when its file arrives. The thread follows the deck when it is
+renamed or moved (with its folder too), archived and restored; a duplicate
+keeps the flag but starts without comments, as a card's does. A flag never
+counts as a card and changes no game.
+
 
 ### Building a deck
 
@@ -850,6 +879,7 @@ play/
 ├── formats/
 │   └── SWE + NOR/                a format's folder, named after the format: a git repository
 │       ├── format.toml           its name and sets
+│       ├── reviews/<deck>/*.md   its decks' review threads
 │       ├── decks/
 │       │   ├── Burn.toml         a deck, named after the deck (deck-format.md)
 │       │   └── Aggro/Burn.toml   a deck in a folder

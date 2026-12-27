@@ -22,6 +22,12 @@ fn texts(tab: &Entity<CardTab>, cx: &mut VisualTestContext) -> Vec<(String, Stri
     tab.read_with(cx, |tab, _| tab.comments().iter().map(|c| (c.author(), c.text.clone())).collect())
 }
 
+/// Clicks the button `id`.
+pub(super) fn press(id: &'static str, cx: &mut VisualTestContext) {
+    let at = cx.update(|window, _| window.find(id)).bounds().center();
+    cx.simulate_click(at, gpui_kit::Modifiers::default());
+}
+
 #[gpui_kit::test]
 fn the_review_tab_lists_the_thread_and_send_writes_a_comment_by_its_author(cx: &mut TestAppContext) {
     let (workspace, cx, dir) = workspace(&["alpha", "beta"], cx);
@@ -265,4 +271,68 @@ fn the_git_user_name_follows_the_sets_git_config() {
     std::fs::create_dir(root.join("card")).unwrap();
     git(&["config", "user.name", "Lin"]);
     assert_eq!(super::reviews::git_user_name(&root.join("card")).as_deref(), Some("Lin"));
+}
+
+/// What a card's flag and thread are around its Review view, which a
+/// constructed deck's follow (`constructed/reviews_tests.rs`): the view
+/// beside History, the flag on the tab, in the tree and in the menus, the
+/// last comments in its sidebar, and a copy flagged without the thread.
+#[gpui_kit::test]
+fn a_flagged_card_is_marked_wherever_it_is_listed_and_its_copy_starts_no_thread(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    let root = dir.path();
+    let alpha = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| this.open_path(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    let tab = tab(&workspace, &alpha, cx);
+    assert!(!tab.read_with(cx, |tab, cx| tab.is_flagged(cx)));
+    workspace.update_in(cx, |this, window, cx| {
+        this.set_flags(std::slice::from_ref(&alpha), Some("Too strong?"), window, cx)
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    press("view-review", cx);
+    workspace.read_with(cx, |this, cx| {
+        assert!(this.shows_review(&alpha, cx));
+        assert!(tab.read(cx).is_flagged(cx));
+        assert!(this.search.flag(&alpha).unwrap().ends_with(": Too strong?"));
+        assert!(this.menu_state(cx).card.flagged);
+        let flagged = super::tree_filter::Query::parse("flag:strong").unwrap();
+        assert_eq!(this.search.rows(&flagged, &Default::default()).1, 1);
+    });
+    workspace.update_in(cx, |this, window, cx| this.duplicate_card(alpha.clone(), window, cx));
+    cx.run_until_parked();
+    let copy = workspace.read_with(cx, |this, cx| this.active_path(cx).unwrap());
+    assert_ne!(copy, alpha);
+    assert!(std::fs::read_to_string(&copy).unwrap().contains("flag = true"));
+    assert!(reviews::thread_of(root, &copy).is_empty());
+}
+
+/// The sidebar's flag box keeps its count inside its padding, however many
+/// comments: a card's and a deck's, which are drawn by the same code.
+pub(super) fn assert_flag_count_fits(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.render_frame(cx));
+    let frame = cx.update(|window, _| window.find("sidebar-flag")).bounds();
+    let count = cx.update(|window, _| window.find("sidebar-flag-count")).bounds();
+    let edge = gpui_kit::px(6.);
+    assert!(count.left() >= frame.left() + edge && count.right() <= frame.right() - edge, "{count:?} in {frame:?}");
+    assert!(count.top() >= frame.top() && count.bottom() <= frame.bottom(), "{count:?} in {frame:?}");
+}
+
+#[gpui_kit::test]
+fn a_flagged_cards_comment_count_stays_inside_its_box(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    let alpha = card(&workspace, "alpha", cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.open_path(alpha.clone(), window, cx);
+        this.set_flags(std::slice::from_ref(&alpha), Some("One"), window, cx);
+    });
+    cx.run_until_parked();
+    assert_flag_count_fits(cx);
+    for n in 0..11 {
+        reviews::write(dir.path(), &alpha, &anna(), "More", 1_796_558_400 + n, Kind::Comment).unwrap();
+    }
+    workspace.update(cx, |this, cx| this.reviews_changed(cx));
+    cx.run_until_parked();
+    assert_flag_count_fits(cx);
 }

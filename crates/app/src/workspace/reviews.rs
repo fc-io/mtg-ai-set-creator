@@ -2,7 +2,9 @@
 //! Review view sends a comment, Resolve or Reopen ([`ReviewAction`]); the
 //! comment is written as a file of its own by the signed-in GitHub
 //! account ([`author`]), the card's flag set or cleared through its tab,
-//! and the history commits it at once ("Comment on card/x.toml").
+//! and the history commits it at once ("Comment on card/x.toml"). A
+//! constructed deck's Review is this one too: its thread is in its
+//! format's folder and its commits the library's ("Comment on deck Burn").
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +27,17 @@ pub fn author_or(cx: &App, git_name: impl FnOnce() -> Option<String>) -> Author 
         return Author { login: Some(user.login), name: user.name };
     }
     Author { login: None, name: git_name() }
+}
+
+/// The folder whose git config names who comments on the file at `path`
+/// of the set or library at `root`: a deck's own format, which may be a
+/// repository of its own; else `root`.
+pub fn home(root: &Path, path: &Path) -> PathBuf {
+    let format = path.parent().and_then(Path::parent).filter(|_| {
+        let rel = card::paths::try_rel(root, path);
+        rel.and_then(|rel| card::play::key_of_rel(&rel)).is_some_and(|key| card::play::split_key(&key).is_some())
+    });
+    format.unwrap_or(root).to_path_buf()
 }
 
 /// Whether `me` ([`author`]) wrote `comment`: the same GitHub login (in
@@ -132,7 +145,16 @@ fn config_stamp(root: &Path) -> Option<ConfigStamp> {
 }
 
 impl Workspace {
-    /// Carries out the Review view's `action` on the card at `path`.
+    /// What the history calls the card or deck at `path`:
+    /// "card/serra_angel.toml", "deck Burn".
+    pub(super) fn review_subject(&self, path: &Path, cx: &App) -> String {
+        match self.deck_key_of(path) {
+            Some(key) => format!("deck {}", self.deck_name(&key)),
+            None => card::paths::rel(&self.root(cx), path),
+        }
+    }
+
+    /// Carries out the Review view's `action` on the card or deck at `path`.
     pub(super) fn review_action(
         &mut self,
         path: PathBuf,
@@ -141,10 +163,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let root = self.root(cx);
-        let author = author(&root, cx);
-        let card = self.card_tab_for(&path, cx).and_then(|tab| tab.read(cx).card().cloned());
-        let flagged = card.as_ref().is_some_and(|card| card.is_flagged());
-        let rel = card::paths::rel(&root, &path);
+        let author = author(&home(&root, &path), cx);
+        let flagged = self.card_tab_for(&path, cx).is_some_and(|tab| tab.read(cx).is_flagged(cx));
+        // A deck's waiting edits are saved before its flag changes, and may
+        // become a deck of their own: the comment goes with the flag. What
+        // can't be saved is said when the flag is changed.
+        let path = match self.deck_key_of(&path) {
+            Some(key) if flagged == matches!(action, ReviewAction::Resolve) => {
+                self.settle_deck(&key, cx).ok().and_then(|key| self.deck_file(&key)).unwrap_or(path)
+            }
+            _ => path,
+        };
+        let rel = self.review_subject(&path, cx);
         let (text, kind, message) = match action {
             ReviewAction::Send(text) => (text.clone(), Kind::Comment, format!("Comment on {rel}")),
             ReviewAction::Resolve => (format!("{} resolved", author.label()), Kind::Resolves, format!("Resolve {rel}")),
@@ -157,9 +187,11 @@ impl Workspace {
         }
         match action {
             ReviewAction::Send(_) | ReviewAction::Reopen if !flagged => {
-                self.set_flags(std::slice::from_ref(&path), Some(""), window, cx)
+                self.change_flags(std::slice::from_ref(&path), Some(""), window, cx);
             }
-            ReviewAction::Resolve if flagged => self.set_flags(std::slice::from_ref(&path), None, window, cx),
+            ReviewAction::Resolve if flagged => {
+                self.change_flags(std::slice::from_ref(&path), None, window, cx);
+            }
             _ => {}
         }
         self.reviews_changed(cx);
@@ -167,7 +199,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the card at `path` on its Review view.
+    /// Opens the card or deck at `path` on its Review view.
     pub(super) fn open_review(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.open_path(path.clone(), window, cx);
         if let Some(tab) = self.card_tab_for(&path, cx) {

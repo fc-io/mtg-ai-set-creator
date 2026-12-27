@@ -220,6 +220,18 @@ impl Desk<'_> {
                 self.make(at, DeckOp::Notes { text });
                 Ok(())
             }
+            // As a card's `"flag"`: a note, "" to clear, true or false.
+            "set_deck_flag" => {
+                let at = self.deck(action)?;
+                let note = match action.get("flag").context("no flag given: a note, or \"\" to clear it")? {
+                    Value::Bool(true) => Some(String::new()),
+                    Value::Bool(false) | Value::Null => None,
+                    Value::String(note) => Some(note.trim().to_owned()).filter(|note| !note.is_empty()),
+                    other => bail!("{other} isn't a flag's note"),
+                };
+                self.make(at, DeckOp::Flag { note });
+                Ok(())
+            }
             "rename_deck" => {
                 let name = text_of(action, "name").context("no new name given")?;
                 let at = self.deck(action)?;
@@ -747,6 +759,12 @@ pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldCha
         if before != after {
             out.push(change(field, some(before), some(after)));
         }
+    }
+    if old.flag != new.flag {
+        let flag = |deck: &DeckFile| {
+            deck.flag.as_deref().map(|note| if note.is_empty() { "for review".into() } else { note.to_owned() })
+        };
+        out.push(change("flag", flag(old), flag(new).or_else(|| Some("cleared".into()))));
     }
     for part in Part::ALL {
         let cards = |n: usize| (n > 0).then(|| crate::ui::count(n, "card", "cards"));

@@ -374,6 +374,13 @@ note what's left of it.
   last comments and Open Thread; the agent sees them. Fredrik to try.
   Left: archiving a whole folder of cards leaves their threads.
 
+- Flags and review threads for constructed decks: built
+  (`docs/play-mode.md`, "Reviewing a deck"; `docs/deck-format.md`, "Flag
+  and review thread"), by the cards' code. Fredrik to try. Left: a comment
+  can't be about one card of the deck (nor about a card's field); a card
+  restored from the archive beside another of its name puts its comments
+  in that card's thread (a deck's go to its own).
+
 - Flags for review, the History tab's count and lint freshness: built
   (`docs/features.md`, "Flags for review"; `docs/card-format.md`,
   "Flags"). A card's `flag = true`, set from Card ▸ Flag for

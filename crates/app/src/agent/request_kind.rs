@@ -124,6 +124,7 @@ pub fn by_command(message: &str) -> Option<Kind> {
     } else if starts("Fill skeleton gaps:")
         || starts(super::prompt::MISSING_FIELDS_REQUEST)
         || starts(super::prompt::REVIEW_FLAGGED)
+        || starts(super::play::flagged::REVIEW_FLAGGED_DECKS)
         || quick(sidebar, "Make a variant")
     {
         Some(Kind::Design)

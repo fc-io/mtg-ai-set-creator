@@ -46,7 +46,12 @@ impl Workspace {
                 imported: self.can_undo_import(),
                 legacy_folders: self.menu_facts.legacy_folders,
             },
-            card: tab.filter(|_| card).map(|tab| tab.menu_facts(cx)).unwrap_or_default(),
+            card: match tab {
+                Some(tab) if card => tab.menu_facts(cx),
+                // Of a deck, only its flag: Clear Flag.
+                Some(tab) => crate::commands::CardFacts { flagged: tab.is_flagged(cx), ..Default::default() },
+                None => Default::default(),
+            },
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
             remote: sync.remote.clone(),
             github_copy: sync.copy.is_some(),
