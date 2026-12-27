@@ -5,6 +5,11 @@ draft it in a Booster draft against seven bots, or build alone from a
 Sealed or Arena event, and play the decks on a paper-style table.
 **Constructed** builds decks from the cards of several sets.
 
+**Play Mode is experimental.** It is for testing your sets, not for
+competitive play, and it has no network support for playing against
+others: an opponent is a bot or a person at the same keyboard
+([Games](#games)).
+
 ## Opening Play Mode
 
 - The **Play Mode** menu, between GitHub and Window in the menu bar (on
