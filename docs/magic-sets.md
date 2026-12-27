@@ -39,13 +39,14 @@ Several sets come one at a time, the one that comes shown in the status bar.
 
 ## Sets of a format
 
-**New Format…** and **Edit Sets…** pick a format's sets in the same dialog,
+**New Deck Collection…** and **Edit Format's Sets…** pick a format's sets in the same dialog,
 in any mix: **Your Sets**, all on this computer, and **Magic Sets**. What is
 picked shows as chips, and the bottom line says what there is to download
-(and the room on the disk, when that is short). The format is made at once:
+(and the room on the disk, when that is short). A new collection's
+name is offered after them, to type over. It is made at once:
 build decks with the sets that are here while the others come. A set that
 hasn't come, or whose download was cancelled, is listed as **not
-downloaded**, with **Download**, in Edit Sets… and in the Preview of
+downloaded**, with **Download**, in Edit Format's Sets… and in the Preview of
 `format.toml`; so are the Magic sets of a format someone shared with you,
 with **Download All**.
 
@@ -57,7 +58,7 @@ Card…** looks its name up at Scryfall and lists the sets that have it:
 
 - on its row in [Paste Deck List… and Import Deck…](play-mode.md#decks-from-and-to-other-programs);
 - in the deck: right-click the card, or under **Checks**, where **Find
-  Missing Cards…** (also in the Format menu) does it for all of them.
+  Missing Cards…** (also in the Decks menu) does it for all of them.
 
 The sets that have most of the missing cards are first, then regular sets
 before Commander decks, promos and boxes (behind **Show more**), then the
@@ -67,9 +68,9 @@ format's sets, and the names become their cards at once.
 Nothing is sent to Scryfall before you click: then, the names of the cards
 looked for. Offline, or when you'd rather not, the card stays a name.
 
-A set belongs to no format. However many formats use it, it is on your
-computer once; a format only lists its code. Taking it off a format, or
-deleting the format, leaves the set as it is.
+A set belongs to no collection. However many collections use it, it is on your
+computer once; a collection's format only lists its code. Taking it off a format, or
+deleting the collection, leaves the set as it is.
 
 ## Not shared
 
@@ -79,7 +80,7 @@ data isn't republished. Share is gray on such a set and says why. Nothing
 is uploaded even from a folder that has a GitHub repository already, nor
 from a duplicate of the set.
 
-A format that uses Magic sets can be shared, as any: its decks go up, the
+A collection that uses Magic sets can be shared, as any: its decks go up, the
 sets don't. Whoever opens it gets a button to add the same sets from
 Scryfall in their own app. When the agent copies a card from a Magic set
 into a set of yours, its list of changes says the card is a real one: take
@@ -101,7 +102,7 @@ card's art. The art is Scryfall's `art_crop`, in `card art/`, exactly as it
 came; the app draws the card around it in the set's own template. The art
 still to come is listed in the set's `.mtg/scryfall-art.json`.
 
-A format's `format.toml` says which of its sets are Magic's, by the code
+A collection's `format.toml` says which of its sets are Magic's, by the code
 they have there: `[magic_sets]`, `DSK = "dsk"`.
 
 Every kind of card the app has a [layout](card-format.md) for becomes one:

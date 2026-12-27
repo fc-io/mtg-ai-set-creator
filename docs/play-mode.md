@@ -50,7 +50,7 @@ left goes back to the two choices.
   format needs and **Start** ([choose a format](#choose-a-format)).
   **Home** has the set and its draft history.
 - **Constructed:** **← Home** (back to the start) · **Decks** (the
-  formats and their decks) · **Games** (the Play library's games).
+  collections and their decks) · **Games** (the Play library's games).
 
 ## Choosing sets
 
@@ -63,11 +63,11 @@ left goes back to the two choices.
   the way going Home does: both are saved as they go, and they wait in
   their set's history on Home. On a setup page, the page stays and deals
   from the new set.
-- **Constructed** draws from several sets: each format you make picks its
+- **Constructed** draws from several sets: each collection you make picks its
   own sets ([Constructed](#constructed)).
 
 A set whose folder is gone (moved, renamed, deleted) shows as missing and
-can't be picked; its cards are left out of formats, and decks naming them
+can't be picked; its cards are left out of collections, and decks naming them
 show hints rather than errors. Play Mode keeps the sets it knows in the
 Play library's `sets.toml` ([storage](#where-things-are-saved)).
 
@@ -526,63 +526,68 @@ zoom and keys ([shortcuts](shortcuts.md)). Choose **Constructed** on Play
 Mode's start, or **Play Mode ▸ Constructed** in the menu bar.
 
 The title bar says **Constructed ▾** where the editor has the set's name,
-with the open tab's format beside it. Click it for Play Mode's other
+with the open tab's collection beside it. Click it for Play Mode's other
 pages: **Constructed Games** (on the [Games](#games) page), **Limited** and
 **Play Mode Start**. The **Play Mode** menu has them too. From the games,
 **Decks** at the top comes back.
 
 What only a set has is left out: the Card, Set and Print menus and the
-card filters in the sidebar. A **Format** menu takes their place, and the
+card filters in the sidebar. A **Decks** menu takes their place, and the
 command palette lists what applies. The **GitHub** menu and the status
-bar's cloud are here too, for the format of the open tab
-([Sharing a format](#sharing-a-format)).
+bar's cloud are here too, for the collection of the open tab
+([Sharing a collection](#sharing-a-collection)).
 
-### Formats
+### Deck collections
 
-A **format** is a combination of sets you pick: its decks are built from
-their cards. There are no built-in formats and no rotation. **New format
-+** at the top of the sidebar, or **Format ▸ New Format…**, asks for the
-sets, your own or [real Magic ones](magic-sets.md#sets-of-a-format); the format is named after them ("SWE + NOR") and can be renamed.
-Several formats may share sets.
+A **deck collection** is a folder of decks, with a history of its own; it
+is what you share. A collection has a **format**: the sets its decks may
+use. There are no built-in formats and no rotation, and several collections
+may have the same one, or share some of its sets. **New collection +** at
+the top of the sidebar, or **Decks ▸ New Deck Collection…**, asks for the
+sets, your own or [real Magic ones](magic-sets.md#sets-of-a-format), and
+offers a name after them ("SWE + NOR") to keep or type over. No two
+collections go by the same name: a second one of the same sets is "SWE + NOR
+2", and so is one you rename to a name that is taken.
 
-The sidebar mirrors the files. Each format is a folder holding:
+The sidebar mirrors the files. Each collection is a folder holding:
 
-- **Cards overview**: every card of every set of the format, as the set
+- **Cards overview**: every card of the format's sets, as the set
   editor's Cards overview shows a set's: the same grid, the same filter
   bar (colors, rarity, type, mana value and the rest under More filters)
   and a search box for names, type lines and rules text. Tokens are left
-  out. Each format has its own, with its own filter.
-- **format.toml**: its **Preview** has the format's name (Enter renames the
-  format, and its folder) and its sets, each a toggle; its **TOML** is the
-  file.
+  out. Each collection has its own, with its own filter.
+- **collection.toml**: what is about the collection. Its **Preview** has the
+  name (Enter renames the collection, and its folder).
+- **format.toml**: the format. Its **Preview** has the sets, each a toggle.
+  Both files have their **TOML** and **History** beside the Preview.
 - **decks**, with a **+** for a new deck or folder, as the editor's
   `card/` folder has one for a new card, and a row per deck with its colors
   and card count, in [folders](#folders) as you make them.
 
 The **Search** box above finds decks by name, file name or the folders
-they are in, and formats, as the editor's finds files; **Go to File…**
+they are in, and collections, as the editor's finds files; **Go to File…**
 lists them too.
 
-Right-click a format for **New Deck…**, **Paste Deck List…**, **Import
-Deck…**, **Open Cards Overview**, **Rename…**, **Edit Sets…**, **Share on
-GitHub…** and **Delete Format** (its decks go to the archive). A format still
-named after its sets is named after its new sets when they change.
+Right-click a collection for **New Deck…**, **Paste Deck List…**, **Import
+Deck…**, **Open Cards Overview**, **Rename…**, **Edit Format's Sets…**, **Share
+Deck Collection…** and **Delete Deck Collection** (its decks go to the archive). A
+collection still named after its sets is named after its new sets when they change.
 Right-click a deck for **Open**, **Play This Deck**,
 **Duplicate…**, **Rename…** (its file is renamed after it), **Move to
-Format ▸**, **Flag for Review…** (or **Clear Flag**,
+Decks ▸**, **Flag for Review…** (or **Clear Flag**,
 [below](#reviewing-a-deck)) and **Move to Archive**. That asks nothing: **Archive** at the
 bottom of the sidebar restores the deck. Each of these is a step in the
-format's history ("Rename deck Burn to Fire", "Create format SWE + NOR"),
-which every format has of its own ([storage](#where-things-are-saved)).
+collection's history ("Rename deck Burn to Fire", "Create collection SWE + NOR"),
+which every collection has of its own ([storage](#where-things-are-saved)).
 
-### Sharing a format
+### Sharing a collection
 
-A format is yours alone until you share it; it needs no account, and
+A collection is yours alone until you share it; it needs no account, and
 nothing leaves the computer. **Share on GitHub…** (the **☁ Share** in the
-status bar, a right-click on the format, the Format and GitHub menus)
+status bar, a right-click on the collection, the Collection and GitHub menus)
 shares it as a [set is shared](github.md#share-a-set): a new **private**
-repository named after the format, with its decks and their whole history,
-or one you already have. Only that format goes up: no other format, no
+repository named after the collection, with its decks and their whole history,
+or one you already have. Only that collection goes up: no other collection, no
 games, nothing of its sets.
 
 From then on it is what a shared set is ([github.md](github.md)): it syncs
@@ -592,39 +597,40 @@ lets others in; a deck you both changed is merged, or asked about in
 who change different decks, or the notes and the sideboard of one, never
 clash; two who change the same list are asked.
 
-- **Several formats** are each shared, or not, by themselves. The status
-  bar shows the format of the open tab, and beside it any other one that
+- **Several collections** are each shared, or not, by themselves. The status
+  bar shows the collection of the open tab, and beside it any other one that
   needs you ("⚠ Nordic: 1 conflict waiting"): click it to go there.
 - **Rename** one as you like: its folder follows (after the sync, if one
   is under way), here and on the others' computers, and its repository
   keeps its name.
-- **Stop Sharing…** (right-click, the Format menu) keeps the format here
+- **Stop Sharing…** (right-click, the Decks menu) keeps the collection here
   with every version and no longer syncs it. GitHub's copy stays, for the
   others too; sharing with the same repository again (**Link**) goes on
   from there.
-- **Delete Format** on a shared one deletes it on this computer only.
+- **Delete Deck Collection** on a shared one deletes it on this computer only.
 
-**Opening someone's format:** **GitHub ▸ Open from GitHub…**, in any
-window, lists formats beside sets. A format goes straight into the Play
-library and opens in Constructed; where another format has its name, it
-gets a folder of its own ("Nordic 2"). A format's folder doesn't open as a
-set, nor a set's repository as a format: the app says what it is.
+**Opening someone's collection:** **GitHub ▸ Open from GitHub…**, in any
+window, lists collections beside sets. A collection goes straight into the Play
+library and opens in Constructed; where another collection has its name, it
+goes by a numbered one here ("Nordic 2") and keeps its own for everyone
+else. A collection's folder doesn't open as a
+set, nor a set's repository as a collection: the app says what it is.
 
-**Sets you don't have.** A format shares its decks, not its sets: ask for
+**Sets you don't have.** A collection shares its decks, not its sets: ask for
 those to be shared with you too. Until then a deck that uses one opens as
 any, says which set is missing ("The set Swedish Tales (SWE) isn't on this
 computer"), and keeps every line, whatever you, the agent or a sync change
 in it; it can't be played until you have the set. Decks name a set by its
-code alone, so a shared format also says what its sets are called; when the
+code alone, so a shared collection also says what its sets are called; when the
 set you have under that code has another name, the deck's checks say so ("SWE is Space
 War on this computer, and Swedish Tales in this format"), and its cards
 are drawn from the set you have. If it is the same set after all, take it
-off in **Edit Sets…** and pick it again. Two different sets with the same
+off in **Edit Format's Sets…** and pick it again. Two different sets with the same
 code *and* the same name can't be told apart.
 
 ### Folders
 
-`decks` holds folders at any depth, to keep a format's decks in order:
+`decks` holds folders at any depth, to keep a collection's decks in order:
 **Aggro**, **Aggro/Red**, **Old ideas**. They are only structure: every
 deck is built, checked and played alike, wherever it is, and two folders
 may each hold a deck of the same name. They work as a set's folders do
@@ -635,7 +641,7 @@ may each hold a deck of the same name. They work as a set's folders do
   folder; the new folder's name is typed in its row. Folders come first,
   open and close with a click, and are as you left them next time.
 - Drag a deck or a folder onto a folder, onto `decks` itself, or onto
-  another format or one of its folders; a closed folder opens after a
+  another collection or one of its folders; a closed folder opens after a
   moment. A name already taken there is refused, never overwritten. A card
   dragged from a card overview opens closed folders the same way, to reach
   the decks in them.
@@ -645,23 +651,23 @@ may each hold a deck of the same name. They work as a set's folders do
   asking; restoring it brings each back to its place, folders and all, or
   beside a deck that took its name. An empty folder is just removed.
 
-Each of these is a step in the format's history (a move to another format,
+Each of these is a step in the collection's history (a move to another collection,
 in both), and a deck's History goes on through them: it lists the versions
 from before a move or a rename too. Only a move into a [shared
-format](#sharing-a-format) starts the deck's History anew there: its earlier
-versions stay in the format it left, so that nothing of a format of your own
+collection](#sharing-a-collection) starts the deck's History anew there: its earlier
+versions stay in the collection it left, so that nothing of a collection of your own
 is uploaded unasked. An empty folder is only on this computer until a deck is in
-it: a history, and so a shared format, holds files.
+it: a history, and so a shared collection, holds files.
 
-Where two of a format's decks have the same name, a constructed game's
+Where two of a collection's decks have the same name, a constructed game's
 seats list them with their folder ("Aggro/Burn"); a card's **Decks** menu
 has a submenu per folder. Folders that are links are never followed.
 
 ### Decks from and to other programs
 
 **Paste Deck List…** and **Import Deck…** make a new deck of a list from
-Cockatrice, Arena or a deck site: in the **Format** menu, the command
-palette and the right-click menus of a format, its `decks` and every folder
+Cockatrice, Arena or a deck site: in the **Decks** menu, the command
+palette and the right-click menus of a collection, its `decks` and every folder
 in it, which the deck is made in. Import Deck… asks for a file (Cockatrice's
 `.cod`, or text); one dropped on a folder in the sidebar is imported there.
 
@@ -673,17 +679,17 @@ look at:
 - **Not in the format's sets**: pick the card it is if one of a close name
   is offered, add another set that has it to the format's sets (one on this
   computer, one of yours on GitHub, or [a Magic set](magic-sets.md)), or
-  leave it and it is added as **only a name**. Sets join the format when the
+  leave it and it is added as **only a name**. Sets join the collection when the
   deck is made; Undo Import takes them off again.
 
 Create Deck (`⌘↵`) makes one new deck, numbered when the folder has one of
-that name, as one step in the library's history. **Format ▸ Undo Import**
+that name, as one step in the library's history. **Decks ▸ Undo Import**
 moves it to the archive again. What is read, and how cards are matched, is
 in [Deck files](deck-format.md#deck-lists-of-other-programs).
 
 A card with only a name is an empty card: it is counted, moved and laid out
 as any, the deck's **Checks** say it is only a name, and a game plays it as a
-blank card. When a set of the format has a card of that name, Checks offers
+blank card. When a set of the collection has a card of that name, Checks offers
 **Match Now** (or a button for each set that has one), which puts that card
 in its place. That never happens by itself.
 
@@ -691,14 +697,14 @@ in its place. That never happens by itself.
 and Arena's kind of importer read. **Export to Cockatrice (.cod)…** saves it
 as a Cockatrice deck, with the names and set codes the set's own
 [Cockatrice export](cli.md#export-cockatrice) gives its cards. Both are among
-the deck's commands in its sidebar, in the Format menu and in its right-click
+the deck's commands in its sidebar, in the Decks menu and in its right-click
 menu. Neither has a place for the cards of interest, which are left out.
 
 ### Reviewing a deck
 
 A deck is flagged and discussed as a card is
 ([Flags for review](features.md#flags-for-review)): **Flag for Review…**
-(`⌘⇧L`, the Format menu, the deck's sidebar, its row's menu, the command
+(`⌘⇧L`, the Decks menu, the deck's sidebar, its row's menu, the command
 palette) asks for an optional note, the first comment of the deck's review
 thread. The deck's **Review** view, beside History, holds the thread
 ("Review 3" counts the comments): write a comment, **Resolve** it, which
@@ -714,8 +720,8 @@ the agent sees the open deck's flag and comments in any request
 ([agent.md](agent.md#decks)).
 
 The flag is a line of the deck's file and each comment a file of the
-format's `reviews/` folder ([deck files](deck-format.md#flag-and-review-thread)),
-so they go wherever the format's folder goes, and a comment somebody else
+collection's `reviews/` folder ([deck files](deck-format.md#flag-and-review-thread)),
+so they go wherever the collection's folder goes, and a comment somebody else
 wrote shows when its file arrives. The thread follows the deck when it is
 renamed or moved (with its folder too), archived and restored; a duplicate
 keeps the flag but starts without comments, as a card's does. A flag never
@@ -724,14 +730,14 @@ counts as a card and changes no game.
 
 ### Building a deck
 
-Cards come from the format's card overview:
+Cards come from the collection's card overview:
 
 - drag a card onto a deck in the sidebar: one copy goes to its main deck;
 - drag a card into a deck's preview in another pane (split the view, the
   deck on one side and the overview on the other): it lands in the section
   under the pointer, in the column under it, or where it is dropped in a
   free section;
-- right-click a card: **Decks** ▸ a deck of the format (a submenu per
+- right-click a card: **Decks** ▸ a deck of the collection (a submenu per
   folder) ▸ **Main Deck**,
   **Sideboard** or **Cards of Interest**. **Edit Card** opens it in an
   editor of its set.
@@ -756,7 +762,7 @@ played nor sideboarded). Each section:
   less, so 24 lands still fit; a card's name always shows on its first.
   The card under the pointer has a small **−** (removes that copy) and
   **+** (adds one under it), and Delete removes it;
-- takes ordinary basic lands, drawn as the format's own when a set of it
+- takes ordinary basic lands, drawn as the collection's own when a set of it
   has them: the main deck's **land icons** add them by double-click, drag
   (to any section) and right-click, as in
   [Limited](#draft-and-build). **Suggest Lands**, beside them, sets the
@@ -775,15 +781,15 @@ copies) and **Edit Card**.
 
 The sidebar right of the preview (**◨ Commands**, as a card's) has:
 
-- **Checks**: a card that isn't **legal** in the format (in red: its set
-  isn't one of the format's), more than four copies of a card, a main deck
+- **Checks**: a card that isn't **legal** in the collection (in red: its set
+  isn't one of its format's), more than four copies of a card, a main deck
   under 60 cards, a sideboard over 15, a card no known set has. They never
   stop you saving or playing; a game draws on the format's sets and every
   set the decks name;
 - **Deck**: **Draw Seven** (or H) shows a sample hand from the main deck, a
   new one each time (Escape puts it away); **Play This Deck** opens the
   constructed Games page's New Game with the deck in seat 1: pick the
-  opponent's deck, from any format, and who plays it, and start;
+  opponent's deck, from any collection, and who plays it, and start;
   **Duplicate Deck…**, **Rename Deck…**, **Copy Deck List** and **Export to
   Cockatrice (.cod)…**;
 - **Facts**: the main deck's and the sideboard's counts, lands and
@@ -795,10 +801,10 @@ A deck's `notes` (what it is trying to do; an LLM opponent playing it is
 told them) are in its file: write them in its **TOML** view, or ask the
 agent to ([deck files](deck-format.md)).
 
-The sidebar's commands, and **Suggest Lands**, are in the **Format** menu.
+The sidebar's commands, and **Suggest Lands**, are in the **Decks** menu.
 
 The preview saves each change half a second after the last one (at once
-when its last tab closes), and the format records the deck in its history
+when its last tab closes), and the collection records the deck in its history
 once the edits settle ("Save deck Burn"). When the deck's file changes on
 disk while it is open (a hand edit, another app), the preview reads it
 again. It never saves over a change made elsewhere: when another window
@@ -829,29 +835,40 @@ Play Mode next opens.
 
 The agent panel on the right (**Focus Agent**, **Toggle Agent Panel**) is
 the editor's too, with chats of the Play library's own. It knows the
-formats and decks, the open deck with its facts and checks, the other open
+collections and decks, the open deck with its facts and checks, the other open
 decks and the open format's cards, and it changes decks when you ask:
 "build a red-green deck from this format", "fix the mana base", "move the
 six weakest cards to the sideboard". It makes, renames, copies and archives
-decks, changes their cards, basic lands and notes, and makes formats and
+decks, changes their cards, basic lands and notes, and makes collections and
 picks their sets. What it changed is listed under its answer, with
-**↶ Undo this reply**; it is one step of the format's history, and the app
+**↶ Undo this reply**; it is one step of the collection's history, and the app
 checks it against the deck's own Checks and asks the agent once to fix what
 it got wrong. It never changes a set or its cards, and nothing is deleted:
 an archived deck is in the **Archive**. Details:
 [Decks](agent.md#decks).
 
-### Formats and the move from the constructed pool
+### Libraries from before deck collections
 
-Before formats, Play Mode had one constructed pool (the sets turned on
-under Constructed on Home) and every deck in the library's `decks/`
-folder. Opening such a library moves its decks, each file whole, into a
-format of the pool's sets named after them (or, with no set turned on, of
-the sets the decks name), and takes the pool's marks out of `sets.toml`:
-one step of the library's history, "Move the constructed decks into
-format SWE + NOR". Nothing is deleted. A deck from before formats restored
-from the archive joins that format too. Games played before keep
-their decks' cards as they were played.
+Older libraries are moved over when they are opened, once; nothing is
+deleted, and a move cut short goes on the next time.
+
+- **Formats.** A collection used to be called a format: its folder was in
+  `formats/`, and its name in `format.toml`. The folders move to
+  `collections/`, whole, and each gets its `collection.toml` with the name:
+  one commit in its own history, "Put the collection's name in
+  collection.toml". Every version of every deck stays where its History
+  shows it; open tabs, the archive, saved games and review threads go on
+  working. A shared one gets the same commit, which its next sync uploads;
+  two people who each move theirs over merge cleanly.
+- **One history.** Before each had a history of its own, the library's had
+  them all. Each gets its part of that ([below](#where-things-are-saved)).
+- **The constructed pool.** Before that there was one pool (the sets turned
+  on under Constructed on Home) and every deck was in the library's
+  `decks/`. Its decks, each file whole, move into a collection of the pool's
+  sets, named after them (or, with no set turned on, of the sets the decks
+  name): "Move the constructed decks into collection SWE + NOR". A deck from
+  then restored from the archive joins that collection too. Games played
+  before keep their decks' cards as they were played.
 
 ## Where things are saved
 
@@ -875,7 +892,7 @@ Anyone who can read the set repository can inspect a draft's log,
 including unopened packs, even when the UI hides them. Avoid editing the
 same draft from two machines at once.
 
-**The Play library.** Constructed formats, decks and games, and the sets
+**The Play library.** Constructed collections, decks and games, and the sets
 Play Mode knows, live in a folder of their own with a history of its own
 (in its `.mtg/`): `play` in the app's data folder (`~/Library/Application
 Support/mtg-ai-set-creator/play` on macOS; `MTG_PLAY_DIR` puts it
@@ -884,37 +901,39 @@ elsewhere, [cli.md](cli.md)). In it:
 ```
 play/
 ├── sets.toml                     the sets by code, their folders, the set last used for limited
-├── formats/
-│   └── SWE + NOR/                a format's folder, named after the format: a git repository
-│       ├── format.toml           its name and sets
+├── collections/
+│   └── SWE + NOR/                a collection's folder, named after the collection: a git repository
+│       ├── collection.toml       its name
+│       ├── format.toml           its format: the sets its decks may use
 │       ├── reviews/<deck>/*.md   its decks' review threads
 │       ├── decks/
 │       │   ├── Burn.toml         a deck, named after the deck (deck-format.md)
 │       │   └── Aggro/Burn.toml   a deck in a folder
 │       └── .mtg/history.git      its history (.git once it is shared)
 ├── games/<id>.json               constructed games
-└── .mtg/                         the library's own history, the archive, deleted formats
+└── .mtg/                         the library's own history, the archive, deleted collections
 ```
 
-**Each format is a git repository of its own**, made with it, kept as a
+**Each collection is a git repository of its own**, made with it, kept as a
 set's is: in `.mtg/history.git` in its folder while it is yours alone, in a
 normal `.git` once it is shared
-([development.md](development.md#each-formats-repository)). The library's
+([development.md](development.md#each-collections-repository)). The library's
 own history keeps `sets.toml` and the games.
 
-A library from before formats had their own had one history for all of it.
-Opening it gives each format its part: every version of its decks, with who made it and when, also from before the format was renamed,
-the deck moved there from another format or formats were made at all. The
-old history stays as it is, with one last step, "Keep each format's history
-in its own folder". No file is moved or deleted, and a move cut short goes
-on the next time.
+A library from before each had its own had one history for all of it.
+Opening it gives each collection its part: every version of its decks, with
+who made it and when, also from before the collection was renamed, the deck
+moved there from another or there were any at all. The old history stays as
+it is, with one last step, "Keep each collection's history in its own
+folder". Without git that waits, the decks usable meanwhile.
 
-`format.toml` holds the format's name and the codes of its sets
-(`name = "SWE + NOR"`, `sets = ["SWE", "NOR"]`), and in a shared one what
-the sets are called (`[set_names]`, `SWE = "Swedish Tales"`; never where
-they are); Play Mode finds the formats by these files, and keeps fields it
+`collection.toml` holds what is about the collection: its name (`name = "SWE
++ NOR"`). `format.toml` holds its format: the codes of the sets
+(`sets = ["SWE", "NOR"]`), and in a shared one what they are called
+(`[set_names]`, `SWE = "Swedish Tales"`; never where they are). Play Mode
+finds the collections by these files, and keeps fields in both that it
 doesn't know. Deck files: [deck-format.md](deck-format.md). Nothing of the
-library is synced but the formats you share. When
+library is synced but the collections you share. When
 the folder can't be made or opened, Limited's Home says why, and Constructed says
 why and where the folder is: make it writable, or point `MTG_PLAY_DIR` at
 another folder, and open Play Mode again.

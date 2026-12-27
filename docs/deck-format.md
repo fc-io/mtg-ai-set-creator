@@ -1,12 +1,12 @@
 # Deck files
 
-A constructed deck is one TOML file in its format's folder of the
+A constructed deck is one TOML file in its collection's folder of the
 [Play library](play-mode.md#where-things-are-saved),
-`formats/<format>/decks/<deck name>.toml`, in any subfolder of `decks/` (or in a set's own `decks/`
+`collections/<collection>/decks/<deck name>.toml`, in any subfolder of `decks/` (or in a set's own `decks/`
 folder). Play Mode's [Constructed](play-mode.md#constructed) view writes it
 as you build; you can also write one by hand, and its TOML view edits the
 file as text. The model is `card::decks` (`crates/card/src/decks.rs`,
-`decks_layout.rs`); formats are `card::play::formats`.
+`decks_layout.rs`); collections are `card::play::collections`, their formats `card::play::format`.
 
 ```toml
 # A constructed deck for Play Mode. Each line is a count and a card: its set's
@@ -46,7 +46,7 @@ places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, 
 
 - **`name`**: what the deck is called. Renaming a deck changes this and
   renames its file after it (`Stompy.toml`, numbered when another deck of
-  the format has that name). A game keeps the deck's cards as it was
+  the collection has that name). A game keeps the deck's cards as it was
   played, so it needs the file no more.
 - **`notes`**: what the deck is trying to do, written here (the deck's
   TOML view) or by the agent. A bot (an LLM opponent) playing the deck is
@@ -80,12 +80,12 @@ places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, 
 
 A line naming a set this computer doesn't have stays as it is through every
 save, sync and change of the agent's; the deck says which set is missing
-([Sharing a format](play-mode.md#sharing-a-format)).
+([Sharing a collection](play-mode.md#sharing-a-collection)).
 
 A line that doesn't read, a card no known set has, a token, more than
 four copies (main deck and sideboard together), a main deck under 60
 cards or a sideboard over 15 are **hints** the deck preview and Home
-show, never errors; so is a card of a set outside the deck's format (a
+show, never errors; so is a card of a set outside its collection's format (a
 **legality** lint, in any of the three sections). The file saves and the
 deck is listed whatever it holds. Only playing it needs every main deck
 card with an id to be found: a game draws on the format's sets and every set its
@@ -172,21 +172,21 @@ nor a `.cod` has the cards of interest.
 - **`flag`**: `flag = true` on a deck flagged for review, as on a card
   ([Flags](card-format.md#flags)). It isn't a card of the deck, no game
   or bot is told of it, and a deck without it is written as before.
-- **The review thread** is a file per comment in the format's `reviews/`,
+- **The review thread** is a file per comment in the collection's `reviews/`,
   beside `decks/`, in the cards' format
   ([Review threads](card-format.md#review-threads)):
 
 ```text
-formats/<format>/reviews/<deck>/<UTC date>-<UTC time>-<login>.md
-formats/SWE + NOR/reviews/Burn/20261206-154300-fredrik.md
+collections/<collection>/reviews/<deck>/<UTC date>-<UTC time>-<login>.md
+collections/SWE + NOR/reviews/Burn/20261206-154300-fredrik.md
 ```
 
 `<deck>` is the deck's id, made as a card's: its file's name without
 `.toml`, or its path in `decks/` (`aggro/Burn`) when decks in two folders
 have that name, in any case. The threads follow their decks' ids, whatever
-Play Mode does to a deck, and are recorded in the format's own history with
-them ("Comment on deck Burn"), so sharing the format on GitHub shares the
-threads too. A deck moved to another format takes its thread there. In code: `card::play::reviews`
+Play Mode does to a deck, and are recorded in the collection's own history with
+them ("Comment on deck Burn"), so sharing the collection on GitHub shares the
+threads too. A deck moved to another collection takes its thread there. In code: `card::play::reviews`
 (`thread_folder`, `Library::follow_threads`, `Library::flag_deck`) on
 `card::reviews`.
 
@@ -195,15 +195,15 @@ threads too. A deck moved to another format takes its thread there. In code: `ca
 Fields this version doesn't know, in the deck or in `[layout]`, are kept
 as they were. A file of more than 500 lines, or more than 250 of one added
 basic, doesn't read. The deck preview saves every change half a second after
-the last one, and the format records the deck in its history once the
+the last one, and the collection records the deck in its history once the
 edits settle ("Save deck Red-Green Stompy"). Deleting a deck moves its
 file to the library's archive, where Play Mode's **Recently Deleted**
 restores it. A deck's file is named after the deck, with what a file
 name can't hold on some platform (`/ \ : * ? " < > |`) as `-`, but never
 as one of the devices Windows keeps the names of (`con`, `nul`, `com1`…):
 a deck called "Con" is `Con deck.toml`. A deck's **key**, which games
-and the agent know it by, is its format's folder and its path in `decks/`:
+and the agent know it by, is its collection's folder and its path in `decks/`:
 `SWE + NOR/Burn`, and `SWE + NOR/Aggro/Burn` for
-`decks/Aggro/Burn.toml`. Decks from before formats were in
-the library's `decks/` folder; Play Mode moves them into a format
-([Constructed](play-mode.md#formats-and-the-move-from-the-constructed-pool)).
+`decks/Aggro/Burn.toml`. Decks from before collections were in
+the library's `decks/` folder; Play Mode moves them into a collection
+([Constructed](play-mode.md#libraries-from-before-deck-collections)).

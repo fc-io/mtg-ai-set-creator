@@ -2266,7 +2266,7 @@ sent to the agent. A balance check took about 0.5 s for Scryfall and
 In Play Mode's [Constructed](play-mode.md#constructed) the same panel
 works on the Play library instead of a set (`agent/play/`): ask for a
 deck, a better mana base, a trim to 60 or a sideboard, and the answer
-changes the decks and formats themselves. It is this agent with other
+changes the decks and collections themselves. It is this agent with other
 instructions and actions; chats, queued messages, the list of changes,
 [Undo](#applied-changes), the [check and its repair
 round](#checking-the-agents-changes), the marks on its commits and the
@@ -2277,23 +2277,23 @@ backends (Codex, Claude, the stub) are the ones described above.
 
 | Action | Does |
 | --- | --- |
-| `create_deck` | A deck in a format, whole: its main deck, sideboard, cards of interest, basic lands and notes; with a `folder` (`Aggro/Red`), in that [folder](play-mode.md#folders) of its decks, made if it is new |
+| `create_deck` | A deck in a collection, whole: its main deck, sideboard, cards of interest, basic lands and notes; with a `folder` (`Aggro/Red`), in that [folder](play-mode.md#folders) of its decks, made if it is new |
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
-| `archive_deck` | The deck to the [Archive](play-mode.md#formats) |
-| `create_format`, `set_format_sets` | A format of sets the library knows; all the sets of one |
+| `archive_deck` | The deck to the [Archive](play-mode.md#deck-collections) |
+| `create_collection`, `set_format_sets` | A collection whose format is sets the library knows; all the sets of one's format |
 
-It can't delete anything for good, delete or rename a format, move a deck
-to another format or folder, rename a folder, change games or `sets.toml`, or touch a set: a set's
+It can't delete anything for good, delete or rename a collection, move a deck
+to another collection or folder, rename a folder, change games or `sets.toml`, or touch a set: a set's
 actions are errors here, and the workspace refuses them again before it
 writes (`Workspace::check_play_actions`).
 
-**Finding things.** An action names a deck or format by its name (a deck
+**Finding things.** An action names a deck or collection by its name (a deck
 with its folder, `Aggro/Burn`, as the request lists it, when two of a
-format share the name, or by its key, `SWE + NOR/Aggro/Burn`), left out the open one's;
+collection share the name, or by its key, `SWE + NOR/Aggro/Burn`), left out the open one's;
 a card by its key (`SWE:shock`), or by a name only one card of the format
 has. They are looked up among what the library holds and what the same
 answer makes, so nothing in an answer is ever read as a path. The
@@ -2306,8 +2306,8 @@ the repair round.
 
 **Writing them** (`card::play::Library::apply`, `play/edits.rs`): an
 answer's changes are all checked before any is written, then written
-together and recorded as one step of each format's history ("Agent:
-updated formats/SWE + NOR/decks/Burn.toml") with who asked and which AI. A
+together and recorded as one step of each collection's history ("Agent:
+updated collections/SWE + NOR/decks/Burn.toml") with who asked and which AI. A
 deck's change is a list of steps made on the deck as it is by then, not a
 new text: what you changed meanwhile stays, and so do the columns and
 places you dragged cards to and every field the app doesn't know. The
@@ -2332,14 +2332,14 @@ answer brought it: a half-built deck you add two cards to isn't "too
 small", and an empty new deck is fine. What `create_deck` or a list
 couldn't do counts too. It never stops a deck from being saved.
 
-**The request** (`play::sections`) has the formats with their sets and
+**The request** (`play::sections`) has the collections with their sets and
 decks, the other decks open in tabs, the open format's cards, a line each,
 those most like the message whole ([the same ranking](#choosing-what-goes-in-full);
 with no color named, the open deck's colors), and the open deck: each
 card's text, its notes, the facts the app counts (lands, curve, colors,
 mana symbols, what Suggest Lands would give) and its checks. The [size
 budget](#choosing-what-goes-in-full) is a set's, by the format's cards: a
-format of several big sets has its list shortened to names and costs, then
+collection of several big sets has its list shortened to names and costs, then
 to keys. The two lookup tools it has, `search_cards` and `read_card`, look
 only at the cards of the open format's sets (`mcp --play`).
 

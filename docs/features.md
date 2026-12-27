@@ -1153,7 +1153,7 @@ adds 10 more, and it follows every new commit
 **Play Mode** (the menu bar's Play Mode menu, `⌘⇧D`, or Play Mode in the
 project tree) opens a window of its own, one for the app, with or without a set open. It starts with two
 choices, **Limited** (one set: New event, its format pages, draft history,
-pick order, analytics and games) and **Constructed** (formats of the
+pick order, analytics and games) and **Constructed** (collections of the
 sets you pick, and their decks), each with its own menu; the Play Mode
 menu's **Limited** and **Constructed** skip that choice. Drafts and their
 games are saved in that set, and recorded by its editor when one has it
@@ -1188,13 +1188,14 @@ the Statistics of a set's games. Limited games are saved in the set's
 Keys: [shortcuts](shortcuts.md#games); costs and privacy:
 [Games](play-mode.md#games).
 
-Its **Constructed** view is the set editor's window on your **formats**
+Its **Constructed** view is the set editor's window on your **deck collections**
 (combinations of sets you pick, named after them and renamable) and decks:
 the same sidebar and search, tabs and split panes, Preview, TOML and
 History, commands beside the preview, agent panel (it builds and changes decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each
-format is a folder with its card overview, its `format.toml` and its
-`decks/` folder (**+** for a new deck, or a folder to keep decks in, at any depth: [Folders](play-mode.md#folders)). A format's **card overview** shows every card of its sets with
+collection is a folder with its card overview, its `collection.toml` (the name), its
+`format.toml` (the sets its decks may use) and its
+`decks/` folder (**+** for a new deck, or a folder to keep decks in, at any depth: [Folders](play-mode.md#folders)). A collection's **card overview** shows every card of its format's sets with
 the Cards overview's filters and search; drag a card onto a deck in the
 sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main
@@ -1203,8 +1204,8 @@ in columns arranged by hand or placed freely, with basic lands, legality
 lints (a card outside the format's sets), the curve, a sample hand,
 Play This Deck and a [review thread](play-mode.md#reviewing-a-deck); its
 **TOML** view edits the same file as text, with
-the deck's notes for an LLM opponent. Decks and formats are files in the
-Play library, saved as you build, with a history for each format, which
+the deck's notes for an LLM opponent. Decks and collections are files in the
+Play library, saved as you build, with a history for each collection, which
 can be shared on GitHub as a set is ([Constructed](play-mode.md#constructed),
 [deck files](deck-format.md), keys: [shortcuts](shortcuts.md#constructed)).
 

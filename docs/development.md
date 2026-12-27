@@ -185,9 +185,10 @@ for the app, not a set's: it opens with or without a set open (the "No
 set open" window's menus have it too), and editors switching or closing
 sets don't close it. Its view drafts in one **limited** set at a time
 (`draft_view/sets.rs`; picked on Home, remembered in the Play library's
-`sets.toml`) and keeps constructed formats, decks and games in the **Play
+`sets.toml`) and keeps constructed collections, decks and games in the **Play
 library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Libraries
-from before formats are moved into one when opened (`card::play::migrate`).
+from before collections are moved over when opened (`card::play::layout`,
+`carry`, `migrate`).
 
 Constructed is not a view of its own but the editor's `Workspace` on the
 Play library (`workspace/constructed/`, `Workspace::constructed`): the
@@ -208,7 +209,7 @@ holds what it adds. Where the two differ:
   new command of a set's never shows in Constructed's menus or palette.
 - The tree's rows are `constructed::library_entries` instead of the
   folder's, drawn on the same `tree_row_base`; `tree_filter::Index::of`
-  indexes them for the search and Go to File. A format's card overview is
+  indexes them for the search and Go to File. A collection's card overview is
   a virtual row (`Virtual::FormatCards`).
 - A deck and a `format.toml` are `CardTab`s with a `PlayTab`
   (`card_tab/play.rs`): the Preview is a `DeckView` (one per open deck,
@@ -228,7 +229,7 @@ holds what it adds. Where the two differ:
   `CardTab::has_review` and `is_flagged`, not whether the tab is a card.
   Only the flag's writing differs: the deck's edits are saved first
   (`Workspace::settle_deck`), `Library::flag_deck` changes the file and
-  the preview rereads it. Whatever changes which decks a format has, or
+  the preview rereads it. Whatever changes which decks a collection has, or
   their paths, goes through `Library::threads` and `follow_threads`, so
   the threads follow.
 
@@ -810,7 +811,7 @@ crates/
     │                    dialog/ (sign in, share, open, invite), resolve/ (the
     │                    Resolve changes page, merge_all.rs: Let AI Merge All),
     │                    ai_merge.rs (Let AI merge)
-    ├── constructed_view/ what Constructed's tabs show beside decks: a format's
+    ├── constructed_view/ what Constructed's tabs show beside decks: a collection's
     │                    cards (overview.rs), its format.toml (format_page.rs);
     │                    the shell is workspace/constructed/
     ├── deck_view/       a constructed deck's preview: its three sections (area.rs),
@@ -1303,56 +1304,71 @@ repository with `uploadpack.allowFilter`, cloned through a `file://`
 address (a plain path clones locally, copying everything, which the
 other sync tests rely on).
 
-#### Each format's repository
+#### Each collection's repository
 
 In Constructed the library's own history keeps `sets.toml` and `games/`,
-and each format has a repository of its own (`card::play::repos`), kept as
-a set's is: `<format>/.mtg/history.git` until it is shared, then
-`<format>/.git`. Not a `.git` from the start, for a set's reasons: the
+and each collection has a repository of its own (`card::play::repos`), kept as
+a set's is: `<collection>/.mtg/history.git` until it is shared, then
+`<collection>/.git`. Not a `.git` from the start, for a set's reasons: the
 app's own repository stays the app's (its settings are put back when
 anything else is in them), a `.git` means "shared" or someone's own, and
 `History::open` tells the two apart already, so every part made for a set
-(versions, Restore, `crates/sync`) works on a format's folder as it is.
+(versions, Restore, `crates/sync`) works on a collection's folder as it is.
 
 - `Library` names files relative to the library; `play::place` says which
-  repository one is in, and `Library::commit_format` is the one place a
-  format's files are committed: everything that changed in its folder, as
-  in a set's. A deck moved between formats is committed where it came in
+  repository one is in, and `Library::commit_collection` is the one place a
+  collection's files are committed: everything that changed in its folder, as
+  in a set's. A deck moved between collections is committed where it came in
   first, then where it left; cut short, both are pending and the next
   commit takes them.
 - A deck's History follows it through renames and moves
-  (`history/followed.rs`). Into another format, its past goes along
+  (`history/followed.rs`). Into another collection, its past goes along
   (`play::moved`): its versions as a line of commits of their own, joined to
   the target's by a merge that holds the deck at `decks/.moved/`, from where
   the move renames it into place; one `git fast-import` and one update of
-  the branch, nothing rewritten. Not into a shared format, whose History of
+  the branch, nothing rewritten. Not into a shared collection, whose History of
   the deck starts with the move.
-- `Library::format_history` gives a format's `History`, one for the process
+- `Library::collection_history` gives a collection's `History`, one for the process
   behind a lock, which commits and syncs take turns by. In the window,
   `workspace/histories.rs` finds a file's (History, Restore, Undo).
 - `play::Busy` marks a folder a sync works in: it isn't renamed, put aside
   or deleted under it. A rename changes the name at once, and the folder
   after the sync (`Library::follow_name`).
-- A deleted format's folder goes, whole, to the library's
-  `.mtg/deleted-formats/`; a deck of it restored from the archive brings it
+- A deleted collection's folder goes, whole, to the library's
+  `.mtg/deleted-collections/`; a deck of it restored from the archive brings it
   back with its versions. A shared one is never committed to as it is
   deleted, so that nothing is deleted for the others.
 - `play::carry` moves a library from before this over, once, as it is
-  opened: it reads the library's `git log --raw -M`, follows each format
+  opened: it reads the library's `git log --raw -M`, follows each collection
   through its folder's renames and each deck through its moves, and writes
-  each format's commits (`git fast-import`, their messages, authors, times
+  each collection's commits (`git fast-import`, their messages, authors, times
   and trailers as they were) into a new repository beside its place, packed
   with every object it needs, checked against the library's last version
-  and renamed into place. Then the library's history lets go of `formats/`
+  and renamed into place. Then the library's history lets go of the collections
   in one commit. Its tests run on a library the app before made
   (`tests/fixtures/play-library-before-format-repos.bundle`), cut short,
   busy and with an older app writing to it meanwhile.
+- `play::layout` moves a library from when a collection was called a format
+  over, once, as it is opened: each folder of `formats/` to `collections/` by
+  one rename, with what names files there (the archive, the session, the
+  chats), then the name out of `format.toml` into a `collection.toml`, one
+  commit in each repository. A repository opened from GitHub gets the same.
+  What it writes comes from the files alone, so two people who do it to one
+  shared repository write the same; where one has renamed the collection by
+  then, the merge takes the old name in `format.toml` for the base
+  (`engine.rs`, `old_collection_file`). The three moves run in the order
+  `layout` (files), `migrate`, `carry`, `layout` (names), and only the
+  repositories wait when git is missing.
+- What a collection is and what its format is are two types,
+  `play::Collection` (`collection.toml`) and `play::Format` (`format.toml`):
+  the name, the folder, the decks and the repository are the collection's,
+  the sets the format's.
 - `play::share` is what sharing adds: the sets' names in `format.toml`,
   which sets here they are (`.mtg/known-sets.toml`), and taking a download
   in.
 
 Syncing works on roots (`workspace/sync_roots.rs`): a set's window has one,
-Constructed one per format, each with its own `SyncState`; every sync
+Constructed one per collection, each with its own `SyncState`; every sync
 function takes the root it is about.
 
 ### The archive
@@ -1697,9 +1713,9 @@ the open game and `game:show-closed` unfolds the Games page's Closed group),
 `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… to play a local
 draft and arrange its deck area the same way
 (`crates/app/src/draft_view/play/script.rs`),
-`deck:c:format=SMP/SEC`, `deck:c:deck=SMP + SEC/Burn`,
+`deck:c:collection=SMP/SEC`, `deck:c:deck=SMP + SEC/Burn`,
 `deck:c:overview=SMP + SEC`, `deck:c:split=right`, then `deck:fill=60`,
-`deck:sort=main:free`… to make formats and decks in Constructed and
+`deck:sort=main:free`… to make collections and decks in Constructed and
 arrange the deck in the active tab (`crates/app/src/workspace/constructed/script.rs`,
 `crates/app/src/deck_view/script.rs`; a debug build draws each card in
 seconds, so give a deck or an overview `frames:30000` before its `shot:`),

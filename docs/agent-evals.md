@@ -267,7 +267,7 @@ files every time; run it again after changing the sample set's cards.
 
 A case with a `[play]` table is about decks ([agent.md](agent.md#decks),
 `agent_eval/decks.rs`): the fixture set is registered in a Play library
-made for the run, with one format of it holding the case's
+made for the run, with one collection of it holding the case's
 `[[play.decks]]` (written as [deck files](deck-format.md)), `open` the
 deck in the active tab. The request goes as Constructed's panel sends it,
 and the answer is written, checked and repaired by the same code. The

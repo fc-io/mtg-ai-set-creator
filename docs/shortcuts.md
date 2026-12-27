@@ -271,17 +271,17 @@ In Play Mode's Constructed view ([Constructed](play-mode.md#constructed)),
 the editor's keys for the docks, tabs, panes, views, zoom, search and agent
 work as in a set, and:
 
-- ⌘N: New Deck… in the open tab's format; ⌘⇧N: New Format…; ⌘⇧C: the
-  format's Cards overview.
+- ⌘N: New Deck… in the open tab's collection; ⌘⇧N: New Deck Collection…; ⌘⇧C: the
+  collection's Cards overview.
 - H in a deck's preview: draw a sample hand of seven (again for a new
   one). Escape puts it away.
-- Enter or F2 on a deck or a format in the sidebar: rename it; ⌘⌫ on a
+- Enter or F2 on a deck or a collection in the sidebar: rename it; ⌘⌫ on a
   deck: move it to the archive.
-- Drag a card from a format's card overview onto a deck in the sidebar
+- Drag a card from a collection's card overview onto a deck in the sidebar
   (one copy to its main deck) or into a section of a deck's preview in
   another pane. Drag a copy within its section (a sorted section becomes
   Columns), anywhere in a Free section, or to another section.
 - Double-click a card: that copy between the main deck and the sideboard
   (from the cards of interest, to the main deck). Delete removes the copy
-  under the pointer. Right-click a card, a deck or a format for
+  under the pointer. Right-click a card, a deck or a collection for
   everything else.

@@ -7,9 +7,9 @@ uploads, downloads and merges for you with it. When two
 people change the same card at the same time, it asks in plain words what
 to keep.
 
-A constructed format of Play Mode is shared the same way, with all below:
-where this page says a set, it holds for a format, and what differs is in
-[Sharing a format](play-mode.md#sharing-a-format).
+A deck collection of Play Mode is shared the same way, with all below:
+where this page says a set, it holds for a collection, and what differs is in
+[Sharing a collection](play-mode.md#sharing-a-collection).
 
 ## For everyone
 
@@ -108,8 +108,9 @@ try again.
 ### Open a set someone shared with you
 
 **GitHub ▸ Open from GitHub…** lists your repositories that hold a set (a
-`set.toml` at the top) or a constructed format (a `format.toml`, marked
-"format", which goes into the Play library), newest first, and invitations waiting for you to
+`set.toml` at the top) or a deck collection (a `collection.toml`, or only a
+`format.toml` from before that file, marked
+"collection", which goes into the Play library), newest first, and invitations waiting for you to
 sets (**Accept**). **Open…** asks where to put it, downloads it and opens it.
 Where that folder already has the set (opened there before), it isn't
 downloaded again: the copy there syncs first, so GitHub's newest commits
@@ -895,16 +896,16 @@ half-done by hand (`MERGE_HEAD`, `rebase-merge`, `rebase-apply`;
 leave one. While there is one it doesn't sync (`Outcome::Unfinished`)
 and the history doesn't commit.
 
-### Formats
+### Deck collections
 
-A format's folder in the Play library (`play/formats/<format>/`) is to
+A collection's folder in the Play library (`play/collections/<collection>/`) is to
 `crates/sync` what a set's folder is: its repository, `.gitignore`,
 `.mtg/sync/`, README and commits are made by the same code, with the same
 protections ([above](#what-the-app-wont-use)). What tells them apart is the
 file at the top (`sync::kind`): it picks the README's template
 (`readme-format.md`), what the texts call it, the repository's description
 (which marks invitations) and where one from GitHub goes. A download goes
-to the library's `.mtg/incoming/` first and becomes a format only once
+to the library's `.mtg/incoming/` first and becomes a collection only once
 whole (`card::play::Library::take_in`). Stop Sharing
 (`sync::setup::stop_sharing`) moves `.git` back to `.mtg/history.git`,
 downloading the old versions a partial clone left on GitHub first.
@@ -932,7 +933,7 @@ it began).
 - `crates/sync` (no GPUI, tested with a local bare repository standing in
   for GitHub): `git.rs` (running git, the auth header), `setup.rs`
   (sharing, cloning, the `.gitignore`, a GitHub copy turned on, a
-  duplicate shared, sharing stopped), `kind.rs` (a set or a format), `engine.rs` (syncing, merging,
+  duplicate shared, sharing stopped), `kind.rs` (a set or a collection), `engine.rs` (syncing, merging,
   finishing a merge), `app_dir.rs` (`.mtg/` left out of what comes in,
   and no longer tracked by older clones), `links.rs` (links that came as
   text files, told), `force.rs` (Force Sync: counting each side's
@@ -951,7 +952,7 @@ it began).
   open, invite), the Resolve page and the AI merge request;
   `workspace/github.rs` and `workspace/sync_run.rs`: the commands, when
   syncs run, the status bar's cloud; `workspace/sync_roots.rs`: which
-  folder they work on (the set, or each format of Constructed); `workspace/sync_notice.rs`: the
+  folder they work on (the set, or each collection of Constructed); `workspace/sync_notice.rs`: the
   waiting-conflict banner and status words, the unfinished-merge buttons;
   `workspace/force_sync.rs`: Force Sync's confirmation;
   `workspace/sync_copy.rs`: a GitHub copy's banner and Turn On Syncing;
