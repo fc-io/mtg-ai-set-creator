@@ -53,6 +53,9 @@ deb_depends=(
   libxkbcommon-x11-0
   libwayland-client0
   libvulkan1
+  # A set's history and sharing run it. No version: Ubuntu 22.04's own
+  # (2.34) must do for `apt install`; the app says it is too old to share.
+  git
 )
 # Sonames, so Fedora's and openSUSE's package names don't matter ("(64bit)"
 # on aarch64 too).
@@ -65,6 +68,7 @@ rpm_depends=(
   "libxkbcommon-x11.so.0()(64bit)"
   "libwayland-client.so.0()(64bit)"
   "libvulkan.so.1()(64bit)"
+  git
 )
 
 yaml_list() {
@@ -123,14 +127,12 @@ overrides:
 $(yaml_list "${deb_depends[@]}")
     recommends:
       - "mesa-vulkan-drivers | vulkan-icd"
-      - git
       - curl
   rpm:
     depends:
 $(yaml_list "${rpm_depends[@]}")
     recommends:
       - mesa-vulkan-drivers
-      - git
       - curl
 EOF
 } > "$config"

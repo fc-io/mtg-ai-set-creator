@@ -41,7 +41,7 @@ yourself). Many distros have it already; `git --version` tells.
 | Download | Git |
 | --- | --- |
 | AppImage, `.tar.gz` | install it yourself, as below |
-| `.deb`, `.rpm` | comes with the package, unless your system skips recommended packages |
+| `.deb`, `.rpm` | comes with the package |
 | NixOS | not in `appimage-run`: add `git` ([NixOS](#nixos)) |
 
 ```bash
@@ -108,7 +108,8 @@ sudo apt install ./mtg-ai-set-creator-linux-x86_64.deb
 
 (the `./` matters: it tells apt it's a file). apt installs what the app
 needs with it (the Vulkan loader, xkbcommon, xcb, Wayland's client
-library, D-Bus) and, by default, Mesa's Vulkan drivers, git and curl.
+library, D-Bus, [Git](#git)) and, by default, Mesa's Vulkan drivers and
+curl.
 
 ## .rpm (Fedora, openSUSE)
 

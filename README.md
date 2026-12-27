@@ -287,8 +287,9 @@ it installs Card Set Creator into your own Applications folder
 | `.tar.gz` | anything else: unpack, `./install.sh` (to `~/.local`, no root) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.tar.gz) |
 
 Needs glibc 2.35 or newer, a Vulkan driver and
-[Git](docs/install-linux.md#git) (the `.deb` and `.rpm` normally bring
-it; Ubuntu 22.04's is too old to share with). Tested on every release on
+[Git](docs/install-linux.md#git) (the `.deb` and `.rpm` bring it,
+the AppImage and `.tar.gz` don't; Ubuntu 22.04's is too old to share
+with). Tested on every release on
 Ubuntu 22.04 and 24.04, Debian 12, Fedora, openSUSE Tumbleweed and
 **Arch** (use the AppImage or the `.tar.gz`), and on **NixOS** with the
 AppImage through `appimage-run` (see [Install on
