@@ -4,7 +4,10 @@
 //! under the last: faint until something is dragged.
 //!
 //! Everything is laid out here, in numbers, not by GPUI: how high a row is,
-//! where a column begins, how much each card shows.
+//! where a column begins, how much each card shows. So the section's pan
+//! and zoom ([`super::eye`]) only move and scale it, and what they put out
+//! of its frame isn't drawn.
+use super::eye::{Area, Frame, Seen, frame, scaled};
 use super::select::note_tiles;
 use super::{At, Drag, Nth, Place, Sections, done, select, tile};
 use crate::{theme, ui::note, zoom::pt};
@@ -105,11 +108,12 @@ fn column_label<V: Sections>(
     id: SharedString,
     (part, column, place): (V::Part, usize, (usize, usize)),
     label: String,
+    zoom: f32,
     cx: &mut Context<V>,
 ) -> AnyElement {
     let this = cx.entity().downgrade();
-    let label = note(label, cx).whitespace_nowrap();
-    let heading = div().id((id, column)).h(crate::zoom::scaled(px(HEADING), cx)).child(label).test_support();
+    let label = scaled(note(label, cx).whitespace_nowrap(), zoom, cx);
+    let heading = div().id((id, column)).w_full().flex_none().h(px(HEADING * zoom)).child(label).test_support();
     let heading = heading.context_menu(move |menu, _, _| {
         let choose = select::act(&this, move |v, cx| {
             select::select_column(v, part, place, cx);
@@ -136,7 +140,7 @@ pub(crate) fn columns<V: Sections>(
     let pid = V::part_id(part);
     let zoom = crate::zoom::get(cx);
     let (gap, heading) = (GAP * zoom, HEADING * zoom);
-    let line = v.name_line(width, cx);
+    let line = v.name_line(width, zoom);
     let full = f32::from(crate::card_image::height_for(px(width)));
     // How many copies of each card are drawn: of a list too long to draw
     // whole its last one stands for the rest.
@@ -175,19 +179,34 @@ pub(crate) fn columns<V: Sections>(
         laid.push(Row { first: columns.len(), used: 0, top, height: full * share });
     }
     let bottom = laid.last().map_or(0., |row| row.top + row.height);
-    // To the right edge, a column that shows in part too.
     let step = width + gap;
-    let across = ((room / step + 1. - PARTLY).floor().max(1.) as usize).min(MAX_PER_ROW);
     let longest = lines.iter().max().copied().unwrap_or(0);
 
-    let mut field = div().relative().w(px((longest as f32 * step - gap).max(room))).h(px(bottom));
+    // Seen from where the section is panned and zoomed to.
+    let used = laid.iter().rfind(|row| row.used > 0).map_or(0., |row| row.top + row.height);
+    let points = |right: f32, bottom: f32| Area { left: 0., top: 0., right: right / zoom, bottom: bottom / zoom };
+    let cards = points((longest as f32 * step - gap).max(0.), used);
+    let reach = points((longest + 1) as f32 * step - gap, bottom);
+    let size = (room / zoom, bottom / zoom);
+    let seen = Seen::new(v, part, Frame { size, cards, reach }, width, cx);
+    let (close, scale) = (seen.eye.zoom, seen.scale);
+    // To the right edge, a column that shows in part too.
+    let edge = room / close - seen.eye.pan.0 * zoom;
+    let across = ((edge / step + 1. - PARTLY).floor().max(1.) as usize).min(MAX_PER_ROW);
+
+    let mut field = div().absolute().top_0().left_0().size_full();
     // Where the first card after all others goes.
     let new = laid.iter().rposition(|row| row.used > 0 && row.used < across).unwrap_or(laid.len() - 1);
     let new = if laid.len() > 1 { new.max(laid.len() - 2) } else { new };
     for (r, row) in laid.iter().enumerate() {
         for column in 0..across.max(row.used) {
-            let place = div().absolute().left(px(column as f32 * step)).top(px(row.top)).w(px(width));
-            let place = place.h(px(row.height)).flex().flex_col();
+            let (x, y) = (column as f32 * step / zoom, row.top / zoom);
+            if !seen.shows(Area { left: x, top: y, right: x + width / zoom, bottom: y + row.height / zoom }) {
+                continue;
+            }
+            let (left_edge, top_edge) = seen.at(x, y);
+            let place = div().absolute().left(left_edge).top(top_edge).w(px(width * close));
+            let place = place.h(px(row.height * close)).flex().flex_col();
             let c = row.first + column;
             let cell = |index: usize| Cell { row: r, column, index, per_row };
             let cards = if column < row.used { columns[c].as_slice() } else { &[] };
@@ -198,7 +217,8 @@ pub(crate) fn columns<V: Sections>(
                     false => SharedString::from(format!("{pid}-empty-{r}-{column}")).into(),
                 };
                 let zone = empty(drop_zone::<V>(id, part, cell(0), cx), cx).flex_1().test_support();
-                field = field.child(place.when(!lines.is_empty() && row.used > 0, |el| el.pt(px(heading))).child(zone));
+                field = field
+                    .child(place.when(!lines.is_empty() && row.used > 0, |el| el.pt(px(heading * close))).child(zone));
                 continue;
             }
             let count: usize = (0..cards.len()).map(|i| 1 + left(c, i)).sum();
@@ -207,24 +227,24 @@ pub(crate) fn columns<V: Sections>(
                 None => count.to_string(),
             };
             let from = (columns[..c].iter().map(Vec::len).sum(), cards.len());
-            let label = column_label(SharedString::from(format!("{pid}-heading")), (part, c, from), label, cx);
+            let label = column_label(SharedString::from(format!("{pid}-heading")), (part, c, from), label, scale, cx);
             let mut pile = place.child(label);
             // What each child is, to know where the cards are drawn.
             let mut copies = vec![None];
             for (index, slot) in cards.iter().enumerate() {
-                let strip = strips[c].get(index).copied();
-                let place = Place { at: At::Cell(cell(index)), nth: nths[c][index], strip };
-                pile = pile.child(tile(v, part, slot, place, width, window, cx));
+                let strip = strips[c].get(index).map(|strip| strip * close);
+                let place = Place { at: At::Cell(cell(index)), nth: nths[c][index], strip, zoom: scale };
+                pile = pile.child(tile(v, part, slot, place, width * close, window, cx));
                 copies.push(Some((part, slot.clone(), nths[c][index])));
                 if left(c, index) > 0 {
                     let more = note(format!("and {} more", left(c, index)), cx);
-                    pile = pile.child(more.flex_none().h(px(MORE * zoom)));
+                    pile = pile.child(div().w_full().flex_none().h(px(MORE * scale)).child(scaled(more, scale, cx)));
                     copies.push(None);
                 }
             }
             let end = (SharedString::from(format!("{pid}-end")), c);
             let zone = drop_zone::<V>(end, part, cell(cards.len()), cx).flex_1();
-            field = field.child(note_tiles(v, pile.child(zone.test_support()), copies));
+            field = field.child(note_tiles(v, pile.child(zone.test_support()), copies, seen.bounds.clone()));
         }
     }
     if lines.is_empty() {
@@ -232,14 +252,7 @@ pub(crate) fn columns<V: Sections>(
         let words = div().absolute().inset_0().flex().items_center().justify_center().child(words);
         field = field.child(words);
     }
-    div()
-        .id(SharedString::from(format!("{pid}-frame")))
-        .w_full()
-        .h(px(bottom))
-        .overflow_x_scroll()
-        .child(field)
-        .test_support()
-        .into_any_element()
+    frame(v, part, &seen, field, bottom, cx)
 }
 
 #[cfg(test)]

@@ -26,11 +26,17 @@ impl Render for Nothing {
 /// is open. After the menu it shows on a new hover.
 pub(crate) fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
     let text = text.into();
+    tip_now(move |_| text.clone())
+}
+
+/// [`tip`] with the text as it is when it shows: a click meanwhile may have
+/// changed it.
+pub(crate) fn tip_now(text: impl Fn(&App) -> SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView {
     move |window, cx| {
         if menu_open(window) {
             return cx.new(|_| Nothing).into();
         }
-        let text = text.clone();
+        let text = text(cx);
         let shown = Tooltip::element(move |_, _| div().debug_selector(|| "deck-tip".into()).child(text.clone()));
         shown.build(window, cx)
     }

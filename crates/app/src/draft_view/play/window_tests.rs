@@ -522,3 +522,29 @@ fn a_drafts_sections_have_ready_columns_and_a_row(cx: &mut TestAppContext) {
     assert_eq!((area.rows.clone().unwrap()[1], area.columns.last().unwrap().clone()), (1, vec![card]));
     assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
 }
+
+#[gpui_kit::test]
+fn a_drafts_section_zooms_and_pans(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    draw(cx);
+    let card = draft(window, cx).copies_shown(true)[0].1;
+    let at = |cx: &mut VisualTestContext| cx.update(|window, _| window.find(tile(true, card)).bounds());
+    let was = at(cx);
+    click(cx, SharedString::from("main-out"));
+    click(cx, SharedString::from("main-out"));
+    let small = at(cx);
+    assert!((small.size.width - was.size.width * 0.8).abs() < px(1.));
+    // The middle button drags it along; a card still goes where it is let
+    // go.
+    let button = gpui_kit::MouseButton::Middle;
+    cx.simulate_mouse_down(small.center(), button, Modifiers::default());
+    cx.simulate_mouse_move(small.center() + point(px(30.), px(20.)), Some(button), Modifiers::default());
+    cx.simulate_mouse_up(small.center() + point(px(30.), px(20.)), button, Modifiers::default());
+    draw(cx);
+    assert!((at(cx).left() - small.left() - px(30.)).abs() < px(1.));
+    drag(cx, tile(true, card), "side-new");
+    let d = draft(window, cx);
+    assert_eq!(d.layout.shown(&d).side.columns.last().unwrap(), &[card]);
+}

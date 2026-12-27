@@ -247,6 +247,15 @@ change that moves copies says where they are after:
 `draft/layout/group.rs`) do a group's move as one change that keeps every
 card, or fail. Any other change of the cards ends the selection.
 
+Each section draws inside a frame with a pan and a zoom of its own
+(`deck_sections/eye.rs`): `columns.rs` and `free.rs` lay everything out in
+numbers, at 100% of the section's zoom, and `Seen` turns a place into where it
+is drawn, so what is out of the frame isn't drawn at all. The zoom is one
+that makes a card whole pixels wide, so its image is sharp. A dragged card's
+place is worked out the other way (`free::Field::place`). What GPUI defers
+isn't cut off by the frame: use `eye::over`. Space is taken by a keystroke
+interceptor, wherever the focus is, but over a section only.
+
 Which card is under the pointer is read from what was drawn
 (`deck_sections/under.rs`), after each frame as after each move of the
 pointer, never kept from enter and leave events: the agent, an undo, a sync
@@ -1765,7 +1774,8 @@ seconds, so give a deck or an overview `frames:30000` before its `shot:`),
 `type:<text>` (`_` presses enter), `type-draw:<text>` (as `type:`, with
 the frame a window on screen draws after each key, timed), `click:<XxY>`,
 `double:<XxY>` (double-click), `move:`, `held:alt` (keys held for the
-mouse steps after it, `held:` for none), `shot:<png>`,
+mouse steps after it, `held:` for none), `keyup:space` (lets go of a key that
+`key:` pressed, which stays down), `shot:<png>`,
 `size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `drag-draw:<XxY>` (drag there from the
 last position, after `down:`, and print the draw times), `bench:<n>` (scroll
 120 points and draw, `n` times, and print the draw times), `frames:<ms>` (draw

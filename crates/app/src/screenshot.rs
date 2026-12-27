@@ -210,12 +210,17 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     })
                     .ok();
                 }
+                ("keyup", _) => {
+                    if let Ok(keystroke) = Keystroke::parse(arg) {
+                        dispatch(window, KeyUpEvent { keystroke }.to_platform_input(), cx);
+                    }
+                }
                 ("scroll", _) => {
                     let dy: f32 = arg.parse().unwrap_or(-300.);
                     let event = ScrollWheelEvent {
                         position: cursor,
                         delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
-                        modifiers: Modifiers::default(),
+                        modifiers: HELD.get(),
                         touch_phase: TouchPhase::Moved,
                     };
                     dispatch(window, event.to_platform_input(), cx);
@@ -302,11 +307,20 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     // Scrolls 120 points at the mouse and draws, `n` times.
                     let frames: usize = arg.parse().unwrap_or(60);
                     let mut times = Vec::with_capacity(frames);
-                    for _ in 0..frames {
+                    for i in 0..frames {
+                        // With keys held it may zoom: down and up again.
+                        let held = HELD.get();
+                        let dy = if held.modified() && i % 40 >= 20 {
+                            12.
+                        } else if held.modified() {
+                            -12.
+                        } else {
+                            -120.
+                        };
                         let event = ScrollWheelEvent {
                             position: cursor,
-                            delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
-                            modifiers: Modifiers::default(),
+                            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+                            modifiers: held,
                             touch_phase: TouchPhase::Moved,
                         };
                         dispatch(window, event.to_platform_input(), cx);

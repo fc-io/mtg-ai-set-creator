@@ -5,7 +5,7 @@
 //! draft's layout (`card::draft::layout`); the deck is still
 //! `working.main`.
 use super::{menu::Target, *};
-use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost, select, under};
+use crate::deck_sections::{self, At, Eyes, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost, select, under};
 use card::draft::layout::{self, Layout, Slot, Sort, Spot};
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
@@ -348,11 +348,30 @@ impl Sections for DraftView {
         layout::heading(self.current.as_ref()?, sort, *first)
     }
 
-    fn name_line(&self, width: f32, _: &App) -> f32 {
+    fn name_line(&self, width: f32, _: f32) -> f32 {
         (width * 0.17).max(21.)
     }
 
-    fn image(&self, main: bool, slot: &Slot, width: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn eyes(&self) -> &Eyes<bool> {
+        &self.eyes
+    }
+
+    fn eyes_mut(&mut self) -> &mut Eyes<bool> {
+        &mut self.eyes
+    }
+
+    fn keys(&self) -> &FocusHandle {
+        &self.keys
+    }
+
+    fn image(
+        &self,
+        main: bool,
+        slot: &Slot,
+        (width, _): (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(d) = &self.current else { return div().into_any_element() };
         let key = match *slot {
             Slot::Card(id) => id,
@@ -370,7 +389,7 @@ impl Sections for DraftView {
     }
 
     /// The edited mark.
-    fn marks(&self, _: bool, slot: &Slot, width: f32, _: &mut Context<Self>) -> Vec<AnyElement> {
+    fn marks(&self, _: bool, slot: &Slot, (width, _): (f32, f32), _: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(d) = &self.current else { return Vec::new() };
         let edited = matches!(*slot, Slot::Card(id) if self.edit(d, id).is_some());
         edited.then(|| edited_mark(width).into_any_element()).into_iter().collect()

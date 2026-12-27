@@ -30,6 +30,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 mod columns;
+pub(crate) mod eye;
 mod free;
 pub(crate) mod ghost;
 mod header;
@@ -41,12 +42,13 @@ pub(crate) mod test_row;
 mod tip;
 pub(crate) mod under;
 pub(crate) use columns::{GAP, columns, columns_needed, fitting};
+pub(crate) use eye::Eyes;
 pub(crate) use free::Field;
 pub(crate) use ghost::{Ghost, Grab};
 pub(crate) use header::{Header, header};
 use select::Drawn;
 pub(crate) use select::Selecting;
-pub(crate) use tip::{menu_open, no_edit, tip};
+pub(crate) use tip::{menu_open, no_edit, tip, tip_now};
 pub(crate) use under::{Pointed, Under};
 
 /// The key contexts of a constructed deck's preview, of Limited's deck
@@ -159,22 +161,33 @@ pub(crate) trait Sections: Render + Sized {
     fn selecting_mut(&mut self) -> &mut Selecting<Self::Part, Self::Slot>;
     /// What scrolls the sections.
     fn scrolled(&self) -> &ScrollHandle;
+    /// Each section's pan and zoom.
+    fn eyes(&self) -> &Eyes<Self::Part>;
+    fn eyes_mut(&mut self) -> &mut Eyes<Self::Part>;
+    /// What has the view's keys.
+    fn keys(&self) -> &FocusHandle;
+    /// Moves the section on for a card dragged near its edge
+    /// ([`eye::carry`]), of whatever kinds of drags it takes.
+    fn carries(el: Stateful<Div>, part: Self::Part, frame: eye::Frame, cx: &mut Context<Self>) -> Stateful<Div> {
+        eye::carry_cards(el, part, frame, cx)
+    }
     /// A sorted column's heading, from its first stack.
     fn heading(&self, sort: Sort, first: &Self::Slot) -> Option<String>;
     /// How much of a card shows above the next one in its column: its
-    /// name's line.
-    fn name_line(&self, width: f32, cx: &App) -> f32;
-    /// The card, `width` wide. Its copies share one image.
+    /// name's line, drawn at `zoom` (the app's and the section's).
+    fn name_line(&self, width: f32, zoom: f32) -> f32;
+    /// The card, at its `size`: how wide, and the zoom it is drawn at. Its
+    /// copies share one image.
     fn image(
         &self,
         part: Self::Part,
         slot: &Self::Slot,
-        width: f32,
+        size: (f32, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement;
-    /// What shows on the card.
-    fn marks(&self, part: Self::Part, slot: &Self::Slot, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement>;
+    /// What shows on the card, sized as [`Self::image`] is.
+    fn marks(&self, part: Self::Part, slot: &Self::Slot, size: (f32, f32), cx: &mut Context<Self>) -> Vec<AnyElement>;
     /// The card a drag of `slot` carries along, with its set's settings
     /// and folder.
     fn ghost_card(&self, slot: &Self::Slot) -> Option<ghost::Look>;
@@ -256,6 +269,8 @@ pub(crate) struct Place {
     pub nth: usize,
     /// How much of it shows above the next one; `None`: all of it.
     pub strip: Option<f32>,
+    /// The app's zoom and the section's.
+    pub zoom: f32,
 }
 
 /// A card: its image, what the builder shows on it, a drop line above it
@@ -270,7 +285,7 @@ pub(crate) fn tile<V: Sections>(
     cx: &mut Context<V>,
 ) -> AnyElement {
     let c = theme::colors(cx);
-    let Place { at, nth, strip } = place;
+    let Place { at, nth, strip, zoom } = place;
     let id = format!("deck-tile-{}-{}", V::part_id(part), V::slot_key(slot));
     let id = SharedString::from(if nth == 0 { id } else { format!("{id}#{}", nth + 1) });
     let this = cx.entity().downgrade();
@@ -289,8 +304,16 @@ pub(crate) fn tile<V: Sections>(
         .overflow_hidden()
         .rounded(px(width * 0.05))
         .when_some(strip, |el, strip| el.h(px(strip)))
-        .child(v.image(part, slot, width, window, cx))
-        .children(v.marks(part, slot, width, cx));
+        .child(eye::scaled(
+            div().relative().size_full().child(v.image(part, slot, (width, zoom), window, cx)).children(v.marks(
+                part,
+                slot,
+                (width, zoom),
+                cx,
+            )),
+            zoom,
+            cx,
+        ));
     let tile = div()
         .id(id.clone())
         .group(id.clone())
@@ -359,7 +382,7 @@ pub(crate) fn tile<V: Sections>(
 
 /// − and + at the end of the name's line of the card under the pointer,
 /// over the cards below it: that copy less, one more under it.
-fn steps<V: Sections>(v: &V, part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx: &mut Context<V>) -> Deferred {
+fn steps<V: Sections>(v: &V, part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx: &mut Context<V>) -> eye::Over {
     let c = theme::colors(cx);
     let step = |id: &'static str, label: &'static str, tip: &'static str, more: bool| {
         let slot = slot.clone();
@@ -400,7 +423,8 @@ fn steps<V: Sections>(v: &V, part: V::Part, slot: &V::Slot, nth: usize, width: f
         .child(under::steps(v, copy))
         .child(step("minus", "−", "Remove this copy", false))
         .child(step("plus", "+", "Add a copy", true));
-    deferred(steps)
+    // As large at any zoom of the section, to be hit.
+    eye::over(steps)
 }
 
 /// Which copy of its slot each card of a section is, asked in the

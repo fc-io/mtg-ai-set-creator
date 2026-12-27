@@ -13,7 +13,7 @@
 use super::menu::Target;
 use super::missing_card::missing_card;
 use super::*;
-use crate::deck_sections::{self, At, Grab, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost};
+use crate::deck_sections::{self, At, Eyes, Grab, Look, OneCopy, Pointed, Sections, Selecting, Under, eye, ghost};
 use card::decks::{self, DeckLayout, Sort, To};
 use gpui_kit::component::menu::ContextMenuExt;
 
@@ -70,8 +70,8 @@ impl Render for PoolDrag {
 /// A card's name's line: what shows of one lying under another. Room for
 /// a line of the app's small text at the least, which names a card that
 /// can't be drawn ([`missing_card`]).
-fn name_line(width: f32, cx: &App) -> f32 {
-    (width * 0.15).floor().max(15. * crate::zoom::get(cx))
+fn name_line(width: f32, zoom: f32) -> f32 {
+    (width * 0.15).floor().max(15. * zoom)
 }
 
 fn part_id(part: Part) -> &'static str {
@@ -189,7 +189,7 @@ impl DeckView {
         };
         let header = deck_sections::header(self, header, window, cx);
         let body = if area.sort == Sort::Free {
-            deck_sections::free(self, &area.places, part, width, window, cx)
+            deck_sections::free(self, &area.places, part, (available, width), window, cx)
         } else {
             let room = (available, width);
             deck_sections::columns(self, &area.columns, area.rows.as_ref(), area.sort, part, room, window, cx)
@@ -205,6 +205,9 @@ impl DeckView {
         let z = crate::zoom::get(cx);
         let across = (deck_sections::fitting(available, width, z), available / z);
         self.across = Part::ALL.into_iter().map(|part| (part, across)).collect();
+        for part in Part::ALL {
+            self.eyes.laid_out(part, layout.area(part).sort);
+        }
         let mut all = stack().gap_3();
         for part in Part::ALL {
             all = all.child(self.area(&layout, part, (available, width), window, cx));
@@ -269,11 +272,35 @@ impl Sections for DeckView {
         decks::heading(sort, first, &self.pool.cards)
     }
 
-    fn name_line(&self, width: f32, cx: &App) -> f32 {
-        name_line(width, cx)
+    fn name_line(&self, width: f32, zoom: f32) -> f32 {
+        name_line(width, zoom)
     }
 
-    fn image(&self, part: Part, slot: &Slot, width: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn eyes(&self) -> &Eyes<Part> {
+        &self.eyes
+    }
+
+    fn eyes_mut(&mut self) -> &mut Eyes<Part> {
+        &mut self.eyes
+    }
+
+    fn keys(&self) -> &FocusHandle {
+        &self.keys
+    }
+
+    /// The format overview's cards too.
+    fn carries(el: Stateful<Div>, part: Part, frame: eye::Frame, cx: &mut Context<Self>) -> Stateful<Div> {
+        eye::carry::<Self, PoolDrag>(eye::carry_cards(el, part, frame, cx), part, frame, cx)
+    }
+
+    fn image(
+        &self,
+        part: Part,
+        slot: &Slot,
+        (width, zoom): (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let key = Self::slot_key(slot);
         match self.slot_card(slot) {
             Some((card, look)) => crate::card_image::view(
@@ -285,24 +312,18 @@ impl Sections for DeckView {
                 window,
                 cx,
             ),
-            None => missing_card(
-                &key,
-                &self.why_missing(&key),
-                width,
-                name_line(width, cx) + 20. * crate::zoom::get(cx),
-                cx,
-            ),
+            None => missing_card(&key, &self.why_missing(&key), width, name_line(width, zoom) + 20. * zoom, cx),
         }
     }
 
     /// The set's code, muted, under the card's name, when the pool has
     /// several sets.
-    fn marks(&self, _: Part, slot: &Slot, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn marks(&self, _: Part, slot: &Slot, (width, zoom): (f32, f32), cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = theme::colors(cx);
         let tag = self.set_tag(slot).map(|code| {
             div()
                 .absolute()
-                .top(px(name_line(width, cx) + 1.))
+                .top(px(name_line(width, zoom) + 1.))
                 .left(px(width * 0.03))
                 .px_1()
                 .rounded(pt(4.))
@@ -320,6 +341,9 @@ impl Sections for DeckView {
     }
 
     fn drop_drag(&mut self, drag: &Drag, to: Part, at: &At, window: &Window, cx: &mut Context<Self>) -> Result<()> {
+        if matches!(at, At::Free(_)) {
+            self.eyes.dropping(to);
+        }
         let at = place_of(at, drag.held(), &drag.grab.get(), window);
         self.drop_on(drag, to, at, cx)
     }
@@ -334,6 +358,7 @@ impl Sections for DeckView {
         el.on_drop(cx.listener(move |v, drag: &PoolDrag, window, cx| {
             if matches!(at, At::Free(_)) {
                 cx.stop_propagation();
+                v.eyes.dropping(part);
             }
             let at = place_of(&at, 0, &drag.grab.get(), window);
             let result = v.drop_pool(drag, part, at, cx);

@@ -135,11 +135,15 @@ fn a_free_area_keeps_how_they_lie_to_each_other() {
     let now = places(&deck, &group);
     assert_eq!(now[1], (700., 400.));
     assert_eq!((by(&now, 1), by(&now, 2)), (by(&was, 1), by(&was, 2)));
-    // Past the edge the whole group stops, none pushed in alone.
+    // Past the edge too: the held one exactly there, none pushed in, and
+    // the file has them where they are.
     let group = deck.move_copies(&group, Part::Main, To::Free { x: 0., y: 0., held: 1 }, &cards).unwrap();
     let now = places(&deck, &group);
     assert_eq!((by(&now, 1), by(&now, 2)), (by(&was, 1), by(&was, 2)));
-    assert!(now.iter().all(|(x, y)| *x >= 0. && *y >= 0.));
+    assert_eq!(now[1], (0., 0.));
+    assert!(now.iter().any(|(x, y)| *x < 0. || *y < 0.), "{now:?}");
+    let again = DeckFile::parse(&deck.to_toml()).unwrap();
+    assert_eq!(places(&again, &group), now);
     assert_eq!(held(&deck), before);
     // From columns to a free area: as the columns lie.
     deck.sort_area(Part::Sideboard, Sort::Free, &cards);

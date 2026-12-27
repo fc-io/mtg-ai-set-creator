@@ -10,7 +10,7 @@ use super::under::{self, Under};
 use super::{OneCopy, Sections, done};
 use crate::{theme, zoom::pt};
 use gpui_kit::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::hash::Hash;
 use std::rc::Rc;
@@ -37,8 +37,9 @@ pub(crate) fn scroll_speed(y: f32, (top, bottom): (f32, f32), zoom: f32) -> f32 
 /// of what scrolls. One for each time the view is drawn: a deck may show
 /// in two panes.
 pub(crate) struct Drawn<P, S> {
-    /// A later one lies over an earlier.
-    tiles: Vec<(Bounds<Pixels>, OneCopy<P, S>)>,
+    /// What shows of each in its section's frame, and how wide it is; a
+    /// later one lies over an earlier.
+    tiles: Vec<(Bounds<Pixels>, f32, OneCopy<P, S>)>,
     /// Cards outside the sections ([`super::under::loose`]).
     pub(super) loose: Vec<(Bounds<Pixels>, S, usize)>,
     /// The − and + of the card under the pointer.
@@ -57,14 +58,14 @@ impl<P: Copy + PartialEq, S: Clone + PartialEq> Drawn<P, S> {
     /// The card at `at`, if the pointer is on what scrolls (`within`) or
     /// on the − and + of one, which `on` says of a hitbox.
     pub(super) fn under(&self, at: Point<Pixels>, within: bool, on: impl Fn(&Hitbox) -> bool) -> Option<Under<P, S>> {
-        let tile = |(bounds, (part, slot, nth)): &(Bounds<Pixels>, OneCopy<P, S>)| Under {
+        let tile = |(_, width, (part, slot, nth)): &(Bounds<Pixels>, f32, OneCopy<P, S>)| Under {
             part: Some(*part),
             slot: slot.clone(),
             nth: *nth,
-            width: f32::from(bounds.size.width),
+            width: *width,
         };
         if let Some((_, copy)) = self.steps.as_ref().filter(|(hitbox, _)| on(hitbox)) {
-            return self.tiles.iter().find(|(_, other)| other == copy).map(tile);
+            return self.tiles.iter().find(|(.., other)| other == copy).map(tile);
         }
         if !within {
             return None;
@@ -76,7 +77,7 @@ impl<P: Copy + PartialEq, S: Clone + PartialEq> Drawn<P, S> {
             nth: *nth,
             width: f32::from(bounds.size.width),
         });
-        loose.or_else(|| self.tiles.iter().rev().find(|(bounds, _)| bounds.contains(&at)).map(tile))
+        loose.or_else(|| self.tiles.iter().rev().find(|(bounds, ..)| bounds.contains(&at)).map(tile))
     }
 }
 
@@ -84,7 +85,7 @@ impl<P, S> Drawn<P, S> {
     /// Whether nothing lies at `at`, a place among or below the sections.
     fn is_empty_at(&self, at: Point<Pixels>) -> bool {
         self.sections.iter().any(|(_, b)| at.y >= b.top())
-            && !self.tiles.iter().map(|(b, _)| b).chain(&self.headers).any(|b| b.contains(&at))
+            && !self.tiles.iter().map(|(b, ..)| b).chain(&self.headers).any(|b| b.contains(&at))
     }
 
     /// Whether `at` is in the pane this was drawn in.
@@ -269,12 +270,20 @@ pub(super) fn select_column<V: Sections>(v: &mut V, part: V::Part, (start, len):
 }
 
 /// Notes where the cards of a column or a free section are drawn, `copies`
-/// being its children: a card, or something else.
-pub(super) fn note_tiles<V: Sections>(v: &V, el: Div, copies: Vec<Option<OneCopy<V::Part, V::Slot>>>) -> Div {
+/// being its children: a card, or something else; what of them shows in
+/// `frame`.
+pub(super) fn note_tiles<V: Sections>(
+    v: &V,
+    el: Div,
+    copies: Vec<Option<OneCopy<V::Part, V::Slot>>>,
+    frame: Rc<Cell<Bounds<Pixels>>>,
+) -> Div {
     let (seen, scroll) = (v.selecting().seen.clone(), v.scrolled().clone());
     el.on_children_prepainted(move |bounds, _, _| {
         let offset = scroll.offset();
-        let tiles = bounds.into_iter().zip(&copies).filter_map(|(b, copy)| Some((b - offset, copy.clone()?)));
+        let shows = |b: Bounds<Pixels>| Some(b.intersect(&frame.get())).filter(|b| !b.is_empty());
+        let tiles = bounds.into_iter().zip(&copies);
+        let tiles = tiles.filter_map(|(b, copy)| Some((shows(b)? - offset, f32::from(b.size.width), copy.clone()?)));
         seen.borrow_mut().tiles.extend(tiles);
     })
 }
@@ -300,22 +309,37 @@ fn corners(a: Point<Pixels>, b: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::from_corners(point(a.x.min(b.x), a.y.min(b.y)), point(a.x.max(b.x), a.y.max(b.y)))
 }
 
-/// `el`, what scrolls the sections, taking presses on their empty spots:
+/// `el`, what scrolls the sections (`content`), taking presses on their
+/// empty spots:
 /// a click there selects none, a drag draws a box.
-pub(crate) fn surface<V: Sections>(v: &V, el: Stateful<Div>, cx: &mut Context<V>) -> Stateful<Div> {
+pub(crate) fn surface<V: Sections>(
+    v: &V,
+    el: Stateful<Div>,
+    content: impl IntoElement,
+    cx: &mut Context<V>,
+) -> Stateful<Div> {
     let seen = v.selecting().seen.clone();
     let this = cx.entity().downgrade();
     let accent = theme::colors(cx).text_accent;
     // The pointer is followed outside the view too, and whatever is under it.
-    let scroll = v.scrolled().clone();
-    let area = move |_: Bounds<Pixels>, window: &mut Window, _: &mut App| {
-        window.insert_hitbox(scroll.bounds(), HitboxBehavior::Normal)
+    // Under everything drawn here: what lies over the cards and takes the
+    // pointer from them (a section's buttons, a menu) takes it from this.
+    let area = Rc::new(RefCell::new(None));
+    let beneath = {
+        let area = area.clone();
+        let place = move |_: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+            let shown = window.content_mask().bounds;
+            *area.borrow_mut() = Some(window.insert_hitbox(shown, HitboxBehavior::Normal));
+        };
+        canvas(place, |_, _, _, _| {}).absolute().size_0()
     };
-    let follow = canvas(area, {
+    let follow = canvas(|_, _, _| (), {
         let seen = seen.clone();
-        move |_, area: Hitbox, window, cx| {
+        move |_, _, window, cx| {
             let Some(view) = this.upgrade() else { return };
-            under::watch(this.clone(), seen.clone(), area, window, cx);
+            if let Some(area) = area.borrow_mut().take() {
+                under::watch(this.clone(), seen.clone(), area, window, cx);
+            }
             let drawn = {
                 let v = view.read(cx);
                 let boxing = v.selecting().boxing.as_ref();
@@ -359,6 +383,8 @@ pub(crate) fn surface<V: Sections>(v: &V, el: Stateful<Div>, cx: &mut Context<V>
             cx.notify();
         }),
     )
+    .child(beneath)
+    .child(content)
     .child(follow)
 }
 
@@ -396,7 +422,7 @@ fn take_in<V: Sections>(v: &mut V) {
     let Some(boxing) = &selecting.boxing else { return };
     let area = corners(boxing.start, boxing.now - offset);
     let seen = boxing.seen.borrow();
-    let touched = seen.tiles.iter().filter(|(b, _)| b.intersects(&area)).map(|(_, copy)| copy);
+    let touched = seen.tiles.iter().filter(|(b, ..)| b.intersects(&area)).map(|(.., copy)| copy);
     let copies: HashSet<_> = boxing.base.iter().chain(touched).cloned().collect();
     selecting.anchor = selecting.anchor.take().filter(|anchor| copies.contains(anchor));
     drop(seen);
@@ -468,7 +494,10 @@ pub(crate) fn count_line<V: Sections>(v: &V, cx: &App) -> Option<Div> {
 /// What a builder's hint says of selecting, with this platform's keys.
 pub(crate) fn hint() -> String {
     let (shift, add) = (crate::keys::label("shift"), crate::keys::label("secondary"));
-    format!("Click a card to select it, with {shift} or {add} several, or drag a box around them")
+    format!(
+        "Click a card to select it, with {shift} or {add} several, or drag a box around them · Hold Space and drag to \
+         move around in a section"
+    )
 }
 
 /// The line that `n` cards are selected; it takes no room and no clicks.

@@ -548,7 +548,7 @@ fn a_free_area_keeps_each_card_where_it_was_put_and_reads_back() -> Result<()> {
     assert_eq!(deck.count_of(Part::Main, "SWE:troll"), 5);
     let (last, x, y) = deck.shown_layout(&cards).main.places.last().cloned().unwrap();
     assert_eq!(last, troll);
-    assert!(x == 0. && y <= 20_000., "kept within the area: {x} {y}");
+    assert_eq!((x, y), (-50., 20_000.), "left of the area as it was put, and no farther than a place goes");
     // A card added otherwise goes on a row of its own below the rest.
     deck.add(Part::Main, "NOR:owl", 0);
     deck.drop_copy(None, (&Slot::Card("SWE:giant".into()), 0), Part::Main, None, &cards)?;

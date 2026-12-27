@@ -119,8 +119,9 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   count join the last row. At most 64 columns to a row and 32 rows.
 - **`places`** (free only): each card's place, `{ card = "SWE:shock",
   x = 140, y = 30 }` or `{ basic = "Mountain", x = …, y = … }`, in points
-  from the section's top left at 100% zoom (0 to 20000, to a tenth of a
-  point); a later one lies
+  from the section's top left at 100% zoom, to a tenth of a point (up to
+  20000 either way: a place left of or above it is less than 0, which
+  versions before this show at 0); a later one lies
   over an earlier. A card named once has its copies in a pile from there
   down; one whose copies lie apart is named once for each. A card without
   a place goes on a row of its own below the others.

@@ -12,6 +12,7 @@ use super::super::pane_group::SplitDirection;
 use super::ConstructedEvent;
 use super::folder_tests::notice;
 use super::tests::{at, drag, draw, library, overview, preview, settle, window};
+use crate::deck_sections::eye::Eye;
 
 /// Alpha's collection with Burn (4 bolts and 4 cards with only a name; a bear
 /// in the sideboard) and Bears (empty), and a set of 60 cards of its own.
@@ -287,6 +288,14 @@ fn an_overviews_card_lands_in_a_free_section_where_its_ghost_was(cx: &mut TestAp
         cx.update(|window, _| window.within(("pane", pane)).find(id).bounds())
     };
     for n in [0, 1] {
+        // The second time panned and zoomed, which is the deck's, in both.
+        if n == 1 {
+            bears.update(cx, |deck, cx| {
+                deck.eyes.set(Part::Main, Eye { pan: (40., 15.), zoom: 0.7 });
+                cx.notify();
+            });
+            settle(cx);
+        }
         let field = find(cx, n, "main-free".into());
         let from = at(cx, "format-card ALP:bolt".to_owned()) + point(px(20.), px(-30.));
         let to = field.origin + point(px(170.), px(120. + 20. * n as f32));
@@ -323,4 +332,56 @@ fn a_collection_without_sets_says_so(cx: &mut TestAppContext) {
     cards.read_with(cx, |o, _| {
         assert!(o.nothing_shown().starts_with("This collection has no sets"), "{}", o.nothing_shown())
     });
+}
+
+#[gpui_kit::test]
+fn space_types_in_a_field_and_a_tab_keeps_its_view(cx: &mut TestAppContext) {
+    let (_dir, library) = decks();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| this.open_deck("ALP/Burn", window, cx));
+    settle(cx);
+    let burn = preview(&view, "ALP/Burn", cx);
+    let held = |cx: &mut VisualTestContext| burn.read_with(cx, |deck, _| deck.eyes.is_held());
+    let over = cx.update(|window, _| window.find("main-frame").bounds()).center();
+    // The search box has the focus, the pointer is over the main deck.
+    view.update_in(cx, |this, window, cx| this.filter.focus_handle(cx).focus(window, cx));
+    cx.simulate_mouse_move(over, None, Modifiers::default());
+    draw(cx);
+    cx.simulate_input("red rush");
+    draw(cx);
+    assert!(!held(cx));
+    assert_eq!(view.read_with(cx, |this, cx| this.filter.read(cx).value().to_string()), "red rush");
+    // With the focus on the sidebar it pans, and the focus goes back after.
+    view.update_in(cx, |this, window, cx| this.tree_focus.focus(window, cx));
+    draw(cx);
+    let space = gpui_kit::Keystroke::parse("space").unwrap();
+    cx.simulate_event(gpui_kit::KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    draw(cx);
+    assert!(held(cx));
+    // Let go of before the button, it still pans until that is up.
+    let pan = |cx: &mut VisualTestContext| burn.read_with(cx, |deck, _| deck.eyes.of(Part::Main).pan.0);
+    let (left, step) = (Some(MouseButton::Left), point(px(20.), px(0.)));
+    cx.simulate_mouse_down(over, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(over + step, left, Modifiers::default());
+    cx.simulate_event(gpui_kit::KeyUpEvent { keystroke: space });
+    draw(cx);
+    cx.simulate_mouse_move(over + step * 2., left, Modifiers::default());
+    draw(cx);
+    assert!(held(cx) && (pan(cx) - 40.).abs() < 0.5, "{}", pan(cx));
+    cx.simulate_mouse_up(over + step * 2., MouseButton::Left, Modifiers::default());
+    draw(cx);
+    assert!(!held(cx) && view.update_in(cx, |this, window, _| this.tree_focus.is_focused(window)));
+    // Another tab and back: as it was seen. Another view of the deck, later:
+    // as at first.
+    let eye = Eye { pan: (-30., 12.), zoom: 0.8 };
+    burn.update(cx, |deck, _| deck.eyes.set(Part::Main, eye));
+    view.update_in(cx, |this, window, cx| this.open_deck("ALP/Bears", window, cx));
+    settle(cx);
+    view.update_in(cx, |this, window, cx| this.open_deck("ALP/Burn", window, cx));
+    settle(cx);
+    assert_eq!(preview(&view, "ALP/Burn", cx).read_with(cx, |deck, _| deck.eyes.of(Part::Main)), eye);
 }

@@ -80,7 +80,8 @@ fn look<V: Sections>(this: &WeakEntity<V>, seen: &Seen<V>, area: &Hitbox, window
     let this = this.clone();
     window.defer(cx, move |window, cx| {
         this.update(cx, |v, cx| {
-            let busy = cx.has_active_drag() || menu_open(window) || v.selecting().is_boxing();
+            let busy = cx.has_active_drag() || menu_open(window);
+            let busy = busy || v.selecting().is_boxing() || v.eyes().is_held();
             let mut found = v.pointed().found.borrow_mut();
             found.asked = false;
             let now = found.card.take().filter(|_| !busy && !found.away);

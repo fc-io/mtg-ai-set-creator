@@ -134,6 +134,8 @@ pub struct DraftView {
     /// The deck area's card under the pointer.
     pointed: crate::deck_sections::Pointed<bool, card::draft::layout::Slot>,
     /// The deck area's cards selected.
+    /// Each deck area section's pan and zoom.
+    eyes: crate::deck_sections::Eyes<bool>,
     selecting: crate::deck_sections::Selecting<bool, card::draft::layout::Slot>,
     /// The deck area's undo and redo, by draft ID: they are there when a
     /// draft is opened again.
@@ -247,6 +249,7 @@ impl DraftView {
             version: None,
             hand: vec![],
             pointed: Default::default(),
+            eyes: Default::default(),
             selecting: Default::default(),
             steps: Default::default(),
             scroll: ScrollHandle::new(),
@@ -346,6 +349,7 @@ impl DraftView {
     fn navigate(&mut self, page: Page) {
         self.batch = Default::default();
         self.selecting = Default::default();
+        self.eyes.reset();
         self.page = page;
         self.scroll = ScrollHandle::new();
         self.focus = None;

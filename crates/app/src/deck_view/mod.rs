@@ -187,6 +187,8 @@ pub struct DeckView {
     across: HashMap<Part, (usize, f32)>,
     /// The card under the pointer, which has − and + and its popup.
     pointed: deck_sections::Pointed<Part, Slot>,
+    /// Each section's pan and zoom.
+    pub(crate) eyes: deck_sections::Eyes<Part>,
     /// The cards selected ([`group`]).
     selecting: deck_sections::Selecting<Part, Slot>,
     /// The card the preview shows: the last one hovered.
@@ -388,6 +390,7 @@ impl DeckView {
             side: false,
             across: HashMap::new(),
             pointed: Default::default(),
+            eyes: Default::default(),
             selecting: Default::default(),
             hover: None,
             hand: Vec::new(),
@@ -567,6 +570,7 @@ impl DeckView {
         self.hover = None;
         self.pointed = Default::default();
         self.selecting = Default::default();
+        self.eyes.reset();
         self.hand.clear();
         self.error = None;
         self.clear_notice();
@@ -784,9 +788,8 @@ impl Render for DeckView {
             let why = self.error.clone().unwrap_or_else(|| "This deck isn't open.".into());
             div().p_4().text_color(colors.error).child(why).into_any_element()
         };
-        div()
-            .id("deck-view")
-            .key_context(deck_sections::DECK_CONTEXT)
+        let view = deck_sections::eye::holding(self, div().id("deck-view"), window, cx);
+        view.key_context(deck_sections::DECK_CONTEXT)
             .track_focus(&self.keys)
             .on_key_down(cx.listener(Self::key_down))
             .on_action(cx.listener(|v, _: &Undo, _, cx| v.step_back(false, cx)))

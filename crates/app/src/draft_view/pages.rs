@@ -123,6 +123,11 @@ impl Render for DraftView {
         }));
         let set = self.limited().is_some();
         select::new_pass(self);
+        if let Some(d) = &self.current {
+            for main in [true, false] {
+                self.eyes.laid_out(main, d.layout.area(main).sort);
+            }
+        }
         let body = match (&self.current, self.page) {
             (Some(d), Page::Table) => self.table(d, window, cx),
             (Some(d), Page::Results) => self.results(d, cx),
@@ -162,14 +167,9 @@ impl Render for DraftView {
                     .child(div().absolute().top_0().left_0().size_full().child(self.decks_page(cx))),
             )
         } else {
-            let page = div()
-                .id("draft-scroll")
-                .flex_1()
-                .min_w_0()
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .child(area.child(body).child(div().h(pt(32.))));
-            content.child(select::surface(self, page, cx))
+            let page = div().id("draft-scroll").flex_1().min_w_0().overflow_y_scroll().track_scroll(&self.scroll);
+            let body = area.child(body).child(div().h(pt(32.)));
+            content.child(select::surface(self, page, body, cx))
         };
         if let Some(d) = &self.current
             && let Some(width) = self.rail(window)
@@ -182,9 +182,8 @@ impl Render for DraftView {
             }
             content = content.child(rail);
         }
-        div()
-            .id("simulator")
-            .track_focus(&self.keys)
+        let view = crate::deck_sections::eye::holding(self, div().id("simulator"), window, cx);
+        view.track_focus(&self.keys)
             .on_key_down(cx.listener(Self::shortcut))
             .when(self.page == Page::Table, |el| {
                 el.key_context(DRAFT_CONTEXT)

@@ -231,6 +231,9 @@ Filters tab and "View: Clear Filters" clears both.
   selects cards ([as in a deck](play-mode.md#selecting-several-cards)); drag one
   to move them all; Escape selects none; ⌘C copies them as a deck list.
 - ⌘Z and ⌘⇧Z: undo and redo changes in the deck area, never a pick.
+- Space held and a drag, or a drag with the middle button: move a section's
+  cards along; ⌘-scroll or a pinch over it zooms
+  ([as in a deck](play-mode.md#moving-around-in-a-section)).
 - 1, 2, 3 in Arena: select a card without picking it. Escape clears the selection.
 - Enter: pick the selected card for the main deck. Shift+Enter: sideboard.
 - A click selects an offer; a double-click picks it for the main deck, and
@@ -281,6 +284,9 @@ work as in a set, and:
   ([play-mode.md](play-mode.md#undo-in-a-deck)). In its TOML, and any text
   field, they are the text's; in the sidebar they do nothing (a move's Undo
   is in the status bar and the Decks menu).
+- In a section of a deck's preview, Space held and a drag, or a drag with the
+  middle button, moves its cards along, and ⌘-scroll or a pinch zooms
+  ([play-mode.md](play-mode.md#moving-around-in-a-section)).
 - H in a deck's preview: draw a sample hand of seven (again for a new
   one). Escape puts it away.
 - Enter or F2 on a deck or a collection in the sidebar: rename it; ⌘⌫ on a

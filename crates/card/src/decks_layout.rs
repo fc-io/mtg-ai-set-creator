@@ -97,7 +97,8 @@ pub const FREE_STEP: (f32, f32) = (130., 190.);
 /// How far below a free area's stack the next one in its column is put,
 /// so that its title shows.
 const FREE_NEXT: f32 = 36.;
-/// The farthest a card may be put, either way.
+/// The farthest a card may be put, any way: left of and above the
+/// beginning too.
 const FREE_MAX: f32 = 20_000.;
 
 impl Area {
@@ -273,7 +274,7 @@ impl Area {
                     None => Slot::from_value(&toml::Value::Table(place.clone())),
                 };
                 if let (Some(slot), Some(x), Some(y)) = (slot, number("x"), number("y")) {
-                    places.push((slot, x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX)));
+                    places.push((slot, x.clamp(-FREE_MAX, FREE_MAX), y.clamp(-FREE_MAX, FREE_MAX)));
                 }
             }
         }

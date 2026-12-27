@@ -134,6 +134,14 @@ impl DeckView {
                 let at = (x.parse::<f32>()?, y.parse::<f32>()?);
                 self.edit(cx, |deck, cards| deck.place_free(Some(area), (&slot, nth), area, at, cards))
             }
+            // `view=main:-200/0/0.5`: panned by that many points, zoomed.
+            "view" => {
+                let (area, to) = arg.split_once(':').context("Write area:x/y/zoom.")?;
+                let to: Vec<f32> = to.split('/').map(str::parse).collect::<Result<_, _>>()?;
+                let [x, y, zoom] = to[..] else { bail!("Write area:x/y/zoom.") };
+                self.eyes.set(part(area)?, deck_sections::eye::Eye { pan: (x, y), zoom });
+                Ok(())
+            }
             "hover" => {
                 let (area, _, _, slot, _) = self.stack_at(arg)?;
                 self.hover = Some(Shown::Stack(area, slot));

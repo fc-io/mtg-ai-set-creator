@@ -203,7 +203,7 @@ impl DeckFile {
             }
             To::Free { .. } => {
                 for (slot, (x, y)) in slots.iter().zip(spots) {
-                    area.places.push((slot.clone(), x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX)));
+                    area.places.push((slot.clone(), x.clamp(-FREE_MAX, FREE_MAX), y.clamp(-FREE_MAX, FREE_MAX)));
                 }
                 let places: Vec<&Slot> = area.places.iter().map(|(slot, ..)| slot).collect();
                 let new = places.len() - slots.len();
@@ -239,7 +239,7 @@ fn spots(copies: &[(Option<Part>, Slot, usize)], at: To, shown: &DeckLayout) -> 
     let lies = |from: Part, slot: &Slot, nth: usize| spot(shown.area(from), slot, nth);
     let origin = home.map(|home| lies(home, slot, *nth)).unwrap_or_default();
     let mut below = 0.;
-    let places: Vec<(f32, f32)> = copies
+    copies
         .iter()
         .enumerate()
         .map(|(i, (from, slot, nth))| match from {
@@ -253,11 +253,7 @@ fn spots(copies: &[(Option<Part>, Slot, usize)], at: To, shown: &DeckLayout) -> 
                 (x, y + below)
             }
         })
-        .collect();
-    // The whole group inside the area, not each card pushed in alone.
-    let least = |of: fn(&(f32, f32)) -> f32| places.iter().map(of).fold(0., f32::min);
-    let (left, top) = (least(|p| p.0), least(|p| p.1));
-    places.into_iter().map(|(x, y)| (x - left, y - top)).collect()
+        .collect()
 }
 
 #[cfg(test)]

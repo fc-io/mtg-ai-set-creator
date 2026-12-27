@@ -825,7 +825,9 @@ played nor sideboarded). Each section:
 - has empty columns ready to its right edge, and an empty row under the last:
   faint, and clearer while you drag a card. One dropped in the fifth column
   or the second row stays there, the empty places between with it, whatever
-  the window's width. A sorted section wraps to the width instead;
+  the window's width: a row wider than the window goes on past its edge
+  ([below](#moving-around-in-a-section)). A sorted section wraps to the width
+  instead;
 - shows every copy as a card of its own: four Lightning Bolts are four
   cards on top of each other. In a tall column copies on copies show
   less, so 24 lands still fit; a card's name always shows on its first.
@@ -849,6 +851,30 @@ card of a set; **Find Sets With This Card…** for a card with only a name), **A
 each other section (**Move One …** and **Move All …** with several
 copies), **Select All Copies** (in that section), **Copy**,
 **Cut** and **Copy to Deck** ▸ another deck of the collection.
+
+#### Moving around in a section
+
+Each section can be panned and zoomed by itself, here and in Limited's
+deck builder, as in a drawing program:
+
+- hold **Space** and drag, or drag with the middle mouse button, to move its
+  cards along, a little past the outermost ones;
+- the buttons in its lower right corner, clear while the pointer is in the
+  section, zoom out and in (**−**, **+**), from 25% to 400%; `⌘` and a
+  scroll (Ctrl elsewhere), or a pinch, zoom about the pointer;
+- the **find** button, the crosshair, shows every card of the section,
+  however far out one lies; pressed again it goes back to 100%, the normal
+  view. It turns blue while a card is out of sight.
+
+The section's zoom is multiplied with the app's (`⌘+`, `⌘−`): at 125% and
+80% cards are as large as at 100%. Its frame stays as large as it is. A
+card dragged near a section's edge moves the section on when there is more
+that way. In a **Free** section a card let go partly outside stays exactly
+there, the part outside cut off; pan to see it whole.
+
+A deck opens in the normal view: pan and zoom are kept while its tab is
+open, not in its file, and undo doesn't take them back. Another sort starts
+in the normal view too.
 
 #### Selecting several cards
 

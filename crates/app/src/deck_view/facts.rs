@@ -497,15 +497,9 @@ impl DeckView {
             scroll = scroll.child(self.hand_view(available, window, cx));
         }
         scroll = scroll.child(self.areas(available, window, cx));
-        let middle = div()
-            .id("deck-scroll")
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.deck_scroll)
-            .child(scroll.child(div().h(pt(24.))));
-        let middle = select::surface(self, middle, cx);
+        let middle =
+            div().id("deck-scroll").flex_1().min_w_0().min_h_0().overflow_y_scroll().track_scroll(&self.deck_scroll);
+        let middle = select::surface(self, middle, scroll.child(div().h(pt(24.))), cx);
         div()
             .flex()
             .flex_col()
