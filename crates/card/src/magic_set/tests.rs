@@ -240,11 +240,13 @@ fn sets_with_a_missing_card_are_ranked_regular_ones_before_the_odd_kinds() {
 }
 
 #[test]
-fn a_real_card_isnt_asked_for_an_art_prompt() {
+fn a_real_card_isnt_asked_for_an_art_prompt_or_other_words_for_itself() {
     let card = &layouts()["lightning_bolt"].card;
-    let asked = |set: &SetMeta| crate::lint::lint_for_set(card, set).iter().any(|l| l.id == "missing-art-prompt");
-    assert!(asked(&SetMeta::default()));
-    assert!(!asked(&set_meta(&info("msc", "2026"), "MSC")));
+    let ids = |set: &SetMeta| crate::lint::lint_for_set(card, set).iter().map(|l| l.id).collect::<Vec<_>>();
+    // One's own card of the same text is.
+    let own = ids(&SetMeta::default());
+    assert!(own.contains(&"missing-art-prompt") && own.contains(&"self-name"), "{own:?}");
+    assert_eq!(ids(&set_meta(&info("msc", "2026"), "MSC")), Vec::<&str>::new());
 }
 
 #[test]
@@ -276,12 +278,11 @@ fn ability_words_are_in_italics_as_printed_and_keywords_arent() {
 
 #[test]
 fn a_real_card_raises_no_lint_of_our_making() {
-    // Real cards say their names, as older ones do: Wizards' wording.
     let set = set_meta(&info("all", "2026"), "ALL");
     let mut found: Vec<(String, &str)> = Vec::new();
     for (file, mapped) in layouts() {
         let lints = crate::lint::lint_for_set(&mapped.card, &set);
-        found.extend(lints.into_iter().filter(|l| l.id != "self-name").map(|l| (file.clone(), l.id)));
+        found.extend(lints.into_iter().map(|l| (file.clone(), l.id)));
     }
     assert_eq!(found, []);
 }
