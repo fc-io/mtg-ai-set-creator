@@ -142,7 +142,14 @@ impl Workspace {
         row.when(target.is_some_and(|target| path.parent() == Some(target)), |el| el.bg(colors.ghost_element_hover))
             .when(target == Some(path.as_path()), |el| el.bg(colors.ghost_element_active).text_color(colors.text))
             .when(movable, |el| {
-                let dragged = tree_moves::DraggedPath { path: path.clone(), is_dir, offset: Point::default() };
+                let deck = self.deck_key_of(&path).map(|key| self.deck_name(&key));
+                let dragged = tree_moves::DraggedPath {
+                    path: path.clone(),
+                    name: deck.unwrap_or_else(|| file_name(&path)),
+                    is_dir,
+                    in_library: self.is_constructed(),
+                    offset: Point::default(),
+                };
                 el.on_drag(dragged, |dragged, offset, _, cx| {
                     cx.new(|_| tree_moves::DraggedPath { offset, ..dragged.clone() })
                 })

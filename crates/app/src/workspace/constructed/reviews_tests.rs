@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use card::play::{Library, deck_rel};
+use card::play::{How, Library, deck_rel};
 use card::reviews::{self, Author, Kind};
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 
@@ -248,7 +248,7 @@ fn a_decks_thread_follows_it(cx: &mut TestAppContext) {
     view.update(cx, |this, cx| this.rename_deck(BURN, "Fire", cx).unwrap());
     settle(cx);
     assert_eq!((says(&library, "Red/Fire"), shown(&tab, cx)), (vec!["Ours".into()], 1));
-    view.update(cx, |this, cx| this.move_deck("Red/Fire", "Blue", cx).unwrap());
+    view.update_in(cx, |this, window, cx| this.transfer("Red/Fire", false, "Blue/", How::Move, window, cx));
     settle(cx);
     assert_eq!((says(&library, "Blue/Fire"), shown(&tab, cx)), (vec!["Ours".into()], 1));
     view.update_in(cx, |this, window, cx| this.rename_collection("Blue", "Cold", window, cx).unwrap());

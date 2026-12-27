@@ -276,7 +276,11 @@ work as in a set, and:
 - H in a deck's preview: draw a sample hand of seven (again for a new
   one). Escape puts it away.
 - Enter or F2 on a deck or a collection in the sidebar: rename it; ⌘⌫ on a
-  deck: move it to the archive.
+  deck: move it to the archive. ⌘C on a deck or a folder of decks, and ⌘V on
+  a folder, a collection or a deck: a copy there.
+- Drag a deck or a folder of decks to move it, within its collection or to
+  another; hold ⌥ (Ctrl on Windows and Linux) to copy it instead
+  ([Moving and copying decks](play-mode.md#moving-and-copying-decks)).
 - Drag a card from a collection's card overview onto a deck in the sidebar
   (one copy to its main deck) or into a section of a deck's preview in
   another pane. Drag a copy within its section (a sorted section becomes

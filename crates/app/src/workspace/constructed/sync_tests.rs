@@ -15,14 +15,14 @@ use super::tests::{draw, library, window};
 use crate::github::dialog::{GithubDialog, Mode, Opened, SetInfo, fetch_collection};
 
 /// Signed in as Fredrik, as far as this computer knows.
-fn sign_in(cx: &mut VisualTestContext) {
+pub(super) fn sign_in(cx: &mut VisualTestContext) {
     let user = sync::github::User { login: "fredrik".into(), id: 7, name: Some("Fredrik".into()) };
     cx.update(|_, cx| crate::github::account::signed_in(user, cx));
 }
 
 /// Shares the collection in `folder` by the dialog's own way, once its
 /// repository is made; its address.
-fn share(view: &Entity<Workspace>, folder: &str, dir: &Path, cx: &mut VisualTestContext) -> String {
+pub(super) fn share(view: &Entity<Workspace>, folder: &str, dir: &Path, cx: &mut VisualTestContext) -> String {
     let there = dir.join(format!("{folder}-github"));
     std::fs::create_dir_all(&there).unwrap();
     let url = bare(&there);
@@ -57,7 +57,7 @@ fn notice(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
     view.read_with(cx, |this, _| this.notice.clone().map(|notice| notice.to_string()).unwrap_or_default())
 }
 
-fn sync_now(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) {
+pub(super) fn sync_now(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) {
     view.update(cx, |this, cx| {
         let root = this.library().unwrap().collection_dir(folder);
         this.sync_now(&root, cx);

@@ -104,8 +104,9 @@ fn a_deck_moves_to_another_collection() {
     let moved = library.move_deck(&burn, &b.folder).unwrap();
     assert_eq!(moved, "NOR/Burn 2", "beside the deck of the same name");
     assert!(library.deck(&burn).is_err());
-    assert_eq!(messages_in(&library, "SWE")[0], "Move deck Burn to collection NOR");
-    assert_eq!(messages_in(&library, "NOR")[0], "Move deck Burn to collection NOR");
+    assert_eq!(library.deck(&moved).unwrap().name, "Burn 2");
+    assert_eq!(messages_in(&library, "SWE")[0], "Move deck Burn to collection NOR as Burn 2");
+    assert_eq!(messages_in(&library, "NOR")[0], "Move deck Burn to collection NOR as Burn 2");
     assert!(library.pending().unwrap().is_empty());
     assert_eq!(library.move_deck(&moved, "NOR").unwrap(), moved, "already there");
     assert!(library.move_deck(&moved, "nope").is_err());

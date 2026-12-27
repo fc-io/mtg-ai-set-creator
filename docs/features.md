@@ -1195,7 +1195,8 @@ History, commands beside the preview, agent panel (it builds and changes decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each
 collection is a folder with its card overview, its `collection.toml` (the name), its
 `format.toml` (the sets its decks may use) and its
-`decks/` folder (**+** for a new deck, or a folder to keep decks in, at any depth: [Folders](play-mode.md#folders)). A collection's **card overview** shows every card of its format's sets with
+`decks/` folder (**+** for a new deck, or a folder to keep decks in, at any depth: [Folders](play-mode.md#folders)), and decks and folders are
+[moved and copied](play-mode.md#moving-and-copying-decks) between collections by dragging, from their menus or with ⌘C and ⌘V. A collection's **card overview** shows every card of its format's sets with
 the Cards overview's filters and search; drag a card onto a deck in the
 sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main

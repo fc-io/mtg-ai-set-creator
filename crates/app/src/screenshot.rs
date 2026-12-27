@@ -105,17 +105,21 @@ fn dispatch(window: AnyWindowHandle, event: PlatformInput, cx: &mut AsyncApp) {
     .ok();
 }
 
+thread_local! {
+    /// The keys `held:` holds, for the mouse steps after it.
+    static HELD: std::cell::Cell<Modifiers> = std::cell::Cell::new(Modifiers::default());
+}
+
 fn mouse_move(position: Point<Pixels>, pressed_button: Option<MouseButton>) -> PlatformInput {
-    MouseMoveEvent { position, pressed_button, modifiers: Modifiers::default() }.to_platform_input()
+    MouseMoveEvent { position, pressed_button, modifiers: HELD.get() }.to_platform_input()
 }
 
 fn mouse_down(position: Point<Pixels>, button: MouseButton, click_count: usize) -> PlatformInput {
-    MouseDownEvent { button, position, modifiers: Modifiers::default(), click_count, first_mouse: false }
-        .to_platform_input()
+    MouseDownEvent { button, position, modifiers: HELD.get(), click_count, first_mouse: false }.to_platform_input()
 }
 
 fn mouse_up(position: Point<Pixels>, button: MouseButton, click_count: usize) -> PlatformInput {
-    MouseUpEvent { button, position, modifiers: Modifiers::default(), click_count }.to_platform_input()
+    MouseUpEvent { button, position, modifiers: HELD.get(), click_count }.to_platform_input()
 }
 
 pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::Workspace>, cx: &mut App) {
@@ -209,6 +213,17 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         modifiers: Modifiers::default(),
                         touch_phase: TouchPhase::Moved,
                     };
+                    dispatch(window, event.to_platform_input(), cx);
+                }
+                ("held", _) => {
+                    let modifiers = Modifiers {
+                        alt: arg.contains("alt"),
+                        control: arg.contains("ctrl"),
+                        shift: arg.contains("shift"),
+                        ..Modifiers::default()
+                    };
+                    HELD.set(modifiers);
+                    let event = ModifiersChangedEvent { modifiers, capslock: Capslock::default() };
                     dispatch(window, event.to_platform_input(), cx);
                 }
                 ("move", Some(to)) => {

@@ -28,7 +28,7 @@ fn nested() -> (tempfile::TempDir, Library) {
 }
 
 /// A point on the tree row of `file` (under `collections/`).
-fn row(view: &Entity<Workspace>, file: &str, cx: &mut VisualTestContext) -> Point<Pixels> {
+pub(super) fn row(view: &Entity<Workspace>, file: &str, cx: &mut VisualTestContext) -> Point<Pixels> {
     assert!(rows(view, cx).iter().any(|row| row == file), "no row {file}");
     at(cx, format!("library-row {file}"))
 }
@@ -40,39 +40,44 @@ fn click_row(view: &Entity<Workspace>, file: &str, cx: &mut VisualTestContext) {
     draw(cx);
 }
 
-/// Item `item` of the right-click menu of the row of `file`.
-fn choose(view: &Entity<Workspace>, file: &str, item: usize, cx: &mut VisualTestContext) {
+/// The right-click menu of the row of `file`.
+pub(super) fn right_click(view: &Entity<Workspace>, file: &str, cx: &mut VisualTestContext) {
     let position = row(view, file, cx);
     let (button, modifiers) = (MouseButton::Right, Modifiers::default());
     cx.simulate_event(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false });
     cx.simulate_event(MouseUpEvent { button, position, modifiers, click_count: 1 });
     draw(cx);
+}
+
+/// Item `item` of the right-click menu of the row of `file`.
+fn choose(view: &Entity<Workspace>, file: &str, item: usize, cx: &mut VisualTestContext) {
+    right_click(view, file, cx);
     cx.update(|window, cx| window.within("popup-menu").click(item, cx));
     draw(cx);
 }
 
 /// A folder's menu: New Deck…, Paste Deck List…, Import Deck…, New Folder…,
-/// a line, Rename…, Move to Archive.
+/// a line, Rename…, Move to ▸, Copy to ▸, Move to Archive.
 const NEW_FOLDER: usize = 3;
 const RENAME: usize = 5;
-const ARCHIVE: usize = 6;
+const ARCHIVE: usize = 8;
 
-fn drag_row(view: &Entity<Workspace>, from: &str, to: &str, cx: &mut VisualTestContext) {
+pub(super) fn drag_row(view: &Entity<Workspace>, from: &str, to: &str, cx: &mut VisualTestContext) {
     let (from, to) = (row(view, from, cx), row(view, to, cx));
     drag(cx, from, to);
     settle(cx);
 }
 
-fn notice(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
+pub(super) fn notice(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
     view.read_with(cx, |this, _| this.notice.as_ref().map(ToString::to_string).unwrap_or_default())
 }
 
-fn keys(library: &Library) -> Vec<String> {
+pub(super) fn keys(library: &Library) -> Vec<String> {
     library.all_deck_keys().into_iter().map(|(_, key)| key).collect()
 }
 
 /// Opens the folders `dirs` of Alpha's decks.
-fn expand(view: &Entity<Workspace>, library: &Library, dirs: &[&str], cx: &mut VisualTestContext) {
+pub(super) fn expand(view: &Entity<Workspace>, library: &Library, dirs: &[&str], cx: &mut VisualTestContext) {
     let decks = library.collection_dir("ALP").join("decks");
     view.update(cx, |this, cx| {
         this.expanded.extend(dirs.iter().map(|dir| decks.join(dir)));

@@ -10,10 +10,13 @@ use std::time::Duration;
 
 use card::archive::Archive;
 use card::archive_fixups::Change;
+use card::play::How;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::archive::relative;
 use super::archive_job::Commits;
+use super::constructed::copy_held;
 use super::render::file_name;
 use super::*;
 use crate::theme;
@@ -25,17 +28,26 @@ pub(super) const OPEN_AFTER: Duration = Duration::from_millis(600);
 #[derive(Clone)]
 pub(super) struct DraggedPath {
     pub path: PathBuf,
+    /// What its row is called: a file's name, a deck's own.
+    pub name: String,
     pub is_dir: bool,
+    /// A deck or a folder of them in the Play library, which a held key
+    /// copies ([`copy_held`]); a set's files only move.
+    pub in_library: bool,
     /// Where the row was grabbed, so the ghost shows beside the pointer.
     pub offset: Point<Pixels>,
 }
 
 impl Render for DraggedPath {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
+        let copies = self.in_library && copy_held(window);
         // Drawn at the row's place: moved to just right of the pointer.
         div().pl(self.offset.x + px(14.)).pt(self.offset.y + px(4.)).child(
             div()
+                .flex()
+                .items_center()
+                .gap_1()
                 .px_2()
                 .py_0p5()
                 .rounded(px(4.))
@@ -44,7 +56,22 @@ impl Render for DraggedPath {
                 .border_color(colors.border_focused)
                 .text_size(theme::TEXT_UI_SIZE)
                 .text_color(colors.text)
-                .child(format!("{}{}", file_name(&self.path), if self.is_dir { "/" } else { "" })),
+                .when(copies, |el| {
+                    el.child(
+                        div()
+                            .debug_selector(|| "drag-copies".into())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(14.))
+                            .rounded_full()
+                            .bg(colors.text_accent)
+                            .text_color(colors.panel_background)
+                            .font_weight(FontWeight::BOLD)
+                            .child("+"),
+                    )
+                })
+                .child(format!("{}{}", self.name, if self.is_dir { "/" } else { "" })),
         )
     }
 }
@@ -70,6 +97,16 @@ pub(super) fn esc_cancels_drag(cx: &mut App) -> Subscription {
 /// `lore/`…), which don't move, rename or go to the archive.
 pub(super) fn is_top_folder(root: &Path, path: &Path) -> bool {
     path.parent() == Some(root) || path == root.join(card::card_parts::PARTS_DIR)
+}
+
+/// Pressing or letting go of the key that makes a drag copy shows at once,
+/// the pointer still.
+pub(super) fn drag_follows_keys(root: Stateful<Div>) -> Stateful<Div> {
+    root.on_modifiers_changed(|_, window, cx| {
+        if cx.has_active_drag() {
+            window.refresh();
+        }
+    })
 }
 
 impl Workspace {
@@ -117,16 +154,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.clear_drop_target(cx);
+        if self.is_constructed() {
+            let how = if copy_held(window) { How::Copy } else { How::Move };
+            return self.drop_library_row(&dragged.path, path, how, window, cx);
+        }
         self.move_into(dragged.path.clone(), drop_folder(path, is_dir), window, cx);
     }
 
     /// Moves `from` (a file or folder) into the folder `into`, if it may go
     /// there; else says why.
     pub(super) fn move_into(&mut self, from: PathBuf, into: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_constructed() {
-            let result = self.move_library_row(&from, &into, cx);
-            return self.say_error(result, cx);
-        }
         let root = self.root(cx);
         match card::moves::destination(&root, &from, &into) {
             Ok(to) => self.relocate(from, to, "Move", window, cx),

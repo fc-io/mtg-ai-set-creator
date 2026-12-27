@@ -34,6 +34,9 @@ actions!(
         OpenRow,
         RenameRow,
         ArchiveRow,
+        /// Constructed's: a deck or a folder of them, to paste.
+        CopyRow,
+        PasteRow,
         FocusEditor
     ]
 );
@@ -43,6 +46,8 @@ actions!(workspace, [FocusProjectPanel]);
 /// being renamed, when its field takes the keys (Space types a space).
 pub(super) const CONTEXT: &str = "ProjectPanel";
 const KEYS: &str = "ProjectPanel && !editing";
+/// Those of Constructed's tree alone.
+const KEYS_OF_DECKS: &str = "Constructed > ProjectPanel && !editing";
 
 /// The tree's keys, as Zed's project panel on macOS (`docs/shortcuts.md`).
 pub(super) fn bind_keys(cx: &mut App) {
@@ -58,6 +63,8 @@ pub(super) fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", OpenRow, Some(KEYS)),
         KeyBinding::new("secondary-backspace", ArchiveRow, Some(KEYS)),
         KeyBinding::new("escape", FocusEditor, Some(KEYS)),
+        KeyBinding::new("secondary-c", CopyRow, Some(KEYS_OF_DECKS)),
+        KeyBinding::new("secondary-v", PasteRow, Some(KEYS_OF_DECKS)),
     ]);
 }
 
@@ -398,6 +405,8 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &OpenRow, window, cx| this.open_selected_row(true, window, cx)))
             .on_action(cx.listener(|this, _: &RenameRow, window, cx| this.rename_selected_row(window, cx)))
             .on_action(cx.listener(|this, _: &ArchiveRow, window, cx| this.archive_selected_row(window, cx)))
+            .on_action(cx.listener(|this, _: &CopyRow, _, cx| this.copy_selected_row(cx)))
+            .on_action(cx.listener(|this, _: &PasteRow, window, cx| this.paste_into_selected_row(window, cx)))
             .on_action(cx.listener(|this, _: &FocusEditor, window, cx| this.focus_active_tab(window, cx)))
     }
 }

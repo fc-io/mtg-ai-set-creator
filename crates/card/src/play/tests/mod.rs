@@ -15,6 +15,7 @@ mod reviews;
 mod set_files;
 mod sets;
 mod share;
+mod transfer;
 mod two_files;
 
 /// A library in a temporary folder, beside which sets can be made.

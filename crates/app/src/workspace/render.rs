@@ -276,6 +276,7 @@ impl Workspace {
                     .when(message.1, |el| el.text_color(colors.error))
                     .child(message.0),
             )
+            .children(self.render_transfer_offers(cx))
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
             .children(self.render_lock_status(cx))
@@ -509,7 +510,7 @@ impl Render for Workspace {
             true => self.constructed_actions(root, cx),
             false => self.set_actions(root, cx),
         };
-        self.menu_bar_keys(root, cx)
+        super::tree_moves::drag_follows_keys(self.menu_bar_keys(root, cx))
             .relative()
             .key_context(if self.is_constructed() { "Workspace Constructed" } else { "Workspace" })
             .track_focus(&self.focus_handle)
@@ -601,6 +602,7 @@ impl Render for Workspace {
             .children(self.render_mse_dialog(cx))
             .children(self.render_about(cx))
             .children(self.render_lock_prompt(cx))
+            .children(self.render_leaving(cx))
             .children(self.import_dialog())
             .children(self.magic_dialog())
             .into_any_element()

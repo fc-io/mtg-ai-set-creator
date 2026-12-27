@@ -2,7 +2,7 @@
 //! through the Play library: two people's libraries and a local bare
 //! repository standing in for GitHub.
 
-use card::play::{Library, deck_rel};
+use card::play::{How, Library, deck_rel};
 
 use super::*;
 use crate::kind::Kind;
@@ -185,6 +185,158 @@ fn a_deck_moved_out_of_a_shared_collection_is_there_for_the_others_until_it_sync
     );
     assert!(anna.deck("Nordic/Burn").is_err() && fredrik.deck("Private/Burn").is_ok());
     assert!(messages(&anna, "Nordic").iter().any(|m| m == "Move deck Burn to collection Private"));
+}
+
+fn say(library: &Library, key: &str, who: &str, words: &str, time: i64) {
+    use card::reviews::{Author, Kind, write};
+    let author = Author { login: Some(who.into()), name: None };
+    write(library.root(), &library.root().join(deck_rel(key)), &author, words, time, Kind::Comment).unwrap();
+    library.commit(None).unwrap();
+}
+
+fn said(library: &Library, key: &str) -> Vec<String> {
+    library.deck_thread(key).into_iter().map(|comment| comment.text).collect()
+}
+
+fn note(library: &Library, key: &str, notes: &str) {
+    let mut deck = library.deck(key).unwrap();
+    deck.notes = notes.into();
+    library.save_deck_and_commit(key, &deck).unwrap();
+}
+
+fn synced(library: &Library, folder: &str) {
+    let outcome = sync_collection(library, folder);
+    assert!(matches!(outcome, Outcome::Synced { .. }), "{outcome:?}");
+}
+
+/// Every version on GitHub before is still in its history.
+fn only_added(url: &str, before: &str) {
+    on(url, &["merge-base", "--is-ancestor", before.trim(), "main"]);
+}
+
+#[test]
+fn a_deck_moved_out_while_another_edits_it_loses_neithers_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna, url) = two_libraries(dir.path());
+    say(&fredrik, "Nordic/Burn", "fredrik", "Too slow?", 1_796_558_400);
+    synced(&fredrik, "Nordic");
+    synced(&anna, "Nordic");
+    let before = on(&url, &["rev-parse", "main"]);
+    // He moves it out; she changes its notes and answers.
+    let moved = fredrik.transfer("Nordic/Burn", false, "Private/", How::Move).unwrap().unwrap();
+    assert_eq!(said(&fredrik, "Private/Burn"), ["Too slow?"]);
+    note(&anna, "Nordic/Burn", "Go face.");
+    say(&anna, "Nordic/Burn", "anna", "No.", 1_796_558_500);
+    synced(&fredrik, "Nordic");
+    let outcome = sync_collection(&anna, "Nordic");
+    // Her deck is as she left it, whether it is settled at once or waits.
+    let hers = anna.deck("Nordic/Burn").unwrap();
+    assert_eq!((hers.notes.as_str(), hers.main.len()), ("Go face.", 2), "{outcome:?}");
+    assert!(said(&anna, "Nordic/Burn").contains(&"No.".to_owned()));
+    assert_eq!(fredrik.deck("Private/Burn").unwrap().main.len(), 2);
+    only_added(&url, &before);
+    // Private stayed private.
+    assert!(!fredrik.is_shared("Private"));
+    let log = on(&url, &["log", "--format=%s", "main"]);
+    assert!(!log.contains("Secret"), "{log}");
+    drop(moved);
+}
+
+#[test]
+fn a_deck_moved_into_a_shared_collection_takes_its_comments_and_none_of_its_past() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna, url) = two_libraries(dir.path());
+    note(&fredrik, "Private/Secret", "Nobody may know of the owls.");
+    note(&fredrik, "Private/Secret", "Fine to show.");
+    say(&fredrik, "Private/Secret", "fredrik", "Ready?", 1_796_558_400);
+    // Meanwhile she makes one of the same name.
+    anna.new_deck("Nordic", "Secret").unwrap();
+    synced(&anna, "Nordic");
+    let before = on(&url, &["rev-parse", "main"]);
+    let moved = fredrik.transfer("Private/Secret", false, "Nordic/", How::Move).unwrap().unwrap();
+    assert_eq!((moved.to.as_str(), moved.comments), ("Nordic/Secret", 1));
+    let outcome = sync_collection(&fredrik, "Nordic");
+    assert_eq!(fredrik.deck("Nordic/Secret").unwrap().notes, "Fine to show.", "{outcome:?}");
+    assert_eq!(said(&fredrik, "Nordic/Secret"), ["Ready?"]);
+    only_added(&url, &before);
+    let everything = on(&url, &["log", "-p", "main"]);
+    assert!(!everything.contains("Nobody may know"), "an old private version went up");
+    // A folder of decks, and back: each a step more, on both sides.
+    let into = fredrik.new_deck_in("Private", "Old", "Sligh").unwrap();
+    say(&fredrik, &into, "fredrik", "Old one", 1_796_558_400);
+    if matches!(outcome, Outcome::Synced { .. }) {
+        synced(&fredrik, "Nordic");
+    }
+    let before = on(&url, &["rev-parse", "main"]);
+    let folder = fredrik.transfer("Private/Old", true, "Nordic/", How::Move).unwrap().unwrap();
+    assert_eq!(said(&fredrik, "Nordic/Old/Sligh"), ["Old one"]);
+    fredrik.undo_transfer(&folder).unwrap();
+    assert!(fredrik.deck("Nordic/Old/Sligh").is_err());
+    assert_eq!(said(&fredrik, "Private/Old/Sligh"), ["Old one"]);
+    sync_collection(&fredrik, "Nordic");
+    only_added(&url, &before);
+}
+
+#[test]
+fn decks_move_between_shared_collections_and_back_while_another_edits_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna, nordic) = two_libraries(dir.path());
+    // Private is shared too, with Anna as well.
+    let other = dir.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let url = empty_remote(&other);
+    let history = fredrik.collection_history("Private").unwrap();
+    setup::share(&fredrik.collection_dir("Private"), &history, &url, &id("Fredrik")).unwrap();
+    synced(&fredrik, "Private");
+    let incoming = anna.incoming().unwrap();
+    setup::clone(&url, &incoming, None, &id("Anna")).unwrap();
+    assert_eq!(anna.take_in(&incoming, "fc-io/private").unwrap(), "Private");
+    // A folder of two decks with a thread each, on both sides.
+    for (name, words) in [("Fast", "fast"), ("Slow", "slow")] {
+        let key = fredrik.new_deck_in("Nordic", "Red", name).unwrap();
+        say(&fredrik, &key, "fredrik", words, 1_796_558_400);
+    }
+    synced(&fredrik, "Nordic");
+    synced(&anna, "Nordic");
+    let before = [&nordic, &url].map(|url| on(url, &["rev-parse", "main"]));
+
+    let moved = fredrik.transfer("Nordic/Red", true, "Private/", How::Move).unwrap().unwrap();
+    assert_eq!(moved.comments, 2);
+    for folder in ["Nordic", "Private"] {
+        synced(&fredrik, folder);
+        synced(&anna, folder);
+    }
+    for library in [&fredrik, &anna] {
+        assert!(library.deck("Nordic/Red/Fast").is_err());
+        assert_eq!(said(library, "Private/Red/Fast"), ["fast"]);
+        assert_eq!(said(library, "Private/Red/Slow"), ["slow"]);
+    }
+    // She edits it where it is now and answers; he then takes the move back.
+    note(&anna, "Private/Red/Fast", "Faster.");
+    say(&anna, "Private/Red/Fast", "anna", "Yes", 1_796_558_500);
+    synced(&anna, "Private");
+    synced(&fredrik, "Private");
+    // Renamed, archived and restored where it is, threads follow.
+    fredrik.rename_folder_of_decks("Private/Red", "Rot").unwrap();
+    let id = fredrik.archive_folder("Private/Rot").unwrap().unwrap();
+    synced(&fredrik, "Private");
+    fredrik.restore(&id).unwrap();
+    assert_eq!(said(&fredrik, "Private/Rot/Fast"), ["fast", "Yes"]);
+    fredrik.rename_folder_of_decks("Private/Rot", "Red").unwrap();
+    fredrik.undo_transfer(&moved).unwrap();
+    for folder in ["Nordic", "Private"] {
+        synced(&fredrik, folder);
+        synced(&anna, folder);
+    }
+    for library in [&fredrik, &anna] {
+        assert!(library.deck("Private/Red/Fast").is_err());
+        assert_eq!(library.deck("Nordic/Red/Fast").unwrap().notes, "Faster.");
+        assert_eq!(said(library, "Nordic/Red/Fast"), ["fast", "Yes"]);
+        assert_eq!(said(library, "Nordic/Red/Slow"), ["slow"]);
+        assert!(library.pending().unwrap().iter().all(|file| !file.starts_with("collections/")));
+    }
+    only_added(&nordic, &before[0]);
+    only_added(&url, &before[1]);
 }
 
 #[test]

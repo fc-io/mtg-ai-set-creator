@@ -804,6 +804,10 @@ pub static COMMANDS: &[Command] = &[
         .menu(DecksMenu, 26)
         .enabled_if(|s| s.scope.imported)
         .constructed(),
+    command("Decks: Undo Move or Copy", When::Always, || Box::new(UndoTransfer))
+        .menu(DecksMenu, 28)
+        .enabled_if(|s| s.scope.transferred)
+        .constructed(),
     command("Decks: Cards Overview", When::Always, || Box::new(OpenFormatCards))
         .menu(DecksMenu, 30)
         .separated()

@@ -30,6 +30,8 @@ pub struct Scope {
     pub collection: bool,
     /// In Constructed: Undo Import has a deck to take back.
     pub imported: bool,
+    /// In Constructed: Undo Move or Copy has something to take back.
+    pub transferred: bool,
     pub legacy_folders: bool,
 }
 

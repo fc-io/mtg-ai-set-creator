@@ -44,6 +44,9 @@ mod script;
 mod sync_tests;
 #[cfg(test)]
 mod tests;
+mod transfer;
+#[cfg(test)]
+mod transfer_tests;
 mod tree;
 
 use std::collections::HashMap;
@@ -60,6 +63,7 @@ use crate::filters::FilterState;
 
 pub(super) use actions::bind_constructed_keys;
 pub use actions::*;
+pub(super) use transfer::copy_held;
 pub(super) use tree::library_entries;
 
 /// What Constructed asks of Play Mode's window.
@@ -107,6 +111,10 @@ pub(super) struct Constructed {
     import: Option<Entity<crate::deck_import::DeckImport>>,
     /// The deck imported last, for Undo Import.
     imported: Option<import::Imported>,
+    /// The last move or copy of decks, for its Undo.
+    transferred: Option<transfer::LastTransfer>,
+    /// The question before a shared collection loses decks.
+    leaving: Option<transfer::Leaving>,
     play_menu: Option<play_menu::PlayMenu>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
@@ -147,6 +155,8 @@ impl Workspace {
             syncs: Default::default(),
             import: None,
             imported: None,
+            transferred: None,
+            leaving: None,
             play_menu: None,
             card_over: None,
             reading: None,
@@ -539,6 +549,9 @@ impl Workspace {
         if old != new {
             let (from, to) = (self.collection_path(old), self.collection_path(new));
             self.sync_moved(&from, &to);
+            if let Some(last) = self.constructed.as_mut().and_then(|c| c.transferred.as_mut()) {
+                last.collection_moved(old, new);
+            }
             for (key, _) in self.open_deck_views() {
                 if let Some((folder, stem)) = split_key(&key)
                     && folder == old

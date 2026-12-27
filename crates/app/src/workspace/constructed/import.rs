@@ -252,9 +252,20 @@ impl Workspace {
         let (Some(before), Some((folder, _))) = (&imported.sets_before, split_key(&imported.key)) else {
             return Ok(());
         };
+        self.drop_unused_sets(folder, before, window, cx)
+    }
+
+    /// Takes the sets the collection in `folder` got since it had `before`
+    /// off its format again, but those a deck of it uses.
+    pub(super) fn drop_unused_sets(
+        &mut self,
+        folder: &str,
+        before: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let library = self.library().cloned().context("There is no Play library.")?;
         let collection = library.collection(folder)?;
-        // A set another deck uses by now stays.
         let used: Vec<String> = card::decks::stems(&library.collection_dir(folder))
             .iter()
             .filter_map(|stem| library.deck(&deck_key(folder, stem)).ok())

@@ -1318,9 +1318,16 @@ anything else is in them), a `.git` means "shared" or someone's own, and
 - `Library` names files relative to the library; `play::place` says which
   repository one is in, and `Library::commit_collection` is the one place a
   collection's files are committed: everything that changed in its folder, as
-  in a set's. A deck moved between collections is committed where it came in
-  first, then where it left; cut short, both are pending and the next
-  commit takes them.
+  in a set's.
+- `play::transfer` moves and copies decks and folders between collections
+  (and copies within one). What moves is written and committed where it goes
+  before it is taken away where it was, so cut short it is in both, never in
+  neither: `tests/transfer.rs` stops it at every step (`STOP`). The sidebar's
+  side of it, with the question before a shared collection loses a deck, is
+  `workspace/constructed/transfer.rs`. An undo is another transfer, back to
+  the place and name from before, without bringing versions: the
+  collection it returns to has them, and those made meanwhile stay in the
+  other's.
 - A deck's History follows it through renames and moves
   (`history/followed.rs`). Into another collection, its past goes along
   (`play::moved`): its versions as a line of commits of their own, joined to
@@ -1722,7 +1729,8 @@ seconds, so give a deck or an overview `frames:30000` before its `shot:`),
 `key:cmd-comma` for `⌘,`,
 `type:<text>` (`_` presses enter), `type-draw:<text>` (as `type:`, with
 the frame a window on screen draws after each key, timed), `click:<XxY>`,
-`double:<XxY>` (double-click), `move:`, `shot:<png>`,
+`double:<XxY>` (double-click), `move:`, `held:alt` (keys held for the
+mouse steps after it, `held:` for none), `shot:<png>`,
 `size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
 120 points and draw, `n` times, and print the draw times), `frames:<ms>` (draw
 a frame every 16 ms for that long without saving, and write the draw times

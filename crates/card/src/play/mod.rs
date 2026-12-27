@@ -60,6 +60,7 @@ mod reviews;
 mod set_files;
 mod sets;
 mod share;
+mod transfer;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -88,6 +89,7 @@ pub use repos::{Busy, busy, place};
 pub use reviews::{deck_of_comment, thread_folder};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
+pub use transfer::{How, Transferred};
 
 /// One commit at a time in this process: the UI may commit from several
 /// background tasks, and git refuses a second writer of the same index.

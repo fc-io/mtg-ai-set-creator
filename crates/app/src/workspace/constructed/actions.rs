@@ -21,6 +21,8 @@ actions!(
         /// A deck from a Cockatrice or text file.
         ImportDeck,
         UndoImport,
+        /// The last deck or folder moved or copied, back.
+        UndoTransfer,
         /// The deck as text, on the clipboard.
         CopyDeckList,
         /// The deck as a Cockatrice `.cod`.
@@ -98,6 +100,7 @@ impl Workspace {
                 on_collection(this, cx, |this, folder, cx| this.ask_import_deck(folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &UndoImport, window, cx| this.undo_import(window, cx)))
+            .on_action(cx.listener(|this, _: &UndoTransfer, window, cx| this.undo_transfer(window, cx)))
             .on_action(cx.listener(|this, _: &CopyDeckList, _, cx| {
                 on_deck(this, cx, |this, key, cx| {
                     let result = this.copy_deck_list(&key, cx);
@@ -284,16 +287,6 @@ impl Workspace {
     pub(crate) fn rename_deck(&mut self, key: &str, name: &str, cx: &mut Context<Self>) -> Result<()> {
         self.save_deck(key, cx);
         let new = self.library_or_err()?.rename_deck(key, name)?;
-        self.deck_moved(key, &new, cx);
-        self.library_edited(cx);
-        Ok(())
-    }
-
-    /// Moves a deck to another collection.
-    pub(crate) fn move_deck(&mut self, key: &str, to: &str, cx: &mut Context<Self>) -> Result<()> {
-        self.save_deck(key, cx);
-        let new = self.library_or_err()?.move_deck(key, to)?;
-        self.open_folders_of(&new);
         self.deck_moved(key, &new, cx);
         self.library_edited(cx);
         Ok(())

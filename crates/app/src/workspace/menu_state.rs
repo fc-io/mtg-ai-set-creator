@@ -48,6 +48,7 @@ impl Workspace {
                 }),
                 collection: self.is_constructed() && self.active_collection(cx).is_some(),
                 imported: self.can_undo_import(),
+                transferred: self.can_undo_transfer(),
                 legacy_folders: self.menu_facts.legacy_folders,
             },
             card: match tab {

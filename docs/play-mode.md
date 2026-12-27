@@ -574,8 +574,8 @@ Deck…**, **Open Cards Overview**, **Rename…**, **Edit Format's Sets…**, **
 Deck Collection…** and **Delete Deck Collection** (its decks go to the archive). A
 collection still named after its sets is named after its new sets when they change.
 Right-click a deck for **Open**, **Play This Deck**,
-**Duplicate…**, **Rename…** (its file is renamed after it), **Move to
-Decks ▸**, **Flag for Review…** (or **Clear Flag**,
+**Duplicate…**, **Rename…** (its file is renamed after it), **Move to ▸**
+and **Copy to ▸** ([below](#moving-and-copying-decks)), **Flag for Review…** (or **Clear Flag**,
 [below](#reviewing-a-deck)) and **Move to Archive**. That asks nothing: **Archive** at the
 bottom of the sidebar restores the deck. Each of these is a step in the
 collection's history ("Rename deck Burn to Fire", "Create collection SWE + NOR"),
@@ -642,8 +642,9 @@ may each hold a deck of the same name. They work as a set's folders do
   folder; the new folder's name is typed in its row. Folders come first,
   open and close with a click, and are as you left them next time.
 - Drag a deck or a folder onto a folder, onto `decks` itself, or onto
-  another collection or one of its folders; a closed folder opens after a
-  moment. A name already taken there is refused, never overwritten. A card
+  [another collection](#moving-and-copying-decks) or one of its folders; a
+  closed folder opens after a moment. A name already taken in the same
+  collection is refused, never overwritten. A card
   dragged from a card overview opens closed folders the same way, to reach
   the decks in them.
 - **Rename…** (or `↵`, `F2`) renames in place. A folder can't have a name
@@ -663,6 +664,48 @@ it: a history, and so a shared collection, holds files.
 Where two of a collection's decks have the same name, a constructed game's
 seats list them with their folder ("Aggro/Burn"); a card's **Decks** menu
 has a submenu per folder. Folders that are links are never followed.
+
+### Moving and copying decks
+
+A deck, or a whole folder of them, goes to another collection, or to a
+folder in it, in any of these ways:
+
+- **Drag** its row there: it moves. Hold **Option** (`Ctrl` on Windows and
+  Linux) and it is copied; a **+** by the pointer shows it, and pressing or
+  letting go of the key during the drag changes it.
+- **Move to ▸** and **Copy to ▸** in its right-click menu list every
+  collection and its folders.
+- `⌘C` on its row and `⌘V` on a folder, a collection or a deck beside which
+  it should go: a copy.
+
+All of it works within one collection too. Where the name is taken it gets a
+number ("Burn 2"), and nothing is ever overwritten; only a move within one
+collection is refused there instead, as in a set.
+
+What comes along:
+
+- **A move** takes the deck's flag and review comments, its open tab and
+  its History, also into a shared collection, except that its earlier
+  versions stay out of a shared one ([Folders](#folders)).
+- **A copy** starts with a history of its own and no comments, and in another
+  collection without the flag.
+- **Every card stays**, also of sets the other collection's format doesn't
+  have. The deck's Checks list them, and **Add SWE to Nordic** in the status
+  bar puts the sets in its format.
+
+**With others.** Moving a deck out of a [shared
+collection](#sharing-a-collection) asks first, "Others will lose this deck":
+**Cancel**, **Move** or **Copy**, which `↵` picks. They lose it at the next
+sync; its versions until then stay in that collection's history. Into a shared
+one, the status bar says that everyone in it will see the deck after the next
+sync, and its comments if it has any.
+
+**Undo** in the status bar, or **Decks ▸ Undo Move or Copy** later, takes the
+last one back until Play Mode closes: what moved goes back to its place and
+name, with its comments and what was changed in it since, and the sets
+added for it leave the format unless another deck uses them. A copy goes to
+the archive. In a shared collection that is a new step for everyone, like any
+other change.
 
 ### Decks from and to other programs
 

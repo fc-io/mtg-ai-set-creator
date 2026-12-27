@@ -1,5 +1,6 @@
 //! Folders of a collection's decks, in Constructed's tree: what New Folder…,
-//! renaming, dragging and Move to Archive do on the Play library, where a
+//! renaming and Move to Archive do on the Play library (moving and copying:
+//! [`super::transfer`]), where a
 //! set's tree does them on its files ([`super::super::tree_moves`]). The
 //! rows, menus, fields and drags are the editor's; the changes are
 //! `card::play::Library`'s, each a step in its history, and here the open
@@ -101,53 +102,6 @@ impl Workspace {
         Ok(())
     }
 
-    /// The deck or folder at `from` dropped on the row of `into`: into that
-    /// folder, or a collection's `decks/` when the row is the collection's or one
-    /// of its files.
-    pub(in crate::workspace) fn move_library_row(
-        &mut self,
-        from: &Path,
-        into: &Path,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        let into = match self.folder_key_of(into) {
-            Some(key) => key,
-            None => deck_key(&self.collection_of(into).context("Decks go into a collection's decks.")?, ""),
-        };
-        let (key, is_dir) = match (self.deck_key_of(from), self.folder_key_of(from)) {
-            (Some(key), _) => (key, false),
-            (None, Some(key)) => (key, true),
-            _ => anyhow::bail!("Only decks and their folders move."),
-        };
-        match is_dir {
-            true => self.save_decks_in(&key, cx),
-            false => self.save_deck(&key, cx),
-        }
-        let name = self.deck_name(&key);
-        let Some(moved) = self.folders_library()?.move_into(&key, is_dir, &into)? else { return Ok(()) };
-        self.open_folders_of(&moved.to);
-        if is_dir {
-            self.folder_moved(&moved, cx);
-        } else {
-            self.deck_moved(&moved.from, &moved.to, cx);
-            self.library_edited(cx);
-        }
-        let to = folder_of(&moved.to);
-        self.tree_selected = Some(self.root(cx).join(match is_dir {
-            true => folder_rel(&moved.to),
-            false => card::play::deck_rel(&moved.to),
-        }));
-        self.notice = Some(format!("Moved {name} to {}", self.folder_name(&to)).into());
-        Ok(())
-    }
-
-    /// What a folder is called: "Aggro/Red in Modern", "Modern".
-    fn folder_name(&self, key: &str) -> String {
-        let (collection, dir) = split_key(key).unwrap_or((key, ""));
-        let collection = self.collection(collection).map_or(collection, |collection| &collection.name);
-        if dir.is_empty() { collection.to_owned() } else { format!("{dir} in {collection}") }
-    }
-
     /// Move to Archive on a folder, once asked.
     pub(in crate::workspace) fn archive_folder_of_decks(
         &mut self,
@@ -159,7 +113,12 @@ impl Workspace {
         self.say_error(result, cx);
     }
 
-    fn archive_folder_key(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+    pub(super) fn archive_folder_key(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let key = self.folder_key_of(path).context("Only a folder of decks goes to the archive.")?;
         self.save_decks_in(&key, cx);
         let entry = self.folders_library()?.archive_folder(&key)?;
@@ -181,7 +140,7 @@ impl Workspace {
     }
 
     /// Saves what the open decks in the folder `key` wait to write.
-    fn save_decks_in(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(super) fn save_decks_in(&mut self, key: &str, cx: &mut Context<Self>) {
         for (deck, _) in self.open_deck_views() {
             if is_in(&deck, key) {
                 self.save_deck(&deck, cx);
@@ -191,7 +150,7 @@ impl Workspace {
 
     /// A folder was renamed or moved: its decks' previews and tabs, and the
     /// tree's open folders in it, follow.
-    fn folder_moved(&mut self, moved: &Moved, cx: &mut Context<Self>) {
+    pub(super) fn folder_moved(&mut self, moved: &Moved, cx: &mut Context<Self>) {
         for (key, _) in self.open_deck_views() {
             if is_in(&key, &moved.from) {
                 self.deck_moved(&key, &rekey(&key, &moved.from, &moved.to), cx);

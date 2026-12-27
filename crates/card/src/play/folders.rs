@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 
-use super::Library;
 use super::collections::{COLLECTIONS_DIR, deck_key, deck_rel, is_folder, key_of_rel, split_key};
+use super::{How, Library};
 use crate::archive::{Archive, Entry};
 use crate::decks as files;
 
@@ -83,7 +83,7 @@ pub fn is_in(key: &str, folder: &str) -> bool {
 }
 
 /// What a folder is called in messages: its path in `decks/`, or `decks`.
-fn shown(key: &str) -> &str {
+pub(super) fn shown(key: &str) -> &str {
     match split_key(key) {
         Some((_, dir)) if !dir.is_empty() => dir,
         _ => files::DIR,
@@ -193,22 +193,16 @@ impl Library {
         self.folder_in(into, if is_dir { &name } else { name.strip_suffix(".toml").unwrap_or(&name) }).map(Some)
     }
 
-    /// Moves the deck or folder `from` into the folder `into`, of its
-    /// collection or another, as [`Self::destination`] lets it; one step in the
-    /// history. `None` when it is there already.
+    /// Moves the deck or folder `from` into the folder `into`: of its
+    /// collection as [`Self::destination`] lets it, one step in the history;
+    /// of another as [`Self::transfer`] does. `None` when it is there already.
     pub fn move_into(&self, from: &str, is_dir: bool, into: &str) -> Result<Option<Moved>> {
+        if split_key(from).map(|(home, _)| home) != split_key(into).map(|(there, _)| there) {
+            let done = self.transfer(from, is_dir, into, How::Move)?;
+            return Ok(done.map(|done| Moved { from: done.from, to: done.to }));
+        }
         let Some(to) = self.destination(from, is_dir, into)? else { return Ok(None) };
-        let (collection, other) = (split_key(from).map(|(f, _)| f), split_key(into).map_or("", |(f, _)| f));
-        let place = match collection == Some(other) {
-            true => shown(into).to_owned(),
-            false => {
-                let name = self.collection(other).map_or_else(|_| other.to_owned(), |collection| collection.name);
-                match shown(into) {
-                    files::DIR => format!("collection {name}"),
-                    dir => format!("{dir} in collection {name}"),
-                }
-            }
-        };
+        let place = shown(into);
         if is_dir {
             return self.move_folder_files(from, &to, &format!("Move folder {} to {place}", shown(from))).map(Some);
         }
@@ -222,8 +216,20 @@ impl Library {
         Ok(Some(Moved { from: from.to_owned(), to }))
     }
 
-    /// Renames the folder `from` to `to` on disk, committed as `message`.
-    fn move_folder_files(&self, from: &str, to: &str, message: &str) -> Result<Moved> {
+    /// What the folder `into` is called in the message of what goes there
+    /// from another collection.
+    pub(super) fn place_name(&self, into: &str) -> String {
+        let folder = split_key(into).map_or(into, |(folder, _)| folder);
+        let name = self.collection(folder).map_or_else(|_| folder.to_owned(), |collection| collection.name);
+        match shown(into) {
+            files::DIR => format!("collection {name}"),
+            dir => format!("{dir} in collection {name}"),
+        }
+    }
+
+    /// Renames the folder `from` to `to` on disk, in its collection, committed
+    /// as `message`.
+    pub(super) fn move_folder_files(&self, from: &str, to: &str, message: &str) -> Result<Moved> {
         let (old, new) = (self.folder_path(from)?, self.folder_path(to)?);
         ensure!(old.is_dir(), "The folder {} isn't there any more", shown(from));
         if from != to {
@@ -371,7 +377,7 @@ pub fn is_deck_entry(entry: &Entry) -> bool {
 
 /// Whether something in the folder at `dir` is called `name`, whatever its
 /// case, as a disk that ignores case would find it.
-fn taken(dir: &Path, name: &str) -> bool {
+pub(super) fn taken(dir: &Path, name: &str) -> bool {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()

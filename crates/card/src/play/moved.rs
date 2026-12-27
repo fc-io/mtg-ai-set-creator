@@ -77,26 +77,24 @@ fn commit(out: &mut Vec<u8>, to: &str, author: &str, committer: &str, message: &
 }
 
 impl Library {
-    /// Records files moved from their place to another (paths relative to
-    /// the library), as one step; from one collection to another, a step in
-    /// each, with the past of what moved.
+    /// Records files moved from their place to another in one collection
+    /// (paths relative to the library), as one step.
     pub(super) fn record_move(&self, message: &str, moves: &[(String, String)]) {
-        let across = moves.first().and_then(|(from, to)| Some((place(from)?.0, place(to)?.0)));
-        if let Some((from, to)) = across.filter(|(from, to)| from != to) {
-            let inside = |rel: &str| place(rel).map(|(_, file)| file.to_owned());
-            // Not what only made room in one of them (a review thread).
-            let crossed = moves.iter().filter(|(old, new)| {
-                place(old).is_some_and(|(at, _)| at == from) && place(new).is_some_and(|(at, _)| at == to)
-            });
-            let files: Vec<Moving> = crossed.filter_map(|(old, new)| Some((inside(old)?, inside(new)?))).collect();
-            if let Err(err) = self.bring_past(from, to, &files, message) {
-                eprintln!(
-                    "mtg-ai-set-creator: Play library history ({message}): without the earlier versions: {err:#}"
-                );
-            }
-        }
         let touched: Vec<String> = moves.iter().flat_map(|(from, to)| [from.clone(), to.clone()]).collect();
         self.record(message, &touched);
+    }
+
+    /// Records files that came from another collection (paths relative to the
+    /// library; still there) where they are now, with their past. Without
+    /// it when that can't be had: they are then recorded as any new file.
+    pub(super) fn bring_past_of(&self, message: &str, moves: &[(String, String)]) {
+        let across = moves.first().and_then(|(from, to)| Some((place(from)?.0, place(to)?.0)));
+        let Some((from, to)) = across.filter(|(from, to)| from != to) else { return };
+        let inside = |rel: &str| place(rel).map(|(_, file)| file.to_owned());
+        let files: Vec<Moving> = moves.iter().filter_map(|(old, new)| Some((inside(old)?, inside(new)?))).collect();
+        if let Err(err) = self.bring_past(from, to, &files, message) {
+            eprintln!("mtg-ai-set-creator: Play library history ({message}): without the earlier versions: {err:#}");
+        }
     }
 
     /// Records the `files` that came into the collection `to` from `from`, with

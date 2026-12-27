@@ -45,7 +45,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use super::decks::shown;
 use super::format::{FORMAT_FILE, Format, unique};
 use super::{Library, sets};
 use crate::archive::Archive;
@@ -680,31 +679,14 @@ impl Library {
     }
 
     /// Moves a deck and its review thread to another collection, into its
-    /// `decks/` itself (as its file name there, or a free one); committed as "Move deck … to collection …". Its new key.
+    /// `decks/` itself ([`Self::transfer`]). Its new key.
     pub fn move_deck(&self, key: &str, to: &str) -> Result<String> {
-        let (_, stem) = self.deck_place(key)?;
-        let target = self.collection(to)?;
-        target.reads()?;
-
+        self.collection(to)?;
         if split_key(key).is_some_and(|(folder, _)| folder == to) {
             return Ok(key.to_owned());
         }
-        let deck = self.deck(key)?;
-        let to_root = self.collection_dir(to);
-        let base = files::base_of(&stem);
-        let new_stem = if files::top_stems(&to_root).iter().any(|s| s.eq_ignore_ascii_case(base)) {
-            deck_stem_for(&to_root, "", &shown(&deck, &stem), None)
-        } else {
-            base.to_owned()
-        };
-        let new_key = deck_key(to, &new_stem);
-        crate::links::create_dir_all(&to_root.join(files::DIR))?;
-        ensure!(!files::path(&to_root, &new_stem).exists(), "{} is already there.", deck_rel(&new_key));
-        // As it was before, so that the move alone is its next version.
-        self.record(&format!("Save deck {}", shown(&deck, &stem)), &[deck_rel(key)]);
-        let moves = self.move_deck_files(key, &new_key).with_context(|| format!("Can't move {}", deck_rel(key)))?;
-        self.record_move(&format!("Move deck {} to collection {}", shown(&deck, &stem), target.name), &moves);
-        Ok(new_key)
+        let done = self.transfer(key, false, &deck_key(to, ""), super::How::Move)?;
+        Ok(done.map_or_else(|| key.to_owned(), |done| done.to))
     }
 
     /// Where a key's deck file lives: the folder whose `decks/` holds it,

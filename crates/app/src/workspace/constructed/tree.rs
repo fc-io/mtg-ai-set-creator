@@ -15,6 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use super::super::file_tree::{MenuRow, Plus, folder_menu};
 use super::super::file_tree_row::{TreeFrame, tree_flag};
 use super::super::render::file_name;
+use super::transfer::transfer_menus;
 use super::*;
 use crate::deck_view::area::PoolDrag;
 use crate::theme;
@@ -212,10 +213,15 @@ impl Workspace {
         row.child(
             self.plus_menu(ix, Plus::Deck, path.clone(), cx).debug_selector(move || format!("decks-plus {selector}")),
         )
-        .context_menu(move |menu, _, _| {
+        .context_menu(move |menu, window, cx| {
             let menu = folder_menu(Some(Plus::Deck), top).into_iter().fold(menu, |menu, row| match row {
                 MenuRow::Separator => menu.item(PopupMenuItem::separator()),
                 MenuRow::Item(label, act) => {
+                    // Before Move to Archive, as a deck's.
+                    let menu = match label == "Move to Archive" {
+                        true => transfer_menus(menu, &this, &key, true, window, cx),
+                        false => menu,
+                    };
                     let (this, path) = (this.clone(), path.clone());
                     menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
                         this.update(cx, |this, cx| act(this, path.clone(), window, cx)).ok();
@@ -247,12 +253,6 @@ impl Workspace {
             None => String::new(),
         };
         let dots = summary.map(|deck| deck.colors.iter().map(|color| dot(*color)).collect::<Vec<_>>());
-        let collections: Vec<(String, String)> = self
-            .collections()
-            .iter()
-            .filter(|collection| split_key(&key).is_none_or(|(here, _)| here != collection.folder))
-            .map(|collection| (collection.folder.clone(), collection.name.clone()))
-            .collect();
         let (selector, drop_key) = (key.clone(), key.clone());
         row.child(
             div()
@@ -302,22 +302,7 @@ impl Workspace {
                 .item(item(&this, "Export to Cockatrice (.cod)…", &key, |this, key, window, cx| {
                     this.ask_export_deck(key, window, cx)
                 }));
-            let (to_this, to_key, to) = (this.clone(), key.clone(), collections.clone());
-            let menu = menu.submenu("Move to Collection", window, cx, move |menu, _, _| {
-                if to.is_empty() {
-                    return menu.item(PopupMenuItem::new("No other collection").disabled(true));
-                }
-                to.iter().fold(menu, |menu, (folder, name)| {
-                    let (this, key, folder) = (to_this.clone(), to_key.clone(), folder.clone());
-                    menu.item(PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
-                        this.update(cx, |this, cx| {
-                            let result = this.move_deck(&key, &folder, cx);
-                            this.say_error(result, cx);
-                        })
-                        .ok();
-                    }))
-                })
-            });
+            let menu = transfer_menus(menu, &this, &key, false, window, cx);
             // As a card's row.
             let flag_item = match flagged {
                 false => item(&this, "Flag for Review…", &key, |this, key, window, cx| {

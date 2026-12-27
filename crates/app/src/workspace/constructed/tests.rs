@@ -452,7 +452,8 @@ fn renaming_or_moving_a_deck_keeps_its_open_tab_on_it(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!((shown(cx).as_str(), active(&view, cx).as_str()), ("ALP/Sligh", "ALP/decks/Sligh.toml"));
     assert_eq!(library.deck("ALP/Sligh").unwrap().count_of(Part::Main, "ALP:bolt"), 1, "saved before the rename");
-    view.update(cx, |this, cx| this.move_deck("ALP/Sligh", &both.folder, cx).unwrap());
+    let into = card::play::deck_key(&both.folder, "");
+    view.update_in(cx, |this, window, cx| this.transfer("ALP/Sligh", false, &into, card::play::How::Move, window, cx));
     assert_eq!(shown(cx), "ALP + BET/Sligh");
     // The collection renamed: its folder, and the deck's key, follow.
     view.update_in(cx, |this, window, cx| this.rename_collection("ALP + BET", "Mixed", window, cx).unwrap());
@@ -782,7 +783,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     assert_eq!(menu("File"), "Add Magic Set…\n---\nGo to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
     assert!(menu("Decks").starts_with(
-        "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n---\nCards Overview\nEdit Format's Sets…\n"
+        "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n(Undo Move or Copy)\n---\nCards Overview\nEdit Format's Sets…\n"
     ));
     assert!(
         menu("Decks").contains("Rename Deck Collection…\n---\nShare Deck Collection…\n---\nDelete Deck Collection"),

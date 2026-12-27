@@ -158,7 +158,7 @@ pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore}
 pub use constructed::{
     ArchiveDeck, CopyDeckList, DeleteCollection, DrawSeven, DuplicateDeck, EditFormatSets, ExportDeck, ImportDeck,
     NewCollection, NewDeck, OpenConstructedGames, OpenFormatCards, OpenPlayStart, PasteDeckList, PlayThisDeck,
-    RenameCollection, RenameDeck, SuggestLands, UndoImport,
+    RenameCollection, RenameDeck, SuggestLands, UndoImport, UndoTransfer,
 };
 pub use drafts::ToggleDraftFullscreen;
 pub(crate) use drafts::draft_menus;
