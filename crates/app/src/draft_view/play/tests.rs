@@ -165,7 +165,12 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         let d = v.current.clone().unwrap();
         let main: Vec<Id> = d.pool(0)[..20].to_vec();
         v.edit_deck(cx, |b| b.main = main.clone()).unwrap();
-        let drag = |slot| Drag { owner: d.id.clone(), from: None, slot, nth: 0 };
+        let owner = d.id.clone();
+        // As it is dragged: from where it lies.
+        let drag = |v: &DraftView, slot| {
+            let from = v.current.as_ref().unwrap().layout.find(slot).map(|(main, ..)| main);
+            Drag { owner: owner.clone(), from, slot, nth: 0, with: Default::default() }
+        };
         let d = on_disk(v);
         assert_eq!(d.layout.main.sort, Sort::Cost);
         let columns = d.layout.main.columns.clone();
@@ -173,20 +178,20 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         assert!(columns[big].len() > 1);
         // Within a column: the bottom card to the top.
         let bottom = *columns[big].last().unwrap();
-        v.drop_card(&drag(bottom), true, big, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), true, big, 0, cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.layout.main.columns[big][0], bottom);
         assert_eq!(d.layout.main.sort, Sort::Custom);
         assert_eq!(d.working.main, d.layout.main_cards());
         // Across columns, to the top of the first.
         let other = if big == 0 { 1 } else { 0 };
-        v.drop_card(&drag(bottom), true, other, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), true, other, 0, cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.layout.main.columns[other][0], bottom);
         assert_eq!(d.working.main[..], d.layout.main_cards()[..]);
         // To the empty column after the last.
         let n = d.layout.main.columns.len();
-        v.drop_card(&drag(bottom), true, n, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), true, n, 0, cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.layout.main.columns[n], [bottom]);
         assert_eq!(
@@ -197,7 +202,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
             }
         );
         // To the sideboard, and back by double-click's move.
-        v.drop_card(&drag(bottom), false, 0, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), false, 0, 0, cx).unwrap();
         let d = on_disk(v);
         let Slot::Card(id) = bottom else { unreachable!() };
         assert!(!d.working.main.contains(&id));
@@ -206,7 +211,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         v.move_card(id, true, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
         // A drag from another draft does nothing.
-        let stray = Drag { owner: "other".into(), from: None, slot: bottom, nth: 0 };
+        let stray = Drag { owner: "other".into(), from: None, slot: bottom, nth: 0, with: Default::default() };
         v.drop_card(&stray, false, 0, 0, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
     });
@@ -225,7 +230,14 @@ fn sorting_then_dragging_makes_an_area_custom_and_the_layout_survives_reopening(
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Color));
         let card = d.layout.side.columns[1][0];
-        v.drop_card(&Drag { owner: d.id.clone(), from: None, slot: card, nth: 0 }, false, 0, 0, cx).unwrap();
+        v.drop_card(
+            &Drag { owner: d.id.clone(), from: Some(false), slot: card, nth: 0, with: Default::default() },
+            false,
+            0,
+            0,
+            cx,
+        )
+        .unwrap();
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Custom));
         v.navigate(Page::History);
@@ -281,7 +293,8 @@ fn an_added_basic_dragged_to_the_sideboard_moves_there_alone(cx: &mut TestAppCon
         let lands = d.layout.main.columns.last().unwrap();
         assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
         assert_eq!(v.count(&d, true, Slot::Basic(0)), 9);
-        let drag = Drag { owner: d.id.clone(), from: Some(true), slot: Slot::Basic(3), nth: 0 };
+        let drag =
+            Drag { owner: d.id.clone(), from: Some(true), slot: Slot::Basic(3), nth: 0, with: Default::default() };
         v.drop_card(&drag, true, 0, 0, cx).unwrap();
         assert_eq!(on_disk(v).layout.main.columns[0][0], Slot::Basic(3));
         assert_eq!(on_disk(v).working.basics, [9, 0, 0, 8, 0]);

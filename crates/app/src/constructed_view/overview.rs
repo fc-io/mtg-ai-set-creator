@@ -5,14 +5,15 @@
 //! filter bar (`crate::filter_bar`), with a search box. The filter is the
 //! collection's, kept in its folder's `.mtg/session.toml`.
 //!
-//! A card drags onto a deck: on its row in the sidebar (one copy to the
-//! main deck) or into a section of its preview in another pane
-//! (`deck_view::area::PoolDrag`). Right-click a card for **Decks** ▸ each
-//! deck of the collection (a submenu per folder of them) ▸ Main Deck, Sideboard or Cards of Interest, and
-//! **Edit Card**.
+//! Cards are selected as a deck's are ([`select`]) and drag onto a deck
+//! together: on its row in the sidebar (one copy of each to the main deck)
+//! or into a section of its preview in another pane
+//! (`deck_view::area::PoolDrag`). Right-click for **Add to Deck** ▸ each
+//! deck of the collection (a submenu per folder of them) ▸ Main Deck, Sideboard or Cards of Interest,
+//! **Copy**, and **Edit Card**, which a double-click and Enter do too.
 use card::decks::Part;
 use card::play::{Collection, Library, Sets};
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{Copy, InputEvent, InputState, SelectAll};
 use gpui_kit::*;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -26,10 +27,15 @@ use crate::zoom::pt;
 use card::play::Pool;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
+
+use super::deck_menu;
+use crate::deck_sections;
+
+mod select;
 
 /// How often an overview that shows looks for changed cards.
 const POLL: Duration = Duration::from_secs(3);
@@ -38,14 +44,16 @@ const POLL: Duration = Duration::from_secs(3);
 const FIRST_ROW: usize = 2;
 
 pub(crate) enum OverviewEvent {
-    /// Add one copy of the card `key` to `part` of the deck `deck`.
-    AddTo { deck: String, key: String, part: Part },
+    /// Add one copy of each of the cards `keys` to `part` of the deck `deck`.
+    AddTo { deck: String, keys: Vec<String>, part: Part },
     /// A card file to open in an editor of its set (Edit Card).
     Open(PathBuf),
 }
 
 pub struct FormatCards {
     library: Library,
+    keys: FocusHandle,
+    selection: select::Selection,
     folder: String,
     /// Its tab's path: no file, a name only (`collections/<folder>/.mtg/cards`).
     path: PathBuf,
@@ -71,6 +79,12 @@ pub struct FormatCards {
 
 impl EventEmitter<OverviewEvent> for FormatCards {}
 
+impl Focusable for FormatCards {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.keys.clone()
+    }
+}
+
 impl FormatCards {
     /// The cards of the collection in `folder`, through `filters` (the
     /// collection's, shared by its overviews).
@@ -84,6 +98,8 @@ impl FormatCards {
             sets: library.sets().0,
             path: library.collection_dir(folder).join(crate::cards_view::TAB_FILE),
             library,
+            keys: cx.focus_handle(),
+            selection: Default::default(),
             folder: folder.to_owned(),
             pool: Arc::new(Pool::default()),
             looks: HashMap::new(),
@@ -119,6 +135,18 @@ impl FormatCards {
     /// The format's cards, by key.
     pub(crate) fn cards(&self) -> std::collections::BTreeMap<String, card::Card> {
         self.pool.cards.clone()
+    }
+
+    /// How many cards a row has.
+    #[cfg(test)]
+    pub(crate) fn columns_drawn(&self) -> usize {
+        self.columns
+    }
+
+    /// The cards selected, in order.
+    #[cfg(test)]
+    pub(crate) fn selected(&self) -> Vec<String> {
+        self.selection.in_order().to_vec()
     }
 
     /// Whether its cards have been read.
@@ -187,6 +215,7 @@ impl FormatCards {
             .collect();
         shown.sort();
         self.shown = shown.into_iter().map(|(_, _, key)| key).collect();
+        self.selection.keep(&self.shown);
         let len = FIRST_ROW + self.shown.len().div_ceil(self.columns.max(1)).max(1);
         resize_rows(&self.list, len);
     }
@@ -236,23 +265,17 @@ impl FormatCards {
         }));
     }
 
-    /// The decks of the collection, by key, with their names: the Decks menu's
-    /// rows, each opening Main Deck, Sideboard and Cards of Interest.
+    /// The decks of the collection, by key, with their names.
+    #[cfg(test)]
     pub(crate) fn menu_decks(&self) -> Vec<(String, String)> {
-        card::decks::stems(&self.library.collection_dir(&self.folder))
-            .into_iter()
-            .map(|stem| {
-                let key = card::play::deck_key(&self.folder, &stem);
-                let name = self.library.deck(&key).ok().map(|d| d.name).filter(|n| !n.trim().is_empty());
-                let name = name.unwrap_or_else(|| card::decks::base_of(&stem).to_owned());
-                (key, name)
-            })
-            .collect()
+        deck_menu::decks_of(&self.library, &self.folder)
     }
 
-    /// Decks ▸ a deck ▸ a section: one copy of the card `key` there.
-    pub(crate) fn choose_deck(&mut self, deck: &str, key: &str, part: Part, cx: &mut Context<Self>) {
-        cx.emit(OverviewEvent::AddTo { deck: deck.to_owned(), key: key.to_owned(), part });
+    /// Add to Deck ▸ a deck ▸ a section: one copy there of each card
+    /// selected.
+    pub(crate) fn choose_deck(&mut self, deck: &str, part: Part, cx: &mut Context<Self>) {
+        let keys = self.selection.in_order().to_vec();
+        cx.emit(OverviewEvent::AddTo { deck: deck.to_owned(), keys, part });
     }
 
     /// A card's file in its set, for Edit Card.
@@ -274,7 +297,10 @@ impl FormatCards {
         heading = heading.child(div().text_color(c.text_muted).child(if sets.is_empty() {
             "This collection has no sets yet: right-click it in the sidebar for Edit Format's Sets…, or pick them in its format.toml.".to_owned()
         } else {
-            format!("{shown} of {total} cards · sets {sets} · drag a card onto a deck, or right-click it for Decks")
+            format!(
+                "{shown} of {total} cards · sets {sets} · double-click a card to open it · drag cards onto a deck, \
+                 or right-click for Add to Deck"
+            )
         }));
         if let Some(search) = &self.search {
             heading = heading.child(div().pt_2().max_w(pt(420.)).child(Input::new(search).small()));
@@ -309,7 +335,7 @@ impl FormatCards {
         }
         let card_width = self.card_width;
         let this = cx.entity().downgrade();
-        let decks = Rc::new(self.menu_decks());
+        let selected = self.selection.in_order();
         let mut cards = Vec::new();
         for card_ix in start..end {
             let key = self.shown[card_ix].clone();
@@ -318,15 +344,14 @@ impl FormatCards {
             let (root, meta) = self.looks.get(code).cloned().unwrap_or_default();
             let image =
                 crate::card_image::view(&card, &meta, &root, card_width, format!("format-cards:{key}"), window, cx);
-            let card = Arc::new(card);
+            let is_selected = self.selection.has(&key);
             let drag = PoolDrag {
-                key: key.clone(),
-                folder: self.folder.clone(),
-                card: Some(card.clone()),
-                look: Some((root, meta)),
+                keys: if is_selected { selected.clone() } else { Rc::new([key.clone()]) },
+                cards: Vec::new(),
+                grabbed: Point::default(),
             };
-            let (this, decks, menu_key) = (this.clone(), decks.clone(), key.clone());
-            let file = self.card_file(&key);
+            let (drag_this, drag_key) = (this.clone(), key.clone());
+            let (this, menu_key, click_key) = (this.clone(), key.clone(), key.clone());
             let el = div()
                 .id(("format-card", card_ix))
                 .debug_selector({
@@ -338,17 +363,48 @@ impl FormatCards {
                 .rounded(pt(10.))
                 .hover(|el| el.bg(colors.ghost_element_hover))
                 .cursor_grab()
-                .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                .on_drag(drag, move |drag, grabbed, _, cx| {
+                    let cards = drag_this.upgrade().map(|this| this.read(cx).drag_looks(&drag_key, &drag.keys));
+                    let cards = cards.unwrap_or_default();
+                    cx.new(|_| PoolDrag { cards, grabbed, ..drag.clone() })
+                })
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                    let held = e.modifiers();
+                    match e.click_count() == 2 && !held.shift && !held.secondary() {
+                        true => this.open_card(&click_key, cx),
+                        false => this.click(&click_key, held, cx),
+                    }
+                }))
                 .child(image)
+                .children(
+                    is_selected.then(|| deck_sections::select::outline(crate::zoom::scaled(px(10.), cx), false, cx)),
+                )
                 .context_menu(move |menu, window, cx| {
-                    let (edit_this, file) = (this.clone(), file.clone());
-                    let (this, decks, key) = (this.clone(), decks.clone(), menu_key.clone());
-                    let menu = menu.submenu("Decks", window, cx, move |menu, window, cx| {
-                        if decks.is_empty() {
-                            return menu.item(PopupMenuItem::new("No decks in this collection yet").disabled(true));
-                        }
-                        decks_menu(menu, &decks, "", &this, &key, window, cx)
+                    let Some(view) = this.upgrade() else { return menu };
+                    view.update(cx, |view, cx| view.select_for_menu(&menu_key, cx));
+                    // Read as the menu opens: a deck may be new.
+                    let (count, decks, file) = {
+                        let view = view.read(cx);
+                        let decks = deck_menu::decks_of(&view.library, &view.folder);
+                        (view.selection.len(), decks, view.card_file(&menu_key))
+                    };
+                    let label = if count > 1 { format!("Add {count} Cards to Deck") } else { "Add to Deck".into() };
+                    let add_this = this.clone();
+                    let choose = move |deck: &str, part, cx: &mut App| {
+                        add_this.update(cx, |view, cx| view.choose_deck(deck, part, cx)).ok();
+                    };
+                    let choose = Rc::new(choose);
+                    let menu = menu.submenu(label, window, cx, move |menu, window, cx| {
+                        deck_menu::of_sections(menu, decks.clone(), choose.clone(), window, cx)
                     });
+                    let copy_this = this.clone();
+                    let menu = menu.item(PopupMenuItem::new("Copy").on_click(move |_, _, cx| {
+                        copy_this.update(cx, |view, cx| view.copy_selected(cx)).ok();
+                    }));
+                    if count > 1 {
+                        return menu;
+                    }
+                    let edit_this = this.clone();
                     menu.item(PopupMenuItem::separator()).item(
                         PopupMenuItem::new("Edit Card").disabled(file.is_none()).on_click(move |_, _, cx| {
                             if let Some(file) = file.clone() {
@@ -359,6 +415,8 @@ impl FormatCards {
                 });
             cards.push(el.into_any_element());
         }
+        // Where the columns are, for a box: a full row says.
+        let edges = self.selection.columns.clone();
         let gap = crate::zoom::scaled(px(12.), cx);
         div()
             .flex()
@@ -369,63 +427,14 @@ impl FormatCards {
             .pt(if ix == FIRST_ROW { gap } else { px(0.) })
             .pb(gap)
             .children(cards)
+            .on_children_prepainted(move |bounds, _, _| {
+                let mut edges = edges.borrow_mut();
+                if ix == FIRST_ROW || bounds.len() >= edges.len() {
+                    *edges = bounds.into_iter().map(|b| (b.left(), b.right())).collect();
+                }
+            })
             .into_any_element()
     }
-}
-
-/// The folders directly in the folder `dir` that hold a deck of `decks` (by
-/// key), at any depth, and the decks directly in it: the Decks menu's rows.
-pub(crate) fn menu_rows(decks: &[(String, String)], dir: &str) -> (Vec<String>, Vec<(String, String)>) {
-    let (mut folders, mut here) = (Vec::new(), Vec::new());
-    for (key, name) in decks {
-        let own = card::play::split_key(key).map_or("", |(_, stem)| card::decks::dir_of(stem));
-        if own == dir {
-            here.push((key.clone(), name.clone()));
-            continue;
-        }
-        let inside = if dir.is_empty() { Some(own) } else { own.strip_prefix(dir).and_then(|r| r.strip_prefix('/')) };
-        if let Some(next) = inside.and_then(|rest| rest.split('/').next()) {
-            let folder = card::decks::in_dir(dir, next);
-            if !folders.contains(&folder) {
-                folders.push(folder);
-            }
-        }
-    }
-    (folders, here)
-}
-
-/// Decks ▸ a submenu per folder, then a deck ▸ its sections, each adding a
-/// copy of the card `card` there.
-fn decks_menu(
-    mut menu: PopupMenu,
-    decks: &Rc<Vec<(String, String)>>,
-    dir: &str,
-    this: &WeakEntity<FormatCards>,
-    card: &str,
-    window: &mut Window,
-    cx: &mut Context<PopupMenu>,
-) -> PopupMenu {
-    let (folders, here) = menu_rows(decks, dir);
-    for folder in folders {
-        let (this, card, decks) = (this.clone(), card.to_owned(), decks.clone());
-        let label = format!("{}/", card::decks::base_of(&folder));
-        menu = menu.submenu(label, window, cx, move |menu, window, cx| {
-            decks_menu(menu, &decks, &folder, &this, &card, window, cx)
-        });
-    }
-    for (deck, name) in here {
-        let (this, card) = (this.clone(), card.to_owned());
-        menu = menu.submenu(name, window, cx, move |mut menu, _, _| {
-            for part in Part::ALL {
-                let (this, card, deck) = (this.clone(), card.clone(), deck.clone());
-                menu = menu.item(PopupMenuItem::new(part.title()).on_click(move |_, _, cx| {
-                    this.update(cx, |o, cx| o.choose_deck(&deck, &card, part, cx)).ok();
-                }));
-            }
-            menu
-        });
-    }
-    menu
 }
 
 impl Render for FormatCards {
@@ -451,8 +460,22 @@ impl Render for FormatCards {
             resize_rows(&self.list, FIRST_ROW + self.shown.len().div_ceil(columns.max(1)).max(1));
         }
         self.list.remeasure_items(0..FIRST_ROW);
-        div().id("format-cards").size_full().bg(colors.editor_background).child(
-            list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx))).size_full(),
-        )
+        let cards = div()
+            .id("format-cards")
+            .key_context(deck_sections::OVERVIEW_CONTEXT)
+            .track_focus(&self.keys)
+            .on_key_down(cx.listener(Self::key_down))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
+            .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy_selected(cx)))
+            .relative()
+            .size_full()
+            // A box begun in rows scrolled away ends at the view's edge.
+            .overflow_hidden()
+            .bg(colors.editor_background)
+            .child(
+                list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_item(ix, window, cx)))
+                    .size_full(),
+            );
+        self.boxed(cards, cx).children(deck_sections::select::line(self.selection.len(), cx))
     }
 }

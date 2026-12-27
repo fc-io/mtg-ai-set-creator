@@ -1,8 +1,8 @@
 //! Play Mode's window, set-wide draft history and new draft setup.
 use super::start::Mode;
 use super::*;
-use crate::deck_sections::{DRAFT_CONTEXT, Sections};
-use gpui_kit::component::input::{Redo, Undo};
+use crate::deck_sections::{DRAFT_CONTEXT, Sections, select};
+use gpui_kit::component::input::{Copy, Redo, SelectAll, Undo};
 use gpui_kit::prelude::FluentBuilder as _;
 
 pub(super) fn button(
@@ -48,7 +48,13 @@ impl DraftView {
         }
         let Some(d) = &self.current else { return };
         match keys.key.as_str() {
+            "escape" if !self.selecting.is_empty() => self.selecting.clear(),
             "escape" => self.focus = None,
+            "delete" | "backspace" if !self.selecting.is_empty() => {
+                if let Err(e) = self.remove_group(cx) {
+                    self.error = Some(format!("{e:#}"));
+                }
+            }
             // The added basic under the pointer goes.
             "delete" | "backspace" => {
                 let Some((main, slot, nth)) = self.pointed.at().copied() else { return };
@@ -116,6 +122,7 @@ impl Render for DraftView {
             .test_support()
         }));
         let set = self.limited().is_some();
+        select::new_pass(self);
         let body = match (&self.current, self.page) {
             (Some(d), Page::Table) => self.table(d, window, cx),
             (Some(d), Page::Results) => self.results(d, cx),
@@ -155,15 +162,14 @@ impl Render for DraftView {
                     .child(div().absolute().top_0().left_0().size_full().child(self.decks_page(cx))),
             )
         } else {
-            content.child(
-                div()
-                    .id("draft-scroll")
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.scroll)
-                    .child(area.child(body).child(div().h(pt(32.)))),
-            )
+            let page = div()
+                .id("draft-scroll")
+                .flex_1()
+                .min_w_0()
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .child(area.child(body).child(div().h(pt(32.))));
+            content.child(select::surface(self, page, cx))
         };
         if let Some(d) = &self.current
             && let Some(width) = self.rail(window)
@@ -184,6 +190,8 @@ impl Render for DraftView {
                 el.key_context(DRAFT_CONTEXT)
                     .on_action(cx.listener(|v, _: &Undo, _, cx| v.step_back(false, cx)))
                     .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
+                    .on_action(cx.listener(|v, _: &SelectAll, _, cx| select::select_all(v, cx)))
+                    .on_action(cx.listener(|v, _: &Copy, _, cx| v.copy_group(cx)))
             })
             .flex()
             .flex_col()
@@ -195,5 +203,6 @@ impl Render for DraftView {
             .children((self.page != Page::Start).then(|| nav.flex_none()))
             .child(content)
             .children(self.floating_preview(window, cx))
+            .children(select::count_line(self, cx))
     }
 }

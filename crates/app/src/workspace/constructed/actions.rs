@@ -228,29 +228,40 @@ impl Workspace {
         self.library().cloned().context("There is no Play library.")
     }
 
-    /// Adds a copy of the card `card` to the deck `deck`'s `part`: through
-    /// its preview when it is open, else to its file, committed.
-    pub(crate) fn add_to_deck(&mut self, deck: &str, card: &str, part: Part, cx: &mut Context<Self>) -> Result<()> {
+    /// Adds `cards`, a copy of each, to their sections of the deck `deck`, in
+    /// one step: through its preview when it is open, else to its file,
+    /// committed.
+    pub(crate) fn add_to_deck(&mut self, deck: &str, cards: &[(Part, Slot)], cx: &mut Context<Self>) -> Result<()> {
+        let Some((first, card)) = cards.first() else { return Ok(()) };
         if let Some(view) = self.open_deck_view(deck) {
-            view.update(cx, |view, cx| view.add_card(card, part, cx))?;
+            view.update(cx, |view, cx| view.add_cards(cards, cx))?;
         } else {
             let library = self.library_or_err()?;
             let mut file = library.deck(deck)?;
             let folder = split_key(deck).map(|(folder, _)| folder).unwrap_or_default();
-            // To place it: the cards of an overview of the collection, if open.
-            let cards = self.all_items().find_map(|item| match item {
+            // To place them: the cards of an overview of the collection, if open.
+            let pool = self.all_items().find_map(|item| match item {
                 TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).cards()),
                 _ => None,
             });
             let before = file.cards();
-            file.drop_copy(None, (&Slot::Card(card.to_owned()), 0), part, None, &cards.unwrap_or_default())?;
+            crate::deck_view::add_each(&mut file, cards, &pool.unwrap_or_default())?;
             library.save_deck_and_commit(deck, &file)?;
             if let Some(constructed) = self.constructed.as_mut() {
                 constructed.steps.entry(deck.to_owned()).or_default().borrow_mut().did(before, file.cards());
             }
             self.library_edited(cx);
         }
-        self.notice = Some(format!("Added {card} to {} ({}).", self.deck_name(deck), part.title()).into());
+        let what = match (cards, card) {
+            ([_], Slot::Card(key)) => key.clone(),
+            ([_], Slot::Basic(index)) => card::decks::basic_name(*index).to_owned(),
+            _ => format!("{} cards", cards.len()),
+        };
+        let name = self.deck_name(deck);
+        self.notice = Some(match cards.iter().all(|(part, _)| part == first) {
+            true => format!("Added {what} to {name} ({}).", first.title()).into(),
+            false => format!("Added {what} to {name}.").into(),
+        });
         cx.notify();
         Ok(())
     }

@@ -209,7 +209,7 @@ impl Workspace {
                 };
                 let rest = parts.next().context("Write deck:card:part.")?;
                 let (deck, card) = rest.split_once(':').context("Write deck:card:part.")?;
-                self.add_to_deck(deck, card, part, cx)
+                self.add_to_deck(deck, &[(part, card::decks::Slot::Card(card.to_owned()))], cx)
             }
             other => bail!("No Constructed step {other}."),
         }

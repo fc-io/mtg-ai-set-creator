@@ -34,6 +34,11 @@
 //! - `move:<XxY>` moves the mouse with no button pressed,
 //! - `down:<XxY>` / `up:<XxY>` press and release the left button,
 //! - `drag:<XxY>` moves to the point in steps with the left button pressed,
+//! - `drag-draw:<XxY>` moves there in 60 steps with the left button pressed,
+//!   drawing a frame after each as a window on screen would, and prints how
+//!   long each move took with its frame,
+//! - `held:<keys>` holds `alt`, `ctrl`, `shift` or `cmd` for the mouse
+//!   steps after it (`held:` lets go),
 //! - `click:<XxY>`, `double:<XxY>`, `rclick:<XxY>`, `mclick:<XxY>` click a button,
 //! - `scroll:<dy>` scrolls by `dy` points at the mouse (negative: down),
 //! - `shot:<path.png>` renders the current frame offscreen and saves it
@@ -220,6 +225,7 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         alt: arg.contains("alt"),
                         control: arg.contains("ctrl"),
                         shift: arg.contains("shift"),
+                        platform: arg.contains("cmd"),
                         ..Modifiers::default()
                     };
                     HELD.set(modifiers);
@@ -247,6 +253,20 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         dispatch(window, mouse_move(at, Some(MouseButton::Left)), cx);
                         cx.background_executor().timer(Duration::from_millis(16)).await;
                     }
+                    cursor = to;
+                }
+                ("drag-draw", Some(to)) => {
+                    let from = cursor;
+                    let mut times = Vec::new();
+                    for i in 1..=60 {
+                        let at = from + (to - from) * (i as f32 / 60.);
+                        let start = std::time::Instant::now();
+                        dispatch(window, mouse_move(at, Some(MouseButton::Left)), cx);
+                        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx)).ok();
+                        times.push(start.elapsed().as_secs_f64() * 1000.);
+                        cx.background_executor().timer(Duration::from_millis(16)).await;
+                    }
+                    eprintln!("screenshot: drag of 60 frames: {}", Timings::of(times));
                     cursor = to;
                 }
                 ("click" | "double" | "rclick" | "mclick", Some(at)) => {

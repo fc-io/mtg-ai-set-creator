@@ -5,7 +5,7 @@
 //! draft's layout (`card::draft::layout`); the deck is still
 //! `working.main`.
 use super::{menu::Target, *};
-use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections};
+use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections, Selecting, ghost, select};
 use card::draft::layout::{self, Layout, Slot, Sort};
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
@@ -43,7 +43,7 @@ impl DraftView {
         }
     }
     /// Drop `drag` in the main deck (or the sideboard), in column `column`
-    /// before card `index`.
+    /// before card `index`: the card, or all those selected with it.
     pub(super) fn drop_card(
         &mut self,
         drag: &Drag,
@@ -55,17 +55,77 @@ impl DraftView {
         if !self.current.as_ref().is_some_and(|d| d.id == drag.owner) {
             return Ok(());
         }
+        let group = drag.group();
+        if let (Slot::Basic(i), true) = (drag.slot, group.is_empty()) {
+            // A land icon: one more.
+            self.hand.clear();
+            return self.change(cx, |d| d.drop_basic(i, None, main, Some((column, index))));
+        }
+        let was_selected = group.first().is_some_and(|(part, slot, nth)| self.selecting.has(*part, slot, *nth));
+        self.move_group(&group, main, Some((column, index)), cx)?;
+        if group.len() == 1 && !was_selected {
+            self.selecting.clear();
+        }
+        Ok(())
+    }
+    /// Moves `group` to the main deck or the sideboard, together: to a
+    /// place in a column, or where the area puts them. They stay selected.
+    pub(in crate::draft_view) fn move_group(
+        &mut self,
+        group: &[OneCopy<bool, Slot>],
+        main: bool,
+        at: Option<(usize, usize)>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         self.hand.clear();
-        self.change(cx, |d| match drag.slot {
-            Slot::Basic(i) => d.drop_basic(i, drag.from.map(|from| (from, drag.nth)), main, Some((column, index))),
-            Slot::Card(_) => d.place(drag.slot, main, column, index),
-        })
+        let mut now = Vec::new();
+        self.change(cx, |d| {
+            now = d.move_copies(group, main, at)?;
+            Ok(())
+        })?;
+        self.selecting.set(now);
+        Ok(())
+    }
+    /// Delete: added basics go, and the main deck's cards go to the
+    /// sideboard, as the pool's cards stay in the pool.
+    pub(in crate::draft_view) fn remove_group(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let group = select::group(self);
+        self.hand.clear();
+        self.change(cx, |d| d.remove_copies(&group))
+    }
+    /// `⌘C`: the selected cards as a deck list.
+    pub(in crate::draft_view) fn copy_group(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = &self.current else { return };
+        let mut lists: [Vec<(String, usize)>; 2] = Default::default();
+        for (main, slot, _) in select::group(self) {
+            let name = match slot {
+                Slot::Card(id) => self.shown(d, id).full_name(),
+                Slot::Basic(i) => deck::BASICS[i].to_owned(),
+            };
+            let list = &mut lists[usize::from(!main)];
+            match list.iter_mut().find(|(other, _)| *other == name) {
+                Some((_, n)) => *n += 1,
+                None => list.push((name, 1)),
+            }
+        }
+        let [main, side] = lists.map(|list| list.iter().map(|(name, n)| format!("{n} {name}\n")).collect::<String>());
+        let text = match (main.is_empty(), side.is_empty()) {
+            (true, true) => return,
+            (false, true) => format!("Deck\n{main}"),
+            (true, false) => format!("Sideboard\n{side}"),
+            (false, false) => format!("Deck\n{main}\nSideboard\n{side}"),
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
     pub(super) fn sort_area(&mut self, main: bool, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
-        self.change(cx, |d| {
+        // A section sorted has the same cards: they stay selected.
+        let selecting = std::mem::take(&mut self.selecting);
+        let result = self.change(cx, |d| {
             d.sort_area(main, sort);
             Ok(())
-        })
+        });
+        self.selecting = selecting;
+        result
     }
     /// The room inside a section, its panel's padding and border left out.
     fn section_room(&self, window: &Window, cx: &App) -> f32 {
@@ -102,7 +162,7 @@ impl DraftView {
         };
         let header = deck_sections::header(self, header, window, cx);
         let body = deck_sections::columns(self, &area.columns, area.sort, main, width, window, cx);
-        deck_sections::section(main, header, body.into_any_element(), cx)
+        deck_sections::section(self, main, header, body.into_any_element(), cx)
     }
     /// How many copies of a slot an area holds.
     pub(super) fn count(&self, d: &Draft, main: bool, slot: Slot) -> usize {
@@ -234,8 +294,12 @@ impl DraftView {
             area = area.child(self.hand_view(d, window, cx));
         }
         area.child(note(
-            "Drag cards to rearrange them, to an empty column or between the deck and sideboard · Double-click \
-             moves a card across · Double-click or drag a land icon to add a land · Right-click for more",
+            format!(
+                "{} · Drag them to rearrange them, to an empty column or between the deck and sideboard · Double- \
+                 click moves a card across · Double-click or drag a land icon to add a land · Right-click for \
+                 more",
+                deck_sections::select::hint()
+            ),
             cx,
         ))
         .child(self.area(d, &layout, true, width, window, cx))
@@ -249,6 +313,7 @@ impl Sections for DraftView {
     type Part = bool;
 
     const LOOK: Look = Look { title_size: 16., ghost_scale: 0.7, ghost_at_grab: true, empty_width: 170. };
+    const PARTS: &'static [bool] = &[true, false];
 
     fn part_id(main: bool) -> &'static str {
         if main { "main" } else { "side" }
@@ -267,6 +332,22 @@ impl Sections for DraftView {
 
     fn held(&self, main: bool, slot: &Slot) -> usize {
         self.current.as_ref().map_or(0, |d| self.count(d, main, *slot))
+    }
+
+    fn copies_shown(&self, main: bool) -> Vec<OneCopy<bool, Slot>> {
+        self.current.as_ref().map(|d| d.copies_shown(main)).unwrap_or_default()
+    }
+
+    fn selecting(&self) -> &Selecting<bool, Slot> {
+        &self.selecting
+    }
+
+    fn selecting_mut(&mut self) -> &mut Selecting<bool, Slot> {
+        &mut self.selecting
+    }
+
+    fn scrolled(&self) -> &ScrollHandle {
+        &self.scroll
     }
 
     fn heading(&self, sort: Sort, first: &Slot) -> Option<String> {
@@ -301,7 +382,7 @@ impl Sections for DraftView {
         edited.then(|| edited_mark(width).into_any_element()).into_iter().collect()
     }
 
-    fn ghost_card(&self, slot: &Slot) -> Option<(card::Card, card::SetMeta, PathBuf)> {
+    fn ghost_card(&self, slot: &Slot) -> Option<ghost::Look> {
         let d = self.current.as_ref()?;
         Some((self.slot_card(d, *slot).into_owned(), self.card_set(d).clone(), self.card_root(d).to_owned()))
     }
@@ -340,14 +421,18 @@ impl Sections for DraftView {
     fn step(&mut self, main: bool, slot: &Slot, nth: usize, more: bool, cx: &mut Context<Self>) -> Result<()> {
         let Slot::Basic(i) = *slot else { return Ok(()) };
         self.hand.clear();
-        self.change(cx, |d| {
+        let mut selecting = std::mem::take(&mut self.selecting);
+        selecting.stepped(main, slot, nth, more);
+        let result = self.change(cx, |d| {
             if more {
                 d.add_basic(main, i, nth);
             } else {
                 d.remove_basic(main, i, nth);
             }
             Ok(())
-        })
+        });
+        self.selecting = selecting;
+        result
     }
 
     fn pointed(&mut self) -> &mut Pointed<bool, Slot> {
@@ -376,7 +461,7 @@ impl Sections for DraftView {
             Slot::Card(id) => Target::Card(id),
             Slot::Basic(i) => Target::Basic(main, i, nth),
         };
-        DraftView::with_menu(self, tile, target, cx)
+        DraftView::with_area_menu(self, tile, target, (main, *slot, nth), cx)
     }
 
     fn sort_section(&mut self, main: bool, sort: Sort, cx: &mut Context<Self>) -> Result<()> {

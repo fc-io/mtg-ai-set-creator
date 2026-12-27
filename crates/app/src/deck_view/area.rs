@@ -13,36 +13,46 @@
 use super::menu::Target;
 use super::missing_card::missing_card;
 use super::*;
-use crate::deck_sections::{self, At, FreeBounds, Look, OneCopy, Pointed, Sections};
-use card::decks::{self, DeckLayout, Sort};
+use crate::deck_sections::{self, At, FreeBounds, Look, OneCopy, Pointed, Sections, Selecting, ghost};
+use card::decks::{self, DeckLayout, Sort, To};
 use gpui_kit::component::menu::ContextMenuExt;
 
 /// A card of the deck being dragged: `owner` is the deck's key.
 pub(crate) type Drag = deck_sections::Drag<Slot, Part>;
 
-/// A card of a collection's card overview being dragged (onto a deck in the
-/// sidebar, or a section of a deck's preview): one copy more where it
-/// lands.
-#[derive(Clone, Debug, PartialEq)]
+/// Cards of a collection's card overview being dragged (onto a deck in the
+/// sidebar, or a section of a deck's preview): one copy more of each where
+/// they land.
+#[derive(Clone)]
 pub(crate) struct PoolDrag {
-    /// Its key, `SWE:shock`.
-    pub key: String,
-    /// The collection whose overview it comes from.
-    pub folder: String,
-    /// What follows the pointer: the card, as the overview drew it.
-    pub card: Option<std::sync::Arc<card::Card>>,
-    pub look: Option<(PathBuf, card::SetMeta)>,
+    /// Their keys, `SWE:shock`, in the overview's order.
+    pub keys: std::rc::Rc<[String]>,
+    /// What follows the pointer: the card held, then the next of a few.
+    pub cards: Vec<ghost::Look>,
+    /// How far from the first card's corner the pointer took it.
+    pub grabbed: Point<Pixels>,
+}
+
+impl PoolDrag {
+    fn slots(&self) -> Vec<Slot> {
+        self.keys.iter().cloned().map(Slot::Card).collect()
+    }
 }
 
 impl Render for PoolDrag {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (Some(card), Some((root, meta))) = (&self.card, &self.look) else {
+        if self.keys.len() > 1 {
+            let shift = ghost::below_right(self.grabbed);
+            let stack = ghost::stack(&self.cards, self.keys.len(), window, cx);
+            return div().child(stack.relative().left(shift.x).top(shift.y));
+        }
+        let Some((card, meta, root)) = self.cards.first() else {
             return div()
                 .px_2()
                 .py_1()
                 .rounded(px(4.))
                 .bg(theme::colors(cx).element_background)
-                .child(self.key.clone());
+                .children(self.keys.first().cloned());
         };
         let image = crate::card_image::view(card, meta, root, px(120.), "pool-drag", window, cx);
         div().opacity(0.85).shadow_lg().child(image)
@@ -65,39 +75,55 @@ fn part_id(part: Part) -> &'static str {
 }
 
 impl DeckView {
-    /// A card of the overview dropped on `to`, at a column and position
-    /// or (`None`) where the section puts it: one copy more.
-    pub(crate) fn drop_pool(
-        &mut self,
-        drag: &PoolDrag,
-        to: Part,
-        at: Option<(usize, usize)>,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        let slot = Slot::Card(drag.key.clone());
-        self.edit(cx, |deck, cards| deck.drop_copy(None, (&slot, 0), to, at, cards))
+    /// Cards of the overview dropped on `to`: one copy more of each, and
+    /// those selected.
+    pub(crate) fn drop_pool(&mut self, drag: &PoolDrag, to: Part, at: To, cx: &mut Context<Self>) -> Result<()> {
+        self.add_group(&drag.slots(), to, at, cx)
     }
 
-    /// `drag` dropped on `to`, at a column and position or (`None`) where
-    /// the area puts it.
-    pub(crate) fn drop_on(
-        &mut self,
-        drag: &Drag,
-        to: Part,
-        at: Option<(usize, usize)>,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        if self.open.as_ref().is_none_or(|open| open.stem != drag.owner) {
-            return Ok(());
+    /// `drag` dropped on `to`: moved there; from another deck, copied, that
+    /// one keeping its cards.
+    pub(crate) fn drop_on(&mut self, drag: &Drag, to: Part, at: To, cx: &mut Context<Self>) -> Result<()> {
+        let group = drag.group();
+        if self.key() != Some(drag.owner.as_str()) {
+            let slots: Vec<Slot> = group.into_iter().map(|copy| copy.1).collect();
+            return self.add_group(&slots, to, at, cx);
         }
-        self.edit(cx, |deck, cards| deck.drop_copy(drag.from, (&drag.slot, drag.nth), to, at, cards))
+        if group.is_empty() {
+            // A land icon: one more.
+            return self
+                .edit(cx, |deck, cards| deck.add_copies(std::slice::from_ref(&drag.slot), to, at, cards).map(drop));
+        }
+        let was_selected = self.selecting.has(group[0].0, &group[0].1, group[0].2);
+        self.move_group(&group, to, at, cx)?;
+        if group.len() == 1 && !was_selected {
+            self.selecting.clear();
+        }
+        Ok(())
     }
 
     pub(crate) fn sort_area(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
-        self.edit(cx, |deck, cards| {
+        // A section sorted has the same copies: they stay selected.
+        let selecting = std::mem::take(&mut self.selecting);
+        let result = self.edit(cx, |deck, cards| {
             deck.sort_area(part, sort, cards);
             Ok(())
-        })
+        });
+        self.selecting = selecting;
+        result
+    }
+
+    /// Where a drop `at` puts cards in `to`, the `held`th of them under the
+    /// pointer.
+    fn place_of(&self, to: Part, at: At, held: usize, window: &Window, cx: &App) -> To {
+        match at {
+            At::Column(column, index) => To::Column(column, index),
+            At::Section => To::Own,
+            At::Free { width } => {
+                let (x, y) = self.free_point(to, width, window, cx);
+                To::Free { x, y, held }
+            }
+        }
     }
 
     /// Cards per row of columns and their width, for both areas alike.
@@ -147,7 +173,7 @@ impl DeckView {
         } else {
             deck_sections::columns(self, &area.columns, area.sort, part, width, window, cx).into_any_element()
         };
-        deck_sections::section(part, header, body, cx)
+        deck_sections::section(self, part, header, body, cx)
     }
 
     /// The three sections, laid out for `available` points across.
@@ -160,9 +186,12 @@ impl DeckView {
             all = all.child(self.area(&layout, part, (available, width), window, cx));
         }
         all.child(note(
-            "Drag a copy to rearrange, to an empty column, anywhere in a Free section, or to another section · \
-             Drag cards in from the collection's card overview · Double-click moves a copy to the main deck or \
-             sideboard · − and + on the card under the pointer · Right-click for more",
+            format!(
+                "{} · Drag them to rearrange, to an empty column, anywhere in a Free section, or to another \
+                 section · Drag cards in from the collection's card overview · Double-click moves a copy to the \
+                 main deck or sideboard · − and + on the card under the pointer · Right-click for more",
+                deck_sections::select::hint()
+            ),
             cx,
         ))
     }
@@ -173,6 +202,7 @@ impl Sections for DeckView {
     type Part = Part;
 
     const LOOK: Look = Look { title_size: 15., ghost_scale: 1., ghost_at_grab: false, empty_width: 0. };
+    const PARTS: &'static [Part] = &Part::ALL;
 
     fn part_id(part: Part) -> &'static str {
         part_id(part)
@@ -191,6 +221,24 @@ impl Sections for DeckView {
 
     fn held(&self, part: Part, slot: &Slot) -> usize {
         self.open.as_ref().map_or(0, |open| open.counts.stack(part, slot) as usize)
+    }
+
+    fn copies_shown(&self, part: Part) -> Vec<OneCopy<Part, Slot>> {
+        let Some(open) = &self.open else { return Vec::new() };
+        let copies = open.deck.copies_shown(part, &self.pool.cards).into_iter();
+        copies.map(|copy| (copy.part, copy.slot, copy.nth)).collect()
+    }
+
+    fn selecting(&self) -> &Selecting<Part, Slot> {
+        &self.selecting
+    }
+
+    fn selecting_mut(&mut self) -> &mut Selecting<Part, Slot> {
+        &mut self.selecting
+    }
+
+    fn scrolled(&self) -> &ScrollHandle {
+        &self.deck_scroll
     }
 
     fn heading(&self, sort: Sort, first: &Slot) -> Option<String> {
@@ -243,22 +291,13 @@ impl Sections for DeckView {
         tag.into_iter().collect()
     }
 
-    fn ghost_card(&self, slot: &Slot) -> Option<(card::Card, card::SetMeta, PathBuf)> {
+    fn ghost_card(&self, slot: &Slot) -> Option<ghost::Look> {
         self.slot_card(slot).map(|(card, look)| (card.into_owned(), look.meta, look.root))
     }
 
     fn drop_drag(&mut self, drag: &Drag, to: Part, at: At, window: &Window, cx: &mut Context<Self>) -> Result<()> {
-        match at {
-            At::Column(column, index) => self.drop_on(drag, to, Some((column, index)), cx),
-            At::Section => self.drop_on(drag, to, None, cx),
-            At::Free { width } => {
-                if self.open.as_ref().is_none_or(|open| open.stem != drag.owner) {
-                    return Ok(());
-                }
-                let at = self.free_point(to, width, window, cx);
-                self.edit(cx, |deck, cards| deck.place_free(drag.from, (&drag.slot, drag.nth), to, at, cards))
-            }
-        }
+        let at = self.place_of(to, at, drag.held(), window, cx);
+        self.drop_on(drag, to, at, cx)
     }
 
     /// The format overview's cards: one copy more where they land.
@@ -269,16 +308,11 @@ impl Sections for DeckView {
             _ => el.drag_over::<PoolDrag>(move |s, _, _, _| s.bg(c.ghost_element_hover)),
         };
         el.on_drop(cx.listener(move |v, drag: &PoolDrag, window, cx| {
-            let result = match at {
-                At::Column(column, index) => v.drop_pool(drag, part, Some((column, index)), cx),
-                At::Section => v.drop_pool(drag, part, None, cx),
-                At::Free { width } => {
-                    let at = v.free_point(part, width, window, cx);
-                    let slot = Slot::Card(drag.key.clone());
-                    cx.stop_propagation();
-                    v.edit(cx, |deck, cards| deck.place_free(None, (&slot, 0), part, at, cards))
-                }
-            };
+            if matches!(at, At::Free { .. }) {
+                cx.stop_propagation();
+            }
+            let at = v.place_of(part, at, 0, window, cx);
+            let result = v.drop_pool(drag, part, at, cx);
             if let Err(err) = result {
                 v.error = Some(format!("{err:#}"));
             }
@@ -297,14 +331,22 @@ impl Sections for DeckView {
     }
 
     fn step(&mut self, part: Part, slot: &Slot, nth: usize, more: bool, cx: &mut Context<Self>) -> Result<()> {
-        self.edit(cx, |deck, cards| {
+        let mut selecting = std::mem::take(&mut self.selecting);
+        let free = self.open.as_ref().is_some_and(|open| open.deck.layout.area(part).sort == Sort::Free);
+        // In a free section a new copy is the last one.
+        if !(more && free) {
+            selecting.stepped(part, slot, nth, more);
+        }
+        let result = self.edit(cx, |deck, cards| {
             if more {
                 deck.add_copy(part, slot, nth, cards);
             } else {
                 deck.remove_copy(part, slot, nth, cards);
             }
             Ok(())
-        })
+        });
+        self.selecting = selecting;
+        result
     }
 
     fn pointed(&mut self) -> &mut Pointed<Part, Slot> {

@@ -181,6 +181,7 @@ impl DeckView {
         open.gone = None;
         open.deck = deck;
         self.hand.clear();
+        self.selecting.clear();
         // Cards of sets it didn't name before.
         if self.wanted_codes() != self.pool.codes() {
             self.load_pool(cx);
@@ -388,6 +389,7 @@ impl DeckView {
                 open.saved = Some(deck);
                 open.gone = None;
                 self.hand.clear();
+                self.selecting.clear();
                 self.say("This deck changed on disk and was read again.".into());
             }
             None if !file.exists() => {

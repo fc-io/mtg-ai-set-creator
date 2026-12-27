@@ -233,10 +233,34 @@ holds what it adds. Where the two differ:
   their paths, goes through `Library::threads` and `follow_threads`, so
   the threads follow.
 
-A card dragged from an overview (`constructed_view/overview.rs`) is a
+Cards dragged from an overview (`constructed_view/overview.rs`) are a
 `deck_view::area::PoolDrag`, which a deck's row in the tree and each
-section of a deck's preview take. Tests: `workspace/constructed/tests.rs`
+section of a deck's preview take, as they take a preview's cards
+(`deck_view::area::Drag`).
+
+Which cards are selected is the view's (`deck_sections/select.rs` for both
+deck builders, `constructed_view/overview/select.rs` for the overview,
+where only the rows in view are drawn). A copy goes by its section, its
+slot and which of the slot's copies it is, in the layout's order, so a
+change that moves copies says where they are after:
+`DeckFile::move_copies` and `Draft::move_copies` (`decks_group.rs`,
+`draft/layout/group.rs`) do a group's move as one change that keeps every
+card, or fail. Any other change of the cards ends the selection.
+
+Undo (`card::steps::Steps`) keeps the cards of a deck at each step
+(`DeckFile::cards`, `Draft::arranged`), not its file, and forgets steps that
+don't lead to the cards shown. `DeckView::edit` and `DraftView::change`
+make the steps, so a new way to change a deck goes through them and has
+undo. A constructed deck's are kept by the workspace, by key
+(`Constructed::steps`), and follow the deck when it moves; Undo Move or
+Copy, Undo Import and an answer's Undo are other things and touch none of
+them. The keys are the text fields' actions (`input::Undo`, `Copy`, …) bound
+in the builders' contexts, so the Edit menu and the focus decide.
+
+Tests: `workspace/constructed/tests.rs`
 (the shell, search, sub-tabs, menus, session, drags and renames),
+`card_steps_tests.rs` and `card_select_tests.rs` (undo and several cards
+beside tabs, the sidebar and moves),
 `agent_tests.rs` beside it (the agent), `reviews_tests.rs` (flags and
 review threads),
 and `deck_view/tests/`.
@@ -818,7 +842,8 @@ crates/
     │                    facts and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
     ├── deck_sections/   the deck sections both deck builders draw (Limited's and a
     │                    constructed deck's): columns, drags, free sections (free.rs),
-    │                    the land icons that add basics (lands.rs)
+    │                    the land icons that add basics (lands.rs), several cards selected
+    │                    (select.rs) and what a drag shows (ghost.rs)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)
     ├── setup/           getting started: the empty center's welcome (welcome.rs) and the
@@ -1731,7 +1756,8 @@ seconds, so give a deck or an overview `frames:30000` before its `shot:`),
 the frame a window on screen draws after each key, timed), `click:<XxY>`,
 `double:<XxY>` (double-click), `move:`, `held:alt` (keys held for the
 mouse steps after it, `held:` for none), `shot:<png>`,
-`size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `bench:<n>` (scroll
+`size:<WxH>` (resize the window), `scroll:<dy>` (at the mouse; negative scrolls down), `drag-draw:<XxY>` (drag there from the
+last position, after `down:`, and print the draw times), `bench:<n>` (scroll
 120 points and draw, `n` times, and print the draw times), `frames:<ms>` (draw
 a frame every 16 ms for that long without saving, and write the draw times
 to the render log), `mark:<text>` (a line in the render log), `info`, `quit` (see

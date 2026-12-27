@@ -3,11 +3,12 @@
 //! column and to the sideboard, double-clicks, the land icons and their
 //! menu.
 use super::super::DraftView;
+use crate::deck_sections::select;
 use crate::deck_sections::test_row::{main_row, pick_sort};
 use card::draft::layout::{Slot, Sort};
 use card::draft::{self, Draft};
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{SharedString, TestAppContext, VisualTestContext, WindowHandle, px, size};
+use gpui_kit::{Modifiers, SharedString, TestAppContext, VisualTestContext, WindowHandle, point, px, size};
 use std::path::Path;
 
 /// A Sealed pool of the sample set in a window, its first 23 cards the deck.
@@ -363,4 +364,106 @@ fn a_card_picked_since_stays_in_the_deck_at_every_step(cx: &mut TestAppContext) 
         draw(cx);
     }
     assert_eq!(draft(window, cx).pool(0).len(), 3);
+}
+
+/// The pool's cards, wherever they lie, and the added basics.
+fn owned(d: &Draft) -> (Vec<Slot>, usize) {
+    let all = [d.copies_shown(true), d.copies_shown(false)].concat();
+    let mut cards: Vec<Slot> = all.iter().map(|copy| copy.1).filter(|slot| matches!(slot, Slot::Card(_))).collect();
+    cards.sort_by_key(|slot| if let Slot::Card(id) = slot { *id } else { 0 });
+    (cards, d.working.basics.iter().chain(&d.working.side_basics).sum())
+}
+
+fn click_held(cx: &mut VisualTestContext, id: SharedString, held: Modifiers) {
+    let at = cx.update(|window, _| window.find(id).bounds()).origin + point(px(20.), px(3.));
+    cx.simulate_click(at, held);
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn several_cards_move_together_and_the_pool_stays_whole(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let (none, add) = (Modifiers::default(), Modifiers::secondary_key());
+    window
+        .update(cx, |v, window, cx| {
+            v.edit_deck(cx, |b| b.basics = [0, 4, 0, 3, 0]).unwrap();
+            v.keys.focus(window, cx);
+        })
+        .unwrap();
+    draw(cx);
+    let first = draft(window, cx);
+    let whole = owned(&first);
+    let group = |cx: &mut VisualTestContext| window.update(cx, |v, _, _| select::group(v)).unwrap();
+    // Two of the deck, an Island and one of the sideboard, to a new column.
+    let columns = |d: &Draft, main: bool| d.layout.shown(d).area(main).columns.clone();
+    let (a, b) = (columns(&first, true)[0][0], columns(&first, true)[2][0]);
+    let c = columns(&first, false)[1][0];
+    click_held(cx, tile(true, a), none);
+    click_held(cx, tile(true, b), add);
+    click_held(cx, basic(true, 1, 2), add);
+    click_held(cx, tile(false, c), add);
+    assert_eq!(group(cx).len(), 4);
+    drag(cx, tile(true, b), "main-new");
+    let d = draft(window, cx);
+    assert_eq!(*columns(&d, true).last().unwrap(), [a, b, Slot::Basic(1), c]);
+    assert_eq!((owned(&d), d.working.main.len()), (whole.clone(), 24));
+    assert_eq!(group(cx).len(), 4, "still selected");
+    // The menu: Move 4 Cards to Sideboard.
+    cx.update(|window, cx| window.right_click(tile(true, a), cx));
+    draw(cx);
+    cx.update(|window, cx| window.within("popup-menu").click(0usize, cx));
+    draw(cx);
+    let d = draft(window, cx);
+    assert_eq!((owned(&d), d.working.main.len(), d.working.side_basics[1]), (whole.clone(), 21, 1));
+    // All of a section, across and deleted: basics go, cards stay in the
+    // pool.
+    click_held(cx, tile(false, a), none);
+    cx.simulate_keystrokes("secondary-a");
+    draw(cx);
+    assert_eq!(group(cx).len(), draft(window, cx).copies_shown(false).len());
+    drag(cx, tile(false, a), ("main-end", 0usize));
+    let d = draft(window, cx);
+    assert_eq!((owned(&d), d.copies_shown(false).len()), (whole.clone(), 0));
+    cx.simulate_keystrokes("delete");
+    draw(cx);
+    let d = draft(window, cx);
+    assert_eq!((owned(&d).0, owned(&d).1), (whole.0.clone(), 6));
+    assert_eq!(d.working.main.len(), 21, "back in the sideboard");
+    // Copied, they are a deck list; nothing pastes into a pool.
+    click_held(cx, tile(true, columns(&d, true)[1][0]), none);
+    cx.simulate_keystrokes("secondary-c");
+    let text = cx.read_from_clipboard().unwrap().text().unwrap();
+    assert!(text.starts_with("Deck\n1 "), "{text}");
+    cx.simulate_keystrokes("secondary-v");
+    cx.simulate_keystrokes("secondary-x");
+    draw(cx);
+    assert_eq!(draft(window, cx), d);
+    // Each was one step.
+    for _ in 0..4 {
+        cx.simulate_keystrokes("secondary-z");
+        draw(cx);
+    }
+    assert_eq!(draft(window, cx), first);
+    assert_eq!(draft::store::read(folder.path(), &first.id).unwrap(), first);
+}
+
+#[gpui_kit::test]
+fn a_box_selects_in_the_deck_area_and_not_over_the_buttons(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let count = |cx: &mut VisualTestContext| window.update(cx, |v, _, _| v.selecting.len()).unwrap();
+    let area = cx.update(|window, _| window.find("main-area").bounds());
+    let above = point(area.left() + px(30.), area.top() - px(30.));
+    cx.update(|window, cx| window.drag(above, area.center(), cx));
+    draw(cx);
+    assert_eq!(count(cx), 0, "not from above the sections");
+    let last = cx.update(|window, _| window.find(("main-end", 0usize)).bounds()).center();
+    cx.update(|window, cx| window.drag(last, area.origin + point(px(20.), px(60.)), cx));
+    draw(cx);
+    let column = draft(window, cx).layout.main.columns[0].len();
+    assert_eq!(count(cx), column);
+    cx.simulate_keystrokes("escape");
 }

@@ -340,15 +340,17 @@ fn the_overviews_decks_menu_adds_a_card_to_the_section_chosen(cx: &mut TestAppCo
     // Decks ▸ each deck of the collection ▸ its three sections.
     let decks = cards.read_with(cx, |o, _| o.menu_decks());
     assert_eq!(decks.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>(), ["Burn", "Green"]);
+    cards.update(cx, |o, cx| o.click("ALP:bear", Modifiers::default(), cx));
     for part in Part::ALL {
-        cards.update(cx, |o, cx| o.choose_deck(&burn, "ALP:bear", part, cx));
+        cards.update(cx, |o, cx| o.choose_deck(&burn, part, cx));
     }
     settle(cx);
     let deck = library.deck(&burn).unwrap();
     assert_eq!(Part::ALL.map(|part| deck.count_of(part, "ALP:bear")), [1, 1, 1]);
     // A deck open in a tab takes it through its preview.
     view.update_in(cx, |this, window, cx| this.open_deck(&burn, window, cx));
-    cards.update(cx, |o, cx| o.choose_deck(&burn, "ALP:bolt", Part::Interest, cx));
+    cards.update(cx, |o, cx| o.click("ALP:bolt", Modifiers::default(), cx));
+    cards.update(cx, |o, cx| o.choose_deck(&burn, Part::Interest, cx));
     settle(cx);
     let held = preview(&view, &burn, cx)
         .read_with(cx, |p, _| p.open.as_ref().unwrap().deck.count_of(Part::Interest, "ALP:bolt"));

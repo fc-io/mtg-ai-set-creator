@@ -108,9 +108,9 @@ impl DeckView {
                 let (to_part, column, index, ..) = self.stack_at(to)?;
                 let stem = self.open.as_ref().map(|open| open.stem.clone()).unwrap_or_default();
                 self.drop_on(
-                    &area::Drag { owner: stem, from: Some(from_part), slot, nth },
+                    &area::Drag { owner: stem, from: Some(from_part), slot, nth, with: Default::default() },
                     to_part,
-                    Some((column, index)),
+                    card::decks::To::Column(column, index),
                     cx,
                 )
             }

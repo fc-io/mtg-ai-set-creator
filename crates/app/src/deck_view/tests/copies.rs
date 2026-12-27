@@ -8,11 +8,11 @@ use crate::deck_sections::test_row::pick_sort;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, VisualTestContext, WindowHandle, point, px};
 
-const BOLT: &str = "ALP:bolt";
-const MOUNTAIN: &str = "~basic/3";
+pub(super) const BOLT: &str = "ALP:bolt";
+pub(super) const MOUNTAIN: &str = "~basic/3";
 
 /// The id of copy `nth` (from 0) of `key`.
-fn copy(part: &str, key: &str, nth: usize) -> SharedString {
+pub(super) fn copy(part: &str, key: &str, nth: usize) -> SharedString {
     if nth == 0 { tile(part, key) } else { tile(part, &format!("{key}#{}", nth + 1)) }
 }
 
@@ -23,7 +23,7 @@ fn drawn(cx: &mut VisualTestContext, part: &str, key: &str) -> usize {
 
 /// Four Bolts, two Bears, three Peaks and 14 Mountains; a Bolt and two
 /// Mountains in the sideboard; a Giant of interest.
-fn burn(cx: &mut TestAppContext, fixture: &Fixture) -> (WindowHandle<DeckView>, VisualTestContext, String) {
+pub(super) fn burn(cx: &mut TestAppContext, fixture: &Fixture) -> (WindowHandle<DeckView>, VisualTestContext, String) {
     let key = fixture.library.new_deck("Mixed", "Burn").unwrap();
     let mut deck = fixture.deck_file(&key);
     deck.main = vec!["4 ALP:bolt".into(), "2 ALP:bear".into(), "3 ALP:peak".into()];
@@ -36,7 +36,7 @@ fn burn(cx: &mut TestAppContext, fixture: &Fixture) -> (WindowHandle<DeckView>, 
     (window, vcx, key)
 }
 
-fn columns(window: WindowHandle<DeckView>, cx: &mut VisualTestContext, part: Part) -> Vec<Vec<String>> {
+pub(super) fn columns(window: WindowHandle<DeckView>, cx: &mut VisualTestContext, part: Part) -> Vec<Vec<String>> {
     let pool = window.update(cx, |v, _, _| v.pool.clone()).unwrap();
     keys(&open(window, cx).shown_layout(&pool.cards).area(part).columns)
 }
@@ -48,7 +48,7 @@ fn hover(cx: &mut VisualTestContext, id: SharedString) {
     draw(cx);
 }
 
-fn save(cx: &mut VisualTestContext) {
+pub(super) fn save(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));
     cx.run_until_parked();
 }

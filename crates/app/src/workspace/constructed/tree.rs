@@ -5,9 +5,10 @@
 //! field and drags of a set's folders ([`super::folders`]). The rows are the editor's
 //! ([`Workspace::tree_row_base`]), their search is the editor's index
 //! ([`tree_filter::Index`]). A card dragged from a card overview onto a
-//! deck's row is one copy more in its main deck.
+//! deck's row is one copy more in its main deck, and cards dragged from
+//! another deck's preview are copied to their sections.
 
-use card::decks::Part;
+use card::decks::{Part, Slot};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -17,7 +18,7 @@ use super::super::file_tree_row::{TreeFrame, tree_flag};
 use super::super::render::file_name;
 use super::transfer::transfer_menus;
 use super::*;
-use crate::deck_view::area::PoolDrag;
+use crate::deck_view::area::{Drag as DeckDrag, PoolDrag};
 use crate::theme;
 
 /// The library's rows: each collection's folder and, where `open` says so,
@@ -160,6 +161,14 @@ impl Workspace {
                     }
                 }
             }))
+            .on_drag_move(cx.listener({
+                let (path, is_dir) = (path.clone(), entry.is_dir);
+                move |this, event: &DragMoveEvent<DeckDrag>, _, cx| {
+                    if event.bounds.contains(&event.event.position) {
+                        this.card_over_row(&path, is_dir, cx);
+                    }
+                }
+            }))
             .child(
                 div()
                     .debug_selector({
@@ -254,6 +263,7 @@ impl Workspace {
         };
         let dots = summary.map(|deck| deck.colors.iter().map(|color| dot(*color)).collect::<Vec<_>>());
         let (selector, drop_key) = (key.clone(), key.clone());
+        let (own_key, deck_key) = (key.clone(), key.clone());
         row.child(
             div()
                 .debug_selector(move || format!("deck-row {selector}"))
@@ -273,8 +283,24 @@ impl Workspace {
         )
         .drag_over::<PoolDrag>(move |style, _, _, _| style.bg(colors.ghost_element_active).text_color(colors.text))
         .on_drop(cx.listener(move |this, drag: &PoolDrag, _, cx| {
-            let result = this.add_to_deck(&drop_key, &drag.key, Part::Main, cx);
+            let cards: Vec<_> = drag.keys.iter().map(|key| (Part::Main, Slot::Card(key.clone()))).collect();
+            let result = this.add_to_deck(&drop_key, &cards, cx);
             this.say_error(result, cx);
+        }))
+        // Cards of another deck's preview: a copy of each, to its section.
+        .drag_over::<DeckDrag>(move |style, drag, _, _| match drag.owner == own_key {
+            true => style,
+            false => style.bg(colors.ghost_element_active).text_color(colors.text),
+        })
+        .on_drop(cx.listener(move |this, drag: &DeckDrag, _, cx| {
+            let mut cards: Vec<_> = drag.group().into_iter().map(|(part, slot, _)| (part, slot)).collect();
+            if drag.from.is_none() {
+                cards.push((Part::Main, drag.slot.clone()));
+            }
+            if drag.owner != deck_key {
+                let result = this.add_to_deck(&deck_key, &cards, cx);
+                this.say_error(result, cx);
+            }
         }))
         .context_menu(move |menu, window, cx| {
             let menu = menu

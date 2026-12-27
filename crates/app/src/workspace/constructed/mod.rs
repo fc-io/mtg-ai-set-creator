@@ -25,6 +25,8 @@ mod agent;
 #[cfg(test)]
 mod agent_tests;
 #[cfg(test)]
+mod card_select_tests;
+#[cfg(test)]
 mod card_steps_tests;
 mod dialog;
 #[cfg(test)]
@@ -400,8 +402,9 @@ impl Workspace {
         self.constructed.as_mut()?.filters.insert(folder.to_owned(), filters.clone());
         let view = cx.new(|cx| FormatCards::new(library, folder, filters, cx));
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &OverviewEvent, _, cx| match event {
-            OverviewEvent::AddTo { deck, key, part } => {
-                let result = this.add_to_deck(deck, key, *part, cx);
+            OverviewEvent::AddTo { deck, keys, part } => {
+                let cards: Vec<_> = keys.iter().map(|key| (*part, card::decks::Slot::Card(key.clone()))).collect();
+                let result = this.add_to_deck(deck, &cards, cx);
                 this.say_error(result, cx);
             }
             OverviewEvent::Open(path) => cx.emit(ConstructedEvent::Open(path.clone())),
@@ -429,6 +432,10 @@ impl Workspace {
                     tab.update(cx, |tab, cx| tab.set_view(crate::card_tab::CardView::Preview, window, cx));
                 }
                 cx.emit(ConstructedEvent::Show);
+            }
+            DeckEvent::CopyTo(deck, cards) => {
+                let result = self.add_to_deck(deck, cards, cx);
+                self.say_error(result, cx);
             }
             DeckEvent::AddMagicSet { scryfall, code } => self.add_named_magic_set(scryfall, code, window, cx),
             DeckEvent::FindSets(names) => self.find_sets_with(view, names.clone(), window, cx),

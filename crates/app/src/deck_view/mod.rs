@@ -41,7 +41,8 @@ use crate::{deck_sections, theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
 use card::decks::{Counts, DeckCards, DeckFile, Part, Slot};
 use card::play::{Collection, DeckSave, Library, Pool, Sets};
-use gpui_kit::component::input::{Redo, Undo};
+use deck_sections::select;
+use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -49,8 +50,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 pub(crate) mod area;
+pub(crate) mod clipboard;
 mod facts;
+mod group;
 pub(crate) use facts::DeckFacts;
+pub(crate) use group::add_each;
 mod menu;
 mod missing_card;
 mod saving;
@@ -85,6 +89,9 @@ pub enum DeckEvent {
     /// Find Sets With This Card…: the names of cards no set of the format
     /// has.
     FindSets(Vec<String>),
+    /// Copy to Deck ▸: these cards, one copy each, to another deck (its
+    /// key), each to its section.
+    CopyTo(String, Vec<(Part, Slot)>),
     /// A Magic set the deck uses that isn't here, to add from Scryfall.
     AddMagicSet { scryfall: String, code: String },
 }
@@ -179,6 +186,8 @@ pub struct DeckView {
     pub(crate) free_bounds: deck_sections::FreeBounds,
     /// The card under the pointer, which has − and +.
     pointed: deck_sections::Pointed<Part, Slot>,
+    /// The cards selected ([`group`]).
+    selecting: deck_sections::Selecting<Part, Slot>,
     /// The card the preview shows: the last one hovered.
     pub(crate) hover: Option<Shown>,
     /// The card under the pointer now, for a narrow pane's preview.
@@ -380,6 +389,7 @@ impl DeckView {
             side: false,
             free_bounds: Default::default(),
             pointed: Default::default(),
+            selecting: Default::default(),
             hover: None,
             over: None,
             hand: Vec::new(),
@@ -558,6 +568,7 @@ impl DeckView {
         });
         self.hover = None;
         self.over = None;
+        self.selecting = Default::default();
         self.hand.clear();
         self.error = None;
         self.clear_notice();
@@ -586,6 +597,7 @@ impl DeckView {
     }
 
     /// Adds a copy of a card to a part of the open deck.
+    #[cfg(any(test, feature = "screenshot"))]
     pub(crate) fn add_card(&mut self, key: &str, part: Part, cx: &mut Context<Self>) -> Result<()> {
         let slot = Slot::Card(key.to_owned());
         self.edit(cx, |deck, cards| deck.drop_copy(None, (&slot, 0), part, None, cards))
@@ -612,6 +624,7 @@ impl DeckView {
             open.counts = Counts::of(&deck);
             open.deck = deck;
             open.dirty = true;
+            self.selecting.clear();
             self.schedule_save(cx);
         }
         cx.notify();
@@ -713,8 +726,14 @@ impl DeckView {
         let keys = &event.keystroke;
         let m = keys.modifiers;
         match keys.key.as_str() {
+            "escape" if !self.selecting.is_empty() => self.selecting.clear(),
             "escape" if !self.hand.is_empty() => self.hand.clear(),
-            // The copy under the pointer goes.
+            "delete" | "backspace" if !m.modified() && !self.selecting.is_empty() => {
+                if let Err(err) = self.remove_group(cx) {
+                    self.error = Some(format!("{err:#}"));
+                }
+            }
+            // None selected: the copy under the pointer goes.
             "delete" | "backspace" if !m.modified() && self.pointed.at().is_some() => {
                 if let Some((part, slot, nth)) = self.pointed.at().cloned()
                     && let Err(err) = deck_sections::Sections::step(self, part, &slot, nth, false, cx)
@@ -779,6 +798,10 @@ impl Render for DeckView {
             .on_key_down(cx.listener(Self::key_down))
             .on_action(cx.listener(|v, _: &Undo, _, cx| v.step_back(false, cx)))
             .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
+            .on_action(cx.listener(|v, _: &SelectAll, _, cx| select::select_all(v, cx)))
+            .on_action(cx.listener(|v, _: &Copy, _, cx| v.copy_group(false, cx)))
+            .on_action(cx.listener(|v, _: &Cut, _, cx| v.copy_group(true, cx)))
+            .on_action(cx.listener(|v, _: &Paste, _, cx| v.paste(cx)))
             .relative()
             .flex()
             .flex_col()
@@ -788,6 +811,7 @@ impl Render for DeckView {
             .text_color(colors.text)
             .bg(colors.editor_background)
             .child(body)
+            .children(select::count_line(self, cx))
     }
 }
 

@@ -1,10 +1,13 @@
 //! The deck preview's right-click menu on a card: Add Copy, Remove This
 //! Copy, Remove All Copies, Move to each other section (with several copies, Move One
-//! … and Move All …), Edit Card. An added basic has no Edit Card.
-//! Edit Card opens the card's file in its set.
+//! … and Move All …), Edit Card, Select All Copies, Copy, Cut and Copy to
+//! Deck ▸. An added basic has no Edit Card.
+//! Edit Card opens the card's file in its set. On one of several cards
+//! selected it is theirs ([`DeckView::group_items`]).
 use super::*;
+use crate::constructed_view::deck_menu;
 use crate::deck_sections;
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 
 /// The card that was right-clicked: copy `nth` of `slot`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +28,19 @@ pub(crate) enum CardAction {
     Edit,
     /// Find Sets With This Card…, for a card with only a name.
     FindSets,
+    SelectCopies,
+    /// The selected cards, on the clipboard.
+    Copy,
+    Cut,
+}
+
+/// What the menu does to the cards selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GroupAction {
+    Move(Part),
+    Copy,
+    Cut,
+    Remove,
 }
 
 /// Where a double-click sends a copy: from the main deck to the
@@ -80,7 +96,62 @@ impl DeckView {
                 None => ("Edit Card", Edit),
             }));
         }
+        items.push(None);
+        items.push(Some(("Select All Copies", SelectCopies)));
+        items.push(Some(("Copy", Copy)));
+        items.push(Some(("Cut", Cut)));
         items
+    }
+
+    /// The menu's items for the cards selected, when there are several:
+    /// Move … to each section some aren't in, then (after Copy to Deck ▸)
+    /// Copy, Cut and Remove.
+    pub(crate) fn group_items(&self) -> [Vec<(String, GroupAction)>; 2] {
+        let group = self.group();
+        let cards = format!("{} Cards", group.len());
+        let away = Part::ALL.into_iter().filter(|to| group.iter().any(|copy| copy.0 != *to));
+        let moves = away.map(|to| (format!("Move {cards} to {}", to.title()), GroupAction::Move(to)));
+        let rest = [("Copy", GroupAction::Copy), ("Cut", GroupAction::Cut)].map(|(label, act)| (label.to_owned(), act));
+        let remove = (format!("Remove {cards}"), GroupAction::Remove);
+        [moves.collect(), rest.into_iter().chain([remove]).collect()]
+    }
+
+    /// Carries out an item for the cards selected.
+    pub(crate) fn act_on_group(&mut self, action: GroupAction, cx: &mut Context<Self>) -> Result<()> {
+        match action {
+            GroupAction::Move(to) => self.move_group(&self.group(), to, card::decks::To::Own, cx),
+            GroupAction::Copy | GroupAction::Cut => {
+                self.copy_group(action == GroupAction::Cut, cx);
+                Ok(())
+            }
+            GroupAction::Remove => self.remove_group(cx),
+        }
+    }
+
+    /// Copy to Deck ▸: the collection's other decks, each taking a copy of
+    /// the cards selected.
+    fn copy_to_menu(
+        this: &WeakEntity<Self>,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut Context<PopupMenu>,
+    ) -> PopupMenu {
+        let Some(view) = this.upgrade() else { return menu };
+        let (key, library) = (view.read(cx).key().unwrap_or_default().to_owned(), view.read(cx).library.clone());
+        let folder = card::play::split_key(&key).map_or("", |(folder, _)| folder).to_owned();
+        let this = this.clone();
+        menu.submenu("Copy to Deck", window, cx, move |menu, window, cx| {
+            let decks = deck_menu::decks_of(&library, &folder).into_iter().filter(|(deck, _)| *deck != key).collect();
+            let this = this.clone();
+            let choose = move |deck: &str, (): (), cx: &mut App| {
+                this.update(cx, |v, cx| {
+                    let cards = v.group().into_iter().map(|(part, slot, _)| (part, slot)).collect();
+                    cx.emit(DeckEvent::CopyTo(deck.to_owned(), cards));
+                })
+                .ok();
+            };
+            deck_menu::of_decks(menu, decks, std::rc::Rc::new(choose), window, cx)
+        })
     }
 
     /// Carries out a menu item.
@@ -99,6 +170,14 @@ impl DeckView {
                 {
                     cx.emit(DeckEvent::FindSets(vec![name.to_owned()]));
                 }
+                Ok(())
+            }
+            SelectCopies => {
+                deck_sections::select::select_copies(self, *part, slot, cx);
+                Ok(())
+            }
+            Copy | Cut => {
+                self.copy_group(action == Cut, cx);
                 Ok(())
             }
             RemoveAll => self.edit(cx, |deck, _| {
@@ -125,8 +204,23 @@ impl DeckView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
-        el.context_menu(move |mut menu, _, cx| {
+        el.context_menu(move |mut menu, window, cx| {
             let Some(view) = this.upgrade() else { return menu };
+            let Target { part, slot, nth } = target.clone();
+            view.update(cx, |v, cx| select::for_menu(v, (part, slot, nth), cx));
+            let (group, moves, rest) = {
+                let v = view.read(cx);
+                let [moves, rest] = v.group_items();
+                (v.selecting.len() > 1, moves, rest)
+            };
+            if group {
+                let item = |(label, action): (String, GroupAction)| {
+                    PopupMenuItem::new(label).on_click(select::act(&this, move |v, cx| v.act_on_group(action, cx)))
+                };
+                menu = moves.into_iter().map(item).fold(menu, PopupMenu::item).item(PopupMenuItem::separator());
+                menu = DeckView::copy_to_menu(&this, menu, window, cx);
+                return rest.into_iter().map(item).fold(menu, PopupMenu::item);
+            }
             let items = view.read(cx).menu_items(&target);
             for item in items {
                 menu = match item {
@@ -146,7 +240,7 @@ impl DeckView {
                     }
                 };
             }
-            menu
+            DeckView::copy_to_menu(&this, menu, window, cx)
         })
         .into_any_element()
     }

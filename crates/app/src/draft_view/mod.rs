@@ -135,6 +135,8 @@ pub struct DraftView {
     hand: Vec<play::Draw>,
     /// The deck area's card under the pointer.
     pointed: crate::deck_sections::Pointed<bool, card::draft::layout::Slot>,
+    /// The deck area's cards selected.
+    selecting: crate::deck_sections::Selecting<bool, card::draft::layout::Slot>,
     /// The deck area's undo and redo, by draft ID: they are there when a
     /// draft is opened again.
     steps: std::collections::HashMap<String, card::steps::Steps<card::draft::layout::Arranged>>,
@@ -248,6 +250,7 @@ impl DraftView {
             version: None,
             hand: vec![],
             pointed: Default::default(),
+            selecting: Default::default(),
             steps: Default::default(),
             scroll: ScrollHandle::new(),
             game: None,
@@ -345,6 +348,7 @@ impl DraftView {
     }
     fn navigate(&mut self, page: Page) {
         self.batch = Default::default();
+        self.selecting = Default::default();
         self.page = page;
         self.scroll = ScrollHandle::new();
         self.focus = None;
@@ -519,7 +523,11 @@ impl DraftView {
         let before = self.current.as_ref().map(|d| (d.id.clone(), d.arranged()));
         self.change_unstepped(cx, edit)?;
         if let (Some((id, before)), Some(d)) = (before, &self.current) {
-            self.steps.entry(id).or_default().did(before, d.arranged());
+            let after = d.arranged();
+            if before != after {
+                self.selecting.clear();
+            }
+            self.steps.entry(id).or_default().did(before, after);
         }
         Ok(())
     }
@@ -531,6 +539,7 @@ impl DraftView {
         let mut taken = steps.clone();
         let Some(cards) = (if redo { taken.redo(&now) } else { taken.undo(&now) }) else { return };
         self.hand.clear();
+        self.selecting.clear();
         match self.change_unstepped(cx, |d| {
             d.arrange(cards);
             Ok(())
@@ -578,6 +587,7 @@ impl DraftView {
                 }
             };
             self.steps.entry(d.id.clone()).or_default().rebase(d.arranged(), picked);
+            self.selecting.clear();
         }
         self.focus = None;
         self.hand.clear();

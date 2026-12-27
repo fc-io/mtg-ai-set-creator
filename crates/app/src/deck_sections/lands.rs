@@ -107,7 +107,13 @@ pub(super) fn land_icons<V: Sections>(
             .child(image)
             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
             .on_drag(
-                Drag { owner: v.owner().unwrap_or_default(), from: None, slot: V::basic(i), nth: 0 },
+                Drag {
+                    owner: v.owner().unwrap_or_default(),
+                    from: None,
+                    slot: V::basic(i),
+                    nth: 0,
+                    with: Default::default(),
+                },
                 move |drag: &Drag<V::Slot, V::Part>, offset, _, cx| {
                     let card = this.upgrade().and_then(|v| v.read(cx).ghost_card(&drag.slot));
                     cx.new(|_| Ghost::from_icon::<V>(card, width, offset, z))

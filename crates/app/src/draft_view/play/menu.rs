@@ -5,8 +5,9 @@
 //! This Copy, Remove All Copies; a card in Replay: Follow This Copy (Booster), Edit Card.
 //! Edit Card opens the card's current file and never changes the draft.
 use super::*;
+use crate::deck_sections::{OneCopy, select};
 use card::draft::layout::Slot;
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 
 /// What was right-clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +110,60 @@ impl DraftView {
         }
     }
 
+    /// The deck area's menu on `copy`: `target`'s, with Select All Copies
+    /// for an added basic and Copy; on one of several cards selected, theirs.
+    /// The pool's cards can't be cut or removed: they go to the sideboard.
+    pub(crate) fn with_area_menu(
+        &self,
+        el: impl ContextMenuExt + IntoElement + 'static,
+        target: Target,
+        copy: OneCopy<bool, Slot>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let this = cx.entity().downgrade();
+        el.context_menu(move |menu, _, cx| {
+            let Some(view) = this.upgrade() else { return menu };
+            view.update(cx, |v, cx| select::for_menu(v, copy, cx));
+            let group = select::group(view.read(cx));
+            let item = |label: String, act: fn(&mut DraftView, &mut Context<DraftView>) -> Result<()>| {
+                PopupMenuItem::new(label).on_click(select::act(&this, act))
+            };
+            let copy_item = item("Copy".into(), |v, cx| {
+                v.copy_group(cx);
+                Ok(())
+            });
+            if group.len() < 2 {
+                let mut menu = DraftView::target_menu(menu, &this, target, cx).item(PopupMenuItem::separator());
+                if let Slot::Basic(_) = copy.1 {
+                    let all = select::act(&this, move |v, cx| {
+                        select::select_copies(v, copy.0, &copy.1, cx);
+                        Ok(())
+                    });
+                    menu = menu.item(PopupMenuItem::new("Select All Copies").on_click(all));
+                }
+                return menu.item(copy_item);
+            }
+            let cards = format!("{} Cards", group.len());
+            let mut menu = menu;
+            if group.iter().any(|copy| !copy.0) {
+                menu = menu.item(item(format!("Move {cards} to Main Deck"), |v, cx| {
+                    v.move_group(&select::group(v), true, None, cx)
+                }));
+            }
+            if group.iter().any(|copy| copy.0) {
+                menu = menu.item(item(format!("Move {cards} to Sideboard"), |v, cx| {
+                    v.move_group(&select::group(v), false, None, cx)
+                }));
+            }
+            menu = menu.item(PopupMenuItem::separator()).item(copy_item);
+            if group.iter().all(|copy| matches!(copy.1, Slot::Basic(_))) {
+                menu = menu.item(item(format!("Remove {cards}"), |v, cx| v.remove_group(cx)));
+            }
+            menu
+        })
+        .into_any_element()
+    }
+
     /// `el` with `target`'s right-click menu, its items worked out when
     /// it opens.
     pub(crate) fn with_menu(
@@ -118,32 +173,39 @@ impl DraftView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
-        el.context_menu(move |mut menu, _, cx| {
-            let Some(view) = this.upgrade() else { return menu };
-            let items = {
-                let v = view.read(cx);
-                v.current.as_ref().map(|d| v.menu_items(d, target)).unwrap_or_default()
+        el.context_menu(move |menu, _, cx| DraftView::target_menu(menu, &this, target, cx)).into_any_element()
+    }
+
+    /// `target`'s items in `menu`.
+    fn target_menu(
+        mut menu: PopupMenu,
+        this: &WeakEntity<Self>,
+        target: Target,
+        cx: &mut Context<PopupMenu>,
+    ) -> PopupMenu {
+        let Some(view) = this.upgrade() else { return menu };
+        let items = {
+            let v = view.read(cx);
+            v.current.as_ref().map(|d| v.menu_items(d, target)).unwrap_or_default()
+        };
+        for item in items {
+            menu = match item {
+                None => menu.item(PopupMenuItem::separator()),
+                Some((label, action)) => {
+                    let view = view.downgrade();
+                    menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                        view.update(cx, |v, cx| {
+                            v.notice.clear();
+                            if let Err(e) = v.act(target, action, cx) {
+                                v.error = Some(format!("{e:#}"));
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    }))
+                }
             };
-            for item in items {
-                menu = match item {
-                    None => menu.item(PopupMenuItem::separator()),
-                    Some((label, action)) => {
-                        let view = view.downgrade();
-                        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                            view.update(cx, |v, cx| {
-                                v.notice.clear();
-                                if let Err(e) = v.act(target, action, cx) {
-                                    v.error = Some(format!("{e:#}"));
-                                }
-                                cx.notify();
-                            })
-                            .ok();
-                        }))
-                    }
-                };
-            }
-            menu
-        })
-        .into_any_element()
+        }
+        menu
     }
 }

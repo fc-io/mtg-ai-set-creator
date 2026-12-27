@@ -311,7 +311,11 @@ fn a_deck_of_a_set_that_isnt_here_opens_and_stays_as_it_is(cx: &mut TestAppConte
     let path = library.root().join(deck_rel("Nordic/Far"));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
     // Edited in the preview, and by the agent: its other lines stay.
-    view.update(cx, |this, cx| this.add_to_deck("Nordic/Far", "ALP:bear", card::decks::Part::Main, cx)).unwrap();
+    view.update(cx, |this, cx| {
+        let bear = card::decks::Slot::Card("ALP:bear".into());
+        this.add_to_deck("Nordic/Far", &[(card::decks::Part::Main, bear)], cx)
+    })
+    .unwrap();
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     let op = DeckOp::Remove { part: card::decks::Part::Main, card: "ALP:bolt".into(), count: Some(1) };

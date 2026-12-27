@@ -284,6 +284,13 @@ change in the deck area: a move, a sort, added lands, Suggest deck. A pick
 is never taken back: a card picked since stays in the deck. The steps are
 there when you open the draft again, until Play Mode closes.
 
+Select several cards as in [a constructed deck](#selecting-several-cards)
+and drag them together, or right-click for **Move … Cards to Sideboard** or
+**Main Deck** and **Copy** (a deck list, to paste elsewhere). The cards of a
+pool are the ones you drafted: a move never adds or loses one, nothing is
+pasted into it, and Delete takes added basic lands away but sends a main
+deck's cards to the sideboard.
+
 Add ordinary basic lands with the five **land icons** (the mana symbols,
 white to green) in the main deck's top row, here and in a
 [constructed deck](#building-a-deck) alike:
@@ -781,15 +788,20 @@ counts as a card and changes no game.
 
 Cards come from the collection's card overview:
 
+- click a card to select it, or several at once, as
+  [in a deck](#selecting-several-cards), and drag them together; the arrows
+  move the selection, and a double-click or Enter opens the card in an
+  editor of its set;
 - drag a card onto a deck in the sidebar: one copy goes to its main deck;
 - drag a card into a deck's preview in another pane (split the view, the
   deck on one side and the overview on the other): it lands in the section
   under the pointer, in the column under it, or where it is dropped in a
   free section;
-- right-click a card: **Decks** ▸ a deck of the collection (a submenu per
+- right-click a card: **Add to Deck** ▸ a deck of the collection (a submenu per
   folder) ▸ **Main Deck**,
-  **Sideboard** or **Cards of Interest**. **Edit Card** opens it in an
-  editor of its set.
+  **Sideboard** or **Cards of Interest**: one copy of each card selected.
+  **Copy** puts them on the clipboard, for a deck, and **Edit Card** opens
+  the card in an editor of its set.
 
 A deck's tab has the views a card's has: **Preview**, **TOML** and
 **History**. The TOML is the editor's, on the same deck, so an edit in one
@@ -826,7 +838,38 @@ double-click moves the copy between the main deck and the sideboard (from
 the cards of interest, to the main deck). A card's right-click menu has
 **Add Copy**, **Remove This Copy**, **Remove All Copies**, **Move to**
 each other section (**Move One …** and **Move All …** with several
-copies) and **Edit Card**.
+copies), **Edit Card**, **Select All Copies** (in that section), **Copy**,
+**Cut** and **Copy to Deck** ▸ another deck of the collection.
+
+#### Selecting several cards
+
+A click selects that copy, with a blue outline; `⌘`-click (Ctrl elsewhere)
+adds or takes one, in any section; `⇧`-click selects from the last one
+clicked to it, down the columns. Drag from an empty spot to draw a box
+around cards; near the top or bottom edge it scrolls on, and `⇧` or `⌘`
+adds to what is selected. `⌘A` selects the section you clicked in last,
+**Select Column** on a column's heading that column. Escape, or a click on
+an empty spot, selects none. "7 cards selected" shows at the bottom.
+
+Then all of them:
+
+- drag one, and the pointer shows a small stack with the count: they land
+  together, in order, in a column, a section or a Free section (where they
+  keep how they lie to each other), or on another deck in the sidebar or
+  another pane, which gets a copy of each while this deck keeps its own;
+- right-click one: **Move … Cards to** a section, **Copy to Deck** ▸,
+  **Copy**, **Cut** and **Remove … Cards**;
+- Delete removes them (with none selected, the copy under the pointer);
+- `⌘C`, `⌘X` and `⌘V` copy, cut and paste between decks, each card to the
+  section it came from; cards from a single section go to the section you
+  clicked in last. Anywhere else they paste as a deck list, and a deck list
+  copied in another program pastes into a deck: a card the collection's sets
+  don't have comes [by its name](#decks-from-and-to-other-programs).
+
+A group's move is one step to [undo](#undo-in-a-deck), and never adds or
+loses a card: one that doesn't fit (over 250 copies) moves nothing. The −
+and + act on the card under the pointer, and a double-click moves that copy
+alone.
 
 #### Undo in a deck
 

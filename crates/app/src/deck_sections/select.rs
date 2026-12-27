@@ -1,0 +1,497 @@
+//! Cards selected in a builder's sections, several at once and across
+//! sections ([`Selecting`]): a click selects a copy, `⌘`-click (Ctrl) adds
+//! or takes one, `⇧`-click the copies from the last one clicked, in reading
+//! order; a drag from an empty spot selects what its box touches, scrolling
+//! near the edges; a click on an empty spot, or Escape, selects none.
+//!
+//! Which copies are selected follows what is done to them: moved together
+//! they stay selected; any other change of the cards ends the selection.
+use super::{OneCopy, Sections, done};
+use crate::{theme, zoom::pt};
+use gpui_kit::*;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::hash::Hash;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// How far the pointer goes before a press on an empty spot is a box.
+const SLACK: f32 = 4.;
+/// How near the top or bottom edge a box scrolls, in points at 100%, and
+/// how far each time at most.
+const EDGE: f32 = 40.;
+const SCROLL: f32 = 24.;
+/// Between two scrolls of a box held near an edge.
+pub(crate) const TICK: Duration = Duration::from_millis(16);
+
+/// How far a pointer at `y` near the edge of `top` to `bottom` scrolls each
+/// [`TICK`] (up: negative): faster the nearer, and past, the edge.
+pub(crate) fn scroll_speed(y: f32, (top, bottom): (f32, f32), zoom: f32) -> f32 {
+    let edge = EDGE * zoom;
+    let into = |depth: f32| (depth / edge).clamp(0., 1.) * SCROLL * zoom;
+    if y < top + edge { -into(top + edge - y) } else { into(y - (bottom - edge)) }
+}
+
+/// Where the sections and their cards were last drawn, from the top left
+/// of what scrolls. One for each time the view is drawn: a deck may show
+/// in two panes.
+pub(super) struct Drawn<P, S> {
+    tiles: Vec<(Bounds<Pixels>, OneCopy<P, S>)>,
+    sections: Vec<(P, Bounds<Pixels>)>,
+    headers: Vec<Bounds<Pixels>>,
+}
+
+impl<P, S> Default for Drawn<P, S> {
+    fn default() -> Self {
+        Self { tiles: Vec::new(), sections: Vec::new(), headers: Vec::new() }
+    }
+}
+
+impl<P, S> Drawn<P, S> {
+    /// Whether nothing lies at `at`, a place among or below the sections.
+    fn is_empty_at(&self, at: Point<Pixels>) -> bool {
+        self.sections.iter().any(|(_, b)| at.y >= b.top())
+            && !self.tiles.iter().map(|(b, _)| b).chain(&self.headers).any(|b| b.contains(&at))
+    }
+
+    /// Whether `at` is in the pane this was drawn in.
+    fn is_beside(&self, at: Point<Pixels>) -> bool {
+        self.sections.iter().any(|(_, b)| at.x >= b.left() - px(40.) && at.x <= b.right() + px(40.))
+    }
+}
+
+type Seen<P, S> = Rc<RefCell<Drawn<P, S>>>;
+
+/// A press on an empty spot, and the box dragged from it.
+struct Boxing<P, S> {
+    /// Where it began, as [`Drawn`] has places.
+    start: Point<Pixels>,
+    /// The pointer, in the window.
+    now: Point<Pixels>,
+    /// What was selected and stays (Shift or `⌘` held).
+    base: HashSet<OneCopy<P, S>>,
+    adds: bool,
+    /// The pointer went far enough for a box.
+    moved: bool,
+    seen: Seen<P, S>,
+}
+
+/// A builder's selection.
+pub(crate) struct Selecting<P, S> {
+    copies: HashSet<OneCopy<P, S>>,
+    /// Where a `⇧`-click's range starts.
+    anchor: Option<OneCopy<P, S>>,
+    /// The section in focus: the last one clicked.
+    pub(crate) focus: Option<P>,
+    boxing: Option<Boxing<P, S>>,
+    scrolling: Option<Task<()>>,
+    seen: Seen<P, S>,
+}
+
+impl<P, S> Default for Selecting<P, S> {
+    fn default() -> Self {
+        Self {
+            copies: HashSet::new(),
+            anchor: None,
+            focus: None,
+            boxing: None,
+            scrolling: None,
+            seen: Default::default(),
+        }
+    }
+}
+
+impl<P: Copy + Eq + Hash, S: Clone + Eq + Hash> Selecting<P, S> {
+    pub fn len(&self) -> usize {
+        self.copies.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.copies.is_empty()
+    }
+
+    pub fn has(&self, part: P, slot: &S, nth: usize) -> bool {
+        !self.copies.is_empty() && self.copies.contains(&(part, slot.clone(), nth))
+    }
+
+    /// Selects none.
+    pub fn clear(&mut self) {
+        self.copies.clear();
+        self.anchor = None;
+        self.boxing = None;
+        self.scrolling = None;
+    }
+
+    /// Selects `copies` and no others.
+    pub fn set(&mut self, copies: Vec<OneCopy<P, S>>) {
+        self.clear();
+        self.anchor = copies.first().cloned();
+        self.focus = copies.first().map(|copy| copy.0).or(self.focus);
+        self.copies = copies.into_iter().collect();
+    }
+
+    /// Copy `nth` of `slot` in `part` went, or (`more`) one came under it:
+    /// the others are told apart by their number, so theirs follow.
+    pub fn stepped(&mut self, part: P, slot: &S, nth: usize, more: bool) {
+        let follow = |(p, s, n): OneCopy<P, S>| match (p == part && s == *slot, more) {
+            (true, false) if n == nth => None,
+            (true, false) if n > nth => Some((p, s, n - 1)),
+            (true, true) if n > nth => Some((p, s, n + 1)),
+            _ => Some((p, s, n)),
+        };
+        self.copies = std::mem::take(&mut self.copies).into_iter().filter_map(follow).collect();
+        self.anchor = self.anchor.take().and_then(follow);
+    }
+
+    /// Whether a box is being dragged: the cards under the pointer then
+    /// don't show as pointed at.
+    pub fn is_boxing(&self) -> bool {
+        self.boxing.as_ref().is_some_and(|boxing| boxing.moved)
+    }
+}
+
+/// The view is about to be drawn (in a pane of its own): what is drawn
+/// is noted anew.
+pub(crate) fn new_pass<V: Sections>(v: &mut V) {
+    v.selecting_mut().seen = Default::default();
+}
+
+/// The selected copies, in reading order, section by section.
+pub(crate) fn group<V: Sections>(v: &V) -> Vec<OneCopy<V::Part, V::Slot>> {
+    let copies = &v.selecting().copies;
+    if copies.is_empty() {
+        return Vec::new();
+    }
+    V::PARTS.iter().flat_map(|part| v.copies_shown(*part)).filter(|copy| copies.contains(copy)).collect()
+}
+
+/// A click on `copy`.
+pub(super) fn click<V: Sections>(v: &mut V, copy: OneCopy<V::Part, V::Slot>, held: Modifiers, cx: &mut Context<V>) {
+    let range = held.shift.then(|| range(v, &copy)).flatten();
+    let selecting = v.selecting_mut();
+    selecting.focus = Some(copy.0);
+    match range {
+        Some(range) => {
+            if !held.secondary() {
+                selecting.copies.clear();
+            }
+            selecting.copies.extend(range);
+        }
+        None => {
+            if !held.secondary() && !held.shift {
+                selecting.copies.clear();
+            }
+            if !(held.secondary() && selecting.copies.remove(&copy)) {
+                selecting.copies.insert(copy.clone());
+            }
+            selecting.anchor = Some(copy);
+        }
+    }
+    cx.notify();
+}
+
+/// The copies from the last one clicked to `copy`; none when that one is
+/// in another section, or gone.
+fn range<V: Sections>(v: &V, copy: &OneCopy<V::Part, V::Slot>) -> Option<Vec<OneCopy<V::Part, V::Slot>>> {
+    let anchor = v.selecting().anchor.as_ref().filter(|anchor| anchor.0 == copy.0)?;
+    let shown = v.copies_shown(copy.0);
+    let at = |copy| shown.iter().position(|other| other == copy);
+    let (a, b) = (at(anchor)?, at(copy)?);
+    Some(shown[a.min(b)..=a.max(b)].to_vec())
+}
+
+/// A right-click on `copy`: one that isn't selected is, alone.
+pub(crate) fn for_menu<V: Sections>(v: &mut V, copy: OneCopy<V::Part, V::Slot>, cx: &mut Context<V>) {
+    if !v.selecting().has(copy.0, &copy.1, copy.2) {
+        v.selecting_mut().set(vec![copy]);
+    }
+    cx.notify();
+}
+
+/// `⌘A`: all of the section in focus, the main deck before any is.
+pub(crate) fn select_all<V: Sections>(v: &mut V, cx: &mut Context<V>) {
+    let part = v.selecting().focus.unwrap_or(V::PARTS[0]);
+    let all = v.copies_shown(part);
+    v.selecting_mut().set(all);
+    cx.notify();
+}
+
+/// Select All Copies: those of `slot` in the section.
+pub(crate) fn select_copies<V: Sections>(v: &mut V, part: V::Part, slot: &V::Slot, cx: &mut Context<V>) {
+    let all = v.copies_shown(part).into_iter().filter(|copy| copy.1 == *slot).collect();
+    v.selecting_mut().set(all);
+    cx.notify();
+}
+
+/// Select Column: the `len` copies from the `start`th of the section.
+pub(super) fn select_column<V: Sections>(v: &mut V, part: V::Part, (start, len): (usize, usize), cx: &mut Context<V>) {
+    let all = v.copies_shown(part).into_iter().skip(start).take(len).collect();
+    v.selecting_mut().set(all);
+    cx.notify();
+}
+
+/// Notes where the cards of a column or a free section are drawn, `copies`
+/// being its children: a card, or something else.
+pub(super) fn note_tiles<V: Sections>(v: &V, el: Div, copies: Vec<Option<OneCopy<V::Part, V::Slot>>>) -> Div {
+    let (seen, scroll) = (v.selecting().seen.clone(), v.scrolled().clone());
+    el.on_children_prepainted(move |bounds, _, _| {
+        let offset = scroll.offset();
+        let tiles = bounds.into_iter().zip(&copies).filter_map(|(b, copy)| Some((b - offset, copy.clone()?)));
+        seen.borrow_mut().tiles.extend(tiles);
+    })
+}
+
+/// Notes where a section and its top row, its first child, are drawn.
+pub(super) fn note_section<V: Sections>(v: &V, el: Div, part: V::Part) -> Div {
+    let (seen, scroll) = (v.selecting().seen.clone(), v.scrolled().clone());
+    el.on_children_prepainted(move |bounds, _, _| {
+        let offset = scroll.offset();
+        let Some(whole) = bounds.iter().copied().reduce(|a, b| a.union(&b)) else { return };
+        let mut seen = seen.borrow_mut();
+        seen.headers.extend(bounds.first().map(|b| *b - offset));
+        seen.sections.push((part, whole - offset));
+    })
+}
+
+/// The box in the window, `offset` being how far the sections are scrolled.
+fn in_window<P, S>(boxing: &Boxing<P, S>, offset: Point<Pixels>) -> Bounds<Pixels> {
+    corners(boxing.start + offset, boxing.now)
+}
+
+fn corners(a: Point<Pixels>, b: Point<Pixels>) -> Bounds<Pixels> {
+    Bounds::from_corners(point(a.x.min(b.x), a.y.min(b.y)), point(a.x.max(b.x), a.y.max(b.y)))
+}
+
+/// `el`, what scrolls the sections, taking presses on their empty spots:
+/// a click there selects none, a drag draws a box.
+pub(crate) fn surface<V: Sections>(v: &V, el: Stateful<Div>, cx: &mut Context<V>) -> Stateful<Div> {
+    let seen = v.selecting().seen.clone();
+    let this = cx.entity().downgrade();
+    let accent = theme::colors(cx).text_accent;
+    // The pointer is followed outside the view too, and whatever is under it.
+    let follow = canvas(|_, _, _| (), {
+        let seen = seen.clone();
+        move |_, _, window, cx| {
+            let Some(view) = this.upgrade() else { return };
+            let drawn = {
+                let v = view.read(cx);
+                let boxing = v.selecting().boxing.as_ref();
+                let boxing = boxing.filter(|boxing| boxing.moved && seen.borrow().is_beside(boxing.start));
+                boxing.map(|boxing| in_window(boxing, v.scrolled().offset()))
+            };
+            if let Some(bounds) = drawn {
+                let look = quad(bounds, px(2.), accent.opacity(0.2), px(1.), accent, BorderStyle::Solid);
+                window.paint_quad(look);
+            }
+            let (moving, moved_in) = (this.clone(), seen.clone());
+            window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    let held = e.pressed_button == Some(MouseButton::Left);
+                    moving.update(cx, |v, cx| pointer_moved(v, e.position, held, &moved_in, cx)).ok();
+                }
+            });
+            let (this, seen) = (this.clone(), seen.clone());
+            window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture && e.button == MouseButton::Left {
+                    this.update(cx, |v, cx| let_go(v, &seen, cx)).ok();
+                }
+            });
+        }
+    })
+    .absolute()
+    .size_0();
+    el.on_mouse_down(
+        MouseButton::Left,
+        cx.listener(move |v, e: &MouseDownEvent, _, cx| {
+            let start = e.position - v.scrolled().offset();
+            if !seen.borrow().is_empty_at(start) {
+                return;
+            }
+            let adds = e.modifiers.shift || e.modifiers.secondary();
+            let within = seen.borrow().sections.iter().find(|(_, b)| b.contains(&start)).map(|(part, _)| *part);
+            let selecting = v.selecting_mut();
+            selecting.focus = within.or(selecting.focus);
+            let base = if adds { selecting.copies.clone() } else { HashSet::new() };
+            selecting.boxing = Some(Boxing { start, now: e.position, base, adds, moved: false, seen: seen.clone() });
+            cx.notify();
+        }),
+    )
+    .child(follow)
+}
+
+fn pointer_moved<V: Sections>(
+    v: &mut V,
+    to: Point<Pixels>,
+    held: bool,
+    seen: &Seen<V::Part, V::Slot>,
+    cx: &mut Context<V>,
+) {
+    let offset = v.scrolled().offset();
+    let Some(boxing) = &mut v.selecting_mut().boxing else { return };
+    if !seen.borrow().is_beside(boxing.start) {
+        return;
+    }
+    if !held {
+        // Let go outside the window.
+        return let_go(v, seen, cx);
+    }
+    let gone = to - (boxing.start + offset);
+    boxing.moved |= gone.x.abs().max(gone.y.abs()) > px(SLACK);
+    if !boxing.moved {
+        return;
+    }
+    (boxing.now, boxing.seen) = (to, seen.clone());
+    take_in(v);
+    scroll_at_edge(v, cx);
+    cx.notify();
+}
+
+/// Selects what the box touches, with what it adds to.
+fn take_in<V: Sections>(v: &mut V) {
+    let offset = v.scrolled().offset();
+    let selecting = v.selecting_mut();
+    let Some(boxing) = &selecting.boxing else { return };
+    let area = corners(boxing.start, boxing.now - offset);
+    let seen = boxing.seen.borrow();
+    let touched = seen.tiles.iter().filter(|(b, _)| b.intersects(&area)).map(|(_, copy)| copy);
+    let copies: HashSet<_> = boxing.base.iter().chain(touched).cloned().collect();
+    selecting.anchor = selecting.anchor.take().filter(|anchor| copies.contains(anchor));
+    drop(seen);
+    selecting.copies = copies;
+}
+
+/// How far the box's pointer scrolls now.
+fn speed<V: Sections>(v: &V, cx: &App) -> f32 {
+    let Some(boxing) = v.selecting().boxing.as_ref().filter(|boxing| boxing.moved) else { return 0. };
+    let view = v.scrolled().bounds();
+    scroll_speed(f32::from(boxing.now.y), (f32::from(view.top()), f32::from(view.bottom())), crate::zoom::get(cx))
+}
+
+/// Scrolls on while the box's pointer is near an edge, moving or not.
+fn scroll_at_edge<V: Sections>(v: &mut V, cx: &mut Context<V>) {
+    if speed(v, cx) == 0. {
+        v.selecting_mut().scrolling = None;
+        return;
+    }
+    if v.selecting().scrolling.is_some() {
+        return;
+    }
+    v.selecting_mut().scrolling = Some(cx.spawn(async move |this, cx| {
+        loop {
+            cx.background_executor().timer(TICK).await;
+            let Ok(true) = this.update(cx, |v, cx| {
+                let by = speed(v, cx);
+                let scroll = v.scrolled().clone();
+                let was = scroll.offset();
+                let y = (was.y - px(by)).clamp(-scroll.max_offset().y.max(px(0.)), px(0.));
+                if by == 0. {
+                    return false;
+                }
+                if y != was.y {
+                    scroll.set_offset(point(was.x, y));
+                    take_in(v);
+                    cx.notify();
+                }
+                true
+            }) else {
+                break;
+            };
+        }
+    }));
+}
+
+/// The button went up: the box is done; a press that never became one was
+/// a click on an empty spot.
+fn let_go<V: Sections>(v: &mut V, seen: &Seen<V::Part, V::Slot>, cx: &mut Context<V>) {
+    let selecting = v.selecting_mut();
+    if selecting.boxing.as_ref().is_none_or(|boxing| !seen.borrow().is_beside(boxing.start)) {
+        return;
+    }
+    selecting.scrolling = None;
+    if let Some(boxing) = selecting.boxing.take()
+        && !boxing.moved
+        && !boxing.adds
+    {
+        selecting.clear();
+    }
+    cx.notify();
+}
+
+/// "7 cards selected", over the bottom of the view.
+pub(crate) fn count_line<V: Sections>(v: &V, cx: &App) -> Option<Div> {
+    line(v.selecting().len(), cx)
+}
+
+/// What a builder's hint says of selecting, with this platform's keys.
+pub(crate) fn hint() -> String {
+    let (shift, add) = (crate::keys::label("shift"), crate::keys::label("secondary"));
+    format!("Click a card to select it, with {shift} or {add} several, or drag a box around them")
+}
+
+/// The line that `n` cards are selected; it takes no room and no clicks.
+pub(crate) fn line(n: usize, cx: &App) -> Option<Div> {
+    let c = theme::colors(cx);
+    let text = crate::ui::count(n, "card selected", "cards selected");
+    let pill = div()
+        .debug_selector(|| "cards-selected".into())
+        .px_2()
+        .py_0p5()
+        .rounded(pt(5.))
+        .border_1()
+        .border_color(c.text_accent)
+        .bg(c.panel_background)
+        .text_color(c.text)
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .shadow_md()
+        .child(text);
+    (n > 0).then(|| div().absolute().left_0().right_0().bottom(pt(10.)).flex().justify_center().child(pill))
+}
+
+/// The blue outline of a selected card, with a little of the blue over it:
+/// more over one that is `covered`, of which only a strip shows.
+pub(crate) fn outline(radius: Pixels, covered: bool, cx: &App) -> Div {
+    let blue = theme::colors(cx).text_accent;
+    let over = blue.opacity(if covered { 0.25 } else { 0.08 });
+    div().absolute().inset_0().rounded(radius).border_2().border_color(blue).bg(over)
+}
+
+/// Does `act` for a menu item, its error shown in the view.
+pub(crate) fn act<V: Sections>(
+    this: &WeakEntity<V>,
+    act: impl Fn(&mut V, &mut Context<V>) -> anyhow::Result<()> + 'static,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let this = this.clone();
+    move |_, _, cx| {
+        this.update(cx, |v, cx| {
+            v.acting();
+            let result = act(v, cx);
+            done(v, result, cx);
+        })
+        .ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Selecting, scroll_speed};
+
+    #[test]
+    fn a_box_scrolls_near_the_edges_faster_the_nearer() {
+        let at = |y: f32| scroll_speed(y, (100., 900.), 1.);
+        assert_eq!((at(140.), at(500.), at(860.)), (0., 0., 0.));
+        assert_eq!((at(120.), at(880.)), (-12., 12.));
+        assert_eq!((at(20.), at(2000.)), (-24., 24.), "past the edge no faster than at it");
+    }
+
+    #[test]
+    fn a_copy_more_or_less_leaves_the_same_cards_selected() {
+        let mut selecting = Selecting::default();
+        selecting.set(vec![(true, 'a', 0), (true, 'a', 3), (true, 'b', 3), (false, 'a', 3)]);
+        selecting.stepped(true, &'a', 1, false);
+        assert!(selecting.has(true, &'a', 0) && selecting.has(true, &'a', 2) && selecting.len() == 4);
+        selecting.stepped(true, &'a', 2, false);
+        assert!(!selecting.has(true, &'a', 2) && selecting.len() == 3);
+        selecting.stepped(false, &'a', 0, true);
+        assert!(selecting.has(false, &'a', 4) && selecting.has(true, &'b', 3));
+    }
+}

@@ -227,6 +227,9 @@ Filters tab and "View: Clear Filters" clears both.
 - ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
 - ⌘W: close the Play Mode window; everything in it is saved.
 - D during picks: hide or show the deck and statistics.
+- In the deck area, click, ⌘-click, ⇧-click, ⌘A or a box from an empty spot
+  selects cards ([as in a deck](play-mode.md#selecting-several-cards)); drag one
+  to move them all; Escape selects none; ⌘C copies them as a deck list.
 - ⌘Z and ⌘⇧Z: undo and redo changes in the deck area, never a pick.
 - 1, 2, 3 in Arena: select a card without picking it. Escape clears the selection.
 - Enter: pick the selected card for the main deck. Shift+Enter: sideboard.
@@ -291,6 +294,14 @@ work as in a set, and:
   another pane. Drag a copy within its section (a sorted section becomes
   Columns), anywhere in a Free section, or to another section.
 - Double-click a card: that copy between the main deck and the sideboard
-  (from the cards of interest, to the main deck). Delete removes the copy
-  under the pointer. Right-click a card, a deck or a collection for
+  (from the cards of interest, to the main deck). Delete removes the
+  selected cards, or with none selected the copy under the pointer.
+  Right-click a card, a column's heading, a deck or a collection for
   everything else.
+- Select [several cards](play-mode.md#selecting-several-cards): click, ⌘-click
+  (Ctrl) to add or take one, ⇧-click for a range, drag a box from an empty
+  spot; ⌘A selects the section, Escape none. Drag one to move them all.
+  ⌘C, ⌘X and ⌘V copy, cut and paste them between decks.
+- In a collection's Cards overview the same, over its cards: double-click or
+  Enter opens a card, the arrows move the selection (with ⇧ they stretch it),
+  ⌘C copies the cards to paste into a deck.

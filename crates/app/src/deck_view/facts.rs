@@ -501,6 +501,7 @@ impl DeckView {
 
     pub(super) fn builder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let z = crate::zoom::get(cx);
+        select::new_pass(self);
         // The deck area's padding and its panels'.
         let available = self.room(window) - 2. * 16. * z - 2. * 12. * z - 4.;
         let mut scroll = stack().p_4().gap_3();
@@ -516,6 +517,7 @@ impl DeckView {
             .overflow_y_scroll()
             .track_scroll(&self.deck_scroll)
             .child(scroll.child(div().h(pt(24.))));
+        let middle = select::surface(self, middle, cx);
         div()
             .flex()
             .flex_col()

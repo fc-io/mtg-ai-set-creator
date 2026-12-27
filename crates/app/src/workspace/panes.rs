@@ -246,6 +246,7 @@ impl Workspace {
                     deck.focus_handle(cx).focus(window, cx);
                 }
             }
+            Some(TabItem::FormatCards(view)) => view.focus_handle(cx).focus(window, cx),
             _ => self.focus_handle.focus(window, cx),
         }
         cx.notify();

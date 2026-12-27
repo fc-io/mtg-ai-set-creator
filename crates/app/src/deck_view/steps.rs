@@ -40,6 +40,7 @@ impl DeckView {
         }
         open.counts = Counts::of(&open.deck);
         open.dirty = true;
+        self.selecting.clear();
         self.error = self.save_error.is_some().then(|| self.error.take()).flatten();
         self.schedule_save(cx);
         cx.notify();
