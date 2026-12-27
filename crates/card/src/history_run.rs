@@ -192,7 +192,7 @@ fn fetch_into(mut command: Command, input: String, stall: Duration) -> anyhow::R
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let start = Instant::now();
     let most = deadline().map_or(start + FETCH_MOST, |deadline| deadline.min(start + FETCH_MOST));
-    let mut child = command.spawn().context("couldn't run git")?;
+    let mut child = command.spawn().with_context(crate::git_check::not_started)?;
     let mut stdin = child.stdin.take().context("no stdin")?;
     let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
     let mut stderr = child.stderr.take().context("no stderr")?;
@@ -405,7 +405,7 @@ pub(super) fn run_until(
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command.spawn().context("couldn't run git")?;
+    let mut child = command.spawn().with_context(crate::git_check::not_started)?;
     if let Some(input) = input {
         feed(&mut child, input);
     }

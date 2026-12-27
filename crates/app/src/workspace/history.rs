@@ -96,6 +96,7 @@ impl Workspace {
         self.history_first_change = None;
         self.history_agent = None;
         self.history_logs = Default::default();
+        self.history_error = None;
         self.history = match History::open(root) {
             Ok(history) => {
                 let history = Arc::new(Mutex::new(history));
@@ -104,7 +105,10 @@ impl Workspace {
                 Some(history)
             }
             Err(err) => {
-                self.notice = Some(format!("No history for this set: {err:#}").into());
+                // Said once the set is open (`open_claimed`) and by the
+                // history's pages.
+                eprintln!("mtg-ai-set-creator: no history: {err:#}");
+                self.history_error = Some(format!("{err:#}"));
                 None
             }
         };

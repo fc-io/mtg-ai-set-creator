@@ -219,7 +219,11 @@ impl Workspace {
     pub(super) fn share_to(&mut self, url: String, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
         let root = self.dialog_root().unwrap_or_else(|| self.root(cx));
         let Some(history) = self.history_of(&root) else {
-            let why = self.sync_kind().say("This set has no history to share");
+            // No history without git: what is missing and how to get it.
+            let why = match crate::git_notice::no_sharing(cx) {
+                Some(git) => git.told(),
+                None => self.sync_kind().say(&format!("This set has no history to share. {}", self.why_no_history())),
+            };
             dialog.update(cx, |dialog, cx| dialog.shared(Err(why), cx));
             return;
         };

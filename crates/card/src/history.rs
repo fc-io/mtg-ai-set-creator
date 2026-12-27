@@ -404,7 +404,7 @@ impl History {
         let history = History { root: root.to_path_buf(), git_dir, shared: false, partial: false, origin: None };
         if !history.git_dir.join("HEAD").exists() {
             std::fs::create_dir_all(&history.git_dir)?;
-            let output = crate::platform::command("git")
+            let output = crate::platform::command(crate::git_check::program())
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env_remove("GIT_DIR")
@@ -412,7 +412,7 @@ impl History {
                 .args(["init", "-q", "--bare", "--initial-branch=main"])
                 .arg(&history.git_dir)
                 .output()
-                .context("couldn't run git")?;
+                .with_context(crate::git_check::not_started)?;
             if !output.status.success() {
                 bail!("git init failed: {}", String::from_utf8_lossy(&output.stderr).trim());
             }
@@ -544,12 +544,15 @@ impl History {
         // left to end ([`run::run_until`]): never named as in the way.
         let at_work = if reads(args) { AtWork::none() } else { self.at_work() };
         match (deadline(), input) {
-            (None, None) => command.output().context("couldn't run git"),
+            (None, None) => command.output().with_context(crate::git_check::not_started),
             (None, Some(input)) => {
-                let mut child =
-                    command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("couldn't run git")?;
+                let mut child = command
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .with_context(crate::git_check::not_started)?;
                 run::feed(&mut child, input);
-                child.wait_with_output().context("couldn't run git")
+                child.wait_with_output().with_context(crate::git_check::not_started)
             }
             (Some(deadline), input) => run_until(command, args, deadline, at_work, input),
         }
@@ -1069,7 +1072,7 @@ impl History {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .context("couldn't run git")?;
+            .with_context(crate::git_check::not_started)?;
         let mut stdin = child.stdin.take().context("no stdin")?;
         let input = input.to_string();
         let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
@@ -1133,7 +1136,7 @@ impl History {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .context("couldn't run git")?;
+            .with_context(crate::git_check::not_started)?;
         let mut stdin = child.stdin.take().context("no stdin")?;
         let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
         let output = child.wait_with_output()?;

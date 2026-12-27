@@ -59,7 +59,8 @@ other people's changes; get a newer one from Git's own PPA:
 sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git
 ```
 
-After installing Git, restart the app.
+The app says so when Git is missing or too old, with your distro's command
+to copy, and goes on by itself once it is there: no restart needed.
 
 ## AppImage
 

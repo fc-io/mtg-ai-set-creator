@@ -215,6 +215,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   (prefilled with who has the original's)
   ([github.md](github.md#duplicating-a-set)). New Card (`⌘N`) is in the
   Set menu.
+- Without Git, or with one too old to share, a notice below the panes says
+  what waits for it and how to get it on your computer; the history starts
+  by itself once it is there ([github.md](github.md#install-git)).
 - Every set keeps its own history (a git repository in `<set>/.mtg/`):
   a commit a few seconds after each burst of edits, undo of an agent
   reply, and a History view on every text tab (cards, `set.toml`, the

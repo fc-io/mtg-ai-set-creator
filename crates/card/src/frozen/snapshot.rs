@@ -76,7 +76,7 @@ fn reading(history: &History) -> Command {
 }
 
 fn read(history: &History, args: &[&str]) -> Result<String> {
-    let output = reading(history).args(args).output().context("couldn't run git")?;
+    let output = reading(history).args(args).output().with_context(crate::git_check::not_started)?;
     crate::git::check(output, args.first().unwrap_or(&""))
 }
 
@@ -589,7 +589,7 @@ fn write_blobs<'a>(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .context("couldn't run git")?;
+        .with_context(crate::git_check::not_started)?;
     let mut stdin = child.stdin.take().context("no stdin")?;
     let input: String = entries.iter().map(|entry| format!("{}\n", entry.oid)).collect();
     let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));

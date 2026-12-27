@@ -65,6 +65,8 @@ pub struct NewsView {
     /// How many days back the tab lists.
     pub span: i64,
     loaded: bool,
+    /// Why the history couldn't be read.
+    failed: Option<String>,
     /// The kinds' groups expanded past their first few lines, by day
     /// number, kind and group, while the tab is open.
     expanded: HashSet<(i64, ItemKind, Group)>,
@@ -187,6 +189,7 @@ impl NewsView {
             news: News::default(),
             span: card::news::DAYS,
             loaded: false,
+            failed: None,
             expanded: HashSet::new(),
             names: HashMap::new(),
             scroll: ScrollHandle::new(),
@@ -240,7 +243,14 @@ impl NewsView {
     pub fn set_news(&mut self, news: News, cx: &mut Context<Self>) {
         self.news = news;
         self.loaded = true;
+        self.failed = None;
         self.refresh_names(cx);
+        cx.notify();
+    }
+
+    /// The history can't be read: `why` shows instead of waiting.
+    pub fn set_failed(&mut self, why: String, cx: &mut Context<Self>) {
+        self.failed = Some(why);
         cx.notify();
     }
 
@@ -476,7 +486,10 @@ impl Render for NewsView {
         let rendered: Vec<Div> =
             this.news.days.iter().enumerate().map(|(dx, day)| this.render_day(dx, day, today, cx)).collect();
         let span = self.span;
+        let no_git = crate::git_notice::no_history(cx).filter(|_| self.news.days.is_empty()).cloned();
         let note = match (self.loaded, self.news.days.is_empty()) {
+            _ if no_git.is_some() => None,
+            (_, true) if self.failed.is_some() => self.failed.clone(),
             (false, _) => Some("Reading the history…".to_string()),
             (true, true) => Some(format!("Nothing changed in the last {span} days.")),
             _ => None,
@@ -503,6 +516,7 @@ impl Render for NewsView {
                             .text_color(colors.text_placeholder)
                             .child(subtitle),
                     )
+                    .children(no_git.map(|git| div().pt_5().child(crate::git_notice::help("news-git", &git, cx))))
                     .children(note.map(|note| {
                         div().pt_5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(note)
                     }))

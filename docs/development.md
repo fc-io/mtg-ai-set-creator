@@ -774,6 +774,7 @@ crates/
     │   ├── archive.rs   deleting to the archive, restoring, the Archive tab
     │   ├── archive_job.rs archiving and restoring in the background, one at a time
     │   ├── github.rs    GitHub commands, the dialog over the window, the Resolve tab
+    │   ├── git.rs       a window as git goes and comes: the history starts late, pages say why it is missing
     │   ├── sync_run.rs  when a shared set syncs, taking in the outcome, the cloud
     │   ├── sync_notice.rs a waiting conflict's banner and words, an unfinished git merge's buttons
     │   ├── print_runs.rs New Print Run…, New Boosters…, Size runs, ⌘⇧R, files kept current

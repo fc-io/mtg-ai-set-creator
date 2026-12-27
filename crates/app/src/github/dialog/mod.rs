@@ -250,6 +250,13 @@ impl GithubDialog {
         self.enter(Mode::Share, window, cx);
     }
 
+    /// Whether the dialog shares or opens (or signs in for it): git must
+    /// be able to.
+    fn needs_git(&self) -> bool {
+        let needs = |mode| matches!(mode, Mode::Share | Mode::Open);
+        needs(self.mode) || self.then.is_some_and(needs)
+    }
+
     /// Where the copy to share goes, once chosen.
     pub fn copy_target(&self) -> Option<PathBuf> {
         self.copy_to.clone()
@@ -462,7 +469,11 @@ impl GithubDialog {
         let (private, description) = (self.private, github::description(self.set.kind, &self.set.name));
         self.run(
             "Creating the repository…",
-            move |token| github::create_repo(token, &name, private, &description),
+            move |token| {
+                // Before a repository is made for it.
+                sync::git::ready()?;
+                github::create_repo(token, &name, private, &description)
+            },
             |this, repo, _, cx| this.share_to(repo, cx),
             window,
             cx,
@@ -480,7 +491,10 @@ impl GithubDialog {
         self.busy = Some("Looking up the repository…".into());
         self.error = None;
         cx.notify();
-        let task = cx.background_spawn(async move { github::get_repo(&token, &owner, &name) });
+        let task = cx.background_spawn(async move {
+            sync::git::ready()?;
+            github::get_repo(&token, &owner, &name)
+        });
         cx.spawn(async move |this, cx| {
             let repo = task.await;
             this.update(cx, |this, cx| {
@@ -563,6 +577,7 @@ impl GithubDialog {
         self.run(
             &format!("Checking your access to {owner}/{name}…"),
             move |token| {
+                sync::git::ready()?;
                 let repo = github::get_repo(token, &o, &n)?;
                 // Of one typed: a set or a format. Not known (GitHub doesn't
                 // say), it is opened as a set, as ever.

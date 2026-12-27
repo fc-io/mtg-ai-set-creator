@@ -113,6 +113,20 @@ impl Workspace {
         }
     }
 
+    /// Git can share now, and couldn't: where each shared folder stands,
+    /// and a sync of it.
+    pub(super) fn sync_again(&mut self, cx: &mut Context<Self>) {
+        for root in self.sync_roots(cx) {
+            if card::history::is_shared(&root) {
+                self.sync_of_mut(&root).problem = None;
+                self.check_access(&root, cx);
+                if auto_sync() {
+                    self.schedule_sync(&root, Duration::from_secs(1), cx);
+                }
+            }
+        }
+    }
+
     /// The shared folders, to sync a last time without the window: each
     /// one's work.
     fn last_syncs(&self, cx: &App) -> Vec<(PathBuf, impl FnOnce() -> Outcome + Send + 'static + use<>)> {
@@ -377,6 +391,10 @@ impl Workspace {
             (label, colors.text_muted, tip)
         } else if !shared {
             ("☁ Share".into(), colors.text_placeholder, kind.say("Share this set on GitHub to work on it with others"))
+        } else if let Some(git) = crate::git_notice::no_sharing(cx) {
+            let label =
+                if matches!(git, card::git_check::Git::Old(_)) { "⚠ Git is too old" } else { "⚠ Git needed" };
+            (label.into(), warn, format!("{} Click for what to do", git.headline()))
         } else if state.running {
             ("⟳ Syncing…".into(), colors.text_muted, "Syncing with GitHub".into())
         } else if let Some(op) = status.unfinished {
@@ -510,7 +528,10 @@ impl Workspace {
     pub(super) fn sync_clicked(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.sync_of(root);
         let status = &state.status;
-        if self.copy_status(root).is_some() {
+        if crate::git_notice::no_sharing(cx).is_some() {
+            // It says what is missing, and how to get it.
+            self.github_dialog_on(Mode::Share, Some(root), window, cx);
+        } else if self.copy_status(root).is_some() {
             self.turn_on_syncing(root, window, cx);
         } else if let Some(op) = status.unfinished {
             self.github_dialog_on(Mode::Unfinished(op), Some(root), window, cx);

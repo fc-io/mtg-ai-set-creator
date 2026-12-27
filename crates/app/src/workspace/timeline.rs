@@ -55,7 +55,7 @@ impl Workspace {
         cx.defer(move |cx| {
             agent.update(cx, |agent, cx| agent.refresh_memory(cx)).ok();
         });
-        let Some(history) = self.history.clone() else { return };
+        let Some(history) = self.history.clone() else { return self.history_failed(self.why_no_history(), cx) };
         let views: Vec<_> = self
             .all_items()
             .filter_map(|tab| match tab {
@@ -67,11 +67,20 @@ impl Workspace {
             return;
         };
         let task = cx.background_spawn(async move {
-            let history = history.lock().ok()?;
-            history.log(0, limit + 1).ok()
+            let history = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+            history.log(0, limit + 1)
         });
         cx.spawn(async move |_, cx| {
-            let Some(mut commits) = task.await else { return };
+            let mut commits = match task.await {
+                Ok(commits) => commits,
+                Err(err) => {
+                    let why = format!("The history can't be read: {err:#}");
+                    for view in views {
+                        view.update(cx, |view, cx| view.set_failed(why.clone(), cx));
+                    }
+                    return;
+                }
+            };
             let more = commits.len() > limit;
             commits.truncate(limit);
             for view in views {

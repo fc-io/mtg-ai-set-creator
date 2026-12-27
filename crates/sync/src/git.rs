@@ -15,27 +15,20 @@ use anyhow::{Context as _, bail};
 use base64::Engine as _;
 use card::git::check;
 
-/// What to tell a user whose computer has no git.
-#[cfg(target_os = "macos")]
-pub const NO_GIT: &str = "Git isn't installed. Install Apple's Command Line Tools: open Terminal and run \
-     `xcode-select --install`, then try again.";
-/// What to tell a user whose computer has no git.
-#[cfg(windows)]
-pub const NO_GIT: &str = "Git isn't installed. Install Git for Windows from https://git-scm.com/download/win \
-     (or run `winget install Git.Git`), then restart the app.";
-/// What to tell a user whose computer has no git.
-#[cfg(not(any(target_os = "macos", windows)))]
-pub const NO_GIT: &str = "Git isn't installed. Install it with your package manager (`sudo apt install git`, \
-     `sudo dnf install git`), then try again.";
+/// What to tell a user whose git didn't start: none is installed, and how
+/// to get one (`card::git_check`).
+pub fn no_git() -> String {
+    match card::git_check::installed() {
+        true => card::git_check::not_started(),
+        false => card::git_check::check().told(),
+    }
+}
 
-/// Whether a working git is installed (macOS's `/usr/bin/git` is a stub
-/// until the Command Line Tools are).
-pub fn available() -> bool {
-    card::platform::command("git")
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .is_ok_and(|output| output.status.success())
+/// Whether this computer's git can share: else an error saying what is
+/// wrong, which version is needed and how to get it. Asked before anything
+/// is made on GitHub, uploaded or merged. Off the UI thread.
+pub fn ready() -> anyhow::Result<()> {
+    card::git_check::check_sharing()
 }
 
 /// A GitHub token, for fetching, pushing and cloning over HTTPS.
@@ -138,7 +131,7 @@ pub fn command(token: Option<&Token>) -> Command {
 
 /// Runs `command`; its stdout, or an error with its stderr.
 pub fn output(mut command: Command, what: &str) -> anyhow::Result<String> {
-    let output = command.output().with_context(|| NO_GIT.to_string())?;
+    let output = command.output().with_context(no_git)?;
     check(output, what)
 }
 
@@ -186,7 +179,7 @@ impl Repo {
 
     /// Runs git with `args`; the whole output, success or not.
     pub fn run(&self, args: &[&str]) -> anyhow::Result<Output> {
-        self.command(None).args(args).output().with_context(|| NO_GIT.to_string())
+        self.command(None).args(args).output().with_context(no_git)
     }
 
     /// Runs git with `args`; its stdout, or an error with its stderr.
@@ -200,7 +193,7 @@ impl Repo {
     pub fn git_auth(&self, token: Option<&Token>, args: &[&str]) -> anyhow::Result<String> {
         let mut command = command(token);
         command.env("GIT_DIR", &self.git_dir).env("GIT_WORK_TREE", &self.root).current_dir(&self.root);
-        let output = command.args(args).output().with_context(|| NO_GIT.to_string())?;
+        let output = command.args(args).output().with_context(no_git)?;
         check(output, args.first().unwrap_or(&""))
     }
 
@@ -212,7 +205,7 @@ impl Repo {
         for (key, value) in env {
             command.env(key, value);
         }
-        let mut child = command.spawn().with_context(|| NO_GIT.to_string())?;
+        let mut child = command.spawn().with_context(no_git)?;
         let mut stdin = child.stdin.take().expect("piped stdin");
         let input = input.to_vec();
         let writer = std::thread::spawn(move || stdin.write_all(&input));
@@ -269,7 +262,7 @@ impl Repo {
         }
         let mut command = self.command(None);
         command.args(["cat-file", "--batch"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = command.spawn().with_context(|| NO_GIT.to_string())?;
+        let mut child = command.spawn().with_context(no_git)?;
         let mut stdin = child.stdin.take().expect("piped stdin");
         let input: String = oids.iter().map(|oid| format!("{oid}\n")).collect();
         let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));

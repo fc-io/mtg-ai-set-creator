@@ -29,6 +29,10 @@ mod safety;
 #[path = "links_tests.rs"]
 mod links;
 
+#[cfg(unix)]
+#[path = "git_check_tests.rs"]
+mod git_check;
+
 /// Tests only: writes `text` at `path` as a program (mode 755), through a
 /// child, never this process: a file this process has open for writing
 /// is inherited by whatever another test's thread starts at that moment,

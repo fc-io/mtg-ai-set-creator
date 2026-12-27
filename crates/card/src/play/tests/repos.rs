@@ -368,3 +368,60 @@ fn a_decks_past_goes_along_to_another_format_and_stays_out_of_a_shared_one() {
     let all: Vec<String> = history.log(0, 100).unwrap().into_iter().map(|c| c.entry.message).collect();
     assert_eq!(all.iter().filter(|m| m.starts_with("Bring in")).count(), 1, "{all:?}");
 }
+
+/// Without git the move to a repository per format waits; decks saved
+/// meanwhile are plain files. Opened again once git is there, the move is
+/// made with every format's past, and what was saved meanwhile is the
+/// person's next commit.
+#[cfg(unix)]
+#[test]
+fn a_move_put_off_for_lack_of_git_is_made_once_it_is_there() {
+    use crate::git_check::{self, Git, StandIn};
+    let (dir, root) = old();
+    let deck = root.join("formats").join(NORDIC).join("decks/burn.toml");
+    {
+        let bin = dir.path().join("no-git");
+        std::fs::create_dir(&bin).unwrap();
+        let _computer = StandIn::with_path(&bin);
+        assert_eq!(git_check::check(), Git::Missing);
+        let before = all_files(&root);
+        let library = Library::open(&root).expect("the library opens without git");
+        assert_eq!(all_files(&root), before);
+        assert!(!super::super::repos::has_own(&library.format_dir(NORDIC)), "the move waits");
+        let text = std::fs::read_to_string(&deck).unwrap();
+        std::fs::write(&deck, format!("{text}\n# without git\n")).unwrap();
+        let err = format!("{:#}", library.commit(None).unwrap_err());
+        assert!(err.contains("Git isn't installed"), "{err}");
+    }
+    let library = Library::open(&root).unwrap();
+    library.commit(None).unwrap();
+    assert!(super::super::repos::has_own(&library.format_dir(NORDIC)), "moved now");
+    assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
+    let burn = versions(&library, NORDIC, "decks/burn.toml");
+    assert_eq!(burn.last().map(String::as_str), Some("Create deck Burn"), "its past came along: {burn:?}");
+    assert!(text_at(&library, NORDIC, "decks/burn.toml", 0).contains("# without git"));
+    assert!(std::fs::read_to_string(&deck).unwrap().contains("# without git"));
+}
+
+/// A new library made without git: its decks are recorded once it comes.
+#[cfg(unix)]
+#[test]
+fn a_library_made_without_git_gets_its_history_later() {
+    use crate::git_check::StandIn;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("play");
+    let folder = {
+        let _computer = StandIn::with_path(dir.path());
+        let library = Library::open(&root).unwrap();
+        let folder = library.new_format(&[], Some("Kitchen")).unwrap().folder;
+        let decks = library.format_dir(&folder).join("decks");
+        std::fs::create_dir_all(&decks).unwrap();
+        std::fs::write(decks.join("Burn.toml"), "name = \"Burn\"\n").unwrap();
+        folder
+    };
+    let library = Library::open(&root).unwrap();
+    library.commit(None).unwrap();
+    assert!(library.pending().unwrap().is_empty());
+    assert_eq!(versions(&library, &folder, "decks/Burn.toml").len(), 1);
+    assert!(!messages(&library).is_empty());
+}

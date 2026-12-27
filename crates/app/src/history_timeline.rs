@@ -34,6 +34,8 @@ pub struct HistoryTimeline {
     more: bool,
     pub limit: usize,
     loaded: bool,
+    /// Why the history couldn't be read.
+    failed: Option<String>,
     text: crate::selectable::Pane,
 }
 
@@ -52,6 +54,7 @@ impl HistoryTimeline {
             more: false,
             limit: PAGE,
             loaded: false,
+            failed: None,
             text: crate::selectable::Pane::new(cx),
         }
     }
@@ -64,6 +67,13 @@ impl HistoryTimeline {
         self.commits = commits;
         self.more = more;
         self.loaded = true;
+        self.failed = None;
+        cx.notify();
+    }
+
+    /// The history can't be read: `why` shows instead of waiting.
+    pub fn set_failed(&mut self, why: String, cx: &mut Context<Self>) {
+        self.failed = Some(why);
         cx.notify();
     }
 }
@@ -178,12 +188,16 @@ impl Render for HistoryTimeline {
                     .min_h_0()
                     .overflow_y_scroll()
                     .when(empty, |el| {
+                        if let Some(git) = crate::git_notice::no_history(cx) {
+                            return el.child(div().p_4().child(crate::git_notice::help("timeline-git", git, cx)));
+                        }
+                        let text = match &self.failed {
+                            Some(why) => why.clone(),
+                            None if self.loaded => "No history yet".into(),
+                            None => "Loading…".into(),
+                        };
                         el.child(
-                            div()
-                                .p_4()
-                                .text_size(theme::TEXT_UI_SIZE)
-                                .text_color(colors.text_placeholder)
-                                .child(if self.loaded { "No history yet" } else { "Loading…" }),
+                            div().p_4().text_size(theme::TEXT_UI_SIZE).text_color(colors.text_placeholder).child(text),
                         )
                     })
                     .child(self.text.region(div().id("timeline-commits").children(rows)))

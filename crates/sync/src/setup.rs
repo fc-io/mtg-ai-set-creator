@@ -85,9 +85,7 @@ pub fn github_url(owner: &str, name: &str) -> String {
 /// `.mtg/history.git`, if its history moved, to be put in the Trash.
 pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identity) -> anyhow::Result<Option<PathBuf>> {
     card::magic_set::check_shareable(root)?;
-    if !git::available() {
-        bail!(git::NO_GIT);
-    }
+    git::ready()?;
     if let Some(outer) = enclosing_repo(root) {
         if Kind::of(root) == Some(Kind::Format) {
             bail!(
@@ -182,9 +180,7 @@ pub fn turn_on(root: &Path, history: &Mutex<History>, identity: &Identity) -> an
 /// [`turn_on`] with `origin` at `url` (tests: a local bare repository).
 pub fn turn_on_with(root: &Path, history: &Mutex<History>, url: &str, identity: &Identity) -> anyhow::Result<()> {
     card::magic_set::check_shareable(root)?;
-    if !git::available() {
-        bail!(git::NO_GIT);
-    }
+    git::ready()?;
     let repo = Repo::new(root);
     match repo.git(&["symbolic-ref", "--quiet", "--short", "HEAD"]) {
         Ok(branch) if branch.trim() == BRANCH => {}
@@ -270,9 +266,7 @@ pub fn clone_with(
     on_progress: &mut dyn FnMut(Progress),
     cancel: &AtomicBool,
 ) -> anyhow::Result<Repo> {
-    if !git::available() {
-        bail!(git::NO_GIT);
-    }
+    git::ready()?;
     if dest.exists() && std::fs::read_dir(dest)?.next().is_some() {
         bail!("{} isn't empty", dest.display());
     }
@@ -354,6 +348,7 @@ pub fn copy_target_free(to: &Path) -> bool {
 /// as it was. The copy's history, open on its `.git`.
 pub fn share_copy(from: &Path, to: &Path, url: &str, identity: &Identity) -> anyhow::Result<Mutex<History>> {
     card::magic_set::check_shareable(from)?;
+    git::ready()?;
     copy_set(from, to)?;
     let history = Mutex::new(History::open(to).context("couldn't open the copy's history")?);
     if let Some(old) = share(to, &history, url, identity)? {
@@ -373,6 +368,7 @@ pub fn share_duplicate(root: &Path, url: &str, identity: &Identity) -> anyhow::R
     if root.join(".git").exists() || root.join(history::APP_DIR).exists() {
         bail!("{} isn't a fresh duplicate", root.display()); // slash-ok: a real path, shown as is
     }
+    git::ready()?;
     let history = Mutex::new(History::open(root).context("couldn't start the copy's history")?);
     if let Some(old) = share(root, &history, url, identity)? {
         // The history lives in .git now; this one was only just made.

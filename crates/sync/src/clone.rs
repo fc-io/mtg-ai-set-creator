@@ -148,7 +148,7 @@ fn missing_blobs(repo: &Repo) -> anyhow::Result<Vec<String>> {
 fn input_output(mut command: Command, input: Vec<u8>) -> anyhow::Result<String> {
     use std::io::Write as _;
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-    let mut child = command.spawn().with_context(|| git::NO_GIT.to_string())?;
+    let mut child = command.spawn().with_context(git::no_git)?;
     let mut stdin = child.stdin.take().context("no stdin")?;
     let writer = std::thread::spawn(move || stdin.write_all(&input));
     let output = child.wait_with_output()?;
@@ -175,7 +175,7 @@ fn run(
     // (git-remote-https, index-pack).
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command.spawn().with_context(|| git::NO_GIT.to_string())?;
+    let mut child = command.spawn().with_context(git::no_git)?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         std::thread::spawn(move || stdin.write_all(input.as_bytes()));
     }

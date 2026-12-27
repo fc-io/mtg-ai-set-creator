@@ -171,7 +171,7 @@ fn excludes_file() -> OsString {
 /// written and writes paths unquoted. Callers add the repository and
 /// what else they need.
 pub fn command() -> Command {
-    let mut command = crate::platform::command("git");
+    let mut command = crate::platform::command(crate::git_check::program());
     #[cfg(any(test, feature = "local-remotes"))]
     TEST_ENV.with(|env| {
         for (name, value) in env.borrow().iter() {
@@ -323,6 +323,15 @@ fn default_path() -> OsString {
     } else {
         OsString::from("/usr/bin:/bin")
     }
+}
+
+/// The PATH git is looked for on ([`crate::git_check`]): the person's, or
+/// the system's programs without one.
+pub(crate) fn path() -> Option<OsString> {
+    let rooted = |path: &OsString| {
+        std::env::split_paths(path).any(|dir| !entry_from_the_folder(&dir.to_string_lossy(), cfg!(windows)))
+    };
+    Some(env_var("PATH").filter(rooted).unwrap_or_else(default_path))
 }
 
 /// Whether the person's environment names the ssh git runs: a
@@ -500,8 +509,8 @@ pub fn check(output: Output, what: &str) -> anyhow::Result<String> {
 /// child, never this process: a file this process has open for writing
 /// is inherited by whatever another test's thread starts at that moment,
 /// and running it then fails with "Text file busy" on Linux.
-#[cfg(all(test, unix))]
-pub(crate) fn write_program(path: &std::path::Path, text: &str) {
+#[cfg(all(any(test, feature = "local-remotes"), unix))]
+pub fn write_program(path: &std::path::Path, text: &str) {
     use std::io::Write as _;
     let mut writer = std::process::Command::new("/bin/sh")
         .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])

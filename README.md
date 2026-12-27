@@ -255,8 +255,9 @@ your computer (version 2.38 or newer, best 2.45 or newer):
   ([Install on Linux](docs/install-linux.md#git))
 
 Without it you can still make, draw, print and play cards, but the app
-keeps no history and can't share, and you don't get Set News. If you
-install Git later, restart the app.
+keeps no history and can't share, and you don't get Set News. The app
+tells you when it is missing or too old and how to get it, and goes on by
+itself once it is there.
 
 ### Windows
 

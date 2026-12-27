@@ -46,7 +46,7 @@ impl Workspace {
 
     /// Reads the days the open News tabs list, off the main thread.
     pub(super) fn load_news(&mut self, cx: &mut Context<Self>) {
-        let Some(history) = self.history.clone() else { return };
+        let Some(history) = self.history.clone() else { return self.history_failed(self.why_no_history(), cx) };
         let views: Vec<_> = self
             .all_items()
             .filter_map(|tab| match tab {
@@ -65,8 +65,8 @@ impl Workspace {
             let today = card::news::local_day(now, &offset);
             let start = (today - span + 1) * 86_400;
             let since = start - offset(start);
-            let history = history.lock().ok()?;
-            let commits = card::news::load(&history, since).ok()?;
+            let history = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+            let commits = card::news::load(&history, since)?;
             let mut days = card::news::days(&commits, offset);
             card::news::fill_fields(&history, &mut days);
             card::news::fill_titles(&history, &mut days);
@@ -78,12 +78,15 @@ impl Workspace {
                 .into_iter()
                 .filter_map(|entry| Some((entry.original, entry.card?)))
                 .collect();
-            Some(News { days, archived, older, partial })
+            Ok::<_, anyhow::Error>(News { days, archived, older, partial })
         });
         cx.spawn(async move |_, cx| {
-            let Some(news) = task.await else { return };
+            let news = task.await.map_err(|err| format!("The history can't be read: {err:#}"));
             for view in views {
-                view.update(cx, |view, cx| view.set_news(news.clone(), cx));
+                view.update(cx, |view, cx| match &news {
+                    Ok(news) => view.set_news(news.clone(), cx),
+                    Err(why) => view.set_failed(why.clone(), cx),
+                });
             }
         })
         .detach();

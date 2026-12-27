@@ -28,6 +28,8 @@ mod dialog;
 #[cfg(test)]
 mod folder_tests;
 mod folders;
+#[cfg(all(test, unix))]
+mod git_tests;
 mod import;
 #[cfg(test)]
 mod import_tests;
@@ -180,8 +182,9 @@ impl Workspace {
         self.refresh_entries_from(cx);
         // The library's own (sets.toml, games); each format's is
         // [`Self::histories`]'.
-        if let Ok(history) = card::history::History::open(&root) {
-            self.history = Some(Arc::new(std::sync::Mutex::new(history)));
+        match card::history::History::open(&root) {
+            Ok(history) => self.history = Some(Arc::new(std::sync::Mutex::new(history))),
+            Err(err) => self.history_error = Some(format!("{err:#}")),
         }
         self.github_project_opened(cx);
         self.agent.update(cx, |agent, cx| {

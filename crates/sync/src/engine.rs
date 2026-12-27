@@ -326,6 +326,9 @@ fn housekeep(repo: &Repo) {
 }
 
 fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: bool) -> anyhow::Result<Outcome> {
+    if !card::git_check::installed() {
+        bail!(git::no_git());
+    }
     if repo.config("remote.origin.url").is_none() {
         bail!("this set isn't shared yet");
     }
@@ -371,6 +374,9 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         // new, or holding something new (`crate::link_folders`).
         crate::link_folders::tell(repo);
     }
+    // The person's changes are recorded here. Nothing goes up or is merged
+    // with a git too old to merge, which would stop half way.
+    git::ready()?;
     let mut pulled = Vec::new();
     for _attempt in 0..3 {
         let has_remote = fetch(repo, fetch_token.as_ref())?;

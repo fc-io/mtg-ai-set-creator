@@ -43,6 +43,7 @@ mod flag_notes;
 mod flags;
 mod folders;
 mod force_sync;
+mod git;
 mod github;
 mod goals;
 mod histories;
@@ -403,6 +404,10 @@ pub struct Workspace {
     about: Option<Entity<crate::about_dialog::AboutDialog>>,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
+    /// Why there is none, when it couldn't be opened.
+    history_error: Option<String>,
+    /// The computer's git as this window last heard of it ([`git`]).
+    git: Option<card::git_check::Git>,
     /// The card tabs' versions as last listed ([`histories`]).
     history_logs: histories::KeptLogs,
     history_idle: Option<Task<()>>,
@@ -601,6 +606,8 @@ impl Workspace {
             mse: Default::default(),
             about: None,
             history: None,
+            history_error: None,
+            git: None,
             history_logs: Default::default(),
             history_idle: None,
             history_first_change: None,
@@ -636,6 +643,7 @@ impl Workspace {
         };
         workspace._subscriptions.push(tree_moves::esc_cancels_drag(cx));
         workspace.watch_tree_focus(window, cx);
+        workspace.follow_git(window, cx);
         workspace
     }
 
@@ -691,7 +699,11 @@ impl Workspace {
         let symbol = self.migrate_set_symbol(&root, cx);
         let types = self.migrate_creature_types(&root, cx);
         let template = outside_template_notice(&card_render::template::outside_files(&root));
-        let told: Vec<String> = [migrated, keywords, goals, symbol, types, template].into_iter().flatten().collect();
+        // Without git the notice below the panes says it (`git_notice`).
+        let history = self.history_error.as_ref().filter(|_| card::git_check::installed());
+        let history = history.map(|err| format!("No history for this set: {err}"));
+        let told: Vec<String> =
+            [history, migrated, keywords, goals, symbol, types, template].into_iter().flatten().collect();
         let migrated = (!told.is_empty()).then(|| told.join(". "));
         self.archive_jobs.clear_queue();
         self.reload_archive_view(cx);

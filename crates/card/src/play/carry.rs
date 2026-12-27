@@ -210,7 +210,8 @@ fn stream(past: &Past, commits: &[Commit]) -> Vec<u8> {
 pub(super) fn git(git_dir: &Path, args: &[&str], input: &[u8]) -> Result<String> {
     let mut command: Command = crate::git::command();
     command.env("GIT_DIR", git_dir).env_remove("GIT_WORK_TREE").current_dir(git_dir).args(args);
-    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let mut child = child.with_context(crate::git_check::not_started)?;
     let mut stdin = child.stdin.take().context("no stdin")?;
     let input = input.to_vec();
     // A git that ends early says why itself.

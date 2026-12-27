@@ -106,6 +106,8 @@ fn duplicate(
         (false, _) => None,
         (true, None) => anyhow::bail!("Sign in to GitHub to share the copy"),
         (true, Some(token)) => {
+            // Before a repository is made on GitHub for it.
+            sync::git::ready()?;
             let name = sync::github::repo_name(&request.name);
             Some(sync::github::create_repo(token, &name, true, &sync::github::set_description(&request.name))?)
         }

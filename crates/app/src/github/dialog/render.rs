@@ -36,11 +36,16 @@ fn row() -> Div {
 }
 
 impl GithubDialog {
-    fn title(&self) -> &'static str {
+    fn title(&self, cx: &App) -> &'static str {
         if self.cloning.is_some() {
             return "Open from GitHub";
         }
-        match self.mode {
+        // Without a git that can share, it says so in place of signing in.
+        let mode = match self.then {
+            Some(then) if self.needs_git() && crate::git_notice::no_sharing(cx).is_some() => then,
+            _ => self.mode,
+        };
+        match mode {
             Mode::SignIn => "Sign in with GitHub",
             Mode::Share => "Share on GitHub",
             Mode::Open => "Open from GitHub",
@@ -721,6 +726,12 @@ impl Render for GithubDialog {
         let colors = theme::colors(cx);
         let body = match self.mode {
             _ if let Some(cloning) = &self.cloning => self.render_cloning(cloning, cx),
+            // Before signing in, and before anything goes to GitHub.
+            _ if self.needs_git()
+                && let Some(git) = crate::git_notice::no_sharing(cx) =>
+            {
+                crate::git_notice::help("github-git", git, cx).into_any_element()
+            }
             Mode::SignIn => self.render_sign_in(cx),
             Mode::Share => self.render_share(cx),
             Mode::Open => self.render_open(cx),
@@ -752,7 +763,9 @@ impl Render for GithubDialog {
                     .border_b_1()
                     .border_color(colors.border_variant)
                     .child(div().text_color(colors.text_muted).child("☁"))
-                    .child(div().flex_1().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(self.title()))
+                    .child(
+                        div().flex_1().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(self.title(cx)),
+                    )
                     .child(
                         Button::new("github-dialog-close")
                             .label("×")

@@ -191,6 +191,16 @@ impl CardTab {
 
     pub(super) fn render_history_view(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
+        if self.history.entries.is_empty()
+            && let Some(git) = crate::git_notice::no_history(cx)
+        {
+            return div()
+                .size_full()
+                .p_4()
+                .bg(colors.editor_background)
+                .child(crate::git_notice::help("history-git", git, cx))
+                .into_any_element();
+        }
         let now = card::archive::now();
         let selected = self.history.selected.clone();
         let rows: Vec<AnyElement> = self

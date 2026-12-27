@@ -25,8 +25,13 @@ one when you open a set.
 - **macOS**: `xcode-select --install` in Terminal
 - **Linux**: the `git` package ([install-linux.md](install-linux.md#git))
 
-Then restart the app: a set opened without Git has no history until it is
-opened again, and nothing to share ("This set has no history to share").
+The app says so when Git is missing or too old, below the panes and on
+the pages that need it, with the button or command for your computer
+(**Not Now** puts the notice away for that problem). Cards and decks are
+saved either way. Come back to the app after installing, or press **Check
+Again**: the history starts by itself, with what you changed meanwhile as
+its next version. With a Git older than 2.38 the history works, and
+sharing and syncing wait: nothing is uploaded or merged with it.
 
 ### Sign in
 

@@ -67,6 +67,10 @@ pub fn git_user_name(root: &Path) -> Option<String> {
     {
         return name;
     }
+    // Without a git, asked again later: it may come while the app runs.
+    if !card::git_check::installed() {
+        return None;
+    }
     let name = ask_git_user_name(root);
     if let (Some(stamp), Ok(mut known)) = (stamp, KNOWN.lock()) {
         known.get_or_insert_with(HashMap::new).insert(root.to_path_buf(), (stamp, name.clone()));
@@ -81,7 +85,11 @@ pub(super) static ASKED_GIT: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::
 fn ask_git_user_name(root: &Path) -> Option<String> {
     #[cfg(test)]
     ASKED_GIT.lock().unwrap().push(root.to_path_buf());
-    let output = std::process::Command::new("git").args(["config", "user.name"]).current_dir(root).output().ok()?;
+    let output = card::platform::command(card::git_check::program())
+        .args(["config", "user.name"])
+        .current_dir(root)
+        .output()
+        .ok()?;
     let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
     (output.status.success() && !name.is_empty() && name != card::history::DEFAULT_NAME).then_some(name)
 }

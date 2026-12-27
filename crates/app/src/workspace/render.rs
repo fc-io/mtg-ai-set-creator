@@ -576,6 +576,7 @@ impl Render for Workspace {
                         )
                     }),
             )
+            .children(crate::git_notice::banner(cx))
             .children(self.render_conflict_banner(cx))
             .children(self.render_copy_banner(cx))
             .children(self.render_links_banner(cx))

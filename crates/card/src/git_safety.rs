@@ -70,7 +70,7 @@ pub fn clean_history(git_dir: &Path) -> anyhow::Result<()> {
         .args(["init", "-q", "--bare"])
         .arg(&fresh)
         .output()
-        .context("couldn't run git")?;
+        .with_context(crate::git_check::not_started)?;
     let made = crate::git::check(output, "init").and_then(|_| Ok(std::fs::read(fresh.join("config"))?));
     std::fs::remove_dir_all(&fresh).ok();
     if config.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
@@ -181,7 +181,7 @@ pub fn origin_addresses(git_dir: &Path) -> anyhow::Result<Option<(String, Vec<St
     let git = |args: &[&str]| -> anyhow::Result<String> {
         let mut command = crate::git::command();
         command.env("GIT_DIR", git_dir).env_remove("GIT_WORK_TREE").args(args);
-        crate::git::check(command.output().context("couldn't run git")?, args[0])
+        crate::git::check(command.output().with_context(crate::git_check::not_started)?, args[0])
     };
     let Ok(configured) = git(&["config", "--get", "remote.origin.url"]) else { return Ok(None) };
     let configured = configured.trim().to_string();
@@ -334,7 +334,7 @@ fn refused_settings(git_dir: &Path) -> anyhow::Result<Vec<String>> {
         .env_remove("GIT_WORK_TREE")
         .args(["config", "--list", "--show-scope", "--includes", "-z"])
         .output()
-        .context("couldn't run git")?;
+        .with_context(crate::git_check::not_started)?;
     if !output.status.success() {
         bail!("this set's Git settings can't be read: {}", String::from_utf8_lossy(&output.stderr).trim());
     }

@@ -60,6 +60,7 @@ mod filters;
 mod find_bin;
 mod game_llm;
 mod game_view;
+mod git_notice;
 mod github;
 mod goals_view;
 mod history_timeline;
@@ -301,6 +302,9 @@ fn main() {
         return;
     }
     setup::note_launch();
+    // Whether there's a git to run, asked beside the start so that the
+    // window's first git command finds the answer (`card::git_check`).
+    std::thread::spawn(card::git_check::installed);
     // The window's thread: a file another program holds is waited for a
     // moment only here, then read again off it (`card::platform`).
     card::platform::mark_ui_thread();
