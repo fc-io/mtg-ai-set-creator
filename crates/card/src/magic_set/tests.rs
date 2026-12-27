@@ -66,7 +66,14 @@ fn art_is_one_image_a_side_and_only_from_scryfall() {
     let faces = |file: &str| cards[file].art.iter().map(|art| art.face).collect::<Vec<_>>();
     assert_eq!(faces("delver_of_secrets"), [0, 1]);
     assert_eq!(faces("valakut_awakening"), [0, 1]);
-    assert_eq!((faces("fire"), faces("bonecrusher_giant")), (vec![0], vec![0]));
+    assert_eq!((faces("bonecrusher_giant"), faces("bushi_tenderfoot")), (vec![0], vec![0]), "one for both");
+    // One image with a picture a half.
+    let seams = |file: &str| cards[file].art.iter().map(|art| (art.face, art.seam)).collect::<Vec<_>>();
+    assert_eq!(seams("fire"), [(0, Some(512)), (1, Some(512))]);
+    assert_eq!(seams("unholy_annex"), [(0, Some(512)), (1, Some(512))]);
+    assert_eq!(seams("destined"), [(0, Some(628)), (1, Some(628))]);
+    assert_eq!(cards["fire"].art[0].url, cards["fire"].art[1].url);
+    assert!(cards["delver_of_secrets"].art.iter().all(|art| art.seam.is_none()));
     let mut page = Page::<ScryCard>::parse(LAYOUTS).unwrap();
     for card in &mut page.data {
         for face in card.card_faces.iter_mut().chain([&mut card.whole]) {

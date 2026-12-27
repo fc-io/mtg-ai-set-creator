@@ -11,6 +11,7 @@
 pub mod client;
 pub mod dialog;
 pub mod download;
+mod halves;
 pub mod jobs;
 
 #[cfg(test)]

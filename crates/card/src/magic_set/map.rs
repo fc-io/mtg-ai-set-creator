@@ -15,7 +15,18 @@ pub struct Art {
     /// 0 the front, else a `[[faces]]` entry, from 1.
     pub face: usize,
     pub url: String,
+    /// Where the pictures of a split card's halves meet in the image, of
+    /// 1024 parts across: the front's is left of it, the other half's
+    /// right. `None` for an image that is all this face's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seam: Option<u32>,
 }
+
+/// Where the two pictures of a split card or a Room meet, and an aftermath
+/// card's, whose halves have windows of their own sizes: the same on every
+/// card (27 of 7 sets measured, 2026).
+const SEAM: u32 = 512;
+const AFTERMATH_SEAM: u32 = 628;
 
 /// A card ready to be written.
 #[derive(Clone, Debug, PartialEq)]
@@ -194,15 +205,18 @@ pub fn mapped(cards: &[ScryCard]) -> Vec<Mapped> {
             file = format!("{base}_{n}");
             n += 1;
         }
-        // Double-faced cards have an image per side, others one.
+        // Double-faced cards have an image per side, others one, in which a
+        // split card's halves lie side by side.
+        let art_of = |face: usize, url: &str, seam| Art { card: file.clone(), face, url: url.to_owned(), seam };
         let fronts = art(&scry.whole).or_else(|| first.and_then(art));
-        let mut arts: Vec<Art> =
-            fronts.map(|url| Art { card: file.clone(), face: 0, url: url.to_owned() }).into_iter().collect();
-        if art(&scry.whole).is_none() {
+        let seam = (card.card_layout() == crate::CardLayout::Split && card.faces.len() == 1)
+            .then(|| if layout == Some("aftermath") { AFTERMATH_SEAM } else { SEAM });
+        let mut arts: Vec<Art> = fronts.map(|url| art_of(0, url, seam)).into_iter().collect();
+        if let (Some(url), Some(_)) = (fronts, seam) {
+            arts.push(art_of(1, url, seam));
+        } else if art(&scry.whole).is_none() {
             let backs = scry.card_faces.iter().enumerate().skip(1).take(card.faces.len());
-            arts.extend(
-                backs.filter_map(|(face, of)| Some(Art { card: file.clone(), face, url: art(of)?.to_owned() })),
-            );
+            arts.extend(backs.filter_map(|(face, of)| Some(art_of(face, art(of)?, None))));
         }
 
         let mut note = (!known).then(|| format!("{}: a {} card, added as plain text", card.name, scry.layout));
@@ -223,7 +237,7 @@ pub fn mapped(cards: &[ScryCard]) -> Vec<Mapped> {
                     } else {
                         card.faces = vec![back(&result.whole)];
                         let url = art(&result.whole).map(str::to_owned);
-                        arts.extend(url.map(|url| Art { card: file.clone(), face: 1, url }));
+                        arts.extend(url.map(|url| Art { card: file.clone(), face: 1, url, seam: None }));
                     }
                 }
                 None => {

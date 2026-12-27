@@ -418,6 +418,8 @@ pub fn fetch_art(source: &dyn Source, root: &Path, progress: &Progress) -> Resul
         card::card_ids::ids(root).into_iter().map(|card| (card.id, card.path)).collect();
     let (mut failed, mut fails_in_row, mut done) = (Vec::new(), 0, 0);
     progress.at(0, total);
+    // An image two halves share is fetched once.
+    let mut last = (String::new(), Vec::new());
     while let Some(art) = left.first().cloned() {
         if progress.stopped() {
             left.extend(failed);
@@ -432,7 +434,7 @@ pub fn fetch_art(source: &dyn Source, root: &Path, progress: &Progress) -> Resul
         });
         let result = match &name {
             None => Ok(()),
-            Some(name) => one_image(source, root, name, &art.url),
+            Some(name) => one_image(source, root, name, &art, &mut last),
         };
         left.remove(0);
         match result {
@@ -492,22 +494,59 @@ pub fn mend_art_names(root: &Path) -> usize {
             }
         }
     }
+    mended + mend_halves(root, &dir)
+}
+
+/// Gives each half of the split cards of a set added before halves had
+/// pictures of their own its part of the one both had as the front's.
+fn mend_halves(root: &Path, dir: &Path) -> usize {
+    let mut mended = 0;
+    for path in card::project::card_files(root) {
+        let card = card::platform::read_text(&path).ok().and_then(|text| card::Card::from_toml(&text).ok());
+        let Some(card) = card.filter(|card| card.card_layout() == card::CardLayout::Split) else { continue };
+        let ([other], None) = (card.faces.as_slice(), &card.art) else { continue };
+        let (front, second) = (art_name(&card.name), art_name(&other.name));
+        let whole = dir.join(format!("{front}.jpg"));
+        if other.art.is_some() || ["jpg", "png"].iter().any(|ext| dir.join(format!("{second}.{ext}")).exists()) {
+            continue;
+        }
+        let seam = if card.split_kind() == card::SplitKind::Aftermath { 628 } else { 512 };
+        let both = std::fs::read(&whole).ok().and_then(|bytes| super::halves::both(&bytes, seam).ok().flatten());
+        let Some([left, right]) = both else { continue };
+        let done = put_image(dir, &front, &left).and_then(|()| put_image(dir, &second, &right));
+        if done.is_ok() && std::fs::remove_file(&whole).is_ok() {
+            mended += 1;
+        }
+    }
     mended
 }
 
-/// Puts the image at `url` in `card art/` as `name`'s, by which the card
-/// finds it, exactly as it is; not when the card has art there already.
-fn one_image(source: &dyn Source, root: &Path, name: &str, url: &str) -> Result<()> {
+/// Puts `art`'s image in `card art/` as `name`'s, by which the card finds
+/// it, exactly as it is, or its half of it; not when the card has art there
+/// already. `last` is the image fetched last, with its address.
+fn one_image(source: &dyn Source, root: &Path, name: &str, art: &Art, last: &mut (String, Vec<u8>)) -> Result<()> {
     let dir = card::folders::art_dir(root);
     if ["jpg", "png", "webp", "jpeg"].iter().any(|ext| dir.join(format!("{name}.{ext}")).exists()) {
         return Ok(());
     }
-    ensure!(url.starts_with(IMAGES), "The art isn't at Scryfall");
-    let bytes = source.image(url)?;
-    ensure!(bytes.len() <= MAX_IMAGE, "The art of {name} is too large");
-    let Some(extension) = extension(&bytes) else { bail!("What came for the art of {name} isn't an image") };
-    let making = tempfile::Builder::new().prefix(".art-").tempfile_in(&dir)?;
-    std::fs::write(making.path(), &bytes)?;
+    ensure!(art.url.starts_with(IMAGES), "The art isn't at Scryfall");
+    if last.0 != art.url {
+        *last = (art.url.clone(), source.image(&art.url)?);
+    }
+    ensure!(last.1.len() <= MAX_IMAGE, "The art of {name} is too large");
+    let bytes = match art.seam {
+        Some(seam) => super::halves::half(&last.1, art.face > 0, seam)?,
+        None => last.1.clone(),
+    };
+    put_image(&dir, name, &bytes)
+}
+
+/// Writes `bytes`, an image, as `name`'s in `dir`, whole or not at all and
+/// over nothing.
+fn put_image(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    let Some(extension) = extension(bytes) else { bail!("What came for the art of {name} isn't an image") };
+    let making = tempfile::Builder::new().prefix(".art-").tempfile_in(dir)?;
+    std::fs::write(making.path(), bytes)?;
     making.persist_noclobber(dir.join(format!("{name}.{extension}")))?;
     Ok(())
 }

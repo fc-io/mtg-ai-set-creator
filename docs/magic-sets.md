@@ -104,7 +104,9 @@ written = 2     # how the app wrote its cards
 and the `copyright` line, "™ & © 2024 Wizards of the Coast", which is drawn
 on every card beside its `artist`, as Scryfall asks of those who show a
 card's art. The art is Scryfall's `art_crop`, in `card art/`, exactly as it
-came; the app draws the card around it in the set's own template. The art
+came; the app draws the card around it in the set's own template. A split
+card's two pictures, a Room's among them, come as one image, and each half
+gets its own; an adventure's and a flip card's one picture is for both. The art
 still to come is listed in the set's `.mtg/scryfall-art.json`.
 
 A collection's `format.toml` says which of its sets are Magic's, by the code

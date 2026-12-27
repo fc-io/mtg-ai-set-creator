@@ -24,6 +24,8 @@ pub(crate) struct Fake {
     pub kept: Mutex<Option<(String, std::time::SystemTime)>>,
     /// Cards of a set not out yet, by its code: shown when this is set.
     pub later: Mutex<bool>,
+    /// What every image is, in place of a few bytes.
+    pub picture: Mutex<Option<Vec<u8>>>,
 }
 
 /// The first bytes of a JPEG, then the name asked for.
@@ -124,7 +126,7 @@ impl Source for Fake {
         {
             progress.stop.store(true, Ordering::Relaxed);
         }
-        Ok(jpeg(url))
+        Ok(self.picture.lock().unwrap().clone().unwrap_or_else(|| jpeg(url)))
     }
 }
 
@@ -383,4 +385,72 @@ fn a_magic_sets_cards_keep_the_numbers_printed_on_them() {
     std::fs::write(root.join("set.toml"), &text[..text.find("[scryfall]").unwrap()]).unwrap();
     crate::workspace::renumber_now(&root);
     assert_ne!(cards(&root), before);
+}
+
+/// A JPEG `width` by 280, red left of `seam` (of 1024) and blue right of it.
+fn two_pictures(width: u32, seam: u32) -> Vec<u8> {
+    let image = image::RgbImage::from_fn(width, 280, |x, _| match x * 1024 / width < seam {
+        true => image::Rgb([220, 20, 20]),
+        false => image::Rgb([20, 20, 220]),
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn each_half_of_a_split_card_gets_its_own_picture() {
+    for seam in [512, 628] {
+        let bytes = two_pictures(808, seam);
+        let halves = halves::both(&bytes, seam).unwrap().unwrap();
+        for (second, half) in halves.iter().enumerate() {
+            assert_eq!(*half, halves::half(&bytes, second == 1, seam).unwrap());
+            let picture = image::load_from_memory(half).unwrap().to_rgb8();
+            assert_eq!(picture.height(), 280, "as it was, only cut");
+            // One color to its edges but the last few columns' blur.
+            let (left, right) = (picture.get_pixel(12, 140).0, picture.get_pixel(picture.width() - 13, 140).0);
+            let red = |pixel: [u8; 3]| pixel[0] > 150 && pixel[2] < 80;
+            assert_eq!((red(left), red(right)), (second == 0, second == 0), "{seam} {second}");
+        }
+        let width: u32 = halves.iter().map(|half| image::load_from_memory(half).unwrap().width()).sum();
+        assert_eq!(width, 808);
+    }
+    assert!(halves::both(&two_pictures(400, 512), 512).unwrap().is_none(), "one picture's shape");
+    assert!(halves::half(b"no image", false, 512).is_err());
+}
+
+#[test]
+fn a_room_is_fetched_once_and_one_from_before_is_mended() {
+    let name = "Dollmaker's Shop // Porcelain Gallery";
+    let mut fake = Fake::new(&[("dsk", "Duskmourn", "expansion", "2024-09-27", &[name])]);
+    let card = &mut fake.cards[0].1;
+    card["layout"] = "split".into();
+    card["card_faces"] = serde_json::json!([
+        {"name": "Dollmaker's Shop", "type_line": "Enchantment — Room", "oracle_text": "A.", "mana_cost": "{W}"},
+        {"name": "Porcelain Gallery", "type_line": "Enchantment — Room", "oracle_text": "B.", "mana_cost": "{4}{W}"},
+    ]);
+    *fake.picture.lock().unwrap() = Some(two_pictures(808, 512));
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    let dir = tempfile::tempdir().unwrap();
+    let root = download::add_text(&fake, &info, "DSK", dir.path(), &Progress::default()).unwrap().root;
+    assert_eq!(download::fetch_art(&fake, &root, &Progress::default()).unwrap(), 0);
+    assert_eq!(fake.images(), 1);
+    let art = card::folders::art_dir(&root);
+    let pictures = |art: &Path| files(art).into_iter().filter(|f| f.ends_with("g")).collect::<Vec<_>>();
+    assert_eq!(pictures(&art), ["Dollmakers Shop.png", "porcelain_gallery.png"]);
+    let card = card::Card::from_toml(&std::fs::read_to_string(&card::project::card_files(&root)[0]).unwrap()).unwrap();
+    for face in card.face_cards() {
+        assert!(!card::art_versions::card_versions(&root, &face).is_empty(), "{}", face.name);
+    }
+
+    // As before: one picture, under the front's slug.
+    let after = std::fs::read(art.join("porcelain_gallery.png")).unwrap();
+    for file in pictures(&art) {
+        std::fs::remove_file(art.join(file)).unwrap();
+    }
+    std::fs::write(art.join("dollmaker_s_shop.jpg"), two_pictures(808, 512)).unwrap();
+    download::mend_art_names(&root);
+    assert_eq!(pictures(&art), ["Dollmakers Shop.png", "porcelain_gallery.png"]);
+    assert_eq!(std::fs::read(art.join("porcelain_gallery.png")).unwrap(), after);
+    assert_eq!(download::mend_art_names(&root), 0);
 }
