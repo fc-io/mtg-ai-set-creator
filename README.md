@@ -103,7 +103,9 @@ boosters and print everything you need for draft night. With optional AI assista
   Arena) against seven LLM or Non-LLM bots, play the decks on a
   paper-style table, and keep constructed decks across your sets, in a
   window of its own ([docs/play-mode.md](docs/play-mode.md)). It is for
-  testing your sets, not for competitive play.
+  testing your sets, not for competitive play, and it has no network
+  support for playing against others: an opponent is a bot or a person
+  at the same keyboard.
 - **History and sharing.** Every change is kept, with undo.
 - **GitHub built in.** You don't need to know Git, only to [have it
   installed](#git). Sign in from the app with a short code, then share a
