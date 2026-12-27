@@ -62,6 +62,7 @@ pub mod leveler;
 pub mod links;
 pub mod lint;
 pub mod lore;
+pub mod magic_set;
 pub mod mana;
 pub mod markdown;
 pub mod missing;

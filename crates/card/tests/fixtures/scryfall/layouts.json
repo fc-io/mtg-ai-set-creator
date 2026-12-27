@@ -1,0 +1,737 @@
+{
+ "object": "list",
+ "total_cards": 18,
+ "has_more": false,
+ "data": [
+  {
+   "object": "card",
+   "name": "Bonecrusher Giant // Stomp",
+   "layout": "adventure",
+   "mana_cost": "{2}{R} // {1}{R}",
+   "type_line": "Creature — Giant // Instant — Adventure",
+   "flavor_text": "Flavor.",
+   "power": "4",
+   "toughness": "3",
+   "colors": [
+    "R"
+   ],
+   "rarity": "rare",
+   "collector_number": "781",
+   "artist": "Victor Adame Minguez",
+   "released_at": "2022-06-10",
+   "set": "clb",
+   "set_name": "Commander Legends: Battle for Baldur's Gate",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+    "normal": "https://cards.scryfall.io/normal/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "On an Adventure"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Bonecrusher Giant // Stomp"
+    }
+   ],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Bonecrusher Giant",
+     "mana_cost": "{2}{R}",
+     "type_line": "Creature — Giant",
+     "oracle_text": "Whenever this creature becomes the target of a spell, this creature deals 2 damage to that spell's controller.",
+     "flavor_text": "Flavor.",
+     "power": "4",
+     "toughness": "3",
+     "artist": "Victor Adame Minguez"
+    },
+    {
+     "object": "card_face",
+     "name": "Stomp",
+     "mana_cost": "{1}{R}",
+     "type_line": "Instant — Adventure",
+     "oracle_text": "Damage can't be prevented this turn. Stomp deals 2 damage to any target.",
+     "artist": "Victor Adame Minguez"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Brisela, Voice of Nightmares",
+   "layout": "meld",
+   "mana_cost": "",
+   "type_line": "Legendary Creature — Eldrazi Angel",
+   "oracle_text": "Flying, first strike, vigilance, lifelink\nYour opponents can't cast spells with mana value 3 or less.",
+   "flavor_text": "Flavor.",
+   "power": "9",
+   "toughness": "10",
+   "colors": [],
+   "rarity": "mythic",
+   "collector_number": "14b",
+   "artist": "Clint Cearley",
+   "released_at": "2025-01-24",
+   "set": "inr",
+   "set_name": "Innistrad Remastered",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/7/e/7e926e19-553c-470a-afde-358541af5caa.jpg?1783908189",
+    "normal": "https://cards.scryfall.io/normal/front/7/e/7e926e19-553c-470a-afde-358541af5caa.jpg?1783908189"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "meld_result",
+     "name": "Brisela, Voice of Nightmares"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_part",
+     "name": "Bruna, the Fading Light"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_part",
+     "name": "Gisela, the Broken Blade"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Bruna, the Fading Light",
+   "layout": "meld",
+   "mana_cost": "{5}{W}{W}",
+   "type_line": "Legendary Creature — Angel Horror",
+   "oracle_text": "When you cast this spell, you may return target Angel or Human creature card from your graveyard to the battlefield.\nFlying, vigilance\n(Melds with Gisela, the Broken Blade.)",
+   "flavor_text": "Flavor.",
+   "power": "5",
+   "toughness": "7",
+   "colors": [
+    "W"
+   ],
+   "rarity": "rare",
+   "collector_number": "14",
+   "artist": "Clint Cearley",
+   "released_at": "2025-01-24",
+   "set": "inr",
+   "set_name": "Innistrad Remastered",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/6/f/6fccdb60-5fce-4a6e-a709-b986f9a4b653.jpg?1783908189",
+    "normal": "https://cards.scryfall.io/normal/front/6/f/6fccdb60-5fce-4a6e-a709-b986f9a4b653.jpg?1783908189"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Eldritch Moon Checklist"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_result",
+     "name": "Brisela, Voice of Nightmares"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_part",
+     "name": "Bruna, the Fading Light"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_part",
+     "name": "Gisela, the Broken Blade"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Bushi Tenderfoot // Kenzo the Hardhearted",
+   "layout": "flip",
+   "mana_cost": "{W}",
+   "type_line": "Creature — Human Soldier // Legendary Creature — Human Samurai",
+   "power": "1",
+   "toughness": "1",
+   "colors": [
+    "W"
+   ],
+   "rarity": "uncommon",
+   "collector_number": "2",
+   "artist": "Mark Zug",
+   "released_at": "2004-10-01",
+   "set": "chk",
+   "set_name": "Champions of Kamigawa",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/8/6/864ad989-19a6-4930-8efc-bbc077a18c32.jpg?1783944342",
+    "normal": "https://cards.scryfall.io/normal/front/8/6/864ad989-19a6-4930-8efc-bbc077a18c32.jpg?1783944342"
+   },
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Bushi Tenderfoot",
+     "mana_cost": "{W}",
+     "type_line": "Creature — Human Soldier",
+     "oracle_text": "When a creature dealt damage by this creature this turn dies, flip this creature.",
+     "power": "1",
+     "toughness": "1",
+     "artist": "Mark Zug"
+    },
+    {
+     "object": "card_face",
+     "name": "Kenzo the Hardhearted",
+     "mana_cost": "",
+     "type_line": "Legendary Creature — Human Samurai",
+     "oracle_text": "Double strike; bushido 2 (Whenever this creature blocks or becomes blocked, it gets +2/+2 until end of turn.)",
+     "power": "3",
+     "toughness": "4",
+     "artist": "Mark Zug"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Delver of Secrets // Insectile Aberration",
+   "layout": "transform",
+   "type_line": "Creature — Human Wizard // Creature — Human Insect",
+   "rarity": "common",
+   "collector_number": "60",
+   "artist": "Nils Hamm",
+   "released_at": "2025-01-24",
+   "set": "inr",
+   "set_name": "Innistrad Remastered",
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Innistrad Checklist"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Delver of Secrets // Insectile Aberration"
+    }
+   ],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Delver of Secrets",
+     "mana_cost": "{U}",
+     "type_line": "Creature — Human Wizard",
+     "oracle_text": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+     "power": "1",
+     "toughness": "1",
+     "colors": [
+      "U"
+     ],
+     "artist": "Nils Hamm",
+     "image_uris": {
+      "art_crop": "https://cards.scryfall.io/art_crop/front/6/9/6904ea20-e504-47da-95a0-08739fdde260.jpg?1783908173",
+      "normal": "https://cards.scryfall.io/normal/front/6/9/6904ea20-e504-47da-95a0-08739fdde260.jpg?1783908173"
+     }
+    },
+    {
+     "object": "card_face",
+     "name": "Insectile Aberration",
+     "mana_cost": "",
+     "type_line": "Creature — Human Insect",
+     "oracle_text": "Flying",
+     "flavor_text": "Flavor.",
+     "power": "3",
+     "toughness": "2",
+     "colors": [
+      "U"
+     ],
+     "color_indicator": [
+      "U"
+     ],
+     "artist": "Nils Hamm",
+     "image_uris": {
+      "art_crop": "https://cards.scryfall.io/art_crop/back/6/9/6904ea20-e504-47da-95a0-08739fdde260.jpg?1783908173",
+      "normal": "https://cards.scryfall.io/normal/back/6/9/6904ea20-e504-47da-95a0-08739fdde260.jpg?1783908173"
+     }
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Destined // Lead",
+   "layout": "split",
+   "mana_cost": "{1}{B} // {3}{G}",
+   "type_line": "Instant // Sorcery",
+   "colors": [
+    "B",
+    "G"
+   ],
+   "rarity": "uncommon",
+   "collector_number": "217",
+   "artist": "Magali Villeneuve",
+   "released_at": "2017-04-28",
+   "set": "akh",
+   "set_name": "Amonkhet",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/5/c/5cf5c549-1e2a-4c47-baf7-e608661b3088.jpg?1783936456",
+    "normal": "https://cards.scryfall.io/normal/front/5/c/5cf5c549-1e2a-4c47-baf7-e608661b3088.jpg?1783936456"
+   },
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Destined",
+     "mana_cost": "{1}{B}",
+     "type_line": "Instant",
+     "oracle_text": "Target creature gets +1/+0 and gains indestructible until end of turn.",
+     "artist": "Magali Villeneuve"
+    },
+    {
+     "object": "card_face",
+     "name": "Lead",
+     "mana_cost": "{3}{G}",
+     "type_line": "Sorcery",
+     "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nAll creatures able to block target creature this turn do so.",
+     "artist": "Magali Villeneuve"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Druid Class",
+   "layout": "class",
+   "mana_cost": "{1}{G}",
+   "type_line": "Enchantment — Class",
+   "oracle_text": "(Gain the next level as a sorcery to add its ability.)\nLandfall — Whenever a land you control enters, you gain 1 life.\n{2}{G}: Level 2\nYou may play an additional land on each of your turns.\n{4}{G}: Level 3\nWhen this Class becomes level 3, target land you control becomes a creature with haste and \"This creature's power and toughness are each equal to the number of lands you control.\" It's still a land.",
+   "colors": [
+    "G"
+   ],
+   "rarity": "uncommon",
+   "collector_number": "180",
+   "artist": "Svetlin Velinov",
+   "released_at": "2021-07-23",
+   "set": "afr",
+   "set_name": "Adventures in the Forgotten Realms",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/0/9/09278e95-eaae-4cd4-a0d8-a2d15b0abb58.jpg?1783926464",
+    "normal": "https://cards.scryfall.io/normal/front/0/9/09278e95-eaae-4cd4-a0d8-a2d15b0abb58.jpg?1783926464"
+   }
+  },
+  {
+   "object": "card",
+   "name": "Dryad Arbor",
+   "layout": "normal",
+   "mana_cost": "",
+   "type_line": "Land Creature — Forest Dryad",
+   "oracle_text": "(This land isn't a spell, it's affected by summoning sickness, and it has \"{T}: Add {G}.\")",
+   "flavor_text": "Flavor.",
+   "power": "1",
+   "toughness": "1",
+   "colors": [
+    "G"
+   ],
+   "color_indicator": [
+    "G"
+   ],
+   "rarity": "rare",
+   "collector_number": "273",
+   "artist": "Eric Fortune",
+   "released_at": "2024-09-27",
+   "set": "dsc",
+   "set_name": "Duskmourn: House of Horror Commander",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/e/3/e3ddbebf-72cd-4d1b-ba0d-d94934654ab7.jpg?1783909577",
+    "normal": "https://cards.scryfall.io/normal/front/e/3/e3ddbebf-72cd-4d1b-ba0d-d94934654ab7.jpg?1783909577"
+   }
+  },
+  {
+   "object": "card",
+   "name": "Emeritus of Conflict // Lightning Bolt",
+   "layout": "prepare",
+   "mana_cost": "{1}{R} // {R}",
+   "type_line": "Creature — Human Wizard // Instant",
+   "power": "2",
+   "toughness": "2",
+   "colors": [
+    "R"
+   ],
+   "rarity": "mythic",
+   "collector_number": "113",
+   "artist": "Alix Branwyn",
+   "released_at": "2026-04-24",
+   "set": "sos",
+   "set_name": "Secrets of Strixhaven",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/f/5/f58dba4f-1abb-47a3-a684-29c32bab95c0.jpg?1783903670",
+    "normal": "https://cards.scryfall.io/normal/front/f/5/f58dba4f-1abb-47a3-a684-29c32bab95c0.jpg?1783903670"
+   },
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Emeritus of Conflict",
+     "mana_cost": "{1}{R}",
+     "type_line": "Creature — Human Wizard",
+     "oracle_text": "First strike\nWhenever you cast your third spell each turn, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+     "power": "2",
+     "toughness": "2",
+     "artist": "Alix Branwyn"
+    },
+    {
+     "object": "card_face",
+     "name": "Lightning Bolt",
+     "mana_cost": "{R}",
+     "type_line": "Instant",
+     "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+     "artist": "Alix Branwyn"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Fire // Ice",
+   "layout": "split",
+   "mana_cost": "{1}{R} // {1}{U}",
+   "type_line": "Instant // Instant",
+   "colors": [
+    "R",
+    "U"
+   ],
+   "rarity": "uncommon",
+   "collector_number": "215",
+   "artist": "David Martin & Franz Vohwinkel",
+   "released_at": "2023-01-13",
+   "set": "dmr",
+   "set_name": "Dominaria Remastered",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420",
+    "normal": "https://cards.scryfall.io/normal/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420"
+   },
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Fire",
+     "mana_cost": "{1}{R}",
+     "type_line": "Instant",
+     "oracle_text": "Fire deals 2 damage divided as you choose among one or two targets.",
+     "artist": "David Martin"
+    },
+    {
+     "object": "card_face",
+     "name": "Ice",
+     "mana_cost": "{1}{U}",
+     "type_line": "Instant",
+     "oracle_text": "Tap target permanent.\nDraw a card.",
+     "artist": "Franz Vohwinkel"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Gisela, the Broken Blade",
+   "layout": "meld",
+   "mana_cost": "{2}{W}{W}",
+   "type_line": "Legendary Creature — Angel Horror",
+   "oracle_text": "Flying, first strike, lifelink\nAt the beginning of your end step, if you both own and control Gisela and a creature named Bruna, the Fading Light, exile them, then meld them into Brisela, Voice of Nightmares.",
+   "flavor_text": "Flavor.",
+   "power": "4",
+   "toughness": "3",
+   "colors": [
+    "W"
+   ],
+   "rarity": "mythic",
+   "collector_number": "24",
+   "artist": "Clint Cearley",
+   "released_at": "2025-01-24",
+   "set": "inr",
+   "set_name": "Innistrad Remastered",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/0/4/04506bad-3856-4184-8dda-941ded60f41a.jpg?1783908181",
+    "normal": "https://cards.scryfall.io/normal/front/0/4/04506bad-3856-4184-8dda-941ded60f41a.jpg?1783908181"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Eldritch Moon Checklist"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_result",
+     "name": "Brisela, Voice of Nightmares"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_part",
+     "name": "Bruna, the Fading Light"
+    },
+    {
+     "object": "related_card",
+     "component": "meld_part",
+     "name": "Gisela, the Broken Blade"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "History of Benalia",
+   "layout": "saga",
+   "mana_cost": "{1}{W}{W}",
+   "type_line": "Enchantment — Saga",
+   "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Create a 2/2 white Knight creature token with vigilance.\nIII — Knights you control get +2/+1 until end of turn.",
+   "colors": [
+    "W"
+   ],
+   "rarity": "mythic",
+   "collector_number": "21",
+   "artist": "Noah Bradley",
+   "released_at": "2018-04-27",
+   "set": "dom",
+   "set_name": "Dominaria",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/d/1/d134385d-b01c-41c7-bb2d-30722b44dc5a.jpg?1783935041",
+    "normal": "https://cards.scryfall.io/normal/front/d/1/d134385d-b01c-41c7-bb2d-30722b44dc5a.jpg?1783935041"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "token",
+     "name": "Knight"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "History of Benalia"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Invasion of Tarkir // Defiant Thundermaw",
+   "layout": "transform",
+   "type_line": "Battle — Siege // Creature — Dragon",
+   "rarity": "mythic",
+   "collector_number": "149",
+   "artist": "Darren Tan",
+   "released_at": "2023-04-21",
+   "set": "mom",
+   "set_name": "March of the Machine",
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Invasion of Tarkir",
+     "mana_cost": "{1}{R}",
+     "type_line": "Battle — Siege",
+     "oracle_text": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, reveal any number of Dragon cards from your hand. When you do, this Siege deals X plus 2 damage to any other target, where X is the number of cards revealed this way. (X can be 0.)",
+     "defense": "5",
+     "colors": [
+      "R"
+     ],
+     "artist": "Darren Tan",
+     "image_uris": {
+      "art_crop": "https://cards.scryfall.io/art_crop/front/a/9/a98f71a0-7c99-4cee-8f70-877e698cca84.jpg?1783916995",
+      "normal": "https://cards.scryfall.io/normal/front/a/9/a98f71a0-7c99-4cee-8f70-877e698cca84.jpg?1783916995"
+     }
+    },
+    {
+     "object": "card_face",
+     "name": "Defiant Thundermaw",
+     "mana_cost": "",
+     "type_line": "Creature — Dragon",
+     "oracle_text": "Flying, trample\nWhenever a Dragon you control attacks, it deals 2 damage to any target.",
+     "flavor_text": "Flavor.",
+     "power": "4",
+     "toughness": "4",
+     "colors": [
+      "R"
+     ],
+     "color_indicator": [
+      "R"
+     ],
+     "artist": "Darren Tan",
+     "image_uris": {
+      "art_crop": "https://cards.scryfall.io/art_crop/back/a/9/a98f71a0-7c99-4cee-8f70-877e698cca84.jpg?1783916995",
+      "normal": "https://cards.scryfall.io/normal/back/a/9/a98f71a0-7c99-4cee-8f70-877e698cca84.jpg?1783916995"
+     }
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Jace, the Mind Sculptor",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "type_line": "Legendary Planeswalker — Jace",
+   "oracle_text": "+2: Look at the top card of target player's library. You may put that card on the bottom of that player's library.\n0: Draw three cards, then put two cards from your hand on top of your library in any order.\n−1: Return target creature to its owner's hand.\n−12: Exile all cards from target player's library, then that player shuffles their hand into their library.",
+   "loyalty": "3",
+   "colors": [
+    "U"
+   ],
+   "rarity": "mythic",
+   "collector_number": "56",
+   "artist": "Jason Chan",
+   "released_at": "2020-08-07",
+   "set": "2xm",
+   "set_name": "Double Masters",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/c/8/c8817585-0d32-4d56-9142-0d29512e86a9.jpg?1783930196",
+    "normal": "https://cards.scryfall.io/normal/front/c/8/c8817585-0d32-4d56-9142-0d29512e86a9.jpg?1783930196"
+   }
+  },
+  {
+   "object": "card",
+   "name": "Lightning Bolt",
+   "layout": "normal",
+   "mana_cost": "{R}",
+   "type_line": "Instant",
+   "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+   "flavor_text": "Flavor.",
+   "colors": [
+    "R"
+   ],
+   "rarity": "uncommon",
+   "collector_number": "806",
+   "artist": "Milivoj Ćeran",
+   "released_at": "2026-06-26",
+   "set": "msc",
+   "set_name": "Marvel Super Heroes Commander",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/7/6/7673784e-db4b-43a1-8d55-1bb9fc1e284f.jpg?1783903008",
+    "normal": "https://cards.scryfall.io/normal/front/7/6/7673784e-db4b-43a1-8d55-1bb9fc1e284f.jpg?1783903008"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Lightning Bolt"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Toralf's Disciple"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Thayan Evokers"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Indris, the Hydrostatic Surge"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Student of Warfare",
+   "layout": "leveler",
+   "mana_cost": "{W}",
+   "type_line": "Creature — Human Knight",
+   "oracle_text": "Level up {W} ({W}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 2-6\n3/3\nFirst strike\nLEVEL 7+\n4/4\nDouble strike",
+   "power": "1",
+   "toughness": "1",
+   "colors": [
+    "W"
+   ],
+   "rarity": "rare",
+   "collector_number": "47",
+   "artist": "Volkan Baǵa",
+   "released_at": "2010-04-23",
+   "set": "roe",
+   "set_name": "Rise of the Eldrazi",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/9/f/9f4df9be-324b-458a-9379-ab4aa437a6d2.jpg?1783942002",
+    "normal": "https://cards.scryfall.io/normal/front/9/f/9f4df9be-324b-458a-9379-ab4aa437a6d2.jpg?1783942002"
+   }
+  },
+  {
+   "object": "card",
+   "name": "Unholy Annex // Ritual Chamber",
+   "layout": "split",
+   "mana_cost": "{2}{B} // {3}{B}{B}",
+   "type_line": "Enchantment — Room // Enchantment — Room",
+   "colors": [
+    "B"
+   ],
+   "rarity": "rare",
+   "collector_number": "118",
+   "artist": "Matteo Bassini",
+   "released_at": "2024-09-27",
+   "set": "dsk",
+   "set_name": "Duskmourn: House of Horror",
+   "image_uris": {
+    "art_crop": "https://cards.scryfall.io/art_crop/front/0/f/0fb4c734-c698-46f2-bc78-5f036f472e5b.jpg?1783909475",
+    "normal": "https://cards.scryfall.io/normal/front/0/f/0fb4c734-c698-46f2-bc78-5f036f472e5b.jpg?1783909475"
+   },
+   "all_parts": [
+    {
+     "object": "related_card",
+     "component": "token",
+     "name": "Demon"
+    },
+    {
+     "object": "related_card",
+     "component": "combo_piece",
+     "name": "Unholy Annex // Ritual Chamber"
+    }
+   ],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Unholy Annex",
+     "mana_cost": "{2}{B}",
+     "type_line": "Enchantment — Room",
+     "oracle_text": "At the beginning of your end step, draw a card. If you control a Demon, each opponent loses 2 life and you gain 2 life. Otherwise, you lose 2 life.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+     "artist": "Matteo Bassini"
+    },
+    {
+     "object": "card_face",
+     "name": "Ritual Chamber",
+     "mana_cost": "{3}{B}{B}",
+     "type_line": "Enchantment — Room",
+     "oracle_text": "When you unlock this door, create a 6/6 black Demon creature token with flying.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+     "artist": "Matteo Bassini"
+    }
+   ]
+  },
+  {
+   "object": "card",
+   "name": "Valakut Awakening // Valakut Stoneforge",
+   "layout": "modal_dfc",
+   "type_line": "Instant // Land",
+   "rarity": "rare",
+   "collector_number": "174",
+   "artist": "Campbell White",
+   "released_at": "2020-09-25",
+   "set": "znr",
+   "set_name": "Zendikar Rising",
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Valakut Awakening",
+     "mana_cost": "{2}{R}",
+     "type_line": "Instant",
+     "oracle_text": "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+     "flavor_text": "Flavor.",
+     "colors": [
+      "R"
+     ],
+     "artist": "Campbell White",
+     "image_uris": {
+      "art_crop": "https://cards.scryfall.io/art_crop/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "normal": "https://cards.scryfall.io/normal/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350"
+     }
+    },
+    {
+     "object": "card_face",
+     "name": "Valakut Stoneforge",
+     "mana_cost": "",
+     "type_line": "Land",
+     "oracle_text": "This land enters tapped.\n{T}: Add {R}.",
+     "flavor_text": "Flavor.",
+     "colors": [],
+     "artist": "Campbell White",
+     "image_uris": {
+      "art_crop": "https://cards.scryfall.io/art_crop/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "normal": "https://cards.scryfall.io/normal/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350"
+     }
+    }
+   ]
+  }
+ ]
+}

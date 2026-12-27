@@ -244,6 +244,14 @@ impl GithubDialog {
                 format!("“{}” goes to a repository under {owner}, with its whole history. Only people you invite can see it.", self.set.name),
                 cx,
             ))
+            .when(!self.set.magic_sets.is_empty(), |el| {
+                let sets = self.set.magic_sets.join(", ");
+                let say = format!(
+                    "{sets}: real Magic cards can't be republished, so they aren't uploaded. Whoever opens the \
+                     format adds the same from Scryfall in their own app."
+                );
+                el.child(note(say, cx))
+            })
             .when(kind == Kind::Format, |el| {
                 el.child(note(
                     "Its decks go with it. They name cards by their set, so whoever opens it needs the sets too: share \

@@ -359,6 +359,7 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &SwitchSet, window, cx| this.toggle_switcher(window, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.open_folder(window, cx)))
             .on_action(cx.listener(|this, _: &NewSet, window, cx| this.new_set(window, cx)))
+            .on_action(cx.listener(|this, _: &AddMagicSet, window, cx| this.add_magic_set(window, cx)))
             .on_action(cx.listener(Self::open_recent))
             .relative()
             .flex()

@@ -6,24 +6,24 @@
 //! and the top few ([`most_similar`]).
 //!
 //! Searches go through `curl` (as the GitHub API does) with a
-//! User-Agent, at most 10 a second, and their answers are cached in the
+//! User-Agent, no more often than it allows
+//! ([`crate::magic_set::client`]), and their answers are cached in the
 //! app's cache folder (`scryfall/`) for a day; offline, a stale answer is
 //! used, else the check says Scryfall is unreachable. Text only: no
 //! images are fetched. Tests never touch the network.
 
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::Duration;
 
 use card::Card;
 use serde::{Deserialize, Serialize};
+
+use crate::magic_set::client::{cache_dir, cache_path, get};
 
 /// How many similar cards are shown and sent.
 pub const SHOWN: usize = 8;
 /// How long a cached answer is used without asking again.
 const CACHE_FOR: Duration = Duration::from_secs(24 * 60 * 60);
-/// Scryfall asks for at most 10 requests a second.
-const MIN_GAP: Duration = Duration::from_millis(100);
 const API: &str = "https://api.scryfall.com/cards/search";
 
 /// A real card, as much as the balance check shows of it.
@@ -377,15 +377,6 @@ struct Answer {
     stale: bool,
 }
 
-/// The cache folder for Scryfall's answers.
-fn cache_dir() -> Option<PathBuf> {
-    Some(dirs::cache_dir()?.join("mtg-ai-set-creator").join("scryfall"))
-}
-
-fn cache_path(dir: &Path, url: &str) -> PathBuf {
-    dir.join(format!("{}.json", &blake3::hash(url.as_bytes()).to_hex()[..32]))
-}
-
 fn fetch_cached(url: &str) -> anyhow::Result<Answer> {
     let file = cache_dir().map(|dir| cache_path(&dir, url));
     let cached = file.as_ref().and_then(|file| {
@@ -410,29 +401,6 @@ fn fetch_cached(url: &str) -> anyhow::Result<Answer> {
             None => Err(err.context("Scryfall unreachable")),
         },
     }
-}
-
-/// When the last request went out, to keep to Scryfall's rate.
-static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-
-fn get(url: &str) -> anyhow::Result<String> {
-    {
-        let mut last = LAST.lock().unwrap_or_else(|poison| poison.into_inner());
-        if let Some(wait) = last.map(|at| MIN_GAP.saturating_sub(at.elapsed())) {
-            std::thread::sleep(wait);
-        }
-        *last = Some(Instant::now());
-    }
-    let agent = format!("MTGAISetCreator/{} (desktop app)", env!("CARGO_PKG_VERSION"));
-    let output = card::platform::command("curl")
-        .args(["-sS", "--max-time", "15", "-H"])
-        .arg(format!("User-Agent: {agent}"))
-        .args(["-H", "Accept: application/json", url])
-        .output()?;
-    if !output.status.success() {
-        anyhow::bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The request to the agent: the card and the real cards, a short

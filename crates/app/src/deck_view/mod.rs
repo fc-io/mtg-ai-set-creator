@@ -79,6 +79,11 @@ pub enum DeckEvent {
     /// The tab shows another deck now (the old key, the new): its edits
     /// became a deck of their own.
     Rekeyed(String, String),
+    /// Find Sets With This Card…: the names of cards no set of the format
+    /// has.
+    FindSets(Vec<String>),
+    /// A Magic set the deck uses that isn't here, to add from Scryfall.
+    AddMagicSet { scryfall: String, code: String },
 }
 
 /// A card the preview may show: a stack of the deck.

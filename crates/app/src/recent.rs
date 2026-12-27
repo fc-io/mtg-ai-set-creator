@@ -98,6 +98,18 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Adds a set made here to the list on disk, after the one open now: a set
+/// being there isn't it being opened.
+pub fn remember(path: &Path, name: &str, code: &str) {
+    let mut recent = RecentSets::load();
+    if recent.sets.iter().any(|set| set.path == path) {
+        return;
+    }
+    let set = RecentSet { path: path.to_path_buf(), name: name.to_owned(), code: code.to_owned(), last_opened: 0 };
+    recent.sets.insert(recent.sets.len().min(1), set);
+    recent.save();
+}
+
 /// Adds the set to the list on disk, first.
 pub fn touch(path: &Path, name: &str, code: &str) -> RecentSets {
     let mut recent = RecentSets::load();

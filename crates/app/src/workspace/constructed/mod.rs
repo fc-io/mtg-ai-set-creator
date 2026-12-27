@@ -31,6 +31,8 @@ mod folders;
 mod import;
 #[cfg(test)]
 mod import_tests;
+#[cfg(test)]
+mod magic_tests;
 mod play_menu;
 #[cfg(test)]
 mod reviews_tests;
@@ -103,8 +105,8 @@ pub(super) struct Constructed {
     pub(super) syncs: super::sync_roots::FormatSyncs,
     /// Paste Deck List…'s or Import Deck…'s dialog.
     import: Option<Entity<crate::deck_import::DeckImport>>,
-    /// The key of the deck imported last, for Undo Import.
-    imported: Option<String>,
+    /// The deck imported last, for Undo Import.
+    imported: Option<import::Imported>,
     play_menu: Option<play_menu::PlayMenu>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
@@ -392,6 +394,8 @@ impl Workspace {
                 }
                 cx.emit(ConstructedEvent::Show);
             }
+            DeckEvent::AddMagicSet { scryfall, code } => self.add_named_magic_set(scryfall, code, window, cx),
+            DeckEvent::FindSets(names) => self.find_sets_with(view, names.clone(), window, cx),
             DeckEvent::Rekeyed(old, new) => {
                 self.deck_moved(old, new, cx);
                 self.library_edited(cx);

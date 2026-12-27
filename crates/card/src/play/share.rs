@@ -31,6 +31,11 @@ use crate::project::SET_FILE;
 
 /// The table of `format.toml` with its sets' names by code.
 const NAMES: &str = "set_names";
+/// The table with those that are real Magic sets: their codes at Scryfall,
+/// by their codes here. They are never uploaded
+/// ([`crate::magic_set::check_shareable`]); whoever opens the format can
+/// add them from Scryfall too.
+const MAGIC: &str = "magic_sets";
 /// In a format's `.mtg/`: the sets here it means, by code.
 const KNOWN: &str = "known-sets.toml";
 /// Where formats download to, in the library's `.mtg/`.
@@ -73,6 +78,35 @@ impl Format {
             None => self.extra.remove(NAMES),
         };
         before != names
+    }
+
+    /// The code at Scryfall of its set `code`, where that is a real Magic
+    /// set.
+    pub fn magic_set(&self, code: &str) -> Option<&str> {
+        self.extra.get(MAGIC)?.get(code)?.as_str()
+    }
+
+    /// Writes down which of its sets are Magic's. One that isn't here stays
+    /// as it was written.
+    pub(super) fn name_magic_sets(&mut self, sets: &Sets) {
+        let mut magic = self.extra.get(MAGIC).and_then(|sets| sets.as_table().cloned()).unwrap_or_default();
+        magic.retain(|code, _| self.sets.iter().any(|set| set == code));
+        for code in &self.sets {
+            let Some(set) = sets.get(code).filter(|set| !set.is_missing()) else { continue };
+            let meta = crate::project::load_set(&set.path).unwrap_or_default();
+            match crate::magic_set::scryfall_code(&meta) {
+                Some(scryfall) => {
+                    magic.insert(code.clone(), toml::Value::String(scryfall.to_owned()));
+                }
+                None => {
+                    magic.remove(code);
+                }
+            }
+        }
+        match magic.is_empty() {
+            true => self.extra.remove(MAGIC),
+            false => self.extra.insert(MAGIC.to_owned(), toml::Value::Table(magic)),
+        };
     }
 
     /// Whether `set`, known here by the code, is the one the format means:
@@ -125,13 +159,25 @@ impl Format {
 }
 
 impl Library {
+    /// Makes the set at `path` one of those Play Mode knows; the code it
+    /// goes by here.
+    pub fn know_set(&self, path: &Path, name: &str, code: &str) -> Result<String> {
+        self.register(&[super::Candidate { path: path.to_path_buf(), name: name.to_owned(), code: code.to_owned() }])?;
+        let at = crate::platform::canonical_or_same(path);
+        let (sets, _) = self.sets();
+        let known = sets.list().iter().find(|set| crate::platform::canonical_or_same(&set.path) == at);
+        Ok(known.context("Play Mode can't use that set.")?.code.clone())
+    }
+
     /// Before a format is shared: its `format.toml` says what its sets are
     /// called, and they are known to be the ones here.
     pub fn name_sets(&self, folder: &str) -> Result<()> {
         let mut format = self.format(folder)?;
         ensure!(format.error.is_none(), "{FORMAT_FILE} of {} doesn't read: fix it first.", format.name);
         let (sets, _) = self.sets();
-        if format.name_sets(&sets) {
+        let before = format.clone();
+        format.name_magic_sets(&sets);
+        if format.name_sets(&sets) || format != before {
             self.save_format(&format)?;
         }
         self.know_sets(folder, &format.sets.clone(), &sets)
@@ -140,6 +186,7 @@ impl Library {
     /// After a shared format was given other sets: their names too, those
     /// picked anew known to be the ones here.
     pub(super) fn sets_changed(&self, format: &mut Format, before: &[String]) -> Result<()> {
+        format.name_magic_sets(&self.sets().0);
         if format.extra.contains_key(NAMES) || self.is_shared(&format.folder) {
             let (sets, _) = self.sets();
             format.name_sets(&sets);

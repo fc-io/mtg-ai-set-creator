@@ -95,6 +95,8 @@ fn events(cx: &mut TestAppContext, view: &Entity<DeckView>) -> Rc<RefCell<Vec<St
                 DeckEvent::Play(stem, _) => format!("play {stem}"),
                 DeckEvent::Show => "show".to_owned(),
                 DeckEvent::Rekeyed(old, new) => format!("rekeyed {old} {new}"),
+                DeckEvent::AddMagicSet { code, .. } => format!("add {code}"),
+                DeckEvent::FindSets(names) => format!("find {}", names.join(", ")),
             })
         })
         .detach()

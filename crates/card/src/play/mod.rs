@@ -76,7 +76,7 @@ pub use folders::{
 };
 pub use formats::{
     FORMAT_FILE, FORMATS_DIR, Format, Formats, Illegal, auto_name, deck_key, deck_rel, deck_stem_for, folder_for,
-    format_of_rel, key_of_path, key_of_rel, legality, split_key,
+    format_of_rel, key_of_path, key_of_rel, legality, plain_name, split_key,
 };
 pub use games::{ConstructedSeat, merge_keywords};
 pub use migrate::Migrated;

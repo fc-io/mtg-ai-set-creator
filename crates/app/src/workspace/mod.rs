@@ -59,6 +59,9 @@ mod links;
 mod lore;
 #[cfg(test)]
 mod lore_tests;
+mod magic;
+#[cfg(test)]
+mod magic_tests;
 mod menu_bar;
 #[cfg(test)]
 mod menu_bar_tests;
@@ -178,6 +181,7 @@ pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
     AgentSuggestRelatedLore, DraftLore, NewCreatureType, NewLorePage, ToggleLoreAlwaysForAgent,
 };
+pub use magic::{AddMagicSet, FindMissingCards};
 pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};
 pub use news::OpenNews;
@@ -391,6 +395,8 @@ pub struct Workspace {
     /// New Set…, New Set from Sample… or Duplicate Set…'s dialog while it
     /// shows ([`new_set`]).
     set_dialog: Option<Entity<crate::set_dialog::SetDialog>>,
+    /// Add Magic Set…: its dialog, and what sets on their way are for.
+    magic: magic::Magic,
     /// Magic Set Editor import and export, and their dialog ([`mse_io`]).
     mse: mse_io::MseState,
     /// App ▸ About's dialog while it shows ([`window_menu`]).
@@ -591,6 +597,7 @@ impl Workspace {
             sync: Default::default(),
             sample: Default::default(),
             set_dialog: None,
+            magic: Default::default(),
             mse: Default::default(),
             about: None,
             history: None,
@@ -697,6 +704,7 @@ impl Workspace {
         let title = format!("{} — {}", self.project.read(cx).display_name(), crate::build_info::current().full_name());
         window.set_window_title(&title);
         self.remember_recent(cx);
+        self.resume_magic_art(&root, cx);
         self.restore_session(window, cx);
         // With no tab to take them, the keys go to the workspace (`⌃0`, …).
         if self.all_items().next().is_none() {
@@ -973,24 +981,6 @@ impl Workspace {
             Some(text) => text,
             None => card::platform::read_text(path).unwrap_or_default(),
         }
-    }
-
-    fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Open Set".into()),
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let Some(root) =
-                picked.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.into_iter().next())
-            else {
-                return;
-            };
-            this.update_in(cx, |this, window, cx| this.switch_to(root, window, cx)).ok();
-        })
-        .detach();
     }
 }
 

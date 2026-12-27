@@ -338,6 +338,33 @@ pub fn list_repos(token: &str) -> anyhow::Result<Vec<Listing>> {
     parse_listings(&value)
 }
 
+/// The account's sets (as [`list_repos`]): each repository's owner and
+/// name, and the name and code its `set.toml` says. Those whose file
+/// doesn't read, or says no code, are left out.
+pub fn list_set_codes(token: &str) -> anyhow::Result<Vec<(String, String, String, String)>> {
+    let query = "query { viewer { repositories(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}, \
+                 affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) { nodes { name owner { login } \
+                 object(expression: \"HEAD:set.toml\") { ... on Blob { text } } } } } }";
+    parse_set_codes(&api_ok("POST", "/graphql", token, Some(json!({"query": query})))?)
+}
+
+fn parse_set_codes(value: &Value) -> anyhow::Result<Vec<(String, String, String, String)>> {
+    if let Some(message) = value["errors"][0]["message"].as_str() {
+        bail!("GitHub: {message}");
+    }
+    let nodes = value["data"]["viewer"]["repositories"]["nodes"].as_array();
+    let nodes = nodes.ok_or_else(|| anyhow!("GitHub sent no repositories"))?;
+    let set = |node: &Value| {
+        let meta = card::SetMeta::from_toml(node["object"]["text"].as_str()?).ok()?;
+        let text = |value: &Value| value.as_str().map(str::to_owned);
+        let name = text(&node["name"])?;
+        let code = Some(meta.code.trim().to_owned()).filter(|code| !code.is_empty())?;
+        let title = if meta.name.trim().is_empty() { name.clone() } else { meta.name.trim().to_owned() };
+        Some((text(&node["owner"]["login"])?, name, title, code))
+    };
+    Ok(nodes.iter().filter_map(set).collect())
+}
+
 /// What a repository's `node` of an answer holds.
 fn kind_in(node: &Value) -> Option<Kind> {
     if node["object"].is_object() { Some(Kind::Set) } else { node["format"].is_object().then_some(Kind::Format) }

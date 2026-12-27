@@ -4,7 +4,8 @@
 //! become: the deck's name, its counts, and the lines that need the person
 //! (a card several of the format's sets have, a name none of them has).
 //! Nothing is written until Create Deck, which makes one new deck, one step
-//! in the library's history ([`Library::new_deck_from_in`]).
+//! in its format's history ([`Library::new_deck_from_in`]), and gives the
+//! format the sets added here for the cards it lacked.
 //!
 //! Reading and matching are `card::deck_list`'s; the format's cards are
 //! read in the background when the dialog opens.
@@ -12,10 +13,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+mod shared;
+
 use anyhow::{Context as _, Result, ensure};
 use card::SetMeta;
 use card::deck_list::{self, Catalog, Choices, Draft, Found, Pick, Row, matching};
-use card::decks::{Part, split_key};
+use card::decks::{DeckFile, Part, split_key};
+use card::magic_set::cover::Wanted;
 use card::play::{Format, Library, Pool};
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -23,14 +27,31 @@ use gpui_kit::*;
 
 use crate::theme;
 use crate::ui::{note, small_button};
+use shared::Github;
+#[cfg(test)]
+pub use shared::{Shared, SharedSet, set_shared};
 
 /// The most lines needing the person that are drawn; the rest are counted.
 const MAX_SHOWN: usize = 60;
 
 pub enum ImportEvent {
-    /// The deck was made: its key, and what was capped or left out.
-    Created(String, Vec<String>),
+    /// Create Deck: the deck to make, and what was capped or left out.
+    Create(Box<Made>),
+    /// Find Sets With This Card…, or for all that are missing.
+    FindSets(Vec<Wanted>),
     Dismiss,
+}
+
+/// A deck to make, in the folder `dir` of a format's decks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Made {
+    pub format: String,
+    pub dir: String,
+    pub name: String,
+    pub deck: DeckFile,
+    /// The sets the format gets with it, by code.
+    pub sets: Vec<String>,
+    pub notes: Vec<String>,
 }
 
 impl EventEmitter<ImportEvent> for DeckImport {}
@@ -41,17 +62,30 @@ struct Known {
     pool: Pool,
     sets: BTreeMap<String, SetMeta>,
     catalog: Catalog,
+    /// The cards of the library's other sets, by name.
+    others: Catalog,
+    /// Those sets' names, by code.
+    other_sets: BTreeMap<String, String>,
 }
 
 impl Known {
-    fn read(library: &Library, format: &Format) -> Known {
+    fn read(library: &Library, codes: &[String]) -> Known {
         let (sets, _) = library.sets();
-        let pool = Pool::load_unstamped(&sets, &format.sets);
-        let metas = sets.roots_of(&format.sets).into_iter();
+        let pool = Pool::load_unstamped(&sets, codes);
+        let metas = sets.roots_of(codes).into_iter();
         let metas: BTreeMap<String, SetMeta> =
             metas.filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?))).collect();
         let catalog = Catalog::new(&pool.cards, &metas);
-        Known { pool, sets: metas, catalog }
+        let rest = sets.list().iter().filter(|set| !set.is_missing() && !codes.contains(&set.code));
+        let rest: Vec<String> = rest.map(|set| set.code.clone()).collect();
+        let metas_of_rest: BTreeMap<String, SetMeta> = sets
+            .roots_of(&rest)
+            .into_iter()
+            .filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?)))
+            .collect();
+        let others = Catalog::new(&Pool::load_unstamped(&sets, &rest).cards, &metas_of_rest);
+        let other_sets = metas_of_rest.into_iter().map(|(code, meta)| (code, meta.name)).collect();
+        Known { pool, sets: metas, catalog, others, other_sets }
     }
 
     /// A card's name, and its set's when `with_set`.
@@ -74,6 +108,9 @@ enum Source {
 pub struct DeckImport {
     library: Library,
     format: Format,
+    /// Sets to add to the format with this deck, by code: it gets them when
+    /// the deck is made, and not before.
+    extra: Vec<String>,
     /// The folder of the format's decks the deck goes in (`""`: `decks/`).
     dir: String,
     source: Source,
@@ -84,6 +121,10 @@ pub struct DeckImport {
     choices: Choices,
     /// The list as it stands, matched once the cards are read.
     draft: Option<Draft>,
+    /// What looking cards up found, by name.
+    learned: BTreeMap<String, String>,
+    /// The account's sets on GitHub, once asked for.
+    github: Option<Github>,
     /// Why the text is no list, or the deck wasn't made.
     error: Option<String>,
     focus: FocusHandle,
@@ -132,21 +173,12 @@ impl DeckImport {
                 Source::Paste(text)
             }
         };
-        let reading = {
-            let (library, format) = (library.clone(), format.clone());
-            let read = cx.background_spawn(async move { Known::read(&library, &format) });
-            cx.spawn_in(window, async move |this, cx| {
-                let known = read.await;
-                this.update_in(cx, |this, window, cx| {
-                    this.known = Some(known);
-                    this.refresh(window, cx);
-                })
-                .ok();
-            })
-        };
         let mut this = DeckImport {
             library,
             format,
+            extra: Vec::new(),
+            learned: BTreeMap::new(),
+            github: None,
             dir,
             source,
             name,
@@ -156,14 +188,70 @@ impl DeckImport {
             draft: None,
             error: None,
             focus: cx.focus_handle(),
-            _reading: reading,
+            _reading: Task::ready(()),
             _inputs: inputs,
         };
         if let Source::File(..) = this.source {
             this.focus.focus(window, cx);
         }
         this.refresh(window, cx);
+        this.read_cards(window, cx);
         this
+    }
+
+    /// The folder of the format the deck is for.
+    pub fn format_folder(&self) -> &str {
+        &self.format.folder
+    }
+
+    /// Reads the cards of the format's sets and of those it is to get.
+    fn read_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let library = self.library.clone();
+        let codes: Vec<String> = self.format.sets.iter().chain(&self.extra).cloned().collect();
+        let read = cx.background_spawn(async move { Known::read(&library, &codes) });
+        self._reading = cx.spawn_in(window, async move |this, cx| {
+            let known = read.await;
+            this.update_in(cx, |this, window, cx| {
+                this.known = Some(known);
+                this.refresh(window, cx);
+            })
+            .ok();
+        });
+    }
+
+    /// Gives the format the set `code` with this deck.
+    pub fn add_set(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.format.sets.iter().chain(&self.extra).any(|have| have == code) {
+            return;
+        }
+        self.extra.push(code.to_owned());
+        self.read_cards(window, cx);
+        cx.notify();
+    }
+
+    /// The format has changed under the dialog: its folder and sets now.
+    pub fn set_format(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
+        self.extra.retain(|code| !format.sets.contains(code));
+        self.format = format;
+        self.read_cards(window, cx);
+    }
+
+    /// Keeps what a lookup found of cards, to say on their rows.
+    pub fn learned(&mut self, said: &[(String, String)], cx: &mut Context<Self>) {
+        self.learned.extend(said.iter().map(|(name, said)| (matching::normal(name), said.clone())));
+        cx.notify();
+    }
+
+    /// Says why the deck wasn't made.
+    pub fn failed(&mut self, why: String, cx: &mut Context<Self>) {
+        self.error = Some(why);
+        cx.notify();
+    }
+
+    /// The cards no set of the format has, to look for.
+    fn wanted(&self) -> Vec<Wanted> {
+        let missing = self.draft.iter().flat_map(|draft| draft.missing());
+        missing.map(|row| Wanted { name: row.entry.name.clone(), set: row.entry.set.clone() }).collect()
     }
 
     /// Reads the list again and looks its cards up.
@@ -204,6 +292,13 @@ impl DeckImport {
             input.update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
         }
         self.refresh(window, cx);
+    }
+
+    /// What the rows say a lookup found.
+    #[cfg(test)]
+    pub fn rows_say(&self) -> Vec<String> {
+        let rows = self.draft.iter().flat_map(|draft| draft.missing());
+        rows.filter_map(|row| self.said_of(row).map(str::to_owned)).collect()
     }
 
     /// What the dialog says under and over its preview.
@@ -247,16 +342,15 @@ impl DeckImport {
         let (deck, capped) = draft.deck();
         let typed = self.name.read(cx).value().trim().to_owned();
         let name = if typed.is_empty() { deck.name.clone() } else { typed };
-        match self.library.new_deck_from_in(&self.format.folder, &self.dir, &name, &deck) {
-            Ok((key, _)) => {
-                let read = draft.list.problems.iter().map(|problem| problem.message.clone());
-                cx.emit(ImportEvent::Created(key, read.chain(capped).collect()));
-            }
-            Err(err) => {
-                self.error = Some(format!("{err:#}"));
-                cx.notify();
-            }
-        }
+        let read = draft.list.problems.iter().map(|problem| problem.message.clone());
+        cx.emit(ImportEvent::Create(Box::new(Made {
+            format: self.format.folder.clone(),
+            dir: self.dir.clone(),
+            name,
+            deck,
+            sets: self.extra.clone(),
+            notes: read.chain(capped).collect(),
+        })));
     }
 
     /// The buttons to choose with for a line, and what it becomes without.
@@ -322,7 +416,53 @@ impl DeckImport {
                     .child(note(line, cx)),
             )
             .child(note(ask, cx))
+            .children(self.said_of(row).map(|said| div().text_color(colors.text_accent).child(said.to_owned())))
             .when(!keys.is_empty(), |el| el.child(buttons))
+            .children(row.is_missing().then(|| self.render_offers(ix, row, known, cx)))
+    }
+
+    /// What a lookup found of a card that is still missing.
+    pub fn said_of(&self, row: &Row) -> Option<&str> {
+        let said = self.learned.get(&matching::normal(&row.entry.name));
+        said.filter(|_| row.is_missing()).map(String::as_str)
+    }
+
+    /// Where a card the format hasn't may come from: another set on this
+    /// computer, one of the account's on GitHub, a Magic set.
+    fn render_offers(&self, ix: usize, row: &Row, known: &Known, cx: &mut Context<Self>) -> Div {
+        let mut offers = div().flex().flex_row().flex_wrap().gap_1();
+        let keys = match known.others.find(&row.entry) {
+            Found::Card(key) => vec![key],
+            Found::Choose(keys) => keys,
+            _ => Vec::new(),
+        };
+        let mut codes: Vec<&str> = keys.iter().filter_map(|key| Some(split_key(key)?.0)).collect();
+        codes.dedup();
+        for (n, code) in codes.into_iter().take(4).enumerate() {
+            let name = known.other_sets.get(code).filter(|name| !name.trim().is_empty());
+            let (label, code) = (format!("Add {} to the Format", name.map_or(code, |name| name)), code.to_owned());
+            let selector = format!("import-add-set {code}");
+            offers = offers.child(
+                small_button(("import-add-set", ix * 10 + n), label, cx)
+                    .debug_selector(move || selector.clone())
+                    .on_click(cx.listener(move |this, _, window, cx| this.add_set(&code, window, cx))),
+            );
+        }
+        if let Some(shared) = self.on_github(row) {
+            let label = format!("Download {} from {}/{}", shared.set_name, shared.owner, shared.name);
+            offers = offers.child(
+                small_button(("import-github", ix), label, cx)
+                    .debug_selector(|| "import-github".into())
+                    .on_click(cx.listener(move |this, _, window, cx| this.download(shared.clone(), window, cx))),
+            );
+        }
+        let wanted = Wanted { name: row.entry.name.clone(), set: row.entry.set.clone() };
+        let selector = format!("import-find {}", row.entry.name);
+        offers.child(
+            small_button(("import-find", ix), "Find Sets With This Card…", cx)
+                .debug_selector(move || selector.clone())
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(ImportEvent::FindSets(vec![wanted.clone()])))),
+        )
     }
 
     fn render_preview(&self, cx: &mut Context<Self>) -> Div {
@@ -355,7 +495,35 @@ impl DeckImport {
             (0, false) => "Every card is in the format's sets. Not read as written:".to_owned(),
             (n, _) => format!("{} to look at:", crate::ui::count(n, "card", "cards")),
         };
-        out.child(note(say, cx)).child(rows)
+        let wanted = self.wanted();
+        let mut find = div().flex().flex_row().flex_wrap().items_center().gap_2();
+        if !wanted.is_empty() {
+            let coded = wanted.iter().any(|card| card.set.is_some());
+            if wanted.len() > 1 {
+                find = find.child(
+                    small_button("import-find-all", format!("Find Sets for {} Missing Cards…", wanted.len()), cx)
+                        .debug_selector(|| "import-find-all".into())
+                        .on_click(cx.listener(|this, _, _, cx| cx.emit(ImportEvent::FindSets(this.wanted())))),
+                );
+            }
+            if coded && self.github.is_none() && shared::signed_in(cx) {
+                find = find.child(
+                    small_button("import-look-github", "Look in My GitHub Sets", cx)
+                        .debug_selector(|| "import-look-github".into())
+                        .on_click(cx.listener(|this, _, _, cx| this.look_on_github(cx))),
+                );
+            }
+            find = find.child(note("Find Sets looks the names up at Scryfall.", cx));
+        }
+        if !self.extra.is_empty() {
+            let names = self.extra.iter().map(|code| known.sets.get(code).map_or(code.as_str(), |set| &set.name));
+            let names = names.collect::<Vec<_>>().join(", ");
+            out = out.child(note(format!("{names} will join {} with this deck.", self.format.name), cx));
+        }
+        if let Some(Github::Busy(what)) = &self.github {
+            out = out.child(note(what.clone(), cx));
+        }
+        out.child(note(say, cx)).child(rows).child(find)
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {

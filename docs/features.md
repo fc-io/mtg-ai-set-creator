@@ -1070,6 +1070,9 @@ adds 10 more, and it follows every new commit
 
 ## GitHub
 
+- **Add Magic Set…** (File menu) adds a real Magic set, every card with
+  its art, from Scryfall, as a set of your own that can't be shared
+  ([magic-sets.md](magic-sets.md)).
 - **Share on GitHub…** puts a set in a private repository (with its whole
   history), **Invite People…** adds collaborators by GitHub name, and
   **Open from GitHub…** lists the sets shared with you and downloads one.

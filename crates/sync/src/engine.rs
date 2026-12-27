@@ -329,6 +329,14 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
     if repo.config("remote.origin.url").is_none() {
         bail!("this set isn't shared yet");
     }
+    // Real Magic cards are never uploaded, whatever the folder is tied to
+    // (`card::magic_set`). Asked again before the push, below: what comes
+    // in may be such a set.
+    let shareable =
+        || card::magic_set::check_shareable(&repo.root).map_err(|why| crate::link_folders::Here(why.to_string()));
+    if push {
+        shareable()?;
+    }
     // Nothing its settings or folder could make git do, the token
     // included (`card::git_safety`): checked on opening, and again here
     // since a sync may run long after.
@@ -382,6 +390,7 @@ fn sync_inner(repo: &Repo, history: &Mutex<History>, auth: Option<&Auth>, push: 
         if !push {
             return Ok(Outcome::ReadOnly { pulled });
         }
+        shareable()?;
         let pushed =
             repo.git_auth(push_token.as_ref(), &["push", "--quiet", "origin", &format!("HEAD:refs/heads/{BRANCH}")]);
         match pushed {

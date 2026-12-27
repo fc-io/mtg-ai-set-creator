@@ -54,7 +54,8 @@ impl Workspace {
         let repo = Repo::new(root);
         let remote = (card::history::is_shared(root)).then(|| repo.config("remote.origin.url")).flatten();
         let name = self.sync_name(root).unwrap_or_else(|| self.project.read(cx).display_name());
-        SetInfo { name, enclosing: sync::setup::enclosing_repo(root), remote, kind, library }
+        let magic_sets = self.magic_sets_of(root);
+        SetInfo { name, enclosing: sync::setup::enclosing_repo(root), remote, kind, magic_sets, library }
     }
 
     /// The folder the dialog is about; none left once a format is deleted.
@@ -96,6 +97,9 @@ impl Workspace {
     ) {
         self.switcher = None;
         self.palette = None;
+        if mode == Mode::Share && root.is_some_and(card::magic_set::is_real) {
+            return self.say_not_shareable(window, cx);
+        }
         let info = self.set_info(root, cx);
         self.sync.dialog_root = root.map(Path::to_path_buf);
         let dialog = cx.new(|cx| GithubDialog::new(mode, info, window, cx));

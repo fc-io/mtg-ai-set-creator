@@ -489,6 +489,9 @@ impl Render for Workspace {
         // What every workspace does, and what only a set's or Constructed does.
         let root = self.search_action(self.picker_actions(div().id("workspace"), cx), cx);
         let root = self.window_actions(self.pane_actions(root, cx), cx);
+        let root = root
+            .on_action(cx.listener(|this, _: &AddMagicSet, window, cx| this.add_magic_set(window, cx)))
+            .on_action(cx.listener(|this, _: &FindMissingCards, window, cx| this.find_missing_cards(window, cx)));
         let root = match self.is_constructed() {
             true => self.constructed_actions(root, cx),
             false => self.set_actions(root, cx),
@@ -590,6 +593,7 @@ impl Render for Workspace {
             .children(self.render_lock_prompt(cx))
             .children(self.render_sets_dialog(cx))
             .children(self.import_dialog())
+            .children(self.magic_dialog())
             .into_any_element()
     }
 }

@@ -671,7 +671,10 @@ look at:
 
 - **In several sets**: pick which one. **Create Deck** waits for it.
 - **Not in the format's sets**: pick the card it is if one of a close name
-  is offered, or leave it and it is added as **only a name**.
+  is offered, add another set that has it to the format's sets (one on this
+  computer, one of yours on GitHub, or [a Magic set](magic-sets.md)), or
+  leave it and it is added as **only a name**. Sets join the format when the
+  deck is made; Undo Import takes them off again.
 
 Create Deck (`⌘↵`) makes one new deck, numbered when the folder has one of
 that name, as one step in the library's history. **Format ▸ Undo Import**

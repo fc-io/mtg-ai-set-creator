@@ -22,7 +22,7 @@ fn two_bolts() -> (tempfile::TempDir, Library) {
     (dir, library)
 }
 
-fn click(cx: &mut VisualTestContext, selector: &str) {
+pub(super) fn click(cx: &mut VisualTestContext, selector: &str) {
     draw(cx);
     let name: &'static str = Box::leak(selector.to_owned().into_boxed_str());
     let at = cx.debug_bounds(name).unwrap_or_else(|| panic!("{selector} isn't drawn")).center();
@@ -30,7 +30,7 @@ fn click(cx: &mut VisualTestContext, selector: &str) {
     settle(cx);
 }
 
-fn paste(view: &Entity<Workspace>, folder: &str, text: &str, cx: &mut VisualTestContext) {
+pub(super) fn paste(view: &Entity<Workspace>, folder: &str, text: &str, cx: &mut VisualTestContext) {
     view.update_in(cx, |this, window, cx| this.ask_paste_deck(folder, window, cx));
     settle(cx);
     let dialog = view.read_with(cx, |this, _| this.import_dialog().expect("the dialog is open"));
@@ -38,19 +38,19 @@ fn paste(view: &Entity<Workspace>, folder: &str, text: &str, cx: &mut VisualTest
     draw(cx);
 }
 
-fn is_open(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
+pub(super) fn is_open(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
     view.read_with(cx, |this, _| this.import_dialog().is_some())
 }
 
-fn notice(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
+pub(super) fn notice(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
     view.read_with(cx, |this, _| this.notice.clone().unwrap_or_default().to_string())
 }
 
-fn keys(library: &Library) -> Vec<String> {
+pub(super) fn keys(library: &Library) -> Vec<String> {
     library.all_deck_keys().into_iter().map(|(_, key)| key).collect()
 }
 
-fn messages(library: &Library) -> Vec<String> {
+pub(super) fn messages(library: &Library) -> Vec<String> {
     all_commits(library).into_iter().map(|commit| commit.entry.message).collect()
 }
 

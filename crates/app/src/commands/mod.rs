@@ -28,55 +28,11 @@ use MenuBar::{
     Print as PrintMenu, Set, View as ViewMenu, Window,
 };
 use gpui_kit::component::input;
+pub use when::{Scope, When};
 
 mod history;
+mod when;
 pub use history::History;
-
-/// When a command applies: the palette leaves out the others.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum When {
-    Always,
-    /// The active tab is a card file.
-    Card,
-    /// The active tab is a card file or, in Constructed, a deck or a
-    /// `format.toml`: a file with a Preview and its TOML.
-    Views,
-    /// The active tab is a card file or a deck: its Preview has a sidebar.
-    Sidebar,
-    /// The set still has the older `cards/` or `art/` folder.
-    LegacyFolders,
-    /// Never in the palette: a menu item only (the palette itself).
-    MenuOnly,
-}
-
-/// What the palette and the menus know of the active tab.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Scope {
-    pub card: bool,
-    /// In Constructed: a deck.
-    pub deck: bool,
-    /// In Constructed: a `format.toml`.
-    pub format_file: bool,
-    /// In Constructed: there is a format to act on (the active tab's, or
-    /// the only one).
-    pub format: bool,
-    /// In Constructed: Undo Import has a deck to take back.
-    pub imported: bool,
-    pub legacy_folders: bool,
-}
-
-impl When {
-    pub fn applies(self, scope: Scope) -> bool {
-        match self {
-            When::Always => true,
-            When::Card => scope.card,
-            When::Views => scope.card || scope.deck || scope.format_file,
-            When::Sidebar => scope.card || scope.deck,
-            When::LegacyFolders => scope.legacy_folders,
-            When::MenuOnly => false,
-        }
-    }
-}
 
 /// Which windows have a command: a set's editor, Play Mode's Constructed
 /// (the same workspace on the Play library), or both.
@@ -153,6 +109,8 @@ pub struct MenuState {
     pub github_copy: bool,
     /// A merge waits for a person (Resolve Changes…).
     pub conflicts: bool,
+    /// The open set is a real Magic set, which can't be shared.
+    pub magic_set: bool,
     /// The set has print runs or booster files.
     pub has_runs: bool,
     /// A downloaded copy of the sample set exists (Reset Sample Set…).
@@ -535,6 +493,7 @@ pub static COMMANDS: &[Command] = &[
     command("Set: New Set…", When::Always, || Box::new(NewSet)).menu(File, 20),
     // The downloadable sample set (docs/sample-set.md)
     command("Set: Open Sample Set", When::Always, || Box::new(OpenSampleSet)).menu(File, 38),
+    command("File: Add Magic Set…", When::Always, || Box::new(AddMagicSet)).menu(File, 21).both(),
     command("Set: New Set from Sample…", When::Always, || Box::new(NewSetFromSample)).menu(File, 22),
     command("Set: Duplicate Set…", When::Always, || Box::new(DuplicateSet)).menu(File, 24),
     command("Set: Reset Sample Set…", When::Always, || Box::new(ResetSampleSet))
@@ -547,6 +506,7 @@ pub static COMMANDS: &[Command] = &[
     command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(GitHub, 30).separated().both(),
     command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub))
         .menu(GitHub, 40)
+        .enabled_if(|s| !s.magic_set)
         .shown_if(|s| !s.shared() && !s.github_copy)
         .both(),
     command("GitHub: Turn On Syncing…", When::Always, || Box::new(TurnOnSyncing))
@@ -899,6 +859,10 @@ pub static COMMANDS: &[Command] = &[
         .constructed(),
     command("Deck: Rename Deck…", When::Always, || Box::new(RenameDeck))
         .menu(FormatMenu, 110)
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Find Missing Cards…", When::Always, || Box::new(FindMissingCards))
+        .menu(FormatMenu, 95)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Copy Deck List", When::Always, || Box::new(CopyDeckList))

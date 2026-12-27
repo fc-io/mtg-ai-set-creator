@@ -23,6 +23,8 @@ pub(crate) enum CardAction {
     MoveOne(Part),
     MoveAll(Part),
     Edit,
+    /// Find Sets With This Card…, for a card with only a name.
+    FindSets,
 }
 
 /// Where a double-click sends a copy: from the main deck to the
@@ -71,9 +73,12 @@ impl DeckView {
                 items.push(Some((move_label(to, None), MoveOne(to))));
             }
         }
-        if let Slot::Card(_) = slot {
+        if let Slot::Card(key) = slot {
             items.push(None);
-            items.push(Some(("Edit Card", Edit)));
+            items.push(Some(match card::decks::name_of(key) {
+                Some(_) => ("Find Sets With This Card…", FindSets),
+                None => ("Edit Card", Edit),
+            }));
         }
         items
     }
@@ -88,6 +93,14 @@ impl DeckView {
                 Slot::Basic(_) => Ok(()),
             },
             AddCopy | RemoveCopy => deck_sections::Sections::step(self, *part, slot, *nth, action == AddCopy, cx),
+            FindSets => {
+                if let Slot::Card(key) = slot
+                    && let Some(name) = card::decks::name_of(key)
+                {
+                    cx.emit(DeckEvent::FindSets(vec![name.to_owned()]));
+                }
+                Ok(())
+            }
             RemoveAll => self.edit(cx, |deck, _| {
                 let count = deck.stack_count(*part, slot);
                 deck.add_slot(*part, slot, -(count as i32));

@@ -70,6 +70,7 @@ mod keywords_view;
 mod licenses_view;
 mod lint_freshness;
 mod live_image;
+mod magic_set;
 mod menu_bar;
 mod menus;
 mod mse_cli;

@@ -47,6 +47,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Before a repository is made for it.
+        if request.share
+            && let Err(err) = card::magic_set::check_shareable(&self.root(cx))
+        {
+            return dialog.update(cx, |dialog, cx| dialog.failed(format!("{err:#}"), cx));
+        }
         // The last edits are the copy's too.
         self.write_all(cx);
         self.commit_history_now(None);

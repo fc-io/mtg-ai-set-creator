@@ -98,6 +98,7 @@ impl Workspace {
                 SwitcherEvent::Open { path, new_window: true } => this.open_in_new_window(path.clone(), cx),
                 SwitcherEvent::OpenFolder => this.open_folder(window, cx),
                 SwitcherEvent::NewSet => this.new_set(window, cx),
+                SwitcherEvent::AddMagicSet => this.add_magic_set(window, cx),
                 SwitcherEvent::OpenSample => this.open_sample_set(window, cx),
                 SwitcherEvent::OpenFromGitHub => this.open_github_dialog(crate::github::dialog::Mode::Open, window, cx),
                 SwitcherEvent::ShareOnGitHub => this.open_github_dialog(crate::github::dialog::Mode::Share, window, cx),
@@ -107,6 +108,24 @@ impl Workspace {
         }));
         self.switcher = Some(switcher);
         cx.notify();
+    }
+
+    pub(super) fn open_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Open Set".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(root) =
+                picked.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.into_iter().next())
+            else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| this.switch_to(root, window, cx)).ok();
+        })
+        .detach();
     }
 
     /// Opens the set at `root` in this window, unless another window has

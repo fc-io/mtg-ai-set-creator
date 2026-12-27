@@ -103,6 +103,7 @@ fn open_in(
                 }
                 SwitcherEvent::OpenFolder => "open folder".into(),
                 SwitcherEvent::NewSet => "new set".into(),
+                SwitcherEvent::AddMagicSet => "add magic set".into(),
                 SwitcherEvent::OpenSample => "open sample".into(),
                 SwitcherEvent::OpenFromGitHub => "open from github".into(),
                 SwitcherEvent::ShareOnGitHub => "share".into(),
@@ -139,6 +140,7 @@ fn lists_the_sets_then_the_commands_and_starts_on_the_next_set(cx: &mut TestAppC
             "Gone",
             "Open Folder…",
             "New Set…",
+            "Add Magic Set…",
             "Open Sample Set",
             "Open from GitHub…",
             "Share This Set on GitHub…"
@@ -161,7 +163,7 @@ fn lists_the_sets_then_the_commands_and_starts_on_the_next_set(cx: &mut TestAppC
 fn arrows_wrap_and_a_missing_set_does_not_open(cx: &mut TestAppContext) {
     let (switcher, cx, events, _, _dir) = open(cx);
     cx.simulate_keystrokes("up up");
-    assert_eq!(selected(&switcher, cx), 7, "up from the first row wraps to the last");
+    assert_eq!(selected(&switcher, cx), 8, "up from the first row wraps to the last");
     cx.simulate_keystrokes("down");
     assert_eq!(selected(&switcher, cx), 0);
     cx.simulate_keystrokes("ctrl-n ctrl-n ctrl-n");

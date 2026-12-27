@@ -368,7 +368,12 @@ impl Workspace {
         let ok: Hsla = rgb(0xa1c181).into();
         let status = &state.status;
         let copy = self.copy_status(root);
-        let (label, color, tip): (String, Hsla, String) = if let Some((label, tip)) = copy.clone() {
+        let real = card::magic_set::is_real(root);
+        let (label, color, tip): (String, Hsla, String) = if real {
+            // Gray: nothing of it is uploaded, whatever the folder is
+            // tied to.
+            ("☁ Share".into(), colors.text_placeholder.opacity(0.5), card::magic_set::NOT_SHAREABLE.into())
+        } else if let Some((label, tip)) = copy.clone() {
             (label, colors.text_muted, tip)
         } else if !shared {
             ("☁ Share".into(), colors.text_placeholder, kind.say("Share this set on GitHub to work on it with others"))

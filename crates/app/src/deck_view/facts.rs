@@ -98,6 +98,16 @@ impl DeckView {
         self.format.as_ref().unwrap_or(&unknown).missing_sets(&open.deck, &self.sets)
     }
 
+    /// Those of them that are real Magic sets, by the format's word: the
+    /// code here and at Scryfall.
+    pub(crate) fn missing_magic_sets(&self) -> Vec<(String, String)> {
+        let (Some(open), Some(format)) = (&self.open, &self.format) else { return Vec::new() };
+        let gone = super::deck_codes(&open.deck).into_iter();
+        gone.filter(|code| self.sets.get(code).is_none_or(card::play::KnownSet::is_missing))
+            .filter_map(|code| format.magic_set(&code).map(str::to_owned).map(|scryfall| (code, scryfall)))
+            .collect()
+    }
+
     /// The view's width: its tab's room for it (the window's before the
     /// first frame).
     fn room(&self, window: &Window) -> f32 {
@@ -146,7 +156,16 @@ impl DeckView {
             };
             let warn: Hsla = rgb(0xdec184).into();
             let text = div().flex_1().min_w_0().text_color(warn).child(text);
-            all = all.child(line().debug_selector(|| "deck-missing-sets".into()).child(text));
+            let mut line = line().debug_selector(|| "deck-missing-sets".into()).child(text);
+            for (ix, (code, scryfall)) in self.missing_magic_sets().into_iter().enumerate() {
+                let label = format!("Add {code} from Scryfall…");
+                let add = button(cx, ("add-magic-set", ix), label, false, move |_, cx| {
+                    cx.emit(DeckEvent::AddMagicSet { scryfall: scryfall.clone(), code: code.clone() });
+                    Ok(())
+                });
+                line = line.child(add.flex_none().debug_selector(|| "add-magic-set".into()));
+            }
+            all = all.child(line);
         }
         all
     }
@@ -170,6 +189,18 @@ impl DeckView {
         // Cards with only a name that the format has by now.
         for (ix, (key, found)) in self.match_offers().into_iter().enumerate().take(HINTS) {
             list = list.child(self.match_offer(ix, &key, &found, cx));
+        }
+        // Names no set of the format has: where to look for them.
+        let names = self.names_only();
+        if !names.is_empty() {
+            let label = if names.len() == 1 { "Find Sets With This Card…" } else { "Find Missing Cards…" };
+            let find = super::button(cx, "find-missing", label, false, |v, cx| {
+                cx.emit(DeckEvent::FindSets(v.names_only()));
+                Ok(())
+            });
+            list = list
+                .child(div().flex().flex_row().child(find.debug_selector(|| "find-missing".into())))
+                .child(note("Their names are looked up at Scryfall.", cx));
         }
         for hint in facts.hints.iter().take(HINTS) {
             list = list.child(note(format!("· {hint}"), cx));
@@ -201,6 +232,15 @@ impl DeckView {
             Found::Missing(_) => false,
         });
         offers
+    }
+
+    /// The names of the open deck's cards with only a name that no set of
+    /// the format has.
+    pub(crate) fn names_only(&self) -> Vec<String> {
+        let Some(open) = &self.open else { return Vec::new() };
+        let offered = self.match_offers();
+        let left = open.deck.name_only().into_iter().filter(|key| !offered.iter().any(|(offer, _)| offer == key));
+        left.filter_map(|key| card::decks::name_of(&key).map(str::to_owned)).collect()
     }
 
     /// Match Now: the card with only a name `key` becomes `to`.

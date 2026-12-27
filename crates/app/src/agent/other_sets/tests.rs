@@ -362,3 +362,26 @@ fn art_behind_a_link_in_the_other_set_is_said_so_not_called_missing() {
     assert!(notes.contains("its art isn't copied") && notes.contains("leads out of its set"), "{notes}");
     assert!(!notes.contains("no art in SMP"), "{notes}");
 }
+
+#[test]
+fn a_card_from_a_magic_set_comes_with_a_word_where_the_set_can_be_shared() {
+    let (source, target) = (source(), target());
+    let copy = |target: &std::path::Path| {
+        let context = context(target, source.path());
+        let copy = json!([{"type": "copy_card_from_set", "set": "SMP", "card": "Divination"}]);
+        let reply = parse_reply(&context, &answer(copy));
+        let [(_, Some(from))] = created(&reply.actions)[..] else { panic!("{:?}", reply.actions) };
+        from.changes().iter().any(|note| note.contains("a real Magic card"))
+    };
+    assert!(!copy(target.path()), "an ordinary set's card needs none");
+    let mark = |root: &std::path::Path| {
+        let file = root.join("set.toml");
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        std::fs::write(&file, format!("{text}\n[scryfall]\nset = \"smp\"\n")).unwrap();
+    };
+    mark(source.path());
+    assert!(copy(target.path()));
+    // Into another Magic set, which can't be shared either: nothing to say.
+    mark(target.path());
+    assert!(!copy(target.path()));
+}

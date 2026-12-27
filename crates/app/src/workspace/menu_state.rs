@@ -16,6 +16,7 @@ pub(super) struct MenuFacts {
     has_runs: bool,
     legacy_folders: bool,
     sample_copy: bool,
+    magic_set: bool,
 }
 
 impl Workspace {
@@ -25,6 +26,7 @@ impl Workspace {
         self.menu_facts = MenuFacts {
             has_runs: !print_run::all_paths(&root).is_empty(),
             legacy_folders: card::folders::has_legacy_folders(&root),
+            magic_set: card::magic_set::is_real(&root),
             sample_copy: sync::sample::local_copy(&crate::project::sets_dir()).is_some(),
         };
     }
@@ -56,6 +58,7 @@ impl Workspace {
             remote: sync.remote.clone(),
             github_copy: sync.copy.is_some(),
             conflicts: sync.status.conflicts > 0,
+            magic_set: self.menu_facts.magic_set,
             has_runs: self.menu_facts.has_runs,
             sample_copy: self.menu_facts.sample_copy,
             lore_page: tab.is_some_and(|tab| card::lore::is_page(&self.root(cx), tab.path())),

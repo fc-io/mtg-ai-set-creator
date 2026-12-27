@@ -1,0 +1,339 @@
+//! Downloading a Magic set from Scryfall: its cards as text first, into a
+//! hidden folder that gets the set's name only once every card is in it,
+//! so a set half fetched is never taken for a whole one; then its art, one
+//! image at a time into the set's `card art/`, those still to come listed
+//! in the set's `.mtg/scryfall-art.json` ([`left`]) until the last is
+//! there. Stopped anywhere, it goes on from there.
+//!
+//! No GPUI, and no network of its own: what it fetches comes from a
+//! [`Source`], Scryfall ([`super::client::Live`]) or a test's.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+use anyhow::{Context as _, Result, bail, ensure};
+use card::magic_set::scryfall::{API, IMAGES, Page, ScryCard, SetInfo};
+use card::magic_set::{self, Art};
+
+/// Where the answers come from.
+pub trait Source: Send + Sync {
+    /// The text at `url`, one of [`API`]'s.
+    fn text(&self, url: &str) -> Result<String>;
+    /// The image at `url`, one of [`IMAGES`]'.
+    fn image(&self, url: &str) -> Result<Vec<u8>>;
+}
+
+/// How far a download is, and whether to stop it: shared with whoever
+/// shows it.
+#[derive(Debug, Default)]
+pub struct Progress {
+    pub done: AtomicUsize,
+    /// 0 until it is known.
+    pub total: AtomicUsize,
+    /// Whether it is at the art.
+    pub art: AtomicBool,
+    pub stop: AtomicBool,
+}
+
+impl Progress {
+    fn at(&self, done: usize, total: usize) {
+        self.done.store(done, Ordering::Relaxed);
+        self.total.store(total, Ordering::Relaxed);
+    }
+
+    /// The cards are there: the art is counted anew.
+    pub fn at_start_of_art(&self) {
+        self.art.store(true, Ordering::Relaxed);
+        self.at(0, 0);
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
+    /// "Cards 175 of 276", "Art 12 of 280".
+    pub fn say(&self) -> String {
+        let what = if self.art.load(Ordering::Relaxed) { "Art" } else { "Cards" };
+        match (self.done.load(Ordering::Relaxed), self.total.load(Ordering::Relaxed)) {
+            (_, 0) => format!("{what}…"),
+            (done, total) => format!("{what} {done} of {total}"),
+        }
+    }
+}
+
+/// The error of a download the person stopped.
+#[derive(Debug)]
+pub struct Stopped;
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Stopped")
+    }
+}
+
+impl std::error::Error for Stopped {}
+
+/// The most pages of an answer read: 175 cards each.
+const MAX_PAGES: usize = 60;
+/// The largest image taken, in bytes.
+const MAX_IMAGE: usize = 8 << 20;
+
+fn pages<T: serde::de::DeserializeOwned>(source: &dyn Source, url: String, progress: &Progress) -> Result<Vec<T>> {
+    let (mut all, mut next) = (Vec::new(), Some(url));
+    let mut total = None;
+    for _ in 0..MAX_PAGES {
+        let Some(url) = next.take() else { break };
+        if progress.stopped() {
+            return Err(Stopped.into());
+        }
+        ensure!(url.starts_with(API), "Scryfall's next page isn't at Scryfall");
+        let page = Page::<T>::parse(&source.text(&url)?)?;
+        total = total.or(page.total);
+        all.extend(page.data);
+        progress.at(all.len(), total.unwrap_or(0));
+        next = page.next;
+    }
+    ensure!(next.is_none(), "Scryfall's list never ended");
+    if let Some(total) = total {
+        ensure!(all.len() >= total, "Scryfall sent {} of {total} cards: try again", all.len());
+    }
+    Ok(all)
+}
+
+/// Every set of cards to play with on paper, newest first.
+pub fn list_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
+    let mut sets: Vec<SetInfo> = pages(source, format!("{API}sets"), &Progress::default())?;
+    sets.retain(SetInfo::is_playable);
+    sets.sort_by(|a, b| b.released_at.cmp(&a.released_at).then(a.name.cmp(&b.name)));
+    Ok(sets)
+}
+
+/// `text` in a URL's query.
+fn encoded(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(char::from(byte)),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn search(query: &str) -> String {
+    format!("{API}cards/search?q={}&unique=prints&order=set", encoded(query))
+}
+
+/// A Scryfall set code: letters and digits.
+fn is_code(code: &str) -> bool {
+    (2..=8).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// A collector number's order: its digits, then the rest.
+fn number(card: &ScryCard) -> (u32, String) {
+    let digits: String = card.collector_number.chars().filter(char::is_ascii_digit).take(8).collect();
+    (digits.parse().unwrap_or(u32::MAX), card.collector_number.clone())
+}
+
+/// How many names one search asks for: a URL has its length.
+const NAMES_A_SEARCH: usize = 12;
+
+/// The printings on paper of the cards called `names`.
+pub fn find_printings(source: &dyn Source, names: &[String]) -> Result<Vec<ScryCard>> {
+    let mut out = Vec::new();
+    // A name is asked for as its front face's: `Fire // Ice` as `Fire`.
+    let mut asked: Vec<String> = names
+        .iter()
+        .map(|name| name.split('/').next().unwrap_or(name).replace(['"', '\\'], " ").trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .collect();
+    asked.sort();
+    asked.dedup();
+    for names in asked.chunks(NAMES_A_SEARCH) {
+        let any = names.iter().map(|name| format!("!\"{name}\"")).collect::<Vec<_>>().join(" or ");
+        out.extend(pages::<ScryCard>(source, search(&format!("({any}) game:paper")), &Progress::default())?);
+    }
+    Ok(out)
+}
+
+/// Every card of the set `code`, each once: of several printings of one in
+/// the set (borderless, showcase) the one numbered lowest, the ordinary.
+pub fn fetch_cards(source: &dyn Source, code: &str, progress: &Progress) -> Result<Vec<ScryCard>> {
+    ensure!(is_code(code), "{code:?} isn't a set's code");
+    // Tokens and art cards are left out of a search as it is.
+    let all: Vec<ScryCard> = pages(source, search(&format!("e:{code}")), progress)?;
+    let mut cards: BTreeMap<String, ScryCard> = BTreeMap::new();
+    for card in all {
+        match cards.get(&card.whole.name) {
+            Some(have) if number(have) <= number(&card) => {}
+            _ => {
+                cards.insert(card.whole.name.clone(), card);
+            }
+        }
+    }
+    let mut cards: Vec<ScryCard> = cards.into_values().collect();
+    cards.sort_by_key(number);
+    ensure!(!cards.is_empty(), "Scryfall has no cards of the set {}", code.to_uppercase());
+    Ok(cards)
+}
+
+/// The set's list of the art still to fetch.
+fn list_path(root: &Path) -> PathBuf {
+    root.join(card::history::APP_DIR).join("scryfall-art.json")
+}
+
+/// What the list holds.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Left {
+    /// Whether the person cancelled: it goes on only when asked to.
+    #[serde(default)]
+    cancelled: bool,
+    #[serde(default)]
+    art: Vec<Art>,
+}
+
+fn read_left(root: &Path) -> Left {
+    let text = card::platform::read_text(&list_path(root)).unwrap_or_default();
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+/// The art a set from Scryfall still lacks; none for any other set.
+pub fn left(root: &Path) -> Vec<Art> {
+    read_left(root).art
+}
+
+/// Whether its art was cut short (the app quit, the network went) rather
+/// than cancelled: it goes on when the set is opened.
+pub fn was_cut_short(root: &Path) -> bool {
+    let left = read_left(root);
+    !left.cancelled && !left.art.is_empty()
+}
+
+fn save_left(root: &Path, art: &[Art], cancelled: bool) -> Result<()> {
+    let path = list_path(root);
+    if art.is_empty() {
+        if path.exists() {
+            std::fs::remove_file(&path)?;
+        }
+        return Ok(());
+    }
+    std::fs::create_dir_all(path.parent().context("no folder")?)?;
+    card::project::atomic_write(&path, &serde_json::to_string(&Left { cancelled, art: art.to_vec() })?)
+        .context("couldn't write the list of art")
+}
+
+/// A set added.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Added {
+    pub root: PathBuf,
+    /// The cards the app had no layout for, or something else to know.
+    pub notes: Vec<String>,
+}
+
+/// Downloads the cards of `info` into a new set in `dir`, called by `code`
+/// there. The folder is there with every card or not at all.
+pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, progress: &Progress) -> Result<Added> {
+    let mapped = magic_set::mapped(&fetch_cards(source, &info.code, progress)?);
+    std::fs::create_dir_all(dir)?;
+    let taken: Vec<String> =
+        std::fs::read_dir(dir)?.flatten().filter_map(|entry| entry.file_name().into_string().ok()).collect();
+    let root = dir.join(card::play::plain_name(&info.name, &taken, "Magic Set", " set"));
+    let making = tempfile::Builder::new().prefix(".adding-").tempdir_in(dir)?;
+    let set = magic_set::set_meta(info, code);
+    card::project::atomic_write(&making.path().join(card::project::SET_FILE), &set.to_toml())?;
+    crate::project::init(making.path(), Some(&info.name), Some(code))?;
+    let cards = card::folders::cards_dir(making.path());
+    for card in &mapped {
+        if progress.stopped() {
+            return Err(Stopped.into());
+        }
+        card::project::atomic_write(&cards.join(format!("{}.toml", card.file)), &card.card.to_toml())?;
+    }
+    let art: Vec<Art> = mapped.iter().flat_map(|card| card.art.clone()).collect();
+    save_left(making.path(), &art, false)?;
+    // Its own name at last. Never over a folder made meanwhile.
+    ensure!(!root.exists(), "{} is there already", root.display()); // slash-ok: a real path, shown as is
+    std::fs::rename(making.path(), &root).context("couldn't put the set in place")?;
+    Ok(Added { root, notes: mapped.into_iter().filter_map(|card| card.note).collect() })
+}
+
+/// The file type of an image, by its first bytes; none for what isn't one.
+fn extension(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0xFF, 0xD8, 0xFF, ..] => Some("jpg"),
+        [0x89, b'P', b'N', b'G', ..] => Some("png"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("webp"),
+        _ => None,
+    }
+}
+
+/// Fetches the art `root` still lacks. Images that can't be fetched stay
+/// on its list, their number returned: the next run tries them again.
+pub fn fetch_art(source: &dyn Source, root: &Path, progress: &Progress) -> Result<usize> {
+    ensure!(magic_set::is_real(root), "Only a set from Scryfall gets its art there");
+    progress.at_start_of_art();
+    let mut left = left(root);
+    let total = left.len();
+    let ids: HashMap<String, PathBuf> =
+        card::card_ids::ids(root).into_iter().map(|card| (card.id, card.path)).collect();
+    let (mut failed, mut fails_in_row, mut done) = (Vec::new(), 0, 0);
+    progress.at(0, total);
+    while let Some(art) = left.first().cloned() {
+        if progress.stopped() {
+            left.extend(failed);
+            save_left(root, &left, true)?;
+            return Err(Stopped.into());
+        }
+        let name = ids.get(&art.card).and_then(|path| {
+            // A card renamed or taken away meanwhile, or given art by the
+            // person, needs none.
+            let card = card::Card::from_toml(&card::platform::read_text(path).ok()?).ok()?;
+            Some(card::project::slug(&card.face(art.face)?.name))
+        });
+        let result = match &name {
+            None => Ok(()),
+            Some(name) => one_image(source, root, name, &art.url),
+        };
+        left.remove(0);
+        match result {
+            Ok(()) => fails_in_row = 0,
+            Err(err) => {
+                failed.push(art);
+                fails_in_row += 1;
+                // The network is gone, or Scryfall says no: later, then.
+                if fails_in_row >= 5 {
+                    left.extend(failed);
+                    save_left(root, &left, false)?;
+                    return Err(err);
+                }
+            }
+        }
+        done += 1;
+        progress.at(done, total);
+        // Now and then, so that a run cut short loses little.
+        if done % 10 == 0 {
+            let rest: Vec<Art> = left.iter().chain(&failed).cloned().collect();
+            save_left(root, &rest, false)?;
+        }
+    }
+    save_left(root, &failed, false)?;
+    Ok(failed.len())
+}
+
+/// Puts the image at `url` in `card art/` as `name`'s, by which the card
+/// finds it, exactly as it is; not when the card has art there already.
+fn one_image(source: &dyn Source, root: &Path, name: &str, url: &str) -> Result<()> {
+    let dir = card::folders::art_dir(root);
+    if ["jpg", "png", "webp", "jpeg"].iter().any(|ext| dir.join(format!("{name}.{ext}")).exists()) {
+        return Ok(());
+    }
+    ensure!(url.starts_with(IMAGES), "The art isn't at Scryfall");
+    let bytes = source.image(url)?;
+    ensure!(bytes.len() <= MAX_IMAGE, "The art of {name} is too large");
+    let Some(extension) = extension(&bytes) else { bail!("What came for the art of {name} isn't an image") };
+    let making = tempfile::Builder::new().prefix(".art-").tempfile_in(&dir)?;
+    std::fs::write(making.path(), &bytes)?;
+    making.persist_noclobber(dir.join(format!("{name}.{extension}")))?;
+    Ok(())
+}

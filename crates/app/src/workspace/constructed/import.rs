@@ -7,7 +7,14 @@ use anyhow::{Context as _, Result, ensure};
 use card::deck_list::export;
 
 use super::*;
-use crate::deck_import::{DeckImport, ImportEvent, read_file};
+use crate::deck_import::{DeckImport, ImportEvent, Made, read_file};
+
+/// The deck imported last, for Undo Import.
+pub(super) struct Imported {
+    key: String,
+    /// The format's sets before it got the deck's too.
+    sets_before: Option<Vec<String>>,
+}
 
 /// The files a deck list is dropped as.
 const EXTENSIONS: [&str; 4] = ["cod", "txt", "dec", "mwdeck"];
@@ -49,7 +56,11 @@ impl Workspace {
             &dialog,
             window,
             |this, _, event: &ImportEvent, window, cx| match event {
-                ImportEvent::Created(key, left_out) => this.deck_imported(key, left_out, window, cx),
+                ImportEvent::Create(made) => this.make_imported(made, window, cx),
+                ImportEvent::FindSets(wanted) => {
+                    let folder = this.import_dialog().map(|import| import.read(cx).format_folder().to_owned());
+                    this.show_magic_sets(folder, None, wanted.clone(), window, cx);
+                }
                 ImportEvent::Dismiss => this.close_import(window, cx),
             },
         ));
@@ -74,11 +85,58 @@ impl Workspace {
         self.constructed.as_ref()?.import.clone()
     }
 
-    fn deck_imported(&mut self, key: &str, left_out: &[String], window: &mut Window, cx: &mut Context<Self>) {
+    /// Create Deck: the format gets the sets the deck needs, then the deck.
+    /// Either it is made, or the dialog says why and stays.
+    fn make_imported(&mut self, made: &Made, window: &mut Window, cx: &mut Context<Self>) {
+        let result = self.imported_deck(made, window, cx);
+        match result {
+            Ok((key, sets_before)) => self.deck_imported(&key, sets_before, &made.notes, window, cx),
+            Err(err) => {
+                if let Some(import) = self.import_dialog() {
+                    import.update(cx, |import, cx| import.failed(format!("{err:#}"), cx));
+                }
+            }
+        }
+    }
+
+    /// The new deck's key, and the format's sets from before when it got
+    /// others.
+    fn imported_deck(
+        &mut self,
+        made: &Made,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(String, Option<Vec<String>>)> {
+        let library = self.library().cloned().context("There is no Play library.")?;
+        let before = library.format(&made.format)?.sets;
+        let mut folder = made.format.clone();
+        for code in &made.sets {
+            folder = self.join_format(&folder, code, window, cx)?;
+        }
+        if folder != made.format
+            && let (Some(import), Some(format)) = (self.import_dialog(), self.format(&folder).cloned())
+        {
+            // Should the deck not be made, the dialog goes on with it.
+            import.update(cx, |import, cx| import.set_format(format, window, cx));
+        }
+        let (key, _) = library.new_deck_from_in(&folder, &made.dir, &made.name, &made.deck)?;
+        Ok((key, (!made.sets.is_empty()).then_some(before)))
+    }
+
+    fn deck_imported(
+        &mut self,
+        key: &str,
+        sets_before: Option<Vec<String>>,
+        left_out: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.close_import(window, cx);
         if let Some(constructed) = self.constructed.as_mut() {
-            constructed.imported = Some(key.to_owned());
+            constructed.imported = Some(Imported { key: key.to_owned(), sets_before });
         }
+        // Sets still on their way are for this deck now.
+        self.magic_sets_wait_for(key);
         self.open_folders_of(key);
         self.library_edited(cx);
         self.open_deck(key, window, cx);
@@ -174,19 +232,40 @@ impl Workspace {
 
     /// The deck Undo Import would take back.
     pub(in crate::workspace) fn can_undo_import(&self) -> bool {
-        let imported = self.constructed.as_ref().and_then(|c| c.imported.as_deref());
-        imported.is_some_and(|key| self.deck_summary(key).is_some())
+        let imported = self.constructed.as_ref().and_then(|c| c.imported.as_ref());
+        imported.is_some_and(|imported| self.deck_summary(&imported.key).is_some())
     }
 
     /// Undo Import: the deck imported last goes to the archive.
     pub(super) fn undo_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let there = self.can_undo_import();
-        let key = self.constructed.as_mut().and_then(|c| c.imported.take()).filter(|_| there);
-        let result = match key {
-            Some(key) => self.delete_deck(&key, window, cx),
+        let imported = self.constructed.as_mut().and_then(|c| c.imported.take()).filter(|_| there);
+        let result = match imported {
+            Some(imported) => self.take_back(&imported, window, cx),
             None => Err(anyhow::anyhow!("There is no import to undo.")),
         };
         self.say_error(result, cx);
+    }
+
+    fn take_back(&mut self, imported: &Imported, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        self.delete_deck(&imported.key, window, cx)?;
+        let (Some(before), Some((folder, _))) = (&imported.sets_before, split_key(&imported.key)) else {
+            return Ok(());
+        };
+        let library = self.library().cloned().context("There is no Play library.")?;
+        let format = library.format(folder)?;
+        // A set another deck uses by now stays.
+        let used: Vec<String> = card::decks::stems(&library.format_dir(folder))
+            .iter()
+            .filter_map(|stem| library.deck(&deck_key(folder, stem)).ok())
+            .flat_map(|deck| crate::deck_view::deck_codes(&deck))
+            .collect();
+        let keep: Vec<String> =
+            format.sets.iter().filter(|code| before.contains(code) || used.contains(code)).cloned().collect();
+        if keep != format.sets && !keep.is_empty() {
+            self.set_format_sets(folder, &keep, window, cx)?;
+        }
+        Ok(())
     }
 
     /// The deck `key` as `write` writes it, with the edits of its preview.

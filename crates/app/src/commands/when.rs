@@ -1,0 +1,47 @@
+//! When a command applies: what the active tab is ([`Scope`]).
+
+/// When a command applies: the palette leaves out the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    Always,
+    /// The active tab is a card file.
+    Card,
+    /// The active tab is a card file or, in Constructed, a deck or a
+    /// `format.toml`: a file with a Preview and its TOML.
+    Views,
+    /// The active tab is a card file or a deck: its Preview has a sidebar.
+    Sidebar,
+    /// The set still has the older `cards/` or `art/` folder.
+    LegacyFolders,
+    /// Never in the palette: a menu item only (the palette itself).
+    MenuOnly,
+}
+
+/// What the palette and the menus know of the active tab.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Scope {
+    pub card: bool,
+    /// In Constructed: a deck.
+    pub deck: bool,
+    /// In Constructed: a `format.toml`.
+    pub format_file: bool,
+    /// In Constructed: there is a format to act on (the active tab's, or
+    /// the only one).
+    pub format: bool,
+    /// In Constructed: Undo Import has a deck to take back.
+    pub imported: bool,
+    pub legacy_folders: bool,
+}
+
+impl When {
+    pub fn applies(self, scope: Scope) -> bool {
+        match self {
+            When::Always => true,
+            When::Card => scope.card,
+            When::Views => scope.card || scope.deck || scope.format_file,
+            When::Sidebar => scope.card || scope.deck,
+            When::LegacyFolders => scope.legacy_folders,
+            When::MenuOnly => false,
+        }
+    }
+}

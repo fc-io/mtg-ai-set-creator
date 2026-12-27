@@ -139,6 +139,8 @@ Details: [agent.md](agent.md).
   collated: [print-sheets.md](print-sheets.md).
 - **Cockatrice and images**: Print ▸ Export writes a Cockatrice database
   and 744 × 1039 card images: [features.md](features.md#export).
+- [Magic sets](magic-sets.md): add a real Magic set, with its art, from
+  Scryfall.
 - [Play Mode](play-mode.md): draft Booster, Sealed or Arena from your set's
   print runs, play the decks, keep constructed decks across sets, and
   [build a pick order from draft history](play-mode.md#pick-history-and-pick-order).

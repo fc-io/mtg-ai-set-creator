@@ -691,7 +691,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
          Focus Agent\n---\nEditor Layout ▸\nSplit Up\nSplit Down\nSplit Left\nSplit Right\nClose Pane\n---\n\
          Move Tab to Next Pane\n---\nEnter Full Screen"
     );
-    assert_eq!(menu("File"), "Go to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
+    assert_eq!(menu("File"), "Add Magic Set…\n---\nGo to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
     assert!(menu("Format").starts_with(
         "New Format…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n---\nCards Overview\nEdit Sets…\n"

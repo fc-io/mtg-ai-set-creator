@@ -1,0 +1,237 @@
+//! Downloading Magic sets from a made-up Scryfall: never the network.
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
+
+use anyhow::{Result, bail};
+use card::magic_set::scryfall::SetInfo;
+
+use super::download::{self, Progress, Source, Stopped};
+use super::*;
+
+/// A Scryfall with a few sets, that keeps what it was asked.
+#[derive(Default)]
+pub(crate) struct Fake {
+    /// The JSON of each card, with its set's code.
+    cards: Vec<(String, serde_json::Value)>,
+    sets: Vec<serde_json::Value>,
+    pub asked: Mutex<Vec<String>>,
+    /// Fails: `Some("…")`, what it says.
+    pub down: Mutex<Option<&'static str>>,
+    /// Stops this once so many images were given.
+    pub stop_after: Mutex<Option<(usize, std::sync::Arc<Progress>)>>,
+}
+
+/// The first bytes of a JPEG, then the name asked for.
+fn jpeg(url: &str) -> Vec<u8> {
+    [&[0xFF, 0xD8, 0xFF, 0xE0][..], url.as_bytes()].concat()
+}
+
+impl Fake {
+    /// Sets of `(code, name, kind, released, cards)`.
+    pub fn new(sets: &[(&str, &str, &str, &str, &[&str])]) -> Fake {
+        let mut fake = Fake::default();
+        for (code, name, kind, released, cards) in sets {
+            fake.sets.push(serde_json::json!({
+                "code": code, "name": name, "set_type": kind, "released_at": released,
+                "card_count": cards.len(), "digital": *kind == "alchemy",
+            }));
+            for (n, card) in cards.iter().enumerate() {
+                let url = format!("https://cards.scryfall.io/art_crop/{code}/{n}.jpg");
+                fake.cards.push((
+                    (*code).to_owned(),
+                    serde_json::json!({
+                        "name": card, "layout": "normal", "mana_cost": "{U}", "type_line": "Instant",
+                        "oracle_text": "Draw a card.", "rarity": "common", "set": code, "artist": "An Artist",
+                        "collector_number": (n + 1).to_string(), "image_uris": {"art_crop": url},
+                    }),
+                ));
+            }
+        }
+        fake
+    }
+
+    pub fn searches(&self) -> Vec<String> {
+        self.asked.lock().unwrap().iter().filter(|url| url.contains("/cards/search")).cloned().collect()
+    }
+
+    fn images(&self) -> usize {
+        self.asked.lock().unwrap().iter().filter(|url| url.contains("cards.scryfall.io")).count()
+    }
+}
+
+impl Source for Fake {
+    fn text(&self, url: &str) -> Result<String> {
+        self.asked.lock().unwrap().push(url.to_owned());
+        if let Some(why) = *self.down.lock().unwrap() {
+            bail!("{why}");
+        }
+        if url.ends_with("/sets") {
+            return Ok(serde_json::json!({"object": "list", "has_more": false, "data": self.sets}).to_string());
+        }
+        let query = url.split("q=").nth(1).unwrap().split('&').next().unwrap();
+        let query = query.replace("%3A", ":").replace("%20", " ").replace("%22", "\"").replace("%21", "!");
+        let query = query.replace("%2C", ",").replace("%27", "'");
+        let found: Vec<&serde_json::Value> = match query.strip_prefix("e:") {
+            Some(code) => self.cards.iter().filter(|(set, _)| set == code).map(|(_, card)| card).collect(),
+            None => {
+                let asked = |name: &str| query.to_lowercase().contains(&format!("!\"{}\"", name.to_lowercase()));
+                self.cards.iter().map(|(_, card)| card).filter(|card| asked(card["name"].as_str().unwrap())).collect()
+            }
+        };
+        if found.is_empty() {
+            return Ok(r#"{"object":"error","code":"not_found","details":"none"}"#.into());
+        }
+        // Two cards a page, to have pages.
+        let page: usize = url.split("page=").nth(1).map_or(1, |page| page.parse().unwrap());
+        let (from, more) = ((page - 1) * 2, found.len() > page * 2);
+        let next = format!("{}&page={}", url.split("&page=").next().unwrap(), page + 1);
+        let data: Vec<_> = found.iter().skip(from).take(2).collect();
+        let total = found.len();
+        Ok(serde_json::json!({
+            "object": "list", "total_cards": total, "has_more": more, "next_page": next, "data": data,
+        })
+        .to_string())
+    }
+
+    fn image(&self, url: &str) -> Result<Vec<u8>> {
+        self.asked.lock().unwrap().push(url.to_owned());
+        if let Some(why) = *self.down.lock().unwrap() {
+            bail!("{why}");
+        }
+        if let Some((after, progress)) = &*self.stop_after.lock().unwrap()
+            && self.images() >= *after
+        {
+            progress.stop.store(true, Ordering::Relaxed);
+        }
+        Ok(jpeg(url))
+    }
+}
+
+const FIVE: &[&str] = &["Brainstorm", "Island", "Dark Ritual", "Counterspell", "Opt"];
+
+fn five() -> (Fake, SetInfo) {
+    let fake = Fake::new(&[("ice", "Ice Age", "expansion", "1995-06-03", FIVE)]);
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    (fake, info)
+}
+
+fn files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> =
+        std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_whole_set_is_added_with_its_art_artists_and_copyright() {
+    let (fake, info) = five();
+    let dir = tempfile::tempdir().unwrap();
+    let progress = Progress::default();
+    let added = download::add_text(&fake, &info, "ICE", dir.path(), &progress).unwrap();
+    assert_eq!(files(dir.path()), ["Ice Age"]);
+    assert_eq!(progress.say(), "Cards 5 of 5");
+    let set = card::project::load_set(&added.root).unwrap();
+    assert_eq!((set.name.as_str(), set.code.as_str()), ("Ice Age", "ICE"));
+    assert_eq!(set.copyright, "™ & © 1995 Wizards of the Coast");
+    assert!(card::magic_set::check_shareable(&added.root).is_err());
+    assert_eq!(card::project::card_files(&added.root).len(), 5);
+    assert_eq!(download::left(&added.root).len(), 5, "its art is still to come");
+
+    assert_eq!(download::fetch_art(&fake, &added.root, &progress).unwrap(), 0);
+    assert_eq!(progress.say(), "Art 5 of 5");
+    assert!(download::left(&added.root).is_empty());
+    let text = std::fs::read_to_string(added.root.join("card/brainstorm.toml")).unwrap();
+    let card = card::Card::from_toml(&text).unwrap();
+    assert_eq!((card.artist.as_deref(), card.art_prompt.is_none()), (Some("An Artist"), true));
+    // The card finds its art, exactly the bytes that came.
+    let art = card::art_versions::card_versions(&added.root, &card).remove(0).path;
+    assert_eq!(std::fs::read(added.root.join(art)).unwrap(), jpeg("https://cards.scryfall.io/art_crop/ice/0.jpg"));
+    // Nothing is fetched twice.
+    let asked = fake.asked.lock().unwrap().len();
+    assert_eq!(download::fetch_art(&fake, &added.root, &Progress::default()).unwrap(), 0);
+    assert_eq!(fake.asked.lock().unwrap().len(), asked);
+}
+
+#[test]
+fn a_set_cut_short_is_never_there_and_its_art_goes_on_where_it_stopped() {
+    let (fake, info) = five();
+    let dir = tempfile::tempdir().unwrap();
+    // Stopped, or offline, while the cards come: nothing is left behind.
+    let progress = Progress::default();
+    progress.stop.store(true, Ordering::Relaxed);
+    let err = download::add_text(&fake, &info, "ICE", dir.path(), &progress).unwrap_err();
+    assert!(err.is::<Stopped>());
+    *fake.down.lock().unwrap() = Some("Scryfall can't be reached");
+    assert!(download::add_text(&fake, &info, "ICE", dir.path(), &Progress::default()).is_err());
+    assert_eq!(files(dir.path()), Vec::<String>::new());
+
+    // Cancelled in the middle of the art.
+    *fake.down.lock().unwrap() = None;
+    let added = download::add_text(&fake, &info, "ICE", dir.path(), &Progress::default()).unwrap();
+    let progress = std::sync::Arc::new(Progress::default());
+    *fake.stop_after.lock().unwrap() = Some((2, progress.clone()));
+    assert!(download::fetch_art(&fake, &added.root, &progress).unwrap_err().is::<Stopped>());
+    assert_eq!(download::left(&added.root).len(), 3);
+    assert!(!download::was_cut_short(&added.root), "cancelled: it waits to be asked");
+    // Offline: it gives up, and forgets none.
+    *fake.stop_after.lock().unwrap() = None;
+    *fake.down.lock().unwrap() = Some("Scryfall can't be reached");
+    let missing = download::fetch_art(&fake, &added.root, &Progress::default());
+    assert!(missing.is_err() || missing.unwrap() == 3);
+    assert_eq!(download::left(&added.root).len(), 3);
+    assert!(download::was_cut_short(&added.root));
+    // Then the rest, and only that. A card renamed meanwhile gets its art
+    // by its new name; one taken away needs none.
+    *fake.down.lock().unwrap() = None;
+    let left: Vec<String> = download::left(&added.root).into_iter().map(|art| art.card).collect();
+    let file = added.root.join(format!("card/{}.toml", left[0]));
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, card::project::set_string_field(&text, "name", "Mine")).unwrap();
+    std::fs::remove_file(added.root.join(format!("card/{}.toml", left[1]))).unwrap();
+    let before = fake.images();
+    assert_eq!(download::fetch_art(&fake, &added.root, &Progress::default()).unwrap(), 0);
+    assert_eq!(fake.images() - before, 2);
+    assert!(added.root.join("card art/mine.jpg").is_file());
+    assert_eq!(files(&added.root.join("card art")).iter().filter(|f| f.ends_with(".jpg")).count(), 4);
+}
+
+#[test]
+fn a_set_is_put_beside_what_is_there_and_its_code_is_its_own() {
+    let (fake, info) = five();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("Ice Age")).unwrap();
+    let mine = dir.path().join("Mine");
+    std::fs::create_dir(&mine).unwrap();
+    std::fs::write(mine.join("set.toml"), "name = 'Mine'\ncode = 'ice'").unwrap();
+    let own = own_sets_in(dir.path(), []);
+    assert_eq!(own.len(), 1);
+    assert!(code_problem(&own, "ICE").unwrap().contains("Mine has the code ICE already"));
+    assert!(code_problem(&own, "I/E").is_some() && code_problem(&own, "ICE2").is_none());
+    assert!(here(&own, "ice").is_none(), "a set of that code isn't the Magic set");
+    let added = download::add_text(&fake, &info, "ICE2", dir.path(), &Progress::default()).unwrap();
+    assert_eq!(added.root, dir.path().join("Ice Age 2"));
+    let own = own_sets_in(dir.path(), [mine]);
+    assert_eq!(own.len(), 2, "each once");
+    assert_eq!(here(&own, "ICE").unwrap().code, "ICE2");
+}
+
+#[test]
+fn only_sets_of_cards_on_paper_are_listed_newest_first() {
+    let fake = Fake::new(&[
+        ("ice", "Ice Age", "expansion", "1995-06-03", &["Brainstorm"]),
+        ("tdsk", "Duskmourn Tokens", "token", "2024-09-27", &["Demon"]),
+        ("dsk", "Duskmourn", "expansion", "2024-09-27", &["Opt"]),
+        ("yone", "Alchemy", "alchemy", "2025-01-01", &["Opt"]),
+        ("cmm", "Commander Masters", "masters", "2023-08-04", &["Brainstorm"]),
+    ]);
+    let codes: Vec<String> = download::list_sets(&fake).unwrap().into_iter().map(|set| set.code).collect();
+    assert_eq!(codes, ["dsk", "cmm", "ice"]);
+    let names: Vec<String> = (0..30).map(|n| format!("Card {n}")).chain(["Brainstorm".into()]).collect();
+    let prints = download::find_printings(&fake, &names).unwrap();
+    let mut sets: Vec<&str> = prints.iter().map(|card| card.set.as_str()).collect();
+    sets.sort();
+    assert_eq!(sets, ["cmm", "ice"]);
+    assert_eq!(fake.searches().len(), 3, "a few names a search");
+    assert!(download::fetch_cards(&fake, "ice&x=1", &Progress::default()).is_err());
+}

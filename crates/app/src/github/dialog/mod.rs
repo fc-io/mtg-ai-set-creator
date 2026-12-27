@@ -78,6 +78,8 @@ pub struct SetInfo {
     pub enclosing: Option<PathBuf>,
     /// A set, or a format of Constructed.
     pub kind: Kind,
+    /// The Magic sets a format uses, by name: they aren't uploaded.
+    pub magic_sets: Vec<String>,
     /// The Play library's folder, where a format from GitHub goes.
     pub library: Option<PathBuf>,
 }

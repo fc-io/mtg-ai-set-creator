@@ -71,6 +71,23 @@ impl Workspace {
                 self.import_deck_file(folder, Path::new(file), window, cx);
                 Ok(())
             }
+            "findmissing" => {
+                self.find_missing_cards(window, cx);
+                Ok(())
+            }
+            "addmagic" => {
+                self.add_magic_set(window, cx);
+                Ok(())
+            }
+            "magicadd" => {
+                let dialog = self.magic_dialog().context("No dialog.")?;
+                dialog.update(cx, |dialog, cx| dialog.add(cx));
+                Ok(())
+            }
+            "magicclose" => {
+                self.close_magic_sets(window, cx);
+                Ok(())
+            }
             "importcreate" => {
                 let dialog = self.import_dialog().context("No dialog.")?;
                 dialog.update(cx, |dialog, cx| dialog.create(cx));

@@ -84,6 +84,7 @@ pub fn github_url(owner: &str, name: &str) -> String {
 /// `identity`; `history` is opened again on `.git`. The old
 /// `.mtg/history.git`, if its history moved, to be put in the Trash.
 pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identity) -> anyhow::Result<Option<PathBuf>> {
+    card::magic_set::check_shareable(root)?;
     if !git::available() {
         bail!(git::NO_GIT);
     }
@@ -180,6 +181,7 @@ pub fn turn_on(root: &Path, history: &Mutex<History>, identity: &Identity) -> an
 
 /// [`turn_on`] with `origin` at `url` (tests: a local bare repository).
 pub fn turn_on_with(root: &Path, history: &Mutex<History>, url: &str, identity: &Identity) -> anyhow::Result<()> {
+    card::magic_set::check_shareable(root)?;
     if !git::available() {
         bail!(git::NO_GIT);
     }
@@ -351,6 +353,7 @@ pub fn copy_target_free(to: &Path) -> bool {
 /// history ([`copy_set`]), then shared as [`share`] does. `from` is left
 /// as it was. The copy's history, open on its `.git`.
 pub fn share_copy(from: &Path, to: &Path, url: &str, identity: &Identity) -> anyhow::Result<Mutex<History>> {
+    card::magic_set::check_shareable(from)?;
     copy_set(from, to)?;
     let history = Mutex::new(History::open(to).context("couldn't open the copy's history")?);
     if let Some(old) = share(to, &history, url, identity)? {

@@ -147,6 +147,12 @@ fn plan(context: &AgentContext, action: &Value, brought: &mut BTreeSet<String>) 
             }
         }
     }
+    if crate::magic_set::warn_of_copy(&set.root, &context.root) {
+        from.notes.push(
+            "a real Magic card: its text and art are Wizards of the Coast's, so take it out before sharing this set"
+                .to_owned(),
+        );
+    }
     let renamed = field("as");
     if !renamed.is_empty() {
         doc["name"] = toml_edit::value(renamed.clone());

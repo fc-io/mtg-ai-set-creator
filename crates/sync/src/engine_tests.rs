@@ -741,3 +741,74 @@ fn a_rebase_left_half_done_by_hand_waits_and_aborts() {
     assert_eq!(crate::unfinished::detect(&fredrik.repo), None);
     assert!(fredrik.read("card/serra_angel.toml").contains("lifelink"));
 }
+
+/// `set.toml` of a set from Scryfall.
+const MAGIC: &str = "name = \"Duskmourn\"\ncode = \"DSK\"\n\n[scryfall]\nset = \"dsk\"\n";
+
+/// Every commit on GitHub (the bare repository), of any branch.
+fn commits_on(url: &str) -> usize {
+    let mut command = git::command(None);
+    command.arg(format!("--git-dir={url}")).args(["rev-list", "--all"]);
+    git::output(command, "rev-list").unwrap().lines().count()
+}
+
+#[test]
+fn a_set_of_real_magic_cards_is_never_uploaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = empty_remote(dir.path());
+    let root = dir.path().join("dsk");
+    std::fs::create_dir_all(root.join("card")).unwrap();
+    std::fs::write(root.join("set.toml"), MAGIC).unwrap();
+    std::fs::write(root.join("card/serra_angel.toml"), ANGEL).unwrap();
+    let history = Mutex::new(History::open(&root).unwrap());
+    history.lock().unwrap().commit("Add Duskmourn").unwrap();
+    let id = Identity { name: "Fredrik".into(), email: "f@example.com".into() };
+    let refused = |result: anyhow::Result<()>| {
+        assert_eq!(result.unwrap_err().to_string(), card::magic_set::NOT_SHAREABLE);
+        assert_eq!(commits_on(&url), 0);
+    };
+    refused(setup::share(&root, &history, &url, &id).map(drop));
+    refused(setup::turn_on_with(&root, &history, &url, &id));
+    let copy = dir.path().join("copy");
+    refused(setup::share_copy(&root, &copy, &url, &id).map(drop));
+    assert!(!copy.exists(), "nothing is made for a share that can't be");
+    // A duplicate keeps the mark (`card::duplicate` copies set.toml).
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(copy.join("set.toml"), MAGIC.replace("Duskmourn", "Mine")).unwrap();
+    refused(setup::share_duplicate(&copy, &url, &id).map(drop));
+    // It keeps its own history.
+    assert!(!history.lock().unwrap().is_shared());
+    assert_eq!(history.lock().unwrap().log(0, 10).unwrap().len(), 1);
+}
+
+#[test]
+fn a_shared_folder_made_a_magic_set_stops_uploading() {
+    let dir = tempfile::tempdir().unwrap();
+    let (fredrik, anna) = two_people(dir.path());
+    let url = fredrik.repo.config("remote.origin.url").unwrap();
+    let before = commits_on(&url);
+    // The folder has its GitHub repository already: still nothing goes up,
+    // by a sync or a Force Sync's (the same), and it isn't "offline".
+    fredrik.write("set.toml", MAGIC);
+    fredrik.write("card/shivan_dragon.toml", "name = \"Shivan Dragon\"\n");
+    assert_eq!(fredrik.sync(), Outcome::Failed(card::magic_set::NOT_SHAREABLE.into()));
+    assert_eq!((commits_on(&url), on_remote(&fredrik, "card/shivan_dragon.toml")), (before, String::new()));
+    // What others change still comes in when only fetching.
+    anna.write("card/anna.toml", "name = \"Anna\"\n");
+    assert_eq!(anna.sync(), Outcome::Synced { pulled: vec![], pushed: true });
+    let after = commits_on(&url);
+    assert!(matches!(sync_with(&fredrik.repo, &fredrik.history, None, false), Outcome::ReadOnly { .. }));
+    assert_eq!((fredrik.read("card/anna.toml"), commits_on(&url)), ("name = \"Anna\"\n".to_owned(), after));
+
+    // A set that comes to be one with what is fetched isn't pushed either.
+    let other = dir.path().join("plain");
+    let repo =
+        setup::clone(&url, &other, None, &Identity { name: "Eva".into(), email: "e@example.com".into() }).unwrap();
+    std::fs::write(anna.root.join("set.toml"), MAGIC).unwrap();
+    anna.history.lock().unwrap().commit("By hand").unwrap();
+    anna.repo.git(&["push", "-q", "origin", "HEAD:main"]).unwrap();
+    std::fs::write(other.join("card/eva.toml"), "name = \"Eva\"\n").unwrap();
+    let eva = Person { root: other.clone(), repo, history: Mutex::new(History::open(&other).unwrap()) };
+    assert_eq!(eva.sync(), Outcome::Failed(card::magic_set::NOT_SHAREABLE.into()));
+    assert_eq!(on_remote(&eva, "card/eva.toml"), "");
+}

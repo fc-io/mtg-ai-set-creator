@@ -1,0 +1,361 @@
+//! Magic sets in a workspace, the set editor's or Constructed's: Add Magic
+//! Set…, and in Constructed Find Sets With This Card… for the cards a deck
+//! has only the names of. The dialog is [`crate::magic_set::dialog`]; the
+//! downloads are the app's ([`crate::magic_set::jobs`]).
+//!
+//! A set that was asked for a format is a set of its own in the sets
+//! folder; when it is here, the format lists its code, and the deck's
+//! cards with only a name that it has become its cards. Nothing of the set
+//! goes into the format's folder.
+
+use std::path::Path;
+
+use anyhow::{Context as _, Result};
+use card::deck_list::{Catalog, Found};
+use card::decks::Slot;
+use card::magic_set::cover::Wanted;
+use card::play::split_key;
+use gpui_kit::*;
+
+use super::*;
+use crate::magic_set::dialog::{MagicSetEvent, MagicSets};
+use crate::magic_set::jobs::{Added, jobs};
+use crate::magic_set::{Own, here, own_sets};
+
+actions!(
+    workspace,
+    [
+        /// A set of real Magic cards, from Scryfall.
+        AddMagicSet,
+        /// The sets that have the cards the deck has only the names of.
+        FindMissingCards,
+    ]
+);
+
+/// What a set asked for is wanted for, once it is here.
+#[derive(Clone, Debug, PartialEq)]
+struct Waiting {
+    /// Its code at Scryfall.
+    scryfall: String,
+    /// The format it joins, and the deck whose names it fills in.
+    format: String,
+    deck: Option<String>,
+}
+
+/// A workspace's part in adding Magic sets.
+#[derive(Default)]
+pub(super) struct Magic {
+    dialog: Option<Entity<MagicSets>>,
+    waiting: Vec<Waiting>,
+    /// Whether it hears of sets that come.
+    listening: bool,
+}
+
+impl Workspace {
+    /// The sets this window knows are on the computer.
+    fn own_sets(&self) -> Vec<Own> {
+        let recent = crate::recent::RecentSets::load().sets.into_iter().map(|set| set.path);
+        let known = self.constructed.iter().flat_map(|c| c.sets.list().iter().map(|set| set.path.clone()));
+        own_sets(recent.chain(known).collect::<Vec<_>>())
+    }
+
+    /// Add Magic Set…: every set; into the active format in Constructed.
+    pub(super) fn add_magic_set(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let format = if self.is_constructed() { self.active_format(cx) } else { None };
+        self.show_magic_sets(format, None, Vec::new(), window, cx);
+    }
+
+    /// Find Sets With This Card…, or Find Missing Cards…: the sets that
+    /// have `wanted`, for the deck `deck` (or the import) of `format`.
+    pub(super) fn show_magic_sets(
+        &mut self,
+        format: Option<String>,
+        deck: Option<String>,
+        wanted: Vec<Wanted>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.magic.listening {
+            self.magic.listening = true;
+            let jobs = jobs(cx);
+            self._subscriptions.push(cx.subscribe_in(&jobs, window, |this, _, added: &Added, window, cx| {
+                this.magic_set_added(added, window, cx);
+            }));
+        }
+        let name = format.as_deref().and_then(|folder| self.format(folder)).map(|format| format.name.clone());
+        let own = self.own_sets();
+        let dialog = cx.new(|cx| MagicSets::new(name, wanted, own, window, cx));
+        self._subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            move |this, _, event: &MagicSetEvent, window, cx| {
+                match event {
+                    MagicSetEvent::Dismiss => this.close_magic_sets(window, cx),
+                    MagicSetEvent::Learned(said) => {
+                        if let Some(import) = this.import_dialog() {
+                            import.update(cx, |import, cx| import.learned(said, cx));
+                        }
+                    }
+                    MagicSetEvent::Open(root) => {
+                        this.close_magic_sets(window, cx);
+                        this.switch_to(root.clone(), window, cx);
+                    }
+                    MagicSetEvent::Wanted(codes) => {
+                        if let Some(format) = &format {
+                            this.magic.waiting.extend(codes.iter().map(|code| Waiting {
+                                scryfall: code.clone(),
+                                format: format.clone(),
+                                deck: deck.clone(),
+                            }));
+                        }
+                        // Those here already join at once, with no download.
+                        let own = this.own_sets();
+                        for set in codes.iter().filter_map(|code| here(&own, code)) {
+                            let scryfall = set.scryfall.clone().unwrap_or_default();
+                            let result = this.magic_set_joins(&scryfall, set, window, cx);
+                            this.magic_said(result, cx);
+                        }
+                    }
+                }
+            },
+        ));
+        self.magic.dialog = Some(dialog);
+        cx.notify();
+    }
+
+    pub(super) fn close_magic_sets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.magic.dialog = None;
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn magic_dialog(&self) -> Option<Entity<MagicSets>> {
+        self.magic.dialog.clone()
+    }
+
+    fn magic_said(&mut self, result: Result<String>, cx: &mut Context<Self>) {
+        self.notice = Some(result.unwrap_or_else(|err| format!("{err:#}")).into());
+        cx.notify();
+    }
+
+    /// A download has all of its set's cards.
+    fn magic_set_added(&mut self, added: &Added, window: &mut Window, cx: &mut Context<Self>) {
+        let own = Own {
+            path: added.root.clone(),
+            name: added.name.clone(),
+            code: added.code.clone(),
+            scryfall: Some(added.scryfall.clone()),
+        };
+        let mut result = self.magic_set_joins(&added.scryfall, &own, window, cx);
+        if let (Ok(said), false) = (&mut result, added.notes.is_empty()) {
+            said.push_str(&format!(
+                " {} of a kind the app has no frame for: {}.",
+                crate::ui::count(added.notes.len(), "card is", "cards are"),
+                added.notes.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
+            ));
+        }
+        self.magic_said(result, cx);
+        if let Some(dialog) = self.magic.dialog.clone() {
+            let own = self.own_sets();
+            dialog.update(cx, |dialog, cx| dialog.set_own(own, cx));
+        }
+    }
+
+    /// The set `own` is here: Play Mode knows it, the formats that waited
+    /// for it list it, and the decks have its cards for their names.
+    fn magic_set_joins(
+        &mut self,
+        scryfall: &str,
+        own: &Own,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String> {
+        let mut said = format!("Added {}.", own.name);
+        let Some(library) = self.library().cloned() else { return Ok(said) };
+        let code = library.know_set(&own.path, &own.name, &own.code)?;
+        self.library_edited(cx);
+        let (mine, rest) = std::mem::take(&mut self.magic.waiting).into_iter().partition(|w| w.scryfall == scryfall);
+        self.magic.waiting = rest;
+        let mine: Vec<Waiting> = mine;
+        for waiting in mine {
+            // The import that asked is still open: it has the set as one of
+            // the format's, which gets it when the deck is made.
+            let import = self
+                .import_dialog()
+                .filter(|import| waiting.deck.is_none() && import.read(cx).format_folder() == waiting.format);
+            if let Some(import) = import {
+                import.update(cx, |import, cx| import.add_set(&code, window, cx));
+                continue;
+            }
+            let folder = self.join_format(&waiting.format, &code, window, cx)?;
+            let name = self.format(&folder).map_or_else(|| folder.clone(), |format| format.name.clone());
+            said.push_str(&format!(" It is one of the sets of {name}."));
+            if let Some(deck) = &waiting.deck {
+                let key = match split_key(deck) {
+                    Some((_, stem)) => card::play::deck_key(&folder, stem),
+                    None => deck.clone(),
+                };
+                let linked = self.fill_names(&key, &code, cx)?;
+                if linked > 0 {
+                    said.push_str(&format!(" {} now its cards.", crate::ui::count(linked, "name is", "names are")));
+                }
+            }
+        }
+        // The open decks have the set now, not at their next look around.
+        for (_, view) in self.open_deck_views() {
+            view.update(cx, |view, cx| view.poll_now(cx));
+        }
+        Ok(said)
+    }
+
+    /// The sets the import asked for that aren't here yet are for the deck
+    /// it became.
+    pub(super) fn magic_sets_wait_for(&mut self, key: &str) {
+        let Some((format, _)) = split_key(key) else { return };
+        for waiting in self.magic.waiting.iter_mut().filter(|waiting| waiting.deck.is_none()) {
+            (waiting.format, waiting.deck) = (format.to_owned(), Some(key.to_owned()));
+        }
+    }
+
+    /// Lists the set `code` among the format's; its folder now, as a format
+    /// named after its sets is renamed.
+    pub(super) fn join_format(
+        &mut self,
+        folder: &str,
+        code: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String> {
+        let format = self.format(folder).cloned().context("The format is gone.")?;
+        if format.sets.iter().any(|set| set == code) {
+            return Ok(format.folder);
+        }
+        let codes: Vec<String> = format.sets.iter().cloned().chain([code.to_owned()]).collect();
+        self.set_format_sets(folder, &codes, window, cx)?;
+        let now = match self.format(folder) {
+            Some(_) => return Ok(folder.to_owned()),
+            None => self.renamed_format(&codes).context("The format is gone.")?,
+        };
+        // The others that wait follow it.
+        for waiting in self.magic.waiting.iter_mut().filter(|waiting| waiting.format == folder) {
+            waiting.format = now.clone();
+            if let Some((_, stem)) = waiting.deck.as_deref().and_then(split_key) {
+                waiting.deck = Some(card::play::deck_key(&now, stem));
+            }
+        }
+        Ok(now)
+    }
+
+    /// The folder of the format that has exactly `codes`.
+    fn renamed_format(&self, codes: &[String]) -> Option<String> {
+        self.formats().iter().find(|format| format.sets == codes).map(|format| format.folder.clone())
+    }
+
+    /// Makes the deck's cards with only a name that the set `code` has its
+    /// cards; how many names.
+    fn fill_names(&mut self, key: &str, code: &str, cx: &mut Context<Self>) -> Result<usize> {
+        let library = self.library().cloned().context("There is no Play library.")?;
+        let (sets, _) = library.sets();
+        let pool = card::play::Pool::load_unstamped(&sets, &[code.to_owned()]);
+        let metas = sets.roots_of(&[code.to_owned()]).into_iter();
+        let metas = metas.filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?))).collect();
+        let catalog = Catalog::new(&pool.cards, &metas);
+        let link = |deck: &mut card::decks::DeckFile| {
+            let mut linked = 0;
+            for (key, found) in card::deck_list::matches_now(deck, &catalog) {
+                if let Found::Card(card) = found {
+                    deck.link_name(&key, &Slot::Card(card));
+                    linked += 1;
+                }
+            }
+            linked
+        };
+        if let Some(view) = self.open_deck_view(key) {
+            return view.update(cx, |view, cx| {
+                let mut linked = 0;
+                view.edit(cx, |deck, _| {
+                    linked = link(deck);
+                    Ok(())
+                })?;
+                view.save_now(cx);
+                Ok(linked)
+            });
+        }
+        let mut deck = library.deck(key)?;
+        let linked = link(&mut deck);
+        if linked > 0 {
+            library.save_deck_and_commit(key, &deck)?;
+            self.library_edited(cx);
+        }
+        Ok(linked)
+    }
+
+    /// Find Missing Cards…: for the active deck's names.
+    pub(super) fn find_missing_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_deck(cx) else {
+            self.notice = Some("Open a deck first".into());
+            return cx.notify();
+        };
+        let names = view.read(cx).names_only();
+        if names.is_empty() {
+            self.notice = Some("Every card of this deck is in a set.".into());
+            return cx.notify();
+        }
+        self.find_sets_with(&view, names, window, cx);
+    }
+
+    /// The sets that have `names`, for the deck shown in `view`.
+    pub(super) fn find_sets_with(
+        &mut self,
+        view: &Entity<crate::deck_view::DeckView>,
+        names: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = view.read(cx).key().map(str::to_owned) else { return };
+        let format = split_key(&key).map(|(folder, _)| folder.to_owned());
+        let wanted = names.into_iter().map(|name| Wanted { name, set: None }).collect();
+        self.show_magic_sets(format, Some(key), wanted, window, cx);
+    }
+
+    /// Goes on with the art of the set just opened, when it was cut short.
+    pub(super) fn resume_magic_art(&mut self, root: &Path, cx: &mut Context<Self>) {
+        if crate::magic_set::download::was_cut_short(root) {
+            jobs(cx).update(cx, |jobs, cx| jobs.resume(root, cx));
+        }
+    }
+
+    /// The names of the Magic sets among those of the format in `root`.
+    pub(super) fn magic_sets_of(&self, root: &Path) -> Vec<String> {
+        let Some(constructed) = &self.constructed else { return Vec::new() };
+        let format = constructed.formats.iter().find(|format| constructed.library.format_dir(&format.folder) == root);
+        let sets =
+            format.into_iter().flat_map(|format| format.sets.iter()).filter_map(|code| constructed.sets.get(code));
+        sets.filter(|set| card::magic_set::is_real(&set.path)).map(|set| set.name.clone()).collect()
+    }
+
+    /// Why the open set can't be shared, when Share is clicked.
+    pub(super) fn say_not_shareable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = "This set can't be shared on GitHub";
+        let said = window.prompt(PromptLevel::Info, title, Some(card::magic_set::NOT_SHAREABLE), &["OK"], cx);
+        cx.spawn(async move |_, _| {
+            said.await.ok();
+        })
+        .detach();
+    }
+
+    /// The Magic set `scryfall` that a format from someone else calls
+    /// `code`: to add from Scryfall.
+    pub(super) fn add_named_magic_set(
+        &mut self,
+        scryfall: &str,
+        code: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_magic_sets(None, None, Vec::new(), window, cx);
+        if let Some(dialog) = self.magic.dialog.clone() {
+            dialog.update(cx, |dialog, cx| dialog.preselect(scryfall, code, cx));
+        }
+    }
+}
