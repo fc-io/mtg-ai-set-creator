@@ -142,10 +142,10 @@ fn each_right_click_item_does_what_it_says(cx: &mut TestAppContext) {
         assert_eq!(labels(v, Target::Card(first)), ["Move to Main Deck", "Edit Card"]);
         v.act(Target::Card(first), CardAction::ToMain, cx).unwrap();
         assert_eq!(on_disk(v).working.main, [first]);
-        assert_eq!(labels(v, Target::Basic(true, 2)), ["Add One", "Remove One"]);
-        v.act(Target::Basic(true, 2), CardAction::AddBasic, cx).unwrap();
-        v.act(Target::Basic(true, 2), CardAction::AddBasic, cx).unwrap();
-        v.act(Target::Basic(true, 2), CardAction::RemoveBasic, cx).unwrap();
+        assert_eq!(labels(v, Target::Basic(true, 2, 0)), ["Add Copy", "Remove This Copy", "Remove All Copies"]);
+        v.act(Target::Basic(true, 2, 0), CardAction::AddBasic, cx).unwrap();
+        v.act(Target::Basic(true, 2, 0), CardAction::AddBasic, cx).unwrap();
+        v.act(Target::Basic(true, 2, 0), CardAction::RemoveBasic, cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.working.basics, [0, 0, 1, 0, 0]);
         assert!(d.layout.find(Slot::Basic(2)).is_some_and(|(main, ..)| main));
@@ -165,7 +165,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         let d = v.current.clone().unwrap();
         let main: Vec<Id> = d.pool(0)[..20].to_vec();
         v.edit_deck(cx, |b| b.main = main.clone()).unwrap();
-        let drag = |slot| Drag { owner: d.id.clone(), from: None, slot };
+        let drag = |slot| Drag { owner: d.id.clone(), from: None, slot, nth: 0 };
         let d = on_disk(v);
         assert_eq!(d.layout.main.sort, Sort::Cost);
         let columns = d.layout.main.columns.clone();
@@ -206,7 +206,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         v.move_card(id, true, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
         // A drag from another draft does nothing.
-        let stray = Drag { owner: "other".into(), from: None, slot: bottom };
+        let stray = Drag { owner: "other".into(), from: None, slot: bottom, nth: 0 };
         v.drop_card(&stray, false, 0, 0, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
     });
@@ -225,7 +225,7 @@ fn sorting_then_dragging_makes_an_area_custom_and_the_layout_survives_reopening(
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Color));
         let card = d.layout.side.columns[1][0];
-        v.drop_card(&Drag { owner: d.id.clone(), from: None, slot: card }, false, 0, 0, cx).unwrap();
+        v.drop_card(&Drag { owner: d.id.clone(), from: None, slot: card, nth: 0 }, false, 0, 0, cx).unwrap();
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Custom));
         v.navigate(Page::History);
@@ -270,7 +270,7 @@ fn a_corrupted_layout_in_the_file_is_repaired_when_the_draft_opens(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn added_basics_are_stacks_and_one_dragged_to_the_sideboard_moves_there(cx: &mut TestAppContext) {
+fn an_added_basic_dragged_to_the_sideboard_moves_there_alone(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let view = sealed(cx, folder.path());
     view.update(cx, |v, cx| {
@@ -281,7 +281,7 @@ fn added_basics_are_stacks_and_one_dragged_to_the_sideboard_moves_there(cx: &mut
         let lands = d.layout.main.columns.last().unwrap();
         assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
         assert_eq!(v.count(&d, true, Slot::Basic(0)), 9);
-        let drag = Drag { owner: d.id.clone(), from: Some(true), slot: Slot::Basic(3) };
+        let drag = Drag { owner: d.id.clone(), from: Some(true), slot: Slot::Basic(3), nth: 0 };
         v.drop_card(&drag, true, 0, 0, cx).unwrap();
         assert_eq!(on_disk(v).layout.main.columns[0][0], Slot::Basic(3));
         assert_eq!(on_disk(v).working.basics, [9, 0, 0, 8, 0]);
@@ -290,7 +290,7 @@ fn added_basics_are_stacks_and_one_dragged_to_the_sideboard_moves_there(cx: &mut
         assert_eq!((d.working.basics, d.working.side_basics), ([9, 0, 0, 7, 0], [0, 0, 0, 1, 0]));
         assert_eq!((v.count(&d, true, Slot::Basic(3)), v.count(&d, false, Slot::Basic(3))), (7, 1));
         // Its own menu there takes it out again.
-        v.act(Target::Basic(false, 3), CardAction::RemoveBasic, cx).unwrap();
+        v.act(Target::Basic(false, 3, 0), CardAction::RemoveBasic, cx).unwrap();
         assert_eq!(on_disk(v).working.side_basics, [0; 5]);
         v.edit_deck(cx, |b| b.basics[3] = 0).unwrap();
         assert!(on_disk(v).layout.find(Slot::Basic(3)).is_none());

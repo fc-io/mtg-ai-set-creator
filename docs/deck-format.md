@@ -93,8 +93,8 @@ decks name.
 
 ## `[layout]`: where the preview shows each card
 
-The deck preview shows each section as columns of cards, each card's
-copies one stack. `[layout.main]`, `[layout.sideboard]` and
+The deck preview shows each section as columns of cards, every copy a
+card of its own. `[layout.main]`, `[layout.sideboard]` and
 `[layout.interest]` say how each is laid out:
 
 - **`sort`**: `"cost"` (by mana value, 0 to 6+, then lands), `"color"`
@@ -103,19 +103,25 @@ copies one stack. `[layout.main]`, `[layout.sideboard]` and
   (placed anywhere: **Free**). A sorted area is laid out from its sort
   each time and keeps no columns.
 - **`columns`** (custom only): the columns left to right, each a list of
-  stacks top to bottom: a card as its line names it (`"SWE:shock"`), or
-  an added basic as `{ basic = "Mountain" }`. An empty list is an empty
+  cards top to bottom: a card as its line names it (`"SWE:shock"`), or
+  an added basic as `{ basic = "Mountain" }`. A card named once stands
+  for all its copies, lying together there; one whose copies lie apart is
+  named once for each, wherever it lies. An empty list is an empty
   column, kept until the area is sorted again.
-- **`places`** (free only): each stack's place, `{ card = "SWE:shock",
+- **`places`** (free only): each card's place, `{ card = "SWE:shock",
   x = 140, y = 30 }` or `{ basic = "Mountain", x = …, y = … }`, in points
-  from the section's top left at 100% zoom (0 to 20000). A stack without
+  from the section's top left at 100% zoom (0 to 20000); a later one lies
+  over an earlier. A card named once has its copies in a pile from there
+  down; one whose copies lie apart is named once for each. A card without
   a place goes on a row of its own below the others.
 
 The lists stay the truth for what the deck holds: the preview keeps
 `main`, `sideboard` and `interest` in the layout's order (left to right, top to
-bottom), and a layout only says where each stack sits. One that names a
-card the deck doesn't hold, names it twice, or isn't a layout at all is
-**repaired** when the deck is read: what doesn't belong is left out,
+bottom), and a layout only says where each copy sits. One that names a
+card the deck doesn't hold, or more or fewer copies than it does, or
+isn't a layout at all is **repaired** when the deck is read: what doesn't
+belong is left out, the copies too many from the end, missing copies join
+the largest pile of the others,
 cards it leaves out are put where they fit (lands with the lands, other
 cards in the last column with a spell), and more than 16 columns join
 the last. A deck without `[layout]` (every deck from before it) is laid

@@ -1,19 +1,20 @@
 //! A card's right-click menu in the draft: what the preview's buttons
 //! used to offer. An offered card: Pick to Main Deck, Pick to Sideboard,
 //! Watch This Copy (Booster), Edit Card; a card in the deck area: Move to
-//! Sideboard or Main Deck, Edit Card; an added basic's stack: Add One,
-//! Remove One; a card in Replay: Follow This Copy (Booster), Edit Card.
+//! Sideboard or Main Deck, Edit Card; an added basic: Add Copy, Remove
+//! This Copy, Remove All Copies; a card in Replay: Follow This Copy (Booster), Edit Card.
 //! Edit Card opens the card's current file and never changes the draft.
 use super::*;
+use card::draft::layout::Slot;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 
 /// What was right-clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Card(Id),
-    /// An added basic land's stack in the main deck (`true`) or the
-    /// sideboard, by its index in `deck::BASICS`.
-    Basic(bool, usize),
+    /// An added basic land in the main deck (`true`) or the sideboard, by
+    /// its index in `deck::BASICS`, and which of them.
+    Basic(bool, usize, usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +29,7 @@ pub(crate) enum CardAction {
     Edit,
     AddBasic,
     RemoveBasic,
+    RemoveBasics,
 }
 
 impl DraftView {
@@ -36,7 +38,11 @@ impl DraftView {
     pub(crate) fn menu_items(&self, d: &Draft, target: Target) -> Vec<Option<(&'static str, CardAction)>> {
         let id = match target {
             Target::Basic(..) => {
-                return vec![Some(("Add One", CardAction::AddBasic)), Some(("Remove One", CardAction::RemoveBasic))];
+                return vec![
+                    Some(("Add Copy", CardAction::AddBasic)),
+                    Some(("Remove This Copy", CardAction::RemoveBasic)),
+                    Some(("Remove All Copies", CardAction::RemoveBasics)),
+                ];
             }
             Target::Card(id) => id,
         };
@@ -93,8 +99,12 @@ impl DraftView {
                 cx.emit(DraftEvent::Open(path));
                 Ok(())
             }
-            (Target::Basic(main, i), AddBasic) => self.edit_deck(cx, |b| b.add_basics(main, i, 1)),
-            (Target::Basic(main, i), RemoveBasic) => self.edit_deck(cx, |b| b.add_basics(main, i, -1)),
+            (Target::Basic(main, i, nth), AddBasic | RemoveBasic) => {
+                crate::deck_sections::Sections::step(self, main, &Slot::Basic(i), nth, action == AddBasic, cx)
+            }
+            (Target::Basic(main, i, _), RemoveBasics) => {
+                self.edit_deck(cx, |b| b.add_basics(main, i, -(b.basics_in(main)[i] as i32)))
+            }
             _ => Ok(()),
         }
     }

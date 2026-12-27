@@ -1,11 +1,11 @@
 //! The deck area under the picks: the main deck and the sideboard, each a
 //! row of columns of overlapping cards (each card's title bar shows, the
 //! last card whole), sorted by mana cost or color or arranged by dragging;
-//! added basics are stacks, added from the main deck's land icons. Where each card sits is the
+//! basic lands are added from the main deck's land icons. Where each card sits is the
 //! draft's layout (`card::draft::layout`); the deck is still
 //! `working.main`.
 use super::{menu::Target, *};
-use crate::deck_sections::{self, At, Look, Sections};
+use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections};
 use card::draft::layout::{self, Layout, Slot, Sort};
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
@@ -18,7 +18,7 @@ fn status(n: usize) -> String {
     }
 }
 
-/// A card or an added basic's stack being dragged: `owner` is the draft's ID.
+/// A card or an added basic being dragged: `owner` is the draft's ID.
 pub(super) type Drag = deck_sections::Drag<Slot, bool>;
 
 impl DraftView {
@@ -57,7 +57,7 @@ impl DraftView {
         }
         self.hand.clear();
         self.change(cx, |d| match drag.slot {
-            Slot::Basic(i) => d.drop_basic(i, drag.from, main, Some((column, index))),
+            Slot::Basic(i) => d.drop_basic(i, drag.from.map(|from| (from, drag.nth)), main, Some((column, index))),
             Slot::Card(_) => d.place(drag.slot, main, column, index),
         })
     }
@@ -89,7 +89,8 @@ impl DraftView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let area = layout.area(main);
-        let cards: usize = area.columns.iter().flatten().map(|&s| self.count(d, main, s)).sum();
+        let cards = if main { d.working.main.len() } else { d.pool(0).len() - d.working.main.len() }
+            + d.working.basics_in(main).iter().sum::<usize>();
         let header = deck_sections::Header {
             title: format!("{} · {cards}", if main { "Main deck" } else { "Sideboard" }),
             short_title: format!("{} · {cards}", if main { "Main" } else { "Sideboard" }),
@@ -103,7 +104,7 @@ impl DraftView {
         let body = deck_sections::columns(self, &area.columns, area.sort, main, width, window, cx);
         deck_sections::section(main, header, body.into_any_element(), cx)
     }
-    /// How many cards a slot stands for: an added basic's stack is all of them.
+    /// How many copies of a slot an area holds.
     pub(super) fn count(&self, d: &Draft, main: bool, slot: Slot) -> usize {
         match slot {
             Slot::Card(_) => 1,
@@ -226,7 +227,7 @@ impl DraftView {
         summary
     }
     pub(super) fn builder(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let layout = d.layout.repaired(d);
+        let layout = d.layout.shown(d);
         let width = self.column_width(&layout, window, cx);
         let mut area = stack().gap_3().child(self.summary(d, cx));
         if !self.hand.is_empty() {
@@ -264,7 +265,7 @@ impl Sections for DraftView {
         self.current.as_ref().map(|d| d.id.clone())
     }
 
-    fn stack_count(&self, main: bool, slot: &Slot) -> usize {
+    fn held(&self, main: bool, slot: &Slot) -> usize {
         self.current.as_ref().map_or(0, |d| self.count(d, main, *slot))
     }
 
@@ -272,7 +273,7 @@ impl Sections for DraftView {
         layout::heading(self.current.as_ref()?, sort, *first)
     }
 
-    fn strip(&self, width: f32, _: &App) -> f32 {
+    fn name_line(&self, width: f32, _: &App) -> f32 {
         (width * 0.17).max(21.)
     }
 
@@ -293,30 +294,11 @@ impl Sections for DraftView {
         )
     }
 
-    /// The edited mark, and an added basic's count.
-    fn marks(&self, main: bool, slot: &Slot, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The edited mark.
+    fn marks(&self, _: bool, slot: &Slot, width: f32, _: &mut Context<Self>) -> Vec<AnyElement> {
         let Some(d) = &self.current else { return Vec::new() };
-        let c = theme::colors(cx);
-        let mut marks = Vec::new();
-        if matches!(*slot, Slot::Card(id) if self.edit(d, id).is_some()) {
-            marks.push(edited_mark(width).into_any_element());
-        }
-        let count = self.count(d, main, *slot);
-        if count > 1 {
-            let strip = self.strip(width, cx);
-            let badge = div()
-                .absolute()
-                .top(px(strip * 0.18))
-                .right(px(width * 0.2))
-                .px_1()
-                .rounded(pt(4.))
-                .bg(c.editor_background)
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(c.text)
-                .child(format!("× {count}"));
-            marks.push(badge.into_any_element());
-        }
-        marks
+        let edited = matches!(*slot, Slot::Card(id) if self.edit(d, id).is_some());
+        edited.then(|| edited_mark(width).into_any_element()).into_iter().collect()
     }
 
     fn ghost_card(&self, slot: &Slot) -> Option<(card::Card, card::SetMeta, PathBuf)> {
@@ -333,7 +315,7 @@ impl Sections for DraftView {
                 let fallback = self
                     .current
                     .as_ref()
-                    .and_then(|d| d.layout.repaired(d).area(main).columns.iter().rposition(|col| !col.is_empty()));
+                    .and_then(|d| d.layout.shown(d).area(main).columns.iter().rposition(|col| !col.is_empty()));
                 (fallback.unwrap_or(0), usize::MAX)
             }
             At::Free { .. } => return Ok(()),
@@ -341,12 +323,39 @@ impl Sections for DraftView {
         self.drop_card(drag, main, column, index, cx)
     }
 
-    /// A card moves across, to the main deck or the sideboard.
-    fn double_clicked(&mut self, main: bool, slot: &Slot, cx: &mut Context<Self>) -> Result<()> {
+    /// A card, or an added basic, moves across, to the main deck or the
+    /// sideboard.
+    fn double_clicked(&mut self, main: bool, slot: &Slot, nth: usize, cx: &mut Context<Self>) -> Result<()> {
         match *slot {
             Slot::Card(id) => self.move_card(id, !main, cx),
-            Slot::Basic(_) => Ok(()),
+            Slot::Basic(i) => self.change(cx, |d| d.drop_basic(i, Some((main, nth)), !main, None)),
         }
+    }
+
+    /// The pool's cards are as many as were drafted.
+    fn counted(&self, slot: &Slot) -> bool {
+        matches!(slot, Slot::Basic(_))
+    }
+
+    fn step(&mut self, main: bool, slot: &Slot, nth: usize, more: bool, cx: &mut Context<Self>) -> Result<()> {
+        let Slot::Basic(i) = *slot else { return Ok(()) };
+        self.hand.clear();
+        self.change(cx, |d| {
+            if more {
+                d.add_basic(main, i, nth);
+            } else {
+                d.remove_basic(main, i, nth);
+            }
+            Ok(())
+        })
+    }
+
+    fn pointed(&mut self) -> &mut Pointed<bool, Slot> {
+        &mut self.pointed
+    }
+
+    fn pointed_at(&self) -> Option<&OneCopy<bool, Slot>> {
+        self.pointed.at()
     }
 
     fn hovered(&mut self, _: bool, slot: &Slot, over: bool, cx: &mut Context<Self>) {
@@ -360,11 +369,12 @@ impl Sections for DraftView {
         tile: impl ContextMenuExt + IntoElement + 'static,
         main: bool,
         slot: &Slot,
+        nth: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let target = match *slot {
             Slot::Card(id) => Target::Card(id),
-            Slot::Basic(i) => Target::Basic(main, i),
+            Slot::Basic(i) => Target::Basic(main, i, nth),
         };
         DraftView::with_menu(self, tile, target, cx)
     }

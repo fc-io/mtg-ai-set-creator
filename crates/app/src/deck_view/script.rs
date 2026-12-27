@@ -11,7 +11,7 @@
 //! - `deck:sort=main:cost`, `deck:sort=side:color`, `deck:sort=interest:columns`,
 //!   `deck:sort=main:free`;
 //! - `deck:place=main:0:0>main:5:0` (area, column and position, to where),
-//!   `deck:free=main:<n>@<x>/<y>` (the nth stack of a free area to x, y);
+//!   `deck:free=main:<n>@<x>/<y>` (the nth card of a free area to x, y);
 //! - `deck:hover=main:<column>:<position>`;
 //! - `deck:hand`, `deck:notes=<text>` (`_` for spaces), `deck:play` (Play
 //!   This Deck);
@@ -46,15 +46,18 @@ impl DeckView {
     }
 
     /// The stack at `area:column:position` of the open deck as shown.
-    fn stack_at(&self, at: &str) -> Result<(Part, usize, usize, Slot)> {
+    fn stack_at(&self, at: &str) -> Result<(Part, usize, usize, Slot, usize)> {
         let mut parts = at.split(':');
         let area = part(parts.next().unwrap_or_default())?;
         let mut number = || parts.next().and_then(|n| n.parse::<usize>().ok()).context("Write area:column:position.");
         let (column, index) = (number()?, number()?);
         let open = self.open.as_ref().context("Open a deck first.")?;
         let layout = open.deck.shown_layout(&self.pool.cards);
-        let slot = layout.area(area).columns.get(column).and_then(|col| col.get(index)).cloned();
-        Ok((area, column, index, slot.unwrap_or(Slot::Basic(0))))
+        let columns = &layout.area(area).columns;
+        let slot = columns.get(column).and_then(|col| col.get(index)).cloned().unwrap_or(Slot::Basic(0));
+        let before = columns.iter().take(column).flatten().chain(columns.get(column).into_iter().flatten().take(index));
+        let nth = before.filter(|s| **s == slot).count();
+        Ok((area, column, index, slot, nth))
     }
 
     fn step(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) -> Result<()> {
@@ -101,11 +104,11 @@ impl DeckView {
             }
             "place" => {
                 let (from, to) = arg.split_once('>').context("Write from>to.")?;
-                let (from_part, _, _, slot) = self.stack_at(from)?;
-                let (to_part, column, index, _) = self.stack_at(to)?;
+                let (from_part, _, _, slot, nth) = self.stack_at(from)?;
+                let (to_part, column, index, ..) = self.stack_at(to)?;
                 let stem = self.open.as_ref().map(|open| open.stem.clone()).unwrap_or_default();
                 self.drop_on(
-                    &area::Drag { owner: stem, from: Some(from_part), slot },
+                    &area::Drag { owner: stem, from: Some(from_part), slot, nth },
                     to_part,
                     Some((column, index)),
                     cx,
@@ -118,13 +121,15 @@ impl DeckView {
                 let area = part(area)?;
                 let open = self.open.as_ref().context("Open a deck first.")?;
                 let layout = open.deck.shown_layout(&self.pool.cards);
-                let slot = layout.area(area).places.get(n.parse::<usize>()?).map(|(slot, ..)| slot.clone());
-                let slot = slot.context("No such stack.")?;
+                let (places, n) = (&layout.area(area).places, n.parse::<usize>()?);
+                let slot = places.get(n).map(|(slot, ..)| slot.clone()).context("No such card.")?;
+                let nth = places[..n].iter().filter(|(s, ..)| *s == slot).count();
                 let at = (x.parse::<f32>()?, y.parse::<f32>()?);
-                self.edit(cx, |deck, cards| deck.place_free(Some(area), &slot, area, at, cards))
+                self.edit(cx, |deck, cards| deck.place_free(Some(area), (&slot, nth), area, at, cards))
             }
             "hover" => {
-                let (area, _, _, slot) = self.stack_at(arg)?;
+                let (area, _, _, slot, nth) = self.stack_at(arg)?;
+                self.pointed.moved((area, slot.clone(), nth), false, true);
                 self.hover = Some(Shown::Stack(area, slot));
                 Ok(())
             }

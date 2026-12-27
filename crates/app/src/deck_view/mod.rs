@@ -37,7 +37,7 @@
 //! cards are read again) and for a deck file changed by someone else,
 //! which is read again, or, when edits wait, saved at once as above.
 
-use crate::{theme, ui, zoom::pt};
+use crate::{deck_sections, theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
 use card::decks::{Counts, DeckFile, Part, Slot};
 use card::play::{DeckSave, Format, Library, Pool, Sets};
@@ -166,7 +166,9 @@ pub struct DeckView {
     /// notes.
     side: bool,
     /// Where each free section's cards were last drawn, for a drop's place.
-    pub(crate) free_bounds: crate::deck_sections::FreeBounds,
+    pub(crate) free_bounds: deck_sections::FreeBounds,
+    /// The card under the pointer, which has − and +.
+    pointed: deck_sections::Pointed<Part, Slot>,
     /// The card the preview shows: the last one hovered.
     pub(crate) hover: Option<Shown>,
     /// The card under the pointer now, for a narrow pane's preview.
@@ -366,6 +368,7 @@ impl DeckView {
             width: 0.,
             side: false,
             free_bounds: Default::default(),
+            pointed: Default::default(),
             hover: None,
             over: None,
             hand: Vec::new(),
@@ -568,7 +571,7 @@ impl DeckView {
     /// Adds a copy of a card to a part of the open deck.
     pub(crate) fn add_card(&mut self, key: &str, part: Part, cx: &mut Context<Self>) -> Result<()> {
         let slot = Slot::Card(key.to_owned());
-        self.edit(cx, |deck, cards| deck.drop_copy(None, &slot, part, None, cards))
+        self.edit(cx, |deck, cards| deck.drop_copy(None, (&slot, 0), part, None, cards))
     }
 
     /// Edits the open deck: `change` gets the deck and the pool's cards;
@@ -693,6 +696,14 @@ impl DeckView {
         let m = keys.modifiers;
         match keys.key.as_str() {
             "escape" if !self.hand.is_empty() => self.hand.clear(),
+            // The copy under the pointer goes.
+            "delete" | "backspace" if !m.modified() && self.pointed.at().is_some() => {
+                if let Some((part, slot, nth)) = self.pointed.at().cloned()
+                    && let Err(err) = deck_sections::Sections::step(self, part, &slot, nth, false, cx)
+                {
+                    self.error = Some(format!("{err:#}"));
+                }
+            }
             "h" if !m.modified() && self.open.is_some() => self.draw_seven(),
             _ => return,
         }

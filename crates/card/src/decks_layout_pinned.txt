@@ -30,12 +30,12 @@ Interest (Color)
   [Red] SWE:shock×1
 # dragged
 Main (Custom)
-  [-] Mountain×8 | NOR:owl×1
+  [-] Mountain×1 | NOR:owl×1
   [-] SWE:aard×2 | SWE:shock×3 | SWE:zap×2
   [-] SWE:troll×4
   [-] NOR:gold×2
   [-] NOR:rock×2
-  [-] NOR:peak×4 | Island×2
+  [-] NOR:peak×4 | Island×2 | Mountain×7
   [-] SWE:lost×1
   [-] SWE:giant×1
 Sideboard (Custom)
@@ -45,16 +45,17 @@ Sideboard (Custom)
 Interest (Free)
   [-] SWE:shock×1
   [-] NOR:owl×2
+  @0,0 NOR:owl
   @130,0 SWE:shock
   @300,40 NOR:owl
 # added
 Main (Custom)
-  [-] Mountain×8 | NOR:owl×1 | Forest×3
+  [-] Mountain×1 | NOR:owl×1 | Forest×3
   [-] SWE:aard×2 | SWE:shock×3 | SWE:zap×2
   [-] SWE:troll×5
   [-] NOR:gold×2
   [-] NOR:rock×2
-  [-] Island×2
+  [-] Island×2 | Mountain×7
   [-] SWE:lost×1
   [-] SWE:giant×1
 Sideboard (Custom)
@@ -64,6 +65,7 @@ Sideboard (Custom)
 Interest (Free)
   [-] SWE:shock×1
   [-] NOR:owl×2
+  @0,0 NOR:owl
   @130,0 SWE:shock
   @300,40 NOR:owl
 # saved
@@ -122,7 +124,16 @@ columns = [
     ["SWE:troll"],
     ["NOR:gold"],
     ["NOR:rock"],
-    [{ basic = "Island" }],
+    [
+    { basic = "Island" },
+    { basic = "Mountain" },
+    { basic = "Mountain" },
+    { basic = "Mountain" },
+    { basic = "Mountain" },
+    { basic = "Mountain" },
+    { basic = "Mountain" },
+    { basic = "Mountain" },
+],
     ["SWE:lost"],
     ["SWE:giant"],
 ]
@@ -140,6 +151,11 @@ columns = [
 
 [layout.interest]
 sort = "free"
+
+[[layout.interest.places]]
+card = "NOR:owl"
+x = 0
+y = 0
 
 [[layout.interest.places]]
 card = "SWE:shock"

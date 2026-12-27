@@ -239,7 +239,7 @@ impl Workspace {
                 TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).cards()),
                 _ => None,
             });
-            file.drop_copy(None, &Slot::Card(card.to_owned()), part, None, &cards.unwrap_or_default())?;
+            file.drop_copy(None, (&Slot::Card(card.to_owned()), 0), part, None, &cards.unwrap_or_default())?;
             library.save_deck_and_commit(deck, &file)?;
             self.library_edited(cx);
         }

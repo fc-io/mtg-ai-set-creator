@@ -480,7 +480,7 @@ impl DeckFile {
 
 #[path = "decks_layout.rs"]
 mod layout;
-pub use layout::{Area, DeckLayout, FREE_STEP, MAX_COLUMNS, Slot, Sort, heading};
+pub use layout::{Area, DeckLayout, FREE_STEP, LAST, MAX_COLUMNS, Slot, Sort, heading};
 
 /// How many copies each card and each stack of a deck stand for, worked
 /// out once: the deck builder takes them when the deck changes, not for
@@ -734,6 +734,9 @@ pub use files::{
     write,
 };
 
+#[cfg(test)]
+#[path = "decks_copies_tests.rs"]
+mod copies_tests;
 #[cfg(test)]
 #[path = "decks_tests.rs"]
 mod tests;

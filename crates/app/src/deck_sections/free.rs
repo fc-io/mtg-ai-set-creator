@@ -1,7 +1,7 @@
 //! A free section ([`Sort::Free`](card::deck_columns::Sort::Free)): each
-//! stack where it was put, whole; a card dropped anywhere on it lands
+//! card where it was put, whole; a card dropped anywhere on it lands
 //! there.
-use super::{At, Drag, Sections, done, tile};
+use super::{At, Drag, Nth, Place, Sections, done, tile};
 use crate::{theme, ui::note, zoom::pt};
 use gpui_kit::*;
 use std::cell::RefCell;
@@ -20,7 +20,7 @@ pub(super) fn point(bounds: Option<&FreeBounds>, pid: &str, width: f32, window: 
     ((f32::from(at.x) - width / 2.) / z, (f32::from(at.y) - 12. * z) / z)
 }
 
-/// A free section's field: `places` are its stacks and where each sits,
+/// A free section's field: `places` are its cards and where each sits,
 /// in points from its top left at 100%.
 pub(crate) fn free<V: Sections>(
     v: &V,
@@ -59,8 +59,11 @@ pub(crate) fn free<V: Sections>(
     if places.is_empty() {
         field = field.child(div().p_3().child(note("Drop cards anywhere here", cx)));
     }
-    for (i, (slot, x, y)) in places.iter().enumerate() {
-        let tile = tile(v, part, slot, (0, i, true), width, window, cx);
+    let mut nth = Nth(HashMap::new());
+    for (slot, x, y) in places {
+        // A card dropped on another lands over it.
+        let place = Place { at: At::Free { width }, nth: nth.next(slot), strip: None };
+        let tile = tile(v, part, slot, place, width, window, cx);
         field = field.child(div().absolute().left(px(x * z)).top(px(y * z)).child(tile));
     }
     let field = field.on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {

@@ -133,6 +133,8 @@ pub struct DraftView {
     pos: usize,
     version: Option<usize>,
     hand: Vec<play::Draw>,
+    /// The deck area's card under the pointer.
+    pointed: crate::deck_sections::Pointed<bool, card::draft::layout::Slot>,
     scroll: ScrollHandle,
     /// The limited set's games; none without a set.
     game: Option<Entity<GameView>>,
@@ -242,6 +244,7 @@ impl DraftView {
             pos: 0,
             version: None,
             hand: vec![],
+            pointed: Default::default(),
             scroll: ScrollHandle::new(),
             game: None,
             _game_events: None,

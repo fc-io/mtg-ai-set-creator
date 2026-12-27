@@ -1,22 +1,25 @@
-//! The deck preview's right-click menu on a stack: Add One, Remove One,
-//! Remove All, Move to each other section (with several copies, Move One
-//! … and Move All …), Edit Card. An added basic's stack has no Edit Card.
+//! The deck preview's right-click menu on a card: Add Copy, Remove This
+//! Copy, Remove All Copies, Move to each other section (with several copies, Move One
+//! … and Move All …), Edit Card. An added basic has no Edit Card.
 //! Edit Card opens the card's file in its set.
 use super::*;
+use crate::deck_sections;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 
-/// What was right-clicked.
+/// The card that was right-clicked: copy `nth` of `slot`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Target {
-    Stack(Part, Slot),
+pub(crate) struct Target {
+    pub part: Part,
+    pub slot: Slot,
+    pub nth: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardAction {
-    AddOne,
-    RemoveOne,
+    AddCopy,
+    RemoveCopy,
     RemoveAll,
-    /// One copy, or all, to another section.
+    /// This copy, or all, to another section.
     MoveOne(Part),
     MoveAll(Part),
     Edit,
@@ -52,10 +55,13 @@ impl DeckView {
     /// separator.
     pub(crate) fn menu_items(&self, target: &Target) -> Vec<Option<(&'static str, CardAction)>> {
         use CardAction::*;
-        let Target::Stack(part, slot) = target;
+        let Target { part, slot, .. } = target;
         let count = self.open.as_ref().map_or(0, |open| open.counts.stack(*part, slot));
-        let mut items =
-            vec![Some(("Add One", AddOne)), Some(("Remove One", RemoveOne)), Some(("Remove All", RemoveAll))];
+        let mut items = vec![
+            Some(("Add Copy", AddCopy)),
+            Some(("Remove This Copy", RemoveCopy)),
+            Some(("Remove All Copies", RemoveAll)),
+        ];
         items.push(None);
         for to in Part::ALL.into_iter().filter(|to| to != part) {
             if count > 1 {
@@ -75,19 +81,13 @@ impl DeckView {
     /// Carries out a menu item.
     pub(crate) fn act(&mut self, target: &Target, action: CardAction, cx: &mut Context<Self>) -> Result<()> {
         use CardAction::*;
-        let Target::Stack(part, slot) = target;
+        let Target { part, slot, nth } = target;
         match action {
             Edit => match slot {
                 Slot::Card(key) => self.edit_card(key, cx),
                 Slot::Basic(_) => Ok(()),
             },
-            AddOne | RemoveOne => {
-                let delta = if action == AddOne { 1 } else { -1 };
-                self.edit(cx, |deck, _| {
-                    deck.add_slot(*part, slot, delta);
-                    Ok(())
-                })
-            }
+            AddCopy | RemoveCopy => deck_sections::Sections::step(self, *part, slot, *nth, action == AddCopy, cx),
             RemoveAll => self.edit(cx, |deck, _| {
                 let count = deck.stack_count(*part, slot);
                 deck.add_slot(*part, slot, -(count as i32));
@@ -96,7 +96,7 @@ impl DeckView {
             MoveOne(to) | MoveAll(to) => self.edit(cx, |deck, cards| {
                 let times = if matches!(action, MoveAll(_)) { deck.stack_count(*part, slot) } else { 1 };
                 for _ in 0..times {
-                    deck.drop_copy(Some(*part), slot, to, None, cards)?;
+                    deck.drop_copy(Some(*part), (slot, *nth), to, None, cards)?;
                 }
                 Ok(())
             }),

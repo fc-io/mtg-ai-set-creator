@@ -1,23 +1,23 @@
 //! The deck's three sections: the main deck, the sideboard and the cards
 //! of interest, drawn as the draft's deck builder draws its own
 //! (`crate::deck_sections`): columns of overlapping cards or (**Free**)
-//! cards placed anywhere. A card's copies are one stack with its count and
-//! − / + on it. A section is sorted by mana value or by color, or arranged
-//! by dragging; a drag in a sorted section makes it **Columns**, and a
-//! drag to another section moves one copy. A card dragged from the
+//! cards placed anywhere. Every copy is a card of its own. A section is
+//! sorted by mana value or by color, or arranged by dragging; a drag in a
+//! sorted section makes it **Columns**, and a drag to another section
+//! moves that copy. A card dragged from the
 //! format's card overview (in another pane) lands where it is dropped, one
 //! copy more ([`PoolDrag`]), as does a basic land dragged from the main
 //! deck's land icons.
-//! Where each stack sits is the deck file's `[layout]`
+//! Where each copy sits is the deck file's `[layout]`
 //! (`card::decks::DeckLayout`).
 use super::menu::Target;
 use super::missing_card::missing_card;
 use super::*;
-use crate::deck_sections::{self, At, FreeBounds, Look, Sections};
+use crate::deck_sections::{self, At, FreeBounds, Look, OneCopy, Pointed, Sections};
 use card::decks::{self, DeckLayout, Sort};
 use gpui_kit::component::menu::ContextMenuExt;
 
-/// A stack of the deck being dragged: `owner` is the deck's key.
+/// A card of the deck being dragged: `owner` is the deck's key.
 pub(crate) type Drag = deck_sections::Drag<Slot, Part>;
 
 /// A card of a format's card overview being dragged (onto a deck in the
@@ -49,12 +49,11 @@ impl Render for PoolDrag {
     }
 }
 
-/// How much of a stack shows above the next one in its column: its title
-/// bar, then a band of its art holding its count and − / +, so they never
-/// cover the card's name.
-fn strip(width: f32, cx: &App) -> (f32, f32) {
-    let title = (width * 0.15).floor();
-    (title, (title + 20. * crate::zoom::get(cx)).max(21.))
+/// A card's name's line: what shows of one lying under another. Room for
+/// a line of the app's small text at the least, which names a card that
+/// can't be drawn ([`missing_card`]).
+fn name_line(width: f32, cx: &App) -> f32 {
+    (width * 0.15).floor().max(15. * crate::zoom::get(cx))
 }
 
 fn part_id(part: Part) -> &'static str {
@@ -76,7 +75,7 @@ impl DeckView {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let slot = Slot::Card(drag.key.clone());
-        self.edit(cx, |deck, cards| deck.drop_copy(None, &slot, to, at, cards))
+        self.edit(cx, |deck, cards| deck.drop_copy(None, (&slot, 0), to, at, cards))
     }
 
     /// `drag` dropped on `to`, at a column and position or (`None`) where
@@ -91,7 +90,7 @@ impl DeckView {
         if self.open.as_ref().is_none_or(|open| open.stem != drag.owner) {
             return Ok(());
         }
-        self.edit(cx, |deck, cards| deck.drop_copy(drag.from, &drag.slot, to, at, cards))
+        self.edit(cx, |deck, cards| deck.drop_copy(drag.from, (&drag.slot, drag.nth), to, at, cards))
     }
 
     pub(crate) fn sort_area(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
@@ -119,51 +118,6 @@ impl DeckView {
             deck.basics = decks::suggest_basics(deck, cards, decks::MIN_MAIN);
             Ok(())
         })
-    }
-
-    /// A stack's count with − and +, on the band under its title.
-    fn pill(&self, part: Part, slot: &Slot, count: u32, width: f32, cx: &mut Context<Self>) -> Div {
-        let c = theme::colors(cx);
-        let (title, _) = strip(width, cx);
-        let step = |id: &'static str, label: &'static str, delta: i32| {
-            let slot = slot.clone();
-            div()
-                .id(id)
-                .px_1()
-                .rounded(pt(3.))
-                .cursor_pointer()
-                .hover(|el| el.bg(c.ghost_element_hover))
-                .child(label)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    cx.stop_propagation();
-                    if let Err(err) = v.edit(cx, |deck, _| {
-                        deck.add_slot(part, &slot, delta);
-                        Ok(())
-                    }) {
-                        v.error = Some(format!("{err:#}"));
-                    }
-                    cx.notify();
-                }))
-                .test_support()
-        };
-        div()
-            .absolute()
-            .top(px(title + 1.))
-            .right(px(width * 0.03))
-            .flex()
-            .items_center()
-            .gap_0p5()
-            .px_0p5()
-            .rounded(pt(4.))
-            .bg(c.editor_background)
-            .border_1()
-            .border_color(c.border)
-            .text_size(theme::TEXT_UI_SM_SIZE)
-            .text_color(c.text)
-            .child(step("minus", "−", -1))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("×{count}")))
-            .child(step("plus", "+", 1))
     }
 
     /// A section: its top row, its columns or free field.
@@ -206,9 +160,9 @@ impl DeckView {
             all = all.child(self.area(&layout, part, (available, width), window, cx));
         }
         all.child(note(
-            "Drag to rearrange, to an empty column, anywhere in a Free section, or to another section (one copy) · \
-             Drag cards in from the format's card overview · Double-click moves one to the main deck or sideboard · \
-             Right-click for more",
+            "Drag a copy to rearrange, to an empty column, anywhere in a Free section, or to another section · \
+             Drag cards in from the format's card overview · Double-click moves a copy to the main deck or \
+             sideboard · − and + on the card under the pointer · Right-click for more",
             cx,
         ))
     }
@@ -235,7 +189,7 @@ impl Sections for DeckView {
         self.open.as_ref().map(|open| open.stem.clone())
     }
 
-    fn stack_count(&self, part: Part, slot: &Slot) -> usize {
+    fn held(&self, part: Part, slot: &Slot) -> usize {
         self.open.as_ref().map_or(0, |open| open.counts.stack(part, slot) as usize)
     }
 
@@ -243,8 +197,8 @@ impl Sections for DeckView {
         decks::heading(sort, first, &self.pool.cards)
     }
 
-    fn strip(&self, width: f32, cx: &App) -> f32 {
-        strip(width, cx).1
+    fn name_line(&self, width: f32, cx: &App) -> f32 {
+        name_line(width, cx)
     }
 
     fn image(&self, part: Part, slot: &Slot, width: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -259,21 +213,24 @@ impl Sections for DeckView {
                 window,
                 cx,
             ),
-            None => missing_card(&key, &self.why_missing(&key), width, strip(width, cx).1, cx),
+            None => missing_card(
+                &key,
+                &self.why_missing(&key),
+                width,
+                name_line(width, cx) + 20. * crate::zoom::get(cx),
+                cx,
+            ),
         }
     }
 
-    /// The count with − and +; the set's code, muted, on the band left of
-    /// the count, when the pool has several sets and the card is wide
-    /// enough for both.
-    fn marks(&self, part: Part, slot: &Slot, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let count = self.open.as_ref().map_or(0, |open| open.counts.stack(part, slot));
+    /// The set's code, muted, under the card's name, when the pool has
+    /// several sets.
+    fn marks(&self, _: Part, slot: &Slot, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let c = theme::colors(cx);
-        let (title, _) = strip(width, cx);
-        let tag = self.set_tag(slot).filter(|_| width >= 110. * crate::zoom::get(cx)).map(|code| {
+        let tag = self.set_tag(slot).map(|code| {
             div()
                 .absolute()
-                .top(px(title + 1.))
+                .top(px(name_line(width, cx) + 1.))
                 .left(px(width * 0.03))
                 .px_1()
                 .rounded(pt(4.))
@@ -283,7 +240,7 @@ impl Sections for DeckView {
                 .child(code.to_owned())
                 .into_any_element()
         });
-        tag.into_iter().chain([self.pill(part, slot, count, width, cx).into_any_element()]).collect()
+        tag.into_iter().collect()
     }
 
     fn ghost_card(&self, slot: &Slot) -> Option<(card::Card, card::SetMeta, PathBuf)> {
@@ -299,7 +256,7 @@ impl Sections for DeckView {
                     return Ok(());
                 }
                 let at = self.free_point(to, width, window, cx);
-                self.edit(cx, |deck, cards| deck.place_free(drag.from, &drag.slot, to, at, cards))
+                self.edit(cx, |deck, cards| deck.place_free(drag.from, (&drag.slot, drag.nth), to, at, cards))
             }
         }
     }
@@ -319,7 +276,7 @@ impl Sections for DeckView {
                     let at = v.free_point(part, width, window, cx);
                     let slot = Slot::Card(drag.key.clone());
                     cx.stop_propagation();
-                    v.edit(cx, |deck, cards| deck.place_free(None, &slot, part, at, cards))
+                    v.edit(cx, |deck, cards| deck.place_free(None, (&slot, 0), part, at, cards))
                 }
             };
             if let Err(err) = result {
@@ -329,13 +286,33 @@ impl Sections for DeckView {
         }))
     }
 
-    /// One copy moves across, to the main deck or the sideboard.
-    fn double_clicked(&mut self, part: Part, slot: &Slot, cx: &mut Context<Self>) -> Result<()> {
-        if !matches!(slot, Slot::Card(_)) {
-            return Ok(());
-        }
+    /// The copy moves across, to the main deck or the sideboard.
+    fn double_clicked(&mut self, part: Part, slot: &Slot, nth: usize, cx: &mut Context<Self>) -> Result<()> {
         let to = super::menu::other(part);
-        self.edit(cx, |deck, cards| deck.drop_copy(Some(part), slot, to, None, cards))
+        self.edit(cx, |deck, cards| deck.drop_copy(Some(part), (slot, nth), to, None, cards))
+    }
+
+    fn counted(&self, _: &Slot) -> bool {
+        true
+    }
+
+    fn step(&mut self, part: Part, slot: &Slot, nth: usize, more: bool, cx: &mut Context<Self>) -> Result<()> {
+        self.edit(cx, |deck, cards| {
+            if more {
+                deck.add_copy(part, slot, nth, cards);
+            } else {
+                deck.remove_copy(part, slot, nth, cards);
+            }
+            Ok(())
+        })
+    }
+
+    fn pointed(&mut self) -> &mut Pointed<Part, Slot> {
+        &mut self.pointed
+    }
+
+    fn pointed_at(&self) -> Option<&OneCopy<Part, Slot>> {
+        self.pointed.at()
     }
 
     fn hovered(&mut self, part: Part, slot: &Slot, over: bool, cx: &mut Context<Self>) {
@@ -347,9 +324,10 @@ impl Sections for DeckView {
         tile: impl ContextMenuExt + IntoElement + 'static,
         part: Part,
         slot: &Slot,
+        nth: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        DeckView::with_menu(self, tile, Target::Stack(part, slot.clone()), cx)
+        DeckView::with_menu(self, tile, Target { part, slot: slot.clone(), nth }, cx)
     }
 
     fn sort_section(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {

@@ -11,14 +11,15 @@ fn draft() -> Draft {
     Draft { id: store::new_id(), deal, local: true, ..Draft::default() }
 }
 
-/// Every card of the pool is drawn once, in the right area, each area's
-/// added basics are stacks in it, and the deck is the main area in column
+/// Every card of the pool is drawn once, in the right area, each area has
+/// every one of its added basics, and the deck is the main area in column
 /// order.
 fn check(d: &Draft) {
-    let l = &d.layout;
-    let all: Vec<(bool, Slot)> = [true, false]
+    let l = &d.layout.shown(d);
+    assert_eq!(d.layout, d.layout.repaired(d));
+    let all: Vec<Slot> = [true, false]
         .into_iter()
-        .flat_map(|main| l.area(main).slots().map(move |s| (main && matches!(s, Slot::Basic(_)), s)))
+        .flat_map(|main| l.area(main).slots().filter(|s| matches!(s, Slot::Card(_))))
         .collect();
     assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len(), "a card drawn twice");
     assert_eq!(l.main_cards(), d.working.main);
@@ -29,11 +30,8 @@ fn check(d: &Draft) {
     rest.sort();
     assert_eq!(side, rest);
     for main in [true, false] {
-        let mut basics: Vec<usize> =
-            l.area(main).slots().filter_map(|s| if let Slot::Basic(i) = s { Some(i) } else { None }).collect();
-        basics.sort();
-        let counts = d.working.basics_in(main);
-        assert_eq!(basics, (0..5).filter(|&i| counts[i] > 0).collect::<Vec<_>>());
+        let basics: [usize; 5] = std::array::from_fn(|i| l.area(main).slots().filter(|s| *s == Slot::Basic(i)).count());
+        assert_eq!(basics, d.working.basics_in(main));
     }
     assert!(l.main.columns.len() <= MAX_COLUMNS && l.side.columns.len() <= MAX_COLUMNS);
 }
@@ -200,15 +198,15 @@ fn a_basic_is_added_where_it_is_dropped_and_one_moves_between_the_deck_and_the_s
     assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Custom, Sort::Custom));
     assert_eq!((d.working.basics, d.working.side_basics), ([0, 3, 0, 0, 0], [0, 1, 0, 1, 0]));
     // Between the areas one moves; within one, the stack does.
-    d.drop_basic(1, Some(true), false, Some((0, 0))).unwrap();
+    d.drop_basic(1, Some((true, 0)), false, Some((0, 0))).unwrap();
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
-    d.drop_basic(1, Some(false), false, Some((0, 2))).unwrap();
+    d.drop_basic(1, Some((false, 0)), false, Some((0, 2))).unwrap();
     assert_eq!(d.layout.side.columns[0][..2], [Slot::Basic(3), Slot::Basic(1)]);
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
     check(&d);
-    d.drop_basic(3, Some(false), true, None).unwrap();
+    d.drop_basic(3, Some((false, 0)), true, None).unwrap();
     assert_eq!((d.working.basics[3], d.working.side_basics[3]), (1, 0));
-    assert!(d.drop_basic(3, Some(false), true, None).is_err(), "none left there");
+    assert!(d.drop_basic(3, Some((false, 0)), true, None).is_err(), "none left there");
     check(&d);
     // Never more than a draft file may hold.
     d.working.add_basics(true, 0, 500);

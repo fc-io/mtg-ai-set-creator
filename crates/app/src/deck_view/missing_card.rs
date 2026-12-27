@@ -1,13 +1,13 @@
 //! A card of a deck that can't be drawn: its set isn't on this computer, or
 //! has no such card. The one drawing of it, in a card's shape: what it
 //! goes by on the title bar, where the card's own name would be, and why
-//! below the band that holds its count, so that neither is covered in a
-//! column of overlapping cards.
+//! below the band of its set's code. In a column of overlapping cards the
+//! name's line shows.
 use super::*;
 
-/// The card `name` at `width`, with `why` it can't be drawn; `strip` is how
-/// much of it shows above the next card in its column.
-pub(crate) fn missing_card(name: &str, why: &str, width: f32, strip: f32, cx: &App) -> AnyElement {
+/// The card `name` at `width`, with `why` it can't be drawn `below` its
+/// name and its set's code.
+pub(crate) fn missing_card(name: &str, why: &str, width: f32, below: f32, cx: &App) -> AnyElement {
     let c = theme::colors(cx);
     let height = f32::from(crate::card_image::height_for(px(width)));
     div()
@@ -20,11 +20,20 @@ pub(crate) fn missing_card(name: &str, why: &str, width: f32, strip: f32, cx: &A
         .border_color(c.error)
         .bg(c.element_background)
         .text_size(theme::TEXT_UI_SM_SIZE)
-        .child(div().px_1().w_full().overflow_hidden().whitespace_nowrap().text_ellipsis().child(name.to_owned()))
+        .child(
+            div()
+                .px_1()
+                .w_full()
+                .line_height(relative(1.2))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(name.to_owned()),
+        )
         .child(
             div()
                 .absolute()
-                .top(px(strip + 4.))
+                .top(px(below + 4.))
                 .left_0()
                 .w(px(width - 2.))
                 .px_1()

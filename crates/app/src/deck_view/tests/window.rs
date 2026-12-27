@@ -1,13 +1,17 @@
 //! The deck's sections in a window, worked with the mouse as a person
 //! would: the Sort dropdowns, drags within a section, to a new column and
-//! between sections, a double-click, the count's − and +, the land icons
+//! between sections, a double-click, the land icons
 //! and their menu, a free section, Suggest Lands and Draw Seven.
 use super::*;
 use crate::deck_sections::test_row::{main_row, pick_sort};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, VisualTestContext, WindowHandle, point, px, size};
 
-fn deck_window(cx: &mut TestAppContext, fixture: &Fixture, key: &str) -> (WindowHandle<DeckView>, VisualTestContext) {
+pub(super) fn deck_window(
+    cx: &mut TestAppContext,
+    fixture: &Fixture,
+    key: &str,
+) -> (WindowHandle<DeckView>, VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
@@ -20,35 +24,39 @@ fn deck_window(cx: &mut TestAppContext, fixture: &Fixture, key: &str) -> (Window
     (window, vcx)
 }
 
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
 }
 
-fn open(window: WindowHandle<DeckView>, cx: &mut VisualTestContext) -> DeckFile {
+pub(super) fn open(window: WindowHandle<DeckView>, cx: &mut VisualTestContext) -> DeckFile {
     window.update(cx, |v, _, _| v.open.as_ref().unwrap().deck.clone()).unwrap()
 }
 
-fn tile(part: &str, key: &str) -> SharedString {
+pub(super) fn tile(part: &str, key: &str) -> SharedString {
     format!("deck-tile-{part}-{key}").into()
 }
 
-/// Each column's stacks as keys.
-fn keys(columns: &[Vec<Slot>]) -> Vec<Vec<String>> {
-    let name = |slot: &Slot| match slot {
-        Slot::Card(key) => key.clone(),
-        Slot::Basic(index) => decks::basic_name(*index).to_owned(),
+/// Each column's cards, copies lying together as "4 ALP:bolt".
+pub(super) fn keys(columns: &[Vec<Slot>]) -> Vec<Vec<String>> {
+    let name = |pile: &[Slot]| match &pile[0] {
+        Slot::Card(key) => format!("{} {key}", pile.len()),
+        Slot::Basic(index) => format!("{} {}", pile.len(), decks::basic_name(*index)),
     };
-    columns.iter().map(|col| col.iter().map(name).collect()).collect()
+    columns.iter().map(|col| col.chunk_by(|a, b| a == b).map(name).collect()).collect()
 }
 
-fn click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) {
+pub(super) fn click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) {
     let id = id.into();
     cx.update(|window, cx| window.click(id, cx));
     draw(cx);
 }
 
-fn drag(cx: &mut VisualTestContext, from: impl Into<gpui_kit::ElementId>, to: impl Into<gpui_kit::ElementId>) {
+pub(super) fn drag(
+    cx: &mut VisualTestContext,
+    from: impl Into<gpui_kit::ElementId>,
+    to: impl Into<gpui_kit::ElementId>,
+) {
     let (from, to) = (from.into(), to.into());
     cx.update(|window, cx| window.drag_to(from, to, cx));
     draw(cx);
@@ -78,24 +86,25 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
         assert_eq!(open(window, cx).layout.main.sort, sort);
     }
     let main = |cx: &mut VisualTestContext| keys(&shown(cx).main.columns);
-    assert_eq!(main(cx), [vec!["ALP:bolt"], vec!["ALP:bear"], vec!["ALP:giant"], vec!["ALP:peak"]]);
-    // A stack dragged onto another lands before it; the section is Columns.
+    assert_eq!(main(cx), [vec!["4 ALP:bolt"], vec!["2 ALP:bear"], vec!["1 ALP:giant"], vec!["2 ALP:peak"]]);
+    // A copy dragged onto another card lands before it; the section is
+    // Columns.
     drag(cx, tile("main", "ALP:bolt"), tile("main", "ALP:bear"));
     assert_eq!(open(window, cx).layout.main.sort, Sort::Custom);
-    let empty: Vec<String> = Vec::new();
-    assert_eq!(
-        main(cx),
-        [empty.clone(), vec!["ALP:bolt".into(), "ALP:bear".into()], vec!["ALP:giant".into()], vec!["ALP:peak".into()]]
-    );
+    let want = [vec!["3 ALP:bolt"], vec!["1 ALP:bolt", "2 ALP:bear"], vec!["1 ALP:giant"], vec!["2 ALP:peak"]];
+    assert_eq!(main(cx), want);
     // Under a column's last card; to a new column; an emptied column stays.
     drag(cx, tile("main", "ALP:bolt"), ("main-end", 2usize));
     drag(cx, tile("main", "ALP:giant"), "main-new");
-    let want: Vec<Vec<String>> = [&[][..], &["ALP:bear"], &["ALP:bolt"], &["ALP:peak"], &["ALP:giant"]]
-        .iter()
-        .map(|col| col.iter().map(|key| key.to_string()).collect())
-        .collect();
+    let want = [
+        vec!["2 ALP:bolt"],
+        vec!["1 ALP:bolt", "2 ALP:bear"],
+        vec!["1 ALP:bolt"],
+        vec!["2 ALP:peak"],
+        vec!["1 ALP:giant"],
+    ];
     assert_eq!(main(cx), want);
-    // To another section, one copy moves; a double-click moves it back.
+    // To another section; a double-click moves it back.
     drag(cx, tile("main", "ALP:bear"), "side-new");
     let deck = open(window, cx);
     assert_eq!((deck.count_of(Part::Main, "ALP:bear"), deck.count_of(Part::Sideboard, "ALP:bear")), (1, 1));
@@ -103,13 +112,6 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     draw(cx);
     let deck = open(window, cx);
     assert_eq!((deck.count_of(Part::Main, "ALP:bear"), deck.count_of(Part::Sideboard, "ALP:bear")), (2, 0));
-    // The count's − and +.
-    cx.update(|window, cx| window.within(tile("main", "ALP:bolt")).click("plus", cx));
-    draw(cx);
-    assert_eq!(open(window, cx).count_of(Part::Main, "ALP:bolt"), 5);
-    cx.update(|window, cx| window.within(tile("main", "ALP:bolt")).click("minus", cx));
-    draw(cx);
-    assert_eq!(open(window, cx).count_of(Part::Main, "ALP:bolt"), 4);
     // To the cards of interest, then free: a stack goes where it is dropped.
     drag(cx, tile("main", "ALP:bolt"), "interest-new");
     assert_eq!(open(window, cx).count_of(Part::Interest, "ALP:bolt"), 1);

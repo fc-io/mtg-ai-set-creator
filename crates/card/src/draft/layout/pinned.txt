@@ -45,7 +45,7 @@ main (Custom)
   [-] Llanowar Elves #11 | Llanowar Elves #133 | Druid Class #122 | Kashi-Tribe Warriors #12 | Kashi-Tribe Warriors #132 | Venerable Kumo #13 | Moss Kami #4 | Moss Kami #126
   [-] Fire #1 | Destined #123
   [-] Ornithopter #9 | Ornithopter #125 | Bonesplitter #124 | Sol Ring #2
-  [-] Island #14 | Island #134 | Mountain (basic)
+  [-] Island #14 | Island #134 | Island (basic) | Island (basic) | Mountain (basic)
   [-] Lightning Bolt #5
 sideboard (Custom)
   [-] Bushi Tenderfoot #241 | Bushi Tenderfoot #602 | Student of Warfare #480 | Pacifism #249 | Pacifism #369 | Pacifism #491 | Pacifism #613 | Kabuto Moth #252 | Kabuto Moth #372 | Kabuto Moth #492 | Kabuto Moth #612 | Serra Angel #483 | Bruna, the Fading Light #240
@@ -65,7 +65,7 @@ main (Custom)
   [-] Llanowar Elves #11 | Llanowar Elves #133 | Druid Class #122 | Kashi-Tribe Warriors #12 | Kashi-Tribe Warriors #132 | Venerable Kumo #13 | Moss Kami #4 | Moss Kami #126
   [-] Fire #1 | Destined #123
   [-] Ornithopter #9 | Ornithopter #125 | Bonesplitter #124 | Sol Ring #2
-  [-] Island #14 | Island #134 | Mountain (basic)
+  [-] Island #14 | Island #134 | Island (basic) | Island (basic) | Mountain (basic)
   [-] Lightning Bolt #5 | Student of Warfare #480
 sideboard (Custom)
   [-] Bushi Tenderfoot #241 | Bushi Tenderfoot #602 | Pacifism #249 | Pacifism #369 | Pacifism #491 | Pacifism #613 | Kabuto Moth #252 | Kabuto Moth #372 | Kabuto Moth #492 | Kabuto Moth #612 | Serra Angel #483 | Bruna, the Fading Light #240
@@ -77,4 +77,4 @@ sideboard (Custom)
   [-] Ornithopter #245 | Ornithopter #373 | Ornithopter #605 | Bonesplitter #244 | Bonesplitter #366 | Bonesplitter #488 | Sol Ring #361 | Sol Ring #481
   [-] Island #254 | Island #374 | Island #494 | Island #614
 # saved
-{"main":{"sort":"custom","columns":[["Island",7,127,8,130,121,"Forest"],[6,128,129],[10,250],[131,0,120],[11,133,122,12,132,13,4,126],[1,123],[9,125,124,2],[14,134,"Mountain"],[5,480]]},"sideboard":{"sort":"custom","columns":[[241,602,249,369,491,613,252,372,492,612,483,240],[3,370,604,243,365,487,609],[248,484,608],[251,371,493,600,242,363,360],[253,485,607,362,364,486,606,247,367,489,611,246,368,490,610],[482,601,603],[245,373,605,244,366,488,361,481],[254,374,494,614]]}}
+{"main":{"sort":"custom","columns":[["Island",7,127,8,130,121,"Forest"],[6,128,129],[10,250],[131,0,120],[11,133,122,12,132,13,4,126],[1,123],[9,125,124,2],[14,134,"Island","Island","Mountain"],[5,480]]},"sideboard":{"sort":"custom","columns":[[241,602,249,369,491,613,252,372,492,612,483,240],[3,370,604,243,365,487,609],[248,484,608],[251,371,493,600,242,363,360],[253,485,607,362,364,486,606,247,367,489,611,246,368,490,610],[482,601,603],[245,373,605,244,366,488,361,481],[254,374,494,614]]}}

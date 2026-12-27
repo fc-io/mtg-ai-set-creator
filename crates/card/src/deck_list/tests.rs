@@ -329,7 +329,8 @@ fn matching_now_puts_the_card_where_its_name_was() {
     let mut deck = bolt_deck();
     deck.link_name(key, &Slot::Card("NOR:owl".into()));
     assert_eq!(deck.main, ["8 NOR:owl"]);
-    assert_eq!(deck.shown_layout(&cards).main.columns.iter().flatten().count(), 1);
+    assert_eq!(deck.shown_layout(&cards).main.columns.iter().flatten().count(), 8);
+    assert_eq!(deck.layout.main.columns.iter().flatten().count(), 1, "one pile, named once");
     let mut deck = bolt_deck();
     deck.link_name(key, &Slot::Basic(3));
     assert_eq!((deck.main_count(), deck.basics.counts()[3], deck.side_basics.counts()[3]), (8, 4, 1));

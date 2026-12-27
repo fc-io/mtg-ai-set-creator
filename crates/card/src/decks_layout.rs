@@ -7,9 +7,11 @@ use super::*;
 use crate::deck_columns::{self, Stack};
 pub use crate::deck_columns::{MAX_COLUMNS, Sort};
 
-/// A stack in a column: all of one card's copies in that area, by its
-/// pool key ([`Line::key`]), or the added basics of one kind (an index
-/// into [`BASICS`]).
+/// What a card of an area is: a copy of a card, by its pool key
+/// ([`Line::key`]), or an added basic of one kind (an index into
+/// [`BASICS`]). In a layout as shown ([`DeckFile::shown_layout`]) every
+/// copy is an entry of its own, told from the others as the nth one:
+/// column by column, top to bottom (in a free area, in its order).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Slot {
     Card(String),
@@ -64,7 +66,9 @@ impl Slot {
 pub struct Area {
     pub sort: Sort,
     /// What a custom area keeps; a sorted area's are laid out from its
-    /// sort ([`DeckFile::shown_layout`]) and never written.
+    /// sort ([`DeckFile::shown_layout`]) and never written. A card named
+    /// once stands for all its copies; one whose copies lie apart is named
+    /// once for each ([`deck_columns::collapsed`]).
     pub columns: Vec<Vec<Slot>>,
     /// Fields this version doesn't know are kept as they were.
     extra: toml::Table,
@@ -76,15 +80,19 @@ pub struct Area {
     /// with its column and its place in it as written: never drawn, and
     /// written back in place until the area is sorted.
     unknown_slots: Vec<(usize, usize, toml::Value)>,
-    /// Where each stack of a free area sits ([`Sort::Free`]), in points
-    /// from the area's top left at 100% zoom; repaired as columns are.
+    /// Where each copy of a free area sits ([`Sort::Free`]), in points
+    /// from the area's top left at 100% zoom, a later one over an earlier;
+    /// repaired, and written, as columns are ([`cascade`]).
     pub places: Vec<(Slot, f32, f32)>,
 }
 
 /// How far apart a free area puts stacks it places itself: a card's
 /// width and a little, a card's height and a little.
 pub const FREE_STEP: (f32, f32) = (130., 190.);
-/// The farthest a stack may be put, either way.
+/// How far below a free area's stack the next one in its column is put,
+/// so that its title shows.
+const FREE_NEXT: f32 = 36.;
+/// The farthest a card may be put, either way.
 const FREE_MAX: f32 = 20_000.;
 
 impl Area {
@@ -108,16 +116,35 @@ impl Area {
         Area { columns, ..self.clone() }
     }
 
-    /// The column and position of `slot`.
+    /// Where the first copy of `slot` lies in a free area.
     pub fn place_of(&self, slot: &Slot) -> Option<(f32, f32)> {
         self.places.iter().find(|(s, ..)| s == slot).map(|(_, x, y)| (*x, *y))
     }
 
-    /// Puts `slot` at `x`, `y` of a free area (clamped to the area).
-    fn put(&mut self, slot: &Slot, x: f32, y: f32) {
-        let (x, y) = (x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX));
-        self.places.retain(|(s, ..)| s != slot);
-        self.places.push((slot.clone(), x, y));
+    /// The index in `places` of copy `nth` of `slot` (past the last: the
+    /// last).
+    fn nth_place(&self, slot: &Slot, nth: usize) -> Option<usize> {
+        let places = self.places.iter().enumerate().filter(|(_, (s, ..))| s == slot);
+        places.take(nth.saturating_add(1)).last().map(|(i, _)| i)
+    }
+
+    /// Puts copy `nth` of `slot` at `x`, `y` of a free area (clamped to the
+    /// area), over the others.
+    fn put(&mut self, slot: &Slot, nth: usize, x: f32, y: f32) {
+        if let Some(i) = self.nth_place(slot, nth) {
+            self.places.remove(i);
+        }
+        self.places.push((slot.clone(), x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX)));
+    }
+
+    /// Takes copy `nth` of `slot` out.
+    fn take(&mut self, slot: &Slot, nth: usize) {
+        if let Some((c, i)) = deck_columns::find_copy(&self.columns, slot, nth) {
+            self.columns[c].remove(i);
+        }
+        if let Some(i) = self.nth_place(slot, nth) {
+            self.places.remove(i);
+        }
     }
 
     pub fn find(&self, slot: &Slot) -> Option<(usize, usize)> {
@@ -130,12 +157,12 @@ impl Area {
         deck_columns::insert_at(&mut self.columns, slot, column, index);
     }
 
-    /// Moves `slot`, which the area shows, before `index` of `column`.
-    fn move_to(&mut self, slot: &Slot, column: usize, index: usize) -> Result<()> {
-        let (from_column, from_index) = self.find(slot).context("That card isn't in this part of the deck.")?;
-        let index = if from_column == column && from_index < index { index - 1 } else { index };
-        self.columns[from_column].remove(from_index);
-        self.insert_at(slot.clone(), column, index);
+    /// Moves copy `nth` of `slot`, which the area shows, before `index` of
+    /// `column`.
+    fn move_to(&mut self, slot: &Slot, nth: usize, column: usize, index: usize) -> Result<()> {
+        let from = deck_columns::find_copy(&self.columns, slot, nth);
+        let from = from.context("That card isn't in this part of the deck.")?;
+        deck_columns::move_entry(&mut self.columns, from, column, index);
         Ok(())
     }
 
@@ -274,16 +301,19 @@ impl DeckLayout {
         area.places.iter_mut().filter(|(slot, ..)| slot == from).for_each(|(slot, ..)| *slot = to.clone());
     }
 
-    /// What the file keeps: a sorted area's columns left out.
+    /// What the file keeps: a sorted area's columns left out, copies that
+    /// lie together named once.
     fn stored(mut self) -> DeckLayout {
         for part in Part::ALL {
             let area = self.area_mut(part);
-            if area.sort != Sort::Custom {
-                area.columns.clear();
-            }
-            if area.sort != Sort::Free {
-                area.places.clear();
-            }
+            area.columns = match area.sort {
+                Sort::Custom => deck_columns::collapsed(&area.columns),
+                _ => Vec::new(),
+            };
+            area.places = match area.sort {
+                Sort::Free => collapsed_places(&area.places),
+                _ => Vec::new(),
+            };
         }
         self
     }
@@ -318,24 +348,72 @@ impl<'de> Deserialize<'de> for DeckLayout {
     }
 }
 
-/// A free area's places for `wanted` (its stacks): those it has, once
-/// each, and a new stack on the row below the lowest, left to right.
-fn free_places(have: &[(Slot, f32, f32)], wanted: &[Slot]) -> Vec<(Slot, f32, f32)> {
+/// How far below the one before each of `n` copies lying together in a
+/// free area is: less in a taller pile, whole points as the file has them.
+fn cascade(n: usize) -> f32 {
+    (160. / n.saturating_sub(1).max(1) as f32).clamp(6., 18.).floor()
+}
+
+/// `n` copies of `slot`, together from `x`, `y` down.
+fn pile(slot: &Slot, (x, y): (f32, f32), n: usize) -> impl Iterator<Item = (Slot, f32, f32)> + '_ {
+    let step = cascade(n);
+    (0..n).map(move |i| (slot.clone(), x, y + i as f32 * step))
+}
+
+/// A free area's places for `wanted` (its cards, and how many of each):
+/// those it has, a card's missing copies under its last one, and a new
+/// card on the row below the lowest, left to right.
+fn free_places(have: &[(Slot, f32, f32)], wanted: &[(Slot, usize)]) -> Vec<(Slot, f32, f32)> {
+    let held: HashMap<&Slot, usize> = wanted.iter().map(|(slot, n)| (slot, *n)).collect();
+    let mut named: HashMap<&Slot, usize> = HashMap::new();
+    for (slot, ..) in have {
+        *named.entry(slot).or_default() += 1;
+    }
+    let mut seen: HashMap<&Slot, usize> = HashMap::new();
     let mut places: Vec<(Slot, f32, f32)> = Vec::new();
     for (slot, x, y) in have {
-        if wanted.contains(slot) && !places.iter().any(|(s, ..)| s == slot) {
-            places.push((slot.clone(), *x, *y));
+        let (held, named) = (held.get(slot).copied().unwrap_or(0), named[slot]);
+        let seen = seen.entry(slot).or_default();
+        *seen += 1;
+        if *seen > held {
+            continue;
         }
+        // Named once, it stands for all of them; else the last one for
+        // those missing.
+        let copies = if *seen == named { held - named + 1 } else { 1 };
+        places.extend(pile(slot, (*x, *y), copies));
     }
     let below = places.iter().map(|(_, _, y)| *y + FREE_STEP.1).fold(0., f32::max);
     let mut next = 0.;
-    for slot in wanted {
-        if !places.iter().any(|(s, ..)| s == slot) {
-            places.push((slot.clone(), next, below));
+    for (slot, n) in wanted {
+        if !seen.contains_key(slot) {
+            places.extend(pile(slot, (next, below), *n));
             next += FREE_STEP.0;
         }
     }
     places
+}
+
+/// A free area's places as the file keeps them: a card whose copies all
+/// lie together as [`pile`] puts them is named once.
+fn collapsed_places(places: &[(Slot, f32, f32)]) -> Vec<(Slot, f32, f32)> {
+    let mut of: HashMap<&Slot, Vec<usize>> = HashMap::new();
+    for (i, (slot, ..)) in places.iter().enumerate() {
+        of.entry(slot).or_default().push(i);
+    }
+    let together: HashMap<&Slot, bool> = of
+        .iter()
+        .map(|(slot, of)| {
+            let (_, x, y) = places[of[0]];
+            let as_piled = pile(slot, (x, y), of.len()).zip(of).enumerate().all(|(nth, ((_, px, py), &i))| {
+                let (_, x, y) = places[i];
+                i == of[0] + nth && (px - x).abs() < 0.5 && (py - y).abs() < 0.5
+            });
+            (*slot, as_piled)
+        })
+        .collect();
+    let named = places.iter().enumerate().filter(|(i, (slot, ..))| of[slot][0] == *i || !together[slot]);
+    named.map(|(_, place)| place.clone()).collect()
 }
 
 /// A stack's card in the pool, `cards`; an added basic has none here.
@@ -363,23 +441,28 @@ fn sorted(slots: Vec<Slot>, sort: Sort, cards: &BTreeMap<String, Card>) -> Vec<V
     deck_columns::sorted(slots, sort, |s| card_of(cards, s), tie)
 }
 
-/// Puts a stack a custom area doesn't show yet where it fits
-/// ([`deck_columns::place_new`]).
-fn place_new(columns: &mut Vec<Vec<Slot>>, slot: Slot, cards: &BTreeMap<String, Card>) {
-    deck_columns::place_new(columns, slot, |slot| card_of(cards, slot).is_some_and(stats::is_land));
+/// Puts the `copies` of a card a custom area doesn't show yet where they
+/// fit ([`deck_columns::place_new`]).
+fn place_new(columns: &mut Vec<Vec<Slot>>, slot: Slot, copies: usize, cards: &BTreeMap<String, Card>) {
+    deck_columns::place_new(columns, slot, copies, |slot| card_of(cards, slot).is_some_and(stats::is_land));
 }
 
 impl DeckFile {
-    /// The stacks an area holds, in list order: each card once, and in
-    /// the main deck the kinds of added basics.
-    fn stacks(&self, part: Part) -> Vec<Slot> {
-        let mut slots: Vec<Slot> = self.lines(part).0.into_iter().map(|line| Slot::Card(line.key())).collect();
+    /// The cards an area holds, in list order, the added basics last: each
+    /// once, with how many copies the preview draws ([`MAX_DRAWN`]).
+    ///
+    /// [`MAX_DRAWN`]: deck_columns::MAX_DRAWN
+    fn stacks(&self, part: Part) -> Vec<(Slot, usize)> {
+        let lines = self.lines(part).0.into_iter().map(|line| (Slot::Card(line.key()), line.count as usize));
+        let mut stacks: Vec<(Slot, usize)> = lines.collect();
         let counts = self.basics_of(part).counts();
-        slots.extend((0..BASICS.len()).filter(|&i| counts[i] > 0).map(Slot::Basic));
-        slots
+        stacks.extend((0..BASICS.len()).filter(|&i| counts[i] > 0).map(|i| (Slot::Basic(i), counts[i] as usize)));
+        let most = deck_columns::most_drawn(stacks.iter().map(|(_, n)| *n));
+        stacks.iter_mut().for_each(|(_, n)| *n = (*n).min(most));
+        stacks
     }
 
-    /// How many cards a stack in `part` stands for.
+    /// How many copies of `slot` `part` holds.
     pub fn stack_count(&self, part: Part, slot: &Slot) -> u32 {
         match slot {
             Slot::Card(key) => self.count_of(part, key),
@@ -388,37 +471,40 @@ impl DeckFile {
     }
 
     /// The layout as the deck builder shows it, `cards` being the pool
-    /// ([`pool`]): every stack of each area in exactly one place. A sorted
-    /// area is laid out by its sort; a custom one as arranged, with the
-    /// stacks it no longer holds (or names twice) left out, new ones put
-    /// where they fit, its empty columns kept and at most
-    /// [`MAX_COLUMNS`] columns. Never fails.
+    /// ([`pool`]): every copy of each area's cards in exactly one place. A
+    /// sorted area is laid out by its sort, a card's copies together; a
+    /// custom one as arranged, with the copies it no longer holds left out
+    /// from the end, more copies joining the others, new cards put where
+    /// they fit, its empty columns kept and at most [`MAX_COLUMNS`]
+    /// columns. Never fails.
     pub fn shown_layout(&self, cards: &BTreeMap<String, Card>) -> DeckLayout {
         let mut out = DeckLayout { extra: self.layout.extra.clone(), ..DeckLayout::default() };
         for part in Part::ALL {
             let from = self.layout.area(part);
             let wanted = self.stacks(part);
+            let held: HashMap<&Slot, usize> = wanted.iter().map(|(slot, n)| (slot, *n)).collect();
+            let held = |slot: &Slot| held.get(slot).copied().unwrap_or(0);
             let columns = if from.sort == Sort::Custom {
-                let held: HashSet<&Slot> = wanted.iter().collect();
-                let mut seen: HashSet<Slot> = HashSet::new();
-                let mut columns = deck_columns::kept(&from.columns, |slot| held.contains(slot), &mut seen);
-                for slot in wanted {
-                    if !seen.contains(&slot) {
-                        seen.insert(slot.clone());
-                        place_new(&mut columns, slot, cards);
+                let mut seen = HashMap::new();
+                let columns = deck_columns::kept(&from.columns, held, &mut seen);
+                let missing = deck_columns::missing(&seen, held);
+                let mut columns = deck_columns::join(columns, &missing);
+                for (slot, n) in &wanted {
+                    if !seen.contains_key(slot) {
+                        place_new(&mut columns, slot.clone(), *n, cards);
                     }
                 }
                 columns
-            } else if from.sort == Sort::Free {
-                // Columns by cost for whatever needs columns; the places
-                // are what shows.
-                sorted(wanted.clone(), Sort::Cost, cards)
             } else {
-                sorted(wanted, from.sort, cards)
+                // A free area's by cost, for whatever needs columns; the
+                // places are what shows.
+                let sort = if from.sort == Sort::Free { Sort::Cost } else { from.sort };
+                let slots = wanted.iter().map(|(slot, _)| slot.clone()).collect();
+                deck_columns::each_copy(sorted(slots, sort, cards), held)
             };
             let mut area = from.with_columns(columns);
             if from.sort == Sort::Free {
-                area.places = free_places(&from.places, &self.stacks(part));
+                area.places = free_places(&from.places, &wanted);
             }
             *out.area_mut(part) = area;
         }
@@ -465,70 +551,72 @@ impl DeckFile {
         let was = area.sort;
         area.set_sort(sort);
         if sort == Sort::Free && was != Sort::Free {
-            // Each stack where it showed in its column, overlapping as there.
-            area.places = area
-                .columns
-                .iter()
-                .enumerate()
-                .flat_map(|(c, col)| {
-                    col.iter().enumerate().map(move |(i, slot)| (slot.clone(), c as f32 * FREE_STEP.0, i as f32 * 36.))
-                })
-                .collect();
-        } else if sort != Sort::Custom && sort != Sort::Free {
-            area.columns = sorted(area.columns.drain(..).flatten().collect(), sort, cards);
+            // Each card's copies where they showed in their column,
+            // overlapping as there.
+            area.places.clear();
+            for (c, col) in area.columns.iter().enumerate() {
+                let mut y = 0.;
+                for copies in col.chunk_by(|a, b| a == b) {
+                    let x = c as f32 * FREE_STEP.0;
+                    area.places.extend(pile(&copies[0], (x, y), copies.len()));
+                    y += (copies.len() - 1) as f32 * cascade(copies.len()) + FREE_NEXT;
+                }
+            }
         }
-        self.keep_layout(shown);
+        self.layout = shown.stored();
+        self.repair_layout(cards);
     }
 
-    /// Puts a stack of `part` at `x`, `y` of the area, which becomes free
-    /// ([`Sort::Free`]); one the part doesn't hold yet gets a copy (from
-    /// `from`, another part, one moves; from the overview, `None`, one is
-    /// added).
+    /// Puts copy `nth` of `slot` at `x`, `y` of `to`, which becomes free
+    /// ([`Sort::Free`]): a copy `to` has, one moved from the part `from`,
+    /// or (`None`) one more.
     pub fn place_free(
         &mut self,
         from: Option<Part>,
-        slot: &Slot,
+        (slot, nth): (&Slot, usize),
         to: Part,
         (x, y): (f32, f32),
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
+        let mut nth = nth;
         if from != Some(to) {
             if let Some(from) = from {
-                self.add_slot(from, slot, -1);
+                self.remove_copy(from, slot, nth, cards);
             }
             self.add_slot(to, slot, 1);
+            nth = LAST;
         }
         ensure!(self.stack_count(to, slot) > 0, "That card isn't in this part of the deck.");
         if self.layout.area(to).sort != Sort::Free {
             self.sort_area(to, Sort::Free, cards);
         }
         let mut shown = self.shown_layout(cards);
-        shown.area_mut(to).put(slot, x, y);
+        shown.area_mut(to).put(slot, nth, x, y);
         self.keep_layout(shown);
         Ok(())
     }
 
-    /// Moves a stack of `part` to column `column` (one past the last: a
-    /// new column) before position `index` (past the end: at the
-    /// bottom). The area becomes custom.
+    /// Moves copy `nth` of `slot` in `part` to column `column` (one past
+    /// the last: a new column) before position `index` (past the end: at
+    /// the bottom). The area becomes custom.
     pub fn place(
         &mut self,
         part: Part,
-        slot: &Slot,
+        (slot, nth): (&Slot, usize),
         column: usize,
         index: usize,
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
-        area.move_to(slot, column, index)?;
+        area.move_to(slot, nth, column, index)?;
         area.set_sort(Sort::Custom);
         self.keep_layout(shown);
         Ok(())
     }
 
-    /// One copy of `slot` more (`delta` 1) or fewer (-1) in `part`. Added
-    /// basics are the main deck's.
+    /// One copy of `slot` more (`delta` 1) or fewer (-1) in `part`; where
+    /// it goes, or which one does, is the layout's ([`Self::shown_layout`]).
     pub fn add_slot(&mut self, part: Part, slot: &Slot, delta: i32) {
         match slot {
             Slot::Card(key) => self.add(part, key, delta),
@@ -541,42 +629,72 @@ impl DeckFile {
         }
     }
 
-    /// A copy of `slot` dropped on `to`: from the pool (`from` is `None`)
-    /// it is one copy more; from the other part, one copy moves; within
-    /// `to`, the stack moves. Dropped at `at` (a column and a position, as
-    /// [`Self::place`] takes them), the stack lands there and the area
-    /// becomes custom; else it goes where the area's sort puts it.
+    /// Takes copy `nth` of `slot` out of `part`; the others stay where they
+    /// lie.
+    pub fn remove_copy(&mut self, part: Part, slot: &Slot, nth: usize, cards: &BTreeMap<String, Card>) {
+        // A card with more copies than are drawn keeps its place.
+        let mut shown = self.shown_layout(cards);
+        let drawn = shown.area(part).columns.iter().flatten().filter(|s| *s == slot).count();
+        if drawn as u32 == self.stack_count(part, slot) {
+            shown.area_mut(part).take(slot, nth);
+            self.layout = shown.stored();
+        }
+        self.add_slot(part, slot, -1);
+        self.repair_layout(cards);
+    }
+
+    /// One copy more of `slot` in `part`, under copy `nth`.
+    pub fn add_copy(&mut self, part: Part, slot: &Slot, nth: usize, cards: &BTreeMap<String, Card>) {
+        if self.stack_count(part, slot) >= MAX_COUNT {
+            return;
+        }
+        let mut shown = self.shown_layout(cards);
+        let area = shown.area_mut(part);
+        if let Some((column, index)) = deck_columns::find_copy(&area.columns, slot, nth) {
+            area.columns[column].insert(index, slot.clone());
+            self.layout = shown.stored();
+        }
+        self.add_slot(part, slot, 1);
+        self.repair_layout(cards);
+    }
+
+    /// Copy `nth` of `slot` dropped on `to`: from the pool (`from` is
+    /// `None`) it is one copy more; from another part, it moves here;
+    /// within `to`, it moves. Dropped at `at` (a column and a position, as
+    /// [`Self::place`] takes them), it lands there and the area becomes
+    /// custom; else it goes where the area puts it: with its others, or
+    /// where the area's sort does.
     pub fn drop_copy(
         &mut self,
         from: Option<Part>,
-        slot: &Slot,
+        (slot, nth): (&Slot, usize),
         to: Part,
         at: Option<(usize, usize)>,
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
         if from == Some(to) {
             return match at {
-                Some((column, index)) => self.place(to, slot, column, index, cards),
+                Some((column, index)) => self.place(to, (slot, nth), column, index, cards),
                 None => Ok(()),
             };
         }
+        if let Some(from) = from {
+            self.remove_copy(from, slot, nth, cards);
+        }
         if let Some((column, index)) = at {
-            // The area as it shows, so the stack lands in the column under
+            // The area as it shows, so the copy lands in the column under
             // the pointer even when adding it would sort the columns anew.
             let mut shown = self.shown_layout(cards);
             let area = shown.area_mut(to);
             area.set_sort(Sort::Custom);
-            match area.find(slot) {
-                Some(_) => area.move_to(slot, column, index)?,
-                None => area.insert_at(slot.clone(), column, index),
-            }
+            area.insert_at(slot.clone(), column, index);
             self.layout = shown.stored();
-        }
-        if let Some(from) = from {
-            self.add_slot(from, slot, -1);
         }
         self.add_slot(to, slot, 1);
         self.repair_layout(cards);
         Ok(())
     }
 }
+
+/// The last copy of a card, as the nth one.
+pub const LAST: usize = usize::MAX;

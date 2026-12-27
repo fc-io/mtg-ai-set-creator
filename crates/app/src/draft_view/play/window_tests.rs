@@ -163,7 +163,7 @@ fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
     // Let go over the icons, it adds nothing.
     drag(cx, ("land-icon", 0usize), ("land-icon", 2usize));
     assert_eq!(added(cx), ([0, 3, 0, 0, 0], [0, 0, 0, 0, 1]));
-    // A stack drags on to the other section, one land at a time.
+    // A land drags on to the other section.
     drag(cx, tile(true, Slot::Basic(1)), ("side-end", 0usize));
     assert_eq!(added(cx), ([0, 2, 0, 0, 0], [0, 1, 0, 0, 1]));
     drag(cx, tile(false, Slot::Basic(1)), ("main-end", 0usize));
@@ -207,4 +207,69 @@ fn the_main_decks_top_row_is_one_line_at_any_window(cx: &mut TestAppContext) {
         cx.simulate_resize(size(px(width), px(4000.)));
         assert!(main_row(cx).one_line, "{width}");
     }
+}
+
+/// How many added basics of kind `i` an area draws.
+fn drawn(cx: &mut VisualTestContext, main: bool, i: usize) -> usize {
+    (0..).take_while(|&nth| cx.update(|window, _| window.try_find(basic(main, i, nth)).is_some())).count()
+}
+
+fn basic(main: bool, i: usize, nth: usize) -> SharedString {
+    let first = tile(main, Slot::Basic(i));
+    if nth == 0 { first } else { format!("{first}#{}", nth + 1).into() }
+}
+
+#[gpui_kit::test]
+fn every_added_basic_is_a_card_of_its_own(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    window
+        .update(cx, |v, _, cx| {
+            v.edit_deck(cx, |b| (b.basics, b.side_basics) = ([0, 7, 0, 4, 0], [0, 2, 0, 0, 0])).unwrap()
+        })
+        .unwrap();
+    draw(cx);
+    assert_eq!((drawn(cx, true, 1), drawn(cx, true, 3), drawn(cx, false, 1)), (7, 4, 2));
+    // Together, one is written for all of them, as before.
+    let islands = |d: &Draft| d.layout.main.columns.iter().flatten().filter(|s| **s == Slot::Basic(1)).count();
+    drag(cx, basic(true, 3, 0), ("main-end", 0usize));
+    assert_eq!(islands(&draft(window, cx)), 1);
+    // One of seven to a column of its own; the others stay.
+    drag(cx, basic(true, 1, 4), "main-new");
+    let d = draft(window, cx);
+    assert_eq!(*d.layout.main.columns.last().unwrap(), [Slot::Basic(1)]);
+    assert_eq!((islands(&d), d.working.basics[1], drawn(cx, true, 1)), (7, 7, 7));
+    // − and + on the one under the pointer; none on a drafted card.
+    let hover = |cx: &mut VisualTestContext, id: SharedString| {
+        let at = cx.update(|window, _| window.find(id).bounds());
+        cx.simulate_mouse_move(at.origin + gpui_kit::point(px(20.), px(3.)), None, gpui_kit::Modifiers::default());
+        draw(cx);
+    };
+    hover(cx, basic(true, 1, 6));
+    cx.update(|window, cx| window.within(basic(true, 1, 6)).click("plus", cx));
+    draw(cx);
+    let d = draft(window, cx);
+    assert_eq!((d.layout.main.columns.last().unwrap().len(), d.working.basics[1]), (2, 8));
+    cx.update(|window, cx| window.within(basic(true, 1, 6)).click("minus", cx));
+    draw(cx);
+    assert_eq!(draft(window, cx).working.basics[1], 7);
+    let card = d.layout.side.columns.iter().flatten().find(|slot| matches!(slot, Slot::Card(_))).unwrap();
+    hover(cx, tile(false, *card));
+    assert!(cx.update(|window, _| window.within(tile(false, *card)).try_find("plus").is_none()));
+    // A double-click moves one across.
+    cx.update(|window, cx| window.double_click(basic(false, 1, 1), cx));
+    draw(cx);
+    let d = draft(window, cx);
+    assert_eq!((d.working.basics[1], d.working.side_basics[1]), (8, 1));
+    // The menu: Remove This Copy, Remove All Copies.
+    for (item, left) in [(1usize, 7), (2, 0)] {
+        cx.update(|window, cx| window.right_click(basic(true, 1, 0), cx));
+        draw(cx);
+        cx.update(|window, cx| window.within("popup-menu").click(item, cx));
+        draw(cx);
+        assert_eq!(draft(window, cx).working.basics[1], left);
+    }
+    let d = draft(window, cx);
+    assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
 }

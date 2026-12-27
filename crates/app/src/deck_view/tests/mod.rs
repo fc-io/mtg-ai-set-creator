@@ -115,7 +115,7 @@ fn settle(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn cards_are_added_by_double_click_drag_and_menu_and_held_as_stacks(cx: &mut TestAppContext) {
+fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (view, stem) = building(cx, &fixture, "Burn");
     view.update(cx, |v, cx| {
@@ -134,24 +134,24 @@ fn cards_are_added_by_double_click_drag_and_menu_and_held_as_stacks(cx: &mut Tes
         assert_eq!(open.count_of(Part::Main, "ALP:bolt"), 2);
         assert_eq!(open.count_of(Part::Main, "ALP:bear"), 1);
         assert_eq!(open.count_of(Part::Sideboard, "ALP:giant"), 1);
-        // Bolt's two copies are one stack, counted as two.
+        // Bolt's two copies are two cards.
         let layout = open.shown_layout(&v.pool.cards);
-        let stacks: Vec<&Slot> = layout.main.columns.iter().flatten().collect();
-        assert_eq!(stacks.iter().filter(|s| ***s == Slot::Card("ALP:bolt".into())).count(), 1);
+        let drawn: Vec<&Slot> = layout.main.columns.iter().flatten().collect();
+        assert_eq!(drawn.iter().filter(|s| ***s == Slot::Card("ALP:bolt".into())).count(), 2);
         assert_eq!(open.stack_count(Part::Main, &Slot::Card("ALP:bolt".into())), 2);
         assert_eq!(layout.main.sort, Sort::Custom, "the drag landed where it was dropped");
         assert_eq!(layout.main.columns[0][0], Slot::Card("ALP:bear".into()));
-        // The stack's menu.
+        // The card's menu.
         let labels = |v: &DeckView, target: &Target| {
             v.menu_items(target).into_iter().flatten().map(|(label, _)| label).collect::<Vec<_>>()
         };
-        let bolt = Target::Stack(Part::Main, Slot::Card("ALP:bolt".into()));
+        let bolt = Target { part: Part::Main, slot: Slot::Card("ALP:bolt".into()), nth: 0 };
         assert_eq!(
             labels(v, &bolt),
             [
-                "Add One",
-                "Remove One",
-                "Remove All",
+                "Add Copy",
+                "Remove This Copy",
+                "Remove All Copies",
                 "Move One to Sideboard",
                 "Move All to Sideboard",
                 "Move One to Cards of Interest",
@@ -160,14 +160,14 @@ fn cards_are_added_by_double_click_drag_and_menu_and_held_as_stacks(cx: &mut Tes
             ]
         );
         assert_eq!(
-            labels(v, &Target::Stack(Part::Main, Slot::Basic(3))),
-            ["Add One", "Remove One", "Remove All", "Move to Sideboard", "Move to Cards of Interest"]
+            labels(v, &Target { part: Part::Main, slot: Slot::Basic(3), nth: 0 }),
+            ["Add Copy", "Remove This Copy", "Remove All Copies", "Move to Sideboard", "Move to Cards of Interest"]
         );
-        v.act(&bolt, CardAction::AddOne, cx).unwrap();
-        v.act(&bolt, CardAction::RemoveOne, cx).unwrap();
+        v.act(&bolt, CardAction::AddCopy, cx).unwrap();
+        v.act(&bolt, CardAction::RemoveCopy, cx).unwrap();
         assert_eq!(deck_count(v, Part::Main, "ALP:bolt"), 2);
         // One copy out.
-        let back = Drag { owner: stem.clone(), from: Some(Part::Main), slot: Slot::Card("ALP:bolt".into()) };
+        let back = Drag { owner: stem.clone(), from: Some(Part::Main), slot: Slot::Card("ALP:bolt".into()), nth: 0 };
         v.edit(cx, |deck, _| {
             deck.add_slot(back.from.unwrap(), &back.slot, -1);
             Ok(())
@@ -202,24 +202,25 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
             v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         }
         let bolt = Slot::Card("ALP:bolt".into());
-        let main = Target::Stack(Part::Main, bolt.clone());
+        let main = Target { part: Part::Main, slot: bolt.clone(), nth: 0 };
         v.act(&main, CardAction::MoveOne(Part::Sideboard), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (3, 1));
         // A drag to the sideboard's new column moves one more.
-        let drag = Drag { owner: stem.clone(), from: Some(Part::Main), slot: bolt.clone() };
+        let drag = Drag { owner: stem.clone(), from: Some(Part::Main), slot: bolt.clone(), nth: 0 };
         v.drop_on(&drag, Part::Sideboard, Some((1, 0)), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (2, 2));
-        v.act(&Target::Stack(Part::Sideboard, bolt.clone()), CardAction::MoveAll(Part::Main), cx).unwrap();
+        v.act(&Target { part: Part::Sideboard, slot: bolt.clone(), nth: 0 }, CardAction::MoveAll(Part::Main), cx)
+            .unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (4, 0));
         // To the cards of interest and back, by the menu and a drag.
         v.act(&main, CardAction::MoveOne(Part::Interest), cx).unwrap();
         assert_eq!(deck_count(v, Part::Interest, "ALP:bolt"), 1);
-        let drag = Drag { owner: stem.clone(), from: Some(Part::Interest), slot: bolt.clone() };
+        let drag = Drag { owner: stem.clone(), from: Some(Part::Interest), slot: bolt.clone(), nth: 0 };
         v.drop_on(&drag, Part::Main, None, cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Interest, "ALP:bolt")), (4, 0));
         // An added basic moves to the sideboard as a card does.
-        v.act(&Target::Stack(Part::Main, Slot::Basic(3)), CardAction::AddOne, cx).unwrap();
-        let basic = Drag { owner: stem.clone(), from: Some(Part::Main), slot: Slot::Basic(3) };
+        v.act(&Target { part: Part::Main, slot: Slot::Basic(3), nth: 0 }, CardAction::AddCopy, cx).unwrap();
+        let basic = Drag { owner: stem.clone(), from: Some(Part::Main), slot: Slot::Basic(3), nth: 0 };
         v.drop_on(&basic, Part::Sideboard, None, cx).unwrap();
         let open = &v.open.as_ref().unwrap().deck;
         assert_eq!((open.basics.mountain, open.side_basics.mountain), (0, 1));
@@ -240,7 +241,7 @@ fn a_sort_then_a_drag_is_custom_and_survives_saving_and_reopening(cx: &mut TestA
         // Red (bolt, giant), green (bear), lands (peak).
         assert_eq!(layout.main.columns.len(), 3);
         // Giant to an empty column at the end.
-        let drag = Drag { owner: stem.clone(), from: Some(Part::Main), slot: Slot::Card("ALP:giant".into()) };
+        let drag = Drag { owner: stem.clone(), from: Some(Part::Main), slot: Slot::Card("ALP:giant".into()), nth: 0 };
         v.drop_on(&drag, Part::Main, Some((3, 0)), cx).unwrap();
         assert_eq!(v.open.as_ref().unwrap().deck.layout.main.sort, Sort::Custom);
     });
@@ -271,8 +272,8 @@ fn basics_and_suggest_lands_fill_the_deck_to_sixty(cx: &mut TestAppContext) {
             v.add_card("ALP:bolt", Part::Main, cx).unwrap();
             v.add_card("ALP:bear", Part::Main, cx).unwrap();
         }
-        let plains = Target::Stack(Part::Main, Slot::Basic(0));
-        v.act(&plains, CardAction::AddOne, cx).unwrap();
+        let plains = Target { part: Part::Main, slot: Slot::Basic(0), nth: 0 };
+        v.act(&plains, CardAction::AddCopy, cx).unwrap();
         assert_eq!(v.open.as_ref().unwrap().deck.basics.plains, 1);
         v.suggest_lands(cx).unwrap();
         let deck = &v.open.as_ref().unwrap().deck;
@@ -381,6 +382,7 @@ fn open_and_notice(view: &Entity<DeckView>, cx: &mut TestAppContext) -> (String,
 }
 
 mod closing;
+mod copies;
 mod playing;
 mod saving;
 mod window;

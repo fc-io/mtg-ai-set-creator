@@ -5,21 +5,26 @@
 //! Sort dropdown, the main deck's land icons ([`lands`]) and Suggest
 //! Lands), and a row of columns of overlapping cards
 //! (each card's title shows, the last one whole), or (**Free**) cards
-//! placed anywhere ([`free`]). A card is dragged up or down a column, to
+//! placed anywhere ([`free`]). Every copy of a card is a card of its own,
+//! its copies lying together until one is dragged away; in a tall column
+//! copies on copies show less ([`strips`]). A card is dragged up or down a column, to
 //! another column, under a column's last card, to the empty column at the
 //! end, anywhere in a free section, or to another section; a double-click
-//! moves it across; right-click has its menu.
+//! moves it across; under the pointer it has − and +; right-click has its
+//! menu.
 //!
-//! What a stack is, how many cards it stands for, what a drop does and
-//! what shows on a card are the builder's: it implements [`Sections`].
-//! Where each stack sits is the builder's layout, on the model of
+//! What a card is, what a drop does and what shows on a card are the
+//! builder's: it implements [`Sections`]. Where each copy sits is the builder's layout, on the model of
 //! `card::deck_columns`.
 use crate::{theme, ui::note, zoom::pt};
 use anyhow::Result;
 use card::deck_columns::{MAX_COLUMNS, Sort};
 use gpui_kit::component::menu::ContextMenuExt;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::collections::HashMap;
+use std::hash::Hash;
 use std::path::PathBuf;
 
 mod free;
@@ -30,13 +35,15 @@ pub(crate) mod test_row;
 pub(crate) use free::FreeBounds;
 pub(crate) use header::{Header, header};
 
-/// A stack being dragged: from the draft or deck `owner` (the one open
-/// when the drag started), the section `from` (`None`: from elsewhere, a land icon: one more).
+/// A card being dragged: copy `nth` of `slot`, from the draft or deck
+/// `owner` (the one open when the drag started), the section `from`
+/// (`None`: from elsewhere, a land icon: one more).
 #[derive(Clone)]
 pub(crate) struct Drag<S, P> {
     pub owner: String,
     pub from: Option<P>,
     pub slot: S,
+    pub nth: usize,
 }
 
 /// Where a stack was dropped: before position `.1` of column `.0` (past
@@ -64,8 +71,9 @@ pub(crate) struct Look {
 
 /// A deck builder that draws its sections with this module.
 pub(crate) trait Sections: Render + Sized {
-    /// A stack of a section.
-    type Slot: Clone + PartialEq + 'static;
+    /// What a card of a section is: its copies are the same slot, told
+    /// apart as the nth, in the order the section shows them.
+    type Slot: Clone + Eq + Hash + 'static;
     /// A section: Limited's main deck (`true`) or sideboard, or a part of
     /// a constructed deck.
     type Part: Copy + PartialEq + 'static;
@@ -74,17 +82,19 @@ pub(crate) trait Sections: Render + Sized {
 
     /// The section in element IDs: "main", "side", "interest".
     fn part_id(part: Self::Part) -> &'static str;
-    /// A stack in element IDs, unique in its section.
+    /// A slot in element IDs, unique in its section.
     fn slot_key(slot: &Self::Slot) -> String;
     /// The draft or deck open now: a drag from another is ignored.
     fn owner(&self) -> Option<String>;
-    /// How many cards a stack stands for.
-    fn stack_count(&self, part: Self::Part, slot: &Self::Slot) -> usize;
+    /// How many copies of a slot the section holds: as many as it draws,
+    /// but for a list too long to draw whole.
+    fn held(&self, part: Self::Part, slot: &Self::Slot) -> usize;
     /// A sorted column's heading, from its first stack.
     fn heading(&self, sort: Sort, first: &Self::Slot) -> Option<String>;
-    /// How much of a stack shows above the next one in its column.
-    fn strip(&self, width: f32, cx: &App) -> f32;
-    /// The stack's card, `width` wide.
+    /// How much of a card shows above the next one in its column: its
+    /// name's line.
+    fn name_line(&self, width: f32, cx: &App) -> f32;
+    /// The card, `width` wide. Its copies share one image.
     fn image(
         &self,
         part: Self::Part,
@@ -93,7 +103,7 @@ pub(crate) trait Sections: Render + Sized {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement;
-    /// What shows on a stack's card: its count, marks, buttons.
+    /// What shows on the card.
     fn marks(&self, part: Self::Part, slot: &Self::Slot, width: f32, cx: &mut Context<Self>) -> Vec<AnyElement>;
     /// The card a drag of `slot` carries along, with its set's settings
     /// and folder.
@@ -112,13 +122,31 @@ pub(crate) trait Sections: Render + Sized {
     fn more_drops<E: InteractiveElement>(_el: E, _part: Self::Part, _at: At, _cx: &mut Context<Self>) -> E {
         _el
     }
-    fn double_clicked(&mut self, part: Self::Part, slot: &Self::Slot, cx: &mut Context<Self>) -> Result<()>;
+    /// Copy `nth` of `slot` was double-clicked: it moves across.
+    fn double_clicked(&mut self, part: Self::Part, slot: &Self::Slot, nth: usize, cx: &mut Context<Self>)
+    -> Result<()>;
+    /// Whether the section can take more copies of `slot` and drop some:
+    /// the card under the pointer then has − and +.
+    fn counted(&self, slot: &Self::Slot) -> bool;
+    /// One copy more under copy `nth` (`more`), or that copy less.
+    fn step(
+        &mut self,
+        part: Self::Part,
+        slot: &Self::Slot,
+        nth: usize,
+        more: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<()>;
+    /// The card under the pointer.
+    fn pointed(&mut self) -> &mut Pointed<Self::Part, Self::Slot>;
+    fn pointed_at(&self) -> Option<&OneCopy<Self::Part, Self::Slot>>;
     fn hovered(&mut self, part: Self::Part, slot: &Self::Slot, over: bool, cx: &mut Context<Self>);
     fn with_menu(
         &self,
         tile: impl ContextMenuExt + IntoElement + 'static,
         part: Self::Part,
         slot: &Self::Slot,
+        nth: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement;
     fn sort_section(&mut self, part: Self::Part, sort: Sort, cx: &mut Context<Self>) -> Result<()>;
@@ -146,6 +174,43 @@ pub(crate) trait Sections: Render + Sized {
     /// 100%, for a card `width` wide held by its middle top.
     fn free_point(&self, part: Self::Part, width: f32, window: &Window, cx: &App) -> (f32, f32) {
         free::point(self.free_bounds(), Self::part_id(part), width, window, cx)
+    }
+}
+
+/// A card of a section: copy `.2` of the slot `.1` in the section `.0`.
+pub(crate) type OneCopy<P, S> = (P, S, usize);
+
+/// The card the pointer is on: on the card itself, or on its − and +,
+/// which hang over the cards below it when little of it shows.
+pub(crate) struct Pointed<P, S> {
+    card: Option<OneCopy<P, S>>,
+    steps: Option<OneCopy<P, S>>,
+}
+
+impl<P, S> Default for Pointed<P, S> {
+    fn default() -> Self {
+        Self { card: None, steps: None }
+    }
+}
+
+impl<P: PartialEq, S: PartialEq> Pointed<P, S> {
+    pub fn at(&self) -> Option<&OneCopy<P, S>> {
+        self.steps.as_ref().or(self.card.as_ref())
+    }
+
+    /// The pointer entered or left `copy` (or its − and +). Whether that
+    /// changes the card it is on.
+    pub fn moved(&mut self, copy: OneCopy<P, S>, steps: bool, over: bool) -> bool {
+        let was = self.at() == Some(&copy);
+        let at = if steps { &mut self.steps } else { &mut self.card };
+        if over {
+            *at = Some(copy);
+            return !was;
+        }
+        if at.as_ref() == Some(&copy) {
+            *at = None;
+        }
+        was && self.at() != Some(&copy)
     }
 }
 
@@ -210,33 +275,50 @@ fn done<V: Sections>(v: &mut V, result: Result<()>, cx: &mut Context<V>) {
     cx.notify();
 }
 
-/// A stack: its card, what the builder shows on it, a drop line above it.
+/// Where a card is drawn.
+pub(crate) struct Place {
+    /// What a card dropped on it does.
+    pub at: At,
+    /// Which copy of its slot it is.
+    pub nth: usize,
+    /// How much of it shows above the next one; `None`: all of it.
+    pub strip: Option<f32>,
+}
+
+/// A card: its image, what the builder shows on it, a drop line above it
+/// and, under the pointer, − and +.
 pub(crate) fn tile<V: Sections>(
     v: &V,
     part: V::Part,
     slot: &V::Slot,
-    (column, index, last): (usize, usize, bool),
+    place: Place,
     width: f32,
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> AnyElement {
     let c = theme::colors(cx);
-    let id = SharedString::from(format!("deck-tile-{}-{}", V::part_id(part), V::slot_key(slot)));
-    let strip = v.strip(width, cx);
+    let Place { at, nth, strip } = place;
+    let id = format!("deck-tile-{}-{}", V::part_id(part), V::slot_key(slot));
+    let id = SharedString::from(if nth == 0 { id } else { format!("{id}#{}", nth + 1) });
     let this = cx.entity().downgrade();
-    let drag = Drag { owner: v.owner().unwrap_or_default(), from: Some(part), slot: slot.clone() };
+    let drag = Drag { owner: v.owner().unwrap_or_default(), from: Some(part), slot: slot.clone(), nth };
+    let pointed = v.counted(slot) && v.pointed_at().is_some_and(|(p, s, n)| (*p, s, *n) == (part, slot, nth));
+    let card = div()
+        .w(px(width))
+        .overflow_hidden()
+        .rounded(px(width * 0.05))
+        .when_some(strip, |el, strip| el.h(px(strip)))
+        .child(v.image(part, slot, width, window, cx))
+        .children(v.marks(part, slot, width, cx));
     let tile = div()
         .id(id.clone())
         .group(id.clone())
         .relative()
         .w(px(width))
         .flex_none()
-        .overflow_hidden()
-        .rounded(px(width * 0.05))
         .cursor_pointer()
-        .when(!last, |el| el.h(px(strip)))
-        .child(v.image(part, slot, width, window, cx))
-        .children(v.marks(part, slot, width, cx))
+        .when_some(strip, |el, strip| el.h(px(strip)))
+        .child(card)
         .child(
             div()
                 .absolute()
@@ -249,27 +331,114 @@ pub(crate) fn tile<V: Sections>(
                 .group_hover(id.clone(), |s| s)
                 .group_drag_over::<Drag<V::Slot, V::Part>>(id, |s| s.bg(c.text_accent)),
         )
+        .when(pointed, |el| el.child(steps(part, slot, nth, width, cx)))
         .on_hover({
             let slot = slot.clone();
-            cx.listener(move |v, over: &bool, _, cx| v.hovered(part, &slot, *over, cx))
+            cx.listener(move |v, over: &bool, _, cx| {
+                v.hovered(part, &slot, *over, cx);
+                if v.pointed().moved((part, slot.clone(), nth), false, *over) {
+                    cx.notify();
+                }
+            })
         })
         .on_drag(drag, move |drag, offset, _, cx| {
             let card = this.upgrade().and_then(|v| v.read(cx).ghost_card(&drag.slot));
             cx.new(|_| Ghost::of_card::<V>(card, width, offset))
         })
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
-            let result = v.drop_drag(drag, part, At::Column(column, index), window, cx);
+            let result = v.drop_drag(drag, part, at, window, cx);
             done(v, result, cx);
         }))
         .on_click({
             let slot = slot.clone();
             cx.listener(move |v, e: &ClickEvent, _, cx| {
-                let result = if e.click_count() == 2 { v.double_clicked(part, &slot, cx) } else { Ok(()) };
+                let result = if e.click_count() == 2 { v.double_clicked(part, &slot, nth, cx) } else { Ok(()) };
                 done(v, result, cx);
             })
         });
-    let tile = V::more_drops(tile, part, At::Column(column, index), cx);
-    v.with_menu(tile.test_support(), part, slot, cx)
+    let tile = V::more_drops(tile, part, at, cx);
+    v.with_menu(tile.test_support(), part, slot, nth, cx)
+}
+
+/// − and + at the end of the name's line of the card under the pointer,
+/// over the cards below it: that copy less, one more under it.
+fn steps<V: Sections>(part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx: &mut Context<V>) -> Deferred {
+    let c = theme::colors(cx);
+    let step = |id: &'static str, label: &'static str, tip: &'static str, more: bool| {
+        let slot = slot.clone();
+        div()
+            .id(id)
+            .size(pt(16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(pt(3.))
+            .cursor_pointer()
+            .hover(|el| el.bg(c.ghost_element_hover))
+            .child(label)
+            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |v, _, _, cx| {
+                cx.stop_propagation();
+                v.acting();
+                let result = v.step(part, &slot, nth, more, cx);
+                done(v, result, cx);
+            }))
+            .test_support()
+    };
+    let copy = (part, slot.clone(), nth);
+    let steps = div()
+        .id("steps")
+        .absolute()
+        .top(px(1.))
+        .right(px(width * 0.03))
+        .flex()
+        .rounded(pt(4.))
+        .bg(c.editor_background)
+        .border_1()
+        .border_color(c.border)
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(c.text)
+        .occlude()
+        .on_hover(cx.listener(move |v, over: &bool, _, cx| {
+            if v.pointed().moved(copy.clone(), true, *over) {
+                cx.notify();
+            }
+        }))
+        .child(step("minus", "−", "Remove this copy", false))
+        .child(step("plus", "+", "Add a copy", true));
+    deferred(steps)
+}
+
+/// A column's covered cards take up to this many names' lines before
+/// copies of the card above start to show less.
+const FULL_LINES: f32 = 10.;
+/// The least a copy under another of the same card shows, in points at
+/// 100%: a column taller than that makes just grows.
+const LEAST_STRIP: f32 = 6.;
+
+/// How much each of a column's covered cards shows (all but the last,
+/// which shows whole): `line`, its name's line, and in a tall column less
+/// of a card lying on another copy of it. A name is never cut.
+fn strips<S: PartialEq>(column: &[S], line: f32, zoom: f32) -> Vec<f32> {
+    let covered = column.len().saturating_sub(1);
+    let again = |i: usize| i > 0 && column[i] == column[i - 1];
+    let copies = (0..covered).filter(|&i| again(i)).count();
+    let room = FULL_LINES * line - (covered - copies) as f32 * line;
+    let copy = (room / copies.max(1) as f32).clamp((LEAST_STRIP * zoom).min(line), line);
+    (0..covered).map(|i| if again(i) { copy } else { line }).collect()
+}
+
+/// Which copy of its slot each card of a section is, asked in the
+/// section's order; and how many the section doesn't draw.
+struct Nth<S>(HashMap<S, usize>);
+
+impl<S: Eq + Hash + Clone> Nth<S> {
+    fn next(&mut self, slot: &S) -> usize {
+        let n = self.0.entry(slot.clone()).or_default();
+        *n += 1;
+        *n - 1
+    }
 }
 
 /// The space under a column's last card, and an empty column: drop
@@ -309,23 +478,39 @@ pub(crate) fn columns<V: Sections>(
 ) -> Div {
     let c = theme::colors(cx);
     let pid = V::part_id(part);
-    let strip = v.strip(width, cx);
+    let line = v.name_line(width, cx);
+    let zoom = crate::zoom::get(cx);
+    let mut nth = Nth(HashMap::new());
+    // How many copies of each card are drawn: of a list too long to draw
+    // whole its last one stands for the rest.
+    let mut drawn: HashMap<&V::Slot, usize> = HashMap::new();
+    columns.iter().flatten().for_each(|slot| *drawn.entry(slot).or_default() += 1);
     let full = f32::from(crate::card_image::height_for(px(width)));
     let mut row = div().flex().flex_row().flex_wrap().gap(px(8. * crate::zoom::get(cx))).items_stretch();
     let n = columns.len();
     for (ci, col) in columns.iter().enumerate() {
-        let count: usize = col.iter().map(|slot| v.stack_count(part, slot)).sum();
+        let nths: Vec<usize> = col.iter().map(|slot| nth.next(slot)).collect();
+        let left = |i: usize| match drawn[&col[i]] {
+            all if nths[i] + 1 == all => v.held(part, &col[i]).saturating_sub(all),
+            _ => 0,
+        };
+        let count: usize = (0..col.len()).map(|i| 1 + left(i)).sum();
         let label = match col.first().and_then(|slot| v.heading(sort, slot)) {
             Some(name) => format!("{name}  ·  {count}"),
             None if col.is_empty() => "Empty".into(),
             None => count.to_string(),
         };
         let mut column = div().flex().flex_col().flex_none().w(px(width)).child(note(label, cx).mb_1());
+        let strips = strips(col, line, zoom);
         for (index, slot) in col.iter().enumerate() {
-            column = column.child(tile(v, part, slot, (ci, index, index + 1 == col.len()), width, window, cx));
+            let place = Place { at: At::Column(ci, index), nth: nths[index], strip: strips.get(index).copied() };
+            column = column.child(tile(v, part, slot, place, width, window, cx));
+            if left(index) > 0 {
+                column = column.child(note(format!("and {} more", left(index)), cx));
+            }
         }
         let zone =
-            drop_zone::<V>((SharedString::from(format!("{pid}-end")), ci), (part, ci, col.len()), strip * 0.75, cx);
+            drop_zone::<V>((SharedString::from(format!("{pid}-end")), ci), (part, ci, col.len()), line * 0.75, cx);
         let zone = if col.is_empty() { zone.min_h(px(full)).border_color(c.border_variant) } else { zone };
         column = column.child(zone.test_support());
         row = row.child(column);
@@ -369,3 +554,26 @@ pub(crate) fn section<V: Sections>(
 }
 
 pub(crate) use free::free;
+
+#[cfg(test)]
+mod tests {
+    use super::strips;
+
+    #[test]
+    fn copies_show_less_in_a_tall_column_and_names_never_do() {
+        // Three playsets: a little less of the copies.
+        let small = strips(&[1, 1, 1, 1, 2, 2], 20., 1.);
+        assert_eq!(small, [20.; 5]);
+        // 14 Islands on 10 Mountains.
+        let lands: Vec<i32> = [vec![1; 14], vec![2; 10]].concat();
+        let shown = strips(&lands, 20., 1.);
+        assert_eq!((shown.len(), shown[0], shown[14]), (23, 20., 20.), "both names whole");
+        assert!(shown[1] >= 7. && shown[1] < 9., "{shown:?}");
+        assert!((shown.iter().sum::<f32>() - 200.).abs() < 1., "ten names' lines in all");
+        // No less than the least, however many: the column grows.
+        assert_eq!(strips(&[1; 100], 20., 1.)[1..], [6.; 98]);
+        // Cards of different names all show theirs.
+        assert_eq!(strips(&(0..30).collect::<Vec<_>>(), 20., 1.), [20.; 29]);
+        assert!(strips::<i32>(&[], 20., 1.).is_empty());
+    }
+}

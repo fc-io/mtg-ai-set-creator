@@ -159,7 +159,7 @@ fn costed(name: &str, cost: &str, types: &str) -> Card {
 }
 
 /// A pool of other sets' cards, as the Play library's decks name them.
-fn library_cards() -> BTreeMap<String, Card> {
+pub(super) fn library_cards() -> BTreeMap<String, Card> {
     BTreeMap::from([
         ("SWE:shock".to_owned(), costed("Shock", "{R}", "Instant")),
         ("SWE:troll".to_owned(), costed("Troll", "{3}{G}", "Creature — Troll")),
@@ -169,7 +169,7 @@ fn library_cards() -> BTreeMap<String, Card> {
     ])
 }
 
-fn library_deck() -> DeckFile {
+pub(super) fn library_deck() -> DeckFile {
     let mut deck = DeckFile::named("Trolls");
     deck.main = vec!["4 SWE:troll".into(), "4 SWE:shock".into(), "2 NOR:owl".into(), "4 NOR:peak".into()];
     deck.sideboard = vec!["2 SWE:giant".into()];
@@ -177,12 +177,23 @@ fn library_deck() -> DeckFile {
     deck
 }
 
-fn keys(columns: &[Vec<Slot>]) -> Vec<Vec<String>> {
-    let name = |slot: &Slot| match slot {
+pub(super) fn name(slot: &Slot) -> String {
+    match slot {
         Slot::Card(key) => key.clone(),
         Slot::Basic(index) => basic_name(*index).to_owned(),
-    };
-    columns.iter().map(|col| col.iter().map(name).collect()).collect()
+    }
+}
+
+/// Each column's cards, copies side by side named once.
+pub(super) fn keys(columns: &[Vec<Slot>]) -> Vec<Vec<String>> {
+    let piles = |col: &Vec<Slot>| col.chunk_by(|a, b| a == b).map(|pile| name(&pile[0])).collect();
+    columns.iter().map(piles).collect()
+}
+
+/// Each column's piles as "3 SWE:shock".
+pub(super) fn piles(columns: &[Vec<Slot>]) -> Vec<Vec<String>> {
+    let pile = |pile: &[Slot]| format!("{} {}", pile.len(), name(&pile[0]));
+    columns.iter().map(|col| col.chunk_by(|a, b| a == b).map(pile).collect()).collect()
 }
 
 #[test]
@@ -303,12 +314,17 @@ fn a_drag_makes_an_area_custom_and_survives_saving_and_reading_again() -> Result
     let cards = library_cards();
     let mut deck = library_deck();
     deck.repair_layout(&cards);
-    // Shock to the bottom of the troll column, and troll to a new column.
+    // The Shocks to the bottom of the troll column, and the Trolls to a new
+    // column, one by one.
     let (shock, troll) = (Slot::Card("SWE:shock".into()), Slot::Card("SWE:troll".into()));
-    deck.place(Part::Main, &shock, 2, usize::MAX, &cards)?;
+    for _ in 0..4 {
+        deck.place(Part::Main, (&shock, 0), 2, usize::MAX, &cards)?;
+    }
     assert_eq!(deck.layout.main.sort, Sort::Custom);
     assert_eq!(deck.layout.sideboard.sort, Sort::Cost, "only the area dragged in");
-    deck.place(Part::Main, &troll, 4, 0, &cards)?;
+    for _ in 0..4 {
+        deck.place(Part::Main, (&troll, 0), 4, 0, &cards)?;
+    }
     let expected = [vec!["NOR:owl"], vec!["SWE:shock"], vec!["NOR:peak", "Mountain"], vec!["SWE:troll"]];
     // The emptied first column stays, so the list keeps the area's order.
     assert_eq!(keys(&deck.layout.main.columns)[1..], expected);
@@ -333,29 +349,29 @@ fn dropping_copies_adds_moves_one_and_lands_where_dropped() -> Result<()> {
     deck.repair_layout(&cards);
     let (giant, troll) = (Slot::Card("SWE:giant".into()), Slot::Card("SWE:troll".into()));
     // From the pool, without a place: one more, where the sort puts it.
-    deck.drop_copy(None, &giant, Part::Main, None, &cards)?;
+    deck.drop_copy(None, (&giant, 0), Part::Main, None, &cards)?;
     assert_eq!(deck.count_of(Part::Main, "SWE:giant"), 1);
     assert_eq!(deck.layout.main.sort, Sort::Cost);
     // From the sideboard to the first column of the main deck: one copy
     // moves, and lands there, though the sort put it elsewhere.
-    deck.drop_copy(Some(Part::Sideboard), &giant, Part::Main, Some((0, 0)), &cards)?;
+    deck.drop_copy(Some(Part::Sideboard), (&giant, 0), Part::Main, Some((0, 0)), &cards)?;
     assert_eq!((deck.count_of(Part::Main, "SWE:giant"), deck.count_of(Part::Sideboard, "SWE:giant")), (2, 1));
     assert_eq!(deck.layout.main.sort, Sort::Custom);
     assert_eq!(deck.layout.main.columns[0][0], giant);
     // A troll to the sideboard's new column: a stack of its own there.
-    deck.drop_copy(Some(Part::Main), &troll, Part::Sideboard, Some((5, 0)), &cards)?;
+    deck.drop_copy(Some(Part::Main), (&troll, 0), Part::Sideboard, Some((5, 0)), &cards)?;
     assert_eq!((deck.count_of(Part::Main, "SWE:troll"), deck.count_of(Part::Sideboard, "SWE:troll")), (3, 1));
     assert_eq!(keys(&deck.layout.sideboard.columns), [vec!["SWE:giant"], vec!["SWE:troll"]]);
     // An added basic moves one copy to another part, as a card does;
     // within an area a drop moves the stack.
-    deck.drop_copy(Some(Part::Main), &Slot::Basic(3), Part::Sideboard, None, &cards)?;
+    deck.drop_copy(Some(Part::Main), (&Slot::Basic(3), 0), Part::Sideboard, None, &cards)?;
     assert_eq!((deck.basics.mountain, deck.side_basics.mountain), (7, 1));
-    deck.drop_copy(Some(Part::Sideboard), &Slot::Basic(3), Part::Main, None, &cards)?;
-    deck.drop_copy(Some(Part::Main), &Slot::Basic(3), Part::Main, Some((0, 0)), &cards)?;
+    deck.drop_copy(Some(Part::Sideboard), (&Slot::Basic(3), 0), Part::Main, None, &cards)?;
+    deck.drop_copy(Some(Part::Main), (&Slot::Basic(3), 0), Part::Main, Some((0, 0)), &cards)?;
     assert_eq!(deck.layout.main.columns[0][0], Slot::Basic(3));
     assert_eq!((deck.basics.mountain, deck.side_basics.mountain), (8, 0));
     // The last copy moved out takes its stack along.
-    deck.drop_copy(Some(Part::Sideboard), &giant, Part::Main, None, &cards)?;
+    deck.drop_copy(Some(Part::Sideboard), (&giant, 0), Part::Main, None, &cards)?;
     assert!(deck.layout.sideboard.find(&giant).is_none());
     assert_eq!(deck.stack_count(Part::Main, &giant), 3);
     deck.add_slot(Part::Main, &Slot::Basic(3), -1);
@@ -426,14 +442,14 @@ columns = [["SWE:shock", { group = "Burn" }, "SWE:troll"], [7, { basic = "Wastes
         Ok((main["sort"].clone(), main.get("columns").cloned().unwrap_or(toml::Value::Array(vec![]))))
     };
     // Edits that don't arrange this area keep the sort and the slots in place.
-    deck.drop_copy(None, &Slot::Card("NOR:owl".into()), Part::Main, None, &cards)?;
-    deck.drop_copy(None, &Slot::Card("SWE:giant".into()), Part::Sideboard, None, &cards)?;
+    deck.drop_copy(None, (&Slot::Card("NOR:owl".into()), 0), Part::Main, None, &cards)?;
+    deck.drop_copy(None, (&Slot::Card("SWE:giant".into()), 0), Part::Sideboard, None, &cards)?;
     let expected: toml::Table =
         r#"columns = [["SWE:shock", { group = "Burn" }, "SWE:troll", "NOR:owl"], [7, { basic = "Wastes" }]]"#
             .parse()?;
     assert_eq!(columns(&deck)?, (toml::Value::from("rarity"), expected["columns"].clone()));
     // Arranged here, it is this version's custom order, the slots still in place.
-    deck.place(Part::Main, &Slot::Card("NOR:owl".into()), 0, 0, &cards)?;
+    deck.place(Part::Main, (&Slot::Card("NOR:owl".into()), 0), 0, 0, &cards)?;
     let expected: toml::Table =
         r#"columns = [["NOR:owl", { group = "Burn" }, "SWE:shock", "SWE:troll"], [7, { basic = "Wastes" }]]"#
             .parse()?;
@@ -491,7 +507,7 @@ fn every_section_sorts_by_mana_value_or_color_and_keeps_forced_columns() -> Resu
     assert_eq!(keys(&shown.interest.columns), [vec!["NOR:owl"], vec!["SWE:shock", "SWE:giant"]], "by mana value");
     assert_eq!(heading(Sort::Color, &shown.interest.columns[0][0], &cards).as_deref(), Some("Blue"));
     // Forced columns: arranged by hand, kept through a write and a read.
-    deck.place(Part::Interest, &Slot::Card("SWE:shock".into()), 0, 0, &cards)?;
+    deck.place(Part::Interest, (&Slot::Card("SWE:shock".into()), 0), 0, 0, &cards)?;
     assert_eq!(deck.layout.interest.sort, Sort::Custom);
     let again = DeckFile::parse(&deck.to_toml())?;
     assert_eq!(keys(&again.shown_layout(&cards).interest.columns), [vec!["SWE:shock", "NOR:owl"], vec!["SWE:giant"]]);
@@ -507,34 +523,35 @@ fn every_section_sorts_by_mana_value_or_color_and_keeps_forced_columns() -> Resu
 }
 
 #[test]
-fn a_free_area_keeps_each_stack_where_it_was_put_and_reads_back() -> Result<()> {
+fn a_free_area_keeps_each_card_where_it_was_put_and_reads_back() -> Result<()> {
     let cards = library_cards();
     let mut deck = library_deck();
     deck.repair_layout(&cards);
     let (shock, troll) = (Slot::Card("SWE:shock".into()), Slot::Card("SWE:troll".into()));
-    // Going free, every stack starts where its column showed it.
+    // Going free, every card starts where its column showed it.
     deck.sort_area(Part::Main, Sort::Free, &cards);
     let shown = deck.shown_layout(&cards);
-    assert_eq!(shown.main.places.len(), 5, "four cards and the Mountains");
+    assert_eq!(shown.main.places.len(), 22, "fourteen cards and the Mountains");
     assert_eq!(shown.main.place_of(&shock), Some((0., 0.)), "Shock tops the first column");
     assert_eq!(shown.main.place_of(&Slot::Card("NOR:owl".into())), Some((FREE_STEP.0, 0.)), "the Owl the second");
     // Moved anywhere: kept, written and read back.
-    deck.place_free(Some(Part::Main), &shock, Part::Main, (412.4, 87.6), &cards)?;
+    deck.place_free(Some(Part::Main), (&shock, 0), Part::Main, (412.4, 87.6), &cards)?;
     let text = deck.to_toml();
     assert!(text.contains("sort = \"free\"") && text.contains("x = 412"), "{text}");
     let again = DeckFile::parse(&text)?;
-    assert_eq!(again.shown_layout(&cards).main.place_of(&shock), Some((412., 88.)));
+    assert_eq!(again.shown_layout(&cards).main.places.last(), Some(&(shock, 412., 88.)));
     assert_eq!(again.main, deck.main, "the lists stay as they were");
     // From another part, or the overview, a copy comes along.
-    deck.place_free(Some(Part::Sideboard), &Slot::Card("SWE:giant".into()), Part::Main, (10., 300.), &cards)?;
+    deck.place_free(Some(Part::Sideboard), (&Slot::Card("SWE:giant".into()), 0), Part::Main, (10., 300.), &cards)?;
     assert_eq!((deck.count_of(Part::Main, "SWE:giant"), deck.count_of(Part::Sideboard, "SWE:giant")), (1, 1));
-    deck.place_free(None, &troll, Part::Main, (-50., 1e9), &cards)?;
+    deck.place_free(None, (&troll, 0), Part::Main, (-50., 1e9), &cards)?;
     assert_eq!(deck.count_of(Part::Main, "SWE:troll"), 5);
-    let (x, y) = deck.shown_layout(&cards).main.place_of(&troll).unwrap();
+    let (last, x, y) = deck.shown_layout(&cards).main.places.last().cloned().unwrap();
+    assert_eq!(last, troll);
     assert!(x == 0. && y <= 20_000., "kept within the area: {x} {y}");
     // A card added otherwise goes on a row of its own below the rest.
     deck.add(Part::Main, "NOR:owl", 0);
-    deck.drop_copy(None, &Slot::Card("SWE:giant".into()), Part::Main, None, &cards)?;
+    deck.drop_copy(None, (&Slot::Card("SWE:giant".into()), 0), Part::Main, None, &cards)?;
     deck.set_count(Part::Main, "NOR:owl", 0);
     deck.repair_layout(&cards);
     let places = deck.shown_layout(&cards).main.places;
@@ -591,14 +608,13 @@ fn shown_text(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> String {
         out.push_str(&format!("{part:?} ({:?})\n", area.sort));
         for col in &area.columns {
             let head = col.first().and_then(|s| heading(area.sort, s, cards)).unwrap_or_else(|| "-".into());
-            let stacks: Vec<String> = col
-                .iter()
-                .map(|s| format!("{}×{}", keys(&[vec![s.clone()]])[0][0], deck.stack_count(part, s)))
-                .collect();
+            let stacks: Vec<String> =
+                col.chunk_by(|a, b| a == b).map(|pile| format!("{}×{}", name(&pile[0]), pile.len())).collect();
             out.push_str(&format!("  [{head}] {}\n", stacks.join(" | ")));
         }
-        for (slot, x, y) in &area.places {
-            out.push_str(&format!("  @{x},{y} {}\n", keys(&[vec![slot.clone()]])[0][0]));
+        for pile in area.places.chunk_by(|a, b| a.0 == b.0) {
+            let (slot, x, y) = &pile[0];
+            out.push_str(&format!("  @{x},{y} {}\n", name(slot)));
         }
     }
     out
@@ -626,10 +642,10 @@ fn sorts_drags_basics_and_the_saved_layout_are_as_pinned() -> Result<()> {
         deck.sort_area(part, Sort::Color, &cards);
     }
     out.push_str(&format!("# by color\n{}", shown_text(&deck, &cards)));
-    deck.place(Part::Main, &Slot::Basic(3), 0, 0, &cards)?;
-    deck.drop_copy(Some(Part::Main), &Slot::Card("SWE:shock".into()), Part::Sideboard, Some((0, 0)), &cards)?;
-    deck.drop_copy(None, &Slot::Card("SWE:giant".into()), Part::Main, Some((9, 0)), &cards)?;
-    deck.place_free(Some(Part::Main), &Slot::Card("NOR:owl".into()), Part::Interest, (300., 40.), &cards)?;
+    deck.place(Part::Main, (&Slot::Basic(3), 0), 0, 0, &cards)?;
+    deck.drop_copy(Some(Part::Main), (&Slot::Card("SWE:shock".into()), 0), Part::Sideboard, Some((0, 0)), &cards)?;
+    deck.drop_copy(None, (&Slot::Card("SWE:giant".into()), 0), Part::Main, Some((9, 0)), &cards)?;
+    deck.place_free(Some(Part::Main), (&Slot::Card("NOR:owl".into()), 0), Part::Interest, (300., 40.), &cards)?;
     out.push_str(&format!("# dragged\n{}", shown_text(&deck, &cards)));
     deck.add(Part::Main, "SWE:troll", 1);
     deck.add(Part::Main, "NOR:peak", -4);

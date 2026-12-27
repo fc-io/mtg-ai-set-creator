@@ -1,6 +1,7 @@
 //! Play Mode's window, set-wide draft history and new draft setup.
 use super::start::Mode;
 use super::*;
+use crate::deck_sections::Sections;
 
 pub(super) fn button(
     cx: &Context<DraftView>,
@@ -46,6 +47,16 @@ impl DraftView {
         let Some(d) = &self.current else { return };
         match keys.key.as_str() {
             "escape" => self.focus = None,
+            // The added basic under the pointer goes.
+            "delete" | "backspace" => {
+                let Some((main, slot, nth)) = self.pointed.at().copied() else { return };
+                if !Sections::counted(self, &slot) {
+                    return;
+                }
+                if let Err(e) = Sections::step(self, main, &slot, nth, false, cx) {
+                    self.error = Some(format!("{e:#}"));
+                }
+            }
             "d" if !d.complete() => self.collapsed = !self.collapsed,
             "1" | "2" | "3" if d.deal.format == Format::Arena => {
                 let Some(t) = d.turn(0) else { return };

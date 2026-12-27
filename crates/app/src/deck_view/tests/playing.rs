@@ -173,9 +173,9 @@ fn edit_card_and_play_this_deck_send_their_events(cx: &mut TestAppContext) {
     let seen = events(cx, &view);
     view.update(cx, |v, cx| {
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
-        v.act(&Target::Stack(Part::Main, Slot::Card("ALP:bolt".into())), CardAction::Edit, cx).unwrap();
+        v.act(&Target { part: Part::Main, slot: Slot::Card("ALP:bolt".into()), nth: 0 }, CardAction::Edit, cx).unwrap();
         v.add_card("ALP:bear", Part::Main, cx).unwrap();
-        v.act(&Target::Stack(Part::Main, Slot::Card("ALP:bear".into())), CardAction::Edit, cx).unwrap();
+        v.act(&Target { part: Part::Main, slot: Slot::Card("ALP:bear".into()), nth: 0 }, CardAction::Edit, cx).unwrap();
         // Resolved as the library resolves a set's folder: `C:\…` on
         // Windows, where `Path::canonicalize` would give `\\?\C:\…`.
         let bolt = card::platform::canonical(&fixture.dir.path().join("Alpha/card/bolt.toml")).unwrap();
@@ -203,7 +203,7 @@ fn every_card_is_drawn_from_its_own_sets_folder_and_settings(cx: &mut TestAppCon
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         v.add_card("BET:owl", Part::Main, cx).unwrap();
         for basic in [0, 3] {
-            v.act(&Target::Stack(Part::Main, Slot::Basic(basic)), CardAction::AddOne, cx).unwrap();
+            v.act(&Target { part: Part::Main, slot: Slot::Basic(basic), nth: 0 }, CardAction::AddCopy, cx).unwrap();
         }
         // Bolt and the plain Plains are drawn with Alpha (the first set);
         // the Owl and Beta's own Mountain with Beta.
@@ -259,7 +259,7 @@ fn draw_seven_draws_from_the_main_deck_only(cx: &mut TestAppContext) {
             v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         }
         v.add_card("ALP:giant", Part::Sideboard, cx).unwrap();
-        v.act(&Target::Stack(Part::Main, Slot::Basic(3)), CardAction::AddOne, cx).unwrap();
+        v.act(&Target { part: Part::Main, slot: Slot::Basic(3), nth: 0 }, CardAction::AddCopy, cx).unwrap();
         v.draw_seven();
         assert_eq!(v.hand.len(), 5, "all five main-deck cards");
         assert!(!v.hand.contains(&Slot::Card("ALP:giant".into())));
@@ -286,7 +286,7 @@ fn a_card_with_only_a_name_is_drawn_as_an_empty_card_counted_and_linted(cx: &mut
         assert_eq!(v.slot_card(&slot).unwrap().1.meta.code, "", "no set's code on its bottom line");
         assert!(v.card_file(key).is_err(), "it has no file to edit");
         // It adds, moves and goes as any card.
-        v.edit(cx, |deck, cards| deck.drop_copy(Some(Part::Main), &slot, Part::Sideboard, None, cards)).unwrap();
+        v.edit(cx, |deck, cards| deck.drop_copy(Some(Part::Main), (&slot, 0), Part::Sideboard, None, cards)).unwrap();
     });
     settle(cx);
     let deck = fixture.deck_file(&stem);

@@ -375,7 +375,8 @@ impl DeckView {
     }
 
     /// The card `shown`, `width` wide (both sides of a double-faced card),
-    /// with its name and, unless `brief`, its text, set and copies.
+    /// with its name, how many copies the deck holds and, unless `brief`, its
+    /// text and set.
     fn card_preview(&self, shown: &Shown, width: f32, brief: bool, window: &mut Window, cx: &mut App) -> Option<Div> {
         let slot = shown.slot();
         let (card, look) = self.slot_card(&slot)?;
@@ -417,16 +418,16 @@ impl DeckView {
                 Slot::Basic(_) => "Basic land, added".to_owned(),
             };
             info = info.child(note(set, cx));
-            if let Some(open) = &self.open {
-                let held: Vec<String> = Part::ALL
-                    .into_iter()
-                    .map(|part| (part, open.counts.stack(part, &slot)))
-                    .filter(|(_, n)| *n > 0)
-                    .map(|(part, n)| format!("{n} in {}", part.title()))
-                    .collect();
-                let held = if held.is_empty() { "Not in this deck".to_owned() } else { held.join(" · ") };
-                info = info.child(note(held, cx));
-            }
+        }
+        if let Some(open) = &self.open {
+            let held: Vec<String> = Part::ALL
+                .into_iter()
+                .map(|part| (part, open.counts.stack(part, &slot)))
+                .filter(|(_, n)| *n > 0)
+                .map(|(part, n)| format!("{n} in {}", part.title()))
+                .collect();
+            let held = if held.is_empty() { "Not in this deck".to_owned() } else { held.join(" · ") };
+            info = info.child(note(held, cx));
         }
         Some(stack().gap_3().child(images).child(info))
     }

@@ -279,8 +279,9 @@ work as in a set, and:
   deck: move it to the archive.
 - Drag a card from a format's card overview onto a deck in the sidebar
   (one copy to its main deck) or into a section of a deck's preview in
-  another pane. Drag a stack within its section (a sorted section becomes
-  Columns), anywhere in a Free section, or to another section (one copy).
-- Double-click a stack: one copy between the main deck and the sideboard
-  (from the cards of interest, to the main deck). Right-click a card, a
-  deck or a format for everything else.
+  another pane. Drag a copy within its section (a sorted section becomes
+  Columns), anywhere in a Free section, or to another section.
+- Double-click a card: that copy between the main deck and the sideboard
+  (from the cards of interest, to the main deck). Delete removes the copy
+  under the pointer. Right-click a card, a deck or a format for
+  everything else.
