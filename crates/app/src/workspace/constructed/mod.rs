@@ -60,7 +60,6 @@ use crate::filters::FilterState;
 
 pub(super) use actions::bind_constructed_keys;
 pub use actions::*;
-pub(super) use dialog::SetsDialog;
 pub(super) use tree::library_entries;
 
 /// What Constructed asks of Play Mode's window.
@@ -102,7 +101,6 @@ pub(super) struct Constructed {
     pub(super) views: HashMap<String, WeakEntity<DeckView>>,
     /// Each format's card filter, shared by its overviews.
     filters: HashMap<String, Entity<FilterState>>,
-    pub(super) dialog: Option<SetsDialog>,
     /// Where each format stands with GitHub, by its folder.
     pub(super) syncs: super::sync_roots::FormatSyncs,
     /// Paste Deck List…'s or Import Deck…'s dialog.
@@ -146,7 +144,6 @@ impl Workspace {
             decks,
             views: HashMap::new(),
             filters: HashMap::new(),
-            dialog: None,
             syncs: Default::default(),
             import: None,
             imported: None,
@@ -345,6 +342,10 @@ impl Workspace {
             let result = match event {
                 FormatPageEvent::Rename(name) => this.rename_format(&folder, name, window, cx),
                 FormatPageEvent::SetSets(codes) => this.set_format_sets(&folder, codes, window, cx),
+                FormatPageEvent::Download(sets) => {
+                    this.download_magic_sets(sets.clone(), window, cx);
+                    Ok(())
+                }
             };
             this.say_error(result, cx);
         }));

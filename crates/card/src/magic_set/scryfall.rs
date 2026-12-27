@@ -36,6 +36,25 @@ impl SetInfo {
         !self.digital && self.card_count > 0 && !matches!(self.set_type.as_str(), "token" | "memorabilia" | "minigame")
     }
 
+    /// Which part of the list it is in.
+    pub fn group(&self) -> Group {
+        if !self.is_playable() {
+            return Group::Other;
+        }
+        match self.set_type.as_str() {
+            "masters" => Group::Masters,
+            _ if self.is_regular() => Group::Regular,
+            "commander" => Group::Commander,
+            _ => Group::Extras,
+        }
+    }
+
+    /// Whether it is still to come out on `today` (`2026-12-27`): Scryfall
+    /// has only the cards shown so far.
+    pub fn is_coming(&self, today: &str) -> bool {
+        self.released_at.as_str() > today
+    }
+
     /// Whether it is a regular set, not a product beside them: a Commander
     /// deck, a box, promos, a masterpiece series.
     pub fn is_regular(&self) -> bool {
@@ -64,6 +83,19 @@ impl SetInfo {
             None => (format!("{} printings", self.card_count), format!("up to {} MB", mb(self.card_count))),
         }
     }
+}
+
+/// The parts of the list of sets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Group {
+    /// Core sets, expansions and draft innovations.
+    Regular,
+    Masters,
+    Commander,
+    /// Promos, boxes and other products beside the sets.
+    Extras,
+    /// Tokens, art cards, minigames and online-only sets.
+    Other,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

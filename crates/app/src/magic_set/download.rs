@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::SystemTime;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use card::magic_set::scryfall::{API, IMAGES, Page, ScryCard, SetInfo};
@@ -20,6 +21,14 @@ use card::magic_set::{self, Art};
 pub trait Source: Send + Sync {
     /// The text at `url`, one of [`API`]'s.
     fn text(&self, url: &str) -> Result<String>;
+    /// The answer to `url` kept from before, however old, and when it came.
+    fn kept(&self, _url: &str) -> Option<(String, SystemTime)> {
+        None
+    }
+    /// The text at `url` as it is now, whatever is kept.
+    fn fresh(&self, url: &str) -> Result<String> {
+        self.text(url)
+    }
     /// The image at `url`, one of [`IMAGES`]'.
     fn image(&self, url: &str) -> Result<Vec<u8>>;
 }
@@ -101,12 +110,33 @@ fn pages<T: serde::de::DeserializeOwned>(source: &dyn Source, url: String, progr
     Ok(all)
 }
 
-/// Every set of cards to play with on paper, newest first.
-pub fn list_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
-    let mut sets: Vec<SetInfo> = pages(source, format!("{API}sets"), &Progress::default())?;
-    sets.retain(SetInfo::is_playable);
+/// Where the list of all sets is: one answer.
+fn sets_url() -> String {
+    format!("{API}sets")
+}
+
+fn sets_in(text: &str) -> Result<Vec<SetInfo>> {
+    let mut sets = Page::<SetInfo>::parse(text)?.data;
+    sets.retain(|set| set.card_count > 0);
     sets.sort_by(|a, b| b.released_at.cmp(&a.released_at).then(a.name.cmp(&b.name)));
     Ok(sets)
+}
+
+/// The list of sets kept from before, and when it came: to show at once,
+/// also offline.
+pub fn kept_sets(source: &dyn Source) -> Option<(Vec<SetInfo>, SystemTime)> {
+    let (text, at) = source.kept(&sets_url())?;
+    Some((sets_in(&text).ok()?, at))
+}
+
+/// Every set, newest first, as Scryfall has them now.
+pub fn fresh_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
+    sets_in(&source.fresh(&sets_url())?)
+}
+
+/// Every set, newest first; of today will do.
+pub fn list_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
+    sets_in(&source.text(&sets_url())?)
 }
 
 /// `text` in a URL's query.
@@ -161,8 +191,12 @@ pub fn find_printings(source: &dyn Source, names: &[String]) -> Result<Vec<ScryC
 /// the set (borderless, showcase) the one numbered lowest, the ordinary.
 pub fn fetch_cards(source: &dyn Source, code: &str, progress: &Progress) -> Result<Vec<ScryCard>> {
     ensure!(is_code(code), "{code:?} isn't a set's code");
-    // Tokens and art cards are left out of a search as it is.
-    let all: Vec<ScryCard> = pages(source, search(&format!("e:{code}")), progress)?;
+    // Tokens and art cards are left out of a search as it is, so a set of
+    // only those has none.
+    let mut all: Vec<ScryCard> = pages(source, search(&format!("e:{code}")), progress)?;
+    if all.is_empty() {
+        all = pages(source, search(&format!("e:{code} include:extras")), progress)?;
+    }
     let mut cards: BTreeMap<String, ScryCard> = BTreeMap::new();
     for card in all {
         match cards.get(&card.whole.name) {
@@ -223,6 +257,22 @@ fn save_left(root: &Path, art: &[Art], cancelled: bool) -> Result<()> {
         .context("couldn't write the list of art")
 }
 
+/// The collector numbers fetched so far, so that an update knows a new card
+/// from one the person took away.
+fn seen_path(root: &Path) -> PathBuf {
+    root.join(card::history::APP_DIR).join("scryfall-seen.json")
+}
+
+fn save_seen(root: &Path, numbers: &[String]) -> Result<()> {
+    let path = seen_path(root);
+    std::fs::create_dir_all(path.parent().context("no folder")?)?;
+    Ok(card::project::atomic_write(&path, &serde_json::to_string(numbers)?)?)
+}
+
+fn numbers_of(cards: &[card::magic_set::Mapped]) -> Vec<String> {
+    cards.iter().filter_map(|card| card.card.collector_number.clone()).collect()
+}
+
 /// A set added.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Added {
@@ -252,10 +302,70 @@ pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, pro
     }
     let art: Vec<Art> = mapped.iter().flat_map(|card| card.art.clone()).collect();
     save_left(making.path(), &art, false)?;
+    save_seen(making.path(), &numbers_of(&mapped))?;
     // Its own name at last. Never over a folder made meanwhile.
     ensure!(!root.exists(), "{} is there already", root.display()); // slash-ok: a real path, shown as is
     std::fs::rename(making.path(), &root).context("couldn't put the set in place")?;
     Ok(Added { root, notes: mapped.into_iter().filter_map(|card| card.note).collect() })
+}
+
+/// Adds the cards Scryfall has got since to the set from there in `root`:
+/// only new ones. A card that is there stays as it is, and one taken away
+/// stays away. The notes are the names of those added.
+pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progress) -> Result<Added> {
+    let set = card::project::load_set(root)?;
+    let code = magic_set::scryfall_code(&set).context("Only a set from Scryfall is updated from there")?.to_owned();
+    // What there is now, not what was kept since the cards came.
+    let mapped = magic_set::mapped(&fetch_cards(&Fresh(source), &code, progress)?);
+    let have: Vec<card::Card> = card::project::card_files(root)
+        .iter()
+        .filter_map(|path| card::Card::from_toml(&card::platform::read_text(path).ok()?).ok())
+        .collect();
+    let seen = card::platform::read_text(&seen_path(root)).unwrap_or_default();
+    let seen: Vec<String> = serde_json::from_str(&seen).unwrap_or_default();
+    let mut numbers: Vec<String> = have.iter().filter_map(|card| card.collector_number.clone()).chain(seen).collect();
+    let is_new = |card: &card::Card| {
+        // One renamed here still has its number.
+        !have.iter().any(|old| old.name == card.name)
+            && card.collector_number.as_ref().is_none_or(|number| !numbers.contains(number))
+    };
+    let cards = card::folders::cards_dir(root);
+    let (mut art, mut notes) = (left(root), Vec::new());
+    let new: Vec<_> = mapped.into_iter().filter(|card| is_new(&card.card)).collect();
+    numbers.extend(numbers_of(&new));
+    for mut card in new {
+        if progress.stopped() {
+            return Err(Stopped.into());
+        }
+        let base = card.file.clone();
+        let mut n = 2;
+        while cards.join(format!("{}.toml", card.file)).exists() {
+            card.file = format!("{base}_{n}");
+            n += 1;
+        }
+        card::project::atomic_write(&cards.join(format!("{}.toml", card.file)), &card.card.to_toml())?;
+        notes.push(card.card.name.clone());
+        art.extend(card.art.into_iter().map(|art| Art { card: card.file.clone(), ..art }));
+        save_left(root, &art, false)?;
+    }
+    save_seen(root, &numbers)?;
+    let file = root.join(card::project::SET_FILE);
+    let text = magic_set::with_printings(&card::platform::read_text(&file)?, info.card_count)?;
+    card::project::atomic_write(&file, &text)?;
+    Ok(Added { root: root.to_path_buf(), notes })
+}
+
+/// A source whose texts are always asked for anew.
+struct Fresh<'s>(&'s dyn Source);
+
+impl Source for Fresh<'_> {
+    fn text(&self, url: &str) -> Result<String> {
+        self.0.fresh(url)
+    }
+
+    fn image(&self, url: &str) -> Result<Vec<u8>> {
+        self.0.image(url)
+    }
 }
 
 /// The file type of an image, by its first bytes; none for what isn't one.

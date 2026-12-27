@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use card::play::Library;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{App, Entity, TestAppContext, VisualTestContext};
 
 use super::import_tests::{click, is_open, keys, messages, notice, paste};
@@ -332,4 +333,164 @@ fn a_format_says_which_sets_are_magics_and_whoever_opens_it_can_add_them(cx: &mu
     settle(cx);
     assert!(world.sets().join("Ice Age/set.toml").is_file(), "{}", notice(&view, cx));
     assert_eq!(world.library.deck(&key).unwrap().main, ["4 ICE:brainstorm", "1 ICE:dark_ritual"]);
+}
+
+/// Opens New Format's picker by its button.
+fn picker(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    click(cx, "tree-new-format");
+    assert!(drawn(cx, "sets-dialog") && dialog_open(view, cx));
+}
+
+#[gpui_kit::test]
+fn a_format_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let (view, cx) = window(cx, &world.library);
+    picker(&view, cx);
+    // One's own sets, with no network.
+    click(cx, "your-set BET");
+    assert!(world.scryfall.asked.lock().unwrap().is_empty());
+    click(cx, "part-magic");
+    settle(cx);
+    assert!(drawn(cx, "magic-set ice") && !drawn(cx, "magic-set cmd"), "regular sets first");
+    click(cx, "group Commander");
+    assert!(drawn(cx, "magic-set cmd") && !drawn(cx, "magic-set ice"));
+    click(cx, "group Regular");
+    click(cx, "magic-set ice");
+    click(cx, "magic-set dsk");
+    // The chips: one taken off again.
+    assert!(drawn(cx, "chip BET") && drawn(cx, "chip ice"));
+    click(cx, "chip dsk");
+    // Nothing comes yet: the format is there with both sets at once.
+    *world.scryfall.down.lock().unwrap() = Some("Scryfall can't be reached");
+    click(cx, "magic-add");
+    settle(cx);
+    assert!(!dialog_open(&view, cx));
+    assert_eq!(world.format_sets("BET + ICE"), ["BET", "ICE"]);
+    let format = world.library.format("BET + ICE").unwrap();
+    assert_eq!((format.magic_set("ICE"), format.set_name("ICE")), (Some("ice"), Some("Ice Age")));
+    // It lists the one that didn't come as not downloaded, to download.
+    let yours = view.read_with(cx, |this, _| this.sets_to_pick(Some("BET + ICE")));
+    let gone: Vec<&str> = yours.iter().filter(|set| !set.there).map(|set| set.name.as_str()).collect();
+    assert_eq!(gone, ["Ice Age"]);
+    *world.scryfall.down.lock().unwrap() = None;
+    view.update_in(cx, |this, window, cx| this.ask_format_sets("BET + ICE", window, cx));
+    settle(cx);
+    click(cx, "download-set");
+    settle(cx);
+    assert!(world.sets().join("Ice Age/set.toml").is_file(), "{}", notice(&view, cx));
+    let yours = view.read_with(cx, |this, _| this.sets_to_pick(Some("BET + ICE")));
+    assert!(yours.iter().all(|set| set.there));
+    assert_eq!(world.format_sets("BET + ICE"), ["BET", "ICE"], "its code is the one it was listed by");
+}
+
+#[gpui_kit::test]
+fn several_sets_come_one_at_a_time_and_a_cancelled_one_goes_on(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let (view, cx) = window(cx, &world.library);
+    let jobs = cx.update(|_, cx| crate::magic_set::jobs::jobs(cx));
+    let name = |code: &str, name: &str| (code.to_owned(), code.to_uppercase(), name.to_owned());
+    view.update_in(cx, |this, window, cx| {
+        this.download_magic_sets(
+            vec![name("ice", "Ice Age"), name("dmr", "Dominaria"), name("dsk", "Duskmourn")],
+            window,
+            cx,
+        );
+        let status = crate::magic_set::jobs::status(cx).unwrap();
+        assert!(status.starts_with("Ice Age: ") && status.ends_with(", 2 more waiting"), "{status}");
+    });
+    jobs.update(cx, |jobs, cx| jobs.stop("dsk", cx));
+    settle(cx);
+    let there = |world: &World| {
+        let mut names: Vec<String> =
+            fs::read_dir(world.sets()).unwrap().map(|dir| dir.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(there(&world), ["Dominaria Remastered", "Ice Age"], "named as Scryfall does");
+    assert_eq!(jobs.read_with(cx, |jobs, _| jobs.status()), None);
+    jobs.update(cx, |jobs, cx| jobs.again("dsk", cx));
+    settle(cx);
+    assert_eq!(there(&world).len(), 3);
+    // Their year, on every card, though only the code was known.
+    let set = card::project::load_set(&world.sets().join("Ice Age")).unwrap();
+    assert_eq!(set.copyright, "™ & © 1995 Wizards of the Coast");
+}
+
+#[gpui_kit::test]
+fn the_kept_list_shows_at_once_with_its_date_and_offline(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60);
+    *world.scryfall.kept.lock().unwrap() = Some((world.scryfall.list(), old));
+    *world.scryfall.down.lock().unwrap() = Some("Scryfall can't be reached");
+    let (view, cx) = window(cx, &world.library);
+    picker(&view, cx);
+    click(cx, "part-magic");
+    settle(cx);
+    assert!(drawn(cx, "magic-set ice"));
+    let said = view.read_with(cx, |this, cx| this.magic_dialog().unwrap().read(cx).age().unwrap());
+    let day = crate::magic_set::day(old);
+    assert_eq!(said, format!("As of {day}. Scryfall can't be reached"));
+    // Online again: Refresh.
+    *world.scryfall.down.lock().unwrap() = None;
+    click(cx, "magic-refresh");
+    settle(cx);
+    let said = view.read_with(cx, |this, cx| this.magic_dialog().unwrap().read(cx).age().unwrap());
+    assert_eq!(said, format!("As of {}", crate::magic_set::today()));
+    // One's own sets are always there, and nothing was made.
+    click(cx, "part-yours");
+    assert!(drawn(cx, "your-set ALP"));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(world.library.formats().0.list.len(), 1);
+}
+
+#[gpui_kit::test]
+fn the_pickers_buttons_stay_in_it_in_the_smallest_window(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let (view, cx) = window(cx, &world.library);
+    cx.simulate_resize(crate::workspace::drafts::placement::MIN);
+    picker(&view, cx);
+    click(cx, "part-magic");
+    settle(cx);
+    // The longest it says: sets to download, on a disk nearly full.
+    let dialog = view.read_with(cx, |this, _| this.magic_dialog().unwrap());
+    dialog.update_in(cx, |dialog, window, cx| {
+        dialog.toggle("ice", window, cx);
+        dialog.toggle("dsk", window, cx);
+        dialog.set_room(5_000_000);
+        cx.notify();
+    });
+    assert!(drawn(cx, "magic-add"));
+    let bounds = |cx: &mut VisualTestContext, name: &'static str| cx.debug_bounds(name).unwrap();
+    let (panel, add, list) = (bounds(cx, "sets-dialog"), bounds(cx, "magic-add"), bounds(cx, "magic-set ice"));
+    let screen = cx.update(|window, _| window.viewport_size());
+    assert!(add.right() < panel.right() && add.bottom() < panel.bottom(), "{add:?} in {panel:?}");
+    assert!(panel.right() <= screen.width && panel.bottom() <= screen.height, "{panel:?} in {screen:?}");
+    assert!(list.top() > panel.top());
+}
+
+#[gpui_kit::test]
+fn a_set_on_its_way_offers_no_second_download(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let (view, cx) = window(cx, &world.library);
+    let folder = world.library.new_format(&["ALP".into(), "ICE".into()], Some("Ice")).unwrap().folder;
+    world.library.expect_magic_sets(&folder, &[("ICE".into(), "ice".into(), "Ice Age".into())]).unwrap();
+    view.update_in(cx, |this, window, cx| {
+        this.library_edited(cx);
+        this.ask_format_sets(&folder, window, cx);
+    });
+    assert!(drawn(cx, "download-set"));
+    let jobs = cx.update(|_, cx| crate::magic_set::jobs::jobs(cx));
+    // Behind another, it waits.
+    let set =
+        |code: &str| card::magic_set::scryfall::SetInfo { code: code.into(), name: code.into(), ..Default::default() };
+    cx.update(|window, cx| {
+        jobs.update(cx, |jobs, cx| {
+            jobs.add(set("dmr"), "DMR".into(), cx);
+            jobs.add(set("ice"), "ICE".into(), cx);
+        });
+        window.render_frame(cx);
+    });
+    assert!(cx.debug_bounds("download-set").is_none() && cx.debug_bounds("your-set ICE").is_some());
+    settle(cx);
 }

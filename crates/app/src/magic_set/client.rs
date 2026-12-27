@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, Result, bail};
 use card::magic_set::scryfall::{API, IMAGES};
@@ -90,6 +90,12 @@ pub fn cache_path(dir: &Path, url: &str) -> PathBuf {
     dir.join(format!("{}.json", &blake3::hash(url.as_bytes()).to_hex()[..32]))
 }
 
+/// Whether `text` is an answer to keep, not an error.
+fn is_list(text: &str) -> bool {
+    let value: Option<serde_json::Value> = serde_json::from_str(text).ok();
+    value.is_some_and(|value| value["object"] == "list")
+}
+
 /// Scryfall, for a download.
 pub struct Live;
 
@@ -103,9 +109,19 @@ impl Source for Live {
         if let Some(text) = fresh {
             return Ok(text);
         }
+        self.fresh(url)
+    }
+
+    fn kept(&self, url: &str) -> Option<(String, SystemTime)> {
+        let file = cache_path(&cache_dir()?, url);
+        let at = std::fs::metadata(&file).ok()?.modified().ok()?;
+        Some((std::fs::read_to_string(file).ok()?, at))
+    }
+
+    fn fresh(&self, url: &str) -> Result<String> {
         let text = get(url)?;
         // An error isn't kept: the next try asks again.
-        if let Some(file) = file.filter(|_| text.contains("\"object\":\"list\"")) {
+        if let Some(file) = cache_dir().map(|dir| cache_path(&dir, url)).filter(|_| is_list(&text)) {
             std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).ok();
             card::project::atomic_write(&file, &text).ok();
         }

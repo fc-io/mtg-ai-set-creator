@@ -359,7 +359,7 @@ impl Workspace {
             .cursor_pointer()
             .hover(|el| el.text_color(colors.text))
             .child("New format +")
-            .on_click(cx.listener(|this, _, _, cx| this.ask_new_format(cx)))
+            .on_click(cx.listener(|this, _, window, cx| this.ask_new_format(window, cx)))
     }
 
     /// Under the search box while the library has no format.
@@ -437,8 +437,8 @@ fn format_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) -> P
         this.start_rename(path, window, cx);
         Ok(())
     }))
-    .item(item(this, "Edit Sets…", folder, |this, folder, _, cx| {
-        this.ask_format_sets(folder, cx);
+    .item(item(this, "Edit Sets…", folder, |this, folder, window, cx| {
+        this.ask_format_sets(folder, window, cx);
         Ok(())
     }))
     .item(PopupMenuItem::separator())

@@ -86,6 +86,17 @@ impl Format {
         self.extra.get(MAGIC)?.get(code)?.as_str()
     }
 
+    /// Lists the Magic set `scryfall`, called `name`, as its set `code`,
+    /// before it is on this computer.
+    fn expect_magic_set(&mut self, code: &str, scryfall: &str, name: &str) {
+        for (table, value) in [(MAGIC, scryfall), (NAMES, name)] {
+            let entry = self.extra.entry(table.to_owned()).or_insert_with(|| toml::Table::new().into());
+            if let Some(table) = entry.as_table_mut() {
+                table.insert(code.to_owned(), toml::Value::String(value.to_owned()));
+            }
+        }
+    }
+
     /// Writes down which of its sets are Magic's. One that isn't here stays
     /// as it was written.
     pub(super) fn name_magic_sets(&mut self, sets: &Sets) {
@@ -167,6 +178,16 @@ impl Library {
         let (sets, _) = self.sets();
         let known = sets.list().iter().find(|set| crate::platform::canonical_or_same(&set.path) == at);
         Ok(known.context("Play Mode can't use that set.")?.code.clone())
+    }
+
+    /// Says of the format's sets `coming`, which are being downloaded, what
+    /// they are: each code with its code at Scryfall and its name.
+    pub fn expect_magic_sets(&self, folder: &str, coming: &[(String, String, String)]) -> Result<()> {
+        let mut format = self.format(folder)?;
+        for (code, scryfall, name) in coming {
+            format.expect_magic_set(code, scryfall, name);
+        }
+        self.save_format(&format)
     }
 
     /// Before a format is shared: its `format.toml` says what its sets are

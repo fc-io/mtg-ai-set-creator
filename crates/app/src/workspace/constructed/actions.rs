@@ -87,7 +87,7 @@ impl Workspace {
             }
         }
         self.flag_actions(self.github_actions(el, cx), cx)
-            .on_action(cx.listener(|this, _: &NewFormat, _, cx| this.ask_new_format(cx)))
+            .on_action(cx.listener(|this, _: &NewFormat, window, cx| this.ask_new_format(window, cx)))
             .on_action(cx.listener(|this, _: &NewDeck, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
             }))
@@ -113,8 +113,8 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &OpenFormatCards, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.open_format_cards(&folder, window, cx))
             }))
-            .on_action(cx.listener(|this, _: &EditFormatSets, _, cx| {
-                on_format(this, cx, |this, folder, cx| this.ask_format_sets(&folder, cx))
+            .on_action(cx.listener(|this, _: &EditFormatSets, window, cx| {
+                on_format(this, cx, |this, folder, cx| this.ask_format_sets(&folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &RenameFormat, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.start_rename(this.format_path(&folder), window, cx))

@@ -29,6 +29,7 @@ pub use map::{Art, Mapped, mapped};
 /// ```toml
 /// [scryfall]
 /// set = "dsk"
+/// printings = 417
 /// ```
 pub const MARK: &str = "scryfall";
 
@@ -39,6 +40,22 @@ pub const NOT_SHAREABLE: &str = "This set has real Magic cards from Scryfall, wh
 /// The code at Scryfall of a set from there, by its `set.toml`.
 pub fn scryfall_code(set: &SetMeta) -> Option<&str> {
     set.extra.get(MARK)?.get("set")?.as_str()
+}
+
+/// In the mark: how many printings Scryfall had of the set when its cards
+/// were fetched. More by now, and the set can be updated.
+const PRINTINGS: &str = "printings";
+
+/// How many printings Scryfall had of the set in `root` last time.
+pub fn printings_then(set: &SetMeta) -> Option<usize> {
+    usize::try_from(set.extra.get(MARK)?.get(PRINTINGS)?.as_integer()?).ok()
+}
+
+/// `set.toml`'s `text` with `printings` as the number fetched.
+pub fn with_printings(text: &str, printings: usize) -> anyhow::Result<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    doc[MARK][PRINTINGS] = toml_edit::value(printings as i64);
+    Ok(doc.to_string())
 }
 
 /// Whether the set in `root` is from Scryfall. A `set.toml` that doesn't
@@ -62,7 +79,8 @@ pub fn check_shareable(root: &Path) -> anyhow::Result<()> {
 /// The `set.toml` of a set from Scryfall, called by `code` here.
 pub fn set_meta(info: &scryfall::SetInfo, code: &str) -> SetMeta {
     let year = info.released_at.get(..4).filter(|year| year.bytes().all(|b| b.is_ascii_digit()));
-    let mark = toml::Table::from_iter([("set".to_owned(), toml::Value::String(info.code.clone()))]);
+    let mut mark = toml::Table::from_iter([("set".to_owned(), toml::Value::String(info.code.clone()))]);
+    mark.insert(PRINTINGS.to_owned(), toml::Value::Integer(info.card_count as i64));
     SetMeta {
         name: info.name.clone(),
         code: code.to_owned(),

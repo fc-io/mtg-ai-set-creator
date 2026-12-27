@@ -10,7 +10,7 @@ use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "play-window.toml";
-const MIN: Size<Pixels> = size(px(800.), px(520.));
+pub(crate) const MIN: Size<Pixels> = size(px(800.), px(520.));
 const DEFAULT: Size<Pixels> = size(px(1440.), px(900.));
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

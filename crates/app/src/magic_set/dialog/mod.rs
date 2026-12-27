@@ -5,31 +5,85 @@
 //! that have them all ticked. The downloads ([`super::jobs`]) go on when
 //! it is closed.
 //!
-//! Opening it is what asks Scryfall: nothing is fetched before.
+//! New Format… and Edit Format's Sets… are the same dialog too ([`Choose`]):
+//! the sets picked among the person's own ([`Part::Yours`]) and Magic's
+//! ([`Part::Magic`]), in any mix, shown as chips.
+//!
+//! Opening it is what asks Scryfall, or in the picker opening Magic Sets:
+//! nothing is fetched before. The list of sets is kept, shown at once the
+//! next time, and asked for anew when it is a day old.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 use card::deck_list::matching::normal;
 use card::magic_set::cover::{self, Wanted};
-use card::magic_set::scryfall::{ScryCard, SetInfo};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
+use card::magic_set::scryfall::{Group, ScryCard, SetInfo};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
 use super::jobs::{Jobs, State, jobs};
 use super::{Own, code_problem, download, here};
-use crate::theme;
-use crate::ui::{note, small_button};
+
+mod render;
 
 /// The most sets listed at once; the search finds the others.
-const MAX_LISTED: usize = 80;
+const MAX_LISTED: usize = 120;
+/// How old the kept list of sets may be before it is asked for anew.
+const LIST_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The hint on sharing, wherever such a set is added.
 pub const HINT: &str = "A Magic set stays on your computer: real Magic cards can't be republished, so it can't be \
                         shared on GitHub. Others can add the same set from Scryfall themselves.";
 
+/// What the picker chose.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Chosen {
+    /// The format whose sets they are; `None` for a new one.
+    pub editing: Option<String>,
+    /// Sets the library knows, by their codes there.
+    pub sets: Vec<String>,
+    /// Magic sets: each its code at Scryfall, the one it is to have here,
+    /// and its name.
+    pub magic: Vec<(String, String, String)>,
+}
+
+/// A set of the person's, in the picker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Yours {
+    pub code: String,
+    pub name: String,
+    pub cards: usize,
+    /// Its code at Scryfall, for a Magic set.
+    pub scryfall: Option<String>,
+    /// Whether it is on this computer.
+    pub there: bool,
+}
+
+/// The picker's two parts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Yours,
+    Magic,
+}
+
+/// The dialog as the picker of a format's sets.
+pub(super) struct Choose {
+    title: String,
+    editing: Option<String>,
+    yours: Vec<Yours>,
+    /// The codes chosen of them, in the order chosen.
+    chosen: Vec<String>,
+    part: Part,
+}
+
 pub enum MagicSetEvent {
+    /// The picker's Create or Save.
+    Chosen(Chosen),
+    /// Download a set the format lists that isn't here, by its codes at
+    /// Scryfall and here, and its name.
+    Download(Vec<(String, String, String)>),
     /// These sets were asked for, by their codes at Scryfall: those to
     /// download are being downloaded, those here already are here.
     Wanted(Vec<String>),
@@ -69,12 +123,24 @@ pub struct MagicSets {
     picked: BTreeSet<String>,
     /// Whether the odd kinds of set are shown too.
     all_kinds: bool,
+    /// The part of the list shown; `None` for all of it.
+    group: Option<Group>,
+    /// The picker, when it is one.
+    choose: Option<Choose>,
+    /// When the list of sets came, and why it couldn't be asked for anew.
+    listed_at: Option<SystemTime>,
+    stale: Option<String>,
+    /// The room left on the disk, in bytes, where it is known.
+    room: Option<u64>,
     /// Other codes for sets whose own a set here has, by Scryfall's code.
     codes: BTreeMap<String, Entity<InputState>>,
     /// The codes a format calls sets by, which they must have here.
     named: BTreeMap<String, String>,
+    /// How high the list is: less in a low window.
+    list_height: Pixels,
     focus: FocusHandle,
     _loading: Option<Task<()>>,
+    _refreshing: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -88,6 +154,12 @@ impl MagicSets {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mut this = Self::blank(into, own, window, cx);
+        this.load(wanted, window, cx);
+        this
+    }
+
+    fn blank(into: Option<String>, own: Vec<Own>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("Set name, code or year, or a card's name"));
         let on_query = cx.subscribe_in(&query, window, |this, _, event: &InputEvent, window, cx| match event {
             InputEvent::Change => cx.notify(),
@@ -97,7 +169,17 @@ impl MagicSets {
         query.update(cx, |query, cx| query.focus(window, cx));
         let jobs = jobs(cx);
         let on_jobs = cx.observe(&jobs, |_, _, cx| cx.notify());
-        let mut this = MagicSets {
+        let room = cx.background_spawn(async move { super::free_space(&crate::project::sets_dir()) });
+        cx.spawn(async move |this, cx| {
+            let room = room.await;
+            this.update(cx, |this, cx| {
+                this.room = room;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        MagicSets {
             into,
             own,
             query,
@@ -108,14 +190,126 @@ impl MagicSets {
             error: None,
             picked: BTreeSet::new(),
             all_kinds: false,
+            group: Some(Group::Regular),
+            choose: None,
+            listed_at: None,
+            stale: None,
+            room: None,
             codes: BTreeMap::new(),
             named: BTreeMap::new(),
+            list_height: px(330.),
             focus: cx.focus_handle(),
             _loading: None,
+            _refreshing: None,
             _subscriptions: vec![on_query, on_jobs],
-        };
-        this.load(wanted, window, cx);
+        }
+    }
+
+    /// The picker of a format's sets: of the format `editing`, which has
+    /// `chosen`, or a new one.
+    pub fn choose(
+        title: String,
+        editing: Option<String>,
+        yours: Vec<Yours>,
+        chosen: Vec<String>,
+        own: Vec<Own>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut this = Self::blank(None, own, window, cx);
+        this.query.update(cx, |query, cx| query.set_placeholder("Search by name, code or year", window, cx));
+        this.choose = Some(Choose { title, editing, yours, chosen, part: Part::Yours });
         this
+    }
+
+    /// Shows a part of the picker; Magic's sets are read when first shown.
+    pub fn show_part(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(choose) = &mut self.choose {
+            choose.part = part;
+        }
+        if part == Part::Magic && self.sets.is_none() && self.busy.is_none() {
+            self.load(Vec::new(), window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Chooses, or no longer, the person's set `code`.
+    pub fn toggle_yours(&mut self, code: &str, cx: &mut Context<Self>) {
+        if let Some(choose) = &mut self.choose {
+            match choose.chosen.iter().position(|have| have == code) {
+                Some(at) => drop(choose.chosen.remove(at)),
+                None => choose.chosen.push(code.to_owned()),
+            }
+        }
+        cx.notify();
+    }
+
+    /// The person's set that is Scryfall's `code`, in the picker.
+    fn yours_of(&self, code: &str) -> Option<&Yours> {
+        self.choose.as_ref()?.yours.iter().find(|set| set.scryfall.as_deref() == Some(code))
+    }
+
+    /// The picker's Create or Save.
+    pub fn finish(&mut self, cx: &mut Context<Self>) {
+        if self.waits_for(cx).is_some() {
+            return;
+        }
+        let Some(choose) = &self.choose else { return };
+        let magic = self
+            .picked
+            .iter()
+            .filter_map(|code| Some((code.clone(), self.local_code(code, cx), self.info(code)?.name.clone())));
+        cx.emit(MagicSetEvent::Chosen(Chosen {
+            editing: choose.editing.clone(),
+            sets: choose.chosen.clone(),
+            magic: magic.collect(),
+        }));
+    }
+
+    /// What is wrong with the choice, from who was to use it.
+    pub fn failed(&mut self, why: String, cx: &mut Context<Self>) {
+        self.error = Some(why);
+        cx.notify();
+    }
+
+    /// As if this many bytes were free on the disk.
+    #[cfg(test)]
+    pub fn set_room(&mut self, bytes: u64) {
+        self.room = Some(bytes);
+    }
+
+    /// How old the list of sets is: "As of 2026-12-27".
+    pub fn age(&self) -> Option<String> {
+        let day = super::day(self.listed_at?);
+        Some(match &self.stale {
+            Some(why) => format!("As of {day}. {why}"),
+            None => format!("As of {day}"),
+        })
+    }
+
+    /// Asks Scryfall for the list of sets anew.
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let source = jobs(cx).read(cx).source();
+        self.busy = Some("Asking Scryfall for Magic's sets…");
+        let task = cx.background_spawn(async move { download::fresh_sets(&*source) });
+        self._refreshing = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.busy = None;
+                match result {
+                    Ok(sets) => {
+                        this.sets = Some(sets);
+                        (this.listed_at, this.stale) = (Some(SystemTime::now()), None);
+                    }
+                    // The kept list stays, with its date.
+                    Err(err) if this.sets.is_some() => this.stale = Some(format!("{err:#}")),
+                    Err(err) => this.error = Some(format!("{err:#}")),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     /// Fetches the sets, and which have the cards `wanted`, if any.
@@ -128,20 +322,27 @@ impl MagicSets {
         let known = self.sets.clone();
         let task = cx.background_spawn(async move {
             let sets = match known {
-                Some(sets) => sets,
-                None => download::list_sets(&*source)?,
+                Some(sets) => (sets, None),
+                None => match download::kept_sets(&*source) {
+                    Some((sets, at)) => (sets, Some(at)),
+                    None => (download::fresh_sets(&*source)?, Some(SystemTime::now())),
+                },
             };
+            let (sets, at) = sets;
             let names: Vec<String> = wanted.iter().map(|card| card.name.clone()).collect();
             let prints: Vec<ScryCard> = download::find_printings(&*source, &names)?;
-            let printings = cover::printings(&wanted, &prints, &sets);
-            anyhow::Ok((sets, wanted, printings))
+            let playable: Vec<SetInfo> = sets.iter().filter(|set| set.is_playable()).cloned().collect();
+            let printings = cover::printings(&wanted, &prints, &playable);
+            anyhow::Ok((sets, at, wanted, printings))
         });
         self._loading = Some(cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             this.update_in(cx, |this, window, cx| {
                 this.busy = None;
                 match result {
-                    Ok((sets, wanted, printings)) => {
+                    Ok((sets, at, wanted, printings)) => {
+                        this.listed_at = at.or(this.listed_at);
+                        let old = this.listed_at.is_some_and(|at| at.elapsed().is_ok_and(|age| age > LIST_FOR));
                         if !wanted.is_empty() {
                             let ranked = cover::ranked(&printings, &sets);
                             this.picked =
@@ -155,6 +356,9 @@ impl MagicSets {
                         }
                         for code in this.picked.clone() {
                             this.ask_code(&code, window, cx);
+                        }
+                        if old {
+                            this.refresh(window, cx);
                         }
                     }
                     Err(err) => this.error = Some(format!("{err:#}")),
@@ -213,19 +417,32 @@ impl MagicSets {
             Some(cards) => cards.ranked.iter().filter_map(|(code, has)| Some((self.info(code)?, has.len()))).collect(),
             None => self.sets.iter().flatten().map(|set| (set, 0)).collect(),
         };
-        sets.into_iter().filter(|(set, _)| fits(set)).collect()
+        // A part of the list, unless a search asks for one of another.
+        let typed = !words.is_empty();
+        let in_group = |set: &SetInfo| match (self.cards.is_some(), self.group) {
+            (true, _) | (_, None) => true,
+            (_, Some(Group::Regular)) if !typed => matches!(set.group(), Group::Regular | Group::Masters),
+            (_, Some(Group::Regular)) => set.group() != Group::Other,
+            (_, Some(group)) => set.group() == group,
+        };
+        sets.into_iter().filter(|(set, _)| in_group(set) && fits(set)).collect()
     }
 
     /// Whether `set` waits under "Show more": an odd kind, not ticked, with
     /// nothing typed that asks for it.
     fn is_tucked_away(&self, set: &SetInfo, cx: &App) -> bool {
-        !self.all_kinds
+        self.cards.is_some()
+            && !self.all_kinds
             && !set.is_regular()
             && !self.picked.contains(&set.code)
             && self.query.read(cx).value().trim().is_empty()
     }
 
     pub fn toggle(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // In the picker one that the person has is that one.
+        if let Some(yours) = self.yours_of(code).map(|set| set.code.clone()) {
+            return self.toggle_yours(&yours, cx);
+        }
         if !self.picked.remove(code) {
             self.picked.insert(code.to_owned());
             self.ask_code(code, window, cx);
@@ -262,10 +479,19 @@ impl MagicSets {
         }
     }
 
+    /// The format whose sets are edited.
+    pub fn editing(&self) -> Option<&str> {
+        self.choose.as_ref()?.editing.as_deref()
+    }
+
     /// Why Add can't be pressed.
     fn waits_for(&self, cx: &App) -> Option<String> {
-        if self.picked.is_empty() {
-            return Some("Tick the sets to add.".to_owned());
+        match &self.choose {
+            Some(choose) if choose.chosen.is_empty() && self.picked.is_empty() => {
+                return Some("Pick one or more sets.".to_owned());
+            }
+            None if self.picked.is_empty() => return Some("Tick the sets to add.".to_owned()),
+            _ => {}
         }
         let mut codes = BTreeSet::new();
         for code in self.picked.iter().filter(|code| here(&self.own, code).is_none()) {
@@ -298,73 +524,18 @@ impl MagicSets {
     }
 
     /// Another set is on this computer.
-    pub fn set_own(&mut self, own: Vec<Own>, cx: &mut Context<Self>) {
+    pub fn set_own(&mut self, own: Vec<Own>, yours: Vec<Yours>, cx: &mut Context<Self>) {
         self.own = own;
-        cx.notify();
-    }
-
-    fn row(&self, set: &SetInfo, has: usize, cx: &mut Context<Self>) -> Stateful<Div> {
-        let colors = theme::colors(cx);
-        let picked = self.picked.contains(&set.code);
-        let own = here(&self.own, &set.code);
-        let code = set.code.clone();
-        let mut facts = vec![set.code.to_uppercase(), set.year().to_owned(), set.kind()];
-        if let Some(cards) = self.cards.as_ref().filter(|cards| cards.wanted.len() > 1) {
-            facts.push(format!("has {has} of {} missing cards", cards.wanted.len()));
-        }
-        let (cards, download) = set.size();
-        facts.push(cards);
-        facts.push(match own {
-            Some(own) => format!("on this computer as {}", own.name),
-            None => download,
-        });
-        let selector = format!("magic-set {}", set.code);
-        let clash = self.codes.get(&set.code).filter(|_| picked && own.is_none());
-        let open = own.filter(|_| self.into.is_none()).map(|own| own.path.clone());
-        let row = div()
-            .id(SharedString::from(format!("magic-set-{}", set.code)))
-            .debug_selector(move || selector.clone())
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .py_1()
-            .rounded(px(4.))
-            .when(picked, |el| el.bg(colors.ghost_element_selected))
-            .hover(|el| el.bg(colors.ghost_element_hover))
-            .cursor_pointer()
-            .child(div().w(px(16.)).flex_none().text_color(colors.text_accent).child(if picked { "✓" } else { "" }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().child(set.name.clone()))
-                    .child(note(facts.join(" · "), cx))
-                    .when_some(clash, |el, input| {
-                        let why = format!("A set of yours has the code {}. Call this one:", set.code.to_uppercase());
-                        el.child(note(why, cx)).child(div().w(px(120.)).child(Input::new(input)))
-                    }),
-            );
-        // Art that was cancelled, or couldn't be had.
-        let running = jobs(cx).read(cx).running(&set.code);
-        let lacks = own.map(|own| own.path.clone());
-        let lacks = lacks.filter(|path| !running && !download::left(path).is_empty());
-        let row = row.children(lacks.map(|path| {
-            small_button(SharedString::from(format!("art-{}", set.code)), "Get Its Art", cx).on_click(cx.listener(
-                move |_, _, _, cx| {
-                    cx.stop_propagation();
-                    jobs(cx).update(cx, |jobs, cx| jobs.resume(&path, cx));
-                },
-            ))
-        }));
-        match open {
-            Some(path) => {
-                let open = small_button(SharedString::from(format!("open-{}", set.code)), "Open", cx);
-                row.child(open.on_click(cx.listener(move |_, _, _, cx| cx.emit(MagicSetEvent::Open(path.clone())))))
+        if let Some(choose) = &mut self.choose {
+            // One ticked under Magic Sets that is here now is among theirs.
+            for set in &yours {
+                if set.there && set.scryfall.as_ref().is_some_and(|code| self.picked.remove(code)) {
+                    choose.chosen.push(set.code.clone());
+                }
             }
-            None => row.on_click(cx.listener(move |this, _, window, cx| this.toggle(&code, window, cx))),
+            choose.yours = yours;
         }
+        cx.notify();
     }
 
     /// What the lookup found that needs saying, with the card's name: no
@@ -387,168 +558,13 @@ impl MagicSets {
         self.learned().into_iter().map(|(_, said)| said).collect()
     }
 
-    fn render_job(&self, ix: usize, code: String, say: String, state: &State, cx: &mut Context<Self>) -> Div {
-        let (label, act): (_, fn(&mut Jobs, &str, &mut Context<Jobs>)) = match state {
-            State::Running => ("Cancel", Jobs::stop),
-            State::Stopped | State::Failed(_) => ("Resume", Jobs::again),
-            State::Done(_) => ("×", Jobs::dismiss),
-        };
-        let selector = format!("magic-job {code}");
-        let button = small_button(("magic-job", ix), label, cx)
-            .debug_selector(move || selector.clone())
-            .on_click(cx.listener(move |_, _, _, cx| jobs(cx).update(cx, |jobs, cx| act(jobs, &code, cx))));
-        div().flex().flex_row().items_center().gap_2().child(div().flex_1().min_w_0().child(say)).child(button)
-    }
-
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
             "escape" => cx.emit(MagicSetEvent::Dismiss),
+            "enter" if self.choose.is_some() && event.keystroke.modifiers.secondary() => self.finish(cx),
             "enter" if event.keystroke.modifiers.secondary() => self.add(cx),
             _ => return,
         }
         cx.stop_propagation();
-    }
-}
-
-impl Render for MagicSets {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = theme::colors(cx);
-        let listed: Vec<(SetInfo, usize)> = self.listed(cx).into_iter().map(|(set, has)| (set.clone(), has)).collect();
-        let (shown, tucked): (Vec<_>, Vec<_>) = listed.into_iter().partition(|(set, _)| !self.is_tucked_away(set, cx));
-        // With nothing regular to show, the odd ones are shown.
-        let (shown, tucked) = if shown.is_empty() { (tucked, Vec::new()) } else { (shown, tucked) };
-        let mut list = div().id("magic-sets").flex().flex_col().h(px(330.)).overflow_y_scroll();
-        for said in self.said_of_cards() {
-            list = list.child(div().py_1().text_color(colors.text_accent).child(said));
-        }
-        // Those ticked from the start first.
-        let (named, rest): (Vec<_>, Vec<_>) = shown.iter().partition(|(set, _)| self.named.contains_key(&set.code));
-        for (set, has) in named.into_iter().chain(rest).take(MAX_LISTED) {
-            list = list.child(self.row(set, *has, cx));
-        }
-        if shown.len() > MAX_LISTED {
-            list = list.child(note(format!("And {} more: search for one", shown.len() - MAX_LISTED), cx));
-        }
-        let typed = self.query.read(cx).value().trim().to_owned();
-        if shown.is_empty() && self.busy.is_none() && self.error.is_none() {
-            list = list.child(note("No set of that name.", cx));
-            if !typed.is_empty() {
-                let label = format!("Find sets with a card called \u{201c}{typed}\u{201d}");
-                list = list.child(
-                    div().py_1().child(
-                        small_button("magic-find-card", label, cx)
-                            .debug_selector(|| "magic-find-card".into())
-                            .on_click(cx.listener(|this, _, window, cx| this.find_typed(window, cx))),
-                    ),
-                );
-            }
-        }
-        if !tucked.is_empty() {
-            let label = format!("Show {} more: Commander decks, promos and boxes", tucked.len());
-            let more = small_button("magic-more", label, cx).debug_selector(|| "magic-more".into()).on_click(
-                cx.listener(|this, _, _, cx| {
-                    this.all_kinds = true;
-                    cx.notify();
-                }),
-            );
-            list = list.child(div().py_1().child(more));
-        }
-        let title = match (&self.cards, &self.into) {
-            (Some(cards), _) => match cards.wanted.as_slice() {
-                [one] => format!("Sets With {}", one.name),
-                all => format!("Sets With {} Missing Cards", all.len()),
-            },
-            (None, _) => "Add Magic Set".to_owned(),
-        };
-        let waits = self.waits_for(cx);
-        let lines: Vec<(String, String, State)> =
-            jobs(cx).read(cx).list.iter().map(|job| (job.info.code.clone(), job.say(), job.state.clone())).collect();
-        let mut running = div().flex().flex_col().gap_1();
-        for (ix, (code, say, state)) in lines.into_iter().enumerate() {
-            running = running.child(self.render_job(ix, code, say, &state, cx));
-        }
-        let join = match &self.into {
-            Some(format) => format!("The whole set is added to your sets, and joins {format}."),
-            None => "The whole set is added to your sets, with its art.".to_owned(),
-        };
-        let button = if self.picked.len() > 1 { format!("Add {} Sets", self.picked.len()) } else { "Add Set".into() };
-        let say = self.error.clone().or_else(|| self.busy.map(str::to_owned));
-        let buttons = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .child(div().flex_1().child(note(waits.clone().unwrap_or(join), cx)))
-            .child(
-                small_button("magic-close", "Close", cx)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(MagicSetEvent::Dismiss))),
-            )
-            .child(
-                small_button("magic-add", button, cx)
-                    .debug_selector(|| "magic-add".into())
-                    .when(waits.is_some(), |el| el.opacity(0.5))
-                    .when(waits.is_none(), |el| {
-                        el.border_color(colors.border_focused).bg(colors.ghost_element_selected)
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| this.add(cx))),
-            );
-        let from = "Sets, cards and art come from Scryfall, which has no part in this app. The names typed or missing \
-                    are looked up there.";
-        div()
-            .id("magic-sets-backdrop")
-            .absolute()
-            .inset_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .pt(px(50.))
-            .bg(hsla(0., 0., 0., 0.35))
-            .occlude()
-            .child(
-                div()
-                    .debug_selector(|| "magic-sets".into())
-                    .track_focus(&self.focus)
-                    .on_key_down(cx.listener(Self::key_down))
-                    .w(px(620.))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .bg(colors.panel_background)
-                    .border_1()
-                    .border_color(colors.border)
-                    .rounded(px(8.))
-                    .shadow_lg()
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(colors.text)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .child(div().flex_1().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
-                            .when(self.cards.is_some(), |el| {
-                                el.child(
-                                    small_button("magic-all", "All Sets", cx)
-                                        .on_click(cx.listener(|this, _, _, cx| this.show_all(cx))),
-                                )
-                            }),
-                    )
-                    .child(Input::new(&self.query))
-                    .when_some(say, |el, say| {
-                        let color = if self.error.is_some() { colors.error } else { colors.text_muted };
-                        el.child(div().text_color(color).child(say)).when(self.error.is_some(), |el| {
-                            let wanted = self.asked.clone();
-                            el.child(small_button("magic-retry", "Try Again", cx).on_click(
-                                cx.listener(move |this, _, window, cx| this.load(wanted.clone(), window, cx)),
-                            ))
-                        })
-                    })
-                    .child(list)
-                    .child(running)
-                    .child(note(HINT, cx))
-                    .child(note(from, cx))
-                    .child(buttons),
-            )
     }
 }

@@ -20,6 +20,10 @@ pub(crate) struct Fake {
     pub down: Mutex<Option<&'static str>>,
     /// Stops this once so many images were given.
     pub stop_after: Mutex<Option<(usize, std::sync::Arc<Progress>)>>,
+    /// The list of sets kept from before, and when.
+    pub kept: Mutex<Option<(String, std::time::SystemTime)>>,
+    /// Cards of a set not out yet, by its code: shown when this is set.
+    pub later: Mutex<bool>,
 }
 
 /// The first bytes of a JPEG, then the name asked for.
@@ -60,20 +64,36 @@ impl Fake {
     }
 }
 
+impl Fake {
+    /// The answer with every set.
+    pub fn list(&self) -> String {
+        serde_json::json!({"object": "list", "has_more": false, "data": self.sets}).to_string()
+    }
+}
+
 impl Source for Fake {
+    fn kept(&self, _: &str) -> Option<(String, std::time::SystemTime)> {
+        self.kept.lock().unwrap().clone()
+    }
+
     fn text(&self, url: &str) -> Result<String> {
         self.asked.lock().unwrap().push(url.to_owned());
         if let Some(why) = *self.down.lock().unwrap() {
             bail!("{why}");
         }
         if url.ends_with("/sets") {
-            return Ok(serde_json::json!({"object": "list", "has_more": false, "data": self.sets}).to_string());
+            return Ok(self.list());
         }
         let query = url.split("q=").nth(1).unwrap().split('&').next().unwrap();
         let query = query.replace("%3A", ":").replace("%20", " ").replace("%22", "\"").replace("%21", "!");
         let query = query.replace("%2C", ",").replace("%27", "'");
         let found: Vec<&serde_json::Value> = match query.strip_prefix("e:") {
-            Some(code) => self.cards.iter().filter(|(set, _)| set == code).map(|(_, card)| card).collect(),
+            Some(code) => {
+                let later = *self.later.lock().unwrap();
+                let shown = |card: &serde_json::Value| later || card["name"].as_str() != Some("Shown Later");
+                let of_set = self.cards.iter().filter(|(set, card)| set == code && shown(card));
+                of_set.map(|(_, card)| card).collect()
+            }
             None => {
                 let asked = |name: &str| query.to_lowercase().contains(&format!("!\"{}\"", name.to_lowercase()));
                 self.cards.iter().map(|(_, card)| card).filter(|card| asked(card["name"].as_str().unwrap())).collect()
@@ -225,8 +245,12 @@ fn only_sets_of_cards_on_paper_are_listed_newest_first() {
         ("yone", "Alchemy", "alchemy", "2025-01-01", &["Opt"]),
         ("cmm", "Commander Masters", "masters", "2023-08-04", &["Brainstorm"]),
     ]);
-    let codes: Vec<String> = download::list_sets(&fake).unwrap().into_iter().map(|set| set.code).collect();
-    assert_eq!(codes, ["dsk", "cmm", "ice"]);
+    let sets = download::list_sets(&fake).unwrap();
+    let codes = |on_paper: bool| -> Vec<&str> {
+        sets.iter().filter(|set| !on_paper || set.is_playable()).map(|set| set.code.as_str()).collect()
+    };
+    assert_eq!(codes(true), ["dsk", "cmm", "ice"]);
+    assert_eq!(codes(false), ["yone", "dsk", "tdsk", "cmm", "ice"]);
     let names: Vec<String> = (0..30).map(|n| format!("Card {n}")).chain(["Brainstorm".into()]).collect();
     let prints = download::find_printings(&fake, &names).unwrap();
     let mut sets: Vec<&str> = prints.iter().map(|card| card.set.as_str()).collect();
@@ -234,4 +258,33 @@ fn only_sets_of_cards_on_paper_are_listed_newest_first() {
     assert_eq!(sets, ["cmm", "ice"]);
     assert_eq!(fake.searches().len(), 3, "a few names a search");
     assert!(download::fetch_cards(&fake, "ice&x=1", &Progress::default()).is_err());
+}
+
+#[test]
+fn an_update_adds_only_new_cards_and_leaves_the_persons_changes() {
+    let cards = &["Opt", "Bog", "Shown Later"][..];
+    let fake = Fake::new(&[("trk", "Star Trek", "expansion", "2099-01-01", cards)]);
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    assert!(info.is_coming(&today()));
+    let dir = tempfile::tempdir().unwrap();
+    let then = SetInfo { card_count: 2, ..info.clone() };
+    let root = download::add_text(&fake, &then, "TRK", dir.path(), &Progress::default()).unwrap().root;
+    assert_eq!(card::project::card_files(&root).len(), 2);
+    // One changed and renamed, one taken away.
+    let opt = root.join("card/opt.toml");
+    let text = std::fs::read_to_string(&opt).unwrap();
+    std::fs::write(&opt, card::project::set_string_field(&text, "name", "My Opt")).unwrap();
+    let mine = std::fs::read_to_string(&opt).unwrap();
+    std::fs::remove_file(root.join("card/bog.toml")).unwrap();
+
+    *fake.later.lock().unwrap() = true;
+    let added = download::update(&fake, &root, &info, &Progress::default()).unwrap();
+    assert_eq!(added.notes, ["Shown Later"]);
+    assert_eq!(files(&root.join("card")), ["opt.toml", "shown_later.toml"]);
+    assert_eq!(std::fs::read_to_string(&opt).unwrap(), mine);
+    let set = card::project::load_set(&root).unwrap();
+    assert_eq!(card::magic_set::printings_then(&set), Some(3));
+    assert!(download::left(&root).iter().any(|art| art.card == "shown_later"));
+    // Again: nothing more.
+    assert_eq!(download::update(&fake, &root, &info, &Progress::default()).unwrap().notes, Vec::<String>::new());
 }

@@ -53,7 +53,7 @@ pub(super) struct Magic {
 
 impl Workspace {
     /// The sets this window knows are on the computer.
-    fn own_sets(&self) -> Vec<Own> {
+    pub(super) fn own_sets(&self) -> Vec<Own> {
         let recent = crate::recent::RecentSets::load().sets.into_iter().map(|set| set.path);
         let known = self.constructed.iter().flat_map(|c| c.sets.list().iter().map(|set| set.path.clone()));
         own_sets(recent.chain(known).collect::<Vec<_>>())
@@ -75,13 +75,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.magic.listening {
-            self.magic.listening = true;
-            let jobs = jobs(cx);
-            self._subscriptions.push(cx.subscribe_in(&jobs, window, |this, _, added: &Added, window, cx| {
-                this.magic_set_added(added, window, cx);
-            }));
-        }
+        self.listen_for_magic_sets(window, cx);
         let name = format.as_deref().and_then(|folder| self.format(folder)).map(|format| format.name.clone());
         let own = self.own_sets();
         let dialog = cx.new(|cx| MagicSets::new(name, wanted, own, window, cx));
@@ -91,6 +85,7 @@ impl Workspace {
             move |this, _, event: &MagicSetEvent, window, cx| {
                 match event {
                     MagicSetEvent::Dismiss => this.close_magic_sets(window, cx),
+                    MagicSetEvent::Chosen(_) | MagicSetEvent::Download(_) => {}
                     MagicSetEvent::Learned(said) => {
                         if let Some(import) = this.import_dialog() {
                             import.update(cx, |import, cx| import.learned(said, cx));
@@ -123,6 +118,84 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Hears of sets that come, from the first time one may.
+    fn listen_for_magic_sets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.magic.listening {
+            self.magic.listening = true;
+            let jobs = jobs(cx);
+            self._subscriptions.push(cx.subscribe_in(&jobs, window, |this, _, added: &Added, window, cx| {
+                this.magic_set_added(added, window, cx);
+            }));
+            // Its progress, in the status bar.
+            self._subscriptions.push(cx.observe(&jobs, |_, _, cx| cx.notify()));
+        }
+    }
+
+    /// The picker of a format's sets: of the format `editing`, or a new one.
+    pub(super) fn show_set_picker(
+        &mut self,
+        editing: Option<String>,
+        chosen: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.listen_for_magic_sets(window, cx);
+        let own = self.own_sets();
+        // Every set on this computer can be picked.
+        if let Some(library) = self.library().cloned() {
+            let new = own.iter().filter(|set| {
+                let known = self.constructed.iter().flat_map(|c| c.sets.list().iter());
+                !known.into_iter().any(|have| card::platform::canonical_or_same(&have.path) == set.path)
+            });
+            let new: Vec<Own> = new.cloned().collect();
+            if new.iter().filter(|set| library.know_set(&set.path, &set.name, &set.code).is_ok()).count() > 0 {
+                self.library_edited(cx);
+            }
+        }
+        let yours = self.sets_to_pick(editing.as_deref());
+        let title = match editing.as_deref().and_then(|folder| self.format(folder)) {
+            Some(format) => format!("Edit Sets of {}", format.name),
+            None => "New Format".to_owned(),
+        };
+        let dialog = cx.new(|cx| MagicSets::choose(title, editing, yours, chosen, own, window, cx));
+        self._subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            |this, dialog, event: &MagicSetEvent, window, cx| {
+                match event {
+                    MagicSetEvent::Dismiss => this.close_magic_sets(window, cx),
+                    MagicSetEvent::Download(sets) => this.download_magic_sets(sets.clone(), window, cx),
+                    MagicSetEvent::Chosen(chosen) => match this.sets_chosen(chosen, window, cx) {
+                        Ok(()) => this.close_magic_sets(window, cx),
+                        // Still there, to try again.
+                        Err(err) => dialog.update(cx, |dialog, cx| dialog.failed(format!("{err:#}"), cx)),
+                    },
+                    MagicSetEvent::Wanted(_) | MagicSetEvent::Learned(_) | MagicSetEvent::Open(_) => {}
+                }
+            },
+        ));
+        self.magic.dialog = Some(dialog);
+        cx.notify();
+    }
+
+    /// Downloads sets a format lists already: each its code at Scryfall,
+    /// the one it is to have here, and its name.
+    pub(super) fn download_magic_sets(
+        &mut self,
+        sets: Vec<(String, String, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.listen_for_magic_sets(window, cx);
+        jobs(cx).update(cx, |jobs, cx| {
+            for (scryfall, code, name) in sets {
+                let info = card::magic_set::scryfall::SetInfo { code: scryfall, name, ..Default::default() };
+                jobs.add(info, code, cx);
+            }
+        });
+        cx.notify();
+    }
+
     pub(super) fn close_magic_sets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.magic.dialog = None;
         self.focus_handle.focus(window, cx);
@@ -147,6 +220,13 @@ impl Workspace {
             scryfall: Some(added.scryfall.clone()),
         };
         let mut result = self.magic_set_joins(&added.scryfall, &own, window, cx);
+        if added.update {
+            result = result.map(|_| match added.notes.len() {
+                0 => format!("{} has no new cards.", added.name),
+                n => format!("Added {} to {}.", crate::ui::count(n, "new card", "new cards"), added.name),
+            });
+            return self.magic_said(result, cx);
+        }
         if let (Ok(said), false) = (&mut result, added.notes.is_empty()) {
             said.push_str(&format!(
                 " {} of a kind the app has no frame for: {}.",
@@ -157,7 +237,9 @@ impl Workspace {
         self.magic_said(result, cx);
         if let Some(dialog) = self.magic.dialog.clone() {
             let own = self.own_sets();
-            dialog.update(cx, |dialog, cx| dialog.set_own(own, cx));
+            let editing = dialog.read(cx).editing().map(str::to_owned);
+            let yours = self.sets_to_pick(editing.as_deref());
+            dialog.update(cx, |dialog, cx| dialog.set_own(own, yours, cx));
         }
     }
 
@@ -247,7 +329,7 @@ impl Workspace {
     }
 
     /// The folder of the format that has exactly `codes`.
-    fn renamed_format(&self, codes: &[String]) -> Option<String> {
+    pub(super) fn renamed_format(&self, codes: &[String]) -> Option<String> {
         self.formats().iter().find(|format| format.sets == codes).map(|format| format.folder.clone())
     }
 

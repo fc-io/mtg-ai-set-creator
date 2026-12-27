@@ -239,6 +239,8 @@ impl Workspace {
         let project = self.project.read(cx);
         let update = crate::updates::status_item(&project.root, cx);
         let (message, error) = self.tab_status(cx);
+        // A Magic set on its way.
+        let coming = crate::magic_set::jobs::status(cx);
         let message = match (&project.set_error, &self.notice) {
             (Some(err), _) => (err.clone(), true),
             (None, Some(notice)) => (notice.to_string(), false),
@@ -275,6 +277,15 @@ impl Workspace {
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
             .children(self.render_lock_status(cx))
+            .children(coming.map(|say| {
+                div()
+                    .id("magic-status")
+                    .debug_selector(|| "magic-status".into())
+                    .cursor_pointer()
+                    .hover(|el| el.text_color(colors.text))
+                    .child(format!("↓ {say}"))
+                    .on_click(cx.listener(|this, _, window, cx| this.add_magic_set(window, cx)))
+            }))
             .children(self.render_sync_status(cx))
             .children(update)
             .child(self.render_zoom_status(cx))
@@ -506,10 +517,6 @@ impl Render for Workspace {
                     cx.stop_propagation();
                     return;
                 }
-                if this.sets_dialog_key(event.keystroke.key.as_str(), window, cx) {
-                    cx.stop_propagation();
-                    return;
-                }
                 if this.batch.confirm.is_none() {
                     return;
                 }
@@ -592,7 +599,6 @@ impl Render for Workspace {
             .children(self.render_mse_dialog(cx))
             .children(self.render_about(cx))
             .children(self.render_lock_prompt(cx))
-            .children(self.render_sets_dialog(cx))
             .children(self.import_dialog())
             .children(self.magic_dialog())
             .into_any_element()

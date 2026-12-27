@@ -6,7 +6,7 @@
 mod format_page;
 mod overview;
 
-pub(crate) use format_page::{FormatPage, FormatPageEvent, set_toggle};
+pub(crate) use format_page::{FormatPage, FormatPageEvent};
 #[cfg(test)]
 pub(crate) use overview::menu_rows;
 pub(crate) use overview::{FormatCards, OverviewEvent};

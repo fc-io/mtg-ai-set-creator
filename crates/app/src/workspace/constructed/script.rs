@@ -84,6 +84,36 @@ impl Workspace {
                 dialog.update(cx, |dialog, cx| dialog.add(cx));
                 Ok(())
             }
+            "findimport" => {
+                let import = self.import_dialog().context("No dialog.")?;
+                import.update(cx, |import, cx| import.find_all(cx));
+                Ok(())
+            }
+            "magicpart" => {
+                let dialog = self.magic_dialog().context("No dialog.")?;
+                dialog.update(cx, |dialog, cx| {
+                    dialog.show_part(crate::magic_set::dialog::Part::Magic, window, cx);
+                });
+                Ok(())
+            }
+            "magicpick" => {
+                let dialog = self.magic_dialog().context("No dialog.")?;
+                dialog.update(cx, |dialog, cx| dialog.toggle(arg, window, cx));
+                Ok(())
+            }
+            "magicstop" => {
+                crate::magic_set::jobs::jobs(cx).update(cx, |jobs, cx| jobs.stop(arg, cx));
+                Ok(())
+            }
+            "magiccreate" => {
+                let dialog = self.magic_dialog().context("No dialog.")?;
+                dialog.update(cx, |dialog, cx| dialog.finish(cx));
+                Ok(())
+            }
+            "formatsets" => {
+                self.ask_format_sets(arg, window, cx);
+                Ok(())
+            }
             "magicclose" => {
                 self.close_magic_sets(window, cx);
                 Ok(())
@@ -94,7 +124,7 @@ impl Workspace {
                 Ok(())
             }
             "dialog" => {
-                self.show_sets_dialog(Some(SetsDialog { editing: None, codes: codes() }), cx);
+                self.show_set_picker(None, codes(), window, cx);
                 Ok(())
             }
             "deck" => {

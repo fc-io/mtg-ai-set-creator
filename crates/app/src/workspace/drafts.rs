@@ -22,7 +22,7 @@ use super::{CloseActiveTab, MinimizeWindow, ResetZoom, Workspace, ZoomIn, ZoomOu
 use crate::draft_view::{DraftEvent, DraftView, Mode, Play};
 use crate::{theme, zoom};
 
-mod placement;
+pub(crate) mod placement;
 mod routes;
 #[cfg(test)]
 pub(super) mod tests;

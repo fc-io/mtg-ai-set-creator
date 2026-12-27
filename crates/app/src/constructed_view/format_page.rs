@@ -14,6 +14,9 @@ use gpui_kit::component::input::Input;
 pub(crate) enum FormatPageEvent {
     Rename(String),
     SetSets(Vec<String>),
+    /// Magic sets it lists that aren't here: each its codes at Scryfall and
+    /// here, and its name.
+    Download(Vec<(String, String, String)>),
 }
 
 pub struct FormatPage {
@@ -76,7 +79,7 @@ impl FormatPage {
 }
 
 /// A set's toggle: ✓ when picked; a missing set can't be picked.
-pub(crate) fn set_toggle(id: impl Into<ElementId>, set: &card::play::KnownSet, on: bool, cx: &App) -> Stateful<Div> {
+fn set_toggle(id: impl Into<ElementId>, set: &card::play::KnownSet, on: bool, cx: &App) -> Stateful<Div> {
     let c = theme::colors(cx);
     let missing = set.is_missing();
     let label = format!("{} {}{}", if on { "✓" } else { "+" }, set.label(), if missing { " (missing)" } else { "" });
@@ -132,8 +135,38 @@ impl Render for FormatPage {
                     cx.emit(FormatPageEvent::SetSets(codes));
                 })));
         }
-        page =
-            page.child(div().text_color(c.text_muted).child("Sets: the cards its decks are built from")).child(toggles);
+        // Magic sets it lists that aren't here: shared by someone else, or
+        // their download was cut short.
+        let gone: Vec<(String, String, String)> = format
+            .iter()
+            .flat_map(|format| format.sets.iter().map(move |code| (format, code)))
+            .filter(|(_, code)| sets.get(code).is_none_or(card::play::KnownSet::is_missing))
+            .filter_map(|(format, code)| {
+                let name = format.set_name(code).unwrap_or(code).to_owned();
+                Some((format.magic_set(code)?.to_owned(), code.clone(), name))
+            })
+            .collect();
+        // Those asked for already are on their way.
+        let gone: Vec<_> = gone.into_iter().filter(|set| !crate::magic_set::jobs::coming(&set.0, cx)).collect();
+        let mut missing = div().flex().flex_col().gap_1();
+        for (ix, set) in gone.iter().enumerate() {
+            let row = div().flex().flex_row().items_center().gap_2();
+            let get = crate::ui::small_button(("format-download", ix), "Download", cx);
+            let one = vec![set.clone()];
+            missing =
+                missing.child(row.child(format!("{} ({}): not downloaded", set.2, set.1)).child(
+                    get.on_click(cx.listener(move |_, _, _, cx| cx.emit(FormatPageEvent::Download(one.clone())))),
+                ));
+        }
+        if gone.len() > 1 {
+            let all = crate::ui::small_button("format-download-all", "Download All", cx);
+            let all = all.on_click(cx.listener(move |_, _, _, cx| cx.emit(FormatPageEvent::Download(gone.clone()))));
+            missing = missing.child(div().flex().flex_row().child(all));
+        }
+        page = page
+            .child(div().text_color(c.text_muted).child("Sets: the cards its decks are built from"))
+            .child(toggles)
+            .child(missing);
         div().id("format-page").size_full().overflow_y_scroll().bg(c.editor_background).child(page)
     }
 }

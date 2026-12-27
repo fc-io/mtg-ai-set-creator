@@ -25,6 +25,30 @@ set, the ordinary one), with its art.
 - When a set of yours has the code already, the dialog asks for another one
   for the Magic set. The two are never mixed.
 
+The list shows regular sets by year; **Masters**, **Commander**, **Promos
+and Boxes** and **Show All** (tokens, art cards and online-only sets too)
+have the others. It is fetched when first shown and kept, so next time it is
+there at once, also offline, with its date; one older than a day is fetched
+anew, as **Refresh** does.
+
+A set not out yet is marked, with how many of its cards are known. When
+Scryfall has more of a set than you got, **Update Set** adds the new cards.
+It never changes a card that is there, nor brings back one you took away.
+
+Several sets come one at a time, the one that comes shown in the status bar.
+
+## Sets of a format
+
+**New Format…** and **Edit Sets…** pick a format's sets in the same dialog,
+in any mix: **Your Sets**, all on this computer, and **Magic Sets**. What is
+picked shows as chips, and the bottom line says what there is to download
+(and the room on the disk, when that is short). The format is made at once:
+build decks with the sets that are here while the others come. A set that
+hasn't come, or whose download was cancelled, is listed as **not
+downloaded**, with **Download**, in Edit Sets… and in the Preview of
+`format.toml`; so are the Magic sets of a format someone shared with you,
+with **Download All**.
+
 ## For the cards a deck lacks
 
 A card of a deck that none of the format's sets has is
@@ -68,6 +92,7 @@ it out before you share that set.
 ```toml
 [scryfall]
 set = "dsk"     # its code at Scryfall
+printings = 417 # how many printings it had there when its cards came
 ```
 
 and the `copyright` line, "™ & © 2024 Wizards of the Coast", which is drawn

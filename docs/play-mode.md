@@ -542,7 +542,7 @@ bar's cloud are here too, for the format of the open tab
 A **format** is a combination of sets you pick: its decks are built from
 their cards. There are no built-in formats and no rotation. **New format
 +** at the top of the sidebar, or **Format ▸ New Format…**, asks for the
-sets; the format is named after them ("SWE + NOR") and can be renamed.
+sets, your own or [real Magic ones](magic-sets.md#sets-of-a-format); the format is named after them ("SWE + NOR") and can be renamed.
 Several formats may share sets.
 
 The sidebar mirrors the files. Each format is a folder holding:

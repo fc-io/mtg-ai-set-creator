@@ -57,6 +57,28 @@ pub fn here<'o>(own: &'o [Own], code: &str) -> Option<&'o Own> {
     own.iter().find(|set| set.scryfall.as_deref().is_some_and(|have| have.eq_ignore_ascii_case(code)))
 }
 
+/// A day as `2026-12-27`, in UTC.
+pub fn day(at: std::time::SystemTime) -> String {
+    let secs = at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    card::reviews::iso_time(secs as i64).chars().take(10).collect()
+}
+
+pub fn today() -> String {
+    day(std::time::SystemTime::now())
+}
+
+/// The room left on the disk `dir` is on, in bytes, where `df` tells.
+pub fn free_space(dir: &Path) -> Option<u64> {
+    if cfg!(any(test, windows)) {
+        return None;
+    }
+    let there = dir.ancestors().find(|dir| dir.is_dir())?;
+    let output = card::platform::command("df").arg("-Pk").arg(there).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let kilobytes: u64 = text.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;
+    Some(kilobytes * 1024)
+}
+
 /// Whether a card copied from the set at `from` into the one at `to` needs
 /// a word: a real Magic card, into a set that is or can be shared.
 pub fn warn_of_copy(from: &Path, to: &Path) -> bool {

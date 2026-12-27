@@ -20,11 +20,15 @@ pub struct Added {
     /// Its code here, and at Scryfall.
     pub code: String,
     pub scryfall: String,
+    /// Whether it was here, and got new cards: `notes` are their names.
+    pub update: bool,
     pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
+    /// Behind the one that runs: they come one at a time.
+    Waiting,
     Running,
     /// Cancelled: Resume goes on.
     Stopped,
@@ -40,16 +44,20 @@ pub struct Job {
     /// Once the cards are there.
     pub root: Option<PathBuf>,
     pub progress: Arc<Progress>,
-    _task: Task<()>,
+    /// Whether it adds what is new to a set that is here.
+    update: bool,
+    _task: Option<Task<()>>,
 }
 
 impl Job {
     /// "Duskmourn: Art 12 of 280".
     pub fn say(&self) -> String {
         let what = match &self.state {
+            State::Waiting => "waiting".to_owned(),
             State::Running => self.progress.say(),
             State::Stopped => "stopped".to_owned(),
             State::Failed(why) => why.clone(),
+            State::Done(0) if self.update => "up to date".to_owned(),
             State::Done(0) => "added".to_owned(),
             State::Done(n) => format!("added; {} couldn't be downloaded", crate::ui::count(*n, "image", "images")),
         };
@@ -81,6 +89,17 @@ pub fn jobs(cx: &mut App) -> Entity<Jobs> {
     set_source(source, crate::project::sets_dir(), cx)
 }
 
+/// What the status bar says while something comes; nothing before the first
+/// download of a session.
+pub fn status(cx: &App) -> Option<String> {
+    cx.try_global::<TheJobs>()?.0.read(cx).status()
+}
+
+/// Whether the set `scryfall` is being downloaded, or waits to be.
+pub fn coming(scryfall: &str, cx: &App) -> bool {
+    cx.try_global::<TheJobs>().is_some_and(|jobs| jobs.0.read(cx).running(scryfall))
+}
+
 /// Downloads from `source` into `dir` from now on.
 pub fn set_source(source: Arc<dyn Source>, dir: PathBuf, cx: &mut App) -> Entity<Jobs> {
     let jobs = cx.new(|_| Jobs { source, dir, list: Vec::new(), _tick: None });
@@ -107,92 +126,117 @@ impl Jobs {
     }
 
     pub fn running(&self, scryfall: &str) -> bool {
-        self.list.iter().any(|job| job.info.code == scryfall && job.state == State::Running)
+        self.list.iter().any(|job| job.info.code == scryfall && matches!(job.state, State::Running | State::Waiting))
+    }
+
+    /// What the status bar says while something comes: "Ice Age: Art 12 of
+    /// 280, 2 more waiting".
+    pub fn status(&self) -> Option<String> {
+        let job = self.list.iter().find(|job| job.state == State::Running)?;
+        let waiting = self.list.iter().filter(|job| job.state == State::Waiting).count();
+        let more = if waiting > 0 { format!(", {waiting} more waiting") } else { String::new() };
+        Some(format!("{}{more}", job.say()))
     }
 
     /// Downloads the set `info`, to be called by `code` here. One that is
     /// being downloaded goes on as it is.
     pub fn add(&mut self, info: SetInfo, code: String, cx: &mut Context<Self>) {
-        if self.running(&info.code) {
-            return;
-        }
-        self.start(info, code, None, cx);
+        self.queue(info, code, None, false, cx);
+    }
+
+    /// Adds the cards Scryfall has got since to its set in `root`.
+    pub fn update(&mut self, info: SetInfo, code: String, root: PathBuf, cx: &mut Context<Self>) {
+        self.queue(info, code, Some(root), true, cx);
     }
 
     /// Goes on with the art of the set in `root`, if some is still to come.
     pub fn resume(&mut self, root: &Path, cx: &mut Context<Self>) {
         let Ok(meta) = card::project::load_set(root) else { return };
         let Some(scryfall) = card::magic_set::scryfall_code(&meta) else { return };
-        if self.running(scryfall) || download::left(root).is_empty() {
+        if download::left(root).is_empty() {
             return;
         }
         let info = SetInfo { code: scryfall.to_owned(), name: meta.name.clone(), ..SetInfo::default() };
-        self.start(info, meta.code.clone(), Some(root.to_path_buf()), cx);
+        self.queue(info, meta.code.clone(), Some(root.to_path_buf()), false, cx);
     }
 
     pub fn stop(&mut self, scryfall: &str, cx: &mut Context<Self>) {
-        for job in self.list.iter().filter(|job| job.info.code == scryfall) {
+        for job in self.list.iter_mut().filter(|job| job.info.code == scryfall) {
             job.progress.stop.store(true, Ordering::Relaxed);
+            if job.state == State::Waiting {
+                job.state = State::Stopped;
+            }
         }
         cx.notify();
     }
 
     /// Goes on with a download that was stopped or failed.
     pub fn again(&mut self, scryfall: &str, cx: &mut Context<Self>) {
-        if let Some(job) = self.list.iter().find(|job| job.info.code == scryfall && job.state != State::Running) {
-            self.start(job.info.clone(), job.code.clone(), job.root.clone(), cx);
+        if let Some(job) = self.list.iter().find(|job| job.info.code == scryfall) {
+            // The cards of an update that came are there: all are asked for
+            // again, and only new ones written.
+            self.queue(job.info.clone(), job.code.clone(), job.root.clone(), job.update, cx);
         }
     }
 
     /// Forgets a job that ended.
     pub fn dismiss(&mut self, scryfall: &str, cx: &mut Context<Self>) {
-        self.list.retain(|job| job.info.code != scryfall || job.state == State::Running);
+        self.list.retain(|job| job.info.code != scryfall || matches!(job.state, State::Running | State::Waiting));
         cx.notify();
     }
 
-    fn start(&mut self, info: SetInfo, code: String, root: Option<PathBuf>, cx: &mut Context<Self>) {
+    fn queue(&mut self, info: SetInfo, code: String, root: Option<PathBuf>, update: bool, cx: &mut Context<Self>) {
+        if self.running(&info.code) {
+            return;
+        }
         self.list.retain(|job| job.info.code != info.code);
-        let progress = Arc::new(Progress::default());
-        let (source, dir) = (self.source.clone(), self.dir.clone());
-        let task = cx.spawn({
-            let (info, code, progress, root) = (info.clone(), code.clone(), progress.clone(), root.clone());
-            async move |this, cx| {
-                let (id, wanted) = (info.code.clone(), info.clone());
-                let result = async {
-                    let root = match root {
-                        Some(root) => root,
-                        None => {
-                            let (source, wanted, progress) = (source.clone(), wanted.clone(), progress.clone());
-                            let local = code.clone();
-                            let text = cx.background_spawn(async move {
-                                download::add_text(&*source, &wanted, &local, &dir, &progress)
-                            });
-                            let added = text.await?;
-                            this.update(cx, |this, cx| this.there(&info, &code, &added, cx))?;
-                            added.root
-                        }
-                    };
-                    let (source, progress) = (source.clone(), progress.clone());
-                    progress.at_start_of_art();
-                    cx.background_spawn(async move { download::fetch_art(&*source, &root, &progress) }).await
-                }
-                .await;
-                this.update(cx, |this, cx| {
-                    if let Some(job) = this.list.iter_mut().find(|job| job.info.code == id) {
-                        job.state = match result {
-                            Ok(missing) => State::Done(missing),
-                            Err(err) if err.is::<Stopped>() => State::Stopped,
-                            Err(err) => State::Failed(format!("{err:#}")),
-                        };
-                    }
-                    cx.notify();
-                })
-                .ok();
-            }
-        });
-        self.list.push(Job { info, code, state: State::Running, root, progress, _task: task });
-        self.tick(cx);
+        let (state, progress) = (State::Waiting, Arc::default());
+        self.list.push(Job { info, code, state, root, progress, update, _task: None });
+        self.next(cx);
         cx.notify();
+    }
+
+    /// Starts the first that waits, unless one runs.
+    fn next(&mut self, cx: &mut Context<Self>) {
+        if self.list.iter().any(|job| job.state == State::Running) {
+            return;
+        }
+        let Some(at) = self.list.iter().position(|job| job.state == State::Waiting) else { return };
+        let job = &self.list[at];
+        let (info, code, update) = (job.info.clone(), job.code.clone(), job.update);
+        let (root, progress) = (job.root.clone(), job.progress.clone());
+        let (source, dir) = (self.source.clone(), self.dir.clone());
+        let task = cx.spawn(async move |this, cx| {
+            let result = async {
+                let text = cx.background_spawn({
+                    let (source, info, code, progress) = (source.clone(), info.clone(), code.clone(), progress.clone());
+                    async move { cards_of(&*source, &info, &code, root, update, &dir, &progress) }
+                });
+                let (info, added, came) = text.await?;
+                if came {
+                    this.update(cx, |this, cx| this.there(&info, &code, &added, cx))?;
+                }
+                progress.at_start_of_art();
+                let (source, progress) = (source.clone(), progress.clone());
+                cx.background_spawn(async move { download::fetch_art(&*source, &added.root, &progress) }).await
+            }
+            .await;
+            this.update(cx, |this, cx| {
+                if let Some(job) = this.list.iter_mut().find(|job| job.info.code == info.code) {
+                    job.state = match result {
+                        Ok(missing) => State::Done(missing),
+                        Err(err) if err.is::<Stopped>() => State::Stopped,
+                        Err(err) => State::Failed(format!("{err:#}")),
+                    };
+                }
+                this.next(cx);
+                cx.notify();
+            })
+            .ok();
+        });
+        self.list[at].state = State::Running;
+        self.list[at]._task = Some(task);
+        self.tick(cx);
     }
 
     /// The set's cards are all there.
@@ -201,7 +245,9 @@ impl Jobs {
             job.root = Some(added.root.clone());
         }
         crate::recent::remember(&added.root, &info.name, code);
+        let update = self.list.iter().any(|job| job.info.code == info.code && job.update);
         cx.emit(Added {
+            update,
             root: added.root.clone(),
             name: info.name.clone(),
             code: code.to_owned(),
@@ -225,5 +271,37 @@ impl Jobs {
                 }
             }
         }));
+    }
+}
+
+/// The cards of a job's set: downloaded into a new one, the new ones added
+/// to the one in `root`, or (`root` with no `update`) there already. The
+/// set's facts, where it is, and whether cards came.
+fn cards_of(
+    source: &dyn Source,
+    info: &SetInfo,
+    code: &str,
+    root: Option<PathBuf>,
+    update: bool,
+    dir: &Path,
+    progress: &Progress,
+) -> anyhow::Result<(SetInfo, download::Added, bool)> {
+    match root {
+        Some(root) if update => Ok((info.clone(), download::update(source, &root, info, progress)?, true)),
+        Some(root) => Ok((info.clone(), download::Added { root, notes: Vec::new() }, false)),
+        None => {
+            // A set known by its code alone (a format from someone else
+            // names it): its year is on every card.
+            let info = match info.released_at.is_empty() {
+                false => info.clone(),
+                true => {
+                    let sets = download::list_sets(source)?;
+                    let set = sets.into_iter().find(|set| set.code == info.code);
+                    set.ok_or_else(|| anyhow::anyhow!("Scryfall has no set {}", info.code.to_uppercase()))?
+                }
+            };
+            let added = download::add_text(source, &info, code, dir, progress)?;
+            Ok((info, added, true))
+        }
     }
 }

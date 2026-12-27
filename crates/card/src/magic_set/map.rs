@@ -120,6 +120,7 @@ fn layout(card: &ScryCard) -> (Option<&'static str>, bool) {
         "modal_dfc" => (Some("modal_dfc"), true),
         "adventure" => (Some("adventure"), true),
         "meld" => (Some("meld"), true),
+        "token" | "double_faced_token" | "emblem" => (Some("token"), true),
         "normal" | "leveler" | "class" | "saga" | "case" | "mutate" | "prototype" | "host" | "augment"
         | "reversible_card" => (None, true),
         _ => (None, false),

@@ -248,6 +248,11 @@ impl DeckImport {
         cx.notify();
     }
 
+    /// Find Sets for all that are missing.
+    pub fn find_all(&self, cx: &mut Context<Self>) {
+        cx.emit(ImportEvent::FindSets(self.wanted()));
+    }
+
     /// The cards no set of the format has, to look for.
     fn wanted(&self) -> Vec<Wanted> {
         let missing = self.draft.iter().flat_map(|draft| draft.missing());
@@ -503,7 +508,7 @@ impl DeckImport {
                 find = find.child(
                     small_button("import-find-all", format!("Find Sets for {} Missing Cards…", wanted.len()), cx)
                         .debug_selector(|| "import-find-all".into())
-                        .on_click(cx.listener(|this, _, _, cx| cx.emit(ImportEvent::FindSets(this.wanted())))),
+                        .on_click(cx.listener(|this, _, _, cx| this.find_all(cx))),
                 );
             }
             if coded && self.github.is_none() && shared::signed_in(cx) {
