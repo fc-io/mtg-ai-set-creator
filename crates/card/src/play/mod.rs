@@ -58,7 +58,10 @@ use crate::history::History;
 pub use crate::game::store::{BrokenFile, GamesReport};
 pub use decks::{DeckSave, DeckSummary};
 pub use edits::{DeckOp, Done, Halted, PlayChange, apply_ops, sets_rename, slot_of};
-pub use folders::is_folder_name;
+pub use folders::{
+    Moved, Restored, folder_key_of_rel, folder_of, folder_rel, is_deck_entry, is_folder_name, is_in, name_in_folder,
+    rekey,
+};
 pub use formats::{
     FORMAT_FILE, FORMATS_DIR, Format, Formats, Illegal, auto_name, deck_key, deck_rel, deck_stem_for, folder_for,
     format_of_rel, key_of_path, key_of_rel, legality, split_key,

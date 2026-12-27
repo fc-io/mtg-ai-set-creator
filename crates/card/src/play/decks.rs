@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use anyhow::{Context as _, Result, bail, ensure};
 
 use super::files::{self as disk, Fingerprint, TRIES};
-use super::formats::{deck_key, deck_rel as deck_file, key_of_rel, split_key};
+use super::formats::{deck_key, deck_rel as deck_file, split_key};
 use super::{Library, Pool, Sets};
 use crate::archive::{self, Archive};
 use crate::decks::{self as files, DeckFile, MAX_NAME, Part};
@@ -259,6 +259,8 @@ impl Library {
             // A deck from before formats keeps its file.
             None => key.to_owned(),
         };
+        // As it was before, so that its History finds it under its old name.
+        self.record(&format!("Save deck {old}"), &[deck_file(key)]);
         // Written in place, then renamed: a new name differing only in case
         // is the same file on a disk that ignores case.
         self.save_deck(key, &deck)?;
@@ -334,39 +336,19 @@ impl Library {
         self.root.join(crate::history::APP_DIR).join("unsaved-decks")
     }
 
-    /// The deleted decks, newest first; [`archive::Entry::card`] holds a
+    /// The deleted decks, and the folders of them, newest first; [`archive::Entry::card`] holds a
     /// deck's name.
     pub fn deleted_decks(&self) -> Vec<archive::Entry> {
-        Archive::new(&self.root).list().into_iter().filter(|entry| key_of_rel(&entry.original).is_some()).collect()
+        Archive::new(&self.root).list().into_iter().filter(super::folders::is_deck_entry).collect()
     }
 
     /// Puts a deleted deck back (under a free stem, `burn_2`, when another
     /// deck took its own), committed; its key. A deck of a format deleted
     /// since comes back in a format named after its folder; one from
     /// before formats, into the format the old decks moved to.
+    /// A folder's entry brings back every deck in it ([`Self::restore`]);
+    /// the key is then the first's.
     pub fn restore_deck(&self, id: &str) -> Result<String> {
-        let archive = Archive::new(&self.root);
-        let entry = Some(id)
-            .filter(|id| plain_id(id))
-            .and_then(|id| archive.entry(id))
-            .filter(|entry| key_of_rel(&entry.original).is_some())
-            .context("That deck isn't among the deleted ones.")?;
-        let plan = archive.plan_restore(&entry, |_| None);
-        let key = key_of_rel(&plan.target).context("That isn't a deck file.")?;
-        archive.finish_restore(&plan)?;
-        let mut touched = vec![deck_file(&key)];
-        if let Some((folder, _)) = split_key(&key) {
-            // Its format, deleted since: back too.
-            touched.extend(self.ensure_format(folder)?);
-        }
-        let name = self.deck_name(&key);
-        self.record(&format!("Restore deck {name}"), &touched);
-        if split_key(&key).is_none() {
-            // An old deck: into a format, as the move to formats does.
-            if let Ok(Some(moved)) = self.migrate_constructed() {
-                return moved.keys.get(&key).cloned().context("The restored deck went missing.");
-            }
-        }
-        Ok(key)
+        self.restore(id)?.keys.into_iter().next().context("No deck was restored.")
     }
 }

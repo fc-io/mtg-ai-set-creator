@@ -28,6 +28,7 @@ use anyhow::{Context as _, bail};
 
 use crate::attribution::AgentMark;
 
+mod followed;
 mod links;
 pub use links::{
     Held, InPlaceOf, LISTING, Listed, folders_in_links_place, held_folders, hold_line, holds, holds_written, listed,

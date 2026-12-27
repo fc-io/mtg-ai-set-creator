@@ -1,0 +1,79 @@
+//! A deck's versions go on through its moves and renames.
+use super::*;
+use crate::decks::DeckFile;
+use crate::play::{Library, deck_rel};
+
+fn versions(library: &Library, key: &str) -> Vec<String> {
+    let read = library.history().unwrap().file_versions(&mut FileLogs::default(), &[(deck_rel(key), 50)]);
+    assert_eq!(read[0].log.len(), read[0].count);
+    read[0].log.iter().map(|entry| entry.message.clone()).collect()
+}
+
+fn library() -> (tempfile::TempDir, Library) {
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::open(&dir.path().join("play")).unwrap();
+    library.new_format(&[], Some("F")).unwrap();
+    library.new_format(&[], Some("G")).unwrap();
+    (dir, library)
+}
+
+#[test]
+fn a_decks_versions_follow_it_through_folders_names_and_formats() {
+    let (_dir, library) = library();
+    let key = library.new_deck("F", "Burn [red]").unwrap();
+    let mut deck = library.deck(&key).unwrap();
+    deck.main = vec!["4 SWE:shock".into(), "4 SWE:bolt".into()];
+    library.save_deck_and_commit(&key, &deck).unwrap();
+    // Another of the same name elsewhere isn't mixed up with it.
+    let other = library.new_deck("G", "Burn [red]").unwrap();
+    let folder = library.new_folder("F/", "Aggro").unwrap();
+    let key = library.move_into(&key, false, &folder).unwrap().unwrap().to;
+    let folder = library.rename_folder_of_decks(&folder, "Fast").unwrap();
+    let key = library.rename_deck(&crate::play::rekey(&key, &folder.from, &folder.to), "Sligh").unwrap();
+    let id = library.archive_folder("F/Fast").unwrap().unwrap();
+    library.restore(&id).unwrap();
+    let key = library.move_into(&key, false, "G/").unwrap().unwrap().to;
+    assert_eq!(key, "G/Sligh");
+    assert_eq!(
+        versions(&library, &key),
+        [
+            "Move deck Sligh to format G",
+            "Restore folder Fast (1 deck)",
+            "Archive folder Fast",
+            "Rename deck Burn [red] to Sligh",
+            "Rename folder Aggro to Fast",
+            "Move deck Burn [red] to Aggro",
+            "Save deck Burn [red]",
+            "Create deck Burn [red]",
+        ]
+    );
+    assert_eq!(versions(&library, &other), ["Create deck Burn [red]"]);
+    // Each version's text, by the name it had then.
+    let history = library.history().unwrap();
+    let logs = history.file_versions(&mut FileLogs::default(), &[(deck_rel(&key), 50)]);
+    let text = |n: usize| {
+        let bytes = history.version_at(&logs[0].log[n].id, &deck_rel(&key)).unwrap();
+        bytes.map(|bytes| DeckFile::parse(&String::from_utf8(bytes).unwrap()).unwrap())
+    };
+    assert_eq!(text(0).unwrap().name, "Sligh");
+    assert_eq!(text(5).unwrap(), deck);
+    assert_eq!(text(7).unwrap().main_count(), 0);
+}
+
+#[test]
+fn a_new_deck_in_the_step_that_archived_another_isnt_that_one() {
+    let (_dir, library) = library();
+    let main = vec!["4 SWE:shock".into(), "4 SWE:bolt".into()];
+    let mut deck = DeckFile { main, ..DeckFile::default() };
+    library.new_deck_from("F", "Burn", &deck).unwrap();
+    deck.main = vec!["4 SWE:owl".into(), "4 SWE:island".into()];
+    let new = crate::play::PlayChange::NewDeck {
+        folder: "F".into(),
+        dir: String::new(),
+        name: "Birds".into(),
+        text: deck.to_toml(),
+    };
+    library.apply(&[crate::play::PlayChange::ArchiveDeck { key: "F/Burn".into() }, new]).unwrap();
+    library.commit(Some("Agent: swapped them")).unwrap();
+    assert_eq!(versions(&library, "F/Birds"), ["Agent: swapped them"]);
+}

@@ -83,12 +83,24 @@ impl History {
                     return versions.clone();
                 }
                 logs.reads += 1;
-                let log = self.file_log_as(file, 0, *limit, me.as_deref());
-                let count = self.file_count(file);
-                let read = log.is_ok() && count.is_ok();
-                let versions = FileVersions { log: log.unwrap_or_default(), count: count.unwrap_or_default() };
+                // A deck's, through the names it has had: those from before
+                // stay as they are, as the commits do.
+                let followed = super::followed::is_followed(file);
+                let (read, versions) = match followed {
+                    true => {
+                        let versions = self.followed_versions(file, *limit, me.as_deref());
+                        (versions.is_ok(), versions.unwrap_or_default())
+                    }
+                    false => {
+                        let log = self.file_log_as(file, 0, *limit, me.as_deref());
+                        let count = self.file_count(file);
+                        let read = log.is_ok() && count.is_ok();
+                        (read, FileVersions { log: log.unwrap_or_default(), count: count.unwrap_or_default() })
+                    }
+                };
                 // A pathspec with wildcards matches other files' commits too.
-                if known && read && !file.contains(['*', '?', '[', '\\']) && !file.starts_with(':') {
+                let own = followed || !file.contains(['*', '?', '[', '\\']) && !file.starts_with(':');
+                if known && read && own {
                     logs.files.insert(file.clone(), (*limit, versions.clone()));
                 }
                 versions
