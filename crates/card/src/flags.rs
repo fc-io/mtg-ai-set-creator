@@ -61,14 +61,20 @@ pub(crate) fn ser<S: Serializer>(flag: &Option<String>, ser: S) -> Result<S::Ok,
 /// in place when it has one (an older version's note), else added after
 /// the top-level fields.
 pub fn set_text(text: &str) -> anyhow::Result<String> {
-    let mut doc: DocumentMut = text.parse()?;
-    crate::face_edit::set_value(doc.as_table_mut(), FIELD, true);
-    let text = doc.to_string();
+    let text = flag_text(text)?;
     Card::from_toml(&text)?;
     Ok(text)
 }
 
-/// The card file `text` without its flag (as it was when it had none).
+/// [`set_text`] of any TOML file with a flag: a deck's too
+/// ([`crate::play::Library::flag_deck`]).
+pub(crate) fn flag_text(text: &str) -> anyhow::Result<String> {
+    let mut doc: DocumentMut = text.parse()?;
+    crate::face_edit::set_value(doc.as_table_mut(), FIELD, true);
+    Ok(doc.to_string())
+}
+
+/// The card (or deck) file `text` without its flag (as it was when it had none).
 pub fn clear_text(text: &str) -> anyhow::Result<String> {
     let mut doc: DocumentMut = text.parse()?;
     doc.as_table_mut().remove(FIELD);

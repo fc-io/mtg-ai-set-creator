@@ -281,6 +281,17 @@ impl Archive {
     /// file there. Its entry file is written last, so an entry half
     /// written is never listed; a failed one leaves nothing.
     pub fn keep_text(&self, rel: &str, text: &str, card: Option<String>) -> anyhow::Result<Entry> {
+        self.keep_texts(rel, text, &[], card)
+    }
+
+    /// [`Self::keep_text`] with other files (path and text) in its entry.
+    pub fn keep_texts(
+        &self,
+        rel: &str,
+        text: &str,
+        with: &[(String, String)],
+        card: Option<String>,
+    ) -> anyhow::Result<Entry> {
         let deleted_at = now();
         let (id, dir) = self.new_entry_dir(deleted_at)?;
         let entry = Entry {
@@ -290,12 +301,14 @@ impl Archive {
             kind: Kind::of(rel),
             card,
             fixups: Vec::new(),
-            with: Vec::new(),
+            with: with.iter().map(|(rel, _)| rel.clone()).collect(),
         };
         let result = (|| -> anyhow::Result<()> {
-            let file = dir.join(FILES_DIR).join(rel);
-            std::fs::create_dir_all(file.parent().context("no folder")?)?;
-            std::fs::write(&file, text)?;
+            for (rel, text) in std::iter::once((rel, text)).chain(with.iter().map(|(r, t)| (r.as_str(), t.as_str()))) {
+                let file = dir.join(FILES_DIR).join(rel);
+                std::fs::create_dir_all(file.parent().context("no folder")?)?;
+                std::fs::write(&file, text)?;
+            }
             std::fs::write(dir.join(ENTRY_FILE), toml::to_string(&entry)?)?;
             Ok(())
         })();

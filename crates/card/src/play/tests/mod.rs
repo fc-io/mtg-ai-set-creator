@@ -10,6 +10,7 @@ mod formats;
 mod games;
 mod migrate;
 mod repos;
+mod reviews;
 mod set_files;
 mod sets;
 mod share;

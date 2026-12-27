@@ -159,3 +159,19 @@ fn archiving_a_card_takes_its_thread_and_restore_brings_it_back() {
     archive.finish_restore(&plan).unwrap();
     assert_eq!(thread_of(root, &angel).len(), 2);
 }
+
+/// An archived card's thread leaves its folder empty: a card renamed to
+/// that name still brings its own thread; a folder with comments stays.
+#[test]
+fn an_emptied_thread_folder_is_no_thread() {
+    let dir = set(&["serra_angel", "island"]);
+    let root = dir.path();
+    let island = root.join("card/island.toml");
+    write(root, &island, &anna(), "Which plane?", NOON, Kind::Comment).unwrap();
+    std::fs::create_dir_all(root.join("reviews/swamp")).unwrap();
+    let to_swamp = [("island".to_string(), "swamp".to_string())];
+    assert_eq!(follow_ids(root, &to_swamp), [(root.join("reviews/island"), root.join("reviews/swamp"))]);
+    write_in(root, &root.join("reviews/forest"), &anna(), "Mine", NOON, Kind::Comment).unwrap();
+    assert!(follow_ids(root, &[("swamp".to_string(), "forest".to_string())]).is_empty());
+    assert!(root.join("reviews/swamp").is_dir());
+}

@@ -222,6 +222,15 @@ pub struct DeckFile {
     /// played nor in the sideboard. Lines as `main`'s.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub interest: Vec<String>,
+    /// Flagged for review, as a card's `flag` ([`crate::flags`]): `Some("")`
+    /// for `flag = true`. Never a card of the deck, and no game sees it.
+    #[serde(
+        default,
+        deserialize_with = "crate::flags::de",
+        serialize_with = "crate::flags::ser",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub flag: Option<String>,
     #[serde(default, skip_serializing_if = "Basics::is_empty")]
     pub basics: Basics,
     /// Ordinary basic lands in the sideboard, as `basics` in the main deck.
@@ -274,6 +283,11 @@ impl Part {
 impl DeckFile {
     pub fn named(name: impl Into<String>) -> Self {
         DeckFile { name: name.into(), ..DeckFile::default() }
+    }
+
+    /// Whether the deck is flagged for review.
+    pub fn is_flagged(&self) -> bool {
+        self.flag.is_some()
     }
 
     pub fn parse(text: &str) -> Result<DeckFile> {

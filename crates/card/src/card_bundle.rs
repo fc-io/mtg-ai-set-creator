@@ -67,10 +67,13 @@ pub fn describe(files: &[String]) -> String {
 pub fn describe_files(files: &[String]) -> String {
     let comments = files.iter().filter(|f| crate::reviews::is_comment_file(f)).count();
     let art = files.iter().filter(|f| crate::archive::Kind::of(f) == crate::archive::Kind::Art).count();
-    let parts = files.len() - art - comments;
+    // Of a folder of constructed decks.
+    let decks = files.iter().filter(|f| crate::play::key_of_rel(f).is_some()).count();
+    let parts = files.len() - art - comments - decks;
     let plural = |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut kinds: Vec<String> = [
         (art, "art version", "art versions"),
+        (decks, "deck", "decks"),
         (parts, "part override", "part overrides"),
         (comments, "review comment", "review comments"),
     ]

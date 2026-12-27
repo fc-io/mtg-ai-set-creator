@@ -25,6 +25,10 @@
 //! `reviews/<file stem>` ([`index`]); renames and moves take it along
 //! ([`follow_ids`]), archiving a card takes it with the card ([`files`]).
 //!
+//! A constructed deck has a thread too, beside its format's `decks/`:
+//! `<format>/reviews/<deck file's name>/`, in the same files
+//! ([`crate::play::thread_folder`]); `card::play` takes it along with the deck.
+//!
 //! Whether a card is open for review is its `flag` ([`crate::flags`]): a
 //! card with a thread but no flag is resolved. Writing a comment on a card
 //! that isn't flagged flags it (`flag = true`; the app does that).
@@ -43,6 +47,9 @@ pub const DIR: &str = "reviews";
 /// [`PREVIEW_COMMENTS`] comments, [`PREVIEW_CHARS`] characters at most.
 pub const PREVIEW_COMMENTS: usize = 2;
 pub const PREVIEW_CHARS: usize = 140;
+
+/// Who the agent's notes are by in a thread (no login).
+pub const AGENT_AUTHOR: &str = "Agent";
 
 /// One comment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -199,18 +206,16 @@ pub fn thread_dir(root: &Path, id: &str) -> PathBuf {
     id.split('/').filter(|part| !part.is_empty()).fold(dir(root), |dir, part| dir.join(part))
 }
 
-/// Whether `rel` (relative to the set, with `/`) is a comment file.
+/// Whether `rel` (relative to the set, or to the Play library for a
+/// deck's, with `/`) is a comment file.
 pub fn is_comment_file(rel: &str) -> bool {
-    rel.starts_with(&format!("{DIR}/")) && rel.ends_with(".md")
+    (rel.starts_with(&format!("{DIR}/")) && rel.ends_with(".md")) || crate::play::deck_of_comment(rel).is_some()
 }
 
 /// The comments in the folder `folder`, oldest first (by time, then file).
 fn read_folder(root: &Path, folder: &Path) -> Vec<Comment> {
-    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
-    let mut comments: Vec<Comment> = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "md"))
+    let mut comments: Vec<Comment> = comment_files(folder)
+        .into_iter()
         .filter_map(|path| {
             let mut comment = parse(&std::fs::read_to_string(&path).ok()?);
             comment.file = crate::paths::rel(root, &path);
@@ -267,10 +272,13 @@ pub fn index(root: &Path) -> HashMap<PathBuf, Vec<Comment>> {
 }
 
 /// The thread folder of the card file `path`: the one it has, else where
-/// its first comment goes (`reviews/<id>`).
+/// its first comment goes (`reviews/<id>`). A constructed deck's is
+/// in its format ([`crate::play::thread_folder`]).
 pub fn folder_of(root: &Path, path: &Path) -> Option<PathBuf> {
     let ids = card_ids::ids(root);
-    let card = ids.iter().find(|card| card.path == path)?;
+    let Some(card) = ids.iter().find(|card| card.path == path) else {
+        return crate::play::thread_folder(root, path);
+    };
     let existing = [card.id.as_str(), card.rel.as_str(), card.stem()]
         .into_iter()
         .map(|id| thread_dir(root, id))
@@ -349,15 +357,51 @@ pub fn follow_ids(root: &Path, changes: &[(String, String)]) -> Vec<(PathBuf, Pa
     let mut moved = Vec::new();
     for (old, new) in changes {
         let (from, to) = (thread_dir(root, old), thread_dir(root, new));
-        if from == to || !from.is_dir() || to.exists() {
-            continue;
-        }
-        if crate::moves::move_path(&from, &to).is_ok() {
+        if move_thread(&from, &to) {
             remove_empty_parents(&from, &dir(root));
             moved.push((from, to));
         }
     }
     moved
+}
+
+/// Moves the comments in the thread folder `from` to `to`; whether it
+/// did. A thread whose new place has comments stays; a folder left empty
+/// there (its comments went into the archive) is no thread. Only the
+/// comments move: `red/bolt`'s thread is a folder in `red`'s. A name that
+/// differs only in case is the same folder on some disks.
+pub(crate) fn move_thread(from: &Path, to: &Path) -> bool {
+    let files = comment_files(from);
+    if from == to || files.is_empty() {
+        return false;
+    }
+    if to.exists() && from.canonicalize().ok() == to.canonicalize().ok() {
+        return crate::links::rename(from, to).is_ok();
+    }
+    if !comment_files(to).is_empty() || crate::links::create_dir_all(to).is_err() {
+        return false;
+    }
+    for (ix, file) in files.iter().enumerate() {
+        let place = |file: &Path| to.join(file.file_name().unwrap_or_default());
+        if crate::links::rename(file, &place(file)).is_err() {
+            // Back, so that the thread is whole in one place.
+            for done in &files[..ix] {
+                crate::links::rename(&place(done), done).ok();
+            }
+            return false;
+        }
+    }
+    crate::links::remove_dir(from).ok();
+    true
+}
+
+/// The comment files right in the thread folder `folder`.
+pub(crate) fn comment_files(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    let mut files: Vec<PathBuf> =
+        entries.filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "md")).collect();
+    files.sort();
+    files
 }
 
 /// Removes `path`'s empty parent folders up to (not including) `stop`.

@@ -216,6 +216,9 @@ impl Library {
             let name = || self.format(folder).map_or_else(|_| folder.to_owned(), |format| format.name);
             return Some(if exists { format!("Change format {}", name()) } else { format!("Delete format {folder}") });
         }
+        if let Some(key) = super::deck_of_comment(rel) {
+            return Some(format!("Comment on deck {}", self.deck_name(&self.deck_by_id(&key))));
+        }
         let key = key_of_rel(rel)?;
         Some(match exists {
             true => format!("Save deck {}", self.deck_name(&key)),

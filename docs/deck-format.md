@@ -167,6 +167,28 @@ Written, a deck's cards go by the names and set codes that
 and a Sideboard heading and the printings Cockatrice can read; neither it
 nor a `.cod` has the cards of interest.
 
+## Flag and review thread
+
+- **`flag`**: `flag = true` on a deck flagged for review, as on a card
+  ([Flags](card-format.md#flags)). It isn't a card of the deck, no game
+  or bot is told of it, and a deck without it is written as before.
+- **The review thread** is a file per comment in the format's `reviews/`,
+  beside `decks/`, in the cards' format
+  ([Review threads](card-format.md#review-threads)):
+
+```text
+formats/<format>/reviews/<deck>/<UTC date>-<UTC time>-<login>.md
+formats/SWE + NOR/reviews/Burn/20261206-154300-fredrik.md
+```
+
+`<deck>` is the deck's id, made as a card's: its file's name without
+`.toml`, or its path in `decks/` (`aggro/Burn`) when decks in two folders
+have that name, in any case. The threads follow their decks' ids, whatever
+Play Mode does to a deck, and are recorded in the history with them
+("Comment on deck Burn"). In code: `card::play::reviews`
+(`thread_folder`, `Library::follow_threads`, `Library::flag_deck`) on
+`card::reviews`.
+
 ## What else
 
 Fields this version doesn't know, in the deck or in `[layout]`, are kept

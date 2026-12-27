@@ -391,10 +391,11 @@ impl Library {
     }
 
     /// Every file of a format's folder the library records: its
-    /// `format.toml` and its decks, relative to the library.
+    /// `format.toml`, its decks and their review threads, relative to the
+    /// library.
     fn format_files(&self, folder: &str) -> Vec<String> {
         let decks = files::stems(&self.format_dir(folder)).into_iter().map(|stem| deck_rel(&deck_key(folder, &stem)));
-        std::iter::once(Self::format_rel(folder)).chain(decks).collect()
+        std::iter::once(Self::format_rel(folder)).chain(decks).chain(self.format_comments(folder)).collect()
     }
 
     /// Renames the format, and its folder after it (so its decks' keys
@@ -484,9 +485,17 @@ impl Library {
                 // Copies: the files stay with its repository.
                 true => {
                     let bytes = std::fs::read(self.root.join(&rel)).with_context(|| format!("Can't read {rel}"))?;
-                    archive.keep_text(&rel, &String::from_utf8_lossy(&bytes), Some(name))?;
+                    let comments = key_of_rel(&rel).map(|key| self.thread_files(&key)).unwrap_or_default();
+                    let read = |rel: String| Some((std::fs::read_to_string(self.root.join(&rel)).ok()?, rel));
+                    let comments: Vec<_> =
+                        comments.into_iter().filter_map(read).map(|(text, rel)| (rel, text)).collect();
+                    archive.keep_texts(&rel, &String::from_utf8_lossy(&bytes), &comments, Some(name))?;
                 }
-                false => drop(archive.archive(&rel, Some(name), Vec::new())?),
+                // With its review thread.
+                false => match key_of_rel(&rel) {
+                    Some(key) => touched.extend(self.archive_deck(&key, name)?.1),
+                    None => drop(archive.archive(&rel, Some(name), Vec::new())?),
+                },
             }
             touched.push(rel);
         }
@@ -578,10 +587,10 @@ impl Library {
         named(&|stem| stem == key).or_else(|| named(&|stem| files::base_of(stem) == key)).cloned()
     }
 
-    /// Moves a deck to another format, into its `decks/` itself (as its
-    /// file name there, or a free one); committed as "Move deck … to format …". Its new key.
+    /// Moves a deck and its review thread to another format, into its
+    /// `decks/` itself (as its file name there, or a free one); committed as "Move deck … to format …". Its new key.
     pub fn move_deck(&self, key: &str, to: &str) -> Result<String> {
-        let (from_root, stem) = self.deck_place(key)?;
+        let (_, stem) = self.deck_place(key)?;
         let target = self.format(to)?;
         ensure!(target.error.is_none(), "The format {} doesn't read: fix its {FORMAT_FILE} first.", target.name);
         if split_key(key).is_some_and(|(folder, _)| folder == to) {
@@ -597,15 +606,11 @@ impl Library {
         };
         let new_key = deck_key(to, &new_stem);
         crate::links::create_dir_all(&to_root.join(files::DIR))?;
-        let (from, dest) = (files::path(&from_root, &stem), files::path(&to_root, &new_stem));
-        ensure!(!dest.exists(), "{} is already there.", deck_rel(&new_key));
+        ensure!(!files::path(&to_root, &new_stem).exists(), "{} is already there.", deck_rel(&new_key));
         // As it was before, so that the move alone is its next version.
         self.record(&format!("Save deck {}", shown(&deck, &stem)), &[deck_rel(key)]);
-        std::fs::rename(&from, &dest).with_context(|| format!("Can't move {}", deck_rel(key)))?;
-        self.record_move(
-            &format!("Move deck {} to format {}", shown(&deck, &stem), target.name),
-            &[(deck_rel(key), deck_rel(&new_key))],
-        );
+        let moves = self.move_deck_files(key, &new_key).with_context(|| format!("Can't move {}", deck_rel(key)))?;
+        self.record_move(&format!("Move deck {} to format {}", shown(&deck, &stem), target.name), &moves);
         Ok(new_key)
     }
 

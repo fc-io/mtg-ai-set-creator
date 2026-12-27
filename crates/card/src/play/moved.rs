@@ -84,7 +84,11 @@ impl Library {
         let across = moves.first().and_then(|(from, to)| Some((place(from)?.0, place(to)?.0)));
         if let Some((from, to)) = across.filter(|(from, to)| from != to) {
             let inside = |rel: &str| place(rel).map(|(_, file)| file.to_owned());
-            let files: Vec<Moving> = moves.iter().filter_map(|(old, new)| Some((inside(old)?, inside(new)?))).collect();
+            // Not what only made room in one of them (a review thread).
+            let crossed = moves.iter().filter(|(old, new)| {
+                place(old).is_some_and(|(at, _)| at == from) && place(new).is_some_and(|(at, _)| at == to)
+            });
+            let files: Vec<Moving> = crossed.filter_map(|(old, new)| Some((inside(old)?, inside(new)?))).collect();
             if let Err(err) = self.bring_past(from, to, &files, message) {
                 eprintln!(
                     "mtg-ai-set-creator: Play library history ({message}): without the earlier versions: {err:#}"

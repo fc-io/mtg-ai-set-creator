@@ -213,11 +213,12 @@ impl Library {
             return self.move_folder_files(from, &to, &format!("Move folder {} to {place}", shown(from))).map(Some);
         }
         let message = format!("Move deck {} to {place}", self.deck_name(from));
-        let (old, new) = (self.own_file(&deck_rel(from))?, self.own_file(&deck_rel(&to))?);
+        self.own_file(&deck_rel(from))?;
+        self.own_file(&deck_rel(&to))?;
         // As it was before, so that the move alone is its next version.
         self.record(&format!("Save deck {}", self.deck_name(from)), &[deck_rel(from)]);
-        std::fs::rename(&old, &new).with_context(|| format!("Can't move {}", deck_rel(from)))?;
-        self.record_move(&message, &[(deck_rel(from), deck_rel(&to))]);
+        let moves = self.move_deck_files(from, &to).with_context(|| format!("Can't move {}", deck_rel(from)))?;
+        self.record_move(&message, &moves);
         Ok(Some(Moved { from: from.to_owned(), to }))
     }
 
@@ -233,10 +234,14 @@ impl Library {
             let before = self.files_in(from)?;
             ensure!(before.iter().all(fits), "{} would be too many folders deep", shown(from));
             self.record(&format!("Save the decks in {}", shown(from)), &before);
+            let mut formats: Vec<&str> = [from, to].iter().filter_map(|key| Some(split_key(key)?.0)).collect();
+            formats.dedup();
+            let threads = self.threads(&formats);
             crate::links::rename(&old, &new).with_context(|| format!("Can't move the folder {}", shown(from)))?;
+            let follow = self.follow_threads(threads, &[(old, new)], &[]);
             let (old, new) = (folder_rel(from), folder_rel(to));
             let moved = |rel: String| Some((rel.clone(), format!("{new}{}", rel.strip_prefix(&old)?)));
-            let moves: Vec<(String, String)> = before.into_iter().filter_map(moved).collect();
+            let moves: Vec<(String, String)> = before.into_iter().filter_map(moved).chain(follow).collect();
             self.record_move(message, &moves);
         }
         Ok(Moved { from: from.to_owned(), to: to.to_owned() })
@@ -268,7 +273,8 @@ impl Library {
         Ok(out.iter().map(|path| crate::paths::rel(&self.root, path)).collect())
     }
 
-    /// Moves the folder `key` into the library's archive, its files as one
+    /// Moves the folder `key` into the library's archive, its files and its
+    /// decks' review threads as one
     /// entry called "Aggro (2 decks)" ([`Self::restore`] brings them all
     /// back), committed as "Archive folder Aggro"; an empty one is only
     /// removed. The entry's id, if it made one.
@@ -278,7 +284,10 @@ impl Library {
         let mut rels = self.files_in(key)?;
         // Named after a deck, as the archive lists decks.
         rels.sort_by_key(|rel| key_of_rel(rel).is_none());
-        let decks = rels.iter().filter(|rel| key_of_rel(rel).is_some()).count();
+        let keys: Vec<String> = rels.iter().filter_map(|rel| key_of_rel(rel)).collect();
+        let decks = keys.len();
+        rels.extend(keys.iter().flat_map(|key| self.thread_files(key)));
+        let threads = self.threads(&split_key(key).map(|(format, _)| format).into_iter().collect::<Vec<_>>());
         let mut id = None;
         if let Some((first, rest)) = rels.split_first() {
             let count = if decks == 1 { "1 deck".to_owned() } else { format!("{decks} decks") };
@@ -288,6 +297,10 @@ impl Library {
         // Nothing is left in it but hidden files (`.DS_Store`).
         ensure!(self.files_in(key)?.is_empty(), "The folder {} got more files meanwhile", shown(key));
         crate::links::remove_dir_all(&dir).with_context(|| format!("Can't remove the folder {}", shown(key)))?;
+        for comment in rels.iter().filter(|rel| super::deck_of_comment(rel).is_some()) {
+            self.drop_empty(self.root.join(comment).parent().unwrap_or(&dir));
+        }
+        rels.extend(super::reviews::both(self.follow_threads(threads, &[], &[])));
         self.record(&format!("Archive folder {}", shown(key)), &rels);
         Ok(id)
     }
@@ -301,7 +314,12 @@ impl Library {
             .and_then(|id| archive.entry(id))
             .filter(is_deck_entry)
             .context("That deck isn't among the deleted ones.")?;
-        let plan = archive.plan_restore(&entry, |_| None);
+        if let Some((format, _)) = super::place(&entry.original) {
+            // Its format, deleted since, with its earlier versions.
+            self.bring_back(format);
+        }
+        let mut plan = archive.plan_restore(&entry, |_| None);
+        let moved = self.plan_threads(&entry, &mut plan);
         let targets: Vec<String> =
             std::iter::once(&plan.target).chain(plan.with.iter().map(|(_, target)| target)).cloned().collect();
         for target in &targets {
@@ -312,13 +330,10 @@ impl Library {
             }
         }
         let format = targets[0].strip_prefix(FORMATS_DIR).and_then(|rest| rest.strip_prefix('/')?.split('/').next());
-        if let Some(format) = format {
-            // Its format, deleted since, with its earlier versions.
-            self.bring_back(format);
-        }
         archive.finish_restore(&plan)?;
         let keys: Vec<String> = targets.iter().filter_map(|target| key_of_rel(target)).collect();
         let mut touched = targets.clone();
+        touched.extend(moved);
         if let Some(format) = format {
             // Its format, deleted since: back too.
             touched.extend(self.ensure_format(format)?);

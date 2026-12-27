@@ -18,7 +18,7 @@ use crate::decks::{self as files, DeckFile, MAX_NAME, Part};
 use crate::mana::{self, ManaColor};
 
 /// What [`files::read`] reads of a deck at most.
-const MAX_BYTES: u64 = 1 << 20;
+pub(super) const MAX_BYTES: u64 = 1 << 20;
 
 /// What [`Library::save_deck_checked`] did.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +51,8 @@ pub struct DeckSummary {
     /// line for each set it names whose cards can't be read (unknown or
     /// missing), in place of a line per card.
     pub hints: Vec<String>,
+    /// Flagged for review.
+    pub flagged: bool,
     /// Why the file doesn't read; everything else is then empty.
     pub error: Option<String>,
 }
@@ -105,6 +107,7 @@ impl DeckSummary {
             colors: colors.into_iter().collect(),
             spells,
             hints,
+            flagged: deck.is_flagged(),
             error: None,
         }
     }
@@ -260,13 +263,24 @@ impl Library {
         let key = self.free_key(folder, dir, &name)?;
         let mut deck = deck.clone();
         deck.name = name.clone();
-        self.save_deck(&key, &deck)?;
-        self.record(&format!("Create deck {name}"), &[deck_file(&key)]);
+        let touched = self.add_deck(folder, &key, &deck)?;
+        self.record(&format!("Create deck {name}"), &touched);
         Ok((key, deck.as_written()))
     }
 
+    /// Writes the new deck `key` of the format `folder`, uncommitted; the
+    /// files that changed: a thread may follow its deck's id
+    /// ([`Self::follow_threads`]).
+    pub(super) fn add_deck(&self, folder: &str, key: &str, deck: &DeckFile) -> Result<Vec<String>> {
+        let threads = self.threads(&[folder]);
+        self.save_deck(key, deck)?;
+        let mut touched = vec![deck_file(key)];
+        touched.extend(super::reviews::both(self.follow_threads(threads, &[], &[])));
+        Ok(touched)
+    }
+
     /// Gives the deck a new name, and its file a stem after it (so its key
-    /// changes), committed. Its key now.
+    /// changes), its review thread following, committed. Its key now.
     pub fn rename_deck(&self, key: &str, name: &str) -> Result<String> {
         let name = clean_name(name)?;
         let mut deck = self.deck(key)?;
@@ -288,17 +302,20 @@ impl Library {
         // Written in place, then renamed: a new name differing only in case
         // is the same file on a disk that ignores case.
         self.save_deck(key, &deck)?;
+        let mut touched = vec![deck_file(key), deck_file(&new_key)];
         if new_key != key {
-            let (_, new_stem) = self.deck_place(&new_key)?;
-            std::fs::rename(files::path(&root, &stem), files::path(&root, &new_stem))
+            let moves = self
+                .move_deck_files(key, &new_key)
                 .with_context(|| format!("Can't rename {} after the deck", deck_file(key)))?;
+            touched.extend(super::reviews::both(moves));
         }
-        self.record(&format!("Rename deck {old} to {name}"), &[deck_file(key), deck_file(&new_key)]);
+        self.record(&format!("Rename deck {old} to {name}"), &touched);
         Ok(new_key)
     }
 
     /// A copy of the deck called `name`, in a file of its own beside it,
-    /// committed; the copy's key.
+    /// committed; the copy's key. Its flag is copied, its review thread
+    /// isn't: as a duplicated card's.
     pub fn duplicate_deck(&self, key: &str, name: &str) -> Result<String> {
         let name = clean_name(name)?;
         let mut deck = self.deck(key)?;
@@ -306,21 +323,21 @@ impl Library {
         deck.name = name.clone();
         let (folder, stem) = split_key(key).context("Only a format's deck can be duplicated.")?;
         let copy = self.free_key(folder, files::dir_of(stem), &name)?;
-        self.save_deck(&copy, &deck)?;
-        self.record(&format!("Duplicate deck {old} as {name}"), &[deck_file(&copy)]);
+        let touched = self.add_deck(folder, &copy, &deck)?;
+        self.record(&format!("Duplicate deck {old} as {name}"), &touched);
         Ok(copy)
     }
 
-    /// Moves the deck's file into the library's archive, committed as
+    /// Moves the deck's file, with its review thread, into the library's
+    /// archive, committed as
     /// "Delete deck Burn"; the archive entry's id, for [`Self::restore_deck`].
     pub fn delete_deck(&self, key: &str) -> Result<String> {
         let (root, stem) = self.deck_place(key)?;
         let file = files::path(&root, &stem);
         ensure!(files::stem_of(&root, &file).as_deref() == Some(stem.as_str()), "Invalid deck file name: {key}");
         let name = self.deck_name(key);
-        let rel = deck_file(key);
-        let entry = Archive::new(&self.root).archive(&rel, Some(name.clone()), Vec::new())?;
-        self.record(&format!("Delete deck {name}"), &[rel]);
+        let (entry, touched) = self.archive_deck(key, name.clone())?;
+        self.record(&format!("Delete deck {name}"), &touched);
         Ok(entry.id)
     }
 
@@ -366,7 +383,7 @@ impl Library {
         Archive::new(&self.root).list().into_iter().filter(super::folders::is_deck_entry).collect()
     }
 
-    /// Puts a deleted deck back (under a free stem, `burn_2`, when another
+    /// Puts a deleted deck and its review thread back (under a free stem, `burn_2`, when another
     /// deck took its own), committed; its key. A deck of a format deleted
     /// since comes back in a format named after its folder; one from
     /// before formats, into the format the old decks moved to.

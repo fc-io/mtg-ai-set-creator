@@ -65,6 +65,11 @@ pub enum DeckOp {
     Notes {
         text: String,
     },
+    /// Flags the deck for review, with a note for its thread ("" for
+    /// none), or clears its flag (`None`).
+    Flag {
+        note: Option<String>,
+    },
 }
 
 /// The stack a [`DeckOp`]'s `card` names.
@@ -122,6 +127,11 @@ impl DeckOp {
                 deck.notes = text.clone();
                 Ok(())
             }
+            // The note goes into the thread as the deck is written.
+            DeckOp::Flag { note } => {
+                deck.flag = note.clone();
+                Ok(())
+            }
         }
     }
 
@@ -132,7 +142,7 @@ impl DeckOp {
             | DeckOp::Remove { card, .. }
             | DeckOp::Set { card, .. }
             | DeckOp::Move { card, .. } => Some(card),
-            DeckOp::Notes { .. } => None,
+            DeckOp::Notes { .. } | DeckOp::Flag { .. } => None,
         }
     }
 }
@@ -389,16 +399,18 @@ impl Library {
                 let (sets, _) = self.sets();
                 let folder = split_key(&key).map(|(folder, _)| folder.to_owned()).unwrap_or_default();
                 let codes = self.format(&folder).map(|format| format.sets).unwrap_or_default();
-                let Ready { before, old, new } = self.ready(&sets, &codes, &key, rename.as_deref(), ops)?;
+                let Ready { before, old, mut new } = self.ready(&sets, &codes, &key, rename.as_deref(), ops)?;
+                let note = if new.flag == old.flag { None } else { new.take_flag_note() };
                 if old == new {
-                    return Ok(());
+                    return note.map_or(Ok(()), |note| self.agent_note(&key, &note));
                 }
                 if new.name != old.name {
                     let (root, stem) = self.deck_place(&key)?;
                     let to = deck_key(&folder, &deck_stem_for(&root, files::dir_of(&stem), &new.name, Some(&stem)));
                     if to != key {
-                        let (from, dest) = (self.own_file(&deck_rel(&key))?, self.own_file(&deck_rel(&to))?);
-                        std::fs::rename(from, dest)
+                        self.own_file(&deck_rel(&key))?;
+                        self.own_file(&deck_rel(&to))?;
+                        self.move_deck_files(&key, &to)
                             .with_context(|| format!("Can't rename {} after the deck", deck_rel(&key)))?;
                         done.push(Done::Renamed { from: deck_rel(&key), to: deck_rel(&to) });
                         key = to;
@@ -408,15 +420,22 @@ impl Library {
                     DeckSave::Saved => done.push(Done::Updated { file: deck_rel(&key), before }),
                     _ => bail!("{} was changed elsewhere meanwhile. Ask again.", deck_rel(&key)),
                 }
+                if let Some(note) = note {
+                    self.agent_note(&key, &note)?;
+                }
             }
             PlayChange::NewDeck { folder, dir, name, text } => {
                 let folder = folders.get(folder).unwrap_or(folder);
                 let mut deck = DeckFile::parse(text)?;
                 deck.name = clean_name(name)?;
+                let note = deck.take_flag_note();
                 let key = self.free_key(folder, dir, &deck.name)?;
                 self.own_file(&deck_rel(&key))?;
-                self.save_deck(&key, &deck)?;
+                self.add_deck(folder, &key, &deck)?;
                 done.push(Done::Created { file: deck_rel(&key) });
+                if let Some(note) = note {
+                    self.agent_note(&key, &note)?;
+                }
             }
         }
         Ok(())
@@ -430,7 +449,10 @@ impl Library {
             (None, Some(folder)) => self.format(folder).map_or_else(|_| folder.to_owned(), |format| format.name),
             (None, None) => rel.to_owned(),
         };
-        let entry = Archive::new(&self.root).archive(rel, Some(name), Vec::new())?;
+        let entry = match key_of_rel(rel) {
+            Some(key) => self.archive_deck(&key, name)?.0,
+            None => Archive::new(&self.root).archive(rel, Some(name), Vec::new())?,
+        };
         Ok(Done::Archived { file: rel.to_owned(), entry: entry.id })
     }
 
@@ -490,9 +512,12 @@ impl Library {
                 ensure!(now.exists(), "{to} isn't there any more, so it isn't renamed back");
                 let same = back.exists() && from.eq_ignore_ascii_case(to);
                 ensure!(!back.exists() || same, "{from} is another one's by now, so {to} keeps its name");
-                match key_of_rel(from) {
-                    Some(_) => std::fs::rename(&now, &back).with_context(|| format!("Can't rename {to} back"))?,
-                    None => self.rename_folder(folder_name(to), folder_name(from))?,
+                match (key_of_rel(to), key_of_rel(from)) {
+                    (Some(now), Some(back)) => self
+                        .move_deck_files(&now, &back)
+                        .map(drop)
+                        .with_context(|| format!("Can't rename {to} back"))?,
+                    _ => self.rename_folder(folder_name(to), folder_name(from))?,
                 }
                 Ok(Done::Renamed { from: to.clone(), to: from.clone() })
             }
@@ -503,16 +528,11 @@ impl Library {
                     Some(entry.as_str()).filter(|id| super::decks::plain_id(id)).and_then(|id| archive.entry(id));
                 let entry = entry.with_context(|| format!("{file} isn't in the archive any more"))?;
                 ensure!(entry.original == *file, "{file} isn't that archived file");
-                let plan = archive.plan_restore(&entry, |_| None);
-                self.own_file(&plan.target)?;
-                if let Some((folder, _)) = super::place(&plan.target) {
-                    self.bring_back(folder);
-                }
-                archive.finish_restore(&plan)?;
-                if let Some((folder, _)) = key_of_rel(&plan.target).as_deref().and_then(split_key) {
+                let (target, _) = self.restore_entry(&archive, &entry)?;
+                if let Some((folder, _)) = key_of_rel(&target).as_deref().and_then(split_key) {
                     self.ensure_format(folder)?;
                 }
-                Ok(Done::Created { file: plan.target.clone() })
+                Ok(Done::Created { file: target })
             }
         }
     }

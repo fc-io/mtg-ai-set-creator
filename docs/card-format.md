@@ -665,6 +665,8 @@ Too strong at 3 mana? Maybe {3}{W}{W}.
   (`flag = true`); Resolve clears the flag and leaves "@fredrik resolved",
   Reopen sets `flag = true` and leaves "@fredrik reopened"; every comment
   stays.
+- A constructed deck has the same, in its format's folder
+  ([deck-format.md](deck-format.md#flag-and-review-thread)).
 - In code: `card::reviews` (the format, `thread_of`, `index`, `write`,
   `follow_ids`, `files`, `latest`). Archiving a whole folder of cards
   leaves their threads.

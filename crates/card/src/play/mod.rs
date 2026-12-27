@@ -11,6 +11,8 @@
 //! - `formats/<folder>/decks/<stem>.toml`: its decks ([`crate::decks`]),
 //!   naming cards by set code (`4 SWE:shock`), in folders of any depth
 //!   (`decks/Aggro/Burn.toml`);
+//! - `formats/<folder>/reviews/<deck>/<comment>.md`: a deck's review
+//!   thread ([`crate::reviews`]);
 //! - `games/<id>.json`: constructed games ([`crate::game::store`]);
 //! - `sets.toml`: the sets Play Mode knows, by code, and its choices
 //!   ([`Sets`]);
@@ -52,6 +54,7 @@ mod migrate;
 mod moved;
 mod pool;
 mod repos;
+mod reviews;
 mod set_files;
 mod sets;
 mod share;
@@ -79,6 +82,7 @@ pub use games::{ConstructedSeat, merge_keywords};
 pub use migrate::Migrated;
 pub use pool::{Pool, PoolCard, PoolStamp};
 pub use repos::{Busy, busy, place};
+pub use reviews::{deck_of_comment, thread_folder};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
 
@@ -260,9 +264,11 @@ impl Library {
                 .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)))
     }
 
-    /// Whether `rel` is a format's `format.toml` or deck.
+    /// Whether `rel` is a format's `format.toml`, a deck of it or a deck's comment.
     fn is_format_file(&self, rel: &str) -> bool {
-        format_of_rel(rel).is_some() || key_of_rel(rel).is_some_and(|key| split_key(&key).is_some())
+        format_of_rel(rel).is_some()
+            || key_of_rel(rel).is_some_and(|key| split_key(&key).is_some())
+            || deck_of_comment(rel).is_some()
     }
 
     /// A commit message for changes to the library's `files`.
