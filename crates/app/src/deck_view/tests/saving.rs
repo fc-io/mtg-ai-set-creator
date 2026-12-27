@@ -172,7 +172,7 @@ fn a_copy_that_cant_be_written_leaves_nothing_and_keeps_the_edits_here(cx: &mut 
     let b = other_app(cx, &fixture, &stem);
     let root = fixture.library.format_dir("Mixed");
     // The copy's file can't be written (`project::refuse_writes`).
-    let copy = card::play::deck_stem_for(&root, "Burn (your version)", None);
+    let copy = card::play::deck_stem_for(&root, "", "Burn (your version)", None);
     let blocker = card::project::refuse_writes(&decks::path(&root, &copy));
     let before = decks::stems(&root);
     let (open, _) = conflict(cx, &a, &b);

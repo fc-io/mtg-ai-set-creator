@@ -1,5 +1,7 @@
 //! Constructed decks: `decks/<stem>.toml` in a set (or in any folder of
 //! decks that belongs to no set), written by hand or by the deck builder.
+//! A stem is a path: `decks/` has subfolders at any depth (`Aggro/Burn`,
+//! `decks_files.rs`), which only sort the decks.
 //! A deck names cards by id ([`crate::card_ids`]) with a count in front, as
 //! a print run's lists do (`4 shock`); a card of another set carries that
 //! set's code (`2 SWE:shock`); and it may add ordinary basic lands.
@@ -613,71 +615,12 @@ pub fn basic_name(index: usize) -> &'static str {
     BASICS[index % BASICS.len()]
 }
 
-fn check_stem(stem: &str) -> Result<()> {
-    ensure!(
-        !stem.is_empty()
-            && stem.len() <= 96
-            && !stem.starts_with('.')
-            && !stem.contains(['/', '\\', ':', '\0'])
-            && stem != ".."
-            && stem.trim() == stem,
-        "Invalid deck file name: {stem}"
-    );
-    ensure!(!crate::platform::is_device_name(stem), "Reserved deck file name: {stem}");
-    Ok(())
-}
-
-/// `<set>/decks/<stem>.toml`.
-pub fn path(root: &Path, stem: &str) -> PathBuf {
-    root.join(DIR).join(format!("{stem}.toml"))
-}
-
-/// The deck a path in the set is, if it is one.
-pub fn stem_of(root: &Path, file: &Path) -> Option<String> {
-    let rel = file.strip_prefix(root.join(DIR)).ok()?;
-    let name = rel.to_str()?.strip_suffix(".toml")?;
-    check_stem(name).ok().map(|()| name.to_owned())
-}
-
-/// The set's deck files by stem, sorted.
-pub fn stems(root: &Path) -> Vec<String> {
-    let mut stems: Vec<String> = std::fs::read_dir(root.join(DIR))
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| stem_of(root, &entry.ok()?.path()))
-        .collect();
-    stems.sort_by_key(|s| s.to_lowercase());
-    stems
-}
-
-pub fn read(root: &Path, stem: &str) -> Result<DeckFile> {
-    check_stem(stem)?;
-    let file = path(root, stem);
-    let meta = file.symlink_metadata().with_context(|| format!("Missing {DIR}/{stem}.toml"))?;
-    ensure!(meta.is_file() && meta.len() <= 1 << 20, "{DIR}/{stem}.toml is not a deck file");
-    let text = std::fs::read_to_string(&file).with_context(|| format!("Cannot read {DIR}/{stem}.toml"))?;
-    DeckFile::parse(&text).with_context(|| format!("Cannot read {DIR}/{stem}.toml"))
-}
-
-pub fn write(root: &Path, stem: &str, deck: &DeckFile) -> Result<()> {
-    check_stem(stem)?;
-    crate::links::create_dir_all(&root.join(DIR))?;
-    crate::project::atomic_write(&path(root, stem), &deck.to_toml())
-        .with_context(|| format!("Cannot save {DIR}/{stem}.toml"))
-}
-
-/// A file stem for a new deck called `name` that no deck has yet, and
-/// that every platform can save: a deck called "Con" is `con_deck`, as
-/// `con` is a device on Windows ([`crate::platform::is_device_name`],
-/// [`crate::fold::slug`]).
-pub fn new_stem(root: &Path, name: &str) -> String {
-    let slug = crate::fold::slug(name, '_', "deck");
-    let base =
-        if check_stem(&slug).is_ok() || crate::platform::is_device_name(&slug) { slug } else { "deck".to_owned() };
-    let taken = stems(root);
-    let usable = |stem: &String| check_stem(stem).is_ok() && !taken.iter().any(|t| t.eq_ignore_ascii_case(stem));
-    std::iter::once(base.clone()).chain((2..).map(|n| format!("{base}_{n}"))).find(usable).unwrap_or(base)
-}
+#[path = "decks_files.rs"]
+mod files;
+pub use files::{
+    MAX_STEM, base_of, dir_of, dirs, in_dir, new_stem, path, read, remove_empty, stem_of, stems, stems_in, top_stems,
+    write,
+};
 
 #[cfg(test)]
 #[path = "decks_tests.rs"]

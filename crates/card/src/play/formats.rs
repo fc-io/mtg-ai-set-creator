@@ -18,8 +18,12 @@
 //!   `format.toml` and renames its folder ([`folder_for`]). A format still
 //!   called after its sets is named after its new sets when they change.
 //! - A deck is named by its **key**, `<folder>/<stem>` ([`deck_key`]),
-//!   which games keep; a key without a folder is a deck of the old
-//!   `decks/` folder, from before formats ([`super::Library::migrate_constructed`]).
+//!   which games keep. The stem is the file's path in the format's
+//!   `decks/` ([`crate::decks`]): `Modern/Burn`, and `Modern/Aggro/Burn`
+//!   for the deck in the subfolder `Aggro`. The format's folder is always
+//!   the first part ([`split_key`]), and never has a `/`, so a key names
+//!   one deck. A key without a folder is a deck of the old `decks/`
+//!   folder, from before formats ([`super::Library::migrate_constructed`]).
 //! - Reading never fails hard: a `format.toml` that doesn't read lists its
 //!   format by its folder, without sets, with why ([`Format::error`]), and
 //!   is never written over until the format is changed; fields this
@@ -157,7 +161,7 @@ fn clean_name(name: &str) -> Result<String> {
 
 /// Whether `folder` may be a format's folder: one plain name every
 /// platform can make.
-fn is_folder(folder: &str) -> bool {
+pub(super) fn is_folder(folder: &str) -> bool {
     !folder.is_empty()
         && folder.len() <= 96
         && !folder.starts_with('.')
@@ -192,20 +196,27 @@ pub fn plain_name(name: &str, taken: &[String], fallback: &str, device: &str) ->
     std::iter::once(base.clone()).chain((2..).map(|n| format!("{base} {n}"))).find(free).unwrap_or(base)
 }
 
-/// The file stem of a deck called `name` in the format whose decks are at
-/// `root` (a format folder): the name as it is ([`plain_name`]), numbered
-/// when another deck has it; `but` is the deck's own stem, when renaming.
-pub fn deck_stem_for(root: &Path, name: &str, but: Option<&str>) -> String {
-    let taken: Vec<String> = files::stems(root).into_iter().filter(|stem| Some(stem.as_str()) != but).collect();
-    plain_name(name, &taken, "Deck", " deck")
+/// The stem of a deck called `name` in the folder `dir` of the decks
+/// (`""` for `decks/` itself) of the format whose folder is `root`: the
+/// name as it is ([`plain_name`]), numbered when another deck in that
+/// folder has it; `but` is the deck's own stem, when renaming.
+pub fn deck_stem_for(root: &Path, dir: &str, name: &str, but: Option<&str>) -> String {
+    let taken: Vec<String> = files::stems_in(root, dir)
+        .into_iter()
+        .filter(|stem| Some(stem.as_str()) != but)
+        .map(|stem| files::base_of(&stem).to_owned())
+        .collect();
+    files::in_dir(dir, &plain_name(name, &taken, "Deck", " deck"))
 }
 
-/// A deck's key: `<folder>/<stem>`.
+/// A deck's key: `<folder>/<stem>`, the stem its path in the format's
+/// `decks/` (`Aggro/Burn`).
 pub fn deck_key(folder: &str, stem: &str) -> String {
     format!("{folder}/{stem}")
 }
 
-/// A key's folder and stem; `None` for a key without a folder (a deck of
+/// A key's format folder and stem (`Modern` and `Aggro/Burn`; the stem's
+/// own folder is [`files::dir_of`] it); `None` for a key without a folder (a deck of
 /// the old `decks/` folder).
 pub fn split_key(key: &str) -> Option<(&str, &str)> {
     key.split_once('/')
@@ -220,11 +231,9 @@ pub fn deck_rel(key: &str) -> String {
 }
 
 /// The key of the deck file at `rel` (relative to the library, with `/`):
-/// `formats/<folder>/decks/<stem>.toml`, or an old `decks/<stem>.toml`.
+/// `formats/<folder>/decks/<stem>.toml`, in any subfolder of `decks/`, or
+/// an old `decks/<stem>.toml`, in none.
 pub fn key_of_rel(rel: &str) -> Option<String> {
-    if rel.len() > 400 {
-        return None;
-    }
     let parts: Vec<&str> = rel.split('/').collect();
     let stem_ok = |file: &str| {
         let stem = file.strip_suffix(".toml")?;
@@ -232,8 +241,8 @@ pub fn key_of_rel(rel: &str) -> Option<String> {
     };
     match parts[..] {
         [dir, file] if dir == files::DIR => stem_ok(file),
-        [top, folder, dir, file] if top == FORMATS_DIR && dir == files::DIR && is_folder(folder) => {
-            stem_ok(file).map(|stem| deck_key(folder, &stem))
+        [top, folder, dir, ref file @ ..] if top == FORMATS_DIR && dir == files::DIR && is_folder(folder) => {
+            stem_ok(&file.join("/")).map(|stem| deck_key(folder, &stem))
         }
         _ => None,
     }
@@ -464,7 +473,7 @@ impl Library {
         touched.push(rel);
         // Only what is left empty: anything else in the folder stays.
         let dir = self.format_dir(folder);
-        std::fs::remove_dir(dir.join(files::DIR)).ok();
+        files::remove_empty(&dir, "");
         std::fs::remove_dir(&dir).ok();
         self.record(&format!("Delete format {}", format.name), &touched);
         Ok(())
@@ -490,7 +499,8 @@ impl Library {
         Ok(vec![rel])
     }
 
-    /// A format's decks, sorted by stem, each summed up against `pool`
+    /// A format's decks, in every folder, in the sidebar's order
+    /// ([`files::stems`]), each summed up against `pool`
     /// (the format's cards); their stems are keys ([`deck_key`]).
     pub fn format_decks(&self, folder: &str, sets: &super::Sets, pool: &super::Pool) -> Vec<super::DeckSummary> {
         files::stems(&self.format_dir(folder))
@@ -500,7 +510,7 @@ impl Library {
                 match self.deck(&key) {
                     Ok(deck) => super::DeckSummary::of(&key, &deck, sets, pool),
                     Err(err) => super::DeckSummary {
-                        name: stem.clone(),
+                        name: files::base_of(&stem).to_owned(),
                         stem: key,
                         error: Some(format!("{err:#}")),
                         ..Default::default()
@@ -544,11 +554,14 @@ impl Library {
         if split_key(key).is_some() {
             return Some(key.to_owned());
         }
-        self.all_deck_keys().into_iter().map(|(_, k)| k).find(|k| split_key(k).is_some_and(|(_, stem)| stem == key))
+        let keys: Vec<String> = self.all_deck_keys().into_iter().map(|(_, key)| key).collect();
+        let named = |is: &dyn Fn(&str) -> bool| keys.iter().find(|k| split_key(k).is_some_and(|(_, stem)| is(stem)));
+        // Where the move put it, else the folder it was moved into since.
+        named(&|stem| stem == key).or_else(|| named(&|stem| files::base_of(stem) == key)).cloned()
     }
 
-    /// Moves a deck to another format's folder (as its stem there, or a
-    /// free one); committed as "Move deck … to format …". Its new key.
+    /// Moves a deck to another format, into its `decks/` itself (as its
+    /// file name there, or a free one); committed as "Move deck … to format …". Its new key.
     pub fn move_deck(&self, key: &str, to: &str) -> Result<String> {
         let (from_root, stem) = self.deck_place(key)?;
         let target = self.format(to)?;
@@ -558,10 +571,11 @@ impl Library {
         }
         let deck = self.deck(key)?;
         let to_root = self.format_dir(to);
-        let new_stem = if files::stems(&to_root).iter().any(|s| s.eq_ignore_ascii_case(&stem)) {
-            deck_stem_for(&to_root, &shown(&deck, &stem), None)
+        let base = files::base_of(&stem);
+        let new_stem = if files::top_stems(&to_root).iter().any(|s| s.eq_ignore_ascii_case(base)) {
+            deck_stem_for(&to_root, "", &shown(&deck, &stem), None)
         } else {
-            stem.clone()
+            base.to_owned()
         };
         let new_key = deck_key(to, &new_stem);
         crate::links::create_dir_all(&to_root.join(files::DIR))?;
@@ -580,7 +594,7 @@ impl Library {
     pub(super) fn deck_place(&self, key: &str) -> Result<(PathBuf, String)> {
         match split_key(key) {
             Some((folder, stem)) => {
-                if !is_folder(folder) || stem.contains('/') {
+                if !is_folder(folder) {
                     bail!("Invalid deck: {key}");
                 }
                 Ok((self.format_dir(folder), stem.to_owned()))

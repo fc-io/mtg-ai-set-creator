@@ -47,7 +47,8 @@ impl Library {
             .map(|set| set.code.clone())
             .collect();
         let marked = sets.list().iter().any(|set| set.extra.contains_key(MARK));
-        let stems = files::stems(&self.root);
+        // Those had no folders.
+        let stems = files::top_stems(&self.root);
         if stems.is_empty() && !marked {
             return Ok(None);
         }
@@ -86,8 +87,8 @@ impl Library {
             let to_root = self.format_dir(&format.folder);
             crate::links::create_dir_all(&to_root.join(files::DIR))?;
             for stem in &stems {
-                let free = !files::stems(&to_root).iter().any(|s| s.eq_ignore_ascii_case(stem));
-                let new_stem = if free { stem.clone() } else { deck_stem_for(&to_root, stem, None) };
+                let free = !files::top_stems(&to_root).iter().any(|s| s.eq_ignore_ascii_case(stem));
+                let new_stem = if free { stem.clone() } else { deck_stem_for(&to_root, "", stem, None) };
                 let (from, to) = (files::path(&self.root, stem), files::path(&to_root, &new_stem));
                 std::fs::rename(&from, &to)
                     .with_context(|| format!("Can't move {} into the format {}", deck_rel(stem), format.name))?;

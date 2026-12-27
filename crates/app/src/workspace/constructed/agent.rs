@@ -51,6 +51,7 @@ impl Workspace {
             sets: self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default(),
             formats: self.formats().to_vec(),
             decks: self.formats().iter().flat_map(|format| self.decks_of(&format.folder)).map(listed).collect(),
+            dirs: self.library().map(Library::deck_folders).unwrap_or_default(),
             format: self.active_format(cx),
             open,
             tabs,

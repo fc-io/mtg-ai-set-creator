@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 mod commits;
 mod concurrent;
 mod decks;
+mod folders;
 mod formats;
 mod games;
 mod migrate;

@@ -9,7 +9,8 @@
 //! - `formats/<folder>/format.toml`: a constructed format, its name and
 //!   the sets its cards come from ([`Format`]);
 //! - `formats/<folder>/decks/<stem>.toml`: its decks ([`crate::decks`]),
-//!   naming cards by set code (`4 SWE:shock`);
+//!   naming cards by set code (`4 SWE:shock`), in folders of any depth
+//!   (`decks/Aggro/Burn.toml`);
 //! - `games/<id>.json`: constructed games ([`crate::game::store`]);
 //! - `sets.toml`: the sets Play Mode knows, by code, and its choices
 //!   ([`Sets`]);
@@ -37,6 +38,7 @@
 mod decks;
 mod edits;
 mod files;
+mod folders;
 mod formats;
 mod games;
 mod merge;
@@ -56,6 +58,7 @@ use crate::history::History;
 pub use crate::game::store::{BrokenFile, GamesReport};
 pub use decks::{DeckSave, DeckSummary};
 pub use edits::{DeckOp, Done, Halted, PlayChange, apply_ops, sets_rename, slot_of};
+pub use folders::is_folder_name;
 pub use formats::{
     FORMAT_FILE, FORMATS_DIR, Format, Formats, Illegal, auto_name, deck_key, deck_rel, deck_stem_for, folder_for,
     format_of_rel, key_of_path, key_of_rel, legality, split_key,
@@ -193,7 +196,7 @@ impl Library {
             } else if let Some(key) = key_of_rel(file) {
                 match exists {
                     true => format!("Save deck {}", self.deck_name(&key)),
-                    false => format!("Delete deck {}", split_key(&key).map_or(key.as_str(), |(_, stem)| stem)),
+                    false => format!("Delete deck {}", crate::decks::base_of(&key)),
                 }
             } else {
                 let id = file.trim_start_matches("games/").trim_end_matches(".json");

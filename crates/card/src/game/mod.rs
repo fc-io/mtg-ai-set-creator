@@ -51,6 +51,8 @@ pub type Extra = serde_json::Map<String, serde_json::Value>;
 /// The most one game, player, entry, review or origin holds of
 /// [`Extra`] fields, as compact JSON.
 const MAX_EXTRA: usize = 4 * MAX_TEXT;
+/// The longest key a library's deck goes by, its folders included.
+const MAX_DECK_KEY: usize = crate::decks::MAX_STEM + 200;
 
 pub(crate) fn extra_fits(extra: &Extra) -> bool {
     extra.is_empty() || serde_json::to_vec(extra).is_ok_and(|json| json.len() <= MAX_EXTRA)
@@ -537,7 +539,7 @@ pub fn validate(game: &Game) -> Result<()> {
         ensure!((1..=MAX_DECK).contains(&p.deck.len()), "A deck needs 1 to {MAX_DECK} cards.");
         ensure!(p.deck.iter().all(|stem| game.cards.contains_key(stem)), "A deck names a card this game lacks.");
         ensure!(p.brief.len() <= 4 * MAX_TEXT, "That deck brief is too long.");
-        let saved = p.saved_deck.as_ref().is_none_or(|d| d.stem.len() <= 200 && d.name.len() <= MAX_TEXT);
+        let saved = p.saved_deck.as_ref().is_none_or(|d| d.stem.len() <= MAX_DECK_KEY && d.name.len() <= MAX_TEXT);
         ensure!(saved, "Invalid saved deck.");
         ensure!(extra_fits(&p.extra), "A player holds too much this version doesn't know.");
         if let Control::Llm(model) = &p.control {

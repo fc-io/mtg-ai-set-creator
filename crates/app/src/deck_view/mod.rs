@@ -255,8 +255,10 @@ fn keep_outside(root: &Path, stem: &str, deck: &DeckFile) -> Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let mut deck = deck.clone();
     deck.name = DeckFile::unsaved_name(&shown_name(&deck, stem));
+    let outside = stem.replace('/', "-");
+    let outside = &outside[..outside.floor_char_boundary(150)];
     let at = (1..)
-        .map(|n| dir.join(format!("{}-{}-{n}.toml", stem.replace('/', "-"), card::archive::now())))
+        .map(|n| dir.join(format!("{}-{}-{n}.toml", outside, card::archive::now())))
         .find(|at| !at.exists())
         .context("no free file name")?;
     std::fs::write(&at, deck.to_toml())?;
@@ -279,7 +281,7 @@ fn take_kept_outside(root: &Path) -> Vec<PathBuf> {
 /// A deck's name for messages: its name, else its stem.
 fn shown_name(deck: &DeckFile, stem: &str) -> String {
     match deck.name.trim() {
-        "" => stem.to_owned(),
+        "" => card::decks::base_of(stem).to_owned(),
         name => name.to_owned(),
     }
 }

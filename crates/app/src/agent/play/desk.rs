@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Context as _, anyhow, bail, ensure};
-use card::decks::{DeckFile, Part, Slot, basic_name};
+use card::decks::{DeckFile, Part, Slot, base_of, basic_name, dir_of, in_dir};
 use card::play::{
     DeckOp, Format, Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel, folder_for, slot_of,
 };
@@ -38,6 +38,8 @@ struct DeckDraft {
     /// Its key in the library, or a new one's until it is written.
     key: String,
     folder: String,
+    /// The folder of the format's decks it is in, `""` for `decks/` itself.
+    dir: String,
     deck: DeckFile,
     /// None for a deck the answer makes.
     before: Option<DeckFile>,
@@ -50,9 +52,15 @@ struct DeckDraft {
 impl DeckDraft {
     fn name(&self) -> &str {
         match self.deck.name.trim() {
-            "" => self.key.rsplit('/').next().unwrap_or(&self.key),
+            "" => base_of(&self.key),
             name => name,
         }
+    }
+
+    /// Whether an answer's `name` is this deck: its name, or that in its
+    /// folder (`Aggro/Burn`), as the library's list gives it.
+    fn called(&self, name: &str) -> bool {
+        self.name().eq_ignore_ascii_case(name) || in_dir(&self.dir, self.name()).eq_ignore_ascii_case(name)
     }
 }
 
@@ -222,8 +230,9 @@ impl Desk<'_> {
             "duplicate_deck" => {
                 let name = text_of(action, "name").context("the copy has no name")?;
                 let at = self.deck(action)?;
-                let (folder, deck) = (self.decks[at].folder.clone(), self.decks[at].deck.clone());
-                self.new_deck(folder, name, deck);
+                let draft = &self.decks[at];
+                let (folder, dir, deck) = (draft.folder.clone(), draft.dir.clone(), draft.deck.clone());
+                self.new_deck(folder, dir, name, deck);
                 Ok(())
             }
             "archive_deck" => {
@@ -281,8 +290,7 @@ impl Desk<'_> {
         };
         // Its file as an answer may give it back: `formats/SWE/decks/Burn.toml`.
         let key = card::play::key_of_rel(name).unwrap_or_else(|| name.to_owned());
-        let on_desk =
-            |draft: &DeckDraft| !draft.archived && (draft.key == key || draft.name().eq_ignore_ascii_case(name));
+        let on_desk = |draft: &DeckDraft| !draft.archived && (draft.key == key || draft.called(name));
         let open = self.context.format.as_deref();
         let mut named: Vec<usize> = (0..self.decks.len()).filter(|&at| on_desk(&self.decks[at])).collect();
         if let Some(&at) = named.iter().find(|&&at| self.decks[at].key == key) {
@@ -299,7 +307,8 @@ impl Desk<'_> {
         let called = |deck: &&super::Listed| {
             let live = self.context.open.iter().chain(&self.context.tabs).find(|open| open.key == deck.key);
             let live = live.map(|open| open.deck.name.trim()).filter(|name| !name.is_empty());
-            live.unwrap_or(&deck.name).eq_ignore_ascii_case(name)
+            let own = live.unwrap_or(&deck.name);
+            own.eq_ignore_ascii_case(name) || in_dir(folder_of(&deck.key), own).eq_ignore_ascii_case(name)
         };
         let mut found: Vec<&super::Listed> =
             self.context.decks.iter().filter(|deck| listed.contains(&deck.key)).filter(called).collect();
@@ -321,7 +330,9 @@ impl Desk<'_> {
                 self.take(&key)
             }
             ([], []) => {
-                let names: Vec<&str> = self.context.decks.iter().map(|deck| deck.name.as_str()).collect();
+                let names: Vec<String> =
+                    self.context.decks.iter().map(|deck| in_dir(folder_of(&deck.key), &deck.name)).collect();
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
                 bail!("there is no deck {name} (there are: {})", list(&names))
             }
             (named, found) => {
@@ -348,6 +359,7 @@ impl Desk<'_> {
         self.decks.push(DeckDraft {
             key: key.to_owned(),
             folder: key.split('/').next().unwrap_or_default().to_owned(),
+            dir: folder_of(key).to_owned(),
             before: Some(deck.clone()),
             deck,
             ops: Vec::new(),
@@ -499,14 +511,16 @@ impl Desk<'_> {
         self.decks[at].touched = true;
     }
 
-    /// A new deck on the desk, called `name`, in the format in `folder`.
-    fn new_deck(&mut self, folder: String, name: &str, mut deck: DeckFile) -> usize {
+    /// A new deck on the desk, called `name`, in the format in `folder`,
+    /// in the folder `dir` of its decks.
+    fn new_deck(&mut self, folder: String, dir: String, name: &str, mut deck: DeckFile) -> usize {
         deck.name = name.to_owned();
         let n = self.decks.len();
         self.decks.push(DeckDraft {
             // No deck's key has a colon.
             key: format!("{folder}/new:{n}"),
             folder,
+            dir,
             deck,
             before: None,
             ops: Vec::new(),
@@ -531,7 +545,8 @@ impl Desk<'_> {
         let lists = [("main", Part::Main), ("sideboard", Part::Sideboard), ("interest", Part::Interest)]
             .map(|(key, part)| lines_of(action.get(key)).map(|lines| (part, lines)));
         let folder = self.formats[format].folder.clone();
-        let at = self.new_deck(folder, name, DeckFile::default());
+        let dir = self.dir_of_action(&folder, action)?;
+        let at = self.new_deck(folder, dir, name, DeckFile::default());
         for list in lists {
             match list {
                 Ok((part, lines)) => self.change_cards(at, "add_cards", part, part, &lines),
@@ -545,6 +560,25 @@ impl Desk<'_> {
             self.make(at, DeckOp::Notes { text: notes.to_owned() });
         }
         Ok(())
+    }
+
+    /// The folder of the decks of the format in `folder` that `action`
+    /// names (`Aggro/Red`), one there is by whatever case, else a new one;
+    /// `""` when it names none.
+    fn dir_of_action(&self, folder: &str, action: &Value) -> anyhow::Result<String> {
+        let Some(asked) = text_of(action, "folder") else { return Ok(String::new()) };
+        let asked = asked.trim_end_matches('/');
+        if let Some(there) = self.context.dirs.iter().find_map(|key| {
+            let (format, dir) = card::play::split_key(key)?;
+            (format == folder && dir.eq_ignore_ascii_case(asked)).then_some(dir)
+        }) {
+            return Ok(there.to_owned());
+        }
+        ensure!(
+            asked.split('/').all(card::play::is_folder_name) && asked.split('/').next() != Some("formats"),
+            "{asked} can't be a folder of decks (a name, or names with / between them)"
+        );
+        Ok(asked.to_owned())
     }
 
     /// The codes `action`'s sets name, each a set the library knows and has.
@@ -635,6 +669,11 @@ impl Desk<'_> {
     }
 }
 
+/// The folder of its format's decks the deck `key` is in.
+fn folder_of(key: &str) -> &str {
+    card::play::split_key(key).map_or("", |(_, stem)| dir_of(stem))
+}
+
 fn change(field: impl Into<String>, before: Option<String>, after: Option<String>) -> FieldChange {
     FieldChange { field: field.into(), before, after }
 }
@@ -657,11 +696,12 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
     let old = draft.before.clone().unwrap_or_default();
     let mut changes = deck_changes(&old, &deck, pool);
     changes.extend(draft.refused.iter().map(|why| change(WARNING, None, Some(format!("Not made: {why}")))));
-    let stem = |but: Option<&str>| card::play::deck_stem_for(&library.format_dir(&draft.folder), &title, but);
+    let stem =
+        |but: Option<&str>| card::play::deck_stem_for(&library.format_dir(&draft.folder), &draft.dir, &title, but);
     match draft.before {
         Some(_) => {
             let renamed = old.name != deck.name;
-            let own = draft.key.rsplit('/').next().unwrap_or_default();
+            let own = card::play::split_key(&draft.key).map_or(draft.key.as_str(), |(_, stem)| stem);
             let stem = if renamed { stem(Some(own)) } else { own.to_owned() };
             PlayEdit {
                 file: deck_rel(&deck_key(folder, &stem)),
@@ -680,7 +720,12 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
             apply_ops(&mut deck, &[], &pool.cards).ok();
             PlayEdit {
                 file: deck_rel(&deck_key(folder, &stem(None))),
-                change: PlayChange::NewDeck { folder: draft.folder.clone(), name: title.clone(), text: deck.to_toml() },
+                change: PlayChange::NewDeck {
+                    folder: draft.folder.clone(),
+                    dir: draft.dir.clone(),
+                    name: title.clone(),
+                    text: deck.to_toml(),
+                },
                 title,
                 changes,
                 refused: draft.refused.clone(),

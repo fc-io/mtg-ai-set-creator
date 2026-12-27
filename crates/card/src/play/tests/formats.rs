@@ -211,5 +211,5 @@ fn deck_keys_and_paths_go_both_ways() {
         assert_eq!(key_of_rel(bad), None, "{bad}");
     }
     let (_dir, library) = with_sets();
-    assert!(library.deck("../x/y").is_err() && library.save_deck("a/b/c", &deck("x", &[])).is_err());
+    assert!(library.deck("../x/y").is_err() && library.save_deck("a/../c", &deck("x", &[])).is_err());
 }

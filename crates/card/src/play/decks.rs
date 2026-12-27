@@ -1,5 +1,5 @@
-//! The library's decks: `formats/<folder>/decks/<stem>.toml`
-//! ([`crate::decks`]), each named by its key, `<folder>/<stem>`
+//! The library's decks: `formats/<folder>/decks/<stem>.toml`, in any
+//! subfolder of `decks/` ([`crate::decks`]), each named by its key, `<folder>/<stem>`
 //! ([`super::formats::deck_key`]). Renaming a deck renames its file after
 //! the new name; a game keeps the key it was started with
 //! ([`crate::game::SavedDeck`]) and its cards, so it needs the file no
@@ -103,9 +103,9 @@ pub(super) fn shown(deck: &DeckFile, stem: &str) -> String {
     }
 }
 
-/// A key's stem: `burn` of `Modern/burn`.
+/// A key's file name: `burn` of `Modern/burn` and of `Modern/Aggro/burn`.
 fn stem_part(key: &str) -> &str {
-    split_key(key).map_or(key, |(_, stem)| stem)
+    files::base_of(key)
 }
 
 /// A deck name as given: trimmed, not empty, not overlong.
@@ -203,16 +203,22 @@ impl Library {
         Ok(())
     }
 
-    /// A free key in the format `folder` for a deck called `name`.
-    pub(super) fn free_key(&self, folder: &str, name: &str) -> Result<String> {
+    /// A free key in the folder `dir` of the format `folder`'s decks (`""`
+    /// for `decks/` itself) for a deck called `name`.
+    pub(super) fn free_key(&self, folder: &str, dir: &str, name: &str) -> Result<String> {
         let (root, _) = self.deck_place(&deck_key(folder, "x"))?;
-        Ok(deck_key(folder, &super::formats::deck_stem_for(&root, name, None)))
+        Ok(deck_key(folder, &super::formats::deck_stem_for(&root, dir, name, None)))
     }
 
     /// A new, empty deck called `name` in the format `folder`, committed;
     /// its key.
     pub fn new_deck(&self, folder: &str, name: &str) -> Result<String> {
-        self.new_deck_from(folder, name, &DeckFile::default()).map(|(key, _)| key)
+        self.new_deck_in(folder, "", name)
+    }
+
+    /// [`Self::new_deck`] in the folder `dir` of the format's decks.
+    pub fn new_deck_in(&self, folder: &str, dir: &str, name: &str) -> Result<String> {
+        self.new_deck_from_in(folder, dir, name, &DeckFile::default()).map(|(key, _)| key)
     }
 
     /// A new deck called `name` (cleaned: trimmed, at most [`MAX_NAME`]
@@ -221,8 +227,13 @@ impl Library {
     /// written ([`DeckFile::as_written`]). Its file is written in one go:
     /// it is there whole, or (when it can't be written) not at all.
     pub fn new_deck_from(&self, folder: &str, name: &str, deck: &DeckFile) -> Result<(String, DeckFile)> {
+        self.new_deck_from_in(folder, "", name, deck)
+    }
+
+    /// [`Self::new_deck_from`] in the folder `dir` of the format's decks.
+    pub fn new_deck_from_in(&self, folder: &str, dir: &str, name: &str, deck: &DeckFile) -> Result<(String, DeckFile)> {
         let name = clean_name(name)?;
-        let key = self.free_key(folder, &name)?;
+        let key = self.free_key(folder, dir, &name)?;
         let mut deck = deck.clone();
         deck.name = name.clone();
         self.save_deck(&key, &deck)?;
@@ -242,7 +253,9 @@ impl Library {
         deck.name = name.clone();
         let (root, stem) = self.deck_place(key)?;
         let new_key = match split_key(key) {
-            Some((folder, _)) => deck_key(folder, &super::formats::deck_stem_for(&root, &name, Some(&stem))),
+            Some((folder, _)) => {
+                deck_key(folder, &super::formats::deck_stem_for(&root, files::dir_of(&stem), &name, Some(&stem)))
+            }
             // A deck from before formats keeps its file.
             None => key.to_owned(),
         };
@@ -258,15 +271,15 @@ impl Library {
         Ok(new_key)
     }
 
-    /// A copy of the deck called `name`, in a file of its own in the same
-    /// format, committed; the copy's key.
+    /// A copy of the deck called `name`, in a file of its own beside it,
+    /// committed; the copy's key.
     pub fn duplicate_deck(&self, key: &str, name: &str) -> Result<String> {
         let name = clean_name(name)?;
         let mut deck = self.deck(key)?;
         let old = shown(&deck, key);
         deck.name = name.clone();
-        let folder = split_key(key).map(|(folder, _)| folder).context("Only a format's deck can be duplicated.")?;
-        let copy = self.free_key(folder, &name)?;
+        let (folder, stem) = split_key(key).context("Only a format's deck can be duplicated.")?;
+        let copy = self.free_key(folder, files::dir_of(stem), &name)?;
         self.save_deck(&copy, &deck)?;
         self.record(&format!("Duplicate deck {old} as {name}"), &[deck_file(&copy)]);
         Ok(copy)

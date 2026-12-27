@@ -22,8 +22,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use card::Card;
-use card::decks::{Basics, DeckFile, Part};
-use card::play::{Format, Library, Pool, Sets};
+use card::decks::{Basics, DeckFile, Part, dir_of, in_dir};
+use card::play::{Format, Library, Pool, Sets, split_key};
 
 use super::prompt_parts::{Priority, Section};
 use super::review::FieldChange;
@@ -47,7 +47,7 @@ Answer questions about decks in plain text or Markdown. When the player asks for
 The app checks the actions and writes them at once; the player sees a list of the changes and can undo the answer. Without the block nothing changes, so never say you made a change you didn't put in it. Leave the block out when nothing is to change.
 
 The actions:
-- {"type": "create_deck", "name": "Izzet Burn", "format": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What the deck is trying to do."}: a new deck, whole, in one action. Only name is required.
+- {"type": "create_deck", "name": "Izzet Burn", "format": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What the deck is trying to do."}: a new deck, whole, in one action. Only name is required; "folder": "Aggro/Red" puts it in that folder of the format's decks (a new one is made), only when the player asks for a folder or keeps such decks in one.
 - {"type": "add_cards", "deck": "Burn", "section": "main", "cards": ["2 SWE:shock"]}: this many more copies.
 - {"type": "remove_cards", "deck": "Burn", "section": "main", "cards": ["1 SWE:shock", "all NOR:owl"]}: this many fewer, or all of them.
 - {"type": "set_cards", "deck": "Burn", "section": "main", "cards": ["3 SWE:shock", "0 NOR:owl"]}: exactly this many copies, whatever there were.
@@ -61,7 +61,7 @@ The actions:
 - {"type": "set_format_sets", "format": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the format's sets from now on.
 
 In them:
-- deck is a deck's name (or its key, "SWE + NOR/Burn", when two have the name); left out, the open deck. format is a format's name; left out, the open format. section is main, sideboard or interest; left out, main.
+- deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a format have the name (or its key, "SWE + NOR/Aggro/Burn", when decks of two formats do); left out, the open deck. format is a format's name; left out, the open format. section is main, sideboard or interest; left out, main.
 - A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's format that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
@@ -109,6 +109,8 @@ pub struct PlayContext {
     pub sets: Sets,
     pub formats: Vec<Format>,
     pub decks: Vec<Listed>,
+    /// The folders of the formats' decks, as keys (`Modern/Aggro/Red`).
+    pub dirs: Vec<String>,
     /// The folder of the open tab's format, if any.
     pub format: Option<String>,
     pub open: Option<OpenDeck>,
@@ -132,6 +134,7 @@ impl PlayContext {
         let mut context = PlayContext {
             root: library.root().to_path_buf(),
             decks: decks.collect(),
+            dirs: library.deck_folders(),
             formats: library.formats().0.list,
             sets,
             ..Default::default()
@@ -266,7 +269,7 @@ fn library_section(play: &PlayContext) -> Section {
             .map(|set| format!("{} ({})", set.code, set.name))
             .collect();
         out.push_str(&if sets.is_empty() { "none".to_owned() } else { sets.join(", ") });
-        out.push_str("\nFormats: each with its sets and its decks (cards in the main deck)\n");
+        out.push_str("\nFormats: each with its sets and its decks (cards in the main deck); Aggro/Burn is the deck Burn in the folder Aggro\n");
         if play.formats.is_empty() {
             out.push_str("- none yet\n");
         }
@@ -280,13 +283,26 @@ fn library_section(play: &PlayContext) -> Section {
                 .decks
                 .iter()
                 .filter(|deck| deck.key.split('/').next() == Some(&format.folder))
-                .map(|deck| format!("{} ({})", deck.name, deck.main))
+                .map(|deck| {
+                    let dir = split_key(&deck.key).map_or("", |(_, stem)| dir_of(stem));
+                    format!("{} ({})", in_dir(dir, &deck.name), deck.main)
+                })
                 .collect();
             let _ = match (own.is_empty(), decks) {
                 (true, _) => writeln!(out, ". No decks"),
                 (false, true) => writeln!(out, ". Decks: {}", own.join(", ")),
                 (false, false) => writeln!(out, ". {} decks", own.len()),
             };
+            // Those with a deck show in its name.
+            let empty = |dir: &str| !play.decks.iter().any(|deck| deck.key.starts_with(&format!("{dir}/")));
+            let none: Vec<&str> = (play.dirs.iter())
+                .filter(|dir| empty(dir))
+                .filter_map(|dir| split_key(dir).filter(|(own, _)| *own == format.folder))
+                .map(|(_, dir)| dir)
+                .collect();
+            if decks && !none.is_empty() {
+                let _ = writeln!(out, "  Folders without decks: {}", none.join(", "));
+            }
         }
         out
     };
@@ -327,7 +343,7 @@ fn basics_text(basics: Basics) -> Option<String> {
 
 fn deck_title(play: &PlayContext, open: &OpenDeck) -> String {
     let (folder, stem) = open.key.split_once('/').unwrap_or(("", &open.key));
-    let name = if open.deck.name.trim().is_empty() { stem } else { open.deck.name.trim() };
+    let name = if open.deck.name.trim().is_empty() { card::decks::base_of(stem) } else { open.deck.name.trim() };
     let format = play.format_in(folder).map_or(folder, |format| &format.name);
     format!("{name} (format {format}, key {})", open.key)
 }

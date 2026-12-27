@@ -124,7 +124,8 @@ fn an_answer_is_made_whole_or_not_at_all_and_isnt_committed() {
     let (_dir, library, key) = library();
     let versions = library.history().unwrap().log(0, 50).unwrap().len();
     let bad = edit(&key, vec![DeckOp::Remove { part: Part::Main, card: "BET:owl".into(), count: None }]);
-    let new = PlayChange::NewDeck { folder: "ALP + BET".into(), name: "New".into(), text: String::new() };
+    let new =
+        PlayChange::NewDeck { folder: "ALP + BET".into(), dir: String::new(), name: "New".into(), text: String::new() };
     let halted = library.apply(&[new.clone(), bad]).unwrap_err();
     assert!(halted.done.is_empty() && format!("{:#}", halted.error).contains("Burn"), "{halted:?}");
     assert_eq!(library.all_deck_keys().len(), 1, "nothing written");
@@ -141,7 +142,12 @@ fn an_answer_is_made_whole_or_not_at_all_and_isnt_committed() {
 fn renames_copies_and_the_archive_undo_together() {
     let (_dir, library, key) = library();
     let deck = library.deck(&key).unwrap();
-    let copy = PlayChange::NewDeck { folder: "ALP + BET".into(), name: "Burn".into(), text: deck.to_toml() };
+    let copy = PlayChange::NewDeck {
+        folder: "ALP + BET".into(),
+        dir: String::new(),
+        name: "Burn".into(),
+        text: deck.to_toml(),
+    };
     let rename = PlayChange::EditDeck { key: key.clone(), rename: Some("Fire".into()), ops: vec![main("BET:owl", 1)] };
     let done = library.apply(&[copy, rename]).unwrap();
     // The old deck was renamed first, so the new one has its name.
@@ -169,7 +175,12 @@ fn formats_are_made_and_change_their_sets_with_their_decks_edited() {
     let (_dir, library, key) = library();
     let changes = [
         edit(&key, vec![DeckOp::Remove { part: Part::Sideboard, card: "BET:owl".into(), count: None }]),
-        PlayChange::NewDeck { folder: "BET".into(), name: "Birds".into(), text: "main = ['4 BET:owl']".into() },
+        PlayChange::NewDeck {
+            folder: "BET".into(),
+            dir: String::new(),
+            name: "Birds".into(),
+            text: "main = ['4 BET:owl']".into(),
+        },
         PlayChange::NewFormat { folder: "BET".into(), name: None, sets: vec!["BET".into()] },
         PlayChange::FormatSets { folder: "ALP + BET".into(), sets: vec!["ALP".into()] },
     ];
@@ -222,13 +233,19 @@ fn nothing_outside_the_library_is_written() {
         assert!(library.apply(&[PlayChange::ArchiveDeck { key: key.into() }]).is_err(), "{key}");
     }
     for folder in ["..", "../Alpha", "/tmp", "ALP + BET/decks", ""] {
-        let new = PlayChange::NewDeck { folder: folder.into(), name: "X".into(), text: String::new() };
+        let new =
+            PlayChange::NewDeck { folder: folder.into(), dir: String::new(), name: "X".into(), text: String::new() };
         assert!(library.apply(&[new]).is_err(), "{folder}");
         let sets = PlayChange::FormatSets { folder: folder.into(), sets: vec!["ALP".into()] };
         assert!(library.apply(&[sets]).is_err(), "{folder}");
     }
     // A name is only ever a name: its file is in the format's folder.
-    let named = |name: &str| PlayChange::NewDeck { folder: "ALP + BET".into(), name: name.into(), text: String::new() };
+    let named = |name: &str| PlayChange::NewDeck {
+        folder: "ALP + BET".into(),
+        dir: String::new(),
+        name: name.into(),
+        text: String::new(),
+    };
     let done = library.apply(&[named("../../../Alpha/card/bolt"), named("/etc/passwd")]).unwrap();
     for done in &done {
         let Done::Created { file } = done else { panic!("{done:?}") };
@@ -263,13 +280,15 @@ fn a_link_is_never_written_through() {
     let linked = library.root().join("formats/Linked/decks");
     std::fs::remove_dir_all(&linked).unwrap();
     symlink(&outside, &linked).unwrap();
-    let new = PlayChange::NewDeck { folder: "Linked".into(), name: "New".into(), text: String::new() };
+    let new =
+        PlayChange::NewDeck { folder: "Linked".into(), dir: String::new(), name: "New".into(), text: String::new() };
     assert!(library.apply(&[new]).is_err());
     assert!(library.apply(&[edit("Linked/Stolen", vec![main("BET:owl", 1)])]).is_err());
     // A format's folder that is one.
     symlink(&outside, library.root().join("formats/Away")).unwrap();
     std::fs::write(outside.join("format.toml"), "name = 'Away'\nsets = ['ALP']\n").unwrap();
-    let new = PlayChange::NewDeck { folder: "Away".into(), name: "New".into(), text: String::new() };
+    let new =
+        PlayChange::NewDeck { folder: "Away".into(), dir: String::new(), name: "New".into(), text: String::new() };
     assert!(library.apply(&[new]).is_err());
     let sets = PlayChange::FormatSets { folder: "Away".into(), sets: vec!["BET".into()] };
     assert!(library.apply(&[sets]).is_err());

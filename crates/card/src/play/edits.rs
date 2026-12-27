@@ -171,8 +171,15 @@ pub enum PlayChange {
         ops: Vec<DeckOp>,
     },
     /// A new deck called `name` in the format `folder`, holding the deck
-    /// `text` reads as.
-    NewDeck { folder: String, name: String, text: String },
+    /// `text` reads as; in the folder `dir` of its decks (`Aggro/Red`, made
+    /// if it isn't there; `""` for `decks/` itself).
+    NewDeck {
+        folder: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        dir: String,
+        name: String,
+        text: String,
+    },
 }
 
 impl PlayChange {
@@ -322,12 +329,16 @@ impl Library {
                 PlayChange::EditDeck { key, rename, ops } => {
                     drop(self.ready(&sets, &[], key, rename.as_deref(), ops)?)
                 }
-                PlayChange::NewDeck { folder, name, text } => {
+                PlayChange::NewDeck { folder, dir, name, text } => {
                     clean_name(name)?;
+                    ensure!(
+                        key_of_rel(&deck_rel(&deck_key(folder, &files::in_dir(dir, "Deck")))).is_some(),
+                        "{dir} can't be a folder of decks."
+                    );
                     DeckFile::parse(text).with_context(|| format!("The new deck {name}"))?;
                     if !new_formats.contains(&folder.as_str()) {
                         self.own_text(&Library::format_rel(folder))?;
-                        self.own_file(&deck_rel(&deck_key(folder, "Deck")))?;
+                        self.own_file(&deck_rel(&deck_key(folder, &files::in_dir(dir, "Deck"))))?;
                     }
                 }
             }
@@ -377,7 +388,7 @@ impl Library {
                 }
                 if new.name != old.name {
                     let (root, stem) = self.deck_place(&key)?;
-                    let to = deck_key(&folder, &deck_stem_for(&root, &new.name, Some(&stem)));
+                    let to = deck_key(&folder, &deck_stem_for(&root, files::dir_of(&stem), &new.name, Some(&stem)));
                     if to != key {
                         let (from, dest) = (self.own_file(&deck_rel(&key))?, self.own_file(&deck_rel(&to))?);
                         std::fs::rename(from, dest)
@@ -391,11 +402,11 @@ impl Library {
                     _ => bail!("{} was changed elsewhere meanwhile. Ask again.", deck_rel(&key)),
                 }
             }
-            PlayChange::NewDeck { folder, name, text } => {
+            PlayChange::NewDeck { folder, dir, name, text } => {
                 let folder = folders.get(folder).unwrap_or(folder);
                 let mut deck = DeckFile::parse(text)?;
                 deck.name = clean_name(name)?;
-                let key = self.free_key(folder, &deck.name)?;
+                let key = self.free_key(folder, dir, &deck.name)?;
                 self.own_file(&deck_rel(&key))?;
                 self.save_deck(&key, &deck)?;
                 done.push(Done::Created { file: deck_rel(&key) });
@@ -453,7 +464,7 @@ impl Library {
                 ensure!(files::stems(&dir).is_empty(), "The format {folder} has other decks by now, so it stays");
                 let gone = self.archive_own(file)?;
                 // Only what is left empty.
-                std::fs::remove_dir(dir.join(files::DIR)).ok();
+                files::remove_empty(&dir, "");
                 std::fs::remove_dir(&dir).ok();
                 Ok(gone)
             }

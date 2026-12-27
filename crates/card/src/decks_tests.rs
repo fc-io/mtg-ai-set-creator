@@ -131,7 +131,7 @@ fn decks_are_files_in_the_decks_folder() -> Result<()> {
     let second = new_stem(root, &deck.name);
     assert_ne!(second, stem, "a second deck of the same name needs its own file");
     assert!(!new_stem(root, "///").is_empty());
-    for bad in ["", "..", "../x", "a/b", ".hidden", " x"] {
+    for bad in ["", "..", "../x", "a//b", "a/../b", "/a", "a/", ".git/b", "con/b", ".hidden", " x"] {
         assert!(read(root, bad).is_err() && write(root, bad, &deck).is_err(), "{bad:?} was taken as a file name");
     }
     std::fs::write(path(root, "broken"), "main = [")?;

@@ -352,7 +352,7 @@ fn go(cx: &mut TestAppContext, window: gpui_kit::WindowHandle<Shell>, decks: boo
 /// (`project::refuse_writes`) while what this returns lives.
 fn block_new_deck(fixture: &Fixture, name: &str) -> card::project::RefusedWrite {
     let root = fixture.library.format_dir("Mixed");
-    card::project::refuse_writes(&decks::path(&root, &card::play::deck_stem_for(&root, name, None)))
+    card::project::refuse_writes(&decks::path(&root, &card::play::deck_stem_for(&root, "", name, None)))
 }
 
 /// A second app on the same Play library, with its own `Library`, with the

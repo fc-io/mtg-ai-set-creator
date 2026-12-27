@@ -76,10 +76,10 @@ impl DeckView {
             .collect();
         let copy = version_name(name, |candidate| names.contains(&candidate.to_lowercase()));
         let open = self.open.as_ref().context("Open a deck first.")?;
-        let folder = card::play::split_key(&open.stem)
-            .map(|(folder, _)| folder.to_owned())
+        let (folder, dir) = card::play::split_key(&open.stem)
+            .map(|(folder, stem)| (folder.to_owned(), card::decks::dir_of(stem).to_owned()))
             .context("Only a format's deck can be kept as a deck of its own.")?;
-        let (stem, written) = self.library.new_deck_from(&folder, &copy, &open.deck)?;
+        let (stem, written) = self.library.new_deck_from_in(&folder, &dir, &copy, &open.deck)?;
         let open = self.open.as_mut().context("Open a deck first.")?;
         // Named as the file names it (cleaned as a deck's name is).
         open.deck.name = written.name.clone();

@@ -414,3 +414,53 @@ fn broken_and_cut_off_answers_are_read_as_a_sets_are() {
     let text = parse_reply(&context(&library, None), "Just an answer.");
     assert!(text.actions.is_empty() && text.errors.is_empty() && text.text == "Just an answer.");
 }
+
+#[test]
+fn decks_in_folders_are_listed_named_and_made_there() {
+    let (_dir, library) = library();
+    for dir in ["Aggro", "Slow"] {
+        library.new_deck_in("ALP + BET", dir, "Red").unwrap();
+    }
+    std::fs::create_dir(library.format_dir("ALP + BET").join("decks/Ideas")).unwrap();
+    let context = PlayContext::of_library(&library, Some("ALP + BET/Burn")).unwrap();
+    let text: String = sections(&context, "hi").into_iter().map(|section| section.text).collect();
+    assert!(text.contains("Aggro/Red (0), Slow/Red (0)") && text.contains("Folders without decks: Ideas"), "{text}");
+    let read = |actions: serde_json::Value| {
+        let mut reply = AgentReply::default();
+        desk::read(&context, actions.as_array().unwrap(), &mut reply);
+        let edits: Vec<PlayEdit> = (reply.actions.into_iter())
+            .filter_map(|action| match action {
+                AgentAction::Play(edit) => Some(*edit),
+                _ => None,
+            })
+            .collect();
+        (edits, reply.errors)
+    };
+    // Two of a name: its folder says which, the name alone asks.
+    let (edits, errors) = read(serde_json::json!([
+        {"type": "add_cards", "deck": "Red", "cards": ["4 ALP:bolt"]},
+        {"type": "add_cards", "deck": "aggro/red", "cards": ["4 ALP:bolt"]},
+        {"type": "rename_deck", "deck": "ALP + BET/Slow/Red", "name": "Slow Red"},
+    ]));
+    assert_eq!(
+        edits.iter().map(|edit| edit.file.as_str()).collect::<Vec<_>>(),
+        ["formats/ALP + BET/decks/Aggro/Red.toml", "formats/ALP + BET/decks/Slow/Slow Red.toml"],
+        "{errors:?}"
+    );
+    assert!(errors.len() == 1 && errors[0].contains("ALP + BET/Aggro/Red"), "{errors:?}");
+    // Made in a folder, one there by any case or a new one; a copy beside its deck.
+    let (edits, errors) = read(serde_json::json!([
+        {"type": "create_deck", "name": "Red", "folder": "slow"},
+        {"type": "create_deck", "name": "Red", "folder": "New/One"},
+        {"type": "duplicate_deck", "deck": "Aggro/Red", "name": "Redder"},
+        {"type": "create_deck", "name": "Out", "folder": "../.."},
+        {"type": "create_deck", "name": "Out", "folder": "formats/ALP/decks"},
+        {"type": "create_deck", "name": "Out", "folder": "/tmp"},
+    ]));
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    let changes: Vec<PlayChange> = edits.into_iter().map(|edit| edit.change).collect();
+    library.apply(&changes).unwrap();
+    for key in ["Slow/Red 2", "New/One/Red", "Aggro/Redder"] {
+        assert!(library.deck(&format!("ALP + BET/{key}")).is_ok(), "{key}");
+    }
+}
