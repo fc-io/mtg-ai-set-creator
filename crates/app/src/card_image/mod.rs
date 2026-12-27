@@ -31,10 +31,15 @@ use gpui_kit::*;
 use image::RgbaImage;
 
 pub mod queue;
+mod stand_in;
 pub mod store;
 mod turn;
+#[cfg(test)]
+mod waiting_tests;
 mod warm;
 
+use stand_in::failed_card;
+pub use stand_in::skeleton;
 pub use warm::{prefetch, prefetch_file, warm};
 
 /// Full renders kept in memory: about 30 at 2× or 120 at 1×.
@@ -816,44 +821,6 @@ pub fn logging() -> bool {
 /// A line of the render log, stamped with the time since the first.
 pub fn log(message: std::fmt::Arguments) {
     eprintln!("[{:>6} ms] {message}", START.elapsed().as_millis());
-}
-
-/// What a view shows while it waits for a card past [`HOLD`]: the card's
-/// outline in the theme's quiet colors, without its color or name, so
-/// nothing flashes when the card comes.
-pub fn skeleton(width: Pixels, height: Pixels, cx: &App) -> impl IntoElement {
-    let colors = crate::theme::colors(cx);
-    div()
-        .w(width)
-        .h(height)
-        .flex_none()
-        .rounded(corner_radius(width))
-        .bg(colors.element_background.opacity(0.5))
-        .border_1()
-        .border_color(colors.border_variant)
-}
-
-/// What a view shows for a card that failed to draw: the card's outline
-/// with the error in it.
-fn failed_card(width: Pixels, height: Pixels, message: SharedString, cx: &App) -> impl IntoElement {
-    let colors = crate::theme::colors(cx);
-    div()
-        .w(width)
-        .h(height)
-        .flex_none()
-        .flex()
-        .flex_col()
-        .justify_center()
-        .gap_1()
-        .p(width * 0.06)
-        .overflow_hidden()
-        .rounded(corner_radius(width))
-        .bg(colors.element_background.opacity(0.5))
-        .border_1()
-        .border_color(colors.error)
-        .text_xs()
-        .child(div().text_color(colors.error).child("Couldn't draw this card"))
-        .child(div().text_color(colors.text_muted).child(message))
 }
 
 #[cfg(test)]
