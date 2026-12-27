@@ -381,6 +381,19 @@ fn parse_action(
             // artist, unknown fields); only those set to "" go.
             let text = match current.parse::<toml::Table>() {
                 Ok(mut table) => {
+                    // The card before the answer, when it changed it already.
+                    let was = edits.contains_key(&path).then(|| current_text(context, &Edits::new(), &path).ok());
+                    let was = was.flatten().and_then(|was| was.parse::<toml::Table>().ok());
+                    if let Some(mut was) = was {
+                        match face {
+                            0 => drop_stale(&mut new, &was, &table),
+                            face => {
+                                if let Ok(was) = face_table(&mut was, face, filename) {
+                                    drop_stale(&mut new, was, face_table(&mut table, face, filename)?);
+                                }
+                            }
+                        }
+                    }
                     match face {
                         0 => merge(&mut table, new),
                         face => merge(face_table(&mut table, face, filename)?, new),
@@ -638,6 +651,64 @@ fn face_table<'a>(table: &'a mut toml::Table, face: usize, filename: &str) -> an
         .ok_or_else(|| anyhow!("{filename} has no face {}", face + 1))
 }
 
+/// Takes out of `new`, a later update of a card the answer has changed
+/// already, what it only still has as it `was` before the answer: a model
+/// that sends the whole card for each change writes the card it was shown,
+/// and would undo its own changes before (`now`).
+fn drop_stale(new: &mut toml::Table, was: &toml::Table, now: &toml::Table) {
+    let keys: Vec<String> = new.keys().cloned().collect();
+    for key in keys {
+        let (Some(value), old, current) = (new.get_mut(&key), was.get(&key), now.get(&key)) else { continue };
+        if old == current {
+            continue;
+        }
+        if old == Some(&*value) {
+            new.remove(&key);
+            continue;
+        }
+        match (value, old, current) {
+            // Merged face by face, field by field ([`merge`]).
+            (toml::Value::Array(new), Some(toml::Value::Array(was)), Some(toml::Value::Array(now)))
+                if key == "faces" =>
+            {
+                for ((new, was), now) in new.iter_mut().zip(was).zip(now) {
+                    if let (Some(new), Some(was), Some(now)) = (new.as_table_mut(), was.as_table(), now.as_table()) {
+                        drop_stale(new, was, now);
+                    }
+                }
+            }
+            // A table is replaced whole: what is stale in it is as it is now.
+            (toml::Value::Table(new), Some(toml::Value::Table(was)), Some(toml::Value::Table(now))) => {
+                refresh_stale(new, was, now);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// [`drop_stale`] in a table that is replaced whole (`[lang]`): what is
+/// only as it `was` becomes as it is `now`.
+fn refresh_stale(new: &mut toml::Table, was: &toml::Table, now: &toml::Table) {
+    let mut keys: Vec<&String> = was.keys().chain(now.keys()).collect();
+    keys.dedup();
+    for key in keys {
+        let (old, current) = (was.get(key), now.get(key));
+        if old == current {
+            continue;
+        }
+        if new.get(key) == old {
+            match current {
+                Some(current) => drop(new.insert(key.clone(), current.clone())),
+                None => drop(new.remove(key)),
+            }
+        } else if let (Some(toml::Value::Table(new)), Some(toml::Value::Table(was)), Some(toml::Value::Table(now))) =
+            (new.get_mut(key), old, current)
+        {
+            refresh_stale(new, was, now);
+        }
+    }
+}
+
 /// `new`'s fields over `table`'s: "" removes a field, `faces` merges
 /// face by face (a face left out, or a field left out of one, is kept).
 /// A supplied `art_prompt` replaces the whole value, whether text or a list.
@@ -685,7 +756,7 @@ pub(super) fn card_file_name(filename: &str) -> anyhow::Result<String> {
 /// Puts `action`'s text into an earlier action of `actions` writing the
 /// same card or lore page, if there is one: a later write replaces the
 /// earlier, in its place. False for other actions, or none earlier.
-fn merge_into_earlier(actions: &mut [AgentAction], action: &AgentAction) -> bool {
+pub(super) fn merge_into_earlier(actions: &mut [AgentAction], action: &AgentAction) -> bool {
     let earlier = actions.iter_mut().find_map(|earlier| match (earlier, action) {
         (AgentAction::UpdateCard { path, text }, AgentAction::UpdateCard { path: later, .. })
         | (AgentAction::WriteLore { path, text }, AgentAction::WriteLore { path: later, .. })

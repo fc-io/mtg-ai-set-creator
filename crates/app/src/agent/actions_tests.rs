@@ -866,3 +866,49 @@ fn the_agent_never_points_a_card_at_art_outside_the_set() {
     assert!(!outside.exists(), "nothing made outside the set");
     assert!(dir.path().join(own("alpha").unwrap()).is_file());
 }
+
+/// Several updates of one card in an answer, each its whole text as the
+/// model was shown it but for one change: every change is made, and what a
+/// later text only still has as it was undoes none.
+#[test]
+fn whole_updates_of_one_card_all_take_effect() {
+    let (dir, context) = project();
+    let path = dir.path().join("card/ember_hound.toml");
+    let was = "name = \"Ember Hound\"\nlayout = \"transform\"\npower = \"2\"\nflavor_text = \"Old.\"\n\n[lang.sv]\nname = \"Hund\"\nflavor_text = \"Gammal.\"\n\n[[faces]]\nname = \"Ash\"\npower = \"1\"\nflavor_text = \"Old ash.\"\n";
+    std::fs::write(&path, was).unwrap();
+    let mut context = context;
+    context.active = None;
+    let updates: Vec<serde_json::Value> = [
+        ("power = \"2\"", "power = \"7\""),
+        ("flavor_text = \"Old.\"", "flavor_text = \"New.\""),
+        ("name = \"Hund\"", "name = \"Glöd\""),
+        ("flavor_text = \"Gammal.\"", "flavor_text = \"Ny.\""),
+        ("power = \"1\"", "power = \"5\""),
+        ("flavor_text = \"Old ash.\"", "flavor_text = \"New ash.\""),
+    ]
+    .into_iter()
+    .map(|(old, new)| {
+        serde_json::json!({"type": "update_card", "filename": "ember_hound.toml", "toml": was.replacen(old, new, 1)})
+    })
+    .collect();
+    let block = serde_json::json!({ "actions": updates });
+    let reply = parse_reply(&context, &format!("Done.\n```actions\n{block}\n```"));
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
+    let table: toml::Table = text.parse().unwrap();
+    assert_eq!((table["power"].as_str(), table["flavor_text"].as_str()), (Some("7"), Some("New.")), "{text}");
+    let sv = &table["lang"]["sv"];
+    assert_eq!((sv["name"].as_str(), sv["flavor_text"].as_str()), (Some("Glöd"), Some("Ny.")), "{text}");
+    let ash = &table["faces"][0];
+    assert_eq!((ash["power"].as_str(), ash["flavor_text"].as_str()), (Some("5"), Some("New ash.")), "{text}");
+    // Said outright by a later one, a field does change again.
+    let block = serde_json::json!({ "actions": [
+        {"type": "set_fields", "filename": "ember_hound.toml", "fields": {"power": "7"}},
+        {"type": "update_card", "filename": "ember_hound.toml", "toml": "power = \"9\""},
+        {"type": "set_fields", "filename": "ember_hound.toml", "fields": {"flavor_text": ""}},
+    ]});
+    let reply = parse_reply(&context, &format!("Done.\n```actions\n{block}\n```"));
+    let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
+    let table: toml::Table = text.parse().unwrap();
+    assert_eq!((table["power"].as_str(), table.get("flavor_text")), (Some("9"), None), "{text}");
+}

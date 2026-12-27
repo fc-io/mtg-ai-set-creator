@@ -245,16 +245,33 @@ fn more_test_cards(context: &AgentContext, message: &str) -> AgentReply {
 }
 
 /// A one-line message of requests separated by `;`, each answered in
-/// turn, as one answer.
+/// turn, as one answer: each on the cards as those before it leave them,
+/// and one update a card.
 fn several(context: &AgentContext, message: &str) -> AgentReply {
+    let mut context = context.clone();
     let mut reply = AgentReply::default();
     for part in message.split("; ").map(str::trim).filter(|part| !part.is_empty()) {
-        let answer = answer(context, part);
+        let answer = answer(&context, part);
+        for action in &answer.actions {
+            let AgentAction::UpdateCard { path, text } = action else { continue };
+            if let Some((_, active)) = context.active.as_mut().filter(|(active, _)| active == path) {
+                active.clone_from(text);
+            }
+            if let Ok(card) = context.set.parse_card(text)
+                && let Some((_, known)) = context.cards.iter_mut().find(|(known, _)| known == path)
+            {
+                *known = card;
+            }
+        }
         if !reply.text.is_empty() {
             reply.text.push('\n');
         }
         reply.text.push_str(&answer.text);
-        reply.actions.extend(answer.actions);
+        for action in answer.actions {
+            if !super::actions::merge_into_earlier(&mut reply.actions, &action) {
+                reply.actions.push(action);
+            }
+        }
         reply.errors.extend(answer.errors);
     }
     reply
@@ -781,6 +798,25 @@ mod tests {
         };
         assert!(text.contains("power = \"5\""));
         assert!(answer(&context, "add flying").text.contains("flying"));
+    }
+
+    /// Every part of a message builds on those before it, in one update of
+    /// the card.
+    #[test]
+    fn several_edits_of_one_card_all_take_effect() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut context = context(dir.path());
+        let path = dir.path().join("card/bear.toml");
+        let text = "name = \"Bear\"\ntype_line = \"Creature\"\npower = \"2\"\ntoughness = \"2\"\nmood = \"grumpy\"\n";
+        context.active = Some((path, text.into()));
+        let reply = answer(&context, "set power to 7; set toughness to 6; make it blue; flavor: More.");
+        let [AgentAction::UpdateCard { text, .. }] = reply.actions.as_slice() else { panic!("{reply:?}") };
+        for field in
+            ["power = \"7\"", "toughness = \"6\"", "color = \"blue\"", "flavor_text = \"More.\"", "mood = \"grumpy\""]
+        {
+            assert!(text.contains(field), "{field} in\n{text}");
+        }
+        assert_eq!(reply.text.lines().count(), 4, "{}", reply.text);
     }
 
     #[test]

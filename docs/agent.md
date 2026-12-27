@@ -175,7 +175,9 @@ as before.
 Writing an answer's changes: a new card, then its art on the
 file it was written to; an update as the answer made it, over what the
 card holds then (through its tab when it is open, unsaved typing
-included). Each answer (each round of a big job) is one commit in the
+included). Several updates of one card are one change: each builds on
+those before it, and what a later one that sends the whole card only still
+has as it was before the answer undoes none of them. Each answer (each round of a big job) is one commit in the
 set's history ("Agent: …"), saying who asked and which AI answered
 ([Who asked, and which AI](#who-asked-and-which-ai)). Archiving (a print file the agent archives)
 applies too and is listed ("print runs/proxies.toml · archived"):

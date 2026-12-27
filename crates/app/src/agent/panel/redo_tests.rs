@@ -222,3 +222,38 @@ fn answers_undone_are_redone_in_their_own_order(cx: &mut TestAppContext) {
     click("redo", two, cx);
     assert!(read().contains("Two"));
 }
+
+/// Two commands on one card in a message, to the built-in helper: both on
+/// the card, one change, and one Undo and Redo for both.
+#[gpui_kit::test]
+fn several_commands_on_a_card_are_one_change_there_and_back(cx: &mut TestAppContext) {
+    let (workspace, agent, cx, dir) =
+        crate::workspace::tests::workspace_and_agent(&["Bolt"], Arc::new(crate::agent::stub::StubBackend), cx);
+    let path = dir.path().join("card/Bolt.toml");
+    let text = "name = \"Bolt\"\ntype_line = \"Creature\"\npower = \"4\"\ntoughness = \"4\"\n";
+    write(dir.path(), "card/Bolt.toml", text.as_bytes());
+    workspace.update_in(cx, |this, window, cx| this.open_set_file("card/Bolt.toml", window, cx));
+    draw(cx);
+    agent.update(cx, |panel, _| panel.set_checks(false));
+    let message = "set power to 7; flavor: She came back for more.";
+    agent.update_in(cx, |panel, window, cx| panel.start(None, Request::new(message), window, cx));
+    draw(cx);
+    let on_card = || {
+        let card = card::Card::from_toml(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        (card.power.unwrap_or_default(), card.flavor_text.unwrap_or_default())
+    };
+    let both = ("7".to_owned(), "She came back for more.".to_owned());
+    let neither = ("4".to_owned(), String::new());
+    assert_eq!(on_card(), both);
+    let ix = agent.read_with(cx, |panel, _| {
+        let ix = panel.chat.messages.iter().rposition(|m| m.role == Role::Agent).unwrap();
+        assert_eq!(panel.chat.messages[ix].review.len(), 1);
+        ix
+    });
+    click("undo", ix, cx);
+    assert_eq!(on_card(), neither);
+    click("redo", ix, cx);
+    assert_eq!(on_card(), both);
+    click("undo", ix, cx);
+    assert_eq!(on_card(), neither);
+}
