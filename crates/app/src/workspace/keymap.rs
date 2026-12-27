@@ -12,6 +12,7 @@ pub fn bind_keys(cx: &mut App) {
     drafts::bind_keys(cx);
     // The file tree, as Zed's project panel (⌃0 on macOS, below).
     tree_nav::bind_keys(cx);
+    crate::deck_sections::bind_keys(cx);
     constructed::bind_constructed_keys(cx);
     crate::selectable::bind_keys(cx);
     crate::textarea_keys::bind_keys(cx);

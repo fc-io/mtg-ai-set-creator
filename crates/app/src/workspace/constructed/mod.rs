@@ -24,6 +24,8 @@ mod actions;
 mod agent;
 #[cfg(test)]
 mod agent_tests;
+#[cfg(test)]
+mod card_steps_tests;
 mod dialog;
 #[cfg(test)]
 mod folder_tests;
@@ -58,7 +60,7 @@ use gpui_kit::*;
 use super::*;
 use crate::card_tab::PlayTab;
 use crate::constructed_view::{CollectionPage, FormatCards, FormatPage, FormatPageEvent, OverviewEvent, RenameTo};
-use crate::deck_view::{DeckEvent, DeckView, Told};
+use crate::deck_view::{DeckEvent, DeckSteps, DeckView, Told};
 use crate::filters::FilterState;
 
 pub(super) use actions::bind_constructed_keys;
@@ -103,6 +105,8 @@ pub(super) struct Constructed {
     /// One preview per open deck, by key, shared by its tabs, which keep
     /// it: closing the last one lets it go (saving what waits).
     pub(super) views: HashMap<String, WeakEntity<DeckView>>,
+    /// Each deck's undo and redo, by key, whether it is open or not.
+    pub(super) steps: HashMap<String, DeckSteps>,
     /// Each collection's card filter, shared by its overviews.
     filters: HashMap<String, Entity<FilterState>>,
     /// Where each collection stands with GitHub, by its folder.
@@ -151,6 +155,7 @@ impl Workspace {
             collections,
             decks,
             views: HashMap::new(),
+            steps: HashMap::new(),
             filters: HashMap::new(),
             syncs: Default::default(),
             import: None,
@@ -325,7 +330,12 @@ impl Workspace {
             return Some(view);
         }
         let library = constructed.library.clone();
-        let view = cx.new(|cx| DeckView::new(library, key, cx));
+        let steps = constructed.steps.entry(key.to_owned()).or_default().clone();
+        let view = cx.new(|cx| {
+            let mut view = DeckView::new(library, key, cx);
+            view.share_steps(steps);
+            view
+        });
         constructed.views.insert(key.to_owned(), view.downgrade());
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &DeckEvent, window, cx| {
             this.deck_event(view, event, window, cx)
@@ -508,6 +518,11 @@ impl Workspace {
     /// The deck `old` is `new` now: its preview and tabs follow.
     fn deck_moved(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
         let (Some(from), Some(to)) = (self.deck_file(old), self.deck_file(new)) else { return };
+        if let Some(constructed) = self.constructed.as_mut()
+            && let Some(steps) = constructed.steps.remove(old)
+        {
+            constructed.steps.insert(new.to_owned(), steps);
+        }
         if let Some(constructed) = self.constructed.as_mut()
             && let Some(view) = constructed.views.remove(old)
         {

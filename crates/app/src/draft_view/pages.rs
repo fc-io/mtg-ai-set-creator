@@ -1,7 +1,9 @@
 //! Play Mode's window, set-wide draft history and new draft setup.
 use super::start::Mode;
 use super::*;
-use crate::deck_sections::Sections;
+use crate::deck_sections::{DRAFT_CONTEXT, Sections};
+use gpui_kit::component::input::{Redo, Undo};
+use gpui_kit::prelude::FluentBuilder as _;
 
 pub(super) fn button(
     cx: &Context<DraftView>,
@@ -178,6 +180,11 @@ impl Render for DraftView {
             .id("simulator")
             .track_focus(&self.keys)
             .on_key_down(cx.listener(Self::shortcut))
+            .when(self.page == Page::Table, |el| {
+                el.key_context(DRAFT_CONTEXT)
+                    .on_action(cx.listener(|v, _: &Undo, _, cx| v.step_back(false, cx)))
+                    .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
+            })
             .flex()
             .flex_col()
             .size_full()

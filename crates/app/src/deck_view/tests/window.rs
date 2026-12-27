@@ -15,6 +15,7 @@ pub(super) fn deck_window(
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
+        crate::workspace::bind_keys(cx);
     });
     let library = fixture.library.clone();
     let window = cx.add_window(|_, cx| DeckView::new(library, key, cx));

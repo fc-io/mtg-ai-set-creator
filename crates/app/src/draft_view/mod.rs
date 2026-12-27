@@ -135,6 +135,9 @@ pub struct DraftView {
     hand: Vec<play::Draw>,
     /// The deck area's card under the pointer.
     pointed: crate::deck_sections::Pointed<bool, card::draft::layout::Slot>,
+    /// The deck area's undo and redo, by draft ID: they are there when a
+    /// draft is opened again.
+    steps: std::collections::HashMap<String, card::steps::Steps<card::draft::layout::Arranged>>,
     scroll: ScrollHandle,
     /// The limited set's games; none without a set.
     game: Option<Entity<GameView>>,
@@ -245,6 +248,7 @@ impl DraftView {
             version: None,
             hand: vec![],
             pointed: Default::default(),
+            steps: Default::default(),
             scroll: ScrollHandle::new(),
             game: None,
             _game_events: None,
@@ -509,7 +513,40 @@ impl DraftView {
         self.current = Some(d);
         self.refresh_translations();
     }
+    /// Changes the open draft and saves it. A change to the deck area is a
+    /// step to undo.
     fn change(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
+        let before = self.current.as_ref().map(|d| (d.id.clone(), d.arranged()));
+        self.change_unstepped(cx, edit)?;
+        if let (Some((id, before)), Some(d)) = (before, &self.current) {
+            self.steps.entry(id).or_default().did(before, d.arranged());
+        }
+        Ok(())
+    }
+    /// Undo, or (`redo`) Redo, in the deck area. The picks stay.
+    fn step_back(&mut self, redo: bool, cx: &mut Context<Self>) {
+        let Some(d) = &self.current else { return };
+        let (id, now) = (d.id.clone(), d.arranged());
+        let steps = self.steps.entry(id.clone()).or_default();
+        let mut taken = steps.clone();
+        let Some(cards) = (if redo { taken.redo(&now) } else { taken.undo(&now) }) else { return };
+        self.hand.clear();
+        match self.change_unstepped(cx, |d| {
+            d.arrange(cards);
+            Ok(())
+        }) {
+            Ok(()) => {
+                // Laid out again with the cards picked since.
+                if let Some(d) = &self.current {
+                    taken.rebase(d.arranged(), |_| ());
+                }
+                self.steps.insert(id, taken);
+            }
+            Err(e) => self.error = Some(format!("{e:#}")),
+        }
+        cx.notify();
+    }
+    fn change_unstepped(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
         let old = self.current.as_ref().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
         let mut d = old.clone();
         edit(&mut d)?;
@@ -525,7 +562,7 @@ impl DraftView {
         Ok(())
     }
     fn choose(&mut self, id: Id, main: bool, cx: &mut Context<Self>) -> Result<()> {
-        self.change(cx, |d| {
+        self.change_unstepped(cx, |d| {
             let t = d.turn(0).ok_or_else(|| anyhow::anyhow!("Your pick is already locked."))?;
             d.lock(0, t, id, Source::Human, String::new(), String::new())?;
             if main {
@@ -533,6 +570,15 @@ impl DraftView {
             }
             Ok(())
         })?;
+        // No undo takes a pick back: it is in the deck at every step.
+        if let Some(d) = &self.current {
+            let picked = |at: &mut card::draft::layout::Arranged| {
+                if main {
+                    at.picked(id);
+                }
+            };
+            self.steps.entry(d.id.clone()).or_default().rebase(d.arranged(), picked);
+        }
         self.focus = None;
         self.hand.clear();
         self.scroll.set_offset(point(px(0.), px(0.)));

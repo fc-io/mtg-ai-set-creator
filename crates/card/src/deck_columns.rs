@@ -5,7 +5,7 @@
 //! keep their own file format and rules on top of these.
 use crate::{Card, stats};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 /// The most columns an area keeps; a longer layout's extra columns are
@@ -222,6 +222,66 @@ pub fn insert_at<S>(columns: &mut Vec<Vec<S>>, slot: S, column: usize, index: us
     }
     let col = &mut columns[column];
     col.insert(index.min(col.len()), slot);
+}
+
+/// Takes `copies` (each a slot and which of its copies, as [`find_copy`]
+/// counts them) out of `columns`; an emptied column stays.
+pub fn take_copies<S: Stack>(columns: &mut [Vec<S>], copies: &HashSet<(S, usize)>) {
+    let mut seen: HashMap<S, usize> = HashMap::new();
+    for column in columns {
+        column.retain(|slot| {
+            let nth = seen.entry(slot.clone()).or_default();
+            *nth += 1;
+            !copies.contains(&(slot.clone(), *nth - 1))
+        });
+    }
+}
+
+/// Puts `slots` together in column `column` before position `index`, as
+/// [`insert_at`] puts one; which copy of its slot each is then.
+pub fn insert_run<S: Stack>(columns: &mut Vec<Vec<S>>, slots: &[S], column: usize, index: usize) -> Vec<(S, usize)> {
+    let column = column.min(columns.len()).min(MAX_COLUMNS - 1);
+    if column == columns.len() {
+        columns.push(Vec::new());
+    }
+    let index = index.min(columns[column].len());
+    columns[column].splice(index..index, slots.iter().cloned());
+    let before = |i: usize| columns[..column].iter().flatten().chain(&columns[column][..i]);
+    let run = index..index + slots.len();
+    run.zip(slots).map(|(i, slot)| (slot.clone(), before(i).filter(|s| *s == slot).count())).collect()
+}
+
+/// An area's columns were `old` and are `new`, with copies more: which
+/// copies of their slots those are now that were `staying`, then the new
+/// ones. In a sorted area (not `custom`) a slot's copies lie together, the
+/// new ones last.
+pub fn follow<S: Stack>(old: &[Vec<S>], new: &[Vec<S>], custom: bool, staying: &[(S, usize)]) -> Vec<(S, usize)> {
+    let mut had: HashMap<&S, usize> = HashMap::new();
+    if !custom {
+        old.iter().flatten().for_each(|slot| *had.entry(slot).or_default() += 1);
+    }
+    let (mut was, mut is): (HashMap<&S, usize>, HashMap<&S, usize>) = Default::default();
+    let (mut kept, mut added) = (HashMap::new(), Vec::new());
+    for (c, column) in new.iter().enumerate() {
+        let mut left = old.get(c).filter(|_| custom).into_iter().flatten().peekable();
+        for slot in column {
+            let now = is.entry(slot).or_default();
+            *now += 1;
+            let known = match custom {
+                true => left.next_if(|old| *old == slot).is_some(),
+                false => *now <= had.get(slot).copied().unwrap_or(0),
+            };
+            if known {
+                let before = was.entry(slot).or_default();
+                *before += 1;
+                kept.insert((slot, *before - 1), *now - 1);
+            } else {
+                added.push((slot.clone(), *now - 1));
+            }
+        }
+    }
+    let stay = staying.iter().filter_map(|(slot, nth)| Some((slot.clone(), *kept.get(&(slot, *nth))?)));
+    stay.chain(added).collect()
 }
 
 /// An area's columns as arranged, each entry a copy: of a card there are

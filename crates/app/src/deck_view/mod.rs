@@ -39,8 +39,9 @@
 
 use crate::{deck_sections, theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
-use card::decks::{Counts, DeckFile, Part, Slot};
+use card::decks::{Counts, DeckCards, DeckFile, Part, Slot};
 use card::play::{Collection, DeckSave, Library, Pool, Sets};
+use gpui_kit::component::input::{Redo, Undo};
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,8 @@ pub(crate) use facts::DeckFacts;
 mod menu;
 mod missing_card;
 mod saving;
+mod steps;
+pub(crate) use steps::DeckSteps;
 #[cfg(feature = "screenshot")]
 mod script;
 #[cfg(test)]
@@ -163,6 +166,8 @@ pub struct DeckView {
     /// The pool sets' folders and settings, by code.
     looks: HashMap<String, Look>,
     pub(crate) open: Option<Open>,
+    /// Undo and redo ([`steps`]).
+    steps: DeckSteps,
     deck_scroll: ScrollHandle,
     /// The room its tab gives it ([`Self::lay_out`]): what the sections
     /// and the preview are laid out for; zero before the first frame.
@@ -369,6 +374,7 @@ impl DeckView {
             pool_loaded: false,
             looks: HashMap::new(),
             open: None,
+            steps: Default::default(),
             deck_scroll: ScrollHandle::new(),
             width: 0.,
             side: false,
@@ -599,6 +605,7 @@ impl DeckView {
         change(&mut deck, cards)?;
         deck.repair_layout(cards);
         if deck != open.deck {
+            self.steps.borrow_mut().did(open.deck.cards(), deck.cards());
             if deck.main != open.deck.main || deck.basics != open.deck.basics {
                 self.hand.clear();
             }
@@ -767,9 +774,11 @@ impl Render for DeckView {
         };
         div()
             .id("deck-view")
-            .key_context("DeckView")
+            .key_context(deck_sections::DECK_CONTEXT)
             .track_focus(&self.keys)
             .on_key_down(cx.listener(Self::key_down))
+            .on_action(cx.listener(|v, _: &Undo, _, cx| v.step_back(false, cx)))
+            .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
             .relative()
             .flex()
             .flex_col()

@@ -227,6 +227,7 @@ Filters tab and "View: Clear Filters" clears both.
 - ⌃⌘F (F11 on Windows and Linux): enter or leave full screen.
 - ⌘W: close the Play Mode window; everything in it is saved.
 - D during picks: hide or show the deck and statistics.
+- ⌘Z and ⌘⇧Z: undo and redo changes in the deck area, never a pick.
 - 1, 2, 3 in Arena: select a card without picking it. Escape clears the selection.
 - Enter: pick the selected card for the main deck. Shift+Enter: sideboard.
 - A click selects an offer; a double-click picks it for the main deck, and
@@ -273,6 +274,10 @@ work as in a set, and:
 
 - ⌘N: New Deck… in the open tab's collection; ⌘⇧N: New Deck Collection…; ⌘⇧C: the
   collection's Cards overview.
+- ⌘Z and ⌘⇧Z in a deck's preview: undo and redo changes of its cards
+  ([play-mode.md](play-mode.md#undo-in-a-deck)). In its TOML, and any text
+  field, they are the text's; in the sidebar they do nothing (a move's Undo
+  is in the status bar and the Decks menu).
 - H in a deck's preview: draw a sample hand of seven (again for a new
   one). Escape puts it away.
 - Enter or F2 on a deck or a collection in the sidebar: rename it; ⌘⌫ on a

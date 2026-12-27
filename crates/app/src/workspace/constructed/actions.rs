@@ -242,8 +242,12 @@ impl Workspace {
                 TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).cards()),
                 _ => None,
             });
+            let before = file.cards();
             file.drop_copy(None, (&Slot::Card(card.to_owned()), 0), part, None, &cards.unwrap_or_default())?;
             library.save_deck_and_commit(deck, &file)?;
+            if let Some(constructed) = self.constructed.as_mut() {
+                constructed.steps.entry(deck.to_owned()).or_default().borrow_mut().did(before, file.cards());
+            }
             self.library_edited(cx);
         }
         self.notice = Some(format!("Added {card} to {} ({}).", self.deck_name(deck), part.title()).into());

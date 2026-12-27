@@ -492,9 +492,43 @@ impl DeckFile {
     }
 }
 
+/// A deck's cards at one moment, for undo ([`crate::steps`]): its lists as
+/// written, its added basics and where each card lies, not its name, notes
+/// or flag. Alike when they are written alike.
+#[derive(Clone, Debug)]
+pub struct DeckCards(DeckFile);
+
+impl PartialEq for DeckCards {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 || self.0.same_file(&other.0)
+    }
+}
+
+impl DeckFile {
+    pub fn cards(&self) -> DeckCards {
+        DeckCards(DeckFile {
+            main: self.main.clone(),
+            sideboard: self.sideboard.clone(),
+            interest: self.interest.clone(),
+            basics: self.basics,
+            side_basics: self.side_basics,
+            interest_basics: self.interest_basics,
+            layout: self.layout.clone(),
+            ..DeckFile::default()
+        })
+    }
+
+    /// Puts the cards back as they were; the rest stays as it is.
+    pub fn set_cards(&mut self, cards: DeckCards) {
+        let DeckFile { main, sideboard, interest, basics, side_basics, interest_basics, layout, .. } = cards.0;
+        (self.main, self.sideboard, self.interest, self.layout) = (main, sideboard, interest, layout);
+        (self.basics, self.side_basics, self.interest_basics) = (basics, side_basics, interest_basics);
+    }
+}
+
 #[path = "decks_layout.rs"]
 mod layout;
-pub use layout::{Area, DeckLayout, FREE_STEP, LAST, MAX_COLUMNS, Slot, Sort, heading};
+pub use layout::{Area, CopyAt, DeckLayout, FREE_STEP, LAST, MAX_COLUMNS, Slot, Sort, To, heading};
 
 /// How many copies each card and each stack of a deck stand for, worked
 /// out once: the deck builder takes them when the deck changes, not for

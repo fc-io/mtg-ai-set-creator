@@ -3,7 +3,7 @@ use crate::draft::{deck, store, supply};
 use std::path::Path;
 
 /// A Sealed pool of 90 from the sample set, with nothing in the deck yet.
-fn draft() -> Draft {
+pub(super) fn draft() -> Draft {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     // Eight seats' pools, as Sealed was dealt before it was solo: some
     // copies are another seat's.
@@ -14,7 +14,7 @@ fn draft() -> Draft {
 /// Every card of the pool is drawn once, in the right area, each area has
 /// every one of its added basics, and the deck is the main area in column
 /// order.
-fn check(d: &Draft) {
+pub(super) fn check(d: &Draft) {
     let l = &d.layout.shown(d);
     assert_eq!(d.layout, d.layout.repaired(d));
     let all: Vec<Slot> = [true, false]

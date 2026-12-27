@@ -1,0 +1,250 @@
+//! Several copies of a deck's cards at once ([`CopyAt`]): moved, added or
+//! removed together, as one change. They keep their order, and in a free
+//! area how they lie to each other. A move holds the same copies before
+//! and after, or fails and changes nothing.
+use super::*;
+use std::collections::HashSet;
+
+/// Copy `nth` of `slot` in `part`, as [`DeckFile::shown_layout`] has them.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CopyAt {
+    pub part: Part,
+    pub slot: Slot,
+    pub nth: usize,
+}
+
+/// Where in a part copies are put.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum To {
+    /// Where the part puts them: with their others, or where its sort does.
+    Own,
+    /// Together, before position `.1` of column `.0` (past the end: at the
+    /// bottom; past the last column: a new one).
+    Column(usize, usize),
+    /// The `held`th of them at `x`, `y` of a free area, the others as they
+    /// lie to it.
+    Free { x: f32, y: f32, held: usize },
+}
+
+/// Where a copy lies, or would in a free area, in its points.
+fn spot(area: &Area, slot: &Slot, nth: usize) -> (f32, f32) {
+    if area.sort == Sort::Free {
+        return area.nth_place(slot, nth).map(|i| (area.places[i].1, area.places[i].2)).unwrap_or_default();
+    }
+    let at = deck_columns::find_copy(&area.columns, slot, nth).unwrap_or_default();
+    (at.0 as f32 * FREE_STEP.0, at.1 as f32 * FREE_NEXT)
+}
+
+impl Area {
+    /// Takes `copies` (as the nth of their slot) out.
+    fn take_all(&mut self, copies: &HashSet<(Slot, usize)>) {
+        deck_columns::take_copies(&mut self.columns, copies);
+        let mut seen: HashMap<Slot, usize> = HashMap::new();
+        self.places.retain(|(slot, ..)| {
+            let nth = seen.entry(slot.clone()).or_default();
+            *nth += 1;
+            !copies.contains(&(slot.clone(), *nth - 1))
+        });
+    }
+}
+
+impl DeckFile {
+    /// Every copy `part` shows, in reading order: column by column, top to
+    /// bottom; in a free area row by row.
+    pub fn copies_shown(&self, part: Part, cards: &BTreeMap<String, Card>) -> Vec<CopyAt> {
+        let shown = self.shown_layout(cards);
+        let area = shown.area(part);
+        let mut seen: HashMap<&Slot, usize> = HashMap::new();
+        let mut copy = |slot| {
+            let nth = seen.entry(slot).or_default();
+            *nth += 1;
+            CopyAt { part, slot: slot.clone(), nth: *nth - 1 }
+        };
+        if area.sort != Sort::Free {
+            return area.columns.iter().flatten().map(copy).collect();
+        }
+        let mut lying: Vec<_> = area.places.iter().map(|(slot, x, y)| ((*y, *x), copy(slot))).collect();
+        lying.sort_by(|(a, _), (b, _)| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        lying.into_iter().map(|(_, copy)| copy).collect()
+    }
+
+    /// Moves `copies` to `to`, together; where they are then, in their
+    /// order.
+    pub fn move_copies(
+        &mut self,
+        copies: &[CopyAt],
+        to: Part,
+        at: To,
+        cards: &BTreeMap<String, Card>,
+    ) -> Result<Vec<CopyAt>> {
+        let copies = copies.iter().map(|copy| (Some(copy.part), copy.slot.clone(), copy.nth)).collect();
+        self.put_copies(copies, to, at, cards)
+    }
+
+    /// Adds a copy of each of `slots` to `to`, together; where they are
+    /// then.
+    pub fn add_copies(
+        &mut self,
+        slots: &[Slot],
+        to: Part,
+        at: To,
+        cards: &BTreeMap<String, Card>,
+    ) -> Result<Vec<CopyAt>> {
+        self.put_copies(slots.iter().map(|slot| (None, slot.clone(), 0)).collect(), to, at, cards)
+    }
+
+    /// Takes `copies` out; the others stay where they lie.
+    pub fn remove_copies(&mut self, copies: &[CopyAt], cards: &BTreeMap<String, Card>) -> Result<()> {
+        let mut deck = self.clone();
+        let mut shown = deck.shown_layout(cards);
+        let copies: Vec<_> = copies.iter().map(|copy| (Some(copy.part), copy.slot.clone(), copy.nth)).collect();
+        deck.take_out(&copies, None, &mut shown)?;
+        deck.layout = shown.stored();
+        deck.repair_layout(cards);
+        *self = deck;
+        Ok(())
+    }
+
+    /// Takes the copies that are in a part out of `shown`, and out of its
+    /// list unless it is `home`, where they stay.
+    fn take_out(
+        &mut self,
+        copies: &[(Option<Part>, Slot, usize)],
+        home: Option<Part>,
+        shown: &mut DeckLayout,
+    ) -> Result<()> {
+        for part in Part::ALL {
+            let from: Vec<_> = copies.iter().filter(|(from, ..)| *from == Some(part)).collect();
+            let gone: HashSet<(Slot, usize)> = from.iter().map(|(_, slot, nth)| (slot.clone(), *nth)).collect();
+            let mut counts: HashMap<&Slot, u32> = HashMap::new();
+            gone.iter().for_each(|(slot, _)| *counts.entry(slot).or_default() += 1);
+            for (slot, n) in counts {
+                ensure!(self.stack_count(part, slot) >= n, "That card isn't in this part of the deck.");
+                if home != Some(part) {
+                    self.add_slot(part, slot, -(n as i32));
+                }
+            }
+            shown.area_mut(part).take_all(&gone);
+        }
+        Ok(())
+    }
+
+    pub(super) fn put_copies(
+        &mut self,
+        mut copies: Vec<(Option<Part>, Slot, usize)>,
+        to: Part,
+        at: To,
+        cards: &BTreeMap<String, Card>,
+    ) -> Result<Vec<CopyAt>> {
+        let mut deck = self.clone();
+        if matches!(at, To::Free { .. }) && deck.layout.area(to).sort != Sort::Free {
+            deck.sort_area(to, Sort::Free, cards);
+        }
+        let mut shown = deck.shown_layout(cards);
+        // Past a card's last copy is its last; each once.
+        let mut once = HashSet::new();
+        for (from, slot, nth) in &mut copies {
+            if let Some(from) = *from {
+                let drawn = shown.area(from).columns.iter().flatten().filter(|s| *s == slot).count();
+                ensure!(drawn > 0, "That card isn't in this part of the deck.");
+                *nth = (*nth).min(drawn - 1);
+            }
+        }
+        copies.retain(|copy| copy.0.is_none() || once.insert(copy.clone()));
+        // Those there already stay where the part has them.
+        let staying: Vec<(Slot, usize)> = match at {
+            To::Own => copies.extract_if(.., |copy| copy.0 == Some(to)).map(|(_, slot, nth)| (slot, nth)).collect(),
+            _ => Vec::new(),
+        };
+        let spots = spots(&copies, at, &shown);
+        let before = match at {
+            To::Column(column, index) => {
+                let moved = |(c, i): (usize, usize)| c == column && i < index;
+                let here = copies.iter().filter(|(from, ..)| *from == Some(to));
+                let columns = &shown.area(to).columns;
+                here.filter_map(|(_, slot, nth)| deck_columns::find_copy(columns, slot, *nth))
+                    .filter(|&p| moved(p))
+                    .count()
+            }
+            _ => 0,
+        };
+        deck.take_out(&copies, Some(to), &mut shown)?;
+        let mut coming: Vec<(&Slot, u32)> = Vec::new();
+        for (_, slot, _) in copies.iter().filter(|(from, ..)| *from != Some(to)) {
+            match coming.iter_mut().find(|(s, _)| *s == slot) {
+                Some((_, n)) => *n += 1,
+                None => coming.push((slot, 1)),
+            }
+        }
+        for (slot, n) in coming {
+            let room = MAX_COUNT.saturating_sub(deck.stack_count(to, slot));
+            ensure!(n <= room, "The {} can't have more than {MAX_COUNT} copies of a card.", to.title());
+            deck.add_slot(to, slot, n as i32);
+            ensure!(deck.stack_count(to, slot) >= n, "The {} has no room for more cards.", to.title());
+        }
+        let slots: Vec<Slot> = copies.into_iter().map(|(_, slot, _)| slot).collect();
+        let area = shown.area_mut(to);
+        let put = match at {
+            To::Column(column, index) => {
+                area.set_sort(Sort::Custom);
+                deck_columns::insert_run(&mut area.columns, &slots, column, index.saturating_sub(before))
+            }
+            To::Free { .. } => {
+                for (slot, (x, y)) in slots.iter().zip(spots) {
+                    area.places.push((slot.clone(), x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX)));
+                }
+                let places: Vec<&Slot> = area.places.iter().map(|(slot, ..)| slot).collect();
+                let new = places.len() - slots.len();
+                let nth = |i: usize| places[..i].iter().filter(|slot| **slot == places[i]).count();
+                (new..places.len()).map(|i| (places[i].clone(), nth(i))).collect()
+            }
+            To::Own => Vec::new(),
+        };
+        let old = area.columns.clone();
+        deck.layout = shown.stored();
+        deck.repair_layout(cards);
+        let put = match at {
+            To::Own => {
+                let area = deck.layout.area(to).sort;
+                let now = deck.shown_layout(cards);
+                deck_columns::follow(&old, &now.area(to).columns, area == Sort::Custom, &staying)
+            }
+            _ => put,
+        };
+        *self = deck;
+        Ok(put.into_iter().map(|(slot, nth)| CopyAt { part: to, slot, nth }).collect())
+    }
+}
+
+/// Where each of `copies` goes in a free area: as it lies to the held one
+/// in their own part; those of other parts, and new ones, below it.
+fn spots(copies: &[(Option<Part>, Slot, usize)], at: To, shown: &DeckLayout) -> Vec<(f32, f32)> {
+    let To::Free { x, y, held } = at else { return Vec::new() };
+    let Some((home, slot, nth)) = copies.get(held).or(copies.first()) else { return Vec::new() };
+    let lies = |from: Part, slot: &Slot, nth: usize| spot(shown.area(from), slot, nth);
+    let origin = home.map(|home| lies(home, slot, *nth)).unwrap_or_default();
+    let mut below = 0.;
+    let places: Vec<(f32, f32)> = copies
+        .iter()
+        .enumerate()
+        .map(|(i, (from, slot, nth))| match from {
+            Some(from) if Some(*from) == *home => {
+                let (a, b) = lies(*from, slot, *nth);
+                (x + a - origin.0, y + b - origin.1)
+            }
+            _ if i == held => (x, y),
+            _ => {
+                below += FREE_NEXT;
+                (x, y + below)
+            }
+        })
+        .collect();
+    // The whole group inside the area, not each card pushed in alone.
+    let least = |of: fn(&(f32, f32)) -> f32| places.iter().map(of).fold(0., f32::min);
+    let (left, top) = (least(|p| p.0), least(|p| p.1));
+    places.into_iter().map(|(x, y)| (x - left, y - top)).collect()
+}
+
+#[cfg(test)]
+#[path = "decks_group_tests.rs"]
+mod tests;

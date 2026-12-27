@@ -35,6 +35,23 @@ pub(crate) mod test_row;
 pub(crate) use free::FreeBounds;
 pub(crate) use header::{Header, header};
 
+/// The key contexts of a constructed deck's preview and of Limited's deck
+/// area.
+pub(crate) const DECK_CONTEXT: &str = "DeckView";
+pub(crate) const DRAFT_CONTEXT: &str = "DraftView";
+
+/// The builders' keys, those text fields have: they work where the focus
+/// is, a field's in the field.
+pub(crate) fn bind_keys(cx: &mut App) {
+    use gpui_kit::component::input::{Redo, Undo};
+    for context in [DECK_CONTEXT, DRAFT_CONTEXT] {
+        cx.bind_keys([
+            KeyBinding::new("secondary-z", Undo, Some(context)),
+            KeyBinding::new("secondary-shift-z", Redo, Some(context)),
+        ]);
+    }
+}
+
 /// A card being dragged: copy `nth` of `slot`, from the draft or deck
 /// `owner` (the one open when the drag started), the section `from`
 /// (`None`: from elsewhere, a land icon: one more).

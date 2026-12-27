@@ -387,4 +387,5 @@ mod closing;
 mod copies;
 mod playing;
 mod saving;
+mod undo;
 mod window;

@@ -279,6 +279,11 @@ or, in a custom order, at the bottom of its last column with a spell
 (lands join the other lands). The draft file keeps the columns, so
 reopening the draft shows the same layout.
 
+**Edit ▸ Undo** (`⌘Z`) and **Redo** (`⌘⇧Z`) take back and repeat every
+change in the deck area: a move, a sort, added lands, Suggest deck. A pick
+is never taken back: a card picked since stays in the deck. The steps are
+there when you open the draft again, until Play Mode closes.
+
 Add ordinary basic lands with the five **land icons** (the mana symbols,
 white to green) in the main deck's top row, here and in a
 [constructed deck](#building-a-deck) alike:
@@ -822,6 +827,21 @@ the cards of interest, to the main deck). A card's right-click menu has
 **Add Copy**, **Remove This Copy**, **Remove All Copies**, **Move to**
 each other section (**Move One …** and **Move All …** with several
 copies) and **Edit Card**.
+
+#### Undo in a deck
+
+**Edit ▸ Undo** (`⌘Z`; Ctrl elsewhere) and **Redo** (`⌘⇧Z`) take back and
+repeat every change of a deck's cards: adding, moving and removing, basic
+lands, Suggest Lands, a sort and an arrangement, each one step. The steps
+are the deck's own. They stay while you work in other tabs, close the
+deck's and open it again, or move the deck, until Play Mode closes, and a
+card dropped on a closed deck in the sidebar is one too. Only the cards go
+back: a new name, notes or a flag stay.
+
+A change made by anyone else (the agent, a sync, another window, or you in
+the deck's TOML) that changes the cards ends the steps before it, so an undo
+never brings back a deck from before someone else's change. The TOML view
+has its own undo, of the text.
 
 The sidebar right of the preview (**◨ Commands**, as a card's) has:
 

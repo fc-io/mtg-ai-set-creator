@@ -128,15 +128,6 @@ impl Area {
         places.take(nth.saturating_add(1)).last().map(|(i, _)| i)
     }
 
-    /// Puts copy `nth` of `slot` at `x`, `y` of a free area (clamped to the
-    /// area), over the others.
-    fn put(&mut self, slot: &Slot, nth: usize, x: f32, y: f32) {
-        if let Some(i) = self.nth_place(slot, nth) {
-            self.places.remove(i);
-        }
-        self.places.push((slot.clone(), x.clamp(0., FREE_MAX), y.clamp(0., FREE_MAX)));
-    }
-
     /// Takes copy `nth` of `slot` out.
     fn take(&mut self, slot: &Slot, nth: usize) {
         if let Some((c, i)) = deck_columns::find_copy(&self.columns, slot, nth) {
@@ -149,21 +140,6 @@ impl Area {
 
     pub fn find(&self, slot: &Slot) -> Option<(usize, usize)> {
         deck_columns::find(&self.columns, slot)
-    }
-
-    /// Puts `slot` in column `column` (past the last: a new column) before
-    /// position `index` (past the end: at the bottom).
-    fn insert_at(&mut self, slot: Slot, column: usize, index: usize) {
-        deck_columns::insert_at(&mut self.columns, slot, column, index);
-    }
-
-    /// Moves copy `nth` of `slot`, which the area shows, before `index` of
-    /// `column`.
-    fn move_to(&mut self, slot: &Slot, nth: usize, column: usize, index: usize) -> Result<()> {
-        let from = deck_columns::find_copy(&self.columns, slot, nth);
-        let from = from.context("That card isn't in this part of the deck.")?;
-        deck_columns::move_entry(&mut self.columns, from, column, index);
-        Ok(())
     }
 
     fn to_value(&self) -> toml::Value {
@@ -578,22 +554,8 @@ impl DeckFile {
         (x, y): (f32, f32),
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
-        let mut nth = nth;
-        if from != Some(to) {
-            if let Some(from) = from {
-                self.remove_copy(from, slot, nth, cards);
-            }
-            self.add_slot(to, slot, 1);
-            nth = LAST;
-        }
-        ensure!(self.stack_count(to, slot) > 0, "That card isn't in this part of the deck.");
-        if self.layout.area(to).sort != Sort::Free {
-            self.sort_area(to, Sort::Free, cards);
-        }
-        let mut shown = self.shown_layout(cards);
-        shown.area_mut(to).put(slot, nth, x, y);
-        self.keep_layout(shown);
-        Ok(())
+        let to_free = To::Free { x, y, held: 0 };
+        self.put_copies(vec![(from, slot.clone(), nth)], to, to_free, cards).map(drop)
     }
 
     /// Moves copy `nth` of `slot` in `part` to column `column` (one past
@@ -607,12 +569,7 @@ impl DeckFile {
         index: usize,
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
-        let mut shown = self.shown_layout(cards);
-        let area = shown.area_mut(part);
-        area.move_to(slot, nth, column, index)?;
-        area.set_sort(Sort::Custom);
-        self.keep_layout(shown);
-        Ok(())
+        self.put_copies(vec![(Some(part), slot.clone(), nth)], part, To::Column(column, index), cards).map(drop)
     }
 
     /// One copy of `slot` more (`delta` 1) or fewer (-1) in `part`; where
@@ -672,29 +629,14 @@ impl DeckFile {
         at: Option<(usize, usize)>,
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
-        if from == Some(to) {
-            return match at {
-                Some((column, index)) => self.place(to, (slot, nth), column, index, cards),
-                None => Ok(()),
-            };
-        }
-        if let Some(from) = from {
-            self.remove_copy(from, slot, nth, cards);
-        }
-        if let Some((column, index)) = at {
-            // The area as it shows, so the copy lands in the column under
-            // the pointer even when adding it would sort the columns anew.
-            let mut shown = self.shown_layout(cards);
-            let area = shown.area_mut(to);
-            area.set_sort(Sort::Custom);
-            area.insert_at(slot.clone(), column, index);
-            self.layout = shown.stored();
-        }
-        self.add_slot(to, slot, 1);
-        self.repair_layout(cards);
-        Ok(())
+        let at = at.map_or(To::Own, |(column, index)| To::Column(column, index));
+        self.put_copies(vec![(from, slot.clone(), nth)], to, at, cards).map(drop)
     }
 }
+
+#[path = "decks_group.rs"]
+mod group;
+pub use group::{CopyAt, To};
 
 /// The last copy of a card, as the nth one.
 pub const LAST: usize = usize::MAX;

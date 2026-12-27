@@ -87,6 +87,7 @@ pub mod set_lock;
 pub mod set_map;
 pub mod set_symbol;
 pub mod stats;
+pub mod steps;
 pub mod targets;
 pub mod targets_edit;
 pub mod texture;

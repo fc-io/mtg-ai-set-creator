@@ -100,15 +100,10 @@ impl CardTab {
 
     /// The deck's text was typed (or a version restored): the deck from now
     /// on, if it reads as one.
-    pub(super) fn deck_typed(&mut self, text: &str, cx: &mut Context<Self>) {
+    pub(crate) fn deck_typed(&mut self, text: &str, cx: &mut Context<Self>) {
         let Some(deck) = self.deck().cloned() else { return };
         let Ok(file) = DeckFile::parse(text) else { return };
-        let result = deck.update(cx, |deck, cx| {
-            deck.edit(cx, |old, _| {
-                *old = file;
-                Ok(())
-            })
-        });
+        let result = deck.update(cx, |deck, cx| deck.typed(file, cx));
         if let Err(err) = result {
             self.parse_error = Some(format!("{err:#}"));
         }

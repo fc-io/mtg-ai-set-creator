@@ -15,6 +15,7 @@ fn builder(cx: &mut TestAppContext, root: &Path) -> (WindowHandle<DraftView>, Vi
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
+        crate::workspace::bind_keys(cx);
     });
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     let deal = draft::supply::sealed(&sample, "draft-night", true, Some(91), 15).unwrap();
@@ -272,4 +273,94 @@ fn every_added_basic_is_a_card_of_its_own(cx: &mut TestAppContext) {
     }
     let d = draft(window, cx);
     assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
+}
+
+#[gpui_kit::test]
+fn undo_takes_back_the_deck_areas_steps_and_never_a_pick(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let press = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
+        draw(cx);
+    };
+    window.update(cx, |v, window, cx| v.keys.focus(window, cx)).unwrap();
+    let first = draft(window, cx);
+    pick_sort(cx, "main", 1);
+    let card = draft(window, cx).layout.main.columns[0][0];
+    drag(cx, tile(true, card), "side-new");
+    click(cx, "suggest-lands");
+    let last = draft(window, cx);
+    for _ in 0..3 {
+        press(cx, "secondary-z");
+    }
+    assert_eq!(draft(window, cx), first);
+    for _ in 0..4 {
+        press(cx, "secondary-shift-z");
+    }
+    assert_eq!(draft(window, cx), last);
+    // Saved, and there when the draft is opened again.
+    assert_eq!(draft::store::read(folder.path(), &last.id).unwrap(), last);
+    window
+        .update(cx, |v, window, cx| {
+            v.navigate(super::super::Page::History);
+            v.activate(last.clone(), true);
+            v.keys.focus(window, cx);
+            cx.notify();
+        })
+        .unwrap();
+    draw(cx);
+    press(cx, "secondary-z");
+    let d = draft(window, cx);
+    assert_eq!((d.working.basics, d.working.main.len()), ([0; 5], 22));
+    // A build saved meanwhile stays, and is no step.
+    press(cx, "secondary-shift-z");
+    window.update(cx, |v, _, cx| v.finish(cx).unwrap()).unwrap();
+    press(cx, "secondary-z");
+    press(cx, "secondary-z");
+    let d = draft(window, cx);
+    assert_eq!((d.builds.len(), d.working.main.len()), (1, 23));
+}
+
+#[gpui_kit::test]
+fn a_card_picked_since_stays_in_the_deck_at_every_step(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let deal = draft::supply::deal(&sample, "draft-night", true, Some(7), 15).unwrap();
+    window
+        .update(cx, |v, window, cx| {
+            v.navigate(super::super::Page::Setup);
+            v.preview = Some(deal);
+            v.start(cx).unwrap();
+            v.keys.focus(window, cx);
+        })
+        .unwrap();
+    draw(cx);
+    let pick = |cx: &mut VisualTestContext| {
+        let id = draft(window, cx).turn(0).unwrap().offered[0];
+        window.update(cx, |v, _, cx| v.choose(id, true, cx).unwrap()).unwrap();
+        draw(cx);
+        id
+    };
+    let (a, b) = (pick(cx), pick(cx));
+    drag(cx, tile(true, Slot::Card(a)), "side-new");
+    let c = pick(cx);
+    assert_eq!(draft(window, cx).working.main.len(), 2);
+    cx.simulate_keystrokes("secondary-z");
+    draw(cx);
+    let d = draft(window, cx);
+    assert!([a, b, c].iter().all(|id| d.working.main.contains(id)), "{:?}", d.working.main);
+    assert_eq!(d.pool(0).len(), 3);
+    cx.simulate_keystrokes("secondary-shift-z");
+    draw(cx);
+    let d = draft(window, cx);
+    assert!(!d.working.main.contains(&a) && d.working.main.contains(&c) && d.working.main.len() == 2);
+    // Nothing before the picks: they stay.
+    for _ in 0..3 {
+        cx.simulate_keystrokes("secondary-z");
+        draw(cx);
+    }
+    assert_eq!(draft(window, cx).pool(0).len(), 3);
 }

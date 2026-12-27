@@ -385,5 +385,8 @@ pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Layout, D::Erro
     Ok(Lenient::<Layout>::deserialize(d)?.or_default())
 }
 
+mod group;
+pub use group::{Arranged, CopyAt};
+
 #[cfg(test)]
 mod tests;
