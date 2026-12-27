@@ -30,6 +30,27 @@ fn edits_are_saved_after_the_debounce_and_committed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_decks_notes_are_read_from_its_file_and_survive_every_save(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let stem = fixture.library.new_deck("Mixed", "Burn").unwrap();
+    let mut written = fixture.deck_file(&stem);
+    written.notes = "Race.\nHold the bolts for their fliers.".into();
+    fixture.library.save_deck(&stem, &written).unwrap();
+    let view = view(cx, &fixture, &stem);
+    for edit in 0..3 {
+        view.update(cx, |v, cx| match edit {
+            0 => v.add_card("ALP:bolt", Part::Main, cx).unwrap(),
+            1 => v.sort_area(Part::Main, Sort::Color, cx).unwrap(),
+            _ => v.suggest_lands(cx).unwrap(),
+        });
+        cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));
+        cx.run_until_parked();
+        assert_eq!(fixture.deck_file(&stem).notes, written.notes);
+    }
+    assert_eq!(fixture.deck_file(&stem).main_count(), 60);
+}
+
+#[gpui_kit::test]
 fn a_deck_changed_on_disk_is_read_again_unless_edits_wait(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (view, stem) = building(cx, &fixture, "Burn");

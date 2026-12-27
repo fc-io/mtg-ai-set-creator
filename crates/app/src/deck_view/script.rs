@@ -134,7 +134,6 @@ impl DeckView {
             }
             "notes" => {
                 let notes = arg.replace('_', " ");
-                self.fill_inputs = true;
                 self.edit(cx, |deck, _| {
                     deck.notes = notes;
                     Ok(())

@@ -656,11 +656,13 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has:
 - **Facts**: the main deck's and the sideboard's counts, lands and
   creatures, the mana curve and the spells by color;
 - **Card**: the card last hovered, large, with its text and how many the
-  deck holds (with the sidebar closed, it floats beside the pointer);
-- **Notes**: what the deck is trying to do; an LLM opponent playing the
-  deck is told them.
+  deck holds (with the sidebar closed, it floats beside the pointer).
 
-The same commands, and **Suggest Lands**, are in the **Format** menu.
+A deck's `notes` (what it is trying to do; an LLM opponent playing it is
+told them) are in its file: write them in its **TOML** view, or ask the
+agent to ([deck files](deck-format.md)).
+
+The sidebar's commands, and **Suggest Lands**, are in the **Format** menu.
 
 The preview saves each change half a second after the last one (at once
 when its last tab closes), and the library records the deck in its history

@@ -48,8 +48,9 @@ places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, 
   renames its file after it (`Stompy.toml`, numbered when another deck of
   the format has that name). A game keeps the deck's cards as it was
   played, so it needs the file no more.
-- **`notes`**: what the deck is trying to do. A bot (an LLM opponent)
-  playing the deck is told this.
+- **`notes`**: what the deck is trying to do, written here (the deck's
+  TOML view) or by the agent. A bot (an LLM opponent) playing the deck is
+  told this.
 - **`main`**, **`sideboard`** and **`interest`** (the cards of interest:
   cards to keep in mind for the deck, neither played nor sideboarded):
   lines of a count and a card: `4 shock`, `4x shock` or `shock` (one

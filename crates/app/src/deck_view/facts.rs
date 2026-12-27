@@ -1,11 +1,11 @@
 //! What goes with the deck preview's sections: in the sidebar right of it
 //! ([`DeckView::render_side`], where a card's tab has its commands), the
 //! legality and the usual limits as quiet hints that never block anything,
-//! the deck's commands, its facts (counts, the mana curve, colors, lands),
-//! the last card hovered, large, with its type line, rules text, set and
-//! how many the deck holds, and the notes ("what this deck is trying to
-//! do"; an LLM opponent playing the deck is told this); above the sections,
-//! what became of the person's edits, and the sample hand.
+//! the deck's commands, its facts (counts, the mana curve, colors, lands)
+//! and the last card hovered, large, with its type line, rules text, set
+//! and how many the deck holds; above the sections, what became of the
+//! person's edits, and the sample hand. The deck's notes are only in its
+//! TOML.
 use super::*;
 use crate::card_tab::sidebar;
 use card::stats::ColorGroup;
@@ -242,7 +242,6 @@ impl DeckView {
 
     /// The sidebar right of the preview, `width` wide.
     pub(crate) fn render_side(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        self.ensure_inputs(window, cx);
         let Some(facts) = self.facts() else { return div().into_any_element() };
         // The rows' own padding, on both sides.
         let inner = width - 2. * 12. * crate::zoom::get(cx) - 2.;
@@ -256,7 +255,6 @@ impl DeckView {
             .child(self.side_commands(cx))
             .child(self.side_facts(&facts, cx))
             .child(side_section("Card", div().px_2().child(card), cx))
-            .child(side_section("Notes", div().px_2().child(self.notes_box(cx)), cx))
             .child(
                 sidebar::archive_button(cx)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::ArchiveDeck), cx))
@@ -296,14 +294,6 @@ impl DeckView {
                     })),
             )
             .child(cards)
-    }
-
-    fn notes_box(&self, cx: &App) -> Div {
-        let Some(inputs) = &self.inputs else { return div() };
-        stack()
-            .gap_1()
-            .child(note("What this deck is trying to do (an LLM opponent playing it is told this)", cx))
-            .child(crate::textarea_keys::textarea(&inputs.notes))
     }
 
     /// The card `shown`, `width` wide (both sides of a double-faced card),

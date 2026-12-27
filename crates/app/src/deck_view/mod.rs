@@ -41,7 +41,6 @@ use crate::{theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
 use card::decks::{Counts, DeckFile, Part, Slot};
 use card::play::{DeckSave, Format, Library, Pool, Sets};
-use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -143,12 +142,6 @@ pub(crate) struct Look {
     pub meta: card::SetMeta,
 }
 
-/// The text boxes, made at the first frame (they need the window).
-struct Inputs {
-    notes: Entity<TextareaState>,
-    _subscriptions: Vec<Subscription>,
-}
-
 pub struct DeckView {
     library: Library,
     keys: FocusHandle,
@@ -190,9 +183,6 @@ pub struct DeckView {
     /// The unseen notice handed to another page ([`Told`]): seen once that
     /// page has drawn it.
     told: Option<std::rc::Rc<std::cell::Cell<bool>>>,
-    inputs: Option<Inputs>,
-    /// Put the open deck's notes in their box next frame.
-    fill_inputs: bool,
     save_task: Option<Task<()>>,
     commit_task: Option<Task<()>>,
     commit_first: Option<Instant>,
@@ -380,8 +370,6 @@ impl DeckView {
             notice: None,
             notice_unseen: false,
             told: None,
-            inputs: None,
-            fill_inputs: false,
             save_task: None,
             commit_task: None,
             commit_first: None,
@@ -540,7 +528,6 @@ impl DeckView {
         self.hand.clear();
         self.error = None;
         self.clear_notice();
-        self.fill_inputs = true;
         self.deck_scroll = ScrollHandle::new();
         self.format = card::play::split_key(stem).and_then(|(folder, _)| self.library.format(folder).ok());
         // Its cards: the format's, and every set it names.
@@ -688,45 +675,12 @@ impl DeckView {
         self.pool.iter().find(|c| c.card.name == name && card::stats::is_basic_land(c.card))
     }
 
-    fn ensure_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.inputs.is_some() {
-            return;
-        }
-        let notes =
-            cx.new(|cx| TextareaState::new(window, cx).placeholder("What this deck is trying to do").auto_grow(2, 6));
-        let subscriptions = vec![cx.subscribe(&notes, |this, input, event: &InputEvent, cx| {
-            if let InputEvent::Change = event {
-                let notes = input.read(cx).value().to_string();
-                this.edit(cx, |deck, _| {
-                    deck.notes = notes;
-                    Ok(())
-                })
-                .ok();
-            }
-        })];
-        self.inputs = Some(Inputs { notes, _subscriptions: subscriptions });
-    }
-
-    /// Puts the open deck's notes in their box.
-    fn sync_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(inputs) = &self.inputs else { return };
-        if std::mem::take(&mut self.fill_inputs)
-            && let Some(open) = &self.open
-        {
-            let notes = open.deck.notes.clone();
-            if inputs.notes.read(cx).value().as_ref() != notes {
-                inputs.notes.update(cx, |input, cx| input.set_value(notes, window, cx));
-            }
-        }
-    }
-
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         let m = keys.modifiers;
-        let typing = self.inputs.as_ref().is_some_and(|inputs| inputs.notes.focus_handle(cx).is_focused(window));
         match keys.key.as_str() {
             "escape" if !self.hand.is_empty() => self.hand.clear(),
-            "h" if !typing && !m.modified() && self.open.is_some() => self.draw_seven(),
+            "h" if !m.modified() && self.open.is_some() => self.draw_seven(),
             _ => return,
         }
         cx.stop_propagation();
@@ -756,8 +710,6 @@ impl DeckView {
 
 impl Render for DeckView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.ensure_inputs(window, cx);
-        self.sync_inputs(window, cx);
         self.ensure_pool(cx);
         // Shown again after a while away (another tab, another page of
         // Play Mode): look for changes now.

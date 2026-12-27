@@ -1192,9 +1192,9 @@ sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main
 deck, sideboard and cards of interest, each sorted by mana value or color,
 in columns arranged by hand or placed freely, with basic lands, legality
-lints (a card outside the format's sets), the curve, notes for an LLM
-opponent, a sample hand and Play This Deck; its **TOML** view edits the
-same file as text. Decks and formats are files in the Play library, saved
+lints (a card outside the format's sets), the curve, a sample hand
+and Play This Deck; its **TOML** view edits the same file as text, with
+the deck's notes for an LLM opponent. Decks and formats are files in the Play library, saved
 as you build and kept in its history ([Constructed](play-mode.md#constructed),
 [deck files](deck-format.md), keys: [shortcuts](shortcuts.md#constructed)).
 

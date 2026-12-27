@@ -84,7 +84,6 @@ impl DeckView {
         // Named as the file names it (cleaned as a deck's name is).
         open.deck.name = written.name.clone();
         let old = std::mem::replace(&mut open.stem, stem.clone());
-        self.fill_inputs = true;
         self.rekeyed = Some((old, stem));
         Ok(written.name)
     }
@@ -181,7 +180,6 @@ impl DeckView {
         open.saved = Some(deck.clone());
         open.gone = None;
         open.deck = deck;
-        self.fill_inputs = true;
         self.hand.clear();
         // Cards of sets it didn't name before.
         if self.wanted_codes() != self.pool.codes() {
@@ -389,7 +387,6 @@ impl DeckView {
                 open.deck = deck.clone();
                 open.saved = Some(deck);
                 open.gone = None;
-                self.fill_inputs = true;
                 self.hand.clear();
                 self.say("This deck changed on disk and was read again.".into());
             }
