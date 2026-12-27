@@ -75,6 +75,13 @@ pub struct Jobs {
 
 impl EventEmitter<Added> for Jobs {}
 
+/// A set is complete, or as much so as it gets: its name, and how much art
+/// wasn't to be had.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Complete(pub String, pub usize);
+
+impl EventEmitter<Complete> for Jobs {}
+
 struct TheJobs(Entity<Jobs>);
 
 impl Global for TheJobs {}
@@ -93,6 +100,16 @@ pub fn jobs(cx: &mut App) -> Entity<Jobs> {
 /// download of a session.
 pub fn status(cx: &App) -> Option<String> {
     cx.try_global::<TheJobs>()?.0.read(cx).status()
+}
+
+/// What the button that downloads the set `scryfall` says: Resume for one
+/// that was begun.
+pub fn download_word(scryfall: &str, cx: &App) -> &'static str {
+    let begun = |job: &Job| job.info.code == scryfall && matches!(job.state, State::Stopped | State::Failed(_));
+    match cx.try_global::<TheJobs>().is_some_and(|jobs| jobs.0.read(cx).list.iter().any(begun)) {
+        true => "Resume",
+        false => "Download",
+    }
 }
 
 /// Whether the set `scryfall` is being downloaded, or waits to be.
@@ -224,7 +241,10 @@ impl Jobs {
             this.update(cx, |this, cx| {
                 if let Some(job) = this.list.iter_mut().find(|job| job.info.code == info.code) {
                     job.state = match result {
-                        Ok(missing) => State::Done(missing),
+                        Ok(missing) => {
+                            cx.emit(Complete(job.info.name.clone(), missing));
+                            State::Done(missing)
+                        }
                         Err(err) if err.is::<Stopped>() => State::Stopped,
                         Err(err) => State::Failed(format!("{err:#}")),
                     };
@@ -243,6 +263,8 @@ impl Jobs {
     fn there(&mut self, info: &SetInfo, code: &str, added: &download::Added, cx: &mut Context<Self>) {
         if let Some(job) = self.list.iter_mut().find(|job| job.info.code == info.code) {
             job.root = Some(added.root.clone());
+            // One known by its code alone: what Scryfall calls it.
+            job.info = info.clone();
         }
         crate::recent::remember(&added.root, &info.name, code);
         let update = self.list.iter().any(|job| job.info.code == info.code && job.update);

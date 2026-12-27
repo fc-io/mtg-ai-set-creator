@@ -193,6 +193,10 @@ pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Li
 pub fn lint_for_set(card: &Card, set: &crate::SetMeta) -> Vec<Lint> {
     let card = &*set.bind(card);
     let mut lints = lint_in_set(card, &set.keywords);
+    // A real Magic card has its art: none is to be drawn from a prompt.
+    if crate::magic_set::scryfall_code(set).is_some() {
+        lints.retain(|lint| lint.id != "missing-art-prompt");
+    }
     let found = translated::run(card, &set.locale);
     if !found.is_empty() {
         lints = translated::fold(card, lints, found);

@@ -494,3 +494,38 @@ fn a_set_on_its_way_offers_no_second_download(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("download-set").is_none() && cx.debug_bounds("your-set ICE").is_some());
     settle(cx);
 }
+
+#[gpui_kit::test]
+fn the_overview_shows_its_cards_and_the_status_bar_the_set_while_one_comes(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let (view, cx) = window(cx, &world.library);
+    view.update_in(cx, |this, window, cx| this.open_format_cards("Mixed", window, cx));
+    settle(cx);
+    let ice = card::magic_set::scryfall::SetInfo { code: "ice".into(), name: "Ice Age".into(), ..Default::default() };
+    let jobs = cx.update(|_, cx| crate::magic_set::jobs::jobs(cx));
+    view.update_in(cx, |this, window, cx| {
+        this.download_magic_sets(vec![("dmr".into(), "DMR".into(), "Dominaria".into())], window, cx);
+    });
+    // Drawn as it stands, before anything of it has come.
+    cx.update(|window, cx| {
+        jobs.update(cx, |jobs, cx| jobs.add(ice, "ICE".into(), cx));
+        window.render_frame(cx);
+    });
+    for selector in ["format-card ALP:bolt", "format-card ALP:bear", "magic-status"] {
+        let bounds = cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't drawn"));
+        assert!(
+            bounds.size.width > gpui_kit::px(20.) && bounds.size.height > gpui_kit::px(8.),
+            "{selector}: {bounds:?}"
+        );
+    }
+    // One stopped goes on: both places say Resume.
+    let word = |cx: &mut VisualTestContext, code: &str| {
+        cx.update(|_, cx| crate::magic_set::jobs::download_word(code, cx).to_owned())
+    };
+    assert_eq!(word(cx, "ice"), "Download");
+    jobs.update(cx, |jobs, cx| jobs.stop("ice", cx));
+    assert_eq!(word(cx, "ice"), "Resume");
+    settle(cx);
+    // Whole now, art and all.
+    assert_eq!(notice(&view, cx), "Added Dominaria Remastered.");
+}

@@ -151,7 +151,8 @@ impl Render for FormatPage {
         let mut missing = div().flex().flex_col().gap_1();
         for (ix, set) in gone.iter().enumerate() {
             let row = div().flex().flex_row().items_center().gap_2();
-            let get = crate::ui::small_button(("format-download", ix), "Download", cx);
+            let get =
+                crate::ui::small_button(("format-download", ix), crate::magic_set::jobs::download_word(&set.0, cx), cx);
             let one = vec![set.clone()];
             missing =
                 missing.child(row.child(format!("{} ({}): not downloaded", set.2, set.1)).child(

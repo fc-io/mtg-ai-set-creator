@@ -5,7 +5,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder as _;
 
 use super::*;
-use crate::magic_set::jobs::coming;
+use crate::magic_set::jobs::{coming, download_word};
 use crate::theme;
 use crate::ui::{count, note, small_button};
 
@@ -97,7 +97,7 @@ impl MagicSets {
 
     fn render_job(&self, ix: usize, code: String, say: String, state: &State, cx: &mut Context<Self>) -> Div {
         let (label, act): (_, fn(&mut Jobs, &str, &mut Context<Jobs>)) = match state {
-            State::Running | State::Waiting => ("Cancel", Jobs::stop),
+            State::Running | State::Waiting => ("Stop", Jobs::stop),
             State::Stopped | State::Failed(_) => ("Resume", Jobs::again),
             State::Done(_) => ("×", Jobs::dismiss),
         };
@@ -189,12 +189,12 @@ impl MagicSets {
                 facts.push(if on_its_way { on_its_way_as(set, cx) } else { "not downloaded" }.to_owned());
             }
             let download = (!set.there).then(|| named(set)).flatten().filter(|set| !coming(&set.0, cx)).map(|set| {
-                small_button(("download-set", ix), "Download", cx).debug_selector(|| "download-set".into()).on_click(
-                    cx.listener(move |_, _, _, cx| {
+                small_button(("download-set", ix), download_word(&set.0, cx), cx)
+                    .debug_selector(|| "download-set".into())
+                    .on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
                         cx.emit(MagicSetEvent::Download(vec![set.clone()]));
-                    }),
-                )
+                    }))
             });
             list = list.child(
                 div()
@@ -386,8 +386,8 @@ impl Render for MagicSets {
         let join = match &self.into {
             Some(format) => format!("The whole set is added to your sets, and joins {format}."),
             None if choosing => match editing {
-                true => "The format has its new sets at once; its decks stay.".to_owned(),
-                false => "It is made at once; sets to download come after.".to_owned(),
+                true => "New sets are added right away; your decks don't change.".to_owned(),
+                false => "You can start right away; sets download in the background.".to_owned(),
             },
             None => "The whole set is added to your sets, with its art.".to_owned(),
         };

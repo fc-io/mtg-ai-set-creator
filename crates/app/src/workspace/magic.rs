@@ -19,7 +19,7 @@ use gpui_kit::*;
 
 use super::*;
 use crate::magic_set::dialog::{MagicSetEvent, MagicSets};
-use crate::magic_set::jobs::{Added, jobs};
+use crate::magic_set::jobs::{Added, Complete, jobs};
 use crate::magic_set::{Own, here, own_sets};
 
 actions!(
@@ -49,6 +49,11 @@ pub(super) struct Magic {
     waiting: Vec<Waiting>,
     /// Whether it hears of sets that come.
     listening: bool,
+}
+
+/// What is said of a set whose art is still to come.
+fn cards_added(name: &str) -> String {
+    format!("The cards of {name} are added, its art is downloading.")
 }
 
 impl Workspace {
@@ -125,6 +130,17 @@ impl Workspace {
             let jobs = jobs(cx);
             self._subscriptions.push(cx.subscribe_in(&jobs, window, |this, _, added: &Added, window, cx| {
                 this.magic_set_added(added, window, cx);
+            }));
+            self._subscriptions.push(cx.subscribe(&jobs, |this, _, Complete(name, missing): &Complete, cx| {
+                // The rest of what was said of it stays.
+                let done = match missing {
+                    0 => format!("Added {name}."),
+                    n => format!("Added {name}; {} couldn't be downloaded.", crate::ui::count(*n, "image", "images")),
+                };
+                if let Some(said) = this.notice.as_ref().filter(|said| said.contains(&cards_added(name))) {
+                    this.notice = Some(said.replace(&cards_added(name), &done).into());
+                    cx.notify();
+                }
             }));
             // Its progress, in the status bar.
             self._subscriptions.push(cx.observe(&jobs, |_, _, cx| cx.notify()));
@@ -252,7 +268,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<String> {
-        let mut said = format!("Added {}.", own.name);
+        // Its art may still be on its way: said until it is there.
+        let mut said = match crate::magic_set::download::left(&own.path).is_empty() {
+            true => format!("Added {}.", own.name),
+            false => cards_added(&own.name),
+        };
         let Some(library) = self.library().cloned() else { return Ok(said) };
         let code = library.know_set(&own.path, &own.name, &own.code)?;
         self.library_edited(cx);

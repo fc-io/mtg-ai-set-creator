@@ -231,3 +231,11 @@ fn sets_with_a_missing_card_are_ranked_regular_ones_before_the_odd_kinds() {
     assert_eq!(known.size(), ("276 cards".to_owned(), "about 17 MB".to_owned()));
     assert_eq!((sets[0].kind(), sets[3].is_regular(), sets[0].is_regular()), ("Commander".to_owned(), true, false));
 }
+
+#[test]
+fn a_real_card_isnt_asked_for_an_art_prompt() {
+    let card = &layouts()["lightning_bolt"].card;
+    let asked = |set: &SetMeta| crate::lint::lint_for_set(card, set).iter().any(|l| l.id == "missing-art-prompt");
+    assert!(asked(&SetMeta::default()));
+    assert!(!asked(&set_meta(&info("msc", "2026"), "MSC")));
+}
