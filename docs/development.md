@@ -6,7 +6,8 @@ images, forked dependencies and exports.
 
 ## Setup
 
-Rust (edition 2024) with Cargo on `PATH`. The build scripts use the same
+Git (2.45 or newer for all the tests; the app runs it) and Rust (edition
+2024) with Cargo on `PATH`. The build scripts use the same
 Cargo as your shell, including wrappers such as `mbx`. They append
 `~/.cargo/bin` as a fallback for rustup and Cargo subcommands.
 The app is macOS-first; it also builds and passes its

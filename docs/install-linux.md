@@ -32,6 +32,35 @@ links it). Checksums are in each release's `SHA256SUMS`:
 `sha256sum -c --ignore-missing SHA256SUMS` in the folder you downloaded
 to.
 
+## Git
+
+The app runs `git` for a set's history and for sharing on GitHub, so it
+must be installed, whichever download you pick (you never have to use it
+yourself). Many distros have it already; `git --version` tells.
+
+| Download | Git |
+| --- | --- |
+| AppImage, `.tar.gz` | install it yourself, as below |
+| `.deb`, `.rpm` | comes with the package, unless your system skips recommended packages |
+| NixOS | not in `appimage-run`: add `git` ([NixOS](#nixos)) |
+
+```bash
+sudo apt install git        # Debian, Ubuntu, Linux Mint
+sudo dnf install git        # Fedora
+sudo zypper install git     # openSUSE
+sudo pacman -S git          # Arch
+```
+
+Sharing needs Git 2.38 or newer, and opening sets from GitHub works best
+with 2.45. Ubuntu 22.04 and Linux Mint 21 have 2.34, too old to merge
+other people's changes; get a newer one from Git's own PPA:
+
+```bash
+sudo add-apt-repository ppa:git-core/ppa && sudo apt update && sudo apt install git
+```
+
+After installing Git, restart the app.
+
 ## AppImage
 
 One file that is the whole app. Make it executable and run it:
@@ -67,7 +96,8 @@ squashfs-root/AppRun
 ```
 
 The AppImage doesn't add a menu entry by itself; a tool such as Gear
-Lever or AppImageLauncher does, or use the `.deb`/`.rpm`/`.tar.gz`.
+Lever or AppImageLauncher does, or use the `.deb`/`.rpm`/`.tar.gz`. It
+doesn't contain [Git](#git): install that too.
 
 ## .deb (Ubuntu, Debian, Linux Mint)
 
@@ -100,7 +130,7 @@ cd mtg-ai-set-creator-*-linux-x86_64 && ./install.sh
 ```
 
 It needs the same libraries as the `.deb`
-([Troubleshooting](#it-doesnt-start)).
+([Troubleshooting](#it-doesnt-start)) and [Git](#git).
 
 ## Running it
 
@@ -217,8 +247,8 @@ The agent runs the [Codex CLI](https://github.com/openai/codex) or the
 the menu may not have your shell's `PATH` (for example npm packages under
 nvm): set the path in Settings ▸ Advanced (`codex_bin`, `claude_bin`), or
 start the app from a terminal. Sharing on GitHub and the set's history
-need `git`, and the GitHub sign-in `curl` (the `.deb` and `.rpm` bring
-both).
+need [`git`](#git), and the GitHub sign-in `curl` (the `.deb` and `.rpm`
+bring both).
 
 ### The window is blank or black
 
@@ -234,14 +264,16 @@ and its `./install.sh`. There's no AUR package yet (see below).
 
 ## NixOS
 
-Use the AppImage with nixpkgs' `appimage-run`, no extra packages needed:
+Use the AppImage with nixpkgs' `appimage-run`, and [Git](#git), which
+`appimage-run` doesn't have:
 
 ```sh
-nix-shell -p appimage-run --run "appimage-run ./mtg-ai-set-creator-linux-x86_64.AppImage"
+nix-shell -p appimage-run git --run "appimage-run ./mtg-ai-set-creator-linux-x86_64.AppImage"
 ```
 
 or, with flakes, `nix run nixpkgs#appimage-run --
-./mtg-ai-set-creator-linux-x86_64.AppImage`. Subcommands go after the
+./mtg-ai-set-creator-linux-x86_64.AppImage` with `git` in your
+`environment.systemPackages` or profile. Subcommands go after the
 file (`appimage-run ./….AppImage render "My Set"`). The first run unpacks
 the AppImage to `~/.cache/appimage-run/`.
 

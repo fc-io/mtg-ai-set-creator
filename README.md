@@ -104,10 +104,11 @@ boosters and print everything you need for draft night. With optional AI assista
   constructed decks across your sets, in a window of its own
   ([docs/play-mode.md](docs/play-mode.md)).
 - **History and sharing.** Every change is kept, with undo.
-- **GitHub built in, no Git knowledge needed.** Sign in from the app with
-  a short code, then share a set, open someone else's and work on it
-  together. The app uploads, downloads and merges for you, and when two
-  people change the same card it asks in plain words what to keep
+- **GitHub built in.** You don't need to know Git, only to [have it
+  installed](#git). Sign in from the app with a short code, then share a
+  set, open someone else's and work on it together. The app uploads,
+  downloads and merges for you, and when two people change the same card
+  it asks in plain words what to keep
   ([docs/github.md](docs/github.md)).
 - **Print and export.** You can make print-ready PDFs of boosters, print
   runs or the whole set (9 cards to a page), export to Cockatrice and as
@@ -200,8 +201,9 @@ you through it. More: [docs/agent.md](docs/agent.md), [docs/art.md](docs/art.md)
 | **macOS** (Apple silicon) | [Download the installer](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/MtgAiSetCreator-osx-stable-Setup.pkg) |
 | **Linux** | AppImage: [x86_64](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.AppImage) · [aarch64](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.AppImage) · [Install on Linux](docs/install-linux.md) |
 
-Download and install; the app keeps itself up to date (it downloads new
-versions in the background and installs them when you quit).
+Install [Git](#git), then download and install the app. It keeps itself
+up to date (it downloads new versions in the background and installs them
+when you quit).
 [Other downloads](#other-downloads): a portable `.zip` or `.dmg`, and
 `.deb`, `.rpm` and `.tar.gz` packages for Linux.
 
@@ -237,21 +239,39 @@ version is out; the AppImage tested on NixOS.
 
 </details>
 
+### Git
+
+The app uses [Git](https://git-scm.com) for a set's history and for
+sharing on GitHub. You never have to use it yourself, but it must be on
+your computer (version 2.38 or newer, best 2.45 or newer):
+
+- **Windows**: the [Git for Windows](https://git-scm.com/download/win)
+  installer (its default choices are fine), or `winget install --id Git.Git`
+- **macOS**: `xcode-select --install` in Terminal
+- **Linux**: your distro's `git` package
+  ([Install on Linux](docs/install-linux.md#git))
+
+Without it you can still make, draw, print and play cards, but the app
+keeps no history and can't share, and you don't get Set News. If you
+install Git later, restart the app.
+
 ### Windows
 
-1. Run `MtgAiSetCreator-win-stable-Setup.exe`. On "Windows protected
+1. Install [Git](#git) if you don't have it.
+2. Run `MtgAiSetCreator-win-stable-Setup.exe`. On "Windows protected
    your PC", click More info ▸ Run anyway.
-2. It installs and starts Card Set Creator, for you only (no admin
+3. It installs and starts Card Set Creator, for you only (no admin
    rights). It's in the Start menu; uninstall it in Settings ▸ Apps.
 
-Needs Windows 10 or 11 on x64. It works without a GPU too, and there's
-nothing else to install. New sets go in `Documents\MTG Sets`.
+Needs Windows 10 or 11 on x64. It works without a GPU too. New sets go
+in `Documents\MTG Sets`.
 
 ### macOS
 
-Open `MtgAiSetCreator-osx-stable-Setup.pkg` and click through the
-installer: it installs Card Set Creator into your own Applications
-folder (`~/Applications`), without a password, and opens it.
+Install [Git](#git) if you don't have it, then open
+`MtgAiSetCreator-osx-stable-Setup.pkg` and click through the installer:
+it installs Card Set Creator into your own Applications folder
+(`~/Applications`), without a password, and opens it.
 
 ### Linux
 
@@ -262,11 +282,13 @@ folder (`~/Applications`), without a password, and opens it.
 | `.rpm` | Fedora, openSUSE: `sudo dnf install ./<file>.rpm` | [.rpm](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.rpm) | [.rpm](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.rpm) |
 | `.tar.gz` | anything else: unpack, `./install.sh` (to `~/.local`, no root) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-x86_64.tar.gz) | [.tar.gz](https://github.com/fc-io/mtg-ai-set-creator/releases/latest/download/mtg-ai-set-creator-linux-aarch64.tar.gz) |
 
-Needs glibc 2.35 or newer and a Vulkan driver. Tested on every release
-on Ubuntu 22.04 and 24.04, Debian 12, Fedora, openSUSE Tumbleweed and
+Needs glibc 2.35 or newer, a Vulkan driver and
+[Git](docs/install-linux.md#git) (the `.deb` and `.rpm` normally bring
+it; Ubuntu 22.04's is too old to share with). Tested on every release on
+Ubuntu 22.04 and 24.04, Debian 12, Fedora, openSUSE Tumbleweed and
 **Arch** (use the AppImage or the `.tar.gz`), and on **NixOS** with the
-AppImage through `appimage-run` (see
-[Install on Linux](docs/install-linux.md#nixos)). Commands, updates and
+AppImage through `appimage-run` (see [Install on
+Linux](docs/install-linux.md#nixos)). Commands, updates and
 troubleshooting are in [Install on Linux](docs/install-linux.md).
 
 ### Other downloads
@@ -315,8 +337,9 @@ Coming from Magic Set Editor? See [docs/mse-guide.md](docs/mse-guide.md).
 
 ## Working together
 
-Sign in once with Help ▸ Set Up GitHub… (a short code in the browser,
-no Git needed). The app then uploads, downloads and merges by itself
+Sign in once with Help ▸ Set Up GitHub… (a short code in the browser;
+[Git](#git) must be installed, but you don't need to know it). The app
+then uploads, downloads and merges by itself
 ([docs/github.md](docs/github.md)).
 
 - **Share your set**: GitHub ▸ Share on GitHub…, then GitHub ▸ Invite
@@ -374,8 +397,9 @@ every doc.
 
 ### Build and run
 
-You need Rust (edition 2024) with cargo. macOS is the main development
-platform. Linux needs `script/install-linux-deps`.
+You need [Git](#git) (the tests run it too) and Rust (edition 2024) with
+cargo. macOS is the main development platform. Linux needs
+`script/install-linux-deps`.
 
 ```bash
 script/run                   # build and open examples/sample-set

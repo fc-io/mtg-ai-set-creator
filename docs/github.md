@@ -2,11 +2,27 @@
 
 A set can live on GitHub, so several people can work on it, each in their
 own copy of the app, and every change is kept. You don't need to know
-Git: the app signs in, uploads, downloads and merges for you. When two
+Git, but it must be installed ([below](#install-git)): the app signs in,
+uploads, downloads and merges for you with it. When two
 people change the same card at the same time, it asks in plain words what
 to keep.
 
 ## For everyone
+
+### Install Git
+
+The app runs the `git` command and doesn't bring its own. Git 2.38 or
+newer is needed (older ones can't merge as the app does, "git merge-tree
+failed"), and 2.45 or newer is best: older ones may download files one by
+one when you open a set.
+
+- **Windows**: [Git for Windows](https://git-scm.com/download/win), or
+  `winget install --id Git.Git`
+- **macOS**: `xcode-select --install` in Terminal
+- **Linux**: the `git` package ([install-linux.md](install-linux.md#git))
+
+Then restart the app: a set opened without Git has no history until it is
+opened again, and nothing to share ("This set has no history to share").
 
 ### Sign in
 
