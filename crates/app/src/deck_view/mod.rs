@@ -151,6 +151,8 @@ pub struct DeckView {
     /// its cards; none for a deck of no format.
     pub(crate) format: Option<Format>,
     pub(crate) pool: Arc<Pool>,
+    /// The pool's cards by name, for Match Now.
+    catalog: Arc<card::deck_list::Catalog>,
     /// The pool has been read at least once.
     pool_loaded: bool,
     /// The pool sets' folders and settings, by code.
@@ -356,6 +358,7 @@ impl DeckView {
             sets,
             format,
             pool: Arc::new(Pool::default()),
+            catalog: Arc::default(),
             pool_loaded: false,
             looks: HashMap::new(),
             open: None,
@@ -480,12 +483,15 @@ impl DeckView {
                     (code, Look { root, meta })
                 })
                 .collect();
-            (pool, looks)
+            let metas = looks.iter().map(|(code, look)| (code.clone(), look.meta.clone())).collect();
+            let catalog = card::deck_list::Catalog::new(&pool.cards, &metas);
+            (pool, looks, catalog)
         });
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let (pool, looks) = task.await;
+            let (pool, looks, catalog) = task.await;
             this.update(cx, |this, cx| {
                 this.pool = Arc::new(pool);
+                this.catalog = Arc::new(catalog);
                 this.looks = looks;
                 this.pool_loaded = true;
                 this.loading = None;
@@ -504,7 +510,13 @@ impl DeckView {
     /// a plain one.
     pub(crate) fn basic_look(&self) -> Look {
         let first = self.pool.codes().iter().find_map(|code| self.looks.get(code).cloned());
-        first.unwrap_or_else(|| Look { root: self.library.root().to_path_buf(), meta: Default::default() })
+        first.unwrap_or_else(|| self.plain_look())
+    }
+
+    /// No set's: what a card with only a name is drawn with, so that no
+    /// set's code is on it.
+    fn plain_look(&self) -> Look {
+        Look { root: self.library.root().to_path_buf(), meta: Default::default() }
     }
 
     /// Opens a deck of the library here.
@@ -649,7 +661,7 @@ impl DeckView {
             Slot::Card(key) => {
                 // One with only a name: an empty card, in the built-in frame.
                 if let Some(card) = card::decks::name_card(key) {
-                    return Some((std::borrow::Cow::Owned(card), self.basic_look()));
+                    return Some((std::borrow::Cow::Owned(card), self.plain_look()));
                 }
                 let code = card::decks::split_key(key).map_or("", |(code, _)| code);
                 Some((std::borrow::Cow::Borrowed(self.pool.get(key)?), self.look(code)))

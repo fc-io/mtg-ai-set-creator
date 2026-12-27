@@ -60,6 +60,8 @@ pub struct Scope {
     /// In Constructed: there is a format to act on (the active tab's, or
     /// the only one).
     pub format: bool,
+    /// In Constructed: Undo Import has a deck to take back.
+    pub imported: bool,
     pub legacy_folders: bool,
 }
 
@@ -830,6 +832,18 @@ pub static COMMANDS: &[Command] = &[
         .menu(FormatMenu, 20)
         .enabled_if(|s| s.scope.format)
         .constructed(),
+    command("Format: Paste Deck List…", When::Always, || Box::new(PasteDeckList))
+        .menu(FormatMenu, 22)
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Format: Import Deck…", When::Always, || Box::new(ImportDeck))
+        .menu(FormatMenu, 24)
+        .enabled_if(|s| s.scope.format)
+        .constructed(),
+    command("Format: Undo Import", When::Always, || Box::new(UndoImport))
+        .menu(FormatMenu, 26)
+        .enabled_if(|s| s.scope.imported)
+        .constructed(),
     command("Format: Cards Overview", When::Always, || Box::new(OpenFormatCards))
         .menu(FormatMenu, 30)
         .separated()
@@ -885,6 +899,15 @@ pub static COMMANDS: &[Command] = &[
         .constructed(),
     command("Deck: Rename Deck…", When::Always, || Box::new(RenameDeck))
         .menu(FormatMenu, 110)
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Copy Deck List", When::Always, || Box::new(CopyDeckList))
+        .menu(FormatMenu, 112)
+        .separated()
+        .enabled_if(|s| s.scope.deck)
+        .constructed(),
+    command("Deck: Export to Cockatrice (.cod)…", When::Always, || Box::new(ExportDeck))
+        .menu(FormatMenu, 114)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Move Deck to Archive", When::Always, || Box::new(ArchiveDeck))

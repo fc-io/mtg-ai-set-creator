@@ -103,7 +103,11 @@ impl Plus {
             Plus::LoreFolder => vec![lore_page_in],
             Plus::CreatureType => vec![creature_type, lore_page_in],
             Plus::Keyword => vec![("New Keyword…", Workspace::new_keyword_in)],
-            Plus::Deck => vec![("New Deck…", Workspace::new_deck_in_row)],
+            Plus::Deck => vec![
+                ("New Deck…", Workspace::new_deck_in_row),
+                ("Paste Deck List…", Workspace::paste_deck_in_row),
+                ("Import Deck…", Workspace::import_deck_in_row),
+            ],
             // As Set ▸ Create New Art Style…: the page makes the file and opens it.
             Plus::ArtStyle => vec![("New Art Style…", |this, _, window, cx| this.open_art_styles(window, cx))],
         }

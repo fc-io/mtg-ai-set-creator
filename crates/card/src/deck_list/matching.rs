@@ -210,25 +210,28 @@ impl Catalog {
     }
 }
 
-/// How many letters to add, take out or change to make `a` of `b`, if at
-/// most `most`.
+/// How many letters to add, take out, change or swap with the next to make
+/// `a` of `b`, if at most `most`.
 fn distance(a: &[char], b: &str, most: usize) -> Option<usize> {
     let b: Vec<char> = b.chars().collect();
     if a.len().abs_diff(b.len()) > most {
         return None;
     }
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.iter().enumerate() {
-        let mut corner = row[0];
-        row[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let change = corner + usize::from(x != y);
-            corner = row[j + 1];
-            row[j + 1] = change.min(corner + 1).min(row[j] + 1);
+    // The rows of the last two letters of `a`, and this one's.
+    let (mut before, mut last) = (vec![0; b.len() + 1], (0..=b.len()).collect::<Vec<usize>>());
+    for i in 1..=a.len() {
+        let mut row = vec![i; b.len() + 1];
+        for j in 1..=b.len() {
+            let change = last[j - 1] + usize::from(a[i - 1] != b[j - 1]);
+            row[j] = change.min(last[j] + 1).min(row[j - 1] + 1);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                row[j] = row[j].min(before[j - 2] + 1);
+            }
         }
-        if row.iter().min().is_some_and(|&least| least > most) {
+        if row.iter().chain(&last).min().is_some_and(|&least| least > most) {
             return None;
         }
+        before = std::mem::replace(&mut last, row);
     }
-    row.last().copied().filter(|&n| n <= most)
+    last.last().copied().filter(|&n| n <= most)
 }

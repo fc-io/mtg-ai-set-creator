@@ -16,6 +16,15 @@ actions!(
     [
         NewFormat,
         NewDeck,
+        /// A deck list pasted from another program.
+        PasteDeckList,
+        /// A deck from a Cockatrice or text file.
+        ImportDeck,
+        UndoImport,
+        /// The deck as text, on the clipboard.
+        CopyDeckList,
+        /// The deck as a Cockatrice `.cod`.
+        ExportDeck,
         OpenFormatCards,
         EditFormatSets,
         RenameFormat,
@@ -81,6 +90,25 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &NewFormat, _, cx| this.ask_new_format(cx)))
             .on_action(cx.listener(|this, _: &NewDeck, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &PasteDeckList, window, cx| {
+                on_format(this, cx, |this, folder, cx| this.ask_paste_deck(&folder, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &ImportDeck, window, cx| {
+                on_format(this, cx, |this, folder, cx| this.ask_import_deck(folder, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &UndoImport, window, cx| this.undo_import(window, cx)))
+            .on_action(cx.listener(|this, _: &CopyDeckList, _, cx| {
+                on_deck(this, cx, |this, key, cx| {
+                    let result = this.copy_deck_list(&key, cx);
+                    this.say_error(result, cx);
+                })
+            }))
+            .on_action(cx.listener(|this, _: &ExportDeck, window, cx| {
+                on_deck(this, cx, |this, key, cx| {
+                    let result = this.ask_export_deck(&key, window, cx);
+                    this.say_error(result, cx);
+                })
             }))
             .on_action(cx.listener(|this, _: &OpenFormatCards, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.open_format_cards(&folder, window, cx))

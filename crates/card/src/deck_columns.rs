@@ -57,7 +57,16 @@ pub trait Stack: Clone + Eq + Hash {
     /// The kind of added basic (an index into `draft::deck::BASICS`), if
     /// the stack is one.
     fn basic(&self) -> Option<usize>;
+
+    /// Whether it is a card with only a name, which has a column of its
+    /// own, the last.
+    fn name_only(&self) -> bool {
+        false
+    }
 }
+
+/// The column of the cards with only a name.
+const NAME_ONLY: usize = 9;
 
 /// Which column of a sort a card goes in: 0–6+ or by color (white 0 to
 /// green 4, multicolor 5, colorless 6), lands 7, a card the pool doesn't
@@ -81,6 +90,7 @@ pub fn group(card: Option<&Card>, sort: Sort) -> usize {
 pub fn group_of<'c, S: Stack>(slot: &S, sort: Sort, card: impl Fn(&S) -> Option<&'c Card>) -> usize {
     match slot.basic() {
         Some(_) => 7,
+        None if slot.name_only() => NAME_ONLY,
         None => group(card(slot), sort),
     }
 }
@@ -91,6 +101,7 @@ pub fn group_of<'c, S: Stack>(slot: &S, sort: Sort, card: impl Fn(&S) -> Option<
 pub fn heading(sort: Sort, group: usize) -> Option<String> {
     Some(match (sort, group) {
         (Sort::Custom | Sort::Free, _) => return None,
+        (_, NAME_ONLY) => "Only a name".into(),
         (_, 8) => "Not in the pool".into(),
         (_, 7) => "Lands".into(),
         (Sort::Cost, 6) => "6+".into(),
@@ -119,7 +130,8 @@ pub fn sorted<'c, S: Stack, T: Ord>(
                     Some(card) if sort == Sort::Color => card.mana_value().min(6) as usize,
                     card => group(card, Sort::Color),
                 };
-                (group(card, sort), false, other, Some(tie(slot, card)))
+                let column = if slot.name_only() { NAME_ONLY } else { group(card, sort) };
+                (column, false, other, Some(tie(slot, card)))
             }
         }
     };

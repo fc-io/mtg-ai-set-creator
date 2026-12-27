@@ -1,0 +1,251 @@
+//! Decks from and to other programs, in Constructed: Paste Deck List… and
+//! Import Deck… (the dialog is [`crate::deck_import`]), Undo Import, Copy
+//! Deck List and Export to Cockatrice…. A deck list's file dropped on a
+//! folder of the tree is imported into it.
+
+use anyhow::{Context as _, Result, ensure};
+use card::deck_list::export;
+
+use super::*;
+use crate::deck_import::{DeckImport, ImportEvent, read_file};
+
+/// The files a deck list is dropped as.
+const EXTENSIONS: [&str; 4] = ["cod", "txt", "dec", "mwdeck"];
+
+/// A way to write a deck, given its cards and their sets by key and code.
+type WriteDeck = fn(
+    &card::decks::DeckFile,
+    &std::collections::BTreeMap<String, card::Card>,
+    &std::collections::BTreeMap<String, card::SetMeta>,
+) -> export::Export;
+
+/// Whether `path` is named as a deck list's file.
+pub(in crate::workspace) fn is_deck_list(path: &Path) -> bool {
+    let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    EXTENSIONS.contains(&extension.as_str())
+}
+
+impl Workspace {
+    /// Opens the import into `folder`: a format's folder, or a folder of
+    /// its decks (`Modern/Aggro`). Pasted, or `file`'s.
+    fn show_import(
+        &mut self,
+        folder: &str,
+        file: Option<&Path>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let (own, dir) = split_key(folder).unwrap_or((folder, ""));
+        let format = self.format(own).cloned().context("Pick a format for the deck first.")?;
+        ensure!(format.error.is_none(), "Fix the format's format.toml first.");
+        let library = self.library().cloned().context("There is no Play library.")?;
+        let file = match file {
+            Some(path) => Some((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), read_file(path)?)),
+            None => None,
+        };
+        let dir = dir.trim_end_matches('/').to_owned();
+        let dialog = cx.new(|cx| DeckImport::new(library, format, dir, file, window, cx));
+        self._subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            |this, _, event: &ImportEvent, window, cx| match event {
+                ImportEvent::Created(key, left_out) => this.deck_imported(key, left_out, window, cx),
+                ImportEvent::Dismiss => this.close_import(window, cx),
+            },
+        ));
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.import = Some(dialog);
+        }
+        self.notice = None;
+        cx.notify();
+        Ok(())
+    }
+
+    fn close_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.import = None;
+        }
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    /// The import's dialog, over the window.
+    pub(in crate::workspace) fn import_dialog(&self) -> Option<Entity<DeckImport>> {
+        self.constructed.as_ref()?.import.clone()
+    }
+
+    fn deck_imported(&mut self, key: &str, left_out: &[String], window: &mut Window, cx: &mut Context<Self>) {
+        self.close_import(window, cx);
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.imported = Some(key.to_owned());
+        }
+        self.open_folders_of(key);
+        self.library_edited(cx);
+        self.open_deck(key, window, cx);
+        let name = key.rsplit('/').next().unwrap_or(key);
+        let mut notice = format!("Imported {name}. Format ▸ Undo Import takes it back.");
+        for line in left_out.iter().take(3) {
+            notice.push_str(&format!(" {line}"));
+        }
+        self.notice = Some(notice.into());
+        cx.notify();
+    }
+
+    /// Paste Deck List…, into `folder` (as [`Self::show_import`]).
+    pub(crate) fn ask_paste_deck(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let result = self.show_import(folder, None, window, cx);
+        self.say_error(result, cx);
+    }
+
+    /// Import Deck…: asks for the file.
+    pub(in crate::workspace) fn ask_import_deck(
+        &mut self,
+        folder: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Import".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(file) =
+                picked.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.into_iter().next())
+            else {
+                return;
+            };
+            this.update_in(cx, |this, window, cx| this.import_deck_file(&folder, &file, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Shows the import of the deck list `file` into `folder`.
+    pub(crate) fn import_deck_file(&mut self, folder: &str, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let result = self.show_import(folder, Some(file), window, cx);
+        self.say_error(result, cx);
+    }
+
+    pub(in crate::workspace) fn paste_deck_in_row(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(key) = self.folder_key_of(&path) {
+            self.ask_paste_deck(&key, window, cx);
+        }
+    }
+
+    pub(in crate::workspace) fn import_deck_in_row(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(key) = self.folder_key_of(&path) {
+            self.ask_import_deck(key, window, cx);
+        }
+    }
+
+    /// Files from the desktop dropped on the row at `row`: the deck list
+    /// among them, into that folder (a deck's own; a format's `decks/`).
+    pub(super) fn drop_files_on_row(
+        &mut self,
+        row: &Path,
+        files: &[PathBuf],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A deck first: a folder's key is made from any path in `decks/`.
+        let folder = match (self.deck_key_of(row), self.folder_key_of(row)) {
+            (Some(deck), _) => Some(card::play::folder_of(&deck)),
+            (None, Some(key)) => Some(key),
+            (None, None) => self.format_of(row),
+        };
+        let lists: Vec<&PathBuf> = files.iter().filter(|file| is_deck_list(file)).collect();
+        match (folder, lists.as_slice()) {
+            (Some(folder), [file]) => self.import_deck_file(&folder, file, window, cx),
+            (_, []) => self.say_error(Err(anyhow::anyhow!("Only deck lists (.cod, .txt) can be dropped here.")), cx),
+            _ => self.say_error(Err(anyhow::anyhow!("Drop one deck list at a time.")), cx),
+        }
+    }
+
+    /// The deck Undo Import would take back.
+    pub(in crate::workspace) fn can_undo_import(&self) -> bool {
+        let imported = self.constructed.as_ref().and_then(|c| c.imported.as_deref());
+        imported.is_some_and(|key| self.deck_summary(key).is_some())
+    }
+
+    /// Undo Import: the deck imported last goes to the archive.
+    pub(super) fn undo_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let there = self.can_undo_import();
+        let key = self.constructed.as_mut().and_then(|c| c.imported.take()).filter(|_| there);
+        let result = match key {
+            Some(key) => self.delete_deck(&key, window, cx),
+            None => Err(anyhow::anyhow!("There is no import to undo.")),
+        };
+        self.say_error(result, cx);
+    }
+
+    /// The deck `key` as `write` writes it, with the edits of its preview.
+    fn exported(&mut self, key: &str, write: WriteDeck, cx: &mut Context<Self>) -> Result<export::Export> {
+        self.save_deck(key, cx);
+        let library = self.library().cloned().context("There is no Play library.")?;
+        let deck = library.deck(key)?;
+        let (sets, _) = library.sets();
+        let codes = crate::deck_view::deck_codes(&deck);
+        let pool = card::play::Pool::load_unstamped(&sets, &codes);
+        let metas = sets.roots_of(&codes).into_iter();
+        let metas = metas.filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?))).collect();
+        Ok(write(&deck, &pool.cards, &metas))
+    }
+
+    /// What an export says it left out, after `done`.
+    fn say_exported(&mut self, done: String, left_out: &[String], cx: &mut Context<Self>) {
+        let mut notice = done;
+        if !left_out.is_empty() {
+            notice.push_str(&format!(" Left out: {}", left_out.join(" ")));
+        }
+        self.notice = Some(notice.into());
+        cx.notify();
+    }
+
+    /// Copy Deck List: the deck as text, on the clipboard.
+    pub(crate) fn copy_deck_list(&mut self, key: &str, cx: &mut Context<Self>) -> Result<()> {
+        let list = self.exported(key, export::to_text, cx)?;
+        ensure!(!list.text.is_empty(), "That deck has no cards to copy.");
+        cx.write_to_clipboard(ClipboardItem::new_string(list.text));
+        self.say_exported(format!("Copied {} as a deck list.", self.deck_name(key)), &list.left_out, cx);
+        Ok(())
+    }
+
+    /// Export to Cockatrice (.cod)…: asks where to.
+    pub(crate) fn ask_export_deck(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        let deck = self.exported(key, export::to_cod, cx)?;
+        let dir = dirs_home();
+        let file = format!("{}.cod", key.rsplit('/').next().unwrap_or("deck"));
+        let picked = cx.prompt_for_new_path(&dir, Some(&file));
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(path) = picked.await.ok().and_then(Result::ok).flatten() else { return };
+            this.update(cx, |this, cx| {
+                let result = card::project::atomic_write(&path, &deck.text)
+                    .with_context(|| format!("Can't write {}", path.display()));
+                match result {
+                    // slash-ok: a real path, shown as it is.
+                    Ok(()) => this.say_exported(format!("Exported to {}.", path.display()), &deck.left_out, cx),
+                    Err(err) => this.say_error(Err(err), cx),
+                }
+            })
+            .ok();
+        })
+        .detach();
+        Ok(())
+    }
+}
+
+/// Where a save panel starts: the person's home folder.
+fn dirs_home() -> PathBuf {
+    std::env::home_dir().unwrap_or_default()
+}

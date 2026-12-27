@@ -283,6 +283,7 @@ fn a_card_with_only_a_name_is_drawn_as_an_empty_card_counted_and_linted(cx: &mut
         let slot = Slot::Card(key.to_owned());
         assert_eq!(v.slot_card(&slot).unwrap().0.into_owned(), card::Card::named("Lightning Bolt"));
         assert_eq!(v.set_tag(&slot), None);
+        assert_eq!(v.slot_card(&slot).unwrap().1.meta.code, "", "no set's code on its bottom line");
         assert!(v.card_file(key).is_err(), "it has no file to edit");
         // It adds, moves and goes as any card.
         v.edit(cx, |deck, cards| deck.drop_copy(Some(Part::Main), &slot, Part::Sideboard, None, cards)).unwrap();

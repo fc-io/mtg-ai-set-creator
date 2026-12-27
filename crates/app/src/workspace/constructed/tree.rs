@@ -137,6 +137,13 @@ impl Workspace {
         let row = self.tree_row_base(frame, ix, entry, renaming, window, cx);
         let row = self
             .tree_row_drags(row, frame, entry, movable, cx)
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(colors.ghost_element_active))
+            .on_drop(cx.listener({
+                let path = path.clone();
+                move |this, files: &ExternalPaths, window, cx| {
+                    this.drop_files_on_row(&path, files.paths(), window, cx);
+                }
+            }))
             .on_drag_move(cx.listener({
                 let (path, is_dir) = (path.clone(), entry.is_dir);
                 move |this, event: &DragMoveEvent<PoolDrag>, _, cx| {
@@ -277,6 +284,11 @@ impl Workspace {
                     }
                     Ok(())
                 }));
+            let menu = menu
+                .item(item(&this, "Copy Deck List", &key, |this, key, _, cx| this.copy_deck_list(key, cx)))
+                .item(item(&this, "Export to Cockatrice (.cod)…", &key, |this, key, window, cx| {
+                    this.ask_export_deck(key, window, cx)
+                }));
             let (to_this, to_key, to) = (this.clone(), key.clone(), formats.clone());
             let menu = menu.submenu("Move to Format", window, cx, move |menu, _, _| {
                 if to.is_empty() {
@@ -385,6 +397,14 @@ fn github_menu(
 fn format_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) -> PopupMenu {
     menu.item(item(this, "New Deck…", folder, |this, folder, window, cx| {
         this.ask_new_deck(folder.to_owned(), window, cx);
+        Ok(())
+    }))
+    .item(item(this, "Paste Deck List…", folder, |this, folder, window, cx| {
+        this.ask_paste_deck(folder, window, cx);
+        Ok(())
+    }))
+    .item(item(this, "Import Deck…", folder, |this, folder, window, cx| {
+        this.ask_import_deck(folder.to_owned(), window, cx);
         Ok(())
     }))
     .item(item(this, "Open Cards Overview", folder, |this, folder, window, cx| {

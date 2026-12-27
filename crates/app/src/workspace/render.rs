@@ -589,6 +589,7 @@ impl Render for Workspace {
             .children(self.render_about(cx))
             .children(self.render_lock_prompt(cx))
             .children(self.render_sets_dialog(cx))
+            .children(self.import_dialog())
             .into_any_element()
     }
 }

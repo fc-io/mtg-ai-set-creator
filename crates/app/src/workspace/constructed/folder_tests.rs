@@ -51,10 +51,11 @@ fn choose(view: &Entity<Workspace>, file: &str, item: usize, cx: &mut VisualTest
     draw(cx);
 }
 
-/// A folder's menu: New Deck…, New Folder…, a line, Rename…, Move to Archive.
-const NEW_FOLDER: usize = 1;
-const RENAME: usize = 3;
-const ARCHIVE: usize = 4;
+/// A folder's menu: New Deck…, Paste Deck List…, Import Deck…, New Folder…,
+/// a line, Rename…, Move to Archive.
+const NEW_FOLDER: usize = 3;
+const RENAME: usize = 5;
+const ARCHIVE: usize = 6;
 
 fn drag_row(view: &Entity<Workspace>, from: &str, to: &str, cx: &mut VisualTestContext) {
     let (from, to) = (row(view, from, cx), row(view, to, cx));
@@ -96,7 +97,7 @@ fn a_folder_is_made_named_and_gets_a_deck_with_the_mouse(cx: &mut TestAppContext
     assert!(rows(&view, cx).contains(&"ALP/decks/Aggro".to_owned()), "shown though empty");
     // The folder's + ▸ New Folder…, then ▸ New Deck… in it.
     click(cx, "decks-plus ALP/Aggro".to_owned());
-    cx.update(|window, cx| window.within("popup-menu").click(1usize, cx));
+    cx.update(|window, cx| window.within("popup-menu").click(NEW_FOLDER, cx));
     draw(cx);
     cx.simulate_input("Red");
     cx.simulate_keystrokes("enter");

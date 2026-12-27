@@ -239,6 +239,8 @@ fn basic_lands_are_added_basics_unless_a_set_is_named() {
 fn close_names_are_offered_the_closest_first() {
     let catalog = catalog();
     assert_eq!(catalog.look_up("Runebold", None, None), Found::Missing(vec!["SWE:runebolt".into()]));
+    assert_eq!(catalog.look_up("Owl", None, None), card("NOR:owl"));
+    assert_eq!(catalog.look_up("Shokc", None, None), Found::Missing(vec!["NOR:shock".into(), "SWE:shock".into()]));
     assert_eq!(catalog.look_up("Night Howlr", None, None), Found::Missing(vec!["SWE:smith".into()]));
     assert_eq!(catalog.look_up("Lightning Bolt", None, None), Found::Missing(Vec::new()));
 }
@@ -268,6 +270,16 @@ fn a_name_only_card_keeps_its_count_section_and_place() {
     assert_eq!(again.name_only(), ["\"Lightning Bolt\"", "\"Circle of Protection: Red\""]);
     deck.sort_area(Part::Main, Sort::Cost, &cards);
     assert_eq!(deck.main_count(), 7);
+    // In a column of their own, after the cards of a set that isn't there.
+    deck.main.push("1 NOR:gone".into());
+    let shown = deck.shown_layout(&cards);
+    let headings: Vec<_> = shown
+        .main
+        .columns
+        .iter()
+        .map(|column| crate::decks::heading(Sort::Cost, &column[0], &cards).unwrap())
+        .collect();
+    assert_eq!(headings, ["0", "Not in the pool", "Only a name"]);
     assert_eq!(name_key("  Kongming,  \"Sleeping Dragon\" ").as_deref(), Some("\"Kongming, \"Sleeping Dragon\"\""));
     assert_eq!((name_key(" "), name_key("a\nb").as_deref()), (None, Some("\"a b\"")));
 }

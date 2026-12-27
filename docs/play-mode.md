@@ -557,10 +557,11 @@ The **Search** box above finds decks by name, file name or the folders
 they are in, and formats, as the editor's finds files; **Go to File…**
 lists them too.
 
-Right-click a format for **New Deck…**, **Open Cards Overview**,
-**Rename…**, **Edit Sets…**, **Share on GitHub…** and **Delete Format**
-(its decks go to the archive). A format still named after its sets is named
-after its new sets when they change. Right-click a deck for **Open**, **Play This Deck**,
+Right-click a format for **New Deck…**, **Paste Deck List…**, **Import
+Deck…**, **Open Cards Overview**, **Rename…**, **Edit Sets…**, **Share on
+GitHub…** and **Delete Format** (its decks go to the archive). A format still
+named after its sets is named after its new sets when they change.
+Right-click a deck for **Open**, **Play This Deck**,
 **Duplicate…**, **Rename…** (its file is renamed after it), **Move to
 Format ▸** and **Move to Archive**. That asks nothing: **Archive** at the
 bottom of the sidebar restores the deck. Each of these is a step in the
@@ -649,6 +650,40 @@ Where two of a format's decks have the same name, a constructed game's
 seats list them with their folder ("Aggro/Burn"); a card's **Decks** menu
 has a submenu per folder. Folders that are links are never followed.
 
+### Decks from and to other programs
+
+**Paste Deck List…** and **Import Deck…** make a new deck of a list from
+Cockatrice, Arena or a deck site: in the **Format** menu, the command
+palette and the right-click menus of a format, its `decks` and every folder
+in it, which the deck is made in. Import Deck… asks for a file (Cockatrice's
+`.cod`, or text); one dropped on a folder in the sidebar is imported there.
+
+The dialog shows what the list becomes as you type: the deck's name, the
+cards in each section, lines that weren't read as written, and the cards to
+look at:
+
+- **In several sets**: pick which one. **Create Deck** waits for it.
+- **Not in the format's sets**: pick the card it is if one of a close name
+  is offered, or leave it and it is added as **only a name**.
+
+Create Deck (`⌘↵`) makes one new deck, numbered when the folder has one of
+that name, as one step in the library's history. **Format ▸ Undo Import**
+moves it to the archive again. What is read, and how cards are matched, is
+in [Deck files](deck-format.md#deck-lists-of-other-programs).
+
+A card with only a name is an empty card: it is counted, moved and laid out
+as any, the deck's **Checks** say it is only a name, and a game plays it as a
+blank card. When a set of the format has a card of that name, Checks offers
+**Match Now** (or a button for each set that has one), which puts that card
+in its place. That never happens by itself.
+
+**Copy Deck List** puts a deck on the clipboard as text that both Cockatrice
+and Arena's kind of importer read. **Export to Cockatrice (.cod)…** saves it
+as a Cockatrice deck, with the names and set codes the set's own
+[Cockatrice export](cli.md#export-cockatrice) gives its cards. Both are among
+the deck's commands in its sidebar, in the Format menu and in its right-click
+menu. Neither has a place for the cards of interest, which are left out.
+
 ### Building a deck
 
 Cards come from the format's card overview:
@@ -705,7 +740,8 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has:
   new one each time (Escape puts it away); **Play This Deck** opens the
   constructed Games page's New Game with the deck in seat 1: pick the
   opponent's deck, from any format, and who plays it, and start;
-  **Duplicate Deck…** and **Rename Deck…**;
+  **Duplicate Deck…**, **Rename Deck…**, **Copy Deck List** and **Export to
+  Cockatrice (.cod)…**;
 - **Facts**: the main deck's and the sideboard's counts, lands and
   creatures, the mana curve and the spells by color;
 - **Card**: the card last hovered, large, with its text and how many the

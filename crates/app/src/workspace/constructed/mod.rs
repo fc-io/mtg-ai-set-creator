@@ -28,6 +28,9 @@ mod dialog;
 #[cfg(test)]
 mod folder_tests;
 mod folders;
+mod import;
+#[cfg(test)]
+mod import_tests;
 mod play_menu;
 #[cfg(feature = "screenshot")]
 mod script;
@@ -96,6 +99,10 @@ pub(super) struct Constructed {
     pub(super) dialog: Option<SetsDialog>,
     /// Where each format stands with GitHub, by its folder.
     pub(super) syncs: super::sync_roots::FormatSyncs,
+    /// Paste Deck List…'s or Import Deck…'s dialog.
+    import: Option<Entity<crate::deck_import::DeckImport>>,
+    /// The key of the deck imported last, for Undo Import.
+    imported: Option<String>,
     play_menu: Option<play_menu::PlayMenu>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
@@ -135,6 +142,8 @@ impl Workspace {
             filters: HashMap::new(),
             dialog: None,
             syncs: Default::default(),
+            import: None,
+            imported: None,
             play_menu: None,
             card_over: None,
             reading: None,

@@ -693,7 +693,9 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     );
     assert_eq!(menu("File"), "Go to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
-    assert!(menu("Format").starts_with("New Format…\nNew Deck…\n---\nCards Overview\nEdit Sets…\n"));
+    assert!(menu("Format").starts_with(
+        "New Format…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n---\nCards Overview\nEdit Sets…\n"
+    ));
     assert!(menu("Format").contains("Rename Format…\n---\nShare on GitHub…\n---\nDelete Format"), "{}", menu("Format"));
     assert_eq!(menu("GitHub"), "Sign In…\n---\nOpen from GitHub…\nShare on GitHub…");
     // The palette offers the same, none of a set's.

@@ -57,6 +57,24 @@ impl Workspace {
             || arg.split(['/', '+']).map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned).collect::<Vec<_>>();
         match name {
             "format" => self.new_format(&codes(), None, window, cx).map(drop),
+            "paste" => {
+                // `folder=list`, `|` for a line's end.
+                let (folder, text) = arg.split_once('=').context("Write folder=list.")?;
+                self.ask_paste_deck(folder, window, cx);
+                let dialog = self.import_dialog().context("No dialog.")?;
+                dialog.update(cx, |dialog, cx| dialog.paste(&text.replace('|', "\n"), window, cx));
+                Ok(())
+            }
+            "importfile" => {
+                let (folder, file) = arg.split_once('=').context("Write folder=file.")?;
+                self.import_deck_file(folder, Path::new(file), window, cx);
+                Ok(())
+            }
+            "importcreate" => {
+                let dialog = self.import_dialog().context("No dialog.")?;
+                dialog.update(cx, |dialog, cx| dialog.create(cx));
+                Ok(())
+            }
             "dialog" => {
                 self.show_sets_dialog(Some(SetsDialog { editing: None, codes: codes() }), cx);
                 Ok(())

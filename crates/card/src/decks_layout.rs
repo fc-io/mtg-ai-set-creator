@@ -23,6 +23,10 @@ impl Stack for Slot {
             Slot::Card(_) => None,
         }
     }
+
+    fn name_only(&self) -> bool {
+        matches!(self, Slot::Card(key) if name_of(key).is_some())
+    }
 }
 
 impl Slot {

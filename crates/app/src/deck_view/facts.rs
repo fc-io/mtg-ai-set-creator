@@ -8,6 +8,7 @@
 //! TOML.
 use super::*;
 use crate::card_tab::sidebar;
+use card::deck_list::Found;
 use card::stats::ColorGroup;
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -152,7 +153,7 @@ impl DeckView {
 
     /// The legality first (a card the format doesn't allow, in red), then
     /// the hints: a card's lints' place.
-    fn side_lints(&self, facts: &DeckFacts, cx: &App) -> Option<Div> {
+    fn side_lints(&self, facts: &DeckFacts, cx: &Context<Self>) -> Option<Div> {
         if facts.illegal.is_empty() && facts.hints.is_empty() {
             return None;
         }
@@ -166,6 +167,10 @@ impl DeckView {
         if facts.illegal.len() > HINTS {
             list = list.child(note(format!("· and {} more not legal in this format", facts.illegal.len() - HINTS), cx));
         }
+        // Cards with only a name that the format has by now.
+        for (ix, (key, found)) in self.match_offers().into_iter().enumerate().take(HINTS) {
+            list = list.child(self.match_offer(ix, &key, &found, cx));
+        }
         for hint in facts.hints.iter().take(HINTS) {
             list = list.child(note(format!("· {hint}"), cx));
         }
@@ -175,14 +180,67 @@ impl DeckView {
         Some(side_section("Checks", list, cx))
     }
 
+    /// The open deck's cards with only a name that a set of its format has
+    /// by now.
+    pub(crate) fn match_offers(&self) -> Vec<(String, Found)> {
+        let Some(open) = &self.open else { return Vec::new() };
+        let mut offers = card::deck_list::matches_now(&open.deck, &self.catalog);
+        let allowed = |key: &String| self.format.as_ref().is_none_or(|format| format.allows(key));
+        offers.retain_mut(|(_, found)| match found {
+            Found::Card(key) => allowed(key),
+            Found::Choose(keys) => {
+                keys.retain(allowed);
+                match keys.as_slice() {
+                    [] => return false,
+                    [one] => *found = Found::Card(one.clone()),
+                    _ => {}
+                }
+                true
+            }
+            Found::Basic(_) => true,
+            Found::Missing(_) => false,
+        });
+        offers
+    }
+
+    /// Match Now: the card with only a name `key` becomes `to`.
+    pub(crate) fn match_now(&mut self, key: &str, to: &Slot, cx: &mut Context<Self>) -> anyhow::Result<()> {
+        self.edit(cx, |deck, _| {
+            deck.link_name(key, to);
+            Ok(())
+        })
+    }
+
+    /// "Lightning Bolt is in the format now", with Match Now, or a button
+    /// for each set that has one.
+    fn match_offer(&self, ix: usize, key: &str, found: &Found, cx: &Context<Self>) -> Div {
+        let name = card::decks::name_of(key).unwrap_or(key);
+        let choices: Vec<(String, Slot)> = match found {
+            Found::Card(to) => vec![("Match Now".into(), Slot::Card(to.clone()))],
+            Found::Basic(index) => vec![("Match Now".into(), Slot::Basic(*index))],
+            Found::Choose(keys) => keys.iter().map(|to| (format!("Match {to}"), Slot::Card(to.clone()))).collect(),
+            Found::Missing(_) => Vec::new(),
+        };
+        let mut buttons = div().flex().flex_row().flex_wrap().gap_1();
+        for (n, (label, to)) in choices.into_iter().enumerate() {
+            let (key, selector) = (key.to_owned(), format!("match-now {name} {n}"));
+            let act = move |v: &mut DeckView, cx: &mut Context<DeckView>| v.match_now(&key, &to, cx);
+            let el = super::button(cx, ("match-now", ix * 100 + n), label, false, act);
+            buttons = buttons.child(el.debug_selector(move || selector.clone()));
+        }
+        stack().gap_1().child(note(format!("· {name} is in the format's sets now."), cx)).child(buttons)
+    }
+
     /// The deck's commands, as a card's are rows there.
     fn side_commands(&self, cx: &mut Context<Self>) -> Div {
         type Row = (&'static str, &'static str, fn() -> Box<dyn Action>);
-        let rows: [Row; 4] = [
+        let rows: [Row; 6] = [
             ("Draw Seven", "H", || Box::new(crate::workspace::DrawSeven)),
             ("Play This Deck", "", || Box::new(crate::workspace::PlayThisDeck)),
             ("Duplicate Deck…", "", || Box::new(crate::workspace::DuplicateDeck)),
             ("Rename Deck…", "", || Box::new(crate::workspace::RenameDeck)),
+            ("Copy Deck List", "", || Box::new(crate::workspace::CopyDeckList)),
+            ("Export to Cockatrice (.cod)…", "", || Box::new(crate::workspace::ExportDeck)),
         ];
         let c = theme::colors(cx);
         let rows = rows.into_iter().map(|(label, keys, action)| {
