@@ -112,11 +112,21 @@ impl Workspace {
     }
 }
 
+/// [`renumber_files`] without a history, at once.
+#[cfg(test)]
+pub(crate) fn renumber_now(root: &Path) {
+    renumber_files(root, None);
+}
+
 /// Renumbers the set at `root` on disk (off the main thread): the edits
 /// before it are committed first, then the numbers that changed are
 /// written, each unless its file changed since it was read
 /// ([`numbering::write`]), as one "Renumber cards" commit.
 fn renumber_files(root: &Path, history: Option<&SharedHistory>) -> Written {
+    // A real Magic card has the number printed on it.
+    if card::magic_set::is_real(root) {
+        return Written::default();
+    }
     let Ok(texts) = numbering::card_texts(root) else { return Written::default() };
     let Plan::Rewrite(rewrites) = numbering::plan_texts(&texts) else { return Written::default() };
     let snapshot = |message| {

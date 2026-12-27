@@ -74,8 +74,8 @@ impl MagicSets {
         }));
         // Scryfall has more of it than when it was added.
         let grown = own.filter(|_| !running).and_then(|own| {
-            let then = card::magic_set::printings_then(&card::project::load_set(&own.path).ok()?)?;
-            (set.card_count > then).then(|| (own.path.clone(), own.code.clone()))
+            let meta = card::project::load_set(&own.path).ok()?;
+            card::magic_set::can_update(&meta, set.card_count).then(|| (own.path.clone(), own.code.clone()))
         });
         let row = row.children(grown.map(|(path, code)| {
             let info = set.clone();

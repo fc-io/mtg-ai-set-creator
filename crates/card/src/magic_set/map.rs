@@ -40,6 +40,16 @@ fn without_emphasis(text: &str) -> String {
     if parts.len() % 2 == 1 { parts.concat() } else { text.to_owned() }
 }
 
+/// `card` with its ability words (`Landfall — …`) in italics, as printed:
+/// what the lint for them would change.
+fn in_italics(mut card: Card) -> Card {
+    let fix = crate::lint::lint(&card).into_iter().find(|lint| lint.id == "ability-word").and_then(|lint| lint.fix);
+    if let Some(text) = fix.and_then(|fix| fix.edits.into_iter().find(|edit| edit.field == "rules_text")) {
+        card.rules_text = text.value;
+    }
+    card
+}
+
 /// The frame color for a face without a mana cost to tell it: its colors
 /// (a transformed side's, Dryad Arbor's).
 fn color(face: &CardFace) -> Option<String> {
@@ -71,7 +81,7 @@ fn color(face: &CardFace) -> Option<String> {
 }
 
 fn front(face: &CardFace) -> Card {
-    Card {
+    in_italics(Card {
         name: face.name.trim().to_owned(),
         mana_cost: text(&face.mana_cost),
         color: color(face),
@@ -83,7 +93,7 @@ fn front(face: &CardFace) -> Card {
         loyalty: text(&face.loyalty),
         defense: text(&face.defense),
         ..Card::default()
-    }
+    })
 }
 
 fn back(face: &CardFace) -> Face {

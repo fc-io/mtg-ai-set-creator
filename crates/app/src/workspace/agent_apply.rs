@@ -29,6 +29,20 @@ struct Batch {
 }
 
 impl Workspace {
+    /// Every card file of the set at `root` that parses, read now: the
+    /// cards of [`Self::agent_context`]. Reading and parsing a big set's
+    /// takes tens of milliseconds, so a message reads them off the main
+    /// thread, as it is sent.
+    pub fn agent_cards(root: &Path, set: &card::SetMeta) -> Vec<(std::path::PathBuf, card::Card)> {
+        files::card_files(root)
+            .into_iter()
+            .filter_map(|path| {
+                let text = card::platform::read_text(&path).ok()?;
+                Some((path, set.parse_card(&text).ok()?))
+            })
+            .collect()
+    }
+
     /// Carries out what the agent's reply asks for, and says what it did;
     /// its history commit carries `mark` (who asked, which AI).
     pub fn apply_agent_actions(

@@ -250,3 +250,31 @@ fn flavor_text_is_without_scryfalls_marks() {
     assert_eq!(flavor("We don't *need* to. *Really.*"), "We don't need to. Really.");
     assert_eq!(flavor("A lone * stays"), "A lone * stays");
 }
+
+#[test]
+fn ability_words_are_in_italics_as_printed_and_keywords_arent() {
+    let text = |oracle: &str| {
+        let whole = scryfall::CardFace { name: "A".into(), oracle_text: Some(oracle.into()), ..Default::default() };
+        let card = ScryCard { whole, layout: "normal".into(), ..Default::default() };
+        mapped(&[card]).remove(0).card.rules_text.unwrap()
+    };
+    assert_eq!(text("Eerie — Whenever you unlock."), "<i>Eerie</i> — Whenever you unlock.");
+    assert_eq!(text("Flying\nDelirium — Draw."), "Flying\n<i>Delirium</i> — Draw.");
+    for as_it_is in ["Choose one —\n• Draw.", "Ward—Pay 2 life.", "I, II — Draw a card."] {
+        assert_eq!(text(as_it_is), as_it_is);
+    }
+    let class = &layouts()["druid_class"].card;
+    assert!(class.rules_text.as_deref().unwrap().contains("<i>Landfall</i> — "), "{:?}", class.rules_text);
+}
+
+#[test]
+fn a_real_card_raises_no_lint_of_our_making() {
+    // Real cards say their names, as older ones do: Wizards' wording.
+    let set = set_meta(&info("all", "2026"), "ALL");
+    let mut found: Vec<(String, &str)> = Vec::new();
+    for (file, mapped) in layouts() {
+        let lints = crate::lint::lint_for_set(&mapped.card, &set);
+        found.extend(lints.into_iter().filter(|l| l.id != "self-name").map(|l| (file.clone(), l.id)));
+    }
+    assert_eq!(found, []);
+}

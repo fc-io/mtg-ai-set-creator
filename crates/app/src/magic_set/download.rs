@@ -317,6 +317,7 @@ pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progr
     let code = magic_set::scryfall_code(&set).context("Only a set from Scryfall is updated from there")?.to_owned();
     // What there is now, not what was kept since the cards came.
     let mapped = magic_set::mapped(&fetch_cards(&Fresh(source), &code, progress)?);
+    as_printed(root, &mapped)?;
     let have: Vec<card::Card> = card::project::card_files(root)
         .iter()
         .filter_map(|path| card::Card::from_toml(&card::platform::read_text(path).ok()?).ok())
@@ -353,6 +354,34 @@ pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progr
     let text = magic_set::with_printings(&card::platform::read_text(&file)?, info.card_count)?;
     card::project::atomic_write(&file, &text)?;
     Ok(Added { root: root.to_path_buf(), notes })
+}
+
+/// Writes what an earlier version of the app didn't as on the cards: their
+/// numbers, which it changed as it does those of one's own cards; and
+/// ability words in italics, where nothing else of the text differs, so
+/// never over an edit.
+fn as_printed(root: &Path, mapped: &[magic_set::Mapped]) -> Result<()> {
+    for path in card::project::card_files(root) {
+        let Ok(before) = card::platform::read_text(&path) else { continue };
+        let Ok(have) = card::Card::from_toml(&before) else { continue };
+        let Some(new) = mapped.iter().map(|new| &new.card).find(|new| new.name == have.name) else { continue };
+        let mut text = before.clone();
+        if let Some(number) = new.collector_number.as_deref().filter(|n| have.collector_number.as_deref() != Some(*n)) {
+            text = card::project::set_string_field(&text, "collector_number", number);
+        }
+        let rules = new.rules_text.as_deref().unwrap_or_default();
+        let old = have.rules_text.as_deref().unwrap_or_default();
+        if old != rules && old == card::rules_markup::plain(rules) {
+            // The lint's own change, which knows texts of several lines.
+            let fix = card::lint::lint(&have).into_iter().find(|lint| lint.id == "ability-word");
+            text = fix.and_then(|lint| card::lint::apply_fix(&text, &lint.fix?).ok()).unwrap_or(text);
+        }
+        // Only a card that reads, and as meant.
+        if text != before && card::Card::from_toml(&text).is_ok_and(|card| card.name == have.name) {
+            card::project::atomic_write(&path, &text)?;
+        }
+    }
+    Ok(())
 }
 
 /// A source whose texts are always asked for anew.

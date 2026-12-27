@@ -22,6 +22,8 @@ set, the ordinary one), with its art.
   download cut short goes on when the set is next opened. A set never
   shows up with only some of its cards.
 - A set already on your computer isn't downloaded again, and never changed.
+- Its cards keep the collector numbers printed on them: the app numbers only
+  sets of your own.
 - When a set of yours has the code already, the dialog asks for another one
   for the Magic set. The two are never mixed.
 
@@ -33,7 +35,9 @@ anew, as **Refresh** does.
 
 A set not out yet is marked, with how many of its cards are known. When
 Scryfall has more of a set than you got, **Update Set** adds the new cards.
-It never changes a card that is there, nor brings back one you took away.
+It never changes what you changed, nor brings back a card you took away.
+A set from an earlier version of the app gets the numbers printed on its
+cards and its ability words in italics the same way.
 
 Several sets come one at a time, the one that comes shown in the status bar.
 
@@ -94,6 +98,7 @@ it out before you share that set.
 [scryfall]
 set = "dsk"     # its code at Scryfall
 printings = 417 # how many printings it had there when its cards came
+written = 2     # how the app wrote its cards
 ```
 
 and the `copyright` line, "™ & © 2024 Wizards of the Coast", which is drawn

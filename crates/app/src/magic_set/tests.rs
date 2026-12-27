@@ -46,7 +46,7 @@ impl Fake {
                     (*code).to_owned(),
                     serde_json::json!({
                         "name": card, "layout": "normal", "mana_cost": "{U}", "type_line": "Instant",
-                        "oracle_text": "Draw a card.", "rarity": "common", "set": code, "artist": "An Artist",
+                        "oracle_text": "Flying\nEerie — Draw a card.", "rarity": "common", "set": code, "artist": "An Artist",
                         "collector_number": (n + 1).to_string(), "image_uris": {"art_crop": url},
                     }),
                 ));
@@ -328,4 +328,59 @@ fn every_card_finds_its_art_whatever_is_in_its_name() {
     assert_eq!(without_art(&root), ["Dollmaker's Shop"]);
     assert_eq!(download::mend_art_names(&root), 1);
     assert_eq!(without_art(&root), Vec::<String>::new());
+}
+
+#[test]
+fn an_update_writes_texts_as_printed_but_never_over_an_edit() {
+    let fake = Fake::new(&[("ice", "Ice Age", "expansion", "1995-06-03", &["Opt", "Bog"])]);
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    let dir = tempfile::tempdir().unwrap();
+    let root = download::add_text(&fake, &info, "ICE", dir.path(), &Progress::default()).unwrap().root;
+    let set = |root: &Path| card::project::load_set(root).unwrap();
+    assert!(!card::magic_set::can_update(&set(&root), info.card_count));
+    // As an earlier version wrote them, one edited since.
+    let (opt, bog) = (root.join("card/opt.toml"), root.join("card/bog.toml"));
+    let write = |file: &Path, from: &str, to: &str| {
+        let card = std::fs::read_to_string(file).unwrap();
+        assert!(card.contains(from), "{card}");
+        std::fs::write(file, card.replace(from, to)).unwrap();
+    };
+    write(&opt, "<i>Eerie</i>", "Eerie");
+    // The app numbered its cards anew, too, as it does with one's own.
+    write(&opt, "collector_number = \"1\"", "collector_number = \"002\"");
+    write(&bog, "<i>Eerie</i> — Draw a card", "Eerie — Draw two cards");
+    let file = root.join("set.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("written = 2\n", "")).unwrap();
+    assert!(card::magic_set::can_update(&set(&root), info.card_count));
+    download::update(&fake, &root, &info, &Progress::default()).unwrap();
+    let rules =
+        |file: &Path| card::Card::from_toml(&std::fs::read_to_string(file).unwrap()).unwrap().rules_text.unwrap();
+    assert_eq!(rules(&opt), "Flying\n<i>Eerie</i> — Draw a card.");
+    assert_eq!(rules(&bog), "Flying\nEerie — Draw two cards.", "the person's");
+    let number =
+        |file: &Path| card::Card::from_toml(&std::fs::read_to_string(file).unwrap()).unwrap().collector_number.unwrap();
+    assert_eq!((number(&opt), number(&bog)), ("1".to_owned(), "2".to_owned()), "as printed");
+    assert_eq!(card::project::card_files(&root).len(), 2, "no card twice");
+    assert!(!card::magic_set::can_update(&set(&root), info.card_count));
+}
+
+#[test]
+fn a_magic_sets_cards_keep_the_numbers_printed_on_them() {
+    // Not in the order of the app's own numbers: by color, then name.
+    let fake = Fake::new(&[("ice", "Ice Age", "expansion", "1995-06-03", &["Zap", "Opt", "Bog"])]);
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    let dir = tempfile::tempdir().unwrap();
+    let root = download::add_text(&fake, &info, "ICE", dir.path(), &Progress::default()).unwrap().root;
+    let cards = |root: &Path| -> Vec<String> {
+        card::project::card_files(root).iter().map(|file| std::fs::read_to_string(file).unwrap()).collect()
+    };
+    let before = cards(&root);
+    crate::workspace::renumber_now(&root);
+    assert_eq!(cards(&root), before);
+    // One's own set is numbered as ever.
+    let text = std::fs::read_to_string(root.join("set.toml")).unwrap();
+    std::fs::write(root.join("set.toml"), &text[..text.find("[scryfall]").unwrap()]).unwrap();
+    crate::workspace::renumber_now(&root);
+    assert_ne!(cards(&root), before);
 }

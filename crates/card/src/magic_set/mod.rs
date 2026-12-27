@@ -30,6 +30,7 @@ pub use map::{Art, Mapped, mapped};
 /// [scryfall]
 /// set = "dsk"
 /// printings = 417
+/// written = 2
 /// ```
 pub const MARK: &str = "scryfall";
 
@@ -46,15 +47,29 @@ pub fn scryfall_code(set: &SetMeta) -> Option<&str> {
 /// were fetched. More by now, and the set can be updated.
 const PRINTINGS: &str = "printings";
 
-/// How many printings Scryfall had of the set in `root` last time.
+/// In the mark: how the cards were written, by this version's number.
+const WRITTEN: &str = "written";
+/// 2: ability words in italics.
+const VERSION: i64 = 2;
+
+/// How many printings Scryfall had of the set last time.
 pub fn printings_then(set: &SetMeta) -> Option<usize> {
     usize::try_from(set.extra.get(MARK)?.get(PRINTINGS)?.as_integer()?).ok()
+}
+
+/// Whether Update Set has something for a set of which Scryfall has
+/// `printings` now: more of them, or texts an earlier version wrote less
+/// like the cards.
+pub fn can_update(set: &SetMeta, printings: usize) -> bool {
+    let written = set.extra.get(MARK).and_then(|mark| mark.get(WRITTEN)?.as_integer()).unwrap_or(1);
+    scryfall_code(set).is_some() && (written < VERSION || printings_then(set).is_none_or(|then| printings > then))
 }
 
 /// `set.toml`'s `text` with `printings` as the number fetched.
 pub fn with_printings(text: &str, printings: usize) -> anyhow::Result<String> {
     let mut doc: toml_edit::DocumentMut = text.parse()?;
     doc[MARK][PRINTINGS] = toml_edit::value(printings as i64);
+    doc[MARK][WRITTEN] = toml_edit::value(VERSION);
     Ok(doc.to_string())
 }
 
@@ -81,6 +96,7 @@ pub fn set_meta(info: &scryfall::SetInfo, code: &str) -> SetMeta {
     let year = info.released_at.get(..4).filter(|year| year.bytes().all(|b| b.is_ascii_digit()));
     let mut mark = toml::Table::from_iter([("set".to_owned(), toml::Value::String(info.code.clone()))]);
     mark.insert(PRINTINGS.to_owned(), toml::Value::Integer(info.card_count as i64));
+    mark.insert(WRITTEN.to_owned(), toml::Value::Integer(VERSION));
     SetMeta {
         name: info.name.clone(),
         code: code.to_owned(),

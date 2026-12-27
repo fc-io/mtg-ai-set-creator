@@ -186,6 +186,8 @@ pub use magic::{AddMagicSet, FindMissingCards};
 pub use mse_io::{ExportMse, ImportMse};
 pub use new_set::{EjectTemplate, NewSet};
 pub use news::OpenNews;
+#[cfg(test)]
+pub(crate) use numbering::renumber_now;
 pub use palette::{
     AddArtVersion, AgentArtPromptAndArt, AgentBalanceCheck, AgentFixLints, AgentMakeVariant, AgentSuggestArtPrompt,
     AgentWriteFlavorText, ArchiveCard, DuplicateCard, ExportCardImage, FillSkeletonGaps, GenerateCardArt, GoToFile,
@@ -917,20 +919,6 @@ impl Workspace {
         let mut context = self.agent_context_without_cards(cx);
         context.cards = Self::agent_cards(&context.root, &context.set);
         context
-    }
-
-    /// Every card file of the set at `root` that parses, read now: the
-    /// cards of [`Self::agent_context`]. Reading and parsing a big set's
-    /// takes tens of milliseconds, so a message reads them off the main
-    /// thread, as it is sent.
-    pub fn agent_cards(root: &Path, set: &card::SetMeta) -> Vec<(PathBuf, card::Card)> {
-        files::card_files(root)
-            .into_iter()
-            .filter_map(|path| {
-                let text = card::platform::read_text(&path).ok()?;
-                Some((path, set.parse_card(&text).ok()?))
-            })
-            .collect()
     }
 
     /// [`Self::agent_context`] without its cards ([`Self::agent_cards`]).
