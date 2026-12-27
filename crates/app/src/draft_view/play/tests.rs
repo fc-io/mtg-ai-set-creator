@@ -3,7 +3,7 @@ use super::super::{DraftEvent, DraftView, Page};
 use super::builder::Drag;
 use super::menu::{CardAction, Target};
 use crate::deck_sections::Under;
-use card::draft::layout::{Slot, Sort};
+use card::draft::layout::{Slot, Sort, Spot};
 use card::draft::{self, Deal, Draft, Id, store};
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use std::cell::RefCell;
@@ -181,20 +181,20 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         assert!(columns[big].len() > 1);
         // Within a column: the bottom card to the top.
         let bottom = *columns[big].last().unwrap();
-        v.drop_card(&drag(v, bottom), true, big, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), true, Spot::Flat(big, 0), cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.layout.main.columns[big][0], bottom);
         assert_eq!(d.layout.main.sort, Sort::Custom);
         assert_eq!(d.working.main, d.layout.main_cards());
         // Across columns, to the top of the first.
         let other = if big == 0 { 1 } else { 0 };
-        v.drop_card(&drag(v, bottom), true, other, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), true, Spot::Flat(other, 0), cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.layout.main.columns[other][0], bottom);
         assert_eq!(d.working.main[..], d.layout.main_cards()[..]);
         // To the empty column after the last.
         let n = d.layout.main.columns.len();
-        v.drop_card(&drag(v, bottom), true, n, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), true, Spot::Flat(n, 0), cx).unwrap();
         let d = on_disk(v);
         assert_eq!(d.layout.main.columns[n], [bottom]);
         assert_eq!(
@@ -205,7 +205,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
             }
         );
         // To the sideboard, and back by double-click's move.
-        v.drop_card(&drag(v, bottom), false, 0, 0, cx).unwrap();
+        v.drop_card(&drag(v, bottom), false, Spot::Flat(0, 0), cx).unwrap();
         let d = on_disk(v);
         let Slot::Card(id) = bottom else { unreachable!() };
         assert!(!d.working.main.contains(&id));
@@ -222,7 +222,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
             with: Default::default(),
             grab: Default::default(),
         };
-        v.drop_card(&stray, false, 0, 0, cx).unwrap();
+        v.drop_card(&stray, false, Spot::Flat(0, 0), cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
     });
 }
@@ -250,8 +250,7 @@ fn sorting_then_dragging_makes_an_area_custom_and_the_layout_survives_reopening(
                 grab: Default::default(),
             },
             false,
-            0,
-            0,
+            Spot::Flat(0, 0),
             cx,
         )
         .unwrap();
@@ -318,10 +317,10 @@ fn an_added_basic_dragged_to_the_sideboard_moves_there_alone(cx: &mut TestAppCon
             with: Default::default(),
             grab: Default::default(),
         };
-        v.drop_card(&drag, true, 0, 0, cx).unwrap();
+        v.drop_card(&drag, true, Spot::Flat(0, 0), cx).unwrap();
         assert_eq!(on_disk(v).layout.main.columns[0][0], Slot::Basic(3));
         assert_eq!(on_disk(v).working.basics, [9, 0, 0, 8, 0]);
-        v.drop_card(&drag, false, 0, 0, cx).unwrap();
+        v.drop_card(&drag, false, Spot::Flat(0, 0), cx).unwrap();
         let d = on_disk(v);
         assert_eq!((d.working.basics, d.working.side_basics), ([9, 0, 0, 7, 0], [0, 0, 0, 1, 0]));
         assert_eq!((v.count(&d, true, Slot::Basic(3)), v.count(&d, false, Slot::Basic(3))), (7, 1));

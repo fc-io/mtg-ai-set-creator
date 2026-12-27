@@ -3,13 +3,13 @@
 //! main deck, sideboard and cards of interest (`deck_view::area`). Each
 //! section is a panel with a top row ([`header`]: its title, count and
 //! Sort dropdown, the main deck's land icons ([`lands`]) and Suggest
-//! Lands), and a row of columns of overlapping cards
+//! Lands), and rows of columns of overlapping cards ([`columns`])
 //! (each card's title shows, the last one whole), or (**Free**) cards
 //! placed anywhere ([`free`]). Every copy of a card is a card of its own,
 //! its copies lying together until one is dragged away; in a tall column
-//! copies on copies show less ([`strips`]). A card is dragged up or down a column, to
-//! another column, under a column's last card, to the empty column at the
-//! end, anywhere in a free section, or to another section; a double-click
+//! copies on copies show less. A card is dragged up or down a column, to
+//! another column, under a column's last card, to any of the empty columns
+//! that fill a section, anywhere in a free section, or to another section; a double-click
 //! moves it across; under the pointer it has − and +; right-click has its
 //! menu. Several are selected by clicks and boxes ([`select`]) and dragged,
 //! moved and removed together.
@@ -17,10 +17,11 @@
 //! What a card is, what a drop does and what shows on a card are the
 //! builder's: it implements [`Sections`]. Where each copy sits is the builder's layout, on the model of
 //! `card::deck_columns`.
-use crate::{theme, ui::note, zoom::pt};
+use crate::{theme, zoom::pt};
 use anyhow::Result;
-use card::deck_columns::{MAX_COLUMNS, Sort};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use card::deck_columns::Sort;
+use card::deck_rows::Cell as Spot;
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
@@ -28,6 +29,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
+mod columns;
 mod free;
 pub(crate) mod ghost;
 mod header;
@@ -38,6 +40,7 @@ pub(crate) mod select;
 pub(crate) mod test_row;
 mod tip;
 pub(crate) mod under;
+pub(crate) use columns::{GAP, columns, columns_needed, fitting};
 pub(crate) use free::Field;
 pub(crate) use ghost::{Ghost, Grab};
 pub(crate) use header::{Header, header};
@@ -108,12 +111,11 @@ impl<S: Clone + PartialEq, P: Copy + PartialEq> Drag<S, P> {
     }
 }
 
-/// Where a stack was dropped: before position `.1` of column `.0` (past
-/// the end: at the bottom; one past the last column: a new one), on the
-/// section itself, or anywhere in a free section ([`Field::place`]).
+/// Where a stack was dropped: at a place in the section's rows of columns,
+/// one with cards or an empty one, on the section itself, or anywhere in a free section ([`Field::place`]).
 #[derive(Clone)]
 pub(crate) enum At {
-    Column(usize, usize),
+    Cell(Spot),
     Section,
     Free(Field),
 }
@@ -126,8 +128,6 @@ pub(crate) struct Look {
     /// its width, held where it was grabbed, or below the pointer.
     pub ghost_scale: f32,
     pub ghost_below: bool,
-    /// An empty section's only column is at least this wide, for its words.
-    pub empty_width: f32,
 }
 
 /// A deck builder that draws its sections with this module.
@@ -239,11 +239,6 @@ pub(crate) trait Sections: Render + Sized {
 
 /// A card of a section: copy `.2` of the slot `.1` in the section `.0`.
 pub(crate) type OneCopy<P, S> = (P, S, usize);
-
-/// How many columns a section shows: its own and an empty one at the end.
-pub(crate) fn columns_shown<S>(columns: &[Vec<S>]) -> usize {
-    columns.len() + usize::from(columns.last().is_none_or(|col| !col.is_empty()))
-}
 
 /// Reports a failed drop or click, and draws again.
 fn done<V: Sections>(v: &mut V, result: Result<()>, cx: &mut Context<V>) {
@@ -408,25 +403,6 @@ fn steps<V: Sections>(v: &V, part: V::Part, slot: &V::Slot, nth: usize, width: f
     deferred(steps)
 }
 
-/// A column's covered cards take up to this many names' lines before
-/// copies of the card above start to show less.
-const FULL_LINES: f32 = 10.;
-/// The least a copy under another of the same card shows, in points at
-/// 100%: a column taller than that makes just grows.
-const LEAST_STRIP: f32 = 6.;
-
-/// How much each of a column's covered cards shows (all but the last,
-/// which shows whole): `line`, its name's line, and in a tall column less
-/// of a card lying on another copy of it. A name is never cut.
-fn strips<S: PartialEq>(column: &[S], line: f32, zoom: f32) -> Vec<f32> {
-    let covered = column.len().saturating_sub(1);
-    let again = |i: usize| i > 0 && column[i] == column[i - 1];
-    let copies = (0..covered).filter(|&i| again(i)).count();
-    let room = FULL_LINES * line - (covered - copies) as f32 * line;
-    let copy = (room / copies.max(1) as f32).clamp((LEAST_STRIP * zoom).min(line), line);
-    (0..covered).map(|i| if again(i) { copy } else { line }).collect()
-}
-
 /// Which copy of its slot each card of a section is, asked in the
 /// section's order; and how many the section doesn't draw.
 struct Nth<S>(HashMap<S, usize>);
@@ -437,123 +413,6 @@ impl<S: Eq + Hash + Clone> Nth<S> {
         *n += 1;
         *n - 1
     }
-}
-
-/// The space under a column's last card, and an empty column: drop
-/// targets that light up while a card is over them.
-fn drop_zone<V: Sections>(
-    id: impl Into<ElementId>,
-    (part, column, index): (V::Part, usize, usize),
-    height: f32,
-    cx: &mut Context<V>,
-) -> Stateful<Div> {
-    let c = theme::colors(cx);
-    let zone = div()
-        .id(id)
-        .flex_1()
-        .min_h(px(height))
-        .rounded(pt(5.))
-        .border_1()
-        .border_color(transparent_black())
-        .drag_over::<Drag<V::Slot, V::Part>>(move |s, _, _, _| s.bg(c.ghost_element_hover).border_color(c.text_accent))
-        .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
-            let result = v.drop_drag(drag, part, &At::Column(column, index), window, cx);
-            done(v, result, cx);
-        }));
-    V::more_drops(zone, part, At::Column(column, index), cx)
-}
-
-/// A column's heading and count; right-click has Select Column, `place`
-/// being its first copy among the section's and how many it has.
-fn column_label<V: Sections>(
-    id: SharedString,
-    (part, column, place): (V::Part, usize, (usize, usize)),
-    label: String,
-    cx: &mut Context<V>,
-) -> AnyElement {
-    let this = cx.entity().downgrade();
-    let heading = div().id((id, column)).child(note(label, cx).mb_1()).test_support();
-    let heading = heading.context_menu(move |menu, _, _| {
-        let choose = select::act(&this, move |v, cx| {
-            select::select_column(v, part, place, cx);
-            Ok(())
-        });
-        menu.item(PopupMenuItem::new("Select Column").disabled(place.1 == 0).on_click(choose))
-    });
-    heading.into_any_element()
-}
-
-/// A sorted or arranged section: its columns, each with its heading and
-/// count and a drop zone under it, and an empty column at the end.
-pub(crate) fn columns<V: Sections>(
-    v: &V,
-    columns: &[Vec<V::Slot>],
-    sort: Sort,
-    part: V::Part,
-    width: f32,
-    window: &mut Window,
-    cx: &mut Context<V>,
-) -> Div {
-    let c = theme::colors(cx);
-    let pid = V::part_id(part);
-    let line = v.name_line(width, cx);
-    let zoom = crate::zoom::get(cx);
-    let mut nth = Nth(HashMap::new());
-    // How many copies of each card are drawn: of a list too long to draw
-    // whole its last one stands for the rest.
-    let mut drawn: HashMap<&V::Slot, usize> = HashMap::new();
-    columns.iter().flatten().for_each(|slot| *drawn.entry(slot).or_default() += 1);
-    let full = f32::from(crate::card_image::height_for(px(width)));
-    let mut row = div().flex().flex_row().flex_wrap().gap(px(8. * crate::zoom::get(cx))).items_stretch();
-    let n = columns.len();
-    for (ci, col) in columns.iter().enumerate() {
-        let nths: Vec<usize> = col.iter().map(|slot| nth.next(slot)).collect();
-        let left = |i: usize| match drawn[&col[i]] {
-            all if nths[i] + 1 == all => v.held(part, &col[i]).saturating_sub(all),
-            _ => 0,
-        };
-        let count: usize = (0..col.len()).map(|i| 1 + left(i)).sum();
-        let label = match col.first().and_then(|slot| v.heading(sort, slot)) {
-            Some(name) => format!("{name}  ·  {count}"),
-            None if col.is_empty() => "Empty".into(),
-            None => count.to_string(),
-        };
-        let place = (columns[..ci].iter().map(Vec::len).sum(), col.len());
-        let label = column_label(SharedString::from(format!("{pid}-heading")), (part, ci, place), label, cx);
-        let mut column = div().flex().flex_col().flex_none().w(px(width)).child(label);
-        // What each child is, to know where the cards are drawn.
-        let mut copies = vec![None];
-        let strips = strips(col, line, zoom);
-        for (index, slot) in col.iter().enumerate() {
-            let place = Place { at: At::Column(ci, index), nth: nths[index], strip: strips.get(index).copied() };
-            column = column.child(tile(v, part, slot, place, width, window, cx));
-            copies.push(Some((part, slot.clone(), nths[index])));
-            if left(index) > 0 {
-                column = column.child(note(format!("and {} more", left(index)), cx));
-                copies.push(None);
-            }
-        }
-        let zone =
-            drop_zone::<V>((SharedString::from(format!("{pid}-end")), ci), (part, ci, col.len()), line * 0.75, cx);
-        let zone = if col.is_empty() { zone.min_h(px(full)).border_color(c.border_variant) } else { zone };
-        column = select::note_tiles(v, column.child(zone.test_support()), copies);
-        row = row.child(column);
-    }
-    if columns.last().is_none_or(|col| !col.is_empty()) && n < MAX_COLUMNS {
-        let zone = drop_zone::<V>(SharedString::from(format!("{pid}-new")), (part, n, 0), full, cx)
-            .border_color(c.border_variant)
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(note(if n == 0 { "Drop cards here" } else { "New column" }, cx).text_center().px_1())
-            .test_support();
-        // An empty section's only column is wide enough for its words.
-        let wide = if n == 0 { width.max(V::LOOK.empty_width) } else { width };
-        row = row.child(
-            div().flex().flex_col().flex_none().w(px(wide)).child(note("", cx).mb_1().min_h(pt(14.))).child(zone),
-        );
-    }
-    row
 }
 
 /// A section's panel: `header`, `body`; a card dropped on it anywhere else
@@ -579,26 +438,3 @@ pub(crate) fn section<V: Sections>(
 }
 
 pub(crate) use free::free;
-
-#[cfg(test)]
-mod tests {
-    use super::strips;
-
-    #[test]
-    fn copies_show_less_in_a_tall_column_and_names_never_do() {
-        // Three playsets: a little less of the copies.
-        let small = strips(&[1, 1, 1, 1, 2, 2], 20., 1.);
-        assert_eq!(small, [20.; 5]);
-        // 14 Islands on 10 Mountains.
-        let lands: Vec<i32> = [vec![1; 14], vec![2; 10]].concat();
-        let shown = strips(&lands, 20., 1.);
-        assert_eq!((shown.len(), shown[0], shown[14]), (23, 20., 20.), "both names whole");
-        assert!(shown[1] >= 7. && shown[1] < 9., "{shown:?}");
-        assert!((shown.iter().sum::<f32>() - 200.).abs() < 1., "ten names' lines in all");
-        // No less than the least, however many: the column grows.
-        assert_eq!(strips(&[1; 100], 20., 1.)[1..], [6.; 98]);
-        // Cards of different names all show theirs.
-        assert_eq!(strips(&(0..30).collect::<Vec<_>>(), 20., 1.), [20.; 29]);
-        assert!(strips::<i32>(&[], 20., 1.).is_empty());
-    }
-}

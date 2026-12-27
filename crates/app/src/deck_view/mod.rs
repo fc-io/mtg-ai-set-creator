@@ -182,6 +182,9 @@ pub struct DeckView {
     /// Its tab's sidebar shows, with the facts, the hovered card and the
     /// notes.
     side: bool,
+    /// How many columns a row of each section held when last drawn, and how
+    /// wide the section is, in points at 100%.
+    across: HashMap<Part, (usize, f32)>,
     /// The card under the pointer, which has − and + and its popup.
     pointed: deck_sections::Pointed<Part, Slot>,
     /// The cards selected ([`group`]).
@@ -383,6 +386,7 @@ impl DeckView {
             deck_scroll: ScrollHandle::new(),
             width: 0.,
             side: false,
+            across: HashMap::new(),
             pointed: Default::default(),
             selecting: Default::default(),
             hover: None,

@@ -3,13 +3,13 @@
 //! (`draft::layout`, a stack being a drafted copy) and a constructed
 //! deck's (`decks::layout`, a stack being all of a card's copies) each
 //! keep their own file format and rules on top of these.
-use crate::{Card, stats};
+use crate::{Card, deck_rows, stats};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-/// The most columns an area keeps; a longer layout's extra columns are
-/// merged into its last.
+/// The most columns an area without rows ([`crate::deck_rows`]) keeps; a
+/// longer layout's extra columns are merged into its last.
 pub const MAX_COLUMNS: usize = 16;
 
 /// How an area's columns are laid out. Limited offers the first three.
@@ -167,15 +167,20 @@ pub fn each_copy<S: Stack>(columns: Vec<Vec<S>>, copies: impl Fn(&S) -> usize) -
 /// where they fit, together:
 /// a land (`land`) with the lands (a new column at the end if none has
 /// only lands), any other card in the last column with a spell.
-pub fn place_new<S: Stack>(columns: &mut Vec<Vec<S>>, slot: S, copies: usize, land: impl Fn(&S) -> bool) {
+pub fn place_new<S: Stack>(
+    columns: &mut Vec<Vec<S>>,
+    rows: &mut Option<Vec<usize>>,
+    slot: S,
+    copies: usize,
+    land: impl Fn(&S) -> bool,
+) {
     let land = |slot: &S| slot.basic().is_some() || land(slot);
     let column = if land(&slot) {
         let lands = columns
             .iter()
             .position(|col| col.iter().any(|s| s.basic().is_some()))
             .or_else(|| columns.iter().position(|col| !col.is_empty() && col.iter().all(land)));
-        if lands.is_none() && columns.iter().any(|col| !col.is_empty()) && columns.len() < MAX_COLUMNS {
-            columns.push(Vec::new());
+        if lands.is_none() && columns.iter().any(|col| !col.is_empty()) && deck_rows::push(columns, rows) {
             Some(columns.len() - 1)
         } else {
             lands
@@ -185,7 +190,7 @@ pub fn place_new<S: Stack>(columns: &mut Vec<Vec<S>>, slot: S, copies: usize, la
     }
     .or_else(|| columns.iter().rposition(|col| !col.is_empty()));
     if columns.is_empty() {
-        columns.push(Vec::new());
+        deck_rows::push(columns, rows);
     }
     columns[column.unwrap_or(0)].extend(std::iter::repeat_n(slot, copies));
 }
@@ -207,19 +212,15 @@ pub fn find_copy<S: PartialEq>(columns: &[Vec<S>], slot: &S, nth: usize) -> Opti
 
 /// Moves the entry at `from` before position `index` of column `column`,
 /// both as before the move ([`insert_at`]).
-pub fn move_entry<S>(columns: &mut Vec<Vec<S>>, from: (usize, usize), column: usize, index: usize) {
+pub fn move_entry<S>(columns: &mut [Vec<S>], from: (usize, usize), column: usize, index: usize) {
     let slot = columns[from.0].remove(from.1);
     let index = if from.0 == column && from.1 < index { index - 1 } else { index };
     insert_at(columns, slot, column, index);
 }
 
-/// Puts `slot` in column `column` (past the last: a new column, up to
-/// [`MAX_COLUMNS`]) before position `index` (past the end: at the bottom).
-pub fn insert_at<S>(columns: &mut Vec<Vec<S>>, slot: S, column: usize, index: usize) {
-    let column = column.min(columns.len()).min(MAX_COLUMNS - 1);
-    if column == columns.len() {
-        columns.push(Vec::new());
-    }
+/// Puts `slot` in column `column`, one there is ([`deck_rows::open`]),
+/// before position `index` (past the end: at the bottom).
+pub fn insert_at<S>(columns: &mut [Vec<S>], slot: S, column: usize, index: usize) {
     let col = &mut columns[column];
     col.insert(index.min(col.len()), slot);
 }
@@ -239,11 +240,7 @@ pub fn take_copies<S: Stack>(columns: &mut [Vec<S>], copies: &HashSet<(S, usize)
 
 /// Puts `slots` together in column `column` before position `index`, as
 /// [`insert_at`] puts one; which copy of its slot each is then.
-pub fn insert_run<S: Stack>(columns: &mut Vec<Vec<S>>, slots: &[S], column: usize, index: usize) -> Vec<(S, usize)> {
-    let column = column.min(columns.len()).min(MAX_COLUMNS - 1);
-    if column == columns.len() {
-        columns.push(Vec::new());
-    }
+pub fn insert_run<S: Stack>(columns: &mut [Vec<S>], slots: &[S], column: usize, index: usize) -> Vec<(S, usize)> {
     let index = index.min(columns[column].len());
     columns[column].splice(index..index, slots.iter().cloned());
     let before = |i: usize| columns[..column].iter().flatten().chain(&columns[column][..i]);
@@ -287,8 +284,14 @@ pub fn follow<S: Stack>(old: &[Vec<S>], new: &[Vec<S>], custom: bool, staying: &
 /// An area's columns as arranged, each entry a copy: of a card there are
 /// `held` copies of, the first `held` entries stay and the rest go, across
 /// every call with the same `seen` (how many of each were kept); empty
-/// columns kept, at most [`MAX_COLUMNS`] (the rest merged into the last).
-pub fn kept<S: Stack>(columns: &[Vec<S>], held: impl Fn(&S) -> usize, seen: &mut HashMap<S, usize>) -> Vec<Vec<S>> {
+/// columns kept, at most `most` ([`deck_rows::most`]; the rest merged into
+/// the last).
+pub fn kept<S: Stack>(
+    columns: &[Vec<S>],
+    most: usize,
+    held: impl Fn(&S) -> usize,
+    seen: &mut HashMap<S, usize>,
+) -> Vec<Vec<S>> {
     let mut keep = |slot: &S| {
         let held = held(slot);
         if held == 0 {
@@ -300,9 +303,9 @@ pub fn kept<S: Stack>(columns: &[Vec<S>], held: impl Fn(&S) -> usize, seen: &mut
     };
     let mut columns: Vec<Vec<S>> =
         columns.iter().map(|col| col.iter().filter(|slot| keep(slot)).cloned().collect()).collect();
-    if columns.len() > MAX_COLUMNS {
-        let extra: Vec<S> = columns.drain(MAX_COLUMNS..).flatten().collect();
-        columns[MAX_COLUMNS - 1].extend(extra);
+    if columns.len() > most {
+        let extra: Vec<S> = columns.drain(most..).flatten().collect();
+        columns[most - 1].extend(extra);
     }
     columns
 }

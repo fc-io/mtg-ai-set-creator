@@ -3,6 +3,7 @@
 //! area how they lie to each other. A move holds the same copies before
 //! and after, or fails and changes nothing.
 use super::*;
+pub use crate::deck_rows::Cell;
 use std::collections::HashSet;
 
 /// Copy `nth` of `slot` in `part`, as [`DeckFile::shown_layout`] has them.
@@ -21,6 +22,8 @@ pub enum To {
     /// Together, before position `.1` of column `.0` (past the end: at the
     /// bottom; past the last column: a new one).
     Column(usize, usize),
+    /// Together, at a place in the rows, as drawn.
+    Cell(Cell),
     /// The `held`th of them at `x`, `y` of a free area, the others as they
     /// lie to it.
     Free { x: f32, y: f32, held: usize },
@@ -32,7 +35,8 @@ fn spot(area: &Area, slot: &Slot, nth: usize) -> (f32, f32) {
         return area.nth_place(slot, nth).map(|i| (area.places[i].1, area.places[i].2)).unwrap_or_default();
     }
     let at = deck_columns::find_copy(&area.columns, slot, nth).unwrap_or_default();
-    (at.0 as f32 * FREE_STEP.0, at.1 as f32 * FREE_NEXT)
+    let (x, top) = area.column_places(None).get(at.0).copied().unwrap_or_default();
+    (x, top + at.1 as f32 * FREE_NEXT)
 }
 
 impl Area {
@@ -157,8 +161,15 @@ impl DeckFile {
             _ => Vec::new(),
         };
         let spots = spots(&copies, at, &shown);
-        let before = match at {
-            To::Column(column, index) => {
+        // A place in the columns, made if it isn't there yet.
+        let spot = match at {
+            To::Column(column, index) => Some(Spot::Flat(column, index)),
+            To::Cell(cell) => Some(Spot::Cell(cell)),
+            To::Own | To::Free { .. } => None,
+        };
+        let spot = spot.map(|spot| shown.area_mut(to).open(spot));
+        let before = match spot {
+            Some((column, index)) => {
                 let moved = |(c, i): (usize, usize)| c == column && i < index;
                 let here = copies.iter().filter(|(from, ..)| *from == Some(to));
                 let columns = &shown.area(to).columns;
@@ -185,7 +196,8 @@ impl DeckFile {
         let slots: Vec<Slot> = copies.into_iter().map(|(_, slot, _)| slot).collect();
         let area = shown.area_mut(to);
         let put = match at {
-            To::Column(column, index) => {
+            To::Column(..) | To::Cell(_) => {
+                let (column, index) = spot.unwrap_or_default();
                 area.set_sort(Sort::Custom);
                 deck_columns::insert_run(&mut area.columns, &slots, column, index.saturating_sub(before))
             }
@@ -198,7 +210,10 @@ impl DeckFile {
                 let nth = |i: usize| places[..i].iter().filter(|slot| **slot == places[i]).count();
                 (new..places.len()).map(|i| (places[i].clone(), nth(i))).collect()
             }
-            To::Own => Vec::new(),
+            To::Own => {
+                area.trim();
+                Vec::new()
+            }
         };
         let old = area.columns.clone();
         deck.layout = shown.stored();

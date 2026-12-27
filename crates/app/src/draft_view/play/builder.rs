@@ -6,7 +6,7 @@
 //! `working.main`.
 use super::{menu::Target, *};
 use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost, select, under};
-use card::draft::layout::{self, Layout, Slot, Sort};
+use card::draft::layout::{self, Layout, Slot, Sort, Spot};
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
 
@@ -42,16 +42,9 @@ impl DraftView {
             Slot::Basic(i) => self.basic_card(d, i),
         }
     }
-    /// Drop `drag` in the main deck (or the sideboard), in column `column`
-    /// before card `index`: the card, or all those selected with it.
-    pub(super) fn drop_card(
-        &mut self,
-        drag: &Drag,
-        main: bool,
-        column: usize,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
+    /// Drop `drag` in the main deck (or the sideboard) at `at`: the card, or
+    /// all those selected with it.
+    pub(super) fn drop_card(&mut self, drag: &Drag, main: bool, at: Spot, cx: &mut Context<Self>) -> Result<()> {
         if !self.current.as_ref().is_some_and(|d| d.id == drag.owner) {
             return Ok(());
         }
@@ -59,10 +52,10 @@ impl DraftView {
         if let (Slot::Basic(i), true) = (drag.slot, group.is_empty()) {
             // A land icon: one more.
             self.hand.clear();
-            return self.change(cx, |d| d.drop_basic(i, None, main, Some((column, index))));
+            return self.change(cx, |d| d.drop_basic(i, None, main, Some(at)));
         }
         let was_selected = group.first().is_some_and(|(part, slot, nth)| self.selecting.has(*part, slot, *nth));
-        self.move_group(&group, main, Some((column, index)), cx)?;
+        self.move_group(&group, main, Some(at), cx)?;
         if group.len() == 1 && !was_selected {
             self.selecting.clear();
         }
@@ -74,7 +67,7 @@ impl DraftView {
         &mut self,
         group: &[OneCopy<bool, Slot>],
         main: bool,
-        at: Option<(usize, usize)>,
+        at: Option<Spot>,
         cx: &mut Context<Self>,
     ) -> Result<()> {
         self.hand.clear();
@@ -134,7 +127,8 @@ impl DraftView {
     /// One width for both areas' columns, so that the widest fits.
     fn column_width(&self, layout: &Layout, window: &Window, cx: &App) -> f32 {
         let z = crate::zoom::get(cx);
-        let count = |main: bool| deck_sections::columns_shown(&layout.area(main).columns);
+        let area = |main| layout.area(main);
+        let count = |main| deck_sections::columns_needed(&area(main).columns, area(main).rows.as_ref());
         let n = count(true).max(count(false)).max(6);
         (self.section_room(window, cx) / n as f32 - 8. * z).floor().clamp(76., 165.)
     }
@@ -161,8 +155,9 @@ impl DraftView {
             lands: main.then_some(width),
         };
         let header = deck_sections::header(self, header, window, cx);
-        let body = deck_sections::columns(self, &area.columns, area.sort, main, width, window, cx);
-        deck_sections::section(self, main, header, body.into_any_element(), cx)
+        let room = (self.section_room(window, cx), width);
+        let body = deck_sections::columns(self, &area.columns, area.rows.as_ref(), area.sort, main, room, window, cx);
+        deck_sections::section(self, main, header, body, cx)
     }
     /// How many copies of a slot an area holds.
     pub(super) fn count(&self, d: &Draft, main: bool, slot: Slot) -> usize {
@@ -311,7 +306,7 @@ impl Sections for DraftView {
     /// The main deck (`true`) or the sideboard.
     type Part = bool;
 
-    const LOOK: Look = Look { title_size: 16., ghost_scale: 0.7, ghost_below: true, empty_width: 170. };
+    const LOOK: Look = Look { title_size: 16., ghost_scale: 0.7, ghost_below: true };
     const PARTS: &'static [bool] = &[true, false];
 
     fn part_id(main: bool) -> &'static str {
@@ -389,18 +384,18 @@ impl Sections for DraftView {
     /// Dropped on a section itself: at the bottom of its last column with
     /// cards.
     fn drop_drag(&mut self, drag: &Drag, main: bool, at: &At, _: &Window, cx: &mut Context<Self>) -> Result<()> {
-        let (column, index) = match at {
-            At::Column(column, index) => (*column, *index),
+        let at = match at {
+            At::Cell(cell) => Spot::Cell(*cell),
             At::Section => {
                 let fallback = self
                     .current
                     .as_ref()
                     .and_then(|d| d.layout.shown(d).area(main).columns.iter().rposition(|col| !col.is_empty()));
-                (fallback.unwrap_or(0), usize::MAX)
+                Spot::Flat(fallback.unwrap_or(0), usize::MAX)
             }
             At::Free(_) => return Ok(()),
         };
-        self.drop_card(drag, main, column, index, cx)
+        self.drop_card(drag, main, at, cx)
     }
 
     /// A card, or an added basic, moves across, to the main deck or the

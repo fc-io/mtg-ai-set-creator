@@ -33,6 +33,7 @@ columns = [
     [],
     ["NOR:peak", { basic = "Mountain" }, { basic = "Forest" }],
 ]
+rows = [3, 1]
 
 [layout.sideboard]
 sort = "color"
@@ -107,7 +108,15 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   an added basic as `{ basic = "Mountain" }`. A card named once stands
   for all its copies, lying together there; one whose copies lie apart is
   named once for each, wherever it lies. An empty list is an empty
-  column, kept until the area is sorted again.
+  column.
+- **`rows`** (custom only): how many of the columns each row has, from the
+  top: `[3, 1]` puts the first three in the first row and the fourth in a
+  second, whatever the window's width. `0` is an empty row between others.
+  Empty columns after a row's last card, and empty rows after the last,
+  aren't kept: the preview always draws more to drop on. Without `rows`, as in
+  files from before it, the columns wrap to the width; a card dropped in the
+  preview then keeps the rows they were drawn in. Columns that `rows` doesn't
+  count join the last row. At most 64 columns to a row and 32 rows.
 - **`places`** (free only): each card's place, `{ card = "SWE:shock",
   x = 140, y = 30 }` or `{ basic = "Mountain", x = …, y = … }`, in points
   from the section's top left at 100% zoom (0 to 20000, to a tenth of a
@@ -124,8 +133,8 @@ isn't a layout at all is **repaired** when the deck is read: what doesn't
 belong is left out, the copies too many from the end, missing copies join
 the largest pile of the others,
 cards it leaves out are put where they fit (lands with the lands, other
-cards in the last column with a spell), and more than 16 columns join
-the last. A deck without `[layout]` (every deck from before it) is laid
+cards in the last column with a spell), and more columns than an area keeps
+(16 without `rows`) join the last. A deck without `[layout]` (every deck from before it) is laid
 out by mana cost, and writing it adds nothing until you sort or drag.
 
 A layout from a newer version keeps what this one doesn't know: a `sort`

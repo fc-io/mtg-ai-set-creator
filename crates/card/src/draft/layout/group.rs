@@ -53,9 +53,9 @@ impl Draft {
     }
 
     /// Moves `copies` to the main deck (`to`) or the sideboard, together:
-    /// before a position of a column (as [`Self::place`] takes them), or
-    /// (`None`) where the area puts them. Where they are then.
-    pub fn move_copies(&mut self, copies: &[CopyAt], to: bool, at: Option<(usize, usize)>) -> Result<Vec<CopyAt>> {
+    /// to a place in its columns, or (`None`) where the area puts them.
+    /// Where they are then.
+    pub fn move_copies(&mut self, copies: &[CopyAt], to: bool, at: Option<Spot>) -> Result<Vec<CopyAt>> {
         let mut d = self.clone();
         d.repair_layout();
         let mut shown = d.layout.shown(&d);
@@ -74,6 +74,7 @@ impl Draft {
             None => copies.extract_if(.., |copy| copy.0 == to).map(|(_, slot, nth)| (slot, nth)).collect(),
             Some(_) => Vec::new(),
         };
+        let at = at.map(|spot| shown.area_mut(to).open(spot));
         let before = at.map_or(0, |(column, index)| {
             let here = copies.iter().filter(|copy| copy.0 == to);
             let places = here.filter_map(|(_, s, nth)| deck_columns::find_copy(&shown.area(to).columns, s, *nth));
@@ -103,6 +104,9 @@ impl Draft {
             area.sort = Sort::Custom;
             deck_columns::insert_run(&mut area.columns, &slots, column, index.saturating_sub(before))
         });
+        if put.is_none() {
+            area.trim();
+        }
         let old = area.columns.clone();
         d.layout = shown;
         d.repair_layout();

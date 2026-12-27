@@ -86,7 +86,7 @@ fn part_id(part: Part) -> &'static str {
 /// it.
 fn place_of(at: &At, held: usize, grab: &Grab, window: &Window) -> To {
     match at {
-        At::Column(column, index) => To::Column(*column, *index),
+        At::Cell(cell) => To::Cell(*cell),
         At::Section => To::Own,
         At::Free(field) => {
             let (x, y) = field.place(grab, window);
@@ -126,8 +126,14 @@ impl DeckView {
     pub(crate) fn sort_area(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
         // A section sorted has the same copies: they stay selected.
         let selecting = std::mem::take(&mut self.selecting);
+        // Arranged by hand it keeps the rows it is drawn in; free, its cards
+        // start where they show, within the section.
+        let across = self.across.get(&part).map(|&(columns, points)| match sort {
+            Sort::Free => ((points + 10.) / card::decks::FREE_STEP.0).floor().max(1.) as usize,
+            _ => columns,
+        });
         let result = self.edit(cx, |deck, cards| {
-            deck.sort_area(part, sort, cards);
+            deck.sort_area_across(part, sort, across, cards);
             Ok(())
         });
         self.selecting = selecting;
@@ -137,9 +143,10 @@ impl DeckView {
     /// Cards per row of columns and their width, for both areas alike.
     fn column_width(&self, available: f32, layout: &DeckLayout, cx: &App) -> f32 {
         let z = crate::zoom::get(cx);
-        let count = |part| deck_sections::columns_shown(&layout.area(part).columns);
+        let area = |part| layout.area(part);
+        let count = |part| deck_sections::columns_needed(&area(part).columns, area(part).rows.as_ref());
         let n = Part::ALL.into_iter().map(count).max().unwrap_or(0).max(5) as f32;
-        let gap = 8. * z;
+        let gap = deck_sections::GAP * z;
         let fits = ((available + gap) / (112. * z + gap)).floor().max(1.);
         let per_row = n.min(fits);
         ((available - gap * (per_row - 1.)) / per_row).floor().clamp(84. * z, 165. * z)
@@ -179,16 +186,20 @@ impl DeckView {
         let body = if area.sort == Sort::Free {
             deck_sections::free(self, &area.places, part, width, window, cx)
         } else {
-            deck_sections::columns(self, &area.columns, area.sort, part, width, window, cx).into_any_element()
+            let room = (available, width);
+            deck_sections::columns(self, &area.columns, area.rows.as_ref(), area.sort, part, room, window, cx)
         };
         deck_sections::section(self, part, header, body, cx)
     }
 
     /// The three sections, laid out for `available` points across.
-    pub(super) fn areas(&self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn areas(&mut self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
         let layout = open.deck.shown_layout(&self.pool.cards);
         let width = self.column_width(available, &layout, cx);
+        let z = crate::zoom::get(cx);
+        let across = (deck_sections::fitting(available, width, z), available / z);
+        self.across = Part::ALL.into_iter().map(|part| (part, across)).collect();
         let mut all = stack().gap_3();
         for part in Part::ALL {
             all = all.child(self.area(&layout, part, (available, width), window, cx));
@@ -209,7 +220,7 @@ impl Sections for DeckView {
     type Slot = Slot;
     type Part = Part;
 
-    const LOOK: Look = Look { title_size: 15., ghost_scale: 1., ghost_below: false, empty_width: 0. };
+    const LOOK: Look = Look { title_size: 15., ghost_scale: 1., ghost_below: false };
     const PARTS: &'static [Part] = &Part::ALL;
 
     fn part_id(part: Part) -> &'static str {

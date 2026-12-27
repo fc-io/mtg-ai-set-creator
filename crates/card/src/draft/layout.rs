@@ -13,6 +13,8 @@
 use super::{Draft, Id, deck::BASICS};
 use crate::deck_columns::{self, Stack};
 pub use crate::deck_columns::{MAX_COLUMNS, Sort};
+use crate::deck_rows::{self, most};
+pub use crate::deck_rows::{Cell, Spot};
 use crate::{Card, stats};
 use anyhow::{Result, ensure};
 use serde::de::IgnoredAny;
@@ -80,6 +82,8 @@ struct RawArea {
     sort: Option<Lenient<Sort>>,
     #[serde(default)]
     columns: Vec<Vec<RawSlot>>,
+    #[serde(default)]
+    rows: Option<Lenient<Vec<usize>>>,
 }
 
 impl From<RawArea> for Area {
@@ -94,7 +98,12 @@ impl From<RawArea> for Area {
             Sort::Free => Sort::default(),
             sort => sort,
         };
-        Self { sort, columns: raw.columns.into_iter().map(|col| col.into_iter().filter_map(slot).collect()).collect() }
+        let columns = raw.columns.into_iter().map(|col| col.into_iter().filter_map(slot).collect()).collect();
+        let rows = match raw.rows {
+            Some(Lenient::Value(rows)) if sort == Sort::Custom => Some(rows),
+            _ => None,
+        };
+        Self { sort, columns, rows }
     }
 }
 
@@ -104,11 +113,27 @@ impl From<RawArea> for Area {
 pub struct Area {
     pub sort: Sort,
     pub columns: Vec<Vec<Slot>>,
+    /// How many of the columns each row of a custom area has
+    /// ([`deck_rows`]); `None`, as in drafts from before rows, wraps them to
+    /// the width they are drawn at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<usize>>,
 }
 
 impl Area {
     fn find(&self, slot: Slot) -> Option<(usize, usize)> {
         deck_columns::find(&self.columns, &slot)
+    }
+    /// Makes `spot` a column there is: which, and the position in it.
+    fn open(&mut self, spot: Spot) -> (usize, usize) {
+        let (column, index, _) = deck_rows::open(&mut self.columns, &mut self.rows, spot);
+        (column, index)
+    }
+    /// Leaves out what is empty after a row's last card.
+    fn trim(&mut self) {
+        if let Some(rows) = &mut self.rows {
+            deck_rows::trim(&mut self.columns, rows, |_| false);
+        }
     }
     fn slots(&self) -> impl Iterator<Item = Slot> + '_ {
         self.columns.iter().flatten().copied()
@@ -183,10 +208,14 @@ impl Layout {
                 Slot::Basic(i) => drawn[usize::from(is_main)].get(i).copied().unwrap_or(0),
             };
             let seen = &mut seen[usize::from(is_main)];
-            let columns = deck_columns::kept(&from.columns, held, seen);
+            let mut rows = from.rows.clone().filter(|_| from.sort == Sort::Custom);
+            let columns = deck_columns::kept(&from.columns, most(rows.as_ref()), held, seen);
+            if let Some(rows) = &mut rows {
+                *rows = deck_rows::fitted(rows, columns.len());
+            }
             let missing = deck_columns::missing(seen, held);
             let columns = deck_columns::join(columns, &missing);
-            *out.area_mut(is_main) = Area { sort: from.sort, columns };
+            *out.area_mut(is_main) = Area { sort: from.sort, columns, rows };
         }
         // Missing cards, in the deck's order, then the pool's.
         let mut missing: Vec<(bool, Slot)> = d.working.main.iter().map(|&id| (true, Slot::Card(id))).collect();
@@ -217,6 +246,7 @@ impl Layout {
             if area.sort != Sort::Custom {
                 area.columns = sorted(d, area.slots().collect(), area.sort);
             }
+            area.trim();
         }
         out
     }
@@ -227,7 +257,8 @@ impl Layout {
     /// with a spell.
     fn add(&mut self, d: &Draft, main: bool, slot: Slot, copies: usize) {
         let land = |s: &Slot| matches!(*s, Slot::Card(id) if stats::is_land(d.deal.card(id)));
-        deck_columns::place_new(&mut self.area_mut(main).columns, slot, copies, land);
+        let area = self.area_mut(main);
+        deck_columns::place_new(&mut area.columns, &mut area.rows, slot, copies, land);
     }
 }
 
@@ -279,7 +310,7 @@ impl Draft {
             return;
         }
         let columns = sorted(self, self.layout.area(main).slots().collect(), sort);
-        *self.layout.area_mut(main) = Area { sort, columns };
+        *self.layout.area_mut(main) = Area { sort, columns, rows: None };
         self.working.main = self.layout.main_cards();
     }
 
@@ -291,7 +322,7 @@ impl Draft {
     pub fn place(&mut self, slot: Slot, main: bool, column: usize, index: usize) -> Result<()> {
         if let Slot::Basic(i) = slot {
             let from = if self.working.basics_in(main)[i] > 0 { main } else { !main };
-            return self.drop_basic(i, Some((from, usize::MAX)), main, Some((column, index)));
+            return self.drop_basic(i, Some((from, usize::MAX)), main, Some((column, index).into()));
         }
         self.repair_layout();
         self.layout = self.layout.shown(self);
@@ -304,6 +335,7 @@ impl Draft {
         self.layout.area_mut(from_main).columns[from_column].remove(from_index);
         let area = self.layout.area_mut(main);
         area.sort = Sort::Custom;
+        let (column, index) = area.open((column, index).into());
         deck_columns::insert_at(&mut area.columns, slot, column, index);
         self.working.main = self.layout.main_cards();
         self.repair_layout();
@@ -313,24 +345,19 @@ impl Draft {
     /// An added basic of kind `i` dropped on `to`'s area (the main deck,
     /// or the sideboard): from nowhere (`from` is `None`, a land icon) it
     /// is one more; the nth one of an area (`from`) moves here. Dropped at
-    /// `at` (a column and a position, as [`Self::place`] takes them) it
+    /// `at` it
     /// lands there and the area becomes custom; else it goes with its
     /// others, or where the area's sort puts it.
-    pub fn drop_basic(
-        &mut self,
-        i: usize,
-        from: Option<(bool, usize)>,
-        to: bool,
-        at: Option<(usize, usize)>,
-    ) -> Result<()> {
+    pub fn drop_basic(&mut self, i: usize, from: Option<(bool, usize)>, to: bool, at: Option<Spot>) -> Result<()> {
         self.repair_layout();
         let slot = Slot::Basic(i);
         if let Some((from, nth)) = from {
             ensure!(self.working.basics_in(from)[i] > 0, "There is no added {} there.", BASICS[i]);
             if from == to {
-                if let Some((column, index)) = at {
+                if let Some(at) = at {
                     self.layout = self.layout.shown(self);
                     let area = self.layout.area_mut(to);
+                    let (column, index) = area.open(at);
                     if let Some(place) = deck_columns::find_copy(&area.columns, &slot, nth) {
                         deck_columns::move_entry(&mut area.columns, place, column, index);
                     }
@@ -341,10 +368,11 @@ impl Draft {
             }
             self.remove_basic(from, i, nth);
         }
-        if let Some((column, index)) = at {
+        if let Some(at) = at {
             self.layout = self.layout.shown(self);
             let area = self.layout.area_mut(to);
             area.sort = Sort::Custom;
+            let (column, index) = area.open(at);
             deck_columns::insert_at(&mut area.columns, slot, column, index);
         }
         self.working.add_basics(to, i, 1);

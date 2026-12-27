@@ -819,8 +819,13 @@ played nor sideboarded). Each section:
 - has a **Sort** dropdown that lays its cards out by **Mana value** (a column per value, 0 to 6+, then
   lands) or by **Color** (white, blue, black, red, green, multicolor,
   colorless, then lands); **Columns** keeps the columns as you arrange
-  them by dragging (any drag in a sorted section makes it so), and
+  them by dragging (any drag in a sorted section makes it so, everything
+  else keeping its place), and
   **Free** drops the columns: each card stays wherever you put it;
+- has empty columns ready to its right edge, and an empty row under the last:
+  faint, and clearer while you drag a card. One dropped in the fifth column
+  or the second row stays there, the empty places between with it, whatever
+  the window's width. A sorted section wraps to the width instead;
 - shows every copy as a card of its own: four Lightning Bolts are four
   cards on top of each other. In a tall column copies on copies show
   less, so 24 lands still fit; a card's name always shows on its first.
@@ -834,7 +839,7 @@ played nor sideboarded). Each section:
   spells. In a narrow pane (a split) the top row stays on one line: words
   give way to icons, named in their tooltips.
 
-Drag a copy within a section, to an empty column, anywhere in a Free
+Drag a copy within a section, to an empty place, anywhere in a Free
 section (it lies exactly where you let it go), or to another section; the others stay where they lie. Copies
 can lie in different columns, and a new one joins the largest pile. A
 double-click moves the copy between the main deck and the sideboard (from

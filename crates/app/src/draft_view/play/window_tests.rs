@@ -102,7 +102,7 @@ fn the_deck_area_sorts_and_takes_drags_by_mouse(cx: &mut TestAppContext) {
     let d = draft(window, cx);
     assert!(!d.working.main.contains(&id) && d.layout.side.columns[0].contains(&last));
     assert_eq!(d.layout.side.sort, Sort::Custom);
-    assert_eq!(d.layout.main.columns[n], [], "an emptied column stays");
+    assert_eq!(d.layout.main.columns.len(), n, "the last one emptied is an empty place again");
     // A double-click moves it back.
     cx.update(|window, cx| window.double_click(tile(false, last), cx));
     draw(cx);
@@ -499,4 +499,26 @@ fn the_count_to_forty_comes_when_the_picks_are_done(cx: &mut TestAppContext) {
         assert!(picks < 60, "it ends");
     }
     assert!(picks > 20, "{picks}");
+}
+
+#[gpui_kit::test]
+fn a_drafts_sections_have_ready_columns_and_a_row(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    draw(cx);
+    let empty =
+        |part: &str, row: usize, column: usize| -> SharedString { format!("{part}-empty-{row}-{column}").into() };
+    let card = draft(window, cx).copies_shown(true)[0].1;
+    drag(cx, tile(true, card), empty("main", 1, 2));
+    let d = draft(window, cx);
+    let area = d.layout.shown(&d).main;
+    let rows = area.rows.clone().unwrap();
+    assert_eq!((rows.len(), rows[1], area.columns.last().unwrap().clone()), (2, 3, vec![card]));
+    // To the sideboard's row, and there it is when the draft is read again.
+    drag(cx, tile(true, card), empty("side", 1, 0));
+    let d = draft(window, cx);
+    let area = d.layout.shown(&d).side;
+    assert_eq!((area.rows.clone().unwrap()[1], area.columns.last().unwrap().clone()), (1, vec![card]));
+    assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
 }

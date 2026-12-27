@@ -34,7 +34,10 @@ fn a_group_move_never_makes_or_loses_a_card() {
     assert_eq!(was.0, pool);
     // Many moves, each of every third card of both sides, to all kinds of
     // places.
-    let places = [None, Some((0, 0)), Some((3, 2)), Some((usize::MAX, 0)), Some((1, usize::MAX))];
+    let flat = [(0, 0), (3, 2), (usize::MAX, 0), (1, usize::MAX)].map(|at| Some(Spot::from(at)));
+    let cell = |row, column, index| Some(Spot::Cell(Cell { row, column, index, per_row: 6 }));
+    let cells = [cell(0, 9, 0), cell(2, 1, 0), cell(1, 0, 3), cell(9, 90, 9)];
+    let places: Vec<Option<Spot>> = flat.into_iter().chain([None]).chain(cells).collect();
     for (n, at) in places.into_iter().cycle().take(20).enumerate() {
         let all: Vec<CopyAt> = [d.copies_shown(true), d.copies_shown(false)].concat();
         let group: Vec<CopyAt> = all.into_iter().skip(n % 3).step_by(3).collect();
@@ -54,7 +57,7 @@ fn a_group_lands_together() {
     let mut d = built();
     let main = d.copies_shown(true);
     let group = [main[0], main[5], main[22], d.copies_shown(false)[3]];
-    d.move_copies(&group, true, Some((usize::MAX, 0))).unwrap();
+    d.move_copies(&group, true, Some((usize::MAX, 0).into())).unwrap();
     let shown = d.layout.shown(&d);
     assert_eq!(shown.main.sort, Sort::Custom);
     assert_eq!(*shown.main.columns.last().unwrap(), group.map(|copy| copy.1));
@@ -89,7 +92,7 @@ fn the_deck_is_put_back_and_the_picks_stay() {
     let mut d = built();
     let was = d.arranged();
     let group = d.copies_shown(true)[2..9].to_vec();
-    d.move_copies(&group, false, Some((0, 0))).unwrap();
+    d.move_copies(&group, false, Some((0, 0).into())).unwrap();
     assert_ne!(d.arranged(), was);
     d.arrange(was.clone());
     assert_eq!(d.arranged(), was);
@@ -100,4 +103,33 @@ fn the_deck_is_put_back_and_the_picks_stay() {
     d.arrange(before);
     assert!(d.working.main.contains(&new) && d.working.main.len() == 24);
     check(&d);
+}
+
+#[test]
+fn a_draft_keeps_its_rows_and_reads_without_them() {
+    let mut d = built();
+    assert!(!serde_json::to_string(&d.layout).unwrap().contains("rows"), "as drafts from before");
+    let first = d.copies_shown(true)[0];
+    let at = Spot::Cell(Cell { row: 1, column: 3, index: 0, per_row: 20 });
+    d.move_copies(&[first], true, Some(at)).unwrap();
+    let area = d.layout.shown(&d).main;
+    let rows = area.rows.clone().unwrap();
+    assert_eq!((rows.len(), rows[1]), (2, 4));
+    assert_eq!(area.columns.last().unwrap(), &[first.1]);
+    let text = serde_json::to_string(&d.layout).unwrap();
+    let again: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(again, d.layout);
+    // An older version leaves them out, and nonsense reads as none: no card
+    // is lost.
+    let rows_text = format!(",\"rows\":[{},4]", rows[0]);
+    assert!(text.contains(&rows_text), "{text}");
+    for other in ["", ",\"rows\":-3", ",\"rows\":[-1,\"a\"]", ",\"rows\":[9999999]"] {
+        let mut read = d.clone();
+        read.layout = serde_json::from_str(&text.replace(&rows_text, other)).unwrap();
+        read.repair_layout();
+        assert_eq!(owned(&read), owned(&d), "{other}");
+    }
+    // Sorted, it has none.
+    d.sort_area(true, Sort::Color);
+    assert_eq!(d.layout.main.rows, None);
 }

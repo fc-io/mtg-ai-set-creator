@@ -438,6 +438,7 @@ mod copies;
 mod drops;
 mod hover;
 mod playing;
+mod rows;
 mod saving;
 mod select;
 mod undo;

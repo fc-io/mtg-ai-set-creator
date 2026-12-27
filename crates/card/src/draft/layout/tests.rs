@@ -33,7 +33,7 @@ pub(super) fn check(d: &Draft) {
         let basics: [usize; 5] = std::array::from_fn(|i| l.area(main).slots().filter(|s| *s == Slot::Basic(i)).count());
         assert_eq!(basics, d.working.basics_in(main));
     }
-    assert!(l.main.columns.len() <= MAX_COLUMNS && l.side.columns.len() <= MAX_COLUMNS);
+    assert!([&l.main, &l.side].iter().all(|area| area.columns.len() <= most(area.rows.as_ref())));
 }
 
 fn card(d: &Draft, slot: Slot) -> &Card {
@@ -190,17 +190,17 @@ fn a_basic_is_added_where_it_is_dropped_and_one_moves_between_the_deck_and_the_s
     assert_eq!((d.working.basics, d.working.side_basics), ([0, 2, 0, 0, 0], [0, 1, 0, 0, 0]));
     assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Cost, Sort::Cost));
     // At a column of either area, which is then arranged by hand.
-    d.drop_basic(3, None, false, Some((0, 0))).unwrap();
-    d.drop_basic(1, None, true, Some((0, 1))).unwrap();
+    d.drop_basic(3, None, false, Some((0, 0).into())).unwrap();
+    d.drop_basic(1, None, true, Some((0, 1).into())).unwrap();
     check(&d);
     assert_eq!(d.layout.side.columns[0][0], Slot::Basic(3));
     assert_eq!(d.layout.main.columns[0][1], Slot::Basic(1), "the stack lands there, one land more");
     assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Custom, Sort::Custom));
     assert_eq!((d.working.basics, d.working.side_basics), ([0, 3, 0, 0, 0], [0, 1, 0, 1, 0]));
     // Between the areas one moves; within one, the stack does.
-    d.drop_basic(1, Some((true, 0)), false, Some((0, 0))).unwrap();
+    d.drop_basic(1, Some((true, 0)), false, Some((0, 0).into())).unwrap();
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
-    d.drop_basic(1, Some((false, 0)), false, Some((0, 2))).unwrap();
+    d.drop_basic(1, Some((false, 0)), false, Some((0, 2).into())).unwrap();
     assert_eq!(d.layout.side.columns[0][..2], [Slot::Basic(3), Slot::Basic(1)]);
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
     check(&d);
@@ -226,7 +226,7 @@ fn sideboard_basics_are_saved_and_a_draft_without_them_is_written_as_before() {
     assert!(value["working"].get("side_basics").is_none(), "nothing new in a draft without them");
     let old: Draft = serde_json::from_value(value).unwrap();
     assert_eq!(old, d, "a draft from before reads unchanged");
-    d.drop_basic(2, None, false, Some((0, 0))).unwrap();
+    d.drop_basic(2, None, false, Some((0, 0).into())).unwrap();
     store::save(root, &d).unwrap();
     assert_eq!(store::read(root, &d.id).unwrap(), d);
     let mut bad = d.clone();
