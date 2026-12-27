@@ -373,8 +373,13 @@ fn a_collection_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppCont
     let gone: Vec<&str> = yours.iter().filter(|set| !set.there).map(|set| set.name.as_str()).collect();
     assert_eq!(gone, ["Ice Age"]);
     *world.scryfall.down.lock().unwrap() = None;
-    view.update_in(cx, |this, window, cx| this.ask_format_sets("BET + ICE", window, cx));
+    // The format's page has both as chips, and leads to the same picker.
+    view.update_in(cx, |this, window, cx| this.open_format_file("BET + ICE", window, cx));
     settle(cx);
+    assert!(drawn(cx, "format-chip BET") && drawn(cx, "format-chip ICE") && !drawn(cx, "format-chip ALP"));
+    click(cx, "format-edit-sets");
+    settle(cx);
+    assert!(dialog_open(&view, cx));
     click(cx, "download-set");
     settle(cx);
     assert!(world.sets().join("Ice Age/set.toml").is_file(), "{}", notice(&view, cx));
@@ -492,6 +497,8 @@ fn a_set_on_its_way_offers_no_second_download(cx: &mut TestAppContext) {
         window.render_frame(cx);
     });
     assert!(cx.debug_bounds("download-set").is_none() && cx.debug_bounds("your-set ICE").is_some());
+    let way = |cx: &mut VisualTestContext, code: &str| cx.update(|_, cx| crate::magic_set::jobs::on_its_way(code, cx));
+    assert_eq!((way(cx, "dmr"), way(cx, "ice"), way(cx, "dsk")), (Some("downloading"), Some("waiting"), None));
     settle(cx);
 }
 

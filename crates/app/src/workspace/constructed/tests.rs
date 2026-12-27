@@ -578,15 +578,15 @@ fn a_format_file_has_its_preview_and_its_toml(cx: &mut TestAppContext) {
     let tab = view.read_with(cx, |this, _| this.active_card_tab().cloned().unwrap());
     assert_eq!(tab.read_with(cx, |tab, cx| tab.title(cx).to_string()), "ALP · format.toml");
     assert_eq!(tab.read_with(cx, |tab, _| tab.view()), CardView::Preview);
-    // A set picked in the Preview is in the TOML.
-    let page = tab.read_with(cx, |tab, _| match tab.play_tab() {
-        Some(crate::card_tab::PlayTab::Format(page)) => page.clone(),
-        _ => panic!("a format's page"),
-    });
-    page.update(cx, |_, cx| {
-        cx.emit(crate::constructed_view::FormatPageEvent::SetSets(vec!["ALP".into(), "BET".into()]))
-    });
+    // The format's own sets; the others are in the picker its button opens.
+    at(cx, "format-chip ALP".to_owned());
+    assert!(cx.debug_bounds("format-chip BET").is_none());
+    click(cx, "format-edit-sets".to_owned());
     settle(cx);
+    click(cx, "your-set BET".to_owned());
+    click(cx, "magic-add".to_owned());
+    settle(cx);
+    at(cx, "format-chip BET".to_owned());
     assert_eq!(active(&view, cx), "ALP + BET/format.toml");
     assert!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)).contains("BET"));
     // And the TOML saves itself, as any file of the editor's.

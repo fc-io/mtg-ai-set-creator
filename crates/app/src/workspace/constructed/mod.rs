@@ -353,17 +353,13 @@ impl Workspace {
         if *path != dir.join(card::play::FORMAT_FILE) {
             return None;
         }
-        let page = cx.new(|_| FormatPage::new(library, &folder));
+        let page = cx.new(|cx| FormatPage::new(library, &folder, cx));
         self._subscriptions.push(cx.subscribe_in(&page, window, |this, page, event: &FormatPageEvent, window, cx| {
             let folder = page.read(cx).folder().to_owned();
-            let result = match event {
-                FormatPageEvent::SetSets(codes) => this.set_format_sets(&folder, codes, window, cx).map(drop),
-                FormatPageEvent::Download(sets) => {
-                    this.download_magic_sets(sets.clone(), window, cx);
-                    Ok(())
-                }
-            };
-            this.say_error(result, cx);
+            match event {
+                FormatPageEvent::EditSets => this.ask_format_sets(&folder, window, cx),
+                FormatPageEvent::Download(sets) => this.download_magic_sets(sets.clone(), window, cx),
+            }
         }));
         Some(PlayTab::Format(page))
     }

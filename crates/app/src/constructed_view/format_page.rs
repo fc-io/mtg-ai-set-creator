@@ -1,16 +1,18 @@
-//! A collection's `format.toml`, as a page: the sets its decks may use, each
-//! a toggle: the Preview of the file's tab (`card_tab/play.rs`), whose TOML
+//! A collection's `format.toml`, as a page: the sets its decks may use, real
+//! Magic ones too, with how far a download is, and Edit Sets… to pick others
+//! ([`crate::magic_set::dialog`]): the Preview of the file's tab (`card_tab/play.rs`), whose TOML
 //! is beside it. The collection's name is on `collection.toml`'s
 //! ([`super::CollectionPage`]).
 use card::play::{Collection, FORMAT_FILE, Library};
 use gpui_kit::*;
 
+use crate::magic_set::jobs::{jobs, on_its_way};
 use crate::theme;
 use crate::zoom::pt;
 
 pub(crate) enum FormatPageEvent {
-    /// Other sets picked.
-    SetSets(Vec<String>),
+    /// Edit Sets…: the picker of the format's sets.
+    EditSets,
     /// Magic sets it lists that aren't here: each its codes at Scryfall and
     /// here, and its name.
     Download(Vec<(String, String, String)>),
@@ -19,13 +21,17 @@ pub(crate) enum FormatPageEvent {
 pub struct FormatPage {
     library: Library,
     folder: String,
+    /// The downloads, whose state it shows.
+    _jobs: Subscription,
 }
 
 impl EventEmitter<FormatPageEvent> for FormatPage {}
 
 impl FormatPage {
-    pub(crate) fn new(library: Library, folder: &str) -> Self {
-        Self { library, folder: folder.to_owned() }
+    pub(crate) fn new(library: Library, folder: &str, cx: &mut Context<Self>) -> Self {
+        let jobs = jobs(cx);
+        let _jobs = cx.observe(&jobs, |_, _, cx| cx.notify());
+        Self { library, folder: folder.to_owned(), _jobs }
     }
 
     pub(crate) fn folder(&self) -> &str {
@@ -56,18 +62,14 @@ pub(super) fn heading(name: &str, file: &str, place: &str, cx: &App) -> Div {
     div().flex().flex_col().gap_3().p_6().max_w(pt(760.)).child(title).child(place)
 }
 
-/// A set's toggle: ✓ when picked; a missing set can't be picked.
-fn set_toggle(id: impl Into<ElementId>, set: &card::play::KnownSet, on: bool, cx: &App) -> Stateful<Div> {
+/// A set of the format's: its name and code, and what is to be said of one
+/// that isn't here.
+fn chip(code: &str, label: String, state: Option<&'static str>, cx: &App) -> Div {
     let c = theme::colors(cx);
-    let missing = set.is_missing();
-    let label = format!("{} {}{}", if on { "✓" } else { "+" }, set.label(), if missing { " (missing)" } else { "" });
-    let code = set.code.clone();
-    let el = crate::ui::small_button(id, label, cx).debug_selector(move || format!("set-toggle {code}")).py_1().px_3();
-    match (on, missing) {
-        (true, _) => el.text_color(c.text_accent).border_color(c.border_focused).bg(c.ghost_element_selected),
-        (false, true) => el.text_color(c.text_placeholder),
-        _ => el,
-    }
+    let selector = format!("format-chip {code}");
+    let chip = div().debug_selector(move || selector).flex().flex_row().gap_1().px_3().py_1().rounded(px(4.));
+    let state = state.map(|state| div().text_color(c.text_muted).child(format!("· {state}")));
+    chip.border_1().border_color(c.border).bg(c.element_background).child(label).children(state)
 }
 
 impl Render for FormatPage {
@@ -80,21 +82,23 @@ impl Render for FormatPage {
         if let Some(error) = &format.error {
             page = page.child(div().text_color(c.error).child(error.clone()));
         }
-        let mut toggles = div().flex().flex_row().flex_wrap().gap_2();
-        for (i, set) in sets.list().iter().enumerate() {
-            let on = format.sets.contains(&set.code);
-            let (code, picked) = (set.code.clone(), format.sets.clone());
-            toggles =
-                toggles.child(set_toggle(("format-set", i), set, on, cx).on_click(cx.listener(move |_, _, _, cx| {
-                    let mut codes = picked.clone();
-                    if on {
-                        codes.retain(|c| *c != code);
-                    } else {
-                        codes.push(code.clone());
-                    }
-                    cx.emit(FormatPageEvent::SetSets(codes));
-                })));
+        let mut chips = div().flex().flex_row().flex_wrap().gap_2();
+        for code in &format.sets {
+            let here = sets.get(code).filter(|set| !set.is_missing());
+            let label = here.map_or_else(|| format.set_label(code), card::play::KnownSet::label);
+            let state = match (here, format.magic_set(code)) {
+                (Some(_), _) => None,
+                (None, Some(scryfall)) => Some(on_its_way(scryfall, cx).unwrap_or("not downloaded")),
+                (None, None) => Some("not on this computer"),
+            };
+            chips = chips.child(chip(code, label, state, cx));
         }
+        if format.sets.is_empty() {
+            chips = chips.child(div().text_color(c.text_placeholder).child("No sets yet."));
+        }
+        let edit = crate::ui::small_button("format-edit-sets", "Edit Sets…", cx)
+            .debug_selector(|| "format-edit-sets".into())
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(FormatPageEvent::EditSets)));
         // Magic sets it lists that aren't here: shared by someone else, or
         // their download was cut short.
         let gone: Vec<(String, String, String)> = format
@@ -107,7 +111,7 @@ impl Render for FormatPage {
             })
             .collect();
         // Those asked for already are on their way.
-        let gone: Vec<_> = gone.into_iter().filter(|set| !crate::magic_set::jobs::coming(&set.0, cx)).collect();
+        let gone: Vec<_> = gone.into_iter().filter(|set| !on_its_way(&set.0, cx).is_some()).collect();
         let mut missing = div().flex().flex_col().gap_1();
         for (ix, set) in gone.iter().enumerate() {
             let row = div().flex().flex_row().items_center().gap_2();
@@ -126,8 +130,9 @@ impl Render for FormatPage {
         }
         page = page
             .child(div().text_color(c.text_muted).child("The format's sets: the cards the collection's decks may use"))
-            .child(toggles)
-            .child(missing);
+            .child(chips)
+            .child(missing)
+            .child(div().flex().flex_row().child(edit));
         div().id("format-page").size_full().overflow_y_scroll().bg(c.editor_background).child(page)
     }
 }

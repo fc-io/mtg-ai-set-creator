@@ -5,7 +5,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder as _;
 
 use super::*;
-use crate::magic_set::jobs::{coming, download_word};
+use crate::magic_set::jobs::{coming, download_word, on_its_way};
 use crate::theme;
 use crate::ui::{count, note, small_button};
 
@@ -185,8 +185,8 @@ impl MagicSets {
                 facts.push("Magic set".to_owned());
             }
             if !set.there {
-                let on_its_way = set.scryfall.as_ref().is_some_and(|code| coming(code, cx));
-                facts.push(if on_its_way { on_its_way_as(set, cx) } else { "not downloaded" }.to_owned());
+                let on_its_way = set.scryfall.as_ref().and_then(|code| on_its_way(code, cx));
+                facts.push(on_its_way.unwrap_or("not downloaded").to_owned());
             }
             let download = (!set.there).then(|| named(set)).flatten().filter(|set| !coming(&set.0, cx)).map(|set| {
                 small_button(("download-set", ix), download_word(&set.0, cx), cx)
@@ -290,17 +290,6 @@ impl MagicSets {
         }
         Some(say)
     }
-}
-
-/// A set on its way: the one that comes, or behind it.
-fn on_its_way_as(set: &Yours, cx: &mut Context<MagicSets>) -> &'static str {
-    let jobs = jobs(cx);
-    let waits = jobs
-        .read(cx)
-        .list
-        .iter()
-        .any(|job| Some(&job.info.code) == set.scryfall.as_ref() && job.state == State::Waiting);
-    if waits { "waiting" } else { "downloading" }
 }
 
 impl Render for MagicSets {

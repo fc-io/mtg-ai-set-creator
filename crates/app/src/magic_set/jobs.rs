@@ -117,6 +117,14 @@ pub fn coming(scryfall: &str, cx: &App) -> bool {
     cx.try_global::<TheJobs>().is_some_and(|jobs| jobs.0.read(cx).running(scryfall))
 }
 
+/// How the set `scryfall`, asked for already, is on its way; `None` for one
+/// that isn't.
+pub fn on_its_way(scryfall: &str, cx: &App) -> Option<&'static str> {
+    let waits = |job: &Job| job.info.code == scryfall && job.state == State::Waiting;
+    let waits = cx.try_global::<TheJobs>().is_some_and(|jobs| jobs.0.read(cx).list.iter().any(waits));
+    coming(scryfall, cx).then_some(if waits { "waiting" } else { "downloading" })
+}
+
 /// Downloads from `source` into `dir` from now on.
 pub fn set_source(source: Arc<dyn Source>, dir: PathBuf, cx: &mut App) -> Entity<Jobs> {
     let jobs = cx.new(|_| Jobs { source, dir, list: Vec::new(), _tick: None });

@@ -558,7 +558,8 @@ The sidebar mirrors the files. Each collection is a folder holding:
   out. Each collection has its own, with its own filter.
 - **collection.toml**: what is about the collection. Its **Preview** has the
   name (Enter renames the collection, and its folder).
-- **format.toml**: the format. Its **Preview** has the sets, each a toggle.
+- **format.toml**: the format. Its **Preview** has the sets, real Magic ones
+  too, and **Edit Sets…** to pick others.
   Both files have their **TOML** and **History** beside the Preview.
 - **decks**, with a **+** for a new deck or folder, as the editor's
   `card/` folder has one for a new card, and a row per deck with its colors
