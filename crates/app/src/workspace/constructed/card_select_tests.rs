@@ -4,6 +4,7 @@
 //! own selection.
 use card::decks::{DeckFile, Part};
 use card::play::Library;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, Focusable as _, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size};
 
 use super::super::Workspace;
@@ -257,4 +258,69 @@ fn the_overviews_keys_and_box_reach_past_the_view(cx: &mut TestAppContext) {
     cx.simulate_click(point(last.left() - px(8.), last.center().y), none);
     draw(cx);
     assert!(selected(cx).is_empty());
+}
+
+#[gpui_kit::test]
+fn an_overviews_card_lands_in_a_free_section_where_its_ghost_was(cx: &mut TestAppContext) {
+    let (_dir, library) = decks();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| this.open_deck("ALP/Bears", window, cx));
+    settle(cx);
+    // The deck in two panes, the overview in a third.
+    view.update_in(cx, |this, window, cx| {
+        this.split(SplitDirection::Right, window, cx);
+        this.open_deck("ALP/Bears", window, cx);
+        this.split(SplitDirection::Right, window, cx);
+        this.open_format_cards("ALP", window, cx);
+    });
+    cx.simulate_resize(size(px(2400.), px(1300.)));
+    settle(cx);
+    let bears = preview(&view, "ALP/Bears", cx);
+    bears.update(cx, |deck, cx| {
+        for part in Part::ALL {
+            deck.sort_area(part, card::decks::Sort::Free, cx).unwrap();
+        }
+    });
+    settle(cx);
+    // As the panes' ids are.
+    let find = |cx: &mut VisualTestContext, pane: usize, id: gpui_kit::SharedString| {
+        cx.update(|window, _| window.within(("pane", pane)).find(id).bounds())
+    };
+    for n in [0, 1] {
+        let field = find(cx, n, "main-free".into());
+        let from = at(cx, "format-card ALP:bolt".to_owned()) + point(px(20.), px(-30.));
+        let to = field.origin + point(px(170.), px(120. + 20. * n as f32));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        for step in 1..=5 {
+            let way = from + (to - from) * (step as f32 / 5.);
+            cx.simulate_mouse_move(way, Some(MouseButton::Left), Modifiers::default());
+        }
+        draw(cx);
+        let ghost = cx.debug_bounds("deck-ghost").unwrap();
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        draw(cx);
+        let nth = if n == 0 { String::new() } else { format!("#{}", n + 1) };
+        let id = gpui_kit::SharedString::from(format!("deck-tile-main-ALP:bolt{nth}"));
+        let tile = find(cx, n, id);
+        let near = |a: gpui_kit::Pixels, b: gpui_kit::Pixels| (a - b).abs() < px(0.2);
+        let there = near(tile.left(), ghost.left()) && near(tile.top(), ghost.top());
+        assert!(there && near(tile.size.width, ghost.size.width), "{tile:?} is not at {ghost:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_collection_without_sets_says_so(cx: &mut TestAppContext) {
+    let (_dir, library) = decks();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| this.open_format_cards("ALP", window, cx));
+    settle(cx);
+    let cards = overview(&view, "ALP", cx);
+    cards.read_with(cx, |o, _| assert!(o.nothing_shown().starts_with("No card matches")));
+    let file = library.collection_dir("ALP").join("format.toml");
+    std::fs::write(&file, "sets = []\n").unwrap();
+    cards.update(cx, |o, cx| o.collection_changed(cx));
+    settle(cx);
+    cards.read_with(cx, |o, _| {
+        assert!(o.nothing_shown().starts_with("This collection has no sets"), "{}", o.nothing_shown())
+    });
 }

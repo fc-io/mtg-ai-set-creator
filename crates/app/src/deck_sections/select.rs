@@ -6,6 +6,7 @@
 //!
 //! Which copies are selected follows what is done to them: moved together
 //! they stay selected; any other change of the cards ends the selection.
+use super::under::{self, Under};
 use super::{OneCopy, Sections, done};
 use crate::{theme, zoom::pt};
 use gpui_kit::*;
@@ -35,15 +36,47 @@ pub(crate) fn scroll_speed(y: f32, (top, bottom): (f32, f32), zoom: f32) -> f32 
 /// Where the sections and their cards were last drawn, from the top left
 /// of what scrolls. One for each time the view is drawn: a deck may show
 /// in two panes.
-pub(super) struct Drawn<P, S> {
+pub(crate) struct Drawn<P, S> {
+    /// A later one lies over an earlier.
     tiles: Vec<(Bounds<Pixels>, OneCopy<P, S>)>,
+    /// Cards outside the sections ([`super::under::loose`]).
+    pub(super) loose: Vec<(Bounds<Pixels>, S, usize)>,
+    /// The − and + of the card under the pointer.
+    pub(super) steps: Option<(Hitbox, OneCopy<P, S>)>,
     sections: Vec<(P, Bounds<Pixels>)>,
     headers: Vec<Bounds<Pixels>>,
 }
 
 impl<P, S> Default for Drawn<P, S> {
     fn default() -> Self {
-        Self { tiles: Vec::new(), sections: Vec::new(), headers: Vec::new() }
+        Self { tiles: Vec::new(), loose: Vec::new(), steps: None, sections: Vec::new(), headers: Vec::new() }
+    }
+}
+
+impl<P: Copy + PartialEq, S: Clone + PartialEq> Drawn<P, S> {
+    /// The card at `at`, if the pointer is on what scrolls (`within`) or
+    /// on the − and + of one, which `on` says of a hitbox.
+    pub(super) fn under(&self, at: Point<Pixels>, within: bool, on: impl Fn(&Hitbox) -> bool) -> Option<Under<P, S>> {
+        let tile = |(bounds, (part, slot, nth)): &(Bounds<Pixels>, OneCopy<P, S>)| Under {
+            part: Some(*part),
+            slot: slot.clone(),
+            nth: *nth,
+            width: f32::from(bounds.size.width),
+        };
+        if let Some((_, copy)) = self.steps.as_ref().filter(|(hitbox, _)| on(hitbox)) {
+            return self.tiles.iter().find(|(_, other)| other == copy).map(tile);
+        }
+        if !within {
+            return None;
+        }
+        let loose = self.loose.iter().rev().find(|(bounds, ..)| bounds.contains(&at));
+        let loose = loose.map(|(bounds, slot, nth)| Under {
+            part: None,
+            slot: slot.clone(),
+            nth: *nth,
+            width: f32::from(bounds.size.width),
+        });
+        loose.or_else(|| self.tiles.iter().rev().find(|(bounds, _)| bounds.contains(&at)).map(tile))
     }
 }
 
@@ -112,6 +145,11 @@ impl<P: Copy + Eq + Hash, S: Clone + Eq + Hash> Selecting<P, S> {
 
     pub fn has(&self, part: P, slot: &S, nth: usize) -> bool {
         !self.copies.is_empty() && self.copies.contains(&(part, slot.clone(), nth))
+    }
+
+    /// Where what is drawn now is noted.
+    pub(super) fn seen(&self) -> Seen<P, S> {
+        self.seen.clone()
     }
 
     /// Selects none.
@@ -269,10 +307,15 @@ pub(crate) fn surface<V: Sections>(v: &V, el: Stateful<Div>, cx: &mut Context<V>
     let this = cx.entity().downgrade();
     let accent = theme::colors(cx).text_accent;
     // The pointer is followed outside the view too, and whatever is under it.
-    let follow = canvas(|_, _, _| (), {
+    let scroll = v.scrolled().clone();
+    let area = move |_: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+        window.insert_hitbox(scroll.bounds(), HitboxBehavior::Normal)
+    };
+    let follow = canvas(area, {
         let seen = seen.clone();
-        move |_, _, window, cx| {
+        move |_, area: Hitbox, window, cx| {
             let Some(view) = this.upgrade() else { return };
+            under::watch(this.clone(), seen.clone(), area, window, cx);
             let drawn = {
                 let v = view.read(cx);
                 let boxing = v.selecting().boxing.as_ref();

@@ -6,11 +6,10 @@
 //!
 //! The icons are `assets/mana/*.png` (how they were made: its README),
 //! scaled here to the screen's own pixels, so they are crisp at any zoom.
-use super::{At, Drag, Ghost, Sections, done};
+use super::{At, Drag, Ghost, Grab, Sections, done};
 use crate::theme;
 use card::draft::deck::BASICS;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -105,7 +104,7 @@ pub(super) fn land_icons<V: Sections>(
             .hover(|s| s.bg(c.ghost_element_hover).border_color(c.text_accent))
             .active(|s| s.bg(c.ghost_element_hover).border_color(c.text_accent).opacity(0.7))
             .child(image)
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .tooltip(super::tip(tip))
             .on_drag(
                 Drag {
                     owner: v.owner().unwrap_or_default(),
@@ -113,10 +112,14 @@ pub(super) fn land_icons<V: Sections>(
                     slot: V::basic(i),
                     nth: 0,
                     with: Default::default(),
+                    grab: Default::default(),
                 },
                 move |drag: &Drag<V::Slot, V::Part>, offset, _, cx| {
                     let card = this.upgrade().and_then(|v| v.read(cx).ghost_card(&drag.slot));
-                    cx.new(|_| Ghost::from_icon::<V>(card, width, offset, z))
+                    // Held by its middle top, where a name's line is.
+                    let grab = Grab { offset, at: point(px(width / 2.), px(12. * z)), width };
+                    drag.grab.set(grab);
+                    cx.new(|_| Ghost::new::<V>(card.into_iter().collect(), 1, grab))
                 },
             )
             // Every second click of a run, so quick double-clicks each add
@@ -135,7 +138,7 @@ pub(super) fn land_icons<V: Sections>(
     div().flex().flex_none().child(row.id("land-icons").on_drop(cx.listener(
         move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
             if drag.from.is_some() {
-                let result = v.drop_drag(drag, part, At::Section, window, cx);
+                let result = v.drop_drag(drag, part, &At::Section, window, cx);
                 done(v, result, cx);
             }
         },

@@ -92,13 +92,12 @@ impl DraftView {
                 self.hover = self.focus.or(self.hover);
                 Ok(())
             }
-            "hover" | "over" => {
+            "hover" => {
                 let id = self.script_card(arg);
                 if let (Some(id), Some(d)) = (id, &self.current) {
                     eprintln!("screenshot: draft:{verb} {} (copy {id})", d.deal.copies[id]);
                 }
                 self.hover = id.or(self.hover);
-                self.over = if verb == "over" { id } else { None };
                 Ok(())
             }
             "place" => {

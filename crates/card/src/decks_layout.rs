@@ -167,8 +167,8 @@ impl Area {
                     toml::Value::Table(table) => table,
                     card => toml::Table::from_iter([("card".to_owned(), card)]),
                 };
-                place.insert("x".into(), toml::Value::Integer(x.round() as i64));
-                place.insert("y".into(), toml::Value::Integer(y.round() as i64));
+                place.insert("x".into(), points(*x));
+                place.insert("y".into(), points(*y));
                 toml::Value::Table(place)
             });
             table.insert("places".into(), toml::Value::Array(places.collect()));
@@ -324,6 +324,16 @@ impl<'de> Deserialize<'de> for DeckLayout {
     }
 }
 
+/// A place to the tenth of a point, so that a card read again lies where
+/// it was dropped; a whole one as a whole number.
+fn points(at: f32) -> toml::Value {
+    let tenths = (f64::from(at) * 10.).round();
+    match tenths % 10. == 0. {
+        true => toml::Value::Integer((tenths / 10.) as i64),
+        false => toml::Value::Float(tenths / 10.),
+    }
+}
+
 /// How far below the one before each of `n` copies lying together in a
 /// free area is: less in a taller pile, whole points as the file has them.
 fn cascade(n: usize) -> f32 {
@@ -383,7 +393,7 @@ fn collapsed_places(places: &[(Slot, f32, f32)]) -> Vec<(Slot, f32, f32)> {
             let (_, x, y) = places[of[0]];
             let as_piled = pile(slot, (x, y), of.len()).zip(of).enumerate().all(|(nth, ((_, px, py), &i))| {
                 let (_, x, y) = places[i];
-                i == of[0] + nth && (px - x).abs() < 0.5 && (py - y).abs() < 0.5
+                i == of[0] + nth && (px - x).abs() < 0.05 && (py - y).abs() < 0.05
             });
             (*slot, as_piled)
         })

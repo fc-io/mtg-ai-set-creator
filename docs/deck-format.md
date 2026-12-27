@@ -110,7 +110,8 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   column, kept until the area is sorted again.
 - **`places`** (free only): each card's place, `{ card = "SWE:shock",
   x = 140, y = 30 }` or `{ basic = "Mountain", x = …, y = … }`, in points
-  from the section's top left at 100% zoom (0 to 20000); a later one lies
+  from the section's top left at 100% zoom (0 to 20000, to a tenth of a
+  point); a later one lies
   over an earlier. A card named once has its copies in a pile from there
   down; one whose copies lie apart is named once for each. A card without
   a place goes on a row of its own below the others.

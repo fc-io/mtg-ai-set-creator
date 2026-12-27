@@ -33,7 +33,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::deck_menu;
-use crate::deck_sections;
+use crate::deck_sections::{self, Grab};
 
 mod select;
 
@@ -284,28 +284,28 @@ impl FormatCards {
         card::card_ids::card_path(&self.sets.get(code)?.path, id)
     }
 
-    fn render_heading(&self, cx: &mut Context<Self>) -> Div {
-        let c = theme::colors(cx);
-        let (shown, total) = self.counts();
-        let sets = self.collection.as_ref().map(|f| f.format.sets.join(", ")).unwrap_or_default();
-        let mut heading = div().px_6().pt_5().pb_2().flex().flex_col().gap_1().child(
-            div()
-                .text_size(pt(20.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(format!("{} · Cards overview", self.collection_name())),
-        );
-        heading = heading.child(div().text_color(c.text_muted).child(if sets.is_empty() {
-            "This collection has no sets yet: right-click it in the sidebar for Edit Format's Sets…, or pick them in its format.toml.".to_owned()
-        } else {
-            format!(
-                "{shown} of {total} cards · sets {sets} · double-click a card to open it · drag cards onto a deck, \
-                 or right-click for Add to Deck"
-            )
-        }));
+    fn render_heading(&self) -> Div {
+        let title = format!("{} · Cards overview", self.collection_name());
+        let title = div().text_size(pt(20.)).font_weight(FontWeight::SEMIBOLD).child(title);
+        let mut heading = div().px_6().pt_5().pb_2().flex().flex_col().gap_1().child(title);
         if let Some(search) = &self.search {
             heading = heading.child(div().pt_2().max_w(pt(420.)).child(Input::new(search).small()));
         }
         heading
+    }
+
+    /// What stands where the cards would when none show.
+    pub(crate) fn nothing_shown(&self) -> &'static str {
+        if !self.loaded {
+            "Reading cards…"
+        } else if self.collection.as_ref().is_some_and(|collection| collection.format.sets.is_empty()) {
+            "This collection has no sets yet: right-click it in the sidebar for Edit Format's Sets…, or pick them in \
+             its format.toml."
+        } else if self.pool.cards.is_empty() {
+            "No cards: this format's sets have none, or their folders are missing."
+        } else {
+            "No card matches the filter."
+        }
     }
 
     fn render_item(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -313,7 +313,7 @@ impl FormatCards {
         let width = self.list_width;
         let full = |el: Div| if width > px(0.) { el.w(width) } else { el.w_full() };
         if ix == 0 {
-            return full(self.render_heading(cx)).into_any_element();
+            return full(self.render_heading()).into_any_element();
         }
         if ix == FIRST_ROW - 1 {
             let (shown, total) = self.counts();
@@ -324,13 +324,7 @@ impl FormatCards {
         let start = (ix - FIRST_ROW) * columns;
         let end = (start + columns).min(self.shown.len());
         if start >= end {
-            let message = if !self.loaded {
-                "Reading cards…"
-            } else if self.pool.cards.is_empty() {
-                "No cards: this format's sets have none, or their folders are missing."
-            } else {
-                "No card matches the filter."
-            };
+            let message = self.nothing_shown();
             return div().px_6().py_4().text_color(colors.text_placeholder).child(message).into_any_element();
         }
         let card_width = self.card_width;
@@ -348,7 +342,7 @@ impl FormatCards {
             let drag = PoolDrag {
                 keys: if is_selected { selected.clone() } else { Rc::new([key.clone()]) },
                 cards: Vec::new(),
-                grabbed: Point::default(),
+                grab: Default::default(),
             };
             let (drag_this, drag_key) = (this.clone(), key.clone());
             let (this, menu_key, click_key) = (this.clone(), key.clone(), key.clone());
@@ -366,7 +360,11 @@ impl FormatCards {
                 .on_drag(drag, move |drag, grabbed, _, cx| {
                     let cards = drag_this.upgrade().map(|this| this.read(cx).drag_looks(&drag_key, &drag.keys));
                     let cards = cards.unwrap_or_default();
-                    cx.new(|_| PoolDrag { cards, grabbed, ..drag.clone() })
+                    // The card lies inside the tile's padding.
+                    let pad = crate::zoom::scaled(px(4.), cx);
+                    let at = grabbed - point(pad, pad);
+                    drag.grab.set(Grab { offset: grabbed, at, width: f32::from(card_width) });
+                    cx.new(|_| PoolDrag { cards, ..drag.clone() })
                 })
                 .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                     let held = e.modifiers();

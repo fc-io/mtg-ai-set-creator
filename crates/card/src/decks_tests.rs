@@ -539,7 +539,7 @@ fn a_free_area_keeps_each_card_where_it_was_put_and_reads_back() -> Result<()> {
     let text = deck.to_toml();
     assert!(text.contains("sort = \"free\"") && text.contains("x = 412"), "{text}");
     let again = DeckFile::parse(&text)?;
-    assert_eq!(again.shown_layout(&cards).main.places.last(), Some(&(shock, 412., 88.)));
+    assert_eq!(again.shown_layout(&cards).main.places.last(), Some(&(shock, 412.4, 87.6)));
     assert_eq!(again.main, deck.main, "the lists stay as they were");
     // From another part, or the overview, a copy comes along.
     deck.place_free(Some(Part::Sideboard), (&Slot::Card("SWE:giant".into()), 0), Part::Main, (10., 300.), &cards)?;
@@ -659,4 +659,17 @@ fn sorts_drags_basics_and_the_saved_layout_are_as_pinned() -> Result<()> {
     assert_eq!(again, deck);
     assert_eq!(shown_text(&again, &cards), shown_text(&deck, &cards));
     Ok(())
+}
+
+#[test]
+fn a_free_place_is_kept_to_the_tenth_of_a_point() {
+    let mut deck = DeckFile::parse("name = \"Free\"\nmain = [\"2 SWE:shock\"]\n").unwrap();
+    let cards = BTreeMap::new();
+    let shock = Slot::Card("SWE:shock".into());
+    deck.place_free(Some(Part::Main), (&shock, 0), Part::Main, (717.4, 243.), &cards).unwrap();
+    // One a hair from its pile isn't of it.
+    deck.place_free(Some(Part::Main), (&shock, 0), Part::Main, (717.6, 261.), &cards).unwrap();
+    let text = deck.to_toml();
+    assert!(text.contains("x = 717.4\ny = 243\n"), "{text}");
+    assert_eq!(DeckFile::parse(&text).unwrap().shown_layout(&cards).main.places, deck.shown_layout(&cards).main.places);
 }

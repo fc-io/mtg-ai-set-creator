@@ -1,11 +1,12 @@
 //! A card's right-click menu in the draft: what the preview's buttons
 //! used to offer. An offered card: Pick to Main Deck, Pick to Sideboard,
-//! Watch This Copy (Booster), Edit Card; a card in the deck area: Move to
-//! Sideboard or Main Deck, Edit Card; an added basic: Add Copy, Remove
-//! This Copy, Remove All Copies; a card in Replay: Follow This Copy (Booster), Edit Card.
+//! Watch This Copy (Booster), Edit Card; a card in the deck area: Edit
+//! Card, Move to Sideboard or Main Deck; an added basic: Edit Card (grayed
+//! out: it is no card of the set), Add Copy, Remove This Copy, Remove All
+//! Copies; a card in Replay: Follow This Copy (Booster), Edit Card.
 //! Edit Card opens the card's current file and never changes the draft.
 use super::*;
-use crate::deck_sections::{OneCopy, select};
+use crate::deck_sections::{OneCopy, no_edit, select};
 use card::draft::layout::Slot;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 
@@ -40,6 +41,8 @@ impl DraftView {
         let id = match target {
             Target::Basic(..) => {
                 return vec![
+                    Some(("Edit Card", CardAction::Edit)),
+                    None,
                     Some(("Add Copy", CardAction::AddBasic)),
                     Some(("Remove This Copy", CardAction::RemoveBasic)),
                     Some(("Remove All Copies", CardAction::RemoveBasics)),
@@ -61,12 +64,14 @@ impl DraftView {
             }
             items.push(None);
         } else if self.page == Page::Table && d.pool(0).contains(&id) {
+            items.push(Some(("Edit Card", CardAction::Edit)));
+            items.push(None);
             items.push(Some(if d.working.main.contains(&id) {
                 ("Move to Sideboard", CardAction::ToSideboard)
             } else {
                 ("Move to Main Deck", CardAction::ToMain)
             }));
-            items.push(None);
+            return items;
         } else if self.page == Page::Replay && d.deal.format == Format::Booster {
             items.push(Some(("Follow This Copy", CardAction::Follow)));
             items.push(None);
@@ -144,7 +149,9 @@ impl DraftView {
                 return menu.item(copy_item);
             }
             let cards = format!("{} Cards", group.len());
-            let mut menu = menu;
+            // The card right-clicked's.
+            let mut menu = menu.item(target_item(&this, target, ("Edit Card", CardAction::Edit)));
+            menu = menu.item(PopupMenuItem::separator());
             if group.iter().any(|copy| !copy.0) {
                 menu = menu.item(item(format!("Move {cards} to Main Deck"), |v, cx| {
                     v.move_group(&select::group(v), true, None, cx)
@@ -189,23 +196,30 @@ impl DraftView {
             v.current.as_ref().map(|d| v.menu_items(d, target)).unwrap_or_default()
         };
         for item in items {
-            menu = match item {
-                None => menu.item(PopupMenuItem::separator()),
-                Some((label, action)) => {
-                    let view = view.downgrade();
-                    menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                        view.update(cx, |v, cx| {
-                            v.notice.clear();
-                            if let Err(e) = v.act(target, action, cx) {
-                                v.error = Some(format!("{e:#}"));
-                            }
-                            cx.notify();
-                        })
-                        .ok();
-                    }))
-                }
-            };
+            menu = menu.item(item.map_or_else(PopupMenuItem::separator, |item| target_item(this, target, item)));
         }
         menu
     }
+}
+
+/// An item of `target`'s menu, its label and what it does.
+fn target_item(
+    this: &WeakEntity<DraftView>,
+    target: Target,
+    (label, action): (&'static str, CardAction),
+) -> PopupMenuItem {
+    if action == CardAction::Edit && matches!(target, Target::Basic(..)) {
+        return no_edit();
+    }
+    let view = this.clone();
+    PopupMenuItem::new(label).on_click(move |_, _, cx| {
+        view.update(cx, |v, cx| {
+            v.notice.clear();
+            if let Err(e) = v.act(target, action, cx) {
+                v.error = Some(format!("{e:#}"));
+            }
+            cx.notify();
+        })
+        .ok();
+    })
 }

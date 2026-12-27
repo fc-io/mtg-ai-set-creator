@@ -21,10 +21,9 @@ use crate::{theme, ui::note, zoom::pt};
 use anyhow::Result;
 use card::deck_columns::{MAX_COLUMNS, Sort};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::rc::Rc;
@@ -32,14 +31,20 @@ use std::rc::Rc;
 mod free;
 pub(crate) mod ghost;
 mod header;
+pub(crate) mod hover;
 mod lands;
 pub(crate) mod select;
 #[cfg(test)]
 pub(crate) mod test_row;
-pub(crate) use free::FreeBounds;
-pub(crate) use ghost::Ghost;
+mod tip;
+pub(crate) mod under;
+pub(crate) use free::Field;
+pub(crate) use ghost::{Ghost, Grab};
 pub(crate) use header::{Header, header};
+use select::Drawn;
 pub(crate) use select::Selecting;
+pub(crate) use tip::{menu_open, no_edit, tip};
+pub(crate) use under::{Pointed, Under};
 
 /// The key contexts of a constructed deck's preview, of Limited's deck
 /// area and of a collection's Cards overview.
@@ -81,6 +86,8 @@ pub(crate) struct Drag<S, P> {
     /// The cards dragged with it, itself among them, in reading order, when
     /// it is one of several selected: filled in as the drag starts.
     pub with: Rc<RefCell<Vec<OneCopy<P, S>>>>,
+    /// Where the pointer took it: filled in as the drag starts.
+    pub grab: Rc<Cell<Grab>>,
 }
 
 impl<S: Clone + PartialEq, P: Copy + PartialEq> Drag<S, P> {
@@ -103,13 +110,12 @@ impl<S: Clone + PartialEq, P: Copy + PartialEq> Drag<S, P> {
 
 /// Where a stack was dropped: before position `.1` of column `.0` (past
 /// the end: at the bottom; one past the last column: a new one), on the
-/// section itself, or anywhere in a free section (the pointer's place,
-/// [`Sections::free_point`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// section itself, or anywhere in a free section ([`Field::place`]).
+#[derive(Clone)]
 pub(crate) enum At {
     Column(usize, usize),
     Section,
-    Free { width: f32 },
+    Free(Field),
 }
 
 /// How a builder's sections look where the two builders differ.
@@ -117,9 +123,9 @@ pub(crate) struct Look {
     /// A section's title, in points.
     pub title_size: f32,
     /// What follows the pointer while dragging: the card at this share of
-    /// its width, held where it was grabbed (else by its top left).
+    /// its width, held where it was grabbed, or below the pointer.
     pub ghost_scale: f32,
-    pub ghost_at_grab: bool,
+    pub ghost_below: bool,
     /// An empty section's only column is at least this wide, for its words.
     pub empty_width: f32,
 }
@@ -177,7 +183,7 @@ pub(crate) trait Sections: Render + Sized {
         &mut self,
         drag: &Drag<Self::Slot, Self::Part>,
         to: Self::Part,
-        at: At,
+        at: &At,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Result<()>;
@@ -202,9 +208,10 @@ pub(crate) trait Sections: Render + Sized {
         cx: &mut Context<Self>,
     ) -> Result<()>;
     /// The card under the pointer.
-    fn pointed(&mut self) -> &mut Pointed<Self::Part, Self::Slot>;
-    fn pointed_at(&self) -> Option<&OneCopy<Self::Part, Self::Slot>>;
-    fn hovered(&mut self, part: Self::Part, slot: &Self::Slot, over: bool, cx: &mut Context<Self>);
+    fn pointed(&self) -> &Pointed<Self::Part, Self::Slot>;
+    fn pointed_mut(&mut self) -> &mut Pointed<Self::Part, Self::Slot>;
+    /// The pointer came to a card: a sidebar shows the last one.
+    fn pointed_at(&mut self, under: &Under<Self::Part, Self::Slot>);
     fn with_menu(
         &self,
         tile: impl ContextMenuExt + IntoElement + 'static,
@@ -228,55 +235,10 @@ pub(crate) trait Sections: Render + Sized {
     fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()>;
     /// A button is about to act: clears what the last one said.
     fn acting(&mut self);
-    /// Where each free section was last drawn, for a drop's place: a
-    /// builder with free sections keeps it.
-    fn free_bounds(&self) -> Option<&FreeBounds> {
-        None
-    }
-
-    /// Where the pointer is in the free section `part`, in points at
-    /// 100%, for a card `width` wide held by its middle top.
-    fn free_point(&self, part: Self::Part, width: f32, window: &Window, cx: &App) -> (f32, f32) {
-        free::point(self.free_bounds(), Self::part_id(part), width, window, cx)
-    }
 }
 
 /// A card of a section: copy `.2` of the slot `.1` in the section `.0`.
 pub(crate) type OneCopy<P, S> = (P, S, usize);
-
-/// The card the pointer is on: on the card itself, or on its − and +,
-/// which hang over the cards below it when little of it shows.
-pub(crate) struct Pointed<P, S> {
-    card: Option<OneCopy<P, S>>,
-    steps: Option<OneCopy<P, S>>,
-}
-
-impl<P, S> Default for Pointed<P, S> {
-    fn default() -> Self {
-        Self { card: None, steps: None }
-    }
-}
-
-impl<P: PartialEq, S: PartialEq> Pointed<P, S> {
-    pub fn at(&self) -> Option<&OneCopy<P, S>> {
-        self.steps.as_ref().or(self.card.as_ref())
-    }
-
-    /// The pointer entered or left `copy` (or its − and +). Whether that
-    /// changes the card it is on.
-    pub fn moved(&mut self, copy: OneCopy<P, S>, steps: bool, over: bool) -> bool {
-        let was = self.at() == Some(&copy);
-        let at = if steps { &mut self.steps } else { &mut self.card };
-        if over {
-            *at = Some(copy);
-            return !was;
-        }
-        if at.as_ref() == Some(&copy) {
-            *at = None;
-        }
-        was && self.at() != Some(&copy)
-    }
-}
 
 /// How many columns a section shows: its own and an empty one at the end.
 pub(crate) fn columns_shown<S>(columns: &[Vec<S>]) -> usize {
@@ -323,9 +285,10 @@ pub(crate) fn tile<V: Sections>(
         slot: slot.clone(),
         nth,
         with: Default::default(),
+        grab: Default::default(),
     };
     let selected = v.selecting().has(part, slot, nth);
-    let pointed = v.counted(slot) && v.pointed_at().is_some_and(|(p, s, n)| (*p, s, *n) == (part, slot, nth));
+    let pointed = v.counted(slot) && v.pointed().is_on(part, slot, nth);
     let card = div()
         .w(px(width))
         .overflow_hidden()
@@ -355,19 +318,7 @@ pub(crate) fn tile<V: Sections>(
                 .group_drag_over::<Drag<V::Slot, V::Part>>(id, |s| s.bg(c.text_accent)),
         )
         .when(selected, |el| el.child(select::outline(px(width * 0.05), strip.is_some(), cx)))
-        .when(pointed, |el| el.child(steps(part, slot, nth, width, cx)))
-        .on_hover({
-            let slot = slot.clone();
-            cx.listener(move |v, over: &bool, _, cx| {
-                if *over && v.selecting().is_boxing() {
-                    return;
-                }
-                v.hovered(part, &slot, *over, cx);
-                if v.pointed().moved((part, slot.clone(), nth), false, *over) {
-                    cx.notify();
-                }
-            })
-        })
+        .when(pointed, |el| el.child(steps(v, part, slot, nth, width, cx)))
         .on_drag(drag, move |drag, offset, _, cx| {
             let mut cards: Vec<_> = Vec::new();
             if let Some(v) = this.upgrade() {
@@ -381,11 +332,16 @@ pub(crate) fn tile<V: Sections>(
                 cards.extend(shown.filter_map(|slot| v.ghost_card(&slot)));
             }
             let count = drag.group().len();
-            cx.new(|_| Ghost::of_cards::<V>(cards, count, width, offset))
+            let grab = Grab::card(offset, width);
+            drag.grab.set(grab);
+            cx.new(|_| Ghost::new::<V>(cards, count, grab))
         })
-        .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
-            let result = v.drop_drag(drag, part, at, window, cx);
-            done(v, result, cx);
+        .on_drop(cx.listener({
+            let at = at.clone();
+            move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
+                let result = v.drop_drag(drag, part, &at, window, cx);
+                done(v, result, cx);
+            }
         }))
         // The menu is this card's, not also those it lies on in a free section.
         .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
@@ -408,7 +364,7 @@ pub(crate) fn tile<V: Sections>(
 
 /// − and + at the end of the name's line of the card under the pointer,
 /// over the cards below it: that copy less, one more under it.
-fn steps<V: Sections>(part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx: &mut Context<V>) -> Deferred {
+fn steps<V: Sections>(v: &V, part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx: &mut Context<V>) -> Deferred {
     let c = theme::colors(cx);
     let step = |id: &'static str, label: &'static str, tip: &'static str, more: bool| {
         let slot = slot.clone();
@@ -422,7 +378,7 @@ fn steps<V: Sections>(part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx:
             .cursor_pointer()
             .hover(|el| el.bg(c.ghost_element_hover))
             .child(label)
-            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+            .tooltip(self::tip(tip))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |v, _, _, cx| {
                 cx.stop_propagation();
@@ -446,11 +402,7 @@ fn steps<V: Sections>(part: V::Part, slot: &V::Slot, nth: usize, width: f32, cx:
         .text_size(theme::TEXT_UI_SM_SIZE)
         .text_color(c.text)
         .occlude()
-        .on_hover(cx.listener(move |v, over: &bool, _, cx| {
-            if v.pointed().moved(copy.clone(), true, *over) {
-                cx.notify();
-            }
-        }))
+        .child(under::steps(v, copy))
         .child(step("minus", "−", "Remove this copy", false))
         .child(step("plus", "+", "Add a copy", true));
     deferred(steps)
@@ -505,7 +457,7 @@ fn drop_zone<V: Sections>(
         .border_color(transparent_black())
         .drag_over::<Drag<V::Slot, V::Part>>(move |s, _, _, _| s.bg(c.ghost_element_hover).border_color(c.text_accent))
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
-            let result = v.drop_drag(drag, part, At::Column(column, index), window, cx);
+            let result = v.drop_drag(drag, part, &At::Column(column, index), window, cx);
             done(v, result, cx);
         }));
     V::more_drops(zone, part, At::Column(column, index), cx)
@@ -620,7 +572,7 @@ pub(crate) fn section<V: Sections>(
         .child(header)
         .child(body)
         .on_drop(cx.listener(move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
-            let result = v.drop_drag(drag, part, At::Section, window, cx);
+            let result = v.drop_drag(drag, part, &At::Section, window, cx);
             done(v, result, cx);
         }));
     V::more_drops(panel, part, At::Section, cx).test_support().into_any_element()

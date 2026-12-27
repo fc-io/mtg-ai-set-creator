@@ -14,19 +14,19 @@ use gpui_kit::{
 const BEAR: &str = "ALP:bear";
 const PEAK: &str = "ALP:peak";
 
-fn bounds(cx: &mut VisualTestContext, id: impl Into<ElementId>) -> Bounds<Pixels> {
+pub(super) fn bounds(cx: &mut VisualTestContext, id: impl Into<ElementId>) -> Bounds<Pixels> {
     let id = id.into();
     cx.update(|window, _| window.find(id).bounds())
 }
 
 /// A click on the part of a card that shows, with keys held.
-fn click_held(cx: &mut VisualTestContext, id: SharedString, held: Modifiers) {
+pub(super) fn click_held(cx: &mut VisualTestContext, id: SharedString, held: Modifiers) {
     let at = bounds(cx, id).origin + point(px(20.), px(3.));
     cx.simulate_click(at, held);
     draw(cx);
 }
 
-fn press(cx: &mut VisualTestContext, keys: &str) {
+pub(super) fn press(cx: &mut VisualTestContext, keys: &str) {
     cx.simulate_keystrokes(keys);
     draw(cx);
 }
@@ -41,7 +41,7 @@ fn selected(window: WindowHandle<DeckView>, cx: &mut VisualTestContext) -> Vec<S
     group.into_iter().map(|(part, slot, nth)| format!("{} {} {nth}", part.key(), name(slot))).collect()
 }
 
-fn select(cx: &mut VisualTestContext, ids: &[SharedString]) {
+pub(super) fn select(cx: &mut VisualTestContext, ids: &[SharedString]) {
     for (i, id) in ids.iter().enumerate() {
         let held = if i == 0 { Modifiers::default() } else { Modifiers::secondary_key() };
         click_held(cx, id.clone(), held);
@@ -49,7 +49,7 @@ fn select(cx: &mut VisualTestContext, ids: &[SharedString]) {
 }
 
 /// The left button down at `from`, along the way to `to`, without letting go.
-fn pull(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>, held: Modifiers) {
+pub(super) fn pull(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>, held: Modifiers) {
     let button = MouseButton::Left;
     cx.simulate_event(MouseDownEvent { button, position: from, modifiers: held, click_count: 1, first_mouse: false });
     for step in 1..=6 {
@@ -59,7 +59,7 @@ fn pull(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>, held
     draw(cx);
 }
 
-fn release(cx: &mut VisualTestContext, at: Point<Pixels>, held: Modifiers) {
+pub(super) fn release(cx: &mut VisualTestContext, at: Point<Pixels>, held: Modifiers) {
     cx.simulate_event(MouseUpEvent { button: MouseButton::Left, position: at, modifiers: held, click_count: 1 });
     draw(cx);
 }
@@ -239,13 +239,13 @@ fn the_menu_acts_on_all_selected(cx: &mut TestAppContext) {
             "Remove 3 Cards"
         ]
     );
-    menu(cx, copy("main", BEAR, 1), 1);
+    menu(cx, copy("main", BEAR, 1), 3);
     let deck = open(window, cx);
     assert_eq!((deck.count_of(Part::Sideboard, BOLT), deck.count_of(Part::Sideboard, BEAR)), (2, 1));
     assert_eq!(selected(window, cx).len(), 3, "the one there already too");
     // On a card that isn't selected: that one is, alone. Its menu's Remove
     // This Copy.
-    menu(cx, copy("main", BOLT, 1), 1);
+    menu(cx, copy("main", BOLT, 1), 3);
     assert_eq!(open(window, cx).count_of(Part::Main, BOLT), 2);
     // A column's heading: Select Column.
     menu(cx, ("main-heading", 2usize), 0);

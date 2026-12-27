@@ -8,6 +8,7 @@
 //! TOML.
 use super::*;
 use crate::card_tab::sidebar;
+use crate::deck_sections::hover;
 use card::deck_list::Found;
 use card::stats::ColorGroup;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -376,7 +377,7 @@ impl DeckView {
         let Some(facts) = self.facts() else { return div().into_any_element() };
         // The rows' own padding, on both sides.
         let inner = width - 2. * 12. * crate::zoom::get(cx) - 2.;
-        let card = match self.hover.as_ref().and_then(|shown| self.card_preview(shown, inner, false, window, cx)) {
+        let card = match self.last_hovered().and_then(|shown| self.card_preview(shown, inner, window, cx)) {
             Some(preview) => preview,
             None => div().child(note("Hover over a card to see it here.", cx)),
         };
@@ -403,13 +404,8 @@ impl DeckView {
             let Some((card, look)) = self.slot_card(slot) else { continue };
             let image =
                 crate::card_image::view(&card, &look.meta, &look.root, px(width), format!("deck-hand-{i}"), window, cx);
-            let shown = Shown::Stack(Part::Main, slot.clone());
-            cards = cards.child(
-                div()
-                    .id(("hand-card", i))
-                    .child(image)
-                    .on_hover(cx.listener(move |v, over: &bool, _, cx| v.hovered(shown.clone(), *over, cx))),
-            );
+            let under = deck_sections::under::loose(self, slot.clone(), i);
+            cards = cards.child(div().id(("hand-card", i)).relative().child(image).child(under).test_support());
         }
         panel(cx)
             .child(
@@ -428,16 +424,15 @@ impl DeckView {
     }
 
     /// The card `shown`, `width` wide (both sides of a double-faced card),
-    /// with its name, how many copies the deck holds and, unless `brief`, its
-    /// text and set.
-    fn card_preview(&self, shown: &Shown, width: f32, brief: bool, window: &mut Window, cx: &mut App) -> Option<Div> {
+    /// with its name, its text and set, and how many copies the deck holds.
+    fn card_preview(&self, shown: &Shown, width: f32, window: &mut Window, cx: &mut App) -> Option<Div> {
         let slot = shown.slot();
         let (card, look) = self.slot_card(&slot)?;
         let sides = card.sides().clamp(1, 2);
         // Two sides side by side, or one above the other when that draws
         // them larger and both still fit the window's height with the text.
         let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
-        let room = f32::from(window.viewport_size().height) - if brief { 190. } else { 330. };
+        let room = f32::from(window.viewport_size().height) - 330.;
         let above = (room / 2. / 1.4).floor().min(width);
         let stacked = sides == 2 && above > beside + 12.;
         let each = if stacked { above } else { beside };
@@ -457,21 +452,19 @@ impl DeckView {
         }
         let names = crate::card_names::locale(&look.meta);
         let mut info = stack().gap_1().child(heading(names.full_name(&card)));
-        if !brief {
-            for (types, rules) in card_text(&card, &look.meta) {
-                info = info.child(note(types, cx)).child(rules);
-            }
-            let set = match &slot {
-                Slot::Card(key) if card::decks::name_of(key).is_some() => {
-                    "Only a name: not in any of the format's sets".to_owned()
-                }
-                Slot::Card(key) => card::decks::split_key(key)
-                    .and_then(|(code, _)| self.sets.get(code))
-                    .map_or_else(|| self.why_missing(key), |set| set.label()),
-                Slot::Basic(_) => "Basic land, added".to_owned(),
-            };
-            info = info.child(note(set, cx));
+        for (types, rules) in card_text(&card, &look.meta) {
+            info = info.child(note(types, cx)).child(rules);
         }
+        let set = match &slot {
+            Slot::Card(key) if card::decks::name_of(key).is_some() => {
+                "Only a name: not in any of the format's sets".to_owned()
+            }
+            Slot::Card(key) => card::decks::split_key(key)
+                .and_then(|(code, _)| self.sets.get(code))
+                .map_or_else(|| self.why_missing(key), |set| set.label()),
+            Slot::Basic(_) => "Basic land, added".to_owned(),
+        };
+        info = info.child(note(set, cx));
         if let Some(open) = &self.open {
             let held: Vec<String> = Part::ALL
                 .into_iter()
@@ -485,18 +478,13 @@ impl DeckView {
         Some(stack().gap_3().child(images).child(info))
     }
 
-    /// Without the sidebar, the card under the pointer floats over the side
-    /// of the pane away from it, while the pointer is on a card.
-    fn floating_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
-        if self.side {
-            return None;
-        }
-        let shown = self.over.as_ref()?;
-        let width = (self.room(window) * 0.3).clamp(170., 250.);
-        let preview = self.card_preview(shown, width, true, window, cx)?;
-        let left = f32::from(window.mouse_position().x) > f32::from(window.viewport_size().width) / 2.;
-        let el = div().absolute().top(px(16.)).w(px(width + 26.)).shadow_lg().child(panel(cx).child(preview));
-        Some(if left { el.left(px(16.)) } else { el.right(px(16.)) })
+    /// Without the sidebar, the card under the pointer shows beside it,
+    /// while the pointer is on a card.
+    fn popup(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Deferred> {
+        let under = self.pointed.now().filter(|_| !self.side)?;
+        let (card, look) = self.slot_card(&under.slot)?;
+        let card = (&*card, &look.meta, look.root.as_path());
+        hover::popup(&cx.weak_entity(), card, under.width, "deck-popup", window, cx)
     }
 
     pub(super) fn builder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -525,7 +513,7 @@ impl DeckView {
             .min_h_0()
             .child(self.banners(cx).flex_none())
             .child(middle)
-            .children(self.floating_preview(window, cx))
+            .children(self.popup(window, cx))
     }
 }
 

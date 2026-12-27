@@ -5,7 +5,7 @@
 //! draft's layout (`card::draft::layout`); the deck is still
 //! `working.main`.
 use super::{menu::Target, *};
-use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections, Selecting, ghost, select};
+use crate::deck_sections::{self, At, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost, select, under};
 use card::draft::layout::{self, Layout, Slot, Sort};
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
@@ -36,7 +36,7 @@ impl DraftView {
             ..Default::default()
         })
     }
-    fn slot_card<'a>(&'a self, d: &'a Draft, slot: Slot) -> Cow<'a, card::Card> {
+    pub(super) fn slot_card<'a>(&'a self, d: &'a Draft, slot: Slot) -> Cow<'a, card::Card> {
         match slot {
             Slot::Card(id) => Cow::Borrowed(self.shown(d, id)),
             Slot::Basic(i) => self.basic_card(d, i),
@@ -194,7 +194,7 @@ impl DraftView {
                 Some(id) => {
                     let tile = tile
                         .when(self.edit(d, id).is_some(), |el| el.child(edited_mark(width)))
-                        .on_hover(cx.listener(move |v, over: &bool, _, cx| v.hovered(id, *over, cx)));
+                        .child(under::loose(self, Slot::Card(id), i));
                     self.with_menu(tile, Target::Card(id), cx)
                 }
                 None => tile.into_any_element(),
@@ -213,6 +213,7 @@ impl DraftView {
             )))
             .child(cards)
     }
+    /// The deck once the picks are done: its count, what to do with it.
     fn summary(&self, d: &Draft, cx: &mut Context<Self>) -> Div {
         let b = &d.working;
         let added = b.basics.iter().sum::<usize>();
@@ -227,41 +228,36 @@ impl DraftView {
             })
             .test_support(),
         );
-        if d.complete() {
-            if b.main.is_empty() && b.basics == [0; 5] {
-                controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| {
-                    let d = v.current.as_ref().unwrap();
-                    let suggested = deck::local_build(d, 0);
-                    v.edit_deck(cx, |b| {
-                        b.main = suggested.main;
-                        b.basics = suggested.basics;
-                    })
-                }));
-            }
-            if d.latest(0).is_some() {
-                controls =
-                    controls.child(button(cx, "play-deck", "Play this deck →", false, |v, cx| v.play_deck(cx)));
-            }
-            controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)));
-            // A Sealed or Arena event has no table to reveal: no opponents.
-            if d.has_opponents() {
-                controls = controls.child(button(cx, "reveal", "Reveal table →", false, |v, cx| {
-                    v.change(cx, |d| {
-                        d.revealed = true;
-                        Ok(())
-                    })?;
-                    v.navigate(Page::Results);
-                    Ok(())
-                }));
-            }
+        if b.main.is_empty() && b.basics == [0; 5] {
+            controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| {
+                let d = v.current.as_ref().unwrap();
+                let suggested = deck::local_build(d, 0);
+                v.edit_deck(cx, |b| {
+                    b.main = suggested.main;
+                    b.basics = suggested.basics;
+                })
+            }));
         }
-        let mut summary = panel(cx)
-            .child(
-                row()
-                    .child(heading(format!("{n} cards · {}", status(n))))
-                    .child(note(format!("{bodies} creatures · {added} added basics"), cx)),
-            )
-            .child(controls);
+        if d.latest(0).is_some() {
+            controls = controls.child(button(cx, "play-deck", "Play this deck →", false, |v, cx| v.play_deck(cx)));
+        }
+        controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)));
+        // A Sealed or Arena event has no table to reveal: no opponents.
+        if d.has_opponents() {
+            controls = controls.child(button(cx, "reveal", "Reveal table →", false, |v, cx| {
+                v.change(cx, |d| {
+                    d.revealed = true;
+                    Ok(())
+                })?;
+                v.navigate(Page::Results);
+                Ok(())
+            }));
+        }
+        let count = row()
+            .debug_selector(|| "deck-count".into())
+            .child(heading(format!("{n} cards · {}", status(n))))
+            .child(note(format!("{bodies} creatures · {added} added basics"), cx));
+        let mut summary = panel(cx).child(count).child(controls);
         if n > 40 {
             summary = summary.child(note("Suggested cuts · optional, based on a 23-spell / 17-land deck", cx));
             for (i, cut) in deck::cuts(d, b).into_iter().enumerate() {
@@ -289,14 +285,17 @@ impl DraftView {
     pub(super) fn builder(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let layout = d.layout.shown(d);
         let width = self.column_width(&layout, window, cx);
-        let mut area = stack().gap_3().child(self.summary(d, cx));
+        // While cards are still picked, neither the count to 40 nor a sample
+        // hand says anything.
+        let summary = d.complete().then(|| self.summary(d, cx));
+        let mut area = stack().gap_3().children(summary);
         if !self.hand.is_empty() {
             area = area.child(self.hand_view(d, window, cx));
         }
         area.child(note(
             format!(
-                "{} · Drag them to rearrange them, to an empty column or between the deck and sideboard · Double- \
-                 click moves a card across · Double-click or drag a land icon to add a land · Right-click for \
+                "{} · Drag them to rearrange them, to an empty column or between the deck and sideboard · \
+                 Double-click moves a card across · Double-click or drag a land icon to add a land · Right-click for \
                  more",
                 deck_sections::select::hint()
             ),
@@ -312,7 +311,7 @@ impl Sections for DraftView {
     /// The main deck (`true`) or the sideboard.
     type Part = bool;
 
-    const LOOK: Look = Look { title_size: 16., ghost_scale: 0.7, ghost_at_grab: true, empty_width: 170. };
+    const LOOK: Look = Look { title_size: 16., ghost_scale: 0.7, ghost_below: true, empty_width: 170. };
     const PARTS: &'static [bool] = &[true, false];
 
     fn part_id(main: bool) -> &'static str {
@@ -389,9 +388,9 @@ impl Sections for DraftView {
 
     /// Dropped on a section itself: at the bottom of its last column with
     /// cards.
-    fn drop_drag(&mut self, drag: &Drag, main: bool, at: At, _: &Window, cx: &mut Context<Self>) -> Result<()> {
+    fn drop_drag(&mut self, drag: &Drag, main: bool, at: &At, _: &Window, cx: &mut Context<Self>) -> Result<()> {
         let (column, index) = match at {
-            At::Column(column, index) => (column, index),
+            At::Column(column, index) => (*column, *index),
             At::Section => {
                 let fallback = self
                     .current
@@ -399,7 +398,7 @@ impl Sections for DraftView {
                     .and_then(|d| d.layout.shown(d).area(main).columns.iter().rposition(|col| !col.is_empty()));
                 (fallback.unwrap_or(0), usize::MAX)
             }
-            At::Free { .. } => return Ok(()),
+            At::Free(_) => return Ok(()),
         };
         self.drop_card(drag, main, column, index, cx)
     }
@@ -435,17 +434,17 @@ impl Sections for DraftView {
         result
     }
 
-    fn pointed(&mut self) -> &mut Pointed<bool, Slot> {
+    fn pointed(&self) -> &Pointed<bool, Slot> {
+        &self.pointed
+    }
+
+    fn pointed_mut(&mut self) -> &mut Pointed<bool, Slot> {
         &mut self.pointed
     }
 
-    fn pointed_at(&self) -> Option<&OneCopy<bool, Slot>> {
-        self.pointed.at()
-    }
-
-    fn hovered(&mut self, _: bool, slot: &Slot, over: bool, cx: &mut Context<Self>) {
-        if let Slot::Card(id) = *slot {
-            DraftView::hovered(self, id, over, cx);
+    fn pointed_at(&mut self, under: &Under<bool, Slot>) {
+        if let Slot::Card(id) = under.slot {
+            self.hover = Some(id);
         }
     }
 

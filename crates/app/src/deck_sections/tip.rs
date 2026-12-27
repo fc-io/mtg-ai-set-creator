@@ -1,0 +1,48 @@
+//! Tooltips and menu items in the deck areas. GPUI asks only whether the pointer is in an
+//! element's bounds when it shows one, not whether a menu lies over it, so
+//! a menu opened on the element got its tooltip on top.
+use gpui_kit::component::menu::PopupMenuItem;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::*;
+
+/// The key context of an open menu, which has the focus.
+const MENU_CONTEXT: &str = "PopupMenu";
+
+/// Whether a menu is open in the window.
+pub(crate) fn menu_open(window: &Window) -> bool {
+    window.context_stack().iter().any(|context| context.contains(MENU_CONTEXT))
+}
+
+/// What stands for a tooltip while a menu is open: GPUI wants a view.
+struct Nothing;
+
+impl Render for Nothing {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Empty
+    }
+}
+
+/// `text` as a tooltip, for an element's `.tooltip(…)`; none while a menu
+/// is open. After the menu it shows on a new hover.
+pub(crate) fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    let text = text.into();
+    move |window, cx| {
+        if menu_open(window) {
+            return cx.new(|_| Nothing).into();
+        }
+        let text = text.clone();
+        let shown = Tooltip::element(move |_, _| div().debug_selector(|| "deck-tip".into()).child(text.clone()));
+        shown.build(window, cx)
+    }
+}
+
+/// Edit Card in the menu of a land added with the icons: grayed out, as it
+/// is no card of a set.
+pub(crate) fn no_edit() -> PopupMenuItem {
+    PopupMenuItem::element(|_, cx| {
+        let why = div().text_size(crate::theme::TEXT_UI_SM_SIZE).text_color(crate::theme::colors(cx).text_placeholder);
+        let row = div().debug_selector(|| "no-edit-card".into()).flex().items_center().gap_3();
+        row.child("Edit Card").child(why.child("an added land"))
+    })
+    .disabled(true)
+}

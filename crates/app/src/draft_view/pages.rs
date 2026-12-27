@@ -57,7 +57,7 @@ impl DraftView {
             }
             // The added basic under the pointer goes.
             "delete" | "backspace" => {
-                let Some((main, slot, nth)) = self.pointed.at().copied() else { return };
+                let Some((main, slot, nth)) = self.pointed.copy() else { return };
                 if !Sections::counted(self, &slot) {
                     return;
                 }
@@ -202,7 +202,7 @@ impl Render for DraftView {
             // The start screen has nothing to go to but its two choices.
             .children((self.page != Page::Start).then(|| nav.flex_none()))
             .child(content)
-            .children(self.floating_preview(window, cx))
+            .children(self.popup(window, cx))
             .children(select::count_line(self, cx))
     }
 }

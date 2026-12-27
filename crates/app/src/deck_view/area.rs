@@ -13,7 +13,7 @@
 use super::menu::Target;
 use super::missing_card::missing_card;
 use super::*;
-use crate::deck_sections::{self, At, FreeBounds, Look, OneCopy, Pointed, Sections, Selecting, ghost};
+use crate::deck_sections::{self, At, Grab, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost};
 use card::decks::{self, DeckLayout, Sort, To};
 use gpui_kit::component::menu::ContextMenuExt;
 
@@ -29,9 +29,13 @@ pub(crate) struct PoolDrag {
     pub keys: std::rc::Rc<[String]>,
     /// What follows the pointer: the card held, then the next of a few.
     pub cards: Vec<ghost::Look>,
-    /// How far from the first card's corner the pointer took it.
-    pub grabbed: Point<Pixels>,
+    /// Where the pointer took the first card: filled in as the drag starts.
+    pub grab: std::rc::Rc<std::cell::Cell<Grab>>,
 }
+
+/// How wide a card dragged from the overview is, in points at 100%, but
+/// over a free section, where it is as wide as the cards there.
+const POOL_WIDTH: f32 = 120.;
 
 impl PoolDrag {
     fn slots(&self) -> Vec<Slot> {
@@ -41,10 +45,14 @@ impl PoolDrag {
 
 impl Render for PoolDrag {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let usual = f32::from(crate::zoom::scaled(px(POOL_WIDTH), cx));
+        let (width, shift) = ghost::placed(&self.grab.get(), usual, cx);
+        let placed = |el: Div| {
+            let el = el.debug_selector(|| "deck-ghost".into()).relative();
+            div().child(el.left(shift.x).top(shift.y))
+        };
         if self.keys.len() > 1 {
-            let shift = ghost::below_right(self.grabbed);
-            let stack = ghost::stack(&self.cards, self.keys.len(), window, cx);
-            return div().child(stack.relative().left(shift.x).top(shift.y));
+            return placed(ghost::stack(&self.cards, self.keys.len(), px(width), window, cx));
         }
         let Some((card, meta, root)) = self.cards.first() else {
             return div()
@@ -54,8 +62,8 @@ impl Render for PoolDrag {
                 .bg(theme::colors(cx).element_background)
                 .children(self.keys.first().cloned());
         };
-        let image = crate::card_image::view(card, meta, root, px(120.), "pool-drag", window, cx);
-        div().opacity(0.85).shadow_lg().child(image)
+        let image = crate::card_image::view(card, meta, root, px(width), "pool-drag", window, cx);
+        placed(div().opacity(0.85).shadow_lg().child(image))
     }
 }
 
@@ -71,6 +79,19 @@ fn part_id(part: Part) -> &'static str {
         Part::Main => "main",
         Part::Sideboard => "side",
         Part::Interest => "interest",
+    }
+}
+
+/// Where a drop `at` puts cards, the `held`th of them held as `grab` has
+/// it.
+fn place_of(at: &At, held: usize, grab: &Grab, window: &Window) -> To {
+    match at {
+        At::Column(column, index) => To::Column(*column, *index),
+        At::Section => To::Own,
+        At::Free(field) => {
+            let (x, y) = field.place(grab, window);
+            To::Free { x, y, held }
+        }
     }
 }
 
@@ -111,19 +132,6 @@ impl DeckView {
         });
         self.selecting = selecting;
         result
-    }
-
-    /// Where a drop `at` puts cards in `to`, the `held`th of them under the
-    /// pointer.
-    fn place_of(&self, to: Part, at: At, held: usize, window: &Window, cx: &App) -> To {
-        match at {
-            At::Column(column, index) => To::Column(column, index),
-            At::Section => To::Own,
-            At::Free { width } => {
-                let (x, y) = self.free_point(to, width, window, cx);
-                To::Free { x, y, held }
-            }
-        }
     }
 
     /// Cards per row of columns and their width, for both areas alike.
@@ -201,7 +209,7 @@ impl Sections for DeckView {
     type Slot = Slot;
     type Part = Part;
 
-    const LOOK: Look = Look { title_size: 15., ghost_scale: 1., ghost_at_grab: false, empty_width: 0. };
+    const LOOK: Look = Look { title_size: 15., ghost_scale: 1., ghost_below: false, empty_width: 0. };
     const PARTS: &'static [Part] = &Part::ALL;
 
     fn part_id(part: Part) -> &'static str {
@@ -295,8 +303,8 @@ impl Sections for DeckView {
         self.slot_card(slot).map(|(card, look)| (card.into_owned(), look.meta, look.root))
     }
 
-    fn drop_drag(&mut self, drag: &Drag, to: Part, at: At, window: &Window, cx: &mut Context<Self>) -> Result<()> {
-        let at = self.place_of(to, at, drag.held(), window, cx);
+    fn drop_drag(&mut self, drag: &Drag, to: Part, at: &At, window: &Window, cx: &mut Context<Self>) -> Result<()> {
+        let at = place_of(at, drag.held(), &drag.grab.get(), window);
         self.drop_on(drag, to, at, cx)
     }
 
@@ -308,10 +316,10 @@ impl Sections for DeckView {
             _ => el.drag_over::<PoolDrag>(move |s, _, _, _| s.bg(c.ghost_element_hover)),
         };
         el.on_drop(cx.listener(move |v, drag: &PoolDrag, window, cx| {
-            if matches!(at, At::Free { .. }) {
+            if matches!(at, At::Free(_)) {
                 cx.stop_propagation();
             }
-            let at = v.place_of(part, at, 0, window, cx);
+            let at = place_of(&at, 0, &drag.grab.get(), window);
             let result = v.drop_pool(drag, part, at, cx);
             if let Err(err) = result {
                 v.error = Some(format!("{err:#}"));
@@ -349,16 +357,16 @@ impl Sections for DeckView {
         result
     }
 
-    fn pointed(&mut self) -> &mut Pointed<Part, Slot> {
+    fn pointed(&self) -> &Pointed<Part, Slot> {
+        &self.pointed
+    }
+
+    fn pointed_mut(&mut self) -> &mut Pointed<Part, Slot> {
         &mut self.pointed
     }
 
-    fn pointed_at(&self) -> Option<&OneCopy<Part, Slot>> {
-        self.pointed.at()
-    }
-
-    fn hovered(&mut self, part: Part, slot: &Slot, over: bool, cx: &mut Context<Self>) {
-        DeckView::hovered(self, Shown::Stack(part, slot.clone()), over, cx);
+    fn pointed_at(&mut self, under: &Under<Part, Slot>) {
+        self.hover = Some(Shown::Stack(under.part.unwrap_or(Part::Main), under.slot.clone()));
     }
 
     fn with_menu(
@@ -402,9 +410,5 @@ impl Sections for DeckView {
 
     fn acting(&mut self) {
         self.error = None;
-    }
-
-    fn free_bounds(&self) -> Option<&FreeBounds> {
-        Some(&self.free_bounds)
     }
 }

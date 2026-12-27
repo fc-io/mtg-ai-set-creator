@@ -247,6 +247,16 @@ change that moves copies says where they are after:
 `draft/layout/group.rs`) do a group's move as one change that keeps every
 card, or fail. Any other change of the cards ends the selection.
 
+Which card is under the pointer is read from what was drawn
+(`deck_sections/under.rs`), after each frame as after each move of the
+pointer, never kept from enter and leave events: the agent, an undo, a sync
+or a scroll changes a deck under a still pointer. The − and +, Delete, the
+popup beside the pointer (`deck_sections/hover.rs`) and the sidebar's card
+all go by it. A tooltip in a deck area is `deck_sections::tip`, which shows
+none over an open menu. Where a dragged card is held (`deck_sections::Grab`)
+is one record that its ghost is drawn by and a drop in a free section placed
+by.
+
 Undo (`card::steps::Steps`) keeps the cards of a deck at each step
 (`DeckFile::cards`, `Draft::arranged`), not its file, and forgets steps that
 don't lead to the cards shown. `DeckView::edit` and `DraftView::change`

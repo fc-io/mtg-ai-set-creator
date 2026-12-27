@@ -121,7 +121,7 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.drag(from, from + point(px(200.), px(60.)), cx));
     draw(cx);
     let (x, y) = shown(cx).interest.place_of(&Slot::Card("ALP:bolt".into())).unwrap();
-    assert!((190. ..210.).contains(&x) && y > 40., "held by its middle top, dropped 200 to the right: {x} {y}");
+    assert!((150. ..=200.).contains(&x) && y > 40., "dropped 200 to the right of where it was taken: {x} {y}");
     // Suggest Lands fills the main deck to 60; Draw Seven draws.
     click(cx, "suggest-lands");
     assert_eq!(open(window, cx).part_count(Part::Main), 60);

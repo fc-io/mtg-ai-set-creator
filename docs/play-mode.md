@@ -233,8 +233,8 @@ is gone waits until it is back (or you finish with Non-LLM bots).
 Hover over any card (an offer, a card in your deck, a pick in Replay, the
 sample hand) to see it large in the preview on the right, with its type
 line and rules text; a double-faced card shows both sides at once. The
-preview keeps the last card you hovered over. In a narrow window it floats
-beside the cards while the pointer is on one. Click an offer to select it,
+preview keeps the last card you hovered over. In a narrow window, without
+the preview, the card's image shows large beside the pointer instead. Click an offer to select it,
 then press Enter to pick it for your main deck or Shift+Enter for the
 sideboard; Escape clears the selection. Double-click an offer to pick it
 straight into the main deck. In Arena, 1–3 select a card without picking
@@ -244,8 +244,8 @@ human pick.
 
 Right-click a card for everything else. An offer: **Pick to Main Deck**,
 **Pick to Sideboard**, **Watch This Copy** (Booster: spot it on its way
-back) and **Edit Card**. A card in your deck or sideboard: **Move to
-Sideboard** or **Move to Main Deck**, and **Edit Card**. In Replay:
+back) and **Edit Card**. A card in your deck or sideboard: **Edit Card**,
+and **Move to Sideboard** or **Move to Main Deck**. In Replay:
 **Follow This Copy** and **Edit Card**. **Edit Card** opens the card's
 current file in the editor; the draft keeps the card as it was dealt.
 
@@ -305,13 +305,16 @@ Or try **Suggest Lands**, beside them. Every added basic
 is a card of its own, lying with the others of its kind; drag one to
 another column or to the other section like any card. The one under the
 pointer has a small **−** and **+**; right-click has **Add Copy**,
-**Remove This Copy** and **Remove All Copies**, and Delete removes it. A game deals only the main
+**Remove This Copy** and **Remove All Copies** (**Edit Card** is grayed
+out: an added land is no card of the set), and Delete removes it. A game deals only the main
 deck's. The live chart counts
 lands separately and counts multicolor spells once in each of their
 colors. Above 40 cards the builder suggests optional cuts based on color
 fit, curve, creature count and a starting point of 23 spells and 17
 lands. Click a cut to move that copy to the sideboard or remove one added
 basic. **Draw seven** shows a sample hand of up to seven rendered cards.
+The count to 40, the suggested cuts and Draw seven come once the picks are
+done.
 When drafting ends, keep editing the same deck while the opponents build.
 **Suggest deck** fills an empty deck using local scoring, without sending
 a model request. A saved build needs at least 40 cards. There is no
@@ -832,13 +835,14 @@ played nor sideboarded). Each section:
   give way to icons, named in their tooltips.
 
 Drag a copy within a section, to an empty column, anywhere in a Free
-section, or to another section; the others stay where they lie. Copies
+section (it lies exactly where you let it go), or to another section; the others stay where they lie. Copies
 can lie in different columns, and a new one joins the largest pile. A
 double-click moves the copy between the main deck and the sideboard (from
 the cards of interest, to the main deck). A card's right-click menu has
-**Add Copy**, **Remove This Copy**, **Remove All Copies**, **Move to**
+**Edit Card** (grayed out for a land added with the land icons, which is no
+card of a set; **Find Sets With This Card…** for a card with only a name), **Add Copy**, **Remove This Copy**, **Remove All Copies**, **Move to**
 each other section (**Move One …** and **Move All …** with several
-copies), **Edit Card**, **Select All Copies** (in that section), **Copy**,
+copies), **Select All Copies** (in that section), **Copy**,
 **Cut** and **Copy to Deck** ▸ another deck of the collection.
 
 #### Selecting several cards
@@ -857,7 +861,7 @@ Then all of them:
   together, in order, in a column, a section or a Free section (where they
   keep how they lie to each other), or on another deck in the sidebar or
   another pane, which gets a copy of each while this deck keeps its own;
-- right-click one: **Move … Cards to** a section, **Copy to Deck** ▸,
+- right-click one: **Edit Card** (that one), **Move … Cards to** a section, **Copy to Deck** ▸,
   **Copy**, **Cut** and **Remove … Cards**;
 - Delete removes them (with none selected, the copy under the pointer);
 - `⌘C`, `⌘X` and `⌘V` copy, cut and paste between decks, each card to the
@@ -903,7 +907,11 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has:
 - **Facts**: the main deck's and the sideboard's counts, lands and
   creatures, the mana curve and the spells by color;
 - **Card**: the card last hovered, large, with its text and how many the
-  deck holds (with the sidebar closed, it floats beside the pointer).
+  deck holds.
+
+With the sidebar closed, the card under the pointer shows beside it: the
+image alone, clearly larger than the card and turned to be read if it lies
+on its side. It goes where the pointer goes, always whole in the window.
 
 A deck's `notes` (what it is trying to do; an LLM opponent playing it is
 told them) are in its file: write them in its **TOML** view, or ask the

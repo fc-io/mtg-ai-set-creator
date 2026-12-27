@@ -128,11 +128,8 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         v.add_card("ALP:bolt", Part::Main, cx).unwrap();
         // A drag from the overview to the main deck's first column.
-        let drag = PoolDrag {
-            keys: std::rc::Rc::new(["ALP:bear".to_owned()]),
-            cards: Vec::new(),
-            grabbed: Default::default(),
-        };
+        let drag =
+            PoolDrag { keys: std::rc::Rc::new(["ALP:bear".to_owned()]), cards: Vec::new(), grab: Default::default() };
         v.drop_pool(&drag, Part::Main, To::Column(0, 0), cx).unwrap();
         // The overview's Decks ▸ Sideboard.
         v.add_card("ALP:giant", Part::Sideboard, cx).unwrap();
@@ -156,6 +153,7 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
         assert_eq!(
             labels(v, &bolt),
             [
+                "Edit Card",
                 "Add Copy",
                 "Remove This Copy",
                 "Remove All Copies",
@@ -163,7 +161,6 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
                 "Move All to Sideboard",
                 "Move One to Cards of Interest",
                 "Move All to Cards of Interest",
-                "Edit Card",
                 "Select All Copies",
                 "Copy",
                 "Cut"
@@ -172,6 +169,7 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
         assert_eq!(
             labels(v, &Target { part: Part::Main, slot: Slot::Basic(3), nth: 0 }),
             [
+                "Edit Card",
                 "Add Copy",
                 "Remove This Copy",
                 "Remove All Copies",
@@ -192,6 +190,7 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
             slot: Slot::Card("ALP:bolt".into()),
             nth: 0,
             with: Default::default(),
+            grab: Default::default(),
         };
         v.edit(cx, |deck, _| {
             deck.add_slot(back.from.unwrap(), &back.slot, -1);
@@ -231,8 +230,14 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
         v.act(&main, CardAction::MoveOne(Part::Sideboard), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (3, 1));
         // A drag to the sideboard's new column moves one more.
-        let drag =
-            Drag { owner: stem.clone(), from: Some(Part::Main), slot: bolt.clone(), nth: 0, with: Default::default() };
+        let drag = Drag {
+            owner: stem.clone(),
+            from: Some(Part::Main),
+            slot: bolt.clone(),
+            nth: 0,
+            with: Default::default(),
+            grab: Default::default(),
+        };
         v.drop_on(&drag, Part::Sideboard, To::Column(1, 0), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Sideboard, "ALP:bolt")), (2, 2));
         v.act(&Target { part: Part::Sideboard, slot: bolt.clone(), nth: 0 }, CardAction::MoveAll(Part::Main), cx)
@@ -247,6 +252,7 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
             slot: bolt.clone(),
             nth: 0,
             with: Default::default(),
+            grab: Default::default(),
         };
         v.drop_on(&drag, Part::Main, To::Own, cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Interest, "ALP:bolt")), (4, 0));
@@ -258,6 +264,7 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
             slot: Slot::Basic(3),
             nth: 0,
             with: Default::default(),
+            grab: Default::default(),
         };
         v.drop_on(&basic, Part::Sideboard, To::Own, cx).unwrap();
         let open = &v.open.as_ref().unwrap().deck;
@@ -285,6 +292,7 @@ fn a_sort_then_a_drag_is_custom_and_survives_saving_and_reopening(cx: &mut TestA
             slot: Slot::Card("ALP:giant".into()),
             nth: 0,
             with: Default::default(),
+            grab: Default::default(),
         };
         v.drop_on(&drag, Part::Main, To::Column(3, 0), cx).unwrap();
         assert_eq!(v.open.as_ref().unwrap().deck.layout.main.sort, Sort::Custom);
@@ -427,6 +435,8 @@ fn open_and_notice(view: &Entity<DeckView>, cx: &mut TestAppContext) -> (String,
 
 mod closing;
 mod copies;
+mod drops;
+mod hover;
 mod playing;
 mod saving;
 mod select;

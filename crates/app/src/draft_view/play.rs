@@ -3,6 +3,8 @@
 //! when a new pack comes around. A click selects an offer for the keys;
 //! everything else a card offers is in its right-click menu.
 use super::{pages::*, *};
+use crate::deck_sections::{hover, under};
+use card::draft::layout::Slot;
 mod builder;
 mod edited;
 mod menu;
@@ -101,20 +103,6 @@ impl DraftView {
     pub(super) fn edit(&self, d: &Draft, id: Id) -> Option<&Edited> {
         self.edited.get(&d.deal.copies[id])
     }
-    /// The pointer entered or left card `id`: the preview shows the last
-    /// card entered until another one is.
-    pub(super) fn hovered(&mut self, id: Id, over: bool, cx: &mut Context<Self>) {
-        let before = (self.hover, self.over);
-        if over {
-            self.hover = Some(id);
-            self.over = Some(id);
-        } else if self.over == Some(id) {
-            self.over = None;
-        }
-        if before != (self.hover, self.over) {
-            cx.notify();
-        }
-    }
     /// A click on an offer selects it for Enter; a double-click on the
     /// selected offer picks it to the main deck.
     pub(super) fn click_offer(&mut self, id: Id, count: usize, cx: &mut Context<Self>) {
@@ -135,15 +123,15 @@ impl DraftView {
         self.hover.or(self.focus).filter(|&id| id < d.deal.copies.len())
     }
     /// Card `id` large, both sides of a double-faced card side by side,
-    /// `width` wide in all, with its name, what changed since the deal and
-    /// (unless `brief`) its type lines and rules text.
-    fn card_preview(&self, d: &Draft, id: Id, width: f32, brief: bool, window: &mut Window, cx: &mut App) -> Div {
+    /// `width` wide in all, with its name, what changed since the deal, its
+    /// type lines and rules text.
+    fn card_preview(&self, d: &Draft, id: Id, width: f32, window: &mut Window, cx: &mut App) -> Div {
         let c = self.shown(d, id);
         let sides = c.sides().clamp(1, 2);
         // Two sides side by side, or one above the other when that draws
         // them larger and both still fit the window's height with the text.
         let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
-        let room = f32::from(window.viewport_size().height) - if brief { 240. } else { 330. };
+        let room = f32::from(window.viewport_size().height) - 330.;
         let above = (room / 2. / 1.4).floor().min(width);
         let stacked = sides == 2 && above > beside + 12.;
         let each = if stacked { above } else { beside };
@@ -170,10 +158,8 @@ impl DraftView {
                     .child(div().flex_1().min_w_0().child(note(edit.line(), cx))),
             );
         }
-        if !brief {
-            for (types, rules) in inspector_text(c, self.card_set(d)) {
-                info = info.child(note(types, cx)).child(rules);
-            }
+        for (types, rules) in inspector_text(c, self.card_set(d)) {
+            info = info.child(note(types, cx)).child(rules);
         }
         stack().gap_3().child(images).child(info)
     }
@@ -184,26 +170,17 @@ impl DraftView {
             return panel(cx).child(note("Hover over a card to see it here.", cx));
         };
         let width = self.rail(window).map_or(198., |w| (w - 42. * crate::zoom::get(cx) - 2.).max(100.));
-        panel(cx).child(self.card_preview(d, id, width, false, window, cx))
+        panel(cx).child(self.card_preview(d, id, width, window, cx))
     }
-    /// Without a rail, the card under the pointer floats over the side
-    /// of the window away from it, only while the pointer is on a card.
-    pub(super) fn floating_preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+    /// Without a rail, the card under the pointer shows beside it, only
+    /// while the pointer is on a card.
+    pub(super) fn popup(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Deferred> {
         let d = self.current.as_ref()?;
-        if self.rail(window).is_some() || !matches!(self.page, Page::Table | Page::Replay) {
-            return None;
-        }
-        let id = self.over?;
-        let size = window.viewport_size();
-        let width = (f32::from(size.width) * 0.3).clamp(170., 260.);
-        let left = window.mouse_position().x > size.width / 2.;
-        let el = div()
-            .absolute()
-            .top(px(56.))
-            .w(px(width + 26.))
-            .shadow_lg()
-            .child(panel(cx).child(self.card_preview(d, id, width, true, window, cx)));
-        Some(if left { el.left(px(16.)) } else { el.right(px(16.)) })
+        let here = matches!(self.page, Page::Table | Page::Replay) && self.rail(window).is_none();
+        let under = self.pointed.now().filter(|_| here)?;
+        let card = self.slot_card(d, under.slot);
+        let card = (&*card, self.card_set(d), self.card_root(d));
+        hover::popup(&cx.weak_entity(), card, under.width, "draft-popup", window, cx)
     }
     pub(super) fn grid(
         &self,
@@ -243,9 +220,13 @@ impl DraftView {
                 .when(selected, |el| el.bg(c.ghost_element_selected))
                 .hover(|h| h.bg(c.ghost_element_hover).border_color(c.text_accent))
                 .child(
-                    div().relative().child(image).when(self.edit(d, id).is_some(), |el| el.child(edited_mark(width))),
+                    div()
+                        .relative()
+                        .w(px(width))
+                        .child(image)
+                        .when(self.edit(d, id).is_some(), |el| el.child(edited_mark(width)))
+                        .child(under::loose(self, Slot::Card(id), index)),
                 )
-                .on_hover(cx.listener(move |v, over: &bool, _, cx| v.hovered(id, *over, cx)))
                 .on_click(cx.listener(move |v, event: &ClickEvent, _, cx| {
                     v.click_offer(id, event.click_count(), cx);
                     cx.notify();

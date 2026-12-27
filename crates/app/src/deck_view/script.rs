@@ -108,7 +108,14 @@ impl DeckView {
                 let (to_part, column, index, ..) = self.stack_at(to)?;
                 let stem = self.open.as_ref().map(|open| open.stem.clone()).unwrap_or_default();
                 self.drop_on(
-                    &area::Drag { owner: stem, from: Some(from_part), slot, nth, with: Default::default() },
+                    &area::Drag {
+                        owner: stem,
+                        from: Some(from_part),
+                        slot,
+                        nth,
+                        with: Default::default(),
+                        grab: Default::default(),
+                    },
                     to_part,
                     card::decks::To::Column(column, index),
                     cx,
@@ -128,8 +135,7 @@ impl DeckView {
                 self.edit(cx, |deck, cards| deck.place_free(Some(area), (&slot, nth), area, at, cards))
             }
             "hover" => {
-                let (area, _, _, slot, nth) = self.stack_at(arg)?;
-                self.pointed.moved((area, slot.clone(), nth), false, true);
+                let (area, _, _, slot, _) = self.stack_at(arg)?;
                 self.hover = Some(Shown::Stack(area, slot));
                 Ok(())
             }

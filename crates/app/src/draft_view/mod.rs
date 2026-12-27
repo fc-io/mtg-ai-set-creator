@@ -81,8 +81,6 @@ pub struct DraftView {
     batch: batch::Batch,
     /// The card the preview shows: the last one hovered.
     hover: Option<Id>,
-    /// The card under the pointer right now, for narrow windows' preview.
-    over: Option<Id>,
     /// Cards edited since the open draft's deal, by stem.
     edited: play::Edits,
     collapsed: bool,
@@ -208,7 +206,6 @@ impl DraftView {
             explain_offers: false,
             batch: Default::default(),
             hover: None,
-            over: None,
             edited: Default::default(),
             collapsed: false,
             set: Some(&root)
@@ -353,7 +350,7 @@ impl DraftView {
         self.scroll = ScrollHandle::new();
         self.focus = None;
         self.hover = None;
-        self.over = None;
+        self.pointed = Default::default();
         self.notice.clear();
         self.error = None;
         self.hand.clear();

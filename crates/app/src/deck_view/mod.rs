@@ -182,16 +182,12 @@ pub struct DeckView {
     /// Its tab's sidebar shows, with the facts, the hovered card and the
     /// notes.
     side: bool,
-    /// Where each free section's cards were last drawn, for a drop's place.
-    pub(crate) free_bounds: deck_sections::FreeBounds,
-    /// The card under the pointer, which has − and +.
+    /// The card under the pointer, which has − and + and its popup.
     pointed: deck_sections::Pointed<Part, Slot>,
     /// The cards selected ([`group`]).
     selecting: deck_sections::Selecting<Part, Slot>,
     /// The card the preview shows: the last one hovered.
     pub(crate) hover: Option<Shown>,
-    /// The card under the pointer now, for a narrow pane's preview.
-    over: Option<Shown>,
     /// The sample hand: stacks of the main deck, a copy each.
     pub(crate) hand: Vec<Slot>,
     pub(crate) error: Option<String>,
@@ -387,11 +383,9 @@ impl DeckView {
             deck_scroll: ScrollHandle::new(),
             width: 0.,
             side: false,
-            free_bounds: Default::default(),
             pointed: Default::default(),
             selecting: Default::default(),
             hover: None,
-            over: None,
             hand: Vec::new(),
             error: None,
             save_error: None,
@@ -567,7 +561,7 @@ impl DeckView {
             gone: None,
         });
         self.hover = None;
-        self.over = None;
+        self.pointed = Default::default();
         self.selecting = Default::default();
         self.hand.clear();
         self.error = None;
@@ -670,19 +664,14 @@ impl DeckView {
         Ok(())
     }
 
-    /// The pointer entered or left a card: the preview shows the last one
-    /// entered until another is.
-    pub(crate) fn hovered(&mut self, card: Shown, over: bool, cx: &mut Context<Self>) {
-        let before = (self.hover.clone(), self.over.clone());
-        if over {
-            self.hover = Some(card.clone());
-            self.over = Some(card);
-        } else if self.over.as_ref() == Some(&card) {
-            self.over = None;
-        }
-        if before != (self.hover.clone(), self.over.clone()) {
-            cx.notify();
-        }
+    /// The card the sidebar shows: the last one the pointer was on, while
+    /// the deck or the sample hand has it.
+    pub(crate) fn last_hovered(&self) -> Option<&Shown> {
+        self.hover.as_ref().filter(|shown| {
+            let slot = shown.slot();
+            let held = |open: &Open| Part::ALL.iter().any(|&part| open.counts.stack(part, &slot) > 0);
+            self.open.as_ref().is_some_and(held) || self.hand.contains(&slot)
+        })
     }
 
     /// A card of the pool, or a deck's card or added basic, as drawn: with
@@ -734,8 +723,8 @@ impl DeckView {
                 }
             }
             // None selected: the copy under the pointer goes.
-            "delete" | "backspace" if !m.modified() && self.pointed.at().is_some() => {
-                if let Some((part, slot, nth)) = self.pointed.at().cloned()
+            "delete" | "backspace" if !m.modified() && self.pointed.copy().is_some() => {
+                if let Some((part, slot, nth)) = self.pointed.copy()
                     && let Err(err) = deck_sections::Sections::step(self, part, &slot, nth, false, cx)
                 {
                     self.error = Some(format!("{err:#}"));

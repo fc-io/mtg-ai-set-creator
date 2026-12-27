@@ -265,7 +265,7 @@ fn every_added_basic_is_a_card_of_its_own(cx: &mut TestAppContext) {
     let d = draft(window, cx);
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (8, 1));
     // The menu: Remove This Copy, Remove All Copies.
-    for (item, left) in [(1usize, 7), (2, 0)] {
+    for (item, left) in [(3usize, 7), (4, 0)] {
         cx.update(|window, cx| window.right_click(basic(true, 1, 0), cx));
         draw(cx);
         cx.update(|window, cx| window.within("popup-menu").click(item, cx));
@@ -413,7 +413,7 @@ fn several_cards_move_together_and_the_pool_stays_whole(cx: &mut TestAppContext)
     // The menu: Move 4 Cards to Sideboard.
     cx.update(|window, cx| window.right_click(tile(true, a), cx));
     draw(cx);
-    cx.update(|window, cx| window.within("popup-menu").click(0usize, cx));
+    cx.update(|window, cx| window.within("popup-menu").click(2usize, cx));
     draw(cx);
     let d = draft(window, cx);
     assert_eq!((owned(&d), d.working.main.len(), d.working.side_basics[1]), (whole.clone(), 21, 1));
@@ -466,4 +466,37 @@ fn a_box_selects_in_the_deck_area_and_not_over_the_buttons(cx: &mut TestAppConte
     let column = draft(window, cx).layout.main.columns[0].len();
     assert_eq!(count(cx), column);
     cx.simulate_keystrokes("escape");
+}
+
+#[gpui_kit::test]
+fn the_count_to_forty_comes_when_the_picks_are_done(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    assert!(cx.debug_bounds("deck-count").is_some(), "in Sealed");
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let deal = draft::supply::deal(&sample, "draft-night", true, Some(10), 15).unwrap();
+    window
+        .update(cx, |v, _, cx| {
+            v.preview = Some(deal);
+            v.local = true;
+            v.start(cx).unwrap();
+        })
+        .unwrap();
+    draw(cx);
+    let mut picks = 0;
+    loop {
+        let done = draft(window, cx).complete();
+        assert_eq!(cx.debug_bounds("deck-count").is_some(), done, "after {picks} picks");
+        assert_eq!(cx.update(|window, _| window.try_find("hand").is_some()), done, "Draw seven");
+        if done {
+            break;
+        }
+        let next = draft(window, cx).turn(0).unwrap().offered[0];
+        window.update(cx, |v, _, cx| v.choose(next, true, cx).unwrap()).unwrap();
+        draw(cx);
+        picks += 1;
+        assert!(picks < 60, "it ends");
+    }
+    assert!(picks > 20, "{picks}");
 }

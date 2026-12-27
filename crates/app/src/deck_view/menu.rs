@@ -1,9 +1,10 @@
-//! The deck preview's right-click menu on a card: Add Copy, Remove This
-//! Copy, Remove All Copies, Move to each other section (with several copies, Move One
-//! … and Move All …), Edit Card, Select All Copies, Copy, Cut and Copy to
-//! Deck ▸. An added basic has no Edit Card.
-//! Edit Card opens the card's file in its set. On one of several cards
-//! selected it is theirs ([`DeckView::group_items`]).
+//! The deck preview's right-click menu on a card: Edit Card, Add Copy,
+//! Remove This Copy, Remove All Copies, Move to each other section (with
+//! several copies, Move One … and Move All …), Select All Copies, Copy, Cut
+//! and Copy to Deck ▸.
+//! Edit Card opens the card's file in its set; on a land added with the
+//! icons it is grayed out. On one of several cards selected the menu is
+//! theirs ([`DeckView::group_items`]), but for Edit Card.
 use super::*;
 use crate::constructed_view::deck_menu;
 use crate::deck_sections;
@@ -68,6 +69,14 @@ fn move_label(to: Part, all: Option<bool>) -> &'static str {
     }
 }
 
+/// Edit Card, or for a card with only a name where to find it.
+fn edit_item(slot: &Slot) -> (&'static str, CardAction) {
+    match slot {
+        Slot::Card(key) if card::decks::name_of(key).is_some() => ("Find Sets With This Card…", CardAction::FindSets),
+        _ => ("Edit Card", CardAction::Edit),
+    }
+}
+
 impl DeckView {
     /// The menu's items for `target`: label and action; `None` for a
     /// separator.
@@ -76,6 +85,8 @@ impl DeckView {
         let Target { part, slot, .. } = target;
         let count = self.open.as_ref().map_or(0, |open| open.counts.stack(*part, slot));
         let mut items = vec![
+            Some(edit_item(slot)),
+            None,
             Some(("Add Copy", AddCopy)),
             Some(("Remove This Copy", RemoveCopy)),
             Some(("Remove All Copies", RemoveAll)),
@@ -88,13 +99,6 @@ impl DeckView {
             } else {
                 items.push(Some((move_label(to, None), MoveOne(to))));
             }
-        }
-        if let Slot::Card(key) = slot {
-            items.push(None);
-            items.push(Some(match card::decks::name_of(key) {
-                Some(_) => ("Find Sets With This Card…", FindSets),
-                None => ("Edit Card", Edit),
-            }));
         }
         items.push(None);
         items.push(Some(("Select All Copies", SelectCopies)));
@@ -208,6 +212,13 @@ impl DeckView {
             let Some(view) = this.upgrade() else { return menu };
             let Target { part, slot, nth } = target.clone();
             view.update(cx, |v, cx| select::for_menu(v, (part, slot, nth), cx));
+            let of_target = |(label, action): (&'static str, CardAction)| {
+                if action == CardAction::Edit && matches!(target.slot, Slot::Basic(_)) {
+                    return deck_sections::no_edit();
+                }
+                let target = target.clone();
+                PopupMenuItem::new(label).on_click(select::act(&this, move |v, cx| v.act(&target, action, cx)))
+            };
             let (group, moves, rest) = {
                 let v = view.read(cx);
                 let [moves, rest] = v.group_items();
@@ -217,28 +228,15 @@ impl DeckView {
                 let item = |(label, action): (String, GroupAction)| {
                     PopupMenuItem::new(label).on_click(select::act(&this, move |v, cx| v.act_on_group(action, cx)))
                 };
+                // The card right-clicked's.
+                menu = menu.item(of_target(edit_item(&target.slot))).item(PopupMenuItem::separator());
                 menu = moves.into_iter().map(item).fold(menu, PopupMenu::item).item(PopupMenuItem::separator());
                 menu = DeckView::copy_to_menu(&this, menu, window, cx);
                 return rest.into_iter().map(item).fold(menu, PopupMenu::item);
             }
             let items = view.read(cx).menu_items(&target);
             for item in items {
-                menu = match item {
-                    None => menu.item(PopupMenuItem::separator()),
-                    Some((label, action)) => {
-                        let (view, target) = (view.downgrade(), target.clone());
-                        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                            view.update(cx, |v, cx| {
-                                v.error = None;
-                                if let Err(err) = v.act(&target, action, cx) {
-                                    v.error = Some(format!("{err:#}"));
-                                }
-                                cx.notify();
-                            })
-                            .ok();
-                        }))
-                    }
-                };
+                menu = menu.item(item.map_or_else(PopupMenuItem::separator, of_target));
             }
             DeckView::copy_to_menu(&this, menu, window, cx)
         })

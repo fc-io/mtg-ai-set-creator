@@ -2,6 +2,7 @@
 use super::super::{DraftEvent, DraftView, Page};
 use super::builder::Drag;
 use super::menu::{CardAction, Target};
+use crate::deck_sections::Under;
 use card::draft::layout::{Slot, Sort};
 use card::draft::{self, Deal, Draft, Id, store};
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
@@ -86,10 +87,9 @@ fn hovering_a_card_previews_it_and_a_click_only_selects_it(cx: &mut TestAppConte
         let d = v.current.clone().unwrap();
         let offered = d.turn(0).unwrap().offered;
         assert_eq!(v.previewed(&d), None, "nothing to preview before a hover");
-        v.hovered(offered[0], true, cx);
-        assert_eq!((v.hover, v.over), (Some(offered[0]), Some(offered[0])));
-        v.hovered(offered[0], false, cx);
-        assert_eq!((v.previewed(&d), v.over), (Some(offered[0]), None), "the preview keeps the last card");
+        let under = Under { part: None, slot: Slot::Card(offered[0]), nth: 0, width: 100. };
+        crate::deck_sections::Sections::pointed_at(v, &under);
+        assert_eq!(v.previewed(&d), Some(offered[0]), "the preview keeps the last card");
         v.click_offer(offered[1], 1, cx);
         assert_eq!((v.focus, v.previewed(&d)), (Some(offered[1]), Some(offered[1])));
         let d = on_disk(v);
@@ -136,13 +136,16 @@ fn each_right_click_item_does_what_it_says(cx: &mut TestAppContext) {
         let id = v.current.as_ref().unwrap().turn(0).unwrap().offered[0];
         v.act(Target::Card(id), CardAction::PickMain, cx).unwrap();
         assert_eq!(on_disk(v).working.main, [id]);
-        assert_eq!(labels(v, Target::Card(id)), ["Move to Sideboard", "Edit Card"]);
+        assert_eq!(labels(v, Target::Card(id)), ["Edit Card", "Move to Sideboard"]);
         v.act(Target::Card(id), CardAction::ToSideboard, cx).unwrap();
         assert!(on_disk(v).working.main.is_empty());
-        assert_eq!(labels(v, Target::Card(first)), ["Move to Main Deck", "Edit Card"]);
+        assert_eq!(labels(v, Target::Card(first)), ["Edit Card", "Move to Main Deck"]);
         v.act(Target::Card(first), CardAction::ToMain, cx).unwrap();
         assert_eq!(on_disk(v).working.main, [first]);
-        assert_eq!(labels(v, Target::Basic(true, 2, 0)), ["Add Copy", "Remove This Copy", "Remove All Copies"]);
+        assert_eq!(
+            labels(v, Target::Basic(true, 2, 0)),
+            ["Edit Card", "Add Copy", "Remove This Copy", "Remove All Copies"]
+        );
         v.act(Target::Basic(true, 2, 0), CardAction::AddBasic, cx).unwrap();
         v.act(Target::Basic(true, 2, 0), CardAction::AddBasic, cx).unwrap();
         v.act(Target::Basic(true, 2, 0), CardAction::RemoveBasic, cx).unwrap();
@@ -169,7 +172,7 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         // As it is dragged: from where it lies.
         let drag = |v: &DraftView, slot| {
             let from = v.current.as_ref().unwrap().layout.find(slot).map(|(main, ..)| main);
-            Drag { owner: owner.clone(), from, slot, nth: 0, with: Default::default() }
+            Drag { owner: owner.clone(), from, slot, nth: 0, with: Default::default(), grab: Default::default() }
         };
         let d = on_disk(v);
         assert_eq!(d.layout.main.sort, Sort::Cost);
@@ -211,7 +214,14 @@ fn dragging_cards_rearranges_the_deck_area_and_the_deck_follows_its_columns(cx: 
         v.move_card(id, true, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
         // A drag from another draft does nothing.
-        let stray = Drag { owner: "other".into(), from: None, slot: bottom, nth: 0, with: Default::default() };
+        let stray = Drag {
+            owner: "other".into(),
+            from: None,
+            slot: bottom,
+            nth: 0,
+            with: Default::default(),
+            grab: Default::default(),
+        };
         v.drop_card(&stray, false, 0, 0, cx).unwrap();
         assert!(on_disk(v).working.main.contains(&id));
     });
@@ -231,7 +241,14 @@ fn sorting_then_dragging_makes_an_area_custom_and_the_layout_survives_reopening(
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Color));
         let card = d.layout.side.columns[1][0];
         v.drop_card(
-            &Drag { owner: d.id.clone(), from: Some(false), slot: card, nth: 0, with: Default::default() },
+            &Drag {
+                owner: d.id.clone(),
+                from: Some(false),
+                slot: card,
+                nth: 0,
+                with: Default::default(),
+                grab: Default::default(),
+            },
             false,
             0,
             0,
@@ -293,8 +310,14 @@ fn an_added_basic_dragged_to_the_sideboard_moves_there_alone(cx: &mut TestAppCon
         let lands = d.layout.main.columns.last().unwrap();
         assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
         assert_eq!(v.count(&d, true, Slot::Basic(0)), 9);
-        let drag =
-            Drag { owner: d.id.clone(), from: Some(true), slot: Slot::Basic(3), nth: 0, with: Default::default() };
+        let drag = Drag {
+            owner: d.id.clone(),
+            from: Some(true),
+            slot: Slot::Basic(3),
+            nth: 0,
+            with: Default::default(),
+            grab: Default::default(),
+        };
         v.drop_card(&drag, true, 0, 0, cx).unwrap();
         assert_eq!(on_disk(v).layout.main.columns[0][0], Slot::Basic(3));
         assert_eq!(on_disk(v).working.basics, [9, 0, 0, 8, 0]);
