@@ -883,7 +883,8 @@ back: a new name, notes or a flag stay.
 
 A change made by anyone else (the agent, a sync, another window, or you in
 the deck's TOML) that changes the cards ends the steps before it, so an undo
-never brings back a deck from before someone else's change. The TOML view
+never brings back a deck from before someone else's change. An answer of the
+agent's that only sorts the deck is a step like your own sorts. The TOML view
 has its own undo, of the text.
 
 The sidebar right of the preview (**◨ Commands**, as a card's) has:

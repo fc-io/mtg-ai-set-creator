@@ -201,7 +201,8 @@ file to the library's archive, where Play Mode's **Recently Deleted**
 restores it. A deck's file is named after the deck, with what a file
 name can't hold on some platform (`/ \ : * ? " < > |`) as `-`, but never
 as one of the devices Windows keeps the names of (`con`, `nul`, `com1`…):
-a deck called "Con" is `Con deck.toml`. A deck's **key**, which games
+a deck called "Con" is `Con deck.toml`. A name typed as
+a file's ("Burn.toml") loses the ending: the file gets its own. A deck's **key**, which games
 and the agent know it by, is its collection's folder and its path in `decks/`:
 `SWE + NOR/Burn`, and `SWE + NOR/Aggro/Burn` for
 `decks/Aggro/Burn.toml`. Decks from before collections were in

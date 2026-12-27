@@ -438,3 +438,33 @@ fn a_debounced_commit_takes_every_pending_library_file_and_nothing_else() {
     assert_eq!(last_files_in(&library, "F"), [('D', of("b"))]);
     assert_eq!(messages_in(&library, "F")[0], "Tidy up");
 }
+
+/// A name typed as a file's (`test.toml`) is the deck's name without the
+/// ending, however it is given; a deck that has such a name from before
+/// keeps it until it is renamed.
+#[test]
+fn a_typed_toml_ending_is_no_part_of_a_decks_name() {
+    let (_dir, library, _) = with_sets();
+    for (typed, key) in [
+        ("test.toml", "F/test"),
+        ("Loud.TOML", "F/Loud"),
+        (" Twice.toml.Toml ", "F/Twice"),
+        ("Spaced .toml", "F/Spaced"),
+        ("a.tomls", "F/a.tomls"),
+    ] {
+        assert_eq!(library.new_deck("F", typed).unwrap(), key, "{typed}");
+        assert_eq!(format!("F/{}", library.deck(key).unwrap().name), key);
+        assert!(library.root().join(deck_rel(key)).is_file());
+    }
+    assert!(library.new_deck("F", ".toml").is_err(), "no name is left");
+    assert_eq!(library.duplicate_deck("F/test", "Copy.toml").unwrap(), "F/Copy");
+    assert_eq!(library.rename_deck("F/Copy", "Copy.toml").unwrap(), "F/Copy", "its own name");
+    assert_eq!(library.rename_deck("F/Copy", "Fire.toml").unwrap(), "F/Fire");
+    // From before.
+    library.save_deck("F/old.toml", &DeckFile::named("old.toml")).unwrap();
+    assert!(library.root().join("collections/F/decks/old.toml.toml").is_file());
+    assert_eq!(library.deck("F/old.toml").unwrap().name, "old.toml");
+    assert_eq!(library.rename_deck("F/old.toml", "old").unwrap(), "F/old");
+    assert!(library.root().join("collections/F/decks/old.toml").is_file());
+    assert!(!library.root().join("collections/F/decks/old.toml.toml").exists());
+}

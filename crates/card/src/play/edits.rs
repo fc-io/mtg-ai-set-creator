@@ -31,7 +31,7 @@ use super::format::FORMAT_FILE;
 use super::{Collection, DeckSave, Library, Pool, Sets};
 use crate::Card;
 use crate::archive::Archive;
-use crate::decks::{self as files, DeckFile, MAX_COUNT, Part, Slot};
+use crate::decks::{self as files, DeckFile, MAX_COUNT, Part, Slot, Sort};
 use crate::draft::deck::BASICS;
 
 /// One step of a deck's change. `card` is a card's key (`SWE:shock`) or an
@@ -62,6 +62,12 @@ pub enum DeckOp {
         to: Part,
         card: String,
         count: Option<u32>,
+    },
+    /// Lays the part out by `sort`, as the deck builder's Sort dropdown
+    /// does ([`DeckFile::sort_area`]).
+    Sort {
+        part: Part,
+        sort: Sort,
     },
     Notes {
         text: String,
@@ -95,7 +101,8 @@ fn set_slot(deck: &mut DeckFile, part: Part, slot: &Slot, card: &str, count: u32
 impl DeckOp {
     /// Makes this step on `deck`; an error when it can't be (more copies
     /// than there are to take, too many to hold), `deck` then half-changed.
-    pub fn apply(&self, deck: &mut DeckFile) -> Result<()> {
+    /// `cards`, the deck's, are what a sort goes by.
+    pub fn apply(&self, deck: &mut DeckFile, cards: &BTreeMap<String, Card>) -> Result<()> {
         let have = |deck: &DeckFile, part: Part, card: &str| deck.stack_count(part, &slot_of(card));
         let taken = |deck: &DeckFile, part: Part, card: &str, count: Option<u32>| -> Result<u32> {
             let there = have(deck, part, card);
@@ -124,6 +131,10 @@ impl DeckOp {
                 set_slot(deck, *from, &slot_of(card), card, left)?;
                 set_slot(deck, *to, &slot_of(card), card, there)
             }
+            DeckOp::Sort { part, sort } => {
+                deck.sort_area(*part, *sort, cards);
+                Ok(())
+            }
             DeckOp::Notes { text } => {
                 deck.notes = text.clone();
                 Ok(())
@@ -143,7 +154,7 @@ impl DeckOp {
             | DeckOp::Remove { card, .. }
             | DeckOp::Set { card, .. }
             | DeckOp::Move { card, .. } => Some(card),
-            DeckOp::Notes { .. } | DeckOp::Flag { .. } => None,
+            DeckOp::Sort { .. } | DeckOp::Notes { .. } | DeckOp::Flag { .. } => None,
         }
     }
 }
@@ -154,7 +165,7 @@ impl DeckOp {
 pub fn apply_ops(deck: &mut DeckFile, ops: &[DeckOp], cards: &BTreeMap<String, Card>) -> Result<()> {
     let mut new = deck.clone();
     for op in ops {
-        op.apply(&mut new)?;
+        op.apply(&mut new, cards)?;
     }
     new.repair_layout(cards);
     *deck = new;

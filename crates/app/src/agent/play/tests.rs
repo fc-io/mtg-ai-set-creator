@@ -499,3 +499,113 @@ fn a_card_with_only_a_name_survives_an_answer_and_can_be_moved_by_name() {
     assert_eq!(deck.count_of(Part::Main, "\"Lightning Bolt\""), 3);
     assert_eq!(deck.sideboard, ["1 \"Circle of Protection: Red\""]);
 }
+
+#[test]
+fn a_section_is_sorted_by_everyday_words() {
+    use card::decks::Sort;
+    for (words, sort) in [
+        ("mana value", Some(Sort::Cost)),
+        ("cost", Some(Sort::Cost)),
+        ("Mana Cost", Some(Sort::Cost)),
+        ("CMC", Some(Sort::Cost)),
+        ("converted mana cost", Some(Sort::Cost)),
+        ("efter manakostnad", Some(Sort::Cost)),
+        ("manavärde", Some(Sort::Cost)),
+        ("color", Some(Sort::Color)),
+        ("by colors", Some(Sort::Color)),
+        ("färg", Some(Sort::Color)),
+        ("Columns", Some(Sort::Custom)),
+        ("by hand", Some(Sort::Custom)),
+        ("free", Some(Sort::Free)),
+        ("fritt", Some(Sort::Free)),
+        ("rarity", None),
+        ("", None),
+    ] {
+        assert_eq!(sorting::sort_of(words), sort, "{words}");
+    }
+    // The stub's messages: the deck's file by @, spaces and all, a section, a sort.
+    let asked = |message: &str| {
+        let action = sorting::request(message)?;
+        let deck = action["deck"].as_str().map(str::to_owned);
+        Some((deck, sorting::parts_of(&action).unwrap(), sorting::asked(&action).unwrap()))
+    };
+    let of = |deck: &str| Some(deck.to_owned());
+    for (message, wanted) in [
+        (
+            "sort cards in @collections/SWE/decks/test.toml.toml main deck area by mana cost",
+            (of("collections/SWE/decks/test.toml.toml"), vec![Part::Main], Sort::Cost),
+        ),
+        (
+            "Can you sort the sideboard of @collections/ALP + BET/decks/Burn.toml by color?",
+            (of("collections/ALP + BET/decks/Burn.toml"), vec![Part::Sideboard], Sort::Color),
+        ),
+        ("sortera efter mana", (None, vec![Part::Main], Sort::Cost)),
+        ("Sortera korten i sideboard efter färg.", (None, vec![Part::Sideboard], Sort::Color)),
+        ("sort by CMC", (None, vec![Part::Main], Sort::Cost)),
+        ("sort main and sideboard by color", (None, vec![Part::Main, Part::Sideboard], Sort::Color)),
+        ("sort all sections by mana value", (None, Part::ALL.to_vec(), Sort::Cost)),
+        ("sort Mono Red by color", (of("Mono Red"), vec![Part::Main], Sort::Color)),
+    ] {
+        assert_eq!(asked(message), Some(wanted), "{message}");
+    }
+    for other in ["what sort of mana do I need?", "sort it out", "sort by rarity", "How is it sorted?", ""] {
+        assert_eq!(asked(other), None, "{other}");
+    }
+}
+
+#[test]
+fn a_sort_is_one_change_and_one_there_already_is_said() {
+    use card::decks::Sort;
+    let (_dir, library) = library();
+    let play = context(&library, Some(BURN)).play.unwrap();
+    let mut deck = library.deck(BURN).unwrap();
+    deck.sideboard = vec!["2 BET:owl".into()];
+    deck.sort_area(Part::Main, Sort::Custom, &play.pool.cards);
+    library.save_deck(BURN, &deck).unwrap();
+    // The request says how each section with cards is laid out.
+    let text = prompt::user_prompt(&context(&library, Some(BURN)), &[], "Hello");
+    let facts = "How its sections are laid out now: Main Deck in columns arranged by hand (custom); Sideboard sorted by mana value\n";
+    assert!(text.contains(facts), "{text}");
+
+    let reply = answer(
+        &library,
+        r#"{"type": "sort_deck", "section": "all", "sort": "color"}, {"type": "add_cards", "cards": ["1 BET:owl"]}"#,
+    );
+    let edits = edits(&reply);
+    let [edit] = edits.as_slice() else { panic!("{edits:?}") };
+    let main = edit.changes.iter().find(|change| change.field == "Main Deck sort").unwrap();
+    assert_eq!((main.before.as_deref(), main.after.as_deref()), (Some("Columns"), Some("Color")));
+    let out = apply(library.root(), reply.actions.clone());
+    assert!(out.applied[0].changes.contains(&"Sideboard sort Mana value → Color".to_owned()), "{:?}", out.applied[0]);
+    let deck = library.deck(BURN).unwrap();
+    assert!(Part::ALL.into_iter().all(|part| deck.layout.area(part).sort == Sort::Color));
+    assert_eq!(deck.count_of(Part::Main, "BET:owl"), 1);
+
+    // Already so: no change, and the answer says it; the rest is made.
+    let reply = answer(&library, r#"{"type": "sort_deck", "sort": "color"}"#);
+    assert!(reply.actions.is_empty() && reply.errors.is_empty(), "{reply:?}");
+    assert_eq!(reply.text, "Done.\n\nThe Main Deck of Burn is already sorted by color.");
+    let reply = answer(
+        &library,
+        r#"{"type": "sort_deck", "section": ["main", "sideboard"], "sort": "rarity"}, {"type": "sort_deck", "section": "hand", "sort": "color"}, {"type": "sort_deck"}"#,
+    );
+    assert!(reply.actions.is_empty());
+    assert!(
+        reply.errors[0].contains("no sort rarity") && reply.errors[1].contains("no section hand"),
+        "{:?}",
+        reply.errors
+    );
+    assert!(reply.errors[2].contains("no sort given"), "{:?}", reply.errors);
+    // A deck the answer makes, named as a file is, sorted as asked.
+    written(
+        &library,
+        r#"{"type": "create_deck", "name": "New.toml", "main": ["1 BET:owl"]},
+           {"type": "sort_deck", "deck": "New.toml", "sort": "color"},
+           {"type": "duplicate_deck", "deck": "Burn.toml", "name": "Copy.TOML"},
+           {"type": "rename_deck", "deck": "Burn", "name": "Fire.toml"}"#,
+    );
+    assert_eq!(library.deck("ALP + BET/New").unwrap().layout.main.sort, Sort::Color);
+    let mut keys: Vec<String> = library.all_deck_keys().into_iter().map(|(_, key)| key).collect();
+    keys.sort();
+    assert_eq!(keys, ["ALP + BET/Copy", "ALP + BET/Fire", "ALP + BET/New"]);
+}

@@ -14,6 +14,7 @@
 pub mod check;
 pub mod desk;
 pub mod flagged;
+pub mod sorting;
 pub mod stub;
 pub mod written;
 
@@ -54,6 +55,7 @@ The actions:
 - {"type": "set_cards", "deck": "Burn", "section": "main", "cards": ["3 SWE:shock", "0 NOR:owl"]}: exactly this many copies, whatever there were.
 - {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
 - {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12, "forest": 8}}: exactly this many of the ordinary basic lands named; the others stay as they are (0 takes one out).
+- {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value"}: lays the section out as its Sort dropdown does. sort is mana value (what people also call mana cost, cost, CMC or curve), color, custom (columns to arrange by hand) or free (cards placed anywhere); section may also be a list, ["main", "sideboard"], or "all".
 - {"type": "set_deck_notes", "deck": "Burn", "notes": "…"}
 - {"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
 - {"type": "rename_deck", "deck": "Burn", "name": "Fire"}
@@ -65,6 +67,7 @@ The actions:
 In them:
 - deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a collection have the name (or its key, "SWE + NOR/Aggro/Burn", when decks of two collections do); left out, the open deck. collection is a collection's name; left out, the open collection. section is main, sideboard or interest; left out, main.
 - A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
+- Asked to sort or arrange a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of the lines in its lists says nothing about that, so never call a section sorted because its list looks sorted. When it already has the sort asked for, say so and leave the action out; when the request doesn't say, give the action. You can't put cards in columns of your choosing: the player drags them there.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
 Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer and tells you what doesn't fit. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one), and give each color lands in proportion to its mana symbols. The app counts the open deck for you: use its numbers, not your own.
@@ -368,7 +371,8 @@ fn tabs_text(play: &PlayContext) -> String {
     }
     let mut out = String::from("\n# Other decks open in tabs\n");
     for open in &play.tabs {
-        let _ = writeln!(out, "# {}\n{}", deck_title(play, open), list_text(play, &open.deck, false));
+        let list = list_text(play, &open.deck, false);
+        let _ = writeln!(out, "# {}\n{list}{}\n", deck_title(play, open), sorting::facts(&open.deck));
     }
     out
 }
@@ -434,6 +438,7 @@ fn open_text(play: &PlayContext, text: bool) -> String {
     };
     let deck = &open.deck;
     let mut out = format!("\n# The open deck: {}\n{}", deck_title(play, open), list_text(play, deck, text));
+    let _ = writeln!(out, "{}", sorting::facts(deck));
     if !deck.notes.trim().is_empty() {
         let _ = writeln!(out, "## Its notes\n{}", cut(deck.notes.trim(), NOTES_CHARS));
     }

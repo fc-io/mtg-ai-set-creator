@@ -14,14 +14,14 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Context as _, anyhow, bail, ensure};
-use card::decks::{DeckFile, Part, Slot, base_of, basic_name, dir_of, in_dir};
+use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, dir_of, in_dir};
 use card::play::{
     Collection, Collections, DeckOp, Format, Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel,
     folder_for, slot_of,
 };
 use serde_json::Value;
 
-use super::{PlayContext, PlayEdit};
+use super::{PlayContext, PlayEdit, sorting};
 use crate::agent::review::{FieldChange, WARNING};
 use crate::agent::{AgentAction, AgentReply};
 
@@ -73,6 +73,8 @@ struct Desk<'a> {
     decks: Vec<DeckDraft>,
     /// Pools read for decks of other collections, by their sets' codes.
     pools: HashMap<Vec<String>, std::sync::Arc<Pool>>,
+    /// What the answer asked for that is so already, a sentence each.
+    already: Vec<String>,
 }
 
 /// Reads `actions` into `reply`: its [`AgentAction::Play`]s and errors.
@@ -89,6 +91,7 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
         collections: collections.collect(),
         decks: Vec::new(),
         pools: HashMap::new(),
+        already: Vec::new(),
     };
     for action in actions {
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -98,6 +101,9 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
                 kind => format!("{kind}: {err:#}"),
             });
         }
+    }
+    for said in std::mem::take(&mut desk.already) {
+        reply.text = format!("{}\n\n{said}", reply.text).trim().to_owned();
     }
     reply.actions.extend(desk.edits().into_iter().map(|edit| AgentAction::Play(Box::new(edit))));
 }
@@ -112,15 +118,23 @@ fn text_of<'v>(action: &'v Value, key: &str) -> Option<&'v str> {
     action.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty())
 }
 
+/// The name an action gives a deck, as the library will keep it.
+fn deck_name_in(action: &Value) -> Option<&str> {
+    text_of(action, "name").map(card::decks::without_ending).filter(|name| !name.is_empty())
+}
+
 fn part_of(action: &Value, key: &str) -> anyhow::Result<Option<Part>> {
-    let Some(name) = text_of(action, key) else { return Ok(None) };
+    text_of(action, key).map(part_named).transpose()
+}
+
+pub(super) fn part_named(name: &str) -> anyhow::Result<Part> {
     let name = name.to_lowercase();
-    Ok(Some(match name.as_str() {
+    Ok(match name.as_str() {
         "main" | "main deck" | "maindeck" | "main_deck" | "deck" => Part::Main,
         "sideboard" | "side" => Part::Sideboard,
         "interest" | "cards of interest" | "cards_of_interest" | "maybeboard" => Part::Interest,
         _ => bail!("there is no section {name} (main, sideboard or interest)"),
-    }))
+    })
 }
 
 /// How many copies a line asks for: a number, or every one.
@@ -221,6 +235,12 @@ impl Desk<'_> {
                 ops.into_iter().for_each(|op| self.make(at, op));
                 Ok(())
             }
+            "sort_deck" => {
+                let (parts, sort) = (sorting::parts_of(action)?, sorting::asked(action)?);
+                let at = self.deck(action)?;
+                parts.into_iter().for_each(|part| self.sort(at, part, sort));
+                Ok(())
+            }
             "set_deck_notes" => {
                 let at = self.deck(action)?;
                 let text = action.get("notes").and_then(Value::as_str).context("no notes given")?.trim().to_owned();
@@ -240,14 +260,14 @@ impl Desk<'_> {
                 Ok(())
             }
             "rename_deck" => {
-                let name = text_of(action, "name").context("no new name given")?;
+                let name = deck_name_in(action).context("no new name given")?;
                 let at = self.deck(action)?;
                 self.decks[at].deck.name = name.to_owned();
                 self.decks[at].touched = true;
                 Ok(())
             }
             "duplicate_deck" => {
-                let name = text_of(action, "name").context("the copy has no name")?;
+                let name = deck_name_in(action).context("the copy has no name")?;
                 let at = self.deck(action)?;
                 let draft = &self.decks[at];
                 let (folder, dir, deck) = (draft.folder.clone(), draft.dir.clone(), draft.deck.clone());
@@ -313,6 +333,11 @@ impl Desk<'_> {
             let open = self.context.open.as_ref().context("no deck is open: say which")?;
             return self.take(&open.key.clone());
         };
+        self.deck_called(name)
+    }
+
+    /// The deck called `name`, or as its file is (`Burn.toml`).
+    fn deck_called(&mut self, name: &str) -> anyhow::Result<usize> {
         // Its file as an answer may give it back: `collections/SWE/decks/Burn.toml`.
         let key = card::play::key_of_rel(name).unwrap_or_else(|| name.to_owned());
         let on_desk = |draft: &DeckDraft| !draft.archived && (draft.key == key || draft.called(name));
@@ -353,6 +378,9 @@ impl Desk<'_> {
             ([], [deck]) => {
                 let key = deck.key.clone();
                 self.take(&key)
+            }
+            ([], []) if key == name && card::decks::without_ending(name) != name => {
+                self.deck_called(card::decks::without_ending(name))
             }
             ([], []) => {
                 let names: Vec<String> =
@@ -491,12 +519,38 @@ impl Desk<'_> {
 
     // ---- Changing them ----
 
+    /// Sorts `part` of the deck at `at`, or says that it is sorted so.
+    fn sort(&mut self, at: usize, part: Part, sort: Sort) {
+        let draft = &self.decks[at];
+        let pool = self.pool(&draft.folder.clone(), &draft.deck.clone());
+        let draft = &self.decks[at];
+        let mut sorted = draft.deck.clone();
+        sorted.sort_area(part, sort, &pool.cards);
+        let same =
+            draft.deck.layout.area(part).sort == sort && sorted.layout.area(part) == draft.deck.layout.area(part);
+        if same {
+            // A deck the answer makes starts sorted by mana value.
+            if draft.before.is_some() {
+                let how = sorting::laid_out(sort);
+                self.already.push(format!("The {} of {} is already {how}.", part.title(), draft.name()));
+            }
+            return;
+        }
+        self.make(at, DeckOp::Sort { part, sort });
+    }
+
     /// Makes `op` on the deck at `at`; one that can't be made is refused.
     fn make(&mut self, at: usize, op: DeckOp) {
+        // Only a sort looks at the cards.
+        let pool = matches!(op, DeckOp::Sort { .. }).then(|| {
+            let draft = &self.decks[at];
+            self.pool(&draft.folder.clone(), &draft.deck.clone())
+        });
+        let pool = pool.unwrap_or_default();
         let draft = &mut self.decks[at];
         draft.touched = true;
         let mut deck = draft.deck.clone();
-        match op.apply(&mut deck) {
+        match op.apply(&mut deck, &pool.cards) {
             Ok(()) => {
                 draft.deck = deck;
                 draft.ops.push(op);
@@ -566,7 +620,7 @@ impl Desk<'_> {
     }
 
     fn create_deck(&mut self, action: &Value) -> anyhow::Result<()> {
-        let name = text_of(action, "name").context("the new deck has no name")?;
+        let name = deck_name_in(action).context("the new deck has no name")?;
         let collection = self.collection(collection_named(action))?;
         let mut steps = Vec::new();
         for (key, part) in
@@ -782,7 +836,8 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
 }
 
 /// What differs between two versions of a deck: its name and notes, each
-/// section's size, and each card's copies ("Main Deck: Shock", 2 → 4).
+/// section's sort and size, and each card's copies ("Main Deck: Shock",
+/// 2 → 4).
 pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldChange> {
     let mut out = Vec::new();
     let some = |text: &str| Some(text.trim().to_owned()).filter(|text| !text.is_empty());
@@ -798,6 +853,11 @@ pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldCha
         out.push(change("flag", flag(old), flag(new).or_else(|| Some("cleared".into()))));
     }
     for part in Part::ALL {
+        let [was, now] = [old, new].map(|deck| deck.layout.area(part).sort);
+        if was != now {
+            let label = |sort: Sort| Some(sort.label().to_owned());
+            out.push(change(format!("{} sort", part.title()), label(was), label(now)));
+        }
         let cards = |n: usize| (n > 0).then(|| crate::ui::count(n, "card", "cards"));
         let (before, after) = (old.part_count(part), new.part_count(part));
         if before != after {

@@ -2281,6 +2281,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
+| `sort_deck` | Lays out a section (or several, or `all`) as its **Sort** dropdown does: by mana value, by color, columns to arrange by hand (`custom`) or `free` |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
 | `archive_deck` | The deck to the [Archive](play-mode.md#deck-collections) |
@@ -2290,6 +2291,13 @@ It can't delete anything for good, delete or rename a collection, move a deck
 to another collection or folder, rename a folder, change games or `sets.toml`, or touch a set: a set's
 actions are errors here, and the workspace refuses them again before it
 writes (`Workspace::check_play_actions`).
+
+**Sorting** goes by everyday words ("sort by CMC", "sortera efter mana").
+The request says how each section of the open decks is laid out, so an
+answer needn't guess from the order of a list; a section that has the sort
+already isn't changed, and the answer says so. An answer that only sorts is
+a step of the deck's own [undo](play-mode.md#undo-in-a-deck) too. It can't
+put cards in columns of its choosing.
 
 **Finding things.** An action names a deck or collection by its name (a deck
 with its folder, `Aggro/Burn`, as the request lists it, when two of a
@@ -2336,7 +2344,7 @@ couldn't do counts too. It never stops a deck from being saved.
 decks, the other decks open in tabs, the open format's cards, a line each,
 those most like the message whole ([the same ranking](#choosing-what-goes-in-full);
 with no color named, the open deck's colors), and the open deck: each
-card's text, its notes, the facts the app counts (lands, curve, colors,
+card's text, how its sections are laid out, its notes, the facts the app counts (lands, curve, colors,
 mana symbols, what Suggest Lands would give) and its checks. The [size
 budget](#choosing-what-goes-in-full) is a set's, by the format's cards: a
 collection of several big sets has its list shortened to names and costs, then

@@ -65,17 +65,17 @@ fn main(card: &str, count: u32) -> DeckOp {
 #[test]
 fn steps_change_counts_and_refuse_what_isnt_there() {
     let mut deck = DeckFile::parse(DRAGGED).unwrap();
-    main("ALP:bolt", 1).apply(&mut deck).unwrap();
+    main("ALP:bolt", 1).apply(&mut deck, &BTreeMap::new()).unwrap();
     assert_eq!(deck.count_of(Part::Main, "ALP:bolt"), 5);
     let to_side = |count| DeckOp::Move { from: Part::Main, to: Part::Sideboard, card: "ALP:bolt".into(), count };
-    to_side(Some(2)).apply(&mut deck).unwrap();
+    to_side(Some(2)).apply(&mut deck, &BTreeMap::new()).unwrap();
     assert_eq!((deck.count_of(Part::Main, "ALP:bolt"), deck.count_of(Part::Sideboard, "ALP:bolt")), (3, 2));
-    to_side(None).apply(&mut deck).unwrap();
+    to_side(None).apply(&mut deck, &BTreeMap::new()).unwrap();
     assert_eq!((deck.count_of(Part::Main, "ALP:bolt"), deck.count_of(Part::Sideboard, "ALP:bolt")), (0, 5));
-    assert!(to_side(None).apply(&mut deck).is_err(), "none left to move");
+    assert!(to_side(None).apply(&mut deck, &BTreeMap::new()).is_err(), "none left to move");
     // Basic lands are the added basics, of any section.
-    DeckOp::Set { part: Part::Main, card: "Mountain".into(), count: 9 }.apply(&mut deck).unwrap();
-    DeckOp::Add { part: Part::Sideboard, card: "Forest".into(), count: 2 }.apply(&mut deck).unwrap();
+    DeckOp::Set { part: Part::Main, card: "Mountain".into(), count: 9 }.apply(&mut deck, &BTreeMap::new()).unwrap();
+    DeckOp::Add { part: Part::Sideboard, card: "Forest".into(), count: 2 }.apply(&mut deck, &BTreeMap::new()).unwrap();
     assert_eq!((deck.basics.mountain, deck.side_basics.forest), (9, 2));
     let bad = [
         main("ALP:bear", 0),
@@ -87,7 +87,7 @@ fn steps_change_counts_and_refuse_what_isnt_there() {
         DeckOp::Move { from: Part::Main, to: Part::Main, card: "ALP:bear".into(), count: None },
     ];
     for op in bad {
-        assert!(op.apply(&mut deck.clone()).is_err(), "{op:?}");
+        assert!(op.apply(&mut deck.clone(), &BTreeMap::new()).is_err(), "{op:?}");
     }
 }
 
@@ -296,4 +296,31 @@ fn a_link_is_never_written_through() {
     assert_eq!(std::fs::read_to_string(outside.join("Stolen.toml")).unwrap(), DRAGGED);
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 2, "nothing made there");
     assert!(library.deck(&key).is_ok());
+}
+
+/// A sort is what the deck builder's dropdown makes of the same deck, from
+/// columns and from free, and undone to the byte.
+#[test]
+fn a_sort_is_the_deck_builders_and_undoes() {
+    let (_dir, library, key) = library();
+    let cards = Pool::load_unstamped(&library.sets().0, &["ALP".into(), "BET".into()]);
+    for (part, sort) in [
+        (Part::Main, Sort::Cost),
+        (Part::Main, Sort::Color),
+        (Part::Main, Sort::Free),
+        (Part::Sideboard, Sort::Custom),
+        (Part::Sideboard, Sort::Cost),
+    ] {
+        let mut sorted = library.deck(&key).unwrap();
+        sorted.sort_area(part, sort, &cards.cards);
+        let done = library.apply(&[edit(&key, vec![DeckOp::Sort { part, sort }])]).unwrap();
+        assert_eq!(done, [Done::Updated { file: deck_rel(&key), before: DRAGGED.into() }]);
+        assert_eq!(library.deck(&key).unwrap().to_toml(), sorted.to_toml(), "{part:?} {sort:?}");
+        let (_, left) = library.undo(&done);
+        assert_eq!((text(&library, &key), left), (DRAGGED.to_owned(), Vec::new()));
+    }
+    // As it is already: nothing is written.
+    let by_cost = || edit(&key, vec![DeckOp::Sort { part: Part::Main, sort: Sort::Cost }]);
+    library.apply(&[by_cost()]).unwrap();
+    assert_eq!(library.apply(&[by_cost()]).unwrap(), []);
 }

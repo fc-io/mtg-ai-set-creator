@@ -13,6 +13,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • move 2 Shock to the sideboard / move all Shock to interest\n\
 • set mountain to 12 (basic lands)\n\
 • rename it to Fire / duplicate it as Fire copy / archive it / notes: Curve out.\n\
+• sort by mana value / sort the sideboard by color / sortera efter mana\n\
 • flag it: Too slow? / clear the flag\n\
 • several at once, separated by ;";
 
@@ -38,7 +39,15 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
         ));
     }
     let block = json!({ "actions": actions });
-    actions::parse_reply(context, &format!("Done.\n```actions\n{block}\n```"))
+    let mut reply = actions::parse_reply(context, &format!("Done.\n```actions\n{block}\n```"));
+    // Nothing was: the deck is as asked already, which it says.
+    if reply.actions.is_empty()
+        && reply.errors.is_empty()
+        && let Some(said) = reply.text.strip_prefix("Done.\n\n")
+    {
+        reply.text = said.to_owned();
+    }
+    reply
 }
 
 /// What comes after `start` in `text`, any case.
@@ -98,7 +107,10 @@ fn action(text: &str) -> Option<Value> {
     if after(text, "archive it").is_some() {
         return Some(json!({"type": "archive_deck"}));
     }
-    after(text, "notes:").map(|notes| json!({"type": "set_deck_notes", "notes": notes}))
+    if let Some(notes) = after(text, "notes:") {
+        return Some(json!({"type": "set_deck_notes", "notes": notes}));
+    }
+    super::sorting::request(text)
 }
 
 /// Basic lands for each deck the repair round says is too small.

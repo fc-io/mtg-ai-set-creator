@@ -37,6 +37,18 @@ pub const MAX_SIDEBOARD: usize = 15;
 pub const MAX_COUNT: u32 = 250;
 /// The longest name a deck is given when it is made or renamed, in bytes.
 pub const MAX_NAME: usize = 200;
+
+/// The deck's name in one typed as its file's: `test` of `test.toml`, in
+/// any case and however often, trimmed. The file gets the ending itself.
+pub fn without_ending(name: &str) -> &str {
+    let mut name = name.trim();
+    while let Some(at) = name.len().checked_sub(".toml".len())
+        && name.get(at..).is_some_and(|end| end.eq_ignore_ascii_case(".toml"))
+    {
+        name = name[..at].trim_end();
+    }
+    name
+}
 pub(crate) const MAX_LINES: usize = 500;
 
 const HEADER: &str = "# A constructed deck for Play Mode. Each line is a count and a card: its set's\n# code and its id, its file name in card/ without .toml (2 SWE:shock). main is\n# the main deck, interest the cards of interest. [basics] are ordinary lands.\n";

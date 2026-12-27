@@ -193,7 +193,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = format!("{} copy", self.deck_name(&key));
+        let name = format!("{} copy", card::decks::without_ending(&self.deck_name(&key)));
         let hint = "The copy goes beside the deck, in its folder";
         self.ask_name(
             "Duplicate deck: the copy's name?".into(),

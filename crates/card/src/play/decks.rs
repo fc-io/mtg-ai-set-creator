@@ -126,9 +126,10 @@ fn stem_part(key: &str) -> &str {
     files::base_of(key)
 }
 
-/// A deck name as given: trimmed, not empty, not overlong.
+/// A deck name as given: trimmed, without a file's ending
+/// ([`files::without_ending`]), not empty, not overlong.
 pub(super) fn clean_name(name: &str) -> Result<String> {
-    let name = name.trim();
+    let name = files::without_ending(name);
     ensure!(!name.is_empty(), "A deck needs a name.");
     Ok(name[..name.floor_char_boundary(MAX_NAME)].to_owned())
 }

@@ -14,6 +14,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
+use card::decks::{DeckFile, Part};
 use card::play::{Done, PlayChange, collection_of_rel, key_of_rel};
 
 use super::*;
@@ -113,6 +114,7 @@ impl Workspace {
             Err(halted) => (halted.done, Some(halted.error)),
         };
         self.follow_play(&done, window, cx);
+        self.step_sorts(&library, &done, false);
         let root = library.root().to_path_buf();
         let applied: Vec<Applied> = done.iter().map(|done| chip(&root, done)).collect();
         self.show_made(&done, window, cx);
@@ -205,6 +207,39 @@ impl Workspace {
         Ok(now)
     }
 
+    /// A deck an answer only laid out otherwise (its cards the same) has
+    /// that as a step of its own undo, as a sort picked in its preview;
+    /// `undoing` the answer takes that step back while it is the last. Any
+    /// other change of an answer's ends the deck's steps (`card::steps`).
+    fn step_sorts(&mut self, library: &Library, done: &[Done], undoing: bool) {
+        let Some(constructed) = self.constructed.as_mut() else { return };
+        for done in done {
+            let Done::Updated { file, before } = done else { continue };
+            let Some(key) = key_of_rel(file) else { continue };
+            let (Ok(before), Ok(after)) = (DeckFile::parse(before), library.deck(&key)) else { continue };
+            let held = |deck: &DeckFile| {
+                Part::ALL.map(|part| {
+                    let mut lines = deck.list_text(part).to_vec();
+                    lines.sort();
+                    (lines, deck.basics_of(part))
+                })
+            };
+            let (from, to) = (before.cards(), after.cards());
+            if from == to || held(&before) != held(&after) {
+                continue;
+            }
+            let mut steps = constructed.steps.entry(key).or_default().borrow_mut();
+            if !undoing {
+                steps.did(from, to);
+                continue;
+            }
+            let mut back = steps.clone();
+            if back.undo(&from) == Some(to) {
+                *steps = back;
+            }
+        }
+    }
+
     /// The tabs, previews and tree after `done` was written.
     fn follow_play(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
         for done in done {
@@ -271,6 +306,7 @@ impl Workspace {
         let done: Vec<Done> = applied.iter().filter_map(|chip| done_of(library.root(), chip)).collect();
         let (undone, left) = library.undo(&done);
         self.follow_play(&undone, window, cx);
+        self.step_sorts(&library, &undone, true);
         if !left.is_empty() {
             self.notice = Some(left.join(". ").into());
         }

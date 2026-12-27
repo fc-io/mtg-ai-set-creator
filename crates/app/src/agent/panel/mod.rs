@@ -551,6 +551,7 @@ impl AgentPanel {
                 .text_color(colors.text_muted)
                 .cursor_pointer()
                 .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                .debug_selector(move || format!("agent-undo {ix}"))
                 .child("↶ Undo this reply")
                 .on_click(cx.listener(move |this, _, window, cx| this.undo(ix, window, cx)))
                 .into_any_element()

@@ -23,11 +23,15 @@
 mod actions;
 mod agent;
 #[cfg(test)]
+mod agent_sort_tests;
+#[cfg(test)]
 mod agent_tests;
 #[cfg(test)]
 mod card_select_tests;
 #[cfg(test)]
 mod card_steps_tests;
+#[cfg(test)]
+mod deck_names_tests;
 mod dialog;
 #[cfg(test)]
 mod folder_tests;
