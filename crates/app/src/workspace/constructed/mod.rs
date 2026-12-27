@@ -171,6 +171,8 @@ impl Workspace {
     fn open_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
         self.lock.opened_library();
+        let sets = self.constructed.iter().flat_map(|c| c.sets.list().iter().map(|set| set.path.clone())).collect();
+        self.mend_magic_art(sets, cx);
         self.expanded = match session::saved_expanded(&root) {
             Some(folders) => folders,
             // Every format open, as the editor opens `card/`.

@@ -32,6 +32,14 @@ fn text(value: &Option<String>) -> Option<String> {
     value.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
 }
 
+/// Flavor text without the marks Scryfall puts around a stressed word
+/// (`*need*`), which are not on the card.
+fn without_emphasis(text: &str) -> String {
+    let parts: Vec<&str> = text.split('*').collect();
+    // Only marks in pairs: a lone one is the text's own.
+    if parts.len() % 2 == 1 { parts.concat() } else { text.to_owned() }
+}
+
 /// The frame color for a face without a mana cost to tell it: its colors
 /// (a transformed side's, Dryad Arbor's).
 fn color(face: &CardFace) -> Option<String> {
@@ -69,7 +77,7 @@ fn front(face: &CardFace) -> Card {
         color: color(face),
         type_line: text(&face.type_line),
         rules_text: text(&face.oracle_text),
-        flavor_text: text(&face.flavor_text),
+        flavor_text: text(&face.flavor_text).map(|text| without_emphasis(&text)),
         power: text(&face.power),
         toughness: text(&face.toughness),
         loyalty: text(&face.loyalty),

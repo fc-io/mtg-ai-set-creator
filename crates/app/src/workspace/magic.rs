@@ -420,8 +420,20 @@ impl Workspace {
         self.show_magic_sets(format, Some(key), wanted, window, cx);
     }
 
+    /// Art of Magic sets under a name its card doesn't find, renamed, in the
+    /// background.
+    pub(super) fn mend_magic_art(&mut self, roots: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        cx.background_spawn(async move {
+            for root in roots {
+                crate::magic_set::download::mend_art_names(&root);
+            }
+        })
+        .detach();
+    }
+
     /// Goes on with the art of the set just opened, when it was cut short.
     pub(super) fn resume_magic_art(&mut self, root: &Path, cx: &mut Context<Self>) {
+        self.mend_magic_art(vec![root.to_path_buf()], cx);
         if crate::magic_set::download::was_cut_short(root) {
             jobs(cx).update(cx, |jobs, cx| jobs.resume(root, cx));
         }

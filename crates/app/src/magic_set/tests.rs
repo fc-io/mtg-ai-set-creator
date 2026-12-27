@@ -288,3 +288,44 @@ fn an_update_adds_only_new_cards_and_leaves_the_persons_changes() {
     // Again: nothing more.
     assert_eq!(download::update(&fake, &root, &info, &Progress::default()).unwrap().notes, Vec::<String>::new());
 }
+
+/// The cards of the set in `root` that find no art.
+fn without_art(root: &Path) -> Vec<String> {
+    let cards = card::project::card_files(root).into_iter();
+    let cards = cards.map(|path| card::Card::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap());
+    cards.filter(|card| card::art_versions::card_versions(root, card).is_empty()).map(|card| card.name).collect()
+}
+
+#[test]
+fn every_card_finds_its_art_whatever_is_in_its_name() {
+    // Names of Duskmourn's and others that a file's name can't have.
+    let names = &[
+        "Dollmaker's Shop",
+        "Attack-in-the-Box",
+        "Zimone, All-Questioning",
+        "Don't Make a Sound",
+        "Lim-Dûl's Vault",
+        "Jötun Grunt",
+        "Borrowing 100,000 Arrows",
+        "+2 Mace",
+        "Kongming, \"Sleeping Dragon\"",
+        "Who // What",
+        "Opt",
+    ][..];
+    let fake = Fake::new(&[("all", "All Names", "expansion", "2020-01-01", names)]);
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    let dir = tempfile::tempdir().unwrap();
+    let root = download::add_text(&fake, &info, "ALL", dir.path(), &Progress::default()).unwrap().root;
+    assert_eq!(without_art(&root).len(), names.len());
+    assert_eq!(download::fetch_art(&fake, &root, &Progress::default()).unwrap(), 0);
+    assert_eq!(without_art(&root), Vec::<String>::new());
+    assert_eq!(download::mend_art_names(&root), 0);
+
+    // A set from before, its art by the cards' slugs.
+    let art = card::folders::art_dir(&root);
+    let shop = files(&art).into_iter().find(|file| file.starts_with("Dollmaker")).unwrap();
+    std::fs::rename(art.join(shop), art.join("dollmaker_s_shop.jpg")).unwrap();
+    assert_eq!(without_art(&root), ["Dollmaker's Shop"]);
+    assert_eq!(download::mend_art_names(&root), 1);
+    assert_eq!(without_art(&root), Vec::<String>::new());
+}

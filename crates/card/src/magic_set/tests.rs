@@ -239,3 +239,14 @@ fn a_real_card_isnt_asked_for_an_art_prompt() {
     assert!(asked(&SetMeta::default()));
     assert!(!asked(&set_meta(&info("msc", "2026"), "MSC")));
 }
+
+#[test]
+fn flavor_text_is_without_scryfalls_marks() {
+    let flavor = |text: &str| {
+        let whole = scryfall::CardFace { name: "A".into(), flavor_text: Some(text.into()), ..Default::default() };
+        let card = ScryCard { whole, layout: "normal".into(), ..Default::default() };
+        mapped(&[card]).remove(0).card.flavor_text.unwrap()
+    };
+    assert_eq!(flavor("We don't *need* to. *Really.*"), "We don't need to. Really.");
+    assert_eq!(flavor("A lone * stays"), "A lone * stays");
+}

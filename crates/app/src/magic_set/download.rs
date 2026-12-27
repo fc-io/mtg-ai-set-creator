@@ -399,7 +399,7 @@ pub fn fetch_art(source: &dyn Source, root: &Path, progress: &Progress) -> Resul
             // A card renamed or taken away meanwhile, or given art by the
             // person, needs none.
             let card = card::Card::from_toml(&card::platform::read_text(path).ok()?).ok()?;
-            Some(card::project::slug(&card.face(art.face)?.name))
+            Some(art_name(&card.face(art.face)?.name))
         });
         let result = match &name {
             None => Ok(()),
@@ -429,6 +429,41 @@ pub fn fetch_art(source: &dyn Source, root: &Path, progress: &Progress) -> Resul
     }
     save_left(root, &failed, false)?;
     Ok(failed.len())
+}
+
+/// The name of the art file by which a card called `name` finds it: its
+/// slug, or where that isn't found by the name (an apostrophe or a hyphen
+/// is no letter between two words there: `dollmaker_s_shop`), its letters
+/// (`Dollmakers Shop`).
+fn art_name(name: &str) -> String {
+    let slug = card::project::slug(name);
+    let keys = card::art_match::name_keys(name);
+    match keys.contains(&card::art_match::art_key(&slug).0) {
+        true => slug,
+        false => card::art_match::clean_name(name),
+    }
+}
+
+/// Gives the art of the set in `root` that its cards don't find the names
+/// they do: sets added before [`art_name`] had it by their slugs. How many.
+pub fn mend_art_names(root: &Path) -> usize {
+    if !magic_set::is_real(root) {
+        return 0;
+    }
+    let dir = card::folders::art_dir(root);
+    let cards = card::project::card_files(root).into_iter();
+    let cards = cards.filter_map(|path| card::Card::from_toml(&card::platform::read_text(&path).ok()?).ok());
+    let mut mended = 0;
+    for name in cards.flat_map(|card| card.face_names().into_iter().map(str::to_owned).collect::<Vec<_>>()) {
+        let (old, new) = (card::project::slug(&name), art_name(&name));
+        for ext in ["jpg", "png", "webp"].into_iter().filter(|_| old != new) {
+            let (from, to) = (dir.join(format!("{old}.{ext}")), dir.join(format!("{new}.{ext}")));
+            if from.is_file() && !to.exists() && std::fs::rename(&from, &to).is_ok() {
+                mended += 1;
+            }
+        }
+    }
+    mended
 }
 
 /// Puts the image at `url` in `card art/` as `name`'s, by which the card
