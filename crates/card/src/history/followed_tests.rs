@@ -86,3 +86,41 @@ fn a_new_deck_in_the_step_that_archived_another_isnt_that_one() {
     library.commit(Some("Agent: swapped them")).unwrap();
     assert_eq!(versions(&library, "F/Birds"), ["Agent: swapped them"]);
 }
+
+#[test]
+fn a_folders_decks_bring_their_versions_to_another_format_and_back() {
+    let (_dir, library) = library();
+    let mut decks = Vec::new();
+    // One name in two folders of the one that moves.
+    for (dir, card) in [("Aggro", "4 SWE:shock"), ("Aggro/Red", "4 SWE:bolt")] {
+        let key = library.new_deck_in("F", dir, "Burn").unwrap();
+        let deck = DeckFile { name: "Burn".into(), main: vec![card.into()], ..DeckFile::default() };
+        library.save_deck_and_commit(&key, &deck).unwrap();
+        decks.push(deck);
+    }
+    let out = library.move_into("F/Aggro", true, "G/").unwrap().unwrap();
+    assert_eq!(out.to, "G/Aggro");
+    let own = ["Save deck Burn", "Create deck Burn"];
+    let there = |key: &str, moves: &[&str]| {
+        assert_eq!(versions(&library, key), [moves, &own].concat(), "{key}");
+    };
+    there("G/Aggro/Burn", &["Move folder Aggro to format G"]);
+    there("G/Aggro/Red/Burn", &["Move folder Aggro to format G"]);
+    // Each with its own text of before, not the other's.
+    for (key, deck) in ["G/Aggro/Burn", "G/Aggro/Red/Burn"].into_iter().zip(&decks) {
+        let (history, file) = of(&library, key);
+        let logs = history.file_versions(&mut FileLogs::default(), &[(file.clone(), 50)]);
+        let saved = history.version_at(&logs[0].log[1].id, &file).unwrap().unwrap();
+        assert_eq!(DeckFile::parse(&String::from_utf8(saved).unwrap()).unwrap(), *deck, "{key}");
+    }
+    // Archived there and restored, then back where they were.
+    let id = library.archive_folder("G/Aggro").unwrap().unwrap();
+    library.restore(&id).unwrap();
+    library.move_into("G/Aggro", true, "F/").unwrap();
+    for (key, deck) in ["F/Aggro/Burn", "F/Aggro/Red/Burn"].into_iter().zip(&decks) {
+        assert_eq!(library.deck(key).unwrap(), *deck);
+        let log = versions(&library, key);
+        assert!(log[0] == "Move folder Aggro to format F" && log.ends_with(&own.map(String::from)), "{key}: {log:?}");
+    }
+    assert!(library.pending().unwrap().is_empty());
+}
