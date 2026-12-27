@@ -313,14 +313,14 @@ fn a_sort_is_the_deck_builders_and_undoes() {
     ] {
         let mut sorted = library.deck(&key).unwrap();
         sorted.sort_area(part, sort, &cards.cards);
-        let done = library.apply(&[edit(&key, vec![DeckOp::Sort { part, sort }])]).unwrap();
+        let done = library.apply(&[edit(&key, vec![DeckOp::Sort { part, sort, across: None }])]).unwrap();
         assert_eq!(done, [Done::Updated { file: deck_rel(&key), before: DRAGGED.into() }]);
         assert_eq!(library.deck(&key).unwrap().to_toml(), sorted.to_toml(), "{part:?} {sort:?}");
         let (_, left) = library.undo(&done);
         assert_eq!((text(&library, &key), left), (DRAGGED.to_owned(), Vec::new()));
     }
     // As it is already: nothing is written.
-    let by_cost = || edit(&key, vec![DeckOp::Sort { part: Part::Main, sort: Sort::Cost }]);
+    let by_cost = || edit(&key, vec![DeckOp::Sort { part: Part::Main, sort: Sort::Cost, across: None }]);
     library.apply(&[by_cost()]).unwrap();
     assert_eq!(library.apply(&[by_cost()]).unwrap(), []);
 }

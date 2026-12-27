@@ -152,3 +152,34 @@ fn a_closed_deck_is_sorted_and_undone_once_open(cx: &mut TestAppContext) {
     press(&view, "secondary-z", cx);
     assert!(shown(&view, cx).cards() == before.cards());
 }
+
+/// In a window so narrow that the columns wrap, Free and Columns take the
+/// cards up where they show, as the dropdown's do.
+#[gpui_kit::test]
+fn free_and_columns_start_from_what_the_window_shows(cx: &mut TestAppContext) {
+    let (_dir, library) = arranged();
+    let mut deck = library.deck(KEY).unwrap();
+    let text = deck.to_toml().replace("main = [", "main = [\n    \"1 \\\"One\\\"\",\n    \"1 BET:owl\",");
+    deck = DeckFile::parse(&text).unwrap();
+    let cards = Default::default();
+    deck.sort_area(Part::Main, Sort::Color, &cards);
+    library.save_deck(KEY, &deck).unwrap();
+    let (view, cx) = window(cx, &library);
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(1000.)));
+    view.update_in(cx, |this, window, cx| this.open_deck(KEY, window, cx));
+    settle(cx);
+    for (item, words, sort) in [(3, "free", Sort::Free), (2, "columns", Sort::Custom)] {
+        let before = shown(&view, cx);
+        pick_sort(cx, "main", item);
+        let by_hand = shown(&view, cx);
+        assert_eq!(by_hand.layout.main.sort, sort);
+        press(&view, "secondary-z", cx);
+        save(cx);
+        assert!(shown(&view, cx).cards() == before.cards());
+        ask(&view, &format!("sort it as {words}"), cx);
+        let now = shown(&view, cx);
+        assert_eq!(now.to_toml(), by_hand.to_toml(), "{words}");
+        press(&view, "secondary-z", cx);
+        save(cx);
+    }
+}

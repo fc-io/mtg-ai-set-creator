@@ -15,7 +15,7 @@
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
 use card::decks::{DeckFile, Part};
-use card::play::{Done, PlayChange, collection_of_rel, key_of_rel};
+use card::play::{DeckOp, Done, PlayChange, collection_of_rel, key_of_rel};
 
 use super::*;
 use crate::agent::play::written::{self, back_of, chip, done_of, redo_one};
@@ -116,6 +116,16 @@ impl Workspace {
         }
         let library = self.library().cloned().context("There is no Play library.")?;
         self.settle_decks(&mut changes, cx).map_err(|err| err.context("nothing of it was written"))?;
+        // A sort of an open deck starts from what its preview shows.
+        for change in &mut changes {
+            let PlayChange::EditDeck { key, ops, .. } = change else { continue };
+            let Some(view) = self.open_deck_view(key) else { continue };
+            for op in ops {
+                if let DeckOp::Sort { part, sort, across } = op {
+                    *across = view.read(cx).sort_across(*part, *sort);
+                }
+            }
+        }
         let (done, error) = match library.apply(&changes) {
             Ok(done) => (done, None),
             Err(halted) if halted.done.is_empty() => return Err(halted.error.context("nothing of it was written")),

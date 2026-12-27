@@ -64,10 +64,13 @@ pub enum DeckOp {
         count: Option<u32>,
     },
     /// Lays the part out by `sort`, as the deck builder's Sort dropdown
-    /// does ([`DeckFile::sort_area`]).
+    /// does ([`DeckFile::sort_area_across`]): `across`, the columns the
+    /// part is drawn with, when it is.
     Sort {
         part: Part,
         sort: Sort,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        across: Option<usize>,
     },
     Notes {
         text: String,
@@ -131,8 +134,8 @@ impl DeckOp {
                 set_slot(deck, *from, &slot_of(card), card, left)?;
                 set_slot(deck, *to, &slot_of(card), card, there)
             }
-            DeckOp::Sort { part, sort } => {
-                deck.sort_area(*part, *sort, cards);
+            DeckOp::Sort { part, sort, across } => {
+                deck.sort_area_across(*part, *sort, *across, cards);
                 Ok(())
             }
             DeckOp::Notes { text } => {

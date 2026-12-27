@@ -123,15 +123,20 @@ impl DeckView {
         Ok(())
     }
 
+    /// The columns `part` is drawn with, for sorting it by `sort`: arranged
+    /// by hand it keeps the rows it is drawn in; free, its cards start
+    /// where they show, within the section. None before it was drawn.
+    pub(crate) fn sort_across(&self, part: Part, sort: Sort) -> Option<usize> {
+        self.across.get(&part).map(|&(columns, points)| match sort {
+            Sort::Free => ((points + 10.) / card::decks::FREE_STEP.0).floor().max(1.) as usize,
+            _ => columns,
+        })
+    }
+
     pub(crate) fn sort_area(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
         // A section sorted has the same copies: they stay selected.
         let selecting = std::mem::take(&mut self.selecting);
-        // Arranged by hand it keeps the rows it is drawn in; free, its cards
-        // start where they show, within the section.
-        let across = self.across.get(&part).map(|&(columns, points)| match sort {
-            Sort::Free => ((points + 10.) / card::decks::FREE_STEP.0).floor().max(1.) as usize,
-            _ => columns,
-        });
+        let across = self.sort_across(part, sort);
         let result = self.edit(cx, |deck, cards| {
             deck.sort_area_across(part, sort, across, cards);
             Ok(())

@@ -536,7 +536,7 @@ impl Desk<'_> {
             }
             return;
         }
-        self.make(at, DeckOp::Sort { part, sort });
+        self.make(at, DeckOp::Sort { part, sort, across: None });
     }
 
     /// Makes `op` on the deck at `at`; one that can't be made is refused.
