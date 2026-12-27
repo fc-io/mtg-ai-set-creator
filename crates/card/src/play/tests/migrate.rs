@@ -54,12 +54,17 @@ fn opening_an_old_library_moves_its_decks_into_a_format_of_its_pool() {
     assert_eq!((sets.list().len(), sets.limited().map(|s| s.code.as_str())), (3, Some("SWE")));
 
     // One step of the history, with every file it moved.
-    assert_eq!(messages(&library)[0], "Move the constructed decks into format SWE + NOR");
+    assert_eq!(messages(&library)[1], "Move the constructed decks into format SWE + NOR");
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
-    let files = last_files(&library.history().unwrap());
+    let files = library.history().unwrap().log(1, 1).unwrap().remove(0).files;
     for file in ["decks/burn.toml", "formats/SWE + NOR/decks/burn.toml", "formats/SWE + NOR/format.toml", SETS_FILE] {
         assert!(files.iter().any(|(_, f)| f == file), "{file} in {files:?}");
     }
+
+    // From then on the format has its own, with the decks' versions from
+    // before formats.
+    let log = messages_in(&library, "SWE + NOR");
+    assert_eq!(log, ["Move the constructed decks into format SWE + NOR", "Old library"]);
 
     // The deck plays as before: its contents become the game's.
     let seat = |name: &str| ConstructedSeat {

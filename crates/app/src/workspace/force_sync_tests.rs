@@ -59,7 +59,7 @@ fn the_menu_item_is_enabled_only_while_a_conflict_waits(cx: &mut TestAppContext)
 
     // Run anyway (the banner, the Resolve page): no merge state, so it
     // says why instead of opening the confirmation.
-    workspace.update(cx, |this, cx| this.open_force_sync(cx));
+    workspace.update(cx, |this, cx| this.open_force_sync(&this.root(cx), cx));
     workspace.read_with(cx, |this, _| {
         assert!(this.sync.force.is_none());
         assert!(this.notice.as_ref().is_some_and(|notice| notice.contains("none is waiting")));
@@ -77,7 +77,7 @@ fn the_sync_status_says_a_folder_is_kept_here(cx: &mut TestAppContext) {
     });
     let words = |cx: &mut gpui_kit::VisualTestContext| {
         workspace.read_with(cx, |this, cx| {
-            let (label, _, tip) = this.sync_status_words(cx);
+            let (label, _, tip) = this.sync_status_words(&this.root(cx), cx);
             (label, tip)
         })
     };

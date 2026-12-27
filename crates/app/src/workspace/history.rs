@@ -20,6 +20,7 @@ use card::history::{self, History};
 use card::project as files;
 use gpui_kit::*;
 
+use super::histories::InHistory;
 use super::{TabItem, Workspace};
 use crate::agent::Applied;
 
@@ -164,7 +165,13 @@ impl Workspace {
             if let Err(err) = task.await {
                 eprintln!("mtg-ai-set-creator: the Play library's history: {err:#}");
             }
-            this.update(cx, |this, cx| this.sync_history(cx)).ok();
+            this.update(cx, |this, cx| {
+                this.sync_history(cx);
+                for root in this.sync_roots(cx) {
+                    this.refresh_sync_status(&root, cx);
+                }
+            })
+            .ok();
         })
         .detach();
     }
@@ -261,11 +268,14 @@ impl Workspace {
         self.history_first_change = None;
         let Some(history) = self.history.clone() else { return true };
         if let Some(library) = self.library() {
-            let recorded = library.commit(None);
-            if let Err(err) = &recorded {
-                self.notice = Some(format!("Couldn't {what}: the changes since couldn't be recorded: {err:#}").into());
-            }
-            return recorded.is_ok();
+            let left = library.commit(None).and_then(|_| super::histories::unrecorded(library, files));
+            let why = match left {
+                Ok(None) => return true,
+                Ok(Some(why)) => format!("{why}, so the changes since couldn't be recorded"),
+                Err(err) => format!("the changes since couldn't be recorded: {err:#}"),
+            };
+            self.notice = Some(format!("Couldn't {what}: {why}").into());
+            return false;
         }
         let (message, agent, pending) = self.with_agent(None, None);
         let recorded = commit_waiting(&history, message.as_deref(), agent.as_ref());
@@ -300,7 +310,7 @@ impl Workspace {
         if !recorded || self.history.is_none() {
             return;
         }
-        self.github_edited(cx);
+        self.github_edited(root, cx);
         let now = Instant::now();
         let first = *self.history_first_change.get_or_insert(now);
         let wait = history::commit_due(first, now).saturating_duration_since(now);
@@ -317,38 +327,50 @@ impl Workspace {
     /// Lists each text tab's versions (in the background): as many as the
     /// tab asks for, and whether there are more.
     pub(super) fn sync_history(&mut self, cx: &mut Context<Self>) {
-        let Some(history) = self.history.clone() else { return };
+        let Some(histories) = self.histories(cx) else { return };
         let root = self.root(cx);
-        let tabs: Vec<(Entity<crate::card_tab::CardTab>, String, usize)> = self
+        let tabs: Vec<(Entity<crate::card_tab::CardTab>, PathBuf, usize)> = self
             .all_items()
             .filter_map(|tab| match tab {
                 TabItem::Card(tab) => {
                     let tab_ref = tab.read(cx);
-                    let path = super::archive::relative(&root, tab_ref.path())?;
-                    Some((tab.clone(), path, tab_ref.history_limit()))
+                    super::archive::relative(&root, tab_ref.path())?;
+                    Some((tab.clone(), tab_ref.path().to_path_buf(), tab_ref.history_limit()))
                 }
                 _ => None,
             })
             .collect();
-        let files: Vec<(String, usize)> = tabs.iter().map(|(_, file, limit)| (file.clone(), *limit + 1)).collect();
+        let files: Vec<(PathBuf, usize)> = tabs.iter().map(|(_, path, limit)| (path.clone(), *limit + 1)).collect();
         let kept = self.history_logs.clone();
         // With each file's count of versions and whether it changed since
         // the last (one `git status` for them all). A file's versions are
         // read again only when the history may have changed them: opening a
         // tab reads its own, a commit those of the files it changed.
         let logs = cx.background_spawn(async move {
-            let history = history.lock().ok()?;
-            let names: Vec<String> = files.iter().map(|(file, _)| file.clone()).collect();
-            let uncommitted = history.uncommitted(&names).unwrap_or_default();
-            let mut kept = kept.lock().ok()?;
-            Some(
-                history
-                    .file_versions(&mut kept, &files)
-                    .into_iter()
-                    .zip(&names)
-                    .map(|(versions, file)| (versions.log, versions.count, uncommitted.contains(file)))
-                    .collect::<Vec<_>>(),
-            )
+            // One reading for each history the files are in.
+            let mut logs = vec![Default::default(); files.len()];
+            type Asked = Vec<(usize, (String, usize))>;
+            let mut by_history: Vec<(InHistory, Asked)> = Vec::new();
+            for (ix, (path, limit)) in files.iter().enumerate() {
+                let Some(at) = histories.of(path) else { continue };
+                let entry = (ix, (at.file.clone(), *limit));
+                match by_history.iter_mut().find(|(known, _)| known.root == at.root) {
+                    Some((_, files)) => files.push(entry),
+                    None => by_history.push((at, vec![entry])),
+                }
+            }
+            for (at, files) in by_history {
+                let history = at.history.lock().ok()?;
+                let (places, files): (Vec<usize>, Vec<(String, usize)>) = files.into_iter().unzip();
+                let names: Vec<String> = files.iter().map(|(file, _)| file.clone()).collect();
+                let uncommitted = history.uncommitted(&names).unwrap_or_default();
+                let mut kept = kept.lock().ok()?;
+                let versions = history.file_versions(kept.entry(at.root).or_default(), &files);
+                for ((ix, versions), file) in places.into_iter().zip(versions).zip(&names) {
+                    logs[ix] = (versions.log, versions.count, uncommitted.contains(file));
+                }
+            }
+            Some(logs)
         });
         cx.spawn(async move |_, cx| {
             let Some(logs) = logs.await else { return };
@@ -364,8 +386,8 @@ impl Workspace {
     /// Loads the text of `tab`'s file at commit `id` into the tab, for its
     /// History view's diff.
     pub(super) fn load_version(&mut self, tab: Entity<crate::card_tab::CardTab>, id: &str, cx: &mut Context<Self>) {
-        let Some(history) = self.history.clone() else { return };
-        let Some(file) = super::archive::relative(&self.root(cx), tab.read(cx).path()) else { return };
+        let Some(histories) = self.histories(cx) else { return };
+        let path = tab.read(cx).path().to_path_buf();
         let id = id.to_string();
         let task = cx.background_spawn({
             let id = id.clone();
@@ -373,6 +395,7 @@ impl Workspace {
                 // A copy, unlocked: in a set opened from GitHub (a partial
                 // clone) an old version may come from GitHub now, and
                 // commits mustn't wait for it.
+                let InHistory { history, file, .. } = histories.of(&path)?;
                 let history = history.lock().ok()?.clone();
                 Some(
                     history.version_at(&id, &file).map(|bytes| bytes.map(|b| String::from_utf8_lossy(&b).into_owned())),
@@ -392,7 +415,7 @@ impl Workspace {
     /// Puts the file at `path` back as commit `id` had it; the restore is
     /// a commit of its own.
     pub(super) fn restore_version(&mut self, path: &Path, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(history) = self.history.clone() else { return };
+        let Some(histories) = self.histories(cx) else { return };
         let root = self.root(cx);
         let Some(file) = card::paths::try_rel(&root, path) else {
             return;
@@ -404,7 +427,8 @@ impl Workspace {
             return;
         }
         // Shown in History first, so here already in a partial clone.
-        let old = match history.lock().ok().map(|history| history.version_at(id, &file)) {
+        let at = histories.of(path);
+        let old = match at.and_then(|at| at.history.lock().ok().map(|history| history.version_at(id, &at.file))) {
             Some(Err(err)) => {
                 self.notice = Some(format!("Couldn't restore {file}: {err:#}").into());
                 cx.notify();

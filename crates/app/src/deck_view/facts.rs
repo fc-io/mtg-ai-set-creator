@@ -74,7 +74,7 @@ impl DeckFacts {
                 facts.colors[color as usize] += n;
             }
         }
-        facts.hints = card::play::DeckSummary::of(key, deck, sets, pool).hints;
+        facts.hints = card::play::DeckSummary::in_format(key, deck, sets, pool, format).hints;
         if let Some(format) = format {
             let names = |key: &str| pool.get(key).map(|card| card.name.clone());
             facts.illegal = card::play::legality(deck, format, names);
@@ -88,6 +88,13 @@ impl DeckView {
     pub(crate) fn facts(&self) -> Option<DeckFacts> {
         let open = self.open.as_ref()?;
         Some(DeckFacts::of(&open.stem, &open.deck, &self.sets, &self.pool, self.format.as_ref()))
+    }
+
+    /// The sets the open deck names that aren't on this computer, by name.
+    pub(crate) fn missing_sets(&self) -> Vec<String> {
+        let Some(open) = self.open.as_ref() else { return Vec::new() };
+        let unknown = Format::default();
+        self.format.as_ref().unwrap_or(&unknown).missing_sets(&open.deck, &self.sets)
     }
 
     /// The view's width: its tab's room for it (the window's before the
@@ -126,6 +133,19 @@ impl DeckView {
                 line = line.child(button(cx, "restore-open", "Restore", false, |v, cx| v.restore_open(cx)).flex_none());
             }
             all = all.child(line);
+        }
+        // Someone else's format, or a set that moved: its cards can't be
+        // drawn, and stay in the deck.
+        let missing = self.missing_sets();
+        if !missing.is_empty() {
+            let sets = missing.join(", ");
+            let text = match missing.len() {
+                1 => format!("The set {sets} isn't on this computer. Its cards stay in the deck."),
+                _ => format!("Sets that aren't on this computer: {sets}. Their cards stay in the deck."),
+            };
+            let warn: Hsla = rgb(0xdec184).into();
+            let text = div().flex_1().min_w_0().text_color(warn).child(text);
+            all = all.child(line().debug_selector(|| "deck-missing-sets".into()).child(text));
         }
         all
     }
@@ -335,7 +355,7 @@ impl DeckView {
                 }
                 Slot::Card(key) => card::decks::split_key(key)
                     .and_then(|(code, _)| self.sets.get(code))
-                    .map_or_else(|| "Not in the pool".to_owned(), |set| set.label()),
+                    .map_or_else(|| self.why_missing(key), |set| set.label()),
                 Slot::Basic(_) => "Basic land, added".to_owned(),
             };
             info = info.child(note(set, cx));

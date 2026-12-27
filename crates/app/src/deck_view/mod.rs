@@ -51,11 +51,12 @@ pub(crate) mod area;
 mod facts;
 pub(crate) use facts::DeckFacts;
 mod menu;
+mod missing_card;
 mod saving;
 #[cfg(feature = "screenshot")]
 mod script;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// How long after the last edit the deck file is written.
 const SAVE_DELAY: Duration = Duration::from_millis(500);

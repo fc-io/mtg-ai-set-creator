@@ -660,7 +660,9 @@ Help
         // And Constructed's own commands, on a deck.
         let deck = Scope { deck: true, format: true, ..Scope::default() };
         let constructed = MenuState { constructed: Some(false), scope: deck, ..MenuState::default() };
-        let states = [creature_tab(), everything, constructed];
+        let remote = Some("https://github.com/fc-io/nordic.git".into());
+        let shared_format = MenuState { remote, conflicts: true, ..constructed.clone() };
+        let states = [creature_tab(), everything, constructed, shared_format];
         let trees: Vec<_> = states.iter().map(tree).collect();
         for command in COMMANDS {
             let Some(spot) = command.menu else { continue };

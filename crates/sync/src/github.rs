@@ -7,6 +7,8 @@
 use anyhow::{Context as _, anyhow, bail};
 use serde_json::{Value, json};
 
+use crate::kind::Kind;
+
 const API: &str = "https://api.github.com";
 /// What the app asks for: private repositories (create, push, invite).
 pub const SCOPE: &str = "repo";
@@ -262,6 +264,28 @@ pub fn set_description(set_name: &str) -> String {
     format!("{set_name} — {SET_DESCRIPTION}")
 }
 
+/// What the description of a shared format's repository says, as
+/// [`SET_DESCRIPTION`] of a set's.
+pub const FORMAT_DESCRIPTION: &str = "a constructed Magic format made with Card Set Creator (with AI integration)";
+
+/// The description of the repository the app creates for a set or format
+/// called `name`.
+pub fn description(kind: Kind, name: &str) -> String {
+    match kind {
+        Kind::Set => set_description(name),
+        Kind::Format => format!("{name} — {FORMAT_DESCRIPTION}"),
+    }
+}
+
+/// What a repository's description says it holds.
+fn says_kind(description: &str) -> Option<Kind> {
+    match description {
+        text if says_set(text) => Some(Kind::Set),
+        text if text.contains(FORMAT_DESCRIPTION) => Some(Kind::Format),
+        _ => None,
+    }
+}
+
 /// Creates a repository under the account.
 pub fn create_repo(token: &str, name: &str, private: bool, description: &str) -> anyhow::Result<RepoInfo> {
     let body = json!({"name": name, "private": private, "description": description, "auto_init": false});
@@ -298,8 +322,9 @@ pub struct Listing {
     pub description: String,
     /// When it last changed (ISO 8601).
     pub updated: String,
-    /// Whether it has a `set.toml` at the top.
-    pub is_set: bool,
+    /// A set (it has a `set.toml` at the top), a format (a
+    /// `format.toml`), or neither.
+    pub kind: Option<Kind>,
 }
 
 /// The account's repositories (its own, and those it collaborates on),
@@ -307,9 +332,31 @@ pub struct Listing {
 pub fn list_repos(token: &str) -> anyhow::Result<Vec<Listing>> {
     let query = "query { viewer { repositories(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}, \
                  affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) { nodes { name owner { login } \
-                 isPrivate description updatedAt object(expression: \"HEAD:set.toml\") { __typename } } } } }";
+                 isPrivate description updatedAt object(expression: \"HEAD:set.toml\") { __typename } \
+                 format: object(expression: \"HEAD:format.toml\") { __typename } } } } }";
     let value = api_ok("POST", "/graphql", token, Some(json!({"query": query})))?;
     parse_listings(&value)
+}
+
+/// What a repository's `node` of an answer holds.
+fn kind_in(node: &Value) -> Option<Kind> {
+    if node["object"].is_object() { Some(Kind::Set) } else { node["format"].is_object().then_some(Kind::Format) }
+}
+
+/// What `owner/name` holds, by the files at its top.
+pub fn repo_kind(token: &str, owner: &str, name: &str) -> anyhow::Result<Option<Kind>> {
+    let query = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { \
+                 object(expression: \"HEAD:set.toml\") { __typename } \
+                 format: object(expression: \"HEAD:format.toml\") { __typename } } }";
+    let body = json!({"query": query, "variables": {"owner": owner, "name": name}});
+    parse_repo_kind(&api_ok("POST", "/graphql", token, Some(body))?)
+}
+
+fn parse_repo_kind(value: &Value) -> anyhow::Result<Option<Kind>> {
+    if let Some(message) = value["errors"][0]["message"].as_str() {
+        bail!("GitHub: {message}");
+    }
+    Ok(kind_in(&value["data"]["repository"]))
 }
 
 fn parse_listings(value: &Value) -> anyhow::Result<Vec<Listing>> {
@@ -327,7 +374,7 @@ fn parse_listings(value: &Value) -> anyhow::Result<Vec<Listing>> {
             private: node["isPrivate"].as_bool().unwrap_or(false),
             description: node["description"].as_str().unwrap_or_default().to_string(),
             updated: node["updatedAt"].as_str().unwrap_or_default().to_string(),
-            is_set: node["object"].is_object(),
+            kind: kind_in(node),
         })
         .collect())
 }
@@ -367,10 +414,10 @@ pub struct Invitation {
     pub login: String,
     pub repo: String,
     pub inviter: String,
-    /// Whether the repository says it holds a set ([`SET_DESCRIPTION`]):
+    /// What the repository says it holds ([`SET_DESCRIPTION`]):
     /// GitHub invites to any repository, and its `set.toml` can't be
     /// looked for until the invitation is accepted.
-    pub is_set: bool,
+    pub kind: Option<Kind>,
 }
 
 fn parse_invitations(value: &Value) -> Vec<Invitation> {
@@ -383,7 +430,7 @@ fn parse_invitations(value: &Value) -> Vec<Invitation> {
             login: item["invitee"]["login"].as_str().unwrap_or_default().to_string(),
             repo: item["repository"]["full_name"].as_str().unwrap_or_default().to_string(),
             inviter: item["inviter"]["login"].as_str().unwrap_or_default().to_string(),
-            is_set: item["repository"]["description"].as_str().is_some_and(says_set),
+            kind: item["repository"]["description"].as_str().and_then(says_kind),
         })
         .collect()
 }
@@ -470,11 +517,18 @@ mod tests {
     fn reads_repositories_and_invitations() {
         let graph = json!({"data": {"viewer": {"repositories": {"nodes": [
             {"name": "draft-night", "owner": {"login": "fc-io"}, "isPrivate": true, "description": null, "updatedAt": "2026-11-20T10:00:00Z", "object": {"__typename": "Blob"}},
-            {"name": "dotfiles", "owner": {"login": "fc-io"}, "isPrivate": false, "description": "x", "updatedAt": "2026-11-19T10:00:00Z", "object": null}
+            {"name": "dotfiles", "owner": {"login": "fc-io"}, "isPrivate": false, "description": "x", "updatedAt": "2026-11-19T10:00:00Z", "object": null},
+            {"name": "nordic", "owner": {"login": "fc-io"}, "updatedAt": "2026-11-18T10:00:00Z", "object": null, "format": {"__typename": "Blob"}}
         ]}}}});
         let repos = parse_listings(&graph).unwrap();
-        assert_eq!(repos.len(), 2);
-        assert!(repos[0].is_set && !repos[1].is_set);
+        let kinds: Vec<_> = repos.iter().map(|repo| repo.kind).collect();
+        assert_eq!(kinds, [Some(Kind::Set), None, Some(Kind::Format)]);
+        let one = |repo: Value| parse_repo_kind(&json!({"data": {"repository": repo}})).unwrap();
+        assert_eq!(one(json!({"object": null, "format": {"__typename": "Blob"}})), Some(Kind::Format));
+        assert_eq!(one(json!({"object": {"__typename": "Blob"}, "format": null})), Some(Kind::Set));
+        assert_eq!(one(json!({"object": null, "format": null})), None);
+        assert_eq!(says_kind(&description(Kind::Format, "SWE + NOR")), Some(Kind::Format));
+        assert_eq!(description(Kind::Set, "Draft Night"), set_description("Draft Night"));
         let invitations = json!([
             {"id": 7, "invitee": {"login": "anna"}, "inviter": {"login": "fc"}, "repository": {"full_name": "fc/draft-night", "description": set_description("Draft Night")}},
             {"id": 8, "invitee": {"login": "anna"}, "inviter": {"login": "bo"}, "repository": {"full_name": "bo/swipe", "description": null}}
@@ -491,15 +545,9 @@ mod tests {
                     login: "anna".into(),
                     repo: "fc/draft-night".into(),
                     inviter: "fc".into(),
-                    is_set: true
+                    kind: Some(Kind::Set)
                 },
-                Invitation {
-                    id: 8,
-                    login: "anna".into(),
-                    repo: "bo/swipe".into(),
-                    inviter: "bo".into(),
-                    is_set: false
-                }
+                Invitation { id: 8, login: "anna".into(), repo: "bo/swipe".into(), inviter: "bo".into(), kind: None }
             ]
         );
         let repo = json!({"full_name": "fc/x", "private": true, "html_url": "https://github.com/fc/x", "permissions": {"push": true, "admin": false}});

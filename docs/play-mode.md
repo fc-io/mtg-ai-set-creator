@@ -525,9 +525,11 @@ pages: **Constructed Games** (on the [Games](#games) page), **Limited** and
 **Play Mode Start**. The **Play Mode** menu has them too. From the games,
 **Decks** at the top comes back.
 
-What only a set has is left out: the Card, Set, Print and GitHub menus,
-the card filters in the sidebar, syncing. A **Format** menu takes their
-place, and the command palette lists what applies.
+What only a set has is left out: the Card, Set and Print menus and the
+card filters in the sidebar. A **Format** menu takes their place, and the
+command palette lists what applies. The **GitHub** menu and the status
+bar's cloud are here too, for the format of the open tab
+([Sharing a format](#sharing-a-format)).
 
 ### Formats
 
@@ -556,13 +558,61 @@ they are in, and formats, as the editor's finds files; **Go to File…**
 lists them too.
 
 Right-click a format for **New Deck…**, **Open Cards Overview**,
-**Rename…**, **Edit Sets…** and **Delete Format** (its decks go to the
-archive). A format still named after its sets is named after its new sets
-when they change. Right-click a deck for **Open**, **Play This Deck**,
+**Rename…**, **Edit Sets…**, **Share on GitHub…** and **Delete Format**
+(its decks go to the archive). A format still named after its sets is named
+after its new sets when they change. Right-click a deck for **Open**, **Play This Deck**,
 **Duplicate…**, **Rename…** (its file is renamed after it), **Move to
 Format ▸** and **Move to Archive**. That asks nothing: **Archive** at the
 bottom of the sidebar restores the deck. Each of these is a step in the
-library's history ("Rename deck Burn to Fire", "Create format SWE + NOR").
+format's history ("Rename deck Burn to Fire", "Create format SWE + NOR"),
+which every format has of its own ([storage](#where-things-are-saved)).
+
+### Sharing a format
+
+A format is yours alone until you share it; it needs no account, and
+nothing leaves the computer. **Share on GitHub…** (the **☁ Share** in the
+status bar, a right-click on the format, the Format and GitHub menus)
+shares it as a [set is shared](github.md#share-a-set): a new **private**
+repository named after the format, with its decks and their whole history,
+or one you already have. Only that format goes up: no other format, no
+games, nothing of its sets.
+
+From then on it is what a shared set is ([github.md](github.md)): it syncs
+by itself, both ways; the status bar says how it stands; **Invite People…**
+lets others in; a deck you both changed is merged, or asked about in
+**Resolve changes**; and **Force Sync…** settles it all at once. Two people
+who change different decks, or the notes and the sideboard of one, never
+clash; two who change the same list are asked.
+
+- **Several formats** are each shared, or not, by themselves. The status
+  bar shows the format of the open tab, and beside it any other one that
+  needs you ("⚠ Nordic: 1 conflict waiting"): click it to go there.
+- **Rename** one as you like: its folder follows (after the sync, if one
+  is under way), here and on the others' computers, and its repository
+  keeps its name.
+- **Stop Sharing…** (right-click, the Format menu) keeps the format here
+  with every version and no longer syncs it. GitHub's copy stays, for the
+  others too; sharing with the same repository again (**Link**) goes on
+  from there.
+- **Delete Format** on a shared one deletes it on this computer only.
+
+**Opening someone's format:** **GitHub ▸ Open from GitHub…**, in any
+window, lists formats beside sets. A format goes straight into the Play
+library and opens in Constructed; where another format has its name, it
+gets a folder of its own ("Nordic 2"). A format's folder doesn't open as a
+set, nor a set's repository as a format: the app says what it is.
+
+**Sets you don't have.** A format shares its decks, not its sets: ask for
+those to be shared with you too. Until then a deck that uses one opens as
+any, says which set is missing ("The set Swedish Tales (SWE) isn't on this
+computer"), and keeps every line, whatever you, the agent or a sync change
+in it; it can't be played until you have the set. Decks name a set by its
+code alone, so a shared format also says what its sets are called; when the
+set you have under that code has another name, the deck's checks say so ("SWE is Space
+War on this computer, and Swedish Tales in this format"), and its cards
+are drawn from the set you have. If it is the same set after all, take it
+off in **Edit Sets…** and pick it again. Two different sets with the same
+code *and* the same name can't be told apart.
 
 ### Folders
 
@@ -587,9 +637,12 @@ may each hold a deck of the same name. They work as a set's folders do
   asking; restoring it brings each back to its place, folders and all, or
   beside a deck that took its name. An empty folder is just removed.
 
-Each of these is a step in the library's history, and a deck's History
-goes on through them: it lists the versions from before a move or a
-rename too. An empty folder is only on this computer until a deck is in
+Each of these is a step in the format's history (a move to another format,
+in both), and a deck's History goes on through them: it lists the versions
+from before a move or a rename too. Only a move into a [shared
+format](#sharing-a-format) starts the deck's History anew there: its earlier
+versions stay in the format it left, so that nothing of a format of your own
+is uploaded unasked. An empty folder is only on this computer until a deck is in
 it: a history, and so a shared format, holds files.
 
 Where two of a format's decks have the same name, a constructed game's
@@ -665,7 +718,7 @@ agent to ([deck files](deck-format.md)).
 The sidebar's commands, and **Suggest Lands**, are in the **Format** menu.
 
 The preview saves each change half a second after the last one (at once
-when its last tab closes), and the library records the deck in its history
+when its last tab closes), and the format records the deck in its history
 once the edits settle ("Save deck Burn"). When the deck's file changes on
 disk while it is open (a hand edit, another app), the preview reads it
 again. It never saves over a change made elsewhere: when another window
@@ -702,7 +755,7 @@ decks and the open format's cards, and it changes decks when you ask:
 six weakest cards to the sideboard". It makes, renames, copies and archives
 decks, changes their cards, basic lands and notes, and makes formats and
 picks their sets. What it changed is listed under its answer, with
-**↶ Undo this reply**; it is one step of the library's history, and the app
+**↶ Undo this reply**; it is one step of the format's history, and the app
 checks it against the deck's own Checks and asks the agent once to fix what
 it got wrong. It never changes a set or its cards, and nothing is deleted:
 an archived deck is in the **Archive**. Details:
@@ -752,18 +805,35 @@ elsewhere, [cli.md](cli.md)). In it:
 play/
 ├── sets.toml                     the sets by code, their folders, the set last used for limited
 ├── formats/
-│   └── SWE + NOR/                a format's folder, named after the format
+│   └── SWE + NOR/                a format's folder, named after the format: a git repository
 │       ├── format.toml           its name and sets
-│       └── decks/
-│           ├── Burn.toml         a deck, named after the deck (deck-format.md)
-│           └── Aggro/Burn.toml   a deck in a folder
-└── games/<id>.json               constructed games
+│       ├── decks/
+│       │   ├── Burn.toml         a deck, named after the deck (deck-format.md)
+│       │   └── Aggro/Burn.toml   a deck in a folder
+│       └── .mtg/history.git      its history (.git once it is shared)
+├── games/<id>.json               constructed games
+└── .mtg/                         the library's own history, the archive, deleted formats
 ```
 
+**Each format is a git repository of its own**, made with it, kept as a
+set's is: in `.mtg/history.git` in its folder while it is yours alone, in a
+normal `.git` once it is shared
+([development.md](development.md#each-formats-repository)). The library's
+own history keeps `sets.toml` and the games.
+
+A library from before formats had their own had one history for all of it.
+Opening it gives each format its part: every version of its decks, with who made it and when, also from before the format was renamed,
+the deck moved there from another format or formats were made at all. The
+old history stays as it is, with one last step, "Keep each format's history
+in its own folder". No file is moved or deleted, and a move cut short goes
+on the next time.
+
 `format.toml` holds the format's name and the codes of its sets
-(`name = "SWE + NOR"`, `sets = ["SWE", "NOR"]`); Play Mode finds the
-formats by these files, and keeps fields it doesn't know. Deck files:
-[deck-format.md](deck-format.md). The library isn't synced anywhere. When
+(`name = "SWE + NOR"`, `sets = ["SWE", "NOR"]`), and in a shared one what
+the sets are called (`[set_names]`, `SWE = "Swedish Tales"`; never where
+they are); Play Mode finds the formats by these files, and keeps fields it
+doesn't know. Deck files: [deck-format.md](deck-format.md). Nothing of the
+library is synced but the formats you share. When
 the folder can't be made or opened, Limited's Home says why, and Constructed says
 why and where the folder is: make it writable, or point `MTG_PLAY_DIR` at
 another folder, and open Play Mode again.

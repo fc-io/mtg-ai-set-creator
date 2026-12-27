@@ -113,7 +113,16 @@ impl Library {
             Some(format) => format!("Make format {} of the constructed pool", format.name),
             None => "Leave the constructed pool for formats".to_owned(),
         };
-        self.record(&message, &touched);
+        // In the library's history, where the decks' versions are: a format
+        // new to it gets its own from there, with them ([`super::carry`]).
+        let new = out.format.as_ref().is_some_and(|format| !super::repos::has_own(&self.format_dir(&format.folder)));
+        match new {
+            true => {
+                self.record_in_library(&message, &touched);
+                self.separate_formats_or_say();
+            }
+            false => self.record(&message, &touched),
+        }
         Ok(Some(out))
     }
 }

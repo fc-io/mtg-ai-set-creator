@@ -9,8 +9,10 @@ mod folders;
 mod formats;
 mod games;
 mod migrate;
+mod repos;
 mod set_files;
 mod sets;
+mod share;
 
 /// A library in a temporary folder, beside which sets can be made.
 fn library() -> (tempfile::TempDir, Library) {
@@ -56,6 +58,19 @@ fn candidate(path: &Path, name: &str, code: &str) -> Candidate {
 /// The library's commit messages, newest first.
 fn messages(library: &Library) -> Vec<String> {
     library.history().unwrap().log(0, 50).unwrap().into_iter().map(|c| c.entry.message).collect()
+}
+
+/// The messages of the format's own commits, newest first.
+fn messages_in(library: &Library, folder: &str) -> Vec<String> {
+    let history = library.format_history(folder).unwrap();
+    let log = history.lock().unwrap().log(0, 100).unwrap();
+    log.into_iter().map(|commit| commit.entry.message).collect()
+}
+
+/// The files of the format's newest commit, relative to its folder.
+fn last_files_in(library: &Library, folder: &str) -> Vec<(char, String)> {
+    let history = library.format_history(folder).unwrap();
+    last_files(&history.lock().unwrap())
 }
 
 /// The files of the newest commit.

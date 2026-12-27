@@ -539,6 +539,14 @@ note what's left of it.
 
 ## Later
 
+- Shared formats ([Sharing a format](docs/play-mode.md#sharing-a-format)):
+  tested through local repositories; try creating, inviting and opening one
+  on GitHub live. A format could say where its sets are shared, for whoever
+  opens it to get them in one step: only when the owner asks for it, as it
+  tells everyone in the format the addresses. A set of another code here
+  than the format's (`SWE2` for its `SWE`) could be picked for it instead of
+  being missing.
+
 - Draft and game state that holds against cheating: draft and game logs
   are plain files (`drafts/` and `games/` in the set, the Play library
   for constructed), so every pack, hand and library order can be read

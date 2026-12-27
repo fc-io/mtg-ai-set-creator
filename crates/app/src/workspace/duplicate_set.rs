@@ -63,7 +63,7 @@ impl Workspace {
                     Ok(done) => {
                         this.open_project(done.dir.clone(), window, cx);
                         if let Some(outcome) = done.outcome {
-                            this.sync_finished(outcome, cx);
+                            this.sync_finished(&this.root(cx), outcome, cx);
                         }
                         let shared = done.repo.map(|repo| format!(", shared as {repo}")).unwrap_or_default();
                         let mut notice = format!("Now working in the copy{shared} (the original is unchanged)");

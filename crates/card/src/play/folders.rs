@@ -217,7 +217,7 @@ impl Library {
         // As it was before, so that the move alone is its next version.
         self.record(&format!("Save deck {}", self.deck_name(from)), &[deck_rel(from)]);
         std::fs::rename(&old, &new).with_context(|| format!("Can't move {}", deck_rel(from)))?;
-        self.record(&message, &[deck_rel(from), deck_rel(&to)]);
+        self.record_move(&message, &[(deck_rel(from), deck_rel(&to))]);
         Ok(Some(Moved { from: from.to_owned(), to }))
     }
 
@@ -234,9 +234,10 @@ impl Library {
             ensure!(before.iter().all(fits), "{} would be too many folders deep", shown(from));
             self.record(&format!("Save the decks in {}", shown(from)), &before);
             crate::links::rename(&old, &new).with_context(|| format!("Can't move the folder {}", shown(from)))?;
-            let mut touched = before;
-            touched.extend(self.files_in(to)?);
-            self.record(message, &touched);
+            let (old, new) = (folder_rel(from), folder_rel(to));
+            let moved = |rel: String| Some((rel.clone(), format!("{new}{}", rel.strip_prefix(&old)?)));
+            let moves: Vec<(String, String)> = before.into_iter().filter_map(moved).collect();
+            self.record_move(message, &moves);
         }
         Ok(Moved { from: from.to_owned(), to: to.to_owned() })
     }
@@ -310,10 +311,14 @@ impl Library {
                 self.folder_path(&folder)?;
             }
         }
+        let format = targets[0].strip_prefix(FORMATS_DIR).and_then(|rest| rest.strip_prefix('/')?.split('/').next());
+        if let Some(format) = format {
+            // Its format, deleted since, with its earlier versions.
+            self.bring_back(format);
+        }
         archive.finish_restore(&plan)?;
         let keys: Vec<String> = targets.iter().filter_map(|target| key_of_rel(target)).collect();
         let mut touched = targets.clone();
-        let format = targets[0].strip_prefix(FORMATS_DIR).and_then(|rest| rest.strip_prefix('/')?.split('/').next());
         if let Some(format) = format {
             // Its format, deleted since: back too.
             touched.extend(self.ensure_format(format)?);

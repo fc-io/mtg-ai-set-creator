@@ -8,7 +8,9 @@ use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{DialogEvent, GithubDialog, Mode, parse_repo};
+use sync::kind::Kind;
+
+use super::{Chosen, DialogEvent, GithubDialog, Mode, parse_repo};
 use crate::github::account;
 use crate::theme;
 
@@ -43,6 +45,7 @@ impl GithubDialog {
             Mode::Share => "Share on GitHub",
             Mode::Open => "Open from GitHub",
             Mode::Invite => "Invite people",
+            Mode::StopSharing => "Stop sharing",
             Mode::ReadOnly => "Read-only",
             Mode::Unfinished(sync::unfinished::HandOp::Merge) => "Unfinished git merge",
             Mode::Unfinished(sync::unfinished::HandOp::Rebase) => "Unfinished git rebase",
@@ -58,7 +61,7 @@ impl GithubDialog {
             body = body.child(div().text_color(rgb(OK)).child(format!("Signed in as {}", account.label())));
         }
         body = body.when(self.then.is_some(), |el| {
-            el.child(note("Sign in first: the set is shared through your GitHub account.", cx))
+            el.child(note(self.set.kind.say("Sign in first: the set is shared through your GitHub account."), cx))
         });
         match (&self.device, account::client_id()) {
             (Some(code), _) => {
@@ -136,8 +139,29 @@ impl GithubDialog {
             .into_any_element()
     }
 
+    /// What the open set or format syncs with.
+    pub(crate) fn shared_line(&self) -> String {
+        let remote = self.set.remote.as_deref().unwrap_or_default();
+        self.set.kind.say(&match sync::setup::github_slug(remote) {
+            Some((owner, name)) => format!("This set syncs with {owner}/{name} on GitHub."),
+            None => format!("This set syncs with {remote}."),
+        })
+    }
+
     fn render_share(&self, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.busy.is_some();
+        let kind = self.set.kind;
+        if let Some(outer) = self.set.enclosing.as_ref().filter(|_| kind == Kind::Format) {
+            return note(
+                format!(
+                    "The Play library is inside another Git repository ({}), so its formats can't be shared. Move it \
+                     out of there, or point MTG_PLAY_DIR at another folder.",
+                    outer.display()
+                ),
+                cx,
+            )
+            .into_any_element();
+        }
         if let Some(outer) = self.set.enclosing.as_ref().filter(|_| self.copy_to.is_none()) {
             return div()
                 .flex()
@@ -169,10 +193,7 @@ impl GithubDialog {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .child(div().text_color(rgb(OK)).child(match &slug {
-                    Some((owner, name)) => format!("This set syncs with {owner}/{name} on GitHub."),
-                    None => format!("This set syncs with {remote}."),
-                }))
+                .child(div().text_color(rgb(OK)).child(self.shared_line()))
                 .child(note("Edits sync by themselves a couple of minutes after you stop; the cloud in the status bar shows how it stands.", cx))
                 .child(
                     row()
@@ -192,6 +213,13 @@ impl GithubDialog {
                                     .primary()
                                     .small()
                                     .on_click(cx.listener(|this, _, window, cx| this.enter(Mode::Invite, window, cx))),
+                            )
+                        })
+                        .when(kind == Kind::Format, |el| {
+                            el.child(
+                                Button::new("github-share-stop").label("Stop Sharing…").ghost().small().on_click(
+                                    cx.listener(|this, _, window, cx| this.enter(Mode::StopSharing, window, cx)),
+                                ),
                             )
                         }),
                 )
@@ -216,6 +244,13 @@ impl GithubDialog {
                 format!("“{}” goes to a repository under {owner}, with its whole history. Only people you invite can see it.", self.set.name),
                 cx,
             ))
+            .when(kind == Kind::Format, |el| {
+                el.child(note(
+                    "Its decks go with it. They name cards by their set, so whoever opens it needs the sets too: share \
+                     those from their own windows.",
+                    cx,
+                ))
+            })
             .child(heading("Create a new repository", cx))
             .child(
                 row()
@@ -239,7 +274,7 @@ impl GithubDialog {
                     ),
             )
             .child(heading("Or use a repository you already have", cx))
-            .child(note("An empty one, or one with this set in it: what's there is merged with this set.", cx))
+            .child(note(kind.say("An empty one, or one with this set in it: what's there is merged with this set."), cx))
             .child(
                 row().child(div().flex_1().child(Input::new(&self.link_input).small())).child(
                     Button::new("github-share-link")
@@ -261,7 +296,7 @@ impl GithubDialog {
         let invitations: Vec<AnyElement> = self
             .invitations
             .iter()
-            .filter(|invitation| invitation.is_set || self.show_all)
+            .filter(|invitation| invitation.kind.is_some() || self.show_all)
             .enumerate()
             .map(|(ix, invitation)| {
                 let accept = invitation.clone();
@@ -285,78 +320,80 @@ impl GithubDialog {
             })
             .collect();
         let repos = self.repos.clone().unwrap_or_default();
-        let sets = repos.iter().filter(|repo| repo.is_set).count();
-        let shown: Vec<_> = repos.into_iter().filter(|repo| repo.is_set || self.show_all).collect();
-        let rows: Vec<AnyElement> = shown
-            .into_iter()
-            .enumerate()
-            .map(|(ix, repo)| {
-                let (owner, name) = (repo.owner.clone(), repo.name.clone());
-                let updated = repo.updated.get(..10).unwrap_or_default().to_string();
-                div()
-                    .id(("github-repo", ix))
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .py_1()
-                    .rounded(px(4.))
-                    .hover(|el| el.bg(colors.ghost_element_hover))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                row()
-                                    .child(
-                                        div()
-                                            .text_color(colors.text)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(repo.name.clone()),
-                                    )
-                                    .child(note(repo.owner.clone(), cx))
-                                    .when(repo.private, |el| el.child(note("private", cx)))
-                                    .when(!repo.is_set, |el| {
-                                        el.child(
+        let known = repos.iter().filter(|repo| repo.kind.is_some()).count();
+        let shown: Vec<_> = repos.into_iter().filter(|repo| repo.kind.is_some() || self.show_all).collect();
+        let rows: Vec<AnyElement> =
+            shown
+                .into_iter()
+                .enumerate()
+                .map(|(ix, repo)| {
+                    let chosen = Chosen { owner: repo.owner.clone(), name: repo.name.clone(), kind: repo.kind };
+                    let updated = repo.updated.get(..10).unwrap_or_default().to_string();
+                    div()
+                        .id(("github-repo", ix))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .px_2()
+                        .py_1()
+                        .rounded(px(4.))
+                        .hover(|el| el.bg(colors.ghost_element_hover))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    row()
+                                        .child(
                                             div()
-                                                .text_size(theme::TEXT_UI_SM_SIZE)
-                                                .text_color(rgb(WARN))
-                                                .child("no set.toml"),
+                                                .text_color(colors.text)
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(repo.name.clone()),
                                         )
-                                    }),
-                            )
-                            .when(!repo.description.is_empty(), |el| {
-                                el.child(
-                                    note(repo.description.clone(), cx)
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .text_ellipsis(),
+                                        .child(note(repo.owner.clone(), cx))
+                                        .when(repo.private, |el| el.child(note("private", cx)))
+                                        .when(repo.kind == Some(Kind::Format), |el| el.child(note("format", cx)))
+                                        .when(repo.kind.is_none(), |el| {
+                                            el.child(
+                                                div()
+                                                    .text_size(theme::TEXT_UI_SM_SIZE)
+                                                    .text_color(rgb(WARN))
+                                                    .child("no set.toml"),
+                                            )
+                                        }),
                                 )
-                            }),
-                    )
-                    .child(note(updated, cx))
-                    .child(
-                        Button::new(("github-open-repo", ix))
-                            .label("Open…")
-                            .outline()
-                            .xsmall()
-                            .disabled(busy)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.check_then_open(owner.clone(), name.clone(), window, cx)
-                            })),
-                    )
-                    .into_any_element()
-            })
-            .collect();
+                                .when(!repo.description.is_empty(), |el| {
+                                    el.child(
+                                        note(repo.description.clone(), cx)
+                                            .overflow_hidden()
+                                            .whitespace_nowrap()
+                                            .text_ellipsis(),
+                                    )
+                                }),
+                        )
+                        .child(note(updated, cx))
+                        .child(
+                            Button::new(("github-open-repo", ix))
+                                .label(if repo.kind == Some(Kind::Format) { "Open" } else { "Open…" })
+                                .outline()
+                                .xsmall()
+                                .disabled(busy)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.check_then_open(chosen.clone(), window, cx)
+                                })),
+                        )
+                        .into_any_element()
+                })
+                .collect();
         let loaded = self.repos.is_some();
         div()
             .flex()
             .flex_col()
             .gap_2()
-            .when_some(self.read_only_open.clone(), |el, (owner, name)| {
+            .when_some(self.read_only_open.clone(), |el, Chosen { owner, name, .. }| {
                 el.child(
                     div()
                         .flex()
@@ -394,7 +431,7 @@ impl GithubDialog {
                 )
             })
             .when(!invitations.is_empty(), |el| el.child(heading("Invitations", cx)).children(invitations))
-            .child(row().child(div().flex_1().child(heading("Your sets on GitHub", cx))).child(
+            .child(row().child(div().flex_1().child(heading("Your sets and formats on GitHub", cx))).child(
                 Switch::new("github-open-all").checked(self.show_all).label("Show all repositories").on_click(
                     cx.listener(|this, on: &bool, _, cx| {
                         this.show_all = *on;
@@ -411,8 +448,9 @@ impl GithubDialog {
                     .overflow_y_scroll()
                     .when(loaded && rows.is_empty(), |el| {
                         el.child(note(
-                            if sets == 0 {
-                                "No repositories with a set.toml yet. Share a set, or accept an invitation."
+                            if known == 0 {
+                                "No repositories with a set.toml or a format.toml yet. Share a set or a format, or \
+                                 accept an invitation."
                             } else {
                                 "None to show."
                             },
@@ -421,7 +459,11 @@ impl GithubDialog {
                     })
                     .children(rows),
             )
-            .child(note("Opening downloads the set into a folder you choose and opens it; it syncs from then on.", cx))
+            .child(note(
+                "Opening downloads a set into a folder you choose and opens it, and puts a format in Play Mode ▸ \
+                 Constructed; either syncs from then on.",
+                cx,
+            ))
             .child(
                 row().child(div().flex_1().child(Input::new(&self.open_input).small())).child(
                     Button::new("github-open-typed")
@@ -439,7 +481,8 @@ impl GithubDialog {
         let colors = theme::colors(cx);
         let busy = self.busy.is_some();
         let Some((owner, name)) = self.slug() else {
-            return note("Share the set on GitHub first; then you can invite people to it.", cx).into_any_element();
+            return note(self.set.kind.say("Share the set on GitHub first; then you can invite people to it."), cx)
+                .into_any_element();
         };
         let people: Vec<AnyElement> = self
             .collaborators
@@ -508,6 +551,48 @@ impl GithubDialog {
 }
 
 impl GithubDialog {
+    /// What stopping to share does, and its button.
+    fn render_stop_sharing(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = theme::colors(cx);
+        let busy = self.busy.is_some();
+        let there = self.slug().map_or("its repository".to_owned(), |(owner, name)| format!("{owner}/{name}"));
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_color(colors.text).child(format!("Stop syncing “{}” with {there}?", self.set.name)))
+            .child(note(
+                format!(
+                    "It stays here with its decks and every version, as a format of this computer alone. {there} stays \
+                     on GitHub as it is, and the people who have it keep it: delete it there if nobody should. Sharing \
+                     it with the same repository again goes on from there."
+                ),
+                cx,
+            ))
+            .child(
+                row()
+                    .child(
+                        Button::new("github-stop-sharing")
+                            .label("Stop Sharing")
+                            .primary()
+                            .small()
+                            .disabled(busy)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.error = None;
+                                cx.emit(DialogEvent::StopSharing);
+                            })),
+                    )
+                    .child(
+                        Button::new("github-stop-sharing-cancel")
+                            .label("Cancel")
+                            .ghost()
+                            .small()
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismiss))),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// Why the open set's changes don't upload, and what helps.
     fn render_unfinished(&self, op: sync::unfinished::HandOp, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
@@ -521,13 +606,17 @@ impl GithubDialog {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().text_color(colors.text).child(format!("A git {name} in this set's folder isn't finished.")))
+            .child(
+                div()
+                    .text_color(colors.text)
+                    .child(self.set.kind.say(&format!("A git {name} in this set's folder isn't finished."))),
+            )
             .child(note(
-                format!(
+                self.set.kind.say(&format!(
                     "Someone ran {how} in the set's folder (in a terminal or another Git app) and didn't finish \
                      it. Until it's finished or aborted, the app doesn't sync or save versions: your edits are \
                      kept in the files, and go up once it's done."
-                ),
+                )),
                 cx,
             ))
             .child(note(
@@ -580,7 +669,7 @@ impl GithubDialog {
         let slug = self.slug();
         let (repo, owner) = match &slug {
             Some((owner, name)) => (format!("{owner}/{name}"), owner.clone()),
-            None => ("this set's repository".into(), "its owner".into()),
+            None => (self.set.kind.say("this set's repository"), "its owner".into()),
         };
         div()
             .flex()
@@ -588,11 +677,11 @@ impl GithubDialog {
             .gap_2()
             .child(div().text_color(colors.text).child(format!("You can't upload to {repo}.")))
             .child(note(
-                format!(
+                self.set.kind.say(&format!(
                     "You can see this set and pull others' changes: they keep coming in. Your own changes are kept \
                      on this computer, but don't upload until {owner} invites you (GitHub ▸ Invite People… on \
                      their side). Once you've accepted the invitation, they upload on the next sync."
-                ),
+                )),
                 cx,
             ))
             .child(
@@ -628,6 +717,7 @@ impl Render for GithubDialog {
             Mode::Share => self.render_share(cx),
             Mode::Open => self.render_open(cx),
             Mode::Invite => self.render_invite(cx),
+            Mode::StopSharing => self.render_stop_sharing(cx),
             Mode::ReadOnly => self.render_read_only(cx),
             Mode::Unfinished(op) => self.render_unfinished(op, cx),
         };

@@ -78,6 +78,10 @@ places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, 
   **`[interest_basics]`** are the other sections' own, counted the same
   way.
 
+A line naming a set this computer doesn't have stays as it is through every
+save, sync and change of the agent's; the deck says which set is missing
+([Sharing a format](play-mode.md#sharing-a-format)).
+
 A line that doesn't read, a card no known set has, a token, more than
 four copies (main deck and sideboard together), a main deck under 60
 cards or a sideboard over 15 are **hints** the deck preview and Home
@@ -162,7 +166,7 @@ nor a `.cod` has the cards of interest.
 Fields this version doesn't know, in the deck or in `[layout]`, are kept
 as they were. A file of more than 500 lines, or more than 250 of one added
 basic, doesn't read. The deck preview saves every change half a second after
-the last one, and the library records the deck in its history once the
+the last one, and the format records the deck in its history once the
 edits settle ("Save deck Red-Green Stompy"). Deleting a deck moves its
 file to the library's archive, where Play Mode's **Recently Deleted**
 restores it. A deck's file is named after the deck, with what a file

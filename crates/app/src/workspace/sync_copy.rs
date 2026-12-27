@@ -4,6 +4,8 @@
 //! Turn On Syncing…, which marks it (`sync::setup::turn_on`) and syncs
 //! (`docs/github.md`, "A set you cloned yourself").
 
+use std::path::{Path, PathBuf};
+
 use anyhow::Context as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -30,14 +32,21 @@ pub(super) fn banner_text(owner: &str, name: &str) -> String {
 impl Workspace {
     /// The status bar's label and tooltip while the set is a GitHub copy
     /// (not while it's being turned on).
-    pub(super) fn copy_status(&self) -> Option<(String, String)> {
-        self.sync.copy.as_ref().filter(|_| !self.sync.running).map(|(owner, name)| copy_label(owner, name))
+    pub(super) fn copy_status(&self, root: &Path) -> Option<(String, String)> {
+        let state = self.sync_of(root);
+        state.copy.as_ref().filter(|_| !state.running).map(|(owner, name)| copy_label(owner, name))
     }
 
     /// Below the panes when a GitHub copy opens, until it's turned on or
     /// Not Now (kept in the set's session, so it asks once).
     pub(super) fn render_copy_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (owner, name) = self.sync.copy.as_ref().filter(|_| self.sync.copy_banner && !self.sync.running)?;
+        let offers = |root: &PathBuf| {
+            let state = self.sync_of(root);
+            state.copy.is_some() && state.copy_banner && !state.running
+        };
+        let root = self.sync_roots(cx).into_iter().find(offers)?;
+        let (owner, name) = self.sync_of(&root).copy.as_ref()?;
+        let not_now = root.clone();
         let colors = theme::colors(cx);
         Some(
             div()
@@ -59,12 +68,12 @@ impl Workspace {
                         .label("Turn On Syncing")
                         .primary()
                         .small()
-                        .on_click(cx.listener(|this, _, window, cx| this.turn_on_syncing(window, cx))),
+                        .on_click(cx.listener(move |this, _, window, cx| this.turn_on_syncing(&root, window, cx))),
                 )
                 .child(Button::new("copy-banner-not-now").label("Not Now").ghost().small().on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.sync.copy_banner = false;
-                        super::session::save_sync_not_now(&this.root(cx), true);
+                    move |this, _, _, cx| {
+                        this.sync_of_mut(&not_now).copy_banner = false;
+                        super::session::save_sync_not_now(&not_now, true);
                         cx.notify();
                     },
                 )))
@@ -76,21 +85,26 @@ impl Workspace {
     /// account's name on commits, and synced. Read-only access still turns
     /// it on (the status says so); another branch than `main` stops with
     /// why.
-    pub(super) fn turn_on_syncing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(history), Some(_)) = (self.history.clone(), self.sync.copy.as_ref()) else { return };
-        if self.sync.running {
+    pub(super) fn turn_on_syncing(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.sync_of(root);
+        if state.copy.is_none() || state.running {
             return;
         }
+        let Some(history) = self.history_of(root) else { return };
         let Some(token) = account::token() else {
             self.notice = Some("Sign in to GitHub first, then turn on syncing".into());
-            self.open_github_dialog(Mode::SignIn, window, cx);
+            self.github_dialog_on(Mode::SignIn, Some(root), window, cx);
             return;
         };
         self.write_all(cx);
-        self.commit_history_now(None);
-        let root = self.root(cx);
+        match self.is_constructed() {
+            true => self.record_before_sync(root)(),
+            false => self.commit_history_now(None),
+        }
+        let (root, at) = (root.to_path_buf(), root.to_path_buf());
+        let called = self.sync_called(&root);
         let identity = account::get(cx).identity();
-        self.sync.running = true;
+        self.sync_of_mut(&root).running = true;
         cx.notify();
         let task = cx.background_spawn(async move {
             let identity = match identity {
@@ -108,19 +122,20 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
-                this.sync.running = false;
+                this.sync_of_mut(&at).running = false;
                 match result {
                     Ok((owner, name, can_push)) => {
-                        this.sync.copy = None;
-                        this.sync.copy_banner = false;
-                        this.sync.remote = Some(sync::setup::github_url(&owner, &name));
+                        let state = this.sync_of_mut(&at);
+                        state.copy = None;
+                        state.copy_banner = false;
+                        state.remote = Some(sync::setup::github_url(&owner, &name));
                         if matches!(can_push, Ok(false)) {
-                            this.sync.read_only = Some(ReadOnly { repo: Some((owner.clone(), name.clone())) });
+                            state.read_only = Some(ReadOnly { repo: Some((owner.clone(), name.clone())) });
                         }
-                        this.notice = Some(format!("Syncing is on: this set syncs with {owner}/{name}").into());
+                        this.notice = Some(format!("Syncing is on: {called} syncs with {owner}/{name}").into());
                         this.sync_history(cx);
                         this.load_timeline(cx);
-                        this.sync_now(cx);
+                        this.sync_now(&at, cx);
                     }
                     Err(err) => this.notice = Some(format!("Couldn't turn on syncing: {err:#}").into()),
                 }

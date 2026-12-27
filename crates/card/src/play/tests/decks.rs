@@ -301,7 +301,10 @@ fn a_deck_naming_a_card_of_an_unknown_set_shows_one_hint_for_the_set() {
     // A set whose folder is gone: a hint, never an error.
     std::fs::rename(dir.path().join("swe"), dir.path().join("elsewhere")).unwrap();
     let summary = DeckSummary::of("F/burn", &deck("Burn", &["4 SWE:shock"]), &sets, &Pool::load(&sets, &swe()));
-    assert_eq!(summary.hints[0], "The folder of Swedish Tales (SWE) is missing: its cards are left out.");
+    assert_eq!(
+        summary.hints[0],
+        "The folder of Swedish Tales (SWE) is missing. Its cards stay in the deck, but the deck can't be played until you have the set."
+    );
     assert!(library.new_constructed_game(seats("burn", "burn"), 0, 1, 0).is_err());
     assert!(crate::game::store::load(library.root()).unwrap().is_empty(), "no game was saved");
 }
@@ -344,7 +347,7 @@ fn deck_actions_are_committed_with_readable_messages() {
     }
     assert!(library.delete_deck("F/../sets").is_err() && library.delete_deck("F/nope").is_err());
     assert_eq!(
-        messages(&library)[..10],
+        messages_in(&library, "F"),
         [
             "Restore deck Sligh",
             "Create deck Sligh",
@@ -355,7 +358,6 @@ fn deck_actions_are_committed_with_readable_messages() {
             "Rename deck Burn to Sligh",
             "Save deck Burn",
             "Create deck Burn",
-            "Add sets SWE, NOR",
         ]
         .map(String::from)
     );
@@ -374,7 +376,7 @@ fn a_deck_made_from_another_is_written_whole_or_not_at_all() {
         ("Burn (your version)", &edits.main[..], "Go face.")
     );
     assert_eq!(written, made, "what it says it wrote is what reads back");
-    assert_eq!(messages(&library)[0], "Create deck Burn (your version)");
+    assert_eq!(messages_in(&library, "F")[0], "Create deck Burn (your version)");
     assert!(library.pending().unwrap().is_empty(), "one commit, with its cards");
     // A name over the limit is cut, at a character, in the file and in
     // what it says it wrote.
@@ -417,21 +419,22 @@ fn a_debounced_commit_takes_every_pending_library_file_and_nothing_else() {
     library.save_deck(&f("a"), &deck("Aggro", &[])).unwrap();
     library.save_deck(&f("b"), &deck("Brew", &[])).unwrap();
     library.save_deck_and_commit(&f("a"), &deck("Aggro", &["1 SWE:shock"])).unwrap();
-    let history = library.history().unwrap();
-    assert_eq!(last_files(&history), [('A', f_rel("a"))], "only that deck");
-    assert_eq!(messages(&library)[0], "Save deck Aggro");
+    let of = |stem: &str| format!("decks/{stem}.toml");
+    assert_eq!(last_files_in(&library, "F"), [('A', of("a"))], "only that deck");
+    assert_eq!(messages_in(&library, "F")[0], "Save deck Aggro");
 
     std::fs::write(library.root().join("notes.txt"), "mine").unwrap();
     std::fs::write(library.root().join("formats/F/decks/.c.toml.0badf00d.partial"), "half").unwrap();
     std::fs::write(library.root().join("formats/F/notes.txt"), "mine").unwrap();
     std::fs::write(library.root().join("games/.x.partial"), "half").unwrap();
     library.save_deck(&f("c"), &deck("Control", &[])).unwrap();
-    assert_eq!(library.pending().unwrap(), [f_rel("b"), f_rel("c")]);
+    // In a format's folder everything is the format's, as in a set's.
+    assert_eq!(library.pending().unwrap(), [f_rel("b"), f_rel("c"), "formats/F/notes.txt".into()]);
     library.commit(None).unwrap().unwrap();
-    assert_eq!(messages(&library)[0], "Save deck Brew, save deck Control");
+    assert_eq!(messages_in(&library, "F")[0], "Save deck Brew, save deck Control, edit notes.txt");
     library.delete_deck(&f("c")).unwrap();
     std::fs::remove_file(library.root().join(f_rel("b"))).unwrap();
     library.commit(Some("Tidy up")).unwrap().unwrap();
-    assert_eq!(last_files(&history), [('D', f_rel("b"))]);
-    assert_eq!(messages(&library)[0], "Tidy up");
+    assert_eq!(last_files_in(&library, "F"), [('D', of("b"))]);
+    assert_eq!(messages_in(&library, "F")[0], "Tidy up");
 }

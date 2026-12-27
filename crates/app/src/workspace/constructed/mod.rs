@@ -32,6 +32,8 @@ mod play_menu;
 #[cfg(feature = "screenshot")]
 mod script;
 #[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
 mod tests;
 mod tree;
 
@@ -92,6 +94,8 @@ pub(super) struct Constructed {
     /// Each format's card filter, shared by its overviews.
     filters: HashMap<String, Entity<FilterState>>,
     pub(super) dialog: Option<SetsDialog>,
+    /// Where each format stands with GitHub, by its folder.
+    pub(super) syncs: super::sync_roots::FormatSyncs,
     play_menu: Option<play_menu::PlayMenu>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
@@ -103,6 +107,7 @@ type LibraryRead = (Sets, Vec<Format>, HashMap<String, Vec<DeckSummary>>);
 
 fn read_library(library: &Library) -> LibraryRead {
     let (sets, _) = library.sets();
+    library.recognize_sets(&sets);
     let mut decks: HashMap<String, Vec<DeckSummary>> = HashMap::new();
     for (format, deck) in library.all_decks(&sets) {
         decks.entry(format.folder).or_default().push(deck);
@@ -129,6 +134,7 @@ impl Workspace {
             views: HashMap::new(),
             filters: HashMap::new(),
             dialog: None,
+            syncs: Default::default(),
             play_menu: None,
             card_over: None,
             reading: None,
@@ -159,9 +165,12 @@ impl Workspace {
             None => self.formats().iter().flat_map(|f| self.format_folders(&f.folder)).collect(),
         };
         self.refresh_entries_from(cx);
+        // The library's own (sets.toml, games); each format's is
+        // [`Self::histories`]'.
         if let Ok(history) = card::history::History::open(&root) {
             self.history = Some(Arc::new(std::sync::Mutex::new(history)));
         }
+        self.github_project_opened(cx);
         self.agent.update(cx, |agent, cx| {
             agent.set_greeting(crate::agent::play::GREETING);
             agent.set_project(root.clone(), cx);
@@ -238,7 +247,7 @@ impl Workspace {
     }
 
     /// A format's folders in the tree: its own and its `decks/`.
-    fn format_folders(&self, folder: &str) -> [PathBuf; 2] {
+    pub(super) fn format_folders(&self, folder: &str) -> [PathBuf; 2] {
         let dir = self.format_path(folder);
         [dir.join(card::decks::DIR), dir]
     }
@@ -392,6 +401,17 @@ impl Workspace {
         let Some(constructed) = self.constructed.as_mut() else { return };
         let changed = constructed.formats != formats;
         (constructed.sets, constructed.formats, constructed.decks) = (sets, formats, decks);
+        let roots = self.sync_roots(cx);
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.syncs.retain(|root, _| roots.contains(root));
+        }
+        // A format new here: made, or put here from GitHub, by this window
+        // or another.
+        for root in roots {
+            if self.constructed.as_ref().is_some_and(|c| !c.syncs.contains_key(&root)) {
+                self.sync_opened(&root, cx);
+            }
+        }
         if changed {
             self.formats_changed(cx);
         }
@@ -415,8 +435,13 @@ impl Workspace {
 
     /// Files of the library changed (Play Mode's watcher, another window,
     /// a hand edit): the tree and the tabs follow; open decks look for
-    /// themselves.
-    pub(crate) fn library_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// themselves; a shared format syncs once edits stop.
+    pub(crate) fn library_changed(&mut self, paths: &HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        for root in self.sync_roots(cx) {
+            if paths.iter().any(|path| path.starts_with(&root)) {
+                self.github_edited(&root, cx);
+            }
+        }
         self.read_library_soon(cx);
         let tabs: Vec<_> = self.all_items().filter_map(TabItem::as_card).cloned().collect();
         for tab in tabs {
@@ -478,6 +503,8 @@ impl Workspace {
     /// decks, overviews and page follow.
     pub(super) fn format_moved(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
         if old != new {
+            let (from, to) = (self.format_path(old), self.format_path(new));
+            self.sync_moved(&from, &to);
             for (key, _) in self.open_deck_views() {
                 if let Some((folder, stem)) = split_key(&key)
                     && folder == old

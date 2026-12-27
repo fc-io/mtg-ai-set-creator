@@ -77,7 +77,8 @@ impl Workspace {
                 }
             }
         }
-        el.on_action(cx.listener(|this, _: &NewFormat, _, cx| this.ask_new_format(cx)))
+        self.github_actions(el, cx)
+            .on_action(cx.listener(|this, _: &NewFormat, _, cx| this.ask_new_format(cx)))
             .on_action(cx.listener(|this, _: &NewDeck, window, cx| {
                 on_format(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
             }))
@@ -369,6 +370,7 @@ impl Workspace {
         self.save_format(folder, cx);
         let name = self.format(folder).map_or(folder.to_owned(), |f| f.name.clone());
         let dir = self.format_path(folder);
+        let shared = card::history::is_shared(&dir);
         self.library_or_err()?.delete_format(folder)?;
         let paths: std::collections::HashSet<PathBuf> =
             self.all_items().map(|item| item.path(cx).to_path_buf()).filter(|path| path.starts_with(&dir)).collect();
@@ -376,7 +378,14 @@ impl Workspace {
             self.close_path(&path, window, cx);
         }
         self.expanded.retain(|path| !path.starts_with(&dir));
-        self.notice = Some(format!("Deleted the format {name}: its decks are in the archive").into());
+        self.notice = Some(match shared {
+            false => format!("Deleted the format {name}: its decks are in the archive").into(),
+            true => format!(
+                "Deleted the format {name} on this computer: its decks are in the archive, and GitHub's copy stays as \
+                 it is"
+            )
+            .into(),
+        });
         self.library_edited(cx);
         Ok(())
     }

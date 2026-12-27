@@ -283,8 +283,8 @@ fn the_library_commits_its_own_changes(cx: &mut TestAppContext) {
     view.update(cx, |_, cx| cx.emit(DraftEvent::Library));
     settle(cx);
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
-    let file = card::play::deck_rel(&stem);
-    assert_eq!(library.history().unwrap().file_log(&file, 0, 10).unwrap().len(), 2);
+    let history = library.format_history(card::play::split_key(&stem).unwrap().0).unwrap();
+    assert_eq!(history.lock().unwrap().file_log("decks/Burn.toml", 0, 10).unwrap().len(), 2);
 }
 
 #[gpui_kit::test]

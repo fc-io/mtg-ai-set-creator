@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use crate::git::Repo;
+use crate::kind::Kind;
 use crate::setup;
 
 /// The file, in the set's folder.
@@ -18,6 +19,8 @@ pub const BEGIN: &str = "<!-- mtg-ai-set-creator:begin -->";
 pub const END: &str = "<!-- mtg-ai-set-creator:end -->";
 
 const TEMPLATE: &str = include_str!("readme.md");
+/// A shared format's.
+const FORMAT_TEMPLATE: &str = include_str!("readme-format.md");
 
 /// A download of the app's newest release.
 pub struct Download {
@@ -61,6 +64,20 @@ pub fn block(name: &str, code: &str, remote: &str) -> String {
         "" => name.to_string(),
         code => format!("{name} ({})", code.to_uppercase()),
     };
+    filled(TEMPLATE, &title, remote)
+}
+
+/// [`block`] of the format `format`: its name, and its sets by code and
+/// name.
+pub fn format_block(format: &card::play::Format, remote: &str) -> String {
+    let sets: Vec<String> = format.sets.iter().map(|code| format!("- {}", format.set_label(code))).collect();
+    let sets = if sets.is_empty() { "- None yet".to_owned() } else { sets.join("\n") };
+    filled(&FORMAT_TEMPLATE.replace("{{sets}}", &sets), &format.name, remote)
+}
+
+/// `template` with the title and what is known of the app and the
+/// repository filled in, between the markers.
+fn filled(template: &str, title: &str, remote: &str) -> String {
     let (repo, clone_url) = match setup::github_slug(remote) {
         Some((owner, repo)) => (format!("{owner}/{repo}"), setup::github_url(&owner, &repo)),
         None => (remote.to_string(), remote.to_string()),
@@ -70,8 +87,8 @@ pub fn block(name: &str, code: &str, remote: &str) -> String {
         .map(|download| format!("- [{}]({})", download.label, download_url(download.asset)))
         .collect::<Vec<_>>()
         .join("\n");
-    let body = TEMPLATE
-        .replace("{{title}}", &title)
+    let body = template
+        .replace("{{title}}", title)
         .replace("{{app_page}}", &app_page())
         .replace("{{downloads}}", &downloads)
         .replace("{{repo}}", &repo)
@@ -89,6 +106,11 @@ pub fn replace_block(text: &str, block: &str) -> Option<String> {
 
 /// The block for the set at `root`, shared with `remote`.
 fn block_for(root: &Path, remote: &str) -> String {
+    if Kind::of(root) == Some(Kind::Format) {
+        let folder = root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let text = std::fs::read_to_string(root.join(card::play::FORMAT_FILE)).unwrap_or_default();
+        return format_block(&card::play::Format::parse(&text, &folder), remote);
+    }
     let set = card::project::load_set(root).unwrap_or_default();
     let name = match set.name.trim() {
         "" => root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),

@@ -64,7 +64,7 @@ pub(crate) fn draft_view(root: &Path, cx: &App) -> Option<Entity<DraftView>> {
 
 /// The Play library's folder: the app's ([`crate::play_library::dir`]),
 /// or a test's.
-fn library_dir() -> Option<PathBuf> {
+pub(super) fn library_dir() -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(dir) = tests::LIBRARY.with(|dir| dir.borrow().clone()) {
         return Some(dir);
@@ -143,6 +143,19 @@ pub(crate) fn open_play_mode_in(mode: Option<Mode>, cx: &mut App) {
     if let Err(err) = open(None, false, editors, None, mode, cx) {
         eprintln!("mtg-ai-set-creator: can't open Play Mode: {err:#}");
     }
+}
+
+/// Shows the format in `folder`, just put in the Play library from an
+/// editor window, in Constructed.
+pub(super) fn show_format(folder: String, cx: &mut App) {
+    cx.defer(move |cx| {
+        open_play_mode_in(Some(Mode::Constructed), cx);
+        let Some((handle, view)) = play_mode(cx) else { return };
+        let Some(constructed) = view.read(cx).constructed_workspace() else { return };
+        handle
+            .update(cx, |_, window, cx| constructed.update(cx, |this, cx| this.format_arrived(&folder, window, cx)))
+            .ok();
+    });
 }
 
 impl Workspace {
@@ -271,7 +284,14 @@ impl Simulator {
                     }
                 }
             }),
-            cx.on_release(|this, cx| this.closing(cx)),
+            cx.on_release(|this, cx| {
+                this.closing(cx);
+                // The formats shared, once more; on a quit, the workspace
+                // does and waits for it.
+                if let Some(constructed) = this.view.read(cx).constructed_workspace() {
+                    constructed.update(cx, |this, cx| this.github_project_closing(cx));
+                }
+            }),
             cx.on_app_quit(|this, cx| {
                 this.closing(cx);
                 async {}

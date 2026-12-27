@@ -557,7 +557,7 @@ fn the_sub_tabs_switch_and_a_decks_toml_and_preview_stay_in_step(cx: &mut TestAp
     settle(cx);
     cx.update(|window, cx| window.click("view-history", cx));
     draw(cx);
-    let first = library.history().unwrap().log(0, 50).unwrap();
+    let first = crate::deck_view::tests::all_commits(&library);
     let made = first.iter().find(|commit| commit.entry.message.contains("Create deck")).unwrap().entry.id.clone();
     let path = library.root().join(card::play::deck_rel(&key));
     view.update_in(cx, |this, window, cx| this.restore_version(&path, &made, window, cx));
@@ -679,7 +679,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     let state = view.read_with(cx, |this, cx| this.menu_state(cx));
     let dump = crate::menus::dump(&state);
     let titles: Vec<&str> = dump.lines().filter(|line| !line.starts_with(' ')).skip(1).collect();
-    assert_eq!(titles, ["File", "Edit", "View", "Format", "Play Mode", "Window", "Help"]);
+    assert_eq!(titles, ["File", "Edit", "View", "Format", "GitHub", "Play Mode", "Window", "Help"]);
     let menu = |title: &str| {
         let lines = dump.lines().skip_while(|line| *line != title).skip(1);
         lines.take_while(|line| line.starts_with(' ')).map(str::trim).collect::<Vec<_>>().join("\n")
@@ -694,11 +694,13 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     assert_eq!(menu("File"), "Go to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
     assert!(menu("Format").starts_with("New Format…\nNew Deck…\n---\nCards Overview\nEdit Sets…\n"));
+    assert!(menu("Format").contains("Rename Format…\n---\nShare on GitHub…\n---\nDelete Format"), "{}", menu("Format"));
+    assert_eq!(menu("GitHub"), "Sign In…\n---\nOpen from GitHub…\nShare on GitHub…");
     // The palette offers the same, none of a set's.
     let offered: Vec<&str> =
         crate::commands::COMMANDS.iter().filter(|c| c.applies(&state)).map(|command| command.name).collect();
     assert!(offered.contains(&"Deck: Draw Seven") && offered.contains(&"Pane: Split Right"));
-    for of in ["Set:", "Card: Dup", "GitHub:", "Lore:", "Keyword:", "File: Print", "File: Import", "Agent: Fix"] {
+    for of in ["Set:", "Card: Dup", "Lore:", "Keyword:", "File: Print", "File: Import", "Agent: Fix"] {
         assert!(!offered.iter().any(|name| name.starts_with(of)), "{of}: {offered:?}");
     }
     // ⌘N makes a deck here, not a card.

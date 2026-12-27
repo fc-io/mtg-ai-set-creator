@@ -45,6 +45,7 @@ mod folders;
 mod force_sync;
 mod github;
 mod goals;
+mod histories;
 mod history;
 #[cfg(test)]
 mod history_tabs_tests;
@@ -105,6 +106,7 @@ mod switcher;
 mod sync_access;
 mod sync_copy;
 mod sync_notice;
+mod sync_roots;
 mod sync_run;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -164,7 +166,7 @@ pub use flags::{ClearFlag, FlagForReview, ReviewFlaggedCards, ShowFlaggedCards};
 pub use folders::RenameLegacyFolders;
 pub use github::{
     CopySetFolderPath, ForceSync, InvitePeople, OpenFromGitHub, OpenOnGitHub, REVEAL_LABEL, ResolveChanges,
-    RevealSetFolder, ShareOnGitHub, SignInToGitHub, SyncNow, TurnOnSyncing, UpdateReadme,
+    RevealSetFolder, ShareOnGitHub, SignInToGitHub, StopSharing, SyncNow, TurnOnSyncing, UpdateReadme,
 };
 pub use goals::EditGoals;
 pub use keymap::bind_keys;
@@ -394,9 +396,8 @@ pub struct Workspace {
     about: Option<Entity<crate::about_dialog::AboutDialog>>,
     /// The set's history ([`history`]) and the pending idle commit.
     history: Option<history::SharedHistory>,
-    /// The card tabs' versions as last listed, kept while the history
-    /// can't have changed them ([`card::history::FileLogs`]).
-    history_logs: Arc<std::sync::Mutex<card::history::FileLogs>>,
+    /// The card tabs' versions as last listed ([`histories`]).
+    history_logs: histories::KeptLogs,
     history_idle: Option<Task<()>>,
     /// When the first change not yet committed came.
     history_first_change: Option<std::time::Instant>,
@@ -536,8 +537,8 @@ impl Workspace {
                 // Play Mode commits the library as it goes.
                 if !this.is_constructed() {
                     this.commit_history_now(None);
-                    this.github_quit(cx);
                 }
+                this.github_quit(cx);
                 async {}
             }),
             filter_subscription,

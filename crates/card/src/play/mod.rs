@@ -14,8 +14,12 @@
 //! - `games/<id>.json`: constructed games ([`crate::game::store`]);
 //! - `sets.toml`: the sets Play Mode knows, by code, and its choices
 //!   ([`Sets`]);
-//! - `.mtg/`: the history ([`crate::history`]) and deleted decks
-//!   ([`crate::archive`], `.mtg/archive/`).
+//! - `.mtg/`: the history ([`crate::history`]) of `sets.toml` and the
+//!   games, deleted decks ([`crate::archive`], `.mtg/archive/`) and
+//!   deleted formats' folders.
+//!
+//! Each format has a repository of its own in its folder ([`repos`]); a
+//! library from before that is moved to it as it is opened ([`carry`]).
 //!
 //! A library from before formats had its decks in `decks/<stem>.toml`
 //! and one shared pool; opening it moves them into a format
@@ -28,13 +32,15 @@
 //! changed (the UI debounces it, as the editor does with
 //! `history::commit_due`), and each deck action that is one step
 //! (rename, duplicate, delete, restore, a new game) commits itself with a
-//! message a person can read ("Delete deck Burn"). Every commit goes
+//! message a person can read ("Delete deck Burn"), in the repository of
+//! each file: its format's, or the library's. Every commit goes
 //! through [`History::commit_files`]. When an action's own commit fails
 //! (another app's git holds the index, git is missing), the action still
 //! stands: its files stay pending ([`Library::pending`]) and the next
 //! [`Library::commit`] records them. Only [`Library::commit`] itself
 //! reports a failed commit, so the UI can say so.
 
+mod carry;
 mod decks;
 mod edits;
 mod files;
@@ -43,9 +49,12 @@ mod formats;
 mod games;
 mod merge;
 mod migrate;
+mod moved;
 mod pool;
+mod repos;
 mod set_files;
 mod sets;
+mod share;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -69,6 +78,7 @@ pub use formats::{
 pub use games::{ConstructedSeat, merge_keywords};
 pub use migrate::Migrated;
 pub use pool::{Pool, PoolCard, PoolStamp};
+pub use repos::{Busy, busy, place};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
 
@@ -109,6 +119,7 @@ impl Library {
         if let Err(err) = library.migrate_constructed() {
             eprintln!("mtg-ai-set-creator: Play library: moving the decks into a format: {err:#}");
         }
+        library.separate_formats_or_say();
         Ok(library)
     }
 
@@ -116,23 +127,42 @@ impl Library {
         &self.root
     }
 
-    /// The library's history, `.mtg/history.git` ([`History::open`]), for
-    /// listing versions; commit through [`Self::commit`].
+    /// The library's own history, `.mtg/history.git` ([`History::open`]):
+    /// of `sets.toml` and the games. A format's is
+    /// [`Self::format_history`]; commit through [`Self::commit`].
     pub fn history(&self) -> Result<History> {
         History::open(&self.root).context("No history for the Play library")
     }
 
-    /// The library's files that changed since the last commit, relative
-    /// to it: decks, games, formats' `format.toml` and `sets.toml`,
-    /// nothing else.
-    pub fn pending(&self) -> Result<Vec<String>> {
-        Ok(self.history()?.changed_files()?.into_iter().filter(|file| self.is_library_file(file)).collect())
+    /// [`Self::separate_formats`], tried again at the next opening when it
+    /// can't be done now.
+    fn separate_formats_or_say(&self) {
+        if let Err(err) = self.separate_formats() {
+            eprintln!("mtg-ai-set-creator: Play library: a history for each format: {err:#}");
+        }
     }
 
-    /// Commits every pending change ([`Self::pending`]), with `message` or
-    /// one made from the files ("Save deck Burn", "Record game …"); the
-    /// commit's id, or `None` when nothing changed. Call it once edits
-    /// settle (`history::commit_due`) and when Play Mode closes.
+    /// The library's files that changed since the last commit of their
+    /// repository, relative to the library: `sets.toml`, games and what is
+    /// in the formats' folders.
+    pub fn pending(&self) -> Result<Vec<String>> {
+        let mut files = self.own_pending()?;
+        for folder in self.format_folders() {
+            let changed = self.format_pending(&folder)?;
+            files.extend(changed.into_iter().map(|file| format!("{FORMATS_DIR}/{folder}/{file}")));
+        }
+        Ok(files)
+    }
+
+    /// [`Self::pending`] of no format.
+    fn own_pending(&self) -> Result<Vec<String>> {
+        Ok(self.history()?.changed_files()?.into_iter().filter(|file| self.is_own_file(file)).collect())
+    }
+
+    /// Commits every pending change ([`Self::pending`]), each repository's
+    /// with `message` or one made from its files ("Save deck Burn", "Record
+    /// game …"); a commit's id, or `None` when nothing changed. Call it once
+    /// edits settle (`history::commit_due`) and when Play Mode closes.
     pub fn commit(&self, message: Option<&str>) -> Result<Option<String>> {
         self.commit_as(message, None)
     }
@@ -140,19 +170,58 @@ impl Library {
     /// [`Self::commit`], an agent's change when `agent` says who asked and
     /// which AI ([`History::commit_as`]).
     pub fn commit_as(&self, message: Option<&str>, agent: Option<&AgentMark>) -> Result<Option<String>> {
-        let files = self.pending()?;
-        if files.is_empty() {
-            return Ok(None);
+        // Every repository, whatever another's says; then what went wrong.
+        let own = self.own_pending().and_then(|files| {
+            if files.is_empty() {
+                return Ok(None);
+            }
+            let message = message.map(str::to_owned).unwrap_or_else(|| self.describe(&files));
+            self.commit_own(&message, &files, agent)
+        });
+        let mut results = vec![own];
+        for folder in self.format_folders() {
+            results.push(self.commit_format(&folder, None, message, agent));
         }
-        let message = message.map(str::to_owned).unwrap_or_else(|| self.describe(&files));
-        self.commit_only(&message, &files, agent)
+        let mut id = None;
+        for result in results {
+            id = result?.or(id);
+        }
+        Ok(id)
     }
 
-    /// Commits `files` (relative to the library) alone, other changes left
-    /// for the next commit. A file made and gone again since the last
-    /// commit is in no version, so there is nothing to record of it (and
-    /// git refuses a name that matches nothing).
-    fn commit_only(&self, message: &str, files: &[String], agent: Option<&AgentMark>) -> Result<Option<String>> {
+    /// Commits `files` (relative to the library) alone, each in its
+    /// repository, other changes left for the next commit. What came in
+    /// somewhere is recorded before what went elsewhere, so that a deck
+    /// moved between formats is in one's history or both's, never neither's.
+    fn commit_only(&self, message: &str, files: &[String], agent: Option<&AgentMark>) -> Result<()> {
+        let mut by_format: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+        let mut own = Vec::new();
+        for file in files {
+            match place(file) {
+                // A folder renamed or gone took its repository along.
+                Some((folder, rest)) if self.format_dir(folder).is_dir() => {
+                    by_format.entry(folder).or_default().push(rest.to_owned())
+                }
+                Some(_) => {}
+                None => own.push(file.clone()),
+            }
+        }
+        let mut formats: Vec<(&str, Vec<String>)> = by_format.into_iter().collect();
+        formats.sort_by_key(|(folder, files)| !files.iter().any(|file| self.format_dir(folder).join(file).exists()));
+        let mut results: Vec<Result<Option<String>>> = formats
+            .iter()
+            .map(|(folder, files)| self.commit_format(folder, Some(files), Some(message), agent))
+            .collect();
+        if !own.is_empty() {
+            results.push(self.commit_own(message, &own, agent));
+        }
+        results.into_iter().try_for_each(|result| result.map(drop))
+    }
+
+    /// Commits `files` alone to the library's own history. A file made and
+    /// gone again since the last commit is in no version, so there is
+    /// nothing to record of it (and git refuses a name that matches nothing).
+    fn commit_own(&self, message: &str, files: &[String], agent: Option<&AgentMark>) -> Result<Option<String>> {
         let _one = commit_lock();
         let history = self.history()?;
         let changed = history.changed_files()?;
@@ -172,37 +241,41 @@ impl Library {
         }
     }
 
-    fn is_library_file(&self, rel: &str) -> bool {
+    /// [`Self::record`] in the library's own history, whatever the files:
+    /// the move from before formats ([`migrate`]).
+    fn record_in_library(&self, message: &str, files: &[String]) {
+        if let Err(err) = self.commit_own(message, files, None) {
+            eprintln!("mtg-ai-set-creator: Play library history ({message}): {err:#}");
+        }
+    }
+
+    /// Whether `rel` is a file of the library's own history: `sets.toml`, a
+    /// game, or a deck from before formats.
+    fn is_own_file(&self, rel: &str) -> bool {
         rel == SETS_FILE
-            || format_of_rel(rel).is_some()
-            || key_of_rel(rel).is_some()
+            || key_of_rel(rel).is_some_and(|key| split_key(&key).is_none())
             || rel
                 .strip_prefix("games/")
                 .and_then(|name| name.strip_suffix(".json"))
                 .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)))
     }
 
+    /// Whether `rel` is a format's `format.toml` or deck.
+    fn is_format_file(&self, rel: &str) -> bool {
+        format_of_rel(rel).is_some() || key_of_rel(rel).is_some_and(|key| split_key(&key).is_some())
+    }
+
     /// A commit message for changes to the library's `files`.
     fn describe(&self, files: &[String]) -> String {
         let mut parts: Vec<String> = Vec::new();
         for file in files {
-            let exists = self.root.join(file).is_file();
             let part = if file == SETS_FILE {
                 "Change the sets".to_owned()
-            } else if let Some(folder) = format_of_rel(file) {
-                match exists {
-                    true => {
-                        format!("Change format {}", self.format(folder).map_or_else(|_| folder.to_owned(), |f| f.name))
-                    }
-                    false => format!("Delete format {folder}"),
-                }
-            } else if let Some(key) = key_of_rel(file) {
-                match exists {
-                    true => format!("Save deck {}", self.deck_name(&key)),
-                    false => format!("Delete deck {}", crate::decks::base_of(&key)),
-                }
+            } else if let Some(part) = self.describe_file(file) {
+                part
             } else {
                 let id = file.trim_start_matches("games/").trim_end_matches(".json");
+                let exists = self.root.join(file).is_file();
                 if exists { format!("Record game {id}") } else { format!("Delete game {id}") }
             };
             if !parts.contains(&part) {

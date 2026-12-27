@@ -30,7 +30,7 @@ fn a_copy_offers_syncing_until_not_now(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.update(|window, _| window.try_find("copy-banner-turn-on")).is_some());
-    let status = workspace.read_with(cx, |this, _| this.copy_status());
+    let status = workspace.read_with(cx, |this, cx| this.copy_status(&this.root(cx)));
     assert_eq!(status.map(|(label, _)| label).as_deref(), Some("☁ GitHub copy · turn on syncing"));
     assert!(workspace.read_with(cx, |this, cx| this.menu_state(cx).github_copy));
 
@@ -48,5 +48,5 @@ fn a_copy_offers_syncing_until_not_now(cx: &mut TestAppContext) {
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
     assert!(super::super::session::load_sync_not_now(&root), "kept in the session");
     // The status bar still offers it.
-    assert!(workspace.read_with(cx, |this, _| this.copy_status()).is_some());
+    assert!(workspace.read_with(cx, |this, cx| this.copy_status(&this.root(cx))).is_some());
 }

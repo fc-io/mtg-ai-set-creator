@@ -4,7 +4,8 @@
 //! set, or one the account has), **Open from GitHub…** (the account's
 //! repositories that hold a set, and invitations to accept; cloned into a
 //! folder chosen; one the account can't push to opens read-only, after
-//! a warning), **Invite people…** (collaborators by GitHub name) and
+//! a warning; a constructed format goes into the Play library instead),
+//! **Invite people…** (collaborators by GitHub name), **Stop sharing** and
 //! **Read-only** (why a set's changes don't upload, from the status bar)
 //! and **Unfinished** (a git merge or rebase left half-done by hand in the
 //! set's folder: abort it, or say it's finished).
@@ -20,8 +21,12 @@ use std::path::PathBuf;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use sync::github::{self, DeviceCode, Invitation, Listing, Poll, RepoInfo};
+use sync::kind::Kind;
 use sync::setup;
 
+use self::clone::To;
+#[cfg(test)]
+pub(crate) use self::clone::{Opened, fetch_format};
 use super::account;
 
 /// What the dialog shows.
@@ -31,6 +36,8 @@ pub enum Mode {
     Share,
     Open,
     Invite,
+    /// Stop sharing the open format, from this computer.
+    StopSharing,
     /// The open set's repository is read-only to the account.
     ReadOnly,
     /// A git merge or rebase started by hand in the set's folder isn't
@@ -49,6 +56,10 @@ pub enum DialogEvent {
     ShareCopy,
     /// A set was cloned here: open it.
     Open(PathBuf),
+    /// A format is in this folder of the Play library: show it.
+    OpenFormat(String),
+    /// Stop sharing the format (confirmed).
+    StopSharing,
     /// Ask GitHub again whether the open set may push, and sync.
     CheckAccess,
     /// Abort the unfinished merge or rebase (confirmed).
@@ -65,6 +76,19 @@ pub struct SetInfo {
     pub remote: Option<String>,
     /// The repository it sits inside (not its own), if any.
     pub enclosing: Option<PathBuf>,
+    /// A set, or a format of Constructed.
+    pub kind: Kind,
+    /// The Play library's folder, where a format from GitHub goes.
+    pub library: Option<PathBuf>,
+}
+
+/// A repository chosen to open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Chosen {
+    owner: String,
+    name: String,
+    /// What it holds, when known: asked of GitHub for one typed.
+    kind: Option<Kind>,
 }
 
 pub struct GithubDialog {
@@ -97,7 +121,7 @@ pub struct GithubDialog {
     open_input: Entity<InputState>,
     /// The repository chosen to open, which the account can't push to:
     /// waiting for "Open Read-Only…".
-    read_only_open: Option<(String, String)>,
+    read_only_open: Option<Chosen>,
     // Inviting.
     invite_input: Entity<InputState>,
     collaborators: Vec<String>,
@@ -139,7 +163,7 @@ impl GithubDialog {
                         Mode::Share => this.link(cx),
                         Mode::Open => this.open_typed(window, cx),
                         Mode::Invite => this.invite(cx),
-                        Mode::ReadOnly | Mode::Unfinished(_) => {}
+                        Mode::StopSharing | Mode::ReadOnly | Mode::Unfinished(_) => {}
                     }
                 }
             }));
@@ -180,7 +204,7 @@ impl GithubDialog {
         self.error = None;
         self.info = None;
         let needs_account = match mode {
-            Mode::SignIn | Mode::ReadOnly | Mode::Unfinished(_) => false,
+            Mode::SignIn | Mode::StopSharing | Mode::ReadOnly | Mode::Unfinished(_) => false,
             // A set inside another repository needs none until its copy
             // is to be shared.
             Mode::Share => self.set.remote.is_none() && (self.set.enclosing.is_none() || self.copy_to.is_some()),
@@ -205,7 +229,7 @@ impl GithubDialog {
                 self.invite_input.update(cx, |input, cx| input.focus(window, cx));
                 self.load_people(cx);
             }
-            Mode::ReadOnly | Mode::Unfinished(_) => {}
+            Mode::StopSharing | Mode::ReadOnly | Mode::Unfinished(_) => {}
         }
         cx.notify();
     }
@@ -433,7 +457,7 @@ impl GithubDialog {
             cx.notify();
             return;
         }
-        let (private, description) = (self.private, github::set_description(&self.set.name));
+        let (private, description) = (self.private, github::description(self.set.kind, &self.set.name));
         self.run(
             "Creating the repository…",
             move |token| github::create_repo(token, &name, private, &description),
@@ -519,7 +543,7 @@ impl GithubDialog {
     fn open_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.open_input.read(cx).value().trim().to_string();
         match parse_repo(&typed) {
-            Some((owner, name)) => self.check_then_open(owner, name, window, cx),
+            Some((owner, name)) => self.check_then_open(Chosen { owner, name, kind: None }, window, cx),
             None => {
                 self.error = Some("Type the repository as owner/name, or paste its GitHub address".into());
                 cx.notify();
@@ -530,17 +554,25 @@ impl GithubDialog {
     /// Opens `owner/name` once GitHub says the account may push to it;
     /// else warns first ([`read_only_warning`]), and "Open Read-Only…"
     /// goes on.
-    fn check_then_open(&mut self, owner: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn check_then_open(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
         self.read_only_open = None;
+        let Chosen { owner, name, kind } = chosen;
         let (o, n) = (owner.clone(), name.clone());
         self.run(
             &format!("Checking your access to {owner}/{name}…"),
-            move |token| github::get_repo(token, &o, &n),
-            move |this, repo, window, cx| {
+            move |token| {
+                let repo = github::get_repo(token, &o, &n)?;
+                // Of one typed: a set or a format. Not known (GitHub doesn't
+                // say), it is opened as a set, as ever.
+                let kind = kind.or_else(|| github::repo_kind(token, &o, &n).ok().flatten());
+                Ok((repo, kind))
+            },
+            move |this, (repo, kind), window, cx| {
+                let chosen = Chosen { owner, name, kind };
                 if read_only_warning(&repo).is_some() {
-                    this.read_only_open = Some((owner, name));
+                    this.read_only_open = Some(chosen);
                 } else {
-                    this.pick_folder(owner, name, window, cx);
+                    this.download(chosen, window, cx);
                 }
             },
             window,
@@ -550,8 +582,23 @@ impl GithubDialog {
 
     /// "Open Read-Only…": the warned-about repository, opened anyway.
     fn open_read_only(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((owner, name)) = self.read_only_open.take() {
-            self.pick_folder(owner, name, window, cx);
+        if let Some(chosen) = self.read_only_open.take() {
+            self.download(chosen, window, cx);
+        }
+    }
+
+    /// Downloads what was chosen and opens it: a format into the Play
+    /// library, a set into a folder it asks for.
+    fn download(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
+        let Chosen { owner, name, kind } = chosen;
+        match (kind, self.set.library.clone()) {
+            (Some(Kind::Format), Some(library)) => self.clone_into(owner, name, To::Library(library), window, cx),
+            (Some(Kind::Format), None) => {
+                self.error =
+                    Some(format!("{owner}/{name} is a constructed format, and there is no Play library for it"));
+                cx.notify();
+            }
+            _ => self.pick_folder(owner, name, window, cx),
         }
     }
 
@@ -570,7 +617,7 @@ impl GithubDialog {
                 return;
             };
             let dest = folder.join(&name);
-            this.update_in(cx, |this, window, cx| this.clone_into(owner, name, dest, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| this.clone_into(owner, name, To::Folder(dest), window, cx)).ok();
         })
         .detach();
     }
@@ -621,6 +668,7 @@ impl GithubDialog {
             let invited = task.await;
             this.update(cx, |this, cx| {
                 this.busy = None;
+                let noun = this.set.kind.noun();
                 match invited {
                     Ok(github::Invited::Sent) => {
                         this.info = Some(format!(
@@ -628,7 +676,7 @@ impl GithubDialog {
                         ))
                     }
                     Ok(github::Invited::AlreadyCollaborator) => {
-                        this.info = Some(format!("{username} can already edit this set"))
+                        this.info = Some(format!("{username} can already edit this {noun}"))
                     }
                     Err(err) => this.error = Some(format!("{err:#}")),
                 }

@@ -3,6 +3,7 @@
 //! set with a waiting conflict opens with (Resolve Now, Force Sync…), and what the
 //! Unfinished dialog's buttons do (`docs/github.md`, "Syncing").
 
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use gpui_kit::component::Sizable as _;
@@ -62,10 +63,10 @@ impl Workspace {
     /// Below the panes when the set opened with a conflict waiting, until
     /// it's settled, opened or dismissed: what waits, and Resolve Now.
     pub(super) fn render_conflict_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let status = &self.sync.status;
-        if !self.sync.banner || status.conflicts == 0 {
-            return None;
-        }
+        let waits = |root: &PathBuf| self.sync_of(root).banner && self.sync_of(root).status.conflicts > 0;
+        let root = self.sync_roots(cx).into_iter().find(waits)?;
+        let status = &self.sync_of(&root).status;
+        let named = self.sync_name(&root).map(|name| format!("{name}: ")).unwrap_or_default();
         let colors = theme::colors(cx);
         let warn: Hsla = rgb(0xdec184).into();
         let count = status.conflicts;
@@ -73,12 +74,13 @@ impl Workspace {
             .map(|age| format!(" for {age}"))
             .unwrap_or_default();
         let text = format!(
-            "⚠ {count} file{} changed on both sides {} waited{age}. Everything else syncs; {} your version here, and \
+            "⚠ {named}{count} file{} changed on both sides {} waited{age}. Everything else syncs; {} your version here, and \
              theirs on GitHub, until you choose.",
             if count == 1 { "" } else { "s" },
             if count == 1 { "has" } else { "have" },
             if count == 1 { "it keeps" } else { "they keep" },
         );
+        let (resolve, force, later) = (root.clone(), root.clone(), root);
         Some(
             div()
                 .id("conflict-banner")
@@ -95,9 +97,9 @@ impl Workspace {
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .child(div().flex_1().min_w_0().text_color(warn).child(text))
                 .child(Button::new("conflict-banner-resolve").label("Resolve Now").primary().small().on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.sync.banner = false;
-                        this.open_resolve(window, cx);
+                    cx.listener(move |this, _, window, cx| {
+                        this.sync_of_mut(&resolve).banner = false;
+                        this.open_resolve(&resolve, window, cx);
                     }),
                 ))
                 .child(
@@ -105,11 +107,11 @@ impl Workspace {
                         .label("Force Sync…")
                         .ghost()
                         .small()
-                        .on_click(cx.listener(|this, _, _, cx| this.open_force_sync(cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_force_sync(&force, cx))),
                 )
                 .child(Button::new("conflict-banner-later").label("Later").ghost().small().on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.sync.banner = false;
+                    move |this, _, _, cx| {
+                        this.sync_of_mut(&later).banner = false;
                         cx.notify();
                     },
                 )))
@@ -119,9 +121,9 @@ impl Workspace {
 
     /// Abort that merge (confirmed in the dialog): `git merge --abort` or
     /// `git rebase --abort`, then a sync.
-    pub(super) fn abort_unfinished(&mut self, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
-        let Some(history) = self.history.clone() else { return };
-        let root = self.root(cx);
+    pub(super) fn abort_unfinished(&mut self, root: &Path, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
+        let Some(history) = self.history_of(root) else { return };
+        let (root, at) = (root.to_path_buf(), root.to_path_buf());
         let task = cx.background_spawn(async move { unfinished::abort(&Repo::new(&root), &history) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -129,7 +131,7 @@ impl Workspace {
                 Ok(()) => {
                     this.sync.dialog = None;
                     this.notice = Some("Aborted the unfinished git operation: syncing again".into());
-                    this.sync_now(cx);
+                    this.sync_now(&at, cx);
                 }
                 Err(err) => dialog.update(cx, |dialog, cx| dialog.unfinished_failed(format!("{err:#}"), cx)),
             })
@@ -139,26 +141,27 @@ impl Workspace {
     }
 
     /// I've Finished It: looks again; syncs if it's gone, says so if not.
-    pub(super) fn recheck_unfinished(&mut self, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
-        match unfinished::detect(&Repo::new(&self.root(cx))) {
+    pub(super) fn recheck_unfinished(&mut self, root: &Path, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
+        let kind = self.sync_kind();
+        match unfinished::detect(&Repo::new(root)) {
             Some(op) => dialog.update(cx, |dialog, cx| {
                 dialog.unfinished_failed(
-                    format!(
+                    kind.say(&format!(
                         "It isn't finished yet: Git still has the {} under way. Finish it with `git {}` in the \
                          set's folder, or abort it.",
                         op.name(),
                         if op == HandOp::Merge { "commit" } else { "rebase --continue" },
-                    ),
+                    )),
                     cx,
                 )
             }),
             None => {
                 self.sync.dialog = None;
-                self.sync.problem = None;
-                self.sync_now(cx);
+                self.sync_of_mut(root).problem = None;
+                self.sync_now(root, cx);
             }
         }
-        self.refresh_sync_status(cx);
+        self.refresh_sync_status(root, cx);
     }
 }
 

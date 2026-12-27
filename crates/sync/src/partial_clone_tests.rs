@@ -152,3 +152,28 @@ fn cancelling_a_clone_removes_it() {
     setup::clone_with(&url, &dest, None, &id, &mut |_| {}, &AtomicBool::new(true)).unwrap_err();
     assert!(dest.is_dir() && std::fs::read_dir(&dest).unwrap().next().is_none());
 }
+
+/// Sharing stopped in a partial clone: what it left on GitHub is
+/// downloaded first, as nothing can be read from there after; without it,
+/// nothing changes.
+#[test]
+fn sharing_stopped_in_a_partial_clone_brings_every_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_fredrik, url) = shared_with_versions(dir.path());
+    let anna = open_partial(dir.path(), &url, &mut Vec::new());
+    let (remote, gone) = (dir.path().join("remote.git"), dir.path().join("gone.git"));
+    std::fs::rename(&remote, &gone).unwrap();
+    assert!(setup::stop_sharing(&anna.root, &anna.history).is_err(), "GitHub can't be reached");
+    assert!(card::history::is_shared(&anna.root) && !has_locally(&anna, "HEAD~3", "card/serra_angel.toml"));
+    std::fs::rename(&gone, &remote).unwrap();
+    setup::stop_sharing(&anna.root, &anna.history).unwrap();
+    std::fs::remove_dir_all(&remote).unwrap();
+    let history = anna.history.lock().unwrap();
+    assert!(!history.is_shared() && !history.is_partial() && !anna.root.join(".git").exists());
+    let log = history.file_log("card/serra_angel.toml", 0, 10).unwrap();
+    let first = history.file_at(&log.last().unwrap().id, "card/serra_angel.toml").unwrap().unwrap();
+    assert_eq!(String::from_utf8(first).unwrap(), ANGEL);
+    drop(history);
+    anna.write("card/new.toml", "name = \"New\"\n");
+    assert!(anna.history.lock().unwrap().commit("Alone").unwrap().is_some());
+}

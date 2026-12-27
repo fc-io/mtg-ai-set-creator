@@ -542,29 +542,38 @@ pub static COMMANDS: &[Command] = &[
         .menu(Set, 40)
         .shown_if(|s| s.scope.legacy_folders),
     // GitHub (docs/github.md)
-    command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(GitHub, 30).separated(),
+    command("GitHub: Open from GitHub…", When::Always, || Box::new(OpenFromGitHub)).menu(GitHub, 30).separated().both(),
     command("GitHub: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub))
         .menu(GitHub, 40)
-        .shown_if(|s| !s.shared() && !s.github_copy),
+        .shown_if(|s| !s.shared() && !s.github_copy)
+        .both(),
     command("GitHub: Turn On Syncing…", When::Always, || Box::new(TurnOnSyncing))
         .menu(GitHub, 42)
-        .shown_if(|s| s.github_copy),
+        .shown_if(|s| s.github_copy)
+        .both(),
     command("GitHub: Open on GitHub", When::Always, || Box::new(OpenOnGitHub))
         .menu(GitHub, 41)
-        .shown_if(|s| s.github_page().is_some()),
+        .shown_if(|s| s.github_page().is_some())
+        .both(),
     command("GitHub: Invite People…", When::Always, || Box::new(InvitePeople))
         .menu(GitHub, 50)
-        .shown_if(|s| s.github_page().is_some()),
+        .shown_if(|s| s.github_page().is_some())
+        .both(),
     command("GitHub: Sync Now", When::Always, || Box::new(SyncNow))
         .menu(GitHub, 60)
         .separated()
-        .shown_if(|s| s.shared()),
+        .shown_if(|s| s.shared())
+        .both(),
     // The last resort for a waiting conflict (docs/github.md, "Force Sync").
     command("GitHub: Force Sync…", When::Always, || Box::new(ForceSync))
         .menu(GitHub, 61)
         .shown_if(|s| s.shared())
-        .enabled_if(|s| s.conflicts),
-    command("GitHub: Update README", When::Always, || Box::new(UpdateReadme)).menu(GitHub, 65).shown_if(|s| s.shared()),
+        .enabled_if(|s| s.conflicts)
+        .both(),
+    command("GitHub: Update README", When::Always, || Box::new(UpdateReadme))
+        .menu(GitHub, 65)
+        .shown_if(|s| s.shared())
+        .both(),
     // Beside Sync Now for whoever checks the set's git by hand (docs/github.md).
     command("Set: Show Set Folder", When::Always, || Box::new(RevealSetFolder))
         .menu(GitHub, 80)
@@ -573,14 +582,17 @@ pub static COMMANDS: &[Command] = &[
     command("Set: Copy Set Folder Path", When::Always, || Box::new(CopySetFolderPath)).menu(GitHub, 81),
     command("GitHub: Resolve Changes…", When::Always, || Box::new(ResolveChanges))
         .menu(GitHub, 70)
-        .shown_if(|s| s.conflicts),
+        .shown_if(|s| s.conflicts)
+        .both(),
     command("GitHub: Sign In…", When::Always, || Box::new(SignInToGitHub))
         .menu(GitHub, 10)
-        .shown_if(|s| !s.signed_in()),
+        .shown_if(|s| !s.signed_in())
+        .both(),
     command("GitHub: Sign Out", When::Always, || Box::new(SignOutOfGitHub))
         .menu(GitHub, 20)
         .label("Sign Out ({user})")
-        .shown_if(|s| s.signed_in()),
+        .shown_if(|s| s.signed_in())
+        .both(),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)).both(),
     command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 37).separated(),
@@ -831,8 +843,26 @@ pub static COMMANDS: &[Command] = &[
         .menu(FormatMenu, 50)
         .enabled_if(|s| s.scope.format)
         .constructed(),
+    // A format is shared as a set is (docs/github.md): the rest is in the
+    // GitHub menu.
+    command("Format: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub))
+        .menu(FormatMenu, 52)
+        .separated()
+        .enabled_if(|s| s.scope.format)
+        .shown_if(|s| !s.shared() && !s.github_copy)
+        .constructed(),
+    command("Format: Sync Now", When::Always, || Box::new(SyncNow))
+        .menu(FormatMenu, 53)
+        .separated()
+        .shown_if(|s| s.shared())
+        .constructed(),
+    command("Format: Stop Sharing…", When::Always, || Box::new(StopSharing))
+        .menu(FormatMenu, 54)
+        .shown_if(|s| s.shared())
+        .constructed(),
     command("Format: Delete Format", When::Always, || Box::new(DeleteFormat))
         .menu(FormatMenu, 60)
+        .separated()
         .enabled_if(|s| s.scope.format)
         .constructed(),
     command("Deck: Draw Seven", When::Always, || Box::new(DrawSeven))

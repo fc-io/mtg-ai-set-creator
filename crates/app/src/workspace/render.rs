@@ -275,7 +275,7 @@ impl Workspace {
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))
             .children(self.render_lock_status(cx))
-            .when(!self.is_constructed(), |el| el.children(self.render_sync_status(cx)))
+            .children(self.render_sync_status(cx))
             .children(update)
             .child(self.render_zoom_status(cx))
             .children(crate::ai_gate::off_link("status-ai-off", cx).map(|link| link.test_support()))

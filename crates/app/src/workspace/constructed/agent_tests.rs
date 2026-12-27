@@ -33,8 +33,10 @@ fn ask(view: &Entity<Workspace>, message: &str, cx: &mut VisualTestContext) {
 
 /// The history's messages, newest first, with whether each is the agent's.
 fn history(library: &Library) -> Vec<(String, bool)> {
-    let log = library.history().unwrap().log(0, 50).unwrap();
-    log.into_iter().map(|e| (e.entry.message, e.entry.author == card::history::Author::Agent)).collect()
+    crate::deck_view::tests::all_commits(library)
+        .into_iter()
+        .map(|e| (e.entry.message, e.entry.author == card::history::Author::Agent))
+        .collect()
 }
 
 fn chat(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {

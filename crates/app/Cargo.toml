@@ -96,5 +96,6 @@ embed-resource = "3.0.12"
 [dev-dependencies]
 # Pins wait minutes, not seconds, in the app's tests (card's PIN_WAIT), and
 # a test can make a file fail to write (card's project::refuse_writes).
-card = { workspace = true, features = ["test-waits", "test-writes"] }
+# A bare repository on disk stands in for GitHub (local-remotes).
+card = { workspace = true, features = ["test-waits", "test-writes", "local-remotes"] }
 tempfile.workspace = true

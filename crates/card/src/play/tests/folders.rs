@@ -155,9 +155,9 @@ fn a_linked_folder_is_no_folder_of_decks() {
     assert_eq!(std::fs::read_dir(&away).unwrap().count(), 1, "nothing written or removed there");
 }
 
-/// The newest `n` messages of the library's history.
+/// The newest `n` messages of the format `F`'s history.
 fn messages(library: &Library, n: usize) -> Vec<String> {
-    library.history().unwrap().log(0, n).unwrap().into_iter().map(|commit| commit.entry.message).collect()
+    messages_in(library, "F").into_iter().take(n).collect()
 }
 
 #[test]

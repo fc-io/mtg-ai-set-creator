@@ -72,6 +72,28 @@ impl History {
         Ok(names)
     }
 
+    /// [`Self::names`], each with the newest commit it had that name at.
+    pub(crate) fn names_of(&self, file: &str) -> anyhow::Result<Vec<(String, String)>> {
+        Ok(self.names(file)?.into_iter().map(|named| (named.file, named.at)).collect())
+    }
+
+    /// The contents of the blobs `ids`, read in one git run.
+    pub(crate) fn blobs(&self, ids: &[String]) -> anyhow::Result<std::collections::HashMap<String, Vec<u8>>> {
+        let out = self.cat_file_batch(ids.iter().map(|id| format!("{id}\n")).collect())?;
+        let mut rest = out.as_slice();
+        let mut found = std::collections::HashMap::new();
+        while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
+            // "<id> blob <size>", the contents and a newline.
+            let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+            let [id, "blob", size] = header.split(' ').collect::<Vec<_>>()[..] else { bail!("no version {header}") };
+            let (from, size) = (end + 1, size.parse::<usize>()?);
+            let bytes = rest.get(from..from + size).context("a version cut short")?;
+            found.insert(id.to_owned(), bytes.to_vec());
+            rest = rest.get(from + size + 1..).unwrap_or_default();
+        }
+        Ok(found)
+    }
+
     /// What `file`, as of the commit `at`, was called before the commit
     /// that brought it there; `None` for a file made there.
     fn came_from(&self, file: &str, at: &str) -> anyhow::Result<Option<Named>> {

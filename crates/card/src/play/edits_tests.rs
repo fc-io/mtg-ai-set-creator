@@ -122,7 +122,8 @@ fn an_edit_keeps_the_arrangement_and_what_it_doesnt_know() {
 #[test]
 fn an_answer_is_made_whole_or_not_at_all_and_isnt_committed() {
     let (_dir, library, key) = library();
-    let versions = library.history().unwrap().log(0, 50).unwrap().len();
+    let log = || library.format_history("ALP + BET").unwrap().lock().unwrap().log(0, 50).unwrap();
+    let versions = log().len();
     let bad = edit(&key, vec![DeckOp::Remove { part: Part::Main, card: "BET:owl".into(), count: None }]);
     let new =
         PlayChange::NewDeck { folder: "ALP + BET".into(), dir: String::new(), name: "New".into(), text: String::new() };
@@ -130,10 +131,10 @@ fn an_answer_is_made_whole_or_not_at_all_and_isnt_committed() {
     assert!(halted.done.is_empty() && format!("{:#}", halted.error).contains("Burn"), "{halted:?}");
     assert_eq!(library.all_deck_keys().len(), 1, "nothing written");
     library.apply(&[new, edit(&key, vec![main("BET:owl", 1)])]).unwrap();
-    assert_eq!(library.history().unwrap().log(0, 50).unwrap().len(), versions, "the caller commits");
+    assert_eq!(log().len(), versions, "the caller commits");
     let mark = crate::attribution::AgentMark::new("codex", "m", "Ann");
     library.commit_as(Some("Agent: both"), Some(&mark)).unwrap();
-    let log = library.history().unwrap().log(0, 50).unwrap();
+    let log = log();
     assert_eq!((log.len(), log[0].entry.message.as_str()), (versions + 1, "Agent: both"));
     assert_eq!(log[0].entry.author, crate::history::Author::Agent);
 }

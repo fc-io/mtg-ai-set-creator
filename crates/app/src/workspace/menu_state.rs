@@ -34,6 +34,7 @@ impl Workspace {
         let tab = self.active_card_tab().map(|tab| tab.read(cx));
         let card = tab.is_some_and(|tab| tab.is_card());
         let account = crate::github::account::get(cx);
+        let sync = self.sync_root(cx).map_or(&self.sync, |root| self.sync_of(&root));
         MenuState {
             draft_fullscreen: None,
             constructed: self.is_constructed().then_some(self.fullscreen),
@@ -46,9 +47,9 @@ impl Workspace {
             },
             card: tab.filter(|_| card).map(|tab| tab.menu_facts(cx)).unwrap_or_default(),
             github_user: account.signed_in.then(|| account.user.map(|user| user.login).unwrap_or_default()),
-            remote: self.sync.remote.clone(),
-            github_copy: self.sync.copy.is_some(),
-            conflicts: self.sync.status.conflicts > 0,
+            remote: sync.remote.clone(),
+            github_copy: sync.copy.is_some(),
+            conflicts: sync.status.conflicts > 0,
             has_runs: self.menu_facts.has_runs,
             sample_copy: self.menu_facts.sample_copy,
             lore_page: tab.is_some_and(|tab| card::lore::is_page(&self.root(cx), tab.path())),

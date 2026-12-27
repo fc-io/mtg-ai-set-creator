@@ -243,12 +243,14 @@ impl DraftView {
         // The sidebar follows the formats and decks; open decks look for
         // themselves.
         if let Some(view) = &self.constructed_view {
-            let view = view.clone();
+            let (view, paths) = (view.clone(), paths.clone());
             if let Some(window) = self.window {
                 // The window may be updating now.
                 cx.defer(move |cx| {
                     window
-                        .update(cx, |_, window, cx| view.update(cx, |view, cx| view.library_changed(window, cx)))
+                        .update(cx, |_, window, cx| {
+                            view.update(cx, |view, cx| view.library_changed(&paths, window, cx))
+                        })
                         .ok();
                 });
             }
@@ -338,6 +340,11 @@ impl DraftView {
             },
         }
         cx.notify();
+    }
+
+    /// Constructed's workspace.
+    pub(crate) fn constructed_workspace(&self) -> Option<Entity<crate::workspace::Workspace>> {
+        self.constructed_view.clone()
     }
 
     /// The constructed games' table.

@@ -1293,6 +1293,58 @@ repository with `uploadpack.allowFilter`, cloned through a `file://`
 address (a plain path clones locally, copying everything, which the
 other sync tests rely on).
 
+#### Each format's repository
+
+In Constructed the library's own history keeps `sets.toml` and `games/`,
+and each format has a repository of its own (`card::play::repos`), kept as
+a set's is: `<format>/.mtg/history.git` until it is shared, then
+`<format>/.git`. Not a `.git` from the start, for a set's reasons: the
+app's own repository stays the app's (its settings are put back when
+anything else is in them), a `.git` means "shared" or someone's own, and
+`History::open` tells the two apart already, so every part made for a set
+(versions, Restore, `crates/sync`) works on a format's folder as it is.
+
+- `Library` names files relative to the library; `play::place` says which
+  repository one is in, and `Library::commit_format` is the one place a
+  format's files are committed: everything that changed in its folder, as
+  in a set's. A deck moved between formats is committed where it came in
+  first, then where it left; cut short, both are pending and the next
+  commit takes them.
+- A deck's History follows it through renames and moves
+  (`history/followed.rs`). Into another format, its past goes along
+  (`play::moved`): its versions as a line of commits of their own, joined to
+  the target's by a merge that holds the deck at `decks/.moved/`, from where
+  the move renames it into place; one `git fast-import` and one update of
+  the branch, nothing rewritten. Not into a shared format, whose History of
+  the deck starts with the move.
+- `Library::format_history` gives a format's `History`, one for the process
+  behind a lock, which commits and syncs take turns by. In the window,
+  `workspace/histories.rs` finds a file's (History, Restore, Undo).
+- `play::Busy` marks a folder a sync works in: it isn't renamed, put aside
+  or deleted under it. A rename changes the name at once, and the folder
+  after the sync (`Library::follow_name`).
+- A deleted format's folder goes, whole, to the library's
+  `.mtg/deleted-formats/`; a deck of it restored from the archive brings it
+  back with its versions. A shared one is never committed to as it is
+  deleted, so that nothing is deleted for the others.
+- `play::carry` moves a library from before this over, once, as it is
+  opened: it reads the library's `git log --raw -M`, follows each format
+  through its folder's renames and each deck through its moves, and writes
+  each format's commits (`git fast-import`, their messages, authors, times
+  and trailers as they were) into a new repository beside its place, packed
+  with every object it needs, checked against the library's last version
+  and renamed into place. Then the library's history lets go of `formats/`
+  in one commit. Its tests run on a library the app before made
+  (`tests/fixtures/play-library-before-format-repos.bundle`), cut short,
+  busy and with an older app writing to it meanwhile.
+- `play::share` is what sharing adds: the sets' names in `format.toml`,
+  which sets here they are (`.mtg/known-sets.toml`), and taking a download
+  in.
+
+Syncing works on roots (`workspace/sync_roots.rs`): a set's window has one,
+Constructed one per format, each with its own `SyncState`; every sync
+function takes the root it is about.
+
 ### The archive
 
 Every delete in the app (the tree's Delete, the sidebar's Move to

@@ -68,6 +68,10 @@ pub struct Format {
     /// folder, without sets.
     #[serde(skip)]
     pub error: Option<String>,
+    /// The sets here a shared one is known to mean ([`super::share`]):
+    /// their folders by code.
+    #[serde(skip)]
+    pub known: BTreeMap<String, PathBuf>,
     /// Fields this version doesn't know are kept as they were.
     #[serde(flatten)]
     pub extra: BTreeMap<String, toml::Value>,
@@ -323,7 +327,7 @@ impl Library {
                 problems.push(format!("More than {MAX_FORMATS} formats; the rest are left out"));
                 break;
             }
-            let format = match super::sets::read_bounded(&file) {
+            let mut format = match super::sets::read_bounded(&file) {
                 Ok(text) => Format::parse(&text, &folder),
                 Err(err) => Format {
                     name: folder.clone(),
@@ -332,6 +336,7 @@ impl Library {
                     ..Format::default()
                 },
             };
+            format.known = super::share::known_sets(&entry.path());
             if let Some(error) = &format.error {
                 problems.push(format!("{folder}: {error}"));
             }
@@ -378,7 +383,7 @@ impl Library {
     }
 
     /// Every folder of `formats/`, a format's or not.
-    fn taken_folders(&self, but: Option<&str>) -> Vec<String> {
+    pub(super) fn taken_folders(&self, but: Option<&str>) -> Vec<String> {
         let mut taken = self.formats().0.taken(but);
         let dirs = std::fs::read_dir(self.formats_dir()).into_iter().flatten().flatten();
         taken.extend(dirs.filter_map(|entry| entry.file_name().into_string().ok()).filter(|d| Some(d.as_str()) != but));
@@ -412,13 +417,13 @@ impl Library {
     /// Renames without committing: the folder follows the name.
     fn rename_format_quietly(&self, mut format: Format, name: &str) -> Result<Format> {
         let new_folder = folder_for(name, &self.taken_folders(Some(&format.folder)));
-        if new_folder != format.folder {
-            let (from, to) = (self.format_dir(&format.folder), self.format_dir(&new_folder));
-            std::fs::rename(&from, &to)
-                .with_context(|| format!("Can't rename the folder {} to {new_folder}", format.folder))?;
+        // Not under a sync at work in it: its folder follows after
+        // ([`Self::follow_name`]).
+        if new_folder != format.folder && !super::busy(&self.format_dir(&format.folder)) {
+            self.rename_folder(&format.folder, &new_folder)?;
+            format.folder = new_folder;
         }
         format.name = name.to_owned();
-        format.folder = new_folder;
         format.error = None;
         self.save_format(&format)?;
         Ok(format)
@@ -448,6 +453,7 @@ impl Library {
             return Ok(old);
         }
         let mut format = Format { sets: codes.clone(), error: None, ..old.clone() };
+        self.sets_changed(&mut format, &old.sets)?;
         match super::sets_rename(&old, &codes) {
             true => format = self.rename_format_quietly(format, &auto_name(&codes))?,
             false => self.save_format(&format)?,
@@ -457,27 +463,37 @@ impl Library {
 
     /// Deletes a format: its decks and its `format.toml` go to the
     /// library's archive (each deck restorable, its format coming back
-    /// with it), its folder goes once empty; committed as "Delete format …".
+    /// with it), committed as "Delete format …", and its folder, with its
+    /// repository, is put aside ([`Self::put_aside`]). A shared one is
+    /// deleted here only: its repository gets no commit of it, so nothing
+    /// is deleted for the others, and it can be opened from GitHub again.
     pub fn delete_format(&self, folder: &str) -> Result<()> {
         let format = self.format(folder)?;
+        let dir = self.format_dir(folder);
+        ensure!(!super::busy(&dir), "{} is syncing: try again once it's done.", format.name);
         let archive = Archive::new(&self.root);
+        let shared = self.is_shared(folder);
         let mut touched = Vec::new();
-        for stem in files::stems(&self.format_dir(folder)) {
+        let decks = files::stems(&dir).into_iter().map(|stem| {
             let key = deck_key(folder, &stem);
-            let rel = deck_rel(&key);
-            let name = self.deck_name(&key);
-            archive.archive(&rel, Some(name), Vec::new())?;
+            (deck_rel(&key), self.deck_name(&key))
+        });
+        let format_file = (Self::format_rel(folder), format.name.clone());
+        for (rel, name) in decks.chain([format_file]).collect::<Vec<_>>() {
+            match shared {
+                // Copies: the files stay with its repository.
+                true => {
+                    let bytes = std::fs::read(self.root.join(&rel)).with_context(|| format!("Can't read {rel}"))?;
+                    archive.keep_text(&rel, &String::from_utf8_lossy(&bytes), Some(name))?;
+                }
+                false => drop(archive.archive(&rel, Some(name), Vec::new())?),
+            }
             touched.push(rel);
         }
-        let rel = Self::format_rel(folder);
-        archive.archive(&rel, Some(format.name.clone()), Vec::new())?;
-        touched.push(rel);
-        // Only what is left empty: anything else in the folder stays.
-        let dir = self.format_dir(folder);
-        files::remove_empty(&dir, "");
-        std::fs::remove_dir(&dir).ok();
-        self.record(&format!("Delete format {}", format.name), &touched);
-        Ok(())
+        if !shared {
+            self.record(&format!("Delete format {}", format.name), &touched);
+        }
+        self.put_aside(folder)
     }
 
     /// The format a restored deck's folder needs: its `format.toml` back
@@ -504,12 +520,13 @@ impl Library {
     /// ([`files::stems`]), each summed up against `pool`
     /// (the format's cards); their stems are keys ([`deck_key`]).
     pub fn format_decks(&self, folder: &str, sets: &super::Sets, pool: &super::Pool) -> Vec<super::DeckSummary> {
+        let format = self.format(folder).ok();
         files::stems(&self.format_dir(folder))
             .into_iter()
             .map(|stem| {
                 let key = deck_key(folder, &stem);
                 match self.deck(&key) {
-                    Ok(deck) => super::DeckSummary::of(&key, &deck, sets, pool),
+                    Ok(deck) => super::DeckSummary::in_format(&key, &deck, sets, pool, format.as_ref()),
                     Err(err) => super::DeckSummary {
                         name: files::base_of(&stem).to_owned(),
                         stem: key,
@@ -582,10 +599,12 @@ impl Library {
         crate::links::create_dir_all(&to_root.join(files::DIR))?;
         let (from, dest) = (files::path(&from_root, &stem), files::path(&to_root, &new_stem));
         ensure!(!dest.exists(), "{} is already there.", deck_rel(&new_key));
+        // As it was before, so that the move alone is its next version.
+        self.record(&format!("Save deck {}", shown(&deck, &stem)), &[deck_rel(key)]);
         std::fs::rename(&from, &dest).with_context(|| format!("Can't move {}", deck_rel(key)))?;
-        self.record(
+        self.record_move(
             &format!("Move deck {} to format {}", shown(&deck, &stem), target.name),
-            &[deck_rel(key), deck_rel(&new_key)],
+            &[(deck_rel(key), deck_rel(&new_key))],
         );
         Ok(new_key)
     }

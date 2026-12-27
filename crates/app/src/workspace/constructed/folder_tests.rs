@@ -188,8 +188,8 @@ fn decks_and_folders_drag_between_folders_and_formats(cx: &mut TestAppContext) {
     let tab = view.read_with(cx, |this, _| this.active_card_tab().cloned().unwrap());
     view.update(cx, |this, cx| this.sync_history(cx));
     settle(cx);
-    let log = library.history().unwrap();
-    let read = log.file_versions(&mut Default::default(), &[(card::play::deck_rel("Both/Control/Sligh"), 20)]);
+    let log = library.format_history("Both").unwrap().lock().unwrap().clone();
+    let read = log.file_versions(&mut Default::default(), &[("decks/Control/Sligh.toml".to_owned(), 20)]);
     assert!(read[0].log.iter().any(|entry| entry.message == "Create deck Sligh"), "{:?}", read[0].log);
     assert!(tab.read_with(cx, |tab, _| tab.parse_error().is_none()));
 }

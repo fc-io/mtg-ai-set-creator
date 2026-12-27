@@ -56,9 +56,18 @@ impl Fixture {
     }
 
     fn messages(&self) -> Vec<String> {
-        let log = self.library.history().unwrap().log(0, 50).unwrap();
-        log.into_iter().map(|commit| commit.entry.message).collect()
+        all_commits(&self.library).into_iter().map(|commit| commit.entry.message).collect()
     }
+}
+
+/// The library's commits, newest first: each format's, then its own.
+pub(crate) fn all_commits(library: &card::play::Library) -> Vec<card::history::Commit> {
+    let mut log = Vec::new();
+    for format in library.formats().0.list {
+        log.extend(library.format_history(&format.folder).unwrap().lock().unwrap().log(0, 50).unwrap());
+    }
+    log.extend(library.history().unwrap().log(0, 50).unwrap());
+    log
 }
 
 /// The preview of the deck `key`, its cards read.

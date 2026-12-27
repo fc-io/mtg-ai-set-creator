@@ -21,6 +21,7 @@ use card::history::{self, History};
 
 use crate::engine::{self, BRANCH};
 use crate::git::{self, Auth, Repo};
+use crate::kind::Kind;
 use crate::progress::Progress;
 
 /// The `.gitignore` a shared set starts with.
@@ -87,6 +88,12 @@ pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identi
         bail!(git::NO_GIT);
     }
     if let Some(outer) = enclosing_repo(root) {
+        if Kind::of(root) == Some(Kind::Format) {
+            bail!(
+                "The Play library is inside another Git repository ({}), so its formats can't be shared.",
+                outer.display()
+            );
+        }
         bail!(
             "This set is inside another Git repository ({}). Share a copy of it instead, in a folder of its own.",
             outer.display()
@@ -150,10 +157,10 @@ fn mark(repo: &Repo, url: &str, identity: &Identity) -> anyhow::Result<()> {
 /// A set someone cloned from GitHub without the app (`git clone`, GitHub
 /// Desktop, a copied folder): its own `.git` (not a folder inside a bigger
 /// repository, see [`enclosing_repo`]) with `origin` on GitHub and a
-/// `set.toml` at the top, but not marked `mtg.sync`, so it doesn't sync.
+/// `set.toml` (or a format's `format.toml`) at the top, but not marked `mtg.sync`, so it doesn't sync.
 /// Its `owner/name`; the app offers to turn syncing on ([`turn_on`]).
 pub fn github_copy(root: &Path) -> Option<(String, String)> {
-    if history::is_shared(root) || !root.join(".git").join("HEAD").is_file() || !root.join("set.toml").is_file() {
+    if history::is_shared(root) || !root.join(".git").join("HEAD").is_file() || Kind::of(root).is_none() {
         return None;
     }
     github_slug(&Repo::new(root).config("remote.origin.url")?)
@@ -193,6 +200,40 @@ pub fn turn_on_with(root: &Path, history: &Mutex<History>, url: &str, identity: 
     // The private history keeps the last edits, and stays as it is.
     engine::commit_local(&guard)?;
     mark(&repo, url, identity)?;
+    *guard = History::open(root)?;
+    Ok(())
+}
+
+/// Stops sharing the set or format at `root`: its history goes back into
+/// the app's own `.mtg/history.git`, every version kept, without the
+/// remote, and nothing is synced from then on. What is on GitHub stays as
+/// it is, for the others too; sharing with the same repository again
+/// (Link) goes on from there. In a partial clone the old versions left on
+/// GitHub are downloaded first. Refused while changes wait to be settled,
+/// or a merge by hand isn't finished; nothing is changed then.
+pub fn stop_sharing(root: &Path, history: &Mutex<History>) -> anyhow::Result<()> {
+    let mut guard = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
+    if !history::is_shared(root) {
+        bail!("this set isn't shared");
+    }
+    let repo = Repo::new(root);
+    if crate::conflict::MergeState::load(root).is_some() || crate::conflict::MergeState::unreadable(root).is_some() {
+        bail!("changes on both sides wait to be settled: resolve them first");
+    }
+    if let Some(op) = crate::unfinished::detect(&repo) {
+        bail!("a git {} in this folder isn't finished: finish or abort it first", op.name());
+    }
+    engine::commit_local(&guard)?;
+    guard.fetch_all().context("the old versions couldn't be downloaded from GitHub")?;
+    let app = root.join(history::APP_DIR);
+    std::fs::create_dir_all(&app)?;
+    let own = app.join("history.git");
+    if own.symlink_metadata().is_ok() {
+        // The history from before it was shared, if one was left.
+        let aside = (1..).map(|n| app.join(format!("history.git.before-sharing-{n}"))).find(|to| !to.exists());
+        std::fs::rename(&own, aside.context("no place for the old history")?)?;
+    }
+    std::fs::rename(repo.git_dir(), &own).context("couldn't move the history back")?;
     *guard = History::open(root)?;
     Ok(())
 }
@@ -275,7 +316,7 @@ pub fn update_existing(
     auth: Option<&Auth>,
     identity: &Identity,
 ) -> anyhow::Result<Option<Existing>> {
-    if !dest.join(".git").join("HEAD").is_file() || !dest.join(card::project::SET_FILE).is_file() {
+    if !dest.join(".git").join("HEAD").is_file() || Kind::of(dest).is_none() {
         return Ok(None);
     }
     let repo = Repo::new(dest);

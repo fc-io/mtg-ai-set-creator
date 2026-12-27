@@ -102,6 +102,15 @@ pub struct ResolveView {
 impl EventEmitter<ResolveEvent> for ResolveView {}
 
 impl ResolveView {
+    /// The set or format it settles.
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
+    fn kind(&self) -> sync::kind::Kind {
+        sync::kind::Kind::of(&self.root).unwrap_or_default()
+    }
+
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         let mut view = Self {
             path: root.join(TAB_FILE),

@@ -13,6 +13,8 @@
 //!   pane active; `c:toml`, `c:preview`, `c:history`: the active tab's view;
 //! - `c:search=<words>`: the search box (`_` for spaces);
 //! - `c:menu=<title>`: the menu bar's menu, open (`MTG_SCREENSHOT_MENU_BAR=1`);
+//! - `c:github=share` (or `invite`, `stop`): the GitHub dialog on the active
+//!   tab's format;
 //! - `c:ask=<message>`: sends the agent a message (`_` for spaces);
 //! - `c:add=<deck key>:<card key>:<main|side|interest>`: as the Decks
 //!   menu of a card in the overview.
@@ -106,6 +108,18 @@ impl Workspace {
             "menu" => {
                 let menu = crate::commands::MenuBar::ALL.into_iter().find(|menu| menu.title() == arg);
                 self.open_bar_menu(menu_bar::Open::Menu(menu.context("No such menu.")?), window, cx);
+                Ok(())
+            }
+            // The GitHub dialog on the active tab's format.
+            "github" => {
+                use crate::github::dialog::Mode;
+                let mode = match arg {
+                    "invite" => Mode::Invite,
+                    "stop" => Mode::StopSharing,
+                    _ => Mode::Share,
+                };
+                let root = self.sync_root(cx).context("No format's tab is active.")?;
+                self.github_dialog_on(mode, Some(&root), window, cx);
                 Ok(())
             }
             "ask" => {

@@ -11,6 +11,7 @@
 //! Where each stack sits is the deck file's `[layout]`
 //! (`card::decks::DeckLayout`).
 use super::menu::Target;
+use super::missing_card::missing_card;
 use super::*;
 use crate::deck_sections::{self, At, FreeBounds, Look, Sections};
 use card::decks::{self, DeckLayout, Sort};
@@ -258,22 +259,7 @@ impl Sections for DeckView {
                 window,
                 cx,
             ),
-            None => {
-                let c = theme::colors(cx);
-                let height = f32::from(crate::card_image::height_for(px(width)));
-                div()
-                    .w(px(width))
-                    .h(px(height))
-                    .p_1()
-                    .rounded(px(width * 0.05))
-                    .border_1()
-                    .border_color(c.error)
-                    .bg(c.element_background)
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .child(key)
-                    .child(note("Not in the pool", cx))
-                    .into_any_element()
-            }
+            None => missing_card(&key, &self.why_missing(&key), width, strip(width, cx).1, cx),
         }
     }
 

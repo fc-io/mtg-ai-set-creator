@@ -67,18 +67,20 @@ pub(super) fn after_check(known: Option<ReadOnly>, checked: Option<anyhow::Resul
 }
 
 impl Workspace {
-    /// Asks GitHub in the background whether the set may push; pushes
+    /// Asks GitHub in the background whether the set or format at `root`
+    /// may push; pushes
     /// what waits if it just became able to.
-    pub(super) fn check_access(&mut self, cx: &mut Context<Self>) {
-        let root = self.root(cx);
+    pub(super) fn check_access(&mut self, root: &Path, cx: &mut Context<Self>) {
+        let (root, at) = (root.to_path_buf(), root.to_path_buf());
         let task = cx.background_spawn(async move { check(&root) });
         cx.spawn(async move |this, cx| {
             let checked = task.await;
             this.update(cx, |this, cx| {
-                let was = this.sync.read_only.is_some();
-                this.sync.read_only = after_check(this.sync.read_only.take(), checked);
-                if was && this.sync.read_only.is_none() && this.sync.status.outgoing > 0 {
-                    this.sync_now(cx);
+                let state = this.sync_of_mut(&at);
+                let was = state.read_only.is_some();
+                state.read_only = after_check(state.read_only.take(), checked);
+                if was && state.read_only.is_none() && state.status.outgoing > 0 {
+                    this.sync_now(&at, cx);
                 }
                 cx.notify();
             })

@@ -83,7 +83,7 @@ fn open(workspace: &Entity<Workspace>, path: PathBuf, cx: &mut VisualTestContext
 
 /// How many times the workspace read a file's versions from git.
 fn reads(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
-    workspace.read_with(cx, |this, _| this.history_logs.lock().unwrap().reads())
+    workspace.read_with(cx, |this, _| this.history_logs.lock().unwrap().values().map(|logs| logs.reads()).sum())
 }
 
 fn strings(list: &[&str]) -> Vec<String> {

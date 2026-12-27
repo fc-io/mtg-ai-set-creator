@@ -1,4 +1,5 @@
-//! Sharing a set on GitHub, with no GPUI: the set's git repository
+//! Sharing a set, or a constructed format ([`kind`]), on GitHub, with no
+//! GPUI: the set's git repository
 //! ([`git`], [`setup`]; cloning one with progress, [`clone`] and
 //! [`progress`]), syncing it ([`engine`]) without ever taking the app's
 //! own `.mtg/` from GitHub ([`app_dir`]), merging card files field
@@ -19,6 +20,7 @@ pub mod force;
 pub mod git;
 pub mod github;
 mod held;
+pub mod kind;
 pub mod link_folders;
 mod links;
 pub mod merge;

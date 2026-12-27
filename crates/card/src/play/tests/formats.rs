@@ -46,7 +46,7 @@ banned = ["SWE:shock"]
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert_eq!(library.pending().unwrap().len(), 3, "each format.toml is the library's: {:?}", library.pending());
     library.commit(None).unwrap();
-    assert!(messages(&library)[0].starts_with("Change format"), "{:?}", messages(&library));
+    assert_eq!(messages_in(&library, "Mine"), ["Change format Mine"]);
     // A broken one is fixed by giving it sets, never written over before.
     assert_eq!(std::fs::read_to_string(library.format_dir("Broken").join(FORMAT_FILE)).unwrap(), "name = [");
     let fixed = library.set_format_sets("Broken", &codes(&["NOR"])).unwrap();
@@ -62,7 +62,7 @@ fn a_format_is_named_after_its_sets_and_its_folder_after_its_name() {
     assert!(library.root().join("formats/SWE + NOR/decks").is_dir());
     let text = std::fs::read_to_string(library.format_dir("SWE + NOR").join(FORMAT_FILE)).unwrap();
     assert!(text.contains("name = \"SWE + NOR\"") && text.contains("sets = ["), "{text}");
-    assert_eq!(messages(&library)[0], "Create format SWE + NOR");
+    assert_eq!(messages_in(&library, "SWE + NOR"), ["Create format SWE + NOR"]);
     assert!(library.pending().unwrap().is_empty());
 
     // The same sets again: another folder, numbered.
@@ -90,7 +90,7 @@ fn renaming_a_format_moves_its_folder_and_its_decks_with_it() {
     assert!(!library.root().join("formats/SWE").exists());
     let moved = deck_key("Swedish Standard", "Burn");
     assert_eq!(library.deck(&moved).unwrap().main, ["4 SWE:shock"], "the edit went with it");
-    assert_eq!(messages(&library)[0], "Rename format SWE to Swedish Standard");
+    assert_eq!(messages_in(&library, "Swedish Standard")[0], "Rename format SWE to Swedish Standard");
     assert!(library.pending().unwrap().is_empty(), "the move is one commit: {:?}", library.pending());
 
     // Named by hand: new sets leave the name alone.
@@ -102,7 +102,7 @@ fn renaming_a_format_moves_its_folder_and_its_decks_with_it() {
     let both = library.set_format_sets("NOR", &codes(&["NOR", "SWE"])).unwrap();
     assert_eq!((both.name.as_str(), both.folder.as_str()), ("NOR + SWE", "NOR + SWE"));
     assert!(library.deck("NOR + SWE/Trolls").is_ok());
-    assert_eq!(messages(&library)[0], "Change the sets of format NOR + SWE");
+    assert_eq!(messages_in(&library, "NOR + SWE")[0], "Change the sets of format NOR + SWE");
     assert!(library.pending().unwrap().is_empty());
     // A name taken by another format's folder: numbered.
     assert_eq!(library.rename_format("NOR + SWE", "swedish standard").unwrap().folder, "swedish standard 2");
@@ -117,7 +117,6 @@ fn a_deleted_format_leaves_its_decks_in_the_archive() {
     library.delete_format("SWE").unwrap();
     assert!(library.formats().0.list.is_empty());
     assert!(!library.format_dir("SWE").exists());
-    assert_eq!(messages(&library)[0], "Delete format SWE");
     assert!(library.pending().unwrap().is_empty());
     let deleted = library.deleted_decks();
     assert_eq!((deleted.len(), deleted[0].card.as_deref()), (1, Some("Burn")), "decks only");
@@ -126,6 +125,8 @@ fn a_deleted_format_leaves_its_decks_in_the_archive() {
     let (formats, _) = library.formats();
     assert_eq!(formats.list.iter().map(|f| f.folder.as_str()).collect::<Vec<_>>(), ["SWE"]);
     assert_eq!(formats.list[0].sets, ["SWE"], "its format.toml from the archive");
+    let log = messages_in(&library, "SWE");
+    assert_eq!(log, ["Restore deck Burn", "Delete format SWE", "Create deck Burn", "Create format SWE"]);
     assert!(library.pending().unwrap().is_empty());
 }
 
@@ -139,7 +140,8 @@ fn a_deck_moves_to_another_format() {
     let moved = library.move_deck(&burn, &b.folder).unwrap();
     assert_eq!(moved, "NOR/Burn 2", "beside the deck of the same name");
     assert!(library.deck(&burn).is_err());
-    assert_eq!(messages(&library)[0], "Move deck Burn to format NOR");
+    assert_eq!(messages_in(&library, "SWE")[0], "Move deck Burn to format NOR");
+    assert_eq!(messages_in(&library, "NOR")[0], "Move deck Burn to format NOR");
     assert!(library.pending().unwrap().is_empty());
     assert_eq!(library.move_deck(&moved, "NOR").unwrap(), moved, "already there");
     assert!(library.move_deck(&moved, "nope").is_err());

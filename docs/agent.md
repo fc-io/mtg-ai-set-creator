@@ -2295,7 +2295,7 @@ the repair round.
 
 **Writing them** (`card::play::Library::apply`, `play/edits.rs`): an
 answer's changes are all checked before any is written, then written
-together and recorded as one step of the library's history ("Agent:
+together and recorded as one step of each format's history ("Agent:
 updated formats/SWE + NOR/decks/Burn.toml") with who asked and which AI. A
 deck's change is a list of steps made on the deck as it is by then, not a
 new text: what you changed meanwhile stays, and so do the columns and

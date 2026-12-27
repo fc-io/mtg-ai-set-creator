@@ -5,6 +5,8 @@
 //! file with that side's version (`sync::force::apply`) and syncs, as
 //! Finish and Sync does.
 
+use std::path::{Path, PathBuf};
+
 use gpui_kit::prelude::FluentBuilder as _;
 use sync::conflict::MergeState;
 use sync::engine;
@@ -20,6 +22,8 @@ const LISTED: usize = 8;
 
 /// Force Sync's confirmation, open.
 pub(super) struct ForceConfirm {
+    /// The set or format it settles.
+    pub(super) root: PathBuf,
     pub(super) plan: Plan,
     /// Applying it.
     pub(super) running: bool,
@@ -62,26 +66,27 @@ pub(super) fn confirm_text(plan: &Plan) -> String {
 
 impl Workspace {
     /// Force Sync…: its confirmation, if a conflict waits (else why not).
-    pub(super) fn open_force_sync(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn open_force_sync(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.palette = None;
-        let root = self.root(cx);
-        let state = card::history::is_shared(&root).then(|| MergeState::load(&root)).flatten();
+        let state = card::history::is_shared(root).then(|| MergeState::load(root)).flatten();
         let Some(state) = state.filter(|state| !state.files.is_empty()) else {
             self.notice = Some("Force Sync settles a waiting conflict, and none is waiting".into());
             cx.notify();
             return;
         };
-        match force::plan(&Repo::new(&root), &state) {
-            Ok(plan) => self.sync.force = Some(ForceConfirm { plan, running: false, error: None }),
+        match force::plan(&Repo::new(root), &state) {
+            Ok(plan) => {
+                self.sync.force = Some(ForceConfirm { root: root.to_path_buf(), plan, running: false, error: None })
+            }
             Err(err) => self.notice = Some(format!("Couldn't count the changes: {err:#}").into()),
         }
         cx.notify();
     }
 
     /// Settles every waiting file with `side`'s version, then syncs.
-    fn run_force_sync(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
-        let root = self.root(cx);
-        let (Some(history), Some(state)) = (self.history.clone(), MergeState::load(&root)) else {
+    pub(super) fn run_force_sync(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.sync.force.as_ref().map(|confirm| confirm.root.clone()) else { return };
+        let (Some(history), Some(state)) = (self.history_of(&root), MergeState::load(&root)) else {
             self.sync.force = None;
             cx.notify();
             return;
@@ -93,23 +98,25 @@ impl Workspace {
         confirm.running = true;
         self.write_all(cx);
         let token = crate::github::account::token();
+        let (at, busy) = (root.clone(), card::play::Busy::new(&root));
         let task = cx.background_spawn(async move {
+            let _busy = busy;
             let repo = Repo::new(&root);
             force::apply(&repo, &history, &state, side)?;
             let auth = token.map(sync::git::Auth::new);
             Ok::<_, anyhow::Error>(engine::sync(&repo, &history, auth.as_ref()))
         });
-        self.sync.running = true;
+        self.sync_of_mut(&at).running = true;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             this.update_in(cx, |this, window, cx| {
-                this.sync.running = false;
+                this.sync_of_mut(&at).running = false;
                 match result {
                     Ok(outcome) => {
                         this.sync.force = None;
-                        this.sync.banner = false;
-                        this.sync_finished(outcome, cx);
+                        this.sync_of_mut(&at).banner = false;
+                        this.sync_finished(&at, outcome, cx);
                         this.close_resolve_if_settled(window, cx);
                     }
                     Err(err) => {
@@ -128,15 +135,14 @@ impl Workspace {
         .detach();
     }
 
-    /// Closes the Resolve changes tab once nothing waits.
+    /// Closes each Resolve changes tab nothing waits for any more.
     fn close_resolve_if_settled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if MergeState::load(&self.root(cx)).is_some() {
-            return;
-        }
         let paths: Vec<_> = self
             .all_items()
             .filter_map(|item| match item {
-                TabItem::Resolve(view) => Some(view.read(cx).path().to_path_buf()),
+                TabItem::Resolve(view) if MergeState::load(view.read(cx).root()).is_none() => {
+                    Some(view.read(cx).path().to_path_buf())
+                }
                 _ => None,
             })
             .collect();
@@ -182,11 +188,14 @@ impl Workspace {
             .p_4()
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child("Force Sync"))
             .child(div().child(confirm_text(plan)))
-            .child(muted(
-                "Nothing is lost: the versions replaced stay in History (Set ▸ History…), and can be brought back \
-                 from there."
+            .child(muted(match self.is_constructed() {
+                false => "Nothing is lost: the versions replaced stay in History (Set ▸ History…), and can be brought \
+                          back from there."
                     .into(),
-            ))
+                true => "Nothing is lost: the versions replaced stay in each file's History, and can be brought back \
+                         from there."
+                    .into(),
+            }))
             .when(confirm.running, |el| el.child(muted("Syncing…".into())))
             .children(confirm.error.clone().map(|error| div().text_color(colors.text_accent).child(error)));
         let buttons = div()

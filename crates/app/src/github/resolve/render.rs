@@ -502,11 +502,11 @@ impl Render for ResolveView {
                             .border_color(colors.border_variant)
                             .child(small("Rather use your own tools?", colors.text_muted))
                             .child(small(
-                                format!(
+                                self.kind().say(&format!(
                                     "The set is a normal Git repository: in {root}, yours is the file as it is, theirs \
                                  is in HEAD (git show HEAD:<file>). Edit the file to what you want, then choose Keep \
                                  (All) Mine here: it keeps the file as you left it."
-                                ),
+                                )),
                                 colors.text_placeholder,
                             ))
                             .child(

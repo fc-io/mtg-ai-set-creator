@@ -175,8 +175,15 @@ impl Workspace {
             return row.context_menu(move |menu, _, _| copies(menu, &this, &path)).into_any_element();
         }
         if is_format {
+            let state = self.sync_of(&path);
+            let shared = state.status.shared;
+            let on_github = state.remote.as_deref().and_then(sync::setup::github_slug);
             return row
-                .context_menu(move |menu, _, _| copies(format_menu(menu, &this, &folder), &this, &path))
+                .context_menu(move |menu, _, _| {
+                    let menu =
+                        github_menu(format_menu(menu, &this, &folder), &this, &folder, shared, on_github.clone());
+                    copies(menu, &this, &path)
+                })
                 .into_any_element();
         }
         // decks/ and its folders, with a set's folders' "+" and menu.
@@ -332,6 +339,46 @@ impl Workspace {
             .text_color(theme::colors(cx).text_placeholder)
             .child("No formats yet: New Format… picks the sets a format's decks are built from.")
     }
+}
+
+/// What a format's right-click menu has of GitHub: Share on GitHub…, or
+/// what there is to do with a shared one (`on_github`: its `owner/name`).
+fn github_menu(
+    menu: PopupMenu,
+    this: &WeakEntity<Workspace>,
+    folder: &str,
+    shared: bool,
+    on_github: Option<(String, String)>,
+) -> PopupMenu {
+    use crate::github::dialog::Mode;
+    let dialog = |label: &'static str, mode: Mode| {
+        let (this, folder) = (this.clone(), folder.to_owned());
+        PopupMenuItem::new(label).on_click(move |_, window, cx| {
+            this.update(cx, |this, cx| {
+                let root = this.format_path(&folder);
+                this.github_dialog_on(mode, Some(&root), window, cx);
+            })
+            .ok();
+        })
+    };
+    let menu = menu.item(PopupMenuItem::separator());
+    if !shared {
+        return menu.item(dialog("Share on GitHub…", Mode::Share));
+    }
+    let menu = menu.item(item(this, "Sync Now", folder, |this, folder, _, cx| {
+        let root = this.format_path(folder);
+        this.sync_now(&root, cx);
+        Ok(())
+    }));
+    let menu = match on_github {
+        Some((owner, name)) => menu
+            .item(PopupMenuItem::new("Open on GitHub").on_click(move |_, _, cx| {
+                cx.open_url(&format!("https://github.com/{owner}/{name}"));
+            }))
+            .item(dialog("Invite People…", Mode::Invite)),
+        None => menu,
+    };
+    menu.item(dialog("Stop Sharing…", Mode::StopSharing))
 }
 
 /// A format's right-click menu.

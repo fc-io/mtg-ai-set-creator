@@ -3,8 +3,17 @@ use super::*;
 use crate::decks::DeckFile;
 use crate::play::{Library, deck_rel};
 
+/// The history the deck `key` is in, its format's, and its file there.
+fn of(library: &Library, key: &str) -> (History, String) {
+    let rel = deck_rel(key);
+    let (folder, file) = crate::play::place(&rel).unwrap();
+    let history = library.format_history(folder).unwrap().lock().unwrap().clone();
+    (history, file.to_owned())
+}
+
 fn versions(library: &Library, key: &str) -> Vec<String> {
-    let read = library.history().unwrap().file_versions(&mut FileLogs::default(), &[(deck_rel(key), 50)]);
+    let (history, file) = of(library, key);
+    let read = history.file_versions(&mut FileLogs::default(), &[(file, 50)]);
     assert_eq!(read[0].log.len(), read[0].count);
     read[0].log.iter().map(|entry| entry.message.clone()).collect()
 }
@@ -49,10 +58,10 @@ fn a_decks_versions_follow_it_through_folders_names_and_formats() {
     );
     assert_eq!(versions(&library, &other), ["Create deck Burn [red]"]);
     // Each version's text, by the name it had then.
-    let history = library.history().unwrap();
-    let logs = history.file_versions(&mut FileLogs::default(), &[(deck_rel(&key), 50)]);
+    let (history, file) = of(&library, &key);
+    let logs = history.file_versions(&mut FileLogs::default(), &[(file.clone(), 50)]);
     let text = |n: usize| {
-        let bytes = history.version_at(&logs[0].log[n].id, &deck_rel(&key)).unwrap();
+        let bytes = history.version_at(&logs[0].log[n].id, &file).unwrap();
         bytes.map(|bytes| DeckFile::parse(&String::from_utf8(bytes).unwrap()).unwrap())
     };
     assert_eq!(text(0).unwrap().name, "Sligh");

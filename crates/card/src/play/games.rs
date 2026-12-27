@@ -103,7 +103,10 @@ impl Library {
         let mut built = Vec::new();
         for (seat, file) in seats.into_iter().zip(read) {
             let shown = super::decks::shown(&file, &seat.deck);
-            if let Some((_, hint)) = super::decks::set_hints(&file, &sets).into_iter().next() {
+            // Of its cards of interest, none is played.
+            let played = super::decks::codes_of(&file);
+            let gone = super::decks::set_hints(&file, &sets).into_iter().find(|(code, _)| played.contains(code));
+            if let Some((_, hint)) = gone {
                 bail!("Can't play {shown}: {hint}");
             }
             let mut deck = files::to_game_deck(&file, &pool.cards).with_context(|| format!("Can't play {shown}"))?;

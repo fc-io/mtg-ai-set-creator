@@ -116,7 +116,7 @@ impl Workspace {
 
     pub(super) fn files_changed(&mut self, paths: HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_constructed() {
-            return self.library_changed(window, cx);
+            return self.library_changed(&paths, window, cx);
         }
         let root = self.root(cx);
         let list: Vec<PathBuf> = paths.iter().cloned().collect();

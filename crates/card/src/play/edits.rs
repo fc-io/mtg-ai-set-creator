@@ -322,9 +322,14 @@ impl Library {
                     new_formats.push(folder.as_str());
                 }
                 PlayChange::FormatSets { folder, sets } => {
-                    known(sets)?;
                     self.own_text(&Library::format_rel(folder))?;
                     let format = self.format(folder)?;
+                    // One a shared format has and this computer hasn't may
+                    // stay.
+                    let new: Vec<String> = sets.iter().filter(|code| !format.sets.contains(code)).cloned().collect();
+                    if sets.is_empty() || !new.is_empty() {
+                        known(&new)?;
+                    }
                     ensure!(format.error.is_none(), "{FORMAT_FILE} of {folder} doesn't read: fix it first.");
                 }
                 PlayChange::ArchiveDeck { key } => drop(self.own_text(&deck_rel(key))?),
@@ -464,10 +469,12 @@ impl Library {
                 let Some(folder) = format_of_rel(file) else { return self.archive_own(file) };
                 let dir = self.format_dir(folder);
                 ensure!(files::stems(&dir).is_empty(), "The format {folder} has other decks by now, so it stays");
+                ensure!(!self.is_shared(folder), "The format {folder} is shared on GitHub by now, so it stays");
+                ensure!(!super::busy(&dir), "The format {folder} is syncing, so it stays: try again once it's done");
+                let name = self.format(folder).map_or_else(|_| folder.to_owned(), |format| format.name);
                 let gone = self.archive_own(file)?;
-                // Only what is left empty.
-                files::remove_empty(&dir, "");
-                std::fs::remove_dir(&dir).ok();
+                self.record(&format!("Delete format {name}"), std::slice::from_ref(file));
+                self.put_aside(folder)?;
                 Ok(gone)
             }
             Done::Renamed { from, to } => {
@@ -483,7 +490,10 @@ impl Library {
                 ensure!(now.exists(), "{to} isn't there any more, so it isn't renamed back");
                 let same = back.exists() && from.eq_ignore_ascii_case(to);
                 ensure!(!back.exists() || same, "{from} is another one's by now, so {to} keeps its name");
-                std::fs::rename(&now, &back).with_context(|| format!("Can't rename {to} back"))?;
+                match key_of_rel(from) {
+                    Some(_) => std::fs::rename(&now, &back).with_context(|| format!("Can't rename {to} back"))?,
+                    None => self.rename_folder(folder_name(to), folder_name(from))?,
+                }
                 Ok(Done::Renamed { from: to.clone(), to: from.clone() })
             }
             Done::Archived { file, entry } => {
@@ -495,6 +505,9 @@ impl Library {
                 ensure!(entry.original == *file, "{file} isn't that archived file");
                 let plan = archive.plan_restore(&entry, |_| None);
                 self.own_file(&plan.target)?;
+                if let Some((folder, _)) = super::place(&plan.target) {
+                    self.bring_back(folder);
+                }
                 archive.finish_restore(&plan)?;
                 if let Some((folder, _)) = key_of_rel(&plan.target).as_deref().and_then(split_key) {
                     self.ensure_format(folder)?;
@@ -503,6 +516,11 @@ impl Library {
             }
         }
     }
+}
+
+/// `SWE` of `formats/SWE`.
+fn folder_name(rel: &str) -> &str {
+    rel.rsplit('/').next().unwrap_or(rel)
 }
 
 /// The format `folder` gets when it is given `codes`: renamed after its

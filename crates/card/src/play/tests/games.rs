@@ -50,7 +50,7 @@ fn a_constructed_game_is_created_saved_reloaded_and_played() {
     library.save_deck(&f("burn"), &burn).unwrap();
     library.save_deck(&f("green"), &green).unwrap();
     library.commit(None).unwrap().unwrap();
-    assert_eq!(messages(&library)[0], "Save deck Burn, save deck Green");
+    assert_eq!(messages_in(&library, "F")[0], "Save deck Burn, save deck Green");
 
     let seats = [
         ConstructedSeat { deck: f("burn"), name: " Ann ".into(), control: Control::Human },

@@ -67,6 +67,18 @@ impl DeckSummary {
     /// The summary of `deck` (saved as `stem`, a key) against the pool:
     /// for the deck being edited, without reading its file again.
     pub fn of(stem: &str, deck: &DeckFile, sets: &Sets, pool: &Pool) -> DeckSummary {
+        Self::in_format(stem, deck, sets, pool, None)
+    }
+
+    /// [`Self::of`] for a deck of `format`, which may say what its sets are
+    /// called ([`super::Format::set_hints`]).
+    pub fn in_format(
+        stem: &str,
+        deck: &DeckFile,
+        sets: &Sets,
+        pool: &Pool,
+        format: Option<&super::Format>,
+    ) -> DeckSummary {
         let (mut colors, mut spells) = (BTreeSet::new(), 0);
         for line in deck.lines(Part::Main).0 {
             if let Some(card) = pool.get(&line.key()) {
@@ -78,7 +90,10 @@ impl DeckSummary {
         }
         let wubrg = [ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green];
         colors.extend(deck.basics.counts().iter().zip(wubrg).filter(|(n, _)| **n > 0).map(|(_, color)| color));
-        let missing = set_hints(deck, sets);
+        let missing = match format {
+            Some(format) => format.set_hints(deck, sets),
+            None => set_hints(deck, sets),
+        };
         let mut hints: Vec<String> = missing.iter().map(|(_, hint)| hint.clone()).collect();
         let left_out = |hint: &String| missing.iter().any(|(code, _)| hint.starts_with(&format!("No card \"{code}:")));
         hints.extend(files::check(deck, &pool.cards).into_iter().filter(|hint| !left_out(hint)));
@@ -123,16 +138,25 @@ pub(super) fn set_hints(deck: &DeckFile, sets: &Sets) -> Vec<(String, String)> {
     codes
         .into_iter()
         .filter_map(|code| {
-            let hint = match sets.get(&code) {
-                None => format!("No set has the code {code}: its cards are left out."),
-                Some(set) if set.is_missing() => {
-                    format!("The folder of {} is missing: its cards are left out.", set.label())
-                }
+            let what = match sets.get(&code) {
+                None => format!("No set has the code {code}."),
+                Some(set) if set.is_missing() => format!("The folder of {} is missing.", set.label()),
                 Some(_) => return None,
             };
+            let hint = format!("{what} {}", stay(deck, &code));
             Some((code, hint))
         })
         .collect()
+}
+
+/// What becomes of the cards of the set `code`, which isn't here, in
+/// `deck`: they stay in it, and no game starts with a deck that plays them
+/// ([`Library::new_constructed_game`]).
+pub(super) fn stay(deck: &DeckFile, code: &str) -> &'static str {
+    match codes_of(deck).iter().any(|played| played == code) {
+        true => "Its cards stay in the deck, but the deck can't be played until you have the set.",
+        false => "Its cards of interest stay in the deck.",
+    }
 }
 
 /// An archive entry's id is one plain folder name.

@@ -327,8 +327,10 @@ impl Workspace {
             self.new_setup(crate::setup::SetupPage::Ai, window, cx)
         } else if rel == crate::print_page::TAB_FILE {
             self.new_print_page(None, window, cx)
-        } else if rel == crate::github::resolve::TAB_FILE {
-            self.restore_resolve(window, cx)?
+        } else if let Some(at) = rel.strip_suffix(crate::github::resolve::TAB_FILE) {
+            // The set's, or a format's (`formats/<folder>/`).
+            let root = if at.is_empty() { self.root(cx) } else { self.root(cx).join(at.trim_end_matches('/')) };
+            self.restore_resolve(&root, window, cx)?
         } else if path.is_file() || self.format_cards_there(&path, cx) {
             self.new_file_item(path, window, cx)?
         } else {

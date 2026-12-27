@@ -997,6 +997,17 @@ impl History {
         self.fetch_objects(&missing)
     }
 
+    /// Downloads everything a partial clone left on GitHub: every version
+    /// of every file is here then. Nothing to do elsewhere.
+    pub fn fetch_all(&self) -> anyhow::Result<()> {
+        if !self.partial {
+            return Ok(());
+        }
+        let out = self.git(&["rev-list", "--objects", "--all", "--missing=print"])?;
+        let missing: Vec<String> = out.lines().filter_map(|line| line.strip_prefix('?')).map(String::from).collect();
+        self.fetch_objects(&missing)
+    }
+
     /// Downloads the objects `missing` (ids [`Self::batch_check`] found
     /// missing) from GitHub, [`FETCH_BATCH`] at a time, their ids on the
     /// fetch's stdin (any number of them: a command line has a limit), each
