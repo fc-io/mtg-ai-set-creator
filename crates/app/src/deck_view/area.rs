@@ -5,7 +5,7 @@
 //! sorted by mana value or by color, or arranged by dragging; a drag in a
 //! sorted section makes it **Columns**, and a drag to another section
 //! moves that copy. A card dragged from the
-//! format's card overview (in another pane) lands where it is dropped, one
+//! collection's card overview (in another pane) lands where it is dropped, one
 //! copy more ([`PoolDrag`]), as does a basic land dragged from the main
 //! deck's land icons.
 //! Where each copy sits is the deck file's `[layout]`
@@ -20,14 +20,14 @@ use gpui_kit::component::menu::ContextMenuExt;
 /// A card of the deck being dragged: `owner` is the deck's key.
 pub(crate) type Drag = deck_sections::Drag<Slot, Part>;
 
-/// A card of a format's card overview being dragged (onto a deck in the
+/// A card of a collection's card overview being dragged (onto a deck in the
 /// sidebar, or a section of a deck's preview): one copy more where it
 /// lands.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PoolDrag {
     /// Its key, `SWE:shock`.
     pub key: String,
-    /// The format whose overview it comes from.
+    /// The collection whose overview it comes from.
     pub folder: String,
     /// What follows the pointer: the card, as the overview drew it.
     pub card: Option<std::sync::Arc<card::Card>>,
@@ -161,7 +161,7 @@ impl DeckView {
         }
         all.child(note(
             "Drag a copy to rearrange, to an empty column, anywhere in a Free section, or to another section · \
-             Drag cards in from the format's card overview · Double-click moves a copy to the main deck or \
+             Drag cards in from the collection's card overview · Double-click moves a copy to the main deck or \
              sideboard · − and + on the card under the pointer · Right-click for more",
             cx,
         ))

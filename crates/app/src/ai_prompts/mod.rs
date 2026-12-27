@@ -89,7 +89,7 @@ fn failed(error: impl std::fmt::Display) -> String {
     format!("{EXAMPLE_FAILED}{error}")
 }
 
-/// Constructed with a format of the sample's set and a deck of its first
+/// Constructed with a collection of the sample's set and a deck of its first
 /// cards, for the examples.
 fn play_sample(sample: &Sample) -> AgentContext {
     use crate::agent::play::{Listed, OpenDeck, PlayContext};
@@ -104,13 +104,17 @@ fn play_sample(sample: &Sample) -> AgentContext {
     for card in pool.iter().filter(|card| !card.is_token()).take(12) {
         deck.set_count(card::decks::Part::Main, card.key, 4);
     }
-    let format =
-        card::play::Format { name: code.into(), sets: vec![code.into()], folder: code.into(), ..Default::default() };
+    let collection = card::play::Collection {
+        name: code.into(),
+        format: card::play::Format::of(&[code.into()]),
+        folder: code.into(),
+        ..Default::default()
+    };
     let key = card::play::deck_key(code, "Sample Deck");
     let listed = Listed { key: key.clone(), name: deck.name.clone(), main: deck.main_count(), flagged: false };
     let play = PlayContext {
-        formats: vec![format],
-        format: Some(code.into()),
+        collections: vec![collection],
+        collection: Some(code.into()),
         decks: vec![listed],
         open: Some(OpenDeck { key, deck }),
         pool: pool.into(),
@@ -122,7 +126,7 @@ fn play_sample(sample: &Sample) -> AgentContext {
 /// A repair round for one deck's problem.
 fn deck_repair(message: &str, fix: &str) -> String {
     crate::agent::check::repair_request(&[crate::agent::check::FileProblems {
-        file: "formats/SWE + NOR/decks/Burn.toml".into(),
+        file: "collections/SWE + NOR/decks/Burn.toml".into(),
         name: None,
         problems: vec![crate::agent::check::Problem {
             id: "deck-size".into(),
@@ -567,10 +571,10 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "constructed-system",
             title: "Agent in Constructed",
-            purpose: "Play Mode's Constructed has the agent panel too: these are its instructions there, in place of the set agent's. It answers questions about decks and changes the Play library's decks and formats through actions of its own; it can't change cards, sets or any other file.",
+            purpose: "Play Mode's Constructed has the agent panel too: these are its instructions there, in place of the set agent's. It answers questions about decks and changes the Play library's decks and collections through actions of its own; it can't change cards, sets or any other file.",
             backend: "The agent backend, as the agent system prompt (with the lookup tools' paragraph when they are on). The stub uses no prompt.",
             fixed: || crate::agent::play::system_prompt(false),
-            dynamic: "Nothing: it is the same for every deck and format.",
+            dynamic: "Nothing: it is the same for every deck and collection.",
             current: None,
             example: |_| crate::agent::play::system_prompt(true),
         },
@@ -587,13 +591,13 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "constructed-request",
             title: "Agent request in Constructed",
-            purpose: "What every message in Constructed's agent panel is sent with, within the same size budget as a set's request: a big format's card list is shortened first.",
+            purpose: "What every message in Constructed's agent panel is sent with, within the same size budget as a set's request: a big collection's card list is shortened first.",
             backend: "The agent backend.",
             fixed: || {
                 let context = crate::agent::AgentContext { play: Some(Default::default()), ..Default::default() };
                 prompt::user_prompt(&context, &[], "<the message>")
             },
-            dynamic: "The library's formats with their sets and decks, the other decks open in tabs, the open format's cards (a line each, those most like the request whole), the open deck with its cards' text, notes, facts and checks, the conversation and the message.",
+            dynamic: "The library's collections with their sets and decks, the other decks open in tabs, the open format's cards (a line each, those most like the request whole), the open deck with its cards' text, notes, facts and checks, the conversation and the message.",
             current: None,
             example: |sample| prompt::user_prompt(&play_sample(sample), &[], "Trim this deck to 60 cards."),
         },

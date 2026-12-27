@@ -4,8 +4,8 @@
 //! [`client`]). What a set and its cards become is `card::magic_set`'s.
 //!
 //! A set is always added whole, as a set of its own in the sets folder
-//! ([`crate::project::sets_dir`]), once however many formats use it; a
-//! format only lists its code. It is never uploaded
+//! ([`crate::project::sets_dir`]), once however many collections use it; a
+//! collection only lists its code. It is never uploaded
 //! ([`card::magic_set::check_shareable`]). `docs/magic-sets.md`.
 
 pub mod client;

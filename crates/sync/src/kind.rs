@@ -1,5 +1,5 @@
 //! What a shared folder is: a set (a `set.toml` at its top) or a
-//! constructed format of Play Mode (a `format.toml`, `card::play`). Both
+//! deck collection of Play Mode (a `collection.toml`, `card::play`). Both
 //! are shared and synced by the same code, folder by folder; what differs
 //! is what they are called ([`Kind::noun`]), their README
 //! ([`crate::readme`]) and where one from GitHub is put.
@@ -11,7 +11,7 @@ use std::path::Path;
 pub enum Kind {
     #[default]
     Set,
-    Format,
+    Collection,
 }
 
 /// The words a set's texts call it by, as whole words.
@@ -25,20 +25,22 @@ impl Kind {
         if has(card::project::SET_FILE) {
             Some(Kind::Set)
         } else {
-            has(card::play::FORMAT_FILE).then_some(Kind::Format)
+            // The second alone is from before the first.
+            let own = has(card::play::COLLECTION_FILE) || has(card::play::FORMAT_FILE);
+            own.then_some(Kind::Collection)
         }
     }
 
-    /// "set" or "format", in a sentence.
+    /// "set" or "collection", in a sentence.
     pub fn noun(self) -> &'static str {
         match self {
             Kind::Set => "set",
-            Kind::Format => "format",
+            Kind::Collection => "collection",
         }
     }
 
     /// `text`, written of a set, said of this: "this set's repository" is
-    /// "this format's repository" of a format, and unchanged of a set.
+    /// "this collection's repository" of a collection, and unchanged of a set.
     pub fn say(self, text: &str) -> String {
         if self == Kind::Set {
             return text.to_owned();
@@ -55,7 +57,7 @@ impl Kind {
             let whole = |words: &&str| {
                 said.strip_suffix(*words).is_some_and(|before| !before.ends_with(|c: char| c.is_alphanumeric()))
             };
-            out.push_str(if ends && SAID.iter().any(whole) { "format" } else { "set" });
+            out.push_str(if ends && SAID.iter().any(whole) { "collection" } else { "set" });
             rest = after;
         }
         out + rest
@@ -67,26 +69,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_sets_words_are_said_of_a_format() {
-        let said = |text| Kind::Format.say(text);
-        assert_eq!(said("A link in this set's repository"), "A link in this format's repository");
-        assert_eq!(said("Share this set on GitHub"), "Share this format on GitHub");
+    fn a_sets_words_are_said_of_a_collection() {
+        let said = |text| Kind::Collection.say(text);
+        assert_eq!(said("A link in this set's repository"), "A link in this collection's repository");
+        assert_eq!(said("Share this set on GitHub"), "Share this collection on GitHub");
         assert_eq!(
             said("The set is here; reset the settings in the set."),
-            "The format is here; reset the settings in the format."
+            "The collection is here; reset the settings in the collection."
         );
         assert_eq!(said("the set.toml of 3 sets, offset"), "the set.toml of 3 sets, offset");
-        assert_eq!(said("never comes from a shared set"), "never comes from a shared format");
+        assert_eq!(said("never comes from a shared set"), "never comes from a shared collection");
         assert_eq!(said("a card of another set"), "a card of another set");
         assert_eq!(Kind::Set.say("this set"), "this set");
     }
 
     #[test]
-    fn a_folder_is_a_set_a_format_or_neither() {
+    fn a_folder_is_a_set_a_collection_or_neither() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(Kind::of(dir.path()), None);
         std::fs::write(dir.path().join("format.toml"), "").unwrap();
-        assert_eq!(Kind::of(dir.path()), Some(Kind::Format));
+        assert_eq!(Kind::of(dir.path()), Some(Kind::Collection));
         std::fs::write(dir.path().join("set.toml"), "").unwrap();
         assert_eq!(Kind::of(dir.path()), Some(Kind::Set));
     }

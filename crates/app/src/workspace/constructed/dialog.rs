@@ -1,9 +1,9 @@
-//! New Format… and Edit Format's Sets…: picking the sets a format's decks
-//! are built from, the person's own and Magic's, in the one dialog that
-//! lists sets ([`crate::magic_set::dialog`]). A new format is named after
-//! its sets ("SWE + NOR"), renamable from then on. It is made at once; the
-//! Magic sets among its sets that aren't here come after, listed
-//! meanwhile as not downloaded.
+//! New Deck Collection… and Edit Format's Sets…: picking the sets the decks
+//! of a collection may use, the person's own and Magic's, in the one dialog
+//! that lists sets ([`crate::magic_set::dialog`]). A new collection's name is
+//! offered there after its sets ("SWE + NOR", with a number when another has
+//! it), to type over. It is made at once; the Magic sets among its sets that
+//! aren't here come after, listed meanwhile as not downloaded.
 
 use anyhow::Context as _;
 
@@ -11,18 +11,18 @@ use super::*;
 use crate::magic_set::dialog::{Chosen, Yours};
 
 impl Workspace {
-    /// New Format…: asks for its sets.
-    pub(in crate::workspace) fn ask_new_format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// New Deck Collection…: asks for its sets and its name.
+    pub(in crate::workspace) fn ask_new_collection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_set_picker(None, Vec::new(), window, cx);
     }
 
-    /// Edit Format's Sets…: the format's, to change.
+    /// Edit Format's Sets…: the collection's, to change.
     pub(in crate::workspace) fn ask_format_sets(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let codes = self.format(folder).map(|format| format.sets.clone()).unwrap_or_default();
+        let codes = self.collection(folder).map(|collection| collection.format.sets.clone()).unwrap_or_default();
         self.show_set_picker(Some(folder.to_owned()), codes, window, cx);
     }
 
-    /// The sets to pick from: those on this computer, and those the format
+    /// The sets to pick from: those on this computer, and those the collection
     /// `folder` lists that aren't.
     pub(in crate::workspace) fn sets_to_pick(&self, folder: Option<&str>) -> Vec<Yours> {
         let Some(constructed) = &self.constructed else { return Vec::new() };
@@ -42,16 +42,16 @@ impl Workspace {
                 }
             })
             .collect();
-        if let Some(format) = folder.and_then(|folder| self.format(folder)) {
-            for code in &format.sets {
+        if let Some(collection) = folder.and_then(|folder| self.collection(folder)) {
+            for code in &collection.format.sets {
                 if !yours.iter().any(|set| set.code == *code) {
                     yours.insert(
                         0,
                         Yours {
                             code: code.clone(),
-                            name: format.set_name(code).unwrap_or(code).to_owned(),
+                            name: collection.format.set_name(code).unwrap_or(code).to_owned(),
                             cards: 0,
-                            scryfall: format.magic_set(code).map(str::to_owned),
+                            scryfall: collection.format.magic_set(code).map(str::to_owned),
                             there: false,
                         },
                     );
@@ -61,7 +61,7 @@ impl Workspace {
         yours
     }
 
-    /// The picker's Create or Save: the format has the sets chosen at once,
+    /// The picker's Create or Save: the collection has the sets chosen at once,
     /// those to come by the codes they will have.
     pub(in crate::workspace) fn sets_chosen(
         &mut self,
@@ -87,18 +87,12 @@ impl Workspace {
             }
         }
         let folder = match &chosen.editing {
-            None => self.new_format(&codes, None, window, cx)?,
-            Some(folder) => {
-                self.set_format_sets(folder, &codes, window, cx)?;
-                match self.format(folder) {
-                    Some(format) => format.folder.clone(),
-                    None => self.renamed_format(&codes).context("The format is gone.")?,
-                }
-            }
+            None => self.new_collection(&codes, chosen.name.as_deref(), window, cx)?,
+            Some(folder) => self.set_format_sets(folder, &codes, window, cx)?,
         };
         if !coming.is_empty() {
             library.expect_magic_sets(&folder, &coming)?;
-            library.commit_format(&folder, None, Some("List the sets being downloaded"), None).ok();
+            library.commit_collection(&folder, None, Some("List the sets being downloaded"), None).ok();
             self.library_edited(cx);
             let coming = coming.into_iter().map(|(code, scryfall, name)| (scryfall, code, name)).collect();
             self.download_magic_sets(coming, window, cx);

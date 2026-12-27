@@ -1,6 +1,6 @@
-//! Subfolders of a format's `decks/`: a deck's key is its path there, two
+//! Subfolders of a collection's `decks/`: a deck's key is its path there, two
 //! folders may each hold a deck of the same name, and what isn't a real
-//! folder of the format is never read or written.
+//! folder of the collection is never read or written.
 
 use super::*;
 use crate::decks::{self as files, DeckFile};
@@ -10,11 +10,11 @@ fn keys(library: &Library) -> Vec<String> {
     library.all_deck_keys().into_iter().map(|(_, key)| key).collect()
 }
 
-/// A library with the format `F`, whose decks are in folders.
+/// A library with the collection `F`, whose decks are in folders.
 fn nested() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let library = Library::open(&dir.path().join("play")).unwrap();
-    library.new_format(&[], Some("F")).unwrap();
+    library.new_collection(&[], Some("F")).unwrap();
     for (folder, name) in [("", "Burn"), ("Aggro", "Burn"), ("Aggro/Red", "Burn"), ("Control", "Wall")] {
         library.new_deck_in("F", folder, name).unwrap();
     }
@@ -22,33 +22,33 @@ fn nested() -> (tempfile::TempDir, Library) {
 }
 
 #[test]
-fn a_decks_key_is_its_path_in_the_formats_decks() {
+fn a_decks_key_is_its_path_in_the_collections_decks() {
     for (key, rel) in [
-        ("F/Burn", "formats/F/decks/Burn.toml"),
-        ("F/Aggro/Burn", "formats/F/decks/Aggro/Burn.toml"),
-        ("F/Aggro/Red/Burn", "formats/F/decks/Aggro/Red/Burn.toml"),
+        ("F/Burn", "collections/F/decks/Burn.toml"),
+        ("F/Aggro/Burn", "collections/F/decks/Aggro/Burn.toml"),
+        ("F/Aggro/Red/Burn", "collections/F/decks/Aggro/Red/Burn.toml"),
     ] {
         assert_eq!(deck_rel(key), rel);
         assert_eq!(key_of_rel(rel).as_deref(), Some(key));
         assert_eq!(split_key(key).unwrap().0, "F");
     }
     for bad in [
-        "formats/F/decks/../Burn.toml",
-        "formats/F/decks/Aggro/../Burn.toml",
-        "formats/F/decks/./Burn.toml",
-        "formats/F/decks//Burn.toml",
-        "formats/F/decks/.hidden/Burn.toml",
-        "formats/F/decks/con/Burn.toml",
-        "formats/F/decks/a\\b/Burn.toml",
-        "formats/F/decks/c:/Burn.toml",
-        "formats/F/decks/ Aggro/Burn.toml",
-        "formats/F/decks",
-        "formats/F/Aggro/decks/Burn.toml",
+        "collections/F/decks/../Burn.toml",
+        "collections/F/decks/Aggro/../Burn.toml",
+        "collections/F/decks/./Burn.toml",
+        "collections/F/decks//Burn.toml",
+        "collections/F/decks/.hidden/Burn.toml",
+        "collections/F/decks/con/Burn.toml",
+        "collections/F/decks/a\\b/Burn.toml",
+        "collections/F/decks/c:/Burn.toml",
+        "collections/F/decks/ Aggro/Burn.toml",
+        "collections/F/decks",
+        "collections/F/Aggro/decks/Burn.toml",
         "decks/Aggro/burn.toml",
     ] {
         assert_eq!(key_of_rel(bad), None, "{bad}");
     }
-    let deep = format!("formats/F/decks/{}Burn.toml", "a/".repeat(17));
+    let deep = format!("collections/F/decks/{}Burn.toml", "a/".repeat(17));
     assert_eq!(key_of_rel(&deep), None, "too deep");
 }
 
@@ -70,7 +70,7 @@ fn the_same_name_in_two_folders_is_two_decks() {
     assert_eq!(library.rename_deck("F/Aggro/Red/Burn", "Fire").unwrap(), "F/Aggro/Red/Fire");
     let id = library.delete_deck("F/Aggro/Red/Fire").unwrap();
     library.delete_deck("F/Aggro/Red/Sligh").unwrap();
-    std::fs::remove_dir(library.root().join("formats/F/decks/Aggro/Red")).unwrap();
+    std::fs::remove_dir(library.root().join("collections/F/decks/Aggro/Red")).unwrap();
     assert_eq!(library.restore_deck(&id).unwrap(), "F/Aggro/Red/Fire", "its folder too");
     let listed: Vec<(String, String)> =
         library.all_decks(&library.sets().0).into_iter().map(|(_, deck)| (deck.stem, deck.name)).collect();
@@ -78,16 +78,16 @@ fn the_same_name_in_two_folders_is_two_decks() {
 }
 
 #[test]
-fn a_format_moves_and_goes_with_its_folders() {
+fn a_collection_moves_and_goes_with_its_folders() {
     let (_dir, library) = nested();
-    let format = library.rename_format("F", "Swedish").unwrap();
-    assert_eq!(format.folder, "Swedish");
+    let collection = library.rename_collection("F", "Swedish").unwrap();
+    assert_eq!(collection.folder, "Swedish");
     assert!(library.deck("Swedish/Aggro/Red/Burn").is_ok());
     assert!(library.pending().unwrap().is_empty());
-    library.new_format(&[], Some("Other")).unwrap();
+    library.new_collection(&[], Some("Other")).unwrap();
     assert_eq!(library.move_deck("Swedish/Aggro/Red/Burn", "Other").unwrap(), "Other/Burn");
-    library.delete_format("Swedish").unwrap();
-    assert!(!library.format_dir("Swedish").exists(), "no empty folders are left");
+    library.delete_collection("Swedish").unwrap();
+    assert!(!library.collection_dir("Swedish").exists(), "no empty folders are left");
     assert!(library.pending().unwrap().is_empty());
     let entry = library.deleted_decks().into_iter().find(|e| e.original.ends_with("Control/Wall.toml")).unwrap();
     assert_eq!(library.restore_deck(&entry.id).unwrap(), "Swedish/Control/Wall");
@@ -105,9 +105,12 @@ fn an_old_librarys_keys_games_and_decks_stay_as_they_are() {
     assert!(root.join("decks/sub/other.toml").is_file(), "never a deck of it: left alone");
     assert_eq!(library.resolve_deck_key("burn").as_deref(), Some("No sets/burn"));
     // Moved into a folder since: still the deck an old game's stem names.
-    std::fs::create_dir(root.join("formats/No sets/decks/Old")).unwrap();
-    std::fs::rename(root.join("formats/No sets/decks/burn.toml"), root.join("formats/No sets/decks/Old/burn.toml"))
-        .unwrap();
+    std::fs::create_dir(root.join("collections/No sets/decks/Old")).unwrap();
+    std::fs::rename(
+        root.join("collections/No sets/decks/burn.toml"),
+        root.join("collections/No sets/decks/Old/burn.toml"),
+    )
+    .unwrap();
     assert_eq!(library.resolve_deck_key("burn").as_deref(), Some("No sets/Old/burn"));
 }
 
@@ -122,8 +125,8 @@ fn an_answer_makes_a_deck_in_a_folder_and_renames_one_there() {
     };
     let rename = PlayChange::EditDeck { key: "F/Aggro/Burn".into(), rename: Some("Fire".into()), ops: Vec::new() };
     let done = library.apply(&[new("Aggro"), rename, new("New/One")]).unwrap();
-    assert!(done.contains(&Done::Created { file: "formats/F/decks/Aggro/Burn.toml".into() }), "{done:?}");
-    assert!(done.contains(&Done::Created { file: "formats/F/decks/New/One/Burn.toml".into() }));
+    assert!(done.contains(&Done::Created { file: "collections/F/decks/Aggro/Burn.toml".into() }), "{done:?}");
+    assert!(done.contains(&Done::Created { file: "collections/F/decks/New/One/Burn.toml".into() }));
     assert!(library.deck("F/Aggro/Fire").is_ok() && library.deck("F/Burn").is_ok());
     let (_, left) = library.undo(&done);
     assert!(left.is_empty(), "{left:?}");
@@ -144,18 +147,18 @@ fn a_linked_folder_is_no_folder_of_decks() {
     let away = dir.path().join("away");
     std::fs::create_dir(&away).unwrap();
     std::fs::write(away.join("Secret.toml"), "name = 'Secret'\n").unwrap();
-    std::os::unix::fs::symlink(&away, library.format_dir("F").join("decks/Linked")).unwrap();
+    std::os::unix::fs::symlink(&away, library.collection_dir("F").join("decks/Linked")).unwrap();
     assert!(!keys(&library).iter().any(|key| key.contains("Linked")));
-    assert!(!files::dirs(&library.format_dir("F"), "").contains(&"Linked".to_owned()));
+    assert!(!files::dirs(&library.collection_dir("F"), "").contains(&"Linked".to_owned()));
     assert!(library.deck("F/Linked/Secret").is_err());
     assert!(library.new_deck_in("F", "Linked", "X").is_err());
     assert!(library.save_deck("F/Linked/Secret", &DeckFile::default()).is_err());
-    assert!(library.own_file("formats/F/decks/Linked/Secret.toml").is_err());
-    library.delete_format("F").unwrap();
+    assert!(library.own_file("collections/F/decks/Linked/Secret.toml").is_err());
+    library.delete_collection("F").unwrap();
     assert_eq!(std::fs::read_dir(&away).unwrap().count(), 1, "nothing written or removed there");
 }
 
-/// The newest `n` messages of the format `F`'s history.
+/// The newest `n` messages of the collection `F`'s history.
 fn messages(library: &Library, n: usize) -> Vec<String> {
     messages_in(library, "F").into_iter().take(n).collect()
 }
@@ -163,10 +166,16 @@ fn messages(library: &Library, n: usize) -> Vec<String> {
 #[test]
 fn folders_are_made_renamed_and_moved_with_their_decks() {
     let (_dir, library) = nested();
-    assert_eq!(folder_key_of_rel("formats/F/decks").as_deref(), Some("F/"));
-    assert_eq!(folder_key_of_rel("formats/F/decks/Aggro/Red").as_deref(), Some("F/Aggro/Red"));
-    for bad in ["formats/F", "formats/F/deck", "formats/F/decksx", "formats/F/decks/../x", "decks", "formats/F/decks/"]
-    {
+    assert_eq!(folder_key_of_rel("collections/F/decks").as_deref(), Some("F/"));
+    assert_eq!(folder_key_of_rel("collections/F/decks/Aggro/Red").as_deref(), Some("F/Aggro/Red"));
+    for bad in [
+        "collections/F",
+        "collections/F/deck",
+        "collections/F/decksx",
+        "collections/F/decks/../x",
+        "decks",
+        "collections/F/decks/",
+    ] {
         assert_eq!(folder_key_of_rel(bad), None, "{bad}");
     }
     assert_eq!(library.deck_folders(), ["F/Aggro", "F/Aggro/Red", "F/Control"]);
@@ -193,11 +202,11 @@ fn folders_are_made_renamed_and_moved_with_their_decks() {
     assert!(library.move_into("F/Control", true, "F/Control/Red").is_err(), "into itself");
     assert!(library.move_into("F/", true, "F/Control").is_err(), "decks/ stays");
     assert_eq!(library.move_into("F/Burn", false, "F/Control").unwrap().unwrap().to, "F/Control/Burn");
-    // To another format, a deck and a folder.
-    library.new_format(&[], Some("G")).unwrap();
+    // To another collection, a deck and a folder.
+    library.new_collection(&[], Some("G")).unwrap();
     assert_eq!(library.move_into("F/Control/Burn", false, "G/").unwrap().unwrap().to, "G/Burn");
     assert_eq!(library.move_into("F/Control", true, "G/").unwrap().unwrap().to, "G/Control");
-    assert_eq!(messages(&library, 2), ["Move folder Control to format G", "Move deck Burn to format G"]);
+    assert_eq!(messages(&library, 2), ["Move folder Control to collection G", "Move deck Burn to collection G"]);
     assert!(library.deck("G/Control/Red/Burn").is_ok() && library.deck("G/Control/Wall").is_ok());
     assert_eq!(keys(&library), ["F/Fast/Burn", "G/Control/Red/Burn", "G/Control/Wall", "G/Burn"]);
     assert!(library.pending().unwrap().is_empty());
@@ -206,8 +215,8 @@ fn folders_are_made_renamed_and_moved_with_their_decks() {
 #[test]
 fn a_folder_goes_to_the_archive_as_one_entry_and_comes_back_to_its_place() {
     let (_dir, library) = nested();
-    std::fs::write(library.format_dir("F").join("decks/Aggro/notes.txt"), "keep").unwrap();
-    std::fs::write(library.format_dir("F").join("decks/Aggro/.DS_Store"), "x").unwrap();
+    std::fs::write(library.collection_dir("F").join("decks/Aggro/notes.txt"), "keep").unwrap();
+    std::fs::write(library.collection_dir("F").join("decks/Aggro/.DS_Store"), "x").unwrap();
     let id = library.archive_folder("F/Aggro").unwrap().unwrap();
     assert_eq!(keys(&library), ["F/Control/Wall", "F/Burn"]);
     assert_eq!(library.deck_folders(), ["F/Control"]);
@@ -219,7 +228,7 @@ fn a_folder_goes_to_the_archive_as_one_entry_and_comes_back_to_its_place() {
     let back = library.restore(&id).unwrap();
     assert_eq!(back.name, "Aggro (2 decks)");
     assert_eq!(keys(&library), ["F/Aggro/Red/Burn", "F/Aggro/Burn", "F/Aggro/Burn-2", "F/Control/Wall", "F/Burn"]);
-    assert_eq!(std::fs::read_to_string(library.format_dir("F").join("decks/Aggro/notes.txt")).unwrap(), "keep");
+    assert_eq!(std::fs::read_to_string(library.collection_dir("F").join("decks/Aggro/notes.txt")).unwrap(), "keep");
     assert!(library.deleted_decks().is_empty() && library.pending().unwrap().is_empty());
     // Without a deck: only files, still restorable; empty: just gone.
     let folder = library.new_folder("F/", "Ideas").unwrap();
@@ -241,7 +250,7 @@ fn a_folder_with_a_link_in_it_stays_and_nothing_goes_through_one() {
     let away = dir.path().join("away");
     std::fs::create_dir(&away).unwrap();
     std::fs::write(away.join("x.toml"), "").unwrap();
-    let decks = library.format_dir("F").join("decks");
+    let decks = library.collection_dir("F").join("decks");
     std::os::unix::fs::symlink(&away, decks.join("Control/Linked")).unwrap();
     assert!(library.archive_folder("F/Control").is_err());
     assert!(library.rename_folder_of_decks("F/Control", "C").is_err());
@@ -259,7 +268,7 @@ fn an_entry_that_would_restore_out_of_the_library_is_refused() {
     let id = library.archive_folder("F/Aggro").unwrap().unwrap();
     let file = library.root().join(".mtg/archive").join(&id).join("entry.toml");
     let text = std::fs::read_to_string(&file).unwrap();
-    std::fs::write(&file, text.replace("formats/F/decks/Aggro/Red/Burn.toml", "../out.toml")).unwrap();
+    std::fs::write(&file, text.replace("collections/F/decks/Aggro/Red/Burn.toml", "../out.toml")).unwrap();
     assert!(library.restore(&id).is_err());
     assert!(!library.root().parent().unwrap().join("out.toml").exists());
 }

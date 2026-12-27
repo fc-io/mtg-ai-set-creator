@@ -64,7 +64,7 @@ pub(super) enum PaletteKind {
     FlagNote(Vec<PathBuf>),
     /// New Creature Type… asking for the type's name.
     NewCreatureType,
-    /// Constructed's New Deck… in this format's folder, and Duplicate… of
+    /// Constructed's New Deck… in this collection's folder, and Duplicate… of
     /// this deck (its key), asking for the name.
     NewDeck(String),
     DuplicateDeck(String),

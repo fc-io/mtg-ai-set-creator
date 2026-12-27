@@ -23,9 +23,9 @@ fn play_mode(cx: &mut TestAppContext) -> (Entity<DraftView>, Entity<GameView>, [
     let candidate = card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into() };
     let play = crate::draft_view::Play::open(Some(library_dir.path().to_owned()), &[candidate], vec![]);
     let library = play.library.clone().unwrap();
-    let format = library.new_format(&["TST".to_owned()], None).unwrap().folder;
+    let collection = library.new_collection(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Burn", "Green"] {
-        let stem = library.new_deck(&format, name).unwrap();
+        let stem = library.new_deck(&collection, name).unwrap();
         let mut deck = library.deck(&stem).unwrap();
         deck.set_count(card::decks::Part::Main, "TST:alpha", 40);
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);

@@ -43,8 +43,10 @@ impl Workspace {
             scope: Scope {
                 card,
                 deck: tab.is_some_and(|tab| tab.deck().is_some()),
-                format_file: tab.is_some_and(|tab| tab.kind() == crate::card_tab::TabKind::Format),
-                format: self.is_constructed() && self.active_format(cx).is_some(),
+                collection_file: tab.is_some_and(|tab| {
+                    matches!(tab.kind(), crate::card_tab::TabKind::Collection | crate::card_tab::TabKind::Format)
+                }),
+                collection: self.is_constructed() && self.active_collection(cx).is_some(),
                 imported: self.can_undo_import(),
                 legacy_folders: self.menu_facts.legacy_folders,
             },

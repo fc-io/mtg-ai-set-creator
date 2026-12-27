@@ -5,9 +5,10 @@
 //! that have them all ticked. The downloads ([`super::jobs`]) go on when
 //! it is closed.
 //!
-//! New Format… and Edit Format's Sets… are the same dialog too ([`Choose`]):
+//! New Deck Collection… and Edit Format's Sets… are the same dialog too ([`Choose`]):
 //! the sets picked among the person's own ([`Part::Yours`]) and Magic's
-//! ([`Part::Magic`]), in any mix, shown as chips.
+//! ([`Part::Magic`]), in any mix, shown as chips; a new collection is asked
+//! its name there too ([`naming`]).
 //!
 //! Opening it is what asks Scryfall, or in the picker opening Magic Sets:
 //! nothing is fetched before. The list of sets is kept, shown at once the
@@ -26,6 +27,7 @@ use gpui_kit::*;
 use super::jobs::{Jobs, State, jobs};
 use super::{Own, code_problem, download, here};
 
+mod naming;
 mod render;
 
 /// The most sets listed at once; the search finds the others.
@@ -40,8 +42,10 @@ pub const HINT: &str = "A Magic set stays on your computer: real Magic cards can
 /// What the picker chose.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chosen {
-    /// The format whose sets they are; `None` for a new one.
+    /// The collection whose format's sets they are; `None` for a new one.
     pub editing: Option<String>,
+    /// The name of a new one, as it is in the field.
+    pub name: Option<String>,
     /// Sets the library knows, by their codes there.
     pub sets: Vec<String>,
     /// Magic sets: each its code at Scryfall, the one it is to have here,
@@ -127,6 +131,8 @@ pub struct MagicSets {
     group: Option<Group>,
     /// The picker, when it is one.
     choose: Option<Choose>,
+    /// A new collection's name.
+    name: Option<naming::Naming>,
     /// When the list of sets came, and why it couldn't be asked for anew.
     listed_at: Option<SystemTime>,
     stale: Option<String>,
@@ -192,6 +198,7 @@ impl MagicSets {
             all_kinds: false,
             group: Some(Group::Regular),
             choose: None,
+            name: None,
             listed_at: None,
             stale: None,
             room: None,
@@ -261,6 +268,7 @@ impl MagicSets {
             .filter_map(|code| Some((code.clone(), self.local_code(code, cx), self.info(code)?.name.clone())));
         cx.emit(MagicSetEvent::Chosen(Chosen {
             editing: choose.editing.clone(),
+            name: self.typed_name(cx),
             sets: choose.chosen.clone(),
             magic: magic.collect(),
         }));

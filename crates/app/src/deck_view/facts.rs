@@ -48,8 +48,14 @@ fn card_text(card: &card::Card, set: &card::SetMeta) -> Vec<(String, String)> {
 
 impl DeckFacts {
     /// Those of `deck`, saved as the key `key`, its cards read from `pool`
-    /// and its legality judged by `format`.
-    pub(crate) fn of(key: &str, deck: &DeckFile, sets: &Sets, pool: &Pool, format: Option<&Format>) -> DeckFacts {
+    /// and its legality judged by `collection`.
+    pub(crate) fn of(
+        key: &str,
+        deck: &DeckFile,
+        sets: &Sets,
+        pool: &Pool,
+        collection: Option<&Collection>,
+    ) -> DeckFacts {
         let mut facts = DeckFacts {
             main: deck.main_count(),
             sideboard: deck.sideboard_count(),
@@ -75,10 +81,10 @@ impl DeckFacts {
                 facts.colors[color as usize] += n;
             }
         }
-        facts.hints = card::play::DeckSummary::in_format(key, deck, sets, pool, format).hints;
-        if let Some(format) = format {
+        facts.hints = card::play::DeckSummary::in_format(key, deck, sets, pool, collection.map(|c| &c.format)).hints;
+        if let Some(collection) = collection {
             let names = |key: &str| pool.get(key).map(|card| card.name.clone());
-            facts.illegal = card::play::legality(deck, format, names);
+            facts.illegal = card::play::legality(deck, collection, names);
         }
         facts
     }
@@ -88,23 +94,23 @@ impl DeckView {
     /// The open deck's.
     pub(crate) fn facts(&self) -> Option<DeckFacts> {
         let open = self.open.as_ref()?;
-        Some(DeckFacts::of(&open.stem, &open.deck, &self.sets, &self.pool, self.format.as_ref()))
+        Some(DeckFacts::of(&open.stem, &open.deck, &self.sets, &self.pool, self.collection.as_ref()))
     }
 
     /// The sets the open deck names that aren't on this computer, by name.
     pub(crate) fn missing_sets(&self) -> Vec<String> {
         let Some(open) = self.open.as_ref() else { return Vec::new() };
-        let unknown = Format::default();
-        self.format.as_ref().unwrap_or(&unknown).missing_sets(&open.deck, &self.sets)
+        let unknown = Collection::default();
+        self.collection.as_ref().unwrap_or(&unknown).format.missing_sets(&open.deck, &self.sets)
     }
 
-    /// Those of them that are real Magic sets, by the format's word: the
+    /// Those of them that are real Magic sets, by the collection's word: the
     /// code here and at Scryfall.
     pub(crate) fn missing_magic_sets(&self) -> Vec<(String, String)> {
-        let (Some(open), Some(format)) = (&self.open, &self.format) else { return Vec::new() };
+        let (Some(open), Some(collection)) = (&self.open, &self.collection) else { return Vec::new() };
         let gone = super::deck_codes(&open.deck).into_iter();
         gone.filter(|code| self.sets.get(code).is_none_or(card::play::KnownSet::is_missing))
-            .filter_map(|code| format.magic_set(&code).map(str::to_owned).map(|scryfall| (code, scryfall)))
+            .filter_map(|code| collection.format.magic_set(&code).map(str::to_owned).map(|scryfall| (code, scryfall)))
             .collect()
     }
 
@@ -145,7 +151,7 @@ impl DeckView {
             }
             all = all.child(line);
         }
-        // Someone else's format, or a set that moved: its cards can't be
+        // Someone else's collection, or a set that moved: its cards can't be
         // drawn, and stay in the deck.
         let missing = self.missing_sets();
         if !missing.is_empty() {
@@ -170,7 +176,7 @@ impl DeckView {
         all
     }
 
-    /// The legality first (a card the format doesn't allow, in red), then
+    /// The legality first (a card the collection doesn't allow, in red), then
     /// the hints: a card's lints' place.
     fn side_lints(&self, facts: &DeckFacts, cx: &Context<Self>) -> Option<Div> {
         if facts.illegal.is_empty() && facts.hints.is_empty() {
@@ -184,9 +190,10 @@ impl DeckView {
             list = list.child(line.id(("illegal", i)));
         }
         if facts.illegal.len() > HINTS {
-            list = list.child(note(format!("· and {} more not legal in this format", facts.illegal.len() - HINTS), cx));
+            list = list
+                .child(note(format!("· and {} more not legal in this collection", facts.illegal.len() - HINTS), cx));
         }
-        // Cards with only a name that the format has by now.
+        // Cards with only a name that the collection has by now.
         for (ix, (key, found)) in self.match_offers().into_iter().enumerate().take(HINTS) {
             list = list.child(self.match_offer(ix, &key, &found, cx));
         }
@@ -211,12 +218,12 @@ impl DeckView {
         Some(side_section("Checks", list, cx))
     }
 
-    /// The open deck's cards with only a name that a set of its format has
+    /// The open deck's cards with only a name that a set of its collection has
     /// by now.
     pub(crate) fn match_offers(&self) -> Vec<(String, Found)> {
         let Some(open) = &self.open else { return Vec::new() };
         let mut offers = card::deck_list::matches_now(&open.deck, &self.catalog);
-        let allowed = |key: &String| self.format.as_ref().is_none_or(|format| format.allows(key));
+        let allowed = |key: &String| self.collection.as_ref().is_none_or(|collection| collection.format.allows(key));
         offers.retain_mut(|(_, found)| match found {
             Found::Card(key) => allowed(key),
             Found::Choose(keys) => {
@@ -235,7 +242,7 @@ impl DeckView {
     }
 
     /// The names of the open deck's cards with only a name that no set of
-    /// the format has.
+    /// the collection has.
     pub(crate) fn names_only(&self) -> Vec<String> {
         let Some(open) = &self.open else { return Vec::new() };
         let offered = self.match_offers();
@@ -251,7 +258,7 @@ impl DeckView {
         })
     }
 
-    /// "Lightning Bolt is in the format now", with Match Now, or a button
+    /// "Lightning Bolt is in the collection now", with Match Now, or a button
     /// for each set that has one.
     fn match_offer(&self, ix: usize, key: &str, found: &Found, cx: &Context<Self>) -> Div {
         let name = card::decks::name_of(key).unwrap_or(key);

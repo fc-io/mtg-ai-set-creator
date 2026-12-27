@@ -264,16 +264,18 @@ pub fn set_description(set_name: &str) -> String {
     format!("{set_name} — {SET_DESCRIPTION}")
 }
 
-/// What the description of a shared format's repository says, as
+/// What the description of a shared collection's repository says, as
 /// [`SET_DESCRIPTION`] of a set's.
-pub const FORMAT_DESCRIPTION: &str = "a constructed Magic format made with Card Set Creator (with AI integration)";
+pub const COLLECTION_DESCRIPTION: &str = "a Magic deck collection made with Card Set Creator (with AI integration)";
+/// The same, before collections were called that.
+const OLD_DESCRIPTION: &str = "a constructed Magic format made with Card Set Creator (with AI integration)";
 
-/// The description of the repository the app creates for a set or format
+/// The description of the repository the app creates for a set or collection
 /// called `name`.
 pub fn description(kind: Kind, name: &str) -> String {
     match kind {
         Kind::Set => set_description(name),
-        Kind::Format => format!("{name} — {FORMAT_DESCRIPTION}"),
+        Kind::Collection => format!("{name} — {COLLECTION_DESCRIPTION}"),
     }
 }
 
@@ -281,7 +283,9 @@ pub fn description(kind: Kind, name: &str) -> String {
 fn says_kind(description: &str) -> Option<Kind> {
     match description {
         text if says_set(text) => Some(Kind::Set),
-        text if text.contains(FORMAT_DESCRIPTION) => Some(Kind::Format),
+        text if [COLLECTION_DESCRIPTION, OLD_DESCRIPTION].iter().any(|said| text.contains(said)) => {
+            Some(Kind::Collection)
+        }
         _ => None,
     }
 }
@@ -322,7 +326,7 @@ pub struct Listing {
     pub description: String,
     /// When it last changed (ISO 8601).
     pub updated: String,
-    /// A set (it has a `set.toml` at the top), a format (a
+    /// A set (it has a `set.toml` at the top), a collection (a
     /// `format.toml`), or neither.
     pub kind: Option<Kind>,
 }
@@ -333,6 +337,7 @@ pub fn list_repos(token: &str) -> anyhow::Result<Vec<Listing>> {
     let query = "query { viewer { repositories(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}, \
                  affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) { nodes { name owner { login } \
                  isPrivate description updatedAt object(expression: \"HEAD:set.toml\") { __typename } \
+                 collection: object(expression: \"HEAD:collection.toml\") { __typename } \
                  format: object(expression: \"HEAD:format.toml\") { __typename } } } } }";
     let value = api_ok("POST", "/graphql", token, Some(json!({"query": query})))?;
     parse_listings(&value)
@@ -367,13 +372,16 @@ fn parse_set_codes(value: &Value) -> anyhow::Result<Vec<(String, String, String,
 
 /// What a repository's `node` of an answer holds.
 fn kind_in(node: &Value) -> Option<Kind> {
-    if node["object"].is_object() { Some(Kind::Set) } else { node["format"].is_object().then_some(Kind::Format) }
+    // One shared before `collection.toml` has only the other file.
+    let collection = || ["collection", "format"].iter().any(|file| node[file].is_object());
+    if node["object"].is_object() { Some(Kind::Set) } else { collection().then_some(Kind::Collection) }
 }
 
 /// What `owner/name` holds, by the files at its top.
 pub fn repo_kind(token: &str, owner: &str, name: &str) -> anyhow::Result<Option<Kind>> {
     let query = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { \
                  object(expression: \"HEAD:set.toml\") { __typename } \
+                 collection: object(expression: \"HEAD:collection.toml\") { __typename } \
                  format: object(expression: \"HEAD:format.toml\") { __typename } } }";
     let body = json!({"query": query, "variables": {"owner": owner, "name": name}});
     parse_repo_kind(&api_ok("POST", "/graphql", token, Some(body))?)
@@ -545,16 +553,21 @@ mod tests {
         let graph = json!({"data": {"viewer": {"repositories": {"nodes": [
             {"name": "draft-night", "owner": {"login": "fc-io"}, "isPrivate": true, "description": null, "updatedAt": "2026-11-20T10:00:00Z", "object": {"__typename": "Blob"}},
             {"name": "dotfiles", "owner": {"login": "fc-io"}, "isPrivate": false, "description": "x", "updatedAt": "2026-11-19T10:00:00Z", "object": null},
-            {"name": "nordic", "owner": {"login": "fc-io"}, "updatedAt": "2026-11-18T10:00:00Z", "object": null, "format": {"__typename": "Blob"}}
+            {"name": "nordic", "owner": {"login": "fc-io"}, "updatedAt": "2026-11-18T10:00:00Z", "object": null, "collection": {"__typename": "Blob"}}
         ]}}}});
         let repos = parse_listings(&graph).unwrap();
         let kinds: Vec<_> = repos.iter().map(|repo| repo.kind).collect();
-        assert_eq!(kinds, [Some(Kind::Set), None, Some(Kind::Format)]);
+        assert_eq!(kinds, [Some(Kind::Set), None, Some(Kind::Collection)]);
         let one = |repo: Value| parse_repo_kind(&json!({"data": {"repository": repo}})).unwrap();
-        assert_eq!(one(json!({"object": null, "format": {"__typename": "Blob"}})), Some(Kind::Format));
-        assert_eq!(one(json!({"object": {"__typename": "Blob"}, "format": null})), Some(Kind::Set));
-        assert_eq!(one(json!({"object": null, "format": null})), None);
-        assert_eq!(says_kind(&description(Kind::Format, "SWE + NOR")), Some(Kind::Format));
+        assert_eq!(one(json!({"object": null, "collection": {"__typename": "Blob"}})), Some(Kind::Collection));
+        // From before collection.toml, by its files and by its description.
+        let old = json!({"object": null, "collection": null, "format": {"__typename": "Blob"}});
+        assert_eq!(one(old), Some(Kind::Collection));
+        let old = "SWE — a constructed Magic format made with Card Set Creator (with AI integration)";
+        assert_eq!(says_kind(old), Some(Kind::Collection));
+        assert_eq!(one(json!({"object": {"__typename": "Blob"}, "collection": null})), Some(Kind::Set));
+        assert_eq!(one(json!({"object": null, "collection": null})), None);
+        assert_eq!(says_kind(&description(Kind::Collection, "SWE + NOR")), Some(Kind::Collection));
         assert_eq!(description(Kind::Set, "Draft Night"), set_description("Draft Night"));
         let invitations = json!([
             {"id": 7, "invitee": {"login": "anna"}, "inviter": {"login": "fc"}, "repository": {"full_name": "fc/draft-night", "description": set_description("Draft Night")}},

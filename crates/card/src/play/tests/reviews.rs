@@ -1,6 +1,6 @@
-//! A deck's flag and review thread: the file's format, what is committed,
+//! A deck's flag and review thread: the file's collection, what is committed,
 //! and the thread following its deck (renamed, moved, duplicated, archived,
-//! restored, its format renamed or deleted, an agent's changes undone).
+//! restored, its collection renamed or deleted, an agent's changes undone).
 use super::*;
 use crate::decks::Part;
 use crate::reviews::{self, Author, Kind};
@@ -11,11 +11,11 @@ fn anna() -> Author {
     Author { login: Some("anna".into()), name: Some("Anna".into()) }
 }
 
-/// The formats Red and Blue, and Burn (4 shock) in Red.
+/// The collections Red and Blue, and Burn (4 shock) in Red.
 fn with_burn() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
     for name in ["Red", "Blue"] {
-        library.new_format(&[], Some(name)).unwrap();
+        library.new_collection(&[], Some(name)).unwrap();
     }
     let mut deck = DeckFile::named("Burn");
     deck.main = vec!["4 SWE:shock".into()];
@@ -73,10 +73,10 @@ fn a_flag_is_one_line_of_the_deck_and_no_card_of_it() {
 }
 
 #[test]
-fn comments_live_in_the_format_and_are_committed_with_the_library() {
+fn comments_live_in_the_collection_and_are_committed_with_the_library() {
     let (_dir, library) = with_burn();
     let file = comment(&library, "Red/Burn", "Too few lands?", AT);
-    assert_eq!(file, "formats/Red/reviews/Burn/20261206-120000-anna.md");
+    assert_eq!(file, "collections/Red/reviews/Burn/20261206-120000-anna.md");
     let text = std::fs::read_to_string(library.root().join(&file)).unwrap();
     assert_eq!(
         text, "+++\nlogin = \"anna\"\nname = \"Anna\"\ntime = \"2026-12-06T12:00:00Z\"\n+++\nToo few lands?\n",
@@ -87,12 +87,12 @@ fn comments_live_in_the_format_and_are_committed_with_the_library() {
     assert_eq!(messages_in(&library, "Red")[0], "Comment on deck Burn");
     clean(&library);
     for no in [
-        "formats/Red/reviews/x.md",
-        "formats/Red/reviews/Burn/x.txt",
-        "formats/Red/reviews/Burn/.x.md",
-        "formats/../reviews/Burn/x.md",
+        "collections/Red/reviews/x.md",
+        "collections/Red/reviews/Burn/x.txt",
+        "collections/Red/reviews/Burn/.x.md",
+        "collections/../reviews/Burn/x.md",
         "reviews/Burn/x.md",
-        "formats/Red/reviews//x.md",
+        "collections/Red/reviews//x.md",
     ] {
         assert_eq!(deck_of_comment(no), None, "{no}");
     }
@@ -105,13 +105,13 @@ fn a_thread_follows_its_deck_and_every_step_commits_it() {
     comment(&library, "Red/Burn", "Two", AT + 1);
     library.flag_deck("Red/Burn", true).unwrap();
     library.commit(None).unwrap();
-    let there = |rel: &str| library.root().join("formats").join(rel).exists();
+    let there = |rel: &str| library.root().join("collections").join(rel).exists();
     // Renamed.
     let fire = library.rename_deck("Red/Burn", "Fire").unwrap();
     assert_eq!((fire.as_str(), texts(&library, &fire)), ("Red/Fire", vec!["One".into(), "Two".into()]));
     assert!(!there("Red/reviews/Burn"));
     clean(&library);
-    // To another format, beside a deck of that name.
+    // To another collection, beside a deck of that name.
     library.new_deck("Blue", "Fire").unwrap();
     comment(&library, "Blue/Fire", "Another deck's", AT);
     library.commit(None).unwrap();
@@ -123,8 +123,8 @@ fn a_thread_follows_its_deck_and_every_step_commits_it() {
     // A copy is flagged as a card's is, without the conversation.
     let copy = library.duplicate_deck(&moved, "Ice").unwrap();
     assert!(library.deck(&copy).unwrap().is_flagged() && texts(&library, &copy).is_empty());
-    // Its format renamed.
-    library.rename_format("Blue", "Cold").unwrap();
+    // Its collection renamed.
+    library.rename_collection("Blue", "Cold").unwrap();
     assert_eq!(texts(&library, "Cold/Fire 2").len(), 2);
     clean(&library);
 }
@@ -136,7 +136,7 @@ fn a_thread_follows_a_rename_of_its_decks_letters_case() {
     comment(&library, "Red/Burn", "One", AT);
     let key = library.rename_deck("Red/Burn", "BURN").unwrap();
     assert_eq!((key.as_str(), texts(&library, &key)), ("Red/BURN", vec!["One".into()]));
-    let names = std::fs::read_dir(library.root().join("formats/Red/reviews")).unwrap();
+    let names = std::fs::read_dir(library.root().join("collections/Red/reviews")).unwrap();
     assert_eq!(names.map(|e| e.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>(), ["BURN"]);
 }
 
@@ -146,7 +146,7 @@ fn a_thread_is_archived_and_restored_with_its_deck() {
     comment(&library, "Red/Burn", "Ours", AT);
     library.commit(None).unwrap();
     let id = library.delete_deck("Red/Burn").unwrap();
-    assert!(!library.root().join("formats/Red/reviews").exists());
+    assert!(!library.root().join("collections/Red/reviews").exists());
     assert_eq!(crate::card_bundle::describe_files(&library.deleted_decks()[0].with), "1 review comment");
     clean(&library);
     // Restored beside a new deck of its name: each keeps its own thread.
@@ -158,9 +158,9 @@ fn a_thread_is_archived_and_restored_with_its_deck() {
     assert_eq!(texts(&library, &back), ["Ours"]);
     assert_eq!(texts(&library, "Red/Burn"), ["The new one's"]);
     clean(&library);
-    // Its format deleted: the thread goes with each deck, the folder goes.
-    library.delete_format("Red").unwrap();
-    assert!(!library.root().join("formats/Red").exists());
+    // Its collection deleted: the thread goes with each deck, the folder goes.
+    library.delete_collection("Red").unwrap();
+    assert!(!library.root().join("collections/Red").exists());
     clean(&library);
     let entry = library.deleted_decks().into_iter().find(|entry| entry.original == deck_rel(&back)).unwrap();
     let back = library.restore_deck(&entry.id).unwrap();
@@ -220,7 +220,7 @@ fn an_agents_changes_take_the_thread_and_undo_puts_it_back() {
 #[test]
 fn decks_of_one_name_in_two_folders_keep_their_own_threads() {
     let (_dir, library) = with_burn();
-    let home = library.format_dir("Red");
+    let home = library.collection_dir("Red");
     let decks = home.join("decks");
     let place = |rel: &str| decks.join(format!("{rel}.toml"));
     let folder = |key: &str| {
@@ -274,7 +274,7 @@ fn decks_of_one_name_in_two_folders_keep_their_own_threads() {
     clean(&library);
 }
 
-/// Folders of decks renamed, moved to another format, archived and
+/// Folders of decks renamed, moved to another collection, archived and
 /// restored take every deck's thread, whatever names are taken meanwhile.
 #[test]
 fn a_folder_of_decks_takes_its_threads_along() {
@@ -304,7 +304,7 @@ fn a_folder_of_decks_takes_its_threads_along() {
     // Archived as one entry, nothing left behind; a deck takes a name.
     let id = library.archive_folder("Blue/Quick").unwrap().unwrap();
     assert_eq!(crate::card_bundle::describe_files(&library.deleted_decks()[0].with), "1 deck and 2 review comments");
-    assert!(!library.root().join("formats/Blue/reviews").exists());
+    assert!(!library.root().join("collections/Blue/reviews").exists());
     clean(&library);
     library.new_deck_from_in("Blue", "Quick", "Burn", &deck).unwrap();
     comment(&library, "Blue/Quick/Burn", "newer", AT);
@@ -318,10 +318,10 @@ fn a_folder_of_decks_takes_its_threads_along() {
     one(&library, burn, "aggro");
 }
 
-/// Each format is a repository: a comment is its own format's commit, and a
+/// Each collection is a repository: a comment is its own collection's commit, and a
 /// deck moved to another takes its thread there, a step in both.
 #[test]
-fn comments_are_recorded_in_their_formats_repository() {
+fn comments_are_recorded_in_their_collections_repository() {
     let (_dir, library) = with_burn();
     let (own, blue) = (messages(&library), messages_in(&library, "Blue"));
     comment(&library, "Red/Burn", "Ours", AT);
@@ -334,7 +334,7 @@ fn comments_are_recorded_in_their_formats_repository() {
     assert_eq!((messages(&library), messages_in(&library, "Blue")), (own.clone(), blue), "nowhere else");
     library.move_deck("Red/Burn", "Blue").unwrap();
     for folder in ["Red", "Blue"] {
-        assert_eq!(messages_in(&library, folder)[0], "Move deck Burn to format Blue");
+        assert_eq!(messages_in(&library, folder)[0], "Move deck Burn to collection Blue");
     }
     assert_eq!(texts(&library, "Blue/Burn"), ["Ours"]);
     clean(&library);

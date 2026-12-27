@@ -19,8 +19,8 @@ mod partial_clone;
 #[path = "app_dir_tests.rs"]
 mod app_dir;
 
-#[path = "format_tests.rs"]
-mod formats;
+#[path = "collection_tests.rs"]
+mod collections;
 
 #[path = "safety_tests.rs"]
 mod safety;

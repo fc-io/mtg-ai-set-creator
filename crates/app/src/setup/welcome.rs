@@ -104,12 +104,12 @@ pub fn render(cx: &App) -> AnyElement {
 pub fn render_constructed(cx: &App) -> AnyElement {
     let hints = vec![
         (keys::label("secondary-n"), "new deck"),
-        (keys::label("secondary-shift-n"), "new format"),
+        (keys::label("secondary-shift-n"), "new deck collection"),
         (keys::label("secondary-shift-c"), "cards overview"),
         (format!("{} / {}", keys::label("secondary-b"), keys::label("secondary-r")), "toggle docks"),
         (keys::label("secondary-e"), "preview/TOML"),
     ];
-    frame(None, "Open a format's Cards overview or a deck from the project tree", hints, cx)
+    frame(None, "Open a collection's Cards overview or a deck from the project tree", hints, cx)
 }
 
 fn frame(welcome: Option<AnyElement>, lead: &'static str, hints: Vec<(String, &'static str)>, cx: &App) -> AnyElement {

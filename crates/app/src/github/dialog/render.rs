@@ -144,7 +144,7 @@ impl GithubDialog {
             .into_any_element()
     }
 
-    /// What the open set or format syncs with.
+    /// What the open set or collection syncs with.
     pub(crate) fn shared_line(&self) -> String {
         let remote = self.set.remote.as_deref().unwrap_or_default();
         self.set.kind.say(&match sync::setup::github_slug(remote) {
@@ -156,10 +156,10 @@ impl GithubDialog {
     fn render_share(&self, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.busy.is_some();
         let kind = self.set.kind;
-        if let Some(outer) = self.set.enclosing.as_ref().filter(|_| kind == Kind::Format) {
+        if let Some(outer) = self.set.enclosing.as_ref().filter(|_| kind == Kind::Collection) {
             return note(
                 format!(
-                    "The Play library is inside another Git repository ({}), so its formats can't be shared. Move it \
+                    "The Play library is inside another Git repository ({}), so its collections can't be shared. Move it \
                      out of there, or point MTG_PLAY_DIR at another folder.",
                     outer.display()
                 ),
@@ -220,7 +220,7 @@ impl GithubDialog {
                                     .on_click(cx.listener(|this, _, window, cx| this.enter(Mode::Invite, window, cx))),
                             )
                         })
-                        .when(kind == Kind::Format, |el| {
+                        .when(kind == Kind::Collection, |el| {
                             el.child(
                                 Button::new("github-share-stop").label("Stop Sharing…").ghost().small().on_click(
                                     cx.listener(|this, _, window, cx| this.enter(Mode::StopSharing, window, cx)),
@@ -253,11 +253,11 @@ impl GithubDialog {
                 let sets = self.set.magic_sets.join(", ");
                 let say = format!(
                     "{sets}: real Magic cards can't be republished, so they aren't uploaded. Whoever opens the \
-                     format adds the same from Scryfall in their own app."
+                     collection adds the same from Scryfall in their own app."
                 );
                 el.child(note(say, cx))
             })
-            .when(kind == Kind::Format, |el| {
+            .when(kind == Kind::Collection, |el| {
                 el.child(note(
                     "Its decks go with it. They name cards by their set, so whoever opens it needs the sets too: share \
                      those from their own windows.",
@@ -335,72 +335,73 @@ impl GithubDialog {
         let repos = self.repos.clone().unwrap_or_default();
         let known = repos.iter().filter(|repo| repo.kind.is_some()).count();
         let shown: Vec<_> = repos.into_iter().filter(|repo| repo.kind.is_some() || self.show_all).collect();
-        let rows: Vec<AnyElement> =
-            shown
-                .into_iter()
-                .enumerate()
-                .map(|(ix, repo)| {
-                    let chosen = Chosen { owner: repo.owner.clone(), name: repo.name.clone(), kind: repo.kind };
-                    let updated = repo.updated.get(..10).unwrap_or_default().to_string();
-                    div()
-                        .id(("github-repo", ix))
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(4.))
-                        .hover(|el| el.bg(colors.ghost_element_hover))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_w_0()
-                                .child(
-                                    row()
-                                        .child(
-                                            div()
-                                                .text_color(colors.text)
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .child(repo.name.clone()),
-                                        )
-                                        .child(note(repo.owner.clone(), cx))
-                                        .when(repo.private, |el| el.child(note("private", cx)))
-                                        .when(repo.kind == Some(Kind::Format), |el| el.child(note("format", cx)))
-                                        .when(repo.kind.is_none(), |el| {
-                                            el.child(
-                                                div()
-                                                    .text_size(theme::TEXT_UI_SM_SIZE)
-                                                    .text_color(rgb(WARN))
-                                                    .child("no set.toml"),
-                                            )
-                                        }),
-                                )
-                                .when(!repo.description.is_empty(), |el| {
-                                    el.child(
-                                        note(repo.description.clone(), cx)
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .text_ellipsis(),
+        let rows: Vec<AnyElement> = shown
+            .into_iter()
+            .enumerate()
+            .map(|(ix, repo)| {
+                let chosen = Chosen { owner: repo.owner.clone(), name: repo.name.clone(), kind: repo.kind };
+                let updated = repo.updated.get(..10).unwrap_or_default().to_string();
+                div()
+                    .id(("github-repo", ix))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .py_1()
+                    .rounded(px(4.))
+                    .hover(|el| el.bg(colors.ghost_element_hover))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                row()
+                                    .child(
+                                        div()
+                                            .text_color(colors.text)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(repo.name.clone()),
                                     )
-                                }),
-                        )
-                        .child(note(updated, cx))
-                        .child(
-                            Button::new(("github-open-repo", ix))
-                                .label(if repo.kind == Some(Kind::Format) { "Open" } else { "Open…" })
-                                .outline()
-                                .xsmall()
-                                .disabled(busy)
-                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    .child(note(repo.owner.clone(), cx))
+                                    .when(repo.private, |el| el.child(note("private", cx)))
+                                    .when(repo.kind == Some(Kind::Collection), |el| el.child(note("collection", cx)))
+                                    .when(repo.kind.is_none(), |el| {
+                                        el.child(
+                                            div()
+                                                .text_size(theme::TEXT_UI_SM_SIZE)
+                                                .text_color(rgb(WARN))
+                                                .child("no set.toml"),
+                                        )
+                                    }),
+                            )
+                            .when(!repo.description.is_empty(), |el| {
+                                el.child(
+                                    note(repo.description.clone(), cx)
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis(),
+                                )
+                            }),
+                    )
+                    .child(note(updated, cx))
+                    .child(
+                        Button::new(("github-open-repo", ix))
+                            .label(if repo.kind == Some(Kind::Collection) { "Open" } else { "Open…" })
+                            .outline()
+                            .xsmall()
+                            .disabled(busy)
+                            .on_click(
+                                cx.listener(move |this, _, window, cx| {
                                     this.check_then_open(chosen.clone(), window, cx)
-                                })),
-                        )
-                        .into_any_element()
-                })
-                .collect();
+                                }),
+                            ),
+                    )
+                    .into_any_element()
+            })
+            .collect();
         let loaded = self.repos.is_some();
         div()
             .flex()
@@ -444,7 +445,7 @@ impl GithubDialog {
                 )
             })
             .when(!invitations.is_empty(), |el| el.child(heading("Invitations", cx)).children(invitations))
-            .child(row().child(div().flex_1().child(heading("Your sets and formats on GitHub", cx))).child(
+            .child(row().child(div().flex_1().child(heading("Your sets and collections on GitHub", cx))).child(
                 Switch::new("github-open-all").checked(self.show_all).label("Show all repositories").on_click(
                     cx.listener(|this, on: &bool, _, cx| {
                         this.show_all = *on;
@@ -462,7 +463,7 @@ impl GithubDialog {
                     .when(loaded && rows.is_empty(), |el| {
                         el.child(note(
                             if known == 0 {
-                                "No repositories with a set.toml or a format.toml yet. Share a set or a format, or \
+                                "No repositories with a set.toml or a format.toml yet. Share a set or a collection, or \
                                  accept an invitation."
                             } else {
                                 "None to show."
@@ -473,7 +474,7 @@ impl GithubDialog {
                     .children(rows),
             )
             .child(note(
-                "Opening downloads a set into a folder you choose and opens it, and puts a format in Play Mode ▸ \
+                "Opening downloads a set into a folder you choose and opens it, and puts a collection in Play Mode ▸ \
                  Constructed; either syncs from then on.",
                 cx,
             ))
@@ -576,7 +577,7 @@ impl GithubDialog {
             .child(div().text_color(colors.text).child(format!("Stop syncing “{}” with {there}?", self.set.name)))
             .child(note(
                 format!(
-                    "It stays here with its decks and every version, as a format of this computer alone. {there} stays \
+                    "It stays here with its decks and every version, as a collection of this computer alone. {there} stays \
                      on GitHub as it is, and the people who have it keep it: delete it there if nobody should. Sharing \
                      it with the same repository again goes on from there."
                 ),

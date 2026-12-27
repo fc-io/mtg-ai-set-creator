@@ -51,10 +51,14 @@ impl Workspace {
 fn kind(root: &Path, path: &Path) -> (&'static str, u8) {
     let under = |dir: PathBuf| path.starts_with(dir);
     if set_views::format_of_cards(root, path).is_none()
-        && let Ok(rel) = path.strip_prefix(root.join(card::play::FORMATS_DIR))
+        && let Ok(rel) = path.strip_prefix(root.join(card::play::COLLECTIONS_DIR))
     {
-        // Constructed's: a deck, or its format's format.toml.
-        return if rel.components().count() > 2 { ("Deck", 0) } else { ("Format", 2) };
+        // Constructed's: a deck, or one of its collection's own files.
+        return match rel.components().count() {
+            2 if rel.ends_with(card::play::FORMAT_FILE) => ("Format", 3),
+            0..=2 => ("Collection", 2),
+            _ => ("Deck", 0),
+        };
     }
     if set_views::Virtual::of(root, path).is_some() {
         ("Overview", 1)

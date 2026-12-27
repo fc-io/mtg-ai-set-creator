@@ -1,12 +1,12 @@
-//! Reads an answer's deck and format actions ([`super::system_prompt`]) and
-//! works out what each deck and format becomes, before anything is
+//! Reads an answer's deck and collection actions ([`super::system_prompt`]) and
+//! works out what each deck and collection becomes, before anything is
 //! written: [`read`] makes them on copies of the decks, in the answer's
-//! order, and gives one [`PlayEdit`] a deck or format, however many
+//! order, and gives one [`PlayEdit`] a deck or collection, however many
 //! actions were on it.
 //!
-//! A deck or format is found by its name (or key) among those the library
+//! A deck or collection is found by its name (or key) among those the library
 //! has and those the answer makes; a card by its key, or its name, among
-//! the cards of the deck's format. So nothing in an answer is ever a path,
+//! the cards of the deck's collection. So nothing in an answer is ever a path,
 //! and what isn't found isn't written: a whole action on something unknown
 //! is an error of the answer, one bad card of a deck's list is left out and
 //! kept with the deck's change ([`PlayEdit::refused`]).
@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, HashMap};
 use anyhow::{Context as _, anyhow, bail, ensure};
 use card::decks::{DeckFile, Part, Slot, base_of, basic_name, dir_of, in_dir};
 use card::play::{
-    DeckOp, Format, Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel, folder_for, slot_of,
+    Collection, Collections, DeckOp, Format, Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel,
+    folder_for, slot_of,
 };
 use serde_json::Value;
 
@@ -24,12 +25,12 @@ use super::{PlayContext, PlayEdit};
 use crate::agent::review::{FieldChange, WARNING};
 use crate::agent::{AgentAction, AgentReply};
 
-/// A format as the answer leaves it.
-struct FormatDraft {
+/// A collection as the answer leaves it.
+struct CollectionDraft {
     /// The folder the library has it in, or a new one is to get.
     folder: String,
-    format: Format,
-    before: Option<Format>,
+    collection: Collection,
+    before: Option<Collection>,
     changed: bool,
 }
 
@@ -38,7 +39,7 @@ struct DeckDraft {
     /// Its key in the library, or a new one's until it is written.
     key: String,
     folder: String,
-    /// The folder of the format's decks it is in, `""` for `decks/` itself.
+    /// The folder of the collection's decks it is in, `""` for `decks/` itself.
     dir: String,
     deck: DeckFile,
     /// None for a deck the answer makes.
@@ -67,25 +68,25 @@ impl DeckDraft {
 struct Desk<'a> {
     context: &'a PlayContext,
     library: Library,
-    formats: Vec<FormatDraft>,
+    collections: Vec<CollectionDraft>,
     /// The decks the answer has named so far.
     decks: Vec<DeckDraft>,
-    /// Pools read for decks of other formats, by their sets' codes.
+    /// Pools read for decks of other collections, by their sets' codes.
     pools: HashMap<Vec<String>, std::sync::Arc<Pool>>,
 }
 
 /// Reads `actions` into `reply`: its [`AgentAction::Play`]s and errors.
 pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
-    let formats = context.formats.iter().map(|format| FormatDraft {
-        folder: format.folder.clone(),
-        format: format.clone(),
-        before: Some(format.clone()),
+    let collections = context.collections.iter().map(|collection| CollectionDraft {
+        folder: collection.folder.clone(),
+        collection: collection.clone(),
+        before: Some(collection.clone()),
         changed: false,
     });
     let mut desk = Desk {
         context,
         library: Library::at(&context.root),
-        formats: formats.collect(),
+        collections: collections.collect(),
         decks: Vec::new(),
         pools: HashMap::new(),
     };
@@ -99,6 +100,12 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
         }
     }
     reply.actions.extend(desk.edits().into_iter().map(|edit| AgentAction::Play(Box::new(edit))));
+}
+
+/// The collection an action names; `format`, what it was called before
+/// (answers kept from then).
+fn collection_named(action: &Value) -> Option<&str> {
+    text_of(action, "collection").or_else(|| text_of(action, "format"))
 }
 
 fn text_of<'v>(action: &'v Value, key: &str) -> Option<&'v str> {
@@ -253,57 +260,63 @@ impl Desk<'_> {
                 self.decks[at].touched = true;
                 Ok(())
             }
-            "create_format" => self.create_format(action),
+            "create_collection" | "create_format" => self.create_collection(action),
             "set_format_sets" => {
-                let at = self.format(text_of(action, "format"))?;
+                let at = self.collection(collection_named(action))?;
                 let sets = self.sets_of(action)?;
-                let draft = &mut self.formats[at];
-                ensure!(draft.format.error.is_none(), "{}'s format.toml doesn't read", draft.format.name);
-                if card::play::sets_rename(&draft.format, &sets) {
-                    draft.format.name = auto_name(&sets);
+                let named = card::play::sets_rename(&self.collections[at].collection, &sets);
+                let name = named.then(|| self.free_name(&auto_name(&sets), Some(at)));
+                let draft = &mut self.collections[at];
+                ensure!(
+                    draft.collection.format.error.is_none(),
+                    "{}'s format.toml doesn't read",
+                    draft.collection.name
+                );
+                if let Some(name) = name {
+                    draft.collection.name = name;
                 }
-                draft.format.sets = sets;
+                draft.collection.format.sets = sets;
                 draft.changed = true;
                 Ok(())
             }
             "" => bail!("The agent asked for an action without a type"),
-            _ => bail!("the agent can't do that here: it changes only decks and formats"),
+            _ => bail!("the agent can't do that here: it changes only decks and collections"),
         }
     }
 
     // ---- Finding things ----
 
-    /// The format called `name` (or in that folder), else the open one.
-    fn format(&self, name: Option<&str>) -> anyhow::Result<usize> {
+    /// The collection called `name` (or in that folder), else the open one.
+    fn collection(&self, name: Option<&str>) -> anyhow::Result<usize> {
         let Some(name) = name else {
-            let open = self.context.format.as_deref();
-            let found = self.formats.iter().position(|draft| Some(draft.folder.as_str()) == open);
-            // A format the answer just made, when none is open.
-            let made = || self.formats.iter().rposition(|draft| draft.before.is_none());
-            return found.or_else(made).context("no format is open: say which");
+            let open = self.context.collection.as_deref();
+            let found = self.collections.iter().position(|draft| Some(draft.folder.as_str()) == open);
+            // A collection the answer just made, when none is open.
+            let made = || self.collections.iter().rposition(|draft| draft.before.is_none());
+            return found.or_else(made).context("no collection is open: say which");
         };
-        let by = |is: &dyn Fn(&FormatDraft) -> bool| self.formats.iter().position(is);
+        let by = |is: &dyn Fn(&CollectionDraft) -> bool| self.collections.iter().position(is);
         by(&|draft| draft.folder == name)
-            .or_else(|| by(&|draft| draft.format.name.eq_ignore_ascii_case(name)))
+            .or_else(|| by(&|draft| draft.collection.name.eq_ignore_ascii_case(name)))
             .or_else(|| by(&|draft| draft.before.as_ref().is_some_and(|old| old.name.eq_ignore_ascii_case(name))))
             .with_context(|| {
-                let names: Vec<&str> = self.formats.iter().map(|draft| draft.format.name.as_str()).collect();
-                format!("there is no format {name} (there are: {})", list(&names))
+                let names: Vec<&str> = self.collections.iter().map(|draft| draft.collection.name.as_str()).collect();
+                format!("there is no collection {name} (there are: {})", list(&names))
             })
     }
 
     /// The deck `action` names, taken on the desk: one the answer has
-    /// named already, one of the open format, else of any; the open deck
+    /// named already, one of the open collection, else of any; the open deck
     /// when it names none.
     fn deck(&mut self, action: &Value) -> anyhow::Result<usize> {
         let Some(name) = text_of(action, "deck") else {
             let open = self.context.open.as_ref().context("no deck is open: say which")?;
             return self.take(&open.key.clone());
         };
-        // Its file as an answer may give it back: `formats/SWE/decks/Burn.toml`.
+        // Its file as an answer may give it back: `collections/SWE/decks/Burn.toml`.
         let key = card::play::key_of_rel(name).unwrap_or_else(|| name.to_owned());
         let on_desk = |draft: &DeckDraft| !draft.archived && (draft.key == key || draft.called(name));
-        let open = self.context.format.as_deref();
+        let open = self.context.collection.as_deref();
         let mut named: Vec<usize> = (0..self.decks.len()).filter(|&at| on_desk(&self.decks[at])).collect();
         if let Some(&at) = named.iter().find(|&&at| self.decks[at].key == key) {
             return Ok(at);
@@ -325,7 +338,7 @@ impl Desk<'_> {
         let mut found: Vec<&super::Listed> =
             self.context.decks.iter().filter(|deck| listed.contains(&deck.key)).filter(called).collect();
         if named.len() + found.len() > 1 {
-            // The open format's own first.
+            // The open collection's own first.
             let here = |folder: &str| Some(folder) == open;
             let (n, f): (Vec<usize>, Vec<&super::Listed>) = (
                 named.iter().copied().filter(|&at| here(&self.decks[at].folder)).collect(),
@@ -382,12 +395,12 @@ impl Desk<'_> {
         Ok(self.decks.len() - 1)
     }
 
-    /// The cards a deck of the format `folder` may hold and those `deck`
+    /// The cards a deck of the collection `folder` may hold and those `deck`
     /// names anyway.
     fn pool(&mut self, folder: &str, deck: &DeckFile) -> std::sync::Arc<Pool> {
         let mut codes = crate::deck_view::deck_codes(deck);
-        if let Some(draft) = self.formats.iter().find(|draft| draft.folder == folder) {
-            codes.extend(draft.format.sets.iter().cloned());
+        if let Some(draft) = self.collections.iter().find(|draft| draft.folder == folder) {
+            codes.extend(draft.collection.format.sets.iter().cloned());
         }
         codes.sort();
         codes.dedup();
@@ -399,7 +412,7 @@ impl Desk<'_> {
         self.pools.entry(codes).or_insert_with_key(|codes| Pool::load_unstamped(sets, codes).into()).clone()
     }
 
-    /// The card `asked` names for a deck of the format in `folder`: a basic
+    /// The card `asked` names for a deck of the collection in `folder`: a basic
     /// land's name, a card's key, or a name only one card has. `held`: a
     /// card the deck holds may be named whatever set it is of (to take it
     /// out).
@@ -409,8 +422,9 @@ impl Desk<'_> {
         }
         let (folder, deck) = (self.decks[at].folder.clone(), self.decks[at].deck.clone());
         let pool = self.pool(&folder, &deck);
-        let format = self.formats.iter().find(|draft| draft.folder == folder).map(|draft| draft.format.clone());
-        let format = format.unwrap_or_default();
+        let collection =
+            self.collections.iter().find(|draft| draft.folder == folder).map(|draft| draft.collection.clone());
+        let collection = collection.unwrap_or_default();
         let fold = |text: &str| card::fold::fold(text.trim()).to_lowercase();
         let own: Vec<String> =
             Part::ALL.into_iter().flat_map(|part| deck.lines(part).0).map(|line| line.key()).collect();
@@ -439,7 +453,7 @@ impl Desk<'_> {
         if held && found.iter().any(|card| own.iter().any(|key| key == card.key)) {
             found.retain(|card| own.iter().any(|key| key == card.key));
         }
-        let legal = |card: &card::play::PoolCard| held || format.allows(card.key);
+        let legal = |card: &card::play::PoolCard| held || collection.format.allows(card.key);
         if let [card] = found.as_slice() {
             return match () {
                 _ if card.is_token() && !held => {
@@ -449,8 +463,8 @@ impl Desk<'_> {
                     "{} ({}) isn't in the sets of {} ({})",
                     card.card.full_name(),
                     card.key,
-                    format.name,
-                    format.sets.join(", ")
+                    collection.name,
+                    collection.format.sets.join(", ")
                 )),
                 _ => Ok(card.key.to_owned()),
             };
@@ -459,10 +473,14 @@ impl Desk<'_> {
         match found.as_slice() {
             [card] => Ok(card.key.to_owned()),
             [] => {
-                let close = close_names(&pool, &format, &name);
+                let close = close_names(&pool, &collection, &name);
                 let hint =
                     if close.is_empty() { String::new() } else { format!(". Did you mean {}?", close.join(" or ")) };
-                Err(format!("no card {asked} in the sets of {} ({}){hint}", format.name, format.sets.join(", ")))
+                Err(format!(
+                    "no card {asked} in the sets of {} ({}){hint}",
+                    collection.name,
+                    collection.format.sets.join(", ")
+                ))
             }
             cards => {
                 let keys: Vec<&str> = cards.iter().map(|card| card.key).collect();
@@ -527,7 +545,7 @@ impl Desk<'_> {
         self.decks[at].touched = true;
     }
 
-    /// A new deck on the desk, called `name`, in the format in `folder`,
+    /// A new deck on the desk, called `name`, in the collection in `folder`,
     /// in the folder `dir` of its decks.
     fn new_deck(&mut self, folder: String, dir: String, name: &str, mut deck: DeckFile) -> usize {
         deck.name = name.to_owned();
@@ -549,7 +567,7 @@ impl Desk<'_> {
 
     fn create_deck(&mut self, action: &Value) -> anyhow::Result<()> {
         let name = text_of(action, "name").context("the new deck has no name")?;
-        let format = self.format(text_of(action, "format"))?;
+        let collection = self.collection(collection_named(action))?;
         let mut steps = Vec::new();
         for (key, part) in
             [("basics", Part::Main), ("sideboard_basics", Part::Sideboard), ("interest_basics", Part::Interest)]
@@ -560,7 +578,7 @@ impl Desk<'_> {
         }
         let lists = [("main", Part::Main), ("sideboard", Part::Sideboard), ("interest", Part::Interest)]
             .map(|(key, part)| lines_of(action.get(key)).map(|lines| (part, lines)));
-        let folder = self.formats[format].folder.clone();
+        let folder = self.collections[collection].folder.clone();
         let dir = self.dir_of_action(&folder, action)?;
         let at = self.new_deck(folder, dir, name, DeckFile::default());
         for list in lists {
@@ -578,20 +596,20 @@ impl Desk<'_> {
         Ok(())
     }
 
-    /// The folder of the decks of the format in `folder` that `action`
+    /// The folder of the decks of the collection in `folder` that `action`
     /// names (`Aggro/Red`), one there is by whatever case, else a new one;
     /// `""` when it names none.
     fn dir_of_action(&self, folder: &str, action: &Value) -> anyhow::Result<String> {
         let Some(asked) = text_of(action, "folder") else { return Ok(String::new()) };
         let asked = asked.trim_end_matches('/');
         if let Some(there) = self.context.dirs.iter().find_map(|key| {
-            let (format, dir) = card::play::split_key(key)?;
-            (format == folder && dir.eq_ignore_ascii_case(asked)).then_some(dir)
+            let (collection, dir) = card::play::split_key(key)?;
+            (collection == folder && dir.eq_ignore_ascii_case(asked)).then_some(dir)
         }) {
             return Ok(there.to_owned());
         }
         ensure!(
-            asked.split('/').all(card::play::is_folder_name) && asked.split('/').next() != Some("formats"),
+            asked.split('/').all(card::play::is_folder_name) && asked.split('/').next() != Some("collections"),
             "{asked} can't be a folder of decks (a name, or names with / between them)"
         );
         Ok(asked.to_owned())
@@ -622,13 +640,22 @@ impl Desk<'_> {
         Ok(codes)
     }
 
-    fn create_format(&mut self, action: &Value) -> anyhow::Result<()> {
+    /// `name`, numbered when a collection but the one `at` has it, as the
+    /// library does it.
+    fn free_name(&self, name: &str, at: Option<usize>) -> String {
+        let others = self.collections.iter().enumerate().filter(|(ix, _)| Some(*ix) != at);
+        Collections { list: others.map(|(_, draft)| draft.collection.clone()).collect() }.free_name(name, None)
+    }
+
+    fn create_collection(&mut self, action: &Value) -> anyhow::Result<()> {
         let sets = self.sets_of(action)?;
         let name = text_of(action, "name").map_or_else(|| auto_name(&sets), str::to_owned);
-        let taken: Vec<String> = self.formats.iter().map(|draft| draft.folder.clone()).collect();
+        let name = self.free_name(&name, None);
+        let taken: Vec<String> = self.collections.iter().map(|draft| draft.folder.clone()).collect();
         let folder = folder_for(&name, &taken);
-        let format = Format { name, sets, folder: folder.clone(), ..Default::default() };
-        self.formats.push(FormatDraft { folder, format, before: None, changed: true });
+        let format = Format::of(&sets);
+        let collection = Collection { name, format, folder: folder.clone(), ..Default::default() };
+        self.collections.push(CollectionDraft { folder, collection, before: None, changed: true });
         Ok(())
     }
 
@@ -636,9 +663,9 @@ impl Desk<'_> {
 
     fn edits(mut self) -> Vec<PlayEdit> {
         let mut out = Vec::new();
-        // The folder each format has once written.
+        // The folder each collection has once written.
         let mut folders = BTreeMap::new();
-        for draft in self.formats.iter().filter(|draft| draft.changed) {
+        for draft in self.collections.iter().filter(|draft| draft.changed) {
             let mut changes = Vec::new();
             let old = draft.before.clone().unwrap_or_default();
             let mut field = |field: &str, before: String, after: String| {
@@ -646,29 +673,33 @@ impl Desk<'_> {
                     changes.push(change(field, Some(before).filter(|text| !text.is_empty()), Some(after)));
                 }
             };
-            field("name", old.name.clone(), draft.format.name.clone());
-            field("sets", old.sets.join(", "), draft.format.sets.join(", "));
-            if draft.before.is_some() && old.sets == draft.format.sets {
+            field("name", old.name.clone(), draft.collection.name.clone());
+            field("sets", old.format.sets.join(", "), draft.collection.format.sets.join(", "));
+            if draft.before.is_some() && old.format.sets == draft.collection.format.sets {
                 continue;
             }
-            let folder = match old.name == draft.format.name || draft.before.is_none() {
+            let folder = match old.name == draft.collection.name || draft.before.is_none() {
                 true => draft.folder.clone(),
                 false => {
-                    let taken = self.formats.iter().map(|other| other.folder.clone()).filter(|f| *f != draft.folder);
-                    folder_for(&draft.format.name, &taken.collect::<Vec<_>>())
+                    let taken =
+                        self.collections.iter().map(|other| other.folder.clone()).filter(|f| *f != draft.folder);
+                    folder_for(&draft.collection.name, &taken.collect::<Vec<_>>())
                 }
             };
             folders.insert(draft.folder.clone(), folder.clone());
-            let (named, sets) = (draft.format.name.clone(), draft.format.sets.clone());
+            let (named, sets) = (draft.collection.name.clone(), draft.collection.format.sets.clone());
             let what = match draft.before {
                 Some(_) => PlayChange::FormatSets { folder: draft.folder.clone(), sets },
-                None => PlayChange::NewFormat {
+                None => PlayChange::NewCollection {
                     folder: draft.folder.clone(),
                     name: Some(named.clone()).filter(|name| *name != auto_name(&sets)),
                     sets,
                 },
             };
-            let file = Library::format_rel(&folder);
+            let file = match draft.before {
+                Some(_) => Library::format_rel(&folder),
+                None => Library::collection_rel(&folder),
+            };
             out.push(PlayEdit { change: what, title: named, file, changes, refused: Vec::new() });
         }
         for at in 0..self.decks.len() {
@@ -685,7 +716,7 @@ impl Desk<'_> {
     }
 }
 
-/// The folder of its format's decks the deck `key` is in.
+/// The folder of its collection's decks the deck `key` is in.
 fn folder_of(key: &str) -> &str {
     card::play::split_key(key).map_or("", |(_, stem)| dir_of(stem))
 }
@@ -694,7 +725,7 @@ fn change(field: impl Into<String>, before: Option<String>, after: Option<String
     FieldChange { field: field.into(), before, after }
 }
 
-/// The change that makes `draft`'s deck, in the format whose folder is
+/// The change that makes `draft`'s deck, in the collection whose folder is
 /// `folder` once written.
 fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> PlayEdit {
     let title = draft.name().to_owned();
@@ -713,7 +744,7 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
     let mut changes = deck_changes(&old, &deck, pool);
     changes.extend(draft.refused.iter().map(|why| change(WARNING, None, Some(format!("Not made: {why}")))));
     let stem =
-        |but: Option<&str>| card::play::deck_stem_for(&library.format_dir(&draft.folder), &draft.dir, &title, but);
+        |but: Option<&str>| card::play::deck_stem_for(&library.collection_dir(&draft.folder), &draft.dir, &title, but);
     match draft.before {
         Some(_) => {
             let renamed = old.name != deck.name;
@@ -803,7 +834,7 @@ pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldCha
 
 /// Up to three of the format's cards whose names are most like `name`
 /// (folded): "Shock (SWE:shock)".
-fn close_names(pool: &Pool, format: &Format, name: &str) -> Vec<String> {
+fn close_names(pool: &Pool, collection: &Collection, name: &str) -> Vec<String> {
     let bigrams = |text: &str| -> Vec<(char, char)> {
         let chars: Vec<char> = text.chars().filter(|c| c.is_alphanumeric()).collect();
         chars.windows(2).map(|pair| (pair[0], pair[1])).collect()
@@ -811,7 +842,7 @@ fn close_names(pool: &Pool, format: &Format, name: &str) -> Vec<String> {
     let wanted = bigrams(name);
     let mut scored: Vec<(usize, String)> = pool
         .iter()
-        .filter(|card| !card.is_token() && format.allows(card.key))
+        .filter(|card| !card.is_token() && collection.format.allows(card.key))
         .filter_map(|card| {
             let have = bigrams(&card::fold::fold(&card.card.full_name()).to_lowercase());
             let shared = wanted.iter().filter(|pair| have.contains(pair)).count();

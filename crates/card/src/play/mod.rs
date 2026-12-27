@@ -6,25 +6,25 @@
 //!
 //! The layout, all of it made by [`Library::open`]:
 //!
-//! - `formats/<folder>/format.toml`: a constructed format, its name and
-//!   the sets its cards come from ([`Format`]);
-//! - `formats/<folder>/decks/<stem>.toml`: its decks ([`crate::decks`]),
+//! - `collections/<folder>/format.toml`: a constructed collection, its name and
+//!   the sets its cards come from ([`Collection`]);
+//! - `collections/<folder>/decks/<stem>.toml`: its decks ([`crate::decks`]),
 //!   naming cards by set code (`4 SWE:shock`), in folders of any depth
 //!   (`decks/Aggro/Burn.toml`);
-//! - `formats/<folder>/reviews/<deck>/<comment>.md`: a deck's review
+//! - `collections/<folder>/reviews/<deck>/<comment>.md`: a deck's review
 //!   thread ([`crate::reviews`]);
 //! - `games/<id>.json`: constructed games ([`crate::game::store`]);
 //! - `sets.toml`: the sets Play Mode knows, by code, and its choices
 //!   ([`Sets`]);
 //! - `.mtg/`: the history ([`crate::history`]) of `sets.toml` and the
 //!   games, deleted decks ([`crate::archive`], `.mtg/archive/`) and
-//!   deleted formats' folders.
+//!   deleted collections' folders.
 //!
-//! Each format has a repository of its own in its folder ([`repos`]); a
+//! Each collection has a repository of its own in its folder ([`repos`]); a
 //! library from before that is moved to it as it is opened ([`carry`]).
 //!
-//! A library from before formats had its decks in `decks/<stem>.toml`
-//! and one shared pool; opening it moves them into a format
+//! A library from before collections had its decks in `decks/<stem>.toml`
+//! and one shared pool; opening it moves them into a collection
 //! ([`Library::migrate_constructed`]).
 //!
 //! Nothing else is written there. Every function works on the library a
@@ -35,7 +35,7 @@
 //! `history::commit_due`), and each deck action that is one step
 //! (rename, duplicate, delete, restore, a new game) commits itself with a
 //! message a person can read ("Delete deck Burn"), in the repository of
-//! each file: its format's, or the library's. Every commit goes
+//! each file: its collection's, or the library's. Every commit goes
 //! through [`History::commit_files`]. When an action's own commit fails
 //! (another app's git holds the index, git is missing), the action still
 //! stands: its files stay pending ([`Library::pending`]) and the next
@@ -43,12 +43,14 @@
 //! reports a failed commit, so the UI can say so.
 
 mod carry;
+mod collections;
 mod decks;
 mod edits;
 mod files;
 mod folders;
-mod formats;
+mod format;
 mod games;
+mod layout;
 mod merge;
 mod migrate;
 mod moved;
@@ -68,16 +70,17 @@ use crate::attribution::AgentMark;
 use crate::history::History;
 
 pub use crate::game::store::{BrokenFile, GamesReport};
+pub use collections::{
+    COLLECTION_FILE, COLLECTIONS_DIR, Collection, Collections, auto_name, collection_of_rel, deck_key, deck_rel,
+    deck_stem_for, folder_for, format_of_rel, key_of_path, key_of_rel, plain_name, split_key,
+};
 pub use decks::{DeckSave, DeckSummary};
 pub use edits::{DeckOp, Done, Halted, PlayChange, apply_ops, sets_rename, slot_of};
 pub use folders::{
     Moved, Restored, folder_key_of_rel, folder_of, folder_rel, is_deck_entry, is_folder_name, is_in, name_in_folder,
     rekey,
 };
-pub use formats::{
-    FORMAT_FILE, FORMATS_DIR, Format, Formats, Illegal, auto_name, deck_key, deck_rel, deck_stem_for, folder_for,
-    format_of_rel, key_of_path, key_of_rel, legality, plain_name, split_key,
-};
+pub use format::{FORMAT_FILE, Format, Illegal, legality};
 pub use games::{ConstructedSeat, merge_keywords};
 pub use migrate::Migrated;
 pub use pool::{Pool, PoolCard, PoolStamp};
@@ -104,9 +107,9 @@ pub struct Library {
 impl Library {
     /// The library at `root`, made if it isn't there: its folders, an
     /// empty `sets.toml`, and its history with a first commit. Decks from
-    /// before formats move into one ([`Self::migrate_constructed`]).
+    /// before collections move into one ([`Self::migrate_constructed`]).
     pub fn open(root: &Path) -> Result<Library> {
-        for dir in [root.to_path_buf(), root.join(FORMATS_DIR), root.join(crate::game::store::DIR)] {
+        for dir in [root.to_path_buf(), root.join(COLLECTIONS_DIR), root.join(crate::game::store::DIR)] {
             std::fs::create_dir_all(&dir).with_context(|| format!("Can't make {}", dir.display()))?;
         }
         let library = Library { root: root.to_path_buf() };
@@ -120,10 +123,14 @@ impl Library {
         if new || empty() {
             library.record("Create the Play library", &[SETS_FILE.to_owned()]);
         }
-        if let Err(err) = library.migrate_constructed() {
-            eprintln!("mtg-ai-set-creator: Play library: moving the decks into a format: {err:#}");
+        if let Err(err) = library.move_folders() {
+            eprintln!("mtg-ai-set-creator: Play library: moving formats/ to {COLLECTIONS_DIR}/: {err:#}");
         }
-        library.separate_formats_or_say();
+        if let Err(err) = library.migrate_constructed() {
+            eprintln!("mtg-ai-set-creator: Play library: moving the decks into a collection: {err:#}");
+        }
+        library.separate_collections_or_say();
+        library.give_files();
         Ok(library)
     }
 
@@ -132,33 +139,33 @@ impl Library {
     }
 
     /// The library's own history, `.mtg/history.git` ([`History::open`]):
-    /// of `sets.toml` and the games. A format's is
-    /// [`Self::format_history`]; commit through [`Self::commit`].
+    /// of `sets.toml` and the games. A collection's is
+    /// [`Self::collection_history`]; commit through [`Self::commit`].
     pub fn history(&self) -> Result<History> {
         History::open(&self.root).context("No history for the Play library")
     }
 
-    /// [`Self::separate_formats`], tried again at the next opening when it
+    /// [`Self::separate_collections`], tried again at the next opening when it
     /// can't be done now.
-    fn separate_formats_or_say(&self) {
-        if let Err(err) = self.separate_formats() {
-            eprintln!("mtg-ai-set-creator: Play library: a history for each format: {err:#}");
+    fn separate_collections_or_say(&self) {
+        if let Err(err) = self.separate_collections() {
+            eprintln!("mtg-ai-set-creator: Play library: a history for each collection: {err:#}");
         }
     }
 
     /// The library's files that changed since the last commit of their
     /// repository, relative to the library: `sets.toml`, games and what is
-    /// in the formats' folders.
+    /// in the collections' folders.
     pub fn pending(&self) -> Result<Vec<String>> {
         let mut files = self.own_pending()?;
-        for folder in self.format_folders() {
-            let changed = self.format_pending(&folder)?;
-            files.extend(changed.into_iter().map(|file| format!("{FORMATS_DIR}/{folder}/{file}")));
+        for folder in self.collection_folders() {
+            let changed = self.collection_pending(&folder)?;
+            files.extend(changed.into_iter().map(|file| format!("{COLLECTIONS_DIR}/{folder}/{file}")));
         }
         Ok(files)
     }
 
-    /// [`Self::pending`] of no format.
+    /// [`Self::pending`] of no collection.
     fn own_pending(&self) -> Result<Vec<String>> {
         Ok(self.history()?.changed_files()?.into_iter().filter(|file| self.is_own_file(file)).collect())
     }
@@ -183,8 +190,8 @@ impl Library {
             self.commit_own(&message, &files, agent)
         });
         let mut results = vec![own];
-        for folder in self.format_folders() {
-            results.push(self.commit_format(&folder, None, message, agent));
+        for folder in self.collection_folders() {
+            results.push(self.commit_collection(&folder, None, message, agent));
         }
         let mut id = None;
         for result in results {
@@ -196,25 +203,26 @@ impl Library {
     /// Commits `files` (relative to the library) alone, each in its
     /// repository, other changes left for the next commit. What came in
     /// somewhere is recorded before what went elsewhere, so that a deck
-    /// moved between formats is in one's history or both's, never neither's.
+    /// moved between collections is in one's history or both's, never neither's.
     fn commit_only(&self, message: &str, files: &[String], agent: Option<&AgentMark>) -> Result<()> {
-        let mut by_format: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
+        let mut by_collection: std::collections::BTreeMap<&str, Vec<String>> = Default::default();
         let mut own = Vec::new();
         for file in files {
             match place(file) {
                 // A folder renamed or gone took its repository along.
-                Some((folder, rest)) if self.format_dir(folder).is_dir() => {
-                    by_format.entry(folder).or_default().push(rest.to_owned())
+                Some((folder, rest)) if self.collection_dir(folder).is_dir() => {
+                    by_collection.entry(folder).or_default().push(rest.to_owned())
                 }
                 Some(_) => {}
                 None => own.push(file.clone()),
             }
         }
-        let mut formats: Vec<(&str, Vec<String>)> = by_format.into_iter().collect();
-        formats.sort_by_key(|(folder, files)| !files.iter().any(|file| self.format_dir(folder).join(file).exists()));
-        let mut results: Vec<Result<Option<String>>> = formats
+        let mut collections: Vec<(&str, Vec<String>)> = by_collection.into_iter().collect();
+        collections
+            .sort_by_key(|(folder, files)| !files.iter().any(|file| self.collection_dir(folder).join(file).exists()));
+        let mut results: Vec<Result<Option<String>>> = collections
             .iter()
-            .map(|(folder, files)| self.commit_format(folder, Some(files), Some(message), agent))
+            .map(|(folder, files)| self.commit_collection(folder, Some(files), Some(message), agent))
             .collect();
         if !own.is_empty() {
             results.push(self.commit_own(message, &own, agent));
@@ -246,7 +254,7 @@ impl Library {
     }
 
     /// [`Self::record`] in the library's own history, whatever the files:
-    /// the move from before formats ([`migrate`]).
+    /// the move from before collections ([`migrate`]).
     fn record_in_library(&self, message: &str, files: &[String]) {
         if let Err(err) = self.commit_own(message, files, None) {
             eprintln!("mtg-ai-set-creator: Play library history ({message}): {err:#}");
@@ -254,7 +262,7 @@ impl Library {
     }
 
     /// Whether `rel` is a file of the library's own history: `sets.toml`, a
-    /// game, or a deck from before formats.
+    /// game, or a deck from before collections.
     fn is_own_file(&self, rel: &str) -> bool {
         rel == SETS_FILE
             || key_of_rel(rel).is_some_and(|key| split_key(&key).is_none())
@@ -264,9 +272,9 @@ impl Library {
                 .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)))
     }
 
-    /// Whether `rel` is a format's `format.toml`, a deck of it or a deck's comment.
-    fn is_format_file(&self, rel: &str) -> bool {
-        format_of_rel(rel).is_some()
+    /// Whether `rel` is a collection's `format.toml`, a deck of it or a deck's comment.
+    fn is_collection_file(&self, rel: &str) -> bool {
+        collection_of_rel(rel).is_some()
             || key_of_rel(rel).is_some_and(|key| split_key(&key).is_some())
             || deck_of_comment(rel).is_some()
     }

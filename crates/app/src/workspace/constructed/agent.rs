@@ -1,6 +1,6 @@
 //! The agent in Constructed: what a request is told of the library
 //! ([`crate::agent::play::PlayContext`]), and carrying out what an answer
-//! does to its decks and formats, one history step an answer, and undoing
+//! does to its decks and collections, one history step an answer, and undoing
 //! it ([`Workspace::apply_agent_batch`] and
 //! [`Workspace::undo_agent_reply`] come here on the Play library).
 //!
@@ -14,7 +14,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
-use card::play::{Done, PlayChange, format_of_rel, key_of_rel};
+use card::play::{Done, PlayChange, collection_of_rel, key_of_rel};
 
 use super::*;
 use crate::agent::play::written::{chip, done_of};
@@ -29,7 +29,7 @@ impl Workspace {
         AgentContext { root: self.root(cx), play: Some(Box::new(self.play_context(cx))), ..Default::default() }
     }
 
-    /// The formats and decks, the open deck and the others in tabs, as
+    /// The collections and decks, the open deck and the others in tabs, as
     /// their previews have them.
     fn play_context(&self, cx: &App) -> PlayContext {
         let open_deck = |view: &Entity<DeckView>| {
@@ -54,10 +54,15 @@ impl Workspace {
         PlayContext {
             root: self.root(cx),
             sets: self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default(),
-            formats: self.formats().to_vec(),
-            decks: self.formats().iter().flat_map(|format| self.decks_of(&format.folder)).map(listed).collect(),
+            collections: self.collections().to_vec(),
+            decks: self
+                .collections()
+                .iter()
+                .flat_map(|collection| self.decks_of(&collection.folder))
+                .map(listed)
+                .collect(),
             dirs: self.library().map(Library::deck_folders).unwrap_or_default(),
-            format: self.active_format(cx),
+            collection: self.active_collection(cx),
             open,
             tabs,
             pool: Default::default(),
@@ -73,14 +78,14 @@ impl Workspace {
         ensure!(
             actions.iter().all(own),
             match play {
-                true => "The agent changes only decks and formats here",
+                true => "The agent changes only decks and collections here",
                 false => "The agent can't change Play Mode's decks from a set",
             }
         );
         Ok(())
     }
 
-    /// Carries out an answer's changes to decks and formats: every one or
+    /// Carries out an answer's changes to decks and collections: every one or
     /// none, committed as one step with `mark`. A deck it makes is shown,
     /// as New Deck shows one; a deck it changes stays where it is.
     pub(in crate::workspace) fn apply_play_batch(
@@ -123,7 +128,7 @@ impl Workspace {
         }
     }
 
-    /// Saves what the open decks and formats `changes` touch wait to
+    /// Saves what the open decks and collections `changes` touch wait to
     /// write, and records what isn't recorded yet as the person's own step,
     /// so the answer's is the answer's alone. A deck whose edits became a deck of their own
     /// (its file was saved elsewhere meanwhile) is changed there, where its
@@ -134,11 +139,11 @@ impl Workspace {
         let touches = |change: &PlayChange, key: &str| match change {
             PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } => own == key,
             PlayChange::FormatSets { folder, .. } => in_folder(key, folder),
-            PlayChange::NewDeck { .. } | PlayChange::NewFormat { .. } => false,
+            PlayChange::NewDeck { .. } | PlayChange::NewCollection { .. } => false,
         };
         for tab in self.all_items().filter_map(TabItem::as_card).cloned().collect::<Vec<_>>() {
             let path = tab.read(cx).path().to_path_buf();
-            let Some(folder) = self.format_of(&path) else { continue };
+            let Some(folder) = self.collection_of(&path) else { continue };
             let own = match self.deck_key_of(&path) {
                 Some(key) => changes.iter().any(|change| touches(change, &key)),
                 None => changes.iter().any(|c| matches!(c, PlayChange::FormatSets { folder: f, .. } if *f == folder)),
@@ -207,24 +212,24 @@ impl Workspace {
                 Done::Created { file } => {
                     if let Some(key) = key_of_rel(file) {
                         self.open_folders_of(&key);
-                    } else if let Some(folder) = format_of_rel(file) {
-                        self.expanded.extend(self.format_folders(folder));
+                    } else if let Some(folder) = collection_of_rel(file) {
+                        self.expanded.extend(self.collection_folders(folder));
                     }
                 }
-                Done::Updated { file, .. } => match (key_of_rel(file), format_of_rel(file)) {
+                Done::Updated { file, .. } => match (key_of_rel(file), collection_of_rel(file)) {
                     (Some(key), _) => {
                         if let Some(view) = self.open_deck_view(&key) {
                             view.update(cx, |view, cx| view.reread(cx));
                         }
                     }
-                    (None, Some(folder)) => self.format_written(folder, folder, window, cx),
+                    (None, Some(folder)) => self.collection_written(folder, folder, window, cx),
                     (None, None) => {}
                 },
                 Done::Renamed { from, to } => match (key_of_rel(from), key_of_rel(to)) {
                     (Some(from), Some(to)) => self.deck_moved(&from, &to, cx),
                     _ => {
                         let folder = |rel: &str| rel.rsplit('/').next().unwrap_or_default().to_owned();
-                        self.format_written(&folder(from), &folder(to), window, cx);
+                        self.collection_written(&folder(from), &folder(to), window, cx);
                     }
                 },
                 Done::Archived { file, .. } => {
@@ -248,7 +253,7 @@ impl Workspace {
         let files: Vec<&str> = files.collect();
         if let Some(key) = files.iter().find_map(|file| key_of_rel(file)) {
             self.open_deck(&key, window, cx);
-        } else if let Some(folder) = files.iter().find_map(|file| format_of_rel(file)) {
+        } else if let Some(folder) = files.iter().find_map(|file| collection_of_rel(file)) {
             self.open_format_cards(folder, window, cx);
         }
     }

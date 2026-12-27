@@ -671,7 +671,10 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
                 // A repository (`160000`) only in the base has no bytes: no
                 // file there to merge from.
                 let base_file = base.clone().filter(|entry| entry.mode != "160000");
-                let (b, m, t) = (bytes(&base_file)?, bytes(&mine)?, bytes(&theirs_entry)?);
+                let (mut b, m, t) = (bytes(&base_file)?, bytes(&mine)?, bytes(&theirs_entry)?);
+                if b.is_none() && path == card::play::COLLECTION_FILE {
+                    b = old_collection_file(repo, head, theirs);
+                }
                 // The file's mode (executable or not): theirs where they
                 // changed it, else mine.
                 let mode = match (&base, &mine, &theirs_entry) {
@@ -710,6 +713,16 @@ fn merge(repo: &Repo, head: &str, theirs: &str, raw: &str) -> anyhow::Result<(St
         }
         _ => bail!("git merge-tree failed: {}", String::from_utf8_lossy(&output.stderr).trim()),
     }
+}
+
+/// What `collection.toml` would have been where `mine` and `theirs` parted,
+/// for one both made since: its name was in `format.toml` until then. So one
+/// who has renamed the collection and one who only moved it over agree.
+fn old_collection_file(repo: &Repo, mine: &str, theirs: &str) -> Option<Vec<u8>> {
+    let base = repo.git(&["merge-base", mine, theirs]).ok()?;
+    let format = repo.git(&["show", &format!("{}:{}", base.trim(), card::play::FORMAT_FILE)]).ok()?;
+    let name = card::play::Format::parse(&format).old_name?;
+    Some(card::play::Collection { name, ..Default::default() }.to_toml().into_bytes())
 }
 
 fn now() -> u64 {

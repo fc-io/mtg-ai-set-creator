@@ -38,7 +38,7 @@ pub struct FilterState {
 }
 
 impl FilterState {
-    /// Its folder is `root` now (a format renamed), its filter with it.
+    /// Its folder is `root` now (a collection renamed), its filter with it.
     pub fn set_root(&mut self, root: &Path) {
         self.root = root.to_path_buf();
     }

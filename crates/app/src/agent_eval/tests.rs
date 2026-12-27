@@ -366,7 +366,7 @@ fn a_cases_history_is_committed_step_by_step() {
 }
 
 /// A deck case's answer that leaves the deck short, asks for a card the
-/// format doesn't have and is repaired: the checks see the deck, and the
+/// collection doesn't have and is repaired: the checks see the deck, and the
 /// set is untouched.
 #[test]
 fn deck_cases_are_scored_on_the_library() {

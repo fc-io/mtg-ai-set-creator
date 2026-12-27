@@ -1,6 +1,6 @@
 //! What Constructed's menus, its tree's right-click menus and a deck's
 //! commands do: new, renamed, duplicated, moved and deleted decks and
-//! formats, each through `card::play::Library` (a step of the library's
+//! collections, each through `card::play::Library` (a step of the library's
 //! history), and the ways to Play Mode's other pages.
 
 use anyhow::{Context as _, Result};
@@ -14,7 +14,7 @@ use crate::palette::Palette;
 actions!(
     constructed,
     [
-        NewFormat,
+        NewCollection,
         NewDeck,
         /// A deck list pasted from another program.
         PasteDeckList,
@@ -27,8 +27,8 @@ actions!(
         ExportDeck,
         OpenFormatCards,
         EditFormatSets,
-        RenameFormat,
-        DeleteFormat,
+        RenameCollection,
+        DeleteCollection,
         DrawSeven,
         PlayThisDeck,
         SuggestLands,
@@ -45,12 +45,12 @@ actions!(
 /// The key context of a workspace on the Play library, beside the editor's.
 pub(in crate::workspace) const CONTEXT: &str = "Constructed";
 
-/// Constructed's own keys: New Deck and New Format where the editor has
+/// Constructed's own keys: New Deck and New Deck Collection where the editor has
 /// New Card and New Set.
 pub(in crate::workspace) fn bind_constructed_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("secondary-n", NewDeck, Some(CONTEXT)),
-        KeyBinding::new("secondary-shift-n", NewFormat, Some(CONTEXT)),
+        KeyBinding::new("secondary-shift-n", NewCollection, Some(CONTEXT)),
         KeyBinding::new("secondary-shift-c", OpenFormatCards, Some(CONTEXT)),
     ]);
 }
@@ -58,13 +58,13 @@ pub(in crate::workspace) fn bind_constructed_keys(cx: &mut App) {
 impl Workspace {
     /// Constructed's actions, in place of the set's.
     pub(in crate::workspace) fn constructed_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        /// An action on the format in the active tab.
-        fn on_format(
+        /// An action on the collection in the active tab.
+        fn on_collection(
             this: &mut Workspace,
             cx: &mut Context<Workspace>,
             act: impl FnOnce(&mut Workspace, String, &mut Context<Workspace>),
         ) {
-            match this.active_format(cx) {
+            match this.active_collection(cx) {
                 Some(folder) => act(this, folder, cx),
                 None => {
                     this.notice = Some("Open a format's cards or one of its decks first".into());
@@ -87,15 +87,15 @@ impl Workspace {
             }
         }
         self.flag_actions(self.github_actions(el, cx), cx)
-            .on_action(cx.listener(|this, _: &NewFormat, window, cx| this.ask_new_format(window, cx)))
+            .on_action(cx.listener(|this, _: &NewCollection, window, cx| this.ask_new_collection(window, cx)))
             .on_action(cx.listener(|this, _: &NewDeck, window, cx| {
-                on_format(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
+                on_collection(this, cx, |this, folder, cx| this.ask_new_deck(folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &PasteDeckList, window, cx| {
-                on_format(this, cx, |this, folder, cx| this.ask_paste_deck(&folder, window, cx))
+                on_collection(this, cx, |this, folder, cx| this.ask_paste_deck(&folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &ImportDeck, window, cx| {
-                on_format(this, cx, |this, folder, cx| this.ask_import_deck(folder, window, cx))
+                on_collection(this, cx, |this, folder, cx| this.ask_import_deck(folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &UndoImport, window, cx| this.undo_import(window, cx)))
             .on_action(cx.listener(|this, _: &CopyDeckList, _, cx| {
@@ -111,17 +111,17 @@ impl Workspace {
                 })
             }))
             .on_action(cx.listener(|this, _: &OpenFormatCards, window, cx| {
-                on_format(this, cx, |this, folder, cx| this.open_format_cards(&folder, window, cx))
+                on_collection(this, cx, |this, folder, cx| this.open_format_cards(&folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &EditFormatSets, window, cx| {
-                on_format(this, cx, |this, folder, cx| this.ask_format_sets(&folder, window, cx))
+                on_collection(this, cx, |this, folder, cx| this.ask_format_sets(&folder, window, cx))
             }))
-            .on_action(cx.listener(|this, _: &RenameFormat, window, cx| {
-                on_format(this, cx, |this, folder, cx| this.start_rename(this.format_path(&folder), window, cx))
+            .on_action(cx.listener(|this, _: &RenameCollection, window, cx| {
+                on_collection(this, cx, |this, folder, cx| this.start_rename(this.collection_path(&folder), window, cx))
             }))
-            .on_action(cx.listener(|this, _: &DeleteFormat, window, cx| {
-                on_format(this, cx, |this, folder, cx| {
-                    let result = this.delete_format(&folder, window, cx);
+            .on_action(cx.listener(|this, _: &DeleteCollection, window, cx| {
+                on_collection(this, cx, |this, folder, cx| {
+                    let result = this.delete_collection(&folder, window, cx);
                     this.say_error(result, cx);
                 })
             }))
@@ -172,15 +172,15 @@ impl Workspace {
         self.show_palette(view, kind, window, cx);
     }
 
-    /// New Deck… in the format `folder`, or in a folder of its decks
+    /// New Deck… in the collection `folder`, or in a folder of its decks
     /// (`Modern/Aggro`).
     pub(in crate::workspace) fn ask_new_deck(&mut self, folder: String, window: &mut Window, cx: &mut Context<Self>) {
         let (own, dir) = split_key(&folder).unwrap_or((&folder, ""));
-        let mut place = self.format(own).map_or_else(|| own.to_owned(), |format| format.name.clone());
+        let mut place = self.collection(own).map_or_else(|| own.to_owned(), |collection| collection.name.clone());
         if !dir.is_empty() {
             place = format!("{dir} ({place})");
         }
-        let hint = "A file in the format's decks/ folder, named after the deck";
+        let hint = "A file in the collection's decks/ folder, named after the deck";
         self.ask_name(format!("New deck in {place}: its name?"), "", hint, PaletteKind::NewDeck(folder), window, cx);
     }
 
@@ -234,7 +234,7 @@ impl Workspace {
             let library = self.library_or_err()?;
             let mut file = library.deck(deck)?;
             let folder = split_key(deck).map(|(folder, _)| folder).unwrap_or_default();
-            // To place it: the cards of an overview of the format, if open.
+            // To place it: the cards of an overview of the collection, if open.
             let cards = self.all_items().find_map(|item| match item {
                 TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).cards()),
                 _ => None,
@@ -248,7 +248,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// A new deck called `name` in the format in `folder`, or in a folder
+    /// A new deck called `name` in the collection in `folder`, or in a folder
     /// of its decks (`Modern/Aggro`), opened.
     pub(crate) fn new_deck(
         &mut self,
@@ -257,8 +257,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<String> {
-        let (format, dir) = split_key(folder).unwrap_or((folder, ""));
-        let key = self.library_or_err()?.new_deck_in(format, dir, name)?;
+        let (collection, dir) = split_key(folder).unwrap_or((folder, ""));
+        let key = self.library_or_err()?.new_deck_in(collection, dir, name)?;
         self.open_folders_of(&key);
         self.library_edited(cx);
         self.open_deck(&key, window, cx);
@@ -289,7 +289,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Moves a deck to another format.
+    /// Moves a deck to another collection.
     pub(crate) fn move_deck(&mut self, key: &str, to: &str, cx: &mut Context<Self>) -> Result<()> {
         self.save_deck(key, cx);
         let new = self.library_or_err()?.move_deck(key, to)?;
@@ -315,7 +315,7 @@ impl Workspace {
         if let Some(constructed) = self.constructed.as_mut() {
             constructed.views.remove(key);
         }
-        self.notice = Some(format!("Moved {name}{with} to the archive (Format ▸ Archive…)").into());
+        self.notice = Some(format!("Moved {name}{with} to the archive (Decks ▸ Archive…)").into());
         self.library_edited(cx);
         Ok(())
     }
@@ -331,26 +331,26 @@ impl Workspace {
         }
     }
 
-    /// A new format of `codes`, called `name` or after its sets, its cards
+    /// A new collection of `codes`, called `name` or after its sets, its cards
     /// opened.
-    pub(crate) fn new_format(
+    pub(crate) fn new_collection(
         &mut self,
         codes: &[String],
         name: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<String> {
-        let format = self.library_or_err()?.new_format(codes, name)?;
-        self.expanded.extend(self.format_folders(&format.folder));
+        let collection = self.library_or_err()?.new_collection(codes, name)?;
+        self.expanded.extend(self.collection_folders(&collection.folder));
         self.library_edited(cx);
-        self.open_format_cards(&format.folder, window, cx);
-        Ok(format.folder)
+        self.open_format_cards(&collection.folder, window, cx);
+        Ok(collection.folder)
     }
 
-    /// Writes what a format's open decks and its `format.toml` tabs wait
+    /// Writes what a collection's open decks and its `format.toml` tabs wait
     /// to write.
-    fn save_format(&mut self, folder: &str, cx: &mut Context<Self>) {
-        let dir = self.format_path(folder);
+    fn save_collection(&mut self, folder: &str, cx: &mut Context<Self>) {
+        let dir = self.collection_path(folder);
         let tabs = self.all_items().filter_map(TabItem::as_card);
         let tabs: Vec<_> = tabs.filter(|tab| tab.read(cx).path().starts_with(&dir)).cloned().collect();
         for tab in tabs {
@@ -358,11 +358,11 @@ impl Workspace {
         }
     }
 
-    /// After the format `old` was written as the one in `new`: everything
+    /// After the collection `old` was written as the one in `new`: everything
     /// on it follows, its `format.toml` tabs too.
-    pub(super) fn format_written(&mut self, old: &str, new: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.format_moved(old, new, cx);
-        let dir = self.format_path(new);
+    pub(super) fn collection_written(&mut self, old: &str, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.collection_moved(old, new, cx);
+        let dir = self.collection_path(new);
         let tabs = self.all_items().filter_map(TabItem::as_card);
         let tabs: Vec<_> = tabs.filter(|tab| tab.read(cx).path().parent() == Some(dir.as_path())).cloned().collect();
         for tab in tabs {
@@ -370,41 +370,50 @@ impl Workspace {
         }
     }
 
-    /// Renames a format, and its folder; its tabs follow.
-    pub(crate) fn rename_format(
+    /// Renames a collection, and its folder; its tabs follow.
+    pub(crate) fn rename_collection(
         &mut self,
         folder: &str,
         name: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        self.save_format(folder, cx);
-        let format = self.library_or_err()?.rename_format(folder, name)?;
-        self.format_written(folder, &format.folder, window, cx);
+        self.save_collection(folder, cx);
+        let collection = self.library_or_err()?.rename_collection(folder, name)?;
+        self.collection_written(folder, &collection.folder, window, cx);
+        if collection.name != name.trim() && collection.name.starts_with(name.trim()) {
+            let (now, name) = (&collection.name, name.trim());
+            self.notice = Some(format!("Another collection is called {name}, so this one is {now}").into());
+        }
         Ok(())
     }
 
-    /// Gives a format other sets (its folder may follow its name).
+    /// Gives a collection other sets (its folder may follow its name); its folder now.
     pub(crate) fn set_format_sets(
         &mut self,
         folder: &str,
         codes: &[String],
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<()> {
-        self.save_format(folder, cx);
-        let format = self.library_or_err()?.set_format_sets(folder, codes)?;
-        self.format_written(folder, &format.folder, window, cx);
-        Ok(())
+    ) -> Result<String> {
+        self.save_collection(folder, cx);
+        let collection = self.library_or_err()?.set_format_sets(folder, codes)?;
+        self.collection_written(folder, &collection.folder, window, cx);
+        Ok(collection.folder)
     }
 
-    /// Deletes a format: its decks go to the archive, its tabs close.
-    pub(crate) fn delete_format(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
-        self.save_format(folder, cx);
-        let name = self.format(folder).map_or(folder.to_owned(), |f| f.name.clone());
-        let dir = self.format_path(folder);
+    /// Deletes a collection: its decks go to the archive, its tabs close.
+    pub(crate) fn delete_collection(
+        &mut self,
+        folder: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        self.save_collection(folder, cx);
+        let name = self.collection(folder).map_or(folder.to_owned(), |f| f.name.clone());
+        let dir = self.collection_path(folder);
         let shared = card::history::is_shared(&dir);
-        self.library_or_err()?.delete_format(folder)?;
+        self.library_or_err()?.delete_collection(folder)?;
         let paths: std::collections::HashSet<PathBuf> =
             self.all_items().map(|item| item.path(cx).to_path_buf()).filter(|path| path.starts_with(&dir)).collect();
         for path in paths {
@@ -412,9 +421,9 @@ impl Workspace {
         }
         self.expanded.retain(|path| !path.starts_with(&dir));
         self.notice = Some(match shared {
-            false => format!("Deleted the format {name}: its decks are in the archive").into(),
+            false => format!("Deleted the collection {name}: its decks are in the archive").into(),
             true => format!(
-                "Deleted the format {name} on this computer: its decks are in the archive, and GitHub's copy stays as \
+                "Deleted the collection {name} on this computer: its decks are in the archive, and GitHub's copy stays as \
                  it is"
             )
             .into(),
@@ -441,7 +450,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// The name typed for `path`'s row: a deck's or a format's.
+    /// The name typed for `path`'s row: a deck's or a collection's.
     pub(in crate::workspace) fn rename_library_row(
         &mut self,
         path: &Path,
@@ -456,10 +465,10 @@ impl Workspace {
         if let Some(key) = self.folder_key_of(path) {
             return self.rename_folder_of_decks(&key, name, cx);
         }
-        let folder = self.format_of(path).context("Only decks, their folders and formats can be renamed.")?;
-        if self.format(&folder).is_some_and(|format| format.name == name.trim()) {
+        let folder = self.collection_of(path).context("Only decks, their folders and collections can be renamed.")?;
+        if self.collection(&folder).is_some_and(|collection| collection.name == name.trim()) {
             return Ok(());
         }
-        self.rename_format(&folder, name, window, cx)
+        self.rename_collection(&folder, name, window, cx)
     }
 }

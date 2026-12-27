@@ -1,11 +1,11 @@
 //! Paste Deck List… and Import Deck…: another program's deck list (a
-//! Cockatrice `.cod`, or text) made into a new deck of a format. Pasted, it
+//! Cockatrice `.cod`, or text) made into a new deck of a collection. Pasted, it
 //! has a text box; from a file, the file's name. Beside it is what it will
 //! become: the deck's name, its counts, and the lines that need the person
 //! (a card several of the format's sets have, a name none of them has).
 //! Nothing is written until Create Deck, which makes one new deck, one step
-//! in its format's history ([`Library::new_deck_from_in`]), and gives the
-//! format the sets added here for the cards it lacked.
+//! in its collection's history ([`Library::new_deck_from_in`]), and gives the
+//! collection the sets added here for the cards it lacked.
 //!
 //! Reading and matching are `card::deck_list`'s; the format's cards are
 //! read in the background when the dialog opens.
@@ -20,7 +20,7 @@ use card::SetMeta;
 use card::deck_list::{self, Catalog, Choices, Draft, Found, Pick, Row, matching};
 use card::decks::{DeckFile, Part, split_key};
 use card::magic_set::cover::Wanted;
-use card::play::{Format, Library, Pool};
+use card::play::{Collection, Library, Pool};
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -42,14 +42,14 @@ pub enum ImportEvent {
     Dismiss,
 }
 
-/// A deck to make, in the folder `dir` of a format's decks.
+/// A deck to make, in the folder `dir` of a collection's decks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Made {
-    pub format: String,
+    pub collection: String,
     pub dir: String,
     pub name: String,
     pub deck: DeckFile,
-    /// The sets the format gets with it, by code.
+    /// The sets the collection gets with it, by code.
     pub sets: Vec<String>,
     pub notes: Vec<String>,
 }
@@ -107,11 +107,11 @@ enum Source {
 
 pub struct DeckImport {
     library: Library,
-    format: Format,
-    /// Sets to add to the format with this deck, by code: it gets them when
+    collection: Collection,
+    /// Sets to add to the collection with this deck, by code: it gets them when
     /// the deck is made, and not before.
     extra: Vec<String>,
-    /// The folder of the format's decks the deck goes in (`""`: `decks/`).
+    /// The folder of the collection's decks the deck goes in (`""`: `decks/`).
     dir: String,
     source: Source,
     name: Entity<InputState>,
@@ -147,11 +147,11 @@ pub fn read_file(path: &Path) -> Result<deck_list::DeckList> {
 }
 
 impl DeckImport {
-    /// The dialog for a list into the folder `dir` of `format`'s decks:
+    /// The dialog for a list into the folder `dir` of `collection`'s decks:
     /// pasted, or `file`'s (its name and list, [`read_file`]).
     pub fn new(
         library: Library,
-        format: Format,
+        collection: Collection,
         dir: String,
         file: Option<(String, deck_list::DeckList)>,
         window: &mut Window,
@@ -175,7 +175,7 @@ impl DeckImport {
         };
         let mut this = DeckImport {
             library,
-            format,
+            collection,
             extra: Vec::new(),
             learned: BTreeMap::new(),
             github: None,
@@ -199,15 +199,15 @@ impl DeckImport {
         this
     }
 
-    /// The folder of the format the deck is for.
-    pub fn format_folder(&self) -> &str {
-        &self.format.folder
+    /// The folder of the collection the deck is for.
+    pub fn collection_folder(&self) -> &str {
+        &self.collection.folder
     }
 
     /// Reads the cards of the format's sets and of those it is to get.
     fn read_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let library = self.library.clone();
-        let codes: Vec<String> = self.format.sets.iter().chain(&self.extra).cloned().collect();
+        let codes: Vec<String> = self.collection.format.sets.iter().chain(&self.extra).cloned().collect();
         let read = cx.background_spawn(async move { Known::read(&library, &codes) });
         self._reading = cx.spawn_in(window, async move |this, cx| {
             let known = read.await;
@@ -219,9 +219,9 @@ impl DeckImport {
         });
     }
 
-    /// Gives the format the set `code` with this deck.
+    /// Gives the collection the set `code` with this deck.
     pub fn add_set(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.format.sets.iter().chain(&self.extra).any(|have| have == code) {
+        if self.collection.format.sets.iter().chain(&self.extra).any(|have| have == code) {
             return;
         }
         self.extra.push(code.to_owned());
@@ -229,10 +229,10 @@ impl DeckImport {
         cx.notify();
     }
 
-    /// The format has changed under the dialog: its folder and sets now.
-    pub fn set_format(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
-        self.extra.retain(|code| !format.sets.contains(code));
-        self.format = format;
+    /// The collection has changed under the dialog: its folder and sets now.
+    pub fn set_collection(&mut self, collection: Collection, window: &mut Window, cx: &mut Context<Self>) {
+        self.extra.retain(|code| !collection.format.sets.contains(code));
+        self.collection = collection;
         self.read_cards(window, cx);
     }
 
@@ -349,7 +349,7 @@ impl DeckImport {
         let name = if typed.is_empty() { deck.name.clone() } else { typed };
         let read = draft.list.problems.iter().map(|problem| problem.message.clone());
         cx.emit(ImportEvent::Create(Box::new(Made {
-            format: self.format.folder.clone(),
+            collection: self.collection.folder.clone(),
             dir: self.dir.clone(),
             name,
             deck,
@@ -432,7 +432,7 @@ impl DeckImport {
         said.filter(|_| row.is_missing()).map(String::as_str)
     }
 
-    /// Where a card the format hasn't may come from: another set on this
+    /// Where a card the collection hasn't may come from: another set on this
     /// computer, one of the account's on GitHub, a Magic set.
     fn render_offers(&self, ix: usize, row: &Row, known: &Known, cx: &mut Context<Self>) -> Div {
         let mut offers = div().flex().flex_row().flex_wrap().gap_1();
@@ -445,7 +445,7 @@ impl DeckImport {
         codes.dedup();
         for (n, code) in codes.into_iter().take(4).enumerate() {
             let name = known.other_sets.get(code).filter(|name| !name.trim().is_empty());
-            let (label, code) = (format!("Add {} to the Format", name.map_or(code, |name| name)), code.to_owned());
+            let (label, code) = (format!("Add {} to the Collection", name.map_or(code, |name| name)), code.to_owned());
             let selector = format!("import-add-set {code}");
             offers = offers.child(
                 small_button(("import-add-set", ix * 10 + n), label, cx)
@@ -475,7 +475,7 @@ impl DeckImport {
         let mut out = div().flex().flex_col().flex_1().min_w_0().gap_2();
         out = out.child(note("Name", cx)).child(Input::new(&self.name));
         let into = if self.dir.is_empty() { String::new() } else { format!(" ▸ {}", self.dir.replace('/', " ▸ ")) };
-        out = out.child(note(format!("In {}{into}", self.format.name), cx));
+        out = out.child(note(format!("In {}{into}", self.collection.name), cx));
         if let Some(error) = &self.error {
             out = out.child(div().text_color(colors.error).child(error.clone()));
         }
@@ -523,7 +523,7 @@ impl DeckImport {
         if !self.extra.is_empty() {
             let names = self.extra.iter().map(|code| known.sets.get(code).map_or(code.as_str(), |set| &set.name));
             let names = names.collect::<Vec<_>>().join(", ");
-            out = out.child(note(format!("{names} will join {} with this deck.", self.format.name), cx));
+            out = out.child(note(format!("{names} will join {} with this deck.", self.collection.name), cx));
         }
         if let Some(Github::Busy(what)) = &self.github {
             out = out.child(note(what.clone(), cx));

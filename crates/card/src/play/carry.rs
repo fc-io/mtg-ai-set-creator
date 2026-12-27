@@ -1,14 +1,14 @@
-//! The move to a repository per format. Until then the library's one
-//! history kept every format's files (`formats/<folder>/…`). Opening such
-//! a library gives each format a repository of its own with its past in it
+//! The move to a repository per collection. Until then the library's one
+//! history kept every collection's files (`collections/<folder>/…`). Opening such
+//! a library gives each collection a repository of its own with its past in it
 //! ([`Library::carry`]), then the library's history lets go of them
-//! ([`Library::separate_formats`]).
+//! ([`Library::separate_collections`]).
 //!
-//! What a format's past is ([`Reader`]): every commit that changed a file
+//! What a collection's past is ([`Reader`]): every commit that changed a file
 //! of it, with its message, author and time (an agent's with who asked and
-//! which AI), its files named as in its folder now. A format keeps its past
+//! which AI), its files named as in its folder now. A collection keeps its past
 //! through the renames of its folder. A deck that came from elsewhere (the
-//! old `decks/`, another format) brings its versions from there, under the
+//! old `decks/`, another collection) brings its versions from there, under the
 //! name it came in by, so that its History lists them all.
 //!
 //! Nothing is taken away: the library's history keeps every commit it has
@@ -16,14 +16,14 @@
 //! Those files aren't deleted, and neither is anything in the folder.
 //!
 //! Cut short anywhere, it goes on at the next opening: a repository is
-//! made beside its place and renamed into it once whole, a format that has
-//! one is left as it is, and the library lets go only once every format
-//! has. A format it can't be made for (git is missing) stays in the
+//! made beside its place and renamed into it once whole, a collection that has
+//! one is left as it is, and the library lets go only once every collection
+//! has. A collection it can't be made for (git is missing) stays in the
 //! library's history, its files as they are, until it can.
 //!
-//! An older version of the app on the same library records the formats in
+//! An older version of the app on the same library records the collections in
 //! the library's history again. That is let go of again; what it changed
-//! is the next commit of the format's own.
+//! is the next commit of the collection's own.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
@@ -33,16 +33,25 @@ use std::process::{Command, Stdio};
 use anyhow::{Context as _, Result, bail, ensure};
 
 use super::Library;
-use super::formats::{FORMAT_FILE, FORMATS_DIR};
-use super::repos::{has_own, place};
+use super::collections::{COLLECTIONS_DIR, is_folder};
+use super::format::FORMAT_FILE;
+use super::layout::{self, OLD_DIR, holds};
+use super::repos::{has_own, place as place_now};
 use crate::decks as files;
 use crate::git::check;
 use crate::history::{APP_DIR, History};
 
-/// The message of the library's commit that lets go of the formats.
-pub const LET_GO: &str = "Keep each format's history in its own folder";
-const LET_GO_BODY: &str = "The formats and their decks are where they were: formats/<format>/ has a history of its \
+/// The message of the library's commit that lets go of the collections.
+pub const LET_GO: &str = "Keep each collection's history in its own folder";
+const LET_GO_BODY: &str = "The collections and their decks are where they were: collections/<collection>/ has a history of its \
                            own from here on, with this one's versions of it. Nothing was deleted.";
+
+/// [`place_now`] of a file the library's history names, which has the
+/// collections in `formats/` until they were called collections.
+fn place(rel: &str) -> Option<(&str, &str)> {
+    let old = || rel.strip_prefix(OLD_DIR)?.strip_prefix('/')?.split_once('/');
+    place_now(rel).or_else(|| old().filter(|(folder, rest)| is_folder(folder) && !rest.is_empty()))
+}
 
 /// A file's version: its git mode and blob.
 type Blob = (String, String);
@@ -61,7 +70,7 @@ pub(super) struct Commit {
     renamed: Vec<(String, String)>,
 }
 
-/// One format's past.
+/// One collection's past.
 #[derive(Debug, Default)]
 struct Past {
     /// Its files as of the last commit read.
@@ -83,11 +92,11 @@ impl Past {
 /// The versions a file has had, wherever it was.
 type Trail = Vec<(usize, Blob)>;
 
-/// Reads the library's commits, oldest first, telling its formats apart.
+/// Reads the library's commits, oldest first, telling its collections apart.
 #[derive(Debug, Default)]
 struct Reader {
     pasts: Vec<Past>,
-    /// The format each folder of `formats/` is, as of the last commit.
+    /// The collection each folder of `collections/` is, as of the last commit.
     folders: HashMap<String, usize>,
     trails: HashMap<String, Trail>,
 }
@@ -95,7 +104,7 @@ struct Reader {
 impl Reader {
     /// Takes in the commit numbered `at`.
     fn read(&mut self, at: usize, commit: &Commit) {
-        // A format's folder renamed: its format.toml went from one to the
+        // A collection's folder renamed: its format.toml went from one to the
         // other. Then every file of it did, whichever git paired it with.
         let mut moved: HashMap<&str, &str> = HashMap::new();
         for (from, to) in &commit.renamed {
@@ -109,9 +118,9 @@ impl Reader {
             if let Some((folder, rest)) = place(to)
                 && let Some(old) = moved.get(folder)
             {
-                let from = format!("{FORMATS_DIR}/{old}/{rest}");
-                if commit.gone.contains(&from) {
-                    return Some(from);
+                let from = commit.gone.iter().find(|file| place(file) == Some((old, rest)));
+                if let Some(from) = from {
+                    return Some(from.clone());
                 }
             }
             commit.renamed.iter().find(|(_, new)| new == to).map(|(old, _)| old.clone())
@@ -129,7 +138,7 @@ impl Reader {
             commit.gone.iter().map(|file| (file.as_str(), self.trails.remove(file).unwrap_or_default())).collect();
         for file in &commit.gone {
             if let Some((folder, rest)) = place(file) {
-                // Of the folder's format as it is now called, unless it is
+                // Of the folder's collection as it is now called, unless it is
                 // there under the new name.
                 let now = moved.iter().find(|(_, old)| **old == folder).map_or(folder, |(new, _)| *new);
                 let still = commit.there.iter().any(|(to, _)| place(to) == Some((now, rest)));
@@ -165,7 +174,7 @@ impl Reader {
             trail.push((at, blob.clone()));
             self.trails.insert(file.clone(), trail);
         }
-        // A format deleted: its folder's next one is another.
+        // A collection deleted: its folder's next one is another.
         self.folders.retain(|_, id| !self.pasts[*id].files.is_empty());
     }
 }
@@ -221,9 +230,9 @@ pub(super) fn git(git_dir: &Path, args: &[&str], input: &[u8]) -> Result<String>
     check(output, args.first().unwrap_or(&""))
 }
 
-/// The commits of `history` that changed decks or formats, oldest first.
+/// The commits of `history` that changed decks or collections, oldest first.
 fn commits(history: &History) -> Result<Vec<Commit>> {
-    log(history, &["-M", "HEAD", "--", files::DIR, FORMATS_DIR])
+    log(history, &["-M", "HEAD", "--", files::DIR, OLD_DIR, COLLECTIONS_DIR])
 }
 
 /// The commits `git log` with `args` lists, oldest first, each with what it
@@ -265,22 +274,18 @@ fn read_commit(record: &str) -> Result<Commit> {
 }
 
 impl Library {
-    /// Whether the last version in the library's history still holds files
-    /// of `path` (`formats`, or a format's folder).
-    fn still_holds(&self, history: &History, path: &str) -> Result<bool> {
-        if history.head()?.is_none() {
-            return Ok(false);
-        }
-        Ok(!history.git(&["ls-tree", "-z", "--name-only", "HEAD", "--", path])?.is_empty())
-    }
-
-    /// Gives the format in `folder`, which has no repository, one with its
+    /// Gives the collection in `folder`, which has no repository, one with its
     /// past from the library's history; nothing when that has none of it
-    /// (a new format: its first commit makes one).
+    /// (a new collection: its first commit makes one).
     pub(super) fn carry(&self, folder: &str) -> Result<()> {
         let history = self.history()?;
-        let rel = format!("{FORMATS_DIR}/{folder}");
-        if !self.still_holds(&history, &rel)? {
+        let dir = self.collection_dir(folder);
+        let called = layout::called(&dir);
+        let rel = match &called {
+            Some(old) => format!("{OLD_DIR}/{old}"),
+            None => format!("{COLLECTIONS_DIR}/{folder}"),
+        };
+        if !holds(&history, &[&rel])? {
             return Ok(());
         }
         let commits = commits(&history)?;
@@ -288,9 +293,8 @@ impl Library {
         for (at, commit) in commits.iter().enumerate() {
             reader.read(at, commit);
         }
-        let past = reader.folders.get(folder).map(|&id| &reader.pasts[id]);
+        let past = reader.folders.get(called.as_deref().unwrap_or(folder)).map(|&id| &reader.pasts[id]);
         let past = past.with_context(|| format!("{rel} isn't in the library's history as expected"))?;
-        let dir = self.format_dir(folder);
         crate::app_dir::unlink(&dir)?;
         let app = crate::app_dir::real_dir(&dir, "")?;
         let new = app.join(format!("history.git.new-{}", std::process::id()));
@@ -311,7 +315,9 @@ impl Library {
                 return Ok(());
             }
         }
-        placed
+        placed?;
+        layout::forget_called(&dir);
+        Ok(())
     }
 
     /// A bare repository at `to` with `past` as its history.
@@ -347,16 +353,16 @@ impl Library {
         git(to, &["read-tree", "refs/heads/main"], b"").map(drop)
     }
 
-    /// Gives every format a repository of its own ([`self`](super::carry)),
-    /// then lets the library's history go of the formats. Nothing to do on
+    /// Gives every collection a repository of its own ([`self`](super::carry)),
+    /// then lets the library's history go of the collections. Nothing to do on
     /// a library that has done it; whether it did something.
-    pub fn separate_formats(&self) -> Result<bool> {
+    pub fn separate_collections(&self) -> Result<bool> {
         let history = self.history()?;
-        if !self.still_holds(&history, FORMATS_DIR)? {
+        if !holds(&history, &[OLD_DIR, COLLECTIONS_DIR])? {
             return Ok(false);
         }
-        let folders = self.format_folders();
-        let left: Vec<&String> = folders.iter().filter(|folder| !has_own(&self.format_dir(folder))).collect();
+        let folders = self.collection_folders();
+        let left: Vec<&String> = folders.iter().filter(|folder| !has_own(&self.collection_dir(folder))).collect();
         if !left.is_empty() {
             // What waits, first: a folder renamed or a deck moved meanwhile
             // is told by its commit.
@@ -364,8 +370,11 @@ impl Library {
                 .changed_files()?
                 .into_iter()
                 .filter(|file| {
-                    let own = |folder: &str| has_own(&self.format_dir(folder));
-                    place(file).is_some_and(|(folder, _)| !own(folder)) && self.is_format_file(file)
+                    // One moved from formats/ has what it holds now for its next
+                    // version, once it has its own.
+                    let elsewhere = |dir: &Path| has_own(dir) || layout::called(dir).is_some();
+                    place_now(file).is_some_and(|(folder, _)| !elsewhere(&self.collection_dir(folder)))
+                        && self.is_collection_file(file)
                 })
                 .collect();
             if !waiting.is_empty() {
@@ -374,11 +383,11 @@ impl Library {
                 history.commit_files(&message, &waiting)?;
             }
             for folder in left {
-                self.format_history(folder)?;
+                self.collection_history(folder)?;
             }
         }
         let _one = super::commit_lock();
-        history.git(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", FORMATS_DIR])?;
+        history.git(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", OLD_DIR, COLLECTIONS_DIR])?;
         history.git(&["commit", "-q", "--no-verify", "-m", LET_GO, "-m", LET_GO_BODY])?;
         Ok(true)
     }

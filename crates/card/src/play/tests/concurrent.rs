@@ -202,7 +202,7 @@ fn the_deck_builder_never_overwrites_a_deck_another_app_saved() {
     assert_eq!(a.save_deck_checked(&burn, &mine, None).unwrap(), DeckSave::Saved);
     assert_eq!(a.deck(&burn).unwrap(), mine);
     assert!(a.save_deck_checked("F/../burn", &mine, Some(&mine)).is_err());
-    let names: Vec<String> = std::fs::read_dir(a.root().join("formats/F/decks"))
+    let names: Vec<String> = std::fs::read_dir(a.root().join("collections/F/decks"))
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();

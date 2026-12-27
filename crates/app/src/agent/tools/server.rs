@@ -21,7 +21,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 /// one is answered with an error.
 pub const MAX_LINE: usize = 256 * 1024;
 
-pub const USAGE: &str = "mcp --set <set-dir> | mcp --play <play-library-dir> [--format <folder>]";
+pub const USAGE: &str = "mcp --set <set-dir> | mcp --play <play-library-dir> [--collection <folder>]";
 
 /// `mcp --set <dir>` (or `--play <dir>`): serves the tools on stdin and
 /// stdout until stdin closes.
@@ -32,7 +32,7 @@ pub fn run_cli(args: &[String]) {
     };
     let (root, file) = match &scope {
         Scope::Set(root) => (root, "set.toml"),
-        Scope::Format { library, .. } => (library, card::play::SETS_FILE),
+        Scope::Collection { library, .. } => (library, card::play::SETS_FILE),
     };
     if !root.join(file).is_file() {
         let what = if file == "set.toml" { "a set folder" } else { "a Play library" };
@@ -52,13 +52,14 @@ pub fn scope_of(args: &[String]) -> Option<Scope> {
     let mut flags = crate::cli_args::Args::new(args);
     let set = flags.value("--set").ok()?;
     let play = flags.value("--play").ok()?;
-    let format = flags.value("--format").ok()?;
+    // `--format`: what it was called before.
+    let collection = flags.value("--collection").ok()?.or(flags.value("--format").ok()?);
     if !flags.positional().ok()?.is_empty() {
         return None;
     }
-    match (set, play, format) {
+    match (set, play, collection) {
         (Some(set), None, None) => Some(Scope::Set(set.into())),
-        (None, Some(library), folder) => Some(Scope::Format { library: library.into(), folder }),
+        (None, Some(library), folder) => Some(Scope::Collection { library: library.into(), folder }),
         _ => None,
     }
 }
@@ -173,12 +174,12 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-/// `scope`'s tools with their input schemas; a format's say what they look
+/// `scope`'s tools with their input schemas; a collection's say what they look
 /// in, and how decks name a card.
 fn tools_of(scope: &Scope) -> Vec<Value> {
     let mut tools = tool_list();
     tools.retain(|tool| tool["name"].as_str().is_some_and(|name| scope.tools().contains(&name)));
-    if matches!(scope, Scope::Format { .. }) {
+    if matches!(scope, Scope::Collection { .. }) {
         for tool in &mut tools {
             tool["description"] = match tool["name"].as_str() {
                 Some("read_card") => "A card of the format's sets: its whole TOML file, by its key (SWE:shock, in file) or name.",

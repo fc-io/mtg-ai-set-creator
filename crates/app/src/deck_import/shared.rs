@@ -117,7 +117,7 @@ impl DeckImport {
         cx.notify();
     }
 
-    /// Downloads `set` into the sets folder, for the format to have.
+    /// Downloads `set` into the sets folder, for the collection to have.
     pub(super) fn download(&mut self, set: SharedSet, window: &mut Window, cx: &mut Context<Self>) {
         let sets = match self.github.take() {
             Some(Github::Sets(sets)) => sets,

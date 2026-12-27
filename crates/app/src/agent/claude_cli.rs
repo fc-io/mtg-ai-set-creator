@@ -103,7 +103,7 @@ impl AgentBackend for ClaudeCliBackend {
         if cli.effort.is_none() && super::models::cached().is_none_or(|found| found.claude_effort) {
             cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
         }
-        cli.play = request.context.play.as_ref().map(|play| play.format.clone().unwrap_or_default());
+        cli.play = request.context.play.as_ref().map(|play| play.collection.clone().unwrap_or_default());
         async move { super::session::reply(&cli, request).await }.boxed()
     }
 
@@ -582,7 +582,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
     fn constructed_gets_its_instructions_and_its_formats_tools() {
         let library = std::path::Path::new("/tmp/play");
         let server = crate::agent::tools::Server::for_request(library, Some("SWE + NOR")).unwrap();
-        assert_eq!(server.args, ["mcp", "--play", "/tmp/play", "--format", "SWE + NOR"]);
+        assert_eq!(server.args, ["mcp", "--play", "/tmp/play", "--collection", "SWE + NOR"]);
         let options = Options { model: "opus", effort: None, tools: Some(&server), play: true };
         let args = args(options, &Mode::New, "new-id");
         let after = |flag: &str| &args[args.iter().position(|arg| arg == flag).unwrap() + 1];

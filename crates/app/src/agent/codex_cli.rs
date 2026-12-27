@@ -134,7 +134,7 @@ impl AgentBackend for CodexCliBackend {
         if cli.effort.is_none() {
             cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
         }
-        cli.play = request.context.play.as_ref().map(|play| play.format.clone().unwrap_or_default());
+        cli.play = request.context.play.as_ref().map(|play| play.collection.clone().unwrap_or_default());
         async move { super::session::reply(&cli, request).await }.boxed()
     }
 
@@ -733,7 +733,7 @@ echo '{"type":"turn.completed"}'"#,
         };
         let text = run("SWE + NOR");
         for part in [
-            "[\"mcp\",\"--play\",\"/tmp/play\",\"--format\",\"SWE + NOR\"]",
+            "[\"mcp\",\"--play\",\"/tmp/play\",\"--collection\",\"SWE + NOR\"]",
             "enabled_tools=[\"read_card\",\"search_cards\"]",
             "create_deck",
             "sandbox\nread-only",
@@ -741,6 +741,6 @@ echo '{"type":"turn.completed"}'"#,
             assert!(text.contains(part), "{part} in {text}");
         }
         assert!(!text.contains("\"--set\"") && !text.contains("create_card"), "{text}");
-        assert!(!run("").contains("--format"), "with no format open, every format's cards");
+        assert!(!run("").contains("--collection"), "with no collection open, every one's cards");
     }
 }

@@ -183,7 +183,7 @@ fn a_copy_of_a_copy_is_numbered_not_named_twice(cx: &mut TestAppContext) {
     // And one on Burn itself, in a third window: the next free number.
     let (third, _) = conflict(cx, &a, &c);
     assert_eq!(name(&third), "Burn (your version 3)");
-    assert_eq!(decks::stems(&fixture.library.format_dir("Mixed")).len(), 4);
+    assert_eq!(decks::stems(&fixture.library.collection_dir("Mixed")).len(), 4);
 }
 
 #[gpui_kit::test]
@@ -191,7 +191,7 @@ fn a_copy_that_cant_be_written_leaves_nothing_and_keeps_the_edits_here(cx: &mut 
     let fixture = Fixture::new();
     let (a, stem) = building(cx, &fixture, "Burn");
     let b = other_app(cx, &fixture, &stem);
-    let root = fixture.library.format_dir("Mixed");
+    let root = fixture.library.collection_dir("Mixed");
     // The copy's file can't be written (`project::refuse_writes`).
     let copy = card::play::deck_stem_for(&root, "", "Burn (your version)", None);
     let blocker = card::project::refuse_writes(&decks::path(&root, &copy));
@@ -253,7 +253,7 @@ fn a_copy_with_a_long_name_is_made_once_and_saved_after(cx: &mut TestAppContext)
                 v.save_now(cx);
             });
         }
-        assert_eq!(decks::stems(&fixture.library.format_dir("Mixed")).len(), 2, "{len}: one copy");
+        assert_eq!(decks::stems(&fixture.library.collection_dir("Mixed")).len(), 2, "{len}: one copy");
         assert_eq!(fixture.deck_file(&copy), deck(&b, cx), "{len}");
         // A conflict on the copy numbers the next, its number kept whole.
         let (second, _) = conflict(cx, &a, &b);
@@ -269,7 +269,7 @@ fn what_a_save_wrote_is_what_the_next_save_checks_against(cx: &mut TestAppContex
     let fixture = Fixture::new();
     let text = "name = 'Newer'\nmain = ['1 ALP:bolt', '1 ALP:bear']\n\n[layout.main]\nsort = 'custom'\n\
                 columns = [['ALP:bolt'], [{ future = 'x' }, 'ALP:bear']]\n";
-    fs::write(decks::path(&fixture.library.format_dir("Mixed"), "newer"), text).unwrap();
+    fs::write(decks::path(&fixture.library.collection_dir("Mixed"), "newer"), text).unwrap();
     let view = view(cx, &fixture, "Mixed/newer");
     // The Bear goes, and its column with it; then two more edits.
     for (card, delta) in [("ALP:bear", -1), ("ALP:giant", 1), ("ALP:bolt", 1)] {
@@ -284,13 +284,13 @@ fn what_a_save_wrote_is_what_the_next_save_checks_against(cx: &mut TestAppContex
     }
     let (open, notice) = open_and_notice(&view, cx);
     assert_eq!(open, "Mixed/newer", "its own saves aren't another app's: {notice}");
-    assert_eq!(decks::stems(&fixture.library.format_dir("Mixed")), ["newer"]);
+    assert_eq!(decks::stems(&fixture.library.collection_dir("Mixed")), ["newer"]);
     let saved = fixture.deck_file("Mixed/newer");
     assert_eq!((saved.count_of(Part::Main, "ALP:bolt"), saved.count_of(Part::Main, "ALP:giant")), (2, 1));
     // A newer version's field holding a float that isn't a number reads
     // back unequal to itself (NaN): still the same file.
     let text = "name = 'Odd'\nrating = nan\nmain = ['1 ALP:bolt']\n";
-    fs::write(decks::path(&fixture.library.format_dir("Mixed"), "odd"), text).unwrap();
+    fs::write(decks::path(&fixture.library.collection_dir("Mixed"), "odd"), text).unwrap();
     for card in ["ALP:bear", "ALP:giant"] {
         view.update(cx, |v, cx| {
             if v.open.as_ref().is_some_and(|open| open.stem == "Mixed/newer") {
@@ -302,7 +302,7 @@ fn what_a_save_wrote_is_what_the_next_save_checks_against(cx: &mut TestAppContex
     }
     let (open, notice) = open_and_notice(&view, cx);
     assert_eq!(open, "Mixed/odd", "{notice}");
-    assert_eq!(decks::stems(&fixture.library.format_dir("Mixed")), ["newer", "odd"]);
+    assert_eq!(decks::stems(&fixture.library.collection_dir("Mixed")), ["newer", "odd"]);
     let saved = fixture.deck_file("Mixed/odd");
     assert_eq!((saved.count_of(Part::Main, "ALP:bear"), saved.count_of(Part::Main, "ALP:giant")), (1, 1));
     assert!(saved.extra["rating"].as_float().is_some_and(f64::is_nan), "kept as it was");

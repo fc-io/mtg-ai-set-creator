@@ -71,7 +71,7 @@ impl What {
             What::CardType => "card type",
             What::Print => "print files",
             What::Rename => "renamed",
-            What::Deck => "deck or format",
+            What::Deck => "deck or collection",
         }
     }
 
@@ -84,7 +84,7 @@ impl What {
             What::CardType => ("card type", "card types"),
             What::Print => ("print change", "print changes"),
             What::Rename => ("file renamed", "files renamed"),
-            What::Deck => ("deck or format changed", "decks and formats changed"),
+            What::Deck => ("deck or collection changed", "decks and collections changed"),
         };
         format!("{n} {}", if n == 1 { one } else { many })
     }

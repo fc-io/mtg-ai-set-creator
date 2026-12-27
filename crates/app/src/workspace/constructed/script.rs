@@ -3,10 +3,10 @@
 //! the deck in the active tab (`crate::deck_view::DeckView::script`). The
 //! workspace's steps:
 //!
-//! - `c:format=SWE/NOR`: a new format of those sets (`/`, as `,`
-//!   separates steps); `c:dialog`: the New Format dialog, its sets picked
+//! - `c:collection=SWE/NOR`: a new collection of those sets (`/`, as `,`
+//!   separates steps); `c:dialog`: the New Deck Collection dialog, its sets picked
 //!   (`c:dialog=SWE/NOR`);
-//! - `c:deck=<folder>/<name>`: a new deck in that format, opened;
+//! - `c:deck=<folder>/<name>`: a new deck in that collection, opened;
 //!   `c:open=<key>`; `c:overview=<folder>`; `c:formatpage=<folder>`;
 //! - `c:naming=<folder>`: the + of its decks folder (the name prompt);
 //! - `c:split=right` (or `left`, `up`, `down`); `c:pane=<n>` makes the nth
@@ -15,7 +15,7 @@
 //! - `c:search=<words>`: the search box (`_` for spaces);
 //! - `c:menu=<title>`: the menu bar's menu, open (`MTG_SCREENSHOT_MENU_BAR=1`);
 //! - `c:github=share` (or `invite`, `stop`): the GitHub dialog on the active
-//!   tab's format;
+//!   tab's collection;
 //! - `c:ask=<message>`: sends the agent a message (`_` for spaces);
 //! - `c:add=<deck key>:<card key>:<main|side|interest>`: as the Decks
 //!   menu of a card in the overview.
@@ -57,7 +57,7 @@ impl Workspace {
         let codes =
             || arg.split(['/', '+']).map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned).collect::<Vec<_>>();
         match name {
-            "format" => self.new_format(&codes(), None, window, cx).map(drop),
+            "collection" => self.new_collection(&codes(), None, window, cx).map(drop),
             "paste" => {
                 // `folder=list`, `|` for a line's end.
                 let (folder, text) = arg.split_once('=').context("Write folder=list.")?;
@@ -139,6 +139,10 @@ impl Workspace {
                 self.open_format_cards(arg, window, cx);
                 Ok(())
             }
+            "collectionpage" => {
+                self.open_collection_file(arg, window, cx);
+                Ok(())
+            }
             "formatpage" => {
                 self.open_format_file(arg, window, cx);
                 Ok(())
@@ -177,7 +181,7 @@ impl Workspace {
                 self.open_bar_menu(menu_bar::Open::Menu(menu.context("No such menu.")?), window, cx);
                 Ok(())
             }
-            // The GitHub dialog on the active tab's format.
+            // The GitHub dialog on the active tab's collection.
             "github" => {
                 use crate::github::dialog::Mode;
                 let mode = match arg {
@@ -185,7 +189,7 @@ impl Workspace {
                     "stop" => Mode::StopSharing,
                     _ => Mode::Share,
                 };
-                let root = self.sync_root(cx).context("No format's tab is active.")?;
+                let root = self.sync_root(cx).context("No collection's tab is active.")?;
                 self.github_dialog_on(mode, Some(&root), window, cx);
                 Ok(())
             }

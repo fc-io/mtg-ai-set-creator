@@ -22,7 +22,7 @@ const LISTED: usize = 8;
 
 /// Force Sync's confirmation, open.
 pub(super) struct ForceConfirm {
-    /// The set or format it settles.
+    /// The set or collection it settles.
     pub(super) root: PathBuf,
     pub(super) plan: Plan,
     /// Applying it.

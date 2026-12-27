@@ -78,7 +78,7 @@ impl DeckView {
         let open = self.open.as_ref().context("Open a deck first.")?;
         let (folder, dir) = card::play::split_key(&open.stem)
             .map(|(folder, stem)| (folder.to_owned(), card::decks::dir_of(stem).to_owned()))
-            .context("Only a format's deck can be kept as a deck of its own.")?;
+            .context("Only a collection's deck can be kept as a deck of its own.")?;
         let (stem, written) = self.library.new_deck_from_in(&folder, &dir, &copy, &open.deck)?;
         let open = self.open.as_mut().context("Open a deck first.")?;
         // Named as the file names it (cleaned as a deck's name is).
@@ -324,10 +324,10 @@ impl DeckView {
         let named = self.open.as_ref().map(|open| deck_codes(&open.deck)).unwrap_or_default();
         let task = cx.background_spawn(async move {
             let (sets, _) = library.sets();
-            // Its format as it is now: another window may have changed its sets.
+            // Its collection as it is now: another window may have changed its sets.
             let folder = file.as_ref().and_then(|(stem, _)| card::play::split_key(stem).map(|(f, _)| f.to_owned()));
-            let format = folder.and_then(|folder| library.format(&folder).ok());
-            let mut wanted: Vec<String> = format.iter().flat_map(|f| f.sets.clone()).chain(named).collect();
+            let collection = folder.and_then(|folder| library.collection(&folder).ok());
+            let mut wanted: Vec<String> = collection.iter().flat_map(|f| f.format.sets.clone()).chain(named).collect();
             wanted.sort();
             wanted.dedup();
             let stale = pool.is_stale(&sets) || pool.codes() != wanted;
@@ -335,14 +335,14 @@ impl DeckView {
                 let now = modified(&deck_path(library.root(), &stem));
                 (now != stamp).then(|| (stem.clone(), now, library.deck(&stem).ok()))
             });
-            (sets, format, stale, disk)
+            (sets, collection, stale, disk)
         });
         cx.spawn(async move |this, cx| {
-            let (sets, format, stale, disk) = task.await;
+            let (sets, collection, stale, disk) = task.await;
             this.update(cx, |this, cx| {
                 this.checking = false;
                 this.sets = sets;
-                this.format = format;
+                this.collection = collection;
                 if stale {
                     this.load_pool(cx);
                 }

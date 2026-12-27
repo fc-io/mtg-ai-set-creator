@@ -98,7 +98,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Keywords(_) => plain("Keywords".into()),
         TabItem::Print(_) => plain("Print".into()),
         TabItem::Setup(view) => plain(view.read(cx).page().title().into()),
-        TabItem::FormatCards(view) => plain(format!("{} · Cards", view.read(cx).format_name()).into()),
+        TabItem::FormatCards(view) => plain(format!("{} · Cards", view.read(cx).collection_name()).into()),
     }
 }
 

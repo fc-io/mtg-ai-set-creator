@@ -23,7 +23,9 @@ pub(super) struct Named {
 /// Whether the versions of `file` (relative to the repository) are followed
 /// through its names: a deck's.
 pub(super) fn is_followed(file: &str) -> bool {
-    let inside = file.strip_prefix("formats/").and_then(|rest| rest.split_once('/')).map_or(file, |(_, rest)| rest);
+    // In the Play library's own history, from before each collection had one.
+    let folder = file.strip_prefix("collections/").or_else(|| file.strip_prefix("formats/"));
+    let inside = folder.and_then(|rest| rest.split_once('/')).map_or(file, |(_, rest)| rest);
     inside.strip_prefix(crate::decks::DIR).is_some_and(|rest| rest.starts_with('/')) && file.ends_with(".toml")
 }
 

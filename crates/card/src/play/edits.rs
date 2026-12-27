@@ -6,8 +6,8 @@
 //! [`Library::commit_as`]) and says what it did ([`Done`]), which
 //! [`Library::undo`] takes back.
 //!
-//! Only the library's decks and `format.toml`s are ever written: a change
-//! names a deck by its key and a format by its folder, both looked up among
+//! Only the library's decks and its collections' own files are ever written: a change
+//! names a deck by its key and a collection by its folder, both looked up among
 //! those there are, and [`Library::own_file`] refuses any path that isn't
 //! one of theirs or goes through a link. Nothing is deleted: a deck taken
 //! away goes to the library's archive.
@@ -23,11 +23,12 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use super::decks::{clean_name, shown};
-use super::formats::{
-    FORMAT_FILE, FORMATS_DIR, deck_key, deck_rel, deck_stem_for, format_of_rel, key_of_rel, split_key,
+use super::collections::{
+    COLLECTION_FILE, COLLECTIONS_DIR, collection_of_rel, deck_key, deck_rel, deck_stem_for, key_of_rel, split_key,
 };
-use super::{DeckSave, Format, Library, Pool, Sets};
+use super::decks::{clean_name, shown};
+use super::format::FORMAT_FILE;
+use super::{Collection, DeckSave, Library, Pool, Sets};
 use crate::Card;
 use crate::archive::Archive;
 use crate::decks::{self as files, DeckFile, MAX_COUNT, Part, Slot};
@@ -164,11 +165,12 @@ pub fn apply_ops(deck: &mut DeckFile, ops: &[DeckOp], cards: &BTreeMap<String, C
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum PlayChange {
-    /// A new format, called after its sets without a `name`. `folder` is
+    /// A new collection, called after its sets without a `name`. `folder` is
     /// what the answer's other changes call it by: the folder it gets,
     /// unless that is taken meanwhile.
-    NewFormat { folder: String, name: Option<String>, sets: Vec<String> },
-    /// The format in `folder` gets these sets.
+    #[serde(alias = "new_format")]
+    NewCollection { folder: String, name: Option<String>, sets: Vec<String> },
+    /// The format of the collection in `folder` gets these sets.
     FormatSets { folder: String, sets: Vec<String> },
     /// The deck goes to the archive.
     ArchiveDeck { key: String },
@@ -180,7 +182,7 @@ pub enum PlayChange {
         #[serde(default)]
         ops: Vec<DeckOp>,
     },
-    /// A new deck called `name` in the format `folder`, holding the deck
+    /// A new deck called `name` in the collection `folder`, holding the deck
     /// `text` reads as; in the folder `dir` of its decks (`Aggro/Red`, made
     /// if it isn't there; `""` for `decks/` itself).
     NewDeck {
@@ -193,11 +195,11 @@ pub enum PlayChange {
 }
 
 impl PlayChange {
-    /// The order changes are made in: formats, then decks taken away, then
+    /// The order changes are made in: collections, then decks taken away, then
     /// renamed and edited, then made, so a name is free when it is wanted.
     fn order(&self) -> usize {
         match self {
-            PlayChange::NewFormat { .. } => 0,
+            PlayChange::NewCollection { .. } => 0,
             PlayChange::FormatSets { .. } => 1,
             PlayChange::ArchiveDeck { .. } => 2,
             PlayChange::EditDeck { .. } => 3,
@@ -217,7 +219,7 @@ pub enum Done {
         file: String,
         before: String,
     },
-    /// A deck's file, or a format's whole folder.
+    /// A deck's file, or a collection's whole folder.
     Renamed {
         from: String,
         to: String,
@@ -251,13 +253,13 @@ impl Library {
         Library { root: root.to_path_buf() }
     }
 
-    /// The path of `rel`, a deck of a format or a `format.toml` of this
+    /// The path of `rel`, a deck of a collection or a collection's own file of this
     /// library, for writing: an error for any other path (`..`, absolute,
     /// `sets.toml`, a game) and for one that leads through a link, which
     /// could be out of the library.
     pub fn own_file(&self, rel: &str) -> Result<PathBuf> {
         let deck = key_of_rel(rel).is_some_and(|key| split_key(&key).is_some());
-        ensure!(deck || format_of_rel(rel).is_some(), "{rel} isn't a deck or a format of the Play library");
+        ensure!(deck || collection_of_rel(rel).is_some(), "{rel} isn't a deck or a collection of the Play library");
         let mut path = self.root.clone();
         for part in rel.split('/') {
             path.push(part);
@@ -324,16 +326,16 @@ impl Library {
                 None => Ok(()),
             }
         };
-        let mut new_formats = Vec::new();
+        let mut new_collections = Vec::new();
         for change in changes {
             match change {
-                PlayChange::NewFormat { folder, sets, .. } => {
+                PlayChange::NewCollection { folder, sets, .. } => {
                     known(sets)?;
-                    new_formats.push(folder.as_str());
+                    new_collections.push(folder.as_str());
                 }
                 PlayChange::FormatSets { folder, sets } => {
                     self.own_text(&Library::format_rel(folder))?;
-                    let format = self.format(folder)?;
+                    let format = self.collection(folder)?.format;
                     // One a shared format has and this computer hasn't may
                     // stay.
                     let new: Vec<String> = sets.iter().filter(|code| !format.sets.contains(code)).cloned().collect();
@@ -353,8 +355,8 @@ impl Library {
                         "{dir} can't be a folder of decks."
                     );
                     DeckFile::parse(text).with_context(|| format!("The new deck {name}"))?;
-                    if !new_formats.contains(&folder.as_str()) {
-                        self.own_text(&Library::format_rel(folder))?;
+                    if !new_collections.contains(&folder.as_str()) {
+                        self.collection(folder)?;
                         self.own_file(&deck_rel(&deck_key(folder, &files::in_dir(dir, "Deck"))))?;
                     }
                 }
@@ -369,28 +371,31 @@ impl Library {
         folders: &mut HashMap<String, String>,
         done: &mut Vec<Done>,
     ) -> Result<()> {
-        // A deck's key now, its format's folder renamed by this answer.
+        // A deck's key now, its collection's folder renamed by this answer.
         let key_now = |folders: &HashMap<String, String>, key: &str| match split_key(key) {
             Some((folder, stem)) => deck_key(folders.get(folder).map_or(folder, String::as_str), stem),
             None => key.to_owned(),
         };
         match change {
-            PlayChange::NewFormat { folder, name, sets } => {
-                let format = self.add_format(sets, name.as_deref())?;
-                folders.insert(folder.clone(), format.folder.clone());
-                done.push(Done::Created { file: Library::format_rel(&format.folder) });
+            PlayChange::NewCollection { folder, name, sets } => {
+                let collection = self.add_collection(sets, name.as_deref())?;
+                folders.insert(folder.clone(), collection.folder.clone());
+                done.push(Done::Created { file: Library::collection_rel(&collection.folder) });
             }
             PlayChange::FormatSets { folder, sets } => {
-                let before = self.own_text(&Library::format_rel(folder))?;
-                let format = self.set_format_sets_quietly(folder, sets)?;
-                if format.folder != *folder {
-                    folders.insert(folder.clone(), format.folder.clone());
-                    let dir = |folder: &str| format!("{FORMATS_DIR}/{folder}");
-                    done.push(Done::Renamed { from: dir(folder), to: dir(&format.folder) });
+                let texts = |folder: &str| Library::own_rels(folder).map(|file| (self.own_text(&file).ok(), file));
+                let before = texts(folder);
+                let collection = self.set_format_sets_quietly(folder, sets)?;
+                if collection.folder != *folder {
+                    folders.insert(folder.clone(), collection.folder.clone());
+                    let dir = |folder: &str| format!("{COLLECTIONS_DIR}/{folder}");
+                    done.push(Done::Renamed { from: dir(folder), to: dir(&collection.folder) });
                 }
-                let file = Library::format_rel(&format.folder);
-                if self.own_text(&file)? != before {
-                    done.push(Done::Updated { file, before });
+                for ((before, _), (now, file)) in before.into_iter().zip(texts(&collection.folder)) {
+                    match before {
+                        Some(before) if now.as_ref() != Some(&before) => done.push(Done::Updated { file, before }),
+                        _ => {}
+                    }
                 }
             }
             PlayChange::ArchiveDeck { key } => done.push(self.archive_own(&deck_rel(&key_now(folders, key)))?),
@@ -398,7 +403,7 @@ impl Library {
                 let mut key = key_now(folders, key);
                 let (sets, _) = self.sets();
                 let folder = split_key(&key).map(|(folder, _)| folder.to_owned()).unwrap_or_default();
-                let codes = self.format(&folder).map(|format| format.sets).unwrap_or_default();
+                let codes = self.collection(&folder).map(|collection| collection.format.sets).unwrap_or_default();
                 let Ready { before, old, mut new } = self.ready(&sets, &codes, &key, rename.as_deref(), ops)?;
                 let note = if new.flag == old.flag { None } else { new.take_flag_note() };
                 if old == new {
@@ -444,9 +449,11 @@ impl Library {
     /// The library's own file `rel` into the archive.
     fn archive_own(&self, rel: &str) -> Result<Done> {
         self.own_file(rel)?;
-        let name = match (key_of_rel(rel), format_of_rel(rel)) {
+        let name = match (key_of_rel(rel), collection_of_rel(rel)) {
             (Some(key), _) => self.deck_name(&key),
-            (None, Some(folder)) => self.format(folder).map_or_else(|_| folder.to_owned(), |format| format.name),
+            (None, Some(folder)) => {
+                self.collection(folder).map_or_else(|_| folder.to_owned(), |collection| collection.name)
+            }
             (None, None) => rel.to_owned(),
         };
         let entry = match key_of_rel(rel) {
@@ -460,7 +467,7 @@ impl Library {
     /// committing: a changed file has its text from before again, a renamed
     /// one its name, a new one goes to the archive, an archived one comes
     /// back. What it did, as `apply` says it, and a line for each change
-    /// it left (its file gone or renamed since, a new format with other
+    /// it left (its file gone or renamed since, a new collection with other
     /// decks in it by now).
     pub fn undo(&self, done: &[Done]) -> (Vec<Done>, Vec<String>) {
         let (mut undone, mut left) = (Vec::new(), Vec::new());
@@ -488,23 +495,30 @@ impl Library {
             }
             Done::Created { file } => {
                 there(file)?;
-                let Some(folder) = format_of_rel(file) else { return self.archive_own(file) };
-                let dir = self.format_dir(folder);
-                ensure!(files::stems(&dir).is_empty(), "The format {folder} has other decks by now, so it stays");
-                ensure!(!self.is_shared(folder), "The format {folder} is shared on GitHub by now, so it stays");
-                ensure!(!super::busy(&dir), "The format {folder} is syncing, so it stays: try again once it's done");
-                let name = self.format(folder).map_or_else(|_| folder.to_owned(), |format| format.name);
+                let Some(folder) = collection_of_rel(file) else { return self.archive_own(file) };
+                let dir = self.collection_dir(folder);
+                ensure!(files::stems(&dir).is_empty(), "The collection {folder} has other decks by now, so it stays");
+                ensure!(!self.is_shared(folder), "The collection {folder} is shared on GitHub by now, so it stays");
+                ensure!(
+                    !super::busy(&dir),
+                    "The collection {folder} is syncing, so it stays: try again once it's done"
+                );
+                let name = self.collection(folder).map_or_else(|_| folder.to_owned(), |collection| collection.name);
+                let own = Library::own_rels(folder);
+                for other in own.iter().filter(|other| *other != file && self.root.join(other).is_file()) {
+                    self.archive_own(other)?;
+                }
                 let gone = self.archive_own(file)?;
-                self.record(&format!("Delete format {name}"), std::slice::from_ref(file));
+                self.record(&format!("Delete collection {name}"), &own);
                 self.put_aside(folder)?;
                 Ok(gone)
             }
             Done::Renamed { from, to } => {
-                // A deck's file; or a format's folder, by the file in it.
+                // A deck's file; or a collection's folder, by the file in it.
                 let own = |rel: &str| match key_of_rel(rel) {
                     Some(_) => self.own_file(rel),
                     None => {
-                        let file = self.own_file(&format!("{rel}/{FORMAT_FILE}"))?;
+                        let file = self.own_file(&format!("{rel}/{COLLECTION_FILE}"))?;
                         Ok(file.parent().map(PathBuf::from).unwrap_or_default())
                     }
                 };
@@ -529,8 +543,10 @@ impl Library {
                 let entry = entry.with_context(|| format!("{file} isn't in the archive any more"))?;
                 ensure!(entry.original == *file, "{file} isn't that archived file");
                 let (target, _) = self.restore_entry(&archive, &entry)?;
-                if let Some((folder, _)) = key_of_rel(&target).as_deref().and_then(split_key) {
-                    self.ensure_format(folder)?;
+                let deck = key_of_rel(&target);
+                let folder = deck.as_deref().and_then(split_key).map(|(folder, _)| folder);
+                if let Some(folder) = folder.or_else(|| collection_of_rel(&target)) {
+                    self.ensure_collection(folder)?;
                 }
                 Ok(Done::Created { file: target })
             }
@@ -538,15 +554,15 @@ impl Library {
     }
 }
 
-/// `SWE` of `formats/SWE`.
+/// `SWE` of `collections/SWE`.
 fn folder_name(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)
 }
 
-/// The format `folder` gets when it is given `codes`: renamed after its
+/// The collection `folder` gets when it is given `codes`: renamed after its
 /// sets while it is called after them ([`Library::set_format_sets`]).
-pub fn sets_rename(format: &Format, codes: &[String]) -> bool {
-    format.named_after_sets() && super::auto_name(codes) != format.name
+pub fn sets_rename(collection: &Collection, codes: &[String]) -> bool {
+    collection.named_after_sets() && super::auto_name(codes) != collection.name
 }
 
 #[cfg(test)]

@@ -305,8 +305,10 @@ fn on_its_way_as(set: &Yours, cx: &mut Context<MagicSets>) -> &'static str {
 
 impl Render for MagicSets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.offer_name(window, cx);
         // In a low window the list gives way, never the buttons.
         let rest = if self.choose.is_some() { 430. } else { 380. };
+        let rest = if self.name.is_some() { rest + 10. } else { rest };
         self.list_height = (window.viewport_size().height - px(rest)).clamp(px(90.), px(330.));
         let colors = theme::colors(cx);
         let listed: Vec<(SetInfo, usize)> = self.listed(cx).into_iter().map(|(set, has)| (set.clone(), has)).collect();
@@ -384,7 +386,7 @@ impl Render for MagicSets {
             running = running.child(self.render_job(ix, code, say, &state, cx));
         }
         let join = match &self.into {
-            Some(format) => format!("The whole set is added to your sets, and joins {format}."),
+            Some(format) => format!("The whole set is added to your sets, and joins the format of {format}."),
             None if choosing => match editing {
                 true => "New sets are added right away; your decks don't change.".to_owned(),
                 false => "You can start right away; sets download in the background.".to_owned(),
@@ -394,7 +396,7 @@ impl Render for MagicSets {
         let join = total.map_or(join.clone(), |total| format!("{total} {join}"));
         let button = match (choosing, editing) {
             (true, true) => "Save".to_owned(),
-            (true, false) => "Create Format".to_owned(),
+            (true, false) => "Create Collection".to_owned(),
             _ if self.picked.len() > 1 => format!("Add {} Sets", self.picked.len()),
             _ => "Add Set".to_owned(),
         };
@@ -462,6 +464,7 @@ impl Render for MagicSets {
                             .flex_row()
                             .items_center()
                             .child(div().flex_1().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                            .children(self.render_name(cx))
                             .when(self.cards.is_some(), |el| {
                                 el.child(
                                     small_button("magic-all", "All Sets", cx)

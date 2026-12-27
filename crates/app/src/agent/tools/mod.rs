@@ -60,21 +60,21 @@ impl Server {
     }
 
     /// The server for a request in `root`: a set's, or with `play` the Play
-    /// library's, over the format in that folder of it ("": every format).
+    /// library's, over the collection in that folder of it ("": every collection).
     pub fn for_request(root: &Path, play: Option<&str>) -> Option<Self> {
         let server = Self::for_set(root)?;
         Some(match play {
-            Some(format) => server.over_format(root, format),
+            Some(collection) => server.over_collection(root, collection),
             None => server,
         })
     }
 
-    /// This server over a format of the Play library at `library`.
-    pub fn over_format(self, library: &Path, format: &str) -> Self {
+    /// This server over a collection of the Play library at `library`.
+    pub fn over_collection(self, library: &Path, collection: &str) -> Self {
         // slash-ok: a real filesystem path the server opens, not shown.
         let mut args = vec![SUBCOMMAND.into(), "--play".into(), library.display().to_string()];
-        if !format.is_empty() {
-            args.extend(["--format".into(), format.into()]);
+        if !collection.is_empty() {
+            args.extend(["--collection".into(), collection.into()]);
         }
         Self { args, tools: &PLAY_TOOLS, ..self }
     }

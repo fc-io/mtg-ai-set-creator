@@ -1,6 +1,6 @@
 //! Constructed games: two of the library's decks shuffled up and kept in
 //! the library's `games/` ([`crate::game::store`]). The game's pool is the
-//! sets of both decks' formats and every set their cards name. Each seat
+//! sets of both decks' collections and every set their cards name. Each seat
 //! records the deck it played ([`SavedDeck`]: its key), for statistics
 //! afterwards.
 //!
@@ -86,13 +86,13 @@ impl Library {
         at: i64,
     ) -> Result<Game> {
         let (sets, _) = self.sets();
-        let (formats, _) = self.formats();
+        let (collections, _) = self.collections();
         let mut codes: Vec<String> = Vec::new();
         let mut read = Vec::new();
         for seat in &seats {
             let file = self.deck(&seat.deck)?;
-            let format = super::split_key(&seat.deck).and_then(|(folder, _)| formats.get(folder));
-            codes.extend(format.map(|format| format.sets.clone()).unwrap_or_default());
+            let collection = super::split_key(&seat.deck).and_then(|(folder, _)| collections.get(folder));
+            codes.extend(collection.map(|collection| collection.format.sets.clone()).unwrap_or_default());
             codes.extend(super::decks::codes_of(&file));
             read.push(file);
         }

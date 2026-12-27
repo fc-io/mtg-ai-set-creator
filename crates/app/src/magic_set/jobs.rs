@@ -312,7 +312,7 @@ fn cards_of(
         Some(root) if update => Ok((info.clone(), download::update(source, &root, info, progress)?, true)),
         Some(root) => Ok((info.clone(), download::Added { root, notes: Vec::new() }, false)),
         None => {
-            // A set known by its code alone (a format from someone else
+            // A set known by its code alone (a collection from someone else
             // names it): its year is on every card.
             let info = match info.released_at.is_empty() {
                 false => info.clone(),

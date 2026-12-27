@@ -52,7 +52,7 @@ pub fn mnemonic(menu: MenuBar) -> char {
     match menu {
         MenuBar::Play => 'm',
         // File has the f.
-        MenuBar::Format => 'o',
+        MenuBar::Decks => 'o',
         _ => menu.title().chars().next().unwrap_or_default().to_ascii_lowercase(),
     }
 }

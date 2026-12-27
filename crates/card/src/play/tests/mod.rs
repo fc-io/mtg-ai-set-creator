@@ -2,18 +2,20 @@ use super::*;
 use crate::decks::DeckFile;
 use std::path::{Path, PathBuf};
 
+mod collections;
 mod commits;
 mod concurrent;
 mod decks;
 mod folders;
-mod formats;
 mod games;
+mod layout;
 mod migrate;
 mod repos;
 mod reviews;
 mod set_files;
 mod sets;
 mod share;
+mod two_files;
 
 /// A library in a temporary folder, beside which sets can be made.
 fn library() -> (tempfile::TempDir, Library) {
@@ -61,16 +63,16 @@ fn messages(library: &Library) -> Vec<String> {
     library.history().unwrap().log(0, 50).unwrap().into_iter().map(|c| c.entry.message).collect()
 }
 
-/// The messages of the format's own commits, newest first.
+/// The messages of the collection's own commits, newest first.
 fn messages_in(library: &Library, folder: &str) -> Vec<String> {
-    let history = library.format_history(folder).unwrap();
+    let history = library.collection_history(folder).unwrap();
     let log = history.lock().unwrap().log(0, 100).unwrap();
     log.into_iter().map(|commit| commit.entry.message).collect()
 }
 
-/// The files of the format's newest commit, relative to its folder.
+/// The files of the collection's newest commit, relative to its folder.
 fn last_files_in(library: &Library, folder: &str) -> Vec<(char, String)> {
-    let history = library.format_history(folder).unwrap();
+    let history = library.collection_history(folder).unwrap();
     last_files(&history.lock().unwrap())
 }
 
@@ -83,17 +85,17 @@ fn deck(name: &str, main: &[&str]) -> DeckFile {
     DeckFile { main: main.iter().map(|line| line.to_string()).collect(), ..DeckFile::named(name) }
 }
 
-/// Set codes, as a format or pool takes them.
+/// Set codes, as a collection or pool takes them.
 fn codes(list: &[&str]) -> Vec<String> {
     list.iter().map(|code| code.to_string()).collect()
 }
 
-/// A deck's key in the format folder `F`, the tests' usual one.
+/// A deck's key in the collection folder `F`, the tests' usual one.
 fn f(stem: &str) -> String {
     deck_key("F", stem)
 }
 
-/// `formats/F/decks/<stem>.toml`.
+/// `collections/F/decks/<stem>.toml`.
 fn f_rel(stem: &str) -> String {
-    format!("formats/F/decks/{stem}.toml")
+    format!("collections/F/decks/{stem}.toml")
 }

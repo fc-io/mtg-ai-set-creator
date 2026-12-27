@@ -35,7 +35,7 @@ pub(super) enum Plus {
     CreatureType,
     Keyword,
     ArtStyle,
-    /// A format's `decks/` and every folder in it, in Constructed.
+    /// A collection's `decks/` and every folder in it, in Constructed.
     Deck,
 }
 
@@ -475,7 +475,7 @@ impl Workspace {
                     .text_color(colors.text_muted)
                     .justify_between()
                     .child("PROJECT")
-                    .when(self.is_constructed(), |el| el.child(self.render_new_format(cx)))
+                    .when(self.is_constructed(), |el| el.child(self.render_new_collection(cx)))
                     .when(!self.is_constructed(), |el| {
                         el.child(
                             div()
@@ -521,7 +521,7 @@ impl Workspace {
                                                 .child(count.to_string()),
                                         )
                                     })
-                                    // The card filter: a format's is in its Cards overview.
+                                    // The card filter: a collection's is in its Cards overview.
                                     .when(!self.is_constructed(), |el| el.child(self.filter_button(cx))),
                             ),
                         ),
@@ -562,8 +562,8 @@ impl Workspace {
                                 .child("No files match"),
                         )
                     })
-                    .when(self.is_constructed() && self.formats().is_empty(), |el| {
-                        el.child(self.render_no_formats(cx))
+                    .when(self.is_constructed() && self.collections().is_empty(), |el| {
+                        el.child(self.render_no_collections(cx))
                     }),
             )
             .child(

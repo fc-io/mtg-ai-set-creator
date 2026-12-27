@@ -42,7 +42,7 @@ pub enum ReviewKind {
     Rename,
     /// A deleted file brought back from the archive ([`super::archived`]).
     Restore,
-    /// A deck or format of the Play library ([`super::play`]).
+    /// A deck or collection of the Play library ([`super::play`]).
     Deck,
 }
 
@@ -133,7 +133,7 @@ pub enum ReviewAction {
         id: String,
         original: String,
     },
-    /// A deck or format changed ([`super::play::PlayEdit`]), and what the
+    /// A deck or collection changed ([`super::play::PlayEdit`]), and what the
     /// answer asked of it that isn't.
     Play {
         change: card::play::PlayChange,

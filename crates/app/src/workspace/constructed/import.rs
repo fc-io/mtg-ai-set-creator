@@ -33,7 +33,7 @@ pub(in crate::workspace) fn is_deck_list(path: &Path) -> bool {
 }
 
 impl Workspace {
-    /// Opens the import into `folder`: a format's folder, or a folder of
+    /// Opens the import into `folder`: a collection's folder, or a folder of
     /// its decks (`Modern/Aggro`). Pasted, or `file`'s.
     fn show_import(
         &mut self,
@@ -43,22 +43,22 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let (own, dir) = split_key(folder).unwrap_or((folder, ""));
-        let format = self.format(own).cloned().context("Pick a format for the deck first.")?;
-        ensure!(format.error.is_none(), "Fix the format's format.toml first.");
+        let collection = self.collection(own).cloned().context("Pick a collection for the deck first.")?;
+        ensure!(collection.format.error.is_none(), "Fix the collection's format.toml first.");
         let library = self.library().cloned().context("There is no Play library.")?;
         let file = match file {
             Some(path) => Some((path.file_name().unwrap_or_default().to_string_lossy().into_owned(), read_file(path)?)),
             None => None,
         };
         let dir = dir.trim_end_matches('/').to_owned();
-        let dialog = cx.new(|cx| DeckImport::new(library, format, dir, file, window, cx));
+        let dialog = cx.new(|cx| DeckImport::new(library, collection, dir, file, window, cx));
         self._subscriptions.push(cx.subscribe_in(
             &dialog,
             window,
             |this, _, event: &ImportEvent, window, cx| match event {
                 ImportEvent::Create(made) => this.make_imported(made, window, cx),
                 ImportEvent::FindSets(wanted) => {
-                    let folder = this.import_dialog().map(|import| import.read(cx).format_folder().to_owned());
+                    let folder = this.import_dialog().map(|import| import.read(cx).collection_folder().to_owned());
                     this.show_magic_sets(folder, None, wanted.clone(), window, cx);
                 }
                 ImportEvent::Dismiss => this.close_import(window, cx),
@@ -85,7 +85,7 @@ impl Workspace {
         self.constructed.as_ref()?.import.clone()
     }
 
-    /// Create Deck: the format gets the sets the deck needs, then the deck.
+    /// Create Deck: the collection gets the sets the deck needs, then the deck.
     /// Either it is made, or the dialog says why and stays.
     fn make_imported(&mut self, made: &Made, window: &mut Window, cx: &mut Context<Self>) {
         let result = self.imported_deck(made, window, cx);
@@ -108,16 +108,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<(String, Option<Vec<String>>)> {
         let library = self.library().cloned().context("There is no Play library.")?;
-        let before = library.format(&made.format)?.sets;
-        let mut folder = made.format.clone();
+        let before = library.collection(&made.collection)?.format.sets;
+        let mut folder = made.collection.clone();
         for code in &made.sets {
-            folder = self.join_format(&folder, code, window, cx)?;
+            folder = self.join_collection(&folder, code, window, cx)?;
         }
-        if folder != made.format
-            && let (Some(import), Some(format)) = (self.import_dialog(), self.format(&folder).cloned())
+        if folder != made.collection
+            && let (Some(import), Some(collection)) = (self.import_dialog(), self.collection(&folder).cloned())
         {
             // Should the deck not be made, the dialog goes on with it.
-            import.update(cx, |import, cx| import.set_format(format, window, cx));
+            import.update(cx, |import, cx| import.set_collection(collection, window, cx));
         }
         let (key, _) = library.new_deck_from_in(&folder, &made.dir, &made.name, &made.deck)?;
         Ok((key, (!made.sets.is_empty()).then_some(before)))
@@ -141,7 +141,7 @@ impl Workspace {
         self.library_edited(cx);
         self.open_deck(key, window, cx);
         let name = key.rsplit('/').next().unwrap_or(key);
-        let mut notice = format!("Imported {name}. Format ▸ Undo Import takes it back.");
+        let mut notice = format!("Imported {name}. Decks ▸ Undo Import takes it back.");
         for line in left_out.iter().take(3) {
             notice.push_str(&format!(" {line}"));
         }
@@ -208,7 +208,7 @@ impl Workspace {
     }
 
     /// Files from the desktop dropped on the row at `row`: the deck list
-    /// among them, into that folder (a deck's own; a format's `decks/`).
+    /// among them, into that folder (a deck's own; a collection's `decks/`).
     pub(super) fn drop_files_on_row(
         &mut self,
         row: &Path,
@@ -220,7 +220,7 @@ impl Workspace {
         let folder = match (self.deck_key_of(row), self.folder_key_of(row)) {
             (Some(deck), _) => Some(card::play::folder_of(&deck)),
             (None, Some(key)) => Some(key),
-            (None, None) => self.format_of(row),
+            (None, None) => self.collection_of(row),
         };
         let lists: Vec<&PathBuf> = files.iter().filter(|file| is_deck_list(file)).collect();
         match (folder, lists.as_slice()) {
@@ -253,16 +253,21 @@ impl Workspace {
             return Ok(());
         };
         let library = self.library().cloned().context("There is no Play library.")?;
-        let format = library.format(folder)?;
+        let collection = library.collection(folder)?;
         // A set another deck uses by now stays.
-        let used: Vec<String> = card::decks::stems(&library.format_dir(folder))
+        let used: Vec<String> = card::decks::stems(&library.collection_dir(folder))
             .iter()
             .filter_map(|stem| library.deck(&deck_key(folder, stem)).ok())
             .flat_map(|deck| crate::deck_view::deck_codes(&deck))
             .collect();
-        let keep: Vec<String> =
-            format.sets.iter().filter(|code| before.contains(code) || used.contains(code)).cloned().collect();
-        if keep != format.sets && !keep.is_empty() {
+        let keep: Vec<String> = collection
+            .format
+            .sets
+            .iter()
+            .filter(|code| before.contains(code) || used.contains(code))
+            .cloned()
+            .collect();
+        if keep != collection.format.sets && !keep.is_empty() {
             self.set_format_sets(folder, &keep, window, cx)?;
         }
         Ok(())

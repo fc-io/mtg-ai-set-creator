@@ -11,7 +11,7 @@ use crate::agent::apply_files::{Outcome, apply};
 use crate::agent::{AgentAction, AgentReply, check as repair, prompt};
 
 /// Alpha (Bolt, Bear, an Angel and a token), Beta (Owl, its own Bolt) and
-/// Gamma (Wyrm), a format of the first two with the deck Burn.
+/// Gamma (Wyrm), a collection of the first two with the deck Burn.
 pub(crate) fn library() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let set = |name: &str, code: &str, cards: &[(&str, &str)]| {
@@ -51,7 +51,7 @@ pub(crate) fn library() -> (tempfile::TempDir, Library) {
     ];
     let library = Library::open(&dir.path().join("play")).unwrap();
     library.register(&sets).unwrap();
-    library.new_format(&["ALP".into(), "BET".into()], None).unwrap();
+    library.new_collection(&["ALP".into(), "BET".into()], None).unwrap();
     let mut deck = DeckFile::named("Burn");
     deck.main = vec!["4 ALP:bolt".into(), "4 ALP:bear".into()];
     deck.basics.mountain = 52;
@@ -108,7 +108,7 @@ fn cards_are_added_taken_out_set_and_moved_as_one_change() {
     let edits = edits(&reply);
     let [edit] = edits.as_slice() else { panic!("one change for the deck: {edits:?}") };
     assert!(edit.refused.is_empty(), "{:?}", edit.refused);
-    assert_eq!((edit.title.as_str(), edit.file.as_str()), ("Burn", "formats/ALP + BET/decks/Burn.toml"));
+    assert_eq!((edit.title.as_str(), edit.file.as_str()), ("Burn", "collections/ALP + BET/decks/Burn.toml"));
     let line = |field: &str| {
         let change = edit.changes.iter().find(|change| change.field == field);
         let change = change.unwrap_or_else(|| panic!("{field}: {:?}", edit.changes));
@@ -155,25 +155,39 @@ fn decks_are_made_copied_renamed_and_archived() {
 }
 
 #[test]
-fn formats_are_made_from_sets_and_change_them() {
+fn collections_are_made_from_sets_and_change_them() {
     let (_dir, library) = library();
     written(
         &library,
-        r#"{"type": "create_format", "sets": ["Gamma", "alp"], "name": "Big"},
-           {"type": "create_deck", "format": "Big", "name": "Wyrms", "main": ["4 GAM:wyrm"]},
+        r#"{"type": "create_collection", "sets": ["Gamma", "alp"], "name": "Big"},
+           {"type": "create_deck", "collection": "Big", "name": "Wyrms", "main": ["4 GAM:wyrm"]},
            {"type": "set_format_sets", "sets": ["ALP", "BET", "GAM"]},
            {"type": "add_cards", "deck": "Burn", "cards": ["1 Old Wyrm"]}"#,
     );
-    assert_eq!(library.format("Big").unwrap().sets, ["GAM", "ALP"]);
+    assert_eq!(library.collection("Big").unwrap().format.sets, ["GAM", "ALP"]);
     assert_eq!(library.deck("Big/Wyrms").unwrap().main_count(), 4);
     // Still called after its sets, so its folder follows, its decks with it.
     assert_eq!(library.deck("ALP + BET + GAM/Burn").unwrap().count_of(Part::Main, "GAM:wyrm"), 1);
     let reply = parse_reply(
         &context(&library, None),
-        "```actions\n[{\"type\": \"create_format\", \"sets\": [\"NOPE\"]}, {\"type\": \"set_format_sets\", \"format\": \"Big\", \"sets\": []}]\n```",
+        "```actions\n[{\"type\": \"create_collection\", \"sets\": [\"NOPE\"]}, {\"type\": \"set_format_sets\", \"collection\": \"Big\", \"sets\": []}]\n```",
     );
     assert!(reply.actions.is_empty());
     assert!(reply.errors[0].contains("no set NOPE") && reply.errors.len() == 2, "{:?}", reply.errors);
+}
+
+#[test]
+fn a_second_collection_of_the_same_sets_is_numbered_and_old_words_still_read() {
+    let (_dir, library) = library();
+    // The words of answers from before collections were called that.
+    written(
+        &library,
+        r#"{"type": "create_format", "sets": ["ALP", "BET"]},
+           {"type": "create_deck", "format": "ALP + BET 2", "name": "Goblins"}"#,
+    );
+    let second = library.collection("ALP + BET 2").unwrap();
+    assert_eq!((second.name.as_str(), &second.format.sets), ("ALP + BET 2", &vec!["ALP".into(), "BET".into()]));
+    assert!(library.deck("ALP + BET 2/Goblins").is_ok() && library.deck("ALP + BET/Goblins").is_err());
 }
 
 #[test]
@@ -209,7 +223,7 @@ fn a_bad_card_is_left_out_and_the_repair_round_told() {
     apply(library.root(), reply.actions);
     assert_eq!(library.deck(BURN).unwrap().count_of(Part::Main, "BET:owl"), 2);
     let request = repair::repair_request(&check::refused(&items));
-    assert!(request.starts_with(repair::REPAIR_REQUEST) && request.contains("formats/ALP + BET/decks/Burn.toml"));
+    assert!(request.starts_with(repair::REPAIR_REQUEST) && request.contains("collections/ALP + BET/decks/Burn.toml"));
     assert!(request.contains("Lightning Bolt") && request.contains("deck actions"), "{request}");
 }
 
@@ -222,7 +236,7 @@ fn no_answer_names_a_path_or_a_sets_file() {
     let mut actions = Vec::new();
     for deck in [
         "../../Alpha/card/bolt",
-        "formats/ALP + BET/decks/../../../../Alpha/card/bolt.toml",
+        "collections/ALP + BET/decks/../../../../Alpha/card/bolt.toml",
         &absolute,
         "..",
         "sets.toml",
@@ -232,8 +246,8 @@ fn no_answer_names_a_path_or_a_sets_file() {
                 serde_json::json!({"type": kind, "deck": deck, "cards": ["1 BET:owl"], "name": "X", "notes": "X"});
             actions.push(action.to_string());
         }
-        let format = serde_json::json!({"type": "create_deck", "format": deck, "name": "X"});
-        actions.push(format.to_string());
+        let collection = serde_json::json!({"type": "create_deck", "collection": deck, "name": "X"});
+        actions.push(collection.to_string());
     }
     // A set's actions do nothing here.
     for action in [
@@ -242,7 +256,7 @@ fn no_answer_names_a_path_or_a_sets_file() {
         r#"{"type": "create_lore", "path": "x.md", "text": "X"}"#,
         r#"{"type": "delete_print_run", "file": "x"}"#,
         r#"{"type": "delete_deck", "deck": "Burn"}"#,
-        r#"{"type": "delete_format", "format": "ALP + BET"}"#,
+        r#"{"type": "delete_collection", "collection": "ALP + BET"}"#,
     ] {
         actions.push(action.into());
     }
@@ -286,14 +300,14 @@ fn the_check_finds_what_the_answer_brought_and_nothing_old() {
 }
 
 #[test]
-fn a_request_has_the_library_the_deck_and_the_formats_cards() {
+fn a_request_has_the_library_the_deck_and_the_collections_cards() {
     let (_dir, library) = library();
     let mut context = context(&library, Some(BURN));
     let text = prompt::user_prompt(&context, &[], "Is the Night Owl any good here?");
     for part in [
-        "Sets to make formats of: ALP (Alpha), BET (Beta), GAM (Gamma)",
-        "- ALP + BET (the open format): ALP, BET. Decks: Burn (60)",
-        "# The open deck: Burn (format ALP + BET, key ALP + BET/Burn)",
+        "Sets to make collections of: ALP (Alpha), BET (Beta), GAM (Gamma)",
+        "- ALP + BET (the open collection): ALP, BET. Decks: Burn (60)",
+        "# The open deck: Burn (collection ALP + BET, key ALP + BET/Burn)",
         "4 ALP:bolt | Bolt {R} · Instant · Bolt deals 3 damage to any target.",
         "52 Mountain (basic lands)",
         "60 cards: 52 lands, 4 creatures, 4 other spells",
@@ -304,7 +318,7 @@ fn a_request_has_the_library_the_deck_and_the_formats_cards() {
     ] {
         assert!(text.contains(part), "{part} in\n{text}");
     }
-    // No token, no card of a set outside the format, nothing of a set's request.
+    // No token, no card of a set outside the collection, nothing of a set's request.
     for part in ["Goblin", "GAM:wyrm", "set.toml", "art_prompt"] {
         assert!(!text.contains(part), "{part} in\n{text}");
     }
@@ -315,7 +329,7 @@ fn a_request_has_the_library_the_deck_and_the_formats_cards() {
     }];
     let text = prompt::user_prompt(&context, &[], "Hello");
     assert!(
-        text.contains("# Other decks open in tabs\n# Other (format ALP + BET")
+        text.contains("# Other decks open in tabs\n# Other (collection ALP + BET")
             && text.contains("2 BET:owl | Night Owl")
     );
 }
@@ -324,7 +338,7 @@ fn a_request_has_the_library_the_deck_and_the_formats_cards() {
 /// lines stay within the budget: the list goes in its smaller forms, the
 /// deck and the message whole while they fit.
 #[test]
-fn a_big_formats_request_stays_within_the_budget() {
+fn a_big_collections_request_stays_within_the_budget() {
     let rules = "Whenever this creature attacks, draw a card, then discard a card. ".repeat(6);
     let mut cards = std::collections::BTreeMap::new();
     for set in 0..5 {
@@ -335,18 +349,18 @@ fn a_big_formats_request_stays_within_the_budget() {
             cards.insert(format!("S{set}:card_{n}"), Card::from_toml(&text).unwrap());
         }
     }
-    let format = Format {
+    let collection = Collection {
         name: "Big".into(),
         folder: "Big".into(),
-        sets: (0..5).map(|n| format!("S{n}")).collect(),
+        format: card::play::Format::of(&(0..5).map(|n| format!("S{n}")).collect::<Vec<_>>()),
         ..Default::default()
     };
     let mut deck = DeckFile::named("Pile");
     deck.notes = "Long notes. ".repeat(50_000);
     deck.main = (0..500).map(|n| format!("1 S0:card_{n}")).collect();
     let play = PlayContext {
-        formats: vec![format],
-        format: Some("Big".into()),
+        collections: vec![collection],
+        collection: Some("Big".into()),
         open: Some(OpenDeck { key: "Big/Pile".into(), deck }),
         pool: Pool::of(cards).into(),
         ..Default::default()
@@ -363,7 +377,7 @@ fn a_big_formats_request_stays_within_the_budget() {
 }
 
 #[test]
-fn the_tools_look_only_in_the_formats_sets() {
+fn the_tools_look_only_in_the_collections_sets() {
     use crate::agent::tools::calls::{Scope, call_in};
     use crate::agent::tools::server::{answer, scope_of};
     use serde_json::json;
@@ -372,8 +386,9 @@ fn the_tools_look_only_in_the_formats_sets() {
         let root = library.root().display().to_string();
         ["--play".to_owned(), root].into_iter().chain(more.iter().map(|arg| arg.to_string())).collect()
     };
-    let scope = scope_of(&args(&["--format", "ALP + BET"])).unwrap();
-    assert_eq!(scope, Scope::Format { library: library.root().into(), folder: Some("ALP + BET".into()) });
+    let scope = scope_of(&args(&["--collection", "ALP + BET"])).unwrap();
+    assert_eq!(scope_of(&args(&["--format", "ALP + BET"])), Some(scope.clone()), "as it was called");
+    assert_eq!(scope, Scope::Collection { library: library.root().into(), folder: Some("ALP + BET".into()) });
     let found = call_in(&scope, "search_cards", &json!({"text": "bolt"})).unwrap();
     assert!(
         found.contains("ALP:bolt | Bolt") && found.contains("BET:bolt | Bolt") && !found.contains("Goblin"),
@@ -381,7 +396,7 @@ fn the_tools_look_only_in_the_formats_sets() {
     );
     let read = call_in(&scope, "read_card", &json!({"file": "BET:owl"})).unwrap();
     assert!(read.contains("# BET:owl") && read.contains("name = \"Night Owl\""), "{read}");
-    assert!(call_in(&scope, "read_card", &json!({"name": "Old Wyrm"})).is_err(), "not in the format");
+    assert!(call_in(&scope, "read_card", &json!({"name": "Old Wyrm"})).is_err(), "not in the collection");
     let outside = dir.path().join("Gamma/card/wyrm.toml").display().to_string();
     for file in ["GAM:wyrm", "../Gamma/card/wyrm.toml", "../../../Gamma/card/wyrm.toml", outside.as_str(), "sets.toml"]
     {
@@ -396,7 +411,7 @@ fn the_tools_look_only_in_the_formats_sets() {
         answer(&scope, r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scryfall_search"}}"#)
             .unwrap();
     assert!(refused["error"]["message"].as_str().unwrap().contains("Unknown tool"));
-    // Every format's, with none open; never both a set and a library.
+    // Every collection's, with none open; never both a set and a library.
     assert!(call_in(&scope_of(&args(&[])).unwrap(), "read_card", &json!({"name": "Night Owl"})).is_ok());
     assert!(scope_of(&args(&["--set", "/x"])).is_none());
     // Reading changes nothing.
@@ -421,7 +436,7 @@ fn decks_in_folders_are_listed_named_and_made_there() {
     for dir in ["Aggro", "Slow"] {
         library.new_deck_in("ALP + BET", dir, "Red").unwrap();
     }
-    std::fs::create_dir(library.format_dir("ALP + BET").join("decks/Ideas")).unwrap();
+    std::fs::create_dir(library.collection_dir("ALP + BET").join("decks/Ideas")).unwrap();
     let context = PlayContext::of_library(&library, Some("ALP + BET/Burn")).unwrap();
     let text: String = sections(&context, "hi").into_iter().map(|section| section.text).collect();
     assert!(text.contains("Aggro/Red (0), Slow/Red (0)") && text.contains("Folders without decks: Ideas"), "{text}");
@@ -444,7 +459,7 @@ fn decks_in_folders_are_listed_named_and_made_there() {
     ]));
     assert_eq!(
         edits.iter().map(|edit| edit.file.as_str()).collect::<Vec<_>>(),
-        ["formats/ALP + BET/decks/Aggro/Red.toml", "formats/ALP + BET/decks/Slow/Slow Red.toml"],
+        ["collections/ALP + BET/decks/Aggro/Red.toml", "collections/ALP + BET/decks/Slow/Slow Red.toml"],
         "{errors:?}"
     );
     assert!(errors.len() == 1 && errors[0].contains("ALP + BET/Aggro/Red"), "{errors:?}");
@@ -454,7 +469,7 @@ fn decks_in_folders_are_listed_named_and_made_there() {
         {"type": "create_deck", "name": "Red", "folder": "New/One"},
         {"type": "duplicate_deck", "deck": "Aggro/Red", "name": "Redder"},
         {"type": "create_deck", "name": "Out", "folder": "../.."},
-        {"type": "create_deck", "name": "Out", "folder": "formats/ALP/decks"},
+        {"type": "create_deck", "name": "Out", "folder": "collections/ALP/decks"},
         {"type": "create_deck", "name": "Out", "folder": "/tmp"},
     ]));
     assert_eq!(errors.len(), 3, "{errors:?}");

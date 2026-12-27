@@ -1,4 +1,4 @@
-//! Folders of a format's decks, in Constructed's tree: what New Folder…,
+//! Folders of a collection's decks, in Constructed's tree: what New Folder…,
 //! renaming, dragging and Move to Archive do on the Play library, where a
 //! set's tree does them on its files ([`super::super::tree_moves`]). The
 //! rows, menus, fields and drags are the editor's; the changes are
@@ -13,15 +13,15 @@ use super::*;
 
 impl Workspace {
     /// The key of the folder of decks at `path`: `Modern/Aggro`, and
-    /// `Modern/` for a format's `decks/`; none in an editor.
+    /// `Modern/` for a collection's `decks/`; none in an editor.
     pub(in crate::workspace) fn folder_key_of(&self, path: &Path) -> Option<String> {
         folder_key_of_rel(&card::paths::try_rel(self.library()?.root(), path)?)
     }
 
     /// Opens the tree down to the deck or folder `key`.
     pub(super) fn open_folders_of(&mut self, key: &str) {
-        let Some((format, _)) = split_key(key) else { return };
-        self.expanded.extend(self.format_folders(format));
+        let Some((collection, _)) = split_key(key) else { return };
+        self.expanded.extend(self.collection_folders(collection));
         let Some(root) = self.library().map(|library| library.root().to_path_buf()) else { return };
         let mut folder = folder_of(key);
         while !folder.ends_with('/') {
@@ -73,7 +73,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let parent = self.folder_key_of(parent).context("Folders are made among a format's decks.")?;
+        let parent = self.folder_key_of(parent).context("Folders are made among a collection's decks.")?;
         let key = self.folders_library()?.new_folder(&parent, "New Folder")?;
         self.open_folders_of(&key);
         self.save_session(cx);
@@ -87,7 +87,7 @@ impl Workspace {
         if typed.trim().is_empty() {
             return Some("A name can't be empty".into());
         }
-        // A deck's or format's name may be any; its file is named after it.
+        // A deck's or collection's name may be any; its file is named after it.
         let key = self.folder_key_of(path)?;
         self.library()?.folder_renamed(&key, typed).err().map(|err| format!("{err:#}").into())
     }
@@ -102,7 +102,7 @@ impl Workspace {
     }
 
     /// The deck or folder at `from` dropped on the row of `into`: into that
-    /// folder, or a format's `decks/` when the row is the format's or one
+    /// folder, or a collection's `decks/` when the row is the collection's or one
     /// of its files.
     pub(in crate::workspace) fn move_library_row(
         &mut self,
@@ -112,7 +112,7 @@ impl Workspace {
     ) -> Result<()> {
         let into = match self.folder_key_of(into) {
             Some(key) => key,
-            None => deck_key(&self.format_of(into).context("Decks go into a format's decks.")?, ""),
+            None => deck_key(&self.collection_of(into).context("Decks go into a collection's decks.")?, ""),
         };
         let (key, is_dir) = match (self.deck_key_of(from), self.folder_key_of(from)) {
             (Some(key), _) => (key, false),
@@ -143,9 +143,9 @@ impl Workspace {
 
     /// What a folder is called: "Aggro/Red in Modern", "Modern".
     fn folder_name(&self, key: &str) -> String {
-        let (format, dir) = split_key(key).unwrap_or((key, ""));
-        let format = self.format(format).map_or(format, |format| &format.name);
-        if dir.is_empty() { format.to_owned() } else { format!("{dir} in {format}") }
+        let (collection, dir) = split_key(key).unwrap_or((key, ""));
+        let collection = self.collection(collection).map_or(collection, |collection| &collection.name);
+        if dir.is_empty() { collection.to_owned() } else { format!("{dir} in {collection}") }
     }
 
     /// Move to Archive on a folder, once asked.
@@ -173,7 +173,7 @@ impl Workspace {
         self.save_session(cx);
         let name = split_key(&key).map_or(key.as_str(), |(_, dir)| dir);
         self.notice = Some(match entry {
-            Some(_) => format!("Moved {name}/ to the archive (Format ▸ Archive…)").into(),
+            Some(_) => format!("Moved {name}/ to the archive (Decks ▸ Archive…)").into(),
             None => format!("Removed the empty folder {name}/").into(),
         });
         self.library_edited(cx);

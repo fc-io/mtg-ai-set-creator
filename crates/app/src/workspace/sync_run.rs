@@ -7,7 +7,7 @@
 //! watcher. A merge that needs a person opens the Resolve changes tab.
 //! What a sync left out of the app's own `.mtg/` (`sync::app_dir`) is
 //! told in the status bar. A window may sync several folders, Constructed's
-//! formats ([`super::sync_roots`]): each by itself, as a set's.
+//! collections ([`super::sync_roots`]): each by itself, as a set's.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -96,7 +96,7 @@ impl Workspace {
         }
     }
 
-    /// The set or format at `root` opened: its status, and a sync soon if
+    /// The set or collection at `root` opened: its status, and a sync soon if
     /// it's shared.
     pub(super) fn sync_opened(&mut self, root: &Path, cx: &mut Context<Self>) {
         *self.sync_of_mut(root) = SyncState {
@@ -146,7 +146,7 @@ impl Workspace {
     }
 
     /// The set is closing (another opens in the window), or the window with
-    /// its formats: sync what's shared one last time, in the background.
+    /// its collections: sync what's shared one last time, in the background.
     pub(super) fn github_project_closing(&mut self, cx: &mut Context<Self>) {
         for (root, sync) in self.last_syncs(cx) {
             cx.background_spawn(async move {
@@ -273,7 +273,7 @@ impl Workspace {
     /// Takes in the outcome of a sync of the folder at `root`: the status, a
     /// notice, the Resolve tab.
     pub(super) fn sync_finished(&mut self, root: &Path, outcome: Outcome, cx: &mut Context<Self>) {
-        let root = &self.follow_format_name(root, cx);
+        let root = &self.follow_collection_name(root, cx);
         let named = self.sync_name(root).map(|name| format!("{name}: ")).unwrap_or_default();
         self.sync_of_mut(root).problem = None;
         // A notice what came in can't replace (new conflicts).
@@ -370,7 +370,7 @@ impl Workspace {
         !pulled.is_empty()
     }
 
-    /// The cloud's words, color and tooltip: how the set or format at
+    /// The cloud's words, color and tooltip: how the set or collection at
     /// `root` stands with GitHub, with the folders kept on this computer
     /// beside them ([`Self::render_sync_status`]).
     pub(super) fn sync_status_words(&self, root: &Path, cx: &App) -> (String, Hsla, String) {
@@ -465,9 +465,9 @@ impl Workspace {
         (label, color, tip)
     }
 
-    /// The status bar's cloud: how the set, or the format of the active
+    /// The status bar's cloud: how the set, or the collection of the active
     /// tab, stands with GitHub, and what clicking does; in Constructed also
-    /// another format something is wrong with, by its name.
+    /// another collection something is wrong with, by its name.
     pub(super) fn render_sync_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let active = self.sync_root(cx);
         let own = active.as_deref().map(|root| {
@@ -481,7 +481,7 @@ impl Workspace {
             .then(|| div().flex().flex_row().flex_none().gap_1().children(other).children(own).into_any_element())
     }
 
-    /// The first format besides the active tab's that a person has to look
+    /// The first collection besides the active tab's that a person has to look
     /// at: its words with its name, and in the tooltip which others.
     pub(super) fn other_trouble(&self, cx: &App) -> Option<(PathBuf, String, Hsla, String)> {
         let active = self.sync_root(cx);

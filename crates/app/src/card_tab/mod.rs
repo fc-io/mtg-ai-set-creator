@@ -139,7 +139,7 @@ impl Unreadable {
 pub struct CardTab {
     path: PathBuf,
     project: Entity<Project>,
-    /// What Constructed adds to the tab of a deck or a format ([`play`]).
+    /// What Constructed adds to the tab of a deck or a collection ([`play`]).
     play: Option<play::PlayState>,
     editor: Entity<EditorState>,
     /// The last text that parsed, as a card; `None` until one does.
@@ -273,7 +273,7 @@ impl CardTab {
         Self::open_with(path, project, None, window, cx)
     }
 
-    /// [`Self::open`], with `play`'s Preview when it is a deck or a format
+    /// [`Self::open`], with `play`'s Preview when it is a deck or a collection
     /// of the Play library.
     pub fn open_with(
         path: PathBuf,
@@ -411,6 +411,7 @@ impl CardTab {
     pub fn kind(&self) -> TabKind {
         match self.play_tab() {
             Some(PlayTab::Deck(_)) => TabKind::Deck,
+            Some(PlayTab::Collection(_)) => TabKind::Collection,
             Some(PlayTab::Format(_)) => TabKind::Format,
             None => TabKind::of(&self.path),
         }
@@ -498,8 +499,11 @@ impl CardTab {
     pub fn title(&self, cx: &App) -> SharedString {
         match self.play_tab() {
             Some(PlayTab::Deck(deck)) => return deck.read(cx).deck_name().into(),
+            Some(PlayTab::Collection(page)) => {
+                return format!("{} · {}", page.read(cx).collection_name(), card::play::COLLECTION_FILE).into();
+            }
             Some(PlayTab::Format(page)) => {
-                return format!("{} · {}", page.read(cx).format_name(), card::play::FORMAT_FILE).into();
+                return format!("{} · {}", page.read(cx).collection_name(), card::play::FORMAT_FILE).into();
             }
             None => {}
         }

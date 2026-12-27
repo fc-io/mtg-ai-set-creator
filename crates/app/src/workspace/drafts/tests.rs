@@ -276,14 +276,14 @@ fn the_library_commits_its_own_changes(cx: &mut TestAppContext) {
     let (workspace, cx) = open_on(dir.path(), cx);
     let (_, view) = open(&workspace, cx);
     let library = cx.update(|_, cx| view.read(cx).library().cloned()).unwrap();
-    let stem = library.new_deck(&library.new_format(&[], None).unwrap().folder, "Burn").unwrap();
+    let stem = library.new_deck(&library.new_collection(&[], None).unwrap().folder, "Burn").unwrap();
     let mut deck = library.deck(&stem).unwrap();
     deck.basics = card::decks::Basics::from_counts([0, 0, 0, 20, 0]);
     library.save_deck(&stem, &deck).unwrap();
     view.update(cx, |_, cx| cx.emit(DraftEvent::Library));
     settle(cx);
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
-    let history = library.format_history(card::play::split_key(&stem).unwrap().0).unwrap();
+    let history = library.collection_history(card::play::split_key(&stem).unwrap().0).unwrap();
     assert_eq!(history.lock().unwrap().file_log("decks/Burn.toml", 0, 10).unwrap().len(), 2);
 }
 
@@ -355,9 +355,9 @@ fn a_constructed_game_plays_the_librarys_decks_and_is_committed_there(cx: &mut T
     let library = cx.update(|_, cx| view.read(cx).library().cloned()).unwrap();
     // The editor's set was registered.
     assert_eq!(library.sets().0.list().len(), 1);
-    let format = library.new_format(&["TST".to_owned()], None).unwrap().folder;
+    let collection = library.new_collection(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Ann", "Bo"] {
-        let stem = library.new_deck(&format, name).unwrap();
+        let stem = library.new_deck(&collection, name).unwrap();
         let mut deck = library.deck(&stem).unwrap();
         deck.set_count(card::decks::Part::Main, "TST:alpha", 40);
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);

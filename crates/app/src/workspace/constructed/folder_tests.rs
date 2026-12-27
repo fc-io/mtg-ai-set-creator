@@ -1,4 +1,4 @@
-//! Folders of a format's decks in the sidebar, with the mouse as a person
+//! Folders of a collection's decks in the sidebar, with the mouse as a person
 //! uses it: made, renamed, a deck made in one, decks and folders dragged
 //! between them, a card dragged onto a deck in a closed one, archived and
 //! restored; and two decks of one name in two folders, everywhere.
@@ -16,18 +16,18 @@ use gpui_kit::{
 use super::super::Workspace;
 use super::tests::{active, at, click, drag, draw, library, open, overview, preview, rows, search, settle, window};
 
-/// Alpha's format with decks in folders: Aggro (Burn, and Red with a Burn
+/// Alpha's collection with decks in folders: Aggro (Burn, and Red with a Burn
 /// of its own), Control (Wall) and Burn beside them.
 fn nested() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
-    library.new_format(&["ALP".into()], None).unwrap();
+    library.new_collection(&["ALP".into()], None).unwrap();
     for (folder, name) in [("", "Burn"), ("Aggro", "Burn"), ("Aggro/Red", "Sligh"), ("Control", "Wall")] {
         library.new_deck_in("ALP", folder, name).unwrap();
     }
     (dir, library)
 }
 
-/// A point on the tree row of `file` (under `formats/`).
+/// A point on the tree row of `file` (under `collections/`).
 fn row(view: &Entity<Workspace>, file: &str, cx: &mut VisualTestContext) -> Point<Pixels> {
     assert!(rows(view, cx).iter().any(|row| row == file), "no row {file}");
     at(cx, format!("library-row {file}"))
@@ -73,7 +73,7 @@ fn keys(library: &Library) -> Vec<String> {
 
 /// Opens the folders `dirs` of Alpha's decks.
 fn expand(view: &Entity<Workspace>, library: &Library, dirs: &[&str], cx: &mut VisualTestContext) {
-    let decks = library.format_dir("ALP").join("decks");
+    let decks = library.collection_dir("ALP").join("decks");
     view.update(cx, |this, cx| {
         this.expanded.extend(dirs.iter().map(|dir| decks.join(dir)));
         this.refresh_entries_from(cx);
@@ -85,7 +85,7 @@ fn expand(view: &Entity<Workspace>, library: &Library, dirs: &[&str], cx: &mut V
 #[gpui_kit::test]
 fn a_folder_is_made_named_and_gets_a_deck_with_the_mouse(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    library.new_format(&["ALP".into()], None).unwrap();
+    library.new_collection(&["ALP".into()], None).unwrap();
     let (view, cx) = window(cx, &library);
     // Right-click decks ▸ New Folder…: its name to type, as in a set.
     choose(&view, "ALP/decks", NEW_FOLDER, cx);
@@ -139,14 +139,14 @@ fn a_folder_is_made_named_and_gets_a_deck_with_the_mouse(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn decks_and_folders_drag_between_folders_and_formats(cx: &mut TestAppContext) {
+fn decks_and_folders_drag_between_folders_and_collections(cx: &mut TestAppContext) {
     let (_dir, library) = nested();
-    library.new_format(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
+    library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
     let (view, cx) = window(cx, &library);
     expand(&view, &library, &["Aggro", "Aggro/Red", "Control"], cx);
     // Folders first, by name, then the decks, as the editor's.
     assert_eq!(
-        rows(&view, cx)[3..11],
+        rows(&view, cx)[4..12],
         [
             "ALP/decks",
             "ALP/decks/Aggro",
@@ -177,7 +177,7 @@ fn decks_and_folders_drag_between_folders_and_formats(cx: &mut TestAppContext) {
     drag_row(&view, "ALP/decks/Control", "ALP/decks/Aggro", cx);
     assert_eq!(active(&view, cx), "ALP/decks/Aggro/Control/Sligh.toml");
     assert_eq!(library.deck_folders(), ["ALP/Aggro", "ALP/Aggro/Control", "ALP/Aggro/Red"]);
-    // Out onto decks itself, and to another format: onto its row.
+    // Out onto decks itself, and to another collection: onto its row.
     drag_row(&view, "ALP/decks/Aggro/Control", "ALP/decks", cx);
     assert!(library.deck("ALP/Control/Sligh").is_ok());
     drag_row(&view, "ALP/decks/Control", "Both", cx);
@@ -189,7 +189,7 @@ fn decks_and_folders_drag_between_folders_and_formats(cx: &mut TestAppContext) {
     let tab = view.read_with(cx, |this, _| this.active_card_tab().cloned().unwrap());
     view.update(cx, |this, cx| this.sync_history(cx));
     settle(cx);
-    let log = library.format_history("Both").unwrap().lock().unwrap().clone();
+    let log = library.collection_history("Both").unwrap().lock().unwrap().clone();
     let read = log.file_versions(&mut Default::default(), &[("decks/Control/Sligh.toml".to_owned(), 20)]);
     assert!(read[0].log.iter().any(|entry| entry.message == "Create deck Sligh"), "{:?}", read[0].log);
     assert!(tab.read_with(cx, |tab, _| tab.parse_error().is_none()));
@@ -245,7 +245,7 @@ fn a_folder_goes_to_the_archive_and_comes_back(cx: &mut TestAppContext) {
     let shown = rows(&view, cx);
     assert!(!shown.iter().any(|row| row.contains("Aggro")), "{shown:?}");
     view.read_with(cx, |this, _| {
-        assert_eq!((this.archive_count, this.library_counts().as_str()), (1, "1 format · 2 decks"));
+        assert_eq!((this.archive_count, this.library_counts().as_str()), (1, "1 collection · 2 decks"));
         assert!(this.open_deck_view("ALP/Aggro/Burn").is_none(), "its tab closed");
     });
     let entry = library.deleted_decks().remove(0);

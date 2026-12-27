@@ -132,7 +132,7 @@ impl Workspace {
     /// it, which then comes to the front (or another app does: [`Self::open_project`]).
     pub(super) fn switch_to(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = card::platform::canonical_or_same(&root);
-        if self.refuse_format(&root, cx) || (root == self.root(cx) && self.has_set_open()) {
+        if self.refuse_collection(&root, cx) || (root == self.root(cx) && self.has_set_open()) {
             return;
         }
         if let Some((other, _)) = editor_for(&root, Some(&cx.entity()), cx) {
@@ -142,14 +142,14 @@ impl Workspace {
         self.open_project(root, window, cx);
     }
 
-    /// Whether the folder at `root` is a constructed format's, which isn't
+    /// Whether the folder at `root` is a deck collection's, which isn't
     /// opened as a set; says where it goes.
-    fn refuse_format(&mut self, root: &Path, cx: &mut Context<Self>) -> bool {
-        if sync::kind::Kind::of(root) != Some(sync::kind::Kind::Format) {
+    fn refuse_collection(&mut self, root: &Path, cx: &mut Context<Self>) -> bool {
+        if sync::kind::Kind::of(root) != Some(sync::kind::Kind::Collection) {
             return false;
         }
         self.notice = Some(
-            "That folder is a constructed format, not a set: formats are in Play Mode ▸ Constructed, and GitHub ▸ Open \
+            "That folder is a deck collection, not a set: collections are in Play Mode ▸ Constructed, and GitHub ▸ Open \
              from GitHub… puts a shared one there"
                 .into(),
         );
@@ -159,7 +159,7 @@ impl Workspace {
 
     pub(super) fn open_in_new_window(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         let root = card::platform::canonical_or_same(&root);
-        if self.refuse_format(&root, cx) {
+        if self.refuse_collection(&root, cx) {
             return;
         }
         let this = cx.entity();

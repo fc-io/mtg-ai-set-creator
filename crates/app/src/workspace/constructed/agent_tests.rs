@@ -15,10 +15,10 @@ use crate::agent::actions::parse_reply;
 
 const BURN: &str = "ALP + BET/Burn";
 
-/// The format ALP + BET with the deck Burn (4 Bolt, 56 Mountain).
+/// The collection ALP + BET with the deck Burn (4 Bolt, 56 Mountain).
 fn with_deck() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
-    library.new_format(&["ALP".into(), "BET".into()], None).unwrap();
+    library.new_collection(&["ALP".into(), "BET".into()], None).unwrap();
     let mut deck = card::decks::DeckFile::named("Burn");
     deck.main = vec!["4 ALP:bolt".into()];
     deck.basics.mountain = 56;
@@ -67,7 +67,7 @@ fn an_answer_changes_the_open_deck_in_one_step_and_undoes(cx: &mut TestAppContex
     assert_eq!(shown, deck, "the preview follows");
     let log = history(&library);
     assert_eq!(log.len(), steps + 1, "{log:?}");
-    assert_eq!(log[0], ("Agent: updated formats/ALP + BET/decks/Burn.toml".into(), true));
+    assert_eq!(log[0], ("Agent: updated collections/ALP + BET/decks/Burn.toml".into(), true));
     let text = chat(&view, cx);
     assert!(text.contains("Deck: Burn") && text.contains("Main Deck: Bolt: 4 → 3"), "{text}");
     undo(&view, cx);
@@ -111,7 +111,7 @@ fn decks_are_made_renamed_and_archived_with_their_tabs(cx: &mut TestAppContext) 
 }
 
 /// The check finds the deck the answer left short and asks once to fix it;
-/// a card the format doesn't have goes there too.
+/// a card the collection doesn't have goes there too.
 #[gpui_kit::test]
 fn problems_an_answer_brings_get_one_repair_round(cx: &mut TestAppContext) {
     let (_dir, library) = with_deck();
@@ -230,7 +230,7 @@ fn a_question_changes_nothing(cx: &mut TestAppContext) {
     let steps = history(&library);
     ask(&view, "How does it look?", cx);
     let text = chat(&view, cx);
-    assert!(text.contains("format ALP + BET; deck Burn") && text.contains("3 cards"), "{text}");
+    assert!(text.contains("collection ALP + BET; deck Burn") && text.contains("3 cards"), "{text}");
     assert_eq!(history(&library), steps);
     assert!(library.root().join(".mtg/agent/chats").is_dir());
 }

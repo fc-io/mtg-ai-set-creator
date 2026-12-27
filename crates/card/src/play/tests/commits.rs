@@ -3,7 +3,7 @@ use super::*;
 
 /// What another app's git leaves while it works: the index's lock.
 fn index_lock(library: &Library) -> PathBuf {
-    library.format_dir("F").join(".mtg/history.git/index.lock")
+    library.collection_dir("F").join(".mtg/history.git/index.lock")
 }
 
 #[test]

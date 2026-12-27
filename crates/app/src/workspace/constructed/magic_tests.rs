@@ -35,10 +35,10 @@ struct World {
 }
 
 impl World {
-    /// A format of ALP named by hand, and a format still named after it.
+    /// A collection of ALP named by hand, and a collection still named after it.
     fn new(cx: &mut TestAppContext) -> World {
         let (dir, library) = library();
-        library.new_format(&["ALP".into()], Some("Mixed")).unwrap();
+        library.new_collection(&["ALP".into()], Some("Mixed")).unwrap();
         let scryfall = Arc::new(scryfall());
         let (source, sets) = (scryfall.clone(), dir.path().join("sets"));
         cx.update(|cx: &mut App| set_source(source, sets, cx));
@@ -54,8 +54,8 @@ impl World {
         self.library.new_deck_from("Mixed", "Blue", &deck).unwrap().0
     }
 
-    fn format_sets(&self, folder: &str) -> Vec<String> {
-        self.library.format(folder).unwrap().sets
+    fn collection_sets(&self, folder: &str) -> Vec<String> {
+        self.library.collection(folder).unwrap().format.sets
     }
 }
 
@@ -98,7 +98,7 @@ fn a_decks_missing_cards_are_found_ranked_and_linked_when_their_set_comes(cx: &m
     let (view, cx) = window(cx, &world.library);
     open_deck(&view, &key, cx);
     assert!(world.scryfall.asked.lock().unwrap().is_empty(), "nothing is asked before the click");
-    let before = tree(&world.library.format_dir("Mixed"));
+    let before = tree(&world.library.collection_dir("Mixed"));
     click(cx, "find-missing");
     assert!(dialog_open(&view, cx));
     // One set has both: ticked. The odd kinds are tucked away.
@@ -112,7 +112,7 @@ fn a_decks_missing_cards_are_found_ranked_and_linked_when_their_set_comes(cx: &m
     assert_eq!(deck.count_of(card::decks::Part::Main, "ICE:brainstorm"), 4, "{:?}", deck.main);
     assert_eq!(deck.count_of(card::decks::Part::Main, "ICE:dark_ritual"), 2);
     assert_eq!(deck.name_only(), ["\"Nope\""]);
-    assert_eq!(world.format_sets("Mixed"), ["ALP", "ICE"]);
+    assert_eq!(world.collection_sets("Mixed"), ["ALP", "ICE"]);
     assert!(notice(&view, cx).contains("2 names are now its cards"), "{}", notice(&view, cx));
 
     // The open deck draws them at once: no set is missing to it.
@@ -122,12 +122,12 @@ fn a_decks_missing_cards_are_found_ranked_and_linked_when_their_set_comes(cx: &m
     });
     assert_eq!((missing, drawn), (Vec::<String>::new(), true));
 
-    // The set is one of its own, whole, in the sets folder; of the format
+    // The set is one of its own, whole, in the sets folder; of the collection
     // only its format.toml and the deck changed.
     let root = world.sets().join("Ice Age");
     assert_eq!(card::project::card_files(&root).len(), 3);
     assert!(root.join("card art/brainstorm.jpg").is_file());
-    let after = tree(&world.library.format_dir("Mixed"));
+    let after = tree(&world.library.collection_dir("Mixed"));
     let names = |tree: &[(String, String)]| tree.iter().map(|(file, _)| file.clone()).collect::<Vec<_>>();
     assert_eq!(names(&after), names(&before));
     let changed: Vec<&str> =
@@ -136,10 +136,10 @@ fn a_decks_missing_cards_are_found_ranked_and_linked_when_their_set_comes(cx: &m
 }
 
 #[gpui_kit::test]
-fn one_set_serves_every_format_and_outlives_them(cx: &mut TestAppContext) {
+fn one_set_serves_every_collection_and_outlives_them(cx: &mut TestAppContext) {
     let world = World::new(cx);
     let key = world.deck("'4 \"Brainstorm\"', '1 \"Dark Ritual\"'");
-    let other = world.library.new_format(&["BET".into()], Some("Other")).unwrap().folder;
+    let other = world.library.new_collection(&["BET".into()], Some("Other")).unwrap().folder;
     let deck = card::decks::DeckFile::parse("name = 'Second'\nmain = ['3 \"Brainstorm\"']").unwrap();
     let (second, _) = world.library.new_deck_from(&other, "Second", &deck).unwrap();
     let (view, cx) = window(cx, &world.library);
@@ -151,7 +151,7 @@ fn one_set_serves_every_format_and_outlives_them(cx: &mut TestAppContext) {
     let downloads = |world: &World| world.scryfall.searches().iter().filter(|url| url.contains("q=e%3A")).count();
     let once = downloads(&world);
 
-    // The second format gets the one that is here: no download.
+    // The second collection gets the one that is here: no download.
     view.update_in(cx, |this, window, cx| this.close_magic_sets(window, cx));
     open_deck(&view, &second, cx);
     click(cx, "find-missing");
@@ -160,15 +160,15 @@ fn one_set_serves_every_format_and_outlives_them(cx: &mut TestAppContext) {
     click(cx, "magic-set ice");
     click(cx, "magic-add");
     settle(cx);
-    assert_eq!((downloads(&world), world.format_sets(&other)), (once, vec!["BET".to_owned(), "ICE".to_owned()]));
+    assert_eq!((downloads(&world), world.collection_sets(&other)), (once, vec!["BET".to_owned(), "ICE".to_owned()]));
     assert_eq!(world.library.deck(&second).unwrap().main, ["3 ICE:brainstorm"]);
 
-    // Taken off one format, the other renamed and deleted: the set stays.
+    // Taken off one collection, the other renamed and deleted: the set stays.
     view.update_in(cx, |this, window, cx| {
         this.close_magic_sets(window, cx);
         this.set_format_sets(&other, &["BET".to_owned()], window, cx).unwrap();
-        this.rename_format("Mixed", "Renamed", window, cx).unwrap();
-        this.delete_format("Renamed", window, cx).unwrap();
+        this.rename_collection("Mixed", "Renamed", window, cx).unwrap();
+        this.delete_collection("Renamed", window, cx).unwrap();
     });
     settle(cx);
     assert_eq!(tree(&world.sets()), set);
@@ -196,22 +196,22 @@ fn an_import_finds_its_missing_cards_and_undo_takes_the_set_off_again(cx: &mut T
     assert_eq!(rows(&view, cx), said);
     let steps = |world: &World| {
         let all = messages(&world.library);
-        all.into_iter().filter(|step| step.contains("deck") || step.contains("format")).collect::<Vec<_>>()
+        all.into_iter().filter(|step| step.contains("deck") || step.contains("collection")).collect::<Vec<_>>()
     };
     let before = steps(&world);
     click(cx, "magic-add");
     settle(cx);
     view.update_in(cx, |this, window, cx| this.close_magic_sets(window, cx));
-    // The format gets the set with the deck, not before.
-    assert_eq!((world.format_sets("Mixed"), steps(&world)), (vec!["ALP".to_owned()], before));
+    // The collection gets the set with the deck, not before.
+    assert_eq!((world.collection_sets("Mixed"), steps(&world)), (vec!["ALP".to_owned()], before));
     assert!(is_open(&view, cx) && !drawn(cx, "import-find Brainstorm"), "it isn't missing any more");
     assert_eq!(rows(&view, cx), Vec::<String>::new());
     click(cx, "import-create");
     assert_eq!(world.library.deck("Mixed/Blue").unwrap().main, ["4 DMR:brainstorm", "2 ALP:bear"]);
-    assert_eq!(world.format_sets("Mixed"), ["ALP", "DMR"]);
+    assert_eq!(world.collection_sets("Mixed"), ["ALP", "DMR"]);
     cx.dispatch_action(UndoImport);
     settle(cx);
-    assert_eq!((world.format_sets("Mixed"), keys(&world.library)), (vec!["ALP".to_owned()], Vec::new()));
+    assert_eq!((world.collection_sets("Mixed"), keys(&world.library)), (vec!["ALP".to_owned()], Vec::new()));
     assert!(world.sets().join("Dominaria Remastered").is_dir(), "the set stays");
 }
 
@@ -229,7 +229,7 @@ fn declined_or_offline_the_card_stays_a_name(cx: &mut TestAppContext) {
     settle(cx);
     assert!(!dialog_open(&view, cx));
     assert_eq!(world.library.deck(&key).unwrap().main, ["4 \"Brainstorm\""]);
-    assert_eq!((world.format_sets("Mixed"), world.sets().exists()), (vec!["ALP".to_owned()], false));
+    assert_eq!((world.collection_sets("Mixed"), world.sets().exists()), (vec!["ALP".to_owned()], false));
 }
 
 #[gpui_kit::test]
@@ -249,7 +249,7 @@ fn a_set_of_ones_own_with_the_code_is_kept_apart(cx: &mut TestAppContext) {
     settle(cx);
     let added = card::project::load_set(&world.sets().join("Duskmourn")).unwrap();
     assert_eq!((added.code.as_str(), tree(&mine)), ("DSK2", before));
-    assert_eq!(world.format_sets("Mixed"), ["ALP", "DSK2"], "into the format it was opened from");
+    assert_eq!(world.collection_sets("Mixed"), ["ALP", "DSK2"], "into the collection it was opened from");
     let _ = view;
 }
 
@@ -291,13 +291,13 @@ fn a_card_in_another_set_here_or_on_github_is_offered_with_it(cx: &mut TestAppCo
     click(cx, "import-create");
     let deck = world.library.deck("Mixed/Zoo").unwrap();
     assert_eq!(deck.main, ["4 BET:owl", "2 TAL:fox"], "{}", notice(&view, cx));
-    assert_eq!(world.format_sets("Mixed"), ["ALP", "BET", "TAL"]);
+    assert_eq!(world.collection_sets("Mixed"), ["ALP", "BET", "TAL"]);
     assert!(world.scryfall.asked.lock().unwrap().is_empty());
     preview(&view, "Mixed/Zoo", cx);
 }
 
 #[gpui_kit::test]
-fn a_format_says_which_sets_are_magics_and_whoever_opens_it_can_add_them(cx: &mut TestAppContext) {
+fn a_collection_says_which_sets_are_magics_and_whoever_opens_it_can_add_them(cx: &mut TestAppContext) {
     let world = World::new(cx);
     let key = world.deck("'4 \"Brainstorm\"', '1 \"Dark Ritual\"'");
     let (view, cx) = window(cx, &world.library);
@@ -305,21 +305,21 @@ fn a_format_says_which_sets_are_magics_and_whoever_opens_it_can_add_them(cx: &mu
     click(cx, "find-missing");
     click(cx, "magic-add");
     settle(cx);
-    let format = world.library.format("Mixed").unwrap();
-    assert_eq!((format.magic_set("ICE"), format.magic_set("ALP")), (Some("ice"), None));
-    // Sharing the format says that set isn't uploaded; sharing one without
+    let collection = world.library.collection("Mixed").unwrap();
+    assert_eq!((collection.format.magic_set("ICE"), collection.format.magic_set("ALP")), (Some("ice"), None));
+    // Sharing the collection says that set isn't uploaded; sharing one without
     // says nothing.
-    let root = world.library.format_dir("Mixed");
+    let root = world.library.collection_dir("Mixed");
     assert_eq!(view.read_with(cx, |this, _| this.magic_sets_of(&root)), ["Ice Age"]);
-    let other = world.library.new_format(&["BET".into()], Some("Other")).unwrap().folder;
+    let other = world.library.new_collection(&["BET".into()], Some("Other")).unwrap().folder;
     view.update_in(cx, |this, _, cx| this.library_edited(cx));
-    let other = world.library.format_dir(&other);
+    let other = world.library.collection_dir(&other);
     assert_eq!(view.read_with(cx, |this, _| this.magic_sets_of(&other)), Vec::<String>::new());
     // It is still shareable itself: nothing of the set is in it.
     assert!(card::magic_set::check_shareable(&root).is_ok());
 
     // On another computer the set is missing: its banner adds it, by the
-    // code the format's decks name.
+    // code the collection's decks name.
     fs::remove_dir_all(world.sets().join("Ice Age")).unwrap();
     view.update_in(cx, |this, window, cx| {
         this.close_magic_sets(window, cx);
@@ -335,14 +335,14 @@ fn a_format_says_which_sets_are_magics_and_whoever_opens_it_can_add_them(cx: &mu
     assert_eq!(world.library.deck(&key).unwrap().main, ["4 ICE:brainstorm", "1 ICE:dark_ritual"]);
 }
 
-/// Opens New Format's picker by its button.
+/// Opens New Deck Collection's picker by its button.
 fn picker(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
-    click(cx, "tree-new-format");
+    click(cx, "tree-new-collection");
     assert!(drawn(cx, "sets-dialog") && dialog_open(view, cx));
 }
 
 #[gpui_kit::test]
-fn a_format_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppContext) {
+fn a_collection_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppContext) {
     let world = World::new(cx);
     let (view, cx) = window(cx, &world.library);
     picker(&view, cx);
@@ -360,14 +360,14 @@ fn a_format_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppContext)
     // The chips: one taken off again.
     assert!(drawn(cx, "chip BET") && drawn(cx, "chip ice"));
     click(cx, "chip dsk");
-    // Nothing comes yet: the format is there with both sets at once.
+    // Nothing comes yet: the collection is there with both sets at once.
     *world.scryfall.down.lock().unwrap() = Some("Scryfall can't be reached");
     click(cx, "magic-add");
     settle(cx);
     assert!(!dialog_open(&view, cx));
-    assert_eq!(world.format_sets("BET + ICE"), ["BET", "ICE"]);
-    let format = world.library.format("BET + ICE").unwrap();
-    assert_eq!((format.magic_set("ICE"), format.set_name("ICE")), (Some("ice"), Some("Ice Age")));
+    assert_eq!(world.collection_sets("BET + ICE"), ["BET", "ICE"]);
+    let collection = world.library.collection("BET + ICE").unwrap();
+    assert_eq!((collection.format.magic_set("ICE"), collection.format.set_name("ICE")), (Some("ice"), Some("Ice Age")));
     // It lists the one that didn't come as not downloaded, to download.
     let yours = view.read_with(cx, |this, _| this.sets_to_pick(Some("BET + ICE")));
     let gone: Vec<&str> = yours.iter().filter(|set| !set.there).map(|set| set.name.as_str()).collect();
@@ -380,7 +380,7 @@ fn a_format_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppContext)
     assert!(world.sets().join("Ice Age/set.toml").is_file(), "{}", notice(&view, cx));
     let yours = view.read_with(cx, |this, _| this.sets_to_pick(Some("BET + ICE")));
     assert!(yours.iter().all(|set| set.there));
-    assert_eq!(world.format_sets("BET + ICE"), ["BET", "ICE"], "its code is the one it was listed by");
+    assert_eq!(world.collection_sets("BET + ICE"), ["BET", "ICE"], "its code is the one it was listed by");
 }
 
 #[gpui_kit::test]
@@ -441,7 +441,7 @@ fn the_kept_list_shows_at_once_with_its_date_and_offline(cx: &mut TestAppContext
     assert!(drawn(cx, "your-set ALP"));
     cx.simulate_keystrokes("escape");
     settle(cx);
-    assert_eq!(world.library.formats().0.list.len(), 1);
+    assert_eq!(world.library.collections().0.list.len(), 1);
 }
 
 #[gpui_kit::test]
@@ -473,7 +473,7 @@ fn the_pickers_buttons_stay_in_it_in_the_smallest_window(cx: &mut TestAppContext
 fn a_set_on_its_way_offers_no_second_download(cx: &mut TestAppContext) {
     let world = World::new(cx);
     let (view, cx) = window(cx, &world.library);
-    let folder = world.library.new_format(&["ALP".into(), "ICE".into()], Some("Ice")).unwrap().folder;
+    let folder = world.library.new_collection(&["ALP".into(), "ICE".into()], Some("Ice")).unwrap().folder;
     world.library.expect_magic_sets(&folder, &[("ICE".into(), "ice".into(), "Ice Age".into())]).unwrap();
     view.update_in(cx, |this, window, cx| {
         this.library_edited(cx);

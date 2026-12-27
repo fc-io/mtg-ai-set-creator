@@ -195,7 +195,7 @@ fn push_comments(text: &mut String, thread: Option<&Vec<Comment>>) {
     }
 }
 
-/// Whether `path` is a deck of a format of the Play library at `root`.
+/// Whether `path` is a deck of a collection of the Play library at `root`.
 fn is_deck(root: &Path, path: &Path) -> bool {
     let key = card::paths::try_rel(root, path).and_then(|rel| card::play::key_of_rel(&rel));
     key.is_some_and(|key| card::play::split_key(&key).is_some())
@@ -208,7 +208,7 @@ impl Index {
         Index::read(root, super::set_views::with_virtual_rows(root, project::entries(root, &|_| true)))
     }
 
-    /// The set at `root`'s, or the Play library's: its formats and decks,
+    /// The set at `root`'s, or the Play library's: its collections and decks,
     /// found by their file names and their own.
     pub fn of(root: &Path, library: Option<&card::play::Library>) -> Index {
         match library {
@@ -303,7 +303,7 @@ impl Index {
                     None => file_name(path),
                 };
                 let mut text = name.clone();
-                // A format's card overview by the format too.
+                // A collection's card overview by the collection too.
                 if let Some(folder) = super::set_views::format_of_cards(root, path) {
                     text.push('\n');
                     text.push_str(&folder);

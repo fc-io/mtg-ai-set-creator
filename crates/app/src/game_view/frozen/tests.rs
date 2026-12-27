@@ -194,7 +194,7 @@ fn a_constructed_game_draws_each_card_from_its_own_sets_version(cx: &mut TestApp
     let library = card::play::Library::open(library_dir.path()).unwrap();
     let candidate = card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into() };
     library.register(&[candidate]).unwrap();
-    let format = library.new_format(&["TST".to_owned()], None).unwrap().folder;
+    let format = library.new_collection(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Ann", "Bo"] {
         let stem = library.new_deck(&format, name).unwrap();
         let mut deck = library.deck(&stem).unwrap();

@@ -1,4 +1,4 @@
-//! Decks moved from a format to another, each with a repository of its own:
+//! Decks moved from a collection to another, each with a repository of its own:
 //! a step in both, and the deck's past goes along, so that its History goes
 //! on where it is now ([`Library::record_move`]).
 //!
@@ -11,9 +11,9 @@
 //! whole, or (cut short, or when it can't be made) not at all, and then the
 //! deck is recorded where it is as any new file.
 //!
-//! Not into a shared format: a deck's earlier versions in a format of the
+//! Not into a shared collection: a deck's earlier versions in a collection of the
 //! person's own aren't uploaded unasked. They stay in the history of the
-//! format it left.
+//! collection it left.
 
 use std::collections::HashMap;
 
@@ -28,7 +28,7 @@ use crate::history::{DEFAULT_EMAIL, DEFAULT_NAME, History};
 /// that one commit, never on disk.
 const ASIDE: &str = "decks/.moved";
 
-/// A file on its way: its name in the format it left and in the one it
+/// A file on its way: its name in the collection it left and in the one it
 /// goes to.
 type Moving = (String, String);
 
@@ -78,7 +78,7 @@ fn commit(out: &mut Vec<u8>, to: &str, author: &str, committer: &str, message: &
 
 impl Library {
     /// Records files moved from their place to another (paths relative to
-    /// the library), as one step; from one format to another, a step in
+    /// the library), as one step; from one collection to another, a step in
     /// each, with the past of what moved.
     pub(super) fn record_move(&self, message: &str, moves: &[(String, String)]) {
         let across = moves.first().and_then(|(from, to)| Some((place(from)?.0, place(to)?.0)));
@@ -99,8 +99,8 @@ impl Library {
         self.record(message, &touched);
     }
 
-    /// Records the `files` that came into the format `to` from `from`, with
-    /// their past there; nothing in a shared format, which [`Self::record`]
+    /// Records the `files` that came into the collection `to` from `from`, with
+    /// their past there; nothing in a shared collection, which [`Self::record`]
     /// then does as for any file.
     fn bring_past(&self, from: &str, to: &str, files: &[Moving], message: &str) -> Result<()> {
         let _one = super::commit_lock();
@@ -108,13 +108,13 @@ impl Library {
             return Ok(());
         }
         let source = {
-            let history = self.format_history(from)?;
+            let history = self.collection_history(from)?;
             let history = history.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
             history.clone()
         };
         // Old versions still on GitHub: not waited for.
-        ensure!(!source.is_partial(), "the format it left was opened from GitHub");
-        let target = self.format_history(to)?;
+        ensure!(!source.is_partial(), "the collection it left was opened from GitHub");
+        let target = self.collection_history(to)?;
         let target = target.lock().map_err(|_| anyhow::anyhow!("the history is poisoned"))?;
         let Some(head) = target.head()? else { return Ok(()) };
 
@@ -123,7 +123,7 @@ impl Library {
         let mut out = Vec::new();
         let (mut merges, mut aside, mut moved) = (String::new(), Vec::new(), Vec::new());
         for (n, (old, new)) in files.iter().enumerate() {
-            let now = std::fs::read(self.format_dir(to).join(new)).with_context(|| format!("Can't read {new}"))?;
+            let now = std::fs::read(self.collection_dir(to).join(new)).with_context(|| format!("Can't read {new}"))?;
             put(&mut moved, new, Some(&now));
             // Any other file goes without: only a deck's History follows it.
             if !new.ends_with(".toml") {
@@ -153,8 +153,8 @@ impl Library {
         }
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
         let me = format!("{DEFAULT_NAME} <{DEFAULT_EMAIL}> {secs} +0000");
-        let name = self.format(from).map_or_else(|_| from.to_owned(), |format| format.name);
-        commit(&mut out, &joined, &me, &me, &format!("Bring in the earlier versions from format {name}"));
+        let name = self.collection(from).map_or_else(|_| from.to_owned(), |collection| collection.name);
+        commit(&mut out, &joined, &me, &me, &format!("Bring in the earlier versions from collection {name}"));
         out.extend(format!("from {head}\n{merges}").bytes());
         out.extend(aside);
         commit(&mut out, &joined, &me, &me, message);
@@ -162,7 +162,7 @@ impl Library {
         out.extend(b"done\n");
 
         let _at_work = target.at_work();
-        let git_dir = self.format_dir(to).join(crate::history::APP_DIR).join("history.git");
+        let git_dir = self.collection_dir(to).join(crate::history::APP_DIR).join("history.git");
         let result = (|| {
             git(&git_dir, &["fast-import", "--quiet", "--done", "--force"], &out)?;
             // One step: the branch has all of it, or none.

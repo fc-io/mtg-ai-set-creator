@@ -1,30 +1,31 @@
-//! What a shared format needs beside its repository
+//! What a shared collection needs beside its repository
 //! (`crates/sync` shares and syncs it, as a set):
 //!
 //! - Putting one opened from GitHub into the library ([`Library::incoming`],
-//!   [`Library::take_in`]): downloaded beside the formats, looked at, then
+//!   [`Library::take_in`]): downloaded beside the collections, looked at, then
 //!   given a folder of its own name, numbered when another has it; never
 //!   over anything.
 //! - Which sets it means. A deck names a card `SWE:shock`, by the code this
 //!   computer knows its set by, and another computer may have no such set,
 //!   or another set under that code. A code alone can't tell. So a shared
-//!   format says what its sets are called (`[set_names]` in its
+//!   collection says what its sets are called (`[set_names]` in its
 //!   `format.toml`; no addresses), and each computer remembers which set of
 //!   its own is that one (`.mtg/known-sets.toml`, which is never shared):
 //!   the sharer's are, and one of the same name is. A set of another name
 //!   under the code is used, as there is no other, and said
-//!   ([`Format::set_hints`]). Two different sets of the same code and the
+//!   ([`Collection::set_hints`]). Two different sets of the same code and the
 //!   same name can't be told apart.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, bail};
 
-use super::formats::{FORMAT_FILE, folder_for};
+use super::collections::{COLLECTION_FILE, folder_for};
+use super::format::FORMAT_FILE;
 use super::repos::has_own;
-use super::{Format, KnownSet, Library, Sets};
+use super::{Collection, Format, KnownSet, Library, Sets};
 use crate::decks::{DeckFile, Part};
 use crate::history::APP_DIR;
 use crate::project::SET_FILE;
@@ -33,17 +34,17 @@ use crate::project::SET_FILE;
 const NAMES: &str = "set_names";
 /// The table with those that are real Magic sets: their codes at Scryfall,
 /// by their codes here. They are never uploaded
-/// ([`crate::magic_set::check_shareable`]); whoever opens the format can
+/// ([`crate::magic_set::check_shareable`]); whoever opens the collection can
 /// add them from Scryfall too.
 const MAGIC: &str = "magic_sets";
-/// In a format's `.mtg/`: the sets here it means, by code.
+/// In a collection's `.mtg/`: the sets here it means, by code.
 const KNOWN: &str = "known-sets.toml";
-/// Where formats download to, in the library's `.mtg/`.
+/// Where collections download to, in the library's `.mtg/`.
 const INCOMING: &str = "incoming";
 
-/// The sets a format is known to mean here: each code's folder.
-pub(super) fn known_sets(format_dir: &Path) -> BTreeMap<String, PathBuf> {
-    let file = format_dir.join(APP_DIR).join(KNOWN);
+/// The sets a collection is known to mean here: each code's folder.
+pub(super) fn known_sets(collection_dir: &Path) -> BTreeMap<String, PathBuf> {
+    let file = collection_dir.join(APP_DIR).join(KNOWN);
     super::sets::read_bounded(&file).ok().and_then(|text| toml::from_str(&text).ok()).unwrap_or_default()
 }
 
@@ -149,7 +150,7 @@ impl Format {
                 let here = if set.name.trim().is_empty() { "another set" } else { set.name.trim() };
                 let hint = format!(
                     "{code} is {here} on this computer, and {name} in this format: its cards may not be the ones \
-                     meant. If it is the same set, take it off in Edit Sets… and pick it again."
+                     meant. If it is the same set, take it off in Edit Format's Sets… and pick it again."
                 );
                 hints.push((code, hint));
             }
@@ -180,46 +181,48 @@ impl Library {
         Ok(known.context("Play Mode can't use that set.")?.code.clone())
     }
 
-    /// Says of the format's sets `coming`, which are being downloaded, what
+    /// Says of the collection's sets `coming`, which are being downloaded, what
     /// they are: each code with its code at Scryfall and its name.
     pub fn expect_magic_sets(&self, folder: &str, coming: &[(String, String, String)]) -> Result<()> {
-        let mut format = self.format(folder)?;
+        let mut format = self.collection(folder)?.format;
         for (code, scryfall, name) in coming {
             format.expect_magic_set(code, scryfall, name);
         }
-        self.save_format(&format)
+        self.save_format(folder, &format)
     }
 
-    /// Before a format is shared: its `format.toml` says what its sets are
+    /// Before a collection is shared: its `format.toml` says what its sets are
     /// called, and they are known to be the ones here.
     pub fn name_sets(&self, folder: &str) -> Result<()> {
-        let mut format = self.format(folder)?;
-        ensure!(format.error.is_none(), "{FORMAT_FILE} of {} doesn't read: fix it first.", format.name);
+        let mut collection = self.collection(folder)?;
+        collection.reads()?;
         let (sets, _) = self.sets();
+        let format = &mut collection.format;
         let before = format.clone();
         format.name_magic_sets(&sets);
-        if format.name_sets(&sets) || format != before {
-            self.save_format(&format)?;
+        if format.name_sets(&sets) || *format != before {
+            self.save_format(folder, format)?;
         }
-        self.know_sets(folder, &format.sets.clone(), &sets)
+        self.know_sets(folder, &format.sets, &sets)
     }
 
-    /// After a shared format was given other sets: their names too, those
-    /// picked anew known to be the ones here.
-    pub(super) fn sets_changed(&self, format: &mut Format, before: &[String]) -> Result<()> {
+    /// After a shared collection's format was given other sets: their names
+    /// too, those picked anew known to be the ones here.
+    pub(super) fn sets_changed(&self, collection: &mut Collection, before: &[String]) -> Result<()> {
+        let format = &mut collection.format;
         format.name_magic_sets(&self.sets().0);
-        if format.extra.contains_key(NAMES) || self.is_shared(&format.folder) {
+        if format.extra.contains_key(NAMES) || self.is_shared(&collection.folder) {
             let (sets, _) = self.sets();
             format.name_sets(&sets);
             let new: Vec<String> = format.sets.iter().filter(|code| !before.contains(code)).cloned().collect();
-            self.know_sets(&format.folder, &new, &sets)?;
+            self.know_sets(&collection.folder, &new, &sets)?;
         }
         Ok(())
     }
 
-    /// Remembers the sets here with `codes` as the ones the format means.
+    /// Remembers the sets here with `codes` as the ones the collection means.
     fn know_sets(&self, folder: &str, codes: &[String], sets: &Sets) -> Result<()> {
-        let dir = self.format_dir(folder);
+        let dir = self.collection_dir(folder);
         let mut known = known_sets(&dir);
         let before = known.clone();
         for set in codes.iter().filter_map(|code| sets.get(code)) {
@@ -232,10 +235,10 @@ impl Library {
         Ok(())
     }
 
-    /// Remembers, for each shared format, the sets here that are of the
+    /// Remembers, for each shared collection, the sets here that are of the
     /// name it says: they stay the ones it means when renamed later.
     pub fn recognize_sets(&self, sets: &Sets) {
-        for format in self.formats().0.list {
+        for Collection { folder, name, format, .. } in self.collections().0.list {
             let new = |code: &&String| {
                 format.set_name(code).is_some()
                     && !format.known.contains_key(*code)
@@ -243,15 +246,15 @@ impl Library {
             };
             let codes: Vec<String> = format.sets.iter().filter(new).cloned().collect();
             if !codes.is_empty()
-                && let Err(err) = self.know_sets(&format.folder, &codes, sets)
+                && let Err(err) = self.know_sets(&folder, &codes, sets)
             {
-                eprintln!("mtg-ai-set-creator: Play library: the sets of {}: {err:#}", format.name);
+                eprintln!("mtg-ai-set-creator: Play library: the sets of {name}: {err:#}");
             }
         }
     }
 
-    /// A folder, not there yet, to download a format into: on the disk the
-    /// formats are on, out of their sight.
+    /// A folder, not there yet, to download a collection into: on the disk the
+    /// collections are on, out of their sight.
     pub fn incoming(&self) -> Result<PathBuf> {
         let dir = crate::app_dir::real_dir(&self.root, INCOMING)?;
         // Downloads that were cut short long ago.
@@ -266,27 +269,34 @@ impl Library {
         (0..).map(place).find(|place| !place.exists()).context("no place to download to")
     }
 
-    /// Puts the format downloaded to `from` ([`Self::incoming`]) among the
-    /// formats, in a folder after its name, numbered when that is taken
-    /// (nothing is ever written over). Its folder.
+    /// Puts the collection downloaded to `from` ([`Self::incoming`]) among
+    /// the collections, in a folder after its name, numbered when that is
+    /// taken (nothing is ever written over): it goes by the number here and
+    /// by its name for everyone else ([`Collection::written`]). One shared
+    /// before `collection.toml` gets its own, as a commit of its own. Its
+    /// folder.
     pub fn take_in(&self, from: &Path, repository: &str) -> Result<String> {
-        if !from.join(FORMAT_FILE).symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+        let plain = |file: &str| from.join(file).symlink_metadata().is_ok_and(|meta| meta.is_file());
+        if !plain(COLLECTION_FILE) && !plain(FORMAT_FILE) {
             if from.join(SET_FILE).is_file() {
-                bail!("{repository} holds a set, not a format: open it in an editor window.");
+                bail!("{repository} holds a set, not a deck collection: open it in an editor window.");
             }
-            bail!("{repository} has no {FORMAT_FILE}, so it isn't a format.");
+            bail!("{repository} has no {COLLECTION_FILE}, so it isn't a deck collection.");
         }
-        let text = super::sets::read_bounded(&from.join(FORMAT_FILE)).unwrap_or_default();
-        let name = Format::parse(&text, repository.rsplit('/').next().unwrap_or(repository)).name;
+        let called = repository.rsplit('/').next().unwrap_or(repository);
+        let name = Collection::read(from, called).map_or_else(|| called.to_owned(), |collection| collection.name);
+        let name = self.collections().0.free_name(&name, None);
         let folder = folder_for(&name, &self.taken_folders(None));
-        std::fs::rename(from, self.format_dir(&folder)).with_context(|| format!("Can't put the format in {folder}"))?;
+        std::fs::rename(from, self.collection_dir(&folder))
+            .with_context(|| format!("Can't put the collection in {folder}"))?;
+        self.give_file_and_commit(&folder);
         Ok(folder)
     }
 
-    /// The format here that syncs with the repository at `url`.
-    pub fn format_from(&self, url: &str) -> Option<String> {
-        self.formats().0.list.into_iter().map(|format| format.folder).find(|folder| {
-            let dir = self.format_dir(folder);
+    /// The collection here that syncs with the repository at `url`.
+    pub fn collection_from(&self, url: &str) -> Option<String> {
+        self.collections().0.list.into_iter().map(|collection| collection.folder).find(|folder| {
+            let dir = self.collection_dir(folder);
             let origin = (has_own(&dir) && self.is_shared(folder)).then(|| crate::git::origin_url(&dir.join(".git")));
             let same = |origin: &str| {
                 crate::git_safety::same_repository(origin, url)

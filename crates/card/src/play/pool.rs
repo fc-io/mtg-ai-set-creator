@@ -1,7 +1,7 @@
 //! A pool of cards: the cards of some of the sets Play Mode knows (a
-//! format's, [`super::Format::sets`]; or those a game's decks name),
+//! collection's, [`super::Format::sets`]; or those a game's decks name),
 //! frozen as a game keeps them, by the key decks name them with
-//! (`SWE:shock`). A set whose folder is missing adds nothing. A format's
+//! (`SWE:shock`). A set whose folder is missing adds nothing. A collection's
 //! card overview and its decks' previews list [`Pool::iter`];
 //! [`Pool::is_stale`] tells them when to read the pool again.
 

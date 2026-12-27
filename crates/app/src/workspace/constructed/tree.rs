@@ -1,4 +1,4 @@
-//! Constructed's tree, in the editor's sidebar: a folder per format, and
+//! Constructed's tree, in the editor's sidebar: a folder per collection, and
 //! in it its Cards overview, its `format.toml` and its `decks/` with a row
 //! per deck, by the deck's name, its colors and its count, in folders of
 //! any depth. `decks/` and its folders have the "+", right-click menu,
@@ -19,19 +19,21 @@ use super::*;
 use crate::deck_view::area::PoolDrag;
 use crate::theme;
 
-/// The library's rows: each format's folder and, where `open` says so,
+/// The library's rows: each collection's folder and, where `open` says so,
 /// what it holds. Nothing else of the library (`sets.toml`, `games/`) is
 /// listed.
 pub(in crate::workspace) fn library_entries(library: &Library, open: &dyn Fn(&Path) -> bool) -> Vec<Entry> {
     let mut rows = Vec::new();
-    for format in library.formats().0.list {
-        let dir = library.format_dir(&format.folder);
+    for collection in library.collections().0.list {
+        let dir = library.collection_dir(&collection.folder);
         rows.push(Entry { path: dir.clone(), depth: 0, is_dir: true });
         if !open(&dir) {
             continue;
         }
         rows.push(Entry { path: dir.join(crate::cards_view::TAB_FILE), depth: 1, is_dir: false });
-        rows.push(Entry { path: dir.join(card::play::FORMAT_FILE), depth: 1, is_dir: false });
+        for file in [card::play::COLLECTION_FILE, card::play::FORMAT_FILE] {
+            rows.push(Entry { path: dir.join(file), depth: 1, is_dir: false });
+        }
         let decks = dir.join(card::decks::DIR);
         rows.push(Entry { path: decks.clone(), depth: 1, is_dir: true });
         if open(&decks) {
@@ -41,18 +43,18 @@ pub(in crate::workspace) fn library_entries(library: &Library, open: &dyn Fn(&Pa
     rows
 }
 
-/// The folders and decks in the folder `dir` of a format's decks, folders
+/// The folders and decks in the folder `dir` of a collection's decks, folders
 /// first, as the editor lists a set's.
-fn deck_entries(format: &Path, dir: &str, depth: usize, open: &dyn Fn(&Path) -> bool, rows: &mut Vec<Entry>) {
-    for dir in card::decks::dirs(format, dir) {
-        let path = dir.split('/').fold(format.join(card::decks::DIR), |path, part| path.join(part));
+fn deck_entries(collection: &Path, dir: &str, depth: usize, open: &dyn Fn(&Path) -> bool, rows: &mut Vec<Entry>) {
+    for dir in card::decks::dirs(collection, dir) {
+        let path = dir.split('/').fold(collection.join(card::decks::DIR), |path, part| path.join(part));
         rows.push(Entry { path: path.clone(), depth, is_dir: true });
         if open(&path) {
-            deck_entries(format, &dir, depth + 1, open, rows);
+            deck_entries(collection, &dir, depth + 1, open, rows);
         }
     }
-    let decks = card::decks::stems_in(format, dir).into_iter();
-    rows.extend(decks.map(|stem| Entry { path: card::decks::path(format, &stem), depth, is_dir: false }));
+    let decks = card::decks::stems_in(collection, dir).into_iter();
+    rows.extend(decks.map(|stem| Entry { path: card::decks::path(collection, &stem), depth, is_dir: false }));
 }
 
 /// A deck's color, as the set overview draws a color group.
@@ -71,7 +73,7 @@ fn dot(color: card::mana::ManaColor) -> Div {
 /// What a right-click menu's item does.
 type Act = fn(&mut Workspace, &str, &mut Window, &mut Context<Workspace>) -> anyhow::Result<()>;
 
-/// An item that does `act` on `of` (a deck's key, a format's folder), its
+/// An item that does `act` on `of` (a deck's key, a collection's folder), its
 /// error shown in the status bar.
 fn item(this: &WeakEntity<Workspace>, label: impl Into<SharedString>, of: &str, act: Act) -> PopupMenuItem {
     let (this, of) = (this.clone(), of.to_owned());
@@ -96,7 +98,7 @@ fn copies(menu: PopupMenu, this: &WeakEntity<Workspace>, path: &Path) -> PopupMe
 }
 
 impl Workspace {
-    /// Row `ix` of Constructed's tree: a format, its `format.toml`, its
+    /// Row `ix` of Constructed's tree: a collection, its `format.toml`, its
     /// decks folder or a deck (its Cards overview is a
     /// [`super::super::set_views::Virtual`] row, as a set's).
     pub(in crate::workspace) fn render_library_row(
@@ -111,13 +113,18 @@ impl Workspace {
         let path = entry.path.clone();
         let open = frame.query.is_some() || self.expanded.contains(&path);
         let deck = self.deck_key_of(&path);
-        let folder = self.format_of(&path).unwrap_or_default();
-        let is_format = entry.is_dir && entry.depth == 0;
+        let folder = self.collection_of(&path).unwrap_or_default();
+        let is_collection = entry.is_dir && entry.depth == 0;
         let summary = deck.as_deref().and_then(|key| self.deck_summary(key));
-        let format_error = self.format(&folder).and_then(|format| format.error.clone()).filter(|_| is_format);
-        let name = match (&summary, is_format) {
+        let collection_error = self
+            .collection(&folder)
+            .and_then(|collection| collection.problem().map(str::to_owned))
+            .filter(|_| is_collection);
+        let name = match (&summary, is_collection) {
             (Some(deck), _) => deck.name.clone(),
-            (None, true) => self.format(&folder).map_or_else(|| folder.clone(), |format| format.name.clone()),
+            (None, true) => {
+                self.collection(&folder).map_or_else(|| folder.clone(), |collection| collection.name.clone())
+            }
             (None, false) => file_name(&path),
         };
         // The editor's glyphs: a card's for a deck, set.toml's.
@@ -155,7 +162,7 @@ impl Workspace {
             .child(
                 div()
                     .debug_selector({
-                        let rel = card::paths::rel(&frame.root.join(card::play::FORMATS_DIR), &path);
+                        let rel = card::paths::rel(&frame.root.join(card::play::COLLECTIONS_DIR), &path);
                         move || format!("library-row {rel}")
                     })
                     .w(px(12.))
@@ -166,14 +173,14 @@ impl Workspace {
             .child(label);
         // The file's own name, when the row shows another.
         let file = file_name(&path);
-        let tip: Option<SharedString> = match (&format_error, &summary) {
+        let tip: Option<SharedString> = match (&collection_error, &summary) {
             (Some(error), _) => Some(error.clone().into()),
             (_, Some(deck)) => Some(deck.error.clone().unwrap_or(file).into()),
             _ => None,
         };
         let row = row
             .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
-            .when(format_error.is_some(), |el| el.text_color(colors.error));
+            .when(collection_error.is_some(), |el| el.text_color(colors.error));
         let this = cx.entity().downgrade();
         if let Some(key) = deck {
             let flag = self.search.flag(&path);
@@ -186,14 +193,14 @@ impl Workspace {
         if !entry.is_dir {
             return row.context_menu(move |menu, _, _| copies(menu, &this, &path)).into_any_element();
         }
-        if is_format {
+        if is_collection {
             let state = self.sync_of(&path);
             let shared = state.status.shared;
             let on_github = state.remote.as_deref().and_then(sync::setup::github_slug);
             return row
                 .context_menu(move |menu, _, _| {
                     let menu =
-                        github_menu(format_menu(menu, &this, &folder), &this, &folder, shared, on_github.clone());
+                        github_menu(collection_menu(menu, &this, &folder), &this, &folder, shared, on_github.clone());
                     copies(menu, &this, &path)
                 })
                 .into_any_element();
@@ -240,11 +247,11 @@ impl Workspace {
             None => String::new(),
         };
         let dots = summary.map(|deck| deck.colors.iter().map(|color| dot(*color)).collect::<Vec<_>>());
-        let formats: Vec<(String, String)> = self
-            .formats()
+        let collections: Vec<(String, String)> = self
+            .collections()
             .iter()
-            .filter(|format| split_key(&key).is_none_or(|(here, _)| here != format.folder))
-            .map(|format| (format.folder.clone(), format.name.clone()))
+            .filter(|collection| split_key(&key).is_none_or(|(here, _)| here != collection.folder))
+            .map(|collection| (collection.folder.clone(), collection.name.clone()))
             .collect();
         let (selector, drop_key) = (key.clone(), key.clone());
         row.child(
@@ -295,10 +302,10 @@ impl Workspace {
                 .item(item(&this, "Export to Cockatrice (.cod)…", &key, |this, key, window, cx| {
                     this.ask_export_deck(key, window, cx)
                 }));
-            let (to_this, to_key, to) = (this.clone(), key.clone(), formats.clone());
-            let menu = menu.submenu("Move to Format", window, cx, move |menu, _, _| {
+            let (to_this, to_key, to) = (this.clone(), key.clone(), collections.clone());
+            let menu = menu.submenu("Move to Collection", window, cx, move |menu, _, _| {
                 if to.is_empty() {
-                    return menu.item(PopupMenuItem::new("No other format").disabled(true));
+                    return menu.item(PopupMenuItem::new("No other collection").disabled(true));
                 }
                 to.iter().fold(menu, |menu, (folder, name)| {
                     let (this, key, folder) = (to_this.clone(), to_key.clone(), folder.clone());
@@ -336,7 +343,7 @@ impl Workspace {
     }
 
     /// The name `path`'s row is renamed by: a deck's, a folder's of decks,
-    /// or a format's for its folder; none for a row that can't be, and in an editor.
+    /// or a collection's for its folder; none for a row that can't be, and in an editor.
     pub(in crate::workspace) fn library_row_name(&self, path: &Path) -> Option<String> {
         if let Some(key) = self.deck_key_of(path) {
             return Some(self.deck_name(&key));
@@ -344,36 +351,36 @@ impl Workspace {
         if let Some(key) = self.folder_key_of(path) {
             return (!key.ends_with('/')).then(|| card::decks::base_of(&key).to_owned());
         }
-        let folder = self.format_of(path)?;
-        let format = self.format(&folder).filter(|_| *path == self.format_path(&folder))?;
-        Some(format.name.clone())
+        let folder = self.collection_of(path)?;
+        let collection = self.collection(&folder).filter(|_| *path == self.collection_path(&folder))?;
+        Some(collection.name.clone())
     }
 
     /// The sidebar heading's right end, where the editor has Card filters:
-    /// New Format….
-    pub(in crate::workspace) fn render_new_format(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// New Deck Collection….
+    pub(in crate::workspace) fn render_new_collection(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = theme::colors(cx);
         div()
-            .id("tree-new-format")
-            .debug_selector(|| "tree-new-format".into())
+            .id("tree-new-collection")
+            .debug_selector(|| "tree-new-collection".into())
             .cursor_pointer()
             .hover(|el| el.text_color(colors.text))
-            .child("New format +")
-            .on_click(cx.listener(|this, _, window, cx| this.ask_new_format(window, cx)))
+            .child("New collection +")
+            .on_click(cx.listener(|this, _, window, cx| this.ask_new_collection(window, cx)))
     }
 
-    /// Under the search box while the library has no format.
-    pub(in crate::workspace) fn render_no_formats(&self, cx: &App) -> impl IntoElement + use<> {
+    /// Under the search box while the library has no collection.
+    pub(in crate::workspace) fn render_no_collections(&self, cx: &App) -> impl IntoElement + use<> {
         div()
             .px_3()
             .py_2()
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(theme::colors(cx).text_placeholder)
-            .child("No formats yet: New Format… picks the sets a format's decks are built from.")
+            .child("No deck collections yet: New Deck Collection… makes one, and picks the sets its decks may use.")
     }
 }
 
-/// What a format's right-click menu has of GitHub: Share on GitHub…, or
+/// What a collection's right-click menu has of GitHub: Share Deck Collection…, or
 /// what there is to do with a shared one (`on_github`: its `owner/name`).
 fn github_menu(
     menu: PopupMenu,
@@ -387,7 +394,7 @@ fn github_menu(
         let (this, folder) = (this.clone(), folder.to_owned());
         PopupMenuItem::new(label).on_click(move |_, window, cx| {
             this.update(cx, |this, cx| {
-                let root = this.format_path(&folder);
+                let root = this.collection_path(&folder);
                 this.github_dialog_on(mode, Some(&root), window, cx);
             })
             .ok();
@@ -395,10 +402,10 @@ fn github_menu(
     };
     let menu = menu.item(PopupMenuItem::separator());
     if !shared {
-        return menu.item(dialog("Share on GitHub…", Mode::Share));
+        return menu.item(dialog("Share Deck Collection…", Mode::Share));
     }
     let menu = menu.item(item(this, "Sync Now", folder, |this, folder, _, cx| {
-        let root = this.format_path(folder);
+        let root = this.collection_path(folder);
         this.sync_now(&root, cx);
         Ok(())
     }));
@@ -413,8 +420,8 @@ fn github_menu(
     menu.item(dialog("Stop Sharing…", Mode::StopSharing))
 }
 
-/// A format's right-click menu.
-fn format_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) -> PopupMenu {
+/// A collection's right-click menu.
+fn collection_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) -> PopupMenu {
     menu.item(item(this, "New Deck…", folder, |this, folder, window, cx| {
         this.ask_new_deck(folder.to_owned(), window, cx);
         Ok(())
@@ -433,14 +440,16 @@ fn format_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) -> P
     }))
     .item(PopupMenuItem::separator())
     .item(item(this, "Rename…", folder, |this, folder, window, cx| {
-        let path = this.format_path(folder);
+        let path = this.collection_path(folder);
         this.start_rename(path, window, cx);
         Ok(())
     }))
-    .item(item(this, "Edit Sets…", folder, |this, folder, window, cx| {
+    .item(item(this, "Edit Format's Sets…", folder, |this, folder, window, cx| {
         this.ask_format_sets(folder, window, cx);
         Ok(())
     }))
     .item(PopupMenuItem::separator())
-    .item(item(this, "Delete Format", folder, |this, folder, window, cx| this.delete_format(folder, window, cx)))
+    .item(item(this, "Delete Deck Collection", folder, |this, folder, window, cx| {
+        this.delete_collection(folder, window, cx)
+    }))
 }

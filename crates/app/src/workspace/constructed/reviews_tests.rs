@@ -1,6 +1,6 @@
 //! A constructed deck flagged and reviewed as a card is
 //! (`workspace/reviews_tests.rs` has the cards'): the same dialog, Review
-//! view, marks and search, its thread in its format's folder, following
+//! view, marks and search, its thread in its collection's folder, following
 //! the deck, committed with the library, and told to the agent.
 use std::fs;
 use std::path::PathBuf;
@@ -23,11 +23,11 @@ fn anna() -> Author {
     Author { login: Some("anna".into()), name: Some("Anna".into()) }
 }
 
-/// The formats Red (with Burn: 4 Bolt, 56 Mountain) and Blue.
+/// The collections Red (with Burn: 4 Bolt, 56 Mountain) and Blue.
 fn with_burn() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
-    library.new_format(&["ALP".into()], Some("Red")).unwrap();
-    library.new_format(&["BET".into()], Some("Blue")).unwrap();
+    library.new_collection(&["ALP".into()], Some("Red")).unwrap();
+    library.new_collection(&["BET".into()], Some("Blue")).unwrap();
     let mut deck = card::decks::DeckFile::named("Burn");
     deck.main = vec!["4 ALP:bolt".into()];
     deck.basics.mountain = 56;
@@ -61,9 +61,9 @@ fn active(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<CardTa
     view.read_with(cx, |this, _| this.active_card_tab().cloned().expect("a deck's tab"))
 }
 
-/// The newest step of the format Red's own history.
+/// The newest step of the collection Red's own history.
 fn last_step(library: &Library) -> String {
-    let history = library.format_history("Red").unwrap();
+    let history = library.collection_history("Red").unwrap();
     let log = history.lock().unwrap().log(0, 1).unwrap();
     log.into_iter().next().unwrap().entry.message
 }
@@ -104,7 +104,7 @@ fn a_deck_is_flagged_discussed_resolved_and_reopened_as_a_card_is(cx: &mut TestA
     let me = cx.update(|_, cx| crate::workspace::reviews::author(library.root(), cx));
     let first = library.deck_thread(BURN).remove(0);
     assert_eq!((&first.login, &first.name), (&me.login, &me.name));
-    assert!(first.file.starts_with("formats/Red/reviews/Burn/"), "{}", first.file);
+    assert!(first.file.starts_with("collections/Red/reviews/Burn/"), "{}", first.file);
     assert_eq!(last_step(&library), "Flag deck Burn for review");
     assert!(library.pending().unwrap().is_empty());
     // Marked: on the tab, its row, the menus; its TOML and preview follow.
@@ -251,7 +251,7 @@ fn a_decks_thread_follows_it(cx: &mut TestAppContext) {
     view.update(cx, |this, cx| this.move_deck("Red/Fire", "Blue", cx).unwrap());
     settle(cx);
     assert_eq!((says(&library, "Blue/Fire"), shown(&tab, cx)), (vec!["Ours".into()], 1));
-    view.update_in(cx, |this, window, cx| this.rename_format("Blue", "Cold", window, cx).unwrap());
+    view.update_in(cx, |this, window, cx| this.rename_collection("Blue", "Cold", window, cx).unwrap());
     settle(cx);
     assert_eq!((says(&library, "Cold/Fire"), shown(&tab, cx)), (vec!["Ours".into()], 1));
     let copy = view.update_in(cx, |this, window, cx| this.duplicate_deck("Cold/Fire", "Ice", window, cx).unwrap());
@@ -293,7 +293,7 @@ fn the_agent_sees_a_decks_flag_and_comments_and_settles_them(cx: &mut TestAppCon
     assert!(prompt.contains("Burn (60, FLAGGED)"), "{prompt}");
 
     let request = crate::agent::play::flagged::request(&library, &crate::agent::play::flagged::decks(&library));
-    assert!(request.contains("- formats/Red/decks/Burn.toml (Burn): @anna: One bolt too many"), "{request}");
+    assert!(request.contains("- collections/Red/decks/Burn.toml (Burn): @anna: One bolt too many"), "{request}");
     assert!(request.contains("4 ALP:bolt"), "its list goes with it");
     let ask = |message: &str, cx: &mut VisualTestContext| {
         view.update_in(cx, |this, window, cx| this.agent.update(cx, |agent, cx| agent.ask(message, window, cx)));

@@ -102,7 +102,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
         }
     }
-    // In Constructed, only what changes decks and formats is read.
+    // In Constructed, only what changes decks and collections is read.
     if let Some(play) = &context.play {
         super::play::desk::read(play, &actions, &mut reply);
         limit(&mut reply);

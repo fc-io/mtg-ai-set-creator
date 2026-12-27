@@ -19,8 +19,8 @@ pub const BEGIN: &str = "<!-- mtg-ai-set-creator:begin -->";
 pub const END: &str = "<!-- mtg-ai-set-creator:end -->";
 
 const TEMPLATE: &str = include_str!("readme.md");
-/// A shared format's.
-const FORMAT_TEMPLATE: &str = include_str!("readme-format.md");
+/// A shared collection's.
+const COLLECTION_TEMPLATE: &str = include_str!("readme-collection.md");
 
 /// A download of the app's newest release.
 pub struct Download {
@@ -67,12 +67,13 @@ pub fn block(name: &str, code: &str, remote: &str) -> String {
     filled(TEMPLATE, &title, remote)
 }
 
-/// [`block`] of the format `format`: its name, and its sets by code and
+/// [`block`] of the collection `collection`: its name, and its sets by code and
 /// name.
-pub fn format_block(format: &card::play::Format, remote: &str) -> String {
+pub fn collection_block(collection: &card::play::Collection, remote: &str) -> String {
+    let format = &collection.format;
     let sets: Vec<String> = format.sets.iter().map(|code| format!("- {}", format.set_label(code))).collect();
     let sets = if sets.is_empty() { "- None yet".to_owned() } else { sets.join("\n") };
-    filled(&FORMAT_TEMPLATE.replace("{{sets}}", &sets), &format.name, remote)
+    filled(&COLLECTION_TEMPLATE.replace("{{sets}}", &sets), collection.written_name(), remote)
 }
 
 /// `template` with the title and what is known of the app and the
@@ -106,10 +107,10 @@ pub fn replace_block(text: &str, block: &str) -> Option<String> {
 
 /// The block for the set at `root`, shared with `remote`.
 fn block_for(root: &Path, remote: &str) -> String {
-    if Kind::of(root) == Some(Kind::Format) {
+    if Kind::of(root) == Some(Kind::Collection) {
         let folder = root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let text = std::fs::read_to_string(root.join(card::play::FORMAT_FILE)).unwrap_or_default();
-        return format_block(&card::play::Format::parse(&text, &folder), remote);
+        let collection = card::play::Collection::read(root, &folder).unwrap_or_default();
+        return collection_block(&collection, remote);
     }
     let set = card::project::load_set(root).unwrap_or_default();
     let name = match set.name.trim() {

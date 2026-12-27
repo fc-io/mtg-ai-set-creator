@@ -1,5 +1,5 @@
 //! Constructed's file tabs (`workspace/constructed/`): a deck and a
-//! format's `format.toml`, each with a Preview of its own under the same
+//! collection's `format.toml`, each with a Preview of its own under the same
 //! row of views, TOML editor and History as every file tab.
 //!
 //! A deck's file is its preview's ([`DeckView`]), which saves it as it
@@ -14,17 +14,18 @@ use card::decks::DeckFile;
 use gpui_kit::*;
 
 use super::{CardTab, CardView, SaveState, resize, sidebar};
-use crate::constructed_view::FormatPage;
+use crate::constructed_view::{CollectionPage, FormatPage};
 use crate::deck_view::DeckView;
 
 /// What a file tab in Constructed previews.
 #[derive(Clone)]
 pub enum PlayTab {
     Deck(Entity<DeckView>),
+    Collection(Entity<CollectionPage>),
     Format(Entity<FormatPage>),
 }
 
-/// What a deck's or format's tab keeps beside its file.
+/// What a deck's or collection's tab keeps beside its file.
 pub(super) struct PlayState {
     pub(super) tab: PlayTab,
     /// The deck's text as the tab last showed it or made the deck from:
@@ -36,7 +37,7 @@ impl PlayState {
     pub(super) fn new(tab: PlayTab, cx: &App) -> PlayState {
         let text = match &tab {
             PlayTab::Deck(deck) => deck.read(cx).text().unwrap_or_default(),
-            PlayTab::Format(_) => String::new(),
+            PlayTab::Collection(_) | PlayTab::Format(_) => String::new(),
         };
         PlayState { tab, text }
     }
@@ -52,7 +53,7 @@ impl CardTab {
     pub fn deck(&self) -> Option<&Entity<DeckView>> {
         match self.play_tab()? {
             PlayTab::Deck(deck) => Some(deck),
-            PlayTab::Format(_) => None,
+            PlayTab::Collection(_) | PlayTab::Format(_) => None,
         }
     }
 
@@ -63,6 +64,7 @@ impl CardTab {
                 self._subscriptions
                     .push(cx.observe_in(&deck, window, |this, _, window, cx| this.deck_changed(window, cx)))
             }
+            Some(PlayTab::Collection(page)) => self._subscriptions.push(cx.observe(&page, |_, _, cx| cx.notify())),
             Some(PlayTab::Format(page)) => self._subscriptions.push(cx.observe(&page, |_, _, cx| cx.notify())),
             None => {}
         }
@@ -125,6 +127,7 @@ impl CardTab {
                 deck.update(cx, |deck, _| deck.lay_out(f32::from(width), side));
                 div().size_full().child(deck).into_any_element()
             }
+            Some(PlayTab::Collection(page)) => div().size_full().child(page).into_any_element(),
             Some(PlayTab::Format(page)) => div().size_full().child(page).into_any_element(),
             None => div().into_any_element(),
         }

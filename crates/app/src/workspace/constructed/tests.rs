@@ -1,6 +1,6 @@
 //! Constructed in a window: that it is the editor's shell (the same bars,
 //! panels and sizes, the same menus' items, session and search), its
-//! formats and decks in the tree, a format's card overview, dragging its
+//! collections and decks in the tree, a collection's card overview, dragging its
 //! cards onto a deck in the sidebar or into a deck in another pane, a
 //! deck's Preview and TOML in step, renames that open decks follow.
 // Not `super::*`: its `gpui_kit::*` would make `#[test]` gpui's own.
@@ -24,7 +24,7 @@ use crate::deck_view::DeckView;
 
 const BOLT: &str = "name='Bolt'\nmana_cost='{R}'\ntype_line='Instant'\nrarity='common'\ncollector_number='1'";
 
-/// A library knowing Alpha (ALP) and Beta (BET), with no formats.
+/// A library knowing Alpha (ALP) and Beta (BET), with no collections.
 pub(super) fn library() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let set = |name: &str, code: &str, cards: &[(&str, &str)]| {
@@ -102,11 +102,11 @@ pub(super) fn preview(view: &Entity<Workspace>, key: &str, cx: &mut VisualTestCo
     view.read_with(cx, |this, _| this.open_deck_view(key).expect("the deck is open"))
 }
 
-/// The active tab's title-like name: its path under `formats/`.
+/// The active tab's title-like name: its path under `collections/`.
 pub(super) fn active(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
     view.read_with(cx, |this, cx| {
         let path = this.active_path(cx).unwrap();
-        card::paths::rel(&this.library().unwrap().formats_dir(), &path)
+        card::paths::rel(&this.library().unwrap().collections_dir(), &path)
     })
 }
 
@@ -154,8 +154,8 @@ pub(super) fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<
     view.read_with(cx, |this, cx| {
         let query = this.filter_query(cx);
         let (rows, _) = this.visible_entries(query.as_ref());
-        let formats = this.library().unwrap().formats_dir();
-        rows.iter().map(|row| card::paths::rel(&formats, &row.path)).collect()
+        let collections = this.library().unwrap().collections_dir();
+        rows.iter().map(|row| card::paths::rel(&collections, &row.path)).collect()
     })
 }
 
@@ -169,22 +169,24 @@ pub(super) fn search(view: &Entity<Workspace>, words: &str, cx: &mut VisualTestC
 }
 
 #[gpui_kit::test]
-fn the_tree_shows_formats_as_folders_and_the_decks_folders_plus_makes_a_new_deck(cx: &mut TestAppContext) {
+fn the_tree_shows_collections_as_folders_and_the_decks_folders_plus_makes_a_new_deck(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let alpha = library.new_format(&["ALP".into()], None).unwrap();
-    let both = library.new_format(&["ALP".into(), "BET".into()], None).unwrap();
+    let alpha = library.new_collection(&["ALP".into()], None).unwrap();
+    let both = library.new_collection(&["ALP".into(), "BET".into()], None).unwrap();
     library.new_deck(&both.folder, "Birds").unwrap();
     let (view, cx) = window(cx, &library);
-    // Each format: its card overview, its format.toml and its decks folder.
+    // Each collection: its card overview, its format.toml and its decks folder.
     assert_eq!(
         rows(&view, cx),
         [
             "ALP",
             "ALP/.mtg/cards",
+            "ALP/collection.toml",
             "ALP/format.toml",
             "ALP/decks",
             "ALP + BET",
             "ALP + BET/.mtg/cards",
+            "ALP + BET/collection.toml",
             "ALP + BET/format.toml",
             "ALP + BET/decks",
             "ALP + BET/decks/Birds.toml",
@@ -205,17 +207,17 @@ fn the_tree_shows_formats_as_folders_and_the_decks_folders_plus_makes_a_new_deck
     at(cx, "deck-row ALP/Burn".to_owned());
     assert_eq!(active(&view, cx), "ALP/decks/Burn.toml");
     // A click on a folder folds it, as the editor's.
-    let decks = library.format_dir("ALP").join("decks");
+    let decks = library.collection_dir("ALP").join("decks");
     view.update_in(cx, |this, window, cx| this.click_row(decks, true, 1, window, cx));
     draw(cx);
     assert!(cx.debug_bounds("deck-row ALP/Burn").is_none());
 }
 
 #[gpui_kit::test]
-fn the_search_finds_decks_by_name_and_file_and_formats(cx: &mut TestAppContext) {
+fn the_search_finds_decks_by_name_and_file_and_collections(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let alpha = library.new_format(&["ALP".into()], None).unwrap();
-    library.new_format(&["BET".into()], Some("Birds")).unwrap();
+    let alpha = library.new_collection(&["ALP".into()], None).unwrap();
+    library.new_collection(&["BET".into()], Some("Birds")).unwrap();
     let key = library.new_deck(&alpha.folder, "Red Rush").unwrap();
     library.new_deck(&alpha.folder, "Bears").unwrap();
     // A deck named otherwise than its file.
@@ -228,10 +230,10 @@ fn the_search_finds_decks_by_name_and_file_and_formats(cx: &mut TestAppContext) 
     assert_eq!(search(&view, "sligh", cx), found, "by its name");
     at(cx, format!("deck-row {key}"));
     assert_eq!(search(&view, "red rush", cx), found, "by its file's");
-    // A format: its cards and its format.toml, not every deck in it.
-    assert_eq!(search(&view, "birds", cx), ["Birds", "Birds/.mtg/cards", "Birds/format.toml"]);
+    // A collection: its cards and the file with its name, not every deck in it.
+    assert_eq!(search(&view, "birds", cx), ["Birds", "Birds/.mtg/cards", "Birds/collection.toml"]);
     assert!(search(&view, "nothing here", cx).is_empty());
-    assert_eq!(search(&view, "", cx).len(), 10);
+    assert_eq!(search(&view, "", cx).len(), 12);
     // Go to File… lists them with the editor's ranking.
     view.update(cx, |this, cx| {
         let project = this.project.read(cx);
@@ -240,49 +242,49 @@ fn the_search_finds_decks_by_name_and_file_and_formats(cx: &mut TestAppContext) 
         let sligh = items.iter().position(|item| item.label == "Sligh").unwrap();
         assert_eq!(items[sligh].keys, "Deck");
         assert!(paths[sligh].ends_with(&file));
-        assert!(items.iter().any(|item| item.label == "Birds" && item.keys == "Format"));
+        assert!(items.iter().any(|item| item.label == "Birds" && item.keys == "Collection"));
         assert!(items.iter().any(|item| item.label == "Birds · Cards overview"));
     });
 }
 
 #[gpui_kit::test]
-fn new_format_picks_sets_and_is_named_after_them(cx: &mut TestAppContext) {
+fn new_collection_picks_sets_and_is_named_after_them(cx: &mut TestAppContext) {
     let (_dir, library) = library();
     let (view, cx) = window(cx, &library);
-    click(cx, "tree-new-format".to_owned());
+    click(cx, "tree-new-collection".to_owned());
     at(cx, "sets-dialog".to_owned());
     // Escape closes it.
     cx.simulate_keystrokes("escape");
     draw(cx);
     assert!(cx.debug_bounds("sets-dialog").is_none());
     view.update_in(cx, |this, window, cx| {
-        this.new_format(&["BET".to_owned(), "ALP".to_owned()], None, window, cx).unwrap();
+        this.new_collection(&["BET".to_owned(), "ALP".to_owned()], None, window, cx).unwrap();
     });
     settle(cx);
-    assert_eq!(library.formats().0.list[0].name, "BET + ALP");
-    assert!(library.format_dir("BET + ALP").join("format.toml").is_file());
+    assert_eq!(library.collections().0.list[0].name, "BET + ALP");
+    assert!(library.collection_dir("BET + ALP").join("format.toml").is_file());
     // Its overview opened.
     assert_eq!(active(&view, cx), "BET + ALP/.mtg/cards");
     // Renamed in its row, as a file is: the folder and the tab follow.
-    let row = library.format_dir("BET + ALP");
+    let row = library.collection_dir("BET + ALP");
     view.update_in(cx, |this, window, cx| this.start_rename(row, window, cx));
     draw(cx);
     at(cx, "tree-rename-field".to_owned());
     cx.simulate_input("Birds and Bolts");
     cx.simulate_keystrokes("enter");
     settle(cx);
-    assert!(library.format_dir("Birds and Bolts").join("format.toml").is_file());
-    assert!(!library.format_dir("BET + ALP").exists());
+    assert!(library.collection_dir("Birds and Bolts").join("format.toml").is_file());
+    assert!(!library.collection_dir("BET + ALP").exists());
     assert_eq!(active(&view, cx), "Birds and Bolts/.mtg/cards");
     assert_eq!(rows(&view, cx)[0], "Birds and Bolts");
-    assert_eq!(rows(&view, cx).len(), 4, "still open");
+    assert_eq!(rows(&view, cx).len(), 5, "still open");
 }
 
 #[gpui_kit::test]
-fn each_format_has_a_card_overview_of_its_own_sets_cards(cx: &mut TestAppContext) {
+fn each_collection_has_a_card_overview_of_its_own_sets_cards(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    library.new_format(&["ALP".into()], None).unwrap();
-    library.new_format(&["BET".into(), "ALP".into()], Some("Both")).unwrap();
+    library.new_collection(&["ALP".into()], None).unwrap();
+    library.new_collection(&["BET".into(), "ALP".into()], Some("Both")).unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_format_cards("ALP", window, cx));
     settle(cx);
@@ -293,7 +295,7 @@ fn each_format_has_a_card_overview_of_its_own_sets_cards(cx: &mut TestAppContext
     // The grid draws a tile per card.
     at(cx, "format-card ALP:bolt".to_owned());
     at(cx, "format-card ALP:bear".to_owned());
-    // The other format's overview: its own cards, its sets' order.
+    // The other collection's overview: its own cards, its sets' order.
     view.update_in(cx, |this, window, cx| this.open_format_cards("Both", window, cx));
     settle(cx);
     let both = overview(&view, "Both", cx);
@@ -310,8 +312,8 @@ fn each_format_has_a_card_overview_of_its_own_sets_cards(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_card_dragged_from_the_overview_onto_a_deck_in_the_sidebar_joins_its_main_deck(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_format_cards("ALP", window, cx));
     settle(cx);
@@ -328,14 +330,14 @@ fn a_card_dragged_from_the_overview_onto_a_deck_in_the_sidebar_joins_its_main_de
 #[gpui_kit::test]
 fn the_overviews_decks_menu_adds_a_card_to_the_section_chosen(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let burn = library.new_deck(&format.folder, "Burn").unwrap();
-    library.new_deck(&format.folder, "Green").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let burn = library.new_deck(&collection.folder, "Burn").unwrap();
+    library.new_deck(&collection.folder, "Green").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_format_cards("ALP", window, cx));
     settle(cx);
     let cards = overview(&view, "ALP", cx);
-    // Decks ▸ each deck of the format ▸ its three sections.
+    // Decks ▸ each deck of the collection ▸ its three sections.
     let decks = cards.read_with(cx, |o, _| o.menu_decks());
     assert_eq!(decks.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>(), ["Burn", "Green"]);
     for part in Part::ALL {
@@ -356,10 +358,10 @@ fn the_overviews_decks_menu_adds_a_card_to_the_section_chosen(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_deck_beside_its_overview_in_a_split_takes_cards_dragged_into_a_section(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
-    // The deck in one tab, its format's overview in a split beside it, by
+    // The deck in one tab, its collection's overview in a split beside it, by
     // the editor's own split.
     view.update_in(cx, |this, window, cx| {
         this.right_open = false;
@@ -405,8 +407,8 @@ fn a_deck_beside_its_overview_in_a_split_takes_cards_dragged_into_a_section(cx: 
 #[gpui_kit::test]
 fn a_deck_in_two_panes_is_one_deck(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| {
         this.open_deck(&key, window, cx);
@@ -438,8 +440,8 @@ fn a_deck_in_two_panes_is_one_deck(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn renaming_or_moving_a_deck_keeps_its_open_tab_on_it(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let alpha = library.new_format(&["ALP".into()], None).unwrap();
-    let both = library.new_format(&["ALP".into(), "BET".into()], None).unwrap();
+    let alpha = library.new_collection(&["ALP".into()], None).unwrap();
+    let both = library.new_collection(&["ALP".into(), "BET".into()], None).unwrap();
     let key = library.new_deck(&alpha.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
@@ -452,8 +454,8 @@ fn renaming_or_moving_a_deck_keeps_its_open_tab_on_it(cx: &mut TestAppContext) {
     assert_eq!(library.deck("ALP/Sligh").unwrap().count_of(Part::Main, "ALP:bolt"), 1, "saved before the rename");
     view.update(cx, |this, cx| this.move_deck("ALP/Sligh", &both.folder, cx).unwrap());
     assert_eq!(shown(cx), "ALP + BET/Sligh");
-    // The format renamed: its folder, and the deck's key, follow.
-    view.update_in(cx, |this, window, cx| this.rename_format("ALP + BET", "Mixed", window, cx).unwrap());
+    // The collection renamed: its folder, and the deck's key, follow.
+    view.update_in(cx, |this, window, cx| this.rename_collection("ALP + BET", "Mixed", window, cx).unwrap());
     settle(cx);
     assert_eq!((shown(cx).as_str(), active(&view, cx).as_str()), ("Mixed/Sligh", "Mixed/decks/Sligh.toml"));
     at(cx, "deck-row Mixed/Sligh".to_owned());
@@ -480,10 +482,10 @@ fn renaming_or_moving_a_deck_keeps_its_open_tab_on_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_card_outside_the_formats_sets_is_flagged(cx: &mut TestAppContext) {
+fn a_card_outside_the_collections_sets_is_flagged(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Mixed").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Mixed").unwrap();
     let mut deck = library.deck(&key).unwrap();
     deck.main = vec!["4 ALP:bolt".into(), "2 BET:owl".into()];
     library.save_deck(&key, &deck).unwrap();
@@ -495,11 +497,11 @@ fn a_card_outside_the_formats_sets_is_flagged(cx: &mut TestAppContext) {
     assert_eq!(facts.illegal.len(), 1);
     assert_eq!(
         facts.illegal[0].message,
-        "Owl (BET:owl) in Main Deck isn't legal in ALP: BET isn't one of its sets (ALP)."
+        "Owl (BET:owl) in Main Deck isn't legal in ALP: BET isn't one of its format's sets (ALP)."
     );
     // Its card still draws (from its own set) and the deck still plays.
     deck.read_with(cx, |p, _| assert!(p.pool.get("BET:owl").is_some()));
-    // Given the set, the format allows it.
+    // Given the set, the collection allows it.
     view.update_in(cx, |this, window, cx| {
         this.set_format_sets("ALP", &["ALP".into(), "BET".into()], window, cx).unwrap()
     });
@@ -512,8 +514,8 @@ fn a_card_outside_the_formats_sets_is_flagged(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_sub_tabs_switch_and_a_decks_toml_and_preview_stay_in_step(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
     settle(cx);
@@ -569,7 +571,7 @@ fn the_sub_tabs_switch_and_a_decks_toml_and_preview_stay_in_step(cx: &mut TestAp
 #[gpui_kit::test]
 fn a_format_file_has_its_preview_and_its_toml(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    library.new_format(&["ALP".into()], None).unwrap();
+    library.new_collection(&["ALP".into()], None).unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_format_file("ALP", window, cx));
     settle(cx);
@@ -588,20 +590,106 @@ fn a_format_file_has_its_preview_and_its_toml(cx: &mut TestAppContext) {
     assert_eq!(active(&view, cx), "ALP + BET/format.toml");
     assert!(tab.read_with(cx, |tab, cx| tab.shown_text(cx)).contains("BET"));
     // And the TOML saves itself, as any file of the editor's.
-    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx)).replace("ALP + BET", "Two Sets");
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx)).replace("    \"BET\",\n", "");
     tab.update_in(cx, |tab, window, cx| tab.set_text(&text, window, cx));
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     settle(cx);
-    assert_eq!(library.format("ALP + BET").unwrap().name, "Two Sets");
+    let collection = library.collection("ALP + BET").unwrap();
+    assert_eq!((collection.name.as_str(), &collection.format.sets), ("ALP + BET", &vec!["ALP".to_owned()]));
+}
+
+#[gpui_kit::test]
+fn a_collection_file_is_a_page_whose_name_renames_the_folder(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    library.new_collection(&["ALP".into()], None).unwrap();
+    library.new_deck("ALP", "Burn").unwrap();
+    let (view, cx) = window(cx, &library);
+    // From its row in the sidebar, above format.toml.
+    let listed = rows(&view, cx);
+    assert_eq!(listed[..5], ["ALP", "ALP/.mtg/cards", "ALP/collection.toml", "ALP/format.toml", "ALP/decks"]);
+    click(cx, "library-row ALP/collection.toml".to_owned());
+    settle(cx);
+    let tab = view.read_with(cx, |this, _| this.active_card_tab().cloned().unwrap());
+    assert_eq!(tab.read_with(cx, |tab, cx| tab.title(cx).to_string()), "ALP · collection.toml");
+    assert_eq!(tab.read_with(cx, |tab, _| tab.view()), CardView::Preview);
+    // Typed over, and Enter.
+    click(cx, "collection-page-name".to_owned());
+    cx.simulate_keystrokes("secondary-a");
+    cx.simulate_input("Mono Red");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert_eq!(active(&view, cx), "Mono Red/collection.toml");
+    assert_eq!(library.collection("Mono Red").unwrap().name, "Mono Red");
+    assert!(library.deck("Mono Red/Burn").is_ok() && library.collection("ALP").is_err());
+    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
+    assert!(text.contains("name = \"Mono Red\"") && !text.contains("sets ="), "{text}");
+    // What its TOML has beside the name stays through a rename.
+    let own = text.replace("name =", "theme = \"dark\"\nname =");
+    tab.update_in(cx, |tab, window, cx| tab.set_text(&own, window, cx));
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    settle(cx);
+    view.update_in(cx, |this, window, cx| this.rename_collection("Mono Red", "Red", window, cx).unwrap());
+    settle(cx);
+    let kept = std::fs::read_to_string(library.collection_dir("Red").join("collection.toml")).unwrap();
+    assert!(kept.contains("theme = \"dark\"") && kept.contains("name = \"Red\""), "{kept}");
+    // To a name another has: numbered, and said.
+    library.new_collection(&["BET".into()], Some("Blue")).unwrap();
+    view.update_in(cx, |this, window, cx| this.rename_collection("Red", "Blue", window, cx).unwrap());
+    settle(cx);
+    assert_eq!(library.collection("Blue 2").unwrap().name, "Blue 2");
+    assert_eq!(super::import_tests::notice(&view, cx), "Another collection is called Blue, so this one is Blue 2");
+}
+
+#[gpui_kit::test]
+fn a_new_collection_is_offered_a_name_that_can_be_typed_over(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    library.new_collection(&["ALP".into()], None).unwrap();
+    let (view, cx) = window(cx, &library);
+    let offered = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |this, cx| this.magic_dialog().unwrap().read(cx).name_shown(cx))
+    };
+    click(cx, "tree-new-collection".to_owned());
+    settle(cx);
+    assert_eq!(offered(cx), "", "nothing to name it after yet");
+    click(cx, "your-set ALP".to_owned());
+    assert_eq!(offered(cx), "ALP 2", "the first has the name");
+    click(cx, "your-set BET".to_owned());
+    assert_eq!(offered(cx), "ALP + BET");
+    // Typed, it stays whatever is picked.
+    click(cx, "collection-name".to_owned());
+    cx.simulate_keystrokes("secondary-a");
+    cx.simulate_input("Mine");
+    click(cx, "your-set BET".to_owned());
+    assert_eq!(offered(cx), "Mine");
+    click(cx, "collection-name".to_owned());
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert!(cx.debug_bounds("sets-dialog").is_none());
+    let mine = library.collection("Mine").unwrap();
+    assert_eq!((mine.name.as_str(), &mine.format.sets), ("Mine", &vec!["ALP".to_owned()]));
+    // The name offered, taken as it is; and Escape makes nothing.
+    click(cx, "tree-new-collection".to_owned());
+    settle(cx);
+    click(cx, "your-set ALP".to_owned());
+    click(cx, "magic-add".to_owned());
+    settle(cx);
+    assert_eq!(library.collection("ALP 2").unwrap().name, "ALP 2");
+    click(cx, "tree-new-collection".to_owned());
+    settle(cx);
+    click(cx, "collection-name".to_owned());
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(cx.debug_bounds("sets-dialog").is_none());
+    assert_eq!(library.collections().0.list.len(), 3);
 }
 
 #[gpui_kit::test]
 fn the_view_menu_acts_on_a_deck_tab(cx: &mut TestAppContext) {
     use super::super::*;
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let burn = library.new_deck(&format.folder, "Burn").unwrap();
-    let bears = library.new_deck(&format.folder, "Bears").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let burn = library.new_deck(&collection.folder, "Burn").unwrap();
+    let bears = library.new_deck(&collection.folder, "Bears").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| {
         this.open_deck(&burn, window, cx);
@@ -671,15 +759,15 @@ fn the_view_menu_acts_on_a_deck_tab(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
     settle(cx);
     let state = view.read_with(cx, |this, cx| this.menu_state(cx));
     let dump = crate::menus::dump(&state);
     let titles: Vec<&str> = dump.lines().filter(|line| !line.starts_with(' ')).skip(1).collect();
-    assert_eq!(titles, ["File", "Edit", "View", "Format", "GitHub", "Play Mode", "Window", "Help"]);
+    assert_eq!(titles, ["File", "Edit", "View", "Decks", "GitHub", "Play Mode", "Window", "Help"]);
     let menu = |title: &str| {
         let lines = dump.lines().skip_while(|line| *line != title).skip(1);
         lines.take_while(|line| line.starts_with(' ')).map(str::trim).collect::<Vec<_>>().join("\n")
@@ -693,16 +781,20 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     );
     assert_eq!(menu("File"), "Add Magic Set…\n---\nGo to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
-    assert!(menu("Format").starts_with(
-        "New Format…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n---\nCards Overview\nEdit Sets…\n"
+    assert!(menu("Decks").starts_with(
+        "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n---\nCards Overview\nEdit Format's Sets…\n"
     ));
-    assert!(menu("Format").contains("Rename Format…\n---\nShare on GitHub…\n---\nDelete Format"), "{}", menu("Format"));
+    assert!(
+        menu("Decks").contains("Rename Deck Collection…\n---\nShare Deck Collection…\n---\nDelete Deck Collection"),
+        "{}",
+        menu("Decks")
+    );
     assert_eq!(menu("GitHub"), "Sign In…\n---\nOpen from GitHub…\nShare on GitHub…");
     // A deck's flag, as the Card menu has a card's; nothing to clear yet.
     assert!(
-        menu("Format").contains("Move Deck to Archive\n---\nFlag for Review…\n(Clear Flag)\n---\nArchive…"),
+        menu("Decks").contains("Move Deck to Archive\n---\nFlag for Review…\n(Clear Flag)\n---\nArchive…"),
         "{}",
-        menu("Format")
+        menu("Decks")
     );
     for name in ["Deck: Flag for Review…", "View: Show Flagged Decks", "Agent: Review Flagged Decks"] {
         assert!(crate::commands::COMMANDS.iter().any(|c| c.name == name && c.applies(&state)), "{name}");
@@ -733,8 +825,8 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_tabs_splits_and_folders_come_back(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     {
         let (view, cx) = window(cx, &library);
         view.update_in(cx, |this, window, cx| {
@@ -753,16 +845,16 @@ fn the_tabs_splits_and_folders_come_back(cx: &mut TestAppContext) {
         let tabs: Vec<Vec<String>> = this
             .panes
             .iter()
-            .map(|pane| pane.items().map(|tab| card::paths::rel(&library_formats(this), tab.path(cx))).collect())
+            .map(|pane| pane.items().map(|tab| card::paths::rel(&library_collections(this), tab.path(cx))).collect())
             .collect();
         assert_eq!(tabs, [vec!["ALP/.mtg/cards", "ALP/format.toml"], vec!["ALP/format.toml", "ALP/decks/Burn.toml"]]);
         assert!(this.active_deck(cx).is_some());
     });
-    assert_eq!(rows(&view, cx).len(), 5);
+    assert_eq!(rows(&view, cx).len(), 6);
 }
 
-fn library_formats(this: &Workspace) -> std::path::PathBuf {
-    this.library().unwrap().formats_dir()
+fn library_collections(this: &Workspace) -> std::path::PathBuf {
+    this.library().unwrap().collections_dir()
 }
 
 #[gpui_kit::test]
@@ -811,8 +903,8 @@ fn constructed_and_an_editor_window_have_the_same_layout(cx: &mut TestAppContext
         measure(cx)
     };
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = open(cx, &library);
     view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
     settle(cx);
@@ -824,8 +916,8 @@ fn constructed_and_an_editor_window_have_the_same_layout(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn the_land_icons_work_in_a_deck_tab(cx: &mut TestAppContext) {
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1600.), gpui_kit::px(1400.)));
     view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
@@ -865,8 +957,8 @@ fn the_land_icons_work_in_a_deck_tab(cx: &mut TestAppContext) {
 fn a_decks_top_row_is_one_line_at_the_default_window(cx: &mut TestAppContext) {
     use crate::deck_sections::test_row::main_row;
     let (_dir, library) = library();
-    let format = library.new_format(&["ALP".into()], None).unwrap();
-    let key = library.new_deck(&format.folder, "Burn").unwrap();
+    let collection = library.new_collection(&["ALP".into()], None).unwrap();
+    let key = library.new_deck(&collection.folder, "Burn").unwrap();
     let (view, cx) = window(cx, &library);
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1440.), gpui_kit::px(900.)));
     view.update_in(cx, |this, window, cx| {

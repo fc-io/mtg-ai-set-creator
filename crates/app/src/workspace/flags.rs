@@ -11,7 +11,7 @@
 //! edits aren't lost), any other on disk.
 //!
 //! A constructed deck is flagged by the same commands, its flag in its own
-//! file and its thread in its format's folder (`card::play`): Show Flagged
+//! file and its thread in its collection's folder (`card::play`): Show Flagged
 //! Decks searches the tree for `flag:`, Review Flagged Decks asks
 //! Constructed's agent.
 

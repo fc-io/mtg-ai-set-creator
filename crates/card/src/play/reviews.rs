@@ -1,10 +1,10 @@
 //! The review threads of the library's decks ([`crate::reviews`]):
-//! `formats/<folder>/reviews/<id>/<stamp>-<login>.md`, in the format's
-//! folder beside its `decks/`, so they go wherever the format goes. A deck
+//! `collections/<folder>/reviews/<id>/<stamp>-<login>.md`, in the collection's
+//! folder beside its `decks/`, so they go wherever the collection goes. A deck
 //! is open for review while it has a `flag` ([`DeckFile::flag`]), as a card.
 //!
 //! A deck's **id** is a card's ([`crate::card_ids`]): its file's name,
-//! `Burn`, while no other deck of the format in any folder of `decks/` has
+//! `Burn`, while no other deck of the collection in any folder of `decks/` has
 //! it (in any case, as disks compare names), else its path there,
 //! `aggro/Burn`. So a deck moved between folders keeps its thread where it is.
 //!
@@ -22,29 +22,29 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail};
 
 use super::Library;
+use super::collections::{COLLECTIONS_DIR, collection_of_rel, deck_key, deck_rel, key_of_rel, split_key};
 use super::files::{self as disk, Fingerprint, TRIES};
-use super::formats::{FORMATS_DIR, deck_key, deck_rel, format_of_rel, key_of_rel, split_key};
 use crate::archive::{self, Archive, RestorePlan};
 use crate::card_ids::{CardId, moved_path};
 use crate::decks::{self as files, DeckFile};
 use crate::reviews::{self, Author, Comment, Kind};
 
 /// The deck whose comment file `rel` is, relative to the library with `/`
-/// (`formats/<folder>/reviews/<id>/<comment>.md`): its key, by its id.
+/// (`collections/<folder>/reviews/<id>/<comment>.md`): its key, by its id.
 pub fn deck_of_comment(rel: &str) -> Option<String> {
     let parts: Vec<&str> = rel.split('/').collect();
-    let [FORMATS_DIR, folder, reviews::DIR, id @ .., file] = &parts[..] else { return None };
+    let [COLLECTIONS_DIR, folder, reviews::DIR, id @ .., file] = &parts[..] else { return None };
     let plain = |part: &&str| !part.is_empty() && !part.starts_with('.') && !part.contains('\\');
     let ours = file.ends_with(".md") && !id.is_empty() && id.iter().chain([file]).all(plain);
-    (ours && format_of_rel(&Library::format_rel(folder)).is_some()).then(|| deck_key(folder, &id.join("/")))
+    (ours && collection_of_rel(&Library::collection_rel(folder)).is_some()).then(|| deck_key(folder, &id.join("/")))
 }
 
-/// The folder whose `decks/` the deck at `path` is in: its format's, in
+/// The folder whose `decks/` the deck at `path` is in: its collection's, in
 /// the library at `root` or `root` itself.
 fn home_of(root: &Path, path: &Path) -> Option<PathBuf> {
     let rel = crate::paths::try_rel(root, path).filter(|rel| rel.ends_with(".toml"))?;
     match rel.split('/').collect::<Vec<_>>()[..] {
-        [FORMATS_DIR, folder, files::DIR, _, ..] => Some(root.join(FORMATS_DIR).join(folder)),
+        [COLLECTIONS_DIR, folder, files::DIR, _, ..] => Some(root.join(COLLECTIONS_DIR).join(folder)),
         [files::DIR, _, ..] => Some(root.to_path_buf()),
         _ => None,
     }
@@ -73,7 +73,7 @@ fn deck_ids(home: &Path, coming: &[PathBuf]) -> Vec<CardId> {
 }
 
 /// The thread folder of the constructed deck at `path`, in the library at
-/// `root` or in the format at `root`: the one it has, else where its first
+/// `root` or in the collection at `root`: the one it has, else where its first
 /// comment goes, by its id. `None` for another file.
 ///
 /// Another deck of its name that came from elsewhere (a sync) leaves the
@@ -93,7 +93,7 @@ fn thread_of(home: &Path, decks: &[CardId], path: &Path) -> Option<PathBuf> {
     Some(has.unwrap_or_else(|| reviews::thread_dir(home, &deck.id)))
 }
 
-/// Where the decks of some formats have their threads: each deck's file
+/// Where the decks of some collections have their threads: each deck's file
 /// and its thread's folder.
 pub(super) struct Threads(Vec<(PathBuf, PathBuf)>);
 
@@ -118,10 +118,10 @@ impl Library {
     }
 
     /// The key of the deck that [`deck_of_comment`] names by its id: where
-    /// it is in its format's folders; as it is when no deck has the id.
+    /// it is in its collection's folders; as it is when no deck has the id.
     pub(super) fn deck_by_id(&self, key: &str) -> String {
         let Some((folder, id)) = split_key(key) else { return key.to_owned() };
-        let decks = deck_ids(&self.format_dir(folder), &[]);
+        let decks = deck_ids(&self.collection_dir(folder), &[]);
         let named = decks.iter().find(|deck| deck.id == id || deck.rel == id);
         named
             .or_else(|| decks.iter().find(|deck| deck.stem() == id))
@@ -133,9 +133,9 @@ impl Library {
         self.deck_thread(key).into_iter().map(|comment| comment.file).collect()
     }
 
-    /// Every comment file of a format, its decks' or not.
-    pub(super) fn format_comments(&self, folder: &str) -> Vec<String> {
-        crate::folders::files_under(&reviews::dir(&self.format_dir(folder)))
+    /// Every comment file of a collection, its decks' or not.
+    pub(super) fn collection_comments(&self, folder: &str) -> Vec<String> {
+        crate::folders::files_under(&reviews::dir(&self.collection_dir(folder)))
             .iter()
             .map(|path| crate::paths::rel(&self.root, path))
             .filter(|rel| deck_of_comment(rel).is_some())
@@ -170,11 +170,12 @@ impl Library {
         reviews::write(&self.root, &path, &author, note, archive::now(), Kind::Comment).map(drop)
     }
 
-    /// The threads of the formats' (their folders') decks, before a change
+    /// The threads of the collections' (their folders') decks, before a change
     /// to which decks there are.
     pub(super) fn threads(&self, folders: &[&str]) -> Threads {
         let mut out = Vec::new();
-        for home in folders.iter().map(|folder| self.format_dir(folder)).filter(|home| reviews::dir(home).is_dir()) {
+        for home in folders.iter().map(|folder| self.collection_dir(folder)).filter(|home| reviews::dir(home).is_dir())
+        {
             let decks = deck_ids(&home, &[]);
             for deck in &decks {
                 let folder = thread_of(&home, &decks, &deck.path);
@@ -229,10 +230,10 @@ impl Library {
         }
     }
 
-    /// Removes a thread's folder, and those it is in up to its format's,
+    /// Removes a thread's folder, and those it is in up to its collection's,
     /// once empty.
     pub(super) fn drop_empty(&self, thread: &Path) {
-        for dir in thread.ancestors().take_while(|dir| dir.starts_with(self.formats_dir())) {
+        for dir in thread.ancestors().take_while(|dir| dir.starts_with(self.collections_dir())) {
             let done = dir.file_name().is_some_and(|name| name == reviews::DIR);
             if (dir.exists() && crate::links::remove_dir(dir).is_err()) || done {
                 break;

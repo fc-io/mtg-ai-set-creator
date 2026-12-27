@@ -1,22 +1,22 @@
-//! Folders in a format's `decks/`: only structure for the person, at any
+//! Folders in a collection's `decks/`: only structure for the person, at any
 //! depth, as a set's subfolders. A folder goes by its path as a deck does
 //! ([`super::deck_key`]): `Modern/Aggro/Red` is `decks/Aggro/Red` of the
-//! format in `Modern`, and `Modern/` its `decks/` itself.
+//! collection in `Modern`, and `Modern/` its `decks/` itself.
 //!
 //! What a set's tree does with a folder ([`crate::moves`]) is done here for
 //! the library: a move never overwrites, a folder renamed or moved takes
 //! its decks with it (their keys change), an archived one is one entry
 //! that restores every deck to its place. Each is one step in the history,
 //! but a new or empty folder, which no history holds: git keeps files. Only
-//! real folders of a format are ever touched, never a link or what is
+//! real folders of a collection are ever touched, never a link or what is
 //! behind one.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 
-use super::formats::{FORMATS_DIR, deck_key, deck_rel, is_folder, key_of_rel, split_key};
-use super::{FORMAT_FILE, Library};
+use super::Library;
+use super::collections::{COLLECTIONS_DIR, deck_key, deck_rel, is_folder, key_of_rel, split_key};
 use crate::archive::{Archive, Entry};
 use crate::decks as files;
 
@@ -38,38 +38,38 @@ pub struct Restored {
 }
 
 /// Whether `name` may be a new folder's: one every platform can make, as a
-/// format's own folder.
+/// collection's own folder.
 pub fn is_folder_name(name: &str) -> bool {
     is_folder(name)
 }
 
 /// The key of the folder of decks at `rel` (relative to the library, with
-/// `/`): `formats/<format>/decks`, or a folder in it.
+/// `/`): `collections/<collection>/decks`, or a folder in it.
 pub fn folder_key_of_rel(rel: &str) -> Option<String> {
-    let (format, rest) = rel.strip_prefix(FORMATS_DIR)?.strip_prefix('/')?.split_once('/')?;
+    let (collection, rest) = rel.strip_prefix(COLLECTIONS_DIR)?.strip_prefix('/')?.split_once('/')?;
     let dir = match rest.strip_prefix(files::DIR)? {
         "" => "",
         dir => dir.strip_prefix('/').filter(|dir| !dir.is_empty())?,
     };
     // As the folder of a deck in it.
-    key_of_rel(&deck_rel(&deck_key(format, &files::in_dir(dir, "Deck"))))?;
-    Some(deck_key(format, dir))
+    key_of_rel(&deck_rel(&deck_key(collection, &files::in_dir(dir, "Deck"))))?;
+    Some(deck_key(collection, dir))
 }
 
 /// The folder a key names, relative to the library, with `/`.
 pub fn folder_rel(key: &str) -> String {
-    let (format, dir) = split_key(key).unwrap_or((key, ""));
+    let (collection, dir) = split_key(key).unwrap_or((key, ""));
     match dir {
-        "" => format!("{FORMATS_DIR}/{format}/{}", files::DIR),
-        dir => format!("{FORMATS_DIR}/{format}/{}/{dir}", files::DIR),
+        "" => format!("{COLLECTIONS_DIR}/{collection}/{}", files::DIR),
+        dir => format!("{COLLECTIONS_DIR}/{collection}/{}/{dir}", files::DIR),
     }
 }
 
 /// The key of the folder a deck or folder is in: `Modern/` for one directly
 /// in `decks/`.
 pub fn folder_of(key: &str) -> String {
-    let (format, stem) = split_key(key).unwrap_or((key, ""));
-    deck_key(format, files::dir_of(stem))
+    let (collection, stem) = split_key(key).unwrap_or((key, ""));
+    deck_key(collection, files::dir_of(stem))
 }
 
 /// The deck `key`'s name with its folder: "Aggro/Burn".
@@ -91,7 +91,7 @@ fn shown(key: &str) -> &str {
 }
 
 impl Library {
-    /// Every folder of the formats' decks, as keys, in the sidebar's order.
+    /// Every folder of the collections' decks, as keys, in the sidebar's order.
     pub fn deck_folders(&self) -> Vec<String> {
         fn walk(root: &Path, dir: &str, out: &mut Vec<String>) {
             for dir in files::dirs(root, dir) {
@@ -100,15 +100,15 @@ impl Library {
             }
         }
         let mut out = Vec::new();
-        for format in self.formats().0.list {
+        for collection in self.collections().0.list {
             let mut dirs = Vec::new();
-            walk(&self.format_dir(&format.folder), "", &mut dirs);
-            out.extend(dirs.iter().map(|dir| deck_key(&format.folder, dir)));
+            walk(&self.collection_dir(&collection.folder), "", &mut dirs);
+            out.extend(dirs.iter().map(|dir| deck_key(&collection.folder, dir)));
         }
         out
     }
 
-    /// The path of the folder `key`, a real one of a format of this library.
+    /// The path of the folder `key`, a real one of a collection of this library.
     pub fn folder_path(&self, key: &str) -> Result<PathBuf> {
         let rel = folder_rel(key);
         ensure!(folder_key_of_rel(&rel).is_some(), "{} isn't a folder of decks", shown(key));
@@ -136,8 +136,8 @@ impl Library {
 
     /// The key of `name` in the folder `parent`.
     fn folder_in(&self, parent: &str, name: &str) -> Result<String> {
-        let (format, dir) = split_key(parent).context("That isn't a folder of decks.")?;
-        let key = deck_key(format, &files::in_dir(dir, name));
+        let (collection, dir) = split_key(parent).context("That isn't a folder of decks.")?;
+        let key = deck_key(collection, &files::in_dir(dir, name));
         ensure!(folder_key_of_rel(&folder_rel(&key)).is_some(), "{name} would be too many folders deep");
         Ok(key)
     }
@@ -175,11 +175,11 @@ impl Library {
             false => self.own_file(&deck_rel(from))?,
         };
         ensure!(!is_dir || split_key(from).is_some_and(|(_, dir)| !dir.is_empty()), "decks/ stays where it is");
-        let (format, _) = split_key(into).context("That isn't a folder of decks.")?;
-        let target = self.format(format)?;
-        ensure!(target.error.is_none(), "The format {} doesn't read: fix its {FORMAT_FILE} first.", target.name);
+        let (collection, _) = split_key(into).context("That isn't a folder of decks.")?;
+        let target = self.collection(collection)?;
+        target.reads()?;
         let dir = self.folder_path(into)?;
-        // A format's decks/ is there with its first deck.
+        // A collection's decks/ is there with its first deck.
         if shown(into) == files::DIR {
             crate::links::create_dir_all(&dir)?;
         }
@@ -194,18 +194,18 @@ impl Library {
     }
 
     /// Moves the deck or folder `from` into the folder `into`, of its
-    /// format or another, as [`Self::destination`] lets it; one step in the
+    /// collection or another, as [`Self::destination`] lets it; one step in the
     /// history. `None` when it is there already.
     pub fn move_into(&self, from: &str, is_dir: bool, into: &str) -> Result<Option<Moved>> {
         let Some(to) = self.destination(from, is_dir, into)? else { return Ok(None) };
-        let (format, other) = (split_key(from).map(|(f, _)| f), split_key(into).map_or("", |(f, _)| f));
-        let place = match format == Some(other) {
+        let (collection, other) = (split_key(from).map(|(f, _)| f), split_key(into).map_or("", |(f, _)| f));
+        let place = match collection == Some(other) {
             true => shown(into).to_owned(),
             false => {
-                let name = self.format(other).map_or_else(|_| other.to_owned(), |format| format.name);
+                let name = self.collection(other).map_or_else(|_| other.to_owned(), |collection| collection.name);
                 match shown(into) {
-                    files::DIR => format!("format {name}"),
-                    dir => format!("{dir} in format {name}"),
+                    files::DIR => format!("collection {name}"),
+                    dir => format!("{dir} in collection {name}"),
                 }
             }
         };
@@ -234,9 +234,9 @@ impl Library {
             let before = self.files_in(from)?;
             ensure!(before.iter().all(fits), "{} would be too many folders deep", shown(from));
             self.record(&format!("Save the decks in {}", shown(from)), &before);
-            let mut formats: Vec<&str> = [from, to].iter().filter_map(|key| Some(split_key(key)?.0)).collect();
-            formats.dedup();
-            let threads = self.threads(&formats);
+            let mut collections: Vec<&str> = [from, to].iter().filter_map(|key| Some(split_key(key)?.0)).collect();
+            collections.dedup();
+            let threads = self.threads(&collections);
             crate::links::rename(&old, &new).with_context(|| format!("Can't move the folder {}", shown(from)))?;
             let follow = self.follow_threads(threads, &[(old, new)], &[]);
             let (old, new) = (folder_rel(from), folder_rel(to));
@@ -287,7 +287,7 @@ impl Library {
         let keys: Vec<String> = rels.iter().filter_map(|rel| key_of_rel(rel)).collect();
         let decks = keys.len();
         rels.extend(keys.iter().flat_map(|key| self.thread_files(key)));
-        let threads = self.threads(&split_key(key).map(|(format, _)| format).into_iter().collect::<Vec<_>>());
+        let threads = self.threads(&split_key(key).map(|(collection, _)| collection).into_iter().collect::<Vec<_>>());
         let mut id = None;
         if let Some((first, rest)) = rels.split_first() {
             let count = if decks == 1 { "1 deck".to_owned() } else { format!("{decks} decks") };
@@ -314,9 +314,9 @@ impl Library {
             .and_then(|id| archive.entry(id))
             .filter(is_deck_entry)
             .context("That deck isn't among the deleted ones.")?;
-        if let Some((format, _)) = super::place(&entry.original) {
-            // Its format, deleted since, with its earlier versions.
-            self.bring_back(format);
+        if let Some((collection, _)) = super::place(&entry.original) {
+            // Its collection, deleted since, with its earlier versions.
+            self.bring_back(collection);
         }
         let mut plan = archive.plan_restore(&entry, |_| None);
         let moved = self.plan_threads(&entry, &mut plan);
@@ -329,14 +329,15 @@ impl Library {
                 self.folder_path(&folder)?;
             }
         }
-        let format = targets[0].strip_prefix(FORMATS_DIR).and_then(|rest| rest.strip_prefix('/')?.split('/').next());
+        let collection =
+            targets[0].strip_prefix(COLLECTIONS_DIR).and_then(|rest| rest.strip_prefix('/')?.split('/').next());
         archive.finish_restore(&plan)?;
         let keys: Vec<String> = targets.iter().filter_map(|target| key_of_rel(target)).collect();
         let mut touched = targets.clone();
         touched.extend(moved);
-        if let Some(format) = format {
-            // Its format, deleted since: back too.
-            touched.extend(self.ensure_format(format)?);
+        if let Some(collection) = collection {
+            // Its collection, deleted since: back too.
+            touched.extend(self.ensure_collection(collection)?);
         }
         // A folder's entry is called after the folder, a deck's as the deck.
         let deck = keys.first().map(|key| self.deck_name(key));
@@ -344,7 +345,7 @@ impl Library {
         let what = if deck.as_ref() == Some(&name) { "deck" } else { "folder" };
         self.record(&format!("Restore {what} {name}"), &touched);
         if let Some(key) = keys.first().filter(|key| split_key(key).is_none()) {
-            // An old deck: into a format, as the move to formats does.
+            // An old deck: into a collection, as the move to collections does.
             if let Ok(Some(moved)) = self.migrate_constructed() {
                 let key = moved.keys.get(key).cloned().ok_or_else(|| anyhow!("The restored deck went missing."))?;
                 return Ok(Restored { keys: vec![key], name });

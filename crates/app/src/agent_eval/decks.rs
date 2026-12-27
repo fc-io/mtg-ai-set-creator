@@ -1,6 +1,6 @@
 //! Cases about decks (`[play]` in a case, `docs/agent-evals.md`, "Deck
 //! cases"): the fixture set registered in a Play library made for the run,
-//! one format of it, the case's decks in that format, and the request sent
+//! one collection of it, the case's decks in that collection, and the request sent
 //! as Constructed's agent panel sends one. The answer is written, checked
 //! and repaired by the same code; [`DeckCheck`]s score the decks, and the
 //! set must be as it was to the byte.
@@ -25,7 +25,7 @@ use crate::deck_view::DeckFacts;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Play {
-    /// The decks in the format before the request.
+    /// The decks in the collection before the request.
     #[serde(default)]
     pub decks: Vec<DeckFile>,
     /// The deck in the active tab, by name; none: the format's cards.
@@ -123,8 +123,8 @@ impl Scored<'_> {
     }
 
     fn facts(&self, key: &str, deck: &DeckFile) -> DeckFacts {
-        let format = split_key(key).and_then(|(folder, _)| self.library.format(folder).ok());
-        DeckFacts::of(key, deck, self.sets, self.pool, format.as_ref())
+        let collection = split_key(key).and_then(|(folder, _)| self.library.collection(folder).ok());
+        DeckFacts::of(key, deck, self.sets, self.pool, collection.as_ref())
     }
 }
 
@@ -265,7 +265,7 @@ pub(super) fn run(
         library.register(&[Candidate { path: root.clone(), name: set.name.clone(), code: set.code.clone() }])?;
     anyhow::ensure!(problems.is_empty(), "{}", problems.join("; "));
     let codes: Vec<String> = sets.list().iter().map(|set| set.code.clone()).collect();
-    let folder = library.new_format(&codes, None)?.folder;
+    let folder = library.new_collection(&codes, None)?.folder;
     for deck in &play.decks {
         library.new_deck_from(&folder, &deck.name, deck)?;
     }

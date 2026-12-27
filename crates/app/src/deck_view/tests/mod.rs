@@ -46,8 +46,8 @@ impl Fixture {
         let beta = set("Beta", "BET", &[("owl", "name='Owl'\nmana_cost='{1}{U}'\ntype_line='Creature — Bird'")]);
         let library = Library::open(&dir.path().join("play")).unwrap();
         library.register(&[alpha, beta]).unwrap();
-        // One format, named by hand so its sets can change under its name.
-        library.new_format(&["ALP".to_owned()], Some("Mixed")).unwrap();
+        // One collection, named by hand so its sets can change under its name.
+        library.new_collection(&["ALP".to_owned()], Some("Mixed")).unwrap();
         Fixture { dir, library }
     }
 
@@ -60,11 +60,11 @@ impl Fixture {
     }
 }
 
-/// The library's commits, newest first: each format's, then its own.
+/// The library's commits, newest first: each collection's, then its own.
 pub(crate) fn all_commits(library: &card::play::Library) -> Vec<card::history::Commit> {
     let mut log = Vec::new();
-    for format in library.formats().0.list {
-        log.extend(library.format_history(&format.folder).unwrap().lock().unwrap().log(0, 50).unwrap());
+    for collection in library.collections().0.list {
+        log.extend(library.collection_history(&collection.folder).unwrap().lock().unwrap().log(0, 50).unwrap());
     }
     log.extend(library.history().unwrap().log(0, 50).unwrap());
     log
@@ -78,7 +78,7 @@ fn view(cx: &mut TestAppContext, fixture: &Fixture, key: &str) -> Entity<DeckVie
     view
 }
 
-/// A preview of a new deck called `name`, in the format Mixed.
+/// A preview of a new deck called `name`, in the collection Mixed.
 fn building(cx: &mut TestAppContext, fixture: &Fixture, name: &str) -> (Entity<DeckView>, String) {
     let key = fixture.library.new_deck("Mixed", name).unwrap();
     (view(cx, fixture, &key), key)
@@ -363,7 +363,7 @@ fn go(cx: &mut TestAppContext, window: gpui_kit::WindowHandle<Shell>, decks: boo
 /// Makes the deck called `name` impossible to write as a new deck
 /// (`project::refuse_writes`) while what this returns lives.
 fn block_new_deck(fixture: &Fixture, name: &str) -> card::project::RefusedWrite {
-    let root = fixture.library.format_dir("Mixed");
+    let root = fixture.library.collection_dir("Mixed");
     card::project::refuse_writes(&decks::path(&root, &card::play::deck_stem_for(&root, "", name, None)))
 }
 

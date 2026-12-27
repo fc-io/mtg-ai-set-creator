@@ -2,7 +2,7 @@
 //! (`sync::setup::clone_with`, a partial clone), its step and bar in the
 //! dialog while it runs, and Cancel, which stops git and removes what it
 //! downloaded (so does closing the dialog). A set goes into the folder
-//! chosen; a constructed format among the Play library's
+//! chosen; a deck collection among the Play library's
 //! (`card::play::Library::take_in`), wherever it was asked for.
 
 use std::path::PathBuf;
@@ -29,7 +29,7 @@ const OPENING: &str = "Opening the set…";
 pub enum To {
     /// A set, into this folder.
     Folder(PathBuf),
-    /// A format, into the Play library here.
+    /// A collection, into the Play library here.
     Library(PathBuf),
 }
 
@@ -37,14 +37,14 @@ pub enum To {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Opened {
     Set(PathBuf),
-    /// The format's folder in the library.
-    Format(String),
+    /// The collection's folder in the library.
+    Collection(String),
 }
 
-/// Downloads the format at `url` (`slug`, its `owner/name`) into the Play
+/// Downloads the collection at `url` (`slug`, its `owner/name`) into the Play
 /// library at `library`: into a folder of its own, beside those there. One
 /// that is there already syncs instead.
-pub(crate) fn fetch_format(
+pub(crate) fn fetch_collection(
     url: &str,
     slug: &str,
     library: &std::path::Path,
@@ -54,16 +54,16 @@ pub(crate) fn fetch_format(
     cancel: &AtomicBool,
 ) -> anyhow::Result<Opened> {
     let library = card::play::Library::open(library)?;
-    if let Some(folder) = library.format_from(url) {
-        let root = library.format_dir(&folder);
+    if let Some(folder) = library.collection_from(url) {
+        let root = library.collection_dir(&folder);
         let _busy = card::play::Busy::new(&root);
-        library.commit_format(&folder, None, None, None)?;
-        let history = library.format_history(&folder)?;
+        library.commit_collection(&folder, None, None, None)?;
+        let history = library.collection_history(&folder)?;
         let outcome = sync::engine::sync(&sync::git::Repo::new(&root), &history, auth);
         if !matches!(outcome, Outcome::Synced { .. }) {
             eprintln!("mtg-ai-set-creator: syncing {} on opening: {outcome:?}", root.display());
         }
-        return Ok(Opened::Format(folder));
+        return Ok(Opened::Collection(folder));
     }
     let to = library.incoming()?;
     let taken = setup::clone_with(url, &to, auth, identity, on_progress, cancel)
@@ -72,7 +72,7 @@ pub(crate) fn fetch_format(
     if taken.is_err() {
         std::fs::remove_dir_all(&to).ok();
     }
-    taken.map(Opened::Format)
+    taken.map(Opened::Collection)
 }
 
 /// A download under way.
@@ -145,7 +145,15 @@ impl GithubDialog {
                         To::Folder(target) => target,
                         To::Library(library) => {
                             let slug = format!("{owner}/{name}");
-                            return fetch_format(&url, &slug, &library, Some(&auth), &identity, &mut on_progress, &cancel);
+                            return fetch_collection(
+                                &url,
+                                &slug,
+                                &library,
+                                Some(&auth),
+                                &identity,
+                                &mut on_progress,
+                                &cancel,
+                            );
                         }
                     };
                     // Opened here before: bring that copy up to date
@@ -158,9 +166,9 @@ impl GithubDialog {
                         return Ok(Opened::Set(target));
                     }
                     setup::clone_with(&url, &target, Some(&auth), &identity, &mut on_progress, &cancel)?;
-                    if Kind::of(&target) == Some(Kind::Format) {
+                    if Kind::of(&target) == Some(Kind::Collection) {
                         anyhow::bail!(
-                            "{owner}/{name} is a constructed format, not a set. Open it again from the list, which puts \
+                            "{owner}/{name} is a deck collection, not a set. Open it again from the list, which puts \
                              it in Play Mode ▸ Constructed; what was downloaded now is in {}",
                             target.display()
                         );
@@ -228,7 +236,7 @@ impl GithubDialog {
                     this.cloning = None;
                     cx.emit(match opened {
                         Opened::Set(dest) => DialogEvent::Open(dest),
-                        Opened::Format(folder) => DialogEvent::OpenFormat(folder),
+                        Opened::Collection(folder) => DialogEvent::OpenCollection(folder),
                     });
                 })
                 .ok();

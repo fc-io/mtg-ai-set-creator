@@ -32,7 +32,7 @@ pub struct Outcome {
 /// fails is noted and the others still go.
 pub fn apply(root: &Path, actions: Vec<AgentAction>) -> Outcome {
     let mut out = Outcome::default();
-    // A Play library's decks and formats, all together.
+    // A Play library's decks and collections, all together.
     let (play, actions): (Vec<_>, Vec<_>) =
         actions.into_iter().partition(|action| matches!(action, AgentAction::Play(_)));
     apply_play(root, play, &mut out);
@@ -53,7 +53,7 @@ pub fn apply(root: &Path, actions: Vec<AgentAction>) -> Outcome {
     out
 }
 
-/// An answer's changes to the decks and formats of the Play library at
+/// An answer's changes to the decks and collections of the Play library at
 /// `root`, every one or none (`card::play::Library::apply`).
 fn apply_play(root: &Path, actions: Vec<AgentAction>, out: &mut Outcome) {
     let changes: Vec<_> = actions

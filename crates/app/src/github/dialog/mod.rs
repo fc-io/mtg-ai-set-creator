@@ -4,7 +4,7 @@
 //! set, or one the account has), **Open from GitHub…** (the account's
 //! repositories that hold a set, and invitations to accept; cloned into a
 //! folder chosen; one the account can't push to opens read-only, after
-//! a warning; a constructed format goes into the Play library instead),
+//! a warning; a deck collection goes into the Play library instead),
 //! **Invite people…** (collaborators by GitHub name), **Stop sharing** and
 //! **Read-only** (why a set's changes don't upload, from the status bar)
 //! and **Unfinished** (a git merge or rebase left half-done by hand in the
@@ -26,7 +26,7 @@ use sync::setup;
 
 use self::clone::To;
 #[cfg(test)]
-pub(crate) use self::clone::{Opened, fetch_format};
+pub(crate) use self::clone::{Opened, fetch_collection};
 use super::account;
 
 /// What the dialog shows.
@@ -36,7 +36,7 @@ pub enum Mode {
     Share,
     Open,
     Invite,
-    /// Stop sharing the open format, from this computer.
+    /// Stop sharing the open collection, from this computer.
     StopSharing,
     /// The open set's repository is read-only to the account.
     ReadOnly,
@@ -56,9 +56,9 @@ pub enum DialogEvent {
     ShareCopy,
     /// A set was cloned here: open it.
     Open(PathBuf),
-    /// A format is in this folder of the Play library: show it.
-    OpenFormat(String),
-    /// Stop sharing the format (confirmed).
+    /// A collection is in this folder of the Play library: show it.
+    OpenCollection(String),
+    /// Stop sharing the collection (confirmed).
     StopSharing,
     /// Ask GitHub again whether the open set may push, and sync.
     CheckAccess,
@@ -76,11 +76,11 @@ pub struct SetInfo {
     pub remote: Option<String>,
     /// The repository it sits inside (not its own), if any.
     pub enclosing: Option<PathBuf>,
-    /// A set, or a format of Constructed.
+    /// A set, or a collection of Constructed.
     pub kind: Kind,
-    /// The Magic sets a format uses, by name: they aren't uploaded.
+    /// The Magic sets a collection uses, by name: they aren't uploaded.
     pub magic_sets: Vec<String>,
-    /// The Play library's folder, where a format from GitHub goes.
+    /// The Play library's folder, where a collection from GitHub goes.
     pub library: Option<PathBuf>,
 }
 
@@ -579,7 +579,7 @@ impl GithubDialog {
             move |token| {
                 sync::git::ready()?;
                 let repo = github::get_repo(token, &o, &n)?;
-                // Of one typed: a set or a format. Not known (GitHub doesn't
+                // Of one typed: a set or a collection. Not known (GitHub doesn't
                 // say), it is opened as a set, as ever.
                 let kind = kind.or_else(|| github::repo_kind(token, &o, &n).ok().flatten());
                 Ok((repo, kind))
@@ -604,15 +604,14 @@ impl GithubDialog {
         }
     }
 
-    /// Downloads what was chosen and opens it: a format into the Play
+    /// Downloads what was chosen and opens it: a collection into the Play
     /// library, a set into a folder it asks for.
     fn download(&mut self, chosen: Chosen, window: &mut Window, cx: &mut Context<Self>) {
         let Chosen { owner, name, kind } = chosen;
         match (kind, self.set.library.clone()) {
-            (Some(Kind::Format), Some(library)) => self.clone_into(owner, name, To::Library(library), window, cx),
-            (Some(Kind::Format), None) => {
-                self.error =
-                    Some(format!("{owner}/{name} is a constructed format, and there is no Play library for it"));
+            (Some(Kind::Collection), Some(library)) => self.clone_into(owner, name, To::Library(library), window, cx),
+            (Some(Kind::Collection), None) => {
+                self.error = Some(format!("{owner}/{name} is a deck collection, and there is no Play library for it"));
                 cx.notify();
             }
             _ => self.pick_folder(owner, name, window, cx),

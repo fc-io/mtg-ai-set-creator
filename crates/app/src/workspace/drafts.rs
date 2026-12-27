@@ -145,15 +145,15 @@ pub(crate) fn open_play_mode_in(mode: Option<Mode>, cx: &mut App) {
     }
 }
 
-/// Shows the format in `folder`, just put in the Play library from an
+/// Shows the collection in `folder`, just put in the Play library from an
 /// editor window, in Constructed.
-pub(super) fn show_format(folder: String, cx: &mut App) {
+pub(super) fn show_collection(folder: String, cx: &mut App) {
     cx.defer(move |cx| {
         open_play_mode_in(Some(Mode::Constructed), cx);
         let Some((handle, view)) = play_mode(cx) else { return };
         let Some(constructed) = view.read(cx).constructed_workspace() else { return };
         handle
-            .update(cx, |_, window, cx| constructed.update(cx, |this, cx| this.format_arrived(&folder, window, cx)))
+            .update(cx, |_, window, cx| constructed.update(cx, |this, cx| this.collection_arrived(&folder, window, cx)))
             .ok();
     });
 }
@@ -286,7 +286,7 @@ impl Simulator {
             }),
             cx.on_release(|this, cx| {
                 this.closing(cx);
-                // The formats shared, once more; on a quit, the workspace
+                // The collections shared, once more; on a quit, the workspace
                 // does and waits for it.
                 if let Some(constructed) = this.view.read(cx).constructed_workspace() {
                     constructed.update(cx, |this, cx| this.github_project_closing(cx));

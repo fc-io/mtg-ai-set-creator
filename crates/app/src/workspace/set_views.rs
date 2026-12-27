@@ -41,7 +41,7 @@ pub(super) enum Virtual {
     Issues,
     /// The cards added, changed and archived, day by day.
     News,
-    /// A format's card overview, in Constructed's tree
+    /// A collection's card overview, in Constructed's tree
     /// ([`super::constructed`]); never a set's.
     FormatCards,
 }
@@ -61,7 +61,7 @@ impl Virtual {
     pub fn rel(self) -> &'static str {
         match self {
             Virtual::Overview => crate::set_overview::TAB_FILE,
-            // In its format's folder.
+            // In its collection's folder.
             Virtual::Cards | Virtual::FormatCards => cards_view::TAB_FILE,
             Virtual::Creatures => Kind::Creatures.tab_file(),
             Virtual::Drafts => crate::draft_view::TAB_FILE,
@@ -106,10 +106,10 @@ impl Virtual {
     }
 }
 
-/// The format folder whose card overview `path` is, in the Play library at
-/// `root`: `formats/<folder>/.mtg/cards`.
+/// The collection folder whose card overview `path` is, in the Play library at
+/// `root`: `collections/<folder>/.mtg/cards`.
 pub(super) fn format_of_cards(root: &Path, path: &Path) -> Option<String> {
-    let dir = path.strip_prefix(root.join(card::play::FORMATS_DIR)).ok()?;
+    let dir = path.strip_prefix(root.join(card::play::COLLECTIONS_DIR)).ok()?;
     let mut parts = dir.components();
     let folder = parts.next()?.as_os_str().to_str()?;
     (parts.as_path() == Path::new(cards_view::TAB_FILE)).then(|| folder.to_owned())

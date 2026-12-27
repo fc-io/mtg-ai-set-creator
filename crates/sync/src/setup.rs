@@ -87,9 +87,9 @@ pub fn share(root: &Path, history: &Mutex<History>, url: &str, identity: &Identi
     card::magic_set::check_shareable(root)?;
     git::ready()?;
     if let Some(outer) = enclosing_repo(root) {
-        if Kind::of(root) == Some(Kind::Format) {
+        if Kind::of(root) == Some(Kind::Collection) {
             bail!(
-                "The Play library is inside another Git repository ({}), so its formats can't be shared.",
+                "The Play library is inside another Git repository ({}), so its collections can't be shared.",
                 outer.display()
             );
         }
@@ -156,7 +156,7 @@ fn mark(repo: &Repo, url: &str, identity: &Identity) -> anyhow::Result<()> {
 /// A set someone cloned from GitHub without the app (`git clone`, GitHub
 /// Desktop, a copied folder): its own `.git` (not a folder inside a bigger
 /// repository, see [`enclosing_repo`]) with `origin` on GitHub and a
-/// `set.toml` (or a format's `format.toml`) at the top, but not marked `mtg.sync`, so it doesn't sync.
+/// `set.toml` (or a collection's `collection.toml`) at the top, but not marked `mtg.sync`, so it doesn't sync.
 /// Its `owner/name`; the app offers to turn syncing on ([`turn_on`]).
 pub fn github_copy(root: &Path) -> Option<(String, String)> {
     if history::is_shared(root) || !root.join(".git").join("HEAD").is_file() || Kind::of(root).is_none() {
@@ -202,7 +202,7 @@ pub fn turn_on_with(root: &Path, history: &Mutex<History>, url: &str, identity: 
     Ok(())
 }
 
-/// Stops sharing the set or format at `root`: its history goes back into
+/// Stops sharing the set or collection at `root`: its history goes back into
 /// the app's own `.mtg/history.git`, every version kept, without the
 /// remote, and nothing is synced from then on. What is on GitHub stays as
 /// it is, for the others too; sharing with the same repository again

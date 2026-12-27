@@ -51,7 +51,7 @@ impl DeckView {
             Some(set) if !set.is_missing() => format!("Not in {}", set.label()),
             Some(set) => format!("{} isn't on this computer", set.label()),
             None => {
-                let named = self.format.as_ref().and_then(|format| format.set_name(code));
+                let named = self.collection.as_ref().and_then(|collection| collection.format.set_name(code));
                 format!("{} isn't on this computer", named.unwrap_or(code))
             }
         }

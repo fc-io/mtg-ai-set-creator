@@ -1,6 +1,6 @@
-//! The library's decks: `formats/<folder>/decks/<stem>.toml`, in any
+//! The library's decks: `collections/<folder>/decks/<stem>.toml`, in any
 //! subfolder of `decks/` ([`crate::decks`]), each named by its key, `<folder>/<stem>`
-//! ([`super::formats::deck_key`]). Renaming a deck renames its file after
+//! ([`super::collections::deck_key`]). Renaming a deck renames its file after
 //! the new name; a game keeps the key it was started with
 //! ([`crate::game::SavedDeck`]) and its cards, so it needs the file no
 //! more. Deleting moves its file into the library's archive
@@ -10,8 +10,8 @@ use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result, bail, ensure};
 
+use super::collections::{deck_key, deck_rel as deck_file, split_key};
 use super::files::{self as disk, Fingerprint, TRIES};
-use super::formats::{deck_key, deck_rel as deck_file, split_key};
 use super::{Library, Pool, Sets};
 use crate::archive::{self, Archive};
 use crate::decks::{self as files, DeckFile, MAX_NAME, Part};
@@ -72,7 +72,7 @@ impl DeckSummary {
         Self::in_format(stem, deck, sets, pool, None)
     }
 
-    /// [`Self::of`] for a deck of `format`, which may say what its sets are
+    /// [`Self::of`] for a deck of `collection`, which may say what its sets are
     /// called ([`super::Format::set_hints`]).
     pub fn in_format(
         stem: &str,
@@ -230,26 +230,26 @@ impl Library {
         Ok(())
     }
 
-    /// A free key in the folder `dir` of the format `folder`'s decks (`""`
+    /// A free key in the folder `dir` of the collection `folder`'s decks (`""`
     /// for `decks/` itself) for a deck called `name`.
     pub(super) fn free_key(&self, folder: &str, dir: &str, name: &str) -> Result<String> {
         let (root, _) = self.deck_place(&deck_key(folder, "x"))?;
-        Ok(deck_key(folder, &super::formats::deck_stem_for(&root, dir, name, None)))
+        Ok(deck_key(folder, &super::collections::deck_stem_for(&root, dir, name, None)))
     }
 
-    /// A new, empty deck called `name` in the format `folder`, committed;
+    /// A new, empty deck called `name` in the collection `folder`, committed;
     /// its key.
     pub fn new_deck(&self, folder: &str, name: &str) -> Result<String> {
         self.new_deck_in(folder, "", name)
     }
 
-    /// [`Self::new_deck`] in the folder `dir` of the format's decks.
+    /// [`Self::new_deck`] in the folder `dir` of the collection's decks.
     pub fn new_deck_in(&self, folder: &str, dir: &str, name: &str) -> Result<String> {
         self.new_deck_from_in(folder, dir, name, &DeckFile::default()).map(|(key, _)| key)
     }
 
     /// A new deck called `name` (cleaned: trimmed, at most [`MAX_NAME`]
-    /// bytes) in the format `folder`, holding `deck`'s cards, layout and
+    /// bytes) in the collection `folder`, holding `deck`'s cards, layout and
     /// notes, committed as "Create deck …"; its key and the deck as
     /// written ([`DeckFile::as_written`]). Its file is written in one go:
     /// it is there whole, or (when it can't be written) not at all.
@@ -257,7 +257,7 @@ impl Library {
         self.new_deck_from_in(folder, "", name, deck)
     }
 
-    /// [`Self::new_deck_from`] in the folder `dir` of the format's decks.
+    /// [`Self::new_deck_from`] in the folder `dir` of the collection's decks.
     pub fn new_deck_from_in(&self, folder: &str, dir: &str, name: &str, deck: &DeckFile) -> Result<(String, DeckFile)> {
         let name = clean_name(name)?;
         let key = self.free_key(folder, dir, &name)?;
@@ -268,7 +268,7 @@ impl Library {
         Ok((key, deck.as_written()))
     }
 
-    /// Writes the new deck `key` of the format `folder`, uncommitted; the
+    /// Writes the new deck `key` of the collection `folder`, uncommitted; the
     /// files that changed: a thread may follow its deck's id
     /// ([`Self::follow_threads`]).
     pub(super) fn add_deck(&self, folder: &str, key: &str, deck: &DeckFile) -> Result<Vec<String>> {
@@ -292,9 +292,9 @@ impl Library {
         let (root, stem) = self.deck_place(key)?;
         let new_key = match split_key(key) {
             Some((folder, _)) => {
-                deck_key(folder, &super::formats::deck_stem_for(&root, files::dir_of(&stem), &name, Some(&stem)))
+                deck_key(folder, &super::collections::deck_stem_for(&root, files::dir_of(&stem), &name, Some(&stem)))
             }
-            // A deck from before formats keeps its file.
+            // A deck from before collections keeps its file.
             None => key.to_owned(),
         };
         // As it was before, so that its History finds it under its old name.
@@ -321,7 +321,7 @@ impl Library {
         let mut deck = self.deck(key)?;
         let old = shown(&deck, key);
         deck.name = name.clone();
-        let (folder, stem) = split_key(key).context("Only a format's deck can be duplicated.")?;
+        let (folder, stem) = split_key(key).context("Only a collection's deck can be duplicated.")?;
         let copy = self.free_key(folder, files::dir_of(stem), &name)?;
         let touched = self.add_deck(folder, &copy, &deck)?;
         self.record(&format!("Duplicate deck {old} as {name}"), &touched);
@@ -384,9 +384,9 @@ impl Library {
     }
 
     /// Puts a deleted deck and its review thread back (under a free stem, `burn_2`, when another
-    /// deck took its own), committed; its key. A deck of a format deleted
-    /// since comes back in a format named after its folder; one from
-    /// before formats, into the format the old decks moved to.
+    /// deck took its own), committed; its key. A deck of a collection deleted
+    /// since comes back in a collection named after its folder; one from
+    /// before collections, into the collection the old decks moved to.
     /// A folder's entry brings back every deck in it ([`Self::restore`]);
     /// the key is then the first's.
     pub fn restore_deck(&self, id: &str) -> Result<String> {

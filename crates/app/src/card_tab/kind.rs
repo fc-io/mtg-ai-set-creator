@@ -32,9 +32,11 @@ pub enum TabKind {
     Toml,
     /// Plain text.
     Text,
-    /// A deck or a format's `format.toml` of the Play library, in
-    /// Constructed ([`super::play`]); never told by the path alone.
+    /// A deck, a collection's `collection.toml` or its `format.toml` of the
+    /// Play library, in Constructed ([`super::play`]); never told by the
+    /// path alone.
     Deck,
+    Collection,
     Format,
 }
 

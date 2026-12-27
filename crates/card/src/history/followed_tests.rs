@@ -3,11 +3,11 @@ use super::*;
 use crate::decks::DeckFile;
 use crate::play::{Library, deck_rel};
 
-/// The history the deck `key` is in, its format's, and its file there.
+/// The history the deck `key` is in, its collection's, and its file there.
 fn of(library: &Library, key: &str) -> (History, String) {
     let rel = deck_rel(key);
     let (folder, file) = crate::play::place(&rel).unwrap();
-    let history = library.format_history(folder).unwrap().lock().unwrap().clone();
+    let history = library.collection_history(folder).unwrap().lock().unwrap().clone();
     (history, file.to_owned())
 }
 
@@ -21,13 +21,13 @@ fn versions(library: &Library, key: &str) -> Vec<String> {
 fn library() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let library = Library::open(&dir.path().join("play")).unwrap();
-    library.new_format(&[], Some("F")).unwrap();
-    library.new_format(&[], Some("G")).unwrap();
+    library.new_collection(&[], Some("F")).unwrap();
+    library.new_collection(&[], Some("G")).unwrap();
     (dir, library)
 }
 
 #[test]
-fn a_decks_versions_follow_it_through_folders_names_and_formats() {
+fn a_decks_versions_follow_it_through_folders_names_and_collections() {
     let (_dir, library) = library();
     let key = library.new_deck("F", "Burn [red]").unwrap();
     let mut deck = library.deck(&key).unwrap();
@@ -46,7 +46,7 @@ fn a_decks_versions_follow_it_through_folders_names_and_formats() {
     assert_eq!(
         versions(&library, &key),
         [
-            "Move deck Sligh to format G",
+            "Move deck Sligh to collection G",
             "Restore folder Fast (1 deck)",
             "Archive folder Fast",
             "Rename deck Burn [red] to Sligh",
@@ -88,7 +88,7 @@ fn a_new_deck_in_the_step_that_archived_another_isnt_that_one() {
 }
 
 #[test]
-fn a_folders_decks_bring_their_versions_to_another_format_and_back() {
+fn a_folders_decks_bring_their_versions_to_another_collection_and_back() {
     let (_dir, library) = library();
     let mut decks = Vec::new();
     // One name in two folders of the one that moves.
@@ -104,8 +104,8 @@ fn a_folders_decks_bring_their_versions_to_another_format_and_back() {
     let there = |key: &str, moves: &[&str]| {
         assert_eq!(versions(&library, key), [moves, &own].concat(), "{key}");
     };
-    there("G/Aggro/Burn", &["Move folder Aggro to format G"]);
-    there("G/Aggro/Red/Burn", &["Move folder Aggro to format G"]);
+    there("G/Aggro/Burn", &["Move folder Aggro to collection G"]);
+    there("G/Aggro/Red/Burn", &["Move folder Aggro to collection G"]);
     // Each with its own text of before, not the other's.
     for (key, deck) in ["G/Aggro/Burn", "G/Aggro/Red/Burn"].into_iter().zip(&decks) {
         let (history, file) = of(&library, key);
@@ -120,7 +120,10 @@ fn a_folders_decks_bring_their_versions_to_another_format_and_back() {
     for (key, deck) in ["F/Aggro/Burn", "F/Aggro/Red/Burn"].into_iter().zip(&decks) {
         assert_eq!(library.deck(key).unwrap(), *deck);
         let log = versions(&library, key);
-        assert!(log[0] == "Move folder Aggro to format F" && log.ends_with(&own.map(String::from)), "{key}: {log:?}");
+        assert!(
+            log[0] == "Move folder Aggro to collection F" && log.ends_with(&own.map(String::from)),
+            "{key}: {log:?}"
+        );
     }
     assert!(library.pending().unwrap().is_empty());
 }

@@ -252,7 +252,7 @@ impl Workspace {
             files.len(),
             if files.len() == 1 { "" } else { "s" }
         );
-        let detail = if library { detail.replace("Set ▸", "Format ▸") } else { detail };
+        let detail = if library { detail.replace("Set ▸", "Decks ▸") } else { detail };
         let answer = window.prompt(
             PromptLevel::Info,
             &format!("Move {}/ to the archive?", file_name(&path)),

@@ -5,7 +5,7 @@
 //! Resolve Changes…), the GitHub dialog over the window ([`crate::github::dialog`])
 //! and the Resolve changes tab ([`crate::github::resolve`]). Syncing
 //! itself, the status bar's cloud and when a set syncs by itself are in
-//! [`super::sync_run`]. In Constructed the same commands act on the format
+//! [`super::sync_run`]. In Constructed the same commands act on the collection
 //! of the active tab ([`super::sync_roots`]).
 
 use std::path::{Path, PathBuf};
@@ -46,7 +46,7 @@ pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
 };
 
 impl Workspace {
-    /// What the dialog needs to know of the set or format at `root`.
+    /// What the dialog needs to know of the set or collection at `root`.
     fn set_info(&self, root: Option<&Path>, cx: &App) -> SetInfo {
         let kind = self.sync_kind();
         let library = self.library().map(|library| library.root().to_path_buf()).or_else(super::drafts::library_dir);
@@ -58,13 +58,13 @@ impl Workspace {
         SetInfo { name, enclosing: sync::setup::enclosing_repo(root), remote, kind, magic_sets, library }
     }
 
-    /// The folder the dialog is about; none left once a format is deleted.
+    /// The folder the dialog is about; none left once a collection is deleted.
     fn dialog_root(&self) -> Option<PathBuf> {
         self.sync.dialog_root.clone()
     }
 
-    /// A command on the set, or on the format of the active tab, saying so
-    /// when no format is.
+    /// A command on the set, or on the collection of the active tab, saying so
+    /// when no collection is.
     fn on_sync_root(
         &mut self,
         window: &mut Window,
@@ -74,20 +74,20 @@ impl Workspace {
         match self.sync_root(cx) {
             Some(root) => act(self, &root, window, cx),
             None => {
-                self.notice = Some("Open a format's cards or one of its decks first".into());
+                self.notice = Some("Open a collection's cards or one of its decks first".into());
                 cx.notify();
             }
         }
     }
 
     /// The GitHub dialog in `mode`, about the set, or the active tab's
-    /// format if there is one: to sign in or open another.
+    /// collection if there is one: to sign in or open another.
     pub(super) fn open_github_dialog(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.sync_root(cx);
         self.github_dialog_on(mode, root.as_deref(), window, cx);
     }
 
-    /// Opens the GitHub dialog in `mode`, about the set or format at `root`.
+    /// Opens the GitHub dialog in `mode`, about the set or collection at `root`.
     pub(super) fn github_dialog_on(
         &mut self,
         mode: Mode,
@@ -121,12 +121,12 @@ impl Workspace {
                         false => this.switch_to(path.clone(), window, cx),
                     }
                 }
-                DialogEvent::OpenFormat(folder) => {
+                DialogEvent::OpenCollection(folder) => {
                     this.sync.dialog = None;
                     this.focus_handle.focus(window, cx);
                     match this.is_constructed() {
-                        true => this.format_arrived(folder, window, cx),
-                        false => super::drafts::show_format(folder.clone(), cx),
+                        true => this.collection_arrived(folder, window, cx),
+                        false => super::drafts::show_collection(folder.clone(), cx),
                     }
                 }
                 DialogEvent::StopSharing => {
@@ -159,21 +159,21 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A format from GitHub is in the library: shows it, and syncs it from
+    /// A collection from GitHub is in the library: shows it, and syncs it from
     /// here on.
-    pub(crate) fn format_arrived(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn collection_arrived(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.library_edited(cx);
-        self.expanded.extend(self.format_folders(folder));
+        self.expanded.extend(self.collection_folders(folder));
         self.open_format_cards(folder, window, cx);
-        if let Some(root) = self.library().map(|library| library.format_dir(folder)) {
+        if let Some(root) = self.library().map(|library| library.collection_dir(folder)) {
             self.sync_opened(&root, cx);
         }
-        let name = self.format(folder).map_or_else(|| folder.to_owned(), |format| format.name.clone());
+        let name = self.collection(folder).map_or_else(|| folder.to_owned(), |collection| collection.name.clone());
         self.notice = Some(format!("{name} is in Constructed, and syncs with GitHub from here on").into());
         cx.notify();
     }
 
-    /// Stops sharing the format at `root` (confirmed in the dialog).
+    /// Stops sharing the collection at `root` (confirmed in the dialog).
     fn stop_sharing(&mut self, root: &Path, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
         let Some(history) = self.history_of(root) else { return };
         if self.sync_of(root).running {
@@ -214,7 +214,7 @@ impl Workspace {
         .detach();
     }
 
-    /// Shares the set or format the dialog is about with the repository at
+    /// Shares the set or collection the dialog is about with the repository at
     /// `url`: its history into `.git`, then a first sync.
     pub(super) fn share_to(&mut self, url: String, dialog: Entity<GithubDialog>, cx: &mut Context<Self>) {
         let root = self.dialog_root().unwrap_or_else(|| self.root(cx));
@@ -229,8 +229,8 @@ impl Workspace {
         };
         self.write_all(cx);
         let at = root.clone();
-        // A format says what its sets are called, for whoever opens it.
-        let format = self.library().cloned().zip(self.format_of(&root));
+        // A collection says what its sets are called, for whoever opens it.
+        let collection = self.library().cloned().zip(self.collection_of(&root));
         let busy = card::play::Busy::new(&root);
         let identity = crate::github::account::get(cx).identity();
         let token = crate::github::account::token();
@@ -243,9 +243,9 @@ impl Workspace {
                     sync::setup::Identity::github(&user.login, user.id, user.name.as_deref())
                 }
             };
-            if let Some((library, folder)) = format {
+            if let Some((library, folder)) = collection {
                 library.name_sets(&folder)?;
-                library.commit_format(&folder, None, None, None)?;
+                library.commit_collection(&folder, None, None, None)?;
             }
             let moved = sync::setup::share(&root, &history, &url, &identity)?;
             if let Some(old) = moved {
@@ -381,7 +381,7 @@ impl Workspace {
         )
     }
 
-    /// Shows the Resolve changes tab of the set or format at `root`,
+    /// Shows the Resolve changes tab of the set or collection at `root`,
     /// opening it if it isn't open.
     pub(super) fn open_resolve(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let same = |tab: &TabItem, cx: &App| matches!(tab, TabItem::Resolve(view) if view.read(cx).root() == root);
@@ -511,7 +511,7 @@ impl Workspace {
         }))
     }
 
-    /// The dialog in `mode`, on the set or the active tab's format.
+    /// The dialog in `mode`, on the set or the active tab's collection.
     fn github_dialog_here(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         self.on_sync_root(window, cx, |this, root, window, cx| this.github_dialog_on(mode, Some(root), window, cx));
     }

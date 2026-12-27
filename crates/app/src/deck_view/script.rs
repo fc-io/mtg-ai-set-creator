@@ -3,7 +3,7 @@
 //! aiming clicks at an offscreen window. Each step goes through the same
 //! paths as the mouse.
 //!
-//! - `deck:fill=60`: four copies of the format's first spells in its two
+//! - `deck:fill=60`: four copies of the collection's first spells in its two
 //!   most common colors, then Suggest Lands, to that many cards;
 //! - `deck:add=<key>`, `deck:side=<key>`, `deck:interest=<key>`,
 //!   `deck:copies=<key>:<n>`, `deck:basics=0/13/0/8/0` (WUBRG, main deck),

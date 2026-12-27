@@ -4,7 +4,7 @@
 //! account ([`author`]), the card's flag set or cleared through its tab,
 //! and the history commits it at once ("Comment on card/x.toml"). A
 //! constructed deck's Review is this one too: its thread is in its
-//! format's folder and its commits the library's ("Comment on deck Burn").
+//! collection's folder and its commits the library's ("Comment on deck Burn").
 
 use std::path::{Path, PathBuf};
 
@@ -30,14 +30,14 @@ pub fn author_or(cx: &App, git_name: impl FnOnce() -> Option<String>) -> Author 
 }
 
 /// The folder whose git config names who comments on the file at `path`
-/// of the set or library at `root`: a deck's own format, which may be a
+/// of the set or library at `root`: a deck's own collection, which may be a
 /// repository of its own; else `root`.
 pub fn home(root: &Path, path: &Path) -> PathBuf {
-    let format = path.parent().and_then(Path::parent).filter(|_| {
+    let collection = path.parent().and_then(Path::parent).filter(|_| {
         let rel = card::paths::try_rel(root, path);
         rel.and_then(|rel| card::play::key_of_rel(&rel)).is_some_and(|key| card::play::split_key(&key).is_some())
     });
-    format.unwrap_or(root).to_path_buf()
+    collection.unwrap_or(root).to_path_buf()
 }
 
 /// Whether `me` ([`author`]) wrote `comment`: the same GitHub login (in

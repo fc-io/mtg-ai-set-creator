@@ -1,4 +1,4 @@
-//! A constructed deck's preview: one deck of a format of the Play library
+//! A constructed deck's preview: one deck of a collection of the Play library
 //! (`card::play`), the Preview of its file's tab in Constructed
 //! (`workspace/constructed/`, `card_tab/play.rs`). It shows the deck's three sections, main
 //! deck, sideboard and cards of interest ([`area`]), each sorted by mana
@@ -6,7 +6,7 @@
 //! and the legality lints, the preview of the card last hovered over
 //! (in the sidebar right of it, [`facts`]), each card's right-click menu
 //! ([`menu`]). Its TOML is the tab's, on the same deck. Cards come from the
-//! format's card overview: dragged onto a section, or onto the deck in the
+//! collection's card overview: dragged onto a section, or onto the deck in the
 //! sidebar. The cards it draws are its format's sets', and every set its
 //! cards name ([`deck_codes`]).
 //!
@@ -40,7 +40,7 @@
 use crate::{deck_sections, theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
 use card::decks::{Counts, DeckFile, Part, Slot};
-use card::play::{DeckSave, Format, Library, Pool, Sets};
+use card::play::{Collection, DeckSave, Library, Pool, Sets};
 use gpui_kit::*;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -152,9 +152,9 @@ pub struct DeckView {
     library: Library,
     keys: FocusHandle,
     pub(crate) sets: Sets,
-    /// The deck's format (its folder is the key's), for its legality and
-    /// its cards; none for a deck of no format.
-    pub(crate) format: Option<Format>,
+    /// The deck's collection (its folder is the key's), for its legality and
+    /// its cards; none for a deck of no collection.
+    pub(crate) collection: Option<Collection>,
     pub(crate) pool: Arc<Pool>,
     /// The pool's cards by name, for Match Now.
     catalog: Arc<card::deck_list::Catalog>,
@@ -328,7 +328,7 @@ pub(crate) fn startup_notices(library: &Library) -> Vec<String> {
         let files: Vec<String> = outside.iter().map(|file| format!("\"{}\"", file.display())).collect();
         out.push(format!(
             "Edits that couldn't be saved when Play Mode last closed couldn't be kept in the Play library either \
-             (it couldn't be written): they are in {}. Copy the file into a format's decks folder in the Play \
+             (it couldn't be written): they are in {}. Copy the file into a collection's decks folder in the Play \
              library to make it a deck again; the system may clear that folder after a few days.",
             files.join(", ")
         ));
@@ -358,12 +358,12 @@ impl DeckView {
                 async {}
             }),
         ];
-        let format = card::play::split_key(key).and_then(|(folder, _)| library.format(folder).ok());
+        let collection = card::play::split_key(key).and_then(|(folder, _)| library.collection(folder).ok());
         let mut view = Self {
             library,
             keys: cx.focus_handle(),
             sets,
-            format,
+            collection,
             pool: Arc::new(Pool::default()),
             catalog: Arc::default(),
             pool_loaded: false,
@@ -448,24 +448,25 @@ impl DeckView {
                 open.deck = deck;
             }
         }
-        self.format = card::play::split_key(key).and_then(|(folder, _)| self.library.format(folder).ok());
+        self.collection = card::play::split_key(key).and_then(|(folder, _)| self.library.collection(folder).ok());
         self.load_pool(cx);
         cx.notify();
     }
 
-    /// The deck's format changed (its sets, its name): its cards are read
+    /// The deck's collection changed (its sets, its name): its cards are read
     /// again.
-    pub(crate) fn format_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn collection_changed(&mut self, cx: &mut Context<Self>) {
         let Some(key) = self.key().map(str::to_owned) else { return };
-        self.format = card::play::split_key(&key).and_then(|(folder, _)| self.library.format(folder).ok());
+        self.collection = card::play::split_key(&key).and_then(|(folder, _)| self.library.collection(folder).ok());
         self.load_pool(cx);
         cx.notify();
     }
 
-    /// The codes of the sets the deck draws on: its format's, and every
+    /// The codes of the sets the deck draws on: its collection's, and every
     /// set its cards name.
     pub(crate) fn wanted_codes(&self) -> Vec<String> {
-        let mut codes: Vec<String> = self.format.iter().flat_map(|format| format.sets.clone()).collect();
+        let mut codes: Vec<String> =
+            self.collection.iter().flat_map(|collection| collection.format.sets.clone()).collect();
         if let Some(open) = &self.open {
             codes.extend(deck_codes(&open.deck));
         }
@@ -555,8 +556,8 @@ impl DeckView {
         self.error = None;
         self.clear_notice();
         self.deck_scroll = ScrollHandle::new();
-        self.format = card::play::split_key(stem).and_then(|(folder, _)| self.library.format(folder).ok());
-        // Its cards: the format's, and every set it names.
+        self.collection = card::play::split_key(stem).and_then(|(folder, _)| self.library.collection(folder).ok());
+        // Its cards: the collection's, and every set it names.
         if !self.pool_loaded || self.wanted_codes() != self.pool.codes() {
             self.load_pool(cx);
         }

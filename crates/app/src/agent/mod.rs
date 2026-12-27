@@ -185,7 +185,7 @@ pub struct AgentContext {
     /// Parts to leave out by key, whatever the request (the evals'
     /// `--without`, to measure what a part brings).
     pub without: Vec<String>,
-    /// Play Mode's Constructed: the Play library's formats and decks, in
+    /// Play Mode's Constructed: the Play library's collections and decks, in
     /// place of everything of a set ([`play`]).
     pub play: Option<Box<play::PlayContext>>,
 }
@@ -230,7 +230,7 @@ pub enum AgentAction {
     /// was at `original` (relative to the set), as File ▸ Archive… does
     /// ([`archived`]).
     RestoreArchived { id: String, original: String },
-    /// A deck or format of the Play library made, changed or archived, in
+    /// A deck or collection of the Play library made, changed or archived, in
     /// Constructed only ([`play`]).
     Play(Box<play::PlayEdit>),
 }

@@ -24,7 +24,7 @@ use card::fresh::FreshField;
 
 use crate::workspace::*;
 use MenuBar::{
-    App as AppMenu, Card as CardMenu, Edit, File, Format as FormatMenu, GitHub, Help, Play as PlayMenu,
+    App as AppMenu, Card as CardMenu, Decks as DecksMenu, Edit, File, GitHub, Help, Play as PlayMenu,
     Print as PrintMenu, Set, View as ViewMenu, Window,
 };
 use gpui_kit::component::input;
@@ -158,8 +158,8 @@ pub enum MenuBar {
     File,
     Edit,
     View,
-    /// Constructed's formats and decks (`workspace/constructed/`).
-    Format,
+    /// Constructed's collections and decks (`workspace/constructed/`).
+    Decks,
     Card,
     Set,
     Print,
@@ -176,7 +176,7 @@ impl MenuBar {
         MenuBar::File,
         MenuBar::Edit,
         MenuBar::View,
-        MenuBar::Format,
+        MenuBar::Decks,
         MenuBar::Card,
         MenuBar::Set,
         MenuBar::Print,
@@ -203,7 +203,7 @@ impl MenuBar {
             MenuBar::File => "File",
             MenuBar::Edit => "Edit",
             MenuBar::View => "View",
-            MenuBar::Format => "Format",
+            MenuBar::Decks => "Decks",
             MenuBar::Card => "Card",
             MenuBar::Set => "Set",
             MenuBar::Print => "Print",
@@ -785,112 +785,112 @@ pub static COMMANDS: &[Command] = &[
         .menu(PlayMenu, 30)
         .label("Constructed")
         .both(),
-    // Constructed (workspace/constructed/): its formats and decks, and Play
+    // Constructed (workspace/constructed/): its collections and decks, and Play
     // Mode's other pages.
-    command("Format: New Format…", When::Always, || Box::new(NewFormat)).menu(FormatMenu, 10).constructed(),
-    command("Format: New Deck…", When::Always, || Box::new(NewDeck))
-        .menu(FormatMenu, 20)
-        .enabled_if(|s| s.scope.format)
+    command("Decks: New Deck Collection…", When::Always, || Box::new(NewCollection)).menu(DecksMenu, 10).constructed(),
+    command("Decks: New Deck…", When::Always, || Box::new(NewDeck))
+        .menu(DecksMenu, 20)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
-    command("Format: Paste Deck List…", When::Always, || Box::new(PasteDeckList))
-        .menu(FormatMenu, 22)
-        .enabled_if(|s| s.scope.format)
+    command("Decks: Paste Deck List…", When::Always, || Box::new(PasteDeckList))
+        .menu(DecksMenu, 22)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
-    command("Format: Import Deck…", When::Always, || Box::new(ImportDeck))
-        .menu(FormatMenu, 24)
-        .enabled_if(|s| s.scope.format)
+    command("Decks: Import Deck…", When::Always, || Box::new(ImportDeck))
+        .menu(DecksMenu, 24)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
-    command("Format: Undo Import", When::Always, || Box::new(UndoImport))
-        .menu(FormatMenu, 26)
+    command("Decks: Undo Import", When::Always, || Box::new(UndoImport))
+        .menu(DecksMenu, 26)
         .enabled_if(|s| s.scope.imported)
         .constructed(),
-    command("Format: Cards Overview", When::Always, || Box::new(OpenFormatCards))
-        .menu(FormatMenu, 30)
+    command("Decks: Cards Overview", When::Always, || Box::new(OpenFormatCards))
+        .menu(DecksMenu, 30)
         .separated()
-        .enabled_if(|s| s.scope.format)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
-    command("Format: Edit Sets…", When::Always, || Box::new(EditFormatSets))
-        .menu(FormatMenu, 40)
-        .enabled_if(|s| s.scope.format)
+    command("Decks: Edit Format's Sets…", When::Always, || Box::new(EditFormatSets))
+        .menu(DecksMenu, 40)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
-    command("Format: Rename Format…", When::Always, || Box::new(RenameFormat))
-        .menu(FormatMenu, 50)
-        .enabled_if(|s| s.scope.format)
+    command("Decks: Rename Deck Collection…", When::Always, || Box::new(RenameCollection))
+        .menu(DecksMenu, 50)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
-    // A format is shared as a set is (docs/github.md): the rest is in the
+    // A collection is shared as a set is (docs/github.md): the rest is in the
     // GitHub menu.
-    command("Format: Share on GitHub…", When::Always, || Box::new(ShareOnGitHub))
-        .menu(FormatMenu, 52)
+    command("Decks: Share Deck Collection…", When::Always, || Box::new(ShareOnGitHub))
+        .menu(DecksMenu, 52)
         .separated()
-        .enabled_if(|s| s.scope.format)
+        .enabled_if(|s| s.scope.collection)
         .shown_if(|s| !s.shared() && !s.github_copy)
         .constructed(),
-    command("Format: Sync Now", When::Always, || Box::new(SyncNow))
-        .menu(FormatMenu, 53)
+    command("Decks: Sync Now", When::Always, || Box::new(SyncNow))
+        .menu(DecksMenu, 53)
         .separated()
         .shown_if(|s| s.shared())
         .constructed(),
-    command("Format: Stop Sharing…", When::Always, || Box::new(StopSharing))
-        .menu(FormatMenu, 54)
+    command("Decks: Stop Sharing…", When::Always, || Box::new(StopSharing))
+        .menu(DecksMenu, 54)
         .shown_if(|s| s.shared())
         .constructed(),
-    command("Format: Delete Format", When::Always, || Box::new(DeleteFormat))
-        .menu(FormatMenu, 60)
+    command("Decks: Delete Deck Collection", When::Always, || Box::new(DeleteCollection))
+        .menu(DecksMenu, 60)
         .separated()
-        .enabled_if(|s| s.scope.format)
+        .enabled_if(|s| s.scope.collection)
         .constructed(),
     command("Deck: Draw Seven", When::Always, || Box::new(DrawSeven))
-        .menu(FormatMenu, 70)
+        .menu(DecksMenu, 70)
         .separated()
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Play This Deck", When::Always, || Box::new(PlayThisDeck))
-        .menu(FormatMenu, 80)
+        .menu(DecksMenu, 80)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Suggest Lands", When::Always, || Box::new(SuggestLands))
-        .menu(FormatMenu, 90)
+        .menu(DecksMenu, 90)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Duplicate Deck…", When::Always, || Box::new(DuplicateDeck))
-        .menu(FormatMenu, 100)
+        .menu(DecksMenu, 100)
         .separated()
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Rename Deck…", When::Always, || Box::new(RenameDeck))
-        .menu(FormatMenu, 110)
+        .menu(DecksMenu, 110)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Find Missing Cards…", When::Always, || Box::new(FindMissingCards))
-        .menu(FormatMenu, 95)
+        .menu(DecksMenu, 95)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Copy Deck List", When::Always, || Box::new(CopyDeckList))
-        .menu(FormatMenu, 112)
+        .menu(DecksMenu, 112)
         .separated()
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Export to Cockatrice (.cod)…", When::Always, || Box::new(ExportDeck))
-        .menu(FormatMenu, 114)
+        .menu(DecksMenu, 114)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Move Deck to Archive", When::Always, || Box::new(ArchiveDeck))
-        .menu(FormatMenu, 120)
+        .menu(DecksMenu, 120)
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     // As a card's, in its menu (workspace/flags.rs).
     command("Deck: Flag for Review…", When::Always, || Box::new(FlagForReview))
-        .menu(FormatMenu, 122)
+        .menu(DecksMenu, 122)
         .separated()
         .enabled_if(|s| s.scope.deck)
         .constructed(),
     command("Deck: Clear Flag", When::Always, || Box::new(ClearFlag))
-        .menu(FormatMenu, 124)
+        .menu(DecksMenu, 124)
         .enabled_if(|s| s.scope.deck && s.card.flagged)
         .constructed(),
     command("View: Show Flagged Decks", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 42).constructed(),
     command("Agent: Review Flagged Decks", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai().constructed(),
-    command("Format: Archive…", When::Always, || Box::new(OpenArchive)).menu(FormatMenu, 130).separated().constructed(),
+    command("Decks: Archive…", When::Always, || Box::new(OpenArchive)).menu(DecksMenu, 130).separated().constructed(),
     command("Play Mode: Start Screen", When::Always, || Box::new(OpenPlayStart)).menu(PlayMenu, 15).constructed(),
     command("Play Mode: Constructed Games", When::Always, || Box::new(OpenConstructedGames))
         .menu(PlayMenu, 40)

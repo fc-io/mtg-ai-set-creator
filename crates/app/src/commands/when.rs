@@ -23,11 +23,11 @@ pub struct Scope {
     pub card: bool,
     /// In Constructed: a deck.
     pub deck: bool,
-    /// In Constructed: a `format.toml`.
-    pub format_file: bool,
-    /// In Constructed: there is a format to act on (the active tab's, or
+    /// In Constructed: a `collection.toml` or a `format.toml`.
+    pub collection_file: bool,
+    /// In Constructed: there is a collection to act on (the active tab's, or
     /// the only one).
-    pub format: bool,
+    pub collection: bool,
     /// In Constructed: Undo Import has a deck to take back.
     pub imported: bool,
     pub legacy_folders: bool,
@@ -38,7 +38,7 @@ impl When {
         match self {
             When::Always => true,
             When::Card => scope.card,
-            When::Views => scope.card || scope.deck || scope.format_file,
+            When::Views => scope.card || scope.deck || scope.collection_file,
             When::Sidebar => scope.card || scope.deck,
             When::LegacyFolders => scope.legacy_folders,
             When::MenuOnly => false,

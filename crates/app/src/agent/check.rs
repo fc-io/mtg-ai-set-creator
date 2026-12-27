@@ -11,7 +11,7 @@
 //!   errors and warnings, art prompts' language and style words among
 //!   them); and its text fits the frame at a readable size
 //!   ([`card_render::fit`]);
-//! - a deck or format of the Play library: what its preview says of it
+//! - a deck or collection of the Play library: what its preview says of it
 //!   ([`super::play::check`]);
 //! - any other TOML file (a keyword, a print run, an art style): it
 //!   parses; `checks.toml`, the set's own checks, also has no wrong check.

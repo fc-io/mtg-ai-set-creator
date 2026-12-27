@@ -707,7 +707,7 @@ fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut Test
     let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
     let constructed = window.update(cx, |v, _, _| v.constructed_view().cloned()).unwrap().expect("Constructed");
     let lib = window.update(cx, |v, _, _| v.library().cloned()).unwrap().unwrap();
-    let format = lib.new_format(&["SMP".to_owned()], None).unwrap().folder;
+    let format = lib.new_collection(&["SMP".to_owned()], None).unwrap().folder;
     let other_deck = lib.new_deck(&format, "Other").unwrap();
     let burn = lib.new_deck(&format, "Burn").unwrap();
     window.update(cx, |v, _, cx| v.open_constructed_mode(cx)).unwrap();

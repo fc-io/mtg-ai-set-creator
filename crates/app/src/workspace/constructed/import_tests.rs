@@ -13,12 +13,12 @@ use crate::workspace::Workspace;
 
 const LIGHTNING: &str = "\"Lightning Bolt\"";
 
-/// ALP and BET, both with a Bolt, in one format.
+/// ALP and BET, both with a Bolt, in one collection.
 fn two_bolts() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
     let bolt = "name='Bolt'\nmana_cost='{1}{R}'\ntype_line='Sorcery'";
     fs::write(dir.path().join("Beta/card/bolt.toml"), bolt).unwrap();
-    library.new_format(&["ALP".into(), "BET".into()], Some("Mixed")).unwrap();
+    library.new_collection(&["ALP".into(), "BET".into()], Some("Mixed")).unwrap();
     (dir, library)
 }
 
@@ -109,7 +109,7 @@ fn a_file_is_imported_where_it_is_dropped_and_a_bad_one_says_why(cx: &mut TestAp
     let cod = r#"<?xml version="1.0"?><cockatrice_deck version="1"><deckname></deckname><comments>Fly.</comments>
         <zone name="main"><card number="4" name="Owl"/></zone><zone name="attic"/></cockatrice_deck>"#;
     fs::write(&file, cod).unwrap();
-    let decks = library.format_dir("Mixed").join("decks");
+    let decks = library.collection_dir("Mixed").join("decks");
     let drop = |view: &Entity<Workspace>, row: PathBuf, files: Vec<PathBuf>, cx: &mut VisualTestContext| {
         view.update_in(cx, |this, window, cx| this.drop_files_on_row(&row, &files, window, cx));
         settle(cx);
@@ -135,7 +135,7 @@ fn a_file_is_imported_where_it_is_dropped_and_a_bad_one_says_why(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn match_now_puts_a_card_the_format_has_by_now_in_place_of_its_name(cx: &mut TestAppContext) {
+fn match_now_puts_a_card_the_collection_has_by_now_in_place_of_its_name(cx: &mut TestAppContext) {
     let (dir, library) = two_bolts();
     let deck = card::decks::DeckFile::parse("name = \"Red\"\nmain = ['3 \"Lightning Bolt\"', '2 \"Bolt\"']").unwrap();
     let (key, _) = library.new_deck_from("Mixed", "Red", &deck).unwrap();

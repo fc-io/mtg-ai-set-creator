@@ -26,25 +26,25 @@ impl GameView {
     pub(super) fn refresh_saved_decks(&mut self) {
         let Some(library) = &self.library else { return };
         let (sets, _) = library.sets();
-        // Every format's decks, labeled with their format, and with their
-        // folder where two of the format have the name.
+        // Every collection's decks, labeled with their collection, and with their
+        // folder where two of the collection have the name.
         let decks = library.all_decks(&sets);
-        let named = |format: &str, name: &str| {
+        let named = |collection: &str, name: &str| {
             let same = |(own, deck): &&(_, card::play::DeckSummary)| {
-                let own: &card::play::Format = own;
-                own.folder == format && deck.name.eq_ignore_ascii_case(name)
+                let own: &card::play::Collection = own;
+                own.folder == collection && deck.name.eq_ignore_ascii_case(name)
             };
             decks.iter().filter(same).count()
         };
-        let called = |format: &str, deck: &card::play::DeckSummary| match named(format, &deck.name) {
+        let called = |collection: &str, deck: &card::play::DeckSummary| match named(collection, &deck.name) {
             0 | 1 => deck.name.clone(),
             _ => card::play::name_in_folder(&deck.stem, &deck.name),
         };
         self.saved_decks = decks
             .iter()
             .filter(|(_, deck)| deck.error.is_none())
-            .map(|(format, deck)| SavedDeckOption {
-                label: format!("{}  ·  {}  ·  {} cards", called(&format.folder, deck), format.name, deck.main),
+            .map(|(collection, deck)| SavedDeckOption {
+                label: format!("{}  ·  {}  ·  {} cards", called(&collection.folder, deck), collection.name, deck.main),
                 stem: deck.stem.clone(),
             })
             .collect();
@@ -135,7 +135,7 @@ impl GameView {
         }
         if self.saved_decks.is_empty() {
             decks = decks.child(pages::note(
-                "Make a deck under Constructed ▸ Decks (a format's decks folder, +) to play it here.",
+                "Make a deck under Constructed ▸ Decks (a collection's decks folder, +) to play it here.",
                 cx,
             ));
         }

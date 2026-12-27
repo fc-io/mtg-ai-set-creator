@@ -1,17 +1,17 @@
-//! A format's card overview: every card of every set of the format (tokens
+//! A collection's card overview: every card of every set of the collection (tokens
 //! left out), set by set in collector-number order, as the set editor's
 //! Cards overview shows a set's: the same grid (`cards_view::grid`'s sizes,
 //! drawing only the rows in view), the same card filter and its compact
 //! filter bar (`crate::filter_bar`), with a search box. The filter is the
-//! format's, kept in its folder's `.mtg/session.toml`.
+//! collection's, kept in its folder's `.mtg/session.toml`.
 //!
 //! A card drags onto a deck: on its row in the sidebar (one copy to the
 //! main deck) or into a section of its preview in another pane
 //! (`deck_view::area::PoolDrag`). Right-click a card for **Decks** ▸ each
-//! deck of the format (a submenu per folder of them) ▸ Main Deck, Sideboard or Cards of Interest, and
+//! deck of the collection (a submenu per folder of them) ▸ Main Deck, Sideboard or Cards of Interest, and
 //! **Edit Card**.
 use card::decks::Part;
-use card::play::{Format, Library, Sets};
+use card::play::{Collection, Library, Sets};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use std::collections::HashMap;
@@ -47,9 +47,9 @@ pub(crate) enum OverviewEvent {
 pub struct FormatCards {
     library: Library,
     folder: String,
-    /// Its tab's path: no file, a name only (`formats/<folder>/.mtg/cards`).
+    /// Its tab's path: no file, a name only (`collections/<folder>/.mtg/cards`).
     path: PathBuf,
-    format: Option<Format>,
+    collection: Option<Collection>,
     sets: Sets,
     pool: Arc<Pool>,
     /// Each set's folder and settings, by code, to draw its cards with.
@@ -72,17 +72,17 @@ pub struct FormatCards {
 impl EventEmitter<OverviewEvent> for FormatCards {}
 
 impl FormatCards {
-    /// The cards of the format in `folder`, through `filters` (the
-    /// format's, shared by its overviews).
+    /// The cards of the collection in `folder`, through `filters` (the
+    /// collection's, shared by its overviews).
     pub(crate) fn new(library: Library, folder: &str, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
         let subscriptions = vec![cx.observe(&filters, |this, _, cx| {
             this.refilter(cx);
             cx.notify();
         })];
         let mut view = Self {
-            format: library.format(folder).ok(),
+            collection: library.collection(folder).ok(),
             sets: library.sets().0,
-            path: library.format_dir(folder).join(crate::cards_view::TAB_FILE),
+            path: library.collection_dir(folder).join(crate::cards_view::TAB_FILE),
             library,
             folder: folder.to_owned(),
             pool: Arc::new(Pool::default()),
@@ -112,8 +112,8 @@ impl FormatCards {
         &self.folder
     }
 
-    pub(crate) fn format_name(&self) -> String {
-        self.format.as_ref().map_or_else(|| self.folder.clone(), |format| format.name.clone())
+    pub(crate) fn collection_name(&self) -> String {
+        self.collection.as_ref().map_or_else(|| self.folder.clone(), |collection| collection.name.clone())
     }
 
     /// The format's cards, by key.
@@ -127,16 +127,16 @@ impl FormatCards {
         self.loaded
     }
 
-    /// The format's folder is `new` now.
+    /// The collection's folder is `new` now.
     pub(crate) fn refolder(&mut self, new: &str, cx: &mut Context<Self>) {
         self.folder = new.to_owned();
-        self.path = self.library.format_dir(new).join(crate::cards_view::TAB_FILE);
-        self.format_changed(cx);
+        self.path = self.library.collection_dir(new).join(crate::cards_view::TAB_FILE);
+        self.collection_changed(cx);
     }
 
-    /// The format changed (its sets, its name): its cards are read again.
-    pub(crate) fn format_changed(&mut self, cx: &mut Context<Self>) {
-        self.format = self.library.format(&self.folder).ok();
+    /// The collection changed (its sets, its name): its cards are read again.
+    pub(crate) fn collection_changed(&mut self, cx: &mut Context<Self>) {
+        self.collection = self.library.collection(&self.folder).ok();
         self.load(cx);
         cx.notify();
     }
@@ -145,7 +145,7 @@ impl FormatCards {
     fn load(&mut self, cx: &mut Context<Self>) {
         let (sets, _) = self.library.sets();
         self.sets = sets.clone();
-        let codes = self.format.as_ref().map(|format| format.sets.clone()).unwrap_or_default();
+        let codes = self.collection.as_ref().map(|collection| collection.format.sets.clone()).unwrap_or_default();
         let task = cx.background_spawn(async move {
             let pool = Pool::load(&sets, &codes);
             let looks: HashMap<String, (PathBuf, card::SetMeta)> = sets
@@ -173,11 +173,12 @@ impl FormatCards {
     }
 
     /// Works out the cards shown: the filter's, set by set in the
-    /// format's order, then by collector number.
+    /// collection's order, then by collector number.
     pub(crate) fn refilter(&mut self, cx: &App) {
         let filter = self.filters.read(cx).with_search();
-        let order =
-            |code: &str| self.format.as_ref().and_then(|f| f.sets.iter().position(|c| c == code)).unwrap_or(usize::MAX);
+        let order = |code: &str| {
+            self.collection.as_ref().and_then(|f| f.format.sets.iter().position(|c| c == code)).unwrap_or(usize::MAX)
+        };
         let mut shown: Vec<(usize, (u32, String, String), String)> = self
             .pool
             .iter()
@@ -235,10 +236,10 @@ impl FormatCards {
         }));
     }
 
-    /// The decks of the format, by key, with their names: the Decks menu's
+    /// The decks of the collection, by key, with their names: the Decks menu's
     /// rows, each opening Main Deck, Sideboard and Cards of Interest.
     pub(crate) fn menu_decks(&self) -> Vec<(String, String)> {
-        card::decks::stems(&self.library.format_dir(&self.folder))
+        card::decks::stems(&self.library.collection_dir(&self.folder))
             .into_iter()
             .map(|stem| {
                 let key = card::play::deck_key(&self.folder, &stem);
@@ -263,15 +264,15 @@ impl FormatCards {
     fn render_heading(&self, cx: &mut Context<Self>) -> Div {
         let c = theme::colors(cx);
         let (shown, total) = self.counts();
-        let sets = self.format.as_ref().map(|f| f.sets.join(", ")).unwrap_or_default();
+        let sets = self.collection.as_ref().map(|f| f.format.sets.join(", ")).unwrap_or_default();
         let mut heading = div().px_6().pt_5().pb_2().flex().flex_col().gap_1().child(
             div()
                 .text_size(pt(20.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(format!("{} · Cards overview", self.format_name())),
+                .child(format!("{} · Cards overview", self.collection_name())),
         );
         heading = heading.child(div().text_color(c.text_muted).child(if sets.is_empty() {
-            "This format has no sets yet: right-click it in the sidebar for Edit Sets…, or pick them in its format.toml.".to_owned()
+            "This collection has no sets yet: right-click it in the sidebar for Edit Format's Sets…, or pick them in its format.toml.".to_owned()
         } else {
             format!("{shown} of {total} cards · sets {sets} · drag a card onto a deck, or right-click it for Decks")
         }));
@@ -344,7 +345,7 @@ impl FormatCards {
                     let (this, decks, key) = (this.clone(), decks.clone(), menu_key.clone());
                     let menu = menu.submenu("Decks", window, cx, move |menu, window, cx| {
                         if decks.is_empty() {
-                            return menu.item(PopupMenuItem::new("No decks in this format yet").disabled(true));
+                            return menu.item(PopupMenuItem::new("No decks in this collection yet").disabled(true));
                         }
                         decks_menu(menu, &decks, "", &this, &key, window, cx)
                     });

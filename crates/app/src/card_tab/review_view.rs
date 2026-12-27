@@ -231,7 +231,7 @@ impl CardTab {
                     "No comments yet. The first one flags the card for review; everyone sharing the set sees the thread."
                 }
                 true => {
-                    "No comments yet. The first one flags the deck for review; everyone sharing the format sees the \
+                    "No comments yet. The first one flags the deck for review; everyone sharing the collection sees the \
                      thread."
                 }
             })

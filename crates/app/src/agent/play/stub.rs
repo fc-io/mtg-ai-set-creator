@@ -29,10 +29,10 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
     if actions.is_empty() {
         // What it was told of, so that can be tried too.
         let open = play.open.as_ref().map(|open| super::deck_title(play, open));
-        let format = play.open_format().map(|format| format.name.clone());
+        let collection = play.open_collection().map(|collection| collection.name.clone());
         return AgentReply::text(format!(
-            "I can see: format {}; deck {}; {} cards",
-            format.unwrap_or_else(|| "none".into()),
+            "I can see: collection {}; deck {}; {} cards",
+            collection.unwrap_or_else(|| "none".into()),
             open.unwrap_or_else(|| "none".into()),
             play.card_count()
         ));

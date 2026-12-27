@@ -1,9 +1,9 @@
-//! Shared formats: sets this computer hasn't, or has another of, and
-//! putting a downloaded format in the library.
+//! Shared collections: sets this computer hasn't, or has another of, and
+//! putting a downloaded collection in the library.
 use super::*;
 
 /// The library knowing `sets` (name, code), each with a card `shock`, and a
-/// format "Nordic" of SWE and NOR shared by someone who calls them Swedish
+/// collection "Nordic" of SWE and NOR shared by someone who calls them Swedish
 /// Tales and Norse, with a deck.
 fn opened(sets: &[(&str, &str)]) -> (tempfile::TempDir, Library, Sets) {
     let (dir, library) = library();
@@ -28,9 +28,9 @@ const BURN: &str = "# mine\nname = \"Burn\"\nmain = [\"4 SWE:shock\", \"2 NOR:tr
                     interest = [\"NOR:owl\"]\nnewer = 1\n\n[layout.main]\nsort = \"custom\"\ncolumns = [[\"NOR:troll\"], [\"SWE:shock\", \"SWE:fire/bolt\"]]\n";
 
 fn hints(library: &Library, sets: &Sets) -> Vec<String> {
-    let format = library.format("Nordic").unwrap();
-    let pool = Pool::load(sets, &format.sets);
-    library.format_decks("Nordic", sets, &pool)[0].hints.clone()
+    let collection = library.collection("Nordic").unwrap();
+    let pool = Pool::load(sets, &collection.format.sets);
+    library.collection_decks("Nordic", sets, &pool)[0].hints.clone()
 }
 
 #[test]
@@ -42,15 +42,15 @@ fn a_deck_of_a_set_that_isnt_here_says_which_and_keeps_every_line() {
         "The set Norse (NOR) isn't on this computer. Its cards stay in the deck, but the deck can't be played until you have the set."
     );
     assert!(!said.iter().any(|hint| hint.contains("SWE is")), "{said:?}");
-    let format = library.format("Nordic").unwrap();
+    let collection = library.collection("Nordic").unwrap();
     let burn = library.deck("Nordic/Burn").unwrap();
-    assert_eq!(format.missing_sets(&burn, &sets), ["Norse (NOR)"]);
+    assert_eq!(collection.format.missing_sets(&burn, &sets), ["Norse (NOR)"]);
 
     // An edit, by hand or by the agent, leaves its other lines as they were.
     let lines = |deck: &DeckFile| (deck.main.clone(), deck.interest.clone(), deck.extra.clone());
     let mut edited = burn.clone();
     edited.add(crate::decks::Part::Main, "SWE:shock", -1);
-    edited.repair_layout(&Pool::load(&sets, &format.sets).cards);
+    edited.repair_layout(&Pool::load(&sets, &collection.format.sets).cards);
     library.save_deck("Nordic/Burn", &edited).unwrap();
     let mut wanted = lines(&burn);
     wanted.0[0] = "3 SWE:shock".into();
@@ -68,8 +68,8 @@ fn a_deck_of_a_set_that_isnt_here_says_which_and_keeps_every_line() {
     assert!(fire.to_toml().contains("NOR:troll\"]"), "its place in the layout too: {}", fire.to_toml());
     // Its sets changed: the one that isn't here is kept, by its name.
     let codes = codes(&["SWE", "NOR", "ELSE"]);
-    let format = library.set_format_sets("Nordic", &codes).unwrap();
-    assert_eq!((format.set_name("NOR"), &format.sets), (Some("Norse"), &codes));
+    let collection = library.set_format_sets("Nordic", &codes).unwrap();
+    assert_eq!((collection.format.set_name("NOR"), &collection.format.sets), (Some("Norse"), &codes));
 }
 
 #[test]
@@ -80,8 +80,8 @@ fn another_set_under_the_same_code_is_told_from_the_one_meant() {
     assert!(!said.iter().any(|hint| hint.starts_with("NOR is")), "{said:?}");
     // It is the same set after all: picked again, it is the one.
     library.set_format_sets("Nordic", &codes(&["NOR"])).unwrap();
-    let format = library.set_format_sets("Nordic", &codes(&["NOR", "SWE"])).unwrap();
-    assert_eq!(format.set_name("SWE"), Some("Space War"));
+    let collection = library.set_format_sets("Nordic", &codes(&["NOR", "SWE"])).unwrap();
+    assert_eq!(collection.format.set_name("SWE"), Some("Space War"));
     assert!(
         !hints(&library, &sets).iter().any(|hint| hint.contains("on this computer")),
         "{:?}",
@@ -100,17 +100,17 @@ fn a_set_recognized_once_stays_the_one_when_renamed() {
         "{:?}",
         hints(&library, &sets)
     );
-    let own = library.format_dir("Nordic").join(".mtg/known-sets.toml");
+    let own = library.collection_dir("Nordic").join(".mtg/known-sets.toml");
     assert!(own.is_file(), "kept in the app's own folder, which is never shared");
 }
 
 #[test]
-fn a_format_about_to_be_shared_names_its_sets_and_no_paths() {
+fn a_collection_about_to_be_shared_names_its_sets_and_no_paths() {
     let (dir, library) = library();
     let path = make_set(&dir.path().join("swe"), "Swedish Tales", "SWE", "", &[]);
     library.register(&[candidate(&path, "Swedish Tales", "SWE")]).unwrap();
-    library.new_format(&codes(&["SWE"]), None).unwrap();
-    let file = library.format_dir("SWE").join(FORMAT_FILE);
+    library.new_collection(&codes(&["SWE"]), None).unwrap();
+    let file = library.collection_dir("SWE").join(FORMAT_FILE);
     assert!(!std::fs::read_to_string(&file).unwrap().contains("set_names"), "not while it is local");
     library.name_sets("SWE").unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
@@ -122,27 +122,27 @@ fn a_format_about_to_be_shared_names_its_sets_and_no_paths() {
 }
 
 #[test]
-fn a_downloaded_format_never_goes_over_another() {
+fn a_downloaded_collection_never_goes_over_another() {
     let (_dir, library, _) = opened(&[]);
-    let mine = std::fs::read(library.format_dir("Nordic").join("decks/Burn.toml")).unwrap();
+    let mine = std::fs::read(library.collection_dir("Nordic").join("decks/Burn.toml")).unwrap();
     let from = library.incoming().unwrap();
     std::fs::create_dir_all(&from).unwrap();
     let another = library.incoming().unwrap();
     assert_ne!(from, another, "a place of its own");
     std::fs::write(from.join(FORMAT_FILE), "name = \"nordic\"").unwrap();
     assert_eq!(library.take_in(&from, "bo/nordic").unwrap(), "nordic 2");
-    assert_eq!(std::fs::read(library.format_dir("Nordic").join("decks/Burn.toml")).unwrap(), mine);
+    assert_eq!(std::fs::read(library.collection_dir("Nordic").join("decks/Burn.toml")).unwrap(), mine);
     // A set, or neither: said, and left where it is.
     std::fs::create_dir_all(&from).unwrap();
     std::fs::write(from.join("set.toml"), "").unwrap();
     let err = library.take_in(&from, "bo/x").unwrap_err().to_string();
-    assert_eq!(err, "bo/x holds a set, not a format: open it in an editor window.");
+    assert_eq!(err, "bo/x holds a set, not a deck collection: open it in an editor window.");
     std::fs::remove_file(from.join("set.toml")).unwrap();
-    assert!(library.take_in(&from, "bo/x").unwrap_err().to_string().contains("has no format.toml"));
-    // A name that could lead out of formats/.
+    assert!(library.take_in(&from, "bo/x").unwrap_err().to_string().contains("has no collection.toml"));
+    // A name that could lead out of collections/.
     std::fs::write(from.join(FORMAT_FILE), "name = \"../../x\"").unwrap();
     let folder = library.take_in(&from, "bo/x").unwrap();
-    assert!(!folder.contains('/') && library.format_dir(&folder).join(FORMAT_FILE).is_file(), "{folder}");
+    assert!(!folder.contains('/') && library.collection_dir(&folder).join(FORMAT_FILE).is_file(), "{folder}");
 }
 
 #[test]
@@ -160,6 +160,6 @@ fn a_deck_isnt_played_without_a_set_it_plays() {
     kept.interest = vec!["NOR:owl".into()];
     library.save_deck("Nordic/Kept", &kept).unwrap();
     assert!(play("Nordic/Kept").is_ok(), "{:?}", play("Nordic/Kept").err());
-    let hint = &library.format("Nordic").unwrap().set_hints(&kept, &sets)[0].1;
+    let hint = &library.collection("Nordic").unwrap().format.set_hints(&kept, &sets)[0].1;
     assert_eq!(hint, "The set Norse (NOR) isn't on this computer. Its cards of interest stay in the deck.");
 }

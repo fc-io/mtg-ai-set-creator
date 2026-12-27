@@ -1,8 +1,8 @@
 //! `sets.toml`: the sets Play Mode knows, each under the code its cards go
 //! by in decks (`2 SWE:shock`), and the set last used for limited. Which
-//! sets a format draws from is the format's ([`super::Formats`]); an older
+//! sets a collection draws from is the collection's ([`super::Collections`]); an older
 //! file's `constructed = true` (the one shared constructed pool) is read
-//! once, by the move to formats ([`super::Library::migrate_constructed`]),
+//! once, by the move to collections ([`super::Library::migrate_constructed`]),
 //! and then left out.
 //!
 //! ```toml

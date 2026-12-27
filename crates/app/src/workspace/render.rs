@@ -165,9 +165,11 @@ impl Workspace {
         let menu_bar = crate::menu_bar::shown().then(|| self.render_menu_bar(window, cx));
         let name = self.render_title_name(cx);
         let project = self.project.read(cx);
-        // In Constructed: the format of the active tab.
+        // In Constructed: the collection of the active tab.
         let code = match self.is_constructed() {
-            true => self.active_format(cx).and_then(|f| self.format(&f).map(|f| f.name.clone())).unwrap_or_default(),
+            true => {
+                self.active_collection(cx).and_then(|f| self.collection(&f).map(|f| f.name.clone())).unwrap_or_default()
+            }
             false => project.set.code.clone(),
         };
         title_bar_frame(window, cx, |this: &mut Self| &mut this.title_bar_should_move)

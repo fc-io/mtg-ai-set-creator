@@ -299,8 +299,9 @@ fn a_name_only_card_is_hinted_at_once_and_counts_as_copies() {
     );
     assert_eq!(of(HintKind::Copies), ["5 copies of Lightning Bolt: the usual limit is 4."]);
     assert!(of(HintKind::Unknown).is_empty() && of(HintKind::Line).is_empty());
-    let format = crate::play::Format { sets: vec!["NOR".into()], ..Default::default() };
-    assert!(crate::play::legality(&deck, &format, |_| None).is_empty());
+    let format = crate::play::Format::of(&["NOR".into()]);
+    let collection = crate::play::Collection { format, ..Default::default() };
+    assert!(crate::play::legality(&deck, &collection, |_| None).is_empty());
     deck.main.clear();
 }
 

@@ -1,13 +1,13 @@
 //! The agent in Play Mode's Constructed (`docs/agent.md`, "Decks"): what a
 //! request tells it of the Play library in place of a set
 //! ([`PlayContext`], [`sections`]), its instructions ([`system_prompt`]),
-//! the actions it changes decks and formats with ([`desk`]) and the check
+//! the actions it changes decks and collections with ([`desk`]) and the check
 //! of what it wrote ([`check`]). Everything around them is the set
 //! editor's agent: the answer's block, the list of changes, the batches,
 //! the repair round, Undo and the history's marks.
 //!
 //! It writes only the Play library's decks and `format.toml`s: an action
-//! names a deck or a format, never a path, and `card::play::Library`
+//! names a deck or a collection, never a path, and `card::play::Library`
 //! writes the changes ([`card::play::PlayChange`]). A set's
 //! [`super::AgentAction`]s are never read here, and refused by the workspace.
 
@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use card::Card;
 use card::decks::{Basics, DeckFile, Part, dir_of, in_dir};
-use card::play::{Format, Library, Pool, Sets, split_key};
+use card::play::{Collection, Library, Pool, Sets, split_key};
 
 use super::prompt_parts::{Priority, Section};
 use super::review::FieldChange;
@@ -33,11 +33,11 @@ use crate::deck_view::DeckFacts;
 
 /// The panel's first message in Constructed.
 pub const GREETING: &str = "Hi! Ask me to build a deck from a format's cards, fix a deck's mana, trim it to 60 or put \
-                            together a sideboard, or ask how the open deck plays. I change the decks and formats \
+                            together a sideboard, or ask how the open deck plays. I change the decks and collections \
                             themselves, with Undo under each answer; I never touch a set's cards.";
 
 /// AI prompt: constructed-system
-const SYSTEM_PROMPT: &str = r#"You are the agent in the Constructed view of Card Set Creator, where a player builds constructed decks from the cards of custom Magic: The Gathering sets. A format is a choice of sets: its decks hold those sets' cards and ordinary basic lands. A deck has a main deck, a sideboard and cards of interest (a list to keep in mind, not played). Each request shows the Play library's formats and decks, the open deck with each card's text, the app's facts and checks of it, the other decks open in tabs, and the open format's cards.
+const SYSTEM_PROMPT: &str = r#"You are the agent in the Constructed view of Card Set Creator, where a player builds constructed decks from the cards of custom Magic: The Gathering sets. Decks are kept in deck collections, folders with a history of their own. A collection has a format, the sets its decks may use: they hold those sets' cards and ordinary basic lands, and several collections may have the same format. A deck has a main deck, a sideboard and cards of interest (a list to keep in mind, not played). Each request shows the Play library's collections and decks, the open deck with each card's text, the app's facts and checks of it, the other decks open in tabs, and the open format's cards.
 
 Answer questions about decks in plain text or Markdown. When the player asks for a change, make it: write a short answer saying what you changed and why, then end with one block, exactly:
 
@@ -48,7 +48,7 @@ Answer questions about decks in plain text or Markdown. When the player asks for
 The app checks the actions and writes them at once; the player sees a list of the changes and can undo the answer. Without the block nothing changes, so never say you made a change you didn't put in it. Leave the block out when nothing is to change.
 
 The actions:
-- {"type": "create_deck", "name": "Izzet Burn", "format": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What the deck is trying to do."}: a new deck, whole, in one action. Only name is required; "folder": "Aggro/Red" puts it in that folder of the format's decks (a new one is made), only when the player asks for a folder or keeps such decks in one.
+- {"type": "create_deck", "name": "Izzet Burn", "collection": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What the deck is trying to do."}: a new deck, whole, in one action. Only name is required; "folder": "Aggro/Red" puts it in that folder of the collection's decks (a new one is made), only when the player asks for a folder or keeps such decks in one.
 - {"type": "add_cards", "deck": "Burn", "section": "main", "cards": ["2 SWE:shock"]}: this many more copies.
 - {"type": "remove_cards", "deck": "Burn", "section": "main", "cards": ["1 SWE:shock", "all NOR:owl"]}: this many fewer, or all of them.
 - {"type": "set_cards", "deck": "Burn", "section": "main", "cards": ["3 SWE:shock", "0 NOR:owl"]}: exactly this many copies, whatever there were.
@@ -59,12 +59,12 @@ The actions:
 - {"type": "rename_deck", "deck": "Burn", "name": "Fire"}
 - {"type": "duplicate_deck", "deck": "Burn", "name": "Burn, slower"}: a copy; later actions can change it by its name.
 - {"type": "archive_deck", "deck": "Burn"}: into the archive, only when the player asks to delete or archive it.
-- {"type": "create_format", "sets": ["SWE", "NOR"], "name": "Northern"}: a format of these sets, by code; without a name it is called after them.
-- {"type": "set_format_sets", "format": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the format's sets from now on.
+- {"type": "create_collection", "sets": ["SWE", "NOR"], "name": "Northern"}: a new collection whose format is these sets, by code; without a name it is called after them.
+- {"type": "set_format_sets", "collection": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the sets of the collection's format from now on.
 
 In them:
-- deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a format have the name (or its key, "SWE + NOR/Aggro/Burn", when decks of two formats do); left out, the open deck. format is a format's name; left out, the open format. section is main, sideboard or interest; left out, main.
-- A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's format that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
+- deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a collection have the name (or its key, "SWE + NOR/Aggro/Burn", when decks of two collections do); left out, the open deck. collection is a collection's name; left out, the open collection. section is main, sideboard or interest; left out, main.
+- A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
 Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer and tells you what doesn't fit. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one), and give each color lands in proportion to its mana symbols. The app counts the open deck for you: use its numbers, not your own.
@@ -76,7 +76,7 @@ You can't change cards, sets, games or files; say so when asked, and that cards 
 /// What the prompt adds with the tools on. AI prompt: constructed-tools
 pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you two read-only tools (the mtg_set MCP server), over \
 the open format's cards only: search_cards to find cards by name, text, type, color, rarity, mana value or keyword, \
-and read_card for a card's whole text. Use them when the card list is too short for what you need (a big format's \
+and read_card for a card's whole text. Use them when the card list is too short for what you need (a big collection's \
 list has only names, or cuts the rules text): a few calls, not every card. They never change anything: changes go \
 only through your actions block.";
 
@@ -113,12 +113,12 @@ pub struct PlayContext {
     /// The library's folder.
     pub root: PathBuf,
     pub sets: Sets,
-    pub formats: Vec<Format>,
+    pub collections: Vec<Collection>,
     pub decks: Vec<Listed>,
-    /// The folders of the formats' decks, as keys (`Modern/Aggro/Red`).
+    /// The folders of the collections' decks, as keys (`Modern/Aggro/Red`).
     pub dirs: Vec<String>,
-    /// The folder of the open tab's format, if any.
-    pub format: Option<String>,
+    /// The folder of the open tab's collection, if any.
+    pub collection: Option<String>,
     pub open: Option<OpenDeck>,
     /// The other decks open in tabs.
     pub tabs: Vec<OpenDeck>,
@@ -129,7 +129,7 @@ pub struct PlayContext {
 
 impl PlayContext {
     /// The library at `root` as its files have it, for a request without a
-    /// window (the evals); `open`: the open deck's key, or a format's folder.
+    /// window (the evals); `open`: the open deck's key, or a collection's folder.
     pub fn of_library(library: &Library, open: Option<&str>) -> anyhow::Result<PlayContext> {
         let (sets, _) = library.sets();
         let decks = library.all_decks(&sets).into_iter().map(|(_, deck)| Listed {
@@ -142,11 +142,11 @@ impl PlayContext {
             root: library.root().to_path_buf(),
             decks: decks.collect(),
             dirs: library.deck_folders(),
-            formats: library.formats().0.list,
+            collections: library.collections().0.list,
             sets,
             ..Default::default()
         };
-        context.format = match (open, context.formats.as_slice()) {
+        context.collection = match (open, context.collections.as_slice()) {
             (Some(open), _) => Some(open.split('/').next().unwrap_or(open).to_owned()),
             (None, [only]) => Some(only.folder.clone()),
             _ => None,
@@ -158,18 +158,18 @@ impl PlayContext {
         Ok(context)
     }
 
-    pub fn format_in(&self, folder: &str) -> Option<&Format> {
-        self.formats.iter().find(|format| format.folder == folder)
+    pub fn collection_in(&self, folder: &str) -> Option<&Collection> {
+        self.collections.iter().find(|collection| collection.folder == folder)
     }
 
-    fn open_format(&self) -> Option<&Format> {
-        self.format_in(self.format.as_deref()?)
+    fn open_collection(&self) -> Option<&Collection> {
+        self.collection_in(self.collection.as_deref()?)
     }
 
     /// Reads the open format's cards ([`Self::pool`]).
     pub fn load(&mut self) {
-        let Some(format) = self.open_format() else { return };
-        let mut codes = format.sets.clone();
+        let Some(collection) = self.open_collection() else { return };
+        let mut codes = collection.format.sets.clone();
         for open in self.open.iter().chain(&self.tabs) {
             codes.extend(crate::deck_view::deck_codes(&open.deck));
         }
@@ -181,10 +181,12 @@ impl PlayContext {
     /// The format's cards a deck may hold: no tokens, none of another
     /// set's an old line names.
     fn legal_cards(&self) -> impl Iterator<Item = (&str, &Card)> {
-        let format = self.open_format();
+        let collection = self.open_collection();
         self.pool
             .iter()
-            .filter(move |card| !card.is_token() && format.is_none_or(|format| format.allows(card.key)))
+            .filter(move |card| {
+                !card.is_token() && collection.is_none_or(|collection| collection.format.allows(card.key))
+            })
             .map(|card| (card.key, card.card))
     }
 
@@ -203,7 +205,7 @@ impl PlayContext {
 
 /// Notes are cut to this many characters in a request.
 const NOTES_CHARS: usize = 8_000;
-/// A card's rules text is cut to this many in the format's card list, as
+/// A card's rules text is cut to this many in the collection's card list, as
 /// in a set's.
 const RULES_CHARS: usize = 160;
 
@@ -242,8 +244,8 @@ fn describe(card: &Card, rules: usize) -> String {
     faces.join(" // ")
 }
 
-/// The request's parts: the library's formats and decks, the other decks
-/// open in tabs, the format's card list, its cards the message is most
+/// The request's parts: the library's collections and decks, the other decks
+/// open in tabs, the collection's card list, its cards the message is most
 /// about in full, and the open deck. The budget trims the card list to its
 /// smaller forms as it does a set's.
 /// AI prompt: constructed-request
@@ -267,7 +269,7 @@ pub fn sections(play: &PlayContext, message: &str) -> Vec<Section> {
 
 fn library_section(play: &PlayContext) -> Section {
     let text = |decks: bool| {
-        let mut out = String::from("# The Play library\nSets to make formats of: ");
+        let mut out = String::from("# The Play library\nSets to make collections of: ");
         let sets: Vec<String> = play
             .sets
             .list()
@@ -276,20 +278,21 @@ fn library_section(play: &PlayContext) -> Section {
             .map(|set| format!("{} ({})", set.code, set.name))
             .collect();
         out.push_str(&if sets.is_empty() { "none".to_owned() } else { sets.join(", ") });
-        out.push_str("\nFormats: each with its sets and its decks (cards in the main deck); Aggro/Burn is the deck Burn in the folder Aggro\n");
-        if play.formats.is_empty() {
+        out.push_str("\nCollections: each with its sets and its decks (cards in the main deck); Aggro/Burn is the deck Burn in the folder Aggro\n");
+        if play.collections.is_empty() {
             out.push_str("- none yet\n");
         }
-        for format in &play.formats {
-            let open = if play.format.as_deref() == Some(&format.folder) { " (the open format)" } else { "" };
-            let _ = write!(out, "- {}{open}: {}", format.name, format.sets.join(", "));
-            if format.folder != format.name {
-                let _ = write!(out, "; its decks' keys start with {}/", format.folder);
+        for collection in &play.collections {
+            let open =
+                if play.collection.as_deref() == Some(&collection.folder) { " (the open collection)" } else { "" };
+            let _ = write!(out, "- {}{open}: {}", collection.name, collection.format.sets.join(", "));
+            if collection.folder != collection.name {
+                let _ = write!(out, "; its decks' keys start with {}/", collection.folder);
             }
             let own: Vec<String> = play
                 .decks
                 .iter()
-                .filter(|deck| deck.key.split('/').next() == Some(&format.folder))
+                .filter(|deck| deck.key.split('/').next() == Some(&collection.folder))
                 .map(|deck| {
                     let dir = split_key(&deck.key).map_or("", |(_, stem)| dir_of(stem));
                     let flag = if deck.flagged { ", FLAGGED" } else { "" };
@@ -305,7 +308,7 @@ fn library_section(play: &PlayContext) -> Section {
             let empty = |dir: &str| !play.decks.iter().any(|deck| deck.key.starts_with(&format!("{dir}/")));
             let none: Vec<&str> = (play.dirs.iter())
                 .filter(|dir| empty(dir))
-                .filter_map(|dir| split_key(dir).filter(|(own, _)| *own == format.folder))
+                .filter_map(|dir| split_key(dir).filter(|(own, _)| *own == collection.folder))
                 .map(|(_, dir)| dir)
                 .collect();
             if decks && !none.is_empty() {
@@ -355,8 +358,8 @@ fn basics_text(basics: Basics) -> Option<String> {
 fn deck_title(play: &PlayContext, open: &OpenDeck) -> String {
     let (folder, stem) = open.key.split_once('/').unwrap_or(("", &open.key));
     let name = if open.deck.name.trim().is_empty() { card::decks::base_of(stem) } else { open.deck.name.trim() };
-    let format = play.format_in(folder).map_or(folder, |format| &format.name);
-    format!("{name} (format {format}, key {})", open.key)
+    let collection = play.collection_in(folder).map_or(folder, |collection| &collection.name);
+    format!("{name} (collection {collection}, key {})", open.key)
 }
 
 fn tabs_text(play: &PlayContext) -> String {
@@ -424,9 +427,9 @@ fn relevant_text(play: &PlayContext, set: &AgentContext, message: &str) -> Strin
 /// The open deck: its list, notes, facts and the app's checks.
 fn open_text(play: &PlayContext, text: bool) -> String {
     let Some(open) = &play.open else {
-        return match play.open_format() {
-            Some(format) => format!("\n# No deck is open. The open format is {}.\n", format.name),
-            None => "\n# No deck and no format is open.\n".to_owned(),
+        return match play.open_collection() {
+            Some(collection) => format!("\n# No deck is open. The open collection is {}.\n", collection.name),
+            None => "\n# No deck and no collection is open.\n".to_owned(),
         };
     };
     let deck = &open.deck;
@@ -435,8 +438,8 @@ fn open_text(play: &PlayContext, text: bool) -> String {
         let _ = writeln!(out, "## Its notes\n{}", cut(deck.notes.trim(), NOTES_CHARS));
     }
     out.push_str(&flagged::open_text(&play.root, &open.key, deck).unwrap_or_default());
-    let format = open.key.split_once('/').and_then(|(folder, _)| play.format_in(folder));
-    let facts = DeckFacts::of(&open.key, deck, &play.sets, &play.pool, format);
+    let collection = open.key.split_once('/').and_then(|(folder, _)| play.collection_in(folder));
+    let facts = DeckFacts::of(&open.key, deck, &play.sets, &play.pool, collection);
     if facts.main > 0 {
         let _ = writeln!(out, "## Facts of the main deck, counted by the app\n{}", facts_text(play, deck, &facts));
     }
@@ -487,13 +490,13 @@ fn facts_text(play: &PlayContext, deck: &DeckFile, facts: &DeckFacts) -> String 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayEdit {
     pub change: card::play::PlayChange,
-    /// The deck's or format's name.
+    /// The deck's or collection's name.
     pub title: String,
     /// Its file once written, relative to the library.
     pub file: String,
     pub changes: Vec<FieldChange>,
     /// What the answer asked of it that can't be made, a line each (a card
-    /// the format doesn't have): not written, shown in the list, and asked
+    /// the collection doesn't have): not written, shown in the list, and asked
     /// to be put right in the repair round ([`check::refused`]).
     pub refused: Vec<String>,
 }
@@ -502,7 +505,7 @@ pub struct PlayEdit {
 pub fn label(change: &card::play::PlayChange) -> &'static str {
     use card::play::PlayChange::*;
     match change {
-        NewFormat { .. } => "New format",
+        NewCollection { .. } => "New collection",
         FormatSets { .. } => "Format",
         ArchiveDeck { .. } => "To the archive",
         EditDeck { .. } => "Deck",

@@ -23,7 +23,7 @@
 //!   `draft:booster`, `draft:picks=12`, `draft:hover=offer:0`,
 //!   `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… (see
 //!   `crate::draft_view::play::script`),
-//! - `deck:<command>` shows Constructed and drives it: `deck:c:format=SWE/NOR`,
+//! - `deck:<command>` shows Constructed and drives it: `deck:c:collection=SWE/NOR`,
 //!   `deck:c:deck=SWE + NOR/Burn`, `deck:c:overview=SWE + NOR`,
 //!   `deck:c:split=right` (see `crate::workspace::constructed`); any
 //!   other step goes to the deck in the active tab: `deck:fill=60`,

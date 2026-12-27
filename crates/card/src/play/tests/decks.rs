@@ -35,7 +35,7 @@ fn decks_are_listed_with_counts_colors_and_hints() {
     library.save_deck(&f("burn"), &burn).unwrap();
     library.save_deck(&f("unnamed"), &deck("", &["1 SWE:goblin"])).unwrap();
     std::fs::write(library.root().join(f_rel("broken")), "main = [").unwrap();
-    let list = library.format_decks("F", &sets, &pool);
+    let list = library.collection_decks("F", &sets, &pool);
     assert_eq!(list.iter().map(|d| d.stem.as_str()).collect::<Vec<_>>(), ["F/broken", "F/burn", "F/unnamed"]);
     let [broken, burn, unnamed] = &list[..] else { unreachable!() };
     assert!(broken.error.is_some() && broken.main == 0, "{broken:?}");
@@ -49,7 +49,7 @@ fn decks_are_listed_with_counts_colors_and_hints() {
 
     // A deck file too big to be one is listed with an error, never read whole.
     std::fs::write(library.root().join(f_rel("huge")), "#".repeat(2 << 20)).unwrap();
-    let huge = library.format_decks("F", &sets, &pool).into_iter().find(|d| d.stem == "F/huge").unwrap();
+    let huge = library.collection_decks("F", &sets, &pool).into_iter().find(|d| d.stem == "F/huge").unwrap();
     assert!(huge.error.is_some(), "{huge:?}");
 }
 
@@ -384,7 +384,7 @@ fn a_deck_made_from_another_is_written_whole_or_not_at_all() {
     assert_eq!((written.name.len(), library.deck(&long).unwrap()), (200, written));
     // Its file can't be written: no deck is made, not even an empty one.
     let _blocker = crate::project::refuse_writes(&library.root().join(f_rel("Burn (your version) 2")));
-    let dir = library.format_dir("F");
+    let dir = library.collection_dir("F");
     let before = crate::decks::stems(&dir);
     assert!(library.new_deck_from("F", "Burn (your version)", &edits).is_err());
     assert_eq!(crate::decks::stems(&dir), before);
@@ -424,12 +424,12 @@ fn a_debounced_commit_takes_every_pending_library_file_and_nothing_else() {
     assert_eq!(messages_in(&library, "F")[0], "Save deck Aggro");
 
     std::fs::write(library.root().join("notes.txt"), "mine").unwrap();
-    std::fs::write(library.root().join("formats/F/decks/.c.toml.0badf00d.partial"), "half").unwrap();
-    std::fs::write(library.root().join("formats/F/notes.txt"), "mine").unwrap();
+    std::fs::write(library.root().join("collections/F/decks/.c.toml.0badf00d.partial"), "half").unwrap();
+    std::fs::write(library.root().join("collections/F/notes.txt"), "mine").unwrap();
     std::fs::write(library.root().join("games/.x.partial"), "half").unwrap();
     library.save_deck(&f("c"), &deck("Control", &[])).unwrap();
-    // In a format's folder everything is the format's, as in a set's.
-    assert_eq!(library.pending().unwrap(), [f_rel("b"), f_rel("c"), "formats/F/notes.txt".into()]);
+    // In a collection's folder everything is the collection's, as in a set's.
+    assert_eq!(library.pending().unwrap(), [f_rel("b"), f_rel("c"), "collections/F/notes.txt".into()]);
     library.commit(None).unwrap().unwrap();
     assert_eq!(messages_in(&library, "F")[0], "Save deck Brew, save deck Control, edit notes.txt");
     library.delete_deck(&f("c")).unwrap();

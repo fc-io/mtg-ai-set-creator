@@ -102,7 +102,7 @@ pub struct ResolveView {
 impl EventEmitter<ResolveEvent> for ResolveView {}
 
 impl ResolveView {
-    /// The set or format it settles.
+    /// The set or collection it settles.
     pub fn root(&self) -> &std::path::Path {
         &self.root
     }

@@ -232,10 +232,10 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 }
 
 impl Workspace {
-    /// Whether `path` is the card overview of a format that is there.
+    /// Whether `path` is the card overview of a collection that is there.
     fn format_cards_there(&self, path: &Path, cx: &App) -> bool {
         self.is_constructed()
-            && set_views::format_of_cards(&self.root(cx), path).is_some_and(|folder| self.format(&folder).is_some())
+            && set_views::format_of_cards(&self.root(cx), path).is_some_and(|folder| self.collection(&folder).is_some())
     }
 
     /// A tab's path as `session.toml` names it.
@@ -328,7 +328,7 @@ impl Workspace {
         } else if rel == crate::print_page::TAB_FILE {
             self.new_print_page(None, window, cx)
         } else if let Some(at) = rel.strip_suffix(crate::github::resolve::TAB_FILE) {
-            // The set's, or a format's (`formats/<folder>/`).
+            // The set's, or a collection's (`collections/<folder>/`).
             let root = if at.is_empty() { self.root(cx) } else { self.root(cx).join(at.trim_end_matches('/')) };
             self.restore_resolve(&root, window, cx)?
         } else if path.is_file() || self.format_cards_there(&path, cx) {

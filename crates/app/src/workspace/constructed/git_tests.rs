@@ -9,11 +9,11 @@ use super::tests::{draw, library, settle, window};
 #[gpui_kit::test]
 fn constructed_says_git_is_missing_and_records_the_decks_once_it_is_there(cx: &mut TestAppContext) {
     let (dir, library) = library();
-    let folder = library.new_format(&["ALP".into()], None).unwrap().folder;
-    let deck = library.format_dir(&folder).join("decks/Burn.toml");
-    // As a library from before formats had repositories, never recorded.
+    let folder = library.new_collection(&["ALP".into()], None).unwrap().folder;
+    let deck = library.collection_dir(&folder).join("decks/Burn.toml");
+    // As a library from before collections had repositories, never recorded.
     std::fs::remove_dir_all(library.root().join(".mtg")).unwrap();
-    std::fs::remove_dir_all(library.format_dir(&folder).join(".mtg")).ok();
+    std::fs::remove_dir_all(library.collection_dir(&folder).join(".mtg")).ok();
     let bin = dir.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
     let _computer = StandIn::with_path(&bin);
@@ -32,7 +32,7 @@ fn constructed_says_git_is_missing_and_records_the_decks_once_it_is_there(cx: &m
     assert!(cx.debug_bounds("git-banner").is_none());
     assert!(view.read_with(cx, |this, _| this.history.is_some()));
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
-    let history = library.format_history(&folder).unwrap();
+    let history = library.collection_history(&folder).unwrap();
     let log = history.lock().unwrap().file_log("decks/Burn.toml", 0, 5).unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].author, card::history::Author::You);

@@ -67,7 +67,7 @@ pub(super) fn after_check(known: Option<ReadOnly>, checked: Option<anyhow::Resul
 }
 
 impl Workspace {
-    /// Asks GitHub in the background whether the set or format at `root`
+    /// Asks GitHub in the background whether the set or collection at `root`
     /// may push; pushes
     /// what waits if it just became able to.
     pub(super) fn check_access(&mut self, root: &Path, cx: &mut Context<Self>) {

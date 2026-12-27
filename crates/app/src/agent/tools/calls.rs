@@ -46,9 +46,9 @@ struct CardFile {
 pub enum Scope {
     /// The set in this folder.
     Set(PathBuf),
-    /// The sets of a format of the Play library at `library`: the one in
-    /// this folder of it, or every format's.
-    Format { library: PathBuf, folder: Option<String> },
+    /// The sets of a collection of the Play library at `library`: the one in
+    /// this folder of it, or every collection's.
+    Collection { library: PathBuf, folder: Option<String> },
 }
 
 impl Scope {
@@ -56,7 +56,7 @@ impl Scope {
     pub fn tools(&self) -> &'static [&'static str] {
         match self {
             Scope::Set(_) => &super::TOOLS,
-            Scope::Format { .. } => &super::PLAY_TOOLS,
+            Scope::Collection { .. } => &super::PLAY_TOOLS,
         }
     }
 }
@@ -134,13 +134,13 @@ impl Set {
 
     /// The cards of a format's sets together, tokens left out, each named
     /// as decks name it (`SWE:shock`). The library is only read.
-    fn load_format(library: &Path, folder: Option<&str>) -> anyhow::Result<Set> {
+    fn load_collection(library: &Path, folder: Option<&str>) -> anyhow::Result<Set> {
         let library = card::play::Library::at(library);
         let (sets, _) = library.sets();
-        let formats = library.formats().0.list;
+        let collections = library.collections().0.list;
         let mut codes: Vec<String> = match folder {
-            Some(folder) => library.format(folder)?.sets,
-            None => formats.into_iter().flat_map(|format| format.sets).collect(),
+            Some(folder) => library.collection(folder)?.format.sets,
+            None => collections.into_iter().flat_map(|collection| collection.format.sets).collect(),
         };
         codes.sort();
         codes.dedup();
@@ -223,11 +223,11 @@ fn inside(root: &Path, path: &Path) -> bool {
 pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String> {
     let (library, folder) = match scope {
         Scope::Set(root) => return call(root, name, args),
-        Scope::Format { library, folder } => (library, folder.as_deref()),
+        Scope::Collection { library, folder } => (library, folder.as_deref()),
     };
     let text = match name {
-        "read_card" => read_card(&Set::load_format(library, folder)?, args)?,
-        "search_cards" => search_cards(&Set::load_format(library, folder)?, args)?,
+        "read_card" => read_card(&Set::load_collection(library, folder)?, args)?,
+        "search_cards" => search_cards(&Set::load_collection(library, folder)?, args)?,
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))

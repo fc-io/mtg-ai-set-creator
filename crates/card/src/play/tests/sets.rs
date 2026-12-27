@@ -4,7 +4,7 @@ use super::*;
 fn opening_a_library_makes_its_folders_its_sets_file_and_a_first_commit() {
     let (dir, library) = library();
     let root = dir.path().join("play");
-    assert!(root.join("formats").is_dir() && root.join("games").is_dir() && root.join(SETS_FILE).is_file());
+    assert!(root.join("collections").is_dir() && root.join("games").is_dir() && root.join(SETS_FILE).is_file());
     assert_eq!(messages(&library), ["Create the Play library"]);
     let again = Library::open(&root).unwrap();
     assert_eq!(again, library);
@@ -12,7 +12,7 @@ fn opening_a_library_makes_its_folders_its_sets_file_and_a_first_commit() {
     let mut names: Vec<String> =
         std::fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     names.sort();
-    assert_eq!(names, [".mtg", "formats", "games", "sets.toml"], "nothing else is written");
+    assert_eq!(names, [".mtg", "collections", "games", "sets.toml"], "nothing else is written");
     let (sets, problems) = library.sets();
     assert_eq!((sets, problems), (Sets::default(), Vec::<String>::new()));
     assert!(library.pending().unwrap().is_empty());
