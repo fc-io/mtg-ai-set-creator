@@ -4,10 +4,12 @@
 
 use std::path::Path;
 
-use card::play::Done;
+use anyhow::{Context as _, Result, ensure};
+use card::decks::DeckFile;
+use card::play::{Done, Library};
 
 use super::desk;
-use crate::agent::Applied;
+use crate::agent::{Applied, Back};
 
 pub fn chip(root: &Path, done: &Done) -> Applied {
     let at = |file: &str| root.join(file);
@@ -15,8 +17,10 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
         Done::Created { file } => Applied::new("Created", at(file)),
         Done::Updated { file, before } => {
             let mut chip = Applied::new("Updated", at(file));
-            chip.changes = changed(before, &std::fs::read_to_string(at(file)).unwrap_or_default());
+            let after = std::fs::read_to_string(at(file)).unwrap_or_default();
+            chip.changes = changed(before, &after);
             chip.before = Some(before.clone());
+            chip.after = Some(after);
             chip
         }
         Done::Renamed { from, to } => {
@@ -58,4 +62,64 @@ pub fn done_of(root: &Path, chip: &Applied) -> Option<Done> {
         }
         _ => return None,
     })
+}
+
+/// How to make `chip`'s change again after `did` undid it.
+pub fn back_of(root: &Path, chip: &Applied, did: &Done) -> Option<Back> {
+    match did {
+        Done::Updated { before: now, .. } => match chip.before.as_ref() == Some(now) {
+            // Put back by hand already (⌘Z in the deck): the answer's own.
+            true => chip.after.clone().map(Back::Text),
+            false => Some(Back::Text(now.clone())),
+        },
+        Done::Renamed { .. } => Some(Back::Moved),
+        Done::Archived { entry, .. } => Some(Back::Entry(entry.clone())),
+        // Only at its own place: beside another deck it is another one.
+        Done::Created { file } => {
+            let path = root.join(file);
+            (path == chip.path).then(|| std::fs::read_to_string(path).ok().map(Back::File)).flatten()
+        }
+    }
+}
+
+/// Whether two texts of a library's file are the same, a deck's however
+/// it is written.
+fn same(a: &str, b: &str) -> bool {
+    let deck = |text| DeckFile::parse(text).ok();
+    a == b || deck(a).zip(deck(b)).is_some_and(|(a, b)| a.same_file(&b))
+}
+
+/// Makes `chip`'s change, undone as `back` says, again; what it did, if
+/// it wasn't so already. An error when the file isn't as the Undo left it.
+pub fn redo_one(library: &Library, chip: &Applied, back: &Back) -> Result<Option<Done>> {
+    let root = library.root();
+    let file = card::paths::try_rel(root, &chip.path).context("it isn't in the Play library")?;
+    let now = std::fs::read_to_string(&chip.path).ok();
+    let changed = "it changed since the undo";
+    let turned = match back {
+        Back::Text(text) => {
+            let now = now.context("it isn't there any more")?;
+            if same(&now, text) {
+                return Ok(None);
+            }
+            ensure!(chip.before.as_ref().is_some_and(|before| same(&now, before)), changed);
+            Done::Updated { file, before: text.clone() }
+        }
+        Back::File(text) => {
+            let Some(now) = now else { return Ok(None) };
+            ensure!(same(&now, text), changed);
+            Done::Created { file }
+        }
+        Back::Entry(entry) => {
+            ensure!(!chip.path.exists(), "another file has its place by now");
+            Done::Archived { file, entry: entry.clone() }
+        }
+        Back::Moved => {
+            let from = chip.renamed_from().and_then(|from| card::paths::try_rel(root, from));
+            Done::Renamed { from: file, to: from.context("it isn't in the Play library")? }
+        }
+    };
+    let (did, left) = library.undo(std::slice::from_ref(&turned));
+    ensure!(left.is_empty(), "{}", left.join(". "));
+    Ok(did.into_iter().next())
 }

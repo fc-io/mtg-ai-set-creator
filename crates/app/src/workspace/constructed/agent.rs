@@ -18,9 +18,17 @@ use card::decks::{DeckFile, Part};
 use card::play::{Done, PlayChange, collection_of_rel, key_of_rel};
 
 use super::*;
-use crate::agent::play::written::{chip, done_of};
+use crate::agent::play::written::{self, back_of, chip, done_of, redo_one};
 use crate::agent::play::{Listed, OpenDeck, PlayContext};
-use crate::agent::{AgentAction, Applied, Stopped};
+use crate::agent::{AgentAction, Applied, Redone, Stopped};
+
+/// What was done of an answer.
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Did,
+    Undone,
+    Redone,
+}
 
 impl Workspace {
     /// The agent's context: the library as its folder and
@@ -114,7 +122,7 @@ impl Workspace {
             Err(halted) => (halted.done, Some(halted.error)),
         };
         self.follow_play(&done, window, cx);
-        self.step_sorts(&library, &done, false);
+        self.step_sorts(&library, &done, Step::Did);
         let root = library.root().to_path_buf();
         let applied: Vec<Applied> = done.iter().map(|done| chip(&root, done)).collect();
         self.show_made(&done, window, cx);
@@ -208,10 +216,11 @@ impl Workspace {
     }
 
     /// A deck an answer only laid out otherwise (its cards the same) has
-    /// that as a step of its own undo, as a sort picked in its preview;
-    /// `undoing` the answer takes that step back while it is the last. Any
-    /// other change of an answer's ends the deck's steps (`card::steps`).
-    fn step_sorts(&mut self, library: &Library, done: &[Done], undoing: bool) {
+    /// that as a step of its own undo, as a sort picked in its preview.
+    /// Undoing the answer takes that step back while it is the last, and
+    /// redoing it makes the step again, as ⌘Z and ⌘⇧Z do. Any other change
+    /// of an answer's ends the deck's steps (`card::steps`).
+    fn step_sorts(&mut self, library: &Library, done: &[Done], how: Step) {
         let Some(constructed) = self.constructed.as_mut() else { return };
         for done in done {
             let Done::Updated { file, before } = done else { continue };
@@ -229,13 +238,17 @@ impl Workspace {
                 continue;
             }
             let mut steps = constructed.steps.entry(key).or_default().borrow_mut();
-            if !undoing {
-                steps.did(from, to);
-                continue;
-            }
-            let mut back = steps.clone();
-            if back.undo(&from) == Some(to) {
-                *steps = back;
+            // The deck's own step there and back, if that is the one.
+            let mut turned = steps.clone();
+            let own = match how {
+                Step::Did => None,
+                Step::Undone => turned.undo(&from),
+                Step::Redone => turned.redo(&from),
+            };
+            match own == Some(to.clone()) {
+                true => *steps = turned,
+                false if how == Step::Undone => {}
+                false => steps.did(from, to),
             }
         }
     }
@@ -295,18 +308,27 @@ impl Workspace {
 
     /// Undoes an answer's changes, last first; the edits made since are
     /// saved and recorded already. How many it undid; the status bar says
-    /// what it left.
+    /// what it left. Each undone keeps how to make it again
+    /// ([`Applied::back`]).
     pub(in crate::workspace) fn undo_play_reply(
         &mut self,
-        applied: &[Applied],
+        applied: &mut [Applied],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> usize {
         let Some(library) = self.library().cloned() else { return 0 };
-        let done: Vec<Done> = applied.iter().filter_map(|chip| done_of(library.root(), chip)).collect();
-        let (undone, left) = library.undo(&done);
+        let (mut undone, mut left) = (Vec::new(), Vec::new());
+        for chip in applied.iter_mut().rev().filter(|chip| chip.back.is_none()) {
+            let Some(done) = done_of(library.root(), chip) else { continue };
+            let (did, why) = library.undo(std::slice::from_ref(&done));
+            left.extend(why);
+            for did in did {
+                chip.back = back_of(library.root(), chip, &did);
+                undone.push(did);
+            }
+        }
         self.follow_play(&undone, window, cx);
-        self.step_sorts(&library, &undone, true);
+        self.step_sorts(&library, &undone, Step::Undone);
         if !left.is_empty() {
             self.notice = Some(left.join(". ").into());
         }
@@ -316,5 +338,43 @@ impl Workspace {
         }
         cx.notify();
         undone.len()
+    }
+
+    /// Makes what [`Self::undo_play_reply`] undid again, in the answer's
+    /// order: only where a deck or a collection still is as the Undo left it.
+    pub(in crate::workspace) fn redo_play_reply(
+        &mut self,
+        applied: &mut [Applied],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Redone {
+        let mut redone = Redone::default();
+        let Some(library) = self.library().cloned() else { return redone };
+        let (mut did, mut made) = (Vec::new(), Vec::new());
+        for chip in applied.iter_mut() {
+            let Some(back) = chip.back.clone() else { continue };
+            match redo_one(&library, chip, &back) {
+                Ok(done) => {
+                    // Archived again, it is another entry.
+                    if let Some(Done::Archived { .. }) = &done {
+                        chip.moved = done.iter().flat_map(|done| written::chip(library.root(), done).moved).collect();
+                    }
+                    chip.back = None;
+                    redone.done += 1;
+                    did.extend(done);
+                    made.push(chip.clone());
+                }
+                Err(err) => redone.left.push(format!("{} ({err:#})", card::paths::rel(library.root(), &chip.path))),
+            }
+        }
+        self.follow_play(&did, window, cx);
+        self.step_sorts(&library, &did, Step::Redone);
+        if !did.is_empty() {
+            let message = history::describe_reply(&made, library.root()).map(|message| format!("Redo {message}"));
+            self.commit_history(message, cx);
+        }
+        self.reviews_changed(cx);
+        cx.notify();
+        redone
     }
 }

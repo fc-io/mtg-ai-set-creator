@@ -23,6 +23,8 @@
 mod actions;
 mod agent;
 #[cfg(test)]
+mod agent_redo_tests;
+#[cfg(test)]
 mod agent_sort_tests;
 #[cfg(test)]
 mod agent_tests;

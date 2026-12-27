@@ -65,13 +65,39 @@ impl Workspace {
         Ok(applied)
     }
 
+    /// The archive entry a "Restored" chip came from.
+    pub(super) fn restored_entry(chip: &Applied) -> Option<&str> {
+        chip.changes.iter().find_map(|change| change.strip_prefix(ENTRY))
+    }
+
+    /// Takes the file at `path` out of the archive again, where the Undo of
+    /// a reply put it as entry `id`: to its own place, or not at all.
+    pub(super) fn take_back_from_archive(
+        &mut self,
+        id: &str,
+        path: &Path,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let root = self.root(cx);
+        let archive = Archive::new(&root);
+        let entry = archive.entry(id).context("it isn't in the archive any more")?;
+        let plan = archive.plan_restore(&entry, |_| None);
+        anyhow::ensure!(!path.exists() && root.join(&plan.target) == path, "another file has its place by now");
+        archive.finish_restore(&plan)?;
+        if plan.target.starts_with(card::card_parts::PARTS_DIR) {
+            card_render::invalidate_template(&root);
+        }
+        self.reload_archive_view(cx);
+        Ok(())
+    }
+
     /// Undoes a "Restored" chip: its files go back into the archive as the
     /// entry they came from. Whether it could.
     pub(super) fn undo_agent_restore(&mut self, chip: &Applied, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let root = self.root(cx);
         let rel = |path: &Path| card::paths::rel(&root, path);
         let moved: Vec<(String, String)> = chip.moved.iter().map(|(from, to)| (rel(from), rel(to))).collect();
-        let id = chip.changes.iter().find_map(|change| change.strip_prefix(ENTRY));
+        let id = Self::restored_entry(chip);
         let (Some(id), Some(text)) = (id, chip.before.as_deref()) else { return false };
         for (_, to) in &chip.moved {
             self.close_path(to, window, cx);

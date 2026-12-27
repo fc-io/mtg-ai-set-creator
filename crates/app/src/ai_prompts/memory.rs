@@ -24,6 +24,7 @@ pub fn docs() -> Vec<PromptDoc> {
                         agent: true,
                         asked: Some("<the request>".into()),
                         undo: false,
+                        redo: false,
                         message: String::new(),
                         files: vec![recent::RecentFile {
                             file: "card/<file>.toml".into(),

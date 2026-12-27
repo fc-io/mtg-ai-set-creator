@@ -98,6 +98,36 @@ pub struct Applied {
     /// `entry.toml`: Undo puts the entry back ([`archived`]). For a deck
     /// archived, `(its entry's folder, where it was)` ([`play::written`]).
     pub moved: Vec<(PathBuf, PathBuf)>,
+    /// For updates, the file's text as the answer left it.
+    pub after: Option<String>,
+    /// Set while the change is undone: how to make it again (Redo). A
+    /// change with it is never undone a second time.
+    pub back: Option<Back>,
+}
+
+/// What an Undo did of one change of an answer, for its Redo
+/// (`Workspace::redo_agent_reply`). Kept with the chat, as the chips are.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Back {
+    /// The file has its text from before the answer again; this one goes
+    /// back into it.
+    Text(String),
+    /// The file is in the archive, as this entry.
+    Entry(String),
+    /// A file the answer took away is there again, with this text.
+    File(String),
+    /// The renamed files have their old names again.
+    Moved,
+}
+
+/// What a Redo did ([`Back`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Redone {
+    /// How many changes it made again.
+    pub done: usize,
+    /// Those it couldn't, a line each with why.
+    pub left: Vec<String>,
 }
 
 /// An agent batch a failing write stopped partway
@@ -119,7 +149,7 @@ impl std::error::Error for Stopped {}
 
 impl Applied {
     pub fn new(verb: &'static str, path: PathBuf) -> Self {
-        Self { verb, path, changes: Vec::new(), before: None, moved: Vec::new() }
+        Self { verb, path, changes: Vec::new(), before: None, moved: Vec::new(), after: None, back: None }
     }
 
     /// Where a renamed file was.

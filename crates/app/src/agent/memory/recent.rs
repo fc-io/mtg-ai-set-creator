@@ -46,6 +46,8 @@ pub struct RecentCommit {
     pub asked: Option<String>,
     /// An Undo of an agent answer ("Undo Agent: …").
     pub undo: bool,
+    /// A Redo of one undone ("Redo Agent: …"): the answer stands again.
+    pub redo: bool,
     /// The commit's summary line.
     pub message: String,
     pub files: Vec<RecentFile>,
@@ -168,7 +170,8 @@ fn of_commit(commit: NewsCommit, files: Vec<RecentFile>, more: usize) -> RecentC
         Who::Person(name) => (name.clone(), false, None),
     };
     RecentCommit {
-        undo: commit.message.starts_with("Undo Agent"),
+        undo: super::rejected::is_undo(&commit),
+        redo: super::rejected::is_redo(&commit),
         id: commit.id,
         time: commit.time,
         who,
@@ -251,6 +254,9 @@ fn commit_lines(commit: &RecentCommit, now: i64) -> String {
         (true, Some(asked)) => format!("your answer to {} (asked by {})", cut_quoted(asked, 200), commit.who),
         (true, None) => "your answer".to_string(),
         (false, _) if commit.undo => format!("{} undid your answer ({})", commit.who, commit.message),
+        (false, _) if commit.redo => {
+            format!("{} took that undo back, so your answer stands again ({})", commit.who, commit.message)
+        }
         (false, _) => commit.who.clone(),
     };
     let mut out = format!("- {when}{who}:\n");

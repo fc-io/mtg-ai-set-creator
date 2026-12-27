@@ -111,25 +111,55 @@ impl Workspace {
     }
 
     /// Undoes the renames of `chips` (latest first): their files go back,
-    /// the references following. How many were undone.
+    /// the references following. Whether each was undone.
     pub(super) fn undo_agent_renames(
         &mut self,
         chips: &[&Applied],
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> usize {
+    ) -> Vec<bool> {
+        let moves: Vec<_> = chips.iter().map(|chip| chip.moved.clone()).collect();
+        self.move_back(&moves, |_| true, window, cx)
+    }
+
+    /// Makes the renames of `chips`, undone before, again (in the answer's
+    /// order). Whether each was: not one whose file is gone, or whose new
+    /// name another file has by now.
+    pub(super) fn redo_agent_renames(
+        &mut self,
+        chips: &[&Applied],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<bool> {
+        let turned = |chip: &&Applied| chip.moved.iter().rev().map(|(from, to)| (to.clone(), from.clone())).collect();
+        let moves: Vec<Vec<(PathBuf, PathBuf)>> = chips.iter().map(turned).collect();
+        // The renamed file itself is the last, moved first.
+        let free = |moves: &[(PathBuf, PathBuf)]| moves.last().is_some_and(|(to, from)| from.exists() && !to.exists());
+        self.move_back(&moves, free, window, cx)
+    }
+
+    /// Moves files back, each of `moves` a chip's `(from, to)`, those
+    /// that `may` when their turn comes, the references following.
+    /// Whether each was moved.
+    fn move_back(
+        &mut self,
+        moves: &[Vec<(PathBuf, PathBuf)>],
+        may: impl Fn(&[(PathBuf, PathBuf)]) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<bool> {
         let root = self.root(cx);
         self.write_all(cx);
         let before = card::card_ids::ids(&root);
         let mut back: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let mut undone = 0;
-        for chip in chips {
-            let moved = card::rename::undo(&chip.moved);
-            undone += usize::from(!moved.is_empty());
+        let mut undone = Vec::new();
+        for moves in moves {
+            let moved = if may(moves) { card::rename::undo(moves) } else { Vec::new() };
+            undone.push(!moved.is_empty());
             back.extend(moved);
         }
         if back.is_empty() {
-            return 0;
+            return undone;
         }
         self.follow_moves(&back, cx);
         let fixups = card::moves::fixups(&root, &back, &before, &|path| self.current_text(path, cx));

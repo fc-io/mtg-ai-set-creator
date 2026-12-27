@@ -121,7 +121,7 @@ fn renaming_a_card_takes_its_art_print_runs_and_tab_along_and_undo_brings_them_b
 
     // Undo, last first: the files back where they were, then the text
     // from before.
-    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&applied, window, cx));
+    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut applied.clone(), window, cx));
     assert_eq!(undone, 2);
     assert_eq!(read(&root, "card/singe.toml"), original);
     assert!(
@@ -208,7 +208,7 @@ fn rename_many(n: usize, cx: &mut TestAppContext) {
     // card + art, each deleted and added, and the run.
     assert_eq!(log[0].1.len(), n * 4 + 1);
     // Undo puts every file back, in one more commit.
-    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&applied, window, cx));
+    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut applied.clone(), window, cx));
     assert_eq!(undone, n);
     assert!(names.iter().all(|name| root.join(format!("card/{name}.toml")).is_file()));
     assert!(read(&root, "print runs/r.toml").contains("\"card_a\""));

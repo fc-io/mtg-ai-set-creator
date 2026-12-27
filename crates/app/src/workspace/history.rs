@@ -267,7 +267,7 @@ impl Workspace {
     /// commit failed, or left one out: a merge or rebase in progress, a
     /// sync conflict holding it), says so ("Couldn't <what>: …") and the
     /// caller writes nothing.
-    fn commit_first(&mut self, what: &str, files: &[String]) -> bool {
+    pub(super) fn commit_first(&mut self, what: &str, files: &[String]) -> bool {
         self.history_idle = None;
         self.history_first_change = None;
         let Some(history) = self.history.clone() else { return true };
@@ -492,74 +492,6 @@ impl Workspace {
         );
         cx.notify();
         Ok(())
-    }
-
-    /// Undoes what an agent reply changed, last first: updated cards get
-    /// their text from before the reply back, created cards go to the
-    /// archive, renamed files go back (a run of renames together). Changes
-    /// made since are committed first, so nothing is lost.
-    pub fn undo_agent_reply(&mut self, applied: &[Applied], window: &mut Window, cx: &mut Context<Self>) -> usize {
-        self.write_all(cx);
-        let root = self.root(cx);
-        let files: Vec<String> = applied
-            .iter()
-            .flat_map(|change| std::iter::once(change.path.as_path()).chain(change.renamed_from()))
-            .filter_map(|path| card::paths::try_rel(&root, path))
-            .collect();
-        // Never over an edit the history couldn't record.
-        if !self.commit_first("undo this reply", &files) {
-            return 0;
-        }
-        if self.is_constructed() {
-            return self.undo_play_reply(applied, window, cx);
-        }
-        let mut undone = 0;
-        let mut renamed: Vec<&Applied> = Vec::new();
-        for change in applied.iter().rev() {
-            if change.verb == "Renamed" {
-                renamed.push(change);
-                continue;
-            }
-            if !renamed.is_empty() {
-                undone += self.undo_agent_renames(&std::mem::take(&mut renamed), window, cx);
-            }
-            match (change.verb, &change.before) {
-                ("Restored", _) => undone += usize::from(self.undo_agent_restore(change, window, cx)),
-                ("Updated" | "Archived", Some(before)) => {
-                    self.write_text(&change.path, before, window, cx);
-                    undone += 1;
-                }
-                ("Created" | "Copied", _) => {
-                    let name = self
-                        .current_text(&change.path, cx)
-                        .filter(|_| !card::print_run::is_print_file(&change.path))
-                        .and_then(|text| card::Card::from_toml(&text).ok())
-                        .map(|card| card.name);
-                    match self.archive_path(&change.path, name, Vec::new(), window, cx) {
-                        Ok(_) => undone += 1,
-                        Err(err) => {
-                            self.notice = Some(format!("Couldn't remove {}: {err}", change.path.display()).into())
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        if !renamed.is_empty() {
-            undone += self.undo_agent_renames(&renamed, window, cx);
-        }
-        self.refresh_entries_from(cx);
-        let root = self.root(cx);
-        let type_dir = root.join(card::card_types::DIR);
-        let types: std::collections::HashSet<_> =
-            applied.iter().filter(|chip| chip.path.starts_with(&type_dir)).map(|chip| chip.path.clone()).collect();
-        if !types.is_empty() {
-            self.files_changed(types, window, cx);
-        }
-        let message = describe_reply(applied, &root).map(|message| format!("Undo {message}"));
-        self.commit_history(message, cx);
-        cx.notify();
-        undone
     }
 }
 

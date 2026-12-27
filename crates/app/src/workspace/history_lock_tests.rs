@@ -146,13 +146,12 @@ fn undoing_a_reply_never_writes_over_an_edit_the_history_couldnt_record_first(cx
     std::fs::write(&lock, "").unwrap();
     let reply =
         crate::agent::Applied { before: Some(bear("Trample")), ..crate::agent::Applied::new("Updated", path.clone()) };
-    let undone =
-        workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(std::slice::from_ref(&reply), window, cx));
+    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut [reply.clone()], window, cx));
     assert_eq!(undone, 0);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), bear("Vigilance"), "the newest edit is kept");
     assert!(notice(&workspace, cx).starts_with("Couldn't undo"), "{}", notice(&workspace, cx));
     std::fs::remove_file(&lock).unwrap();
-    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&[reply], window, cx));
+    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut [reply], window, cx));
     assert_eq!(undone, 1);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), bear("Trample"));
     assert!(recorded(&root, &bear("Vigilance")));
@@ -244,8 +243,7 @@ fn restoring_and_undoing_never_write_over_a_file_a_sync_conflict_holds_back(cx: 
     );
     let reply =
         crate::agent::Applied { before: Some(bear("Trample")), ..crate::agent::Applied::new("Updated", path.clone()) };
-    let undone =
-        workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(std::slice::from_ref(&reply), window, cx));
+    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut [reply.clone()], window, cx));
     assert_eq!(undone, 0);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), bear("Vigilance"), "undoing keeps it");
     assert!(notice(&workspace, cx).contains("a sync conflict holds card/bear.toml"), "{}", notice(&workspace, cx));

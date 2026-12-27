@@ -8,6 +8,7 @@ mod agent_rename;
 #[cfg(test)]
 mod agent_rename_tests;
 mod agent_restore;
+mod agent_undo;
 mod ai_prompts;
 mod archive;
 mod archive_job;

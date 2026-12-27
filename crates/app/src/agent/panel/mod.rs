@@ -44,6 +44,8 @@ mod queue;
 #[cfg(test)]
 mod queue_tests;
 mod reconnect;
+#[cfg(test)]
+mod redo_tests;
 mod repair;
 #[cfg(test)]
 mod repair_tests;
@@ -497,15 +499,46 @@ impl AgentPanel {
     /// Undoes what message `ix` (an agent reply) changed.
     fn undo(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(message) = self.chat.messages.get(ix).filter(|message| !message.undone) else { return };
-        let applied = message.applied.clone();
-        let undone =
-            self.workspace.update(cx, |workspace, cx| workspace.undo_agent_reply(&applied, window, cx)).unwrap_or(0);
+        let mut applied = message.applied.clone();
+        let undone = self
+            .workspace
+            .update(cx, |workspace, cx| workspace.undo_agent_reply(&mut applied, window, cx))
+            .unwrap_or(0);
+        // Nothing could be: the status bar says why, and it can be tried again.
+        if undone == 0 {
+            return cx.notify();
+        }
         if let Some(message) = self.chat.messages.get_mut(ix) {
             message.undone = true;
+            message.applied = applied;
             let root = self.root.clone().unwrap_or_default();
             super::review::decide(&mut message.review, &root, |_| false, true);
         }
         let note = format!("Undid that reply ({undone} file{}).", if undone == 1 { "" } else { "s" });
+        self.chat.messages.push(Message::new(Role::Agent, note));
+        self.save_chat();
+        self.scroll_to_bottom();
+        cx.notify();
+    }
+
+    /// Makes what the Undo of message `ix` took back again, and says what it
+    /// couldn't.
+    fn redo(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(message) = self.chat.messages.get(ix).filter(|message| message.undone) else { return };
+        let mut applied = message.applied.clone();
+        let redone = self.workspace.update(cx, |workspace, cx| workspace.redo_agent_reply(&mut applied, window, cx));
+        let Ok(Some(redone)) = redone else { return cx.notify() };
+        if let Some(message) = self.chat.messages.get_mut(ix).filter(|_| redone.done > 0) {
+            message.undone = false;
+            message.applied = applied;
+        }
+        let files = crate::ui::count(redone.done, "file", "files");
+        let left = redone.left.join(", ");
+        let note = match (redone.done, redone.left.is_empty()) {
+            (_, true) => format!("Redid that reply ({files})."),
+            (0, false) => format!("Couldn't redo that reply: {left}."),
+            (_, false) => format!("Redid that reply ({files}). Left as it is now: {left}."),
+        };
         self.chat.messages.push(Message::new(Role::Agent, note));
         self.save_chat();
         self.scroll_to_bottom();
@@ -544,7 +577,26 @@ impl AgentPanel {
             .rounded(px(4.))
             .text_size(theme::TEXT_UI_SM_SIZE);
         Some(if message.undone {
-            el.text_color(colors.text_placeholder).child("↶ Undone").into_any_element()
+            let redo = message.applied.iter().any(|applied| applied.back.is_some());
+            el.text_color(colors.text_placeholder)
+                .child("↶ Undone")
+                .when(redo, |el| {
+                    el.child("·").child(
+                        div()
+                            .id(("redo", ix))
+                            .px_1p5()
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(colors.border)
+                            .text_color(colors.text_muted)
+                            .cursor_pointer()
+                            .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
+                            .debug_selector(move || format!("agent-redo {ix}"))
+                            .child("↷ Redo")
+                            .on_click(cx.listener(move |this, _, window, cx| this.redo(ix, window, cx))),
+                    )
+                })
+                .into_any_element()
         } else {
             el.border_1()
                 .border_color(colors.border)

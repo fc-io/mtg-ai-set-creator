@@ -86,7 +86,7 @@ fn restoring_or_undoing_with_a_version_that_holds_links_writes_plain_files(cx: &
         before: Some("name = \"Bear\"\n".into()),
         ..crate::agent::Applied::new("Updated", bear.clone())
     };
-    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&[reply], window, cx));
+    let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut [reply], window, cx));
     assert_eq!(undone, 1);
     assert!(is_plain_file(&bear));
     assert_eq!(links_under(&root), Vec::<PathBuf>::new());

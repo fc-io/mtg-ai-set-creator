@@ -86,8 +86,20 @@ pub fn of_each(history: &History, cards: &[(String, String)]) -> Vec<Option<Auth
         .into_iter()
         .map(|bytes| bytes.ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned()));
     for (ix, log, key) in todo {
-        let versions: Vec<(Author, Option<String>)> =
-            log.iter().map(|entry| (entry.author, texts.next().flatten())).collect();
+        let texts: Vec<Option<String>> = log.iter().map(|_| texts.next().flatten()).collect();
+        let mut versions: Vec<(Author, Option<String>)> = Vec::new();
+        let mut at = 0;
+        while at < log.len() {
+            // An Undo and the Redo after it leave the text as whoever
+            // wrote it did: neither is a version of anyone's.
+            let undone = log.get(at + 1).is_some_and(|undo| undo.message.starts_with("Undo Agent"));
+            if undone && log[at].message.starts_with("Redo Agent") && texts.get(at + 2) == Some(&texts[at]) {
+                at += 2;
+                continue;
+            }
+            versions.push((log[at].author, texts[at].clone()));
+            at += 1;
+        }
         let authorship = from_versions(&cards[ix].1, &versions);
         if let Ok(mut cache) = CACHE.lock() {
             cache.insert(key, authorship.clone());

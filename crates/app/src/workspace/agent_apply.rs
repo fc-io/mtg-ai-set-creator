@@ -237,6 +237,7 @@ impl Workspace {
                     let mut chip = Applied::new("Updated", path);
                     chip.changes = crate::agent::actions::field_changes(&old, &text);
                     chip.before = Some(old);
+                    chip.after = Some(text);
                     batch.applied.push(chip);
                     batch.applied.extend(copied.map(|copy| Applied::new("Copied", copy)));
                 }
@@ -358,7 +359,7 @@ mod tests {
         });
         cx.run_until_parked();
         workspace.update_in(cx, |this, window, cx| {
-            assert_eq!(this.undo_agent_reply(&chips, window, cx), 1);
+            assert_eq!(this.undo_agent_reply(&mut chips.clone(), window, cx), 1);
             assert_eq!(this.current_text(&path, cx).as_deref(), Some(RUNE));
             assert!(this.project.read(cx).set.card_types.has_field("strength"));
         });
@@ -440,7 +441,8 @@ mod tests {
             history.log(0, 1).unwrap().remove(0).entry.message
         });
         assert_ne!(message, "Test set", "a history step of its own");
-        let undone = workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&stopped.applied, window, cx));
+        let undone =
+            workspace.update_in(cx, |this, window, cx| this.undo_agent_reply(&mut stopped.applied.clone(), window, cx));
         assert_eq!(undone, 2);
         workspace.update(cx, |this, cx| this.write_all(cx));
         cx.run_until_parked();

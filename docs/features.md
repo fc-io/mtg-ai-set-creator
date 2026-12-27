@@ -911,7 +911,8 @@ adds 10 more, and it follows every new commit
   that changed cards can be undone ([agent.md](agent.md)). Its changes
   apply at once, no Accept step: under the answer a row per card or file
   (name and path; the name opens the card, the rest of the row its field
-  diff, before → after), warnings shown, and **↶ Undo this reply**
+  diff, before → after), warnings shown, and **↶ Undo this reply**,
+  then **↷ Redo**
   ([agent.md](agent.md#applied-changes)). Card names in the answer's
   text (any face's, translated ones, file names like `card/x.toml`;
   lore page titles and keywords too) are links that open the card

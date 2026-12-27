@@ -131,6 +131,11 @@ pub struct StoredApplied {
     /// file first (`Applied::moved`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub moved: Vec<(String, String)>,
+    /// `Applied::after` and `Applied::back`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<super::Back>,
 }
 
 /// A past chat in the list: newest first.

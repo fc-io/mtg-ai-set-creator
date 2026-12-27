@@ -191,6 +191,19 @@ changes, undone". There is no per-row undo: a row can't be reverted on
 its own (a new card's file, and a card both updated and renamed by the
 answer, aren't tied to one row), so Undo is answer-level only.
 
+**↷ Redo** then stands in its place ("↶ Undone · ↷ Redo") and makes the
+answer's changes again (`Workspace::redo_agent_reply`), and Undo is back,
+any number of times. An Undo keeps with each change how to make it again
+(`agent::Back`: the text it wrote over, the archive entry it made), so a
+Redo is exact, with what you changed before the Undo in it, and new files
+come back out of the archive. It is kept in the chat's file, so it is there
+when the chat is opened again and after a restart, as Undo is; an answer
+undone in an older version has none. A Redo never writes over a file that
+changed since the Undo (by you, another answer or a sync), nor to a place
+another file has: that one is left as it is and the chat says so, and the
+rest is redone. Of several answers that changed the same card, redo the
+earliest first. A Redo is an ordinary commit, "Redo Agent: …".
+
 "Open" actions are carried out at once. The one-field suggestions,
 "Suggest text for missing fields", Review Flagged Cards, Fix all of a
 lint and the balance check's suggestions come the same way: applied,
@@ -770,7 +783,9 @@ only, as the chats are): the card, the field, what the agent wrote, what
 the user kept, how (undone or rewritten) and the request it came from
 (`memory/rejected.rs`). It is found in the set's history, so an Undo,
 an edit in the card's tab and one in another program all count; each
-commit is read once (the file keeps the commits it read and the last
+commit is read once. A Redo ("Redo Agent: …") takes the rejection of the
+Undo before it back, and the text is the agent's again; undone once more, it
+is rejected again (the file keeps the commits it read and the last
 100 rejections). Fields the app rewrites by itself never count, as they
 say nothing about what the user wants (`rejected::APP_WRITTEN`): the
 collector number (renumbering moves a new card from the next free
@@ -2327,6 +2342,11 @@ when another window saved the deck meanwhile your edits become "Burn (your
 version)" and the answer changes that one, where your tab is; when they
 can't be saved, or the TOML in the tab doesn't read, nothing of the answer
 is written and the chat says why.
+
+**Redo** works here as in a set's editor ([Applied
+changes](#applied-changes)). An answer that only sorted a deck shares its
+step with the deck's own ⌘Z and ⌘⇧Z: either way back or forth is that one
+step.
 
 **Undo** puts the files back as they were to the byte, renamed ones to
 their names, an archived deck out of the archive; a deck the answer made

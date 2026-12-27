@@ -186,6 +186,13 @@ pub fn scan_of(history: &History, commits: &[card::news::NewsCommit]) -> Scan {
     if !new.is_empty() {
         let pairs: Vec<Pair> = new.iter().rev().flat_map(|&ix| pairs(commits, ix)).collect();
         record.rejected.extend(rejections(history, commits, &pairs));
+        // An Undo taken back rejects nothing any more.
+        for &ix in new.iter().filter(|&&ix| is_redo(&commits[ix])) {
+            for (_, file) in &commits[ix].files {
+                let Some(undo) = undo_of(commits, ix, file) else { continue };
+                record.rejected.retain(|rejection| rejection.id != commits[undo].id || rejection.file != *file);
+            }
+        }
         let over = record.rejected.len().saturating_sub(MAX_KEPT);
         record.rejected.drain(..over);
         record.scanned.extend(new.iter().rev().map(|&ix| commits[ix].id.clone()));
@@ -197,6 +204,38 @@ pub fn scan_of(history: &History, commits: &[card::news::NewsCommit]) -> Scan {
     }
     let suggestion = suggest(&record);
     Scan { rejected: record.rejected, suggestion }
+}
+
+/// ↶ Undo this reply.
+pub(super) fn is_undo(commit: &NewsCommit) -> bool {
+    commit.message.starts_with("Undo Agent")
+}
+
+/// ↷ Redo of an answer undone: it counts as the agent's again, from when
+/// the agent made it.
+pub(super) fn is_redo(commit: &NewsCommit) -> bool {
+    commit.message.starts_with("Redo Agent")
+}
+
+/// The commit that changed `file` last before `commits[ix]`.
+fn change_before(commits: &[NewsCommit], ix: usize, file: &str) -> Option<usize> {
+    let at = commits[ix + 1..].iter().position(|older| older.files.iter().any(|(_, f)| f == file))?;
+    Some(ix + 1 + at)
+}
+
+/// The Undo of `file` the Redo `commits[ix]` took back.
+fn undo_of(commits: &[NewsCommit], ix: usize, file: &str) -> Option<usize> {
+    change_before(commits, ix, file).filter(|&undo| is_undo(&commits[undo]))
+}
+
+/// The commit whose `file` the user's `commits[ix]` changed: the one before
+/// it, or, for a Redo, the one whose Undo that took back.
+fn changed_from(commits: &[NewsCommit], ix: usize, file: &str) -> Option<usize> {
+    let mut at = change_before(commits, ix, file)?;
+    while is_redo(&commits[at]) {
+        at = change_before(commits, undo_of(commits, at, file)?, file)?;
+    }
+    Some(at)
 }
 
 /// A card the user's commit `commits[user]` changed after the agent's
@@ -215,21 +254,19 @@ fn pairs(commits: &[NewsCommit], ix: usize) -> Vec<Pair> {
     if commit.who.is_agent() {
         return Vec::new();
     }
-    let undo = commit.message.starts_with("Undo Agent");
+    let undo = is_undo(commit);
     let mut out = Vec::new();
     for (change, file) in &commit.files {
         if !matches!(change, Change::Modified) || card::news::ItemKind::of(file) != Some(card::news::ItemKind::Card) {
             continue;
         }
         // The card's change before this one.
-        let Some(older) = commits[ix + 1..].iter().position(|older| older.files.iter().any(|(_, f)| f == file)) else {
-            continue;
-        };
-        let agent = &commits[ix + 1 + older];
+        let Some(older) = changed_from(commits, ix, file) else { continue };
+        let agent = &commits[older];
         if !agent.who.is_agent() || (!undo && commit.time - agent.time > REWRITE_WINDOW) {
             continue;
         }
-        out.push(Pair { user: ix, agent: ix + 1 + older, file: file.clone() });
+        out.push(Pair { user: ix, agent: older, file: file.clone() });
     }
     out
 }
@@ -254,7 +291,7 @@ fn rejections(history: &History, commits: &[NewsCommit], pairs: &[Pair]) -> Vec<
     for pair in pairs {
         let (wrote, kept, before) = (texts.next().flatten(), texts.next().flatten(), texts.next().flatten());
         let (commit, agent, file) = (&commits[pair.user], &commits[pair.agent], &pair.file);
-        let undo = commit.message.starts_with("Undo Agent");
+        let undo = is_undo(commit);
         let (Some(wrote), Some(kept)) = (wrote, kept) else { continue };
         let before = before.unwrap_or_default();
         let agent_fields: HashSet<String> = field_diff(&before, &wrote).into_iter().map(|f| f.field).collect();

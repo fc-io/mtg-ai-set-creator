@@ -962,7 +962,7 @@ decks and the open format's cards, and it changes decks when you ask:
 six weakest cards to the sideboard". It makes, renames, copies and archives
 decks, changes their cards, basic lands and notes, and makes collections and
 picks their sets. What it changed is listed under its answer, with
-**↶ Undo this reply**; it is one step of the collection's history, and the app
+**↶ Undo this reply** (and then **↷ Redo**); it is one step of the collection's history, and the app
 checks it against the deck's own Checks and asks the agent once to fix what
 it got wrong. It never changes a set or its cards, and nothing is deleted:
 an archived deck is in the **Archive**. Details:

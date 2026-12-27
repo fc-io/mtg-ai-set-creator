@@ -167,6 +167,24 @@ fn rewrites_and_undos_are_recorded_once_with_what_the_user_kept() {
         (undo.kind, undo.wrote.as_deref(), undo.kept.as_deref()),
         (rejected::Kind::Undone, Some("Menace"), Some("Haste, trample"))
     );
+    // Redone: the answer stands again, and is the agent's text.
+    write(root, "card/ember_hound.toml", &hound("Menace", "It smells the coast burning."));
+    history.commit("Redo Agent: updated card/ember_hound.toml").unwrap();
+    assert_eq!(rejected::scan(&history).rejected.len(), 1, "only the first is left");
+    assert_eq!(rejected::load(root).rejected.len(), 1, "in the file too");
+    let recent = recent::prompt_section(&recent::collect(&history), 0);
+    let line = "the user took that undo back, so your answer stands again (Redo Agent: updated card/ember_hound.toml)";
+    assert!(recent.contains(line), "{recent}");
+    let now = hound("Menace", "It smells the coast burning.");
+    let who = authorship::of_each(&history, &[("card/ember_hound.toml".into(), now)]).remove(0).unwrap();
+    assert!(who.agent.contains(&"rules_text".to_string()), "{who:?}");
+    // Undone a second time: rejected again, once, with what was asked.
+    write(root, "card/ember_hound.toml", &hound("Haste, trample", "It smells the coast burning."));
+    history.commit("Undo Agent: updated card/ember_hound.toml").unwrap();
+    let found = rejected::scan(&history).rejected;
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!((found[1].kind, found[1].wrote.as_deref()), (rejected::Kind::Undone, Some("Menace")));
+    assert_eq!(found[1].asked.as_deref(), Some("Give it menace"));
     // A user's edit after the user's own isn't a rejection.
     write(root, "card/ember_hound.toml", &hound("Haste, trample, reach", "It smells the coast burning."));
     history.commit("Edit card/ember_hound.toml").unwrap();
