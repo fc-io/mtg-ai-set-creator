@@ -861,6 +861,7 @@ dependencies = [
  "image",
  "include_dir",
  "libc",
+ "quick-xml",
  "regex",
  "serde",
  "serde_json",

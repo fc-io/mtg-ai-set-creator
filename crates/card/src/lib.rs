@@ -31,6 +31,7 @@ pub mod cockatrice;
 pub mod compare;
 pub mod completion;
 pub mod deck_columns;
+pub mod deck_list;
 pub mod decks;
 pub mod deleted;
 pub mod design;

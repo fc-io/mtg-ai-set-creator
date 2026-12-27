@@ -147,7 +147,7 @@ fn text(card: &Card) -> String {
     }
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         match ch {
@@ -199,6 +199,13 @@ pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card, usize) -> Op
     }
     out.push_str("  </cards>\n</cockatrice_carddatabase>\n");
     out
+}
+
+/// The name the export of `card`'s set gives it, a double-faced card its
+/// front's: what a deck for Cockatrice calls it ([`crate::deck_list`]).
+pub fn exported_name(card: &Card, set: &SetMeta) -> String {
+    let card = set.bind(card);
+    entries(&card, &set.locale).first().map(|entry| entry.card.name.trim().to_owned()).unwrap_or_default()
 }
 
 /// One `<card>` of the database: a card, or one side of a double-faced

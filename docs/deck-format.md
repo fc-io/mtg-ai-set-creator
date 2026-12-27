@@ -64,6 +64,13 @@ places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, 
   one `sets.toml` keeps for its set, which never changes, even when the
   set's own code does. Counts are 1 to 250; the same card on two lines
   adds up.
+- **A card with only a name**, in quotes: `'4 "Lightning Bolt"'` (the
+  line in single quotes, so TOML takes the double ones as they are). It is
+  a card no set of the format has, such as one of an imported list
+  ([below](#deck-lists-of-other-programs)): an empty card showing just its
+  name. It is counted, sorted and laid out as any card (`[layout]` names it
+  `'"Lightning Bolt"'`), and a game plays it as a blank card. The deck's
+  hints say it is only a name.
 - **`[basics]`**: ordinary basic lands that aren't cards of any set,
   `plains`, `island`, `swamp`, `mountain`, `forest`, each a count, in the
   main deck: the basics a game shuffles up. **`[sideboard_basics]`** and
@@ -76,7 +83,7 @@ cards or a sideboard over 15 are **hints** the deck preview and Home
 show, never errors; so is a card of a set outside the deck's format (a
 **legality** lint, in any of the three sections). The file saves and the
 deck is listed whatever it holds. Only playing it needs every main deck
-card to be found: a game draws on the format's sets and every set its
+card with an id to be found: a game draws on the format's sets and every set its
 decks name.
 
 ## `[layout]`: where the preview shows each card
@@ -114,6 +121,40 @@ it doesn't know shows as arranged by hand (its columns as written) and is
 written back, and so is an entry of the columns that isn't a card or an
 added basic (`{ group = "Removal" }`), in its place, never drawn. Sorting
 the area, or arranging it here, makes it this version's.
+
+## Deck lists of other programs
+
+`card::deck_list` reads other programs' decks and writes them. A list of
+up to 1 MB is read as:
+
+- **Cockatrice's `.cod`**: the deck's name, its comments (the notes) and
+  the zones `main` and `side`. Other zones are left out, and said;
+  anything else it holds is passed over. A file with a DTD doesn't read.
+- **Text**, as Cockatrice reads it: `4 Shock`, `4x Shock`, `[4] Shock`,
+  `Shock` (one copy) or a count and a name with a tab between; after the
+  name a printing, `(SWE) 12` or `(PLST) ABC-123`, and `*F*` for foil.
+  Lines above the cards, before an empty line, that start with `//` are
+  the deck's name and then its notes; other `//` lines are skipped. The
+  sideboard is the lines marked `SB:`; without any, what follows a line
+  starting with "Sideboard"; without that either, what follows the only
+  empty line.
+- **Arena's and deck sites' headings** in that text: About (its Name
+  line), Deck, Commander and Companion (the main deck), Sideboard, and
+  Maybeboard (the cards of interest). A companion that is in the sideboard
+  too, as Arena writes it, is only there.
+
+A count over 250 is capped and a section's lines after the 500th are left
+out, both said. Each card is then looked for in the format's sets: by its
+set's code (its own, Play Mode's or Cockatrice's) and collector number when
+the name fits, else by name, in any case, without accents, in every
+language the card has, by all its faces (`Fire // Ice`, `Fire/Ice`) or one
+of them. Basic lands become added basics unless the line names a set of the
+format that has the card.
+
+Written, a deck's cards go by the names and set codes that
+[exporting the set to Cockatrice](cli.md#export-cockatrice) writes. A list as text has a Deck
+and a Sideboard heading and the printings Cockatrice can read; neither it
+nor a `.cod` has the cards of interest.
 
 ## What else
 

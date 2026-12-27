@@ -403,7 +403,11 @@ impl Desk<'_> {
         let own: Vec<String> =
             Part::ALL.into_iter().flat_map(|part| deck.lines(part).0).map(|line| line.key()).collect();
         let bare = asked.trim().trim_end_matches(".toml");
-        if held && let Some(key) = own.iter().find(|key| key.eq_ignore_ascii_case(bare)) {
+        // A card with only a name is called by it, in its quotes or not.
+        let is_held = |key: &&String| {
+            key.eq_ignore_ascii_case(bare) || card::decks::name_of(key).is_some_and(|name| fold(name) == fold(bare))
+        };
+        if held && let Some(key) = own.iter().find(is_held) {
             return Ok(key.clone());
         }
         let named = |card: &card::Card, name: &str| {
@@ -766,7 +770,11 @@ pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldCha
             }
             let name = match &slot {
                 Slot::Basic(index) => basic_name(*index).to_owned(),
-                Slot::Card(key) => pool.get(key).map_or_else(|| key.clone(), |card| card.full_name()),
+                Slot::Card(key) => match (pool.get(key), card::decks::name_of(key)) {
+                    (Some(card), _) => card.full_name(),
+                    (None, Some(name)) => name.to_owned(),
+                    (None, None) => key.clone(),
+                },
             };
             let count = |n: u32| (n > 0).then(|| n.to_string());
             out.push(change(format!("{}: {name}", part.title()), count(before), count(after).or(Some("0".into()))));

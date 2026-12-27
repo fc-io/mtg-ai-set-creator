@@ -76,7 +76,7 @@ pub struct Format {
 impl Format {
     /// Whether a card key (`SWE:shock`) is of one of its sets.
     pub fn allows(&self, key: &str) -> bool {
-        key.split_once(':').is_some_and(|(code, _)| self.sets.iter().any(|set| set == code))
+        files::split_key(key).is_some_and(|(code, _)| self.sets.iter().any(|set| set == code))
     }
 
     /// Whether it is still named after its sets.
@@ -272,7 +272,8 @@ pub fn legality(deck: &DeckFile, format: &Format, names: impl Fn(&str) -> Option
     for part in Part::ALL {
         for line in deck.lines(part).0 {
             let key = line.key();
-            if format.allows(&key) {
+            // One with only a name is hinted at as that ([`files::HintKind`]).
+            if format.allows(&key) || files::name_of(&key).is_some() {
                 continue;
             }
             let card = names(&key).map_or_else(|| key.clone(), |name| format!("{name} ({key})"));

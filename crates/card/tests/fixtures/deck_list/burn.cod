@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<cockatrice_deck version="1">
+    <lastLoadedTimestamp>Sun Dec 27 03:00:00 2026</lastLoadedTimestamp>
+    <deckname>Burn &amp; Ice</deckname>
+    <format></format>
+    <bannerCard providerId="">Shock</bannerCard>
+    <comments>Go face.
+Then go face again.</comments>
+    <tags>
+        <tag>aggro</tag>
+    </tags>
+    <zone name="main">
+        <card number="4" name="Shock" setShortName="SWE" collectorNumber="12" uuid="0f0f"/>
+        <card number="3" name="Fire // Ice" formatLegal="true"/>
+        <card number="2" name="Lightning Bolt"/>
+        <card number="20" name="Mountain"/>
+    </zone>
+    <zone name="side">
+        <card number="2" name="Bjära"/>
+        <card number="1" name="Forest"/>
+    </zone>
+    <zone name="tokens">
+        <card number="1" name="Goblin"/>
+    </zone>
+    <zone name="attic">
+        <card number="1" name="Owl"/>
+    </zone>
+    <sideboard_plan><name>x</name><move_card_to_zone card_name="Shock"/></sideboard_plan>
+</cockatrice_deck>

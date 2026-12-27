@@ -21,6 +21,9 @@ toml.workspace = true
 # rest (comments, layout) as it was.
 toml_edit.workspace = true
 similar = "2"
+# Cockatrice's deck files (src/deck_list/cod.rs); already in the lock file.
+# A pull parser: one that recurses overflows its stack on a hostile file.
+quick-xml = "0.41"
 # The `matches` and `not_matches` of a set's own checks (src/checks/).
 regex = "1"
 

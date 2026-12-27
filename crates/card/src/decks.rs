@@ -5,6 +5,8 @@
 //! A deck names cards by id ([`crate::card_ids`]) with a count in front, as
 //! a print run's lists do (`4 shock`); a card of another set carries that
 //! set's code (`2 SWE:shock`); and it may add ordinary basic lands.
+//! A card no set has goes by its name alone, in quotes (`4 "Lightning
+//! Bolt"`, [`name_key`]): an empty card, played as a blank one.
 //! The cards are read when a deck is opened or shuffled up for a game,
 //! so a deck follows its cards as they change; a game freezes them.
 //!
@@ -35,7 +37,7 @@ pub const MAX_SIDEBOARD: usize = 15;
 pub const MAX_COUNT: u32 = 250;
 /// The longest name a deck is given when it is made or renamed, in bytes.
 pub const MAX_NAME: usize = 200;
-const MAX_LINES: usize = 500;
+pub(crate) const MAX_LINES: usize = 500;
 
 const HEADER: &str = "# A constructed deck for Play Mode. Each line is a count and a card: its set's\n# code and its id, its file name in card/ without .toml (2 SWE:shock). main is\n# the main deck, interest the cards of interest. [basics] are ordinary lands.\n";
 
@@ -80,8 +82,36 @@ pub struct Line {
     /// The code of the set the card is from, when it isn't the set the
     /// deck lives in: `SWE:shock`, as the agent's `@SWE:` references.
     pub set: Option<String>,
-    /// The card's id in its set.
+    /// The card's id in its set; of a card with only a name, the name in
+    /// quotes ([`name_key`]).
     pub card: String,
+}
+
+/// The key of a card with only a name, `"Lightning Bolt"` with its quotes:
+/// a card no set has. `None` for a name no line can hold.
+pub fn name_key(name: &str) -> Option<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let fits = !name.is_empty() && name.len() <= MAX_NAME && !name.chars().any(char::is_control);
+    fits.then(|| format!("\"{name}\""))
+}
+
+/// The name of a card with only a name, by its key ([`name_key`]); `None`
+/// for a card of a set.
+pub fn name_of(key: &str) -> Option<&str> {
+    key.strip_prefix('"')?.strip_suffix('"').filter(|name| !name.is_empty())
+}
+
+/// The empty card a key with only a name stands for: its name, nothing
+/// else.
+pub fn name_card(key: &str) -> Option<Card> {
+    name_of(key).map(Card::named)
+}
+
+/// The set's code and the card's id a key names (`SWE` and `shock`);
+/// `None` for a card of the set the deck lives in, and one with only a
+/// name (which may have a `:` of its own).
+pub fn split_key(key: &str) -> Option<(&str, &str)> {
+    if name_of(key).is_some() { None } else { key.split_once(':') }
 }
 
 fn is_code(code: &str) -> bool {
@@ -89,7 +119,8 @@ fn is_code(code: &str) -> bool {
 }
 
 impl Line {
-    /// Reads `4 shock`, `4x shock`, `shock` (one copy) or `2 SWE:shock`.
+    /// Reads `4 shock`, `4x shock`, `shock` (one copy), `2 SWE:shock` or
+    /// `4 "Lightning Bolt"`.
     pub fn parse(line: &str) -> Result<Line, String> {
         let line = line.trim();
         let (first, rest) = line.split_once(char::is_whitespace).map_or((line, ""), |(a, b)| (a, b.trim()));
@@ -100,6 +131,12 @@ impl Line {
         };
         if count == 0 || count > MAX_COUNT {
             return Err(format!("\"{line}\": a count is 1 to {MAX_COUNT}"));
+        }
+        if name.starts_with('"') {
+            return match name_of(name).and_then(name_key) {
+                Some(card) => Ok(Line { count, set: None, card }),
+                None => Err(format!("\"{line}\" is not a count and a card's name in quotes")),
+            };
         }
         let (set, card) = match name.split_once(':') {
             Some((code, card)) if is_code(code) => (Some(code.to_owned()), card),
@@ -120,7 +157,7 @@ impl Line {
 
     /// A line for `count` copies of the card a [`key`](Line::key) names.
     pub fn of(key: &str, count: u32) -> Line {
-        let (set, card) = match key.split_once(':') {
+        let (set, card) = match split_key(key) {
             Some((code, card)) => (Some(code.to_owned()), card),
             None => (None, key),
         };
@@ -144,7 +181,13 @@ impl Line {
 /// A pool key as a game's card stem. A stem is path-like, so another
 /// set's card goes under a synthetic prefix instead of `CODE:`.
 pub fn stem_for(key: &str) -> String {
-    match key.split_once(':') {
+    if let Some(name) = name_of(key) {
+        // Names that make the same slug are still cards of their own.
+        let hash =
+            name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+        return format!("{}name/{}-{hash:016x}", crate::game::SYNTHETIC, crate::fold::slug(name, '-', "card"));
+    }
+    match split_key(key) {
         Some((code, card)) => format!("{}set/{code}/{card}", crate::game::SYNTHETIC),
         None => key.to_owned(),
     }
@@ -363,6 +406,56 @@ impl DeckFile {
         }
     }
 
+    /// Sets the added basics of a part.
+    pub fn set_basics(&mut self, part: Part, basics: Basics) {
+        *self.basics_mut(part) = basics;
+    }
+
+    /// The keys of the cards with only a name, each once, in their order.
+    pub fn name_only(&self) -> Vec<String> {
+        let mut keys = Vec::new();
+        for line in Part::ALL.into_iter().flat_map(|part| self.lines(part).0) {
+            let key = line.key();
+            if name_of(&key).is_some() && !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys
+    }
+
+    /// Makes the card `key` (one with only a name) the card or added basic
+    /// `to` in every section: its copies, its place in the list and in the
+    /// layout. Copies of `to` a section already holds add up.
+    pub fn link_name(&mut self, key: &str, to: &Slot) {
+        for part in Part::ALL {
+            let count = self.count_of(part, key);
+            if count == 0 {
+                continue;
+            }
+            match to {
+                Slot::Card(new) if self.count_of(part, new) == 0 => {
+                    self.set_count(part, key, count);
+                    let is_card = |text: &&mut String| Line::parse(text).is_ok_and(|l| l.key() == key);
+                    if let Some(text) = self.list_mut(part).iter_mut().find(is_card) {
+                        *text = Line::of(new, count).text();
+                    }
+                }
+                Slot::Card(new) => {
+                    self.set_count(part, key, 0);
+                    self.set_count(part, new, self.count_of(part, new).saturating_add(count));
+                }
+                Slot::Basic(index) => {
+                    self.set_count(part, key, 0);
+                    let mut counts = self.basics_of(part).counts();
+                    let basics = &mut counts[index % BASICS.len()];
+                    *basics = basics.saturating_add(count).min(MAX_COUNT);
+                    self.set_basics(part, Basics::from_counts(counts));
+                }
+            }
+            self.layout.relink(part, &Slot::Card(key.to_owned()), to);
+        }
+    }
+
     /// One copy more or fewer.
     pub fn add(&mut self, part: Part, key: &str, delta: i32) {
         let count = self.count_of(part, key).saturating_add_signed(delta);
@@ -445,6 +538,8 @@ pub enum HintKind {
     Line,
     /// No card of the sets the deck may name.
     Unknown,
+    /// A card with only a name ([`name_key`]).
+    NameOnly,
     Token,
     /// More than [`MAX_COPIES`] of a card.
     Copies,
@@ -476,6 +571,7 @@ pub fn check_kinds(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<Hint>
         hints.push(Hint { kind, card: card.map(str::to_owned), message });
     };
     let mut copies = BTreeMap::<String, u32>::new();
+    let mut named = HashSet::<String>::new();
     for part in Part::ALL {
         let (lines, problems) = deck.lines(part);
         for problem in problems {
@@ -484,6 +580,17 @@ pub fn check_kinds(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<Hint>
         for line in lines {
             let key = line.key();
             match cards.get(&key) {
+                None if name_of(&key).is_some() => {
+                    let name = name_of(&key).unwrap_or_default();
+                    // Once, however many sections hold it.
+                    if named.insert(key.clone()) {
+                        let message = format!("{name} is only a name: not in any of the format's sets.");
+                        hint(HintKind::NameOnly, Some(&key), message);
+                    }
+                    if part != Part::Interest {
+                        *copies.entry(key).or_default() += line.count;
+                    }
+                }
                 None => hint(HintKind::Unknown, Some(&key), format!("No card \"{key}\" in the sets this deck uses.")),
                 Some(card) if setup::is_token(card) => {
                     hint(HintKind::Token, Some(&key), format!("{} is a token.", card.full_name()))
@@ -495,9 +602,12 @@ pub fn check_kinds(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<Hint>
         }
     }
     for (key, n) in copies {
-        let card = &cards[&key];
-        if n > MAX_COPIES && !unlimited(card) {
-            let message = format!("{n} copies of {}: the usual limit is {MAX_COPIES}.", card.full_name());
+        let (name, any) = match cards.get(&key) {
+            Some(card) => (card.full_name(), unlimited(card)),
+            None => (name_of(&key).unwrap_or(&key).to_owned(), false),
+        };
+        if n > MAX_COPIES && !any {
+            let message = format!("{n} copies of {name}: the usual limit is {MAX_COPIES}.");
             hint(HintKind::Copies, Some(&key), message);
         }
     }
@@ -594,9 +704,11 @@ pub fn to_game_deck(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Result<s
         setup::Deck { name: deck.name.clone(), brief: deck.notes.trim().to_owned(), ..setup::Deck::default() };
     for line in lines {
         let key = line.key();
-        let card = cards.get(&key).with_context(|| format!("No card \"{key}\" in the sets this deck uses."))?;
+        // A card with only a name is a blank card on the table.
+        let card = cards.get(&key).cloned().or_else(|| name_card(&key));
+        let card = card.with_context(|| format!("No card \"{key}\" in the sets this deck uses."))?;
         let stem = stem_for(&key);
-        out.cards.insert(stem.clone(), card.clone());
+        out.cards.insert(stem.clone(), card);
         out.stems.extend(std::iter::repeat_n(stem, line.count as usize));
     }
     for (index, count) in deck.basics.counts().into_iter().enumerate() {

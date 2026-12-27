@@ -274,7 +274,9 @@ impl Library {
         if !ops.is_empty() {
             let mut codes = codes.to_vec();
             let keys = Part::ALL.into_iter().flat_map(|part| old.lines(part).0).filter_map(|line| line.set);
-            codes.extend(keys.chain(ops.iter().filter_map(|op| Some(op.card()?.split_once(':')?.0.to_owned()))));
+            codes.extend(
+                keys.chain(ops.iter().filter_map(|op| Some(crate::decks::split_key(op.card()?)?.0.to_owned()))),
+            );
             codes.sort();
             codes.dedup();
             let pool = Pool::load_unstamped(sets, &codes);

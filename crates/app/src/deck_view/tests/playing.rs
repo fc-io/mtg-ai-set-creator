@@ -268,3 +268,31 @@ fn draw_seven_draws_from_the_main_deck_only(cx: &mut TestAppContext) {
         assert!(v.hand.is_empty());
     });
 }
+
+#[gpui_kit::test]
+fn a_card_with_only_a_name_is_drawn_as_an_empty_card_counted_and_linted(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (view, stem) = building(cx, &fixture, "Burn");
+    let key = "\"Lightning Bolt\"";
+    view.update(cx, |v, cx| {
+        v.edit(cx, |deck, _| {
+            deck.set_count(Part::Main, key, 4);
+            Ok(())
+        })
+        .unwrap();
+        let slot = Slot::Card(key.to_owned());
+        assert_eq!(v.slot_card(&slot).unwrap().0.into_owned(), card::Card::named("Lightning Bolt"));
+        assert_eq!(v.set_tag(&slot), None);
+        assert!(v.card_file(key).is_err(), "it has no file to edit");
+        // It adds, moves and goes as any card.
+        v.edit(cx, |deck, cards| deck.drop_copy(Some(Part::Main), &slot, Part::Sideboard, None, cards)).unwrap();
+    });
+    settle(cx);
+    let deck = fixture.deck_file(&stem);
+    assert_eq!(
+        (deck.main.as_slice(), deck.sideboard.as_slice()),
+        (&[format!("3 {key}")][..], &[format!("1 {key}")][..])
+    );
+    let hints = card::decks::check(&deck, &view.read_with(cx, |v, _| v.pool.cards.clone()));
+    assert_eq!(hints[0], "Lightning Bolt is only a name: not in any of the format's sets.");
+}

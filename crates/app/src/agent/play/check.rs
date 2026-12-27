@@ -72,6 +72,9 @@ pub fn problems(root: &Path, file: &str, text: &str, before: Option<&str>) -> Ve
                 None => ("not-legal", true, "Take it out, or use a card of the format's sets."),
                 Some(HintKind::Line) => ("deck-line", true, "Set the card's count with set_cards."),
                 Some(HintKind::Unknown) => ("no-such-card", true, "Take it out, or use a card the format has."),
+                Some(HintKind::NameOnly) => {
+                    ("only-a-name", false, "Leave it, or put a card the format has in its place.")
+                }
                 Some(HintKind::Token) => ("token", true, "Take it out: tokens aren't played in decks."),
                 Some(HintKind::Copies) => {
                     ("copies", false, "Take copies out, and put other cards in if it needs them.")

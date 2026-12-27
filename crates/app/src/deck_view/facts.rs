@@ -340,8 +340,10 @@ impl DeckView {
                 info = info.child(note(types, cx)).child(rules);
             }
             let set = match &slot {
-                Slot::Card(key) => key
-                    .split_once(':')
+                Slot::Card(key) if card::decks::name_of(key).is_some() => {
+                    "Only a name: not in any of the format's sets".to_owned()
+                }
+                Slot::Card(key) => card::decks::split_key(key)
                     .and_then(|(code, _)| self.sets.get(code))
                     .map_or_else(|| "Not in the pool".to_owned(), |set| set.label()),
                 Slot::Basic(_) => "Basic land, added".to_owned(),

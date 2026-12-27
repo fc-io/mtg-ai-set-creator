@@ -253,6 +253,23 @@ impl DeckLayout {
         }
     }
 
+    /// Puts the stack `to` where `from` is in `part`; with `to` there
+    /// already, `from` is only left out.
+    pub(super) fn relink(&mut self, part: Part, from: &Slot, to: &Slot) {
+        let area = self.area_mut(part);
+        let known = area.find(to).is_some() || area.place_of(to).is_some();
+        for column in &mut area.columns {
+            if known {
+                column.retain(|slot| slot != from);
+            }
+            column.iter_mut().filter(|slot| *slot == from).for_each(|slot| *slot = to.clone());
+        }
+        if known {
+            area.places.retain(|(slot, ..)| slot != from);
+        }
+        area.places.iter_mut().filter(|(slot, ..)| slot == from).for_each(|(slot, ..)| *slot = to.clone());
+    }
+
     /// What the file keeps: a sorted area's columns left out.
     fn stored(mut self) -> DeckLayout {
         for part in Part::ALL {

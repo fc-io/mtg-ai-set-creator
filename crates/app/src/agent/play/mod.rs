@@ -320,6 +320,9 @@ fn list_text(play: &PlayContext, deck: &DeckFile, text: bool) -> String {
             lines.push(match play.pool.get(&key) {
                 Some(card) if text => format!("{} {key} | {}", line.count, describe(card, usize::MAX)),
                 Some(card) => format!("{} {key} | {}", line.count, card.full_name()),
+                None if card::decks::name_of(&key).is_some() => {
+                    format!("{} {key} (only a name: no set of the format has it)", line.count)
+                }
                 None => format!("{} {key} (not in the format's sets)", line.count),
             });
         }

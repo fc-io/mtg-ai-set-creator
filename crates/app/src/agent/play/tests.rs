@@ -464,3 +464,23 @@ fn decks_in_folders_are_listed_named_and_made_there() {
         assert!(library.deck(&format!("ALP + BET/{key}")).is_ok(), "{key}");
     }
 }
+
+#[test]
+fn a_card_with_only_a_name_survives_an_answer_and_can_be_moved_by_name() {
+    let (_dir, library) = library();
+    let mut deck = library.deck(BURN).unwrap();
+    deck.main.extend(["4 \"Lightning Bolt\"".to_owned(), "1 \"Circle of Protection: Red\"".to_owned()]);
+    library.save_deck(BURN, &deck).unwrap();
+    let context = context(&library, Some(BURN));
+    let text = list_text(context.play.as_ref().unwrap(), &deck, true);
+    assert!(text.contains("4 \"Lightning Bolt\" (only a name: no set of the format has it)"), "{text}");
+    let out = written(
+        &library,
+        r#"{"type": "remove_cards", "cards": ["1 ALP:bolt", "1 lightning bolt"]},
+           {"type": "move_cards", "from": "main", "to": "sideboard", "cards": ["\"Circle of Protection: Red\""]}"#,
+    );
+    assert_eq!(repair::check(library.root(), &out.applied), Vec::new(), "nothing the answer brought");
+    let deck = library.deck(BURN).unwrap();
+    assert_eq!(deck.count_of(Part::Main, "\"Lightning Bolt\""), 3);
+    assert_eq!(deck.sideboard, ["1 \"Circle of Protection: Red\""]);
+}

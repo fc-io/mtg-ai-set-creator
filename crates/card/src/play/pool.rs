@@ -212,7 +212,7 @@ impl Pool {
     /// sorts.
     pub fn iter(&self) -> impl Iterator<Item = PoolCard<'_>> {
         self.cards.iter().filter_map(|(key, card)| {
-            let (set, id) = key.split_once(':')?;
+            let (set, id) = decks::split_key(key)?;
             Some(PoolCard { key, set, id, card })
         })
     }

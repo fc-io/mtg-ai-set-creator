@@ -599,7 +599,7 @@ impl DeckView {
 
     /// The file of a pool card in its set, for Edit Card.
     pub(crate) fn card_file(&self, key: &str) -> Result<PathBuf> {
-        let (code, id) = key.split_once(':').context("That card belongs to no set.")?;
+        let (code, id) = card::decks::split_key(key).context("That card belongs to no set.")?;
         let set = self.sets.get(code).with_context(|| format!("No set has the code {code}."))?;
         card::card_ids::card_path(&set.path, id).with_context(|| format!("{key} is no longer in its set."))
     }
@@ -659,7 +659,11 @@ impl DeckView {
     pub(crate) fn slot_card(&self, slot: &Slot) -> Option<(std::borrow::Cow<'_, card::Card>, Look)> {
         match slot {
             Slot::Card(key) => {
-                let code = key.split_once(':').map_or("", |(code, _)| code);
+                // One with only a name: an empty card, in the built-in frame.
+                if let Some(card) = card::decks::name_card(key) {
+                    return Some((std::borrow::Cow::Owned(card), self.basic_look()));
+                }
+                let code = card::decks::split_key(key).map_or("", |(code, _)| code);
                 Some((std::borrow::Cow::Borrowed(self.pool.get(key)?), self.look(code)))
             }
             Slot::Basic(index) => Some(match self.pool_basic(*index) {
@@ -674,7 +678,7 @@ impl DeckView {
     /// an added basic (it is no set's).
     pub(crate) fn set_tag<'a>(&self, slot: &'a Slot) -> Option<&'a str> {
         let Slot::Card(key) = slot else { return None };
-        (self.looks.len() > 1).then(|| key.split_once(':').map(|(code, _)| code)).flatten()
+        (self.looks.len() > 1).then(|| card::decks::split_key(key).map(|(code, _)| code)).flatten()
     }
 
     /// The pool's own basic land an added basic is drawn as, if a set of
