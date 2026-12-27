@@ -422,9 +422,13 @@ impl DeckView {
             return Ok(());
         }
         let file = card::play::deck_rel(&open.stem);
-        let entry = self.library.deleted_decks().into_iter().find(|entry| entry.original == file);
+        // Alone, or with the folder it was in.
+        let entry =
+            self.library.deleted_decks().into_iter().find(|entry| entry.original == file || entry.with.contains(&file));
         let entry = entry.context("This deck isn't among the deleted ones any more.")?;
-        let stem = self.library.restore_deck(&entry.id)?;
+        let keys = self.library.restore(&entry.id)?.keys;
+        let own = keys.iter().find(|key| **key == open.stem).or(keys.first());
+        let stem = own.cloned().context("The restored deck went missing.")?;
         cx.emit(DeckEvent::Changed);
         let old = self.open.as_ref().map(|open| open.stem.clone()).unwrap_or_default();
         self.open = None;

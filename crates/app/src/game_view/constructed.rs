@@ -26,14 +26,26 @@ impl GameView {
     pub(super) fn refresh_saved_decks(&mut self) {
         let Some(library) = &self.library else { return };
         let (sets, _) = library.sets();
-        // Every format's decks, labeled with their format.
-        self.saved_decks = library
-            .all_decks(&sets)
-            .into_iter()
+        // Every format's decks, labeled with their format, and with their
+        // folder where two of the format have the name.
+        let decks = library.all_decks(&sets);
+        let named = |format: &str, name: &str| {
+            let same = |(own, deck): &&(_, card::play::DeckSummary)| {
+                let own: &card::play::Format = own;
+                own.folder == format && deck.name.eq_ignore_ascii_case(name)
+            };
+            decks.iter().filter(same).count()
+        };
+        let called = |format: &str, deck: &card::play::DeckSummary| match named(format, &deck.name) {
+            0 | 1 => deck.name.clone(),
+            _ => card::play::name_in_folder(&deck.stem, &deck.name),
+        };
+        self.saved_decks = decks
+            .iter()
             .filter(|(_, deck)| deck.error.is_none())
             .map(|(format, deck)| SavedDeckOption {
-                label: format!("{}  ·  {}  ·  {} cards", deck.name, format.name, deck.main),
-                stem: deck.stem,
+                label: format!("{}  ·  {}  ·  {} cards", called(&format.folder, deck), format.name, deck.main),
+                stem: deck.stem.clone(),
             })
             .collect();
         for seat in 0..SEATS {
@@ -43,6 +55,12 @@ impl GameView {
                 self.setup.decks[seat] = pick.map_or(DeckChoice::Quick, |deck| DeckChoice::Saved(deck.stem.clone()));
             }
         }
+    }
+
+    /// The library's decks as a seat's choices list them.
+    #[cfg(test)]
+    pub(crate) fn deck_labels(&self) -> Vec<String> {
+        self.saved_decks.iter().map(|deck| deck.label.clone()).collect()
     }
 
     /// What New Game says above the seats, and seat 1's deck (a library

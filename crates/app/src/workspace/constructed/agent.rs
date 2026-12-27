@@ -174,8 +174,10 @@ impl Workspace {
         for done in done {
             match done {
                 Done::Created { file } => {
-                    if let Some(folder) = self.library().and_then(|l| self.format_of(&l.root().join(file))) {
-                        self.expanded.extend(self.format_folders(&folder));
+                    if let Some(key) = key_of_rel(file) {
+                        self.open_folders_of(&key);
+                    } else if let Some(folder) = format_of_rel(file) {
+                        self.expanded.extend(self.format_folders(folder));
                     }
                 }
                 Done::Updated { file, .. } => match (key_of_rel(file), format_of_rel(file)) {

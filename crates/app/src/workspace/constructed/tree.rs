@@ -1,18 +1,18 @@
 //! Constructed's tree, in the editor's sidebar: a folder per format, and
-//! in it its Cards overview, its `format.toml` and its `decks/` (with a
-//! "+" for a new deck) with a row per deck, by the deck's name, its colors
-//! and its count. The rows are the editor's
+//! in it its Cards overview, its `format.toml` and its `decks/` with a row
+//! per deck, by the deck's name, its colors and its count, in folders of
+//! any depth. `decks/` and its folders have the "+", right-click menu,
+//! field and drags of a set's folders ([`super::folders`]). The rows are the editor's
 //! ([`Workspace::tree_row_base`]), their search is the editor's index
 //! ([`tree_filter::Index`]). A card dragged from a card overview onto a
 //! deck's row is one copy more in its main deck.
 
 use card::decks::Part;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 
+use super::super::file_tree::{MenuRow, Plus, folder_menu};
 use super::super::file_tree_row::TreeFrame;
 use super::super::render::file_name;
 use super::*;
@@ -35,11 +35,24 @@ pub(in crate::workspace) fn library_entries(library: &Library, open: &dyn Fn(&Pa
         let decks = dir.join(card::decks::DIR);
         rows.push(Entry { path: decks.clone(), depth: 1, is_dir: true });
         if open(&decks) {
-            let files = card::decks::stems(&dir).into_iter().map(|stem| decks.join(format!("{stem}.toml")));
-            rows.extend(files.map(|path| Entry { path, depth: 2, is_dir: false }));
+            deck_entries(&dir, "", 2, open, &mut rows);
         }
     }
     rows
+}
+
+/// The folders and decks in the folder `dir` of a format's decks, folders
+/// first, as the editor lists a set's.
+fn deck_entries(format: &Path, dir: &str, depth: usize, open: &dyn Fn(&Path) -> bool, rows: &mut Vec<Entry>) {
+    for dir in card::decks::dirs(format, dir) {
+        let path = dir.split('/').fold(format.join(card::decks::DIR), |path, part| path.join(part));
+        rows.push(Entry { path: path.clone(), depth, is_dir: true });
+        if open(&path) {
+            deck_entries(format, &dir, depth + 1, open, rows);
+        }
+    }
+    let decks = card::decks::stems_in(format, dir).into_iter();
+    rows.extend(decks.map(|stem| Entry { path: card::decks::path(format, &stem), depth, is_dir: false }));
 }
 
 /// A deck's color, as the set overview draws a color group.
@@ -119,9 +132,30 @@ impl Workspace {
             None => self.tree_row_label(name.clone(), frame.query.as_ref(), cx),
         };
         let renaming = self.renaming.as_ref().is_some_and(|rename| rename.path == path);
+        let folder_key = self.folder_key_of(&path).filter(|_| entry.is_dir);
+        let movable = deck.is_some() || folder_key.as_ref().is_some_and(|key| !key.ends_with('/'));
+        let row = self.tree_row_base(frame, ix, entry, renaming, window, cx);
         let row = self
-            .tree_row_base(frame, ix, entry, renaming, window, cx)
-            .child(div().w(px(12.)).flex_none().text_color(colors.icon_muted).child(icon))
+            .tree_row_drags(row, frame, entry, movable, cx)
+            .on_drag_move(cx.listener({
+                let (path, is_dir) = (path.clone(), entry.is_dir);
+                move |this, event: &DragMoveEvent<PoolDrag>, _, cx| {
+                    if event.bounds.contains(&event.event.position) {
+                        this.card_over_row(&path, is_dir, cx);
+                    }
+                }
+            }))
+            .child(
+                div()
+                    .debug_selector({
+                        let rel = card::paths::rel(&frame.root.join(card::play::FORMATS_DIR), &path);
+                        move || format!("library-row {rel}")
+                    })
+                    .w(px(12.))
+                    .flex_none()
+                    .text_color(colors.icon_muted)
+                    .child(icon),
+            )
             .child(label);
         // The file's own name, when the row shows another.
         let file = file_name(&path);
@@ -145,26 +179,23 @@ impl Workspace {
                 .context_menu(move |menu, _, _| copies(format_menu(menu, &this, &folder), &this, &path))
                 .into_any_element();
         }
-        // decks/, with its "+".
-        let (plus_folder, plus_name) = (folder.clone(), folder.clone());
+        // decks/ and its folders, with a set's folders' "+" and menu.
+        let Some(key) = folder_key else { return row.into_any_element() };
+        let selector = key.trim_end_matches('/').to_owned();
+        let top = key.ends_with('/');
         row.child(
-            div()
-                .flex_none()
-                .debug_selector(move || format!("decks-plus {plus_name}"))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(Button::new(("tree-new-deck", ix)).ghost().xsmall().label("+").tooltip("New Deck…").on_click(
-                    cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.ask_new_deck(plus_folder.clone(), window, cx);
-                    }),
-                )),
+            self.plus_menu(ix, Plus::Deck, path.clone(), cx).debug_selector(move || format!("decks-plus {selector}")),
         )
         .context_menu(move |menu, _, _| {
-            let menu = menu.item(item(&this, "New Deck…", &folder, |this, folder, window, cx| {
-                this.ask_new_deck(folder.to_owned(), window, cx);
-                Ok(())
-            }));
+            let menu = folder_menu(Some(Plus::Deck), top).into_iter().fold(menu, |menu, row| match row {
+                MenuRow::Separator => menu.item(PopupMenuItem::separator()),
+                MenuRow::Item(label, act) => {
+                    let (this, path) = (this.clone(), path.clone());
+                    menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        this.update(cx, |this, cx| act(this, path.clone(), window, cx)).ok();
+                    }))
+                }
+            });
             copies(menu, &this, &path)
         })
         .into_any_element()
@@ -265,11 +296,14 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// The name `path`'s row is renamed by: a deck's, or a format's for its
-    /// folder; none for a row that can't be, and in an editor.
+    /// The name `path`'s row is renamed by: a deck's, a folder's of decks,
+    /// or a format's for its folder; none for a row that can't be, and in an editor.
     pub(in crate::workspace) fn library_row_name(&self, path: &Path) -> Option<String> {
         if let Some(key) = self.deck_key_of(path) {
             return Some(self.deck_name(&key));
+        }
+        if let Some(key) = self.folder_key_of(path) {
+            return (!key.ends_with('/')).then(|| card::decks::base_of(&key).to_owned());
         }
         let folder = self.format_of(path)?;
         let format = self.format(&folder).filter(|_| *path == self.format_path(&folder))?;

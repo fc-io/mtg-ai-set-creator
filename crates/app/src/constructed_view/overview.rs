@@ -8,7 +8,7 @@
 //! A card drags onto a deck: on its row in the sidebar (one copy to the
 //! main deck) or into a section of its preview in another pane
 //! (`deck_view::area::PoolDrag`). Right-click a card for **Decks** ▸ each
-//! deck of the format ▸ Main Deck, Sideboard or Cards of Interest, and
+//! deck of the format (a submenu per folder of them) ▸ Main Deck, Sideboard or Cards of Interest, and
 //! **Edit Card**.
 use card::decks::Part;
 use card::play::{Format, Library, Sets};
@@ -26,7 +26,8 @@ use crate::zoom::pt;
 use card::play::Pool;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::Input;
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -241,8 +242,8 @@ impl FormatCards {
             .into_iter()
             .map(|stem| {
                 let key = card::play::deck_key(&self.folder, &stem);
-                let name =
-                    self.library.deck(&key).ok().map(|d| d.name).filter(|n| !n.trim().is_empty()).unwrap_or(stem);
+                let name = self.library.deck(&key).ok().map(|d| d.name).filter(|n| !n.trim().is_empty());
+                let name = name.unwrap_or_else(|| card::decks::base_of(&stem).to_owned());
                 (key, name)
             })
             .collect()
@@ -307,7 +308,7 @@ impl FormatCards {
         }
         let card_width = self.card_width;
         let this = cx.entity().downgrade();
-        let decks = self.menu_decks();
+        let decks = Rc::new(self.menu_decks());
         let mut cards = Vec::new();
         for card_ix in start..end {
             let key = self.shown[card_ix].clone();
@@ -341,23 +342,11 @@ impl FormatCards {
                 .context_menu(move |menu, window, cx| {
                     let (edit_this, file) = (this.clone(), file.clone());
                     let (this, decks, key) = (this.clone(), decks.clone(), menu_key.clone());
-                    let menu = menu.submenu("Decks", window, cx, move |mut menu, window, cx| {
+                    let menu = menu.submenu("Decks", window, cx, move |menu, window, cx| {
                         if decks.is_empty() {
                             return menu.item(PopupMenuItem::new("No decks in this format yet").disabled(true));
                         }
-                        for (deck, name) in decks.clone() {
-                            let (this, key) = (this.clone(), key.clone());
-                            menu = menu.submenu(name, window, cx, move |mut menu, _, _| {
-                                for part in Part::ALL {
-                                    let (this, key, deck) = (this.clone(), key.clone(), deck.clone());
-                                    menu = menu.item(PopupMenuItem::new(part.title()).on_click(move |_, _, cx| {
-                                        this.update(cx, |o, cx| o.choose_deck(&deck, &key, part, cx)).ok();
-                                    }));
-                                }
-                                menu
-                            });
-                        }
-                        menu
+                        decks_menu(menu, &decks, "", &this, &key, window, cx)
                     });
                     menu.item(PopupMenuItem::separator()).item(
                         PopupMenuItem::new("Edit Card").disabled(file.is_none()).on_click(move |_, _, cx| {
@@ -381,6 +370,61 @@ impl FormatCards {
             .children(cards)
             .into_any_element()
     }
+}
+
+/// The folders directly in the folder `dir` that hold a deck of `decks` (by
+/// key), at any depth, and the decks directly in it: the Decks menu's rows.
+pub(crate) fn menu_rows(decks: &[(String, String)], dir: &str) -> (Vec<String>, Vec<(String, String)>) {
+    let (mut folders, mut here) = (Vec::new(), Vec::new());
+    for (key, name) in decks {
+        let own = card::play::split_key(key).map_or("", |(_, stem)| card::decks::dir_of(stem));
+        if own == dir {
+            here.push((key.clone(), name.clone()));
+            continue;
+        }
+        let inside = if dir.is_empty() { Some(own) } else { own.strip_prefix(dir).and_then(|r| r.strip_prefix('/')) };
+        if let Some(next) = inside.and_then(|rest| rest.split('/').next()) {
+            let folder = card::decks::in_dir(dir, next);
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        }
+    }
+    (folders, here)
+}
+
+/// Decks ▸ a submenu per folder, then a deck ▸ its sections, each adding a
+/// copy of the card `card` there.
+fn decks_menu(
+    mut menu: PopupMenu,
+    decks: &Rc<Vec<(String, String)>>,
+    dir: &str,
+    this: &WeakEntity<FormatCards>,
+    card: &str,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let (folders, here) = menu_rows(decks, dir);
+    for folder in folders {
+        let (this, card, decks) = (this.clone(), card.to_owned(), decks.clone());
+        let label = format!("{}/", card::decks::base_of(&folder));
+        menu = menu.submenu(label, window, cx, move |menu, window, cx| {
+            decks_menu(menu, &decks, &folder, &this, &card, window, cx)
+        });
+    }
+    for (deck, name) in here {
+        let (this, card) = (this.clone(), card.to_owned());
+        menu = menu.submenu(name, window, cx, move |mut menu, _, _| {
+            for part in Part::ALL {
+                let (this, card, deck) = (this.clone(), card.clone(), deck.clone());
+                menu = menu.item(PopupMenuItem::new(part.title()).on_click(move |_, _, cx| {
+                    this.update(cx, |o, cx| o.choose_deck(&deck, &card, part, cx)).ok();
+                }));
+            }
+            menu
+        });
+    }
+    menu
 }
 
 impl Render for FormatCards {

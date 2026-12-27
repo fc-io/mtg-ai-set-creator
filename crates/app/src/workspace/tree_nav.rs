@@ -340,6 +340,9 @@ impl Workspace {
             self.tree_focus.focus(window, cx);
             return self.say_error(result, cx);
         }
+        if row.is_dir && self.folder_key_of(&row.path).is_some_and(|key| !key.ends_with('/')) {
+            return self.archive_folder(row.path, window, cx);
+        }
         let root = self.root(cx);
         let is_card = !row.is_dir && files::is_card_file(&row.path);
         if !is_card && (row.is_dir || self.is_constructed() || !file_delete::can_delete(&root, &row.path)) {

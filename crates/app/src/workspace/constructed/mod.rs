@@ -25,6 +25,9 @@ mod agent;
 #[cfg(test)]
 mod agent_tests;
 mod dialog;
+#[cfg(test)]
+mod folder_tests;
+mod folders;
 mod play_menu;
 #[cfg(feature = "screenshot")]
 mod script;
@@ -90,6 +93,8 @@ pub(super) struct Constructed {
     filters: HashMap<String, Entity<FilterState>>,
     pub(super) dialog: Option<SetsDialog>,
     play_menu: Option<play_menu::PlayMenu>,
+    /// The tree row a card dragged from an overview is over.
+    card_over: Option<PathBuf>,
     reading: Option<Task<()>>,
 }
 
@@ -125,6 +130,7 @@ impl Workspace {
             filters: HashMap::new(),
             dialog: None,
             play_menu: None,
+            card_over: None,
             reading: None,
         };
         let mut workspace = Self::build(root, backend, Some(Box::new(constructed)), window, cx);
@@ -196,7 +202,7 @@ impl Workspace {
     }
 
     pub(super) fn deck_name(&self, key: &str) -> String {
-        self.deck_summary(key).map_or_else(|| key.to_owned(), |deck| deck.name.clone())
+        self.deck_summary(key).map_or_else(|| card::decks::base_of(key).to_owned(), |deck| deck.name.clone())
     }
 
     /// The status bar's count, as the editor's "281 cards".

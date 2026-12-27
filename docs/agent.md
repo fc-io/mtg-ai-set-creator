@@ -2267,21 +2267,22 @@ backends (Codex, Claude, the stub) are the ones described above.
 
 | Action | Does |
 | --- | --- |
-| `create_deck` | A deck in a format, whole: its main deck, sideboard, cards of interest, basic lands and notes |
+| `create_deck` | A deck in a format, whole: its main deck, sideboard, cards of interest, basic lands and notes; with a `folder` (`Aggro/Red`), in that [folder](play-mode.md#folders) of its decks, made if it is new |
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
-| `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy |
+| `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `archive_deck` | The deck to the [Archive](play-mode.md#formats) |
 | `create_format`, `set_format_sets` | A format of sets the library knows; all the sets of one |
 
 It can't delete anything for good, delete or rename a format, move a deck
-to another format, change games or `sets.toml`, or touch a set: a set's
+to another format or folder, rename a folder, change games or `sets.toml`, or touch a set: a set's
 actions are errors here, and the workspace refuses them again before it
 writes (`Workspace::check_play_actions`).
 
-**Finding things.** An action names a deck or format by its name (or its
-key, `SWE + NOR/Burn`, when two share the name), left out the open one's;
+**Finding things.** An action names a deck or format by its name (a deck
+with its folder, `Aggro/Burn`, as the request lists it, when two of a
+format share the name, or by its key, `SWE + NOR/Aggro/Burn`), left out the open one's;
 a card by its key (`SWE:shock`), or by a name only one card of the format
 has. They are looked up among what the library holds and what the same
 answer makes, so nothing in an answer is ever read as a path. The

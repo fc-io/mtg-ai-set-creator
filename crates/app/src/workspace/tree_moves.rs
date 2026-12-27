@@ -19,7 +19,7 @@ use super::*;
 use crate::theme;
 
 /// How long a dragged row waits over a closed folder before it opens.
-const OPEN_AFTER: Duration = Duration::from_millis(600);
+pub(super) const OPEN_AFTER: Duration = Duration::from_millis(600);
 
 /// A file or folder being dragged in the tree.
 #[derive(Clone)]
@@ -123,6 +123,10 @@ impl Workspace {
     /// Moves `from` (a file or folder) into the folder `into`, if it may go
     /// there; else says why.
     pub(super) fn move_into(&mut self, from: PathBuf, into: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_constructed() {
+            let result = self.move_library_row(&from, &into, cx);
+            return self.say_error(result, cx);
+        }
         let root = self.root(cx);
         match card::moves::destination(&root, &from, &into) {
             Ok(to) => self.relocate(from, to, "Move", window, cx),
@@ -192,6 +196,10 @@ impl Workspace {
     /// New Folder… in `parent`: makes "New Folder" there and shows its
     /// name to edit.
     pub(super) fn new_folder(&mut self, parent: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_constructed() {
+            let result = self.new_folder_of_decks(&parent, window, cx);
+            return self.say_error(result, cx);
+        }
         let path = card::moves::free_folder(&parent, "New Folder");
         if let Err(err) = card::links::create_dir_all(&path) {
             self.notice = Some(format!("Couldn't make a folder: {err}").into());
@@ -228,19 +236,23 @@ impl Workspace {
     /// it leave the print runs, as an archived card does.
     pub(super) fn archive_folder(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        if is_top_folder(&root, &path) {
+        let library = self.is_constructed();
+        if !library && is_top_folder(&root, &path) {
             return;
         }
         let files = card::folders::files_under(&path);
         if files.is_empty() {
-            self.remove_folder(&path, cx);
-            return;
+            return match library {
+                true => self.archive_folder_of_decks(&path, window, cx),
+                false => self.remove_folder(&path, cx),
+            };
         }
         let detail = format!(
             "Goes to the archive as one entry: {} file{}.\n\nRestoring it from Set ▸ Archive… brings them all back.",
             files.len(),
             if files.len() == 1 { "" } else { "s" }
         );
+        let detail = if library { detail.replace("Set ▸", "Format ▸") } else { detail };
         let answer = window.prompt(
             PromptLevel::Info,
             &format!("Move {}/ to the archive?", file_name(&path)),
@@ -250,7 +262,11 @@ impl Workspace {
         );
         cx.spawn_in(window, async move |this, cx| {
             if answer.await.ok() == Some(0) {
-                this.update_in(cx, |this, window, cx| this.archive_folder_now(path, files, window, cx)).ok();
+                this.update_in(cx, |this, window, cx| match library {
+                    true => this.archive_folder_of_decks(&path, window, cx),
+                    false => this.archive_folder_now(path, files, window, cx),
+                })
+                .ok();
             }
         })
         .detach();

@@ -2,7 +2,7 @@
 
 A constructed deck is one TOML file in its format's folder of the
 [Play library](play-mode.md#where-things-are-saved),
-`formats/<format>/decks/<deck name>.toml` (or in a set's own `decks/`
+`formats/<format>/decks/<deck name>.toml`, in any subfolder of `decks/` (or in a set's own `decks/`
 folder). Play Mode's [Constructed](play-mode.md#constructed) view writes it
 as you build; you can also write one by hand, and its TOML view edits the
 file as text. The model is `card::decks` (`crates/card/src/decks.rs`,
@@ -126,6 +126,9 @@ file to the library's archive, where Play Mode's **Recently Deleted**
 restores it. A deck's file is named after the deck, with what a file
 name can't hold on some platform (`/ \ : * ? " < > |`) as `-`, but never
 as one of the devices Windows keeps the names of (`con`, `nul`, `com1`…):
-a deck called "Con" is `Con deck.toml`. Decks from before formats were in
+a deck called "Con" is `Con deck.toml`. A deck's **key**, which games
+and the agent know it by, is its format's folder and its path in `decks/`:
+`SWE + NOR/Burn`, and `SWE + NOR/Aggro/Burn` for
+`decks/Aggro/Burn.toml`. Decks from before formats were in
 the library's `decks/` folder; Play Mode moves them into a format
 ([Constructed](play-mode.md#formats-and-the-move-from-the-constructed-pool)).

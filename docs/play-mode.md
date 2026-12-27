@@ -547,12 +547,13 @@ The sidebar mirrors the files. Each format is a folder holding:
 - **format.toml**: its **Preview** has the format's name (Enter renames the
   format, and its folder) and its sets, each a toggle; its **TOML** is the
   file.
-- **decks**, with a **+** for a new deck, as the editor's `card/` folder
-  has one for a new card, and a row per deck with its colors and card
-  count.
+- **decks**, with a **+** for a new deck or folder, as the editor's
+  `card/` folder has one for a new card, and a row per deck with its colors
+  and card count, in [folders](#folders) as you make them.
 
-The **Search** box above finds decks by name or file name, and formats, as
-the editor's finds files; **Go to File…** lists them too.
+The **Search** box above finds decks by name, file name or the folders
+they are in, and formats, as the editor's finds files; **Go to File…**
+lists them too.
 
 Right-click a format for **New Deck…**, **Open Cards Overview**,
 **Rename…**, **Edit Sets…** and **Delete Format** (its decks go to the
@@ -563,6 +564,38 @@ Format ▸** and **Move to Archive**. That asks nothing: **Archive** at the
 bottom of the sidebar restores the deck. Each of these is a step in the
 library's history ("Rename deck Burn to Fire", "Create format SWE + NOR").
 
+### Folders
+
+`decks` holds folders at any depth, to keep a format's decks in order:
+**Aggro**, **Aggro/Red**, **Old ideas**. They are only structure: every
+deck is built, checked and played alike, wherever it is, and two folders
+may each hold a deck of the same name. They work as a set's folders do
+([features.md](features.md)):
+
+- **New Folder…** is in the right-click menu and the **+** of `decks` and
+  of every folder in it, beside **New Deck…**, which makes the deck in that
+  folder; the new folder's name is typed in its row. Folders come first,
+  open and close with a click, and are as you left them next time.
+- Drag a deck or a folder onto a folder, onto `decks` itself, or onto
+  another format or one of its folders; a closed folder opens after a
+  moment. A name already taken there is refused, never overwritten. A card
+  dragged from a card overview opens closed folders the same way, to reach
+  the decks in them.
+- **Rename…** (or `↵`, `F2`) renames in place. A folder can't have a name
+  that some platform can't make a folder of.
+- **Move to Archive** takes a folder's decks along as one entry, after
+  asking; restoring it brings each back to its place, folders and all, or
+  beside a deck that took its name. An empty folder is just removed.
+
+Each of these is a step in the library's history, and a deck's History
+goes on through them: it lists the versions from before a move or a
+rename too. An empty folder is only on this computer until a deck is in
+it: a history, and so a shared format, holds files.
+
+Where two of a format's decks have the same name, a constructed game's
+seats list them with their folder ("Aggro/Burn"); a card's **Decks** menu
+has a submenu per folder. Folders that are links are never followed.
+
 ### Building a deck
 
 Cards come from the format's card overview:
@@ -572,7 +605,8 @@ Cards come from the format's card overview:
   deck on one side and the overview on the other): it lands in the section
   under the pointer, in the column under it, or where it is dropped in a
   free section;
-- right-click a card: **Decks** ▸ a deck of the format ▸ **Main Deck**,
+- right-click a card: **Decks** ▸ a deck of the format (a submenu per
+  folder) ▸ **Main Deck**,
   **Sideboard** or **Cards of Interest**. **Edit Card** opens it in an
   editor of its set.
 
@@ -719,7 +753,8 @@ play/
 │   └── SWE + NOR/                a format's folder, named after the format
 │       ├── format.toml           its name and sets
 │       └── decks/
-│           └── Burn.toml         a deck, named after the deck (deck-format.md)
+│           ├── Burn.toml         a deck, named after the deck (deck-format.md)
+│           └── Aggro/Burn.toml   a deck in a folder
 └── games/<id>.json               constructed games
 ```
 

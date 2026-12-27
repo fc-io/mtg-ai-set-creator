@@ -519,9 +519,13 @@ impl CardTab {
 
     /// The tab's tooltip: its title, with a card's English name after it
     /// when the title is in the set's language ("Jätten från Hesterslid ·
-    /// Giant of Hesterslid").
+    /// Giant of Hesterslid"), and a deck's folder ("Burn · Aggro/Red").
     pub fn title_tip(&self, cx: &App) -> SharedString {
         let title = self.title(cx);
+        let key = self.deck().and_then(|deck| deck.read(cx).key());
+        if let Some((_, stem)) = key.and_then(card::play::split_key).filter(|(_, stem)| stem.contains('/')) {
+            return format!("{title} · {}", card::decks::dir_of(stem)).into();
+        }
         let names = crate::card_names::locale(&self.project.read(cx).set);
         match self
             .card

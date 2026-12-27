@@ -88,7 +88,7 @@ pub(super) fn draw(cx: &mut VisualTestContext) {
 }
 
 /// The overview of `folder` shown in any pane.
-fn overview(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) -> Entity<FormatCards> {
+pub(super) fn overview(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) -> Entity<FormatCards> {
     view.read_with(cx, |this, cx| {
         let shown = this.all_items().find_map(|item| match item {
             TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.clone()),
@@ -103,7 +103,7 @@ pub(super) fn preview(view: &Entity<Workspace>, key: &str, cx: &mut VisualTestCo
 }
 
 /// The active tab's title-like name: its path under `formats/`.
-fn active(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
+pub(super) fn active(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
     view.read_with(cx, |this, cx| {
         let path = this.active_path(cx).unwrap();
         card::paths::rel(&this.library().unwrap().formats_dir(), &path)
@@ -111,19 +111,19 @@ fn active(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
 }
 
 /// The middle of what `selector` (a debug selector) drew.
-fn at(cx: &mut VisualTestContext, selector: String) -> Point<Pixels> {
+pub(super) fn at(cx: &mut VisualTestContext, selector: String) -> Point<Pixels> {
     let selector: &'static str = Box::leak(selector.into_boxed_str());
     cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't drawn")).center()
 }
 
-fn click(cx: &mut VisualTestContext, selector: String) {
+pub(super) fn click(cx: &mut VisualTestContext, selector: String) {
     let point = at(cx, selector);
     cx.simulate_click(point, Modifiers::default());
     draw(cx);
 }
 
 /// Drags from `from` to `to` with the left button, as a person does.
-fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
+pub(super) fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
     let none = Modifiers::default();
     cx.simulate_event(MouseDownEvent {
         button: MouseButton::Left,
@@ -150,7 +150,7 @@ pub(super) fn settle(cx: &mut VisualTestContext) {
 }
 
 /// The names of the tree's rows as drawn: a deck's, a file's.
-fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(cx, |this, cx| {
         let query = this.filter_query(cx);
         let (rows, _) = this.visible_entries(query.as_ref());
@@ -159,7 +159,7 @@ fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
     })
 }
 
-fn search(view: &Entity<Workspace>, words: &str, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn search(view: &Entity<Workspace>, words: &str, cx: &mut VisualTestContext) -> Vec<String> {
     view.update_in(cx, |this, window, cx| {
         this.filter.update(cx, |input, cx| input.set_value(words.to_owned(), window, cx));
         this.search_changed(cx);
@@ -192,9 +192,11 @@ fn the_tree_shows_formats_as_folders_and_the_decks_folders_plus_makes_a_new_deck
     );
     at(cx, format!("decks-plus {}", both.folder));
     at(cx, "deck-row ALP + BET/Birds".to_owned());
-    // The + is on the decks folder: the editor's name prompt, Enter makes
-    // the deck and opens it.
+    // The + is on the decks folder, with a set's folders' menu: New Deck…
+    // is the editor's name prompt, Enter makes the deck and opens it.
     click(cx, format!("decks-plus {}", alpha.folder));
+    cx.update(|window, cx| window.within("popup-menu").click(0usize, cx));
+    draw(cx);
     assert!(view.read_with(cx, |this, _| this.palette.is_some()));
     cx.simulate_input("Burn");
     cx.simulate_keystrokes("enter");

@@ -128,11 +128,12 @@ impl Workspace {
     fn check_rename(&mut self, cx: &mut Context<Self>) {
         let root = self.root(cx);
         let library = self.is_constructed();
-        let Some(rename) = self.renaming.as_mut() else { return };
+        let Some(rename) = self.renaming.as_ref() else { return };
         let typed = rename.input.read(cx).value().to_string();
+        let refused = if library { self.library_name_error(&rename.path, &typed) } else { None };
+        let Some(rename) = self.renaming.as_mut() else { return };
         rename.error = match library {
-            // A deck's or format's name, any but an empty one.
-            true => typed.trim().is_empty().then(|| "A name can't be empty".into()),
+            true => refused,
             false => target(&root, &rename.path, &typed).err().map(SharedString::from),
         };
         cx.notify();
@@ -142,8 +143,12 @@ impl Workspace {
     /// used (saying why), since the field can't stay open without them.
     fn rename_on_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_constructed() {
-            let empty = self.renaming.as_ref().is_some_and(|r| r.input.read(cx).value().trim().is_empty());
-            return self.finish_rename(!empty, window, cx);
+            let Some(rename) = self.renaming.as_ref() else { return };
+            let refused = self.library_name_error(&rename.path, &rename.input.read(cx).value());
+            if let Some(why) = refused.as_ref().filter(|_| self.folder_key_of(&rename.path).is_some()) {
+                self.notice = Some(format!("Not renamed: {why}").into());
+            }
+            return self.finish_rename(refused.is_none(), window, cx);
         }
         let root = self.root(cx);
         let Some(rename) = self.renaming.as_ref() else { return };

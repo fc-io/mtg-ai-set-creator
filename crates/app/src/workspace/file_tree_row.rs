@@ -112,6 +112,62 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// A row's part in dragging files and folders: it drags when `movable`,
+    /// and takes a drop into its folder, highlighted while one is over it.
+    pub(super) fn tree_row_drags(
+        &self,
+        row: Stateful<Div>,
+        frame: &TreeFrame,
+        entry: &Entry,
+        movable: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colors = theme::colors(cx);
+        let (path, is_dir) = (entry.path.clone(), entry.is_dir);
+        let target = frame.drop_target.as_deref();
+        row.when(target.is_some_and(|target| path.parent() == Some(target)), |el| el.bg(colors.ghost_element_hover))
+            .when(target == Some(path.as_path()), |el| el.bg(colors.ghost_element_active).text_color(colors.text))
+            .when(movable, |el| {
+                let dragged = tree_moves::DraggedPath { path: path.clone(), is_dir, offset: Point::default() };
+                el.on_drag(dragged, |dragged, offset, _, cx| {
+                    cx.new(|_| tree_moves::DraggedPath { offset, ..dragged.clone() })
+                })
+            })
+            .on_drag_move(cx.listener({
+                let path = path.clone();
+                move |this, event: &DragMoveEvent<tree_moves::DraggedPath>, _, cx| {
+                    if event.bounds.contains(&event.event.position) {
+                        this.drag_over_row(&path, is_dir, cx);
+                    }
+                }
+            }))
+            .on_drop(cx.listener(move |this, dragged: &tree_moves::DraggedPath, window, cx| {
+                this.drop_on_row(dragged, &path, is_dir, window, cx)
+            }))
+    }
+
+    /// The "+" of the folder `folder`'s row: what to make there ([`Plus`]),
+    /// and New Folder….
+    pub(super) fn plus_menu(&self, ix: usize, kind: Plus, folder: PathBuf, cx: &mut Context<Self>) -> Div {
+        let workspace = cx.entity().downgrade();
+        let name = file_name(&folder).to_string();
+        div()
+            .flex_none()
+            .debug_selector(move || format!("tree-plus {name} {}", kind.id()))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(Button::new((kind.id(), ix)).ghost().xsmall().label("+").dropdown_menu(move |menu, _, _| {
+                let item = |label: &'static str, act: PlusAction| {
+                    let (workspace, folder) = (workspace.clone(), folder.clone());
+                    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        workspace.update(cx, |this, cx| act(this, folder.clone(), window, cx)).ok();
+                    })
+                };
+                let menu = kind.items().into_iter().fold(menu, |menu, (label, act)| menu.item(item(label, act)));
+                menu.item(item("New Folder…", Workspace::new_folder))
+            }))
+    }
+
     /// Row `ix` of the tree.
     pub(super) fn render_tree_row(
         &self,
@@ -125,7 +181,7 @@ impl Workspace {
         };
         #[cfg(test)]
         self.tree_rows_drawn.set(self.tree_rows_drawn.get() + 1);
-        let TreeFrame { root, set_file, cards_dir, keywords_dir, active_path, query, drop_target, .. } = frame;
+        let TreeFrame { root, set_file, cards_dir, keywords_dir, active_path, query, .. } = frame;
         let card_counts = frame.card_counts;
         let filtering = query.is_some();
         let colors = theme::colors(cx);
@@ -140,27 +196,6 @@ impl Workspace {
             .flatten()
             .and_then(|card| crate::card_names::both_names(&self.project.read(cx).set, card))
             .map(SharedString::from);
-        // "+" on the card folder, `lore/`, `lore/creature types/`, `keywords/`
-        // and `art styles/`: what to make there ([`Plus`]).
-        let plus_menu = |ix: usize, kind: Plus, folder: PathBuf| {
-            let workspace = workspace.clone();
-            let name = file_name(&folder).to_string();
-            div()
-                .flex_none()
-                .debug_selector(move || format!("tree-plus {name} {}", kind.id()))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(Button::new((kind.id(), ix)).ghost().xsmall().label("+").dropdown_menu(move |menu, _, _| {
-                    let item = |label: &'static str, act: PlusAction| {
-                        let (workspace, folder) = (workspace.clone(), folder.clone());
-                        PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                            workspace.update(cx, |this, cx| act(this, folder.clone(), window, cx)).ok();
-                        })
-                    };
-                    let menu = kind.items().into_iter().fold(menu, |menu, (label, act)| menu.item(item(label, act)));
-                    menu.item(item("New Folder…", Workspace::new_folder))
-                }))
-        };
         let icon_button = |id: (&'static str, usize), glyph: &'static str| {
             div()
                 .id(id)
@@ -201,8 +236,6 @@ impl Workspace {
         // What may be dragged: anything in a folder of the set but
         // the top-level folders themselves.
         let movable = !is_set_file && path.parent() != Some(root.as_path()) && !top_folder;
-        let is_drop_target = drop_target.as_deref() == Some(path.as_path());
-        let in_drop_target = drop_target.as_deref().is_some_and(|target| path.parent() == Some(target));
         let deletable = !is_dir && !is_card && file_delete::can_delete(root, &path);
         let renamable = deletable && tree_rename::can_rename(root, &path, false);
         let is_style = deletable && card::art_styles::is_style_file(&path);
@@ -213,30 +246,9 @@ impl Workspace {
             Some(field) => field,
             None => self.tree_row_label(file_name(&entry.path), query.as_ref(), cx),
         };
+        let row = self.tree_row_base(frame, ix, entry, renaming, window, cx);
         let row = self
-            .tree_row_base(frame, ix, entry, renaming, window, cx)
-            .when(in_drop_target, |el| el.bg(colors.ghost_element_hover))
-            .when(is_drop_target, |el| el.bg(colors.ghost_element_active).text_color(colors.text))
-            .when(movable, |el| {
-                let dragged = tree_moves::DraggedPath { path: path.clone(), is_dir, offset: Point::default() };
-                el.on_drag(dragged, |dragged, offset, _, cx| {
-                    cx.new(|_| tree_moves::DraggedPath { offset, ..dragged.clone() })
-                })
-            })
-            .on_drag_move(cx.listener({
-                let path = path.clone();
-                move |this, event: &DragMoveEvent<tree_moves::DraggedPath>, _, cx| {
-                    if event.bounds.contains(&event.event.position) {
-                        this.drag_over_row(&path, is_dir, cx);
-                    }
-                }
-            }))
-            .on_drop(cx.listener({
-                let path = path.clone();
-                move |this, dragged: &tree_moves::DraggedPath, window, cx| {
-                    this.drop_on_row(dragged, &path, is_dir, window, cx)
-                }
-            }))
+            .tree_row_drags(row, frame, entry, movable, cx)
             .when_some(names_tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
             .when(is_card, |el| {
                 let path = path.clone();
@@ -279,7 +291,7 @@ impl Workspace {
                         .child(format!("{shown} of {total}")),
                 )
             })
-            .when_some(plus.filter(|_| is_dir), |el, kind| el.child(plus_menu(ix, kind, path.clone())))
+            .when_some(plus.filter(|_| is_dir), |el, kind| el.child(self.plus_menu(ix, kind, path.clone(), cx)))
             .when(is_card && !renaming, |el| {
                 let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                 // Over the end of the name, shown on hover.

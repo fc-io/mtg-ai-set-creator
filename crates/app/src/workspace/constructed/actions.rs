@@ -143,10 +143,16 @@ impl Workspace {
         self.show_palette(view, kind, window, cx);
     }
 
+    /// New Deck… in the format `folder`, or in a folder of its decks
+    /// (`Modern/Aggro`).
     pub(in crate::workspace) fn ask_new_deck(&mut self, folder: String, window: &mut Window, cx: &mut Context<Self>) {
-        let format = self.format(&folder).map_or_else(|| folder.clone(), |format| format.name.clone());
+        let (own, dir) = split_key(&folder).unwrap_or((&folder, ""));
+        let mut place = self.format(own).map_or_else(|| own.to_owned(), |format| format.name.clone());
+        if !dir.is_empty() {
+            place = format!("{dir} ({place})");
+        }
         let hint = "A file in the format's decks/ folder, named after the deck";
-        self.ask_name(format!("New deck in {format}: its name?"), "", hint, PaletteKind::NewDeck(folder), window, cx);
+        self.ask_name(format!("New deck in {place}: its name?"), "", hint, PaletteKind::NewDeck(folder), window, cx);
     }
 
     pub(in crate::workspace) fn ask_duplicate_deck(
@@ -156,7 +162,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let name = format!("{} copy", self.deck_name(&key));
-        let hint = "The copy goes beside the deck, in its format";
+        let hint = "The copy goes beside the deck, in its folder";
         self.ask_name(
             "Duplicate deck: the copy's name?".into(),
             &name,
@@ -180,7 +186,7 @@ impl Workspace {
     }
 
     /// Saves what an open deck's preview waits to write.
-    fn save_deck(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(super) fn save_deck(&mut self, key: &str, cx: &mut Context<Self>) {
         if let Some(view) = self.open_deck_view(key) {
             view.update(cx, |view, cx| view.save_now(cx));
         }
@@ -213,7 +219,8 @@ impl Workspace {
         Ok(())
     }
 
-    /// A new deck called `name` in the format in `folder`, opened.
+    /// A new deck called `name` in the format in `folder`, or in a folder
+    /// of its decks (`Modern/Aggro`), opened.
     pub(crate) fn new_deck(
         &mut self,
         folder: &str,
@@ -221,8 +228,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<String> {
-        let key = self.library_or_err()?.new_deck(folder, name)?;
-        self.expanded.extend(self.format_folders(folder));
+        let (format, dir) = split_key(folder).unwrap_or((folder, ""));
+        let key = self.library_or_err()?.new_deck_in(format, dir, name)?;
+        self.open_folders_of(&key);
         self.library_edited(cx);
         self.open_deck(&key, window, cx);
         Ok(key)
@@ -256,7 +264,7 @@ impl Workspace {
     pub(crate) fn move_deck(&mut self, key: &str, to: &str, cx: &mut Context<Self>) -> Result<()> {
         self.save_deck(key, cx);
         let new = self.library_or_err()?.move_deck(key, to)?;
-        self.expanded.extend(self.format_folders(to));
+        self.open_folders_of(&new);
         self.deck_moved(key, &new, cx);
         self.library_edited(cx);
         Ok(())
@@ -373,7 +381,7 @@ impl Workspace {
         Ok(())
     }
 
-    /// Restore, in the Archive tab: puts a deck back, and opens it.
+    /// Restore, in the Archive tab: puts a deck, or a folder of them, back, and opens it.
     pub(in crate::workspace) fn restore_deck(
         &mut self,
         id: &str,
@@ -381,11 +389,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let key = self.library_or_err()?.restore_deck(id)?;
+        let restored = self.library_or_err()?.restore(id)?;
+        restored.keys.iter().for_each(|key| self.open_folders_of(key));
         self.library_edited(cx);
-        self.notice = Some(format!("Restored {}", self.deck_name(&key)).into());
-        if open {
-            self.open_deck(&key, window, cx);
+        self.notice = Some(format!("Restored {}", restored.name).into());
+        if let Some(key) = restored.keys.first().filter(|_| open) {
+            self.open_deck(key, window, cx);
         }
         Ok(())
     }
@@ -402,7 +411,10 @@ impl Workspace {
         if let Some(key) = self.deck_key_of(path) {
             return if self.deck_name(&key) == name.trim() { Ok(()) } else { self.rename_deck(&key, name, cx) };
         }
-        let folder = self.format_of(path).context("Only decks and formats can be renamed.")?;
+        if let Some(key) = self.folder_key_of(path) {
+            return self.rename_folder_of_decks(&key, name, cx);
+        }
+        let folder = self.format_of(path).context("Only decks, their folders and formats can be renamed.")?;
         if self.format(&folder).is_some_and(|format| format.name == name.trim()) {
             return Ok(());
         }

@@ -1186,7 +1186,7 @@ the same sidebar and search, tabs and split panes, Preview, TOML and
 History, commands beside the preview, agent panel (it builds and changes decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each
 format is a folder with its card overview, its `format.toml` and its
-`decks/` folder (**+** for a new deck). A format's **card overview** shows every card of its sets with
+`decks/` folder (**+** for a new deck, or a folder to keep decks in, at any depth: [Folders](play-mode.md#folders)). A format's **card overview** shows every card of its sets with
 the Cards overview's filters and search; drag a card onto a deck in the
 sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main

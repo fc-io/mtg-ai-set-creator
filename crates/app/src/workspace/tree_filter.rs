@@ -107,6 +107,8 @@ struct Item {
     text: String,
     /// `text` as a name key.
     key: String,
+    /// A folder of decks, not a file.
+    folder: bool,
     /// A card file flagged for review.
     flagged: bool,
     /// What Go to File shows it by ([`Names`]).
@@ -246,9 +248,24 @@ impl Index {
                 }
             }
         }
+        let folder_key = |path: &Path| card::play::folder_key_of_rel(&card::paths::try_rel(root, path)?);
+        let empty_folder = |entry: &Entry| {
+            folder_key(&entry.path).is_some_and(|key| !key.ends_with('/'))
+                && !entries.iter().any(|other| other.path.parent() == Some(entry.path.as_path()))
+        };
+        let deck_folders = |path: &Path| -> Vec<String> {
+            let key = path.parent().and_then(folder_key).unwrap_or_default();
+            card::play::split_key(&key)
+                .map_or("", |(_, dir)| dir)
+                .split('/')
+                .filter(|part| !part.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
         let items = entries
             .iter()
-            .filter(|entry| !entry.is_dir)
+            // A folder of decks without any is found by its own name.
+            .filter(|entry| !entry.is_dir || empty_folder(entry))
             .map(|entry| {
                 let path = &entry.path;
                 // Set overview, Cards overview, …: found by their names.
@@ -259,6 +276,11 @@ impl Index {
                 let mut text = name.clone();
                 // A format's card overview by the format too.
                 if let Some(folder) = super::set_views::format_of_cards(root, path) {
+                    text.push('\n');
+                    text.push_str(&folder);
+                }
+                // A deck by the folders it is in too.
+                for folder in deck_folders(path) {
                     text.push('\n');
                     text.push_str(&folder);
                 }
@@ -331,7 +353,7 @@ impl Index {
                 }
                 // Lines kept apart, so a word never matches across two.
                 let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n");
-                Item { path: path.clone(), scope, text: text.to_lowercase(), key, flagged, names }
+                Item { path: path.clone(), folder: entry.is_dir, scope, text: text.to_lowercase(), key, flagged, names }
             })
             .collect();
         let card_at = cards.iter().enumerate().map(|(ix, (path, _))| (path.clone(), ix)).collect();
@@ -351,7 +373,7 @@ impl Index {
     /// Every file the tree can show (whatever a filter hides), in tree
     /// order, with its own names; virtual rows (Set overview, Cards, …) too.
     pub fn files(&self) -> impl Iterator<Item = (&Path, &Names)> {
-        self.items.iter().map(|item| (item.path.as_path(), &item.names))
+        self.items.iter().filter(|item| !item.folder).map(|item| (item.path.as_path(), &item.names))
     }
 
     /// The set's cards, lore pages and keywords by name, for the agent's
@@ -458,7 +480,7 @@ impl Index {
             .iter()
             .filter(|entry| {
                 let path = entry.path.as_path();
-                if entry.is_dir { folders.contains(path) } else { matched.contains(path) }
+                matched.contains(path) || entry.is_dir && folders.contains(path)
             })
             .cloned()
             .collect();

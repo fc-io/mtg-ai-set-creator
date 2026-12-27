@@ -35,6 +35,8 @@ pub(super) enum Plus {
     CreatureType,
     Keyword,
     ArtStyle,
+    /// A format's `decks/` and every folder in it, in Constructed.
+    Deck,
 }
 
 /// The folders with a "+" in the set, found once (each
@@ -86,6 +88,7 @@ impl Plus {
             Plus::CreatureType => "tree-new-creature-type",
             Plus::Keyword => "tree-new-keyword",
             Plus::ArtStyle => "tree-new-art-style",
+            Plus::Deck => "tree-new-deck",
         }
     }
 
@@ -100,6 +103,7 @@ impl Plus {
             Plus::LoreFolder => vec![lore_page_in],
             Plus::CreatureType => vec![creature_type, lore_page_in],
             Plus::Keyword => vec![("New Keyword…", Workspace::new_keyword_in)],
+            Plus::Deck => vec![("New Deck…", Workspace::new_deck_in_row)],
             // As Set ▸ Create New Art Style…: the page makes the file and opens it.
             Plus::ArtStyle => vec![("New Art Style…", |this, _, window, cx| this.open_art_styles(window, cx))],
         }

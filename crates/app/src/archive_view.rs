@@ -73,7 +73,7 @@ impl Listing {
     /// deleted games are on the Games page), none drawn as a card.
     pub fn read_decks(root: &std::path::Path) -> Listing {
         let mut entries = Archive::new(root).list();
-        entries.retain(|entry| card::play::key_of_rel(&entry.original).is_some());
+        entries.retain(card::play::is_deck_entry);
         let cards = vec![None; entries.len()];
         Listing { entries, cards }
     }
@@ -222,12 +222,19 @@ impl Render for ArchiveView {
                             .flex()
                             .flex_row()
                             .gap_2()
-                            .child(small_button(SharedString::from(format!("restore-{id}")), "Restore", cx).on_click(
-                                cx.listener({
-                                    let id = id.clone();
-                                    move |_, _, _, cx| cx.emit(ArchiveEvent::Restore { id: id.clone(), open: false })
-                                }),
-                            ))
+                            .child(
+                                small_button(SharedString::from(format!("restore-{id}")), "Restore", cx)
+                                    .debug_selector({
+                                        let id = id.clone();
+                                        move || format!("restore {id}")
+                                    })
+                                    .on_click(cx.listener({
+                                        let id = id.clone();
+                                        move |_, _, _, cx| {
+                                            cx.emit(ArchiveEvent::Restore { id: id.clone(), open: false })
+                                        }
+                                    })),
+                            )
                             .when(is_card, |el| {
                                 let id = id.clone();
                                 el.child(

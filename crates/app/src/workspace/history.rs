@@ -374,7 +374,9 @@ impl Workspace {
                 // clone) an old version may come from GitHub now, and
                 // commits mustn't wait for it.
                 let history = history.lock().ok()?.clone();
-                Some(history.file_at(&id, &file).map(|bytes| bytes.map(|b| String::from_utf8_lossy(&b).into_owned())))
+                Some(
+                    history.version_at(&id, &file).map(|bytes| bytes.map(|b| String::from_utf8_lossy(&b).into_owned())),
+                )
             }
         });
         cx.spawn(async move |_, cx| {
@@ -402,7 +404,7 @@ impl Workspace {
             return;
         }
         // Shown in History first, so here already in a partial clone.
-        let old = match history.lock().ok().map(|history| history.file_at(id, &file)) {
+        let old = match history.lock().ok().map(|history| history.version_at(id, &file)) {
             Some(Err(err)) => {
                 self.notice = Some(format!("Couldn't restore {file}: {err:#}").into());
                 cx.notify();
