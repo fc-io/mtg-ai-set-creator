@@ -16,6 +16,7 @@ use anyhow::{Context as _, bail};
 use card::{Card, SetMeta};
 use serde_json::Value;
 
+use super::For;
 use crate::agent::prompt::file_name;
 
 /// The most characters a tool's answer has; longer ones are cut, saying so.
@@ -218,30 +219,40 @@ fn inside(root: &Path, path: &Path) -> bool {
     path.canonicalize().is_ok_and(|real| real.starts_with(root))
 }
 
-/// Runs tool `name` with `args` in `scope`: its text answer, or
+/// [`told`] the model: runs tool `name` with `args` in `scope`: its text answer, or
 /// what went wrong (an MCP tool error the model reads).
 pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String> {
+    told(scope, name, args, For::Model)
+}
+
+/// Runs tool `name` with `args` in `scope`, its answer worded for `reader`.
+pub fn told(scope: &Scope, name: &str, args: &Value, reader: For) -> anyhow::Result<String> {
     let (library, folder) = match scope {
-        Scope::Set(root) => return call(root, name, args),
+        Scope::Set(root) => return in_set(root, name, args, reader),
         Scope::Collection { library, folder } => (library, folder.as_deref()),
     };
     let text = match name {
         "read_card" => read_card(&Set::load_collection(library, folder)?, args)?,
         "search_cards" => search_cards(&Set::load_collection(library, folder)?, args)?,
-        "read_decks" => super::play::read_decks(library, folder, args)?,
-        "read_comments" => super::comments::decks(library, folder, args)?,
-        "read_history" => super::history::library(library, folder, args)?,
-        "draw_odds" => super::play::draw_odds(library, folder, args)?,
-        "suggest_swaps" => super::play::suggest_swaps(library, folder, args)?,
-        "sample_hands" => super::play::sample_hands(library, folder, args)?,
+        "read_decks" => super::play::read_decks(library, folder, args, reader)?,
+        "read_comments" => super::comments::decks(library, folder, args, reader)?,
+        "read_history" => super::history::library(library, folder, args, reader)?,
+        "draw_odds" => super::play::draw_odds(library, folder, args, reader)?,
+        "suggest_swaps" => super::play::suggest_swaps(library, folder, args, reader)?,
+        "sample_hands" => super::play::sample_hands(library, folder, args, reader)?,
         "how_to" => how_to(&crate::agent::play::guide::TOPICS, args)?,
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
 }
 
-/// [`call_in`] a set.
+/// [`call_in`] a set, for the tests.
+#[cfg(test)]
 pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
+    in_set(root, name, args, For::Model)
+}
+
+fn in_set(root: &Path, name: &str, args: &Value, reader: For) -> anyhow::Result<String> {
     let text = match name {
         "read_card" => read_card(&Set::load(root)?, args)?,
         "search_cards" => search_cards(&Set::load(root)?, args)?,
@@ -254,19 +265,19 @@ pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
         "compare_sets" => {
             let set = Set::load(root)?;
             let cards: Vec<&Card> = set.parsed().map(|(_, card)| card).collect();
-            super::compare::sets(&set.root, &set.meta.name, &cards, args)?
+            super::compare::sets(&set.root, &set.meta.name, &cards, args, reader)?
         }
-        "list_lints" => list_lints(&Set::load(root)?, args)?,
+        "list_lints" => list_lints(&Set::load(root)?, args, reader)?,
         "how_to" => how_to(&crate::agent::guide::topics(), args)?,
-        "read_history" => read_history(root, args)?,
-        "read_comments" => read_comments(&Set::load(root)?, args)?,
+        "read_history" => read_history(root, args, reader)?,
+        "read_comments" => read_comments(&Set::load(root)?, args, reader)?,
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
 }
 
 /// Every lint of the set's cards (or of those asked for), counted by kind.
-fn list_lints(set: &Set, args: &Value) -> anyhow::Result<String> {
+fn list_lints(set: &Set, args: &Value, reader: For) -> anyhow::Result<String> {
     use crate::agent::set_lints::{Linted, check_ids, list, of_card};
     let asked = super::play::names(args.get("cards"));
     let files: Vec<&CardFile> = match asked.is_empty() {
@@ -281,45 +292,51 @@ fn list_lints(set: &Set, args: &Value) -> anyhow::Result<String> {
     let cards: Vec<Linted> = files.iter().map(linted).collect();
     let ids = super::play::names(args.get("kinds"));
     check_ids(&cards, &ids)?;
-    Ok(list(&cards, &ids, !asked.is_empty()))
+    Ok(list(&cards, &ids, !asked.is_empty(), reader))
 }
 
 /// The history of a card, a page or the goals, or the set's last changes.
-fn read_history(root: &Path, args: &Value) -> anyhow::Result<String> {
-    let Some(of) = str_arg(args, "of") else { return super::history::set(root, None, args) };
+fn read_history(root: &Path, args: &Value, reader: For) -> anyhow::Result<String> {
+    let Some(of) = str_arg(args, "of") else { return super::history::set(root, None, args, reader) };
     let set = Set::load(root)?;
     let plain = [card::goals::GOALS_FILE, card::project::SET_FILE, "notes.md"];
     let file = if plain.contains(&of) {
-        (of.to_owned(), of.to_owned())
+        let title = match of {
+            card::goals::GOALS_FILE => "the goals",
+            card::project::SET_FILE => "the set's settings",
+            _ => "the Agent Instructions",
+        };
+        (of.to_owned(), if reader == For::Person { title.to_owned() } else { of.to_owned() })
     } else if of.ends_with(".md") || of.starts_with("lore/") {
         let path = card::lore::checked_path(&set.root, of.trim_start_matches("lore/"))?;
         let rel = card::paths::rel(&set.root, &path);
-        (rel.clone(), rel)
+        let title = crate::agent::archiving::page_title(&path).filter(|_| reader == For::Person);
+        (rel.clone(), title.unwrap_or(rel))
     } else {
         let file = set.find(Some(of), Some(of))?;
         let path = card::folders::cards_dir(&set.root).join(&file.name);
         (card::paths::rel(&set.root, &path), file.card.as_ref().map_or_else(|| file.name.clone(), Card::full_name))
     };
-    super::history::set(&set.root, Some(file), args)
+    super::history::set(&set.root, Some(file), args, reader)
 }
 
 /// The review thread of a card, whole, or which cards have one.
-fn read_comments(set: &Set, args: &Value) -> anyhow::Result<String> {
+fn read_comments(set: &Set, args: &Value, reader: For) -> anyhow::Result<String> {
     use super::comments;
     let path = |file: &CardFile| card::folders::cards_dir(&set.root).join(&file.name);
     let title = |file: &CardFile| {
         let name = file.card.as_ref().map(Card::full_name).unwrap_or_default();
-        format!("{name} ({})", file.name)
+        if reader == For::Person { name } else { format!("{name} ({})", file.name) }
     };
     let flagged = |file: &CardFile| file.card.as_ref().is_some_and(|card| card.flag.is_some());
     let Some(of) = str_arg(args, "of") else {
         let mut threads = card::reviews::index(&set.root);
         let all =
             set.cards.iter().map(|file| (title(file), flagged(file), threads.remove(&path(file)).unwrap_or_default()));
-        return Ok(comments::list(all.collect()));
+        return Ok(comments::list(all.collect(), reader));
     };
     let file = set.find(Some(of), Some(of))?;
-    Ok(comments::thread(&title(file), flagged(file), &card::reviews::thread_of(&set.root, &path(file))))
+    Ok(comments::thread(&title(file), flagged(file), &card::reviews::thread_of(&set.root, &path(file)), reader))
 }
 
 /// How the actions of the topics asked for work.

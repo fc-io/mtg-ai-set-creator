@@ -10,6 +10,7 @@ use card::Card;
 use card::compare::side::{Side, table};
 use serde_json::{Value, json};
 
+use super::For;
 use super::server::MakeTool;
 use crate::agent::other_sets::{self, OtherSet};
 
@@ -21,8 +22,9 @@ fn built_in() -> impl Iterator<Item = &'static card::presets::Preset> {
     card::presets::all().iter().filter(|preset| !card::reference::own_cards(&preset.id).is_empty())
 }
 
-pub(super) fn sets(root: &Path, name: &str, cards: &[&Card], args: &Value) -> anyhow::Result<String> {
-    beside(name, cards, &super::names(args.get("with")), &other_sets::discover(root))
+pub(super) fn sets(root: &Path, name: &str, cards: &[&Card], args: &Value, reader: For) -> anyhow::Result<String> {
+    let text = beside(name, cards, &super::names(args.get("with")), &other_sets::discover(root))?;
+    Ok(if reader == For::Person { shortened(&text) } else { text })
 }
 
 /// The set `name` of `cards` beside those called `with`, of the app's own and
@@ -66,6 +68,17 @@ fn beside(name: &str, cards: &[&Card], with: &[String], others: &[OtherSet]) -> 
         );
     }
     Ok(out.trim().to_owned())
+}
+
+/// The comparison `text` for a person: without the rows no set has any of, or
+/// none is known in.
+fn shortened(text: &str) -> String {
+    let empty = |line: &&str| {
+        let cells: Vec<&str> = line.trim_matches('|').split('|').skip(1).map(str::trim).collect();
+        let none = |cell: &&str| cell.starts_with("0 (") || *cell == "not known";
+        line.starts_with('|') && !cells.is_empty() && cells.iter().all(none)
+    };
+    text.lines().filter(|line| !empty(line)).collect::<Vec<_>>().join("\n")
 }
 
 pub(super) fn tool(tool: &MakeTool) -> Value {

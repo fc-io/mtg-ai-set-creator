@@ -378,6 +378,27 @@ fn claude_gets_only_our_server_and_its_tools() {
     assert!(allowed.contains(&"mcp__mtg_set__read_card"));
 }
 
+/// `text`, shown to a person, has no card's key (`SWE:shock`), file, deck's key,
+/// version's id or title-sized heading in it.
+pub(crate) fn assert_for_a_person(text: &str) {
+    for line in text.lines() {
+        assert!(!line.starts_with('#'), "a big heading: {line}\n{text}");
+        for word in line.split(|c: char| c.is_whitespace() || "()|,*“”".contains(c)) {
+            let key = word.split_once(':').is_some_and(|(code, id)| {
+                !code.is_empty()
+                    && code.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                    && !id.is_empty()
+                    && code.chars().any(|c| c.is_ascii_uppercase())
+            });
+            let id = word.len() >= 8
+                && word.bytes().all(|b| b.is_ascii_hexdigit())
+                && word.bytes().any(|b| b.is_ascii_digit());
+            let file = word.contains(".toml") || word.contains(".md") || word == "key";
+            assert!(!key && !id && !file, "{word} is the model's: {line}\n{text}");
+        }
+    }
+}
+
 #[test]
 fn the_system_prompt_says_what_the_tools_are_for() {
     let plain = system_prompt(false);

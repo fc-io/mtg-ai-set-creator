@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use super::{Desk, change, text_of};
 use crate::agent::play::PlayContext;
+use crate::agent::tools::some_of;
 use crate::ui::count;
 
 /// The field of a change that says the deck is from a list, whose size and
@@ -65,14 +66,6 @@ fn catalog(play: &PlayContext, codes: &[String]) -> (Pool, Catalog) {
     (pool, catalog)
 }
 
-/// "A, B and 3 more".
-fn named(names: &[String]) -> String {
-    match names.len() > SAID {
-        true => format!("{} and {} more", names[..SAID].join(", "), names.len() - SAID),
-        false => names.join(", "),
-    }
-}
-
 impl Desk<'_> {
     pub(super) fn deck_from_list(&mut self, action: &Value) -> anyhow::Result<()> {
         let text = match text_of(action, "list") {
@@ -109,14 +102,20 @@ impl Desk<'_> {
             .into_iter()
             .filter(|row| row.pick.is_none())
             .filter_map(|row| match &row.found {
-                Found::Choose(keys) => Some(format!("{} ({})", row.entry.name, keys.join(" or "))),
+                Found::Choose(keys) => {
+                    let sets = keys.iter().filter_map(|key| self.context.sets.get(key.split(':').next()?));
+                    let mut sets: Vec<String> = sets.map(|set| set.name.clone()).collect();
+                    sets.dedup();
+                    let of = if sets.len() == keys.len() { "in" } else { "more than one in" };
+                    Some(format!("{} ({of} {})", row.entry.name, sets.join(" and ")))
+                }
                 _ => None,
             })
             .collect();
         if !several.is_empty() {
             said.push(format!(
                 "Several cards have these names, so they are kept by name until you say which: {}.",
-                named(&several)
+                some_of(&several, SAID)
             ));
         }
         let missing = draft.missing();
@@ -138,13 +137,16 @@ impl Desk<'_> {
                     _ => None,
                 };
                 match (set, close) {
-                    (Some(set), _) => format!("{name} (it is in {set})"),
+                    (Some(set), _) => {
+                        let set = self.context.sets.get(&set).map_or(set.clone(), |set| set.name.clone());
+                        format!("{name} (it is in {set})")
+                    }
                     (None, Some(close)) => format!("{name} (did you mean {close}?)"),
                     (None, None) => name.clone(),
                 }
             };
             let names: Vec<String> = missing.iter().map(line).collect();
-            said.push(format!("{format} doesn't have these, so they are kept by name: {}.", named(&names)));
+            said.push(format!("{format} doesn't have these, so they are kept by name: {}.", some_of(&names, SAID)));
         }
         said.extend(capped);
         said.extend(draft.list.problems.iter().take(SAID).map(|problem| match problem.line {

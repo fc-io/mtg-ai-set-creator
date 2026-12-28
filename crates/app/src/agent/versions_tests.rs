@@ -68,11 +68,7 @@ fn a_version_comes_back_as_a_change_like_any_other() {
     let first = history.file_log("card/bolt.toml", 0, 10).unwrap().pop().unwrap().id;
     let reply = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": &first[..10]}));
     assert_eq!(reply.errors, Vec::<String>::new());
-    assert!(
-        reply.text.contains("card/bolt.toml is as it was ") && reply.text.contains("as a new save"),
-        "{}",
-        reply.text
-    );
+    assert!(reply.text.contains("Bolt is as it was ") && reply.text.contains("as a new save"), "{}", reply.text);
     let out = crate::agent::apply_files::apply(&context.root, reply.actions);
     assert!(out.failed.is_empty(), "{:?}", out.failed);
     let path = context.root.join("card/bolt.toml");
@@ -81,6 +77,10 @@ fn a_version_comes_back_as_a_change_like_any_other() {
     let previous = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": "previous"}));
     let [AgentAction::UpdateCard { text, .. }] = previous.actions.as_slice() else { panic!("{previous:?}") };
     assert_eq!(*text, card_text("{1}{R}", 2));
+    // By the number a person is told: the first is 1.
+    let first = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": "1"}));
+    let [AgentAction::UpdateCard { text, .. }] = first.actions.as_slice() else { panic!("{first:?}") };
+    assert_eq!(*text, card_text("{R}", 1));
     let newest = history.file_log("card/bolt.toml", 0, 1).unwrap().pop().unwrap().id;
     let same = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": newest}));
     assert!(same.actions.is_empty() && same.text.contains("already"), "{same:?}");

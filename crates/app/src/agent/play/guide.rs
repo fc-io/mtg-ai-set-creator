@@ -97,7 +97,8 @@ A deck flagged for review is shown as FLAGGED, the open one with the last commen
 /// What the prompt adds with the tools on. AI prompt: constructed-tools
 pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). \
 Decks, odds, sample hands, the history and cards to swap in come from them: give their numbers and what they say, \
-never sums or guesses of your own. A few calls, only what you need. They never change anything: changes go only \
+never sums or guesses of your own, and call cards and decks by name, never by key. Asked to compare decks, \
+start with the numbers side by side, as read_decks has them, then the cards they share and those only one has. A few calls, only what you need. They never change anything: changes go only \
 through your actions block.";
 
 /// The instructions, with [`TOOLS_PROMPT`] when it has the tools, else with

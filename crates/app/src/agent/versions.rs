@@ -31,6 +31,14 @@ pub fn parse_action(
         _ => card(name)?,
     };
     let file = card::paths::rel(&context.root, &path);
+    // What the chat calls it: a name, never a file.
+    let title = super::archiving::name_of(&context.root, &file).unwrap_or_else(|| file.clone());
+    let shown = title.strip_prefix("the ").map_or_else(|| title.clone(), |rest| format!("The {rest}"));
+    let is = if name == card::goals::GOALS_FILE || name == card::project::SET_FILE {
+        "are as they were"
+    } else {
+        "is as it was"
+    };
     let history = History::open_existing(&context.root).context("the set has no history yet")?;
     let entry = version(&history, &file, asked)?;
     let bytes =
@@ -43,7 +51,7 @@ pub fn parse_action(
     };
     let when = at(entry.time);
     if now == text {
-        said.push(format!("{file} is as it was {when} already."));
+        said.push(format!("{shown} {is} {when} already."));
         return Ok(None);
     }
     let change = if settings {
@@ -52,7 +60,11 @@ pub fn parse_action(
             false => drop(card::SetMeta::from_toml(&text).context("that set.toml doesn't read")?),
         }
         AgentAction::PrintFiles(PrintChange {
-            title: format!("{}{file}", super::set_settings::TITLE),
+            title: format!(
+                "{}{}",
+                super::set_settings::TITLE,
+                if name == card::goals::GOALS_FILE { "goals" } else { "name and more" }
+            ),
             summary: vec![format!("as it was {when}")],
             writes: vec![(path, Some(text))],
         })
@@ -65,7 +77,7 @@ pub fn parse_action(
         }
         AgentAction::UpdateCard { path, text }
     };
-    said.push(format!("{file} is as it was {when} again, as a new save: what came after is still in its history."));
+    said.push(format!("{shown} {is} {when} again, as a new save: what came after is still in its history."));
     Ok(Some(change))
 }
 

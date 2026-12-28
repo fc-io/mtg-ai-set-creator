@@ -12,14 +12,17 @@ use card::play::{Pool, split_key};
 
 use super::desk::{Desk, name_in};
 use super::{OpenDeck, PlayContext, colors_text, deck_text, list_text};
+use crate::agent::tools::{For, some_of};
 use crate::deck_view::DeckFacts;
+use crate::ui::count;
 
 /// The most decks read at a time.
 pub const MOST: usize = 8;
 /// The most decks one list has.
 const LISTED: usize = 60;
-/// The most cards a comparison's lists name.
-const SHARED: usize = 40;
+/// The most cards a comparison's lists name, for the model and a person.
+const SHARED: usize = 100;
+const SHOWN: usize = 12;
 
 /// A deck of the library with what is needed to say what it is.
 pub(super) struct Read {
@@ -133,7 +136,7 @@ pub fn drawn(play: &PlayContext, name: &str) -> anyhow::Result<Drawn> {
 }
 
 /// What `read_decks` answers for `names`: one deck whole, several compared.
-pub fn decks(play: &PlayContext, names: &[String]) -> anyhow::Result<String> {
+pub fn decks(play: &PlayContext, names: &[String], reader: For) -> anyhow::Result<String> {
     ensure!(names.len() <= MOST, "at most {MOST} decks at a time");
     let mut read_all = Vec::new();
     let mut unread = Vec::new();
@@ -146,10 +149,11 @@ pub fn decks(play: &PlayContext, names: &[String]) -> anyhow::Result<String> {
     }
     let mut seen = BTreeSet::new();
     read_all.retain(|deck| seen.insert(deck.title.clone()));
-    let mut out = match read_all.as_slice() {
-        [] => String::new(),
-        [deck] => deck_text(&deck.play, "The deck", true),
-        several => compared(several),
+    let mut out = match (read_all.as_slice(), reader) {
+        ([], _) => String::new(),
+        ([deck], For::Model) => deck_text(&deck.play, "The deck", true),
+        ([deck], For::Person) => shown(deck),
+        (several, _) => compared(several, reader),
     };
     if !unread.is_empty() {
         let _ = write!(out, "\n{}", unread.join("\n"));
@@ -157,61 +161,166 @@ pub fn decks(play: &PlayContext, names: &[String]) -> anyhow::Result<String> {
     Ok(out.trim().to_owned())
 }
 
-/// Several decks side by side, then each one's list, by name.
-fn compared(decks: &[Read]) -> String {
-    let mut out = String::from(
-        "# The decks compared, counted by the app\n| Deck | Main deck | Sideboard | Lands | Creatures | Other spells | \
-         Mean mana value | Spells by mana value 0, 1, … 6+ | Spells by color |\n|---|---|---|---|---|---|---|---|---|\n",
-    );
-    for deck in decks {
-        let facts = &deck.facts;
-        let curve: Vec<String> = facts.curve.iter().map(usize::to_string).collect();
-        let _ = writeln!(
-            out,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
-            deck.name,
-            facts.main,
-            facts.sideboard,
-            facts.lands,
-            facts.creatures,
-            facts.main.saturating_sub(facts.lands + facts.creatures),
-            deck.mean().map_or_else(|| "none".into(), |mean| format!("{mean:.2}")),
-            curve.join(" "),
-            colors_text(&facts.colors),
-        );
-    }
-    let held: Vec<BTreeMap<String, u32>> = decks.iter().map(Read::held).collect();
-    let every: BTreeSet<&String> = held.iter().flat_map(|held| held.keys()).collect();
-    let name = |key: &str| {
-        let pool = decks.iter().map(Read::pool).find(|pool| pool.get(key).is_some());
-        format!("{key} {}", name_in(pool.unwrap_or(decks[0].pool()), &Slot::Card(key.to_owned())))
+/// What the decks are called beside each other: by name alone while that
+/// tells them apart.
+fn short_names(decks: &[Read]) -> Vec<String> {
+    let own = |deck: &Read| match deck.name.rsplit_once(" in ") {
+        Some((name, _)) => card::decks::base_of(name).to_owned(),
+        None => deck.name.clone(),
     };
-    let shared: Vec<&String> =
-        every.into_iter().filter(|key| held.iter().filter(|held| held.contains_key(*key)).count() > 1).collect();
-    match shared.is_empty() {
-        true => out.push_str("\nNo card is in two of them (basic lands aside).\n"),
-        false => {
-            let _ = writeln!(out, "\nCards in two or more of them ({}), copies in each in that order:", shared.len());
-            for key in shared.iter().take(SHARED) {
-                let counts: Vec<String> =
-                    held.iter().map(|held| held.get(*key).copied().unwrap_or_default().to_string()).collect();
-                let _ = writeln!(out, "- {}: {}", name(key), counts.join(", "));
-            }
-            if shared.len() > SHARED {
-                let _ = writeln!(out, "- … and {} more", shared.len() - SHARED);
-            }
+    let alone = |name: &str| decks.iter().filter(|deck| own(deck).eq_ignore_ascii_case(name)).count() == 1;
+    decks.iter().map(|deck| Some(own(deck)).filter(|name| alone(name)).unwrap_or_else(|| deck.name.clone())).collect()
+}
+
+/// The decks' numbers side by side, a column each, those every deck has none
+/// of left out.
+fn figures(decks: &[Read]) -> String {
+    let mut out = format!("| | {} |\n|---|{}\n", short_names(decks).join(" | "), "---|".repeat(decks.len()));
+    let mut row = |label: &str, value: &dyn Fn(&Read) -> String| {
+        let cells: Vec<String> = decks.iter().map(value).collect();
+        if cells.iter().any(|cell| cell != "0") {
+            let _ = writeln!(out, "| {label} | {} |", cells.join(" | "));
         }
+    };
+    row("Cards", &|deck| deck.facts.main.to_string());
+    row("Lands", &|deck| deck.facts.lands.to_string());
+    row("Average mana value", &|deck| deck.mean().map_or_else(|| "–".into(), |mean| format!("{mean:.2}")));
+    for value in 0..7 {
+        let label = format!("Mana value {value}{}", if value == 6 { "+" } else { "" });
+        row(&label, &|deck| deck.facts.curve[value].to_string());
     }
-    for deck in decks {
+    for (ix, color) in ["White", "Blue", "Black", "Red", "Green", "Colorless"].into_iter().enumerate() {
+        row(color, &|deck| deck.facts.colors[ix].to_string());
+    }
+    row("Creatures", &|deck| deck.facts.creatures.to_string());
+    row("Other spells", &|deck| deck.facts.main.saturating_sub(deck.facts.lands + deck.facts.creatures).to_string());
+    row("Sideboard", &|deck| deck.facts.sideboard.to_string());
+    out
+}
+
+/// A deck's numbers in one line, in the order [`figures`] has them.
+fn in_a_line(deck: &Read) -> String {
+    let facts = &deck.facts;
+    let curve: Vec<String> = (facts.curve.iter().enumerate())
+        .filter(|(_, n)| **n > 0)
+        .map(|(value, n)| format!("{n} at {value}{}", if value == 6 { "+" } else { "" }))
+        .collect();
+    let mean = deck.mean().map(|mean| format!("average mana value {mean:.2} ({}), ", curve.join(", ")));
+    format!(
+        "{}, {}, {}{}, {}, {}",
+        count(facts.main, "card", "cards"),
+        count(facts.lands, "land", "lands"),
+        mean.unwrap_or_default(),
+        colors_text(&facts.colors),
+        count(facts.creatures, "creature", "creatures"),
+        count(facts.main.saturating_sub(facts.lands + facts.creatures), "other spell", "other spells"),
+    )
+}
+
+/// Several decks side by side, the differences first: their numbers, the
+/// cards more than one has, then those only one has. For the model each by
+/// its key, all of them, with what else there is to say of each deck.
+fn compared(decks: &[Read], reader: For) -> String {
+    let names = short_names(decks);
+    let mut out = match reader {
+        For::Model => format!("# The decks compared, counted by the app\n{}", figures(decks)),
+        // A column a deck fits the chat's width for two of them.
+        For::Person if decks.len() == 2 => figures(decks),
+        For::Person => {
+            decks.iter().zip(&names).map(|(deck, name)| format!("- **{name}:** {}\n", in_a_line(deck))).collect()
+        }
+    };
+    // By key for the model, by name for a person: another set's printing of a
+    // card is the same card to them.
+    let called = |deck: &Read, key: &str| {
+        let name = name_in(deck.pool(), &Slot::Card(key.to_owned()));
+        if reader == For::Model { format!("{key} {name}") } else { name }
+    };
+    let held: Vec<BTreeMap<String, u32>> = decks
+        .iter()
+        .map(|deck| {
+            let mut held = BTreeMap::new();
+            for (key, count) in deck.held() {
+                *held.entry(called(deck, &key)).or_default() += count;
+            }
+            held
+        })
+        .collect();
+    let most = if reader == For::Model { SHARED } else { SHOWN };
+    let every: BTreeSet<&String> = held.iter().flat_map(|held| held.keys()).collect();
+    let shared: Vec<String> = every
+        .iter()
+        .filter(|name| held.iter().filter(|held| held.contains_key(**name)).count() > 1)
+        .map(|name| {
+            let counts = held.iter().map(|held| held.get(*name).copied().unwrap_or_default().to_string());
+            format!("{name} ({})", counts.collect::<Vec<_>>().join(" / "))
+        })
+        .collect();
+    let both = if decks.len() == 2 { "In both" } else { "In more than one" };
+    let _ = match shared.is_empty() {
+        true => writeln!(out, "\n**{both}:** no cards but basic lands."),
+        false => writeln!(out, "\n**{both}** ({}): {}", names.join(" / "), some_of(&shared, most)),
+    };
+    for (ix, own) in held.iter().enumerate() {
+        let alone = own.iter().filter(|(name, _)| held.iter().filter(|held| held.contains_key(*name)).count() == 1);
+        let mut alone: Vec<(&String, &u32)> = alone.collect();
+        alone.sort_by_key(|(name, count)| (std::cmp::Reverse(**count), *name));
+        let alone: Vec<String> = alone.into_iter().map(|(name, count)| format!("{count} {name}")).collect();
+        let _ = match alone.is_empty() {
+            true => writeln!(out, "\n**Only in {}:** nothing.", names[ix]),
+            false => writeln!(out, "\n**Only in {}:** {}", names[ix], some_of(&alone, most)),
+        };
+    }
+    for (deck, name) in decks.iter().zip(&names) {
+        let checks = checks(&deck.facts);
+        if reader == For::Person {
+            if !checks.is_empty() {
+                let _ = writeln!(out, "\n**To look at in {name}:** {}", some_of(&checks, 3));
+            }
+            continue;
+        }
         let _ = write!(out, "\n# {}\n{}", deck.title, list_text(&deck.play, &deck.deck, false));
         let notes = &deck.deck.notes;
         if !notes.trim().is_empty() {
             let _ = writeln!(out, "Its notes: {}", super::cut(&notes.trim().replace('\n', " / "), 600));
         }
-        let checks = checks(&deck.facts);
         if !checks.is_empty() {
             let _ = writeln!(out, "The app's checks: {}", checks.join("; "));
         }
+    }
+    out
+}
+
+/// One deck for a person: its numbers, its lists by name, notes and checks.
+fn shown(deck: &Read) -> String {
+    let (facts, own) = (&deck.facts, &deck.deck);
+    let spells = facts.main.saturating_sub(facts.lands + facts.creatures);
+    let mean = deck.mean().map(|mean| format!(" Average mana value {mean:.2}.")).unwrap_or_default();
+    let mut out = format!(
+        "**{}**\n\n{}: {}, {}, {}.{mean} Colors: {}.\n",
+        deck.name,
+        count(facts.main, "card", "cards"),
+        count(facts.lands, "land", "lands"),
+        count(facts.creatures, "creature", "creatures"),
+        count(spells, "other spell", "other spells"),
+        colors_text(&facts.colors),
+    );
+    for part in Part::ALL {
+        let mut cards: Vec<String> = Vec::new();
+        for line in own.lines(part).0 {
+            cards.push(format!("{} {}", line.count, name_in(deck.pool(), &Slot::Card(line.key()))));
+        }
+        cards.extend(super::basics_text(own.basics_of(part)));
+        if !cards.is_empty() {
+            let _ = writeln!(out, "\n**{}** ({}): {}", part.title(), own.part_count(part), some_of(&cards, 40));
+        }
+    }
+    if !own.notes.trim().is_empty() {
+        let _ = writeln!(out, "\n**Notes:** {}", super::cut(own.notes.trim(), 600));
+    }
+    let checks = checks(facts);
+    if !checks.is_empty() {
+        let _ = writeln!(out, "\n**To look at:** {}", some_of(&checks, 5));
     }
     out
 }
@@ -222,7 +331,7 @@ fn checks(facts: &DeckFacts) -> Vec<String> {
 
 /// A line on each deck of the collection called `collection`, or of the whole
 /// library: which are too small, flagged or not legal.
-pub fn every(play: &PlayContext, collection: Option<&str>) -> anyhow::Result<String> {
+pub fn every(play: &PlayContext, collection: Option<&str>, reader: For) -> anyhow::Result<String> {
     let mut desk = Desk::on(play);
     let folder = match collection {
         Some(name) => Some(desk.collection(Some(name)).map(|at| desk.collections[at].folder.clone())?),
@@ -230,10 +339,14 @@ pub fn every(play: &PlayContext, collection: Option<&str>) -> anyhow::Result<Str
     };
     let own = |key: &str| folder.as_deref().is_none_or(|folder| split_key(key).is_some_and(|(own, _)| own == folder));
     let listed: Vec<_> = play.decks.iter().filter(|deck| own(&deck.key)).collect();
-    let mut out = format!(
-        "{}\n\n| Deck | Main deck | Sideboard | Lands | Spells by color | The app's checks |\n|---|---|---|---|---|---|\n",
-        crate::ui::count(listed.len(), "deck", "decks")
-    );
+    let mut out = format!("{}\n\n", count(listed.len(), "deck", "decks"));
+    out.push_str(match reader {
+        For::Model => {
+            "| Deck | Main deck | Sideboard | Lands | Spells by color | The app's checks |\n|---|---|---|---|---|---|\n"
+        }
+        For::Person => "| Deck | Cards | To look at |\n|---|---|---|\n",
+    });
+    let one = play.collections.len() < 2 || folder.is_some();
     for listed in listed.iter().take(LISTED) {
         let Some((folder, stem)) = split_key(&listed.key) else { continue };
         let name = in_dir(card::decks::dir_of(stem), &listed.name);
@@ -241,13 +354,24 @@ pub fn every(play: &PlayContext, collection: Option<&str>) -> anyhow::Result<Str
         let deck = match desk.library.deck(&listed.key) {
             Ok(deck) => deck,
             Err(err) => {
-                let _ = writeln!(out, "| {name} in {place} | | | | | it doesn't read: {err:#} |");
+                let gap = if reader == For::Model { " | | |" } else { "" };
+                let _ = writeln!(out, "| {name} in {place} | |{gap} it doesn't read: {err:#} |");
                 continue;
             }
         };
         let flag = if listed.flagged { "FLAGGED for review; " } else { "" };
         let read = of_deck(play, &mut desk, listed.key.clone(), deck);
         let checks = checks(&read.facts);
+        if reader == For::Person {
+            let place = if one { String::new() } else { format!(" in {place}") };
+            let mut notes = checks;
+            if listed.flagged {
+                notes.insert(0, "Flagged for review".into());
+            }
+            let notes = if notes.is_empty() { "Fine".into() } else { some_of(&notes, 3) };
+            let _ = writeln!(out, "| {name}{place} | {} | {notes} |", read.facts.main);
+            continue;
+        }
         let _ = writeln!(
             out,
             "| {name} in {place} | {} | {} | {} | {} | {flag}{} |",

@@ -20,7 +20,7 @@ use super::{AgentAction, AgentContext};
 pub const TYPES: [&str; 2] = ["set_goals", "update_set"];
 
 /// How the title of such a change starts.
-pub const TITLE: &str = "Settings: ";
+pub const TITLE: &str = "The set's ";
 
 /// Whether `file` (relative to the set) is one of the two.
 pub fn is_settings(file: &str) -> bool {
@@ -41,7 +41,7 @@ pub fn add(
     let own_goals = context.root.join(GOALS_FILE).is_file() || !card::goals::needs_migration(&context.root);
     let file = if kind == "set_goals" && own_goals { GOALS_FILE } else { SET_FILE };
     let path = context.root.join(file);
-    let title = format!("{TITLE}{file}");
+    let title = format!("{TITLE}{}", if file == GOALS_FILE { "goals" } else { "name and more" });
     let earlier =
         actions.iter().position(|action| matches!(action, AgentAction::PrintFiles(change) if change.title == title));
     let disk = match (super::linked::read_to_change(&path)?, file) {

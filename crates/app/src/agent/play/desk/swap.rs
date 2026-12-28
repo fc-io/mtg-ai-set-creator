@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use super::{Desk, name_in, text_of};
 use crate::agent::play::{Listed, PlayContext, describe};
+use crate::agent::tools::{For, some_of};
 use crate::ui::count;
 
 /// The question a swap over several decks starts and ends with.
@@ -25,7 +26,8 @@ const YES: &str = "Make these swaps? Answer yes or no.";
 /// The app's question its last answer ended with: the swap it is about.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Question {
-    /// Both by key, or a basic land's name.
+    /// Both by name, with its set's when several cards have it ("Bolt of
+    /// Alpha").
     pub out: String,
     pub into: String,
     /// The decks it named, as the chat calls them ("Aggro/Burn in Modern").
@@ -38,9 +40,9 @@ impl Question {
         let from = text.rfind(ASKS)?;
         let asked = text[from..].trim_end().strip_suffix(YES)?;
         let (first, lines) = asked.split_once('\n')?;
-        // "Shock (SWE:shock) for Bolt (ALP:bolt) in 2 decks:"
-        let key = |part: &str| Some(part.rsplit_once(" (")?.1.split_once(')')?.0.to_owned());
-        let (out, into) = first.strip_prefix(ASKS)?.split_once(" for ")?;
+        // "Shock for Bolt of Alpha in 2 decks:"
+        let (cards, _) = first.strip_prefix(ASKS)?.rsplit_once(" in ")?;
+        let (out, into) = cards.split_once(" for ")?;
         // "- Burn in Modern: Main Deck: 4 Shock → 4 Bolt"
         let deck = |line: &str| {
             let line = line.strip_prefix("- ")?;
@@ -48,7 +50,7 @@ impl Question {
             Some(line[..ends.min()?].to_owned())
         };
         let decks: Vec<String> = lines.lines().filter_map(deck).collect();
-        (!decks.is_empty()).then_some(Question { out: key(out)?, into: key(into)?, decks })
+        (!decks.is_empty()).then_some(Question { out: out.to_owned(), into: into.to_owned(), decks })
     }
 
     /// For a request: what the player may be answering.
@@ -72,8 +74,23 @@ struct Planned {
     line: String,
 }
 
-fn quoted(name: &str, key: &str) -> String {
-    format!("{name} ({key})")
+/// What a person is told the card `key` is called: its name, with its set's
+/// when another card of the pool has it too.
+fn called(play: &PlayContext, pool: &Pool, key: &str) -> String {
+    let name = name_in(pool, &slot_of(key));
+    let same = pool.iter().filter(|card| !card.is_token() && card.card.full_name() == name).count();
+    let set = key.split_once(':').and_then(|(code, _)| play.sets.get(code)).filter(|_| same > 1);
+    set.map_or(name.clone(), |set| format!("{name} of {}", set.name))
+}
+
+/// A card as [`called`] says it, as an action names it: "Bolt of Alpha" is
+/// `ALP:Bolt`.
+fn named_card(play: &PlayContext, label: &str) -> String {
+    let set = play.sets.list().iter().find_map(|set| {
+        let name = label.strip_suffix(&format!(" of {}", set.name))?;
+        Some(format!("{}:{name}", set.code))
+    });
+    set.unwrap_or_else(|| label.to_owned())
 }
 
 impl Desk<'_> {
@@ -83,10 +100,12 @@ impl Desk<'_> {
         let confirmed = action.get("confirmed").and_then(Value::as_bool).unwrap_or(false);
         let asked = self.context.swap.clone().filter(|_| confirmed);
         let given = |key: &str| text_of(action, key).map(str::to_owned);
-        let out =
-            given("out").or_else(|| asked.as_ref().map(|asked| asked.out.clone())).context("no card to take out")?;
-        let into =
-            given("in").or_else(|| asked.as_ref().map(|asked| asked.into.clone())).context("no card to put in")?;
+        let out = given("out")
+            .or_else(|| asked.as_ref().map(|asked| named_card(self.context, &asked.out)))
+            .context("no card to take out")?;
+        let into = given("in")
+            .or_else(|| asked.as_ref().map(|asked| named_card(self.context, &asked.into)))
+            .context("no card to put in")?;
         let named = crate::agent::tools::names(action.get("decks").or_else(|| action.get("deck")));
         let every = named.iter().any(|name| name.eq_ignore_ascii_case("all"));
         let mut skipped = Vec::new();
@@ -112,7 +131,7 @@ impl Desk<'_> {
             None => None,
         };
         let mut plans: Vec<Planned> = Vec::new();
-        let mut names: Option<(String, String, String, String)> = None;
+        let mut names: Option<(String, String)> = None;
         for at in decks {
             let (key, deck) = self.deck_at(at);
             let title = self.context.key_name(&key);
@@ -140,30 +159,25 @@ impl Desk<'_> {
             ensure!(new != old, "both are {old}");
             let folder = split_key(&key).map_or("", |(folder, _)| folder).to_owned();
             let pool = self.pool(&folder, &deck);
-            let (out_name, in_name) = (name_in(&pool, &slot), name_in(&pool, &slot_of(&new)));
+            let (out_name, in_name) = (called(self.context, &pool, &old), called(self.context, &pool, &new));
             let plan = planned(at, &deck, (&old, &out_name), (&new, &in_name), most, &pool);
-            names.get_or_insert((out_name, old, in_name, new));
+            names.get_or_insert((out_name, in_name));
             match plan {
                 Ok(plan) => plans.push(Planned { line: format!("{title}: {}", plan.line), ..plan }),
                 Err(why) => skipped.push(format!("{title} stays as it is: {why}.")),
             }
         }
-        let Some((out_name, out_key, in_name, in_key)) = names.filter(|_| !plans.is_empty()) else {
+        let Some((out_name, in_name)) = names.filter(|_| !plans.is_empty()) else {
             let why = if skipped.is_empty() { format!("no deck has {out}") } else { skipped.join(" ") };
             self.said.push(format!("Nothing is swapped: {}", why.trim_end_matches('.').to_owned() + "."));
             return Ok(());
         };
         let agreed = asked.is_some_and(|asked| {
             let own = |plan: &Planned| asked.decks.contains(&self.context.key_name(&self.deck_at(plan.at).0));
-            (asked.out == out_key && asked.into == in_key) && plans.iter().all(own)
+            (asked.out == out_name && asked.into == in_name) && plans.iter().all(own)
         });
         if plans.len() > 1 && !agreed {
-            let mut question = format!(
-                "{ASKS}{} for {} in {} decks:\n",
-                quoted(&out_name, &out_key),
-                quoted(&in_name, &in_key),
-                plans.len()
-            );
+            let mut question = format!("{ASKS}{out_name} for {in_name} in {} decks:\n\n", plans.len());
             for plan in &plans {
                 let _ = writeln!(question, "- {}", plan.line);
             }
@@ -249,7 +263,14 @@ fn fit(old: &Card, card: &Card) -> Option<(i32, Vec<Role>)> {
 
 /// The `suggest_swaps` tool: cards of the deck's format that could take the
 /// place of `name`, best first; `cheaper`, only those that cost less.
-pub fn suggestions(play: &PlayContext, deck: &str, name: &str, cheaper: bool, most: usize) -> anyhow::Result<String> {
+pub fn suggestions(
+    play: &PlayContext,
+    deck: &str,
+    name: &str,
+    cheaper: bool,
+    most: usize,
+    reader: For,
+) -> anyhow::Result<String> {
     let mut desk = Desk::on(play);
     let at = desk.deck_called(deck)?;
     let (key, file) = desk.deck_at(at);
@@ -273,20 +294,46 @@ pub fn suggestions(play: &PlayContext, deck: &str, name: &str, cheaper: bool, mo
         [] => "no role its text tells".to_owned(),
         roles => roles.iter().map(|role| role.label()).collect::<Vec<_>>().join(", "),
     };
-    let mut out = format!(
-        "In {title}, {} is {} ({}). Cards of its format that could take its place, by role, cost, color and type (a \
-         guess from their text: the player chooses):\n",
-        old.full_name(),
-        labels(&roles::of(old)),
-        describe(old, 160),
-    );
-    if found.is_empty() {
-        out.push_str("None.\n");
+    let person = reader == For::Person;
+    let names = ["white", "blue", "black", "red", "green"];
+    let colors: Vec<&str> =
+        card::mana::colors(&old.colour_costs()).into_iter().map(|color| names[color as usize]).collect();
+    let mut out = match person {
+        true => {
+            // What was looked for, so that finding none says something.
+            let like = match roles::of(old).as_slice() {
+                [] => format!("cost about as much as {}", called(play, &pool, &old_key)),
+                roles => format!("do the same as {} ({})", called(play, &pool, &old_key), labels(roles)),
+            };
+            let colors = if colors.is_empty() { "colorless".to_owned() } else { colors.join(" or ") };
+            let cheaper = if cheaper { ", for less mana" } else { "" };
+            let format = collection.map_or("the format", |collection| &collection.name);
+            format!("Looked in {format} for {colors} cards that {like}{cheaper}.\n\n")
+        }
+        false => format!(
+            "In {title}, {} is {} ({}). Cards of its format that could take its place, by role, cost, color and type (a \
+             guess from their text: the player chooses):\n",
+            old.full_name(),
+            labels(&roles::of(old)),
+            describe(old, 160),
+        ),
+    };
+    match (found.is_empty(), person) {
+        (true, true) => out.push_str("**There are no others.**\n"),
+        (true, false) => out.push_str("None.\n"),
+        (false, true) => out.push_str("**These could take its place:**\n\n"),
+        (false, false) => {}
     }
     for (_, shared, key, card) in found.iter().take(most) {
         let held = file.stack_count(Part::Main, &slot_of(key)) + file.stack_count(Part::Sideboard, &slot_of(key));
         let held = if held > 0 { format!("; the deck has {held}") } else { String::new() };
-        let _ = writeln!(out, "- {key} | {} | {}{held}", describe(card, 160), labels(shared));
+        let _ = match person {
+            true => {
+                let cost = card.mana_cost.as_deref().unwrap_or_default();
+                writeln!(out, "- **{}** {cost}: {}{held}", called(play, &pool, key), labels(shared))
+            }
+            false => writeln!(out, "- {key} | {} | {}{held}", describe(card, 160), labels(shared)),
+        };
     }
     // The other decks that hold it, for a swap in all of them.
     let has = |deck: &&Listed| {
@@ -298,7 +345,7 @@ pub fn suggestions(play: &PlayContext, deck: &str, name: &str, cheaper: bool, mo
     };
     let others: Vec<String> = play.decks.iter().filter(has).map(|deck| play.key_name(&deck.key)).collect();
     if !others.is_empty() {
-        let _ = writeln!(out, "Also in: {}.", others.join(", "));
+        let _ = writeln!(out, "{}Also in: {}.", if person { "\n" } else { "" }, some_of(&others, 12));
     }
     Ok(out)
 }

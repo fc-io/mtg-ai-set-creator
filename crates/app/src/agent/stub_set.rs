@@ -5,7 +5,8 @@
 
 use serde_json::{Value, json};
 
-use super::tools::calls::{Scope, call_in};
+use super::tools::For;
+use super::tools::calls::{Scope, told};
 use super::{AgentContext, AgentReply, actions};
 
 /// What comes after one of `starts` in `text`, any case.
@@ -24,7 +25,7 @@ fn open_card(context: &AgentContext) -> Option<String> {
 
 /// The answer a tool gives.
 fn look_up(context: &AgentContext, tool: &str, args: Value) -> AgentReply {
-    let answer = call_in(&Scope::Set(context.root.clone()), tool, &args);
+    let answer = told(&Scope::Set(context.root.clone()), tool, &args, For::Person);
     AgentReply::text(answer.unwrap_or_else(|err| format!("{err:#}")))
 }
 
@@ -85,6 +86,9 @@ fn archive(context: &AgentContext, text: &str) -> Option<AgentReply> {
             true => act(context, "Archived.", vec![json!({"type": "archive_files", "confirmed": true})]),
             false => AgentReply::text("Nothing is archived."),
         });
+    }
+    if context.question.is_none() && super::archiving::yes_or_no(text).is_some() {
+        return Some(AgentReply::text(super::play::stub::NOTHING_ASKED));
     }
     let bare = text.trim_end_matches(['.', '?', '!', ' ']);
     let names = after(bare, &["archive ", "delete ", "arkivera ", "ta bort "])?;

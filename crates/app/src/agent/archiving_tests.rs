@@ -69,7 +69,7 @@ fn more_than_ten_wait_for_a_yes_to_the_question_that_named_them() {
     let asked = answer(&context, action.clone());
     assert!(asked.actions.is_empty() && asked.errors.is_empty(), "{asked:?}");
     assert!(
-        asked.text.contains("Nothing is archived yet: that is 12 files.\n- Card 1 (card/card_1.toml)\n"),
+        asked.text.contains("Nothing is archived yet: that is 12 files.\n\n- Card 1\n- Card 2\n"),
         "{}",
         asked.text
     );
@@ -79,12 +79,13 @@ fn more_than_ten_wait_for_a_yes_to_the_question_that_named_them() {
     assert!(own.actions.is_empty() && own.text.contains("Nothing is archived yet"), "{own:?}");
     // The question is known from the chat, and told in the next request.
     let question = Question::in_answer(&asked.text).unwrap();
-    assert_eq!((question.files.len(), question.files[0].as_str()), (12, "card/card_1.toml"));
+    assert_eq!((question.titles.len(), question.titles[0].as_str()), (12, "Card 1"));
     context.question = Some(question);
     let request = prompt::user_prompt(&context, &[], "yes");
     assert!(request.contains("Whether to archive 12 files"), "{request}");
     let yes = answer(&context, json!({"type": "archive_files", "confirmed": true}));
     assert_eq!(files(&yes).len(), 12, "{yes:?}");
+    crate::agent::tools::tests::assert_for_a_person(&asked.text);
     // The yes was to those files, no others.
     let others: Vec<String> = (2..=13).map(|n| format!("card_{n}.toml")).collect();
     assert!(answer(&context, json!({"type": "archive_files", "files": others, "confirmed": true})).actions.is_empty());

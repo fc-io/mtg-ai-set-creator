@@ -14,6 +14,7 @@ use card::odds::{HAND, Want, chance, copies, draw, seen_by};
 use card::play::Library;
 use serde_json::{Value, json};
 
+use super::For;
 use super::calls::{Filter, str_arg};
 use super::server::MakeTool;
 use crate::agent::play::PlayContext;
@@ -39,12 +40,12 @@ pub(crate) fn names(value: Option<&Value>) -> Vec<String> {
     }
 }
 
-pub(super) fn read_decks(root: &Path, folder: Option<&str>, args: &Value) -> anyhow::Result<String> {
+pub(super) fn read_decks(root: &Path, folder: Option<&str>, args: &Value, reader: For) -> anyhow::Result<String> {
     let play = library(root, folder)?;
     let decks = names(args.get("decks").or_else(|| args.get("deck")));
     match decks.is_empty() {
-        true => reading::every(&play, str_arg(args, "collection")),
-        false => reading::decks(&play, &decks),
+        true => reading::every(&play, str_arg(args, "collection"), reader),
+        false => reading::decks(&play, &decks, reader),
     }
 }
 
@@ -88,6 +89,40 @@ fn described(want: &Want, asked: &Value) -> String {
     format!("{count}: {}", if of.is_empty() { "any card".into() } else { of.join(", ") })
 }
 
+/// What the odds are of, for a person: "at least 2 lands", "a two-drop",
+/// `own` being the cards asked for by name.
+fn in_words(want: &Want, asked: &Value, own: &[String]) -> String {
+    let of = |key: &str| str_arg(asked, key).map(str::to_lowercase);
+    let one = want.at_least == 1 && want.at_most.is_none() || want.at_most == Some(1);
+    let s = if one { "" } else { "s" };
+    let mv = asked.get("mana_value").and_then(Value::as_u64);
+    let numbers = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"];
+    let number = mv.and_then(|mv| numbers.get(mv as usize)).filter(|_| own.is_empty() && of("type").is_none());
+    let mut what = match (own, of("type"), number) {
+        ([], _, Some(number)) => format!("{number}-drop{s}"),
+        ([], Some(kind), _) if kind == "sorcery" && !one => "sorceries".to_owned(),
+        ([], Some(kind), _) if kind.ends_with('s') => kind,
+        ([], Some(kind), _) => format!("{kind}{s}"),
+        ([], None, _) => format!("card{s}"),
+        (own, ..) => own.join(" or "),
+    };
+    if let Some(mv) = mv.filter(|_| number.is_none()) {
+        let _ = write!(what, " of mana value {mv}");
+    }
+    for (key, before) in [("color", " of color "), ("rarity", " of rarity "), ("keyword", " with "), ("text", " with ")]
+    {
+        if let Some(value) = str_arg(asked, key) {
+            let _ = write!(what, "{before}{value}");
+        }
+    }
+    match (want.at_least, want.at_most) {
+        (least, None) => format!("at least {least} {what}"),
+        (least, Some(most)) if least == most => format!("exactly {least} {what}"),
+        (0, Some(most)) => format!("at most {most} {what}"),
+        (least, Some(most)) => format!("{least} to {most} {what}"),
+    }
+}
+
 /// "39.9%", more digits where it would read as never or always.
 pub(crate) fn percent(chance: f64) -> String {
     let percent = chance * 100.0;
@@ -100,7 +135,7 @@ pub(crate) fn percent(chance: f64) -> String {
     }
 }
 
-pub(super) fn draw_odds(root: &Path, folder: Option<&str>, args: &Value) -> anyhow::Result<String> {
+pub(super) fn draw_odds(root: &Path, folder: Option<&str>, args: &Value, reader: For) -> anyhow::Result<String> {
     let play = library(root, folder)?;
     let deck = deck_of(&play, args)?;
     let asked: Vec<Value> = match args.get("want") {
@@ -136,13 +171,51 @@ pub(super) fn draw_odds(root: &Path, folder: Option<&str>, args: &Value) -> anyh
             *kind |= u32::from(matches) << bit;
         }
         let held = kinds.iter().filter(|kind| *kind & (1 << bit) != 0).count();
-        said.push(format!("{} ({held} in the deck)", described(&want, value)));
+        said.push(match reader {
+            For::Model => format!("{} ({held} in the deck)", described(&want, value)),
+            For::Person => {
+                let own: Vec<String> = keys.iter().map(|key| deck.name(&card::play::slot_of(key))).collect();
+                format!("{} (the deck has {held})", in_words(&want, value, &own))
+            }
+        });
         wants.push(want);
     }
     let unknown = slots.iter().filter(|slot| matches!(slot, Slot::Card(key) if deck.pool.get(key).is_none())).count();
     let turn = whole(args, "by_turn")?;
     let turn = turn.unwrap_or(0);
     ensure!(turn <= LAST_TURN, "by_turn is at most {LAST_TURN}.");
+    let starts = args.get("on_the_draw").and_then(Value::as_bool);
+    if reader == For::Person {
+        let odds = |by: usize| {
+            let (play, draw) = [false, true].map(|draw| percent(chance(&kinds, &wants, seen_by(by, draw)))).into();
+            match starts {
+                _ if by == 0 => play,
+                Some(true) => format!("{draw} on the draw"),
+                Some(false) => format!("{play} on the play"),
+                None => format!("{play} on the play, {draw} on the draw"),
+            }
+        };
+        // What was asked first, then what leads up to it.
+        let when = if turn == 0 { "In the opening hand".to_owned() } else { format!("By turn {turn}") };
+        let mut out = format!(
+            "**{when}: {}**\n\nFor {} in {}, {} cards.\n",
+            odds(turn),
+            said.join(" and "),
+            deck.title,
+            slots.len()
+        );
+        if turn > 0 {
+            let _ = writeln!(out, "\n- Opening hand: {}", odds(0));
+        }
+        for by in (1..turn).filter(|_| turn <= 6) {
+            let _ = writeln!(out, "- By turn {by}: {}", odds(by));
+        }
+        out.push_str("\nExact odds, mulligans not included.");
+        if unknown > 0 {
+            let _ = write!(out, " {unknown} of its cards are in no set here, so only their names count.");
+        }
+        return Ok(out);
+    }
     let mut out = format!(
         "{}: main deck of {} cards. Counted exactly by the app, not simulated; a mulligan isn't counted in.\nThe \
          chance of {}\n",
@@ -151,7 +224,6 @@ pub(super) fn draw_odds(root: &Path, folder: Option<&str>, args: &Value) -> anyh
         said.join(", and "),
     );
     let _ = writeln!(out, "- in the opening hand of {HAND}: {}", percent(chance(&kinds, &wants, HAND)));
-    let starts = args.get("on_the_draw").and_then(Value::as_bool);
     for by in 1..=turn {
         // The turn asked for, and those before it while they are few.
         if by != turn && turn > 6 {
@@ -175,11 +247,14 @@ pub(super) fn draw_odds(root: &Path, folder: Option<&str>, args: &Value) -> anyh
     Ok(out)
 }
 
-pub(super) fn sample_hands(root: &Path, folder: Option<&str>, args: &Value) -> anyhow::Result<String> {
+pub(super) fn sample_hands(root: &Path, folder: Option<&str>, args: &Value, reader: For) -> anyhow::Result<String> {
     let play = library(root, folder)?;
     let deck = deck_of(&play, args)?;
     let n = whole(args, "hands")?.unwrap_or(3).clamp(1, MOST_HANDS);
-    let mut out = format!("{}: {n} opening hands drawn at random, as Draw Seven does\n", deck.title);
+    let mut out = match reader {
+        For::Model => format!("{}: {n} opening hands drawn at random, as Draw Seven does\n", deck.title),
+        For::Person => format!("**{} of {}**\n\n", crate::ui::count(n, "opening hand", "opening hands"), deck.title),
+    };
     for hand in 1..=n {
         let mut cards: Vec<(bool, String)> = draw(&deck.deck, HAND)
             .into_iter()
@@ -205,13 +280,13 @@ pub(super) fn sample_hands(root: &Path, folder: Option<&str>, args: &Value) -> a
     Ok(out)
 }
 
-pub(super) fn suggest_swaps(root: &Path, folder: Option<&str>, args: &Value) -> anyhow::Result<String> {
+pub(super) fn suggest_swaps(root: &Path, folder: Option<&str>, args: &Value, reader: For) -> anyhow::Result<String> {
     let play = library(root, folder)?;
     let deck = str_arg(args, "deck").context("Give a deck.")?;
     let card = str_arg(args, "card").context("Give the card to find a swap for.")?;
     let cheaper = args.get("cheaper").and_then(Value::as_bool).unwrap_or(false);
     let most = whole(args, "limit")?.unwrap_or(10).clamp(1, 30);
-    crate::agent::play::desk::swap::suggestions(&play, deck, card, cheaper, most)
+    crate::agent::play::desk::swap::suggestions(&play, deck, card, cheaper, most, reader)
 }
 
 /// The tools' descriptions and input schemas.

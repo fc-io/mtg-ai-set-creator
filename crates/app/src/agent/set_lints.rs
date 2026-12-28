@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use super::review::FieldChange;
 use super::set_step::{SetEdit, SetStep};
+use super::tools::{For, some_of};
 use super::{AgentAction, AgentContext, Applied};
 use crate::ui::count;
 
@@ -37,7 +38,7 @@ fn files_of(found: &[(&Linted, &Lint)]) -> usize {
 
 /// Every lint of `cards` counted by kind; each one's line too for `ids` or
 /// when `lines`.
-pub fn list(cards: &[Linted], ids: &[String], lines: bool) -> String {
+pub fn list(cards: &[Linted], ids: &[String], lines: bool, reader: For) -> String {
     let wanted = |lint: &&Lint| ids.is_empty() || ids.iter().any(|id| id == lint.id);
     let found: Vec<(&Linted, &Lint)> =
         cards.iter().flat_map(|card| card.lints.iter().filter(wanted).map(move |lint| (card, lint))).collect();
@@ -48,6 +49,9 @@ pub fn list(cards: &[Linted], ids: &[String], lines: bool) -> String {
     let fixable: Vec<_> = found.iter().copied().filter(|(_, lint)| is_fixable(lint)).collect();
     let all: Vec<Lint> = found.iter().map(|(_, lint)| (*lint).clone()).collect();
     let [errors, warnings, infos] = card::lint::counts(&all);
+    if reader == For::Person {
+        return shown(&found, &fixable, &looked, lines || !ids.is_empty());
+    }
     let mut out = format!(
         "{} on {} of {looked}: {}, {}, {}. The app's own fixes (fix_lints) settle {} of them, on {}.\n\n| Kind | \
          Severity | Problems | The app fixes | Cards |\n|---|---|---|---|---|\n",
@@ -81,6 +85,31 @@ pub fn list(cards: &[Linted], ids: &[String], lines: bool) -> String {
         }
         if found.len() > LINES {
             let _ = writeln!(out, "- … and {} more", found.len() - LINES);
+        }
+    }
+    out
+}
+
+/// [`list`] for a person: a line a kind, by the cards' names.
+fn shown(found: &[(&Linted, &Lint)], fixable: &[(&Linted, &Lint)], looked: &str, lines: bool) -> String {
+    let mut out = format!(
+        "**{} on {} of {looked}**\n\nThe app can fix {} of them by itself.\n\n",
+        count(found.len(), "problem", "problems"),
+        files_of(found),
+        fixable.len(),
+    );
+    let mut kinds: BTreeMap<(usize, &str), Vec<(&Linted, &Lint)>> = BTreeMap::new();
+    for (card, lint) in found {
+        kinds.entry((lint.severity as usize, lint.id)).or_default().push((card, lint));
+    }
+    for ((_, id), of) in &kinds {
+        let mut names: Vec<String> = of.iter().map(|(card, _)| card.name.clone()).collect();
+        names.dedup();
+        let _ = writeln!(out, "- **{id}** ({}): {}", of.len(), some_of(&names, NAMED));
+        if lines {
+            for (card, lint) in of.iter().take(LINES / 4) {
+                let _ = writeln!(out, "  - {}: {}", card.name, lint.message);
+            }
         }
     }
     out

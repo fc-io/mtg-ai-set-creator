@@ -28,11 +28,18 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • show the comments / which decks have comments / reply: Two more lands then (in the open deck's review)\n\
 • several at once, separated by ;";
 
+/// The answer to a yes or a no when the app has asked nothing.
+pub const NOTHING_ASKED: &str = "Nothing is waiting for an answer.";
+
 /// The stub's answer to `message`.
 pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> AgentReply {
     let message = message.trim();
     if message.eq_ignore_ascii_case("help") {
         return AgentReply::text(HELP);
+    }
+    let asked = play.swap.is_some() || play.question.is_some();
+    if !asked && crate::agent::archiving::yes_or_no(message).is_some() {
+        return AgentReply::text(NOTHING_ASKED);
     }
     // A question the lookup tools answer.
     if play.swap.is_some() && crate::agent::archiving::yes_or_no(message) == Some(false) {
@@ -63,7 +70,7 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
     };
     if actions.is_empty() {
         // What it was told of, so that can be tried too.
-        let open = play.open.as_ref().map(|open| super::deck_title(play, open));
+        let open = play.open.as_ref().map(|open| play.key_name(&open.key));
         let collection = play.open_collection().map(|collection| collection.name.clone());
         return AgentReply::text(format!(
             "I can see: collection {}; deck {}; {} cards",

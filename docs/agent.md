@@ -2190,7 +2190,7 @@ is told as one change. A deck is followed through its renames and moves.
 left it, written as any change of the agent's is, so it is a new save with
 Undo, and nothing ever leaves the history. In a set it takes cards, lore pages, `goals.toml` and `set.toml`; in
 Constructed a deck's cards, notes and layout, its name and review flag as they
-are now. One field alone comes back as an edit
+are now. Versions are numbered from the first, so "restore version 3" works too. One field alone comes back as an edit
 ([Earlier versions](#earlier-versions)); a deleted file from the
 [archive](#archived-files). (`agent/tools/history.rs`, `agent/versions.rs`.)
 
@@ -2561,6 +2561,17 @@ read-only:
 | `read_history` | What changed in a deck, or the last changes to a collection |
 | `sample_hands` | Opening hands drawn at random, as **Draw Seven** does |
 | `how_to` | How the actions of a topic work: the instructions sent with every message have a short list of them, the details are read when needed (`agent/play/guide.rs`) |
+
+**Comparing decks** puts the differences first: cards, lands, average mana
+value, curve, colors, creatures and other spells side by side, a column a deck,
+then the cards they share and those only one has, long lists cut ("and 12 more").
+Three decks or more are a line each, so nothing is wider than the chat. The app works the numbers out, for a model too.
+
+**What you read** never has a card's or deck's key, a file or a version's id:
+each tool words its answer for the model, which needs them for its actions, or
+for a person (`tools::For`), as the built-in helper shows it. A model is told to call
+things by name too. Where two cards share a name, the set's tells them apart
+("Bolt of Alpha").
 
 **Odds** are counted by the app, never by the AI (`card::odds`): exactly,
 from the main deck as it is, not by drawing many hands. A question may want

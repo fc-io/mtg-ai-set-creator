@@ -196,7 +196,7 @@ fn an_earlier_version_of_a_card_comes_back(cx: &mut TestAppContext) {
     let later = read(&path);
     assert!(later.contains("name = \"Shock\""), "{later}");
     let text = say(&view, "what changed here?", cx);
-    assert!(text.contains("name: Bolt → Shock") && text.contains("asked “rename it to Shock”"), "{text}");
+    assert!(text.contains("name: Bolt → Shock") && text.contains("by the agent: “rename it to Shock”"), "{text}");
     let text = say(&view, "restore the previous version", cx);
     assert!(text.contains("again, as a new save"), "{text}");
     assert!(read(&path).contains("name = \"Bolt\""));

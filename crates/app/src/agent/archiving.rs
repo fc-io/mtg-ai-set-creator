@@ -26,8 +26,8 @@ const YES: &str = "Archive them all? Answer yes or no.";
 /// may be saying yes to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Question {
-    /// Relative to the set.
-    pub files: Vec<String>,
+    /// What it called them, in its order; two cards of a name, twice.
+    pub titles: Vec<String>,
 }
 
 impl Question {
@@ -35,10 +35,34 @@ impl Question {
     pub fn in_answer(text: &str) -> Option<Question> {
         let from = text.rfind(ASKS)?;
         let asked = text[from..].trim_end().strip_suffix(YES)?;
-        // "- Shock (card/shock.toml)"
-        let file = |line: &str| Some(line.strip_prefix("- ")?.strip_suffix(')')?.rsplit_once(" (")?.1.to_owned());
-        let files: Vec<String> = asked.lines().filter_map(file).collect();
-        (!files.is_empty()).then_some(Question { files })
+        let titles: Vec<String> = asked.lines().filter_map(|line| line.strip_prefix("- ")).map(str::to_owned).collect();
+        (!titles.is_empty()).then_some(Question { titles })
+    }
+
+    /// The files it named, as the set is now; an error when a name isn't there
+    /// as many times as it was.
+    fn files(&self, context: &AgentContext) -> anyhow::Result<Vec<PathBuf>> {
+        let root = &context.root;
+        let all = card::project::card_files(root)
+            .into_iter()
+            .chain(card::lore::pages(root).into_iter().map(|page| page.path))
+            .chain(card::keywords::files::list(root).into_iter().map(|entry| entry.path));
+        let mut known: std::collections::HashMap<String, Vec<PathBuf>> = Default::default();
+        for path in all {
+            known.entry(listed(context, &path)).or_default().push(path);
+        }
+        let mut out: Vec<PathBuf> = Vec::new();
+        for title in &self.titles {
+            let own = known.get(title).map(Vec::as_slice).unwrap_or_default();
+            let asked = self.titles.iter().filter(|other| *other == title).count();
+            ensure!(own.len() == asked, "{title} isn't what it was when the app asked: ask again");
+            for path in own {
+                if !out.contains(path) {
+                    out.push(path.clone());
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// For a request: what the person may be answering.
@@ -47,7 +71,7 @@ impl Question {
             "\n# The app's last question, which the user may be answering now\nWhether to archive {} files. Only if \
              they say yes, answer with {{\"type\": \"archive_files\", \"confirmed\": true}}; if they say no, nothing is \
              archived; if they talk about something else, leave it.\n",
-            self.files.len()
+            self.titles.len()
         )
     }
 }
@@ -97,20 +121,50 @@ fn file_of(
     }
 }
 
-/// What a file is called: the card's name, the page's title.
-fn title(context: &AgentContext, path: &Path) -> String {
-    let card = context.cards.iter().find(|(own, _)| own == path).map(|(_, card)| card.full_name());
+/// A lore page's title.
+pub fn page_title(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok().filter(|_| path.extension().is_some_and(|ext| ext == "md"))?;
+    text.lines().find_map(|line| line.strip_prefix("# ")).map(|title| title.trim().to_owned())
+}
+
+/// What the set's file `file` is called: the card's, page's or keyword's name;
+/// `None` for one that isn't any of them.
+pub fn name_of(root: &Path, file: &str) -> Option<String> {
+    let path = root.join(file);
+    if card::project::is_card_file(&path) {
+        let card = std::fs::read_to_string(&path).ok().and_then(|text| card::Card::from_toml(&text).ok());
+        // One archived since goes by its file's words.
+        let words = || path.file_stem().map(|stem| stem.to_string_lossy().replace('_', " "));
+        return card.map(|card| card.full_name()).or_else(words);
+    }
+    match file {
+        card::goals::GOALS_FILE => return Some("the goals".into()),
+        card::project::SET_FILE => return Some("the set's settings".into()),
+        _ => {}
+    }
     let keyword = || {
-        let entries = card::keywords::files::list(&context.root);
+        let entries = card::keywords::files::list(root);
         entries.into_iter().find(|entry| entry.path == path).map(|entry| entry.keyword.name)
     };
-    let page = || {
-        let text = std::fs::read_to_string(path).ok().filter(|_| path.extension().is_some_and(|ext| ext == "md"))?;
-        text.lines().find_map(|line| line.strip_prefix("# ")).map(|title| title.trim().to_owned())
-    };
-    card.or_else(keyword)
-        .or_else(page)
+    page_title(&path).or_else(keyword)
+}
+
+/// What a file is called in a list: a page and a keyword say that they are.
+fn title(context: &AgentContext, path: &Path) -> String {
+    let card = context.cards.iter().find(|(own, _)| own == path).map(|(_, card)| card.full_name());
+    card.or_else(|| name_of(&context.root, &card::paths::rel(&context.root, path)))
         .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned())
+}
+
+/// [`title`] as the question lists it, which tells a card, a page and a
+/// keyword apart.
+fn listed(context: &AgentContext, path: &Path) -> String {
+    let kind = match () {
+        _ if card::project::is_card_file(path) => "",
+        _ if path.extension().is_some_and(|ext| ext == "md") => " (lore page)",
+        _ => " (keyword)",
+    };
+    format!("{}{kind}", title(context, path))
 }
 
 /// Reads an answer's `archive_files`, together: a step for each file, or,
@@ -127,12 +181,14 @@ pub fn parse_actions(
         names.extend(super::tools::names(action.get("files").or_else(|| action.get("filename"))));
         confirmed |= action.get("confirmed").and_then(Value::as_bool).unwrap_or(false);
     }
-    let asked = context.question.as_ref().filter(|_| confirmed);
-    if names.is_empty() {
-        let Some(asked) = asked else { bail!("no file is named") };
-        names.clone_from(&asked.files);
-    }
+    let asked = match context.question.as_ref().filter(|_| confirmed) {
+        Some(question) => Some(question.files(context)?),
+        None => None,
+    };
     let mut paths: Vec<PathBuf> = Vec::new();
+    if names.is_empty() {
+        paths = asked.clone().context("no file is named")?;
+    }
     for name in &names {
         let path = file_of(context, name, card)?;
         if !paths.contains(&path) {
@@ -146,11 +202,11 @@ pub fn parse_actions(
     );
     let files: Vec<String> = paths.iter().map(|path| card::paths::rel(&context.root, path)).collect();
     // A yes is to the files the question named, no others.
-    let agreed = asked.is_some_and(|asked| files.iter().all(|file| asked.files.contains(file)));
+    let agreed = asked.is_some_and(|asked| paths.iter().all(|path| asked.contains(path)));
     if files.len() > ASKS_OVER && !agreed {
-        let mut question = format!("{ASKS}{} files.\n", files.len());
-        for (path, file) in paths.iter().zip(&files) {
-            let _ = writeln!(question, "- {} ({file})", title(context, path));
+        let mut question = format!("{ASKS}{} files.\n\n", files.len());
+        for path in &paths {
+            let _ = writeln!(question, "- {}", listed(context, path));
         }
         said.push(format!("{question}\n{YES}"));
         return Ok(Vec::new());

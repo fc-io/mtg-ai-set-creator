@@ -25,7 +25,7 @@ fn the_list_is_read_from_the_message_and_what_is_missing_kept_by_name() {
     assert!(
         reply
             .text
-            .contains("ALP + BET doesn't have these, so they are kept by name: Old Wyrm (it is in GAM), Dragon Lord"),
+            .contains("ALP + BET doesn't have these, so they are kept by name: Old Wyrm (it is in Gamma), Dragon Lord"),
         "{}",
         reply.text
     );
@@ -45,7 +45,7 @@ fn a_name_of_several_cards_waits_for_which_and_takes_the_choice() {
     let reply = answer(&library, list, serde_json::json!({"type": "deck_from_list"}));
     assert!(
         reply.text.contains(
-            "Several cards have these names, so they are kept by name until you say which: Bolt (ALP:bolt or BET:bolt)."
+            "Several cards have these names, so they are kept by name until you say which: Bolt (in Alpha and Beta)."
         ),
         "{}",
         reply.text

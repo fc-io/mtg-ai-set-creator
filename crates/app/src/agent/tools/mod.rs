@@ -74,6 +74,24 @@ pub struct Topic {
     pub text: &'static str,
 }
 
+/// Who a tool's answer is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum For {
+    /// The model: cards and decks by the keys and files its actions take.
+    Model,
+    /// A person, in the chat of the built-in helper: names as they are
+    /// printed, never a key or a file, small headings and short lists.
+    Person,
+}
+
+/// `names` in one line, at most `most` of them: "Shock, Bolt and 12 more".
+pub fn some_of(names: &[String], most: usize) -> String {
+    match names.len() > most {
+        true => format!("{} and {} more", names[..most].join(", "), names.len() - most),
+        false => names.join(", "),
+    }
+}
+
 /// Every tool of either server, once.
 pub fn every_tool() -> impl Iterator<Item = &'static str> {
     TOOLS.into_iter().chain(PLAY_TOOLS.into_iter().filter(|tool| !TOOLS.contains(tool)))
@@ -180,7 +198,7 @@ pub fn claude_args(server: &Server) -> Vec<String> {
 const NO_TOOLS_PHRASE: &str = "You have no tools and cannot touch files;";
 
 /// What the system prompt adds when the tools are on. AI prompt: agent-tools
-pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, compare_sets for the set beside real Magic sets (curve, creatures, colors, removal; only those on this computer), scryfall_search for real Magic cards as precedent (templating, costs, rates), list_lints for every problem the app finds on the cards, counted by kind (never count them yourself), read_comments for a card's whole review thread, read_history for what changed, when, by whom and why (the request carries only the last changes), how_to for how the actions of a topic work. Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
+pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, compare_sets for the set beside real Magic sets (curve, creatures, colors, removal; only those on this computer), scryfall_search for real Magic cards as precedent (templating, costs, rates), list_lints for every problem the app finds on the cards, counted by kind (never count them yourself), read_comments for a card's whole review thread, read_history for what changed, when, by whom and why (the request carries only the last changes), how_to for how the actions of a topic work. Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. What they give is for you: in your answer call cards and pages by name, never by file, id or key. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
 
 /// The system prompt, with [`TOOLS_PROMPT`] when `tools`.
 pub fn system_prompt(tools: bool) -> String {
@@ -261,4 +279,4 @@ fn noun(tool: &str, n: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

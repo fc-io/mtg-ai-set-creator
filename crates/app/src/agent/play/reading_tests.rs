@@ -54,17 +54,37 @@ fn a_deck_of_another_collection_is_read_whole_without_being_open() {
 #[test]
 fn several_decks_are_compared_by_the_apps_own_counts() {
     let (_dir, library) = two();
-    let text = ask(&library, json!({"decks": ["Burn", "Birds", "Wurms", "Burn", "Nope"]})).unwrap();
+    let args = json!({"decks": ["Burn", "Birds", "Wurms", "Burn", "Nope"]});
+    let text = ask(&library, args).unwrap();
+    // The numbers side by side come first, then what is shared, then the rest.
+    for row in [
+        "| | Burn | Birds | Wurms |",
+        "| Cards | 60 | 6 | 24 |",
+        "| Lands | 52 | 0 | 20 |",
+        "| Average mana value | 1.50 | 1.67 | 7.00 |",
+        "| Mana value 1 | 4 | 2 | 0 |",
+        "| Mana value 6+ | 0 | 0 | 4 |",
+        "| Red | 4 | 2 | 0 |",
+        "| Creatures | 4 | 4 | 4 |",
+        "| Other spells | 4 | 2 | 0 |",
+        "| Sideboard | 0 | 1 | 0 |",
+    ] {
+        assert!(text.contains(row), "{row}: {text}");
+    }
+    assert!(!text.contains("| Mana value 0 |") && !text.contains("| White |"), "none has any: {text}");
+    // Copies in main deck and sideboard together, in the decks' order.
     assert!(
-        text.contains("| Burn in ALP + BET | 60 | 0 | 52 | 4 | 4 | 1.50 | 0 4 4 0 0 0 0 | 4 red, 4 green |"),
+        text.contains(
+            "**In more than one** (Burn / Birds / Wurms): ALP:bear Runeclaw Bear (4 / 1 / 0), ALP:bolt Bolt (4 / 2 / 0)"
+        ),
         "{text}"
     );
-    assert!(text.contains("| Birds in ALP + BET | 6 | 1 | 0 | 4 | 2 | 1.67 |"), "{text}");
-    assert!(text.contains("| Fat/Wurms in Big | 24 | 0 | 20 | 4 | 0 | 7.00 | 0 0 0 0 0 0 4 | 4 green |"), "{text}");
-    // Copies in main deck and sideboard together, in the decks' order.
-    assert!(text.contains("- ALP:bear Runeclaw Bear: 4, 1, 0") && text.contains("- ALP:bolt Bolt: 4, 2, 0"), "{text}");
-    assert!(!text.contains("- GAM:wyrm Old Wyrm: "), "{text}");
+    assert!(
+        text.contains("**Only in Wurms:** 4 GAM:wyrm Old Wyrm") && text.contains("**Only in Burn:** nothing."),
+        "{text}"
+    );
     assert_eq!(text.matches("\n# Burn ").count(), 1, "named twice, read once: {text}");
+    assert!(text.find("| Cards |") < text.find("**In more") && text.find("**Only in Wurms") < text.find("\n# Burn"));
     assert!(text.contains("Not read: there is no deck Nope"), "{text}");
     let nine: Vec<String> = (0..9).map(|n| n.to_string()).collect();
     assert!(ask(&library, json!({"decks": nine})).unwrap_err().to_string().contains("at most 8"));
@@ -117,16 +137,71 @@ fn the_stub_answers_questions_about_decks() {
         Some(answer) => answer.unwrap(),
         None => panic!("{message}"),
     };
-    assert!(ask("show Wurms").contains("# The deck: Wurms"));
-    assert!(ask("jämför den med Birds").contains("| Birds in ALP + BET |"));
+    assert!(ask("show Wurms").contains("**Fat/Wurms in Big**"));
+    assert!(ask("jämför den med Birds").contains("| | Burn | Birds |"));
     assert!(ask("vilka lekar behöver ses över?").starts_with("3 decks"));
     let odds = ask("odds of two lands and a two-drop by turn 2 on the draw");
-    assert!(odds.contains("2 or more: type land (52 in the deck), and 1 or more: mana value 2 (4"), "{odds}");
-    assert!(odds.contains("by turn 2: on the draw (9 cards)") && !odds.contains("on the play"), "{odds}");
-    assert!(ask("chansen för två länder på tur två").contains("on the play (8 cards)"));
-    assert!(ask("odds of 2 Bolt").contains("2 or more: Bolt (4 in the deck)"));
+    assert!(
+        odds.starts_with("**By turn 2: ") && odds.contains("% on the draw**") && !odds.contains("on the play"),
+        "{odds}"
+    );
+    let what = "For at least 2 lands (the deck has 52) and at least 1 two-drop (the deck has 4) in Burn";
+    assert!(odds.contains(what) && odds.contains("- Opening hand: ") && odds.contains("- By turn 1: "), "{odds}");
+    let swedish = ask("chansen för två länder på tur två");
+    assert!(swedish.starts_with("**By turn 2: ") && swedish.contains("% on the play, "), "{swedish}");
+    assert!(
+        ask("odds of 2 Bolt").contains("**In the opening hand: ")
+            && ask("odds of 2 Bolt").contains("at least 2 Bolt (the deck has 4)")
+    );
     assert!(ask("visa tre starthänder").contains("3 opening hands"));
     for other in ["show me the sideboard", "add 2 Bolt", "draw a picture", "move it to Big"] {
         assert!(crate::agent::play::asking::answer(play, other).is_none(), "{other}");
     }
+}
+
+/// What the built-in helper shows a person has no key, file or reading text of
+/// the model's, and a comparison starts with the numbers.
+#[test]
+fn a_person_reads_names_and_the_differences_first() {
+    let (_dir, library) = two();
+    library
+        .apply(&[card::play::PlayChange::EditDeck {
+            key: BURN.into(),
+            rename: None,
+            ops: vec![card::play::DeckOp::Flag { note: Some("Slow?".into()) }],
+        }])
+        .unwrap();
+    library.commit(None).unwrap();
+    let context = context(&library, Some(BURN));
+    let play = context.play.as_deref().unwrap();
+    for message in [
+        "compare Burn with Wurms",
+        "compare Burn with Birds",
+        "show Wurms",
+        "which decks need work?",
+        "odds of a two-drop by turn 3",
+        "draw 2 hands",
+        "what could replace Bolt",
+        "show the comments",
+        "which decks have comments",
+        "what changed here",
+        "what changed in the collection",
+    ] {
+        let text = crate::agent::play::asking::answer(play, message).expect(message).expect(message);
+        crate::agent::tools::tests::assert_for_a_person(&text);
+    }
+    let text = crate::agent::play::asking::answer(play, "compare Burn with Birds").unwrap().unwrap();
+    assert!(text.starts_with("| | Burn | Birds |\n|---|---|---|\n| Cards | 60 | 6 |\n| Lands | 52 | 0 |\n"), "{text}");
+    assert!(text.contains("**In both** (Burn / Birds): Bolt (4 / 2), Runeclaw Bear (4 / 1)"), "{text}");
+    assert!(text.contains("**Only in Birds:** 4 Night Owl"), "{text}");
+    // Three or more: a short line each, no table wider than the chat.
+    let text = crate::agent::play::asking::answer(play, "compare Burn, Birds and Wurms").unwrap().unwrap();
+    assert!(!text.contains('|'), "{text}");
+    let line = "- **Burn:** 60 cards, 52 lands, average mana value 1.50 (4 at 1, 4 at 2), 4 red, 4 green, 4 creatures, 4 other spells";
+    assert!(text.starts_with(line), "{text}");
+    // A yes to nothing.
+    let reply = crate::agent::play::stub::reply(&context, play, "yes");
+    assert_eq!(reply.text, "Nothing is waiting for an answer.");
+    let seen = crate::agent::play::stub::reply(&context, play, "hello there").text;
+    crate::agent::tools::tests::assert_for_a_person(&seen);
 }

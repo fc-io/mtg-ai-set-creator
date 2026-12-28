@@ -76,10 +76,15 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
 /// "Main Deck: ALP:bolt 2 → 4", a line a change between two decks' texts;
 /// that its cards lie elsewhere when that is all.
 pub fn changed(before: &str, after: &str) -> Vec<String> {
+    changed_in(before, after, &Default::default())
+}
+
+/// [`changed`], the cards called what they are in `pool`.
+pub fn changed_in(before: &str, after: &str, pool: &card::play::Pool) -> Vec<String> {
     let read = |text: &str| card::decks::DeckFile::parse(text).unwrap_or_default();
     let (old, new) = (read(before), read(after));
     let shown = |value: Option<String>| value.unwrap_or_else(|| "none".into());
-    let mut out: Vec<String> = desk::deck_changes(&old, &new, &Default::default())
+    let mut out: Vec<String> = desk::deck_changes(&old, &new, pool)
         .into_iter()
         .map(|change| format!("{} {} → {}", change.field, shown(change.before), shown(change.after)))
         .collect();

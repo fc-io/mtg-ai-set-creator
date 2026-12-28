@@ -13,6 +13,7 @@ use card::news::Who;
 use card::play::{Library, deck_rel, split_key};
 use serde_json::{Value, json};
 
+use super::For;
 use super::calls::str_arg;
 use super::server::MakeTool;
 use crate::agent::play::PlayContext;
@@ -39,6 +40,12 @@ pub(crate) fn at(time: i64) -> String {
     at.format("%a %b %-d, %Y at %H:%M").to_string()
 }
 
+/// "Dec 24, 2026", on the person's clock.
+pub(crate) fn day(time: i64) -> String {
+    let at = chrono::DateTime::from_timestamp(time, 0).unwrap_or_default().with_timezone(&chrono::Local);
+    at.format("%b %-d, %Y").to_string()
+}
+
 /// Whether two saves, the newer first, are of one answer of an agent's.
 fn same_answer(new: &Entry, old: &Entry) -> bool {
     match (&new.who, &old.who) {
@@ -56,6 +63,41 @@ fn who(entry: &Entry) -> String {
         _ => String::new(),
     };
     format!("{}{asked}", entry.who.label())
+}
+
+/// [`versions`] for a person: a line a change, numbered from the first, the
+/// saves of one answer as one; no file, key or version's id.
+fn shown(title: &str, count: usize, entries: &[(Entry, Vec<String>)]) -> String {
+    let mut out = format!("**{title}: {}**\n\n", crate::ui::count(count, "version", "versions"));
+    let mut number = count;
+    for run in entries.chunk_by(|(new, _), (old, _)| same_answer(new, old)) {
+        let first = &run[run.len() - 1].0;
+        let by = match &first.who {
+            Who::ViaAgent { by, mark } if !mark.prompt.is_empty() => {
+                format!("{}, by the agent: “{}”", by.label(), mark.prompt)
+            }
+            Who::ViaAgent { by, .. } => format!("{}, by the agent", by.label()),
+            who => who.label(),
+        };
+        let numbers =
+            if run.len() == 1 { number.to_string() } else { format!("{}–{number}", number + 1 - run.len()) };
+        number = number.saturating_sub(run.len());
+        let _ = writeln!(out, "- **Version {numbers}**, {}. {by}", at(first.time));
+        let changes: Vec<String> = run.iter().rev().flat_map(|(_, changes)| changes.clone()).collect();
+        for change in changes.iter().take(CHANGES) {
+            let _ = writeln!(out, "  - {}", change.replace('_', " "));
+        }
+        if changes.len() > CHANGES {
+            let _ = writeln!(out, "  - and {} more", changes.len() - CHANGES);
+        }
+        if changes.is_empty() {
+            out.push_str("  - Moved or renamed\n");
+        }
+    }
+    if number > 0 {
+        let _ = writeln!(out, "\nAnd {number} older.");
+    }
+    out
 }
 
 /// `entries`, newest first, each with what `line` says of it, the saves of
@@ -90,6 +132,7 @@ fn versions(
     title: &str,
     limit: usize,
     changes: &dyn Fn(&str, &str) -> Vec<String>,
+    reader: For,
 ) -> anyhow::Result<String> {
     let found = log_of(history, file, limit + 1);
     if found.log.is_empty() {
@@ -112,6 +155,9 @@ fn versions(
     };
     let entries: Vec<(Entry, Vec<String>)> =
         found.log.iter().take(limit).enumerate().map(|(ix, entry)| (entry.clone(), changed(ix))).collect();
+    if reader == For::Person {
+        return Ok(shown(title, found.count, &entries));
+    }
     let mut out = format!("# The history of {title}: {} versions, newest first\n", found.count);
     if let Some(note) = moved_note(history, file) {
         out.push_str(&note);
@@ -137,13 +183,43 @@ fn moved_note(history: &History, file: &str) -> Option<String> {
 }
 
 /// The last saves of `history`, whatever they changed.
-fn saves(history: &History, title: &str, limit: usize) -> anyhow::Result<String> {
+fn saves(
+    history: &History,
+    title: &str,
+    limit: usize,
+    reader: For,
+    name: &dyn Fn(&str) -> Option<String>,
+) -> anyhow::Result<String> {
     let log = history.log(0, limit)?;
     if log.is_empty() {
         return Ok(format!("{title} has no history yet."));
     }
     let entries: Vec<(Entry, Vec<(char, String)>)> =
         log.into_iter().map(|Commit { entry, files }| (entry, files)).collect();
+    if reader == For::Person {
+        let mut out = format!("**The last changes to {title}**\n\n");
+        for run in entries.chunk_by(|(new, _), (old, _)| same_answer(new, old)) {
+            let first = &run[run.len() - 1].0;
+            let mut names: Vec<String> = Vec::new();
+            for (_, file) in run.iter().flat_map(|(_, files)| files) {
+                if let Some(name) = name(file).filter(|name| !names.contains(name)) {
+                    names.push(name);
+                }
+            }
+            let what = if names.is_empty() { "other files".to_owned() } else { super::some_of(&names, FILES) };
+            let asked = match &first.who {
+                Who::ViaAgent { mark, .. } if !mark.prompt.is_empty() => format!(", by the agent: “{}”", mark.prompt),
+                Who::ViaAgent { .. } => ", by the agent".to_owned(),
+                _ => String::new(),
+            };
+            let who = match &first.who {
+                Who::ViaAgent { by, .. } => by.label(),
+                who => who.label(),
+            };
+            let _ = writeln!(out, "- {}. {who}{asked}\n  - {what}", at(first.time));
+        }
+        return Ok(out);
+    }
     let list = told(&entries, |_, files| {
         let names: Vec<String> = files.iter().take(FILES).map(|(status, file)| format!("{status} {file}")).collect();
         let more = files.len().saturating_sub(FILES);
@@ -158,14 +234,17 @@ fn limit(args: &Value) -> usize {
 }
 
 /// Of the set at `root`: `file`, relative to it, or everything.
-pub(super) fn set(root: &Path, file: Option<(String, String)>, args: &Value) -> anyhow::Result<String> {
+pub(super) fn set(root: &Path, file: Option<(String, String)>, args: &Value, reader: For) -> anyhow::Result<String> {
     let history = History::open_existing(root).context("the set has no history yet")?;
-    let Some((file, title)) = file else { return saves(&history, "the set", limit(args)) };
+    let Some((file, title)) = file else {
+        let name = |file: &str| crate::agent::archiving::name_of(root, file);
+        return saves(&history, "the set", limit(args), reader, &name);
+    };
     let changes = |old: &str, new: &str| match file.ends_with(".toml") {
         true => crate::agent::actions::field_changes(old, new),
         false => crate::agent::lore::line_changes(old, new),
     };
-    versions(&history, &file, &title, limit(args), &changes)
+    versions(&history, &file, &title, limit(args), &changes, reader)
 }
 
 /// The history the deck `key` is in, and its file there.
@@ -178,13 +257,19 @@ pub(crate) fn of_deck(library: &Library, key: &str) -> anyhow::Result<(History, 
 }
 
 /// Of the Play library: a deck, or the open (or named) collection.
-pub(super) fn library(root: &Path, folder: Option<&str>, args: &Value) -> anyhow::Result<String> {
+pub(super) fn library(root: &Path, folder: Option<&str>, args: &Value, reader: For) -> anyhow::Result<String> {
     let library = Library::at(root);
     let play = PlayContext::of_library(&library, folder)?;
     if let Some(name) = str_arg(args, "of") {
         let key = crate::agent::play::reading::key_of(&play, name)?;
         let (history, file) = of_deck(&library, &key)?;
-        return versions(&history, &file, &play.key_name(&key), limit(args), &crate::agent::play::written::changed);
+        let title = play.key_name(&key);
+        if reader == For::Person {
+            let pool = crate::agent::play::reading::drawn(&play, &key)?.pool;
+            let changes = |old: &str, new: &str| crate::agent::play::written::changed_in(old, new, &pool);
+            return versions(&history, &file, &title, limit(args), &changes, reader);
+        }
+        return versions(&history, &file, &title, limit(args), &crate::agent::play::written::changed, reader);
     }
     let named = str_arg(args, "collection");
     let wanted = |own: &&card::play::Collection| match named {
@@ -201,7 +286,13 @@ pub(super) fn library(root: &Path, folder: Option<&str>, args: &Value) -> anyhow
                 let history = History::open_existing(&library.collection_dir(&collection.folder));
                 let title = format!("the collection {}", collection.name);
                 out.push(match history {
-                    Ok(history) => saves(&history, &title, limit(args))?,
+                    Ok(history) => {
+                        let name = |file: &str| {
+                            let key = card::play::key_of_rel(&format!("collections/{}/{file}", collection.folder))?;
+                            Some(play.key_name(&key).trim_end_matches(&format!(" in {}", collection.name)).to_owned())
+                        };
+                        saves(&history, &title, limit(args), reader, &name)?
+                    }
                     Err(_) => format!("{title} has no history yet."),
                 });
             }
@@ -239,6 +330,11 @@ pub(crate) fn version(history: &History, file: &str, asked: &str) -> anyhow::Res
     let asked = asked.trim().to_lowercase();
     if asked == "previous" {
         return log.into_iter().nth(1).context("it has no earlier version");
+    }
+    // Its number, from the first, as a person is told it.
+    if let Some(number) = asked.parse::<usize>().ok().filter(|_| asked.len() < 6) {
+        let at = log.len().checked_sub(number).filter(|_| number > 0);
+        return at.and_then(|at| log.into_iter().nth(at)).with_context(|| format!("it has no version {number}"));
     }
     let known = asked.len() >= 6 && asked.bytes().all(|b| b.is_ascii_hexdigit());
     let found = log.into_iter().find(|entry| known && entry.id.starts_with(&asked));

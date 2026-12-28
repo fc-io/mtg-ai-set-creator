@@ -32,7 +32,7 @@ fn in_one_deck_it_is_made_at_once_section_by_section() {
     let (_dir, library) = many();
     let context = context(&library, Some(BURN));
     let reply = answer(&context, json!({"type": "swap_card", "out": "ALP:bolt", "in": "BET:owl", "count": 3}));
-    assert!(reply.text.contains("Swapped Bolt for Night Owl in 1 deck."), "{}", reply.text);
+    assert!(reply.text.contains("Swapped Bolt of Alpha for Night Owl in 1 deck."), "{}", reply.text);
     apply(library.root(), reply.actions);
     assert_eq!(library.deck(BURN).unwrap().main, ["1 ALP:bolt", "3 BET:owl", "4 ALP:bear"]);
 }
@@ -45,14 +45,11 @@ fn over_many_decks_it_says_what_changes_where_and_waits_for_a_yes() {
     let asked = answer(&context, action.clone());
     assert!(asked.actions.is_empty() && asked.errors.is_empty(), "{asked:?}");
     let text = &asked.text;
-    assert!(
-        text.contains("Nothing is changed yet. Swapping Bolt (ALP:bolt) for Bolt (BET:bolt) in 2 decks:\n"),
-        "{text}"
-    );
-    assert!(text.contains("- Burn in ALP + BET: Main Deck: 4 Bolt → 4 Bolt\n"), "{text}");
+    assert!(text.contains("Nothing is changed yet. Swapping Bolt of Alpha for Bolt of Beta in 2 decks:\n"), "{text}");
+    assert!(text.contains("- Burn in ALP + BET: Main Deck: 4 Bolt of Alpha → 4 Bolt of Beta\n"), "{text}");
     // One more is room for: three are there.
     assert!(
-        text.contains("- Rush in ALP + BET: Main Deck: 1 Bolt → 1 Bolt; 3 Bolt stay, for 4 Bolt at the most"),
+        text.contains("- Rush in ALP + BET: Main Deck: 1 Bolt of Alpha → 1 Bolt of Beta; 3 Bolt of Alpha stay, for 4 Bolt of Beta at the most"),
         "{text}"
     );
     // A deck whose format lacks the card is left, and said.
@@ -64,9 +61,9 @@ fn over_many_decks_it_says_what_changes_where_and_waits_for_a_yes() {
     assert_eq!(question.decks, ["Burn in ALP + BET", "Rush in ALP + BET"]);
     context.play.as_mut().unwrap().swap = Some(question);
     let request = crate::agent::prompt::user_prompt(&context, &[], "yes");
-    assert!(request.contains("Whether to swap ALP:bolt for BET:bolt in 2 decks"), "{request}");
+    assert!(request.contains("Whether to swap Bolt of Alpha for Bolt of Beta in 2 decks"), "{request}");
     let yes = answer(&context, json!({"type": "swap_card", "confirmed": true}));
-    assert!(yes.text.contains("Swapped Bolt for Bolt in 2 decks."), "{}", yes.text);
+    assert!(yes.text.contains("Swapped Bolt of Alpha for Bolt of Beta in 2 decks."), "{}", yes.text);
     apply(library.root(), yes.actions);
     assert_eq!(library.deck(BURN).unwrap().main, ["4 BET:bolt", "4 ALP:bear"]);
     let rush = library.deck("ALP + BET/Rush").unwrap();
@@ -98,13 +95,22 @@ fn what_cant_be_swapped_is_said() {
 fn a_swap_is_suggested_by_role_within_the_format() {
     let (_dir, library) = many();
     let play = context(&library, Some(BURN)).play.unwrap();
-    let text = suggestions(&play, "Burn", "ALP:bolt", false, 10).unwrap();
+    let text = suggestions(&play, "Burn", "ALP:bolt", false, 10, For::Model).unwrap();
     assert!(text.contains("Bolt is removal (") && text.contains("- BET:bolt | Bolt {1}{R}"), "{text}");
     assert!(!text.contains("GAM:wyrm") && !text.contains("- ALP:bear"), "{text}");
     assert!(text.contains("Also in: Rush in ALP + BET, Wyrms in Big."), "{text}");
-    let cheaper = suggestions(&play, "Rush", "BET:bolt", true, 10).unwrap();
+    let shown = suggestions(&play, "Burn", "ALP:bolt", false, 10, For::Person).unwrap();
+    assert!(
+        shown.starts_with("Looked in ALP + BET for red cards that do the same as Bolt of Alpha (removal)."),
+        "{shown}"
+    );
+    assert!(shown.contains("**These could take its place:**\n\n- **Bolt of Beta** {1}{R}: removal"), "{shown}");
+    let none = suggestions(&play, "Wyrms", "Old Wyrm", false, 10, For::Person).unwrap();
+    assert!(none.contains("**There are no others.**") && none.starts_with("Looked in Big for green cards"), "{none}");
+    crate::agent::tools::tests::assert_for_a_person(&shown);
+    let cheaper = suggestions(&play, "Rush", "BET:bolt", true, 10, For::Model).unwrap();
     assert!(cheaper.contains("- ALP:bolt | Bolt {R}") && cheaper.contains("; the deck has 4"), "{cheaper}");
-    assert!(suggestions(&play, "Burn", "Mountain", false, 10).is_err());
+    assert!(suggestions(&play, "Burn", "Mountain", false, 10, For::Model).is_err());
     let words = |text: &str| request(&play, text).unwrap();
     assert_eq!(words("Swap Bolt for Bear in all my decks.")["decks"], "all");
     assert_eq!(words("byt Bolt mot Bear i alla lekar")["in"], "Bear");

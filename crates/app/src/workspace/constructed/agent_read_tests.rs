@@ -46,11 +46,16 @@ fn typed_questions_read_any_deck_and_change_nothing(cx: &mut TestAppContext) {
 
     say(&view, "compare it with Bears", cx);
     let text = answered(&view, "compare it with Bears", cx);
-    assert!(text.contains("Owls in Both") && text.contains("Bears in ALP | 40 | 0 | 36 | 4 | 0 | 2.00"), "{text}");
+    assert!(
+        text.contains("| | Owls | Bears |")
+            && text.contains("| Cards | 4 | 40 |")
+            && text.contains("**Only in Bears:** 4 Bear"),
+        "{text}"
+    );
     say(&view, "odds of two lands by turn two on the play in Bears", cx);
     let text = answered(&view, "odds of two lands by turn two on the play in Bears", cx);
     // One land or none of 8 cards can't be: only four cards aren't lands.
-    assert!(text.contains("by turn 2: on the play (8 cards) 100%") && !text.contains("on the draw"), "{text}");
+    assert!(text.starts_with("**By turn 2: 100% on the play**") && !text.contains("on the draw"), "{text}");
     say(&view, "draw 2 hands of Bears", cx);
     let text = answered(&view, "draw 2 hands of Bears", cx);
     assert!(text.contains("2 opening hands") && text.contains("Forest"), "{text}");
@@ -79,7 +84,7 @@ fn a_reply_to_a_review_is_posted_undone_and_redone(cx: &mut TestAppContext) {
     settle(cx);
     say(&view, "show the comments", cx);
     let text = answered(&view, "show the comments", cx);
-    assert!(text.contains("The review of Owls in Both (flagged for review)") && text.contains("Hoot?"), "{text}");
+    assert!(text.contains("The review of Owls in Both** (flagged for review)") && text.contains("Hoot?"), "{text}");
 
     say(&view, "reply: Four owls are enough", cx);
     let says = || library.deck_thread("Both/Owls").iter().map(|c| (c.author(), c.text.clone())).collect::<Vec<_>>();
@@ -179,14 +184,16 @@ fn a_decks_history_is_explained_and_an_earlier_version_restored(cx: &mut TestApp
     assert_ne!(before, later);
     say(&view, "what changed here?", cx);
     let text = answered(&view, "what changed here?", cx);
-    assert!(text.contains("The history of Fast/Owls in Both"), "{text}");
-    assert!(text.contains("asked “add 2 Bear; move it to the folder Fast”, one answer in 2 saves:"), "{text}");
-    assert!(text.contains("Main Deck: ALP:bear none → 2"), "{text}");
+    assert!(text.contains("**Fast/Owls in Both: 3 versions**"), "{text}");
+    assert!(
+        text.contains("**Version 2–3**") && text.contains("by the agent: “add 2 Bear; move it to the folder Fast”"),
+        "{text}"
+    );
+    assert!(text.contains("Main Deck: Bear none → 2"), "{text}");
     // The move is the newest save, the two bears the one before it.
     say(&view, "restore the previous version", cx);
     assert!(answered(&view, "restore the previous version", cx).contains("already"));
-    let first = text.lines().rev().find_map(|line| line.trim().strip_prefix("- version ")).unwrap();
-    let ask = format!("restore version {}", &first[..10]);
+    let ask = "restore version 1".to_owned();
     say(&view, &ask, cx);
     let text = answered(&view, &ask, cx);
     assert!(text.contains("Owls is as it was ") && text.contains("as a new save"), "{text}");

@@ -5,7 +5,8 @@
 use serde_json::{Value, json};
 
 use super::PlayContext;
-use crate::agent::tools::calls::{Scope, call_in};
+use crate::agent::tools::For;
+use crate::agent::tools::calls::{Scope, told};
 
 /// `word` as a count: "2", "two", "två".
 pub(super) fn count(word: &str) -> Option<usize> {
@@ -149,5 +150,5 @@ fn want(text: &str) -> Value {
 pub fn answer(play: &PlayContext, message: &str) -> Option<anyhow::Result<String>> {
     let (tool, args) = request(play, message)?;
     let scope = Scope::Collection { library: play.root.clone(), folder: play.collection.clone() };
-    Some(call_in(&scope, tool, &args))
+    Some(told(&scope, tool, &args, For::Person))
 }

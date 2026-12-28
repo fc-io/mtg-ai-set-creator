@@ -13,10 +13,10 @@ fn a_reply_is_the_open_cards_comment_in_both_languages() {
         assert_eq!((&edit.step, edit.title.as_str()), (&step, "Alpha"));
     }
     let thread = answer(&context, "Show the comments").unwrap().text;
-    assert!(thread.contains("# The review of Alpha (alpha.toml) (flagged for review)"), "{thread}");
-    assert!(thread.contains("- @anna at 2026-12-06T12:00:00Z: Too strong at {2}{W}?"), "{thread}");
+    assert!(thread.contains("**The review of Alpha** (flagged for review)"), "{thread}");
+    assert!(thread.contains("- **@anna**, Dec 6, 2026: Too strong at {2}{W}?"), "{thread}");
     let all = answer(&context, "vilka kort har kommentarer?").unwrap().text;
-    assert!(all.starts_with("- Alpha (alpha.toml): FLAGGED, 2 comments. Last: ") && !all.contains("Beta"), "{all}");
+    assert!(all.starts_with("- Alpha: flagged for review, 2 comments. Last: ") && !all.contains("Beta"), "{all}");
     assert!(answer(&context, "make it blue").is_none());
     drop(dir);
 }
@@ -25,9 +25,9 @@ fn a_reply_is_the_open_cards_comment_in_both_languages() {
 fn lints_are_counted_and_fixed_in_the_stubs_words() {
     let (dir, context) = crate::agent::set_lints::tests::set();
     let all = answer(&context, "list the lints").unwrap().text;
-    assert!(all.contains("| etb-wording | warn | 2 | 2 | Bolt, Drake |"), "{all}");
+    assert!(all.contains("- **etb-wording** (2): Bolt, Drake"), "{all}");
     let one = answer(&context, "list etb-wording").unwrap().text;
-    assert!(one.contains("- drake.toml: etb-wording ") && !one.contains("type-line-hyphen"), "{one}");
+    assert!(one.contains("  - Drake: ") && !one.contains("type-line-hyphen"), "{one}");
     for (message, cards) in [("Fix the lints.", 2), ("rätta alla lintfel", 2), ("fix etb-wording on this card", 1)] {
         let reply = answer(&context, message).unwrap();
         let [AgentAction::Step(edit)] = reply.actions.as_slice() else { panic!("{message}: {:?}", reply.actions) };
@@ -66,5 +66,39 @@ fn goals_and_settings_change_in_the_stubs_words() {
         assert!(change.summary[0].starts_with(line), "{message}: {:?}", change.summary);
     }
     assert!(answer(&context, "aim for the stars").is_none());
+    drop(dir);
+}
+
+/// Nothing a person reads has a file, a key or a version's id in it.
+#[test]
+fn a_person_reads_names_not_files() {
+    let (dir, context) = crate::agent::set_lints::tests::set();
+    let history = card::history::History::open(&context.root).unwrap();
+    history.commit("Start").unwrap();
+    let path = context.root.join("card/bolt.toml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, text.replace("{1}{R}", "{R}")).unwrap();
+    history.commit("Cheaper").unwrap();
+    for message in [
+        "list the lints",
+        "list etb-wording",
+        "fix the lints",
+        "compare the set with Zendikar",
+        "show the comments",
+        "which cards have comments",
+        "what changed here",
+        "what changed in the set",
+        "restore the previous version",
+        "restore version 1",
+        "aim for 77 commons",
+        "archive Bolt",
+    ] {
+        let reply = answer(&context, message).expect(message);
+        assert_eq!(reply.errors, Vec::<String>::new(), "{message}");
+        crate::agent::tools::tests::assert_for_a_person(&reply.text);
+    }
+    let text = answer(&context, "what changed here").unwrap().text;
+    assert!(text.starts_with("**Bolt: 2 versions**\n\n- **Version 2**, "), "{text}");
+    assert!(text.contains("  - mana cost: {1}{R} → {R}"), "{text}");
     drop(dir);
 }
