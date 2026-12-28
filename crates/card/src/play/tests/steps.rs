@@ -220,3 +220,28 @@ fn a_collection_is_renamed_as_the_app_does_it() {
     library.undo(&done[2..]);
     assert_eq!(files(&library), by_hand);
 }
+
+#[test]
+fn a_deleted_deck_and_folder_come_back_and_go_again() {
+    let (_dir, library) = red_and_blue();
+    let all = keys(&library);
+    let burn = library.delete_deck("Red/Burn").unwrap();
+    let aggro = library.archive_folder("Red/Aggro").unwrap().unwrap();
+    let entries = library.deleted_decks();
+    let folder = |id: &str| super::super::deleted_folder(entries.iter().find(|entry| entry.id == id).unwrap());
+    assert_eq!((folder(&burn), folder(&aggro)), (None, Some("Red/Aggro".into())));
+    let restore = |id: &str| PlayChange::RestoreDeck { id: id.into() };
+    let done = library.apply(&[restore(&burn), restore(&aggro)]).unwrap();
+    assert_eq!(keys(&library), all);
+    assert_eq!(library.deck_thread("Red/Burn").len(), 1, "with its comment");
+    there_and_back(&library, &done, &[], &all);
+    let halted = library.apply(&[restore("20200101-000000-1")]).unwrap_err();
+    assert!(halted.done.is_empty() && format!("{:#}", halted.error).contains("isn't in the archive"));
+    // Its folder with another deck by now stays.
+    library.undo(&done);
+    let id = library.deleted_decks().into_iter().find(|e| super::super::deleted_folder(e).is_some()).unwrap().id;
+    let done = library.apply(&[restore(&id)]).unwrap();
+    library.new_deck_in("Red", "Aggro", "More").unwrap();
+    let (undone, left) = library.undo(&done);
+    assert!(undone.is_empty() && left[0].contains("has other decks by now"), "{left:?}");
+}

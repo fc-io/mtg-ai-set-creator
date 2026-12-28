@@ -229,6 +229,12 @@ impl Workspace {
                         .map_err(|halted| halted.error)?;
                     self.follow_play(&done, window, cx);
                     self.sync_history(cx);
+                    self.show_made(&done, window, cx);
+                    if let [Done::Restored { keys, folder }] = done.as_slice() {
+                        let key = folder.as_ref().unwrap_or(&keys[0]);
+                        let (name, place) = (self.row_name(key, folder.is_some()), card::play::folder_of(key));
+                        run.told.said.push(format!("Restored {name} to {}.", self.folder_name(&place)));
+                    }
                     Ok(done)
                 }
             }

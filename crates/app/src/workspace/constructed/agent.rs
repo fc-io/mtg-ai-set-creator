@@ -151,7 +151,8 @@ impl Workspace {
             PlayChange::NewDeck { .. }
             | PlayChange::NewCollection { .. }
             | PlayChange::NewFolder { .. }
-            | PlayChange::RemoveFolder { .. } => false,
+            | PlayChange::RemoveFolder { .. }
+            | PlayChange::RestoreDeck { .. } => false,
         };
         for tab in self.all_items().filter_map(TabItem::as_card).cloned().collect::<Vec<_>>() {
             let path = tab.read(cx).path().to_path_buf();
@@ -291,6 +292,7 @@ impl Workspace {
                     self.open_folders_of(key);
                     self.expanded.insert(self.root(cx).join(folder_rel(key)));
                 }
+                Done::Restored { keys, .. } => keys.iter().for_each(|key| self.open_folders_of(key)),
                 Done::FolderRenamed { from, to } => {
                     self.folder_moved(&card::play::Moved { from: from.clone(), to: to.clone() }, cx)
                 }
@@ -314,7 +316,11 @@ impl Workspace {
             _ => None,
         });
         let files: Vec<&str> = files.collect();
-        if let Some(key) = files.iter().find_map(|file| key_of_rel(file)) {
+        let back = done.iter().find_map(|done| match done {
+            Done::Restored { keys, .. } => keys.first().cloned(),
+            _ => None,
+        });
+        if let Some(key) = files.iter().find_map(|file| key_of_rel(file)).or(back) {
             self.open_deck(&key, window, cx);
         } else if let Some(folder) = files.iter().find_map(|file| collection_of_rel(file)) {
             self.open_format_cards(folder, window, cx);

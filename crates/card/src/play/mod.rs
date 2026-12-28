@@ -90,7 +90,7 @@ pub use repos::{Busy, busy, place};
 pub use reviews::{deck_of_comment, thread_folder};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
-pub use steps::Names;
+pub use steps::{Names, deleted_folder};
 pub use transfer::{How, Transferred};
 
 /// One commit at a time in this process: the UI may commit from several

@@ -12,6 +12,7 @@
 //! [`super::AgentAction`]s are never read here, and refused by the workspace.
 
 pub mod check;
+pub mod deleted;
 pub mod desk;
 pub mod flagged;
 pub mod moving;
@@ -72,6 +73,7 @@ The actions:
 - {"type": "create_folder", "folder": "Aggro/Red", "collection": "SWE"}: a folder for decks. {"type": "rename_folder", "folder": "Aggro", "name": "Fast"}: its decks stay in it. {"type": "remove_folder", "folder": "Aggro"}: only one with nothing in it.
 - {"type": "rename_collection", "collection": "SWE", "name": "Sweden"}: for everyone, when it is shared.
 - {"type": "archive_deck", "deck": "Burn"}: into the archive, only when the player asks to delete or archive it.
+- {"type": "restore_deck", "name": "Burn"}: a deleted deck (or folder of them) back from the archive, where it was. When the archive has several of the name, the app asks the player which; add "collection" or "id" when they said. Change a restored deck in a later answer.
 - {"type": "create_collection", "sets": ["SWE", "NOR"], "name": "Northern"}: a new collection whose format is these sets, by code; without a name it is called after them.
 - {"type": "set_format_sets", "collection": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the sets of the collection's format from now on.
 
@@ -306,6 +308,10 @@ pub fn sections(play: &PlayContext, message: &str) -> Vec<Section> {
         out.push(Section::new("cards", "The format's cards", card_list(play)).priority(SetMap).smaller(smaller));
         let relevant = relevant_text(play, &set, message);
         out.push(Section::new("relevant", "The cards for this request", relevant).per_message().priority(LorePages));
+    }
+    let deleted = deleted::facts(&play.root, message);
+    if !deleted.is_empty() {
+        out.push(Section::new("deleted decks", "The deleted decks", deleted).per_message().priority(LorePages));
     }
     // Trimmable, unlike a set's open card: a deck may have hundreds of lines.
     let open = Section::new("open deck", "The open deck", open_text(play, true)).always();
@@ -570,6 +576,7 @@ pub fn label(change: &card::play::PlayChange) -> &'static str {
         RenameFolder { .. } => "Rename folder",
         RemoveFolder { .. } => "Remove folder",
         RenameCollection { .. } => "Rename collection",
+        RestoreDeck { .. } => "From the archive",
     }
 }
 

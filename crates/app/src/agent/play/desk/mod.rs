@@ -22,7 +22,8 @@ mod find;
 mod outcome;
 mod places;
 
-use find::list;
+pub(super) use find::list;
+pub(super) use outcome::change;
 pub use outcome::deck_changes;
 pub(super) use outcome::name_in;
 
@@ -30,9 +31,9 @@ use super::{PlayContext, PlayEdit, placing, sorting};
 use crate::agent::{AgentAction, AgentReply};
 
 /// A collection as the answer leaves it.
-struct CollectionDraft {
+pub(super) struct CollectionDraft {
     /// The folder the library has it in, or a new one is to get.
-    folder: String,
+    pub(super) folder: String,
     collection: Collection,
     before: Option<Collection>,
     changed: bool,
@@ -73,21 +74,21 @@ impl DeckDraft {
     }
 }
 
-struct Desk<'a> {
-    context: &'a PlayContext,
-    library: Library,
-    collections: Vec<CollectionDraft>,
+pub(super) struct Desk<'a> {
+    pub(super) context: &'a PlayContext,
+    pub(super) library: Library,
+    pub(super) collections: Vec<CollectionDraft>,
     /// The decks the answer has named so far.
     decks: Vec<DeckDraft>,
     /// Pools read for decks of other collections, by their sets' codes.
     pools: HashMap<Vec<String>, std::sync::Arc<Pool>>,
     /// What the answer asked for that is so already or can't be, a
     /// sentence each.
-    said: Vec<String>,
+    pub(super) said: Vec<String>,
     /// The folders of decks, as the answer leaves them.
     dirs: Vec<places::Dir>,
     /// What moves decks and folders, in the answer's order.
-    steps: Vec<PlayEdit>,
+    pub(super) steps: Vec<PlayEdit>,
 }
 
 /// Reads `actions` into `reply`: its [`AgentAction::Play`]s and errors.
@@ -130,7 +131,7 @@ fn collection_named(action: &Value) -> Option<&str> {
     text_of(action, "collection").or_else(|| text_of(action, "format"))
 }
 
-fn text_of<'v>(action: &'v Value, key: &str) -> Option<&'v str> {
+pub(super) fn text_of<'v>(action: &'v Value, key: &str) -> Option<&'v str> {
     action.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty())
 }
 
@@ -316,6 +317,7 @@ impl Desk<'_> {
             "rename_folder" => self.rename_folder(action),
             "remove_folder" | "delete_folder" => self.remove_folder(action),
             "rename_collection" => self.rename_collection(action),
+            "restore_deck" => self.restore_deck(action),
             "archive_deck" => {
                 let at = self.deck(action)?;
                 self.decks[at].archived = true;

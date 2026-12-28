@@ -83,7 +83,11 @@ impl Desk<'_> {
     }
 }
 
-pub(super) fn change(field: impl Into<String>, before: Option<String>, after: Option<String>) -> FieldChange {
+pub(in crate::agent::play) fn change(
+    field: impl Into<String>,
+    before: Option<String>,
+    after: Option<String>,
+) -> FieldChange {
     FieldChange { field: field.into(), before, after }
 }
 

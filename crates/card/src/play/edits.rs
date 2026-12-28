@@ -270,6 +270,9 @@ pub enum PlayChange {
     RenameFolder { key: String, name: String },
     /// The folder of decks `key` removed, when nothing is in it.
     RemoveFolder { key: String },
+    /// The archive's entry `id`, a deck or a folder of them, back
+    /// ([`Library::restore`]).
+    RestoreDeck { id: String },
     /// The collection in `folder` called `name`, and its folder after it, as
     /// [`Library::rename_collection`] does.
     RenameCollection { folder: String, name: String },
@@ -295,7 +298,8 @@ impl PlayChange {
             PlayChange::Transfer { .. }
             | PlayChange::NewFolder { .. }
             | PlayChange::RenameFolder { .. }
-            | PlayChange::RemoveFolder { .. } => 5,
+            | PlayChange::RemoveFolder { .. }
+            | PlayChange::RestoreDeck { .. } => 5,
             PlayChange::NewDeck { .. } => 6,
         }
     }
@@ -331,6 +335,13 @@ pub enum Done {
         key: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         filled: bool,
+    },
+    /// The decks `keys` are back from the archive; `folder`, the folder of
+    /// them they were archived as.
+    Restored {
+        keys: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<String>,
     },
     /// A folder of decks renamed, by its keys.
     FolderRenamed {
@@ -489,7 +500,8 @@ impl Library {
                 PlayChange::Transfer { .. }
                 | PlayChange::NewFolder { .. }
                 | PlayChange::RenameFolder { .. }
-                | PlayChange::RemoveFolder { .. } => self.check_step(change, &new_collections)?,
+                | PlayChange::RemoveFolder { .. }
+                | PlayChange::RestoreDeck { .. } => self.check_step(change, &new_collections)?,
             }
         }
         Ok(())
@@ -564,7 +576,8 @@ impl Library {
             PlayChange::Transfer { .. }
             | PlayChange::NewFolder { .. }
             | PlayChange::RenameFolder { .. }
-            | PlayChange::RemoveFolder { .. } => done.extend(self.make_step(change, names)?),
+            | PlayChange::RemoveFolder { .. }
+            | PlayChange::RestoreDeck { .. } => done.extend(self.make_step(change, names)?),
         }
         Ok(())
     }
@@ -697,9 +710,11 @@ impl Library {
                 }
                 Ok(Done::Created { file: target })
             }
-            Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderRenamed { .. } | Done::FolderGone { .. } => {
-                self.undo_step(done)
-            }
+            Done::Transferred(_)
+            | Done::FolderMade { .. }
+            | Done::FolderRenamed { .. }
+            | Done::FolderGone { .. }
+            | Done::Restored { .. } => self.undo_step(done),
         }
     }
 }

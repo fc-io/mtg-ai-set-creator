@@ -311,3 +311,33 @@ fn suggested_lands_are_what_the_button_gives(cx: &mut TestAppContext) {
     ask(&view, "suggest lands for Owls to 40 cards", cx);
     assert_eq!(library.deck("Both/Owls").unwrap().main_count(), 40);
 }
+
+/// Found by its name, asked about when two fit, shown once it is back; Undo
+/// puts it in the archive again.
+#[gpui_kit::test]
+fn a_deleted_deck_comes_back_when_asked_for(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    library.new_deck("Both", "Burn").unwrap();
+    library.delete_deck("Both/Burn").unwrap();
+    library.delete_deck("ALP/Burn").unwrap();
+    library.delete_deck("Both/Owls").unwrap();
+    let (view, cx) = opened(&library, "ALP/Aggro/Rush", cx);
+    ask(&view, "återställ Owls", cx);
+    assert_eq!(active(&view, cx), "Both/decks/Owls.toml");
+    assert!(last(&view, cx).contains("Restored Owls to Both."), "{}", last(&view, cx));
+    press_button("undo", cx);
+    assert!(library.deck("Both/Owls").is_err() && library.deleted_decks().len() == 3);
+    press_button("redo", cx);
+    assert!(library.deck("Both/Owls").is_ok() && library.deleted_decks().len() == 2);
+    ask(&view, "restore the deck Burn", cx);
+    let said = chat(&view, cx);
+    assert!(
+        said.contains("The archive has 2 called Burn. Which one?") && said.contains("- from ALP, deleted"),
+        "{said}"
+    );
+    assert_eq!(library.deleted_decks().len(), 2, "nothing before it is said which");
+    ask(&view, "restore Burn from ALP; move Rush to Both", cx);
+    assert!(library.deck("ALP/Burn").is_ok() && library.deck("Both/Rush").is_ok(), "{}", last(&view, cx));
+    press_button("undo", cx);
+    assert!(library.deck("ALP/Burn").is_err() && library.deck("ALP/Aggro/Rush").is_ok());
+}

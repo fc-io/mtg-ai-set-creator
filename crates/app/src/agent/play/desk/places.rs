@@ -9,8 +9,7 @@ use card::decks::{base_of, dir_of, in_dir};
 use card::play::{How, PlayChange, deck_key, is_folder_name, is_in, rekey, split_key};
 use serde_json::Value;
 
-use super::outcome::change;
-use super::{DeckFile, Desk, collection_named, text_of};
+use super::{DeckFile, Desk, change, collection_named, text_of};
 use crate::agent::play::{PLACE, PlayEdit};
 use crate::agent::review::FieldChange;
 
@@ -30,7 +29,13 @@ fn same(a: &str, b: &str) -> bool {
 
 impl Desk<'_> {
     /// A step of its own, for the list of changes.
-    pub(super) fn step(&mut self, change: PlayChange, title: &str, file: String, changes: Vec<FieldChange>) {
+    pub(in crate::agent::play) fn step(
+        &mut self,
+        change: PlayChange,
+        title: &str,
+        file: String,
+        changes: Vec<FieldChange>,
+    ) {
         self.steps.push(PlayEdit { change, title: title.to_owned(), file, changes, refused: Vec::new() });
     }
 

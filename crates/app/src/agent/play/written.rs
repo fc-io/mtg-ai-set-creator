@@ -44,6 +44,13 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
         Done::FolderMade { key, .. } => {
             Applied { play: Some(Box::new(done.clone())), ..Applied::new("Made", at(&folder_rel(key))) }
         }
+        Done::Restored { keys, folder } => {
+            let rel = match folder {
+                Some(folder) => folder_rel(folder),
+                None => keys.first().map(|key| deck_rel(key)).unwrap_or_default(),
+            };
+            Applied { play: Some(Box::new(done.clone())), ..Applied::new("Restored", at(&rel)) }
+        }
         Done::FolderRenamed { from, to } => {
             let mut chip = Applied::new("Renamed", at(&folder_rel(to)));
             chip.moved = vec![(at(&folder_rel(from)), at(&folder_rel(to)))];
@@ -113,7 +120,11 @@ pub fn back_of(root: &Path, chip: &Applied, did: &Done) -> Option<Back> {
         Done::Archived { entry, .. } => Some(Back::Entry(entry.clone())),
         // Only at its own place: beside another deck it is another one.
         // Above: each has what it did.
-        Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderRenamed { .. } | Done::FolderGone { .. } => None,
+        Done::Transferred(_)
+        | Done::FolderMade { .. }
+        | Done::FolderRenamed { .. }
+        | Done::FolderGone { .. }
+        | Done::Restored { .. } => None,
         Done::Created { file } => {
             let path = root.join(file);
             (path == chip.path).then(|| std::fs::read_to_string(path).ok().map(Back::File)).flatten()

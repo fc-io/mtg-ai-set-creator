@@ -7,12 +7,13 @@
 //! A change names everything as it was before the answer; [`Names`] says
 //! where that is by the time it is made.
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 
 use super::collections::{COLLECTIONS_DIR, deck_rel, key_of_rel, split_key};
 use super::edits::{Done, PlayChange};
 use super::folders::{folder_of, folder_rel, is_in, rekey, shown};
 use super::{How, Library};
+use crate::archive::Entry;
 use crate::attribution::AgentMark;
 use crate::decks as files;
 
@@ -73,6 +74,17 @@ impl Names {
     }
 }
 
+/// The folder of decks `entry` is, by its key; `None` for a deck's.
+pub fn deleted_folder(entry: &Entry) -> Option<String> {
+    // "Aggro (2 decks)", as `Library::archive_folder` calls it.
+    let (path, count) = entry.card.as_deref()?.rsplit_once(" (")?;
+    let decks = count.strip_suffix(" decks)").or_else(|| count.strip_suffix(" deck)"))?;
+    decks.parse::<usize>().ok()?;
+    let (collection, stem) = key_of_rel(&entry.original)
+        .and_then(|key| split_key(&key).map(|(folder, stem)| (folder.to_owned(), stem.to_owned())))?;
+    stem.strip_prefix(path).is_some_and(|rest| rest.starts_with('/')).then(|| super::deck_key(&collection, path))
+}
+
 impl PlayChange {
     /// Whether it records itself in the history, a step of its own.
     pub fn is_step(&self) -> bool {
@@ -82,6 +94,7 @@ impl PlayChange {
                 | PlayChange::NewFolder { .. }
                 | PlayChange::RenameFolder { .. }
                 | PlayChange::RemoveFolder { .. }
+                | PlayChange::RestoreDeck { .. }
         )
     }
 }
@@ -127,6 +140,7 @@ impl Library {
                 ensure!(super::is_folder_name(name.trim()), "“{name}” isn't a folder name");
                 there(key)
             }
+            PlayChange::RestoreDeck { id } => self.deleted(id).map(drop),
             _ => Ok(()),
         }
     }
@@ -165,8 +179,20 @@ impl Library {
                 ensure!(self.is_empty_folder(&key)?, "the folder {} isn't empty, so it stays", shown(&key));
                 self.folder_gone(&key).map(Some)
             }
+            PlayChange::RestoreDeck { id } => {
+                let folder = deleted_folder(&self.deleted(id)?);
+                let keys = self.restore(id)?.keys;
+                ensure!(!keys.is_empty(), "no deck was in it");
+                Ok(Some(Done::Restored { keys, folder }))
+            }
             _ => bail!("that isn't a step of its own"),
         }
+    }
+
+    /// The deck, or folder of them, in the archive as `id`.
+    fn deleted(&self, id: &str) -> Result<Entry> {
+        let entry = self.deleted_decks().into_iter().find(|entry| entry.id == id);
+        entry.context("That deck isn't in the archive any more")
     }
 
     /// Whether the folder `key` holds no file and no other folder.
@@ -197,6 +223,16 @@ impl Library {
                 ensure!(there, "The folder {} isn't there any more", shown(key));
                 ensure!(self.is_empty_folder(key)?, "The folder {} isn't empty by now, so it stays", shown(key));
                 self.folder_gone(key)
+            }
+            Done::Restored { keys, folder: None } => {
+                let [key] = keys.as_slice() else { bail!("those decks weren't restored as one") };
+                self.archive_own(&deck_rel(key))
+            }
+            Done::Restored { keys, folder: Some(folder) } => {
+                let now = self.decks_in(folder, true);
+                let same = now.len() == keys.len() && keys.iter().all(|key| now.contains(key));
+                ensure!(same, "The folder {} has other decks by now, so it stays", shown(folder));
+                self.folder_gone(folder)
             }
             Done::FolderRenamed { from, to } => {
                 let name = files::base_of(split_key(from).map_or("", |(_, dir)| dir));

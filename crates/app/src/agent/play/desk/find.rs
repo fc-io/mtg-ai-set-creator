@@ -11,7 +11,7 @@ use crate::agent::play::Listed;
 
 impl Desk<'_> {
     /// The collection called `name` (or in that folder), else the open one.
-    pub(super) fn collection(&self, name: Option<&str>) -> anyhow::Result<usize> {
+    pub(in crate::agent::play) fn collection(&self, name: Option<&str>) -> anyhow::Result<usize> {
         let Some(name) = name else {
             let open = self.context.collection.as_deref();
             let found = self.collections.iter().position(|draft| Some(draft.folder.as_str()) == open);
@@ -250,7 +250,7 @@ fn close_names(pool: &Pool, collection: &Collection, name: &str) -> Vec<String> 
     scored.into_iter().take(3).map(|(_, name)| name).collect()
 }
 
-pub(super) fn list(names: &[&str]) -> String {
+pub(in crate::agent::play) fn list(names: &[&str]) -> String {
     match names {
         [] => "none".into(),
         names if names.len() > 20 => format!("{}, and {} more", names[..20].join(", "), names.len() - 20),
