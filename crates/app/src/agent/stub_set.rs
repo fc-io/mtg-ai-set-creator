@@ -97,11 +97,10 @@ fn settings(context: &AgentContext, text: &str) -> Option<AgentReply> {
         json!({"type": "update_set", "description": text})
     } else if let Some(name) = after(bare, &["name the set ", "rename the set to ", "döp setet till "]) {
         json!({"type": "update_set", "name": name})
-    } else if let Some(rest) = after(bare, &["add the archetype ", "lägg till arketypen "]) {
+    } else {
+        let rest = after(bare, &["add the archetype ", "lägg till arketypen "])?;
         let (pair, name) = rest.split_once(' ').unwrap_or((rest, ""));
         json!({"type": "update_set", "archetypes": [{"pair": pair, "name": name}]})
-    } else {
-        return None;
     };
     Some(act(context, "Done.", vec![action]))
 }

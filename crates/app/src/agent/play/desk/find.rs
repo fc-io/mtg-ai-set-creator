@@ -125,6 +125,7 @@ impl Desk<'_> {
             touched: false,
             placed: Vec::new(),
             lands: None,
+            listed: None,
         });
         Ok(self.decks.len() - 1)
     }

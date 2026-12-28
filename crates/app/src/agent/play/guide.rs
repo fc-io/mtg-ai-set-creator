@@ -46,7 +46,7 @@ const UNSEEN: &str = "Of any other deck you see only its name and size, unless t
                       depends on what it holds, ask the player to open it, never guess.";
 
 /// How the actions that aren't used every day work.
-pub const TOPICS: [Topic; 3] = [
+pub const TOPICS: [Topic; 4] = [
     Topic {
         name: "places",
         about: "place_cards (cards in columns and rows of a section)",
@@ -65,6 +65,11 @@ Asked to put cards in places ("removal in column 3", "lands on the second row", 
 - {"type": "rename_collection", "collection": "SWE", "name": "Sweden"}: for everyone, when it is shared.
 - {"type": "set_format_sets", "collection": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the sets of the collection's format from now on.
 A deck or folder goes where it is told after the answer's other changes to its decks. A name taken there gets a number, and the app says so. When its new format lacks sets it needs, the app offers to add them. Moving decks out of a collection marked shared takes them from the others who share it, so the app asks the player before it does: write that the move waits for their answer to the app's question, never that it is made. The app writes under your answer what came of it."#,
+    },
+    Topic {
+        name: "import",
+        about: "deck_from_list (a deck of a list the player pastes)",
+        text: r#"{"type": "deck_from_list", "name": "Izzet Burn", "collection": "SWE", "folder": "Aggro"}: a new deck of the deck list in the player's message (Arena, Moxfield, Cockatrice or plain "4 Shock" lines), read and matched by the app as its Paste Deck List dialog does it. Don't copy the list or make the deck with create_deck: the app reads every line itself. Only a list pasted in an earlier message goes in "list", as it was. Cards no set of the format has are kept by name only, and the app writes under your answer which those are and which other set has them: adding a set is the player's choice. Several cards of one name are kept by name too until the player says which; then give it again with "choices": {"Bolt": "SWE:bolt"}, or put the card in with set_cards."#,
     },
     Topic {
         name: "review",

@@ -23,6 +23,7 @@ use serde_json::Value;
 
 mod find;
 mod outcome;
+pub mod pasted;
 mod places;
 
 pub(super) use find::list;
@@ -62,6 +63,8 @@ struct DeckDraft {
     placed: Vec<placing::Section>,
     /// The size its lands were suggested to.
     lands: Option<usize>,
+    /// The cards of the list it was made of.
+    listed: Option<usize>,
 }
 
 impl DeckDraft {
@@ -244,6 +247,7 @@ impl Desk<'_> {
     fn action(&mut self, kind: &str, action: &Value) -> anyhow::Result<()> {
         match kind {
             "create_deck" => self.create_deck(action),
+            "deck_from_list" => self.deck_from_list(action),
             "add_cards" | "remove_cards" | "set_cards" | "move_cards" => {
                 let at = self.deck(action)?;
                 let list = action.get("cards").or_else(|| action.get("card"));
@@ -590,6 +594,7 @@ impl Desk<'_> {
             touched: true,
             placed: Vec::new(),
             lands: None,
+            listed: None,
         });
         n
     }

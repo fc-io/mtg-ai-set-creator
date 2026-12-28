@@ -271,6 +271,12 @@ impl AgentPanel {
             });
         }
         let message = request.message;
+        if let Some(play) = context.play.as_mut() {
+            // A round and a repair go on with what the player last wrote.
+            let own = chat.messages.iter().rev().find(|message| message.role == Role::User);
+            let own = own.filter(|_| request.round || request.repair.is_some());
+            play.message = own.map_or_else(|| message.clone(), |own| own.sent.clone().unwrap_or(own.text.to_string()));
+        }
         // A job's round and a repair have no message of the user's in the chat.
         if !request.round && request.repair.is_none() {
             let mut user = Message::new(Role::User, request.shown.clone().unwrap_or_else(|| message.clone()));

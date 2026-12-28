@@ -2378,6 +2378,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | Action | Does |
 | --- | --- |
 | `create_deck` | A deck in a collection, whole: its main deck, sideboard, cards of interest, basic lands and notes; with a `folder` (`Aggro/Red`), in that [folder](play-mode.md#folders) of its decks, made if it is new |
+| `deck_from_list` | A deck of a list pasted in the message ([below](#decks)) |
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
@@ -2435,6 +2436,16 @@ Enter answers nothing (it may be meant for a message). Cancel leaves the
 deck, Copy makes a copy instead, and the line under the answer says which.
 The app closed meanwhile, nothing was moved. (`workspace/constructed/agent_run.rs`,
 `agent/panel/play_asks.rs`.)
+
+**A pasted list** ("make a deck of this list" with the list under it) is read by
+the app from your own message, not by the AI, as [Paste Deck List](play-mode.md#decks-from-and-to-other-programs)
+reads one (`card::deck_list`): the same formats, the same matching among the
+collection's sets. The text around the list is left out. A card no set of the
+format has stays in the deck by name, and the answer names it, with the set
+of yours that has it or a card of nearly that name; adding that set to the
+format is your choice. A name several cards share is kept by name until you say
+which. The check doesn't call such a deck too small or ask for its cards to be
+replaced. (`agent/play/desk/pasted.rs`.)
 
 **Finding things.** An action names a deck or collection by its name (a deck
 with its folder, `Aggro/Burn`, as the request lists it, when two of a

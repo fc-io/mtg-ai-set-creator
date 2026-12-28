@@ -94,3 +94,35 @@ fn a_reply_to_a_review_is_posted_undone_and_redone(cx: &mut TestAppContext) {
     assert_eq!(says().len(), 2);
     assert!(library.pending().unwrap().is_empty());
 }
+
+/// A list pasted under the request becomes a deck, what the format lacks
+/// said and kept by name, no repair round after it; Undo takes it away.
+#[gpui_kit::test]
+fn a_pasted_list_becomes_a_deck(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    let before = keys(&library);
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| {
+        this.right_open = true;
+        this.open_deck("Both/Owls", window, cx)
+    });
+    settle(cx);
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+        "Make a deck named Pasted of this list:\n4 Owl\n2 Nobody Knows\n20 Island".into(),
+    ));
+    view.update_in(cx, |this, window, cx| {
+        this.agent.clone().update(cx, |agent, cx| agent.focus(window, cx));
+    });
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-v enter" } else { "ctrl-v enter" });
+    settle(cx);
+    let text = answered(&view, "20 Island", cx);
+    assert!(text.contains("Pasted: 26 cards of the list."), "{text}");
+    assert!(text.contains("kept by name: Nobody Knows"), "{text}");
+    let deck = library.deck("Both/Pasted").unwrap();
+    assert_eq!((deck.main_count(), deck.basics.island, deck.name_only().len()), (26, 20, 1));
+    assert_eq!(active(&view, cx), "Both/decks/Pasted.toml", "shown, as any new deck");
+    press_button("undo", cx);
+    assert_eq!(keys(&library), before);
+    press_button("redo", cx);
+    assert!(library.deck("Both/Pasted").is_ok());
+}

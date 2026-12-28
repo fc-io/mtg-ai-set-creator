@@ -96,6 +96,9 @@ pub struct PlayContext {
     pub dirs: Vec<String>,
     /// The folders of the collections shared on GitHub.
     pub shared: BTreeSet<String>,
+    /// The player's own message, whose pasted deck list an answer may make a
+    /// deck of ([`desk::pasted`]).
+    pub message: String,
     /// The agent has no lookup tools, so what it could look up comes along
     /// when the message is about it.
     pub no_tools: bool,
