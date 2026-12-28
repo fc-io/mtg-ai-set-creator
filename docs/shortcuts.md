@@ -287,6 +287,9 @@ work as in a set, and:
 - In a section of a deck's preview, Space held and a drag, or a drag with the
   middle button, moves its cards along, and ⌘-scroll or a pinch zooms
   ([play-mode.md](play-mode.md#moving-around-in-a-section)).
+- `⇧Esc`: the section last clicked in fills the window, or goes back (View ▸
+  Expand Deck Area; also in Limited's deck builder); Escape goes back too
+  ([play-mode.md](play-mode.md#a-section-that-fills-the-window)).
 - H in a deck's preview: draw a sample hand of seven (again for a new
   one). Escape puts it away.
 - Enter or F2 on a deck or a collection in the sidebar: rename it; ⌘⌫ on a

@@ -185,6 +185,11 @@ pub struct DeckView {
     /// How many columns a row of each section held when last drawn, and how
     /// wide the section is, in points at 100%.
     across: HashMap<Part, (usize, f32)>,
+    /// How wide the cards of the page were when last drawn, in points.
+    card_width: Option<f32>,
+    /// What the window's status bar would say, while a section fills the
+    /// window and it is hidden; `true`: a problem.
+    said: Option<(String, bool)>,
     /// The card under the pointer, which has − and + and its popup.
     pointed: deck_sections::Pointed<Part, Slot>,
     /// Each section's pan and zoom.
@@ -389,6 +394,8 @@ impl DeckView {
             width: 0.,
             side: false,
             across: HashMap::new(),
+            card_width: None,
+            said: None,
             pointed: Default::default(),
             eyes: Default::default(),
             selecting: Default::default(),
@@ -440,6 +447,25 @@ impl DeckView {
     /// shows beside it.
     pub(crate) fn lay_out(&mut self, width: f32, side: bool) {
         (self.width, self.side) = (width, side);
+    }
+
+    /// Laid out for the whole window, `width` wide, one section filling it;
+    /// `said` is what the hidden status bar says.
+    pub(crate) fn lay_out_expanded(&mut self, width: f32, said: (String, bool)) {
+        self.lay_out(width, false);
+        self.said = Some(said);
+    }
+
+    /// Whether a section fills the window.
+    pub(crate) fn is_expanded(&self) -> bool {
+        self.eyes.expanded().is_some()
+    }
+
+    /// Back to the page.
+    pub(crate) fn collapse(&mut self, cx: &mut Context<Self>) {
+        if self.eyes.collapse() {
+            cx.notify();
+        }
     }
 
     /// Whether the open deck is flagged for review.
@@ -594,6 +620,7 @@ impl DeckView {
             return false;
         }
         self.open = None;
+        self.eyes.collapse();
         self.hand.clear();
         true
     }
@@ -719,10 +746,11 @@ impl DeckView {
         self.pool.iter().find(|c| c.card.name == name && card::stats::is_basic_land(c.card))
     }
 
-    fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         let m = keys.modifiers;
         match keys.key.as_str() {
+            "escape" if deck_sections::expand::escape(self, window, cx) => {}
             "escape" if !self.selecting.is_empty() => self.selecting.clear(),
             "escape" if !self.hand.is_empty() => self.hand.clear(),
             "delete" | "backspace" if !m.modified() && !self.selecting.is_empty() => {
@@ -738,7 +766,11 @@ impl DeckView {
                     self.error = Some(format!("{err:#}"));
                 }
             }
-            "h" if !m.modified() && self.open.is_some() => self.draw_seven(),
+            "h" if !m.modified() && self.open.is_some() => {
+                // The hand shows in the page.
+                self.eyes.collapse();
+                self.draw_seven()
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -807,7 +839,7 @@ impl Render for DeckView {
             .text_color(colors.text)
             .bg(colors.editor_background)
             .child(body)
-            .children(select::count_line(self, cx))
+            .children(select::count_line(self, cx).filter(|_| !(self.is_expanded() && cx.has_active_drag())))
     }
 }
 

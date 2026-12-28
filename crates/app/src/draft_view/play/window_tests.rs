@@ -12,7 +12,7 @@ use gpui_kit::{Modifiers, SharedString, TestAppContext, VisualTestContext, Windo
 use std::path::Path;
 
 /// A Sealed pool of the sample set in a window, its first 23 cards the deck.
-fn builder(cx: &mut TestAppContext, root: &Path) -> (WindowHandle<DraftView>, VisualTestContext) {
+pub(super) fn builder(cx: &mut TestAppContext, root: &Path) -> (WindowHandle<DraftView>, VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
@@ -37,16 +37,16 @@ fn builder(cx: &mut TestAppContext, root: &Path) -> (WindowHandle<DraftView>, Vi
     (window, vcx)
 }
 
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
 }
 
-fn draft(window: WindowHandle<DraftView>, cx: &mut VisualTestContext) -> Draft {
+pub(super) fn draft(window: WindowHandle<DraftView>, cx: &mut VisualTestContext) -> Draft {
     window.update(cx, |v, _, _| v.current.clone().unwrap()).unwrap()
 }
 
-fn tile(main: bool, slot: Slot) -> SharedString {
+pub(super) fn tile(main: bool, slot: Slot) -> SharedString {
     let name = match slot {
         Slot::Card(id) => id.to_string(),
         Slot::Basic(i) => format!("~basic/{i}"),
@@ -54,13 +54,17 @@ fn tile(main: bool, slot: Slot) -> SharedString {
     format!("deck-tile-{}-{name}", if main { "main" } else { "side" }).into()
 }
 
-fn click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) {
+pub(super) fn click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) {
     let id = id.into();
     cx.update(|window, cx| window.click(id, cx));
     draw(cx);
 }
 
-fn drag(cx: &mut VisualTestContext, from: impl Into<gpui_kit::ElementId>, to: impl Into<gpui_kit::ElementId>) {
+pub(super) fn drag(
+    cx: &mut VisualTestContext,
+    from: impl Into<gpui_kit::ElementId>,
+    to: impl Into<gpui_kit::ElementId>,
+) {
     let (from, to) = (from.into(), to.into());
     cx.update(|window, cx| window.drag_to(from, to, cx));
     draw(cx);

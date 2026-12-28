@@ -394,6 +394,7 @@ impl DeckView {
             }
             None if !file.exists() => {
                 open.gone = Some(Gone::Deleted);
+                self.eyes.collapse();
                 self.say(format!(
                     "{name} was deleted in another window or app. It stays deleted: Restore brings it back, \
                      and an edit here saves it again."

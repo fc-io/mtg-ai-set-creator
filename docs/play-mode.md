@@ -879,6 +879,33 @@ A deck opens in the normal view: pan and zoom are kept while its tab is
 open, not in its file, and undo doesn't take them back. Another sort starts
 in the normal view too.
 
+#### A section that fills the window
+
+The button with the arrows outward, beside **find**, **−** and **+**, makes a
+section fill the whole window under its title bar, over the sidebar, the tabs,
+the agent panel and, in a split, the other pane. `⇧Esc` (View ▸ **Expand Deck
+Area**, also in the command palette) does it for the section last clicked in,
+the main deck before any was. It works for every section here and for both of
+Limited's deck builder.
+
+- The deck's name and collection stand on a line over the section, and there
+  too is what the status bar would say. The section's own top row is as
+  always.
+- It starts with every card in sight, never larger than at 100%. Empty columns
+  and rows fill the rest, and a card can be dropped on any of them.
+- Everything works as in the page. While a card is dragged, the other sections
+  are drop spots along the lower edge, with how many cards they have: a card
+  let go there lands where that section puts it.
+- The button (its arrows now inward), `⇧Esc` or Escape goes back. Escape first
+  closes a menu or ends a drag, then selects none, then goes back.
+
+The page is then panned, zoomed and scrolled as it was before. None of this is
+in the deck's file, and undo doesn't know of it. It also goes back by itself
+when something else is to show: another tab or deck, the deck archived or
+deleted, the draft left, or a command on something that is out of sight (the
+sidebar, the search, the agent panel, a sample hand). Changes the agent makes
+to the deck show at once.
+
 #### Selecting several cards
 
 A click selects that copy, with a blue outline; `⌘`-click (Ctrl elsewhere)

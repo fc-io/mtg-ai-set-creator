@@ -67,7 +67,7 @@ fn look<V: Sections>(this: &WeakEntity<V>, seen: &Seen<V>, area: &Hitbox, window
     let Some(view) = this.upgrade() else { return };
     let (card, found) = {
         let v = view.read(cx);
-        let at = window.mouse_position() - v.scrolled().offset();
+        let at = window.mouse_position() - v.scroll().offset();
         // Not where a menu, a dialog or anything else lies over it.
         let on = |hitbox: &Hitbox| hitbox.should_handle_scroll(window);
         (seen.borrow().under(at, on(area), on), v.pointed().found.clone())
@@ -127,7 +127,7 @@ fn away<V: Sections>(this: &WeakEntity<V>, away: bool, cx: &App) {
 /// A child of a card drawn outside the sections, as big as the card, that
 /// notes where it is: copy `nth` of `slot` there.
 pub(crate) fn loose<V: Sections>(v: &V, slot: V::Slot, nth: usize) -> impl IntoElement {
-    let (seen, scroll) = (v.selecting().seen(), v.scrolled().clone());
+    let (seen, scroll) = (v.selecting().seen(), v.scroll().clone());
     let note = move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {
         seen.borrow_mut().loose.push((bounds - scroll.offset(), slot, nth));
     };

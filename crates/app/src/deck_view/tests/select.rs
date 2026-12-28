@@ -32,7 +32,7 @@ pub(super) fn press(cx: &mut VisualTestContext, keys: &str) {
 }
 
 /// The cards selected, as "main ALP:bolt 0".
-fn selected(window: WindowHandle<DeckView>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn selected(window: WindowHandle<DeckView>, cx: &mut VisualTestContext) -> Vec<String> {
     let group = window.update(cx, |v, _, _| v.group()).unwrap();
     let name = |slot: Slot| match slot {
         Slot::Card(key) => key,

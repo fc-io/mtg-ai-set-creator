@@ -88,6 +88,7 @@ impl Workspace {
                 }
             }
         }
+        let el = self.expand_action(self.back_to_the_page_first(el, cx), cx);
         self.flag_actions(self.github_actions(el, cx), cx)
             .on_action(cx.listener(|this, _: &NewCollection, window, cx| this.ask_new_collection(window, cx)))
             .on_action(cx.listener(|this, _: &NewDeck, window, cx| {

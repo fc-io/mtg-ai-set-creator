@@ -142,6 +142,15 @@ impl DeckView {
                 self.eyes.set(part(area)?, deck_sections::eye::Eye { pan: (x, y), zoom });
                 Ok(())
             }
+            // `fill-window=main`: the section fills the window, or goes back.
+            "fill-window" => {
+                let area = part(arg)?;
+                match self.eyes.expanded() == Some(area) {
+                    true => self.collapse(cx),
+                    false => self.eyes.expand(area),
+                }
+                Ok(())
+            }
             "hover" => {
                 let (area, _, _, slot, _) = self.stack_at(arg)?;
                 self.hover = Some(Shown::Stack(area, slot));

@@ -10,7 +10,20 @@ use gpui_kit::*;
 
 gpui_kit::assets::icon_assets!(
     Extra,
-    [Funnel, Pin, Lock, Columns2, Cog, Flag, MessagesSquare, ArrowDownWideNarrow, Lightbulb, LocateFixed]
+    [
+        Funnel,
+        Pin,
+        Lock,
+        Columns2,
+        Cog,
+        Flag,
+        MessagesSquare,
+        ArrowDownWideNarrow,
+        Lightbulb,
+        LocateFixed,
+        Maximize2,
+        Minimize2
+    ]
 );
 
 /// The app's asset source: [`Extra`], then the components' icons.

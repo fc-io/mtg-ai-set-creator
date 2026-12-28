@@ -3,11 +3,13 @@
 //! ([`frame`]), cut off at its edge: Space held, or the middle button, drags
 //! them along, as in a drawing program; three buttons in a corner show all
 //! the cards, or zoom about the middle; `⌘`-scroll (Ctrl) and a pinch zoom
-//! about the pointer; a card dragged near an edge moves them on.
+//! about the pointer; a card dragged near an edge moves them on. A fourth
+//! button makes the section fill the window ([`super::expand`]).
 //!
 //! The section's zoom is multiplied with the app's (`crate::zoom`). Places
 //! are in points at 100% of both; the frame is as large as the section is
 //! at 100% of its own zoom, whatever it is zoomed to.
+use super::expand::{self, Expanded};
 use super::{Drag, Sections, tip_now};
 use crate::{theme, zoom::pt};
 use card::deck_columns::Sort;
@@ -26,12 +28,12 @@ use std::rc::Rc;
 const LEVELS: [f32; 16] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2., 2.5, 3., 4.];
 const LEAST: f32 = LEVELS[0];
 const MOST: f32 = LEVELS[LEVELS.len() - 1];
-const LEAST_FIT: f32 = 0.01;
+pub(super) const LEAST_FIT: f32 = 0.01;
 /// How far past the outermost cards a section pans, and how much of them it
 /// leaves in sight at least, in points on the screen.
 const PAST: f32 = 120.;
 /// Around the cards when all are shown.
-const AROUND: f32 = 12.;
+pub(super) const AROUND: f32 = 12.;
 /// How much a point of `⌘`-scroll zooms.
 const PER_POINT: f32 = 0.004;
 
@@ -79,6 +81,8 @@ pub(crate) struct Frame {
     pub cards: Area,
     /// Around the cards and the places to drop on beside them.
     pub reach: Area,
+    /// They are columns, not placed freely.
+    pub columns: bool,
 }
 
 impl Frame {
@@ -111,7 +115,7 @@ impl Frame {
 
     /// Where every card shows: the normal view if it does there, moved if
     /// that is enough, else smaller.
-    fn all(&self) -> Eye {
+    pub(super) fn all(&self) -> Eye {
         let Area { left, top, right, bottom } = self.cards;
         if left >= 0. && top >= 0. && right <= self.size.0 + 0.5 && bottom <= self.size.1 + 0.5 {
             return Eye::default();
@@ -166,14 +170,14 @@ fn stepped(zoom: f32, closer: bool) -> f32 {
 }
 
 /// Being dragged along: by which button, from where last.
-struct Panning<P> {
+pub(super) struct Panning<P> {
     part: P,
     button: MouseButton,
     last: Point<Pixels>,
 }
 
 /// A card dragged near a section's edge.
-struct Carrying<P> {
+pub(super) struct Carrying<P> {
     part: P,
     frame: Frame,
     bounds: Bounds<Pixels>,
@@ -190,12 +194,16 @@ pub(crate) struct Eyes<P> {
     /// under the pointer.
     drawn: Rc<RefCell<Vec<Hitbox>>>,
     /// Space is held, and drags along.
-    held: bool,
+    pub(super) held: bool,
     /// What had the focus before.
     focused: Option<FocusHandle>,
-    panning: Option<Panning<P>>,
-    carrying: Option<Carrying<P>>,
+    pub(super) panning: Option<Panning<P>>,
+    pub(super) carrying: Option<Carrying<P>>,
     moving: Option<Task<()>>,
+    /// The section that fills the window ([`super::expand`]).
+    pub(super) expanded: Option<Expanded<P>>,
+    /// What stands for the page's scroll meanwhile: nothing scrolls.
+    pub(super) still: ScrollHandle,
     /// How high each free section is, in points, and for how many cards.
     heights: RefCell<HashMap<P, (f32, usize)>>,
     /// A card was dropped on a free section: it stays as high as it is.
@@ -214,6 +222,8 @@ impl<P> Default for Eyes<P> {
             panning: None,
             carrying: None,
             moving: None,
+            expanded: None,
+            still: ScrollHandle::new(),
             heights: Default::default(),
             dropped: Cell::new(None),
             subscriptions: Vec::new(),
@@ -223,15 +233,22 @@ impl<P> Default for Eyes<P> {
 
 impl<P: Copy + Eq + Hash> Eyes<P> {
     pub fn of(&self, part: P) -> Eye {
+        if let Some(expanded) = self.filling(part) {
+            return expanded.eye.get();
+        }
         self.of.get(&part).copied().unwrap_or_default()
     }
 
     pub fn set(&mut self, part: P, eye: Eye) {
+        if let Some(expanded) = self.filling(part) {
+            return expanded.eye.set(eye);
+        }
         self.of.insert(part, eye);
     }
 
     /// Back to the normal view of every section: another deck is open.
     pub fn reset(&mut self) {
+        self.collapse();
         self.of.clear();
         self.sorts.clear();
         self.heights.borrow_mut().clear();
@@ -242,6 +259,9 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
     pub fn laid_out(&mut self, part: P, sort: Sort) {
         if self.sorts.insert(part, sort).is_some_and(|before| before != sort) {
             self.of.remove(&part);
+            if let Some(expanded) = self.filling(part) {
+                expanded.fit_again();
+            }
             self.heights.borrow_mut().remove(&part);
         }
     }
@@ -272,12 +292,19 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
 
     /// A card is about to be dropped on the free section `part`.
     pub fn dropping(&self, part: P) {
+        if self.filling(part).is_some() {
+            // Back in the page it is as high as its cards need.
+            if let Some((_, had)) = self.heights.borrow_mut().get_mut(&part) {
+                *had = usize::MAX;
+            }
+            return;
+        }
         self.dropped.set(Some(part));
     }
 
     /// Gives the focus back once neither Space nor a button moves the view:
     /// Space may be let go first.
-    fn settle(&mut self, window: &mut Window, cx: &mut App) {
+    pub(super) fn settle(&mut self, window: &mut Window, cx: &mut App) {
         if !self.is_held()
             && let Some(focused) = self.focused.take()
         {
@@ -367,6 +394,8 @@ pub(crate) struct Seen {
     pub scale: f32,
     /// The frame in the window, once it is placed.
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// Where the find button shows every card from.
+    all: Eye,
 }
 
 impl Seen {
@@ -374,10 +403,12 @@ impl Seen {
     /// `width` pixels wide: the zoom is one that makes it whole pixels, so
     /// that it is sharp.
     pub fn new<V: Sections>(v: &V, part: V::Part, frame: Frame, width: f32, cx: &App) -> Self {
+        let all =
+            v.eyes().filling(part).map_or_else(|| frame.all(), |expanded| expanded.fit(&frame, cx.has_active_drag()));
         let eye = v.eyes().of(part);
         let zoom = (width * eye.zoom).round().max(1.) / width;
         let eye = frame.within(Eye { zoom, ..eye });
-        Self { eye, frame, scale: zoom * crate::zoom::get(cx), bounds: Default::default() }
+        Self { eye, frame, scale: zoom * crate::zoom::get(cx), bounds: Default::default(), all }
     }
 
     /// Where a place is drawn in the frame.
@@ -651,7 +682,7 @@ pub(crate) fn frame<V: Sections>(
         zoom_at(v, part, &pinch, (1. + e.delta).max(0.1), e.position, cx);
     }));
     let el = V::carries(el, part, seen.frame, cx);
-    el.when(!cx.has_active_drag(), |el| el.child(buttons(part, id, seen, cx))).test_support().into_any_element()
+    el.when(!cx.has_active_drag(), |el| el.child(buttons(v, part, id, seen, cx))).test_support().into_any_element()
 }
 
 /// Zooms by `factor` about the pointer, `at` in the window.
@@ -664,14 +695,14 @@ fn zoom_at<V: Sections>(v: &mut V, part: V::Part, seen: &Seen, factor: f32, at: 
     look(v, part, seen, |_| next, cx);
 }
 
-/// Show all, and − and +, in the frame's lower right corner: clear with the
+/// Show all, − and +, and the one that fills the window, in the frame's lower right corner: clear with the
 /// pointer in the section, or when some card is out of sight.
-fn buttons<V: Sections>(part: V::Part, group: SharedString, seen: &Seen, cx: &mut Context<V>) -> AnyElement {
+fn buttons<V: Sections>(v: &V, part: V::Part, group: SharedString, seen: &Seen, cx: &mut Context<V>) -> AnyElement {
     let c = theme::colors(cx);
     let pid = V::part_id(part);
     let hides = seen.frame.hides(seen.eye);
     let clear = hides || seen.eye != Eye::default();
-    let all = seen.frame.all();
+    let all = seen.all;
     let same = |a: Eye, b: Eye| {
         let near = |a: f32, b: f32, by: f32| (a - b).abs() < by;
         near(a.zoom, b.zoom, 0.02) && near(a.pan.0, b.pan.0, 2. / a.zoom) && near(a.pan.1, b.pan.1, 2. / a.zoom)
@@ -716,6 +747,7 @@ fn buttons<V: Sections>(part: V::Part, group: SharedString, seen: &Seen, cx: &mu
         .child(button("find", IconName::LocateFixed, "Show all cards, or go back to 100%", Rc::new(move |_| to)))
         .child(button("out", IconName::Minus, "Zoom out", step(false)))
         .child(button("in", IconName::Plus, "Zoom in", step(true)))
+        .child(expand::button(v, part, cx))
         .test_support()
         .into_any_element()
 }
@@ -736,7 +768,7 @@ mod tests {
     use super::{AROUND, Area, Eye, Eyes, Frame, PAST, stepped};
 
     fn frame(cards: Area) -> Frame {
-        Frame { size: (1000., 400.), cards, reach: cards }
+        Frame { size: (1000., 400.), cards, reach: cards, columns: true }
     }
 
     fn area(left: f32, top: f32, right: f32, bottom: f32) -> Area {

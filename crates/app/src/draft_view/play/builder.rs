@@ -18,6 +18,12 @@ fn status(n: usize) -> String {
     }
 }
 
+/// How many cards the main deck or the sideboard has.
+fn cards_in(d: &Draft, main: bool) -> usize {
+    let picked = if main { d.working.main.len() } else { d.pool(0).len() - d.working.main.len() };
+    picked + d.working.basics_in(main).iter().sum::<usize>()
+}
+
 /// A card or an added basic being dragged: `owner` is the draft's ID.
 pub(super) type Drag = deck_sections::Drag<Slot, bool>;
 
@@ -143,10 +149,9 @@ impl DraftView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let area = layout.area(main);
-        let cards = if main { d.working.main.len() } else { d.pool(0).len() - d.working.main.len() }
-            + d.working.basics_in(main).iter().sum::<usize>();
+        let cards = cards_in(d, main);
         let header = deck_sections::Header {
-            title: format!("{} · {cards}", if main { "Main deck" } else { "Sideboard" }),
+            title: Sections::title(self, main),
             short_title: format!("{} · {cards}", if main { "Main" } else { "Sideboard" }),
             part: main,
             sort: area.sort,
@@ -277,6 +282,28 @@ impl DraftView {
         }
         summary
     }
+    /// The section that fills the window, while the deck area shows.
+    pub(in crate::draft_view) fn filling(&self) -> Option<bool> {
+        let d = self.current.as_ref().filter(|d| self.page == Page::Table && (d.complete() || !self.collapsed));
+        d.and(self.eyes.expanded())
+    }
+    /// The view with only that section, `main` or the sideboard.
+    pub(in crate::draft_view) fn filled(&self, main: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(d) = &self.current else { return div().into_any_element() };
+        let c = theme::colors(cx);
+        let layout = d.layout.shown(d);
+        let width = self.column_width(&layout, window, cx);
+        let section = self.area(d, &layout, main, width, window, cx);
+        let mut lines = stack().flex_none().px_4().text_size(theme::TEXT_UI_SM_SIZE);
+        if let Some(error) = &self.error {
+            lines = lines.child(div().text_color(c.error).child(error.clone()));
+        }
+        if !self.notice.is_empty() {
+            lines = lines.child(div().text_color(c.text_accent).child(self.notice.clone()));
+        }
+        let name = (self.set.name.clone(), d.deal.format.label().to_owned());
+        deck_sections::expand::page(self, name, None, Some(lines.into_any_element()), section, cx).into_any_element()
+    }
     pub(super) fn builder(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let layout = d.layout.shown(d);
         let width = self.column_width(&layout, window, cx);
@@ -342,6 +369,11 @@ impl Sections for DraftView {
 
     fn scrolled(&self) -> &ScrollHandle {
         &self.scroll
+    }
+
+    fn title(&self, main: bool) -> String {
+        let cards = self.current.as_ref().map_or(0, |d| cards_in(d, main));
+        format!("{} · {cards}", if main { "Main deck" } else { "Sideboard" })
     }
 
     fn heading(&self, sort: Sort, first: &Slot) -> Option<String> {

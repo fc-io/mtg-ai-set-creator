@@ -492,6 +492,14 @@ impl DeckView {
         select::new_pass(self);
         // The deck area's padding and its panels'.
         let available = self.room(window) - 2. * 16. * z - 2. * 12. * z - 4.;
+        if self.eyes.expanded().is_some() {
+            let of = self.collection.as_ref().map(|collection| collection.name.clone()).unwrap_or_default();
+            let (name, said) = ((self.deck_name(), of), self.said.clone());
+            let lines = self.banners(cx).flex_none().into_any_element();
+            let section = self.areas(available, window, cx);
+            let page = deck_sections::expand::page(self, name, said, Some(lines), section, cx);
+            return div().size_full().min_h_0().child(page).children(self.popup(window, cx));
+        }
         let mut scroll = stack().p_4().gap_3();
         if !self.hand.is_empty() {
             scroll = scroll.child(self.hand_view(available, window, cx));

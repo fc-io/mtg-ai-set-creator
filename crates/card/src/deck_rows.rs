@@ -124,9 +124,10 @@ pub fn open<S>(columns: &mut Vec<Vec<S>>, rows: &mut Option<Vec<usize>>, spot: S
         Spot::Cell(cell) => cell,
     };
     let rows = rows.get_or_insert_with(|| wrapped(columns.len(), cell.per_row));
-    let (row, column) = (cell.row.min(rows.len()).min(MAX_ROWS - 1), cell.column.min(MAX_PER_ROW - 1));
-    if row == rows.len() {
-        rows.push(0);
+    let (row, column) = (cell.row.min(MAX_ROWS - 1), cell.column.min(MAX_PER_ROW - 1));
+    // An area drawn high has several empty rows: those above stay empty.
+    if row >= rows.len() {
+        rows.resize(row + 1, 0);
     }
     let start: usize = rows[..row].iter().sum();
     let (end, more) = (start + rows[row], (column + 1).saturating_sub(rows[row]));
@@ -200,7 +201,12 @@ mod tests {
         assert_eq!(cards[8], ['y']);
         // No farther than a row and an area go.
         let (at, ..) = open(&mut cards, &mut rows, cell(90, 900));
-        assert_eq!((rows.clone().unwrap(), at), (vec![7, 2, 64], 72));
+        let far = [vec![7, 2], vec![0; MAX_ROWS - 3], vec![MAX_PER_ROW]].concat();
+        assert_eq!((rows.clone().unwrap(), at), (far, 72));
+        // An empty row between, as it was drawn.
+        let (mut cards, mut rows) = (columns(&["a"]), Some(vec![1]));
+        let (at, ..) = open(&mut cards, &mut rows, cell(3, 1));
+        assert_eq!((at, rows), (2, Some(vec![1, 0, 0, 2])));
         // Drawn wrapped, it keeps the rows it was drawn in.
         let (mut cards, mut rows) = (columns(&["a", "b", "c", "d", "e"]), None);
         let (at, ..) = open(&mut cards, &mut rows, Spot::Cell(Cell { row: 1, column: 0, index: 1, per_row: 3 }));

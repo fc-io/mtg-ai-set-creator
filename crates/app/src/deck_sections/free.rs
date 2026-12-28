@@ -44,8 +44,11 @@ pub(crate) fn free<V: Sections>(
     let card = (width / z, f32::from(crate::card_image::height_for(px(width))) / z);
     let whole = |x: f32, y: f32| Area { left: x, top: y, right: x + card.0, bottom: y + card.1 };
     let cards = places.iter().map(|(_, x, y)| whole(*x, *y)).reduce(Area::with).unwrap_or_default();
-    let height = v.eyes().height(part, cards.bottom.max(card.1) + 24., places.len());
-    let seen = Seen::new(v, part, Frame { size: (room / z, height), cards, reach: cards }, width, cx);
+    let height = match v.eyes().filling(part) {
+        Some(expanded) => expanded.height(z, cx) / z,
+        None => v.eyes().height(part, cards.bottom.max(card.1) + 24., places.len()),
+    };
+    let seen = Seen::new(v, part, Frame { size: (room / z, height), cards, reach: cards, columns: false }, width, cx);
     let width = width * seen.eye.zoom;
     let drawn = Field { seen: seen.clone(), width };
     let bounds = seen.bounds.clone();

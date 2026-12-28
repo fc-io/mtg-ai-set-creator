@@ -30,6 +30,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 mod columns;
+pub(crate) mod expand;
 pub(crate) mod eye;
 mod free;
 pub(crate) mod ghost;
@@ -61,6 +62,11 @@ pub(crate) const OVERVIEW_CONTEXT: &str = "CollectionCards";
 /// is, a field's in the field.
 pub(crate) fn bind_keys(cx: &mut App) {
     use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+    // Zed's key for a pane that fills the window.
+    cx.bind_keys([
+        KeyBinding::new("shift-escape", expand::ExpandDeckArea, Some("Constructed")),
+        KeyBinding::new("shift-escape", expand::ExpandDeckArea, Some(DRAFT_CONTEXT)),
+    ]);
     for context in [DECK_CONTEXT, DRAFT_CONTEXT, OVERVIEW_CONTEXT] {
         cx.bind_keys([
             KeyBinding::new("secondary-a", SelectAll, Some(context)),
@@ -161,6 +167,16 @@ pub(crate) trait Sections: Render + Sized {
     fn selecting_mut(&mut self) -> &mut Selecting<Self::Part, Self::Slot>;
     /// What scrolls the sections.
     fn scrolled(&self) -> &ScrollHandle;
+    /// What scrolls where the cards are drawn now: nothing while a section
+    /// fills the window.
+    fn scroll(&self) -> ScrollHandle {
+        match self.eyes().expanded() {
+            Some(_) => self.eyes().still.clone(),
+            None => self.scrolled().clone(),
+        }
+    }
+    /// A section's name and how many cards it has: "Main Deck · 60".
+    fn title(&self, part: Self::Part) -> String;
     /// Each section's pan and zoom.
     fn eyes(&self) -> &Eyes<Self::Part>;
     fn eyes_mut(&mut self) -> &mut Eyes<Self::Part>;
@@ -449,7 +465,12 @@ pub(crate) fn section<V: Sections>(
     cx: &mut Context<V>,
 ) -> AnyElement {
     let pid = V::part_id(part);
+    let whole = v.eyes().filling(part).is_some();
+    let body = if whole { expand::body(v, part, body, cx) } else { body };
     let panel = select::note_section(v, crate::ui::panel(cx), part)
+        .when(whole, |el| el.flex_1().min_h_0())
+        // Whatever is pressed in it, it is the section in focus.
+        .capture_any_mouse_down(cx.listener(move |v, _, _, _| v.selecting_mut().focus = Some(part)))
         .id(SharedString::from(format!("{pid}-area")))
         .debug_selector(move || format!("deck-area {pid}"))
         .child(header)

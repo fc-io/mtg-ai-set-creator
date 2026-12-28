@@ -179,7 +179,7 @@ impl DeckView {
         let area = layout.area(part);
         let count = open.deck.part_count(part);
         let header = deck_sections::Header {
-            title: format!("{} · {count}", part.title()),
+            title: Sections::title(self, part),
             short_title: format!("{} · {count}", if part == Part::Main { "Main" } else { part.title() }),
             part,
             sort: area.sort,
@@ -201,12 +201,25 @@ impl DeckView {
     pub(super) fn areas(&mut self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
         let layout = open.deck.shown_layout(&self.pool.cards);
-        let width = self.column_width(available, &layout, cx);
+        let mut width = self.column_width(available, &layout, cx);
         let z = crate::zoom::get(cx);
+        let expanded = self.eyes.expanded();
+        match expanded {
+            None => self.card_width = Some(width / z),
+            // Cards placed freely lie to each other as they do in the page:
+            // as large.
+            Some(part) if layout.area(part).sort == Sort::Free => {
+                width = self.card_width.map_or(width, |points| (points * z).round())
+            }
+            Some(_) => {}
+        }
         let across = (deck_sections::fitting(available, width, z), available / z);
         self.across = Part::ALL.into_iter().map(|part| (part, across)).collect();
         for part in Part::ALL {
             self.eyes.laid_out(part, layout.area(part).sort);
+        }
+        if let Some(part) = expanded {
+            return stack().flex_1().min_h_0().child(self.area(&layout, part, (available, width), window, cx));
         }
         let mut all = stack().gap_3();
         for part in Part::ALL {
@@ -266,6 +279,11 @@ impl Sections for DeckView {
 
     fn scrolled(&self) -> &ScrollHandle {
         &self.deck_scroll
+    }
+
+    fn title(&self, part: Part) -> String {
+        let count = self.open.as_ref().map_or(0, |open| open.deck.part_count(part));
+        format!("{} · {count}", part.title())
     }
 
     fn heading(&self, sort: Sort, first: &Slot) -> Option<String> {

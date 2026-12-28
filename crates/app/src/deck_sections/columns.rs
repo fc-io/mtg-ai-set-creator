@@ -176,9 +176,13 @@ pub(crate) fn columns<V: Sections>(
             (true, false) | (false, true) => SPARE.0,
             (false, false) => SPARE.1,
         };
-        laid.push(Row { first: columns.len(), used: 0, top, height: full * share });
+        let height = match v.eyes().filling(part) {
+            Some(_) => heading + full * share.max(SPARE.0),
+            None => full * share,
+        };
+        laid.push(Row { first: columns.len(), used: 0, top, height });
     }
-    let bottom = laid.last().map_or(0., |row| row.top + row.height);
+    let mut bottom = laid.last().map_or(0., |row| row.top + row.height);
     let step = width + gap;
     let longest = lines.iter().max().copied().unwrap_or(0);
 
@@ -187,8 +191,9 @@ pub(crate) fn columns<V: Sections>(
     let points = |right: f32, bottom: f32| Area { left: 0., top: 0., right: right / zoom, bottom: bottom / zoom };
     let cards = points((longest as f32 * step - gap).max(0.), used);
     let reach = points((longest + 1) as f32 * step - gap, bottom);
-    let size = (room / zoom, bottom / zoom);
-    let seen = Seen::new(v, part, Frame { size, cards, reach }, width, cx);
+    let whole = v.eyes().filling(part).map(|expanded| expanded.height(zoom, cx));
+    let size = (room / zoom, whole.unwrap_or(bottom) / zoom);
+    let seen = Seen::new(v, part, Frame { size, cards, reach, columns: true }, width, cx);
     let (close, scale) = (seen.eye.zoom, seen.scale);
     // To the right edge, a column that shows in part too.
     let edge = room / close - seen.eye.pan.0 * zoom;
@@ -198,6 +203,16 @@ pub(crate) fn columns<V: Sections>(
     // Where the first card after all others goes.
     let new = laid.iter().rposition(|row| row.used > 0 && row.used < across).unwrap_or(laid.len() - 1);
     let new = if laid.len() > 1 { new.max(laid.len() - 2) } else { new };
+    if let Some(high) = whole {
+        // Empty rows down to the lower edge, as high as one is once it
+        // has cards under it, so that a card lies where it was dropped.
+        let row = heading + full * SPARE.0;
+        let edge = high / close - seen.eye.pan.1 * zoom;
+        while bottom + gap < edge && laid.len() < MAX_ROWS {
+            laid.push(Row { first: columns.len(), used: 0, top: bottom + gap, height: row });
+            bottom += gap + row;
+        }
+    }
     for (r, row) in laid.iter().enumerate() {
         for column in 0..across.max(row.used) {
             let (x, y) = (column as f32 * step / zoom, row.top / zoom);
@@ -252,7 +267,7 @@ pub(crate) fn columns<V: Sections>(
         let words = div().absolute().inset_0().flex().items_center().justify_center().child(words);
         field = field.child(words);
     }
-    frame(v, part, &seen, field, bottom, cx)
+    frame(v, part, &seen, field, whole.unwrap_or(bottom), cx)
 }
 
 #[cfg(test)]

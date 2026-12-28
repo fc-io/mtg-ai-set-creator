@@ -37,6 +37,9 @@ mod card_steps_tests;
 #[cfg(test)]
 mod deck_names_tests;
 mod dialog;
+mod expand;
+#[cfg(test)]
+mod expand_tests;
 #[cfg(test)]
 mod folder_tests;
 mod folders;

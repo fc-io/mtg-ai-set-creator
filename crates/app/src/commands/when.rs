@@ -23,6 +23,8 @@ pub struct Scope {
     pub card: bool,
     /// In Constructed: a deck.
     pub deck: bool,
+    /// In Constructed: a deck's Preview.
+    pub deck_preview: bool,
     /// In Constructed: a `collection.toml` or a `format.toml`.
     pub collection_file: bool,
     /// In Constructed: there is a collection to act on (the active tab's, or

@@ -892,6 +892,10 @@ pub static COMMANDS: &[Command] = &[
         .menu(DecksMenu, 124)
         .enabled_if(|s| s.scope.deck && s.card.flagged)
         .constructed(),
+    command("View: Expand Deck Area", When::Always, || Box::new(crate::deck_sections::expand::ExpandDeckArea))
+        .menu(ViewMenu, 55)
+        .enabled_if(|s| s.scope.deck_preview)
+        .constructed(),
     command("View: Show Flagged Decks", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 42).constructed(),
     command("Agent: Review Flagged Decks", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai().constructed(),
     command("Decks: Archive…", When::Always, || Box::new(OpenArchive)).menu(DecksMenu, 130).separated().constructed(),

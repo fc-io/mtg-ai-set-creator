@@ -256,6 +256,14 @@ place is worked out the other way (`free::Field::place`). What GPUI defers
 isn't cut off by the frame: use `eye::over`. Space is taken by a keystroke
 interceptor, wherever the focus is, but over a section only.
 
+A section that fills the window (`deck_sections/expand.rs`) is the same section
+drawn by the same code, with an eye of its own and the height it is measured
+to have; the page's eye and scroll aren't touched. `Workspace::expanded_deck`
+asks at every draw whether the deck is still the active tab's preview, and
+else puts it back, so no way of opening something needs to know of it. A new
+command on something the section hides goes in
+`Workspace::back_to_the_page_first`.
+
 Which card is under the pointer is read from what was drawn
 (`deck_sections/under.rs`), after each frame as after each move of the
 pointer, never kept from enter and leave events: the agent, an undo, a sync

@@ -43,6 +43,7 @@ impl Workspace {
             scope: Scope {
                 card,
                 deck: tab.is_some_and(|tab| tab.deck().is_some()),
+                deck_preview: self.previewed_deck(cx).is_some(),
                 collection_file: tab.is_some_and(|tab| {
                     matches!(tab.kind(), crate::card_tab::TabKind::Collection | crate::card_tab::TabKind::Format)
                 }),

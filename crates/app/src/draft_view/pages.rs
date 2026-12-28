@@ -1,7 +1,7 @@
 //! Play Mode's window, set-wide draft history and new draft setup.
 use super::start::Mode;
 use super::*;
-use crate::deck_sections::{DRAFT_CONTEXT, Sections, select};
+use crate::deck_sections::{DRAFT_CONTEXT, Sections, expand, select};
 use gpui_kit::component::input::{Copy, Redo, SelectAll, Undo};
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -40,11 +40,25 @@ pub(super) fn stamp(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 impl DraftView {
-    fn shortcut(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn shortcut(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &e.keystroke;
         let m = keys.modifiers;
         if m.control || m.platform || m.alt || self.page != Page::Table {
             return;
+        }
+        if keys.key == "escape" && expand::escape(self, window, cx) {
+            return cx.stop_propagation();
+        }
+        // The pack's keys act on what is out of sight: the page first, and
+        // no card is picked unseen.
+        if matches!(keys.key.as_str(), "d" | "1" | "2" | "3" | "enter")
+            && self.current.as_ref().is_some_and(|d| !d.complete())
+            && self.eyes.collapse()
+        {
+            cx.notify();
+            if keys.key == "enter" {
+                return cx.stop_propagation();
+            }
         }
         let Some(d) = &self.current else { return };
         match keys.key.as_str() {
@@ -123,12 +137,18 @@ impl Render for DraftView {
         }));
         let set = self.limited().is_some();
         select::new_pass(self);
+        let filling = self.filling();
+        if filling.is_none() {
+            self.eyes.collapse();
+        }
         if let Some(d) = &self.current {
             for main in [true, false] {
                 self.eyes.laid_out(main, d.layout.area(main).sort);
             }
         }
+        let filled = filling.map(|main| self.filled(main, window, cx));
         let body = match (&self.current, self.page) {
+            _ if filled.is_some() => div(),
             (Some(d), Page::Table) => self.table(d, window, cx),
             (Some(d), Page::Results) => self.results(d, cx),
             (Some(d), Page::Replay) => self.replay(d, window, cx),
@@ -151,7 +171,9 @@ impl Render for DraftView {
             sets::Games::Limited => self.game.clone(),
             sets::Games::Constructed => self.constructed.clone(),
         };
-        let mut content = if self.page == Page::Game
+        let mut content = if let Some(filled) = filled {
+            content.child(filled)
+        } else if self.page == Page::Game
             && let Some(games) = games
         {
             content.child(games)
@@ -191,6 +213,12 @@ impl Render for DraftView {
                     .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
                     .on_action(cx.listener(|v, _: &SelectAll, _, cx| select::select_all(v, cx)))
                     .on_action(cx.listener(|v, _: &Copy, _, cx| v.copy_group(cx)))
+                    .on_action(cx.listener(|v, _: &expand::ExpandDeckArea, window, cx| {
+                        let shows = v.current.as_ref().is_some_and(|d| d.complete() || !v.collapsed);
+                        if shows && expand::free_to(window) {
+                            expand::toggle_focused(v, window, cx);
+                        }
+                    }))
             })
             .flex()
             .flex_col()
@@ -199,9 +227,9 @@ impl Render for DraftView {
             .text_color(colors.text)
             .bg(colors.editor_background)
             // The start screen has nothing to go to but its two choices.
-            .children((self.page != Page::Start).then(|| nav.flex_none()))
+            .children((self.page != Page::Start && filling.is_none()).then(|| nav.flex_none()))
             .child(content)
             .children(self.popup(window, cx))
-            .children(select::count_line(self, cx))
+            .children(select::count_line(self, cx).filter(|_| filling.is_none() || !cx.has_active_drag()))
     }
 }

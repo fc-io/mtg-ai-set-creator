@@ -55,6 +55,9 @@ impl DraftView {
 
     /// From Constructed to another page, which takes the keys.
     fn go(&mut self, page: PlayPage, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.constructed_view.clone() {
+            view.update(cx, |view, cx| view.leave_expanded(cx));
+        }
         match page {
             PlayPage::Start => self.open_start(cx),
             PlayPage::Limited => self.open_limited(cx),

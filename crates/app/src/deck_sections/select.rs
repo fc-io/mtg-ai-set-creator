@@ -182,6 +182,12 @@ impl<P: Copy + Eq + Hash, S: Clone + Eq + Hash> Selecting<P, S> {
         self.anchor = self.anchor.take().and_then(follow);
     }
 
+    /// Drops the box being dragged; whether there was one.
+    pub(super) fn stop_boxing(&mut self) -> bool {
+        self.scrolling = None;
+        self.boxing.take().is_some_and(|boxing| boxing.moved)
+    }
+
     /// Whether a box is being dragged: the cards under the pointer then
     /// don't show as pointed at.
     pub fn is_boxing(&self) -> bool {
@@ -278,7 +284,7 @@ pub(super) fn note_tiles<V: Sections>(
     copies: Vec<Option<OneCopy<V::Part, V::Slot>>>,
     frame: Rc<Cell<Bounds<Pixels>>>,
 ) -> Div {
-    let (seen, scroll) = (v.selecting().seen.clone(), v.scrolled().clone());
+    let (seen, scroll) = (v.selecting().seen.clone(), v.scroll().clone());
     el.on_children_prepainted(move |bounds, _, _| {
         let offset = scroll.offset();
         let shows = |b: Bounds<Pixels>| Some(b.intersect(&frame.get())).filter(|b| !b.is_empty());
@@ -290,7 +296,7 @@ pub(super) fn note_tiles<V: Sections>(
 
 /// Notes where a section and its top row, its first child, are drawn.
 pub(super) fn note_section<V: Sections>(v: &V, el: Div, part: V::Part) -> Div {
-    let (seen, scroll) = (v.selecting().seen.clone(), v.scrolled().clone());
+    let (seen, scroll) = (v.selecting().seen.clone(), v.scroll().clone());
     el.on_children_prepainted(move |bounds, _, _| {
         let offset = scroll.offset();
         let Some(whole) = bounds.iter().copied().reduce(|a, b| a.union(&b)) else { return };
@@ -344,7 +350,7 @@ pub(crate) fn surface<V: Sections>(
                 let v = view.read(cx);
                 let boxing = v.selecting().boxing.as_ref();
                 let boxing = boxing.filter(|boxing| boxing.moved && seen.borrow().is_beside(boxing.start));
-                boxing.map(|boxing| in_window(boxing, v.scrolled().offset()))
+                boxing.map(|boxing| in_window(boxing, v.scroll().offset()))
             };
             if let Some(bounds) = drawn {
                 let look = quad(bounds, px(2.), accent.opacity(0.2), px(1.), accent, BorderStyle::Solid);
@@ -370,7 +376,7 @@ pub(crate) fn surface<V: Sections>(
     el.on_mouse_down(
         MouseButton::Left,
         cx.listener(move |v, e: &MouseDownEvent, _, cx| {
-            let start = e.position - v.scrolled().offset();
+            let start = e.position - v.scroll().offset();
             if !seen.borrow().is_empty_at(start) {
                 return;
             }
@@ -395,7 +401,7 @@ fn pointer_moved<V: Sections>(
     seen: &Seen<V::Part, V::Slot>,
     cx: &mut Context<V>,
 ) {
-    let offset = v.scrolled().offset();
+    let offset = v.scroll().offset();
     let Some(boxing) = &mut v.selecting_mut().boxing else { return };
     if !seen.borrow().is_beside(boxing.start) {
         return;
@@ -417,7 +423,7 @@ fn pointer_moved<V: Sections>(
 
 /// Selects what the box touches, with what it adds to.
 fn take_in<V: Sections>(v: &mut V) {
-    let offset = v.scrolled().offset();
+    let offset = v.scroll().offset();
     let selecting = v.selecting_mut();
     let Some(boxing) = &selecting.boxing else { return };
     let area = corners(boxing.start, boxing.now - offset);
@@ -432,7 +438,10 @@ fn take_in<V: Sections>(v: &mut V) {
 /// How far the box's pointer scrolls now.
 fn speed<V: Sections>(v: &V, cx: &App) -> f32 {
     let Some(boxing) = v.selecting().boxing.as_ref().filter(|boxing| boxing.moved) else { return 0. };
-    let view = v.scrolled().bounds();
+    if v.eyes().expanded().is_some() {
+        return 0.;
+    }
+    let view = v.scroll().bounds();
     scroll_speed(f32::from(boxing.now.y), (f32::from(view.top()), f32::from(view.bottom())), crate::zoom::get(cx))
 }
 
@@ -450,7 +459,7 @@ fn scroll_at_edge<V: Sections>(v: &mut V, cx: &mut Context<V>) {
             cx.background_executor().timer(TICK).await;
             let Ok(true) = this.update(cx, |v, cx| {
                 let by = speed(v, cx);
-                let scroll = v.scrolled().clone();
+                let scroll = v.scroll().clone();
                 let was = scroll.offset();
                 let y = (was.y - px(by)).clamp(-scroll.max_offset().y.max(px(0.)), px(0.));
                 if by == 0. {

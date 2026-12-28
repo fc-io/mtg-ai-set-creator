@@ -778,7 +778,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     assert_eq!(
         menu("View"),
         "Command Palette…\n---\nToggle Project Panel\nFocus Project Panel\nToggle Agent Panel\n---\n\
-         Show Flagged Decks\n---\nToggle Preview / TOML\nToggle Card Sidebar\nZoom In\nZoom Out\nActual Size\n---\nNext Tab\nPrevious Tab\n\
+         Show Flagged Decks\n---\nToggle Preview / TOML\nToggle Card Sidebar\nExpand Deck Area\nZoom In\nZoom Out\nActual Size\n---\nNext Tab\nPrevious Tab\n\
          Focus Agent\n---\nEditor Layout ▸\nSplit Up\nSplit Down\nSplit Left\nSplit Right\nClose Pane\n---\n\
          Move Tab to Next Pane\n---\nEnter Full Screen"
     );

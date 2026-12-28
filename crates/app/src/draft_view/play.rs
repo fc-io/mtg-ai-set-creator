@@ -97,6 +97,9 @@ impl DraftView {
         deck::BASICS.map(|name| names.dict.type_line(name))
     }
     pub(super) fn rail(&self, window: &Window) -> Option<f32> {
+        if self.eyes.expanded().is_some() {
+            return None;
+        }
         let width = f32::from(window.viewport_size().width);
         (matches!(self.page, Page::Table | Page::Replay) && width >= 930.).then(|| (width * 0.26).clamp(282., 400.))
     }
@@ -369,6 +372,8 @@ impl DraftView {
     }
 }
 
+#[cfg(test)]
+mod expand_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

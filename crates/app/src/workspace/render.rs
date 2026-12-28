@@ -240,14 +240,9 @@ impl Workspace {
         };
         let project = self.project.read(cx);
         let update = crate::updates::status_item(&project.root, cx);
-        let (message, error) = self.tab_status(cx);
         // A Magic set on its way.
         let coming = crate::magic_set::jobs::status(cx);
-        let message = match (&project.set_error, &self.notice) {
-            (Some(err), _) => (err.clone(), true),
-            (None, Some(notice)) => (notice.to_string(), false),
-            _ => (message, error),
-        };
+        let message = self.status_message(cx);
         div()
             .debug_selector(|| "status-bar".into())
             .flex()
@@ -500,6 +495,9 @@ impl Render for Workspace {
         }
         self.take_pending_resolve(window, cx);
         self.push_menu_state(window, cx);
+        // A deck's section that fills the window.
+        let expanded = self.expanded_deck(cx);
+        let whole = expanded.is_some();
         // What every workspace does, and what only a set's or Constructed does.
         let root = self.search_action(self.picker_actions(div().id("workspace"), cx), cx);
         let root = self.window_actions(self.pane_actions(root, cx), cx);
@@ -521,6 +519,9 @@ impl Render for Workspace {
                     return;
                 }
                 if this.batch.confirm.is_none() {
+                    if this.escape_expanded(event, window, cx) {
+                        cx.stop_propagation();
+                    }
                     return;
                 }
                 match event.keystroke.key.as_str() {
@@ -563,8 +564,9 @@ impl Render for Workspace {
             .font_family(theme::UI_FONT_FAMILY)
             .text_size(theme::UI_FONT_SIZE)
             .child(self.render_title_bar(window, cx))
-            .child(
-                div()
+            .child(match expanded {
+                Some(deck) => self.render_expanded(deck, window, cx),
+                None => div()
                     .flex()
                     .flex_row()
                     .flex_1()
@@ -585,12 +587,12 @@ impl Render for Workspace {
                                 .child(self.agent.clone()),
                         )
                     }),
-            )
+            })
             .children(crate::git_notice::banner(cx))
             .children(self.render_conflict_banner(cx))
             .children(self.render_copy_banner(cx))
             .children(self.render_links_banner(cx))
-            .child(self.render_status_bar(cx))
+            .when(!whole, |el| el.child(self.render_status_bar(cx)))
             .children(self.render_switcher(cx))
             .children(self.render_batch_panel(cx))
             .children(self.render_batch_confirm(cx))
@@ -610,6 +612,15 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    /// The status bar's words, and whether they tell of a problem.
+    pub(super) fn status_message(&self, cx: &App) -> (String, bool) {
+        match (&self.project.read(cx).set_error, &self.notice) {
+            (Some(err), _) => (err.clone(), true),
+            (None, Some(notice)) => (notice.to_string(), false),
+            _ => self.tab_status(cx),
+        }
+    }
+
     /// The status bar's words about the active tab, and whether they tell
     /// of a problem.
     pub(super) fn tab_status(&self, cx: &App) -> (String, bool) {
