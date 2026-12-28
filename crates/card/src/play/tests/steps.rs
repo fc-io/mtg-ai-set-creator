@@ -245,3 +245,33 @@ fn a_deleted_deck_and_folder_come_back_and_go_again() {
     let (undone, left) = library.undo(&done);
     assert!(undone.is_empty() && left[0].contains("has other decks by now"), "{left:?}");
 }
+
+/// A comment follows its deck to its new name, leaves its flag and cards
+/// alone, and is taken out and put back any number of times.
+#[test]
+fn a_comment_is_the_agents_and_goes_back_and_forth() {
+    let (_dir, library) = red_and_blue();
+    let comment = PlayChange::Comment { key: "Red/Burn".into(), text: " Two more lands. ".into() };
+    let rename = PlayChange::EditDeck { key: "Red/Burn".into(), rename: Some("Ember".into()), ops: Vec::new() };
+    let mut done = library.apply(&[comment, rename]).unwrap();
+    let says = |key: &str| library.deck_thread(key).iter().map(|c| (c.author(), c.text.clone())).collect::<Vec<_>>();
+    assert_eq!(says("Red/Ember")[1], ("Agent".to_owned(), "Two more lands.".to_owned()));
+    assert!(!library.deck("Red/Ember").unwrap().is_flagged());
+    library.commit(None).unwrap();
+    assert!(library.pending().unwrap().is_empty());
+    for _ in 0..2 {
+        let (undone, left) = library.undo(&done);
+        assert_eq!((left, says("Red/Burn").len()), (Vec::new(), 1));
+        let (again, left) = library.undo(&undone);
+        assert_eq!((left, says("Red/Ember").len()), (Vec::new(), 2));
+        done = again;
+    }
+    let empty = PlayChange::Comment { key: "Red/Ember".into(), text: " ".into() };
+    assert!(library.apply(&[empty]).is_err());
+    // Only a comment of a deck's is ever taken out.
+    for file in ["collections/Red/decks/Ember.toml", "sets.toml", "collections/Red/reviews/../decks/Ember.toml"] {
+        let done = Done::Commented { key: "Red/Ember".into(), file: file.into(), text: String::new() };
+        assert_eq!(library.undo(&[done]).1.len(), 1, "{file}");
+    }
+    assert!(library.deck("Red/Ember").is_ok());
+}

@@ -74,6 +74,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • generate art / generate 3 arts (for the open card), or “… with art” on a new card\n\
 • create print runs for 24 draft boosters / make a sealed event for 8 players\n\
 • add a 4x proxies run / regenerate draft-night / check draft-night\n\
+• show the comments / which cards have comments / reply: Agreed, one more mana (in the open card's review)\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
 • make 30 test cards (up to 400, 12 a round: the app asks for the rest by itself)\n\
 • create a sloppy (or wordy) red creature named Ash Hound (mistakes for the app's check to find)\n\
@@ -130,6 +131,9 @@ pub fn answer(context: &AgentContext, message: &str) -> AgentReply {
     }
     if let Some(request) = context.fresh {
         return fresh_value(context, request);
+    }
+    if let Some(reply) = super::stub_set::answer(context, message) {
+        return reply;
     }
     if message.starts_with(super::prompt::MISSING_FIELDS_REQUEST) {
         return fill_missing(context);

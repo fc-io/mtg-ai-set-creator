@@ -245,6 +245,7 @@ pub fn verb_from(name: &str) -> &'static str {
         "Moved" => "Moved",
         "Made" => "Made",
         "Removed" => "Removed",
+        "Commented on" => "Commented on",
         _ => "Opened",
     }
 }

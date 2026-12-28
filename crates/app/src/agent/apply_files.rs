@@ -116,6 +116,11 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             chip.before = old;
             out.applied.push(chip);
         }
+        AgentAction::Step(edit) => match edit.step {
+            super::set_step::SetStep::Comment { file, text } => {
+                out.applied.push(super::set_step::write_comment(root, &file, &text)?)
+            }
+        },
         AgentAction::UpdateCardType { path, before, text } => {
             use card::card_types::{Definition, edit};
             let file = card::paths::try_rel(root, &path).context("Not a set file")?;

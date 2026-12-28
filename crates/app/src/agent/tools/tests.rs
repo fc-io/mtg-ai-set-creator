@@ -381,7 +381,7 @@ fn claude_gets_only_our_server_and_its_tools() {
 #[test]
 fn the_system_prompt_says_what_the_tools_are_for() {
     let plain = system_prompt(false);
-    assert_eq!(plain, crate::agent::prompt::SYSTEM_PROMPT);
+    assert_eq!(plain, crate::agent::guide::whole());
     assert!(plain.contains(NO_TOOLS_PHRASE), "the phrase the tools replace is still in the prompt");
     let tools = system_prompt(true);
     assert!(!tools.contains(NO_TOOLS_PHRASE));

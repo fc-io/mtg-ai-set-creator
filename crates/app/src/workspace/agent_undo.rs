@@ -87,6 +87,16 @@ impl Workspace {
                 }
                 done
             }
+            ("Commented on", _) => match self.turn_agent_comment(change, false, cx) {
+                Ok(()) => {
+                    change.back = change.after.clone().map(Back::File);
+                    true
+                }
+                Err(err) => {
+                    self.notice = Some(format!("Couldn't take the comment back: {err:#}").into());
+                    false
+                }
+            },
             ("Updated" | "Archived", Some(before)) => {
                 let now = self.current_text(&change.path, cx);
                 self.write_text(&change.path, before, window, cx);
@@ -187,6 +197,7 @@ impl Workspace {
                 self.write_text(&change.path, text, window, cx);
                 anyhow::ensure!(self.current_text(&change.path, cx).as_ref() == Some(text), "it couldn't be written");
             }
+            Some(Back::File(_)) if change.verb == "Commented on" => self.turn_agent_comment(change, true, cx)?,
             Some(Back::File(text)) => {
                 anyhow::ensure!(now.as_ref().is_none_or(|now| same(now, text)), CHANGED);
                 if now.is_some() {

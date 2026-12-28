@@ -56,6 +56,12 @@ fn request(play: &PlayContext, message: &str) -> Option<(&'static str, Value)> {
     {
         return Some(("read_decks", json!({})));
     }
+    if ["show the comments", "read the comments", "visa kommentarerna"].contains(&lower.as_str()) {
+        return Some(("read_comments", json!({"of": play.open.as_ref()?.key})));
+    }
+    if ["which decks have comments", "vilka lekar har kommentarer"].contains(&lower.as_str()) {
+        return Some(("read_comments", json!({})));
+    }
     if let Some(rest) = after(text, &["compare ", "jämför "]) {
         let mut names = vec![rest.to_owned()];
         for between in [" with ", " and ", ", ", " med ", " och "] {

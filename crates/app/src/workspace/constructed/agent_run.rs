@@ -79,9 +79,9 @@ impl Workspace {
         let mut changes: Vec<(usize, PlayChange)> = changes.into_iter().enumerate().collect();
         changes.sort_by_key(|(_, change)| change.order());
         let decks = changes.iter().filter_map(|(ix, change)| match change {
-            PlayChange::Transfer { key, is_dir: false, how: How::Move, .. } | PlayChange::EditDeck { key, .. } => {
-                Some((*ix, key.clone()))
-            }
+            PlayChange::Transfer { key, is_dir: false, how: How::Move, .. }
+            | PlayChange::EditDeck { key, .. }
+            | PlayChange::Comment { key, .. } => Some((*ix, key.clone())),
             _ => None,
         });
         let mut run = AgentRun {
@@ -164,6 +164,15 @@ impl Workspace {
             let now = run.names.deck(key);
             (now != *key).then(|| (*ix, deck_rel(&now)))
         };
+        for done in run.told.applied.iter().filter_map(|chip| chip.play.as_deref()) {
+            if let Done::Commented { key, .. } = done {
+                let folder = card::play::folder_of(key);
+                let shared = library.is_shared(split_key(key).map_or("", |(own, _)| own));
+                let who = if shared { ": the others who share it see it once it syncs" } else { "" };
+                let (name, place) = (self.row_name(key, false), self.folder_name(&folder));
+                run.told.said.push(format!("Posted in the review of {name} in {place}{who}. Its flag is as it was."));
+            }
+        }
         run.told.files = run.decks.iter().filter_map(moved).collect();
         true
     }

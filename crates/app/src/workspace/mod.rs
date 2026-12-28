@@ -3,11 +3,14 @@
 //! dock and the status bar ([`render`] draws them). It watches the project
 //! folder, so files changed outside the app (or by the agent) show at once.
 
+#[cfg(test)]
+mod agent_ability_tests;
 mod agent_apply;
 mod agent_rename;
 #[cfg(test)]
 mod agent_rename_tests;
 mod agent_restore;
+mod agent_steps;
 mod agent_undo;
 mod ai_prompts;
 mod archive;

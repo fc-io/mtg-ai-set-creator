@@ -470,7 +470,6 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::prompt;
     use serde_json::json;
 
     #[test]
@@ -507,7 +506,7 @@ mod tests {
         assert!(args.windows(2).any(|pair| pair == ["--sandbox", "read-only"]));
         let instructions = args.iter().find_map(|arg| arg.strip_prefix("developer_instructions=")).unwrap();
         let parsed: toml::Value = toml::from_str(&format!("x = {instructions}")).unwrap();
-        assert!(parsed["x"].as_str().unwrap().starts_with(prompt::SYSTEM_PROMPT));
+        assert!(parsed["x"].as_str().unwrap().starts_with(&crate::agent::guide::whole()));
         let model = Options { model: Some("gpt-5"), ..Options::default() };
         let args = super::args(model, Path::new("/tmp"), Vec::new(), &Mode::OneShot);
         assert!(args.windows(2).any(|pair| pair == ["-m", "gpt-5"]));

@@ -132,6 +132,7 @@ pub fn repath(action: &mut AgentAction, map: &dyn Fn(&Path) -> Option<PathBuf>) 
         | AgentAction::PrintFiles(_)
         | AgentAction::Rename { .. }
         | AgentAction::RestoreArchived { .. }
+        | AgentAction::Step(_)
         | AgentAction::Play(_) => return,
     };
     if let Some(new) = map(path) {

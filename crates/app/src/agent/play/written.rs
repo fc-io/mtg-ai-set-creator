@@ -60,6 +60,10 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
         Done::FolderGone { key, .. } => {
             Applied { play: Some(Box::new(done.clone())), ..Applied::new("Removed", at(&folder_rel(key))) }
         }
+        // The deck, which a click opens.
+        Done::Commented { key, .. } | Done::Uncommented { key, .. } => {
+            Applied { play: Some(Box::new(done.clone())), ..Applied::new("Commented on", at(&deck_rel(key))) }
+        }
         // Its entry's folder in the archive, for Undo.
         Done::Archived { file, entry } => {
             let mut chip = Applied::new("Archived", at(file));
@@ -120,7 +124,9 @@ pub fn back_of(root: &Path, chip: &Applied, did: &Done) -> Option<Back> {
         Done::Archived { entry, .. } => Some(Back::Entry(entry.clone())),
         // Only at its own place: beside another deck it is another one.
         // Above: each has what it did.
-        Done::Transferred(_)
+        Done::Commented { .. }
+        | Done::Uncommented { .. }
+        | Done::Transferred(_)
         | Done::FolderMade { .. }
         | Done::FolderRenamed { .. }
         | Done::FolderGone { .. }

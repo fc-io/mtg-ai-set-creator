@@ -64,7 +64,10 @@ pub fn describe_reply(applied: &[Applied], root: &Path) -> Option<String> {
     let parts: Vec<String> = applied
         .iter()
         .filter(|applied| {
-            matches!(applied.verb, "Created" | "Copied" | "Updated" | "Archived" | "Renamed" | "Restored")
+            matches!(
+                applied.verb,
+                "Created" | "Copied" | "Updated" | "Archived" | "Renamed" | "Restored" | "Commented on"
+            )
         })
         .map(|applied| {
             // With `/` on every OS, as the history names files.

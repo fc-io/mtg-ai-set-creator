@@ -299,6 +299,7 @@ pub fn tool_list() -> Vec<Value> {
             false,
         ),
     ];
+    tools.push(super::comments::tool(&local));
     tools.extend(super::play::list(&local));
     tools
 }

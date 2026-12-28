@@ -70,6 +70,13 @@ pub(super) fn read(play: &PlayContext, name: &str) -> anyhow::Result<Read> {
     Ok(of_deck(play, &mut desk, key, deck))
 }
 
+/// The key of the deck called `name`.
+pub fn key_of(play: &PlayContext, name: &str) -> anyhow::Result<String> {
+    let mut desk = Desk::on(play);
+    let at = desk.deck_called(name)?;
+    Ok(desk.deck_at(at).0)
+}
+
 fn of_deck(play: &PlayContext, desk: &mut Desk, key: String, deck: DeckFile) -> Read {
     let folder = key.split('/').next().unwrap_or_default().to_owned();
     let pool: Arc<Pool> = desk.pool(&folder, &deck);

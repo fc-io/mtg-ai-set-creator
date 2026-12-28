@@ -15,7 +15,10 @@ use std::collections::HashMap;
 
 use anyhow::{Context as _, anyhow, bail, ensure};
 use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, in_dir};
-use card::play::{Collection, Collections, DeckOp, Format, Library, PlaceCards, Pool, auto_name, folder_for, slot_of};
+use card::play::{
+    Collection, Collections, DeckOp, Format, Library, PlaceCards, PlayChange, Pool, auto_name, deck_rel, folder_for,
+    slot_of,
+};
 use serde_json::Value;
 
 mod find;
@@ -308,6 +311,16 @@ impl Desk<'_> {
                     other => bail!("{other} isn't a flag's note"),
                 };
                 self.make(at, DeckOp::Flag { note });
+                Ok(())
+            }
+            "reply_to_review" => {
+                let text = text_of(action, "text").context("the reply has no text")?.to_owned();
+                let at = self.deck(action)?;
+                let draft = &self.decks[at];
+                let (key, title) = (draft.key.clone(), draft.name().to_owned());
+                ensure!(draft.before.is_some(), "a new deck has no review to reply in");
+                let line = outcome::change("comment", None, Some(text.clone()));
+                self.step(PlayChange::Comment { key: key.clone(), text }, &title, deck_rel(&key), vec![line]);
                 Ok(())
             }
             "rename_deck" => {

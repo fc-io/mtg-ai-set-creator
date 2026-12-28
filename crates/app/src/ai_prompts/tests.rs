@@ -107,7 +107,7 @@ fn every_example_builds_from_the_sample_set_without_an_error() {
 fn the_texts_are_the_ones_the_app_sends() {
     let docs = all();
     let doc = |id: &str| docs.iter().find(|doc| doc.id == id).unwrap();
-    assert_eq!((doc("agent-system").fixed)(), prompt::SYSTEM_PROMPT);
+    assert_eq!((doc("agent-system").fixed)(), crate::agent::guide::whole());
     assert_eq!((doc("codex-art").fixed)(), art::codex::INSTRUCTIONS);
     assert!((doc("art-prompt").fixed)().contains(&art::prompt::default_style()));
 

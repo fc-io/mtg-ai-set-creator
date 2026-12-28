@@ -28,6 +28,7 @@ pub mod dictionary;
 pub mod examples;
 pub mod failed;
 pub mod fresh;
+pub mod guide;
 #[cfg(test)]
 mod history_reads_tests;
 pub mod job;
@@ -61,10 +62,12 @@ pub mod scryfall;
 pub mod self_review;
 pub mod session;
 pub mod set_map;
+pub mod set_step;
 pub mod stub;
 pub mod stub_repair;
 #[cfg(test)]
 pub mod stub_script;
+mod stub_set;
 pub mod threads;
 pub mod tools;
 pub mod voice;
@@ -268,6 +271,8 @@ pub enum AgentAction {
     /// was at `original` (relative to the set), as File ▸ Archive… does
     /// ([`archived`]).
     RestoreArchived { id: String, original: String },
+    /// A step on the set that isn't a file written ([`set_step`]).
+    Step(Box<set_step::SetEdit>),
     /// A deck or collection of the Play library made, changed or archived, in
     /// Constructed only ([`play`]).
     Play(Box<play::PlayEdit>),

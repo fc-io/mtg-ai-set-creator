@@ -15,6 +15,7 @@
 //! ([`Calls`], "Looking up 3 cards…").
 
 pub mod calls;
+mod comments;
 mod play;
 pub mod server;
 
@@ -31,12 +32,23 @@ pub const SERVER: &str = "mtg_set";
 pub const SUBCOMMAND: &str = "mcp";
 
 /// Every tool the server has, by name.
-pub const TOOLS: [&str; 8] =
-    ["read_card", "search_cards", "read_lore", "search_lore", "lint_card", "check_fit", "scryfall_search", "set_facts"];
+pub const TOOLS: [&str; 10] = [
+    "read_card",
+    "search_cards",
+    "read_lore",
+    "search_lore",
+    "lint_card",
+    "check_fit",
+    "scryfall_search",
+    "set_facts",
+    "how_to",
+    "read_comments",
+];
 
 /// Those it has in Constructed: over the cards of the open format's sets, and
 /// the library's decks.
-pub const PLAY_TOOLS: [&str; 6] = ["read_card", "search_cards", "how_to", "read_decks", "draw_odds", "sample_hands"];
+pub const PLAY_TOOLS: [&str; 7] =
+    ["read_card", "search_cards", "how_to", "read_comments", "read_decks", "draw_odds", "sample_hands"];
 
 /// How a group of actions works, which the instructions only name: the
 /// `how_to` tool gives it.
@@ -153,14 +165,14 @@ pub fn claude_args(server: &Server) -> Vec<String> {
 const NO_TOOLS_PHRASE: &str = "You have no tools and cannot touch files;";
 
 /// What the system prompt adds when the tools are on. AI prompt: agent-tools
-pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, scryfall_search for real Magic cards as precedent (templating, costs, rates). Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
+pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, scryfall_search for real Magic cards as precedent (templating, costs, rates), read_comments for a card's whole review thread, how_to for how the actions of a topic work. Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
 
 /// The system prompt, with [`TOOLS_PROMPT`] when `tools`.
 pub fn system_prompt(tools: bool) -> String {
-    let prompt = super::prompt::SYSTEM_PROMPT;
     if !tools {
-        return prompt.to_string();
+        return super::guide::whole();
     }
+    let prompt = super::guide::shortened();
     let prompt = prompt.replacen(NO_TOOLS_PHRASE, "You cannot touch files except through your actions;", 1);
     format!("{prompt}{TOOLS_PROMPT}")
 }
@@ -219,6 +231,7 @@ fn noun(tool: &str, n: usize) -> String {
         "lint_card" => ("lint check", "lint checks"),
         "check_fit" => ("fit check", "fit checks"),
         "scryfall_search" => ("Scryfall search", "Scryfall searches"),
+        "read_comments" => ("review", "reviews"),
         "read_decks" => ("read of the decks", "reads of the decks"),
         "draw_odds" => ("draw's odds", "draws' odds"),
         "sample_hands" => ("draw of sample hands", "draws of sample hands"),

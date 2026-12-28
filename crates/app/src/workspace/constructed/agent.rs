@@ -143,7 +143,9 @@ impl Workspace {
     fn settle_decks(&mut self, changes: &mut [PlayChange], cx: &mut Context<Self>) -> Result<()> {
         let in_folder = |key: &str, folder: &str| split_key(key).is_some_and(|(own, _)| own == folder);
         let touches = |change: &PlayChange, key: &str| match change {
-            PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } => own == key,
+            PlayChange::EditDeck { key: own, .. }
+            | PlayChange::Comment { key: own, .. }
+            | PlayChange::ArchiveDeck { key: own } => own == key,
             PlayChange::FormatSets { folder, .. } | PlayChange::RenameCollection { folder, .. } => {
                 in_folder(key, folder)
             }
@@ -179,6 +181,7 @@ impl Workspace {
             }
             for change in changes.iter_mut() {
                 if let PlayChange::EditDeck { key: own, .. }
+                | PlayChange::Comment { key: own, .. }
                 | PlayChange::ArchiveDeck { key: own }
                 | PlayChange::Transfer { key: own, is_dir: false, .. } = change
                     && *own == key
@@ -289,6 +292,7 @@ impl Workspace {
                         self.collection_written(&folder(from), &folder(to), window, cx);
                     }
                 },
+                Done::Commented { .. } | Done::Uncommented { .. } => {}
                 Done::Transferred(done) => self.transferred(done, cx),
                 Done::FolderMade { key, .. } => {
                     self.open_folders_of(key);
@@ -361,6 +365,7 @@ impl Workspace {
         if !left.is_empty() {
             self.notice = Some(left.join(". ").into());
         }
+        self.reviews_changed(cx);
         if !undone.is_empty() {
             let message = history::describe_reply(applied, library.root()).map(|message| format!("Undo {message}"));
             self.commit_history(message, cx);

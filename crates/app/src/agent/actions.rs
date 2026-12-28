@@ -226,6 +226,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     super::other_sets::copy::attach(&mut reply.actions, &made, copies);
     // Each action names its file as the renames leave it.
     renames.finish(&mut reply.actions);
+    notes.extend(super::set_step::note(context, &reply.actions).map(str::to_owned));
     // A check's warnings follow the answer's text.
     for note in notes {
         if !reply.text.is_empty() {
@@ -509,6 +510,7 @@ fn parse_action(
         "update_art_style" => super::art_style::parse_update(context, action),
         "create_keyword" | "update_keyword" => super::keyword::parse_action(context, kind, action),
         "restore_archived" => super::archived::parse_action(context, action),
+        "reply_to_review" => Ok(Some(super::set_step::comment(context, &card_path(context, filename)?, action)?)),
         "generate_art" => {
             let path = card_path(context, filename)?;
             Ok(Some(AgentAction::GenerateArt { path, n: art_count(action, filename)? }))

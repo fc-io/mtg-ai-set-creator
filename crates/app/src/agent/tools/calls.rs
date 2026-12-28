@@ -229,6 +229,7 @@ pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String
         "read_card" => read_card(&Set::load_collection(library, folder)?, args)?,
         "search_cards" => search_cards(&Set::load_collection(library, folder)?, args)?,
         "read_decks" => super::play::read_decks(library, folder, args)?,
+        "read_comments" => super::comments::decks(library, folder, args)?,
         "draw_odds" => super::play::draw_odds(library, folder, args)?,
         "sample_hands" => super::play::sample_hands(library, folder, args)?,
         "how_to" => how_to(&crate::agent::play::guide::TOPICS, args)?,
@@ -248,9 +249,30 @@ pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
         "check_fit" => check_fit(&Set::load(root)?, args)?,
         "set_facts" => set_facts(&Set::load(root)?),
         "scryfall_search" => scryfall_search(args)?,
+        "how_to" => how_to(&crate::agent::guide::topics(), args)?,
+        "read_comments" => read_comments(&Set::load(root)?, args)?,
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
+}
+
+/// The review thread of a card, whole, or which cards have one.
+fn read_comments(set: &Set, args: &Value) -> anyhow::Result<String> {
+    use super::comments;
+    let path = |file: &CardFile| card::folders::cards_dir(&set.root).join(&file.name);
+    let title = |file: &CardFile| {
+        let name = file.card.as_ref().map(Card::full_name).unwrap_or_default();
+        format!("{name} ({})", file.name)
+    };
+    let flagged = |file: &CardFile| file.card.as_ref().is_some_and(|card| card.flag.is_some());
+    let Some(of) = str_arg(args, "of") else {
+        let mut threads = card::reviews::index(&set.root);
+        let all =
+            set.cards.iter().map(|file| (title(file), flagged(file), threads.remove(&path(file)).unwrap_or_default()));
+        return Ok(comments::list(all.collect()));
+    };
+    let file = set.find(Some(of), Some(of))?;
+    Ok(comments::thread(&title(file), flagged(file), &card::reviews::thread_of(&set.root, &path(file))))
 }
 
 /// How the actions of the topics asked for work.

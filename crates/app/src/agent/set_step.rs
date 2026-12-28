@@ -1,0 +1,100 @@
+//! What an answer does to a set that isn't the writing of a card or a page
+//! ([`SetStep`]): a comment in a card's review thread. Each is an item of
+//! its own in the answer's list, with Undo and Redo
+//! (`workspace/agent_steps.rs`).
+
+use std::path::Path;
+
+use anyhow::{Context as _, ensure};
+use card::reviews::{self, AGENT_AUTHOR, Author, Kind};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::review::FieldChange;
+use super::{AgentAction, AgentContext, Applied};
+
+/// Paths are relative to the set, with `/`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum SetStep {
+    /// `text` as the agent's comment in the review thread of the card
+    /// `file`, whose flag stays as it is.
+    Comment { file: String, text: String },
+}
+
+/// A step, as its answer's list shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetEdit {
+    pub step: SetStep,
+    pub title: String,
+    pub changes: Vec<FieldChange>,
+}
+
+impl SetStep {
+    /// What it is, in the list.
+    pub fn label(&self) -> &'static str {
+        match self {
+            SetStep::Comment { .. } => "Comment",
+        }
+    }
+
+    /// The file it is about.
+    pub fn file(&self) -> &str {
+        match self {
+            SetStep::Comment { file, .. } => file,
+        }
+    }
+}
+
+/// `reply_to_review` on the card at `path`.
+pub fn comment(context: &AgentContext, path: &Path, action: &Value) -> anyhow::Result<AgentAction> {
+    let text = action.get("text").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+    ensure!(!text.is_empty(), "reply_to_review has no text");
+    let title = context.cards.iter().find(|(own, _)| own == path).map(|(_, card)| card.full_name());
+    let change = FieldChange { field: "comment".into(), before: None, after: Some(text.to_owned()) };
+    Ok(AgentAction::Step(Box::new(SetEdit {
+        step: SetStep::Comment { file: card::paths::rel(&context.root, path), text: text.to_owned() },
+        title: title.unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned()),
+        changes: vec![change],
+    })))
+}
+
+/// What a set others share is told under an answer that comments, once.
+pub fn note(context: &AgentContext, actions: &[AgentAction]) -> Option<&'static str> {
+    let comments = |action: &AgentAction| matches!(action, AgentAction::Step(edit) if matches!(edit.step, SetStep::Comment { .. }));
+    (actions.iter().any(comments) && card::history::is_shared(&context.root))
+        .then_some("The set is shared, so the others see the comment once it syncs.")
+}
+
+/// Writes the comment; its chip, which keeps the file and its text for Undo
+/// and Redo.
+pub fn write_comment(root: &Path, file: &str, text: &str) -> anyhow::Result<Applied> {
+    let path = root.join(file);
+    ensure!(path.is_file(), "{file} isn't there any more");
+    let author = Author { login: None, name: Some(AGENT_AUTHOR.into()) };
+    let written = reviews::write(root, &path, &author, text, card::archive::now(), Kind::Comment)?;
+    let mut chip = Applied::new("Commented on", path);
+    chip.after = Some(std::fs::read_to_string(&written).context("the comment can't be read")?);
+    chip.moved = vec![(written.clone(), written)];
+    Ok(chip)
+}
+
+/// Takes the comment `chip` made out of its thread again, or puts it back.
+pub fn turn_comment(root: &Path, chip: &Applied, back: bool) -> anyhow::Result<()> {
+    let (file, _) = chip.moved.first().context("it has no comment")?;
+    let rel = card::paths::try_rel(root, file).filter(|rel| reviews::is_comment_file(rel));
+    ensure!(rel.is_some(), "that isn't a comment of the set");
+    match (back, &chip.after) {
+        (false, _) => std::fs::remove_file(file).context("the comment isn't there any more"),
+        (true, Some(text)) => {
+            ensure!(!file.exists(), "the comment is there already");
+            card::links::create_dir_all(file.parent().context("a comment has a folder")?)?;
+            Ok(card::project::atomic_write(file, text)?)
+        }
+        (true, None) => anyhow::bail!("its text isn't known any more"),
+    }
+}
+
+#[cfg(test)]
+#[path = "set_step_tests.rs"]
+pub(crate) mod tests;

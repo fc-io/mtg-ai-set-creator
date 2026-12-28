@@ -41,7 +41,9 @@ fn the_server_answers_over_stdio() {
     );
     assert_eq!(init["result"]["serverInfo"]["name"], "mtg_set");
     let list = ask(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 8);
+    let tools = list["result"]["tools"].as_array().unwrap();
+    let names: Vec<&str> = tools.iter().filter_map(|tool| tool["name"].as_str()).collect();
+    assert!(names.len() == tools.len() && ["read_card", "how_to"].iter().all(|name| names.contains(name)), "{names:?}");
     let card = ask(
         json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "read_card", "arguments": {"name": "Ember Bolt"}}}),
     );

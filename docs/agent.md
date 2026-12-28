@@ -1329,6 +1329,8 @@ marked read-only:
 | `check_fit` | Whether the name, type line and rules and flavor text fit at a readable size (`card_render::fit`), for a card or proposed TOML |
 | `scryfall_search` | Real cards for a Scryfall query, most played first, as compact Oracle lines (name, cost, type, rarity, P/T, text) |
 | `set_facts` | The [set facts](#set-facts) |
+| `read_comments` | A card's whole [review thread](#flags), or which cards are flagged or have comments |
+| `how_to` | How the actions of a topic work. The instructions sent with every message only name the less common ones (print runs, reviews and so on, `agent/guide.rs`); the agent reads a topic before it uses one. Without the tools the instructions have them whole |
 
 Limits (`agent/tools/calls.rs`):
 
@@ -2074,6 +2076,15 @@ applies the change (`Workspace::agent_flag_note`,
 and `{"flag": ""}` clears the flag once its issue is fixed. A flag is
 never a face's (`card-format.md`, [Flags](card-format.md#flags)).
 
+**Reading and answering comments.** The agent reads a whole thread, of a
+flagged card or not, with `read_comments` ([Tools](#tools)), and which cards
+have one. Asked to reply ("reply to Anna that two mana is enough"),
+`reply_to_review` posts its words in the thread as "Agent"; the flag stays as it
+is, and Undo takes the comment out again. It does so only when you ask for
+it: an answer to you goes in the chat. In a shared set or collection the answer
+says that the others see it once it syncs. Resolving a review is always
+your own click. (`agent/set_step.rs`, `workspace/agent_steps.rs`.)
+
 Review Flagged Cards (Agent ▸ Review Flagged Cards in the palette,
 "✦ Review flagged" on Cards and Issues) sends `prompt::REVIEW_FLAGGED` and each
 flagged card's file and name with its thread's last comments, or
@@ -2306,6 +2317,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `place_cards` | Cards of a section to the columns and rows asked for ([below](#decks)); the others keep their place |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
+| `reply_to_review` | A comment in the deck's review thread, only when you ask for one; its flag stays, and the answer says who sees it ([Flags](#flags)) |
 | `move_deck`, `copy_deck`, `move_folder`, `copy_folder` | A deck, or a folder of decks, to another folder or [collection](play-mode.md#deck-collections) ([below](#decks)) |
 | `restore_deck` | A deck, or folder of them, back from the [Archive](play-mode.md#deck-collections) to where it was, by its name; when several have it, the answer asks which, with where each was and when it was archived, and takes "the first" or "the one from Cube" |
 | `create_folder`, `rename_folder`, `remove_folder` | A [folder](play-mode.md#folders) of a collection's decks, made, renamed with its decks in it, or removed while nothing is in it |
@@ -2431,6 +2443,7 @@ read-only:
 | `search_cards`, `read_card` | As in a set, over the cards of the open format's sets |
 | `read_decks` | One deck of the library whole, as the request has the open one; up to eight side by side (cards, lands, curve, mean mana value, colors, the cards they share); or, asked for none, a line on every deck with the app's checks |
 | `draw_odds` | How likely a deck is to have drawn what is wanted by a turn ([below](#decks)) |
+| `read_comments` | A deck's whole review thread, or which decks are flagged or have comments |
 | `sample_hands` | Opening hands drawn at random, as **Draw Seven** does |
 | `how_to` | How the actions of a topic work: the instructions sent with every message have a short list of them, the details are read when needed (`agent/play/guide.rs`) |
 

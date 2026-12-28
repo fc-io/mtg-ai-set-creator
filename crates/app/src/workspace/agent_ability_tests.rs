@@ -1,0 +1,78 @@
+//! What a set's agent does beside writing cards, asked for as a person does:
+//! typed in its composer and sent with Enter, undone and redone with the
+//! mouse.
+use std::path::Path;
+use std::sync::Arc;
+
+use card::reviews::{self, Author, Kind, thread_of};
+use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+
+use super::Workspace;
+use super::tests::workspace_and_agent;
+use crate::agent::stub::StubBackend;
+
+/// Lets what waits happen: edits saved, background work done.
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..3 {
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+    }
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// Types `message` in the agent's composer and sends it; the last answer.
+fn say(view: &Entity<Workspace>, message: &str, cx: &mut VisualTestContext) -> String {
+    let agent = view.read_with(cx, |this, _| this.agent.clone());
+    agent.update_in(cx, |agent, window, cx| agent.focus(window, cx));
+    cx.simulate_input(message);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    let chat = agent.read_with(cx, |agent, _| agent.chat_text());
+    let (_, answer) = chat.rsplit_once(message).unwrap_or_else(|| panic!("{message} wasn't sent: {chat}"));
+    answer.trim().to_owned()
+}
+
+/// Clicks `agent-undo` or `agent-redo` under the last answer that has it.
+fn press(what: &str, cx: &mut VisualTestContext) {
+    let id = |ix: usize| -> &'static str { Box::leak(format!("agent-{what} {ix}").into_boxed_str()) };
+    let bounds = (0..40).rev().find_map(|ix| cx.debug_bounds(id(ix))).unwrap_or_else(|| panic!("no {what}"));
+    cx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+    settle(cx);
+}
+
+fn open<'a>(
+    cards: &[&str],
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext, tempfile::TempDir) {
+    let (view, _, cx, dir) = workspace_and_agent(cards, Arc::new(StubBackend), cx);
+    let first = dir.path().join(format!("card/{}.toml", cards[0]));
+    view.update_in(cx, |this, window, cx| {
+        this.right_open = true;
+        this.open_path(first, window, cx);
+    });
+    settle(cx);
+    (view, cx, dir)
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn a_reply_to_a_cards_review_is_posted_undone_and_redone(cx: &mut TestAppContext) {
+    let (view, cx, dir) = open(&["Bolt", "Bear"], cx);
+    let path = dir.path().join("card/Bolt.toml");
+    let anna = Author { login: Some("anna".into()), name: None };
+    reviews::write(dir.path(), &path, &anna, "Too strong?", 1_796_558_400, Kind::Comment).unwrap();
+    let text = say(&view, "show the comments", cx);
+    assert!(text.contains("The review of Bolt") && text.contains("Too strong?"), "{text}");
+    let before = read(&path);
+    say(&view, "reply: One more mana then", cx);
+    let says = || thread_of(dir.path(), &path).into_iter().map(|c| (c.author(), c.text)).collect::<Vec<_>>();
+    assert_eq!(says()[1], ("Agent".to_owned(), "One more mana then".to_owned()));
+    assert_eq!(read(&path), before, "neither flagged nor changed");
+    press("undo", cx);
+    assert_eq!(says().len(), 1);
+    press("redo", cx);
+    assert_eq!(says().len(), 2);
+}

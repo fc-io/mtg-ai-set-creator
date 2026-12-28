@@ -254,6 +254,9 @@ pub enum PlayChange {
         name: String,
         text: String,
     },
+    /// `text` as the agent's comment in the deck's review thread; its flag
+    /// stays as it is.
+    Comment { key: String, text: String },
     /// The deck or folder `key` moved or copied into the folder `into`
     /// (`Modern/` for a collection's `decks/`), of its collection or another
     /// ([`Library::transfer`]).
@@ -301,6 +304,7 @@ impl PlayChange {
             | PlayChange::RemoveFolder { .. }
             | PlayChange::RestoreDeck { .. } => 5,
             PlayChange::NewDeck { .. } => 6,
+            PlayChange::Comment { .. } => 7,
         }
     }
 }
@@ -326,6 +330,19 @@ pub enum Done {
     Archived {
         file: String,
         entry: String,
+    },
+    /// A comment in the thread of the deck `key`: its file, and that file's
+    /// text.
+    Commented {
+        key: String,
+        file: String,
+        text: String,
+    },
+    /// Such a comment taken out again.
+    Uncommented {
+        key: String,
+        file: String,
+        text: String,
     },
     /// A deck or folder moved or copied.
     Transferred(Transferred),
@@ -478,6 +495,10 @@ impl Library {
                     ensure!(format.error.is_none(), "{FORMAT_FILE} of {folder} doesn't read: fix it first.");
                 }
                 PlayChange::ArchiveDeck { key } => drop(self.own_text(&deck_rel(key))?),
+                PlayChange::Comment { key, text } => {
+                    ensure!(!text.trim().is_empty(), "The comment is empty.");
+                    self.own_file(&deck_rel(key))?;
+                }
                 PlayChange::EditDeck { key, rename, ops } => {
                     drop(self.ready(&sets, &[], key, rename.as_deref(), ops)?)
                 }
@@ -538,7 +559,7 @@ impl Library {
                 let Ready { before, old, mut new } = self.ready(&sets, &codes, &key, rename.as_deref(), ops)?;
                 let note = if new.flag == old.flag { None } else { new.take_flag_note() };
                 if old == new {
-                    return note.map_or(Ok(()), |note| self.agent_note(&key, &note));
+                    return note.map_or(Ok(()), |note| self.agent_note(&key, &note).map(drop));
                 }
                 if new.name != old.name {
                     let (root, stem) = self.deck_place(&key)?;
@@ -572,6 +593,13 @@ impl Library {
                 if let Some(note) = note {
                     self.agent_note(&key, &note)?;
                 }
+            }
+            PlayChange::Comment { key, text } => {
+                let key = names.deck(key);
+                ensure!(self.own_file(&deck_rel(&key))?.is_file(), "{} isn't there any more", deck_rel(&key));
+                let file = self.agent_note(&key, text)?;
+                let text = std::fs::read_to_string(self.root.join(&file)).unwrap_or_default();
+                done.push(Done::Commented { key, file, text });
             }
             PlayChange::Transfer { .. }
             | PlayChange::NewFolder { .. }
@@ -709,6 +737,19 @@ impl Library {
                     self.ensure_collection(folder)?;
                 }
                 Ok(Done::Created { file: target })
+            }
+            Done::Commented { key, file, text } => {
+                let path = self.comment_file(file)?;
+                ensure!(path.is_file(), "The comment on {} isn't there any more", self.deck_name(key));
+                std::fs::remove_file(&path).with_context(|| format!("Can't remove {file}"))?;
+                Ok(Done::Uncommented { key: key.clone(), file: file.clone(), text: text.clone() })
+            }
+            Done::Uncommented { key, file, text } => {
+                let path = self.comment_file(file)?;
+                ensure!(!path.exists(), "{file} is there already");
+                crate::links::create_dir_all(path.parent().context("a comment has a folder")?)?;
+                crate::project::atomic_write(&path, text).with_context(|| format!("Can't write {file}"))?;
+                Ok(Done::Commented { key: key.clone(), file: file.clone(), text: text.clone() })
             }
             Done::Transferred(_)
             | Done::FolderMade { .. }

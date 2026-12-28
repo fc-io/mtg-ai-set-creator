@@ -1063,7 +1063,8 @@ picks their sets. "Suggest lands" gives any deck
 what the button does, to 60 cards or as many as you say. It reads and
 compares any of your decks, open or not ("which of my decks need work?"), and
 gives the odds of a draw, which the app counts exactly: "how likely are two
-lands and a two-drop by turn two?", "show me five opening hands". It lays a section out too: "sort the sideboard by color",
+lands and a two-drop by turn two?", "show me five opening hands". It reads a deck's whole review and replies in it when you
+ask it to; resolving one is yours. It lays a section out too: "sort the sideboard by color",
 "put the removal in column 3", "lands on the second row", "creatures left,
 spells right" (everything you don't name stays where it lies, and a sorted
 section becomes columns arranged by hand; a **Free** section is left alone).

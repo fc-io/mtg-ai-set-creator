@@ -163,11 +163,26 @@ impl Library {
     }
 
     /// The agent's note on the deck, as a card's
-    /// ([`reviews::AGENT_AUTHOR`]).
-    pub(super) fn agent_note(&self, key: &str, note: &str) -> Result<()> {
+    /// ([`reviews::AGENT_AUTHOR`]); its file, relative to the library.
+    pub(super) fn agent_note(&self, key: &str, note: &str) -> Result<String> {
         let author = Author { login: None, name: Some(reviews::AGENT_AUTHOR.into()) };
         let path = self.root.join(deck_rel(key));
-        reviews::write(&self.root, &path, &author, note, archive::now(), Kind::Comment).map(drop)
+        reviews::write(&self.root, &path, &author, note, archive::now(), Kind::Comment)
+            .map(|file| crate::paths::rel(&self.root, &file))
+    }
+
+    /// The path of `rel`, a comment on a deck of a collection of this library;
+    /// an error for any other and for one that leads through a link.
+    pub(super) fn comment_file(&self, rel: &str) -> Result<PathBuf> {
+        let own = deck_of_comment(rel).is_some() && !rel.split('/').any(|part| part == "..");
+        anyhow::ensure!(own, "{rel} isn't a comment on a deck");
+        let mut path = self.root.clone();
+        for part in rel.split('/') {
+            path.push(part);
+            let link = path.symlink_metadata().is_ok_and(|meta| meta.file_type().is_symlink());
+            anyhow::ensure!(!link, "{rel} is behind a link, so it isn't the Play library's own file");
+        }
+        Ok(path)
     }
 
     /// The threads of the collections' (their folders') decks, before a change

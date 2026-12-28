@@ -490,6 +490,7 @@ impl AgentPanel {
                 "Renamed" | "Moved" => "⇄",
                 "Made" => "+",
                 "Restored" => "↺",
+                "Commented on" => "✎",
                 _ => "→",
             }))
             .child(format!("{} {}", applied.verb, self.relative(&applied.path)))

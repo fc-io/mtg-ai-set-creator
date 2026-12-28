@@ -133,6 +133,10 @@ pub enum ReviewAction {
         id: String,
         original: String,
     },
+    /// A step on the set ([`super::set_step`]).
+    Step {
+        step: super::set_step::SetStep,
+    },
     /// A deck or collection changed ([`super::play::PlayEdit`]), and what the
     /// answer asked of it that isn't.
     Play {
@@ -180,6 +184,7 @@ impl ReviewItem {
     pub fn what(&self) -> &'static str {
         let deck = self.actions.iter().find_map(|action| match action {
             ReviewAction::Play { change, .. } => Some(super::play::label(change)),
+            ReviewAction::Step { step } => Some(step.label()),
             _ => None,
         });
         deck.unwrap_or_else(|| self.kind.label())
@@ -244,6 +249,11 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
         ReviewAction::Restore { id, original } => {
             Some(AgentAction::RestoreArchived { id: id.clone(), original: original.clone() })
         }
+        ReviewAction::Step { step } => Some(AgentAction::Step(Box::new(super::set_step::SetEdit {
+            step: step.clone(),
+            title: String::new(),
+            changes: Vec::new(),
+        }))),
         // Its list was shown already.
         ReviewAction::Play { change, refused } => Some(AgentAction::Play(Box::new(super::play::PlayEdit {
             change: change.clone(),
@@ -291,6 +301,7 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
             AgentAction::RestoreArchived { id, original } => {
                 ReviewAction::Restore { id: id.clone(), original: original.clone() }
             }
+            AgentAction::Step(edit) => ReviewAction::Step { step: edit.step.clone() },
             AgentAction::Play(edit) => {
                 ReviewAction::Play { change: edit.change.clone(), refused: edit.refused.clone() }
             }
@@ -327,7 +338,10 @@ pub fn split(
     let current = |path: &Path| current(&now_at(path));
     let item_for = |items: &mut Vec<ReviewItem>, path: &PathBuf, kind: ReviewKind| -> usize {
         let file = relative(path);
-        let own = |item: &ReviewItem| !matches!(item.kind, ReviewKind::Create | ReviewKind::Rename);
+        let own = |item: &ReviewItem| {
+            let step = item.actions.iter().any(|action| matches!(action, ReviewAction::Step { .. }));
+            !step && !matches!(item.kind, ReviewKind::Create | ReviewKind::Rename)
+        };
         if let Some(ix) = items.iter().position(|item| own(item) && item.file == file) {
             return ix;
         }
@@ -405,6 +419,15 @@ pub fn split(
                 }],
                 art: 0,
                 actions: vec![ReviewAction::Restore { id, original }],
+                status: ReviewStatus::Pending,
+            }),
+            AgentAction::Step(edit) => items.push(ReviewItem {
+                kind: ReviewKind::Update,
+                title: edit.title,
+                file: edit.step.file().to_owned(),
+                changes: edit.changes,
+                art: 0,
+                actions: vec![ReviewAction::Step { step: edit.step }],
                 status: ReviewStatus::Pending,
             }),
             AgentAction::Play(edit) => {
@@ -663,6 +686,7 @@ mod tests {
                     done.push(format!("renamed to {}", to.file_name().unwrap().to_string_lossy()))
                 }
                 AgentAction::RestoreArchived { original, .. } => done.push(format!("restored {original}")),
+                AgentAction::Step(edit) => done.push(edit.title),
                 AgentAction::Play(edit) => done.push(edit.title),
             }
         }

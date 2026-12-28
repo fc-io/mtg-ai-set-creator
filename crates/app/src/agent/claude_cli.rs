@@ -383,7 +383,6 @@ fn finish(streamed: String, result: Option<Value>, stderr: &str) -> anyhow::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::prompt;
     use serde_json::json;
 
     #[cfg(unix)]
@@ -490,7 +489,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         let pair = |a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
         pair("--tools", "")
             && pair("--setting-sources", "")
-            && pair("--system-prompt", prompt::SYSTEM_PROMPT)
+            && pair("--system-prompt", &crate::agent::guide::whole())
             && args.iter().any(|arg| arg == "--strict-mcp-config")
             && args.iter().any(|arg| arg == "--disable-slash-commands")
     }

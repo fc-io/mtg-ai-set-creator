@@ -167,6 +167,12 @@ impl PlayContext {
         format!("{} in {place}", in_dir(dir_of(stem), name))
     }
 
+    /// [`Self::deck_name`] of the deck `key` of the library.
+    pub fn key_name(&self, key: &str) -> String {
+        let name = self.decks.iter().find(|deck| deck.key == key).map(|deck| deck.name.clone());
+        self.deck_name(&OpenDeck::of(key, DeckFile { name: name.unwrap_or_default(), ..Default::default() }))
+    }
+
     pub fn collection_in(&self, folder: &str) -> Option<&Collection> {
         self.collections.iter().find(|collection| collection.folder == folder)
     }
@@ -542,6 +548,7 @@ pub fn label(change: &card::play::PlayChange) -> &'static str {
         FormatSets { .. } => "Format",
         ArchiveDeck { .. } => "To the archive",
         EditDeck { .. } => "Deck",
+        Comment { .. } => "Comment",
         NewDeck { .. } => "New deck",
         Transfer { is_dir: false, how: How::Move, .. } => "Move deck",
         Transfer { is_dir: true, how: How::Move, .. } => "Move folder",

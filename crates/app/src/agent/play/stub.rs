@@ -22,6 +22,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • flag it: Too slow? / clear the flag\n\
 • show Burn / compare Burn with Elves / which decks need work? / jämför Burn med Elves\n\
 • odds of two lands by turn two on the play / draw 3 hands / chansen för två länder på tur två\n\
+• show the comments / which decks have comments / reply: Two more lands then (in the open deck's review)\n\
 • several at once, separated by ;";
 
 /// The stub's answer to `message`.
@@ -155,6 +156,9 @@ fn action(text: &str) -> Option<Value> {
     }
     if after(text, "archive it").is_some() {
         return Some(json!({"type": "archive_deck"}));
+    }
+    if let Some(reply) = crate::agent::stub_set::REPLY.iter().find_map(|start| after(text, start)) {
+        return Some(json!({"type": "reply_to_review", "text": reply}));
     }
     if let Some(notes) = after(text, "notes:") {
         return Some(json!({"type": "set_deck_notes", "notes": notes}));

@@ -68,8 +68,10 @@ A deck or folder goes where it is told after the answer's other changes to its d
     },
     Topic {
         name: "review",
-        about: "set_deck_flag (flags for review and their comments)",
+        about: "set_deck_flag, reply_to_review (flags and the comments on a deck)",
         text: r#"{"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
+{"type": "reply_to_review", "deck": "Burn", "text": "…"}: your comment in the deck's review thread, its flag left as it is. People read it there, and in a shared collection everyone does: only when the player asks you to reply or comment, in the words they ask for, and say that you posted it. An answer to the player themselves goes in the chat, never there.
+read_comments gives a deck's whole thread, or which decks have comments. Resolving a review is the player's own click: never say you did it.
 A deck flagged for review is shown as FLAGGED, the open one with the last comments of its review thread: what to look at and people's discussion of what to change. Asked to address the feedback or the comments, make the changes they ask for and clear the flag in the same answer when that settles them; when they need a person's decision, say what the options are and leave the flag. Flag a deck only when you think it needs a person's look."#,
     },
 ];
