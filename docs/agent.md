@@ -1327,6 +1327,7 @@ marked read-only:
 | `search_lore` | The lore pages whose path or text mentions the words, with up to three of their lines |
 | `lint_card` | The app's lints (`card::lint::lint_for_set`) for a card of the set or for proposed TOML |
 | `list_lints` | Every problem on the set's cards counted by kind, with how many [the app fixes itself](#fixing-lints-exactly); each on a line for the kinds or cards asked for |
+| `compare_sets` | The set side by side with [real Magic sets](#comparing-with-real-sets) |
 | `check_fit` | Whether the name, type line and rules and flavor text fit at a readable size (`card_render::fit`), for a card or proposed TOML |
 | `scryfall_search` | Real cards for a Scryfall query, most played first, as compact Oracle lines (name, cost, type, rarity, P/T, text) |
 | `set_facts` | The [set facts](#set-facts) |
@@ -2140,6 +2141,26 @@ the lint, read from their files then, with their texts
 (`lint_texts::fix_lints_follow_up`), so the next round gets the next
 cards' texts. As with flags, its changes always wait in the review
 list.
+
+## Comparing with real sets
+
+"Compare our creatures with Zendikar" and "do we have as much removal as
+Bloomburrow?" are answered from `compare_sets` ([Tools](#tools)): a column for
+your set and one for each set asked for, up to four, with a row each for the
+cards, rarities, colors, types, creatures among commons, mean mana value,
+curve, and mean power and toughness, as counts and as shares of each set's own
+cards (`card::compare::side`). They are counted as the [Creature and Mana
+cost overviews](set-page.md) count, basic lands and tokens left out.
+
+It takes the real sets whose numbers the app comes with (the ones the
+[goals](set-format.md) can be based on), the Magic sets you have added with **File ▸ Add
+Magic Set…**, and your other sets in the Recent list. Of any other it says that
+the set isn't on this computer and how to add it; nothing is downloaded or
+guessed. For sets with their cards' text it also counts cards by what
+they do: removal, sweepers, counterspells, card draw, mana ramp, discard,
+tokens, life gain, pump and evasive creatures, read from the rules text's own words
+(`card::roles`). The numbers the app comes with have no text, so there it
+says "not known"; add the set to compare those too.
 
 ## Fixing lints exactly
 

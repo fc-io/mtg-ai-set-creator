@@ -35,6 +35,7 @@
 
 pub mod creatures;
 pub mod mana_costs;
+pub mod side;
 pub mod types;
 
 use crate::Card;

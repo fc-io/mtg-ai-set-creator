@@ -301,6 +301,7 @@ pub fn tool_list() -> Vec<Value> {
             &[],
             false,
         ),
+        super::compare::tool(&local),
         tool(
             "how_to",
             "How actions work",

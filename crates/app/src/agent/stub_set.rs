@@ -36,7 +36,22 @@ fn act(context: &AgentContext, said: &str, list: Vec<Value>) -> AgentReply {
 /// The answer to `message`, when it is one of these.
 pub fn answer(context: &AgentContext, message: &str) -> Option<AgentReply> {
     let text = message.trim();
-    comments(context, text).or_else(|| lints(context, text))
+    comments(context, text).or_else(|| lints(context, text)).or_else(|| compare(context, text))
+}
+
+/// "Compare the set with Zendikar and Bloomburrow", "jämför med Zendikar".
+fn compare(context: &AgentContext, text: &str) -> Option<AgentReply> {
+    let bare = text.trim_end_matches(['.', '?', '!', ' ']);
+    let starts =
+        ["compare the set with ", "compare our set with ", "compare with ", "jämför setet med ", "jämför med "];
+    let names = after(bare, &starts)?;
+    let names: Vec<&str> = names
+        .split(',')
+        .flat_map(|name| name.split(" and "))
+        .flat_map(|name| name.split(" och "))
+        .map(str::trim)
+        .collect();
+    Some(look_up(context, "compare_sets", json!({"with": names})))
 }
 
 /// "List the lints", "list etb-wording", "fix the lints", "fix etb-wording",

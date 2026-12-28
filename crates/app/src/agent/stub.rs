@@ -75,6 +75,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • create print runs for 24 draft boosters / make a sealed event for 8 players\n\
 • add a 4x proxies run / regenerate draft-night / check draft-night\n\
 • show the comments / which cards have comments / reply: Agreed, one more mana (in the open card's review)\n\
+• compare the set with Zendikar and Bloomburrow\n\
 • list the lints / fix the lints / fix etb-wording on this card\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
 • make 30 test cards (up to 400, 12 a round: the app asks for the rest by itself)\n\

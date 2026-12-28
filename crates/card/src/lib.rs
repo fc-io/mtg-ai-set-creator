@@ -82,6 +82,7 @@ pub mod project;
 pub mod reference;
 pub mod rename;
 pub mod reviews;
+pub mod roles;
 pub mod rules_markup;
 pub mod rules_text;
 pub mod set_edit;

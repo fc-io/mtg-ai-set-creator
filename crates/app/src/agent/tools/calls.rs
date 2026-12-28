@@ -249,6 +249,11 @@ pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
         "check_fit" => check_fit(&Set::load(root)?, args)?,
         "set_facts" => set_facts(&Set::load(root)?),
         "scryfall_search" => scryfall_search(args)?,
+        "compare_sets" => {
+            let set = Set::load(root)?;
+            let cards: Vec<&Card> = set.parsed().map(|(_, card)| card).collect();
+            super::compare::sets(&set.root, &set.meta.name, &cards, args)?
+        }
         "list_lints" => list_lints(&Set::load(root)?, args)?,
         "how_to" => how_to(&crate::agent::guide::topics(), args)?,
         "read_comments" => read_comments(&Set::load(root)?, args)?,

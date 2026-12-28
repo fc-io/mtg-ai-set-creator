@@ -38,3 +38,14 @@ fn lints_are_counted_and_fixed_in_the_stubs_words() {
     assert!(answer(&context, "fix the flavor text").is_none());
     drop(dir);
 }
+
+#[test]
+fn the_set_is_compared_in_both_languages() {
+    let (dir, context) = crate::agent::set_lints::tests::set();
+    for message in ["Compare the set with Zendikar and Bloomburrow.", "jämför med Zendikar och Bloomburrow"] {
+        let text = answer(&context, message).unwrap().text;
+        assert!(text.contains("|  | Test | Zendikar (ZEN) | Bloomburrow (BLB) |\n| --- |"), "{text}");
+        assert!(text.contains("| Cards | 3 | 229 | "), "{text}");
+    }
+    drop(dir);
+}

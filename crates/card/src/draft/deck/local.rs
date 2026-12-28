@@ -47,9 +47,7 @@ impl Candidate {
         let slot = Curve::slot(c);
         let creature = stats::is_creature(c);
         let rules = c.rules_text.as_deref().unwrap_or_default().to_ascii_lowercase();
-        let removal = ["destroy target", "exile target", "damage to any target", "damage to target creature", "gets -"]
-            .iter()
-            .any(|text| rules.contains(text));
+        let removal = crate::roles::is_removal(&rules);
         let early = slot <= 1;
         let evasive = rules.contains("flying") || rules.contains("menace") || rules.contains("can't be blocked");
         let role = if removal {
