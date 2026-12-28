@@ -39,9 +39,12 @@ theirs where its first answer did.
   the answer is done ([Queued prompts](#queued-prompts)).
 - Text in the panel can be selected and copied, and the composer takes
   pastes ([Copying text](#copying-text)).
-- An answer that created, updated, renamed or archived files has "↶ Undo this reply": the
+- An answer that created, updated or renamed files, or archived print
+  files (the only ones it can archive), has "↶ Undo this reply": the
   updated cards get their text from before the answer back, created
-  cards go to the set's archive and renamed files get their names back. Each answer that changed files is also a commit in
+  cards go to the set's archive and renamed files get their names back.
+  Generated images, the art they replaced and a comment a flag posted
+  stay. Each answer that changed files is also a commit in
   the set's history (`docs/development.md`, "History").
 - Chats are saved with the set and survive restarts (see "Chats" below).
   Each goes on in a session of the Claude or Codex CLI, so a long chat

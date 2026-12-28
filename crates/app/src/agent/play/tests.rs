@@ -609,3 +609,32 @@ fn a_sort_is_one_change_and_one_there_already_is_said() {
     keys.sort();
     assert_eq!(keys, ["ALP + BET/Copy", "ALP + BET/Fire", "ALP + BET/New"]);
 }
+
+/// How long a request is in a library of many decks, with one of 60 cards
+/// open: `-- --ignored --nocapture a_big_librarys_request_is_measured`.
+#[test]
+#[ignore = "prints sizes"]
+fn a_big_librarys_request_is_measured() {
+    let (_dir, library) = library();
+    for n in 0..200 {
+        let dir = ["", "Aggro", "Control/Blue"][n % 3];
+        library.new_deck_in("ALP + BET", dir, &format!("Deck number {n}")).unwrap();
+    }
+    for (what, open) in [("a deck open", Some(BURN)), ("none open", None)] {
+        for message in ["Is it any good?", "restore the deck Burn from the archive"] {
+            let text = prompt::user_prompt(&context(&library, open), &[], message);
+            println!("{what}, {message:?}: {} characters", text.chars().count());
+        }
+    }
+    println!("the instructions: {} characters", system_prompt(true).chars().count());
+}
+
+#[test]
+fn the_instructions_say_which_decks_it_sees_and_what_undo_leaves() {
+    let text = system_prompt(false);
+    assert!(text.contains("Of any other deck you see only its name and size") && text.contains("never guess"));
+    assert!(text.contains("can undo the answer (a comment a flag posted stays)"));
+    let set = prompt::SYSTEM_PROMPT;
+    assert!(set.contains("Each becomes the card's art as it arrives") && !set.contains("the user picks one"));
+    assert!(set.contains("images it generated and the art they replaced stay as they are"));
+}

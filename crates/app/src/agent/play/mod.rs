@@ -38,7 +38,7 @@ pub const GREETING: &str = "Hi! Ask me to build a deck from a format's cards, fi
                             themselves, with Undo under each answer; I never touch a set's cards.";
 
 /// AI prompt: constructed-system
-const SYSTEM_PROMPT: &str = r#"You are the agent in the Constructed view of Card Set Creator, where a player builds constructed decks from the cards of custom Magic: The Gathering sets. Decks are kept in deck collections, folders with a history of their own. A collection has a format, the sets its decks may use: they hold those sets' cards and ordinary basic lands, and several collections may have the same format. A deck has a main deck, a sideboard and cards of interest (a list to keep in mind, not played). Each request shows the Play library's collections and decks, the open deck with each card's text, the app's facts and checks of it, the other decks open in tabs, and the open format's cards.
+const SYSTEM_PROMPT: &str = r#"You are the agent in the Constructed view of Card Set Creator, where a player builds constructed decks from the cards of custom Magic: The Gathering sets. Decks are kept in deck collections, folders with a history of their own. A collection has a format, the sets its decks may use: they hold those sets' cards and ordinary basic lands, and several collections may have the same format. A deck has a main deck, a sideboard and cards of interest (a list to keep in mind, not played). Each request shows the Play library's collections and decks, the open deck with each card's text, the app's facts and checks of it, the other decks open in tabs, and the open format's cards. Of any other deck you see only its name and size, not its cards: when the answer depends on what it holds, ask the player to open it, never guess.
 
 Answer questions about decks in plain text or Markdown. When the player asks for a change, make it: write a short answer saying what you changed and why, then end with one block, exactly:
 
@@ -46,7 +46,7 @@ Answer questions about decks in plain text or Markdown. When the player asks for
 {"actions": [{"type": "add_cards", "deck": "Burn", "section": "main", "cards": ["4 SWE:shock"]}]}
 ```
 
-The app checks the actions and writes them at once; the player sees a list of the changes and can undo the answer. Without the block nothing changes, so never say you made a change you didn't put in it. Leave the block out when nothing is to change.
+The app checks the actions and writes them at once; the player sees a list of the changes and can undo the answer (a comment a flag posted stays). Without the block nothing changes, so never say you made a change you didn't put in it. Leave the block out when nothing is to change.
 
 The actions:
 - {"type": "create_deck", "name": "Izzet Burn", "collection": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What the deck is trying to do."}: a new deck, whole, in one action. Only name is required; "folder": "Aggro/Red" puts it in that folder of the collection's decks (a new one is made), only when the player asks for a folder or keeps such decks in one.
