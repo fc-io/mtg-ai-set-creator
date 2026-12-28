@@ -420,7 +420,7 @@ pub(crate) fn draft_menus(fullscreen: bool) -> Vec<Menu> {
             vec![
                 MenuItem::action("Zoom In", ZoomIn),
                 MenuItem::action("Zoom Out", ZoomOut),
-                MenuItem::action("Reset Zoom", ResetZoom),
+                MenuItem::action("Actual Size", ResetZoom),
                 MenuItem::separator(),
                 MenuItem::action("Expand Deck Area", crate::deck_sections::expand::ExpandDeckArea),
                 MenuItem::action(full, ToggleDraftFullscreen),
