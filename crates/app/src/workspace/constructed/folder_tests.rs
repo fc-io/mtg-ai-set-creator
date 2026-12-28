@@ -123,7 +123,7 @@ fn a_folder_is_made_named_and_gets_a_deck_with_the_mouse(cx: &mut TestAppContext
     draw(cx);
     let error = view.read_with(cx, |this, _| this.renaming.as_ref().unwrap().error.clone());
     assert!(error.is_some_and(|error| error.contains("isn't a folder name")));
-    cx.simulate_keystrokes("cmd-a");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-a" } else { "ctrl-a" });
     cx.simulate_input("Fast");
     cx.simulate_keystrokes("enter");
     settle(cx);
