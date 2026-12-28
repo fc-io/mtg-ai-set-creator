@@ -570,6 +570,22 @@ impl History {
         AtWork::new(&self.git_dir)
     }
 
+    /// The commit the history began with; `None` before there is one, or
+    /// when the repository doesn't hold its beginning (a shallow clone).
+    /// Two histories that were merged began twice: the older, so every
+    /// copy of them says the same.
+    pub fn first_commit(&self) -> anyhow::Result<Option<String>> {
+        if self.git_dir.join("shallow").exists() || self.git(&["rev-parse", "-q", "--verify", "HEAD"]).is_err() {
+            return Ok(None);
+        }
+        let out = self.git(&["rev-list", "--max-parents=0", "--timestamp", "HEAD"])?;
+        let began = out.lines().filter_map(|line| {
+            let (time, id) = line.split_once(' ')?;
+            Some((time.parse::<i64>().ok()?, id.to_owned()))
+        });
+        Ok(began.min().map(|(_, id)| id))
+    }
+
     /// Runs git; its stdout, or an error with its stderr.
     pub(crate) fn git(&self, args: &[&str]) -> anyhow::Result<String> {
         crate::git::check(self.run(args)?, args.first().unwrap_or(&""))

@@ -3,7 +3,10 @@
 //! Deck List and Export to Cockatrice…. A deck list's file dropped on a
 //! folder of the tree is imported into it.
 
+use std::collections::BTreeMap;
+
 use anyhow::{Context as _, Result, ensure};
+use card::cockatrice_ids::{self, SetIds};
 use card::deck_list::export;
 
 use super::*;
@@ -19,12 +22,14 @@ pub(super) struct Imported {
 /// The files a deck list is dropped as.
 const EXTENSIONS: [&str; 4] = ["cod", "txt", "dec", "mwdeck"];
 
-/// A way to write a deck, given its cards and their sets by key and code.
-type WriteDeck = fn(
-    &card::decks::DeckFile,
-    &std::collections::BTreeMap<String, card::Card>,
-    &std::collections::BTreeMap<String, card::SetMeta>,
-) -> export::Export;
+/// A deck to write: its cards by key, their sets and those sets' folders by
+/// code.
+struct ToWrite {
+    deck: card::decks::DeckFile,
+    cards: BTreeMap<String, card::Card>,
+    sets: BTreeMap<String, card::SetMeta>,
+    roots: BTreeMap<String, PathBuf>,
+}
 
 /// Whether `path` is named as a deck list's file.
 pub(in crate::workspace) fn is_deck_list(path: &Path) -> bool {
@@ -284,17 +289,19 @@ impl Workspace {
         Ok(())
     }
 
-    /// The deck `key` as `write` writes it, with the edits of its preview.
-    fn exported(&mut self, key: &str, write: WriteDeck, cx: &mut Context<Self>) -> Result<export::Export> {
+    /// The deck `key` to write, with the edits of its preview.
+    fn deck_to_write(&mut self, key: &str, cx: &mut Context<Self>) -> Result<ToWrite> {
         self.save_deck(key, cx);
         let library = self.library().cloned().context("There is no Play library.")?;
         let deck = library.deck(key)?;
         let (sets, _) = library.sets();
         let codes = crate::deck_view::deck_codes(&deck);
         let pool = card::play::Pool::load_unstamped(&sets, &codes);
-        let metas = sets.roots_of(&codes).into_iter();
-        let metas = metas.filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?))).collect();
-        Ok(write(&deck, &pool.cards, &metas))
+        let roots: BTreeMap<String, PathBuf> = sets.roots_of(&codes).into_iter().collect();
+        let metas = roots.iter();
+        let metas =
+            metas.filter_map(|(code, root)| Some((code.clone(), card::project::load_set(root).ok()?))).collect();
+        Ok(ToWrite { deck, cards: pool.cards, sets: metas, roots })
     }
 
     /// What an export says it left out, after `done`.
@@ -309,7 +316,8 @@ impl Workspace {
 
     /// Copy Deck List: the deck as text, on the clipboard.
     pub(crate) fn copy_deck_list(&mut self, key: &str, cx: &mut Context<Self>) -> Result<()> {
-        let list = self.exported(key, export::to_text, cx)?;
+        let from = self.deck_to_write(key, cx)?;
+        let list = export::to_text(&from.deck, &from.cards, &from.sets);
         ensure!(!list.text.is_empty(), "That deck has no cards to copy.");
         cx.write_to_clipboard(ClipboardItem::new_string(list.text));
         let mut done = format!("Copied {} as a deck list.", self.deck_name(key));
@@ -329,7 +337,10 @@ impl Workspace {
 
     /// Export to Cockatrice (.cod)…: asks where to.
     pub(crate) fn ask_export_deck(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
-        let deck = self.exported(key, export::to_cod, cx)?;
+        let from = self.deck_to_write(key, cx)?;
+        let ids = from.roots.iter().filter_map(|(code, root)| Some((code.clone(), SetIds::of(root)?))).collect();
+        let deck = export::to_cod(&from.deck, &from.cards, &from.sets, &ids);
+        let to_export = sets_to_export(&from, &deck);
         let dir = dirs_home();
         let file = format!("{}.cod", key.rsplit('/').next().unwrap_or("deck"));
         let picked = cx.prompt_for_new_path(&dir, Some(&file));
@@ -340,7 +351,9 @@ impl Workspace {
                     .with_context(|| format!("Can't write {}", path.display()));
                 match result {
                     // slash-ok: a real path, shown as it is.
-                    Ok(()) => this.say_exported(format!("Exported to {}.", path.display()), &deck.left_out, cx),
+                    Ok(()) => {
+                        this.say_exported(format!("Exported to {}.{to_export}", path.display()), &deck.left_out, cx)
+                    }
                     Err(err) => this.say_error(Err(err), cx),
                 }
             })
@@ -349,6 +362,24 @@ impl Workspace {
         .detach();
         Ok(())
     }
+}
+
+/// What to do first for Cockatrice to show the printings of `deck`: export
+/// those of its sets whose export hasn't their IDs. Nothing if all have.
+fn sets_to_export(from: &ToWrite, deck: &export::Export) -> String {
+    let missing = deck.uuids.iter().filter_map(|(code, uuids)| {
+        let (root, set) = (from.roots.get(code)?, from.sets.get(code)?);
+        let name = if set.name.trim().is_empty() { code.as_str() } else { set.name.trim() };
+        (!cockatrice_ids::exported(root, set, uuids.iter())).then_some(name)
+    });
+    let missing: Vec<&str> = missing.collect();
+    if missing.is_empty() {
+        return String::new();
+    }
+    format!(
+        " For Cockatrice to show the right printings, export {} to Cockatrice too, and load that there.",
+        missing.join(", ")
+    )
 }
 
 /// Where a save panel starts: the person's home folder.

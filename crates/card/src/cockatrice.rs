@@ -4,8 +4,10 @@
 //! `mse_to_cockatrice.py`: rules text with the flavor text after a blank
 //! line, mana costs without braces, the main type picked from the type line.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::cockatrice_ids::SetIds;
 use crate::mana::{self, ManaColor};
 use crate::project::{self, slug};
 use crate::{Card, CardLayout, SetMeta};
@@ -29,13 +31,13 @@ pub fn image_path(root: &Path, card: &Card) -> PathBuf {
 pub struct ImagePaths {
     dir: PathBuf,
     /// How many images of the export would be named each slug.
-    claims: std::collections::HashMap<String, usize>,
+    claims: HashMap<String, usize>,
 }
 
 impl ImagePaths {
     /// The images for `cards`, the whole set being exported.
     pub fn new(root: &Path, cards: &[Card]) -> Self {
-        let mut claims = std::collections::HashMap::<String, usize>::new();
+        let mut claims = HashMap::<String, usize>::new();
         for card in cards {
             *claims.entry(slug(&card.name)).or_default() += 1;
             for face in 1..card.sides() {
@@ -170,8 +172,20 @@ fn element(out: &mut String, indent: &str, name: &str, value: &str) {
 
 /// The database for `set` and `cards`. `picurl` gives the image URL of a
 /// card's side (one of `cards`, and 0 for the front or a card that isn't
-/// double-faced), if it has one.
+/// double-faced), if it has one. Without IDs, which only a set's files have
+/// ([`export`]).
 pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card, usize) -> Option<String>) -> String {
+    write_xml(set, cards, picurl, |_, _| None)
+}
+
+/// [`to_xml`], with `uuid` giving the ID of a side of the card at an index
+/// of `cards` ([`crate::cockatrice_ids`]).
+pub(crate) fn write_xml(
+    set: &SetMeta,
+    cards: &[Card],
+    picurl: impl Fn(&Card, usize) -> Option<String>,
+    uuid: impl Fn(usize, usize) -> Option<String>,
+) -> String {
     let code = set_code(set);
     let long_name = if set.name.trim().is_empty() { code.clone() } else { set.name.trim().to_string() };
     let release = set
@@ -194,7 +208,7 @@ pub fn to_xml(set: &SetMeta, cards: &[Card], picurl: impl Fn(&Card, usize) -> Op
         let card = &*crate::lang::shown::with_shown_rules(card, set);
         for entry in entries(card, &set.locale) {
             let url = picurl(original, entry.face);
-            write_card(&mut out, &code, ix, &entry, url);
+            write_card(&mut out, &code, ix, &entry, url, uuid(ix, entry.face));
         }
     }
     out.push_str("  </cards>\n</cockatrice_carddatabase>\n");
@@ -321,7 +335,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
     }]
 }
 
-fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: Option<String>) {
+fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: Option<String>, uuid: Option<String>) {
     let card = &entry.card;
     let cost = card.mana_cost.as_deref().unwrap_or("");
     let type_line = card.type_line.as_deref().unwrap_or("").trim();
@@ -354,6 +368,9 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: Op
     if let Some(url) = picurl {
         attrs.push_str(&format!(" picurl=\"{}\"", escape(&url)));
     }
+    if let Some(uuid) = uuid {
+        attrs.push_str(&format!(" uuid=\"{}\"", escape(&uuid)));
+    }
     out.push_str(&format!("      <set {attrs}>{}</set>\n", escape(code)));
     if let Some(related) = &entry.related {
         out.push_str(&format!("      <related attach=\"transform\">{}</related>\n", escape(related)));
@@ -370,6 +387,15 @@ fn write_card(out: &mut String, code: &str, ix: usize, entry: &Entry, picurl: Op
 /// The set's cards in file order; files that don't parse are skipped and
 /// returned with their error.
 pub fn load_cards(root: &Path) -> (Vec<Card>, Vec<(PathBuf, String)>) {
+    let (cards, errors) = load_files(root);
+    (cards.into_iter().map(|(_, card)| card).collect(), errors)
+}
+
+/// Something of each of some files.
+type OfFiles<T> = Vec<(PathBuf, T)>;
+
+/// [`load_cards`], each with its file.
+fn load_files(root: &Path) -> (OfFiles<Card>, OfFiles<String>) {
     let mut cards = Vec::new();
     let mut errors = Vec::new();
     for path in project::card_files(root) {
@@ -377,7 +403,7 @@ pub fn load_cards(root: &Path) -> (Vec<Card>, Vec<(PathBuf, String)>) {
             .map_err(|e| e.to_string())
             .and_then(|text| Card::from_toml(&text).map_err(|e| e.to_string()))
         {
-            Ok(card) => cards.push(card),
+            Ok(card) => cards.push((path, card)),
             Err(err) => errors.push((path, err)),
         }
     }
@@ -399,15 +425,22 @@ pub fn file_url(path: &Path) -> String {
 
 /// Writes the set at `root` to `out` (default `<set>/export/<CODE>.xml`)
 /// and returns the path written and the card files skipped. Cards whose
-/// image is in `export/images/` ([`ImagePaths`]) point at it.
+/// image is in `export/images/` ([`ImagePaths`]) point at it, and each has
+/// its permanent ID ([`crate::cockatrice_ids`]) if the set has a history.
 pub fn export(root: &Path, out: Option<&Path>) -> anyhow::Result<(PathBuf, Vec<(PathBuf, String)>)> {
     let set = project::load_set(root)?;
-    let (cards, errors) = load_cards(root);
+    let (files, errors) = load_files(root);
+    let (paths, cards): (Vec<PathBuf>, Vec<Card>) = files.into_iter().unzip();
     let images = ImagePaths::new(root, &cards);
-    let xml = to_xml(&set, &cards, |card, face| {
+    let set_ids = SetIds::of(root);
+    let ids: HashMap<PathBuf, String> =
+        crate::card_ids::ids(root).into_iter().map(|card| (card.path, card.id)).collect();
+    let picurl = |card: &Card, face| {
         let image = images.side(card, face);
         image.exists().then(|| file_url(&image))
-    });
+    };
+    let uuid = |ix: usize, face| Some(set_ids.as_ref()?.card(ids.get(&paths[ix])?, face));
+    let xml = write_xml(&set, &cards, picurl, uuid);
     let out = match out {
         Some(out) => out.to_path_buf(),
         None => root.join(EXPORT_DIR).join(format!("{}.xml", set_code(&set))),

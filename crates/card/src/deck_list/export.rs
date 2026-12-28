@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use super::pasted::{self, Names};
 use crate::cockatrice::{self, escape};
+use crate::cockatrice_ids::{self, SetIds};
 use crate::decks::{self, DeckFile, Part, basic_name};
 use crate::{Card, SetMeta};
 
@@ -22,12 +23,18 @@ pub struct Export {
     /// when the text is pasted into it. Always none of a `.cod`, whose
     /// names it takes as they are.
     pub may_miss: Vec<String>,
+    /// The IDs a `.cod` names printings by, under their sets' codes in the
+    /// deck: Cockatrice knows them once those sets were exported to it
+    /// ([`cockatrice_ids::exported`]).
+    pub uuids: BTreeMap<String, Vec<String>>,
 }
 
 /// A card as it is written: copies, a name and its printing.
 struct Row {
     count: u32,
     name: String,
+    /// The deck's key of the card, of a set.
+    key: String,
     /// Its set's code for Cockatrice, and its collector number.
     printing: Option<(String, Option<String>)>,
 }
@@ -46,7 +53,7 @@ fn rows(
         for line in lines {
             let key = line.key();
             if let Some(name) = decks::name_of(&key) {
-                rows.push(Row { count: line.count, name: name.to_owned(), printing: None });
+                rows.push(Row { count: line.count, name: name.to_owned(), key, printing: None });
                 continue;
             }
             let Some(card) = cards.get(&key) else {
@@ -60,11 +67,11 @@ fn rows(
             };
             let number = card.collector_number.as_deref().map(str::trim).filter(|n| !n.is_empty());
             let printing = meta.map(|meta| (cockatrice::set_code(meta), number.map(str::to_owned)));
-            rows.push(Row { count: line.count, name, printing });
+            rows.push(Row { count: line.count, name, key, printing });
         }
         for (index, count) in deck.basics_of(part).counts().into_iter().enumerate() {
             if count > 0 {
-                rows.push(Row { count, name: basic_name(index).to_owned(), printing: None });
+                rows.push(Row { count, name: basic_name(index).to_owned(), key: String::new(), printing: None });
             }
         }
         rows
@@ -95,7 +102,7 @@ pub fn to_text(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<
         }
         text.push_str(heading);
         text.push('\n');
-        for Row { count, name, printing } in rows {
+        for Row { count, name, printing, .. } in rows {
             // One of Magic's own written `Fire/Ice` is found as it is.
             let magics = printing.is_none() && !name.contains(['[', '{', '|']) && name.matches('/').count() == 1;
             let shown = if magics { name.clone() } else { pasted::written(&name) };
@@ -112,7 +119,7 @@ pub fn to_text(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<
             text.push('\n');
         }
     }
-    Export { text, left_out, may_miss }
+    Export { text, left_out, may_miss, uuids: BTreeMap::new() }
 }
 
 /// `text` as XML holds it: escaped, without the characters XML can't have.
@@ -121,9 +128,23 @@ fn xml(text: &str) -> String {
     escape(&text.chars().filter(allowed).collect::<String>())
 }
 
-/// The deck as a Cockatrice deck file (`.cod`).
-pub fn to_cod(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<String, SetMeta>) -> Export {
+/// The deck as a Cockatrice deck file (`.cod`), its cards' printings by the
+/// IDs of `ids`, by the sets' codes in the deck: the same as their sets'
+/// exports have. Not those of a real Magic set ([`cockatrice_ids`]).
+pub fn to_cod(
+    deck: &DeckFile,
+    cards: &BTreeMap<String, Card>,
+    sets: &BTreeMap<String, SetMeta>,
+    ids: &BTreeMap<String, SetIds>,
+) -> Export {
     let (parts, left_out) = rows(deck, cards, sets);
+    let mut uuids = BTreeMap::<String, Vec<String>>::new();
+    // The front's, whose name a double-faced card goes by.
+    let uuid_of = |key: &str| {
+        let (code, id) = decks::split_key(key)?;
+        let known = sets.get(code).is_some_and(cockatrice_ids::in_decks);
+        Some((code.to_owned(), ids.get(code).filter(|_| known)?.card(id, 0)))
+    };
     let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cockatrice_deck version=\"1\">\n");
     text.push_str(&format!("    <deckname>{}</deckname>\n", xml(deck.name.trim())));
     text.push_str(&format!("    <comments>{}</comments>\n", xml(deck.notes.trim())));
@@ -132,12 +153,16 @@ pub fn to_cod(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<S
             continue;
         }
         text.push_str(&format!("    <zone name=\"{zone}\">\n"));
-        for Row { count, name, printing } in rows {
+        for Row { count, name, key, printing } in rows {
             text.push_str(&format!("        <card number=\"{count}\" name=\"{}\"", xml(&name)));
             if let Some((code, number)) = printing {
                 text.push_str(&format!(" setShortName=\"{}\"", xml(&code)));
                 if let Some(number) = number {
                     text.push_str(&format!(" collectorNumber=\"{}\"", xml(&number)));
+                }
+                if let Some((code, uuid)) = uuid_of(&key) {
+                    text.push_str(&format!(" uuid=\"{uuid}\""));
+                    uuids.entry(code).or_default().push(uuid);
                 }
             }
             text.push_str("/>\n");
@@ -145,5 +170,5 @@ pub fn to_cod(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<S
         text.push_str("    </zone>\n");
     }
     text.push_str("</cockatrice_deck>\n");
-    Export { text, left_out, may_miss: Vec::new() }
+    Export { text, left_out, may_miss: Vec::new(), uuids }
 }

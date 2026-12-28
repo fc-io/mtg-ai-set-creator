@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use card::decks::Part;
 use card::play::Library;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 use super::tests::{draw, library, open, preview, settle, window};
@@ -206,4 +207,42 @@ fn copying_a_deck_says_which_cards_cockatrice_may_not_find(cx: &mut TestAppConte
     paste(&view, "Mixed", &list, cx);
     click(cx, "import-create");
     assert_eq!(library.deck("Mixed/Imported Deck").unwrap().main, deck.main);
+}
+
+#[gpui_kit::test]
+fn a_cod_names_printings_by_id_and_says_which_sets_to_export(cx: &mut TestAppContext) {
+    let (dir, library) = two_bolts();
+    for set in ["Alpha", "Beta"] {
+        card::history::History::open(&dir.path().join(set)).unwrap().commit("Begin").unwrap();
+    }
+    card::cockatrice::export(&dir.path().join("Beta"), None).unwrap();
+    let text = "name = \"Red\"\nmain = ['4 ALP:bolt', '2 BET:bolt']\n[basics]\nmountain = 9";
+    let deck = card::decks::DeckFile::parse(text).unwrap();
+    let (key, _) = library.new_deck_from("Mixed", "Red", &deck).unwrap();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
+    settle(cx);
+    let file = dir.path().join("Red.cod");
+    let export = |cx: &mut VisualTestContext| {
+        draw(cx);
+        cx.update(|window, cx| window.click("Export to Cockatrice (.cod)…", cx));
+        settle(cx);
+        cx.simulate_new_path_selection(|_| Some(file.clone()));
+        settle(cx);
+        (fs::read_to_string(&file).unwrap(), notice(&view, cx).to_string())
+    };
+    let (cod, said) = export(cx);
+    assert!(said.contains("export Alpha to Cockatrice too"), "only the one not exported: {said}");
+    assert_eq!(cod.matches(" uuid=\"").count(), 2, "{cod}");
+    // The IDs are those of the sets' own exports.
+    for (set, code) in [("Alpha", "ALP"), ("Beta", "BET")] {
+        let (xml, _) = card::cockatrice::export(&dir.path().join(set), None).unwrap();
+        let xml = fs::read_to_string(xml).unwrap();
+        let line = cod.lines().find(|line| line.contains(code)).unwrap();
+        let uuid = line.split_once(" uuid=\"").and_then(|(_, rest)| rest.split_once('"')).unwrap().0;
+        assert!(xml.contains(&format!("uuid=\"{uuid}\">{code}</set>")), "{uuid}: {xml}");
+    }
+    let (again, said) = export(cx);
+    assert_eq!(again, cod);
+    assert!(!said.contains("right printings"), "{said}");
 }

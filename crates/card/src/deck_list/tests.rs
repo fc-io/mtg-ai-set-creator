@@ -370,7 +370,7 @@ island = 1
 "#;
     let deck = DeckFile::parse(text).unwrap();
     let (cards, mut sets) = (cards(), sets());
-    let cod = export::to_cod(&deck, &cards, &sets);
+    let cod = export::to_cod(&deck, &cards, &sets, &BTreeMap::new());
     assert_eq!(import(&cod.text), deck, "{}", cod.text);
     assert_eq!(cod.left_out, Vec::<String>::new());
     assert!(cod.text.contains("name=\"Fire // Ice\" setShortName=\"SWE\" collectorNumber=\"7\""), "{}", cod.text);
@@ -384,7 +384,7 @@ island = 1
 
     // A set in Swedish is exported with its cards' Swedish names.
     sets.get_mut("SWE").unwrap().locale = crate::lang::Locale::from_texts("sv", None).unwrap();
-    let cod = export::to_cod(&deck, &cards, &sets);
+    let cod = export::to_cod(&deck, &cards, &sets, &BTreeMap::new());
     assert!(cod.text.contains("name=\"Eld // Is\"") && cod.text.contains("name=\"Bjäras gåva\""), "{}", cod.text);
     assert_eq!(import(&cod.text), deck);
 }

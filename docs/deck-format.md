@@ -194,6 +194,14 @@ rules of 3.0.2) reads each line as its card:
   its letters a to z and digits but has none (`火/水`), or shares them with
   another card of the deck's sets (`Æther Vial` beside `Aether Vial`). Copy
   Deck List says which; a `.cod` has every name as it is.
+- **Which printing Cockatrice shows** of a name that several sets have goes
+  by the card's [permanent ID](development.md#card-ids-for-cockatrice): a
+  `.cod` has it as `uuid`, beside `setShortName` and `collectorNumber`,
+  which Cockatrice doesn't go by. A pasted list has no place for it, and
+  needs none: Cockatrice finds the ID by the set and number, while the
+  dialog's box for reading them is ticked. Cards with only a name, added
+  basics and the cards of [Magic sets](magic-sets.md) get no ID, so
+  Cockatrice shows the printing the person prefers.
 
 ## Flag and review thread
 

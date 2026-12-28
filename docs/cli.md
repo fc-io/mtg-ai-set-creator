@@ -106,7 +106,9 @@ mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]
 Writes a Cockatrice custom card database, by default
 `<set>/export/<CODE>.xml`; cards that don't parse are skipped with a note
 on stderr. In the app: Print ▸ Export to Cockatrice (`⌘⇧E`). The format:
-[development.md](development.md#exporting).
+[development.md](development.md#exporting). Cards get their
+[permanent IDs](development.md#card-ids-for-cockatrice) when the set has a
+history, which opening it in the app once begins.
 
 ## `import-mse` and `export-mse`
 

@@ -28,6 +28,7 @@ pub mod card_parts;
 pub mod card_types;
 pub mod checks;
 pub mod cockatrice;
+pub mod cockatrice_ids;
 pub mod compare;
 pub mod completion;
 pub mod deck_columns;

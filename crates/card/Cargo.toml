@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# The IDs of cards in Cockatrice (src/cockatrice_ids.rs); already in the tree.
+blake3 = "1.8"
 # Paths without Windows' \\?\ prefix (src/platform.rs).
 dunce = "1.0"
 # Placeholder art for cards that have no image yet.

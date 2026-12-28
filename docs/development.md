@@ -1930,6 +1930,28 @@ database with `picurl="file://…"` pointing at them. In the app, File → Expor
 Cockatrice (`⌘⇧E`) and Export Card Images do the same. The database lists cards by collector number; Cockatrice
 sorts them itself.
 
+### Card IDs for Cockatrice
+
+Cockatrice makes one card of all cards of a name and picks among their
+printings by ID, so every `<set>` of the database has a `uuid`, and a deck's
+`.cod` the same (`card::cockatrice_ids`). It is stored nowhere, but made of
+the first commit of the set's history, the card's id (its file's name, as
+decks name it) and which side it is. So it is the same in every export and
+for everyone a set is shared with on GitHub, and stays when a card's name,
+number, text, art or folder changes, or the set's name, code or language. A
+copied card has another file and a duplicated set another history, so their
+IDs are their own. Renaming a card's *file* changes its ID (export the set
+again), as decks then no longer find it either.
+
+A set without a history (a folder the app never opened, or no git) is
+exported without IDs, as before. A Magic set's cards get IDs of this kind
+in the database, not Scryfall's, which the download doesn't keep; a `.cod`
+leaves them out, since Cockatrice's own database has other IDs for those
+cards. An ID Cockatrice (3.0.2) doesn't know shows a picture by the order of
+the person's sets, as no ID does, with two differences: it passes over a
+printing the person pinned, and over pictures they put in `pics/<CODE>/`
+by hand.
+
 Magic Set Editor sets go both ways with `import-mse` and `export-mse` (File ▸
 Import ▸ / Export ▸ Magic Set Editor Set): the `mse` crate, no GPUI, tested
 with real `.mse-set` files and a golden export ([mse.md](mse.md)).

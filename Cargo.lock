@@ -857,6 +857,7 @@ name = "card"
 version = "0.1.8"
 dependencies = [
  "anyhow",
+ "blake3",
  "dunce",
  "icu_normalizer",
  "image",

@@ -17,6 +17,7 @@ use quick_xml::events::Event;
 
 use super::export::{Export, to_cod, to_text};
 use super::*;
+use crate::cockatrice_ids::SetIds;
 use crate::lang::{Locale, Translation};
 use crate::{Card, Face, SetMeta, cockatrice};
 
@@ -28,6 +29,8 @@ struct Line {
     name: String,
     set: String,
     number: String,
+    /// The printing's ID, if it goes by one.
+    uuid: String,
 }
 
 fn word(c: char) -> bool {
@@ -139,18 +142,36 @@ fn simple(name: &str) -> String {
     plain.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).collect()
 }
 
-/// Cockatrice's card database: names, and each one's printings.
+/// Cockatrice's card database: names, and each one's printings; and the
+/// printings with their IDs, the set a person prefers first.
 #[derive(Default)]
-struct Database(BTreeMap<String, BTreeSet<(String, String)>>);
+struct Database(BTreeMap<String, BTreeSet<(String, String)>>, Vec<Printing>);
+
+/// A `<set>` of a card: the card's name, the set, the number and the ID.
+#[derive(Clone, Debug, PartialEq)]
+struct Printing {
+    name: String,
+    set: String,
+    number: String,
+    uuid: String,
+}
 
 impl Database {
     /// The database of what exporting `sets` to Cockatrice writes.
-    fn new(cards: &BTreeMap<String, Card>, sets: &BTreeMap<String, SetMeta>) -> Database {
+    fn new(
+        cards: &BTreeMap<String, Card>,
+        sets: &BTreeMap<String, SetMeta>,
+        ids: &BTreeMap<String, SetIds>,
+    ) -> Database {
         let mut out = Database::default();
         for (code, meta) in sets {
-            let of_set = cards.iter().filter(|(key, _)| key.split(':').next() == Some(code));
-            let of_set: Vec<Card> = of_set.map(|(_, card)| meta.bind(card).into_owned()).collect();
-            out.read(&cockatrice::to_xml(meta, &of_set, |_, _| None));
+            let of_set = cards.iter().filter_map(|(key, card)| {
+                let (of, id) = key.split_once(':')?;
+                (of == code).then(|| (id.to_owned(), meta.bind(card).into_owned()))
+            });
+            let (files, of_set): (Vec<String>, Vec<Card>) = of_set.unzip();
+            let uuid = |ix: usize, face| Some(ids.get(code)?.card(&files[ix], face));
+            out.read(&cockatrice::write_xml(meta, &of_set, |_, _| None, uuid));
         }
         out
     }
@@ -158,11 +179,14 @@ impl Database {
     fn read(&mut self, xml: &str) {
         let mut reader = quick_xml::Reader::from_str(xml);
         let (mut path, mut name, mut num, mut text) = (Vec::new(), String::new(), String::new(), String::new());
+        let mut uuid = String::new();
         loop {
             match reader.read_event().unwrap() {
                 Event::Start(tag) => {
                     path.push(String::from_utf8(tag.name().as_ref().to_vec()).unwrap());
                     text.clear();
+                    let id = tag.try_get_attribute("uuid").unwrap();
+                    uuid = id.map(|id| String::from_utf8(id.value.to_vec()).unwrap()).unwrap_or_default();
                     if let Some(found) = tag.try_get_attribute("num").unwrap() {
                         num = quick_xml::escape::unescape(std::str::from_utf8(&found.value).unwrap())
                             .unwrap()
@@ -180,6 +204,8 @@ impl Database {
                         [_, "cards", "card", "name"] => name = text.clone(),
                         [_, "cards", "card", "set"] => {
                             self.0.entry(name.clone()).or_default().insert((text.clone(), num.clone()));
+                            let (name, set, number) = (name.clone(), text.clone(), num.clone());
+                            self.1.push(Printing { name, set, number, uuid: uuid.clone() });
                         }
                         _ => {}
                     }
@@ -190,6 +216,22 @@ impl Database {
             }
         }
         assert!(!self.0.is_empty(), "{xml}");
+    }
+
+    /// The printing Cockatrice shows of a card of a deck: the one of its
+    /// ID; without one, or with one it doesn't know, that of the set the
+    /// person prefers. A `.cod`'s set and number don't count.
+    fn shown(&self, line: &Line) -> Option<&Printing> {
+        let mut named = self.1.iter().filter(|printing| printing.name == line.name);
+        let by_id = named.clone().find(|printing| !line.uuid.is_empty() && printing.uuid == line.uuid);
+        by_id.or_else(|| named.next())
+    }
+
+    /// The ID a pasted card gets, by its set and number, or by its set
+    /// alone when the list has no number.
+    fn resolve(&self, name: &str, set: &str, number: &str) -> String {
+        let is = |p: &&Printing| p.name == name && p.set == set && (number.is_empty() || p.number == number);
+        self.1.iter().find(is).map(|printing| printing.uuid.clone()).unwrap_or_default()
     }
 
     /// The card a pasted name becomes: by its whole name, else by its
@@ -262,7 +304,9 @@ fn paste(text: &str, cards: &Database) -> Vec<Line> {
             count = digits[..digits.len() - rest.len()].parse().unwrap();
             name = after.to_owned();
         }
-        out.push(Line { side: ix > side, count, name: cards.look_up(&normalized(&name)), set, number });
+        let name = cards.look_up(&normalized(&name));
+        let uuid = cards.resolve(&name, &set, &number);
+        out.push(Line { side: ix > side, count, name, set, number, uuid });
     }
     out
 }
@@ -296,6 +340,7 @@ fn open(xml: &str) -> Vec<Line> {
                         name: value("name"),
                         set: value("setShortName"),
                         number: value("collectorNumber"),
+                        uuid: value("uuid"),
                     }),
                     (1, "deckname" | "comments") => {}
                     other => panic!("nothing Cockatrice reads: {other:?}"),
@@ -333,13 +378,19 @@ fn set(code: &str) -> SetMeta {
 struct Game {
     cards: BTreeMap<String, Card>,
     sets: BTreeMap<String, SetMeta>,
+    ids: BTreeMap<String, SetIds>,
+}
+
+/// The IDs of the set `code`, as those of a set with a history of its own.
+fn ids(code: &str) -> (String, SetIds) {
+    (code.to_owned(), SetIds::from_first_commit(code))
 }
 
 impl Game {
     /// One set, SWE, of `cards`, by keys `SWE:0`, `SWE:1`…
     fn of(cards: Vec<Card>) -> Game {
         let cards = cards.into_iter().enumerate().map(|(ix, card)| (format!("SWE:c{ix}"), card)).collect();
-        Game { cards, sets: BTreeMap::from([("SWE".into(), set("SWE"))]) }
+        Game { cards, sets: BTreeMap::from([("SWE".into(), set("SWE"))]), ids: BTreeMap::from([ids("SWE")]) }
     }
 
     /// One set of a card for each of `names`, numbered from 1.
@@ -353,7 +404,7 @@ impl Game {
     }
 
     fn database(&self) -> Database {
-        Database::new(&self.cards, &self.sets)
+        Database::new(&self.cards, &self.sets, &self.ids)
     }
 
     fn text(&self, deck: &DeckFile) -> Export {
@@ -363,7 +414,7 @@ impl Game {
     /// The deck as the `.cod` says it, which is checked to be all of it:
     /// each card by a name the database has, or one no set here has.
     fn cod(&self, deck: &DeckFile) -> Vec<Line> {
-        let cod = open(&to_cod(deck, &self.cards, &self.sets).text);
+        let cod = open(&to_cod(deck, &self.cards, &self.sets, &self.ids).text);
         let database = self.database();
         for part in [Part::Main, Part::Sideboard] {
             let count: u32 = cod.iter().filter(|l| l.side == (part == Part::Sideboard)).map(|l| l.count).sum();
@@ -397,6 +448,11 @@ impl Game {
                 "{read:?} is another printing than {meant:?}: {}",
                 out.text
             );
+            // Set and number lead to the ID the `.cod` has.
+            let unique = self.cards.values().filter(|card| card.collector_number.as_deref() == Some(&*read.number));
+            if !read.number.is_empty() && unique.count() == 1 {
+                assert_eq!(read.uuid, meant.uuid, "{}", out.text);
+            }
         }
         // Windows' ends of lines, and none after the last, read the same.
         assert_eq!(paste(&out.text.replace('\n', "\r\n"), &self.database()), read);
@@ -654,7 +710,7 @@ fn cards_no_list_can_name_are_said_and_open_from_a_cod() {
     }
     let cod: Vec<String> = game.cod(&game.all()).into_iter().map(|line| line.name).collect();
     assert_eq!(cod, names);
-    assert_eq!(to_cod(&game.all(), &game.cards, &game.sets).may_miss, Vec::<String>::new());
+    assert_eq!(to_cod(&game.all(), &game.cards, &game.sets, &game.ids).may_miss, Vec::<String>::new());
 }
 
 #[test]
@@ -674,4 +730,58 @@ fn a_cod_has_every_name_and_number_as_it_is() {
     let both =
         deck("main = ['4 SWE:c0', '4 \"Lightning Bolt\"']\nsideboard = ['2 SWE:c1']\n[sideboard_basics]\nisland = 3");
     assert_eq!(game.cod(&both).iter().filter(|line| line.side).count(), 2);
+}
+
+/// SWE and NOR, each with a Shock and a Smith with a back; SWE preferred.
+fn two_shocks() -> (Game, DeckFile) {
+    let mut game = Game::of(vec![numbered("Shock", "1"), faced("transform", "Smith", "Howler", "2")]);
+    game.sets.insert("NOR".into(), set("NOR"));
+    game.ids.extend([ids("NOR")]);
+    game.cards.insert("NOR:shock".into(), numbered("Shock", "40"));
+    game.cards.insert("NOR:smith".into(), faced("transform", "Smith", "Howler", "41"));
+    (game, deck("main = ['4 SWE:c0', '2 NOR:shock', '1 SWE:c1']\nsideboard = ['3 NOR:smith']"))
+}
+
+/// The set and number of the printing shown for each card of a deck.
+fn seen(lines: &[Line], database: &Database) -> Vec<String> {
+    let shown = lines.iter().map(|line| database.shown(line).unwrap());
+    shown.map(|printing| format!("{} {}", printing.set, printing.number)).collect()
+}
+
+#[test]
+fn a_deck_shows_its_own_sets_printing_of_a_name_two_sets_have() {
+    let (game, deck) = two_shocks();
+    // Whichever set the person prefers.
+    let mut other = game.database();
+    other.1.reverse();
+    for database in [game.database(), other] {
+        assert_eq!(seen(&game.cod(&deck), &database), ["SWE 1", "NOR 40", "SWE 2", "NOR 41"]);
+        let pasted = paste(&game.text(&deck).text, &database);
+        assert_eq!(seen(&pasted, &database), ["SWE 1", "NOR 40", "SWE 2", "NOR 41"], "pasted");
+    }
+}
+
+#[test]
+fn a_database_from_before_ids_shows_what_it_did() {
+    let (mut game, deck) = two_shocks();
+    let cod = game.cod(&deck);
+    game.ids.clear();
+    let (old, without) = (game.database(), game.cod(&deck));
+    assert!(old.1.iter().all(|printing| printing.uuid.is_empty()) && without.iter().all(|line| line.uuid.is_empty()));
+    assert_eq!(seen(&cod, &old), seen(&without, &old));
+}
+
+#[test]
+fn only_cards_of_a_persons_own_sets_go_by_an_id() {
+    let (mut game, _) = two_shocks();
+    let deck = deck("main = ['4 SWE:c0', '2 NOR:shock', '1 \"Shock\"']\n[basics]\nisland = 2");
+    let uuids = |game: &Game| game.cod(&deck).into_iter().map(|line| line.uuid).collect::<Vec<_>>();
+    let expected = [game.ids["SWE"].card("c0", 0), game.ids["NOR"].card("shock", 0), String::new(), String::new()];
+    assert_eq!(uuids(&game), expected);
+    let out = to_cod(&deck, &game.cards, &game.sets, &game.ids);
+    assert_eq!(out.uuids["NOR"], [expected[1].clone()]);
+    // NOR a real Magic set.
+    let mark = toml::from_str("scryfall = { set = 'nor' }").unwrap();
+    game.sets.get_mut("NOR").unwrap().extra = mark;
+    assert_eq!(uuids(&game), [expected[0].as_str(), "", "", ""]);
 }

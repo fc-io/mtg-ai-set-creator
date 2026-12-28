@@ -762,6 +762,15 @@ Copy Deck List leaves out signs of a name that Cockatrice would misread
 ([the rules](deck-format.md#deck-lists-of-other-programs)) and says which
 cards it may still not find in a pasted list; the `.cod` works for those.
 
+When several sets have a card of the same name, Cockatrice shows the
+printing of the deck's own set, once it has loaded an export of that set
+with the cards' [permanent IDs](development.md#card-ids-for-cockatrice).
+**Sets exported before cards had IDs need exporting (`⌘⇧E`) and loading in
+Cockatrice again, once**; exporting a `.cod` says which sets lack them.
+Cards of one name are still one card to Cockatrice, with **one rules text**,
+that of the set it loaded first: only the picture is the printing's. A
+different card needs a name of its own.
+
 ### Reviewing a deck
 
 A deck is flagged and discussed as a card is
