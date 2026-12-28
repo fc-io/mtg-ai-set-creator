@@ -385,6 +385,9 @@ impl Render for Simulator {
             .font_family(theme::UI_FONT_FAMILY)
             .on_action(|_: &CloseActiveTab, window, _| window.remove_window())
             .on_action(|_: &ToggleDraftFullscreen, window, _| window.toggle_fullscreen())
+            .on_action(cx.listener(|this, _: &super::OpenShortcuts, _, cx| {
+                crate::shortcuts::open(this.view.read(cx).shortcuts_part(), cx);
+            }))
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(|_: &ZoomIn, _, cx| zoom::step(zoom::Step::In, cx))
@@ -406,7 +409,7 @@ impl Render for Simulator {
 /// Its Play Mode menu switches to Limited or Constructed, as the editor's
 /// does (plain Play Mode would only bring this window forward).
 pub(crate) fn draft_menus(fullscreen: bool) -> Vec<Menu> {
-    use super::{BringAllToFront, OpenDocs, OpenPlayConstructed, OpenPlayLimited, OpenShortcutsDoc, Quit};
+    use super::{BringAllToFront, OpenDocs, OpenPlayConstructed, OpenPlayLimited, OpenShortcuts, Quit};
     let menu = |name: &'static str, items| Menu { name: name.into(), items, disabled: false };
     let full = if fullscreen { "Exit Full Screen" } else { "Enter Full Screen" };
     vec![
@@ -438,7 +441,7 @@ pub(crate) fn draft_menus(fullscreen: bool) -> Vec<Menu> {
         ),
         menu(
             "Help",
-            vec![MenuItem::action("Documentation", OpenDocs), MenuItem::action("Keyboard Shortcuts", OpenShortcutsDoc)],
+            vec![MenuItem::action("Documentation", OpenDocs), MenuItem::action("Keyboard Shortcuts", OpenShortcuts)],
         ),
     ]
 }

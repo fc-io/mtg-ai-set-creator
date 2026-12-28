@@ -51,7 +51,7 @@ pub fn first_binding(
 }
 
 /// `spec` for macOS (`mac`) or Windows and Linux.
-fn format(spec: &str, mac: bool) -> String {
+pub(crate) fn format(spec: &str, mac: bool) -> String {
     spec.split(' ').filter(|chord| !chord.is_empty()).map(|chord| chord_label(chord, mac)).collect::<Vec<_>>().join(" ")
 }
 
@@ -123,9 +123,8 @@ fn key_name(key: &str, mac: bool) -> String {
         ("ctrl", true) => "⌃",
         ("enter", true) => "↵",
         ("backspace", true) => "⌫",
-        ("tab", true) => "⇥",
-        ("escape", true) => "⎋",
-        ("escape", false) => "Esc",
+        // Words: few know ⎋ and ⇥.
+        ("escape", _) => "Esc",
         ("up", true) => "↑",
         ("down", true) => "↓",
         ("left", true) => "←",
@@ -158,6 +157,8 @@ mod tests {
         assert_eq!(format("secondary-enter", true), "⌘↵");
         assert_eq!(format("alt-[ alt-]", true), "⌥[ ⌥]");
         assert_eq!(format("shift", true), "⇧");
+        assert_eq!(format("shift-escape", true), "⇧Esc");
+        assert_eq!(format("ctrl-tab", true), "⌃Tab");
     }
 
     #[test]

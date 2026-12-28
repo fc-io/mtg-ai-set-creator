@@ -318,8 +318,20 @@ closed drafts).
 
 ## Shortcuts
 
-Every key binding is in [shortcuts.md](shortcuts.md) (the keymap is
-`workspace::bind_keys` in `workspace/mod.rs`; keep that page in step).
+Every shortcut is one line in `crates/app/src/shortcuts/table.rs`. Help ▸
+Keyboard Shortcuts (`shortcuts/page.rs`, one window for the app) and the
+tables of [shortcuts.md](shortcuts.md) are made from it; after a change run
+`UPDATE_SHORTCUTS=1 cargo test -p app shortcuts`, which
+writes the doc. Its tests (`shortcuts/tests.rs`) fail when a binding of the
+keymap (`workspace::bind_keys`) isn't in the table or one in it isn't
+bound, when a key, a held modifier, a double or middle click or a pinch
+that the source handles by itself (`on_key_down`, `event.modifiers()`…) has
+no row naming that file, and when a command isn't called what its menu
+calls it. `NOT_SHORTCUTS` and `PLAIN` there are the exceptions, each with
+its reason. What the scan can't see: the component library's mouse
+handling, a plain Enter or Tab a text field sends as an event, and a plain
+drag or scroll.
+
 The status bar's "☰ Project" and "✦ Agent" toggle the docks too, and the
 Preview / TOML switch sits in each card tab's toolbar.
 
@@ -1757,7 +1769,8 @@ the thinking and speed menus with no CLI), `play:setup=booster|sealed|arena`,
 `play:set=<n>`, `play:games`, `play:constructed` (its games),
 `play:decks` and `play:closed` to move around in it
 without aiming clicks (`DraftView::screenshot_play`), `editor` to return
-to the editor,
+to the editor, `help` to open Help ▸ Keyboard Shortcuts from the window
+targeted and `shortcuts` to target its page,
 `game:open`, `game:quick`, `game:bot`, `game:mid`, `game:key=d`… to set up
 and play Play Mode's game table without aiming clicks
 (`crates/app/src/game_view/script.rs`; a game is dealt in the background,

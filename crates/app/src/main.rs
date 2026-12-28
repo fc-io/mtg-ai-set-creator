@@ -99,6 +99,7 @@ mod set_toml_view;
 mod settings;
 mod settings_view;
 mod setup;
+mod shortcuts;
 mod shown_cards;
 #[cfg(test)]
 mod spelling_tests;

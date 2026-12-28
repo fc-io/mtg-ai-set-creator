@@ -40,6 +40,17 @@ impl DraftView {
         }
     }
 
+    /// Where Help ▸ Keyboard Shortcuts opens from this page.
+    pub(crate) fn shortcuts_part(&self) -> crate::shortcuts::Part {
+        use crate::shortcuts::Part;
+        match (self.page, self.mode()) {
+            (Page::Game, _) => Part::Gameplay,
+            (_, Some(Mode::Limited)) => Part::Limited,
+            (_, Some(Mode::Constructed)) => Part::Constructed,
+            (_, None) => Part::Common,
+        }
+    }
+
     /// The start screen: Limited or Constructed.
     pub(crate) fn open_start(&mut self, cx: &mut Context<Self>) {
         self.leave_games(cx);

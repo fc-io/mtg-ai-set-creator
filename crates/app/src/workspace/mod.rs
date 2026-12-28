@@ -211,7 +211,7 @@ pub use timeline::OpenHistory;
 pub use tree_filter::hidden_card_files;
 pub use tree_nav::FocusProjectPanel;
 pub use window_menu::{
-    BringAllToFront, DOCS_URL, MinimizeWindow, OpenDocs, OpenShortcutsDoc, ShowAbout, SignOutOfGitHub, ZoomWindow,
+    BringAllToFront, DOCS_URL, MinimizeWindow, OpenDocs, OpenShortcuts, ShowAbout, SignOutOfGitHub, ZoomWindow,
     init as init_window_menu,
 };
 

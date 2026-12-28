@@ -69,7 +69,10 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   Settings…), File (new and open sets, cards, tabs), Edit,
   View, Card (the active card's commands), Set, Print (print runs,
   boosters, printing, exports), GitHub (sign in and out, share, sync),
-  Play Mode (Play Mode…, Limited, Constructed), Window and Help ([shortcuts.md](shortcuts.md)). Every command is also
+  Play Mode (Play Mode…, Limited, Constructed), Window and Help. Help ▸ Keyboard Shortcuts
+  opens a window with every shortcut in five sections (Common, Set Creation,
+  Constructed, Limited, Gameplay) and a search ([shortcuts.md](shortcuts.md)
+  has the same). Every command is also
   in the command palette (`⌘⇧P`).
 - On Windows and Linux, which have no menu bar of their own, the window
   draws the same menus in its title bar, left of the set switcher, as Zed
@@ -1186,7 +1189,7 @@ about a play, the coach what it would do, and for a review once the game
 is over (one request each, never sent unasked); replay any game, and read
 the Statistics of a set's games. Limited games are saved in the set's
 `games/<id>.json`, constructed ones in the Play library.
-Keys: [shortcuts](shortcuts.md#games); costs and privacy:
+Keys: [shortcuts](shortcuts.md#gameplay); costs and privacy:
 [Games](play-mode.md#games).
 
 Its **Constructed** view is the set editor's window on your **deck collections**

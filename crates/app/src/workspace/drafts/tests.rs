@@ -598,3 +598,48 @@ fn play_mode_limited_and_constructed_skip_the_start_screen(cx: &mut TestAppConte
     assert!(palette("App: Play Mode – Limited").is_some_and(|action| action.partial_eq(&OpenPlayLimited)));
     assert!(palette("App: Play Mode – Constructed").is_some_and(|action| action.partial_eq(&OpenPlayConstructed)));
 }
+
+/// Help ▸ Keyboard Shortcuts opens one page at the section of the window it
+/// is chosen in: the editor's, Play Mode's modes and its games.
+#[gpui_kit::test]
+fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
+    use super::open_play_mode_in;
+    use crate::draft_view::Mode;
+    use crate::shortcuts::Part;
+    use crate::workspace::{OpenConstructedGames, OpenShortcuts};
+    let _library = library();
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| {
+        this.focus_handle(cx).focus(window, cx);
+        window.dispatch_action(Box::new(OpenShortcuts), cx);
+    });
+    cx.run_until_parked();
+    let at = |cx: &mut VisualTestContext| cx.update(|_, cx| crate::shortcuts::shown_at(cx));
+    assert_eq!(at(cx), Some(Part::SetCreation));
+    let windows = cx.cx.windows().len();
+    // On the editor's set, so that Limited has games.
+    let (_, view) = open(&workspace, cx);
+    assert!(view.read_with(cx, |view, _| view.limited().is_some()));
+    for (mode, games, part) in [
+        (Mode::Limited, false, Part::Limited),
+        (Mode::Constructed, false, Part::Constructed),
+        (Mode::Constructed, true, Part::Gameplay),
+        (Mode::Limited, true, Part::Gameplay),
+    ] {
+        cx.update(|_, cx| open_play_mode_in(Some(mode), cx));
+        cx.run_until_parked();
+        let handle = cx.update(|_, cx| play_mode(cx)).unwrap().0;
+        let mut play = VisualTestContext::from_window(handle, &cx.cx);
+        match (mode, games) {
+            (_, false) => {}
+            (Mode::Limited, true) => view.update(&mut play, |view, cx| view.open_games(cx)),
+            (Mode::Constructed, true) => play.dispatch_action(OpenConstructedGames),
+        }
+        play.run_until_parked();
+        play.dispatch_action(OpenShortcuts);
+        play.run_until_parked();
+        assert_eq!(at(cx), Some(part), "{mode:?}, games: {games}");
+    }
+    assert_eq!(cx.cx.windows().len(), windows + 1, "Play Mode's window, and still one page");
+}

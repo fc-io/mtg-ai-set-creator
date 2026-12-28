@@ -367,7 +367,7 @@ then uploads, downloads and merges by itself
 | Settings | `⌘,` | Ctrl+, | Card Set Creator ▸ Settings… (Windows/Linux: File ▸ Settings…) |
 
 Every command is also in the command palette. All the keys are in
-[docs/shortcuts.md](docs/shortcuts.md).
+Help ▸ Keyboard Shortcuts and [docs/shortcuts.md](docs/shortcuts.md).
 
 ## Reporting bugs
 

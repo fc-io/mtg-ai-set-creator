@@ -27,7 +27,8 @@ download, getting started, reporting bugs, the docs index and a separate
   the details in the specific doc (`card-format.md`, `set-format.md`,
   `templates.md`, `print-runs.md`, `agent.md`, `art.md`,
   `development.md`, …) and a link to it;
-- keys: `docs/shortcuts.md`, checked against `workspace::bind_keys`;
+- keys: a line in `crates/app/src/shortcuts/table.rs` (Help ▸ Keyboard
+  Shortcuts and `docs/shortcuts.md` come from it; its tests fail without);
 - subcommands, flags and environment variables: `docs/cli.md`, checked
   against `crates/app/src/main.rs` and the `*_cli.rs` files.
 

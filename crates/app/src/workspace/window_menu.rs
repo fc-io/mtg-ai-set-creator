@@ -6,27 +6,27 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::about_dialog::{AboutDialog, AboutEvent};
+use crate::shortcuts::{self, Part};
 
-actions!(
-    workspace,
-    [MinimizeWindow, ZoomWindow, BringAllToFront, OpenDocs, OpenShortcutsDoc, SignOutOfGitHub, ShowAbout]
-);
+actions!(workspace, [MinimizeWindow, ZoomWindow, BringAllToFront, OpenDocs, OpenShortcuts, SignOutOfGitHub, ShowAbout]);
 
 pub const DOCS_URL: &str = "https://github.com/fc-io/mtg-ai-set-creator/blob/main/docs/README.md";
-const SHORTCUTS: &str = "https://github.com/fc-io/mtg-ai-set-creator/blob/main/docs/shortcuts.md";
 
 /// The handlers that need no window, for every window (`main`).
 pub fn init(cx: &mut App) {
     cx.on_action(|_: &BringAllToFront, cx| cx.activate(true));
     cx.on_action(|_: &OpenDocs, cx| cx.open_url(DOCS_URL));
-    cx.on_action(|_: &OpenShortcutsDoc, cx| cx.open_url(SHORTCUTS));
+    // Where no window says which section is its own.
+    cx.on_action(|_: &OpenShortcuts, cx| shortcuts::open(Part::Common, cx));
     cx.on_action(|_: &SignOutOfGitHub, cx| crate::github::account::sign_out(cx));
 }
 
 impl Workspace {
-    /// Minimize, Zoom and About, on the workspace's root element.
+    /// Minimize, Zoom, Keyboard Shortcuts and About, on the workspace's root element.
     pub(super) fn window_actions(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        root.on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
+        let part = if self.is_constructed() { Part::Constructed } else { Part::SetCreation };
+        root.on_action(move |_: &OpenShortcuts, _, cx| shortcuts::open(part, cx))
+            .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(cx.listener(|this, _: &ShowAbout, window, cx| this.show_about(window, cx)))
     }

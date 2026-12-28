@@ -409,7 +409,7 @@ to draft history, used for Arena or sent to an AI provider.
 The **Games** page plays two decks on a table like paper Magic: zones
 and cards, no rules enforced, every action a line in the game's log that
 can be taken back (a takeback is a new line). Keys:
-[shortcuts](shortcuts.md#games).
+[shortcuts](shortcuts.md#gameplay).
 
 There are two kinds, each on its mode's **Games** page with its saved
 games to resume:

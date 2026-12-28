@@ -910,7 +910,7 @@ pub static COMMANDS: &[Command] = &[
         .constructed(),
     // Help
     command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help").both(),
-    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcutsDoc)).menu(Help, 20).both(),
+    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcuts)).menu(Help, 20).both(),
     command("Help: Set Up AI", When::Always, || Box::new(SetUpAi))
         .menu(Help, 25)
         .separated()

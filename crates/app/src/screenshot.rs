@@ -11,6 +11,8 @@
 //!   `play:set=1` (the set picker's second set), `play:games`,
 //!   `play:constructed`, `play:decks`, `play:closed`,
 //! - `simulator` targets the open Play Mode window; `editor` returns,
+//! - `help` opens Help ▸ Keyboard Shortcuts from the window targeted, and
+//!   `shortcuts` targets that page's window,
 //! - `game:<command>` drives Play Mode's Games page: `game:open`,
 //!   then `game:quick`, `game:bot`, `game:mid`, `game:key=d`… (see
 //!   `crate::game_view::script`),
@@ -149,6 +151,16 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         Some((_, view)) => view.update(cx, |view, cx| view.screenshot_play(&command, cx)),
                         None => eprintln!("screenshot: Play Mode isn't open"),
                     });
+                }
+                ("shortcuts", _) => match cx.update(|cx| crate::shortcuts::window(cx)) {
+                    Some(page) => window = page,
+                    None => eprintln!("screenshot: Keyboard Shortcuts isn't open"),
+                },
+                ("help", _) => {
+                    cx.update_window(window, |_, window, cx| {
+                        window.dispatch_action(Box::new(crate::workspace::OpenShortcuts), cx);
+                    })
+                    .ok();
                 }
                 ("simulator", _) => {
                     let Some((simulator, _)) = cx.update(|cx| crate::workspace::play_mode(cx)) else {
