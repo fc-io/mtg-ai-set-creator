@@ -795,21 +795,7 @@ impl DeckView {
     /// A sample hand: seven copies at random from the main deck.
     pub(crate) fn draw_seven(&mut self) {
         let Some(open) = &self.open else { return };
-        let mut copies: Vec<Slot> = Vec::new();
-        for line in open.deck.lines(Part::Main).0 {
-            copies.extend(std::iter::repeat_n(Slot::Card(line.key()), line.count as usize));
-        }
-        for (index, count) in open.deck.basics.counts().into_iter().enumerate() {
-            copies.extend(std::iter::repeat_n(Slot::Basic(index), count as usize));
-        }
-        // A partial Fisher–Yates shuffle, new on every press.
-        let rng = std::hash::RandomState::new();
-        for i in 0..7.min(copies.len()) {
-            let j = i + std::hash::BuildHasher::hash_one(&rng, i) as usize % (copies.len() - i);
-            copies.swap(i, j);
-        }
-        copies.truncate(7);
-        self.hand = copies;
+        self.hand = card::odds::draw(&open.deck, card::odds::HAND);
     }
 }
 

@@ -73,6 +73,7 @@ impl Workspace {
                 .collect(),
             dirs: self.library().map(Library::deck_folders).unwrap_or_default(),
             shared: self.library().map(PlayContext::shared_of).unwrap_or_default(),
+            no_tools: !crate::agent::tools::enabled(),
             question: None,
             collection: self.active_collection(cx),
             open,

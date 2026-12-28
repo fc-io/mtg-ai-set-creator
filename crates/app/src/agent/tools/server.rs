@@ -182,14 +182,19 @@ fn tools_of(scope: &Scope) -> Vec<Value> {
     if matches!(scope, Scope::Collection { .. }) {
         for tool in &mut tools {
             tool["description"] = match tool["name"].as_str() {
-                Some("read_card") => "A card of the format's sets: its whole TOML file, by its key (SWE:shock, in file) or name.",
-                _ => "The cards of the format's sets that match every filter given, a line each: card (as decks name it) | name | cost (mana value) | type | rarity | P/T | rules.",
+                Some("read_card") => "A card of the open format's sets: its whole TOML file, by its key (SWE:shock, in file) or name.",
+                Some("search_cards") => "The cards of the open format's sets that match every filter given, a line each: card (as decks name it) | name | cost (mana value) | type | rarity | P/T | rules.",
+                _ => continue,
             }
             .into();
         }
     }
     tools
 }
+
+/// Makes a local tool of its name, title, description, properties and the
+/// ones required.
+pub(super) type MakeTool = dyn Fn(&str, &str, &str, Value, &[&str]) -> Value;
 
 /// The tools with their input schemas, all read-only.
 pub fn tool_list() -> Vec<Value> {
@@ -208,7 +213,10 @@ pub fn tool_list() -> Vec<Value> {
             "annotations": {"title": title, "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": network},
         })
     };
-    vec![
+    let local = move |name: &str, title: &str, description: &str, properties: Value, required: &[&str]| {
+        tool(name, title, description, properties, required, false)
+    };
+    let mut tools = vec![
         tool(
             "read_card",
             "Read a card",
@@ -282,5 +290,15 @@ pub fn tool_list() -> Vec<Value> {
             &[],
             false,
         ),
-    ]
+        tool(
+            "how_to",
+            "How actions work",
+            "How the actions of a topic of the instructions work: read it before using one.",
+            json!({"topics": {"type": "array", "items": {"type": "string"}, "description": "The topics' names."}}),
+            &["topics"],
+            false,
+        ),
+    ];
+    tools.extend(super::play::list(&local));
+    tools
 }

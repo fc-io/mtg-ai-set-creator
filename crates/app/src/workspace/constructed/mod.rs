@@ -27,6 +27,8 @@ mod agent_move_tests;
 #[cfg(test)]
 mod agent_place_tests;
 #[cfg(test)]
+mod agent_read_tests;
+#[cfg(test)]
 mod agent_redo_tests;
 mod agent_run;
 #[cfg(test)]

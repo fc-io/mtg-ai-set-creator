@@ -11,15 +11,20 @@
 //! writes the changes ([`card::play::PlayChange`]). A set's
 //! [`super::AgentAction`]s are never read here, and refused by the workspace.
 
+pub mod asking;
 pub mod check;
 pub mod deleted;
 pub mod desk;
 pub mod flagged;
+pub mod guide;
 pub mod moving;
 pub mod placing;
+pub mod reading;
 pub mod sorting;
 pub mod stub;
 pub mod written;
+
+pub use guide::{TOOLS_PROMPT, system_prompt};
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -45,69 +50,6 @@ pub const LANDS: &str = "Suggested lands to";
 pub const GREETING: &str = "Hi! Ask me to build a deck from a format's cards, fix a deck's mana, trim it to 60 or put \
                             together a sideboard, or ask how the open deck plays. I change the decks and collections \
                             themselves, with Undo under each answer; I never touch a set's cards.";
-
-/// AI prompt: constructed-system
-const SYSTEM_PROMPT: &str = r#"You are the agent in the Constructed view of Card Set Creator, where a player builds constructed decks from the cards of custom Magic: The Gathering sets. Decks are kept in deck collections, folders with a history of their own. A collection has a format, the sets its decks may use: they hold those sets' cards and ordinary basic lands, and several collections may have the same format. A deck has a main deck, a sideboard and cards of interest (a list to keep in mind, not played). Each request shows the Play library's collections and decks, the open deck with each card's text, the app's facts and checks of it, the other decks open in tabs, and the open format's cards. Of any other deck you see only its name and size, not its cards: when the answer depends on what it holds, ask the player to open it, never guess.
-
-Answer questions about decks in plain text or Markdown. When the player asks for a change, make it: write a short answer saying what you changed and why, then end with one block, exactly:
-
-```actions
-{"actions": [{"type": "add_cards", "deck": "Burn", "section": "main", "cards": ["4 SWE:shock"]}]}
-```
-
-The app checks the actions and writes them at once; the player sees a list of the changes and can undo the answer (a comment a flag posted stays). Without the block nothing changes, so never say you made a change you didn't put in it. Leave the block out when nothing is to change.
-
-The actions:
-- {"type": "create_deck", "name": "Izzet Burn", "collection": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What the deck is trying to do."}: a new deck, whole, in one action. Only name is required; "folder": "Aggro/Red" puts it in that folder of the collection's decks (a new one is made), only when the player asks for a folder or keeps such decks in one.
-- {"type": "add_cards", "deck": "Burn", "section": "main", "cards": ["2 SWE:shock"]}: this many more copies.
-- {"type": "remove_cards", "deck": "Burn", "section": "main", "cards": ["1 SWE:shock", "all NOR:owl"]}: this many fewer, or all of them.
-- {"type": "set_cards", "deck": "Burn", "section": "main", "cards": ["3 SWE:shock", "0 NOR:owl"]}: exactly this many copies, whatever there were.
-- {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
-- {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12, "forest": 8}}: exactly this many of the ordinary basic lands named; the others stay as they are (0 takes one out).
-- {"type": "suggest_lands", "deck": "Burn", "total": 60}: the ordinary basic lands of the main deck as the app's Suggest Lands button sets them, by the colors of its spells, to that many cards in all (60 when left out). Asked for lands or a better mana base, use this rather than counting yourself, unless the player says which lands.
-- {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value"}: lays the section out as its Sort dropdown does. sort is mana value (what people also call mana cost, cost, CMC or curve), color, custom (columns to arrange by hand) or free (cards placed anywhere); section may also be a list, ["main", "sideboard"], or "all".
-- {"type": "place_cards", "deck": "Burn", "section": "main", "places": [{"column": 3, "cards": ["SWE:shock", "2 NOR:owl"]}, {"row": 2, "cards": ["Mountain"]}]}: puts cards of the section in the columns and rows you choose, counted from 1 (row 1 when left out; without a column, a new one after the row's last). Without a number, every copy.
-- {"type": "set_deck_notes", "deck": "Burn", "notes": "…"}
-- {"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
-- {"type": "rename_deck", "deck": "Burn", "name": "Fire"}
-- {"type": "duplicate_deck", "deck": "Burn", "name": "Burn, slower"}: a copy; later actions can change it by its name.
-- {"type": "move_deck", "deck": "Burn", "to_collection": "NOR", "to_folder": "Aggro"}: to another collection or folder, its comments along; without to_collection, in its own collection; without to_folder, in no folder (a new folder is made). copy_deck, with the same fields, puts a copy there.
-- {"type": "move_folder", "folder": "Aggro", "collection": "SWE", "to_collection": "NOR"}: a folder of decks with all in it; copy_folder the same. to_folder is the folder it goes into.
-- {"type": "create_folder", "folder": "Aggro/Red", "collection": "SWE"}: a folder for decks. {"type": "rename_folder", "folder": "Aggro", "name": "Fast"}: its decks stay in it. {"type": "remove_folder", "folder": "Aggro"}: only one with nothing in it.
-- {"type": "rename_collection", "collection": "SWE", "name": "Sweden"}: for everyone, when it is shared.
-- {"type": "archive_deck", "deck": "Burn"}: into the archive, only when the player asks to delete or archive it.
-- {"type": "restore_deck", "name": "Burn"}: a deck (or folder of them) back from the archive, where it was. Add "collection" or "folder" when the player says where it was. When several fit, the app asks them which under your answer, so don't choose for them; "number" is the one they pick of that list. Change a restored deck in a later answer.
-- {"type": "create_collection", "sets": ["SWE", "NOR"], "name": "Northern"}: a new collection whose format is these sets, by code; without a name it is called after them.
-- {"type": "set_format_sets", "collection": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the sets of the collection's format from now on.
-
-In them:
-- deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a collection have the name (or its key, "SWE + NOR/Aggro/Burn", when decks of two collections do); left out, the open deck. collection is a collection's name; left out, the open collection. section is main, sideboard or interest; left out, main.
-- A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
-- Asked to sort or arrange a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of the lines in its lists says nothing about that, so never call a section sorted because its list looks sorted. When it already has the sort asked for, say so and leave the action out; when the request doesn't say, give the action.
-- Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use place_cards, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes columns arranged by hand. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck custom first.
-- A deck or folder goes where it is told after the answer's other changes to its decks. A name taken there gets a number, and the app says so. When its new format lacks sets it needs, the app offers to add them. Moving decks out of a collection marked shared takes them from the others who share it, so the app asks the player before it does: write that the move waits for their answer to the app's question, never that it is made. The app writes under your answer what came of it.
-- Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
-
-Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer and tells you what doesn't fit. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one), and give each color lands in proportion to its mana symbols. The app counts the open deck for you: use its numbers, not your own.
-
-Flags: a deck flagged for review is shown as FLAGGED, the open one with the last comments of its review thread: what to look at and people's discussion of what to change. Asked to address the feedback or the comments, make the changes they ask for and clear the flag in the same answer when that settles them; when they need a person's decision, say what the options are and leave the flag. Flag a deck only when you think it needs a person's look.
-
-You can't change cards, sets, games or files; say so when asked, and that cards are edited in the set's own window. Name cards by their names in your text, not their keys. Be concise."#;
-
-/// What the prompt adds with the tools on. AI prompt: constructed-tools
-pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you two read-only tools (the mtg_set MCP server), over \
-the open format's cards only: search_cards to find cards by name, text, type, color, rarity, mana value or keyword, \
-and read_card for a card's whole text. Use them when the card list is too short for what you need (a big collection's \
-list has only names, or cuts the rules text): a few calls, not every card. They never change anything: changes go \
-only through your actions block.";
-
-/// The instructions, with [`TOOLS_PROMPT`] when it has the tools.
-pub fn system_prompt(tools: bool) -> String {
-    match tools {
-        true => format!("{SYSTEM_PROMPT}{TOOLS_PROMPT}"),
-        false => SYSTEM_PROMPT.to_string(),
-    }
-}
 
 /// A deck as the player has it now, edits not saved yet included.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,6 +96,9 @@ pub struct PlayContext {
     pub dirs: Vec<String>,
     /// The folders of the collections shared on GitHub.
     pub shared: BTreeSet<String>,
+    /// The agent has no lookup tools, so what it could look up comes along
+    /// when the message is about it.
+    pub no_tools: bool,
     /// The app's question the player may be answering.
     pub question: Option<deleted::Question>,
     /// The folder of the open tab's collection, if any.
@@ -209,6 +154,17 @@ impl PlayContext {
         let (folder, dir) = split_key(key).unwrap_or((key, ""));
         let name = self.collection_in(folder).map_or(folder, |collection| &collection.name);
         if dir.is_empty() { name.to_owned() } else { format!("{dir} in {name}") }
+    }
+
+    /// "Burn in Modern", "Aggro/Burn in Modern".
+    fn deck_name(&self, open: &OpenDeck) -> String {
+        let (folder, stem) = split_key(&open.key).unwrap_or(("", &open.key));
+        let name = match open.deck.name.trim() {
+            "" => card::decks::base_of(stem),
+            name => name,
+        };
+        let place = self.collection_in(folder).map_or(folder, |collection| &collection.name);
+        format!("{} in {place}", in_dir(dir_of(stem), name))
     }
 
     pub fn collection_in(&self, folder: &str) -> Option<&Collection> {
@@ -313,6 +269,10 @@ pub fn sections(play: &PlayContext, message: &str) -> Vec<Section> {
         out.push(Section::new("cards", "The format's cards", card_list(play)).priority(SetMap).smaller(smaller));
         let relevant = relevant_text(play, &set, message);
         out.push(Section::new("relevant", "The cards for this request", relevant).per_message().priority(LorePages));
+    }
+    if play.no_tools {
+        let named = reading::named(play, message);
+        out.push(Section::new("named decks", "The decks it names", named).per_message().priority(LorePages));
     }
     let mut archived = deleted::facts(play, message);
     if let Some(question) = &play.question {
@@ -488,6 +448,11 @@ fn relevant_text(play: &PlayContext, set: &AgentContext, message: &str) -> Strin
 
 /// The open deck: its list, notes, facts and the app's checks.
 fn open_text(play: &PlayContext, text: bool) -> String {
+    deck_text(play, "The open deck", text)
+}
+
+/// [`open_text`] of the open deck of `play`, called `what`.
+fn deck_text(play: &PlayContext, what: &str, text: bool) -> String {
     let Some(open) = &play.open else {
         return match play.open_collection() {
             Some(collection) => format!("\n# No deck is open. The open collection is {}.\n", collection.name),
@@ -495,7 +460,7 @@ fn open_text(play: &PlayContext, text: bool) -> String {
         };
     };
     let deck = &open.deck;
-    let mut out = format!("\n# The open deck: {}\n{}", deck_title(play, open), list_text(play, deck, text));
+    let mut out = format!("\n# {what}: {}\n{}", deck_title(play, open), list_text(play, deck, text));
     let _ = writeln!(out, "{}", sorting::facts(deck));
     if text {
         out.push_str(&placing::facts(open, &play.pool));
@@ -518,6 +483,14 @@ fn open_text(play: &PlayContext, text: bool) -> String {
     out
 }
 
+/// "12 red, 4 green": counts by color, WUBRG then colorless.
+fn colors_text(counts: &[usize]) -> String {
+    let names = ["white", "blue", "black", "red", "green", "colorless"];
+    let some: Vec<String> =
+        counts.iter().zip(names).filter(|(n, _)| **n > 0).map(|(n, name)| format!("{n} {name}")).collect();
+    if some.is_empty() { "none".to_owned() } else { some.join(", ") }
+}
+
 fn facts_text(play: &PlayContext, deck: &DeckFile, facts: &DeckFacts) -> String {
     let mut out = format!(
         "{} cards: {} lands, {} creatures, {} other spells",
@@ -528,13 +501,7 @@ fn facts_text(play: &PlayContext, deck: &DeckFile, facts: &DeckFacts) -> String 
     );
     let curve = facts.curve.iter().enumerate().map(|(mv, n)| format!("{mv}{}: {n}", if mv == 6 { "+" } else { "" }));
     let _ = write!(out, "\nSpells by mana value: {}", curve.collect::<Vec<_>>().join(", "));
-    let names = ["white", "blue", "black", "red", "green", "colorless"];
-    let some = |counts: &[usize]| {
-        let some: Vec<String> =
-            counts.iter().zip(names).filter(|(n, _)| **n > 0).map(|(n, name)| format!("{n} {name}")).collect();
-        if some.is_empty() { "none".to_owned() } else { some.join(", ") }
-    };
-    let _ = write!(out, "\nSpells by color (a multicolor one in each): {}", some(&facts.colors));
+    let _ = write!(out, "\nSpells by color (a multicolor one in each): {}", colors_text(&facts.colors));
     let mut symbols = [0usize; 5];
     for line in deck.lines(Part::Main).0 {
         for symbol in
@@ -545,7 +512,7 @@ fn facts_text(play: &PlayContext, deck: &DeckFile, facts: &DeckFacts) -> String 
             }
         }
     }
-    let _ = write!(out, "\nColored mana symbols in their costs: {}", some(&symbols));
+    let _ = write!(out, "\nColored mana symbols in their costs: {}", colors_text(&symbols));
     if let Some(lands) = basics_text(card::decks::suggest_basics(deck, &play.pool.cards, card::decks::MIN_MAIN)) {
         let _ = write!(out, "\nBasic lands the app's Suggest Lands would give it (to 60 cards): {lands}");
     }
@@ -589,4 +556,4 @@ pub fn label(change: &card::play::PlayChange) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

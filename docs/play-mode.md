@@ -1060,7 +1060,10 @@ decks and the open format's cards, and it changes decks when you ask:
 six weakest cards to the sideboard". It makes, renames, copies and archives
 decks, changes their cards, basic lands and notes, and makes collections and
 picks their sets. "Suggest lands" gives any deck
-what the button does, to 60 cards or as many as you say. It lays a section out too: "sort the sideboard by color",
+what the button does, to 60 cards or as many as you say. It reads and
+compares any of your decks, open or not ("which of my decks need work?"), and
+gives the odds of a draw, which the app counts exactly: "how likely are two
+lands and a two-drop by turn two?", "show me five opening hands". It lays a section out too: "sort the sideboard by color",
 "put the removal in column 3", "lands on the second row", "creatures left,
 spells right" (everything you don't name stays where it lies, and a sorted
 section becomes columns arranged by hand; a **Free** section is left alone).

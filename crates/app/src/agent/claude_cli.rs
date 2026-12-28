@@ -586,7 +586,9 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         let options = Options { model: "opus", effort: None, tools: Some(&server), play: true };
         let args = args(options, &Mode::New, "new-id");
         let after = |flag: &str| &args[args.iter().position(|arg| arg == flag).unwrap() + 1];
-        assert_eq!(after("--allowedTools"), "mcp__mtg_set__read_card,mcp__mtg_set__search_cards");
+        let tools = crate::agent::tools::claude_tool_names(&crate::agent::tools::PLAY_TOOLS).join(",");
+        assert!(tools.contains("mcp__mtg_set__read_decks"), "{tools}");
+        assert_eq!(*after("--allowedTools"), tools);
         let system = after("--system-prompt");
         assert!(system.contains("create_deck") && !system.contains("create_card"), "{system}");
     }

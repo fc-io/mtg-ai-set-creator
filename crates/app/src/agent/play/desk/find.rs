@@ -41,7 +41,7 @@ impl Desk<'_> {
     }
 
     /// The deck called `name`, or as its file is (`Burn.toml`).
-    pub(super) fn deck_called(&mut self, name: &str) -> anyhow::Result<usize> {
+    pub(in crate::agent::play) fn deck_called(&mut self, name: &str) -> anyhow::Result<usize> {
         // Its file as an answer may give it back: `collections/SWE/decks/Burn.toml`.
         let key = card::play::key_of_rel(name).unwrap_or_else(|| name.to_owned());
         let on_desk = |draft: &DeckDraft| !draft.archived && (draft.key == key || draft.called(name));
@@ -131,7 +131,7 @@ impl Desk<'_> {
 
     /// The cards a deck of the collection `folder` may hold and those `deck`
     /// names anyway.
-    pub(super) fn pool(&mut self, folder: &str, deck: &DeckFile) -> std::sync::Arc<Pool> {
+    pub(in crate::agent::play) fn pool(&mut self, folder: &str, deck: &DeckFile) -> std::sync::Arc<Pool> {
         let mut codes = crate::deck_view::deck_codes(deck);
         if let Some(draft) = self.collections.iter().find(|draft| draft.folder == folder) {
             codes.extend(draft.collection.format.sets.iter().cloned());
@@ -150,7 +150,7 @@ impl Desk<'_> {
     /// land's name, a card's key, or a name only one card has. `held`: a
     /// card the deck holds may be named whatever set it is of (to take it
     /// out).
-    pub(super) fn card(&mut self, at: usize, asked: &str, held: bool) -> Result<String, String> {
+    pub(in crate::agent::play) fn card(&mut self, at: usize, asked: &str, held: bool) -> Result<String, String> {
         if let Slot::Basic(index) = slot_of(asked) {
             return Ok(basic_name(index).to_owned());
         }

@@ -1213,6 +1213,8 @@ the deck's notes for an LLM opponent. Decks and collections are files in the
 Play library, saved as you build, with a history for each collection, which
 can be shared on GitHub as a set is ([Constructed](play-mode.md#constructed),
 [deck files](deck-format.md), keys: [shortcuts](shortcuts.md#constructed)).
+The agent there [changes decks](agent.md#decks), compares any of them and
+gives the exact odds of a draw.
 
 ## Print runs, boosters and printing
 

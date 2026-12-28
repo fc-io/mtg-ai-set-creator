@@ -734,7 +734,7 @@ echo '{"type":"turn.completed"}'"#,
         let text = run("SWE + NOR");
         for part in [
             "[\"mcp\",\"--play\",\"/tmp/play\",\"--collection\",\"SWE + NOR\"]",
-            "enabled_tools=[\"read_card\",\"search_cards\"]",
+            "enabled_tools=[\"read_card\",\"search_cards\",\"how_to\",",
             "create_deck",
             "sandbox\nread-only",
         ] {

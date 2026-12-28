@@ -228,6 +228,10 @@ pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String
     let text = match name {
         "read_card" => read_card(&Set::load_collection(library, folder)?, args)?,
         "search_cards" => search_cards(&Set::load_collection(library, folder)?, args)?,
+        "read_decks" => super::play::read_decks(library, folder, args)?,
+        "draw_odds" => super::play::draw_odds(library, folder, args)?,
+        "sample_hands" => super::play::sample_hands(library, folder, args)?,
+        "how_to" => how_to(&crate::agent::play::guide::TOPICS, args)?,
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
@@ -247,6 +251,29 @@ pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
+}
+
+/// How the actions of the topics asked for work.
+fn how_to(topics: &[super::Topic], args: &Value) -> anyhow::Result<String> {
+    let asked = super::play::names(args.get("topics").or_else(|| args.get("topic")));
+    let all = || topics.iter().map(|topic| topic.name).collect::<Vec<_>>().join(", ");
+    if asked.is_empty() {
+        bail!("Give a topic: {}.", all());
+    }
+    let mut out = Vec::new();
+    for name in &asked {
+        // An action's name finds its topic too.
+        let is = |topic: &&super::Topic| {
+            topic.name.eq_ignore_ascii_case(name)
+                || topic.about.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == name)
+        };
+        let Some(topic) = topics.iter().find(is) else { bail!("There is no topic {name}: {}.", all()) };
+        let text = format!("# {}\n{}", topic.name, topic.text);
+        if !out.contains(&text) {
+            out.push(text);
+        }
+    }
+    Ok(out.join("\n\n"))
 }
 
 /// `text` cut to `max` characters, saying how much was left out.
@@ -269,7 +296,7 @@ fn cut(text: &str, max: usize) -> String {
     out
 }
 
-fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+pub(super) fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key)?.as_str().map(str::trim).filter(|value| !value.is_empty())
 }
 
@@ -347,33 +374,50 @@ fn color_matches(card: &Card, wanted: &str) -> bool {
     }
 }
 
+/// What a search asks of a card: all that is given.
+pub(super) struct Filter {
+    text: Option<String>,
+    name: Option<String>,
+    kind: Option<String>,
+    keyword: Option<String>,
+    rarity: Option<String>,
+    color: Option<String>,
+    mana_value: Option<u64>,
+}
+
+impl Filter {
+    pub(super) fn of(args: &Value) -> Filter {
+        let fold = |key: &str| str_arg(args, key).map(|text| card::fold::fold(text).to_lowercase());
+        Filter {
+            text: fold("text"),
+            name: fold("name"),
+            kind: fold("type"),
+            keyword: fold("keyword"),
+            rarity: str_arg(args, "rarity").map(str::to_lowercase),
+            color: str_arg(args, "color").map(str::to_owned),
+            mana_value: args.get("mana_value").and_then(Value::as_u64),
+        }
+    }
+
+    pub(super) fn takes(&self, card: &Card) -> bool {
+        self.name.as_ref().is_none_or(|name| searchable(card, |c| Some(c.name.clone())).contains(name))
+            && self.text.as_ref().is_none_or(|text| {
+                searchable(card, |c| Some(format!("{}\n{}", c.name, c.rules_text.clone().unwrap_or_default())))
+                    .contains(text)
+            })
+            && self.kind.as_ref().is_none_or(|kind| searchable(card, |c| c.type_line.clone()).contains(kind))
+            && self.keyword.as_ref().is_none_or(|keyword| searchable(card, |c| c.rules_text.clone()).contains(keyword))
+            && (self.rarity.as_ref())
+                .is_none_or(|rarity| card.rarity.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(rarity)))
+            && self.color.as_ref().is_none_or(|color| color_matches(card, color))
+            && self.mana_value.is_none_or(|mv| u64::from(card.mana_value()) == mv)
+    }
+}
+
 fn search_cards(set: &Set, args: &Value) -> anyhow::Result<String> {
-    let fold = |text: &str| card::fold::fold(text).to_lowercase();
-    let text = str_arg(args, "text").map(fold);
-    let name = str_arg(args, "name").map(fold);
-    let kind = str_arg(args, "type").map(fold);
-    let keyword = str_arg(args, "keyword").map(fold);
-    let rarity = str_arg(args, "rarity").map(str::to_lowercase);
-    let color = str_arg(args, "color");
-    let mana_value = args.get("mana_value").and_then(Value::as_u64);
-    let found: Vec<String> = set
-        .parsed()
-        .filter(|(_, card)| {
-            name.as_ref().is_none_or(|name| searchable(card, |c| Some(c.name.clone())).contains(name))
-                && text.as_ref().is_none_or(|text| {
-                    searchable(card, |c| Some(format!("{}\n{}", c.name, c.rules_text.clone().unwrap_or_default())))
-                        .contains(text)
-                })
-                && kind.as_ref().is_none_or(|kind| searchable(card, |c| c.type_line.clone()).contains(kind))
-                && keyword.as_ref().is_none_or(|keyword| searchable(card, |c| c.rules_text.clone()).contains(keyword))
-                && rarity
-                    .as_ref()
-                    .is_none_or(|rarity| card.rarity.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(rarity)))
-                && color.is_none_or(|color| color_matches(card, color))
-                && mana_value.is_none_or(|mv| u64::from(card.mana_value()) == mv)
-        })
-        .map(|(file, card)| card_line(file, card))
-        .collect();
+    let filter = Filter::of(args);
+    let found: Vec<String> =
+        set.parsed().filter(|(_, card)| filter.takes(card)).map(|(file, card)| card_line(file, card)).collect();
     if found.is_empty() {
         return Ok("No cards match.".into());
     }

@@ -581,7 +581,7 @@ pub fn all() -> Vec<PromptDoc> {
         PromptDoc {
             id: "constructed-tools",
             title: "Lookup tools in Constructed",
-            purpose: "Added to those instructions when Settings ▸ Agent ▸ Let the agent look things up is on: the two tools it has there, over the cards of the open format's sets.",
+            purpose: "Added to those instructions when Settings ▸ Agent ▸ Let the agent look things up is on: the tools it has there, which look in the open format's cards and read the library's decks. The instructions then only name the less common actions, by topic; the how_to tool gives a topic whole.",
             backend: "The Codex and Claude CLIs, at the end of the instructions; the tools are the app's own read-only MCP server.",
             fixed: || crate::agent::play::TOOLS_PROMPT.trim().to_string(),
             dynamic: "Nothing.",

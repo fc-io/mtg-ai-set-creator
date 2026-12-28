@@ -20,6 +20,8 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • suggest lands / suggest lands to 40 cards / föreslå länder\n\
 • restore Burn / restore Burn from Modern / återställ Burn\n\
 • flag it: Too slow? / clear the flag\n\
+• show Burn / compare Burn with Elves / which decks need work? / jämför Burn med Elves\n\
+• odds of two lands by turn two on the play / draw 3 hands / chansen för två länder på tur två\n\
 • several at once, separated by ;";
 
 /// The stub's answer to `message`.
@@ -27,6 +29,10 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
     let message = message.trim();
     if message.eq_ignore_ascii_case("help") {
         return AgentReply::text(HELP);
+    }
+    // A question the lookup tools answer.
+    if let Some(answer) = super::asking::answer(play, message) {
+        return AgentReply::text(answer.unwrap_or_else(|err| format!("{err:#}")));
     }
     let actions: Vec<Value> = match message.starts_with(check::REPAIR_REQUEST) {
         true => repair(play, message),

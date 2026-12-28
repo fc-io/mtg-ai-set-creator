@@ -72,6 +72,7 @@ pub mod missing;
 pub mod moves;
 pub mod news;
 pub mod numbering;
+pub mod odds;
 pub mod paths;
 pub mod platform;
 pub mod play;

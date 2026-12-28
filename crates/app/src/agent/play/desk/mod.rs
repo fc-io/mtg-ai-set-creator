@@ -95,23 +95,7 @@ pub(super) struct Desk<'a> {
 
 /// Reads `actions` into `reply`: its [`AgentAction::Play`]s and errors.
 pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
-    let collections = context.collections.iter().map(|collection| CollectionDraft {
-        folder: collection.folder.clone(),
-        collection: collection.clone(),
-        before: Some(collection.clone()),
-        changed: false,
-        renamed: false,
-    });
-    let mut desk = Desk {
-        context,
-        library: Library::at(&context.root),
-        collections: collections.collect(),
-        decks: Vec::new(),
-        pools: HashMap::new(),
-        said: Vec::new(),
-        dirs: context.dirs.iter().map(|key| places::Dir { name: key.clone(), now: key.clone() }).collect(),
-        steps: Vec::new(),
-    };
+    let mut desk = Desk::on(context);
     for action in actions {
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
         if let Err(err) = desk.action(kind, action) {
@@ -223,6 +207,34 @@ fn basics_of(value: &Value, part: Part) -> anyhow::Result<Vec<DeckOp>> {
             Ok(DeckOp::Set { part, card: basic_name(index).to_owned(), count })
         })
         .collect()
+}
+
+impl<'a> Desk<'a> {
+    /// An empty desk in the library `context` tells of.
+    pub(super) fn on(context: &'a PlayContext) -> Desk<'a> {
+        let collections = context.collections.iter().map(|collection| CollectionDraft {
+            folder: collection.folder.clone(),
+            collection: collection.clone(),
+            before: Some(collection.clone()),
+            changed: false,
+            renamed: false,
+        });
+        Desk {
+            context,
+            library: Library::at(&context.root),
+            collections: collections.collect(),
+            decks: Vec::new(),
+            pools: HashMap::new(),
+            said: Vec::new(),
+            dirs: context.dirs.iter().map(|key| places::Dir { name: key.clone(), now: key.clone() }).collect(),
+            steps: Vec::new(),
+        }
+    }
+
+    /// The deck at `at` on the desk: its key and what it holds.
+    pub(super) fn deck_at(&self, at: usize) -> (String, DeckFile) {
+        (self.decks[at].key.clone(), self.decks[at].deck.clone())
+    }
 }
 
 impl Desk<'_> {

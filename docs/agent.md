@@ -2416,14 +2416,38 @@ card's text, how its sections are laid out, its notes, the facts the app counts 
 mana symbols, what Suggest Lands would give) and its checks. The [size
 budget](#choosing-what-goes-in-full) is a set's, by the format's cards: a
 collection of several big sets has its list shortened to names and costs, then
-to keys. The two lookup tools it has, `search_cards` and `read_card`, look
-only at the cards of the open format's sets (`mcp --play`).
+to keys.
+
+**Reading any deck.** Of a deck that isn't open the request has only its name
+and size; the agent reads it with a [lookup tool](#tools) when it matters, so
+"compare Burn with Elves" or "which of my decks need work?" needs no tabs
+open. With **Let the agent look things up** off it has no tools: the request then
+carries the decks your message names (two at most), and the actions'
+whole description. Its tools here (`mcp --play`, `agent/tools/play.rs`), all
+read-only:
+
+| Tool | What it answers |
+| --- | --- |
+| `search_cards`, `read_card` | As in a set, over the cards of the open format's sets |
+| `read_decks` | One deck of the library whole, as the request has the open one; up to eight side by side (cards, lands, curve, mean mana value, colors, the cards they share); or, asked for none, a line on every deck with the app's checks |
+| `draw_odds` | How likely a deck is to have drawn what is wanted by a turn ([below](#decks)) |
+| `sample_hands` | Opening hands drawn at random, as **Draw Seven** does |
+| `how_to` | How the actions of a topic work: the instructions sent with every message have a short list of them, the details are read when needed (`agent/play/guide.rs`) |
+
+**Odds** are counted by the app, never by the AI (`card::odds`): exactly,
+from the main deck as it is, not by drawing many hands. A question may want
+several things at once ("two lands and a two-drop by turn two"), each by
+cards, type, color, mana value or words, at least or at most so many. The
+answer has the opening hand and each turn up to the one asked for, on the
+play (no card drawn on turn one) and on the draw. A mulligan isn't counted
+in.
 
 Reviewing answers before writing them, art, lore, `@` references to a
 set's files and the memory of a set's history aren't part of it.
 
 The stub knows a few phrasings ("create a deck named Burn with 4 Shock, 20
-Mountain", "add 2 Shock to the sideboard", "help"). The evals have [deck
+Mountain", "add 2 Shock to the sideboard", "compare Burn with Elves", "odds of
+two lands by turn two", "help"). The evals have [deck
 cases](agent-evals.md#deck-cases).
 
 ## Suggest text for missing fields

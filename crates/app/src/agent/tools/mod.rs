@@ -15,6 +15,7 @@
 //! ([`Calls`], "Looking up 3 cards…").
 
 pub mod calls;
+mod play;
 pub mod server;
 
 use std::collections::BTreeMap;
@@ -33,8 +34,23 @@ pub const SUBCOMMAND: &str = "mcp";
 pub const TOOLS: [&str; 8] =
     ["read_card", "search_cards", "read_lore", "search_lore", "lint_card", "check_fit", "scryfall_search", "set_facts"];
 
-/// Those it has in Constructed: over the cards of the open format's sets.
-pub const PLAY_TOOLS: [&str; 2] = ["read_card", "search_cards"];
+/// Those it has in Constructed: over the cards of the open format's sets, and
+/// the library's decks.
+pub const PLAY_TOOLS: [&str; 6] = ["read_card", "search_cards", "how_to", "read_decks", "draw_odds", "sample_hands"];
+
+/// How a group of actions works, which the instructions only name: the
+/// `how_to` tool gives it.
+pub struct Topic {
+    pub name: &'static str,
+    /// The line the instructions have: its actions.
+    pub about: &'static str,
+    pub text: &'static str,
+}
+
+/// Every tool of either server, once.
+pub fn every_tool() -> impl Iterator<Item = &'static str> {
+    TOOLS.into_iter().chain(PLAY_TOOLS.into_iter().filter(|tool| !TOOLS.contains(tool)))
+}
 
 /// Whether the agent gets the tools: the "Let the agent look things up"
 /// setting (`MTG_AGENT_TOOLS`).
@@ -174,7 +190,7 @@ impl Calls {
     /// `mtg_set.read_card`); returns the new status, or none for a tool
     /// that isn't ours.
     pub fn take(&mut self, tool: &str) -> Option<String> {
-        let name = TOOLS.into_iter().find(|name| {
+        let name = every_tool().find(|name| {
             tool == *name || tool == format!("mcp__{SERVER}__{name}") || tool == format!("{SERVER}.{name}")
         })?;
         *self.counts.entry(name).or_default() += 1;
@@ -203,6 +219,10 @@ fn noun(tool: &str, n: usize) -> String {
         "lint_card" => ("lint check", "lint checks"),
         "check_fit" => ("fit check", "fit checks"),
         "scryfall_search" => ("Scryfall search", "Scryfall searches"),
+        "read_decks" => ("read of the decks", "reads of the decks"),
+        "draw_odds" => ("draw's odds", "draws' odds"),
+        "sample_hands" => ("draw of sample hands", "draws of sample hands"),
+        "how_to" => ("instruction", "instructions"),
         _ => ("set facts", "set facts"),
     };
     format!("{n} {}", if n == 1 { one } else { many })
