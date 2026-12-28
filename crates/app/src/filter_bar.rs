@@ -91,7 +91,7 @@ pub enum Item {
 
 /// A mana value select's choices, as `(label, value)`: 0 to 6, where the
 /// low end's 0 is no bound, and Any for the high end. A value beyond 6
-/// (set on the Filters tab) is listed too, so it shows as itself.
+/// (from a saved filter) is listed too, so it shows as itself.
 pub fn mana_choices(low: bool, current: Option<u32>) -> Vec<(String, Option<u32>)> {
     let mut choices: Vec<_> = MANA_CHOICES.map(|n| (n.to_string(), Some(n).filter(|&n| n > 0 || !low))).collect();
     let at = choices.len();
@@ -115,6 +115,49 @@ fn mana_select(low: bool, current: Option<u32>) -> Item {
         .map(|(l, v)| (l, v == current, if low { Pick::ManaMin(v) } else { Pick::ManaMax(v) }))
         .collect();
     Item::Select { label, choices }
+}
+
+/// The mana value range's controls, "[0 ▾] to [Any ▾]": the bar's, and the
+/// Filters tab's.
+pub(crate) fn mana_range(filter: &CardFilter) -> [Item; 3] {
+    [mana_select(true, filter.mana_min), Item::Text("to".into()), mana_select(false, filter.mana_max)]
+}
+
+/// A click that makes `pick` on `filters`.
+fn picks(filters: &Entity<FilterState>, pick: Pick) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let filters = filters.clone();
+    move |_, _, cx| filters.update(cx, |state, cx| state.change(|f| pick.apply(f), cx))
+}
+
+/// An [`Item::Select`] drawn: the Filters tab's size, or with `small` the
+/// bar's. Its debug selector is `selector`, its choices' `{selector}-{n}`.
+pub(crate) fn select(
+    id: impl Into<ElementId>,
+    selector: String,
+    label: String,
+    choices: Vec<(String, bool, Pick)>,
+    small: bool,
+    filters: &Entity<FilterState>,
+) -> AnyElement {
+    let filters = filters.clone();
+    let button = Button::new(id).label(label).outline().dropdown_caret(true);
+    let button = if small { button.xsmall() } else { button.small() };
+    button
+        .debug_selector({
+            let selector = selector.clone();
+            move || selector
+        })
+        .dropdown_menu(move |mut menu, _, _| {
+            for (n, (label, on, pick)) in choices.iter().enumerate() {
+                let selector = selector.clone();
+                menu = menu.item(
+                    dropdown::tagged_choice(label.clone(), *on, move || format!("{selector}-{n}"))
+                        .on_click(picks(&filters, pick.clone())),
+                );
+            }
+            menu
+        })
+        .into_any_element()
 }
 
 /// A row of More filters: a criterion's title and its controls.
@@ -142,11 +185,7 @@ pub fn more_groups(filter: &CardFilter, words: &[&str]) -> Vec<Group> {
                         pick: Pick::Type(word.to_owned()),
                     })
                     .collect(),
-                Criterion::ManaValue => vec![
-                    mana_select(true, filter.mana_min),
-                    Item::Text("to".into()),
-                    mana_select(false, filter.mana_max),
-                ],
+                Criterion::ManaValue => mana_range(filter).into(),
                 Criterion::Rarity
                 | Criterion::Costs
                 | Criterion::RulesText
@@ -316,20 +355,11 @@ fn render_group(
     narrow: bool,
 ) -> Div {
     let key = group.criterion.id();
-    let change = {
-        let filters = filters.clone();
-        move |pick: Pick| {
-            let filters = filters.clone();
-            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                filters.update(cx, |state, cx| state.change(|f| pick.apply(f), cx))
-            }
-        }
-    };
     let name = SharedString::from(format!("{id}-more-{key}"));
     let items = group.items.into_iter().enumerate().map(|(ix, item)| match item {
         Item::Chip { label, on, pick } => crate::filters::chip((name.clone(), ix), label, on, true, colors)
             .debug_selector(move || format!("{id}-more-{key}-{ix}"))
-            .on_click(change(pick))
+            .on_click(picks(filters, pick))
             .into_any_element(),
         Item::Text(text) => div()
             .min_w(pt(16.))
@@ -340,23 +370,7 @@ fn render_group(
             .child(text)
             .into_any_element(),
         Item::Select { label, choices } => {
-            let change = change.clone();
-            Button::new((name.clone(), ix))
-                .label(label)
-                .outline()
-                .xsmall()
-                .dropdown_caret(true)
-                .debug_selector(move || format!("{id}-more-{key}-{ix}"))
-                .dropdown_menu(move |mut menu, _, _| {
-                    for (n, (label, on, pick)) in choices.iter().enumerate() {
-                        menu = menu.item(
-                            dropdown::tagged_choice(label.clone(), *on, move || format!("{id}-more-{key}-{ix}-{n}"))
-                                .on_click(change(pick.clone())),
-                        );
-                    }
-                    menu
-                })
-                .into_any_element()
+            select((name.clone(), ix), format!("{id}-more-{key}-{ix}"), label, choices, true, filters)
         }
     });
     // Its title on the left; its controls wrap within the row (every type
@@ -513,7 +527,7 @@ mod tests {
 
     #[test]
     fn a_mana_value_beyond_6_shows_as_itself() {
-        // Set on the Filters tab, or saved: listed after 6, and ticked.
+        // From a saved filter: listed after 6, and ticked.
         let filter = CardFilter { mana_min: Some(8), mana_max: Some(11), ..Default::default() };
         let [(min, min_choices, min_on), (max, max_choices, max_on)] = selects(&filter);
         assert_eq!((min.as_str(), max.as_str()), ("8", "11"));

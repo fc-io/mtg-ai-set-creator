@@ -15,8 +15,9 @@ use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::criteria::{Criterion, MAX_STEPS, MIN_STEPS, Step};
+use super::criteria::Criterion;
 use super::{FilterState, TAB_FILE};
+use crate::filter_bar::{self, Item};
 use crate::theme;
 
 /// The color toggles: letter, name, fill and text color.
@@ -270,37 +271,23 @@ impl FiltersView {
         self.section(Criterion::CardType, filter, row, cx)
     }
 
+    /// "From [0 ▾] to [Any ▾]": the compact bar's selects
+    /// ([`filter_bar::mana_range`]), at the tab's size.
     fn mana_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let step = |id: &'static str, step: &'static Step, cx: &mut Context<Self>| {
-            let change = step.step;
-            Button::new(id)
-                .label(step.label)
-                .outline()
-                .small()
-                .disabled(!(step.can)(filter))
-                .on_click(cx.listener(move |this, _, _, cx| this.change(change, cx)))
+        let word = |text: String| {
+            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(text).into_any_element()
         };
-        let value = |text: String| {
-            div().w(pt(36.)).flex().justify_center().text_size(theme::TEXT_UI_SIZE).text_color(colors.text).child(text)
-        };
-        let label = |text: &'static str| {
-            div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(text)
-        };
-        let row = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .child(label("From"))
-            .child(step("filters-mv-min-down", &MIN_STEPS[0], cx))
-            .child(value(filter.mana_min.unwrap_or(0).to_string()))
-            .child(step("filters-mv-min-up", &MIN_STEPS[1], cx))
-            .child(div().w(pt(12.)))
-            .child(label("to"))
-            .child(step("filters-mv-max-down", &MAX_STEPS[0], cx))
-            .child(value(filter.mana_max.map_or("any".into(), |n| n.to_string())))
-            .child(step("filters-mv-max-up", &MAX_STEPS[1], cx));
+        let mut row = chips().gap_2().child(word("From".into()));
+        for (ix, item) in filter_bar::mana_range(filter).into_iter().enumerate() {
+            row = row.child(match item {
+                Item::Select { label, choices } => {
+                    let selector = format!("filters-mana-{ix}");
+                    filter_bar::select(("filters-mana", ix), selector, label, choices, false, &self.state)
+                }
+                Item::Text(text) | Item::Chip { label: text, .. } => word(text),
+            });
+        }
         self.section(Criterion::ManaValue, filter, row, cx)
     }
 }

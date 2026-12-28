@@ -801,8 +801,8 @@ adds 10 more, and it follows every new commit
   judges each card once by its own mana cost; click it for **Each face**
   ([Costs](#filters), below). Neither hides anything by itself. **More filters** opens the mana value range (two
   dropdowns, from 0–6 to 0–6 or Any; picking one end past the other moves
-  that one along, and a value above 6 set on the Filters tab shows as
-  itself), multiple types, rules text, lints, art and review flags. When closed it counts
+  that one along, and a value above 6 in a saved filter shows as
+  itself; the Filters tab has the same two), multiple types, rules text, lints, art and review flags. When closed it counts
   active filters hidden inside; hover to see which ones. **Clear all** resets
   the card filter without clearing Search.
 - Use the bar in Cards, Creature, Mana cost and Set overviews, above the

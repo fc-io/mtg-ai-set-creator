@@ -120,46 +120,7 @@ const REVIEW: [Choice; 2] = [
     choice("Flagged", "Flagged", |f| f.flagged, |f| f.flagged = true),
 ];
 
-/// The highest mana value the range steps to before "any".
-pub const MANA_MAX: u32 = 16;
-
-/// A step of the mana value range: "−" or "+", whether it can, the step.
-pub struct Step {
-    pub label: &'static str,
-    pub can: fn(&CardFilter) -> bool,
-    pub step: fn(&mut CardFilter),
-}
-
-/// The range's low end's steps, − and +.
-pub const MIN_STEPS: [Step; 2] = [
-    Step {
-        label: "−",
-        can: |f| f.mana_min.unwrap_or(0) > 0,
-        step: |f| f.mana_min = f.mana_min.and_then(|n| n.checked_sub(1)).filter(|&n| n > 0),
-    },
-    Step {
-        label: "+",
-        can: |f| f.mana_min.unwrap_or(0) < f.mana_max.unwrap_or(MANA_MAX),
-        step: |f| f.mana_min = Some(f.mana_min.unwrap_or(0) + 1),
-    },
-];
-
-/// The range's high end's steps, − and + (past [`MANA_MAX`] is "any").
-pub const MAX_STEPS: [Step; 2] = [
-    Step {
-        label: "−",
-        can: |f| f.mana_max.unwrap_or(MANA_MAX) > f.mana_min.unwrap_or(0),
-        step: |f| f.mana_max = Some(f.mana_max.unwrap_or(MANA_MAX).saturating_sub(1)),
-    },
-    Step {
-        label: "+",
-        can: |f| f.mana_max.is_some(),
-        step: |f| f.mana_max = f.mana_max.map(|n| n + 1).filter(|&n| n < MANA_MAX),
-    },
-];
-
-/// The values the compact bar's mana value selects offer (and Any for
-/// the high end).
+/// The values the mana value selects offer (and Any for the high end).
 pub const MANA_CHOICES: std::ops::RangeInclusive<u32> = 0..=6;
 
 /// Sets the range's low end (0 or `None`: none). A low end above the

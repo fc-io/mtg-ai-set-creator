@@ -994,8 +994,8 @@ batch confirmation scrolls its title, bar and list together above its
 fixed buttons. The dock
 stacks labels above their choices and scrolls independently of the files.
 The bar's first row includes L for Land. More filters shows the mana range
-(two dropdowns, `criteria::set_mana_min`/`set_mana_max`, which keep the
-range from emptying; the Filters tab keeps its − / + steps) and other
+(two dropdowns, `filter_bar::mana_range`, the Filters tab's too;
+`criteria::set_mana_min`/`set_mana_max` keep the range from emptying) and other
 criteria; when closed it counts active hidden criteria and
 lists them on hover. The full Filters tab retains the explanations; the bar's one is the
 Exactly / Including pill's tooltip. That pill and the costs pill are lit

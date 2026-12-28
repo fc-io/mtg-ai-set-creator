@@ -1,7 +1,7 @@
 //! The shared compact card filter in a headless workspace.
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Bounds, Modifiers, Pixels, VisualTestContext};
+use gpui_kit::{AppContext as _, Bounds, Modifiers, Pixels, VisualTestContext};
 
 use super::TabItem;
 use super::set_views_tests::{open_on, set_folder};
@@ -143,6 +143,127 @@ fn the_mana_value_selects_set_the_range(cx: &mut gpui_kit::TestAppContext) {
     click("cards-filter-more-mana-2", cx);
     click("cards-filter-more-mana-2-7", cx);
     assert_eq!(range(cx), (Some(2), None));
+}
+
+/// How many choices the open select `selector` offers.
+fn offered(selector: &str, cx: &mut VisualTestContext) -> usize {
+    (0..).take_while(|n| bounds(&format!("{selector}-{n}"), cx).is_some()).count()
+}
+
+/// The Filters tab's mana value ends are the compact bar's selects: the
+/// same choices, and a pick in either shows in the other.
+#[gpui_kit::test]
+fn the_filters_tab_has_the_bars_mana_value_selects(cx: &mut gpui_kit::TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("bears", BEARS)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let filters = workspace.read_with(cx, |this, _| this.filters.clone());
+    let range = |cx: &mut VisualTestContext| {
+        filters.read_with(cx, |state, _| (state.filter().mana_min, state.filter().mana_max))
+    };
+    let tab = |cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| this.open_filters(window, cx));
+        draw(cx);
+    };
+    let bar = |cx: &mut VisualTestContext| {
+        workspace
+            .update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+        draw(cx);
+    };
+    filters.update(cx, |state, cx| state.set_more_open(true, cx));
+    // Picked in the tab: the high end (its 2nd choice is 1), then a low end
+    // above it, which takes it along.
+    tab(cx);
+    assert!(bounds("filters-mana-2-1", cx).is_none(), "closed at first");
+    click("filters-mana-2", cx);
+    assert_eq!(offered("filters-mana-2", cx), 8, "0 to 6 and Any");
+    click("filters-mana-2-1", cx);
+    assert_eq!(range(cx), (None, Some(1)));
+    assert_eq!(filters.read_with(cx, |state, _| state.counts()), (1, 2), "Alpha only");
+    click("filters-mana-0", cx);
+    assert_eq!(offered("filters-mana-0", cx), 7, "0 to 6");
+    click("filters-mana-0-2", cx);
+    assert_eq!(range(cx), (Some(2), Some(2)));
+    // The bar goes on from there.
+    bar(cx);
+    click("cards-filter-more-mana-2", cx);
+    click("cards-filter-more-mana-2-7", cx);
+    assert_eq!(range(cx), (Some(2), None));
+    // And the tab from the bar's, a high end below taking the low end along.
+    tab(cx);
+    click("filters-mana-2", cx);
+    click("filters-mana-2-1", cx);
+    assert_eq!(range(cx), (Some(1), Some(1)));
+    // A value past 6, set elsewhere, is one more choice in both.
+    filters.update(cx, |state, cx| state.change(|f| f.mana_max = Some(9), cx));
+    draw(cx);
+    for (show, select) in
+        [(&tab as &dyn Fn(&mut VisualTestContext), "filters-mana-2"), (&bar, "cards-filter-more-mana-2")]
+    {
+        show(cx);
+        click(select, cx);
+        assert_eq!(offered(select, cx), 9, "{select}");
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert_eq!(offered(select, cx), 0, "{select} closed");
+    }
+    assert_eq!(range(cx), (Some(1), Some(9)), "looking changes nothing");
+}
+
+/// The Filters tab's selects are stops for Tab, open on Enter and pick
+/// with the arrows and Enter. The tab alone in a window: its stops only.
+#[gpui_kit::test]
+fn the_filters_tabs_mana_value_selects_work_by_keyboard(cx: &mut gpui_kit::TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA)]);
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::theme::init(cx);
+    });
+    let filters = cx.new(|_| crate::filters::FilterState::load(dir.path()));
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| crate::filters::FiltersView::new(dir.path(), filters.clone(), cx));
+        gpui_kit::base::Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    cx.simulate_resize(gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(1400.)));
+    draw(cx);
+    let press = |key: &str, cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes(key);
+        cx.simulate_event(gpui_kit::KeyUpEvent { keystroke: gpui_kit::Keystroke::parse(key).unwrap() });
+        draw(cx);
+    };
+    let range = |cx: &mut VisualTestContext| {
+        filters.read_with(cx, |state, _| (state.filter().mana_min, state.filter().mana_max))
+    };
+    // The keymap needs a focus to start from: the first stop. Nothing
+    // filters, so there is no Reset and Clear All Filters is disabled.
+    cx.update(|window, cx| window.focus_next(cx));
+    draw(cx);
+    let opens = (0..3).any(|_| {
+        press("enter", cx);
+        let open = offered("filters-mana-0", cx) > 0;
+        if !open {
+            press("tab", cx);
+        }
+        open
+    });
+    assert!(opens, "Tab and Enter open the low end");
+    press("escape", cx);
+    assert_eq!(offered("filters-mana-0", cx), 0, "Escape closes it");
+    // The focus is on the select again; the next stop is the high end.
+    press("tab", cx);
+    press("enter", cx);
+    assert_eq!(offered("filters-mana-2", cx), 8, "the high end");
+    press("down", cx);
+    press("down", cx);
+    press("enter", cx);
+    assert_eq!(range(cx), (None, Some(1)), "its 2nd choice");
+    // And back.
+    press("shift-tab", cx);
+    press("enter", cx);
+    assert_eq!(offered("filters-mana-0", cx), 7, "the low end");
+    press("up", cx);
+    press("enter", cx);
+    assert_eq!(range(cx), (Some(6), Some(6)), "its last choice, taking the high end along");
 }
 
 #[gpui_kit::test]
