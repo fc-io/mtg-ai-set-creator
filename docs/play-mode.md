@@ -1025,7 +1025,7 @@ spells right" (everything you don't name stays where it lies, and a sorted
 section becomes columns arranged by hand; a **Free** section is left alone).
 It moves and copies decks and folders of them: "move this deck to Modern",
 "copy the folder Aggro to Pauper"; it makes, renames and (when empty)
-removes folders, renames collections, and brings a deleted deck back
+removes folders, renames collections, and brings a deck back from the archive
 ("restore Burn"), asking which when several had the name. When a move takes decks from others, out of
 a shared collection, the app asks you first, and nothing moves before you answer. What it changed is listed under its answer, with
 **↶ Undo this reply** (and then **↷ Redo**); it is one step of the collection's

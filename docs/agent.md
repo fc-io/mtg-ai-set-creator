@@ -2307,7 +2307,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
 | `move_deck`, `copy_deck`, `move_folder`, `copy_folder` | A deck, or a folder of decks, to another folder or [collection](play-mode.md#deck-collections) ([below](#decks)) |
-| `restore_deck` | A deleted deck, or folder of them, back from the [Archive](play-mode.md#deck-collections) to where it was, by its name; when several have it, the answer asks which, with where each was and when it was deleted |
+| `restore_deck` | A deck, or folder of them, back from the [Archive](play-mode.md#deck-collections) to where it was, by its name; when several have it, the answer asks which, with where each was and when it was archived, and takes "the first" or "the one from Cube" |
 | `create_folder`, `rename_folder`, `remove_folder` | A [folder](play-mode.md#folders) of a collection's decks, made, renamed with its decks in it, or removed while nothing is in it |
 | `rename_collection` | A collection's name, and its folder after it; for everyone when it is shared, as **Rename Collection** does it |
 | `archive_deck` | The deck to the [Archive](play-mode.md#deck-collections) |
@@ -2404,7 +2404,7 @@ answer brought it: a half-built deck you add two cards to isn't "too
 small", and an empty new deck is fine. What `create_deck` or a list
 couldn't do counts too. It never stops a deck from being saved.
 
-Deleted decks are in a request only when its message is about them
+Archived decks are in a request only when its message is about them
 ("restore", "deleted", "återställ", "arkivet"): the 40 newest, those it names first
 (`agent/play/deleted.rs`).
 

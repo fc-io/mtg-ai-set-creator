@@ -258,6 +258,16 @@ impl AgentPanel {
             Some(_) => Vec::new(),
             None => chat.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect(),
         };
+        // The app's question its last answer ended with.
+        if let Some(play) = context.play.as_mut() {
+            let last = chat.messages.last().filter(|last| last.role == Role::Agent);
+            play.question = last.and_then(|last| {
+                crate::agent::play::deleted::Question::in_answer(
+                    &last.text,
+                    i64::try_from(last.time).unwrap_or(i64::MAX),
+                )
+            });
+        }
         let message = request.message;
         // A job's round and a repair have no message of the user's in the chat.
         if !request.round && request.repair.is_none() {

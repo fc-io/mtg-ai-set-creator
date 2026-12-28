@@ -34,7 +34,8 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
             .split(';')
             .map(str::trim)
             .filter_map(|part| {
-                super::placing::request(play, part)
+                super::deleted::answered(play, part)
+                    .or_else(|| super::placing::request(play, part))
                     .or_else(|| super::moving::request(play, part))
                     .or_else(|| super::moving::folders(play, part))
                     .or_else(|| lands(play, part))

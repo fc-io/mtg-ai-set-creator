@@ -38,7 +38,7 @@ fn of_kind<'t>(text: &'t str, words: &[&str]) -> (&'t str, bool) {
 }
 
 impl PlayContext {
-    fn has_collection(&self, name: &str) -> bool {
+    pub(super) fn has_collection(&self, name: &str) -> bool {
         let is = |own: &str| own.eq_ignore_ascii_case(name);
         self.collections.iter().any(|collection| is(&collection.name) || is(&collection.folder))
     }

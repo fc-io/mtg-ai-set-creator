@@ -131,7 +131,7 @@ pub fn facts(open: &OpenDeck, pool: &Pool) -> String {
 }
 
 /// A number or an ordinal: "3", "3rd", "third", "tredje", "3:e", from 0.
-fn number(word: &str) -> Option<usize> {
+pub(super) fn number(word: &str) -> Option<usize> {
     let words = [
         ["first", "första"],
         ["second", "andra"],

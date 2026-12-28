@@ -337,11 +337,18 @@ fn a_deleted_deck_comes_back_when_asked_for(cx: &mut TestAppContext) {
     assert!(library.deck("Both/Owls").is_ok() && library.deleted_decks().len() == 2);
     ask(&view, "restore the deck Burn", cx);
     let said = chat(&view, cx);
-    assert!(
-        said.contains("The archive has 2 called Burn. Which one?") && said.contains("- from ALP, deleted"),
-        "{said}"
-    );
+    assert!(said.contains("The archive has 2 decks called Burn. Which one?"), "{said}");
+    assert!(said.contains("from ALP, archived ") && !said.contains("deleted"), "{said}");
     assert_eq!(library.deleted_decks().len(), 2, "nothing before it is said which");
+    // Answered as a person does; then the other by its place in the list.
+    ask(&view, "den från Both", cx);
+    assert!(library.deck("Both/Burn").is_ok() && library.deck("ALP/Burn").is_err(), "{}", last(&view, cx));
+    press_button("undo", cx);
+    ask(&view, "restore the deck Burn", cx);
+    let first = chat(&view, cx).rsplit("Which one?").next().unwrap().contains("1. from Both");
+    ask(&view, if first { "the first" } else { "the second one" }, cx);
+    assert!(library.deck("Both/Burn").is_ok() && library.deck("ALP/Burn").is_err(), "{}", last(&view, cx));
+    press_button("undo", cx);
     ask(&view, "restore Burn from ALP; move Rush to Both", cx);
     assert!(library.deck("ALP/Burn").is_ok() && library.deck("Both/Rush").is_ok(), "{}", last(&view, cx));
     press_button("undo", cx);
