@@ -4,7 +4,8 @@
 //! them along, as in a drawing program; three buttons in a corner show all
 //! the cards, or zoom about the middle; `⌘`-scroll (Ctrl) and a pinch zoom
 //! about the pointer; a card dragged near an edge moves them on. A fourth
-//! button makes the section fill the window ([`super::expand`]).
+//! button makes the section fill the window ([`super::expand`]), where a
+//! plain scroll moves them along too: there is no page to scroll.
 //!
 //! The section's zoom is multiplied with the app's (`crate::zoom`). Places
 //! are in points at 100% of both; the frame is as large as the section is
@@ -548,11 +549,7 @@ fn watch<V: Sections>(this: WeakEntity<V>, part: V::Part, seen: &Seen, hitbox: H
                 return false;
             }
             let by = e.position - std::mem::replace(&mut panning.last, e.position);
-            let eye = v.eyes().of(part);
-            let pan = (eye.pan.0 + f32::from(by.x) / seen.scale, eye.pan.1 + f32::from(by.y) / seen.scale);
-            let eye = seen.frame.within(Eye { pan, ..eye });
-            v.eyes_mut().set(part, eye);
-            cx.notify();
+            pan_by(v, part, &seen, by, cx);
             true
         });
         if taken.unwrap_or(false) {
@@ -669,11 +666,17 @@ pub(crate) fn frame<V: Sections>(
         .child(content);
     let scroll = seen.clone();
     let el = el.on_scroll_wheel(cx.listener(move |v, e: &ScrollWheelEvent, window, cx| {
+        let by = e.delta.pixel_delta(window.line_height());
         if !e.modifiers.secondary() {
+            // In the page it scrolls the page.
+            if v.eyes().filling(part).is_some() {
+                cx.stop_propagation();
+                pan_by(v, part, &scroll, turned(by, e.modifiers.shift), cx);
+            }
             return;
         }
         cx.stop_propagation();
-        let by = f32::from(e.delta.pixel_delta(window.line_height()).y);
+        let by = f32::from(by.y);
         zoom_at(v, part, &scroll, (by * PER_POINT).exp(), e.position, cx);
     }));
     let pinch = seen.clone();
@@ -683,6 +686,21 @@ pub(crate) fn frame<V: Sections>(
     }));
     let el = V::carries(el, part, seen.frame, cx);
     el.when(!cx.has_active_drag(), |el| el.child(buttons(v, part, id, seen, cx))).test_support().into_any_element()
+}
+
+/// Moves the section along by `by` on the screen, a little past its cards
+/// at the most.
+fn pan_by<V: Sections>(v: &mut V, part: V::Part, seen: &Seen, by: Point<Pixels>, cx: &mut Context<V>) {
+    // From where it is by now: several come between two frames.
+    let eye = v.eyes().of(part);
+    let pan = (eye.pan.0 + f32::from(by.x) / seen.scale, eye.pan.1 + f32::from(by.y) / seen.scale);
+    v.eyes_mut().set(part, seen.frame.within(Eye { pan, ..eye }));
+    cx.notify();
+}
+
+/// A wheel's `by`, across with `⇧` (macOS turns it itself).
+fn turned(by: Point<Pixels>, shift: bool) -> Point<Pixels> {
+    if shift && by.x == px(0.) { point(by.y, px(0.)) } else { by }
 }
 
 /// Zooms by `factor` about the pointer, `at` in the window.

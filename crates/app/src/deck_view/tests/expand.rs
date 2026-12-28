@@ -10,7 +10,7 @@ use crate::deck_sections::test_row::{main_row, pick_sort};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, SharedString, VisualTestContext, WindowHandle, point, px, size,
+    Point, ScrollDelta, ScrollWheelEvent, SharedString, TouchPhase, VisualTestContext, WindowHandle, point, px, size,
 };
 
 const BEAR: &str = "ALP:bear";
@@ -429,4 +429,55 @@ fn a_deck_deleted_or_changed_elsewhere(cx: &mut TestAppContext) {
     again(cx);
     assert_eq!(filling(window, cx), None);
     assert!(there(cx, "main-area") && there(cx, "side-area"));
+}
+
+#[gpui_kit::test]
+fn a_plain_scroll_moves_it_along_both_ways_and_the_page_scrolls_as_ever(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx) = window_of(cx, &fixture);
+    let cx = &mut cx;
+    let wheel = |cx: &mut VisualTestContext, x: f32, y: f32, modifiers: Modifiers| {
+        let at = bounds(cx, "main-frame").center();
+        let delta = ScrollDelta::Pixels(point(px(x), px(y)));
+        cx.simulate_event(ScrollWheelEvent { position: at, delta, modifiers, touch_phase: TouchPhase::Moved });
+        draw(cx);
+    };
+    // In the page: the page scrolls, the section's view stays.
+    cx.simulate_resize(size(px(1600.), px(500.)));
+    draw(cx);
+    wheel(cx, 0., -40., NONE);
+    let scrolled = window.update(cx, |v, _, _| v.deck_scroll.offset().y).unwrap();
+    assert_eq!((scrolled, eye(window, cx, Part::Main)), (px(-40.), Eye::default()));
+    cx.simulate_resize(size(px(1600.), px(900.)));
+    scroll(window, cx, 0.);
+    draw(cx);
+    expand(cx, "main");
+    for zoom in [1., 2.] {
+        look(window, cx, Part::Main, Eye { pan: (0., 0.), zoom });
+        draw(cx);
+        let was = bounds(cx, copy("main", BOLT, 3)).origin;
+        wheel(cx, -30., 20., NONE);
+        let now = bounds(cx, copy("main", BOLT, 3)).origin;
+        assert!(near(now, was + point(px(-30.), px(20.)), 0.6), "{zoom}: {was:?} {now:?}");
+        // A mouse with one wheel goes across with Shift.
+        wheel(cx, 0., 30., Modifiers { shift: true, ..NONE });
+        let now = bounds(cx, copy("main", BOLT, 3)).origin;
+        assert!(near(now, was + point(px(0.), px(20.)), 0.6), "{zoom}: {was:?} {now:?}");
+    }
+    // No farther than a drag with Space takes it: some cards stay in sight.
+    for (x, y) in [(-1e5, 0.), (1e5, 0.), (0., -1e5), (0., 1e5)] {
+        look(window, cx, Part::Main, Eye::default());
+        draw(cx);
+        wheel(cx, x, y, NONE);
+        let frame = bounds(cx, "main-frame");
+        let seen = [(BOLT, 0), (BOLT, 3), (BEAR, 1), (PEAK, 2), (MOUNTAIN, 13)].into_iter().any(|(key, nth)| {
+            cx.update(|window, _| {
+                window.try_find(copy("main", key, nth)).is_some_and(|c| c.bounds().intersects(&frame))
+            })
+        });
+        assert!(seen, "{x} {y}");
+    }
+    // The page's own view and scroll are as they were.
+    press(cx, "escape");
+    assert_eq!((filling(window, cx), eye(window, cx, Part::Main)), (None, Eye::default()));
 }

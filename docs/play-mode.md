@@ -902,6 +902,8 @@ Limited's deck builder.
   always.
 - It starts with every card in sight, never larger than at 100%. Empty columns
   and rows fill the rest, and a card can be dropped on any of them.
+- A plain scroll, with the wheel or two fingers, moves the cards along, up,
+  down and sideways (`⇧` and a wheel), as far as a drag with Space does.
 - Everything works as in the page. While a card is dragged, the other sections
   are drop spots along the lower edge, with how many cards they have: a card
   let go there lands where that section puts it.
