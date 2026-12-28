@@ -114,8 +114,15 @@ impl Library {
     /// The library at `root`, made if it isn't there: its folders, an
     /// empty `sets.toml`, and its history with a first commit. Decks from
     /// before collections move into one ([`Self::migrate_constructed`]).
+    ///
+    /// Its root is resolved ([`crate::platform::canonical_or_same`]), however
+    /// `root` spells it (a symbolic link, Windows' short names and `\\?\`):
+    /// the paths of its files are compared with the editor's and the
+    /// watcher's, which are resolved too.
     pub fn open(root: &Path) -> Result<Library> {
-        for dir in [root.to_path_buf(), root.join(COLLECTIONS_DIR), root.join(crate::game::store::DIR)] {
+        std::fs::create_dir_all(root).with_context(|| format!("Can't make {}", root.display()))?;
+        let root = &crate::platform::canonical_or_same(root);
+        for dir in [root.join(COLLECTIONS_DIR), root.join(crate::game::store::DIR)] {
             std::fs::create_dir_all(&dir).with_context(|| format!("Can't make {}", dir.display()))?;
         }
         let library = Library { root: root.to_path_buf(), mark: None };

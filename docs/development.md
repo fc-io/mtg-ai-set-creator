@@ -1874,8 +1874,12 @@ in `app_icon.rs`, `workspace/file_tree.rs` (the Trash) and
 found by `find_bin.rs` (`.exe`/`.cmd` on Windows) and started with
 `find_bin::command`, other tools with `card::platform::command` (no
 console window on Windows), set folders resolved with
-`card::platform::canonical` (no `\\?\` prefix), and per-user folders come
-from the `dirs` crate. Shortcuts use `secondary-` (⌘ on macOS, Ctrl
+`card::platform::canonical` (no `\\?\` prefix, which git refuses; a test
+finds a plain `canonicalize()`), and per-user folders come from the `dirs`
+crate. The Play library resolves its own root (`Library::open`, `at`), so
+its paths equal the editor's. `TMPDIR=/tmp cargo test`, a folder behind a
+link on a Mac, finds paths compared in two spellings, as Windows' short
+names (`RUNNER~1`) are. Shortcuts use `secondary-` (⌘ on macOS, Ctrl
 elsewhere), not `cmd-`, which is the Windows key on Windows. The app is
 used on macOS; Windows and Linux are smoke-tested in CI (above); run the
 check (above) after platform-specific changes.

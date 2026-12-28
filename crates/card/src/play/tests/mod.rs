@@ -26,6 +26,38 @@ fn library() -> (tempfile::TempDir, Library) {
     (dir, library)
 }
 
+/// The folder `path` spelled another way: through a symbolic link beside
+/// it, on Windows (where making one takes a right) as `\\?\C:\…`.
+fn spelled_otherwise(path: &Path) -> PathBuf {
+    #[cfg(unix)]
+    {
+        let link = path.with_file_name("another way");
+        std::os::unix::fs::symlink(path, &link).unwrap();
+        link
+    }
+    #[cfg(not(unix))]
+    path.canonicalize().unwrap() // verbatim-ok: the spelling to test
+}
+
+/// One library however its folder is spelled: the paths of its files are
+/// the same, and are the editor's ([`crate::platform::canonical`]).
+#[test]
+fn a_librarys_root_is_resolved_however_it_is_spelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("play");
+    let first = Library::open(&folder).unwrap();
+    let other = spelled_otherwise(&folder);
+    assert_ne!(other, first.root());
+    assert_eq!(first.root(), canonical(&folder));
+    assert_eq!(Library::open(&other).unwrap(), first);
+    assert_eq!(Library::at(&other), first);
+    assert_eq!(Library::at(&folder), first);
+    // Its history, which git writes, works from either.
+    Library::open(&other).unwrap().history().unwrap().log(0, 1).unwrap();
+    // One that isn't there yet stays as written.
+    assert_eq!(Library::at(&dir.path().join("none")).root(), dir.path().join("none"));
+}
+
 fn card(name: &str, types: &str, cost: &str) -> String {
     format!("name = \"{name}\"\ntype_line = \"{types}\"\nmana_cost = \"{cost}\"\n")
 }

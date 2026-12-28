@@ -264,7 +264,7 @@ impl Pipe {
 fn a_named_pipe_in_a_set_is_never_opened(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["alpha"], cx);
     let elsewhere = tempfile::tempdir().unwrap();
-    let root = elsewhere.path().join("Piped");
+    let root = card::platform::canonical(elsewhere.path()).unwrap().join("Piped");
     for dir in ["card", "lore"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
     }
@@ -307,7 +307,7 @@ fn the_migrations_on_opening_move_nothing_through_a_link_nobody_allowed(cx: &mut
         .collect();
     names.sort();
     assert_eq!(names, ["creature_types"], "nothing moved in someone's folder");
-    assert_eq!(shown(&workspace, cx), [("lore".to_string(), outside.canonicalize().unwrap())]);
+    assert_eq!(shown(&workspace, cx), [("lore".to_string(), card::platform::canonical(&outside).unwrap())]);
 }
 
 /// The bar lists at most ten links, then how many more: a set with

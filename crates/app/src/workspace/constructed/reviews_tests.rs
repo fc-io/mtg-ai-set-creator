@@ -352,3 +352,23 @@ fn decks_of_one_name_in_two_folders_show_their_own_threads(cx: &mut TestAppConte
     assert_eq!(shown(&tab, cx), ["The fast one's"]);
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
 }
+
+/// A library whose folder is reached another way (a data folder moved with a
+/// link; Windows' short names): its paths are the window's, so a deck is
+/// known by its name, not by its file.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_library_reached_through_a_link_has_the_windows_paths(cx: &mut TestAppContext) {
+    let (dir, library) = with_burn();
+    let link = dir.path().join("another way");
+    std::os::unix::fs::symlink(library.root(), &link).unwrap();
+    let library = Library::open(&link).unwrap();
+    let (view, cx) = window(cx, &library);
+    view.read_with(cx, |this, cx| {
+        assert_eq!(this.root(cx), library.root());
+        assert_eq!(this.deck_key_of(&path(&library, BURN)).as_deref(), Some(BURN));
+    });
+    view.update_in(cx, |this, window, cx| this.set_flags(&[path(&library, BURN)], Some("Lands?"), window, cx));
+    settle(cx);
+    assert_eq!(last_step(&library), "Flag deck Burn for review");
+}

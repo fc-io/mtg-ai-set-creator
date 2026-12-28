@@ -456,9 +456,9 @@ struct Ready {
 
 impl Library {
     /// The library at `root` as it is: nothing is made, moved or recorded
-    /// ([`Self::open`] does). For reading.
+    /// ([`Self::open`] does). For reading. Its root is resolved, as there.
     pub fn at(root: &std::path::Path) -> Library {
-        Library { root: root.to_path_buf(), mark: None }
+        Library { root: crate::platform::canonical_or_same(root), mark: None }
     }
 
     /// The path of `rel`, a deck of a collection or a collection's own file of this
