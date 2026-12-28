@@ -16,6 +16,7 @@ use super::actions::*;
 use crate::card_tab::CardView;
 use crate::deck_sections::expand::{self, ExpandDeckArea};
 use crate::deck_view::DeckView;
+use crate::deck_view::quick_add::QuickAdd;
 
 impl Workspace {
     /// The deck a section of which fills the window; any other one's goes
@@ -93,6 +94,14 @@ impl Workspace {
             }
             match this.previewed_deck(cx) {
                 Some(deck) => deck.update(cx, |deck, cx| expand::toggle_focused(deck, window, cx)),
+                None => this.notice = Some("Open a deck's Preview first".into()),
+            }
+            cx.notify();
+        }))
+        // Quick add's key: into the field of the section last used.
+        .on_action(cx.listener(|this, _: &QuickAdd, window, cx| {
+            match this.previewed_deck(cx) {
+                Some(deck) => deck.update(cx, |deck, cx| deck.go_to_quick_add(window, cx)),
                 None => this.notice = Some("Open a deck's Preview first".into()),
             }
             cx.notify();

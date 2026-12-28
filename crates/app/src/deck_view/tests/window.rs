@@ -262,6 +262,6 @@ fn the_main_decks_top_row_gives_way_before_it_wraps(cx: &mut TestAppContext) {
         lines.push((width, row.one_line));
     }
     let first = lines.iter().find(|(_, one)| *one).unwrap().0;
-    assert!(first <= 340, "one line from {first} up");
+    assert!(first <= 360, "one line from {first} up");
     assert!(lines.iter().all(|&(width, one)| one == (width >= first)), "{lines:?}");
 }

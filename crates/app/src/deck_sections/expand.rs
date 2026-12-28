@@ -126,8 +126,10 @@ pub(crate) fn toggle<V: Sections>(v: &mut V, part: V::Part, window: &mut Window,
         }
         false => v.eyes_mut().expand(part),
     }
-    // What had the keys may be out of sight now.
-    v.keys().clone().focus(window, cx);
+    // What had the keys may be out of sight now, but the section's own field.
+    if !v.types_in(part, window, cx) {
+        v.keys().clone().focus(window, cx);
+    }
     cx.notify();
 }
 

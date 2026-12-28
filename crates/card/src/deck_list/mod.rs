@@ -1,7 +1,7 @@
 //! Deck lists of other programs: read (Cockatrice's `.cod`, [`cod`]; pasted
 //! or saved text, [`text`]), matched to the cards of a format's sets
 //! ([`matching`]), made into a [`DeckFile`] ([`build`]), and written
-//! ([`export`]).
+//! ([`export`]). [`search`] finds a format's cards as a name is typed.
 //!
 //! What is read is untrusted: a file has a size limit, a list a limit of
 //! lines and a line of copies, and what doesn't fit is said in
@@ -22,6 +22,7 @@ mod draft;
 pub mod export;
 pub mod matching;
 mod pasted;
+pub mod search;
 mod text;
 
 pub use draft::{Choices, Draft, Row, matches_now};

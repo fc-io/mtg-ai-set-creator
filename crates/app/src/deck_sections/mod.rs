@@ -34,7 +34,7 @@ pub(crate) mod expand;
 pub(crate) mod eye;
 mod free;
 pub(crate) mod ghost;
-mod header;
+pub(crate) mod header;
 pub(crate) mod hover;
 mod lands;
 pub(crate) mod select;
@@ -182,6 +182,10 @@ pub(crate) trait Sections: Render + Sized {
     fn eyes_mut(&mut self) -> &mut Eyes<Self::Part>;
     /// What has the view's keys.
     fn keys(&self) -> &FocusHandle;
+    /// Whether a text field of `part` has them.
+    fn types_in(&self, _part: Self::Part, _window: &Window, _cx: &App) -> bool {
+        false
+    }
     /// Moves the section on for a card dragged near its edge
     /// ([`eye::carry`]), of whatever kinds of drags it takes.
     fn carries(el: Stateful<Div>, part: Self::Part, frame: eye::Frame, cx: &mut Context<Self>) -> Stateful<Div> {

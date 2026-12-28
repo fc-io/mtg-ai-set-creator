@@ -439,6 +439,7 @@ mod drops;
 mod expand;
 mod hover;
 mod playing;
+mod quick_add;
 mod rows;
 mod saving;
 mod select;

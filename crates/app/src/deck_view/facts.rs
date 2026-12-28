@@ -487,6 +487,11 @@ impl DeckView {
         hover::popup(&cx.weak_entity(), card, under.width, "deck-popup", window, cx)
     }
 
+    /// The card Quick add found, else the one under the pointer.
+    fn over(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Deferred> {
+        self.quick_preview(window, cx).or_else(|| self.popup(window, cx))
+    }
+
     pub(super) fn builder(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let z = crate::zoom::get(cx);
         select::new_pass(self);
@@ -498,7 +503,7 @@ impl DeckView {
             let lines = self.banners(cx).flex_none().into_any_element();
             let section = self.areas(available, window, cx);
             let page = deck_sections::expand::page(self, name, said, Some(lines), section, cx);
-            return div().size_full().min_h_0().child(page).children(self.popup(window, cx));
+            return div().size_full().min_h_0().child(page).children(self.over(window, cx));
         }
         let mut scroll = stack().p_4().gap_3();
         if !self.hand.is_empty() {
@@ -515,7 +520,7 @@ impl DeckView {
             .min_h_0()
             .child(self.banners(cx).flex_none())
             .child(middle)
-            .children(self.popup(window, cx))
+            .children(self.over(window, cx))
     }
 }
 

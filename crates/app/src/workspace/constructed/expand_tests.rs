@@ -12,6 +12,7 @@ use super::tests::{draw, library, preview, settle, window};
 use super::{DrawSeven, SuggestLands};
 use crate::card_tab::CardView;
 use crate::commands::COMMANDS;
+use crate::deck_sections::Sections as _;
 use crate::deck_sections::expand::ExpandDeckArea;
 
 const BURN: &str = "ALP/Burn";
@@ -250,5 +251,71 @@ fn the_agent_changes_the_deck_in_sight_and_notices_and_dialogs_show(cx: &mut Tes
     assert!(view.read_with(cx, |this, _| this.palette.is_none()));
     assert_eq!(filling(&view, cx), Some(Part::Main));
     press(cx, "escape");
+    assert_eq!(filling(&view, cx), None);
+}
+
+#[gpui_kit::test]
+fn quick_adds_key_and_the_expanding_one_from_its_field(cx: &mut TestAppContext) {
+    let (_dir, library) = decks();
+    let (view, cx) = window(cx, &library);
+    let command = COMMANDS.iter().find(|command| command.name == "Deck: Quick Add").unwrap();
+    let applies = |view: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |this, cx| command.applies(&this.menu_state(cx)))
+    };
+    let count = |view: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        let deck = view.read_with(cx, |this, cx| this.previewed_deck(cx)).unwrap();
+        deck.read_with(cx, |deck, _| Part::ALL.map(|part| deck.open.as_ref().unwrap().deck.count_of(part, "ALP:bear")))
+    };
+    assert!(!applies(&view, cx));
+    open(&view, BURN, cx);
+    assert!(applies(&view, cx));
+    // From wherever the keys are, into the main deck's.
+    view.update_in(cx, |this, window, cx| this.tree_focus.focus(window, cx));
+    press(cx, "secondary-f");
+    cx.simulate_input("bolt");
+    // Again, in it: the text is selected.
+    press(cx, "secondary-f");
+    cx.simulate_input("bear");
+    press(cx, "enter");
+    assert_eq!(count(&view, cx), [1, 1, 0]);
+    // It fills the window and goes back, still typed in.
+    press(cx, "shift-escape");
+    assert_eq!(filling(&view, cx), Some(Part::Main));
+    press(cx, "enter");
+    press(cx, "shift-enter");
+    assert_eq!(count(&view, cx), [2, 2, 0]);
+    press(cx, "shift-escape");
+    assert_eq!(filling(&view, cx), None);
+    press(cx, "enter");
+    assert_eq!(count(&view, cx), [3, 2, 0]);
+    // Escape: the text, the field, what was added selected, the page.
+    press(cx, "shift-escape");
+    for _ in 0..3 {
+        press(cx, "escape");
+        assert_eq!(filling(&view, cx), Some(Part::Main));
+    }
+    press(cx, "escape");
+    assert_eq!(filling(&view, cx), None);
+    // The section last clicked in.
+    click(cx, "side-title");
+    press(cx, "secondary-f");
+    cx.simulate_input("bear");
+    press(cx, "enter");
+    assert_eq!(count(&view, cx), [3, 3, 0]);
+    // Tab goes on from it, and back.
+    let typed_in = |view: &Entity<Workspace>, cx: &mut VisualTestContext| {
+        let deck = view.read_with(cx, |this, cx| this.previewed_deck(cx)).unwrap();
+        cx.update(|window, cx| deck.read(cx).types_in(Part::Sideboard, window, cx))
+    };
+    assert!(typed_in(&view, cx));
+    press(cx, "tab");
+    assert!(!typed_in(&view, cx));
+    press(cx, "shift-tab");
+    assert!(typed_in(&view, cx));
+    // In the TOML it is the editor's own.
+    cx.dispatch_action(ToggleCardView);
+    settle(cx);
+    assert!(!applies(&view, cx));
+    press(cx, "secondary-f");
     assert_eq!(filling(&view, cx), None);
 }

@@ -284,6 +284,20 @@ In a deck’s preview.
 | Add a land (On a land icon) | `Double-click` | `Double-click` |
 | Draw a sample hand (Again for a new one) | `H` | `H` |
 
+### Quick add
+
+In the search field at the top of a deck’s section.
+
+| Action | macOS | Windows and Linux |
+| --- | --- | --- |
+| Quick Add (To the field of the section last used) | `⌘F` | `Ctrl+F` |
+| Add the card to this section (Again for one more) | `↵` | `Enter` |
+| Add it to the sideboard | `⇧↵` | `Shift+Enter` |
+| Add it to the cards of interest | `⌥↵` | `Alt+Enter` |
+| Add it to the main deck | `⌃↵`, `⌘↵` | `Ctrl+Enter` |
+| Show the next or previous card found | `↓`, `↑` | `Down`, `Up` |
+| Clear the field, then leave it | `Esc` | `Esc` |
+
 ### Moving around in a deck’s section
 
 The pointer over it.
@@ -291,6 +305,7 @@ The pointer over it.
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |
 | Move its cards along | `Space-drag`, `Middle-button drag` | `Space+drag`, `Middle-button drag` |
+| Move the expanded section’s cards along (With Shift, sideways) | `Scroll`, `⇧-scroll` | `Scroll`, `Shift+scroll` |
 | Zoom | `⌘-scroll`, `Pinch` | `Ctrl+scroll`, `Pinch` |
 | Expand Deck Area (The section last clicked in fills the window; again to go back) | `⇧Esc` | `Shift+Esc` |
 | Back from the expanded section | `Esc` | `Esc` |

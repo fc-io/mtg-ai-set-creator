@@ -57,7 +57,9 @@ pub(crate) fn main_row(cx: &mut VisualTestContext) -> Row {
     let mut parts = vec![find("main-title".into()), find(dropdown("main"))];
     parts.extend((0..5usize).map(|i| find(("land-icon", i).into())));
     parts.push(find("suggest-lands".into()));
-    let what = |i: usize| ["title", "sort", "W", "U", "B", "R", "G", "suggest"][i];
+    // Quick add, in a constructed deck.
+    parts.extend(cx.update(|window, _| window.try_find("quick-place-main").map(|place| place.bounds())));
+    let what = |i: usize| ["title", "sort", "W", "U", "B", "R", "G", "suggest", "quick add"][i];
     for (i, part) in parts.iter().enumerate() {
         let inside = part.left() >= row.left()
             && part.right() <= row.right().min(area.right() - px(12.))

@@ -158,6 +158,7 @@ impl DraftView {
             choices: &[Sort::Cost, Sort::Color],
             room: self.section_room(window, cx),
             lands: main.then_some(width),
+            quick: None,
         };
         let header = deck_sections::header(self, header, window, cx);
         let room = (self.section_room(window, cx), width);

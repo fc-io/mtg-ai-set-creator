@@ -55,6 +55,7 @@ const TREE: &str = "ProjectPanel && !editing";
 const DECK_TREE: &str = "Constructed > ProjectPanel && !editing";
 const DECK: &str = "DeckView";
 const DRAFT: &str = "DraftView";
+const QUICK_ADD: &str = "QuickAdd > Input";
 const OVERVIEW: &str = "CollectionCards";
 const PLAY: &str = "DraftWindow";
 
@@ -481,10 +482,35 @@ const CONSTRUCTED: &[Group] = &[
         ],
     ),
     group(
+        "Quick add",
+        "In the search field at the top of a deck’s section.",
+        &[
+            row("Quick Add", &[within("Constructed", "secondary-f", "QuickAdd")])
+                .note("To the field of the section last used"),
+            row("Add the card to this section", &[other(Press::Keys("enter"))]).note("Again for one more"),
+            row("Add it to the sideboard", &[within(QUICK_ADD, "shift-enter", "QuickAddToSideboard")]),
+            row("Add it to the cards of interest", &[within(QUICK_ADD, "alt-enter", "QuickAddToInterest")]),
+            row(
+                "Add it to the main deck",
+                &[
+                    within(QUICK_ADD, "ctrl-enter", "QuickAddToMain"),
+                    mac(within(QUICK_ADD, "secondary-enter", "QuickAddToMain")),
+                ],
+            ),
+            row("Show the next or previous card found", &[other(Press::Keys("down")), other(Press::Keys("up"))]),
+            row("Clear the field, then leave it", &[other(Press::Keys("escape"))]),
+        ],
+    ),
+    group(
         "Moving around in a deck’s section",
         "The pointer over it.",
         &[
             row("Move its cards along", &[mouse("space", Drag, SECTION), mouse("", MiddleDrag, SECTION)]),
+            row(
+                "Move the expanded section’s cards along",
+                &[mouse("", Scroll, SECTION), mouse("shift", Scroll, SECTION)],
+            )
+            .note("With Shift, sideways"),
             row("Zoom", &[mouse("secondary", Scroll, SECTION), mouse("", Pinch, SECTION)]),
             row("Expand Deck Area", &[within("Constructed", "shift-escape", "ExpandDeckArea")])
                 .note("The section last clicked in fills the window; again to go back"),

@@ -864,6 +864,36 @@ each other section (**Move One …** and **Move All …** with several
 copies), **Select All Copies** (in that section), **Copy**,
 **Cut** and **Copy to Deck** ▸ another deck of the collection.
 
+#### Quick add
+
+Each section's top row ends with a search field, **Quick add**: `⌘F` (Ctrl
+elsewhere; Decks ▸ **Quick Add**) goes to the one of the section you used
+last. Type a part of a card's name, and the card shows by the field: Enter
+adds it to that section, where a new card goes there.
+
+- It finds the cards of the collection's sets, and the five basic lands, by
+  the English name or the one in the set's language, a double-faced or split
+  card by either face. Case, accents and signs don't matter. The very name
+  comes first, then names that start so, those with a word that does, and
+  those with it inside; when there are none, names a typo or two away.
+- Under the card: how many the deck has and where, which of the cards found it
+  is ("1 of 7"; ↑ and ↓ show the others), and its set when another one found
+  has the same name.
+- `4 shock` or `4x shock` adds four. A card whose own name starts with that
+  number comes first.
+- **⇧Enter** always adds to the sideboard, **⌥Enter** (Alt) to the cards of
+  interest and **⌃Enter** (or `⌘Enter`) to the main deck, whichever section's
+  field it is; the card then says where it went. A line under it names these
+  keys, when the window is high enough.
+- The text stays, selected: Enter again adds another, and typing starts anew.
+  Escape clears the text, and again leaves the field; only then does it do
+  what else it does. The added cards are selected in the deck.
+- Each Enter is one step to undo. `⌘Z` in the field takes back what Enter
+  added since you last typed, then your typing, then the deck's earlier steps.
+
+In a narrow pane the field gets smaller, then an icon. It widens while you
+type in it, over the buttons beside it if it has to.
+
 #### Moving around in a section
 
 Each section can be panned and zoomed by itself, here and in Limited's

@@ -5,7 +5,8 @@
 //! value or color, in columns arranged by hand or placed freely; the facts
 //! and the legality lints, the preview of the card last hovered over
 //! (in the sidebar right of it, [`facts`]), each card's right-click menu
-//! ([`menu`]). Its TOML is the tab's, on the same deck. Cards come from the
+//! ([`menu`]), and a search field in each section's top row that adds cards
+//! ([`quick_add`]). Its TOML is the tab's, on the same deck. Cards come from the
 //! collection's card overview: dragged onto a section, or onto the deck in the
 //! sidebar. The cards it draws are its format's sets', and every set its
 //! cards name ([`deck_codes`]).
@@ -57,6 +58,7 @@ pub(crate) use facts::DeckFacts;
 pub(crate) use group::add_each;
 mod menu;
 mod missing_card;
+pub(crate) mod quick_add;
 mod saving;
 mod steps;
 pub(crate) use steps::DeckSteps;
@@ -168,6 +170,9 @@ pub struct DeckView {
     pub(crate) pool: Arc<Pool>,
     /// The pool's cards by name, for Match Now.
     catalog: Arc<card::deck_list::Catalog>,
+    /// The names Quick add finds, and its fields.
+    names: Arc<card::deck_list::search::Names>,
+    quick: quick_add::Fields,
     /// The pool has been read at least once.
     pool_loaded: bool,
     /// The pool sets' folders and settings, by code.
@@ -386,6 +391,8 @@ impl DeckView {
             collection,
             pool: Arc::new(Pool::default()),
             catalog: Arc::default(),
+            names: Arc::default(),
+            quick: Default::default(),
             pool_loaded: false,
             looks: HashMap::new(),
             open: None,
@@ -530,6 +537,7 @@ impl DeckView {
     pub(crate) fn load_pool(&mut self, cx: &mut Context<Self>) {
         let sets = self.sets.clone();
         let codes = self.wanted_codes();
+        let format = self.collection.as_ref().map(|collection| collection.format.sets.clone());
         let task = cx.background_spawn(async move {
             let pool = Pool::load(&sets, &codes);
             let looks: HashMap<String, Look> = sets
@@ -542,16 +550,19 @@ impl DeckView {
                 .collect();
             let metas = looks.iter().map(|(code, look)| (code.clone(), look.meta.clone())).collect();
             let catalog = card::deck_list::Catalog::new(&pool.cards, &metas);
-            (pool, looks, catalog)
+            let names = card::deck_list::search::Names::new(&pool.cards, &metas, format.as_deref());
+            (pool, looks, catalog, names)
         });
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let (pool, looks, catalog) = task.await;
+            let (pool, looks, catalog, names) = task.await;
             this.update(cx, |this, cx| {
                 this.pool = Arc::new(pool);
                 this.catalog = Arc::new(catalog);
+                this.names = Arc::new(names);
                 this.looks = looks;
                 this.pool_loaded = true;
                 this.loading = None;
+                this.find_again(cx);
                 cx.notify();
             })
             .ok();
@@ -747,6 +758,10 @@ impl DeckView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // They are letters there.
+        if self.quick_part(window, cx).is_some() {
+            return;
+        }
         let keys = &event.keystroke;
         let m = keys.modifiers;
         match keys.key.as_str() {

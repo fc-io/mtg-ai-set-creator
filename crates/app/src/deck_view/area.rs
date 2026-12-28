@@ -168,13 +168,14 @@ impl DeckView {
 
     /// A section: its top row, its columns or free field.
     fn area(
-        &self,
+        &mut self,
         layout: &DeckLayout,
         part: Part,
         (available, width): (f32, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let quick = self.quick_field(part, window, cx);
         let Some(open) = &self.open else { return div().into_any_element() };
         let area = layout.area(part);
         let count = open.deck.part_count(part);
@@ -186,6 +187,7 @@ impl DeckView {
             choices: &[Sort::Cost, Sort::Color, Sort::Custom, Sort::Free],
             room: available,
             lands: (part == Part::Main).then_some(width),
+            quick,
         };
         let header = deck_sections::header(self, header, window, cx);
         let body = if area.sort == Sort::Free {
@@ -304,6 +306,10 @@ impl Sections for DeckView {
 
     fn keys(&self) -> &FocusHandle {
         &self.keys
+    }
+
+    fn types_in(&self, part: Part, window: &Window, cx: &App) -> bool {
+        self.quick_part(window, cx) == Some(part)
     }
 
     /// The format overview's cards too.

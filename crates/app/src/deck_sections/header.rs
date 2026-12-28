@@ -1,15 +1,18 @@
 //! A section's top row, always one line where it can be: the title and
 //! count, the Sort dropdown and, on the main deck, the land icons
-//! ([`super::lands`]) and Suggest Lands. The deck's pane gets narrow (both
+//! ([`super::lands`]) and Suggest Lands; at its end, in a constructed deck,
+//! the search field that adds cards ([`Quick`]). The deck's pane gets narrow (both
 //! side panels open, a split), so the row is measured and gives way one
 //! [`Level`] at a time; only a pane too narrow for the last gets a second
-//! line.
+//! line. The field typed in is wide enough to read, over the buttons before
+//! it if there is no room after it.
 use super::{Sections, done, lands};
 use crate::{dropdown, theme, zoom::pt};
 use card::deck_columns::Sort;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -29,6 +32,16 @@ pub(crate) struct Header<'a, P> {
     /// The main deck's: the land icons, for cards this wide, and Suggest
     /// Lands.
     pub lands: Option<f32>,
+    pub quick: Option<Quick>,
+}
+
+/// The search field at the end of the row.
+pub(crate) struct Quick {
+    /// It is typed in.
+    pub focused: bool,
+    pub input: Entity<InputState>,
+    /// It fills what it is put in.
+    pub field: AnyElement,
 }
 
 /// What has given way, each level with the ones before it.
@@ -38,14 +51,19 @@ enum Level {
     Full,
     /// "Sort: Mana value ▾" is "Mana value ▾".
     NoSortWord,
+    /// The search field is narrower.
+    SmallField,
     /// Suggest Lands is an icon.
     SuggestIcon,
     /// The land icons are smaller.
     SmallLands,
+    /// The search field is an icon.
+    FieldIcon,
     /// "Main Deck · 60" is "Main · 60".
     ShortTitle,
-    /// The dropdown is an icon, the land icons are smaller yet and all is
-    /// closer.
+    /// The land icons are smaller yet and all is closer.
+    Tight,
+    /// The dropdown is an icon, and all is as close as it can be.
     SortIcon,
     /// The land icons and Suggest Lands have a line of their own.
     TwoLines,
@@ -56,8 +74,31 @@ enum Level {
 pub(super) const SORT_ICON: IconName = IconName::ArrowDownWideNarrow;
 pub(super) const SUGGEST_ICON: IconName = IconName::Lightbulb;
 
-const LEVELS: [Level; 6] =
-    [Level::Full, Level::NoSortWord, Level::SuggestIcon, Level::SmallLands, Level::ShortTitle, Level::SortIcon];
+const LEVELS: [Level; 9] = [
+    Level::Full,
+    Level::NoSortWord,
+    Level::SmallField,
+    Level::SuggestIcon,
+    Level::SmallLands,
+    Level::FieldIcon,
+    Level::ShortTitle,
+    Level::Tight,
+    Level::SortIcon,
+];
+
+/// The search field's height, and its width when typed in, in points at
+/// 100%.
+const FIELD_HEIGHT: f32 = 22.;
+const FIELD_TYPED: f32 = 200.;
+
+/// The search field's width at `level`, in points at 100%.
+fn field_width(level: Level) -> f32 {
+    match level {
+        Level::Full | Level::NoSortWord => 160.,
+        _ if level < Level::FieldIcon => 104.,
+        _ => 20.,
+    }
+}
 
 /// How the dropdown names a section's sort: one arranged by hand where
 /// that is a state, not a choice (Limited), says so.
@@ -104,15 +145,19 @@ fn title(text: String, size: f32) -> Div {
 /// The land icons' size at `level`, in points at 100%.
 fn land_size(level: Level) -> f32 {
     match level {
-        Level::Full | Level::NoSortWord | Level::SuggestIcon => 24.,
-        Level::SmallLands | Level::ShortTitle => 20.,
-        Level::SortIcon | Level::TwoLines => 18.,
+        Level::Full | Level::NoSortWord | Level::SmallField | Level::SuggestIcon => 24.,
+        Level::SmallLands | Level::FieldIcon | Level::ShortTitle => 20.,
+        Level::Tight | Level::SortIcon | Level::TwoLines => 18.,
     }
 }
 
 /// Between the row's parts at `level`, in points at 100%.
 fn gap_of(level: Level) -> f32 {
-    if level < Level::SortIcon { 8. } else { 5. }
+    match level {
+        _ if level < Level::Tight => 8.,
+        Level::Tight | Level::TwoLines => 5.,
+        _ => 3.,
+    }
 }
 
 impl<P> Header<'_, P> {
@@ -122,8 +167,8 @@ impl<P> Header<'_, P> {
     }
 }
 
-/// The first level whose row fits.
-fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App) -> Level {
+/// The first level whose row fits, and the room left after it.
+fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App) -> (Level, f32) {
     let zoom = crate::zoom::get(cx);
     // By the longest name the dropdown can show, so that sorting never
     // changes the rest of the row.
@@ -138,11 +183,68 @@ fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App)
             row += gap + lands::row_width(land_size(level), zoom) + gap;
             row += width_of(suggest_button(level, cx), window, cx);
         }
+        if header.quick.is_some() {
+            row += gap + field_width(level) * zoom;
+        }
         if row <= header.room {
-            return level;
+            return (level, header.room - row);
         }
     }
-    Level::TwoLines
+    // What is on the second line.
+    let (level, mut row) = (Level::TwoLines, 0.);
+    let gap = gap_of(level) * zoom;
+    if header.lands.is_some() {
+        row += lands::row_width(land_size(level), zoom) + gap + width_of(suggest_button(level, cx), window, cx);
+    }
+    if header.quick.is_some() {
+        row += gap + field_width(level) * zoom;
+    }
+    (level, (header.room - row).max(0.))
+}
+
+/// The search field in its place in the row, which has `after` it left; or,
+/// typed in, as wide as reads well: over that room, or in the place of the
+/// land icons and Suggest Lands, `before` it, whole; whether it is there.
+fn quick_add(
+    quick: Quick,
+    id: &'static str,
+    level: Level,
+    (before, after): (f32, f32),
+    room: f32,
+    cx: &App,
+) -> (Stateful<Div>, bool) {
+    let zoom = crate::zoom::get(cx);
+    let slot = field_width(level) * zoom;
+    let place = div()
+        .id(SharedString::from(format!("quick-place-{id}")))
+        .relative()
+        .flex_none()
+        .w(px(slot))
+        .h(px(FIELD_HEIGHT * zoom));
+    let Quick { focused, input, field } = quick;
+    if focused {
+        let need = (FIELD_TYPED * zoom).max(slot).min(room);
+        let covers = need > slot + after && before > 0.;
+        let (wide, past) = if covers {
+            let past = (need - slot - before).clamp(0., after);
+            (slot + before + past, past)
+        } else {
+            (need, (need - slot).clamp(0., after))
+        };
+        let over = div().absolute().top_0().h_full().w(px(wide)).right(px(-past)).occlude().child(field);
+        let over = over.when(covers, |el| el.debug_selector(|| "quick-covers".into()));
+        return (place.child(over), covers);
+    }
+    if level < Level::FieldIcon {
+        return (place.child(field), false);
+    }
+    let name = SharedString::from(format!("quick-icon-{id}"));
+    let tip = format!("Quick Add ({})", crate::keys::label("secondary-f"));
+    let button = Button::new(name.clone()).outline().xsmall().child(symbol(&name, IconName::Search, cx)).tooltip(tip);
+    let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        input.update(cx, |input, cx| input.focus(window, cx));
+    };
+    (place.child(button.on_click(press)), false)
 }
 
 /// A section's top row.
@@ -152,11 +254,21 @@ pub(crate) fn header<V: Sections>(
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> AnyElement {
-    let level = fit::<V>(&header, window, cx);
+    let (level, after) = fit::<V>(&header, window, cx);
     let gap = gap_of(level) * crate::zoom::get(cx);
     let title = header.title(level, V::LOOK.title_size);
-    let Header { part, sort, choices, lands, .. } = header;
+    let Header { part, sort, choices, lands, quick, room, .. } = header;
     let pid = V::part_id(part);
+    let before = match lands {
+        Some(_) => {
+            let icons = lands::row_width(land_size(level), crate::zoom::get(cx));
+            icons + gap + width_of(suggest_button(level, cx), window, cx) + gap
+        }
+        None => 0.,
+    };
+    let quick = quick.map(|quick| quick_add(quick, pid, level, (before, after), room, cx));
+    let covered = quick.as_ref().is_some_and(|(_, covers)| *covers);
+    let quick = quick.map(|(field, _)| field.test_support());
     let id = SharedString::from(format!("sort-{pid}"));
     let this = cx.entity().downgrade();
     let offered = choices.to_vec();
@@ -184,7 +296,7 @@ pub(crate) fn header<V: Sections>(
         .when(level == Level::TwoLines, |el| el.flex_wrap())
         .child(title.id(SharedString::from(format!("{pid}-title"))).test_support())
         .child(div().id(id).flex_none().child(dropdown).test_support());
-    let Some(width) = lands else { return row.test_support().into_any_element() };
+    let Some(width) = lands else { return row.children(quick).test_support().into_any_element() };
     let suggest = suggest_button(level, cx).on_click(cx.listener(|v, _, _, cx| {
         v.acting();
         let result = v.suggest_lands(cx);
@@ -197,8 +309,12 @@ pub(crate) fn header<V: Sections>(
             .flex_none()
             .items_center()
             .gap(px(gap))
-            .child(icons)
-            .child(div().id("suggest-lands").flex_none().child(suggest).test_support()),
+            // Higher than the field over them: not drawn, their room kept.
+            .child(div().flex_none().when(covered, |el| el.invisible()).child(icons))
+            .child(
+                div().id("suggest-lands").flex_none().when(covered, |el| el.invisible()).child(suggest).test_support(),
+            )
+            .children(quick),
     )
     .test_support()
     .into_any_element()

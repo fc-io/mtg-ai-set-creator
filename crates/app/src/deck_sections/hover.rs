@@ -27,7 +27,7 @@ fn wanted(drawn: f32, zoom: f32) -> f32 {
 
 /// Whether side `side` of `card` is printed on its side: a split card and
 /// a Room, a battle's front.
-fn lies(card: &card::Card, side: usize) -> bool {
+pub(crate) fn lies(card: &card::Card, side: usize) -> bool {
     match card.card_layout() {
         CardLayout::Split => card.split_kind() != SplitKind::Aftermath,
         CardLayout::Battle => side == 0,

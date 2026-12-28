@@ -892,6 +892,10 @@ pub static COMMANDS: &[Command] = &[
         .menu(DecksMenu, 124)
         .enabled_if(|s| s.scope.deck && s.card.flagged)
         .constructed(),
+    command("Deck: Quick Add", When::Always, || Box::new(crate::deck_view::quick_add::QuickAdd))
+        .menu(DecksMenu, 88)
+        .enabled_if(|s| s.scope.deck_preview)
+        .constructed(),
     command("View: Expand Deck Area", When::Always, || Box::new(crate::deck_sections::expand::ExpandDeckArea))
         .menu(ViewMenu, 55)
         .enabled_if(|s| s.scope.deck_preview)

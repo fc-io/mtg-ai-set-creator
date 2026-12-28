@@ -219,7 +219,10 @@ fn the_buttons_zoom_and_find_and_work_by_keyboard(cx: &mut TestAppContext) {
         press(cx, "enter");
         cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
         draw(cx);
-        press(cx, "escape");
+        // A menu closes; Quick add's field would give the keys back to the deck.
+        if window.update(cx, |v, window, cx| v.quick_part(window, cx)).unwrap().is_none() {
+            press(cx, "escape");
+        }
         zooms.push(eye(window, cx, Part::Main).zoom);
     }
     assert!(zooms.iter().any(|&zoom| zoom != 1.), "{zooms:?}");
