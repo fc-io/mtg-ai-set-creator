@@ -130,3 +130,58 @@ fn goals_and_settings_change_and_go_back(cx: &mut TestAppContext) {
     press("undo", cx);
     assert!(read(&set).starts_with("name = \"Test\"\n"), "{}", read(&set));
 }
+
+/// Cards, a page and a keyword archived by name, with what goes with them,
+/// and back; more than ten only after a typed yes.
+#[gpui_kit::test]
+fn files_are_archived_and_many_wait_for_a_yes(cx: &mut TestAppContext) {
+    let names: Vec<String> = (1..=14).map(|n| format!("Card{n}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (view, cx, dir) = open(&names, cx);
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("lore")).unwrap();
+    std::fs::create_dir_all(root.join("keywords")).unwrap();
+    std::fs::write(root.join("lore/bog.md"), "# The Bog\n").unwrap();
+    std::fs::write(root.join("keywords/swarm.toml"), "name = \"Swarm\"\n").unwrap();
+    let path = root.join("card/Card1.toml");
+    let anna = Author { login: Some("anna".into()), name: None };
+    reviews::write(root, &path, &anna, "Hm", 1_796_558_400, Kind::Comment).unwrap();
+    view.update_in(cx, |this, window, cx| {
+        this.files_changed([root.join("keywords/swarm.toml")].into(), window, cx);
+        this.commit_history_now(None);
+    });
+    settle(cx);
+    let there = |file: &str| root.join(file).is_file();
+    let few = ["card/Card1.toml", "card/Card2.toml", "lore/bog.md", "keywords/swarm.toml"];
+    let text = say(&view, "archive it", cx);
+    assert!(!there(few[0]) && thread_of(root, &path).is_empty(), "{text}");
+    assert!(view.read_with(cx, |this, cx| this.card_tab_for(&path, cx).is_none()), "its tab is closed");
+    for round in 0..2 {
+        press("undo", cx);
+        assert!(there(few[0]) && thread_of(root, &path).len() == 1, "undone {round}");
+        press("redo", cx);
+        assert!(!there(few[0]), "redone {round}");
+    }
+    press("undo", cx);
+    say(&view, "archive Card2, bog.md and Swarm", cx);
+    assert_eq!(few.map(there), [true, false, false, false]);
+    assert!(view.read_with(cx, |this, cx| this.project.read(cx).set.keywords.is_empty()));
+    press("undo", cx);
+    assert_eq!(few.map(there), [true; 4]);
+    assert_eq!(view.read_with(cx, |this, cx| this.project.read(cx).set.keywords.len()), 1);
+
+    // Twelve: said how many, and nothing done until the yes.
+    let many: Vec<String> = (2..=13).map(|n| format!("Card{n}")).collect();
+    let left = || (1..=14).filter(|n| there(&format!("card/Card{n}.toml"))).count();
+    let ask = format!("archive {}", many.join(", "));
+    let text = say(&view, &ask, cx);
+    assert!(text.contains("that is 12 files") && text.contains("Archive them all?"), "{text}");
+    assert_eq!(left(), 14);
+    assert!(say(&view, "no", cx).contains("Nothing is archived."));
+    assert_eq!(left(), 14);
+    say(&view, &ask, cx);
+    say(&view, "yes", cx);
+    assert_eq!(left(), 2);
+    press("undo", cx);
+    assert_eq!(left(), 14);
+}

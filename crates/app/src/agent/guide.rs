@@ -32,6 +32,12 @@ const SETTINGS: Topic = Topic {
 {"type": "update_set", "name": "Dusk", "description": "…", "language": "sv", "code": "DSK", "art_style": "ink-wash", "copyright": "…", "archetypes": [{"pair": "UR", "name": "Spells", "description": "…"}], "remove_archetypes": ["WB"]}: only the fields to change. An archetype whose pair is there is changed, else added. art_style is a style's id. Change the code or the language only when the user asks for exactly that: every card is drawn in the language, and decks know the set by its code. Settings of the app, keys and sharing aren't yours to change: say where the user does it (Settings, or the Share button)."#,
 };
 
+const ARCHIVE: Topic = Topic {
+    name: "archive",
+    about: "archive_files (cards, lore pages and keywords into the archive), restore_archived",
+    text: r#"{"type": "archive_files", "files": ["ember_hound.toml", "places/bog.md", "keywords/swarm.toml"]}: moves cards (by file), lore pages (their path in lore/) and keywords into the set's archive, as deleting them in the sidebar does: a card's art and review thread go along and it leaves the print runs; restore_archived and Undo bring it all back. Only when the user asks to delete, remove or archive them, and only what they name: ask when it isn't clear which. Name every file in one action, never in several answers. For more than ten the app shows how many and which under your answer and waits for the user's yes, so write that nothing is archived until they answer; then {"type": "archive_files", "confirmed": true}. In a shared set the others lose them too, at the next sync: say so."#,
+};
+
 fn print_part() -> &'static str {
     let from = SYSTEM_PROMPT.find(PRINT[0]).unwrap_or(0);
     let to = SYSTEM_PROMPT.find(PRINT[1]).unwrap_or(from);
@@ -45,7 +51,7 @@ pub fn topics() -> Vec<Topic> {
         about: "create_boosters, update_boosters, size_runs, generate, check, create_print_run, update_print_run, delete_print_run (print runs and boosters)",
         text: print_part(),
     };
-    vec![print, REVIEW, LINTS, SETTINGS]
+    vec![print, REVIEW, LINTS, SETTINGS, ARCHIVE]
 }
 
 /// The instructions with every topic whole, for an agent without tools.

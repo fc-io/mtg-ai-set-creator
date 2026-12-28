@@ -1,6 +1,7 @@
 //! An answer's steps on a set ([`crate::agent::set_step`]) carried out in
 //! its window, taken back and made again.
 
+use anyhow::Context as _;
 use gpui_kit::*;
 
 use super::Workspace;
@@ -21,6 +22,10 @@ impl Workspace {
                 self.reviews_changed(cx);
                 Ok(vec![chip])
             }
+            SetStep::Archive { file } => {
+                let (chip, _) = self.archive_agent_file(&file, window, cx)?;
+                Ok(vec![chip])
+            }
             SetStep::FixLints { files, lints } => {
                 let set = self.project.read(cx).set.clone();
                 let mut applied = Vec::new();
@@ -39,6 +44,37 @@ impl Workspace {
                 Ok(applied)
             }
         }
+    }
+
+    /// Moves the set's `file` to the archive with what goes with it, its tabs
+    /// closed and the print runs that had the card changed, as deleting it in
+    /// the sidebar does, but here and now; its chip and entry.
+    pub(super) fn archive_agent_file(
+        &mut self,
+        file: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<(Applied, String)> {
+        let root = self.root(cx);
+        self.write_all(cx);
+        let texts = self.open_texts(cx);
+        let (chip, fixups) = set_step::archive(&root, file, &texts)?;
+        let entry = set_step::archived_as(&chip).context("it has no entry in the archive")?;
+        let with = card::archive::Archive::new(&root).entry(&entry).map(|entry| entry.with).unwrap_or_default();
+        self.close_path(&root.join(file), window, cx);
+        for file in &with {
+            self.close_path(&root.join(file), window, cx);
+        }
+        self.sync_fixed_tabs(&root, &fixups, |_, _| None, window, cx);
+        if with.iter().any(|file| file.starts_with(card::card_parts::PARTS_DIR)) {
+            card_render::invalidate_template(&root);
+        }
+        if file.starts_with(card::folders::KEYWORDS_DIR) {
+            self.files_changed([root.join(file)].into(), window, cx);
+        }
+        self.reload_archive_view(cx);
+        self.refresh_entries_soon(cx);
+        Ok((chip, entry))
     }
 
     /// Takes a comment out of its thread again, or (`back`) puts it back.

@@ -40,6 +40,39 @@ pub fn answer(context: &AgentContext, message: &str) -> Option<AgentReply> {
         .or_else(|| lints(context, text))
         .or_else(|| compare(context, text))
         .or_else(|| settings(context, text))
+        .or_else(|| archive(context, text))
+}
+
+/// "Archive Shock and Bear", "delete the open card", "arkivera Shock", and yes
+/// or no to the app's question.
+fn archive(context: &AgentContext, text: &str) -> Option<AgentReply> {
+    if context.question.is_some()
+        && let Some(yes) = super::archiving::yes_or_no(text)
+    {
+        return Some(match yes {
+            true => act(context, "Archived.", vec![json!({"type": "archive_files", "confirmed": true})]),
+            false => AgentReply::text("Nothing is archived."),
+        });
+    }
+    let bare = text.trim_end_matches(['.', '?', '!', ' ']);
+    let names = after(bare, &["archive ", "delete ", "arkivera ", "ta bort "])?;
+    let open = ["it", "this card", "the open card", "det", "kortet"].contains(&names.to_lowercase().as_str());
+    let files: Vec<String> = match open {
+        true => vec![open_card(context)?],
+        false => names
+            .split(',')
+            .flat_map(|name| name.split(" and "))
+            .flat_map(|name| name.split(" och "))
+            .map(|name| name.trim().to_owned())
+            .collect(),
+    };
+    let mut reply = act(context, "Archived.", vec![json!({"type": "archive_files", "files": files})]);
+    if reply.actions.is_empty()
+        && let Some(rest) = reply.text.strip_prefix("Archived.")
+    {
+        reply.text = rest.trim().to_owned();
+    }
+    Some(reply)
 }
 
 /// "Aim for 101 commons", "base the goals on Bloomburrow", "set the

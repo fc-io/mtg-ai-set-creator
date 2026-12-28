@@ -120,6 +120,9 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             super::set_step::SetStep::Comment { file, text } => {
                 out.applied.push(super::set_step::write_comment(root, &file, &text)?)
             }
+            super::set_step::SetStep::Archive { file } => {
+                out.applied.push(super::set_step::archive(root, &file, &Default::default())?.0)
+            }
             super::set_step::SetStep::FixLints { files: cards, lints } => {
                 let set = files::load_set(root)?;
                 for file in cards {

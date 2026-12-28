@@ -317,6 +317,9 @@ pub fn all_sections(context: &AgentContext, message: &str, lints: bool) -> Vec<S
             let archive = super::archived::prompt_section(&context.root);
             out.push(Section::new("archive", "The archive", archive).per_message());
         }
+        if let Some(question) = &context.question {
+            out.push(Section::new("question", "The app's question", question.facts()).per_message());
+        }
     }
     let kind = super::request_kind::of(context, message);
     let setup = super::request_kind::setup(kind);

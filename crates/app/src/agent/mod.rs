@@ -12,6 +12,7 @@ pub mod actions;
 pub mod answer_json;
 pub mod apply_files;
 pub mod archived;
+pub mod archiving;
 pub mod art_style;
 pub mod batches;
 pub mod card_history;
@@ -228,6 +229,9 @@ pub struct AgentContext {
     /// Parts to leave out by key, whatever the request (the evals'
     /// `--without`, to measure what a part brings).
     pub without: Vec<String>,
+    /// The app's question the person may be answering: whether to archive
+    /// many files ([`archiving`]).
+    pub question: Option<archiving::Question>,
     /// Play Mode's Constructed: the Play library's collections and decks, in
     /// place of everything of a set ([`play`]).
     pub play: Option<Box<play::PlayContext>>,

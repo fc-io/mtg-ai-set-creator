@@ -20,6 +20,9 @@ pub enum SetStep {
     /// `text` as the agent's comment in the review thread of the card
     /// `file`, whose flag stays as it is.
     Comment { file: String, text: String },
+    /// The file into the archive, as deleting it in the sidebar does
+    /// ([`super::archiving`]).
+    Archive { file: String },
     /// The app's own one-click fixes of `lints` (every kind when empty) on
     /// the cards `files` ([`super::set_lints`]).
     FixLints { files: Vec<String>, lints: Vec<String> },
@@ -38,6 +41,7 @@ impl SetStep {
     pub fn label(&self) -> &'static str {
         match self {
             SetStep::Comment { .. } => "Comment",
+            SetStep::Archive { .. } => "To the archive",
             SetStep::FixLints { .. } => "Fix lints",
         }
     }
@@ -45,7 +49,7 @@ impl SetStep {
     /// The file it is about.
     pub fn file(&self) -> &str {
         match self {
-            SetStep::Comment { file, .. } => file,
+            SetStep::Comment { file, .. } | SetStep::Archive { file } => file,
             // One card's opens it.
             SetStep::FixLints { files, .. } => match files.as_slice() {
                 [file] => file,
@@ -102,6 +106,43 @@ pub fn turn_comment(root: &Path, chip: &Applied, back: bool) -> anyhow::Result<(
         }
         (true, None) => anyhow::bail!("its text isn't known any more"),
     }
+}
+
+/// Moves the card at `file` with what goes with it, or another file alone,
+/// to the archive, print runs and booster files changed after it
+/// (`card::archive_fixups`); its chip, and what changed in them.
+/// `texts`: the open tabs'.
+pub fn archive(
+    root: &Path,
+    file: &str,
+    texts: &card::archive_fixups::Texts,
+) -> anyhow::Result<(Applied, Vec<card::archive::Fixup>)> {
+    use card::archive::Archive;
+    use card::archive_fixups::{self, Change};
+    let path = root.join(file);
+    ensure!(path.is_file(), "{file} isn't there any more");
+    let (name, with, fixups) = match card::project::is_card_file(&path) {
+        true => {
+            let (card, with) = archive_fixups::card_with(root, &path, texts);
+            let id = card::card_ids::id_of(root, &path);
+            let id = id.unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+            (card.map(|card| card.name), with, Change::RemoveCards(vec![id]).fixups(root, texts))
+        }
+        false => (None, Vec::new(), Vec::new()),
+    };
+    let archive = Archive::new(root);
+    let entry = archive.archive_with(file, with, name, fixups.clone())?;
+    let mut chip = Applied::new("Archived", path.clone());
+    chip.moved = vec![(archive.entry_dir(&entry.id), path)];
+    archive_fixups::write(root, &fixups)?;
+    Ok((chip, fixups))
+}
+
+/// The archive entry an "Archived" chip of [`archive`]'s put its file in;
+/// none for a print file's, which keeps its text.
+pub fn archived_as(chip: &Applied) -> Option<String> {
+    let (entry, _) = chip.moved.first().filter(|_| chip.verb == "Archived" && chip.before.is_none())?;
+    Some(entry.file_name()?.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

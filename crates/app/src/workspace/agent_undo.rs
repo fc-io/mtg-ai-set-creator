@@ -87,6 +87,8 @@ impl Workspace {
                 }
                 done
             }
+            // A file [`Self::archive_agent_file`] took, with what went with it.
+            ("Archived", None) => self.undo_agent_archive(change, window, cx),
             ("Commented on", _) => match self.turn_agent_comment(change, false, cx) {
                 Ok(()) => {
                     change.back = change.after.clone().map(Back::File);
@@ -119,6 +121,31 @@ impl Workspace {
                 }
             },
             _ => false,
+        }
+    }
+
+    /// Brings a file an answer archived back to its place, with what went
+    /// along and the print runs it was in; whether it could.
+    fn undo_agent_archive(&mut self, change: &mut Applied, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let name = card::paths::rel(&self.root(cx), &change.path);
+        let restored =
+            crate::agent::set_step::archived_as(change).context("it isn't in the archive any more").and_then(|entry| {
+                anyhow::ensure!(!change.path.exists(), "another file has its place by now");
+                self.restore_agent_archived(&entry, window, cx)
+            });
+        match restored {
+            Ok(_) => {
+                let text = self.current_text(&change.path, cx).unwrap_or_default();
+                change.back = Some(Back::File(text));
+                if name.starts_with(card::folders::KEYWORDS_DIR) {
+                    self.files_changed([change.path.clone()].into(), window, cx);
+                }
+                true
+            }
+            Err(err) => {
+                self.notice = Some(format!("Couldn't bring {name} back: {err:#}").into());
+                false
+            }
         }
     }
 
@@ -166,7 +193,7 @@ impl Workspace {
                 let made = self.redo_agent_renames(&chips, window, cx).into_iter();
                 made.map(|made| if made { Ok(()) } else { Err(anyhow::anyhow!(why)) }).collect()
             } else {
-                run.iter().map(|&ix| self.redo_change(&applied[ix], window, cx)).collect()
+                run.iter().map(|&ix| self.redo_change(&mut applied[ix], window, cx)).collect()
             };
             for (ix, result) in run.into_iter().zip(results) {
                 match result {
@@ -184,7 +211,7 @@ impl Workspace {
     }
 
     /// Makes one undone change that isn't a rename again.
-    fn redo_change(&mut self, change: &Applied, window: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
+    fn redo_change(&mut self, change: &mut Applied, window: &mut Window, cx: &mut Context<Self>) -> anyhow::Result<()> {
         let now = self.current_text(&change.path, cx);
         match change.back.as_ref() {
             Some(Back::Text(text)) => {
@@ -196,6 +223,12 @@ impl Workspace {
                 anyhow::ensure!(change.before.as_ref().is_some_and(|before| same(&now, before)), CHANGED);
                 self.write_text(&change.path, text, window, cx);
                 anyhow::ensure!(self.current_text(&change.path, cx).as_ref() == Some(text), "it couldn't be written");
+            }
+            Some(Back::File(_)) if change.verb == "Archived" && change.before.is_none() => {
+                let file = card::paths::rel(&self.root(cx), &change.path);
+                now.context(GONE)?;
+                // Archived again, it is another entry.
+                change.moved = self.archive_agent_file(&file, window, cx)?.0.moved;
             }
             Some(Back::File(_)) if change.verb == "Commented on" => self.turn_agent_comment(change, true, cx)?,
             Some(Back::File(text)) => {

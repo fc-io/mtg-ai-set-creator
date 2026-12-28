@@ -259,6 +259,8 @@ impl AgentPanel {
             None => chat.messages.iter().skip(1).map(|message| (message.role, balance::thread_text(message))).collect(),
         };
         // The app's question its last answer ended with.
+        let last = chat.messages.last().filter(|last| last.role == Role::Agent);
+        context.question = last.and_then(|last| crate::agent::archiving::Question::in_answer(&last.text));
         if let Some(play) = context.play.as_mut() {
             let last = chat.messages.last().filter(|last| last.role == Role::Agent);
             play.question = last.and_then(|last| {

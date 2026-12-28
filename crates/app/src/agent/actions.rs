@@ -114,6 +114,8 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     let mut edits = Edits::new();
     let mut desk: Option<super::print::Desk> = None;
     let mut notes: Vec<String> = Vec::new();
+    // Read after the others, together: how many they are decides.
+    let mut archives: Vec<&Value> = Vec::new();
     // Renames first: the other actions may name a card by either name.
     let (renames, mut renamed) = super::rename::scan(context, &actions);
     // The actions on cards the answer creates, each read just after its create.
@@ -139,6 +141,10 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
                 Ok(super::print::Outcome::Note(note)) => notes.push(note),
                 Err(err) => reply.errors.push(format!("{err:#}")),
             }
+            continue;
+        }
+        if kind == "archive_files" {
+            archives.push(action);
             continue;
         }
         if kind == "fix_lints" {
@@ -235,6 +241,13 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             Ok(None) => {}
             Err(err) => reply.errors.push(new_cards::describe(context, &new_cards, &err)),
+        }
+    }
+    if !archives.is_empty() {
+        let card = |name: &str| renames.card_path(context, name);
+        match super::archiving::parse_actions(context, &archives, &card, &mut notes) {
+            Ok(steps) => reply.actions.extend(steps),
+            Err(err) => reply.errors.push(format!("archive_files: {err:#}")),
         }
     }
     super::other_sets::copy::attach(&mut reply.actions, &made, copies);

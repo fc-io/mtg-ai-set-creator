@@ -77,6 +77,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). Try:\n\
 • show the comments / which cards have comments / reply: Agreed, one more mana (in the open card's review)\n\
 • compare the set with Zendikar and Bloomburrow\n\
 • aim for 101 commons / base the goals on Bloomburrow / set the description to … / add the archetype UR Spells\n\
+• archive Shock and Bear / archive it (more than ten wait for your yes)\n\
 • list the lints / fix the lints / fix etb-wording on this card\n\
 • several at once, separated by ; (set power to 5; create a …)\n\
 • make 30 test cards (up to 400, 12 a round: the app asks for the rest by itself)\n\

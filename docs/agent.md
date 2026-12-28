@@ -2062,6 +2062,19 @@ them alone (`agent/archived.rs`):
   this reply" puts the entry back in the archive as it was, under the
   same id.
 
+**Archiving** (`archive_files`, `agent/archiving.rs`). Asked to delete, remove or
+archive cards, lore pages or keywords it names, the agent moves them to the
+archive as deleting them in the sidebar does: a card goes with its art, part
+overrides and review thread, and leaves the print runs and booster files. Undo
+brings each back to its place, and Redo archives it again; File ▸ Archive…
+has them too.
+
+Up to ten go at once. For more, the app writes under the answer how many and
+which, and archives nothing until you answer yes; the agent can't say it for
+you, and a yes is only to the files named. Every card of a set is yours to
+delete, in the sidebar. In a shared set the others lose the files too, at the next
+sync.
+
 ## Flags
 
 The card list in every request ends a flagged card's line with
