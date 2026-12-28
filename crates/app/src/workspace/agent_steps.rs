@@ -6,6 +6,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::agent::Applied;
+use crate::agent::set_settings;
 use crate::agent::set_step::{self, SetStep};
 
 impl Workspace {
@@ -22,9 +23,36 @@ impl Workspace {
                 self.reviews_changed(cx);
                 Ok(vec![chip])
             }
-            SetStep::Archive { file } => {
-                let (chip, _) = self.archive_agent_file(&file, window, cx)?;
-                Ok(vec![chip])
+            SetStep::Write { file, text, .. } => {
+                let path = root.join(&file);
+                let before = self.text_to_change(&path, cx)?;
+                self.write_text(&path, &text, window, cx);
+                let now = self.current_text(&path, cx);
+                anyhow::ensure!(now.as_ref() == Some(&text), "it couldn't be written");
+                if set_settings::is_settings(&file) {
+                    self.files_changed([path].into(), window, cx);
+                }
+                self.refresh_entries_soon(cx);
+                let changes = set_step::changed(&file, before.as_deref().unwrap_or_default(), &text);
+                Ok(vec![set_step::written(&root, &file, before, text, changes)])
+            }
+            SetStep::Archive { files } => {
+                let gone = files.iter().find(|file| !root.join(file).is_file());
+                anyhow::ensure!(gone.is_none(), "{} isn't there any more", gone.map_or("", String::as_str));
+                let mut applied = Vec::new();
+                for file in files {
+                    match self.archive_agent_file(&file, window, cx) {
+                        Ok((chip, _)) => applied.push(chip),
+                        Err(err) if applied.is_empty() => return Err(err),
+                        // Those before it are archived: kept, for Undo.
+                        Err(err) => {
+                            let name = crate::agent::archiving::name_of(&root, &file).unwrap_or(file);
+                            self.notice = Some(format!("{name} and those after it weren't archived: {err:#}").into());
+                            break;
+                        }
+                    }
+                }
+                Ok(applied)
             }
             SetStep::FixLints { files, lints } => {
                 let set = self.project.read(cx).set.clone();

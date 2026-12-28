@@ -62,16 +62,14 @@ fn several_decks_are_compared_by_the_apps_own_counts() {
         "| Cards | 60 | 6 | 24 |",
         "| Lands | 52 | 0 | 20 |",
         "| Average mana value | 1.50 | 1.67 | 7.00 |",
-        "| Mana value 1 | 4 | 2 | 0 |",
-        "| Mana value 6+ | 0 | 0 | 4 |",
-        "| Red | 4 | 2 | 0 |",
+        "| Curve, 0 to 6+ | 0 4 4 0 0 0 0 | 0 2 4 0 0 0 0 | 0 0 0 0 0 0 4 |",
+        "| Colors | 4 red, 4 green | 4 blue, 2 red | 4 green |",
         "| Creatures | 4 | 4 | 4 |",
         "| Other spells | 4 | 2 | 0 |",
         "| Sideboard | 0 | 1 | 0 |",
     ] {
         assert!(text.contains(row), "{row}: {text}");
     }
-    assert!(!text.contains("| Mana value 0 |") && !text.contains("| White |"), "none has any: {text}");
     // Copies in main deck and sideboard together, in the decks' order.
     assert!(
         text.contains(

@@ -714,10 +714,15 @@ impl AgentPanel {
             },
             Err(_) => None,
         };
-        let mut extra: Vec<Message> = errors.into_iter().map(|error| Message::new(Role::Error, error)).collect();
+        let root = self.root.clone().unwrap_or_default();
+        let words = |error: &str| Message::new(Role::Error, crate::agent::plain_words::error(&root, error));
+        let mut extra: Vec<Message> = errors.iter().map(|error| words(error)).collect();
         if let Some(err) = failed {
+            if message.applied.is_empty() {
+                message.text = crate::agent::plain_words::not_written(&message.text).into();
+            }
             // With its causes: "stopped partway (…): couldn't update …".
-            extra.push(Message::new(Role::Error, format!("Couldn't apply that: {err:#}")));
+            extra.push(words(&format!("Couldn't apply that: {err:#}")));
         }
         Delivered { message, extra, first, later: batches.collect() }
     }

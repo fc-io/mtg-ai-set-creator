@@ -55,7 +55,7 @@ pub fn repair(context: &AgentContext, message: &str) -> AgentReply {
         let path: PathBuf = context.root.join(&file);
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         let Some(text) = fix(&context.set, &text, message) else { continue };
-        fixed.push(file);
+        fixed.push(super::archiving::name_of(&context.root, &file).unwrap_or(file));
         actions.push(AgentAction::UpdateCard { path, text });
     }
     match fixed.is_empty() {

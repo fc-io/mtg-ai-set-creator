@@ -20,9 +20,18 @@ pub enum SetStep {
     /// `text` as the agent's comment in the review thread of the card
     /// `file`, whose flag stays as it is.
     Comment { file: String, text: String },
-    /// The file into the archive, as deleting it in the sidebar does
+    /// The files into the archive, each as deleting it in the sidebar does
     /// ([`super::archiving`]).
-    Archive { file: String },
+    Archive { files: Vec<String> },
+    /// The file with `text`, made if it isn't there: the goals or the set's
+    /// settings changed, or (`restored`) a card, page or either as an earlier
+    /// version had it, which the check then leaves as it was.
+    Write {
+        file: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        restored: bool,
+    },
     /// The app's own one-click fixes of `lints` (every kind when empty) on
     /// the cards `files` ([`super::set_lints`]).
     FixLints { files: Vec<String>, lints: Vec<String> },
@@ -42,6 +51,8 @@ impl SetStep {
         match self {
             SetStep::Comment { .. } => "Comment",
             SetStep::Archive { .. } => "To the archive",
+            SetStep::Write { restored: true, .. } => "Earlier version",
+            SetStep::Write { .. } => "Changed",
             SetStep::FixLints { .. } => "Fix lints",
         }
     }
@@ -49,9 +60,9 @@ impl SetStep {
     /// The file it is about.
     pub fn file(&self) -> &str {
         match self {
-            SetStep::Comment { file, .. } | SetStep::Archive { file } => file,
+            SetStep::Comment { file, .. } | SetStep::Write { file, .. } => file,
             // One card's opens it.
-            SetStep::FixLints { files, .. } => match files.as_slice() {
+            SetStep::FixLints { files, .. } | SetStep::Archive { files } => match files.as_slice() {
                 [file] => file,
                 _ => "",
             },
@@ -105,6 +116,20 @@ pub fn turn_comment(root: &Path, chip: &Applied, back: bool) -> anyhow::Result<(
             Ok(card::project::atomic_write(file, text)?)
         }
         (true, None) => anyhow::bail!("its text isn't known any more"),
+    }
+}
+
+/// The chip of `file` given `text`, `before` until now (`None`: made by it).
+pub fn written(root: &Path, file: &str, before: Option<String>, text: String, changes: Vec<String>) -> Applied {
+    let verb = if before.is_some() { "Updated" } else { "Created" };
+    Applied { changes, before, after: Some(text), ..Applied::new(verb, root.join(file)) }
+}
+
+/// What differs between two texts of `file`, for its chip.
+pub fn changed(file: &str, before: &str, text: &str) -> Vec<String> {
+    match file.ends_with(".toml") {
+        true => super::actions::field_changes(before, text),
+        false => super::lore::line_changes(before, text),
     }
 }
 

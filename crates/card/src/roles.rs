@@ -51,6 +51,24 @@ impl Role {
     }
 }
 
+impl Role {
+    /// The cards with it, as a table's row: "Counterspells".
+    pub fn cards(self) -> &'static str {
+        match self {
+            Role::Removal => "Removal",
+            Role::Sweeper => "Sweepers",
+            Role::Counterspell => "Counterspells",
+            Role::CardDraw => "Card draw",
+            Role::Ramp => "Mana ramp",
+            Role::Discard => "Discard",
+            Role::Tokens => "Token makers",
+            Role::LifeGain => "Life gain",
+            Role::Pump => "Pump",
+            Role::Evasion => "Evasive creatures",
+        }
+    }
+}
+
 /// The words of removal, for one creature or permanent.
 const REMOVAL: [&str; 7] = [
     "destroy target",

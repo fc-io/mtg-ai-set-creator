@@ -203,3 +203,38 @@ fn a_decks_history_is_explained_and_an_earlier_version_restored(cx: &mut TestApp
     press_button("redo", cx);
     assert_eq!(library.deck("Both/Fast/Owls").unwrap().main, before);
 }
+
+/// A deck's version with faults (five of a card, too few in all) comes back as
+/// it was, no repair after it; a deck out of the archive too.
+#[gpui_kit::test]
+fn a_restored_deck_isnt_repaired(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    let mut deck = DeckFile::named("Odd");
+    deck.main = vec!["5 ALP:bear".into()];
+    library.new_deck_from("ALP", "Odd", &deck).unwrap();
+    library.commit(None).unwrap();
+    let odd = library.deck("ALP/Odd").unwrap().main;
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| {
+        this.right_open = true;
+        this.open_deck("ALP/Odd", window, cx)
+    });
+    settle(cx);
+    say(&view, "set Bear to 4; suggest lands", cx);
+    assert_eq!(library.deck("ALP/Odd").unwrap().main_count(), 60);
+    say(&view, "restore version 1", cx);
+    let now = |library: &card::play::Library| {
+        let deck = library.deck("ALP/Odd").unwrap();
+        (deck.main.clone(), deck.basics.total())
+    };
+    assert_eq!(now(&library), (odd.clone(), 0));
+    let text = answered(&view, "restore version 1", cx);
+    assert!(!text.contains("asking the agent to fix"), "{text}");
+    press_button("undo", cx);
+    press_button("redo", cx);
+    assert_eq!(now(&library), (odd.clone(), 0));
+    say(&view, "archive it", cx);
+    assert!(library.deck("ALP/Odd").is_err());
+    say(&view, "restore Odd", cx);
+    assert_eq!(now(&library), (odd, 0));
+}

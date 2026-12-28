@@ -185,13 +185,8 @@ fn figures(decks: &[Read]) -> String {
     row("Cards", &|deck| deck.facts.main.to_string());
     row("Lands", &|deck| deck.facts.lands.to_string());
     row("Average mana value", &|deck| deck.mean().map_or_else(|| "–".into(), |mean| format!("{mean:.2}")));
-    for value in 0..7 {
-        let label = format!("Mana value {value}{}", if value == 6 { "+" } else { "" });
-        row(&label, &|deck| deck.facts.curve[value].to_string());
-    }
-    for (ix, color) in ["White", "Blue", "Black", "Red", "Green", "Colorless"].into_iter().enumerate() {
-        row(color, &|deck| deck.facts.colors[ix].to_string());
-    }
+    row("Curve, 0 to 6+", &|deck| deck.facts.curve.map(|n| n.to_string()).join(" "));
+    row("Colors", &|deck| colors_text(&deck.facts.colors));
     row("Creatures", &|deck| deck.facts.creatures.to_string());
     row("Other spells", &|deck| deck.facts.main.saturating_sub(deck.facts.lands + deck.facts.creatures).to_string());
     row("Sideboard", &|deck| deck.facts.sideboard.to_string());

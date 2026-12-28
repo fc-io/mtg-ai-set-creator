@@ -84,6 +84,13 @@ impl AgentPanel {
         if !message.undone {
             applied.extend(message.applied.iter().cloned());
         }
+        // An earlier version brought back is what was asked for, faults and all.
+        let root_of = root.clone();
+        let restored = |applied: &Applied| {
+            let file = card::paths::rel(&root_of, &applied.path);
+            message.review.iter().any(|item| item.restores() == Some(file.as_str()))
+        };
+        applied.retain(|applied| !restored(applied));
         // What it asked of decks that wasn't there to write.
         let refused = crate::agent::play::check::refused(&message.review);
         // With the answer being repaired's: its sizes still hold.

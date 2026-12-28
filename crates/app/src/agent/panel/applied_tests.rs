@@ -161,7 +161,7 @@ fn an_answers_errors_and_warnings_still_show(cx: &mut TestAppContext) {
         assert!(warned, "the art prompt's warning stays on its change");
         let errors: Vec<_> =
             panel.chat.messages.iter().filter(|m| m.role == Role::Error).map(|m| m.text.to_string()).collect();
-        assert_eq!(errors, ["card/Nope.toml isn't in the set"]);
+        assert_eq!(errors, ["Nope isn't in the set"]);
     });
 }
 
@@ -328,6 +328,6 @@ fn a_first_batch_stopped_partway_says_why(cx: &mut TestAppContext) {
     });
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     let said: Vec<String> = delivered.extra.iter().map(|message| message.text.to_string()).collect();
-    assert!(said.iter().any(|text| text.contains("stopped partway") && text.contains("gamma.toml")), "{said:?}");
+    assert!(said.iter().any(|text| text.contains("stopped partway") && text.contains("gamma")), "{said:?}");
     assert_eq!(delivered.message.applied.len(), 1, "alpha's change, for Undo");
 }

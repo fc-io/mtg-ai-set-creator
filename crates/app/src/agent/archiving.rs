@@ -20,7 +20,7 @@ pub const ASKS_OVER: usize = 10;
 
 /// What the question starts and ends with, between them a line a file.
 const ASKS: &str = "Nothing is archived yet: that is ";
-const YES: &str = "Archive them all? Answer yes or no.";
+const YES: &str = "\u{2060}Archive them all? Answer yes or no.";
 
 /// The app's question its last answer ended with: which files the person
 /// may be saying yes to.
@@ -204,27 +204,42 @@ pub fn parse_actions(
     // A yes is to the files the question named, no others.
     let agreed = asked.is_some_and(|asked| paths.iter().all(|path| asked.contains(path)));
     if files.len() > ASKS_OVER && !agreed {
-        let mut question = format!("{ASKS}{} files.\n\n", files.len());
+        let mut question = format!("{ASKS}{}.\n\n", counted(&paths));
         for path in &paths {
             let _ = writeln!(question, "- {}", listed(context, path));
         }
         said.push(format!("{question}\n{YES}"));
         return Ok(Vec::new());
     }
-    let step = |(path, file): (&PathBuf, &String)| {
-        let change = FieldChange {
-            field: "•".into(),
-            before: None,
-            after: Some("Moved to the archive, where it can be restored".into()),
-        };
-        let edit = SetEdit {
-            step: SetStep::Archive { file: file.clone() },
-            title: title(context, path),
-            changes: vec![change],
-        };
-        AgentAction::Step(Box::new(edit))
+    let title = match paths.as_slice() {
+        [path] => title(context, path),
+        _ => counted(&paths),
     };
-    Ok(paths.iter().zip(&files).map(step).collect())
+    let gone = |path: &PathBuf| FieldChange {
+        field: listed(context, path),
+        before: None,
+        after: Some("in the archive, where it can be restored".into()),
+    };
+    let changes = paths.iter().map(gone).collect();
+    Ok(vec![AgentAction::Step(Box::new(SetEdit { step: SetStep::Archive { files }, title, changes }))])
+}
+
+/// "11 cards", "9 cards and 2 lore pages".
+fn counted(paths: &[PathBuf]) -> String {
+    let of = |is: &dyn Fn(&Path) -> bool| paths.iter().filter(|path| is(path)).count();
+    let page = |path: &Path| path.extension().is_some_and(|ext| ext == "md");
+    let card = |path: &Path| card::project::is_card_file(path);
+    let kinds = [
+        (of(&card), "card", "cards"),
+        (of(&page), "lore page", "lore pages"),
+        (of(&|path| !card(path) && !page(path)), "keyword", "keywords"),
+    ];
+    let some: Vec<String> =
+        kinds.into_iter().filter(|(n, ..)| *n > 0).map(|(n, one, many)| crate::ui::count(n, one, many)).collect();
+    match some.as_slice() {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        some => some.join(""),
+    }
 }
 
 /// Whether `message` is a plain yes or no, for the stub.

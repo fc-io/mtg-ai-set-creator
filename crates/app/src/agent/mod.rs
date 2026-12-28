@@ -48,6 +48,7 @@ pub mod panel;
 #[cfg(test)]
 mod perf_tests;
 pub mod placement;
+pub mod plain_words;
 pub mod play;
 pub mod print;
 pub mod prompt;

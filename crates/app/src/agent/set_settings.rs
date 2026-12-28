@@ -13,18 +13,39 @@ use card::targets::{COLOR_KEYS, RARITY_KEYS, Targets};
 use card::targets_edit::{self, Goal, GoalEdit};
 use serde_json::{Map, Value};
 
-use super::print::PrintChange;
+use super::review::FieldChange;
+use super::set_step::{SetEdit, SetStep};
 use super::{AgentAction, AgentContext};
 
 /// The action types.
 pub const TYPES: [&str; 2] = ["set_goals", "update_set"];
 
-/// How the title of such a change starts.
-pub const TITLE: &str = "The set's ";
-
 /// Whether `file` (relative to the set) is one of the two.
 pub fn is_settings(file: &str) -> bool {
     [GOALS_FILE, SET_FILE].contains(&file)
+}
+
+/// What the chat calls it.
+pub fn title(file: &str) -> &'static str {
+    if file == GOALS_FILE { "The set's goals" } else { "The set's settings" }
+}
+
+/// What an action changes, for the answer's list, and what is so already.
+#[derive(Default)]
+struct Said {
+    changes: Vec<FieldChange>,
+    already: Vec<String>,
+}
+
+impl Said {
+    fn change(&mut self, field: impl Into<String>, before: impl ToString, after: impl ToString) {
+        let some = |text: String| Some(text).filter(|text| !text.is_empty());
+        let (field, before, after) = (field.into(), before.to_string(), after.to_string());
+        match before == after {
+            true => self.already.push(format!("{field} is {after} already")),
+            false => self.changes.push(FieldChange { field, before: some(before), after: some(after) }),
+        }
+    }
 }
 
 /// Reads the action and adds it to `actions` as the file's new text; a later
@@ -40,30 +61,39 @@ pub fn add(
     // An older set has its goals in set.toml.
     let own_goals = context.root.join(GOALS_FILE).is_file() || !card::goals::needs_migration(&context.root);
     let file = if kind == "set_goals" && own_goals { GOALS_FILE } else { SET_FILE };
-    let path = context.root.join(file);
-    let title = format!("{TITLE}{}", if file == GOALS_FILE { "goals" } else { "name and more" });
-    let earlier =
-        actions.iter().position(|action| matches!(action, AgentAction::PrintFiles(change) if change.title == title));
-    let disk = match (super::linked::read_to_change(&path)?, file) {
-        (text, GOALS_FILE) if text.trim().is_empty() => card::goals::template(),
-        (text, _) => text,
+    let written = |action: &AgentAction| match action {
+        AgentAction::Step(edit) => match &edit.step {
+            SetStep::Write { file: own, text, .. } if own == file => Some((text.clone(), edit.changes.clone())),
+            _ => None,
+        },
+        _ => None,
     };
-    let (old, mut summary) = match earlier.map(|ix| &actions[ix]) {
-        Some(AgentAction::PrintFiles(change)) => {
-            (change.writes[0].1.clone().unwrap_or_default(), change.summary.clone())
+    let earlier = actions.iter().position(|action| written(action).is_some());
+    let (old, changes) = match earlier.and_then(|ix| written(&actions[ix])) {
+        Some(earlier) => earlier,
+        None => {
+            let text = super::linked::read_to_change(&context.root.join(file))?;
+            let new = file == GOALS_FILE && text.trim().is_empty();
+            (if new { card::goals::template() } else { text }, Vec::new())
         }
-        _ => (disk.clone(), Vec::new()),
     };
     let fields = action.as_object().context("the action isn't a table")?;
+    let mut told = Said { changes, already: Vec::new() };
+    let given = told.changes.len();
     let new = match kind {
-        "set_goals" => goals(&old, file, fields, &mut summary)?,
-        _ => settings(context, &old, fields, &mut summary, said)?,
+        "set_goals" => goals(&old, file, fields, &mut told)?,
+        _ => settings(context, &old, fields, &mut told, said)?,
     };
-    ensure!(!summary.is_empty(), "nothing to change was given");
-    if new == old {
+    if !told.already.is_empty() {
+        said.push(format!("{}.", super::plain_words::capital(&told.already.join(", "))));
+    }
+    if told.changes.len() == given {
+        ensure!(!told.already.is_empty(), "it doesn't say what to change");
         return Ok(());
     }
-    let change = AgentAction::PrintFiles(PrintChange { title, summary, writes: vec![(path, Some(new))] });
+    let step = SetStep::Write { file: file.to_owned(), text: new, restored: false };
+    let edit = SetEdit { step, title: title(file).to_owned(), changes: told.changes };
+    let change = AgentAction::Step(Box::new(edit));
     match earlier {
         Some(ix) => actions[ix] = change,
         None => actions.push(change),
@@ -115,7 +145,7 @@ fn goal(name: &str) -> anyhow::Result<Goal> {
 struct Goals<'a> {
     text: String,
     file: &'a str,
-    summary: &'a mut Vec<String>,
+    said: &'a mut Said,
 }
 
 impl Goals<'_> {
@@ -141,7 +171,8 @@ impl Goals<'_> {
         ensure!(range.contains(&n), "{name} is {} to {}", range.start(), range.end());
         let before = goal.value(&self.resolved()?);
         self.edit(&goal.set(n))?;
-        self.summary.push(format!("{name}: {before} → {}", goal.value(&self.resolved()?)));
+        let now = goal.value(&self.resolved()?);
+        self.said.change(name, before, now);
         Ok(())
     }
 
@@ -153,22 +184,28 @@ impl Goals<'_> {
         })?;
         let before = self.resolved()?;
         self.edit(&GoalEdit::Preset(preset.id.clone()))?;
-        let own = if before.custom { "; the goals set by hand are gone" } else { "" };
-        let was = &before.preset.name;
-        self.summary.push(format!("based on {} ({} cards), before on {was}{own}", preset.name, preset.size));
+        let own = if before.custom { ", in place of those set by hand" } else { "" };
+        match before.preset.id == preset.id && !before.custom {
+            true => self.said.already.push(format!("the goals are {}'s already", preset.name)),
+            false => self.said.change(
+                "based on",
+                &before.preset.name,
+                format!("{} ({} cards){own}", preset.name, preset.size),
+            ),
+        }
         Ok(())
     }
 }
 
 /// `old` (the goals in `file`) with `fields` set, a line for each in `summary`.
-fn goals(old: &str, file: &str, fields: &Map<String, Value>, summary: &mut Vec<String>) -> anyhow::Result<String> {
+fn goals(old: &str, file: &str, fields: &Map<String, Value>, said: &mut Said) -> anyhow::Result<String> {
     // What the others start from comes first.
     const ORDER: [&str; 8] =
         ["preset", "size", "rarities", "colors", "types", "creature_share", "curve", "common_curve"];
     for key in fields.keys().filter(|key| !["type", "reset"].contains(&key.as_str())) {
         ensure!(ORDER.contains(&key.as_str()), "there is no goal {key} ({}, reset)", ORDER.join(", "));
     }
-    let mut goals = Goals { text: old.to_owned(), file, summary };
+    let mut goals = Goals { text: old.to_owned(), file, said };
     for (key, value) in ORDER.iter().filter_map(|key| Some((*key, fields.get(*key)?))) {
         match key {
             "preset" => goals.preset(value)?,
@@ -214,9 +251,10 @@ fn goals(old: &str, file: &str, fields: &Map<String, Value>, summary: &mut Vec<S
     }
     for name in super::tools::names(fields.get("reset")) {
         let goal = goal(&name)?;
+        let before = goal.value(&goals.resolved()?);
         goals.edit(&GoalEdit::Reset(goal))?;
         let now = goals.resolved()?;
-        goals.summary.push(format!("{name}: back to {}'s, {}", now.preset.name, goal.value(&now)));
+        goals.said.change(name.as_str(), before, format!("{} (as {})", goal.value(&now), now.preset.name));
     }
     Ok(goals.text)
 }
@@ -226,7 +264,7 @@ fn settings(
     context: &AgentContext,
     old: &str,
     fields: &Map<String, Value>,
-    summary: &mut Vec<String>,
+    told: &mut Said,
     said: &mut Vec<String>,
 ) -> anyhow::Result<String> {
     let mut text = old.to_owned();
@@ -255,11 +293,11 @@ fn settings(
             _ => {}
         }
         let before = value_of(&text, key);
+        told.change(key.replace('_', " "), &before, value);
         if before == value {
             continue;
         }
         text = set_edit::with_field(&text, field, value)?;
-        summary.push(format!("{key}: {} → {}", shown(&before), shown(value)));
         match field {
             SetField::Code => said.push(format!(
                 "Decks in Play Mode go on calling this set {before}, the code it had when Play Mode first knew it."
@@ -274,7 +312,7 @@ fn settings(
     for pair in super::tools::names(fields.get("remove_archetypes")) {
         let (ix, _) = archetype(&text, &pair)?.with_context(|| format!("there is no archetype {pair}"))?;
         text = set_edit::with_archetype_removed(&text, ix)?;
-        summary.push(format!("archetype {} removed", pair.to_uppercase()));
+        told.change(format!("archetype {}", pair.to_uppercase()), "in the set", "removed");
     }
     let given = match fields.get("archetypes") {
         None | Some(Value::Null) => &[][..],
@@ -290,7 +328,7 @@ fn settings(
             Some(found) => found,
             None => {
                 text = set_edit::with_archetype_added(&text, &pair)?;
-                summary.push(format!("archetype {pair} added"));
+                told.change(format!("archetype {pair}"), "", "added");
                 archetype(&text, &pair)?.context("the archetype wasn't added")?
             }
         };
@@ -298,18 +336,15 @@ fn settings(
         for ((key, field), was) in
             [("name", ArchetypeField::Name), ("description", ArchetypeField::Description)].into_iter().zip(was)
         {
-            if let Some(value) = of(key).filter(|value| *value != was) {
+            let Some(value) = of(key).filter(|value| !value.is_empty() || !was.is_empty()) else { continue };
+            told.change(format!("the {key} of the archetype {pair}"), &was, value);
+            if value != was {
                 text = set_edit::with_archetype_field(&text, ix, field, value)?;
-                summary.push(format!("{pair} {key}: {} → {}", shown(&was), shown(value)));
             }
         }
     }
     card::SetMeta::from_toml(&text).context("set.toml wouldn't read")?;
     Ok(text)
-}
-
-fn shown(value: &str) -> &str {
-    if value.is_empty() { "none" } else { value }
 }
 
 /// `set.toml`'s own `key` as text.

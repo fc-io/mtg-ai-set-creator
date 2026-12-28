@@ -264,7 +264,6 @@ impl Workspace {
         let mut applied = Vec::new();
         let mut last = None;
         let mut dictionary = false;
-        let mut settings = std::collections::HashSet::new();
         for (path, text) in change.writes {
             // A file there that can't be read is never taken for a new one
             // and written over ([`Self::text_to_change`]); archived, it is
@@ -301,19 +300,13 @@ impl Workspace {
             let is_dictionary = crate::agent::dictionary::is_dictionary(&root, &path);
             // The Agent Instructions (`update_notes`) too.
             let is_notes = crate::agent::memory::notes::is_notes(&root, &path);
-            // The goals and the set's settings (`set_goals`, `update_set`).
-            let is_settings = crate::agent::set_settings::is_settings(&card::paths::rel(&root, &path));
             if is_dictionary || is_notes {
                 chip.changes = change.summary.first().cloned().into_iter().collect();
-            }
-            if is_settings {
-                chip.changes = change.summary.clone();
-                settings.insert(path.clone());
             }
             chip.before = old;
             applied.push(chip);
             dictionary |= is_dictionary;
-            if !is_dictionary && !is_notes && !is_settings {
+            if !is_dictionary && !is_notes {
                 last = Some(path);
             }
         }
@@ -323,9 +316,6 @@ impl Workspace {
                 project.reload_set();
                 cx.notify();
             });
-        }
-        if !settings.is_empty() {
-            self.files_changed(settings, window, cx);
         }
         self.refresh_entries_from(cx);
         if let Some(path) = last {

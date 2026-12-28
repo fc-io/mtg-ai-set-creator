@@ -54,7 +54,10 @@ fn every_problem_is_counted_as_issues_lists_them() {
     let bear = look(&context, json!({"cards": ["Bear"]})).unwrap();
     assert!(bear.contains("- bear.toml: ") && bear.contains("settle 0 of them"), "{bear}");
     assert!(
-        look(&context, json!({"kinds": ["nope"]})).unwrap_err().to_string().contains("No card has nope. There are: ")
+        look(&context, json!({"kinds": ["loyalty-hyphen"]}))
+            .unwrap_err()
+            .to_string()
+            .contains("No card has that problem (Hyphen instead of a minus sign")
     );
 }
 
@@ -63,7 +66,11 @@ fn the_apps_fixes_are_exact_and_the_answer_says_how_many() {
     let (_dir, context) = set();
     let reply = answer(&context, json!({"type": "fix_lints"}));
     assert_eq!(reply.errors, Vec::<String>::new());
-    assert!(reply.text.contains("problems on 2 cards: 2 etb-wording"), "{}", reply.text);
+    assert!(
+        reply.text.contains("problems on 2 cards: “Enters the battlefield” instead of “enters” (2)"),
+        "{}",
+        reply.text
+    );
     assert!(reply.text.contains("Left, without a fix of the app's: "), "{}", reply.text);
     let [AgentAction::Step(edit)] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
     assert!(edit.title.ends_with("on 2 cards") && edit.changes[0].field == "Bolt", "{edit:?}");
@@ -83,7 +90,11 @@ fn only_what_is_asked_for_is_fixed() {
     let (_dir, context) = set();
     let one = json!({"type": "fix_lints", "lints": ["etb-wording"], "cards": ["bolt.toml"]});
     let reply = answer(&context, one);
-    assert!(reply.text.contains("Fixed 1 problem on 1 card: 1 etb-wording."), "{}", reply.text);
+    assert!(
+        reply.text.contains("Fixed 1 problem on 1 card: “Enters the battlefield” instead of “enters” (1)."),
+        "{}",
+        reply.text
+    );
     crate::agent::apply_files::apply(&context.root, reply.actions);
     let bolt = std::fs::read_to_string(context.root.join("card/bolt.toml")).unwrap();
     assert!(bolt.contains("Creature - Hound") && !bolt.contains("the battlefield"), "{bolt}");

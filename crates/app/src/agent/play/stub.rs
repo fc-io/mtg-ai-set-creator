@@ -81,13 +81,7 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
     }
     let block = json!({ "actions": actions });
     let mut reply = actions::parse_reply(context, &format!("Done.\n```actions\n{block}\n```"));
-    // Nothing was: the deck is as asked already, which it says.
-    if reply.actions.is_empty()
-        && reply.errors.is_empty()
-        && let Some(said) = reply.text.strip_prefix("Done.\n\n")
-    {
-        reply.text = said.to_owned();
-    }
+    reply = crate::agent::plain_words::honest(reply, "Done.");
     // Nothing is done that the player is still to be asked about.
     let asks =
         |action: &AgentAction| matches!(action, AgentAction::Play(edit) if super::moving::asks(play, &edit.change));

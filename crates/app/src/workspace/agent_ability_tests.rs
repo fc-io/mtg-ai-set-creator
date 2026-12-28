@@ -92,8 +92,8 @@ fn lints_are_fixed_on_every_card_undone_and_redone(cx: &mut TestAppContext) {
     let hyphens = || paths.iter().filter(|path| read(path).contains("Creature - Dog")).count();
     let text = say(&view, "list type-line-hyphen", cx);
     assert!(text.contains("2 problems on 2 of 3 cards") && hyphens() == 2, "{text}");
-    let text = say(&view, "fix type-line-hyphen", cx);
-    assert!(text.contains("Fixed 2 problems on 2 cards: 2 type-line-hyphen."), "{text}");
+    let text = say(&view, "fix the type lines", cx);
+    assert!(text.contains("Fixed 2 problems on 2 cards: Hyphen instead of an em dash in the type line (2)."), "{text}");
     assert_eq!(hyphens(), 0);
     press("undo", cx);
     assert_eq!(hyphens(), 2);
@@ -175,7 +175,7 @@ fn files_are_archived_and_many_wait_for_a_yes(cx: &mut TestAppContext) {
     let left = || (1..=14).filter(|n| there(&format!("card/Card{n}.toml"))).count();
     let ask = format!("archive {}", many.join(", "));
     let text = say(&view, &ask, cx);
-    assert!(text.contains("that is 12 files") && text.contains("Archive them all?"), "{text}");
+    assert!(text.contains("that is 12 cards") && text.contains("Archive them all?"), "{text}");
     assert_eq!(left(), 14);
     assert!(say(&view, "no", cx).contains("Nothing is archived."));
     assert_eq!(left(), 14);
@@ -204,4 +204,75 @@ fn an_earlier_version_of_a_card_comes_back(cx: &mut TestAppContext) {
     assert!(read(&path).contains("name = \"Shock\""));
     press("redo", cx);
     assert!(read(&path).contains("name = \"Bolt\""));
+}
+
+/// A version brought back stays as it was then, lints and all: the check after
+/// the answer doesn't "repair" what was asked for.
+#[gpui_kit::test]
+fn a_restored_version_isnt_repaired(cx: &mut TestAppContext) {
+    let (view, cx, dir) = open(&["Bolt", "Bear"], cx);
+    let path = dir.path().join("card/Bolt.toml");
+    let old = "name = \"Bolt\"\ntype_line = \"Creature - Dog\"\npower = \"2\"\ntoughness = \"2\"\n";
+    std::fs::write(&path, old).unwrap();
+    view.update_in(cx, |this, window, cx| {
+        this.files_changed([path.clone()].into(), window, cx);
+        this.commit_history_now(None);
+    });
+    settle(cx);
+    let undos = |cx: &mut VisualTestContext| {
+        (0..60).filter(|ix| cx.debug_bounds(Box::leak(format!("agent-undo {ix}").into_boxed_str())).is_some()).count()
+    };
+    say(&view, "fix the type lines", cx);
+    assert!(read(&path).contains("Creature — Dog"));
+    let text = say(&view, "restore the previous version", cx);
+    let hyphen = |cx: &mut VisualTestContext| {
+        settle(cx);
+        read(&path).contains("Creature - Dog")
+    };
+    assert!(hyphen(cx), "{text}\n{}", read(&path));
+    assert!(
+        text.contains("mark: Hyphen instead of an em dash in the type line") && text.contains("It is left as it was."),
+        "{text}"
+    );
+    assert!(!text.contains("asking the agent to fix"), "{text}");
+    assert_eq!(undos(cx), 2, "one Undo for each of the two requests, none for a repair");
+    // Undone and made again it is the same, still not repaired.
+    press("undo", cx);
+    assert!(!hyphen(cx));
+    press("redo", cx);
+    assert!(hyphen(cx));
+
+    // Out of the archive too, and its Redo.
+    say(&view, "archive it", cx);
+    let id = card::archive::Archive::new(dir.path()).list().remove(0).id;
+    let action = serde_json::json!({"actions": [{"type": "restore_archived", "id": id}]});
+    let context = view.read_with(cx, |this, cx| this.agent_context_without_cards(cx));
+    let reply = crate::agent::actions::parse_reply(&context, &format!("Back.\n```actions\n{action}\n```"));
+    view.update_in(cx, |this, window, cx| {
+        this.apply_agent_actions(reply.actions, &Default::default(), window, cx).unwrap();
+    });
+    assert!(hyphen(cx), "{}", read(&path));
+
+    // No two cards have a number.
+    let number = |name: &str| {
+        let text = read(&dir.path().join(format!("card/{name}.toml")));
+        card::Card::from_toml(&text).unwrap().collector_number
+    };
+    assert!(number("Bolt").is_none() || number("Bolt") != number("Bear"), "{:?}", number("Bolt"));
+}
+
+/// "Done" is never said of a change that was so already, and an error names no
+/// action.
+#[gpui_kit::test]
+fn a_change_that_isnt_one_is_said_to_be_none(cx: &mut TestAppContext) {
+    let (view, cx, _dir) = open(&["Bolt"], cx);
+    say(&view, "add the archetype UR Spells", cx);
+    let again = say(&view, "add the archetype UR Spells", cx);
+    assert!(again.contains("The name of the archetype UR is Spells already.") && !again.contains("Done"), "{again}");
+    let odd = say(&view, "add the archetype XY Odd", cx);
+    assert!(
+        odd.contains("Nothing was changed.") && odd.contains("Couldn't change the set's settings: XY isn't"),
+        "{odd}"
+    );
+    assert!(!odd.contains("update_set") && !odd.contains("Done"), "{odd}");
 }

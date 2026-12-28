@@ -2070,7 +2070,7 @@ overrides and review thread, and leaves the print runs and booster files. Undo
 brings each back to its place, and Redo archives it again; File ▸ Archive…
 has them too.
 
-Up to ten go at once. For more, the app writes under the answer how many and
+Up to ten go at once, one row in the answer's list that opens to each. For more, the app writes under the answer how many and
 which, and archives nothing until you answer yes; the agent can't say it for
 you, and a yes is only to the files named. Every card of a set is yours to
 delete, in the sidebar. In a shared set the others lose the files too, at the next
@@ -2163,7 +2163,7 @@ Bloomburrow?" are answered from `compare_sets` ([Tools](#tools)): a column for
 your set and one for each set asked for, up to four, with a row each for the
 cards, rarities, colors, types, creatures among commons, mean mana value,
 curve, and mean power and toughness, as counts and as shares of each set's own
-cards (`card::compare::side`). They are counted as the [Creature and Mana
+cards (`card::compare::side`), those your set differs most in first. They are counted as the [Creature and Mana
 cost overviews](set-page.md) count, basic lands and tokens left out.
 
 It takes the real sets whose numbers the app comes with (the ones the
@@ -2173,26 +2173,8 @@ the set isn't on this computer and how to add it; nothing is downloaded or
 guessed. For sets with their cards' text it also counts cards by what
 they do: removal, sweepers, counterspells, card draw, mana ramp, discard,
 tokens, life gain, pump and evasive creatures, read from the rules text's own words
-(`card::roles`). The numbers the app comes with have no text, so there it
-says "not known"; add the set to compare those too.
-
-## Explaining a change and bringing a version back
-
-"Who changed the cost, and why?" and "what changed in Burn this week?" are
-answered from the history itself (`read_history`, [Tools](#tools)), in a set and
-in [Constructed](#decks): each version of a card, page or deck, or the last
-changes to the whole set or collection, newest first, with who made it, when, what
-it changed (before → after) and, for an agent's change, what it was asked. An answer
-that made several saves (a deck changed, then moved: a move is a step of its own)
-is told as one change. A deck is followed through its renames and moves.
-
-"Take back yesterday's version" is `restore_version`: the file as that version
-left it, written as any change of the agent's is, so it is a new save with
-Undo, and nothing ever leaves the history. In a set it takes cards, lore pages, `goals.toml` and `set.toml`; in
-Constructed a deck's cards, notes and layout, its name and review flag as they
-are now. Versions are numbered from the first, so "restore version 3" works too. One field alone comes back as an edit
-([Earlier versions](#earlier-versions)); a deleted file from the
-[archive](#archived-files). (`agent/tools/history.rs`, `agent/versions.rs`.)
+(`card::roles`). The numbers the app comes with have no text, so those rows are
+left out and the answer says so; add the set to compare them too.
 
 ## Goals and set settings
 
@@ -2223,9 +2205,10 @@ app fixes by itself and, for a kind or a card, each on a line.
 (`card::lint::fix_many`), to one card, some or the whole set, of the kinds asked
 for or every kind: only the fields a fix is about change, translations with
 them, and each card is linted again after every fix. The app writes the
-numbers under the answer ("Fixed 11 problems on 9 cards: 8 etb-wording, 3
-type-line-hyphen. Left, without a fix of the app's: 4 missing-flavor"), and
-Undo and Redo take all of them back and forth as one step. A fix that would
+numbers under the answer, each kind in words ("Fixed 11 problems on 9 cards:
+“Enters the battlefield” instead of “enters” (8), …", `card::lint::words`), and
+what is left without a fix of the app's. Kinds can be asked for that way too: "fix
+the type lines". Undo and Redo take all of them back and forth as one step. A fix that would
 rename an image is left to its own button. What has no such fix the agent
 may offer to rewrite; that is an edit of its own, with `set_fields`.
 
@@ -2566,6 +2549,10 @@ read-only:
 value, curve, colors, creatures and other spells side by side, a column a deck,
 then the cards they share and those only one has, long lists cut ("and 12 more").
 Three decks or more are a line each, so nothing is wider than the chat. The app works the numbers out, for a model too.
+
+**What came of it.** An answer whose changes couldn't be made, or were so already, says that
+nothing was changed, whatever the AI wrote, and an error says in words what couldn't be done and why, by the card's
+name (`agent/plain_words.rs`).
 
 **What you read** never has a card's or deck's key, a file or a version's id:
 each tool words its answer for the model, which needs them for its actions, or

@@ -290,7 +290,7 @@ fn list_lints(set: &Set, args: &Value, reader: For) -> anyhow::Result<String> {
         lints: of_card(&set.root, &set.meta, &file.text),
     };
     let cards: Vec<Linted> = files.iter().map(linted).collect();
-    let ids = super::play::names(args.get("kinds"));
+    let ids = crate::agent::set_lints::ids_of(&set.meta, &super::play::names(args.get("kinds")))?;
     check_ids(&cards, &ids)?;
     Ok(list(&cards, &ids, !asked.is_empty(), reader))
 }

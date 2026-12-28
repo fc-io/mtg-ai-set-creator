@@ -22,6 +22,11 @@ use card::Card;
 /// A link's URL: this, then the file relative to the set.
 pub const SCHEME: &str = "mtg-open:";
 
+/// Before a word that is no name, though a card may be called it: a role in a
+/// table ("Counterspells"), a verb in the app's question. Nothing is seen of
+/// it (U+2060, word joiner).
+pub const NO_LINK: char = '\u{2060}';
+
 /// The file a link opens, relative to the set, if `url` is one of ours.
 pub fn target(url: &str) -> Option<&str> {
     url.strip_prefix(SCHEME).filter(|rel| !rel.is_empty())
@@ -190,6 +195,10 @@ impl LinkNames {
             for name in std::iter::once(card.name.as_str()).chain(faces).chain(translated) {
                 names.add_name(name, ix);
             }
+            // "Turn // Burn", whole.
+            if !card.faces.is_empty() {
+                names.add_name(&card.full_name(), ix);
+            }
         }
         let lore = card::folders::lore_dir(root);
         let keywords = card::folders::keywords_dir(root);
@@ -213,6 +222,14 @@ impl LinkNames {
             list.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
         }
         names
+    }
+
+    /// `name` a link to `rel`, for the tests.
+    #[cfg(test)]
+    pub(crate) fn add_for_test(&mut self, name: &str, rel: &str) {
+        let ix = self.targets.len();
+        self.targets.push(Target { rel: rel.to_owned() });
+        self.add_name(name, ix);
     }
 
     /// `path`'s target, added if it's new; `None` outside the set.
@@ -301,7 +318,7 @@ fn detectable(key: &str) -> bool {
 }
 
 fn is_word_char(ch: char) -> bool {
-    ch.is_alphanumeric() || ch == '_'
+    ch.is_alphanumeric() || ch == '_' || ch == NO_LINK
 }
 
 /// The first run of letters and digits.

@@ -103,9 +103,13 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         }
     }
     // In Constructed, only what changes decks and collections is read.
+    let asked = !actions.is_empty();
     if let Some(play) = &context.play {
+        let before = reply.text.clone();
         super::play::desk::read(play, &actions, &mut reply);
         limit(&mut reply);
+        let said = reply.text != before;
+        super::plain_words::say_what_came(&mut reply, asked, said);
         return reply;
     }
     super::keyword::fold_updates(context, &mut actions);
@@ -263,6 +267,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
     renames.finish(&mut reply.actions);
     notes.extend(super::set_step::note(context, &reply.actions).map(str::to_owned));
     // A check's warnings follow the answer's text.
+    let said = !notes.is_empty();
     for note in notes {
         if !reply.text.is_empty() {
             reply.text.push_str("\n\n");
@@ -270,6 +275,7 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         reply.text.push_str(&note);
     }
     limit(&mut reply);
+    super::plain_words::say_what_came(&mut reply, asked, said);
     reply
 }
 

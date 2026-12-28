@@ -11,6 +11,7 @@ use anyhow::{bail, ensure};
 use card::SetMeta;
 use card::lint::Lint;
 use card::lint::fix_many::{Fixed, all_lints, fix_many, is_fixable};
+use card::lint::words;
 use serde_json::Value;
 
 use super::review::FieldChange;
@@ -98,14 +99,20 @@ fn shown(found: &[(&Linted, &Lint)], fixable: &[(&Linted, &Lint)], looked: &str,
         files_of(found),
         fixable.len(),
     );
-    let mut kinds: BTreeMap<(usize, &str), Vec<(&Linted, &Lint)>> = BTreeMap::new();
-    for (card, lint) in found {
-        kinds.entry((lint.severity as usize, lint.id)).or_default().push((card, lint));
+    // By kind, whatever its severity here: the gravest first.
+    let mut kinds: Vec<(&str, Vec<(&Linted, &Lint)>)> = Vec::new();
+    let mut sorted = found.to_vec();
+    sorted.sort_by_key(|(_, lint)| lint.severity);
+    for (card, lint) in sorted {
+        match kinds.iter_mut().find(|(id, _)| *id == lint.id) {
+            Some((_, of)) => of.push((card, lint)),
+            None => kinds.push((lint.id, vec![(card, lint)])),
+        }
     }
-    for ((_, id), of) in &kinds {
+    for (id, of) in &kinds {
         let mut names: Vec<String> = of.iter().map(|(card, _)| card.name.clone()).collect();
         names.dedup();
-        let _ = writeln!(out, "- **{id}** ({}): {}", of.len(), some_of(&names, NAMED));
+        let _ = writeln!(out, "- **{}** ({}): {}", words::of(id), of.len(), some_of(&names, NAMED));
         if lines {
             for (card, lint) in of.iter().take(LINES / 4) {
                 let _ = writeln!(out, "  - {}: {}", card.name, lint.message);
@@ -113,6 +120,23 @@ fn shown(found: &[(&Linted, &Lint)], fixable: &[(&Linted, &Lint)], looked: &str,
         }
     }
     out
+}
+
+/// The kinds `asked` for, by their names or in words ("the type lines"); an error
+/// for what is none.
+pub fn ids_of(set: &SetMeta, asked: &[String]) -> anyhow::Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for name in asked {
+        // One of the set's own checks goes by its name.
+        let own = set.checks.checks.iter().find(|check| check.id.eq_ignore_ascii_case(name));
+        let ids: Vec<String> = match own {
+            Some(check) => vec![check.id.to_string()],
+            None => words::kinds(name).into_iter().map(str::to_owned).collect(),
+        };
+        ensure!(!ids.is_empty(), "the app knows no problem called {name}");
+        out.extend(ids.into_iter().filter(|id| !out.contains(id)).collect::<Vec<_>>());
+    }
+    Ok(out)
 }
 
 /// The names in `value`, a list or one; none for "all".
@@ -138,7 +162,7 @@ pub fn parse_action(
     resolve: &dyn Fn(&str) -> anyhow::Result<std::path::PathBuf>,
     said: &mut Vec<String>,
 ) -> anyhow::Result<Option<AgentAction>> {
-    let ids = names(action.get("lints").or_else(|| action.get("lint")));
+    let ids = ids_of(&context.set, &names(action.get("lints").or_else(|| action.get("lint"))))?;
     let asked = names(action.get("cards").or_else(|| action.get("filename")));
     let files: Vec<std::path::PathBuf> = match asked.is_empty() {
         true => card::project::card_files(&context.root),
@@ -199,7 +223,7 @@ pub fn parse_action(
 fn counted(kinds: BTreeMap<&str, usize>) -> String {
     let mut kinds: Vec<(&str, usize)> = kinds.into_iter().collect();
     kinds.sort_by_key(|(id, n)| (std::cmp::Reverse(*n), *id));
-    kinds.iter().map(|(id, n)| format!("{n} {id}")).collect::<Vec<_>>().join(", ")
+    kinds.iter().map(|(id, n)| format!("{} ({n})", words::of(id))).collect::<Vec<_>>().join(", ")
 }
 
 /// Fixes the card at `file`, whose text is `before`: its new text and chip;
@@ -227,12 +251,14 @@ pub fn of_card(root: &Path, set: &SetMeta, text: &str) -> Vec<Lint> {
     all_lints(root, text, set).unwrap_or_default()
 }
 
-/// An id an answer gives that no lint of the set has isn't asked about.
+/// That a kind asked about is one some card has.
 pub fn check_ids(cards: &[Linted], ids: &[String]) -> anyhow::Result<()> {
     let known: BTreeSet<&str> = cards.iter().flat_map(|card| card.lints.iter().map(|lint| lint.id)).collect();
-    if let Some(id) = ids.iter().find(|id| !known.contains(id.as_str())) {
-        ensure!(!known.is_empty(), "No card has {id}, nor any other problem.");
-        bail!("No card has {id}. There are: {}.", known.into_iter().collect::<Vec<_>>().join(", "));
+    if !ids.is_empty() && ids.iter().all(|id| !known.contains(id.as_str())) {
+        let asked: Vec<String> = ids.iter().map(|id| words::of(id)).collect();
+        ensure!(!known.is_empty(), "No card has that problem ({}), nor any other.", asked.join(", "));
+        let known: Vec<String> = known.into_iter().map(words::of).collect();
+        bail!("No card has that problem ({}). There are: {}.", asked.join(", "), known.join("; "));
     }
     Ok(())
 }

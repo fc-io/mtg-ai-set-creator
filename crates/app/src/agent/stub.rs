@@ -604,6 +604,10 @@ fn edit(context: &AgentContext, message: &str) -> Option<AgentReply> {
     if changes.is_empty() {
         return None;
     }
+    // Asked for what it is already.
+    if context.active_card().is_some_and(|(_, now)| now == card) {
+        return Some(AgentReply::text(super::plain_words::SO_ALREADY));
+    }
     Some(AgentReply {
         text: format!("Done: {}.", changes.join(", ")),
         actions: vec![AgentAction::UpdateCard { path, text: card.to_toml() }],

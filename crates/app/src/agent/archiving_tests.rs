@@ -30,11 +30,20 @@ fn answer(context: &AgentContext, action: Value) -> AgentReply {
 }
 
 fn files(reply: &AgentReply) -> Vec<&str> {
-    let steps = reply.actions.iter().map(|action| match action {
-        AgentAction::Step(edit) => edit.step.file(),
+    let step = |action: &AgentAction| match action {
+        AgentAction::Step(edit) => edit.step.clone(),
         other => panic!("{other:?}"),
+    };
+    assert!(reply.actions.iter().all(|action| matches!(step(action), SetStep::Archive { .. })));
+    let steps = reply.actions.iter().filter_map(|action| match action {
+        AgentAction::Step(edit) => Some(&edit.step),
+        _ => None,
     });
-    steps.collect()
+    let files = steps.filter_map(|step| match step {
+        SetStep::Archive { files } => Some(files.iter().map(String::as_str)),
+        _ => None,
+    });
+    files.flatten().collect()
 }
 
 #[test]
@@ -44,15 +53,11 @@ fn cards_pages_and_keywords_are_found_by_file_or_name() {
     let reply = answer(&context, json!({"type": "archive_files", "files": names}));
     assert_eq!(reply.errors, Vec::<String>::new());
     assert_eq!(files(&reply), ["card/card_2.toml", "card/card_3.toml", "lore/places/bog.md", "keywords/swarm.toml"]);
-    let titles: Vec<&str> = reply
-        .actions
-        .iter()
-        .map(|action| match action {
-            AgentAction::Step(edit) => edit.title.as_str(),
-            _ => "",
-        })
-        .collect();
-    assert_eq!(titles, ["Card 2", "Card 3", "The Bog", "Swarm"]);
+    // One row for all of them, which opens to each by its name.
+    let [AgentAction::Step(edit)] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
+    assert_eq!(edit.title, "2 cards, 1 lore page and 1 keyword");
+    let titles: Vec<&str> = edit.changes.iter().map(|change| change.field.as_str()).collect();
+    assert_eq!(titles, ["Card 2", "Card 3", "The Bog (lore page)", "Swarm (keyword)"]);
     for name in
         ["Nope", "../set.toml", "set.toml", "goals.toml", "lore/../set.toml", "keywords/../set.toml", "/etc/hosts"]
     {
@@ -69,7 +74,7 @@ fn more_than_ten_wait_for_a_yes_to_the_question_that_named_them() {
     let asked = answer(&context, action.clone());
     assert!(asked.actions.is_empty() && asked.errors.is_empty(), "{asked:?}");
     assert!(
-        asked.text.contains("Nothing is archived yet: that is 12 files.\n\n- Card 1\n- Card 2\n"),
+        asked.text.contains("Nothing is archived yet: that is 12 cards.\n\n- Card 1\n- Card 2\n"),
         "{}",
         asked.text
     );
@@ -86,6 +91,11 @@ fn more_than_ten_wait_for_a_yes_to_the_question_that_named_them() {
     let yes = answer(&context, json!({"type": "archive_files", "confirmed": true}));
     assert_eq!(files(&yes).len(), 12, "{yes:?}");
     crate::agent::tools::tests::assert_for_a_person(&asked.text);
+    // Its verb is no link, whatever page is called Archive.
+    let mut links = crate::agent::card_links::LinkNames::default();
+    links.add_for_test("Archive", "lore/archive.md");
+    let linked = crate::agent::card_links::linkify(&asked.text, &links);
+    assert!(!linked.contains("mtg-open:"), "{linked}");
     // The yes was to those files, no others.
     let others: Vec<String> = (2..=13).map(|n| format!("card_{n}.toml")).collect();
     assert!(answer(&context, json!({"type": "archive_files", "files": others, "confirmed": true})).actions.is_empty());
@@ -101,7 +111,7 @@ fn several_actions_count_together_and_a_whole_set_is_refused() {
     };
     let both = json!({"actions": [part(1, 6), part(7, 12)]});
     let reply = parse_reply(&context, &format!("Done.\n```actions\n{both}\n```"));
-    assert!(reply.actions.is_empty() && reply.text.contains("that is 12 files"), "{reply:?}");
+    assert!(reply.actions.is_empty() && reply.text.contains("that is 12 cards"), "{reply:?}");
     let all = answer(&context, part(1, 15));
     assert!(all.actions.is_empty() && all.errors[0].contains("every card of the set"), "{all:?}");
 }

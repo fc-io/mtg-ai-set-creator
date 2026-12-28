@@ -19,6 +19,7 @@ pub mod fix_many;
 mod rename_key;
 mod rules;
 mod translated;
+pub mod words;
 pub(crate) use rules::KEYWORD_ORDER;
 pub(crate) use rules::reserved_type;
 pub mod type_reminder;

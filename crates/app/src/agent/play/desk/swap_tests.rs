@@ -101,7 +101,7 @@ fn a_swap_is_suggested_by_role_within_the_format() {
     assert!(text.contains("Also in: Rush in ALP + BET, Wyrms in Big."), "{text}");
     let shown = suggestions(&play, "Burn", "ALP:bolt", false, 10, For::Person).unwrap();
     assert!(
-        shown.starts_with("Looked in ALP + BET for red cards that do the same as Bolt of Alpha (removal)."),
+        shown.starts_with("Looked in ALP + BET for red cards that do the same as Bolt of Alpha (role: removal)."),
         "{shown}"
     );
     assert!(shown.contains("**These could take its place:**\n\n- **Bolt of Beta** {1}{R}: removal"), "{shown}");

@@ -60,12 +60,6 @@ impl Side {
         self.sum(|_| true)
     }
 
-    /// "31 (24%)".
-    fn part(&self, n: f32) -> String {
-        let share = if self.size() > 0. { n / self.size() * 100. } else { 0. };
-        format!("{n:.0} ({share:.0}%)")
-    }
-
     /// The mean of what `value` gives of the samples, those it gives nothing
     /// of left out.
     fn mean(&self, value: impl Fn(&Sample) -> Option<f32>) -> String {
@@ -84,50 +78,104 @@ fn number(stat: Option<Stat>) -> Option<f32> {
     stat.and_then(Stat::fixed).map(|n| n as f32)
 }
 
-/// The sides as a Markdown table, a column each.
-pub fn table(sides: &[Side]) -> String {
-    let mut out = String::new();
-    let mut row = |label: &str, cell: &dyn Fn(&Side) -> String| {
-        let cells: Vec<String> = sides.iter().map(cell).collect();
-        let _ = writeln!(out, "| {label} | {} |", cells.join(" | "));
+/// A row of cards: how many each side has of it, and of how many.
+struct Share {
+    label: String,
+    counts: Vec<f32>,
+    of: Vec<f32>,
+}
+
+impl Share {
+    fn percent(&self, side: usize) -> f32 {
+        if self.of[side] > 0. { self.counts[side] / self.of[side] * 100. } else { 0. }
+    }
+
+    /// How far the first side, the open set, is from the others at the most, in
+    /// points of its share.
+    fn apart(&self) -> f32 {
+        (0..self.counts.len()).map(|side| (self.percent(side) - self.percent(0)).abs()).fold(0., f32::max)
+    }
+}
+
+/// The sides whose cards' text isn't known, so that what cards do can't be
+/// compared with them.
+pub fn without_text(sides: &[Side]) -> Vec<&str> {
+    sides.iter().filter(|side| side.roles.is_none()).map(|side| side.name.as_str()).collect()
+}
+
+/// Every share the sides can be compared by, those they differ most in first;
+/// what none has any of is left out, and what cards do when a side's text isn't
+/// known.
+fn shares(sides: &[Side]) -> Vec<Share> {
+    let mut out: Vec<Share> = Vec::new();
+    let all: Vec<f32> = sides.iter().map(Side::size).collect();
+    let mut share = |label: String, count: &dyn Fn(&Side) -> f32| {
+        out.push(Share { label, counts: sides.iter().map(count).collect(), of: all.clone() });
     };
-    row("", &|side| side.name.clone());
-    row("---", &|_| "---".into());
-    row("Cards", &|side| format!("{:.0}", side.size()));
     let rarities = [
-        ("Common", Rarity::Common),
-        ("Uncommon", Rarity::Uncommon),
-        ("Rare", Rarity::Rare),
-        ("Mythic", Rarity::Mythic),
+        ("Commons", Rarity::Common),
+        ("Uncommons", Rarity::Uncommon),
+        ("Rares", Rarity::Rare),
+        ("Mythics", Rarity::Mythic),
     ];
     for (label, rarity) in rarities {
-        row(label, &|side| side.part(side.sum(|s| s.rarity == rarity)));
+        share(label.into(), &|side| side.sum(|s| s.rarity == rarity));
     }
-    for group in ColorGroup::ALL {
-        row(group.label(), &|side| side.part(side.sum(|s| s.group == group)));
+    for group in ColorGroup::ALL.into_iter().filter(|group| *group != ColorGroup::Land) {
+        share(format!("{} cards", group.label()), &|side| side.sum(|s| s.group == group));
     }
     for kind in CardType::ALL {
-        row(kind.label(), &|side| side.part(side.sum(|s| s.types.contains(&kind))));
+        let label = match kind {
+            CardType::Sorcery => "Sorceries".to_owned(),
+            CardType::Other => "Other types".to_owned(),
+            kind => format!("{}s", kind.label()),
+        };
+        share(label, &|side| side.sum(|s| s.types.contains(&kind)));
     }
-    row("Creatures among commons", &|side| {
-        let commons = side.sum(|s| s.rarity == Rarity::Common);
-        let creatures = side.sum(|s| s.rarity == Rarity::Common && s.is_creature());
-        if commons > 0. { format!("{creatures:.0} ({:.0}%)", creatures / commons * 100.) } else { "none".into() }
-    });
-    row("Mean mana value of spells", &|side| side.mean(|s| (!s.is_land()).then_some(s.mana_value as f32)));
     for value in 0..=CURVE_MAX {
-        let label = format!("Spells of mana value {value}{}", if value == CURVE_MAX { "+" } else { "" });
-        row(&label, &|side| side.part(side.sum(|s| !s.is_land() && creatures::mv_column(s) == value)));
+        let label = format!("Mana value {value}{}", if value == CURVE_MAX { "+" } else { "" });
+        share(label, &|side| side.sum(|s| !s.is_land() && creatures::mv_column(s) == value));
     }
-    row("Mean power / toughness", &|side| {
-        let creature = |s: &Sample, stat: Option<Stat>| s.is_creature().then(|| number(stat)).flatten();
-        format!("{} / {}", side.mean(|s| creature(s, s.power)), side.mean(|s| creature(s, s.toughness)))
-    });
-    if sides.iter().any(|side| side.roles.is_some()) {
+    if without_text(sides).is_empty() {
         for (ix, role) in Role::ALL.into_iter().enumerate() {
-            let label = format!("Cards with {}", role.label());
-            row(&label, &|side| side.roles.as_ref().map_or("not known".into(), |roles| side.part(roles[ix].1)));
+            share(role.cards().to_owned(), &|side| side.roles.as_ref().map_or(0., |roles| roles[ix].1));
         }
+    }
+    let common = |s: &Sample| s.rarity == Rarity::Common;
+    out.push(Share {
+        label: "Creatures among commons".into(),
+        counts: sides.iter().map(|side| side.sum(|s| common(s) && s.is_creature())).collect(),
+        of: sides.iter().map(|side| side.sum(common)).collect(),
+    });
+    out.retain(|share| share.counts.iter().any(|n| *n > 0.));
+    out.sort_by(|a, b| b.apart().total_cmp(&a.apart()));
+    out
+}
+
+/// The sides as a Markdown table, a column each: their sizes and averages, then
+/// the shares they differ most in first, `most` of them. `label` writes each
+/// row's name.
+pub fn table(sides: &[Side], most: usize, label: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::new();
+    let mut row = |name: &str, cells: Vec<String>| {
+        let name = if name.is_empty() || name == "---" { name.to_owned() } else { label(name) };
+        let _ = writeln!(out, "| {name} | {} |", cells.join(" | "));
+    };
+    let of = |cell: &dyn Fn(&Side) -> String| sides.iter().map(cell).collect::<Vec<_>>();
+    row("", of(&|side| side.name.clone()));
+    row("---", of(&|_| "---".into()));
+    row("Cards", of(&|side| format!("{:.0}", side.size())));
+    row("Average mana value", of(&|side| side.mean(|s| (!s.is_land()).then_some(s.mana_value as f32))));
+    row(
+        "Average creature",
+        of(&|side| {
+            let creature = |s: &Sample, stat: Option<Stat>| s.is_creature().then(|| number(stat)).flatten();
+            format!("{} / {}", side.mean(|s| creature(s, s.power)), side.mean(|s| creature(s, s.toughness)))
+        }),
+    );
+    for share in shares(sides).into_iter().take(most) {
+        let cell = |side: usize| format!("{:.0} ({:.0}%)", share.counts[side], share.percent(side));
+        row(&share.label, (0..sides.len()).map(cell).collect());
     }
     out
 }
@@ -147,33 +195,67 @@ mod tests {
         card
     }
 
-    #[test]
-    fn a_set_and_a_real_one_side_by_side() {
-        let cards = [
+    fn mine() -> Vec<Card> {
+        vec![
             card("Shock", "{R}", "Instant", "Shock deals 2 damage to any target."),
             card("Bear", "{1}{G}", "Creature — Bear", ""),
             card("Wurm", "{6}{G}{G}", "Creature — Wurm", "Trample"),
             card("Grove", "", "Land", "{T}: Add {G}."),
             card("Forest", "", "Basic Land — Forest", ""),
             card("Elf", "", "Token Creature — Elf", ""),
-        ];
+        ]
+    }
+
+    fn whole(sides: &[Side]) -> String {
+        table(sides, usize::MAX, &str::to_owned)
+    }
+
+    #[test]
+    fn a_set_and_a_real_one_side_by_side_the_greatest_differences_first() {
         let zendikar = Side::of_preset(presets::find("zendikar").unwrap());
-        let text = table(&[Side::of_cards("Mine", &cards), zendikar]);
+        let sides = [Side::of_cards("Mine", &mine()), zendikar];
+        let text = whole(&sides);
         assert!(text.starts_with("|  | Mine | Zendikar (ZEN) |\n| --- | --- | --- |\n| Cards | 4 | 229 |\n"), "{text}");
-        assert!(text.contains("| Common | 4 (100%) | "), "{text}");
-        assert!(text.contains("| Creatures among commons | 2 (50%) | "), "{text}");
-        assert!(text.contains("| Mean mana value of spells | 3.67 | "), "{text}");
-        assert!(text.contains("| Spells of mana value 7+ | 1 (25%) | "), "{text}");
-        assert!(text.contains("| Mean power / toughness | 2.00 / 3.00 | "), "{text}");
-        assert!(text.contains("| Cards with removal | 1 (25%) | not known |"), "{text}");
+        assert!(
+            text.contains("| Average mana value | 3.67 | ") && text.contains("| Average creature | 2.00 / 3.00 | "),
+            "{text}"
+        );
+        assert!(
+            text.contains("| Commons | 4 (100%) | ") && text.contains("| Creatures among commons | 2 (50%) | "),
+            "{text}"
+        );
+        assert!(text.contains("| Mana value 7+ | 1 (25%) | "), "{text}");
+        let apart = |line: &str| {
+            let shares: Vec<f32> =
+                line.split('(').skip(1).filter_map(|part| part.split('%').next()?.parse().ok()).collect();
+            (shares.len() == 2).then(|| (shares[0] - shares[1]).abs())
+        };
+        let apart: Vec<f32> = text.lines().skip(5).filter_map(apart).collect();
+        assert!(apart.len() > 10 && apart.windows(2).all(|pair| pair[0] >= pair[1] - 1.), "{apart:?}");
+        // What isn't known of a side isn't a row.
+        assert_eq!(without_text(&sides), ["Zendikar (ZEN)"]);
+        assert!(!text.contains("Removal") && !text.contains("known"), "{text}");
+        assert_eq!(table(&sides, 3, &str::to_owned).lines().count(), 8);
+    }
+
+    #[test]
+    fn what_cards_do_is_compared_when_both_texts_are_known() {
+        let both =
+            [Side::of_cards("Mine", &mine()), Side::of_cards("Yours", &[card("Bear", "{1}{G}", "Creature", "")])];
+        assert!(without_text(&both).is_empty());
+        let text = whole(&both);
+        assert!(
+            text.contains("| Removal | 1 (25%) | 0 (0%) |")
+                && text.contains("| Evasive creatures | 1 (25%) | 0 (0%) |"),
+            "{text}"
+        );
+        assert!(!text.contains("Counterspells"), "neither has one: {text}");
     }
 
     #[test]
     fn an_empty_set_has_no_shares() {
-        let text = table(&[Side::of_cards("Mine", &[])]);
-        assert!(
-            text.contains("| Common | 0 (0%) |") && text.contains("| Mean mana value of spells | none |"),
-            "{text}"
-        );
+        let text = whole(&[Side::of_cards("Mine", &[])]);
+        assert_eq!(text.lines().count(), 5, "{text}");
+        assert!(text.contains("| Average mana value | none |"), "{text}");
     }
 }

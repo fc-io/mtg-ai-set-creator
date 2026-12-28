@@ -46,6 +46,17 @@ fn answer(context: &AgentContext, action: Value) -> AgentReply {
     parse_reply(context, &format!("Done.\n```actions\n{}\n```", json!({ "actions": [action] })))
 }
 
+/// The text of the version an answer brings back.
+fn restored(reply: &AgentReply) -> String {
+    match reply.actions.as_slice() {
+        [AgentAction::Step(edit)] => match &edit.step {
+            SetStep::Write { text, restored: true, .. } => text.clone(),
+            step => panic!("{step:?}"),
+        },
+        actions => panic!("{actions:?}"),
+    }
+}
+
 #[test]
 fn a_change_is_explained_with_who_why_and_what_one_answers_saves_together() {
     let (_dir, context) = set();
@@ -75,11 +86,11 @@ fn a_version_comes_back_as_a_change_like_any_other() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), card_text("{R}", 1));
     assert_eq!(history.file_count("card/bolt.toml").unwrap(), 4, "nothing left the history");
     let previous = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": "previous"}));
-    let [AgentAction::UpdateCard { text, .. }] = previous.actions.as_slice() else { panic!("{previous:?}") };
+    let text = &restored(&previous);
     assert_eq!(*text, card_text("{1}{R}", 2));
     // By the number a person is told: the first is 1.
     let first = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": "1"}));
-    let [AgentAction::UpdateCard { text, .. }] = first.actions.as_slice() else { panic!("{first:?}") };
+    let text = &restored(&first);
     assert_eq!(*text, card_text("{R}", 1));
     let newest = history.file_log("card/bolt.toml", 0, 1).unwrap().pop().unwrap().id;
     let same = answer(&context, json!({"type": "restore_version", "filename": "bolt.toml", "version": newest}));
@@ -100,4 +111,22 @@ fn what_isnt_there_is_said() {
         assert!(reply.actions.is_empty() && reply.errors.len() == 1, "{file} {version}: {reply:?}");
         assert!(reply.errors[0].contains(why), "{}", reply.errors[0]);
     }
+}
+
+/// The number is the set's order's: the one the card has now stays, so none
+/// is given twice.
+#[test]
+fn a_restored_card_keeps_the_number_it_has_now() {
+    let old = "name = \"Bolt\" # its name\ncollector_number = \"007\"\npower = \"1\"\n";
+    assert_eq!(numbered_as(old, "name = \"Bolt\"\ncollector_number = \"005\"\n"), old.replace("007", "005"));
+    assert_eq!(numbered_as(old, "name = \"Bolt\"\n"), old.replace("collector_number = \"007\"\n", ""));
+    let without = "name = \"Bolt\"\n";
+    assert_eq!(numbered_as(without, "collector_number = \"005\"\n"), "name = \"Bolt\"\ncollector_number = \"005\"\n");
+}
+
+/// What comes out of the archive isn't checked for faults to repair either.
+#[test]
+fn a_file_out_of_the_archive_is_left_as_it_is() {
+    let chip = crate::agent::Applied::new("Restored", PathBuf::from("/set/card/bolt.toml"));
+    assert!(crate::agent::check::written(&[chip]).is_empty());
 }

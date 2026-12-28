@@ -120,8 +120,17 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             super::set_step::SetStep::Comment { file, text } => {
                 out.applied.push(super::set_step::write_comment(root, &file, &text)?)
             }
-            super::set_step::SetStep::Archive { file } => {
-                out.applied.push(super::set_step::archive(root, &file, &Default::default())?.0)
+            super::set_step::SetStep::Write { file, text, .. } => {
+                let path = root.join(&file);
+                let before = card::platform::read_text_to_change(&path)?;
+                files::atomic_write(&path, &text)?;
+                let changes = super::set_step::changed(&file, before.as_deref().unwrap_or_default(), &text);
+                out.applied.push(super::set_step::written(root, &file, before, text, changes));
+            }
+            super::set_step::SetStep::Archive { files: gone } => {
+                for file in gone {
+                    out.applied.push(super::set_step::archive(root, &file, &Default::default())?.0);
+                }
             }
             super::set_step::SetStep::FixLints { files: cards, lints } => {
                 let set = files::load_set(root)?;

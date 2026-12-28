@@ -190,6 +190,21 @@ impl ReviewItem {
         deck.unwrap_or_else(|| self.kind.label())
     }
 
+    /// Whether it is a step on the set ([`super::set_step`]), called by name.
+    pub fn is_step(&self) -> bool {
+        self.actions.iter().any(|action| matches!(action, ReviewAction::Step { .. }))
+    }
+
+    /// The file it puts back as an earlier version had it, if it does.
+    pub fn restores(&self) -> Option<&str> {
+        self.actions.iter().find_map(|action| match action {
+            ReviewAction::Step { step: super::set_step::SetStep::Write { file, restored: true, .. } } => {
+                Some(file.as_str())
+            }
+            _ => None,
+        })
+    }
+
     /// The rename the item makes, `(from, to)` relative to the set.
     pub fn rename(&self) -> Option<(&str, &str)> {
         self.actions.iter().find_map(|action| match action {

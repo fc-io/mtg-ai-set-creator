@@ -29,9 +29,11 @@ fn look_up(context: &AgentContext, tool: &str, args: Value) -> AgentReply {
     AgentReply::text(answer.unwrap_or_else(|err| format!("{err:#}")))
 }
 
-/// `list` as a model's actions, after `said`.
+/// `list` as a model's actions, after `said`, which goes when they weren't all
+/// made.
 fn act(context: &AgentContext, said: &str, list: Vec<Value>) -> AgentReply {
-    actions::parse_reply(context, &format!("{said}\n```actions\n{}\n```", json!({ "actions": list })))
+    let answer = format!("{said}\n```actions\n{}\n```", json!({ "actions": list }));
+    super::plain_words::honest(actions::parse_reply(context, &answer), said)
 }
 
 /// The answer to `message`, when it is one of these.
@@ -56,12 +58,7 @@ fn history(context: &AgentContext, text: &str) -> Option<AgentReply> {
         return Some(look_up(context, "read_history", json!({})));
     }
     let action = json!({"type": "restore_version", "filename": open_card(context)?, "version": version(&bare)?});
-    let mut reply = act(context, "Done.", vec![action]);
-    if reply.actions.is_empty()
-        && let Some(said) = reply.text.strip_prefix("Done.\n\n")
-    {
-        reply.text = said.to_owned();
-    }
+    let reply = act(context, "Done.", vec![action]);
     Some(reply)
 }
 
@@ -102,12 +99,7 @@ fn archive(context: &AgentContext, text: &str) -> Option<AgentReply> {
             .map(|name| name.trim().to_owned())
             .collect(),
     };
-    let mut reply = act(context, "Archived.", vec![json!({"type": "archive_files", "files": files})]);
-    if reply.actions.is_empty()
-        && let Some(rest) = reply.text.strip_prefix("Archived.")
-    {
-        reply.text = rest.trim().to_owned();
-    }
+    let reply = act(context, "Archived.", vec![json!({"type": "archive_files", "files": files})]);
     Some(reply)
 }
 
@@ -168,7 +160,10 @@ fn lints(context: &AgentContext, text: &str) -> Option<AgentReply> {
     if ["list the lints", "list all lints", "what are the lint errors", "visa alla lintfel"].contains(&bare.as_str()) {
         return Some(look_up(context, "list_lints", json!({})));
     }
-    let is_kind = |word: &str| word.contains('-') && word.chars().all(|c| c.is_ascii_lowercase() || c == '-');
+    // By the lint's name or in words: "the type lines".
+    let is_kind = |words: &str| {
+        !card::lint::words::kinds(words).is_empty() || context.set.checks.checks.iter().any(|check| check.id == words)
+    };
     if let Some(kind) = after(&bare, &["list "]).filter(|kind| is_kind(kind)) {
         return Some(look_up(context, "list_lints", json!({"kinds": [kind]})));
     }
@@ -179,13 +174,7 @@ fn lints(context: &AgentContext, text: &str) -> Option<AgentReply> {
     };
     let every = ["the lints", "all lints", "every lint", "alla lintfel", "lintfelen"].contains(&what);
     let kinds = if every { Vec::new() } else { vec![Some(what).filter(|what| is_kind(what))?] };
-    let mut reply = act(context, "Done.", vec![json!({"type": "fix_lints", "lints": kinds, "cards": cards})]);
-    // Nothing was: the app says why.
-    if reply.actions.is_empty()
-        && let Some(said) = reply.text.strip_prefix("Done.\n\n")
-    {
-        reply.text = said.to_owned();
-    }
+    let reply = act(context, "Done.", vec![json!({"type": "fix_lints", "lints": kinds, "cards": cards})]);
     Some(reply)
 }
 

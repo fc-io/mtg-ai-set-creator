@@ -26,10 +26,14 @@ fn answer(context: &AgentContext, actions: Value) -> AgentReply {
 /// The answer's one change: its lines, once written.
 fn written(root: &Path, reply: &AgentReply) -> Vec<String> {
     assert_eq!(reply.errors, Vec::<String>::new());
-    let [AgentAction::PrintFiles(change)] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
+    let [AgentAction::Step(edit)] = reply.actions.as_slice() else { panic!("{:?}", reply.actions) };
     let out = crate::agent::apply_files::apply(root, reply.actions.clone());
     assert!(out.failed.is_empty(), "{:?}", out.failed);
-    change.summary.clone()
+    let some = |value: &Option<String>| value.clone().unwrap_or_else(|| "none".into());
+    edit.changes
+        .iter()
+        .map(|change| format!("{}: {} → {}", change.field, some(&change.before), some(&change.after)))
+        .collect()
 }
 
 fn read(root: &Path, file: &str) -> String {
@@ -40,21 +44,21 @@ fn read(root: &Path, file: &str) -> String {
 fn goals_are_set_one_by_one_and_the_rest_stays() {
     let (_dir, context) = set();
     let before = card::goals::load(&context.root).unwrap().unwrap().resolve();
-    let action = json!([{"type": "set_goals", "rarities": {"common": 101}, "types": {"creature": 120},
-        "curve": {"2": 50}, "creature_share": "55%", "colors": {"white": 40}}]);
+    let action = json!([{"type": "set_goals", "rarities": {"common": 77}, "types": {"creature": 120},
+        "curve": {"2": 50}, "creature_share": "61%", "colors": {"white": 40}}]);
     let lines = written(&context.root, &answer(&context, action));
-    assert!(lines.contains(&format!("common: {} → 101", before.rarities[0])), "{lines:?}");
+    assert!(lines.contains(&format!("common: {} → 77", before.rarities[0])), "{lines:?}");
     assert_eq!(lines.len(), 5);
     let text = read(&context.root, "goals.toml");
     assert!(text.starts_with("# Ours\npreset = \"zendikar\"\n"), "{text}");
     let goals = card::goals::from_toml(&text).unwrap().resolve();
-    assert_eq!((goals.rarities[0], goals.rarities[1]), (101, before.rarities[1]));
+    assert_eq!((goals.rarities[0], goals.rarities[1]), (77, before.rarities[1]));
     assert_eq!((goals.types[0], goals.curve[2], goals.colors[0]), (120, 50, 40));
-    assert_eq!((goals.creature_share * 100.).round(), 55.);
+    assert_eq!((goals.creature_share * 100.).round(), 61.);
     // Back to what they are based on.
     let back = json!([{"type": "set_goals", "reset": ["common", "curve"]}]);
     let lines = written(&context.root, &answer(&context, back));
-    assert!(lines[0].starts_with("common: back to Zendikar's, "), "{lines:?}");
+    assert!(lines[0].starts_with("common: 77 → ") && lines[0].ends_with("(as Zendikar)"), "{lines:?}");
     let goals = card::goals::from_toml(&read(&context.root, "goals.toml")).unwrap().resolve();
     assert_eq!((goals.rarities[0], goals.curve[2]), (before.rarities[0], before.curve[2]));
 }
@@ -64,7 +68,7 @@ fn goals_can_be_based_on_another_set_and_changed_in_the_same_answer() {
     let (_dir, context) = set();
     let actions = json!([{"type": "set_goals", "preset": "Bloomburrow"}, {"type": "set_goals", "size": 200}]);
     let lines = written(&context.root, &answer(&context, actions));
-    assert!(lines[0].starts_with("based on Bloomburrow (") && lines[0].ends_with("before on Zendikar"), "{lines:?}");
+    assert!(lines[0].starts_with("based on: Zendikar → Bloomburrow ("), "{lines:?}");
     assert!(lines[1].ends_with(" → 200"), "{lines:?}");
     let goals = card::goals::from_toml(&read(&context.root, "goals.toml")).unwrap().resolve();
     assert_eq!((goals.preset.name.as_str(), goals.size), ("Bloomburrow", 200));
@@ -91,7 +95,9 @@ fn settings_change_their_lines_and_archetypes_come_and_go() {
     let action = json!([{"type": "update_set", "description": "Gothic tales.", "name": "Dusk",
         "archetypes": [{"pair": "ur", "name": "Spells"}, {"pair": "UW", "description": "Evade."}]}]);
     let lines = written(&context.root, &answer(&context, action));
-    assert!(lines.contains(&"name: Test → Dusk".to_owned()) && lines.contains(&"archetype UR added".to_owned()));
+    assert!(
+        lines.contains(&"name: Test → Dusk".to_owned()) && lines.contains(&"archetype UR: none → added".to_owned())
+    );
     let text = read(&context.root, "set.toml");
     assert!(text.starts_with("# Mine\nname = \"Dusk\" # its name\ncode = \"TST\"\n"), "{text}");
     let set = card::project::load_set(&context.root).unwrap();
@@ -99,7 +105,7 @@ fn settings_change_their_lines_and_archetypes_come_and_go() {
         set.archetypes.iter().map(|a| (a.pair.as_str(), a.name.as_str(), a.description.as_str())).collect();
     assert_eq!(archetypes, [("WU", "Fliers", "Evade."), ("UR", "Spells", "")]);
     let gone = json!([{"type": "update_set", "remove_archetypes": ["WU"]}]);
-    assert_eq!(written(&context.root, &answer(&context, gone)), ["archetype WU removed"]);
+    assert_eq!(written(&context.root, &answer(&context, gone)), ["archetype WU: in the set → removed"]);
     assert_eq!(card::project::load_set(&context.root).unwrap().archetypes.len(), 1);
 }
 
@@ -115,7 +121,7 @@ fn what_reaches_further_is_said_and_what_isnt_a_setting_refused() {
         (json!({"type": "update_set", "art_style": "nope"}), "no art style nope"),
         (json!({"type": "update_set", "archetypes": [{"pair": "XY"}]}), "isn't a pair"),
         (json!({"type": "update_set", "remove_archetypes": ["BR"]}), "no archetype BR"),
-        (json!({"type": "update_set"}), "nothing to change"),
+        (json!({"type": "update_set"}), "it doesn't say what to change"),
         (json!({"type": "set_goals", "rarities": {"epic": 3}}), "no rarity epic"),
         (json!({"type": "set_goals", "size": 5000}), "size is 1 to 1000"),
         (json!({"type": "set_goals", "curve": {"9": 3}}), "0 to 7"),

@@ -303,7 +303,7 @@ pub fn suggestions(
             // What was looked for, so that finding none says something.
             let like = match roles::of(old).as_slice() {
                 [] => format!("cost about as much as {}", called(play, &pool, &old_key)),
-                roles => format!("do the same as {} ({})", called(play, &pool, &old_key), labels(roles)),
+                roles => format!("do the same as {} (role: {})", called(play, &pool, &old_key), labels(roles)),
             };
             let colors = if colors.is_empty() { "colorless".to_owned() } else { colors.join(" or ") };
             let cheaper = if cheaper { ", for less mana" } else { "" };

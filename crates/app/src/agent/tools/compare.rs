@@ -3,19 +3,23 @@
 //! the app comes with (`card::presets`), and the person's other sets, Magic's
 //! own that they have added among them.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{bail, ensure};
 use card::Card;
-use card::compare::side::{Side, table};
+use card::compare::side::{Side, table, without_text};
 use serde_json::{Value, json};
 
 use super::For;
 use super::server::MakeTool;
+use crate::agent::card_links::NO_LINK;
 use crate::agent::other_sets::{self, OtherSet};
 
 /// The most sets beside the open one.
 const MOST: usize = 4;
+/// The rows of shares a person is shown.
+const SHOWN: usize = 12;
 
 /// The sets that come with the app, by name.
 fn built_in() -> impl Iterator<Item = &'static card::presets::Preset> {
@@ -23,13 +27,12 @@ fn built_in() -> impl Iterator<Item = &'static card::presets::Preset> {
 }
 
 pub(super) fn sets(root: &Path, name: &str, cards: &[&Card], args: &Value, reader: For) -> anyhow::Result<String> {
-    let text = beside(name, cards, &super::names(args.get("with")), &other_sets::discover(root))?;
-    Ok(if reader == For::Person { shortened(&text) } else { text })
+    beside(name, cards, &super::names(args.get("with")), &other_sets::discover(root), reader)
 }
 
 /// The set `name` of `cards` beside those called `with`, of the app's own and
 /// `others`.
-fn beside(name: &str, cards: &[&Card], with: &[String], others: &[OtherSet]) -> anyhow::Result<String> {
+fn beside(name: &str, cards: &[&Card], with: &[String], others: &[OtherSet], reader: For) -> anyhow::Result<String> {
     let known = || {
         let own = built_in().map(|preset| preset.name.clone());
         own.chain(others.iter().map(|set| set.name.clone())).collect::<Vec<_>>().join(", ")
@@ -54,10 +57,19 @@ fn beside(name: &str, cards: &[&Card], with: &[String], others: &[OtherSet]) -> 
     }
     let mut out = String::new();
     if sides.len() > 1 {
-        out = format!(
-            "Counted by the app; a share is of that set's own cards, basic lands and tokens left out.\n\n{}",
-            table(&sides)
-        );
+        let person = reader == For::Person;
+        // A row's name is no card, whatever cards are called ("Counterspells").
+        let label = |label: &str| if person { format!("{NO_LINK}{label}") } else { label.to_owned() };
+        out = table(&sides, if person { SHOWN } else { usize::MAX }, &label);
+        out.push_str("\nThe greatest differences first; shares are of each set's own cards.");
+        let unknown = without_text(&sides);
+        if !unknown.is_empty() {
+            let _ = write!(
+                out,
+                " The app has no card texts of {}, so removal, card draw and the like aren't compared.",
+                unknown.join(" and ")
+            );
+        }
     }
     if !missing.is_empty() {
         out = format!(
@@ -68,17 +80,6 @@ fn beside(name: &str, cards: &[&Card], with: &[String], others: &[OtherSet]) -> 
         );
     }
     Ok(out.trim().to_owned())
-}
-
-/// The comparison `text` for a person: without the rows no set has any of, or
-/// none is known in.
-fn shortened(text: &str) -> String {
-    let empty = |line: &&str| {
-        let cells: Vec<&str> = line.trim_matches('|').split('|').skip(1).map(str::trim).collect();
-        let none = |cell: &&str| cell.starts_with("0 (") || *cell == "not known";
-        line.starts_with('|') && !cells.is_empty() && cells.iter().all(none)
-    };
-    text.lines().filter(|line| !empty(line)).collect::<Vec<_>>().join("\n")
 }
 
 pub(super) fn tool(tool: &MakeTool) -> Value {
@@ -109,7 +110,7 @@ mod tests {
     fn ask(with: &[&str], others: &[OtherSet]) -> anyhow::Result<String> {
         let cards = cards();
         let with: Vec<String> = with.iter().map(|name| name.to_string()).collect();
-        beside("Mine", &cards.iter().collect::<Vec<_>>(), &with, others)
+        beside("Mine", &cards.iter().collect::<Vec<_>>(), &with, others, For::Model)
     }
 
     #[test]
@@ -117,7 +118,11 @@ mod tests {
         let text = ask(&["Zendikar", "blb", "Alara"], &[]).unwrap();
         assert!(text.contains("Alara isn't on this computer") && text.contains("File ▸ Add Magic Set…"), "{text}");
         assert!(text.contains("|  | Mine | Zendikar (ZEN) | Bloomburrow (BLB) |"), "{text}");
-        assert!(text.contains("| Cards with removal | 1 (50%) | not known | not known |"), "{text}");
+        assert!(
+            text.contains("The app has no card texts of Zendikar (ZEN) and Bloomburrow (BLB), so removal"),
+            "{text}"
+        );
+        assert!(!text.contains("not known") && !text.contains("| Removal"), "{text}");
         let none = ask(&["Alara"], &[]).unwrap();
         assert!(!none.contains("| Cards |") && none.contains("There are: ") && none.contains("Zendikar"), "{none}");
         assert!(ask(&[], &[]).unwrap_err().to_string().contains("Bloomburrow"));
@@ -134,9 +139,6 @@ mod tests {
         }
         let others = [OtherSet::read(dir.path()).unwrap()];
         let text = ask(&["zen"], &others).unwrap();
-        assert!(
-            text.contains("|  | Mine | Zendikar |") && text.contains("| Cards with removal | 1 (50%) | 1 (50%) |"),
-            "{text}"
-        );
+        assert!(text.contains("|  | Mine | Zendikar |") && text.contains("| Removal | 1 (50%) | 1 (50%) |"), "{text}");
     }
 }
