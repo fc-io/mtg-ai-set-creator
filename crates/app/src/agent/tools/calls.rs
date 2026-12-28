@@ -88,7 +88,8 @@ impl Set {
     /// The set at `root` as it is now: a card file whose stamp is the one
     /// the last call read isn't read again.
     fn load(root: &Path) -> anyhow::Result<Set> {
-        let root = root.canonicalize().with_context(|| format!("the set folder {} isn't there", root.display()))?;
+        let root = card::platform::canonical(root)
+            .with_context(|| format!("the set folder {} isn't there", root.display()))?;
         let meta = card::project::load_set(&root)?;
         let mut kept = KEPT.lock().ok().and_then(|mut kept| kept.remove(&root)).unwrap_or_default();
         let mut now = Kept::new();
@@ -100,7 +101,7 @@ impl Set {
             let within = match (link.file_type().is_symlink(), path.parent(), path.file_name()) {
                 (false, Some(dir), Some(name)) => real_dirs
                     .entry(dir.to_path_buf())
-                    .or_insert_with(|| dir.canonicalize().ok())
+                    .or_insert_with(|| card::platform::canonical(dir).ok())
                     .as_ref()
                     .is_some_and(|real| real.join(name).starts_with(&root)),
                 _ => inside(&root, &path),
@@ -216,7 +217,7 @@ fn inode(meta: &std::fs::Metadata) -> u64 {
 }
 
 fn inside(root: &Path, path: &Path) -> bool {
-    path.canonicalize().is_ok_and(|real| real.starts_with(root))
+    card::platform::canonical(path).is_ok_and(|real| real.starts_with(root))
 }
 
 /// [`told`] the model: runs tool `name` with `args` in `scope`: its text answer, or

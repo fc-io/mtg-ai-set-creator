@@ -164,6 +164,7 @@ fn choices_file(state: &Path) -> Option<PathBuf> {
     let dir = TEST_CHOICES_DIR.with(|dir| dir.borrow().clone());
     #[cfg(not(test))]
     let dir = CHOICES_DIR.get().and_then(|dir| dir());
+    // verbatim-ok: only hashed, and as earlier versions of the app did.
     let state = state.canonicalize().unwrap_or_else(|_| state.to_path_buf());
     Some(dir?.join(hex(&digest(state.to_string_lossy().as_bytes()))))
 }

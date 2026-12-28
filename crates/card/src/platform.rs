@@ -39,7 +39,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// `/` as a separator (so `root.join("card/x.toml")` would name nothing),
 /// and git, `cmd` and people don't expect it.
 pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
-    dunce::canonicalize(path)
+    dunce::canonicalize(path) // verbatim-ok: the one place
 }
 
 /// The regular file at `path` (links followed), opened to read; never

@@ -87,7 +87,7 @@ pub fn share(history: &Arc<Mutex<History>>) {
 /// ([`share`]).
 pub fn shared(root: &Path) -> Option<Arc<Mutex<History>>> {
     let shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());
-    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let canonical = crate::platform::canonical_or_same;
     let wanted = canonical(root);
     shared.iter().filter(|(at, _)| *at == root || canonical(at) == wanted).find_map(|(_, history)| history.upgrade())
 }

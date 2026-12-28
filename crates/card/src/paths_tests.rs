@@ -83,6 +83,35 @@ fn set_relative_paths_use_paths_rel() {
     );
 }
 
+/// `Path::canonicalize` gives `\\?\C:\…` on Windows, which git refuses
+/// ("cannot mkdir") and which equals no path the app holds. Paths are
+/// resolved with [`crate::platform::canonical`]; one that never leaves the
+/// line says so with `// verbatim-ok: <reason>` in it or on the line above.
+#[test]
+fn paths_are_resolved_by_platform_canonical() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(crates).unwrap().flatten() {
+        rust_sources(&entry.path().join("src"), &mut files);
+    }
+    files.sort();
+    assert!(files.len() > 100, "found only {} sources under {}", files.len(), crates.display());
+    let call = concat!("canonicalize", "(");
+    let mut found = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let mut above = "";
+        for (i, line) in text.lines().enumerate() {
+            let ok = line.contains("verbatim-ok") || above.contains("verbatim-ok");
+            if line.contains(call) && !line.trim_start().starts_with("//") && !ok {
+                found.push(format!("{}:{}: {}", file.display(), i + 1, line.trim()));
+            }
+            above = line;
+        }
+    }
+    assert!(found.is_empty(), "use card::platform::canonical:\n{}", found.join("\n"));
+}
+
 #[test]
 fn a_path_a_set_names_is_inside_only_when_it_cant_leave() {
     for inside in ["card art/bear.png", "./symbol.svg", "a/b/c.svg", "a..b.png", ".hidden/x"] {

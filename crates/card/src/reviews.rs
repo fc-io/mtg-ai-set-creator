@@ -375,7 +375,7 @@ pub(crate) fn move_thread(from: &Path, to: &Path) -> bool {
     if from == to || files.is_empty() {
         return false;
     }
-    if to.exists() && from.canonicalize().ok() == to.canonicalize().ok() {
+    if to.exists() && crate::platform::canonical(from).ok() == crate::platform::canonical(to).ok() {
         return crate::links::rename(from, to).is_ok();
     }
     if !comment_files(to).is_empty() || crate::links::create_dir_all(to).is_err() {

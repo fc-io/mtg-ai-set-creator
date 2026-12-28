@@ -97,7 +97,7 @@ pub fn discover(open: &Path) -> Vec<OtherSet> {
 /// The sets at `recent` (newest first) and `sample` that are still sets,
 /// once each, without the open set `open`.
 pub fn list(open: &Path, recent: &[PathBuf], sample: Option<&Path>) -> Vec<OtherSet> {
-    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+    let same = |a: &Path, b: &Path| match (card::platform::canonical(a), card::platform::canonical(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
     };
@@ -150,7 +150,7 @@ pub fn safe_path(root: &Path, rel: &str) -> anyhow::Result<PathBuf> {
         bail!("“{rel}” isn't a file another set's cards, art, keywords or art styles may be read from");
     }
     let path = root.join(rel);
-    let (Ok(real), Ok(real_root)) = (path.canonicalize(), root.canonicalize()) else {
+    let (Ok(real), Ok(real_root)) = (card::platform::canonical(&path), card::platform::canonical(root)) else {
         bail!("There is no file {rel} in that set");
     };
     if !real.starts_with(&real_root) {
