@@ -20,6 +20,9 @@ pub enum SetStep {
     /// `text` as the agent's comment in the review thread of the card
     /// `file`, whose flag stays as it is.
     Comment { file: String, text: String },
+    /// The app's own one-click fixes of `lints` (every kind when empty) on
+    /// the cards `files` ([`super::set_lints`]).
+    FixLints { files: Vec<String>, lints: Vec<String> },
 }
 
 /// A step, as its answer's list shows it.
@@ -35,6 +38,7 @@ impl SetStep {
     pub fn label(&self) -> &'static str {
         match self {
             SetStep::Comment { .. } => "Comment",
+            SetStep::FixLints { .. } => "Fix lints",
         }
     }
 
@@ -42,6 +46,11 @@ impl SetStep {
     pub fn file(&self) -> &str {
         match self {
             SetStep::Comment { file, .. } => file,
+            // One card's opens it.
+            SetStep::FixLints { files, .. } => match files.as_slice() {
+                [file] => file,
+                _ => "",
+            },
         }
     }
 }

@@ -289,7 +289,7 @@ impl Workspace {
                     let open = !std::mem::replace(&mut batch.card_opened, true);
                     batch.applied.push(self.generate_agent_art(&path, n, open, window, cx)?);
                 }
-                AgentAction::Step(edit) => batch.applied.extend(self.make_agent_step(edit.step, cx)?),
+                AgentAction::Step(edit) => batch.applied.extend(self.make_agent_step(edit.step, window, cx)?),
                 // Refused above in an editor.
                 AgentAction::Rename { .. } | AgentAction::Play(_) => {}
                 AgentAction::RestoreArchived { id, .. } => {

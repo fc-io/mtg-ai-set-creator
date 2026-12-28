@@ -141,6 +141,14 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if kind == "fix_lints" {
+            let resolve = |name: &str| renames.card_path(context, name);
+            match super::set_lints::parse_action(context, action, &resolve, &mut notes) {
+                Ok(action) => reply.actions.extend(action),
+                Err(err) => reply.errors.push(format!("fix_lints: {err:#}")),
+            }
+            continue;
+        }
         if kind == "update_card_type" {
             if let Err(err) = super::card_type::add(context, action, &mut reply.actions) {
                 reply.errors.push(format!("update_card_type: {err:#}"));

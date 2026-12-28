@@ -76,3 +76,27 @@ fn a_reply_to_a_cards_review_is_posted_undone_and_redone(cx: &mut TestAppContext
     press("redo", cx);
     assert_eq!(says().len(), 2);
 }
+
+/// The app's own fixes on every card, one step of the history, and Undo and
+/// Redo of them all.
+#[gpui_kit::test]
+fn lints_are_fixed_on_every_card_undone_and_redone(cx: &mut TestAppContext) {
+    let (view, cx, dir) = open(&["Bolt", "Bear", "Owl"], cx);
+    let paths = ["Bolt", "Bear", "Owl"].map(|name| dir.path().join(format!("card/{name}.toml")));
+    for path in &paths[..2] {
+        let text = "name = \"Hound\"\ntype_line = \"Creature - Dog\"\npower = \"2\"\ntoughness = \"2\"\n";
+        std::fs::write(path, text).unwrap();
+    }
+    view.update_in(cx, |this, window, cx| this.files_changed(paths.iter().cloned().collect(), window, cx));
+    settle(cx);
+    let hyphens = || paths.iter().filter(|path| read(path).contains("Creature - Dog")).count();
+    let text = say(&view, "list type-line-hyphen", cx);
+    assert!(text.contains("2 problems on 2 of 3 cards") && hyphens() == 2, "{text}");
+    let text = say(&view, "fix type-line-hyphen", cx);
+    assert!(text.contains("Fixed 2 problems on 2 cards: 2 type-line-hyphen."), "{text}");
+    assert_eq!(hyphens(), 0);
+    press("undo", cx);
+    assert_eq!(hyphens(), 2);
+    press("redo", cx);
+    assert_eq!(hyphens(), 0);
+}

@@ -36,7 +36,35 @@ fn act(context: &AgentContext, said: &str, list: Vec<Value>) -> AgentReply {
 /// The answer to `message`, when it is one of these.
 pub fn answer(context: &AgentContext, message: &str) -> Option<AgentReply> {
     let text = message.trim();
-    comments(context, text)
+    comments(context, text).or_else(|| lints(context, text))
+}
+
+/// "List the lints", "list etb-wording", "fix the lints", "fix etb-wording",
+/// "fix the lints on this card", "rätta alla lintfel".
+fn lints(context: &AgentContext, text: &str) -> Option<AgentReply> {
+    let bare = text.trim_end_matches(['.', '?', '!', ' ']).to_lowercase();
+    if ["list the lints", "list all lints", "what are the lint errors", "visa alla lintfel"].contains(&bare.as_str()) {
+        return Some(look_up(context, "list_lints", json!({})));
+    }
+    let is_kind = |word: &str| word.contains('-') && word.chars().all(|c| c.is_ascii_lowercase() || c == '-');
+    if let Some(kind) = after(&bare, &["list "]).filter(|kind| is_kind(kind)) {
+        return Some(look_up(context, "list_lints", json!({"kinds": [kind]})));
+    }
+    let rest = after(&bare, &["fix ", "rätta "])?;
+    let (what, cards) = match [" on this card", " on it", " på kortet"].iter().find_map(|end| rest.strip_suffix(end)) {
+        Some(what) => (what, vec![open_card(context)?]),
+        None => (rest, Vec::new()),
+    };
+    let every = ["the lints", "all lints", "every lint", "alla lintfel", "lintfelen"].contains(&what);
+    let kinds = if every { Vec::new() } else { vec![Some(what).filter(|what| is_kind(what))?] };
+    let mut reply = act(context, "Done.", vec![json!({"type": "fix_lints", "lints": kinds, "cards": cards})]);
+    // Nothing was: the app says why.
+    if reply.actions.is_empty()
+        && let Some(said) = reply.text.strip_prefix("Done.\n\n")
+    {
+        reply.text = said.to_owned();
+    }
+    Some(reply)
 }
 
 /// "Show the comments", "which cards have comments", "reply: Agreed", "svara

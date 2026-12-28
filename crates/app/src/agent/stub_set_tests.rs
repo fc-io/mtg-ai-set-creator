@@ -20,3 +20,21 @@ fn a_reply_is_the_open_cards_comment_in_both_languages() {
     assert!(answer(&context, "make it blue").is_none());
     drop(dir);
 }
+
+#[test]
+fn lints_are_counted_and_fixed_in_the_stubs_words() {
+    let (dir, context) = crate::agent::set_lints::tests::set();
+    let all = answer(&context, "list the lints").unwrap().text;
+    assert!(all.contains("| etb-wording | warn | 2 | 2 | Bolt, Drake |"), "{all}");
+    let one = answer(&context, "list etb-wording").unwrap().text;
+    assert!(one.contains("- drake.toml: etb-wording ") && !one.contains("type-line-hyphen"), "{one}");
+    for (message, cards) in [("Fix the lints.", 2), ("rätta alla lintfel", 2), ("fix etb-wording on this card", 1)] {
+        let reply = answer(&context, message).unwrap();
+        let [AgentAction::Step(edit)] = reply.actions.as_slice() else { panic!("{message}: {:?}", reply.actions) };
+        assert_eq!(edit.changes.len(), cards, "{message}");
+    }
+    let none = answer(&context, "fix no-such-lint").unwrap();
+    assert!(none.actions.is_empty() && none.text.starts_with("The app has nothing to fix there"), "{}", none.text);
+    assert!(answer(&context, "fix the flavor text").is_none());
+    drop(dir);
+}

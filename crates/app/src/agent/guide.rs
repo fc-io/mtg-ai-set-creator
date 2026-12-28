@@ -19,6 +19,12 @@ const REVIEW: Topic = Topic {
     text: r#"{"type": "reply_to_review", "filename": "ember_hound.toml", "text": "…"}: your comment in the card's review thread, its flag left as it is. People read it there, and in a shared set everyone does: only when the user asks you to reply or comment, saying what they ask for, and say that you posted it. An answer to the user goes in the chat, never there. The request has only the last comments of flagged cards; read_comments gives a card's whole thread. Resolving a review is the user's own click: never say you did it."#,
 };
 
+const LINTS: Topic = Topic {
+    name: "lints",
+    about: "fix_lints (the app's own exact fixes of its lints)",
+    text: r#"{"type": "fix_lints", "lints": ["etb-wording"], "cards": ["ember_hound.toml"]}: the app applies its own one-click fixes, exactly as its Issues page does; without lints, of every kind; without cards, on the whole set. Asked to fix wording or lints, use this first, not set_fields: it costs nothing and never guesses. list_lints says how many there are, by kind, and which the app fixes itself; say that number. The app writes under your answer how many it fixed and what is left without a fix of its own: offer to rewrite those cards yourself, and do it only when asked for those too."#,
+};
+
 fn print_part() -> &'static str {
     let from = SYSTEM_PROMPT.find(PRINT[0]).unwrap_or(0);
     let to = SYSTEM_PROMPT.find(PRINT[1]).unwrap_or(from);
@@ -32,7 +38,7 @@ pub fn topics() -> Vec<Topic> {
         about: "create_boosters, update_boosters, size_runs, generate, check, create_print_run, update_print_run, delete_print_run (print runs and boosters)",
         text: print_part(),
     };
-    vec![print, REVIEW]
+    vec![print, REVIEW, LINTS]
 }
 
 /// The instructions with every topic whole, for an agent without tools.

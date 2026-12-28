@@ -1326,6 +1326,7 @@ marked read-only:
 | `read_lore` | A lore page, whole (`characters/keiga.md`) |
 | `search_lore` | The lore pages whose path or text mentions the words, with up to three of their lines |
 | `lint_card` | The app's lints (`card::lint::lint_for_set`) for a card of the set or for proposed TOML |
+| `list_lints` | Every problem on the set's cards counted by kind, with how many [the app fixes itself](#fixing-lints-exactly); each on a line for the kinds or cards asked for |
 | `check_fit` | Whether the name, type line and rules and flavor text fit at a readable size (`card_render::fit`), for a card or proposed TOML |
 | `scryfall_search` | Real cards for a Scryfall query, most played first, as compact Oracle lines (name, cost, type, rarity, P/T, text) |
 | `set_facts` | The [set facts](#set-facts) |
@@ -2138,8 +2139,24 @@ follow-up round lists again the cards of the first list that still have
 the lint, read from their files then, with their texts
 (`lint_texts::fix_lints_follow_up`), so the next round gets the next
 cards' texts. As with flags, its changes always wait in the review
-list. The agent has no action for the goals: they are `goals.toml`'s,
-edited on its Preview or as TOML.
+list.
+
+## Fixing lints exactly
+
+"What are all our lint errors?" and "fix all the simple wording lints" are
+the app's work, not the AI's. `list_lints` ([Tools](#tools)) gives the agent
+every problem Issues lists, counted by kind and severity, with how many the
+app fixes by itself and, for a kind or a card, each on a line.
+
+`fix_lints` applies the one-click fixes Issues' **Fix** buttons apply
+(`card::lint::fix_many`), to one card, some or the whole set, of the kinds asked
+for or every kind: only the fields a fix is about change, translations with
+them, and each card is linted again after every fix. The app writes the
+numbers under the answer ("Fixed 11 problems on 9 cards: 8 etb-wording, 3
+type-line-hyphen. Left, without a fix of the app's: 4 missing-flavor"), and
+Undo and Redo take all of them back and forth as one step. A fix that would
+rename an image is left to its own button. What has no such fix the agent
+may offer to rewrite; that is an edit of its own, with `set_fields`.
 
 ## Print runs and boosters
 

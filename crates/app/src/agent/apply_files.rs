@@ -120,6 +120,16 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             super::set_step::SetStep::Comment { file, text } => {
                 out.applied.push(super::set_step::write_comment(root, &file, &text)?)
             }
+            super::set_step::SetStep::FixLints { files: cards, lints } => {
+                let set = files::load_set(root)?;
+                for file in cards {
+                    let before = card::platform::read_text(&root.join(&file))?;
+                    if let Some(chip) = super::set_lints::fix_card(root, &set, &file, &before, &lints)? {
+                        files::atomic_write(&chip.path, chip.after.as_deref().unwrap_or(&before))?;
+                        out.applied.push(chip);
+                    }
+                }
+            }
         },
         AgentAction::UpdateCardType { path, before, text } => {
             use card::card_types::{Definition, edit};

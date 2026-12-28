@@ -1,0 +1,213 @@
+//! The set's lints for the agent: all of them counted by kind, as Issues
+//! lists them ([`list`], the `list_lints` tool), and the app's own one-click
+//! fixes on one card, some or all (`fix_lints`, [`parse_action`]): exact, by
+//! `card::lint`, never the model's guess.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::path::Path;
+
+use anyhow::{bail, ensure};
+use card::SetMeta;
+use card::lint::Lint;
+use card::lint::fix_many::{Fixed, all_lints, fix_many, is_fixable};
+use serde_json::Value;
+
+use super::review::FieldChange;
+use super::set_step::{SetEdit, SetStep};
+use super::{AgentAction, AgentContext, Applied};
+use crate::ui::count;
+
+/// The most cards a kind names, and lines a list has.
+const NAMED: usize = 12;
+const LINES: usize = 80;
+
+/// A card file and its lints.
+pub struct Linted {
+    /// As the agent names it: `red/bolt.toml`.
+    pub file: String,
+    pub name: String,
+    pub lints: Vec<Lint>,
+}
+
+/// How many cards `found` is on.
+fn files_of(found: &[(&Linted, &Lint)]) -> usize {
+    found.iter().map(|(card, _)| card.file.as_str()).collect::<BTreeSet<_>>().len()
+}
+
+/// Every lint of `cards` counted by kind; each one's line too for `ids` or
+/// when `lines`.
+pub fn list(cards: &[Linted], ids: &[String], lines: bool) -> String {
+    let wanted = |lint: &&Lint| ids.is_empty() || ids.iter().any(|id| id == lint.id);
+    let found: Vec<(&Linted, &Lint)> =
+        cards.iter().flat_map(|card| card.lints.iter().filter(wanted).map(move |lint| (card, lint))).collect();
+    let looked = count(cards.len(), "card", "cards");
+    if found.is_empty() {
+        return format!("No problems on {looked}.");
+    }
+    let fixable: Vec<_> = found.iter().copied().filter(|(_, lint)| is_fixable(lint)).collect();
+    let all: Vec<Lint> = found.iter().map(|(_, lint)| (*lint).clone()).collect();
+    let [errors, warnings, infos] = card::lint::counts(&all);
+    let mut out = format!(
+        "{} on {} of {looked}: {}, {}, {}. The app's own fixes (fix_lints) settle {} of them, on {}.\n\n| Kind | \
+         Severity | Problems | The app fixes | Cards |\n|---|---|---|---|---|\n",
+        count(found.len(), "problem", "problems"),
+        files_of(&found),
+        count(errors, "error", "errors"),
+        count(warnings, "warning", "warnings"),
+        count(infos, "suggestion", "suggestions"),
+        fixable.len(),
+        count(files_of(&fixable), "card", "cards"),
+    );
+    let mut kinds: BTreeMap<(usize, &str), Vec<(&Linted, &Lint)>> = BTreeMap::new();
+    for (card, lint) in &found {
+        kinds.entry((lint.severity as usize, lint.id)).or_default().push((card, lint));
+    }
+    for ((_, id), of) in &kinds {
+        let mut names: Vec<&str> = of.iter().map(|(card, _)| card.name.as_str()).collect();
+        names.dedup();
+        let more = names.len().saturating_sub(NAMED);
+        names.truncate(NAMED);
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        let fixes = of.iter().filter(|(_, lint)| is_fixable(lint)).count();
+        let severity = of[0].1.severity.name();
+        let _ = writeln!(out, "| {id} | {severity} | {} | {fixes} | {}{more} |", of.len(), names.join(", "));
+    }
+    if lines || !ids.is_empty() {
+        out.push('\n');
+        for (card, lint) in found.iter().take(LINES) {
+            let fix = lint.fix.as_ref().filter(|_| is_fixable(lint)).map(|fix| format!(" (fix: {})", fix.label));
+            let _ = writeln!(out, "- {}: {} {}{}", card.file, lint.id, lint.message, fix.unwrap_or_default());
+        }
+        if found.len() > LINES {
+            let _ = writeln!(out, "- … and {} more", found.len() - LINES);
+        }
+    }
+    out
+}
+
+/// The names in `value`, a list or one; none for "all".
+fn names(value: Option<&Value>) -> Vec<String> {
+    let mut names = super::tools::names(value);
+    names.retain(|name| !name.eq_ignore_ascii_case("all"));
+    names
+}
+
+/// What the fixes of `lints` (all when empty) do to the card `file` whose
+/// text is `text`; `None` when nothing.
+fn fixed(root: &Path, set: &SetMeta, text: &str, lints: &[String]) -> anyhow::Result<Fixed> {
+    fix_many(root, text, lints, set)
+}
+
+/// `fix_lints`: {"lints": ["etb-wording"], "cards": ["bolt.toml"]}, each
+/// left out for every one. `resolve`: a card's file by its name in an
+/// answer. What the app found goes in `said`; none when there is nothing to
+/// fix.
+pub fn parse_action(
+    context: &AgentContext,
+    action: &Value,
+    resolve: &dyn Fn(&str) -> anyhow::Result<std::path::PathBuf>,
+    said: &mut Vec<String>,
+) -> anyhow::Result<Option<AgentAction>> {
+    let ids = names(action.get("lints").or_else(|| action.get("lint")));
+    let asked = names(action.get("cards").or_else(|| action.get("filename")));
+    let files: Vec<std::path::PathBuf> = match asked.is_empty() {
+        true => card::project::card_files(&context.root),
+        false => asked.iter().map(|name| resolve(name)).collect::<anyhow::Result<_>>()?,
+    };
+    let (mut changes, mut steps, mut kinds) = (Vec::new(), Vec::new(), BTreeMap::<&str, usize>::new());
+    let mut left: BTreeMap<&str, usize> = BTreeMap::new();
+    for path in &files {
+        let live = context.active.as_ref().filter(|(open, _)| open == path).map(|(_, text)| text.clone());
+        let text = match live {
+            Some(text) => text,
+            None => card::platform::read_text(path)?,
+        };
+        let done = match fixed(&context.root, &context.set, &text, &ids) {
+            Ok(done) => done,
+            Err(err) if asked.is_empty() => {
+                eprintln!("mtg-ai-set-creator: {} isn't linted: {err:#}", path.display());
+                continue;
+            }
+            Err(err) => bail!("{} doesn't read: {err:#}", card::paths::rel(&context.root, path)),
+        };
+        done.left.iter().for_each(|lint| *left.entry(lint.id).or_default() += 1);
+        if done.fixed.is_empty() {
+            continue;
+        }
+        done.fixed.iter().for_each(|id| *kinds.entry(id).or_default() += 1);
+        let name = context.cards.iter().find(|(own, _)| own == path).map(|(_, card)| card.full_name());
+        let file = card::paths::rel(&context.root, path);
+        changes.push(FieldChange {
+            field: name.unwrap_or_else(|| file.clone()),
+            before: None,
+            after: Some(counted(done.fixed.iter().fold(BTreeMap::new(), |mut of, id| {
+                *of.entry(*id).or_insert(0) += 1;
+                of
+            }))),
+        });
+        steps.push(file);
+    }
+    let remain = match left.is_empty() {
+        true => String::new(),
+        false => format!(" Left, without a fix of the app's: {}.", counted(left)),
+    };
+    let total: usize = kinds.values().sum();
+    if total == 0 {
+        said.push(format!("The app has nothing to fix there by itself.{remain}"));
+        return Ok(None);
+    }
+    let cards = count(steps.len(), "card", "cards");
+    said.push(format!("Fixed {} on {cards}: {}.{remain}", count(total, "problem", "problems"), counted(kinds)));
+    Ok(Some(AgentAction::Step(Box::new(SetEdit {
+        title: format!("{} on {cards}", count(total, "fix", "fixes")),
+        step: SetStep::FixLints { files: steps, lints: ids },
+        changes,
+    }))))
+}
+
+/// "8 etb-wording, 3 type-line-hyphen", most first.
+fn counted(kinds: BTreeMap<&str, usize>) -> String {
+    let mut kinds: Vec<(&str, usize)> = kinds.into_iter().collect();
+    kinds.sort_by_key(|(id, n)| (std::cmp::Reverse(*n), *id));
+    kinds.iter().map(|(id, n)| format!("{n} {id}")).collect::<Vec<_>>().join(", ")
+}
+
+/// Fixes the card at `file`, whose text is `before`: its new text and chip;
+/// `None` when nothing of it is left to fix.
+pub fn fix_card(
+    root: &Path,
+    set: &SetMeta,
+    file: &str,
+    before: &str,
+    lints: &[String],
+) -> anyhow::Result<Option<Applied>> {
+    let done = fixed(root, set, before, lints)?;
+    if done.fixed.is_empty() {
+        return Ok(None);
+    }
+    let mut chip = Applied::new("Updated", root.join(file));
+    chip.changes = super::actions::field_changes(before, &done.text);
+    chip.before = Some(before.to_owned());
+    chip.after = Some(done.text);
+    Ok(Some(chip))
+}
+
+/// The lints of the card file `text`, for [`list`].
+pub fn of_card(root: &Path, set: &SetMeta, text: &str) -> Vec<Lint> {
+    all_lints(root, text, set).unwrap_or_default()
+}
+
+/// An id an answer gives that no lint of the set has isn't asked about.
+pub fn check_ids(cards: &[Linted], ids: &[String]) -> anyhow::Result<()> {
+    let known: BTreeSet<&str> = cards.iter().flat_map(|card| card.lints.iter().map(|lint| lint.id)).collect();
+    if let Some(id) = ids.iter().find(|id| !known.contains(id.as_str())) {
+        ensure!(!known.is_empty(), "No card has {id}, nor any other problem.");
+        bail!("No card has {id}. There are: {}.", known.into_iter().collect::<Vec<_>>().join(", "));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "set_lints_tests.rs"]
+pub(crate) mod tests;

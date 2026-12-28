@@ -17,6 +17,7 @@
 pub mod calls;
 mod comments;
 mod play;
+pub(crate) use play::names;
 pub mod server;
 
 use std::collections::BTreeMap;
@@ -32,12 +33,13 @@ pub const SERVER: &str = "mtg_set";
 pub const SUBCOMMAND: &str = "mcp";
 
 /// Every tool the server has, by name.
-pub const TOOLS: [&str; 10] = [
+pub const TOOLS: [&str; 11] = [
     "read_card",
     "search_cards",
     "read_lore",
     "search_lore",
     "lint_card",
+    "list_lints",
     "check_fit",
     "scryfall_search",
     "set_facts",
@@ -165,7 +167,7 @@ pub fn claude_args(server: &Server) -> Vec<String> {
 const NO_TOOLS_PHRASE: &str = "You have no tools and cannot touch files;";
 
 /// What the system prompt adds when the tools are on. AI prompt: agent-tools
-pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, scryfall_search for real Magic cards as precedent (templating, costs, rates), read_comments for a card's whole review thread, how_to for how the actions of a topic work. Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
+pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). The request already carries the set's card list, the open card and the lore that matters; use the tools when you need more: read_card for a card's whole TOML, search_cards and search_lore to find cards or lore by name, text, type, color, rarity, mana value or keyword, read_lore for a whole page, set_facts for the set's counts, scryfall_search for real Magic cards as precedent (templating, costs, rates), list_lints for every problem the app finds on the cards, counted by kind (never count them yourself), read_comments for a card's whole review thread, how_to for how the actions of a topic work. Before you answer with new or rewritten cards, you may check your draft TOML with lint_card and check_fit (does the text fit at a readable size) and fix what they find. Look up only what you need: a few calls, not every card. The tools never change the set: changes go only through your actions block, as above.";
 
 /// The system prompt, with [`TOOLS_PROMPT`] when `tools`.
 pub fn system_prompt(tools: bool) -> String {
@@ -231,6 +233,7 @@ fn noun(tool: &str, n: usize) -> String {
         "lint_card" => ("lint check", "lint checks"),
         "check_fit" => ("fit check", "fit checks"),
         "scryfall_search" => ("Scryfall search", "Scryfall searches"),
+        "list_lints" => ("look at the lints", "looks at the lints"),
         "read_comments" => ("review", "reviews"),
         "read_decks" => ("read of the decks", "reads of the decks"),
         "draw_odds" => ("draw's odds", "draws' odds"),

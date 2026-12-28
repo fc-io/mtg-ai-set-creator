@@ -267,6 +267,17 @@ pub fn tool_list() -> Vec<Value> {
             false,
         ),
         tool(
+            "list_lints",
+            "List the set's lints",
+            "Every problem the app's lints find on the set's cards, as its Issues page lists them, counted by kind, with how many the app fixes by itself (fix_lints). With kinds or cards, each problem on a line.",
+            json!({
+                "kinds": {"type": "array", "items": {"type": "string"}, "description": "Only these kinds: etb-wording."},
+                "cards": {"type": "array", "items": {"type": "string"}, "description": "Only these cards, by file or name."},
+            }),
+            &[],
+            false,
+        ),
+        tool(
             "check_fit",
             "Check the text fits",
             "Whether a card's name, type line and rules and flavor text fit its frame at a readable size, for a card of the set or proposed TOML.",

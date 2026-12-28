@@ -30,7 +30,7 @@ fn library(root: &Path, folder: Option<&str>) -> anyhow::Result<PlayContext> {
 }
 
 /// The names in `value`: a list of them, or one.
-pub(super) fn names(value: Option<&Value>) -> Vec<String> {
+pub(crate) fn names(value: Option<&Value>) -> Vec<String> {
     let name = |value: &Value| value.as_str().map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
     match value {
         Some(Value::Array(list)) => list.iter().filter_map(name).collect(),

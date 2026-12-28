@@ -249,11 +249,31 @@ pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
         "check_fit" => check_fit(&Set::load(root)?, args)?,
         "set_facts" => set_facts(&Set::load(root)?),
         "scryfall_search" => scryfall_search(args)?,
+        "list_lints" => list_lints(&Set::load(root)?, args)?,
         "how_to" => how_to(&crate::agent::guide::topics(), args)?,
         "read_comments" => read_comments(&Set::load(root)?, args)?,
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
+}
+
+/// Every lint of the set's cards (or of those asked for), counted by kind.
+fn list_lints(set: &Set, args: &Value) -> anyhow::Result<String> {
+    use crate::agent::set_lints::{Linted, check_ids, list, of_card};
+    let asked = super::play::names(args.get("cards"));
+    let files: Vec<&CardFile> = match asked.is_empty() {
+        true => set.cards.iter().collect(),
+        false => asked.iter().map(|name| set.find(Some(name), Some(name))).collect::<anyhow::Result<_>>()?,
+    };
+    let linted = |file: &&CardFile| Linted {
+        file: file.name.clone(),
+        name: file.card.as_ref().map_or_else(|| file.name.clone(), Card::full_name),
+        lints: of_card(&set.root, &set.meta, &file.text),
+    };
+    let cards: Vec<Linted> = files.iter().map(linted).collect();
+    let ids = super::play::names(args.get("kinds"));
+    check_ids(&cards, &ids)?;
+    Ok(list(&cards, &ids, !asked.is_empty()))
 }
 
 /// The review thread of a card, whole, or which cards have one.

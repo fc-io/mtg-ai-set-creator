@@ -15,6 +15,7 @@ pub mod art;
 pub mod art_prompt;
 pub mod art_prompt_style;
 mod faces;
+pub mod fix_many;
 mod rename_key;
 mod rules;
 mod translated;

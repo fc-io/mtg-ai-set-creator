@@ -61,6 +61,7 @@ pub mod round_scope;
 pub mod scryfall;
 pub mod self_review;
 pub mod session;
+pub mod set_lints;
 pub mod set_map;
 pub mod set_step;
 pub mod stub;
