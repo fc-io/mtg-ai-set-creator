@@ -41,6 +41,38 @@ pub fn answer(context: &AgentContext, message: &str) -> Option<AgentReply> {
         .or_else(|| compare(context, text))
         .or_else(|| settings(context, text))
         .or_else(|| archive(context, text))
+        .or_else(|| history(context, text))
+}
+
+/// "What changed here", "what changed in the set", "restore the previous
+/// version", "restore version 3f2a1b9c0d", "ta tillbaka förra versionen".
+fn history(context: &AgentContext, text: &str) -> Option<AgentReply> {
+    let bare = text.trim_end_matches(['.', '?', '!', ' ']).to_lowercase();
+    if HERE.contains(&bare.as_str()) {
+        return Some(look_up(context, "read_history", json!({"of": open_card(context)?})));
+    }
+    if ["what changed in the set", "vad har ändrats i setet"].contains(&bare.as_str()) {
+        return Some(look_up(context, "read_history", json!({})));
+    }
+    let action = json!({"type": "restore_version", "filename": open_card(context)?, "version": version(&bare)?});
+    let mut reply = act(context, "Done.", vec![action]);
+    if reply.actions.is_empty()
+        && let Some(said) = reply.text.strip_prefix("Done.\n\n")
+    {
+        reply.text = said.to_owned();
+    }
+    Some(reply)
+}
+
+/// What the open card's or deck's history is asked for by.
+pub(super) const HERE: &[&str] = &["what changed here", "who changed this", "show the history", "vad har ändrats här"];
+
+/// The version `text` (lower case) asks to be restored.
+pub(super) fn version(text: &str) -> Option<String> {
+    if ["restore the previous version", "take back the last change", "ta tillbaka förra versionen"].contains(&text) {
+        return Some("previous".into());
+    }
+    after(text, &["restore version ", "återställ version "]).map(str::to_owned)
 }
 
 /// "Archive Shock and Bear", "delete the open card", "arkivera Shock", and yes

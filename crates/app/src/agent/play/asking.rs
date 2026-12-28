@@ -62,6 +62,12 @@ fn request(play: &PlayContext, message: &str) -> Option<(&'static str, Value)> {
     if ["which decks have comments", "vilka lekar har kommentarer"].contains(&lower.as_str()) {
         return Some(("read_comments", json!({})));
     }
+    if crate::agent::stub_set::HERE.contains(&lower.as_str()) {
+        return Some(("read_history", json!({"of": play.open.as_ref()?.key})));
+    }
+    if ["what changed in the collection", "vad har ändrats i samlingen"].contains(&lower.as_str()) {
+        return Some(("read_history", json!({})));
+    }
     let swaps = ["what could replace ", "what can replace ", "find a cheaper card than ", "vad kan ersätta "];
     if let Some(rest) = after(text, &swaps) {
         let (card, deck) = deck_at_end(play, rest);

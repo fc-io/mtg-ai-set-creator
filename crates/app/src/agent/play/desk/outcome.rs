@@ -112,7 +112,10 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
     // Which the check takes for the size asked for.
     let lands = draft.lands.filter(|_| old.basics != deck.basics);
     changes.extend(lands.map(|total| change(LANDS, None, Some(crate::ui::count(total, "card", "cards")))));
-    changes.extend(draft.listed.map(super::pasted::line));
+    changes.extend(match &draft.earlier {
+        Some(when) => Some(change(super::pasted::EARLIER, None, Some(when.clone()))),
+        None => draft.listed.map(super::pasted::line),
+    });
     changes.extend(draft.refused.iter().map(|why| change(WARNING, None, Some(format!("Not made: {why}")))));
     let stem =
         |but: Option<&str>| card::play::deck_stem_for(&library.collection_dir(&draft.folder), &draft.dir, &title, but);

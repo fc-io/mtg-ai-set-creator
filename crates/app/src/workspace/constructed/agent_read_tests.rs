@@ -161,3 +161,38 @@ fn a_swap_in_all_decks_waits_for_a_yes(cx: &mut TestAppContext) {
     press_button("redo", cx);
     assert_eq!([held("ALP/Bears"), held("Both/Mixed")], [["3 ALP:bolt"], ["3 ALP:bolt"]]);
 }
+
+/// A deck changed and moved in one answer is one change in what the history
+/// says of it, and its earlier version comes back where it is now.
+#[gpui_kit::test]
+fn a_decks_history_is_explained_and_an_earlier_version_restored(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| {
+        this.right_open = true;
+        this.open_deck("Both/Owls", window, cx)
+    });
+    settle(cx);
+    let before = library.deck("Both/Owls").unwrap().main;
+    say(&view, "add 2 Bear; move it to the folder Fast", cx);
+    let later = library.deck("Both/Fast/Owls").unwrap().main;
+    assert_ne!(before, later);
+    say(&view, "what changed here?", cx);
+    let text = answered(&view, "what changed here?", cx);
+    assert!(text.contains("The history of Fast/Owls in Both"), "{text}");
+    assert!(text.contains("asked “add 2 Bear; move it to the folder Fast”, one answer in 2 saves:"), "{text}");
+    assert!(text.contains("Main Deck: ALP:bear none → 2"), "{text}");
+    // The move is the newest save, the two bears the one before it.
+    say(&view, "restore the previous version", cx);
+    assert!(answered(&view, "restore the previous version", cx).contains("already"));
+    let first = text.lines().rev().find_map(|line| line.trim().strip_prefix("- version ")).unwrap();
+    let ask = format!("restore version {}", &first[..10]);
+    say(&view, &ask, cx);
+    let text = answered(&view, &ask, cx);
+    assert!(text.contains("Owls is as it was ") && text.contains("as a new save"), "{text}");
+    assert_eq!(library.deck("Both/Fast/Owls").unwrap().main, before, "where it is now, as it was then");
+    press_button("undo", cx);
+    assert_eq!(library.deck("Both/Fast/Owls").unwrap().main, later);
+    press_button("redo", cx);
+    assert_eq!(library.deck("Both/Fast/Owls").unwrap().main, before);
+}

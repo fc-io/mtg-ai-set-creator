@@ -1332,6 +1332,7 @@ marked read-only:
 | `scryfall_search` | Real cards for a Scryfall query, most played first, as compact Oracle lines (name, cost, type, rarity, P/T, text) |
 | `set_facts` | The [set facts](#set-facts) |
 | `read_comments` | A card's whole [review thread](#flags), or which cards are flagged or have comments |
+| `read_history` | What changed in a card, a page, the goals or the whole set, when, by whom and [why](#explaining-a-change-and-bringing-a-version-back) |
 | `how_to` | How the actions of a topic work. The instructions sent with every message only name the less common ones (print runs, reviews and so on, `agent/guide.rs`); the agent reads a topic before it uses one. Without the tools the instructions have them whole |
 
 Limits (`agent/tools/calls.rs`):
@@ -2175,6 +2176,24 @@ tokens, life gain, pump and evasive creatures, read from the rules text's own wo
 (`card::roles`). The numbers the app comes with have no text, so there it
 says "not known"; add the set to compare those too.
 
+## Explaining a change and bringing a version back
+
+"Who changed the cost, and why?" and "what changed in Burn this week?" are
+answered from the history itself (`read_history`, [Tools](#tools)), in a set and
+in [Constructed](#decks): each version of a card, page or deck, or the last
+changes to the whole set or collection, newest first, with who made it, when, what
+it changed (before → after) and, for an agent's change, what it was asked. An answer
+that made several saves (a deck changed, then moved: a move is a step of its own)
+is told as one change. A deck is followed through its renames and moves.
+
+"Take back yesterday's version" is `restore_version`: the file as that version
+left it, written as any change of the agent's is, so it is a new save with
+Undo, and nothing ever leaves the history. In a set it takes cards, lore pages, `goals.toml` and `set.toml`; in
+Constructed a deck's cards, notes and layout, its name and review flag as they
+are now. One field alone comes back as an edit
+([Earlier versions](#earlier-versions)); a deleted file from the
+[archive](#archived-files). (`agent/tools/history.rs`, `agent/versions.rs`.)
+
 ## Goals and set settings
 
 "Aim for 101 commons" and "base the goals on Bloomburrow" change `goals.toml`
@@ -2378,6 +2397,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | Action | Does |
 | --- | --- |
 | `create_deck` | A deck in a collection, whole: its main deck, sideboard, cards of interest, basic lands and notes; with a `folder` (`Aggro/Red`), in that [folder](play-mode.md#folders) of its decks, made if it is new |
+| `restore_version` | The deck as an earlier version of its history had it ([Explaining a change](#explaining-a-change-and-bringing-a-version-back)) |
 | `swap_card` | A card for another, in one deck or every deck that has it ([below](#decks)) |
 | `deck_from_list` | A deck of a list pasted in the message ([below](#decks)) |
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
@@ -2538,6 +2558,7 @@ read-only:
 | `draw_odds` | How likely a deck is to have drawn what is wanted by a turn ([below](#decks)) |
 | `read_comments` | A deck's whole review thread, or which decks are flagged or have comments |
 | `suggest_swaps` | Cards of the deck's format that could take a card's place, best first ([below](#decks)) |
+| `read_history` | What changed in a deck, or the last changes to a collection |
 | `sample_hands` | Opening hands drawn at random, as **Draw Seven** does |
 | `how_to` | How the actions of a topic work: the instructions sent with every message have a short list of them, the details are read when needed (`agent/play/guide.rs`) |
 

@@ -64,7 +64,9 @@ struct DeckDraft {
     placed: Vec<placing::Section>,
     /// The size its lands were suggested to.
     lands: Option<usize>,
-    /// The cards of the list it was made of.
+    /// When the earlier version it was brought back to is from.
+    earlier: Option<String>,
+    /// The cards of the list it was made of, or of an earlier version.
     listed: Option<usize>,
 }
 
@@ -248,6 +250,7 @@ impl Desk<'_> {
     fn action(&mut self, kind: &str, action: &Value) -> anyhow::Result<()> {
         match kind {
             "create_deck" => self.create_deck(action),
+            "restore_version" => self.restore_version(action),
             "swap_card" => self.swap_card(action),
             "deck_from_list" => self.deck_from_list(action),
             "add_cards" | "remove_cards" | "set_cards" | "move_cards" => {
@@ -521,7 +524,7 @@ impl Desk<'_> {
     /// Makes `op` on the deck at `at`; one that can't be made is refused.
     fn make(&mut self, at: usize, op: DeckOp) {
         // Only a sort and the lands look at the cards.
-        let pool = matches!(op, DeckOp::Sort { .. } | DeckOp::Lands { .. }).then(|| {
+        let pool = matches!(op, DeckOp::Sort { .. } | DeckOp::Lands { .. } | DeckOp::Become { .. }).then(|| {
             let draft = &self.decks[at];
             self.pool(&draft.folder.clone(), &draft.deck.clone())
         });
@@ -536,6 +539,37 @@ impl Desk<'_> {
             }
             Err(err) => draft.refused.push(format!("{err:#}")),
         }
+    }
+
+    /// `restore_version`: the deck as a version of its history has it.
+    fn restore_version(&mut self, action: &Value) -> anyhow::Result<()> {
+        use crate::agent::tools::history;
+        let at = self.deck(action)?;
+        let asked = text_of(action, "version").context("no version given: read_history gives them")?.to_owned();
+        ensure!(self.decks[at].before.is_some(), "a new deck has no earlier version");
+        let (history, file) = history::of_deck(&self.library, &self.decks[at].key)?;
+        let entry = history::version(&history, &file, &asked)?;
+        let text = history.version_at(&entry.id, &file)?.context("the deck wasn't there in that version")?;
+        let text = String::from_utf8(text).context("that version isn't text")?;
+        let (name, before) = (self.decks[at].name().to_owned(), self.decks[at].deck.clone());
+        let (refused, touched) = (self.decks[at].refused.len(), self.decks[at].touched);
+        self.make(at, DeckOp::Become { text });
+        let (when, draft) = (history::at(entry.time), &mut self.decks[at]);
+        if draft.refused.len() > refused {
+            return Ok(());
+        }
+        if draft.deck == before {
+            draft.ops.pop();
+            draft.touched = touched;
+            self.said.push(format!("{name} is as it was {when} already."));
+            return Ok(());
+        }
+        // The size and the cards are that version's, not mistakes to repair.
+        draft.listed = Some(draft.deck.main_count() + draft.deck.sideboard_count());
+        draft.earlier = Some(when.clone());
+        self.said
+            .push(format!("{name} is as it was {when} again, as a new save: what came after is still in its history."));
+        Ok(())
     }
 
     fn change_cards(&mut self, at: usize, kind: &str, from: Part, to: Part, lines: &[String]) {
@@ -597,6 +631,7 @@ impl Desk<'_> {
             placed: Vec::new(),
             lands: None,
             listed: None,
+            earlier: None,
         });
         n
     }

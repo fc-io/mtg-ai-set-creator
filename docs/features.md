@@ -876,6 +876,13 @@ adds 10 more, and it follows every new commit
   facts, real cards on Scryfall), "Looking up 3 cards…" in its status
   line; Settings ▸ Agent ▸ Let the agent look things up turns them off
   ([agent.md](agent.md#tools)).
+- Beside writing cards it lists every lint and [applies the app's own
+  fixes](agent.md#fixing-lints-exactly), [compares the set with real Magic
+  sets](agent.md#comparing-with-real-sets), changes [goals and set
+  settings](agent.md#goals-and-set-settings), [archives](agent.md#archived-files)
+  what you name, [replies to review comments](agent.md#flags) when asked, and
+  [explains a change and brings a version
+  back](agent.md#explaining-a-change-and-bringing-a-version-back).
 - Each request carries what its kind needs: a design gets a map of what
   each color is made of, a few of the set's own flavor texts and names,
   and 3 real Magic cards like the one asked for from Scryfall; a

@@ -113,7 +113,7 @@ pub fn refused(review: &[ReviewItem]) -> Vec<FileProblems> {
 /// `found` without the size of a deck the answer whose list is `review`
 /// filled to the size asked for: 40 cards aren't too few when the player
 /// wanted 40. Nor what a deck of a pasted list is by that list: its size, its
-/// copies and the cards kept by name.
+/// copies and the cards kept by name; and of an earlier version alike.
 pub fn sized(mut found: Vec<FileProblems>, review: &[ReviewItem]) -> Vec<FileProblems> {
     let has = |file: &str, field: &str| {
         let own = review.iter().filter(|item| item.file == file);
@@ -123,7 +123,7 @@ pub fn sized(mut found: Vec<FileProblems>, review: &[ReviewItem]) -> Vec<FilePro
         if has(&file.file, LANDS) {
             file.problems.retain(|problem| problem.id != DECK_SIZE);
         }
-        if has(&file.file, super::desk::pasted::LISTED) {
+        if [super::desk::pasted::LISTED, super::desk::pasted::EARLIER].iter().any(|field| has(&file.file, field)) {
             file.problems.retain(|problem| problem.id == REFUSED);
         }
     }

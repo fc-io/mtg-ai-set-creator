@@ -72,8 +72,8 @@ pub(super) fn tool(tool: &MakeTool) -> Value {
     tool(
         "compare_sets",
         "Compare with other sets",
-        "The open set side by side with real Magic sets (or the person's other sets): size, rarities, colors, types, curve, creatures and, for sets with their text, removal, card draw and other roles, as counts and shares. Only sets on this computer; for another it says so.",
-        json!({"with": {"type": "array", "items": {"type": "string"}, "description": "The sets' names or codes: Zendikar, BLB. At most 4."}}),
+        "The set side by side with real Magic sets (or the user's others) on this computer: rarities, colors, types, curve, creatures, and removal and other roles where the text is known.",
+        json!({"with": {"type": "array", "items": {"type": "string"}, "description": "Names or codes, at most 4."}}),
         &["with"],
     )
 }

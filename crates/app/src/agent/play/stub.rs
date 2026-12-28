@@ -24,6 +24,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • odds of two lands by turn two on the play / draw 3 hands / chansen för två länder på tur två\n\
 • make a deck named Burn of this list: (and the list, a line a card) / gör en lek av den här listan:\n\
 • what could replace Shock / swap Shock for Bolt / … in all my decks (then yes or no) / byt Shock mot Bolt\n\
+• what changed here / what changed in the collection / restore the previous version\n\
 • show the comments / which decks have comments / reply: Two more lands then (in the open deck's review)\n\
 • several at once, separated by ;";
 
@@ -54,6 +55,7 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
                     .or_else(|| super::moving::request(play, part))
                     .or_else(|| super::moving::folders(play, part))
                     .or_else(|| lands(play, part))
+                    .or_else(|| history(part))
                     .or_else(|| super::deleted::request(part))
                     .or_else(|| action(part))
             })
@@ -126,6 +128,12 @@ fn lands(play: &PlayContext, text: &str) -> Option<Value> {
     }
     let total = numbers.first().and_then(|n| n.parse::<usize>().ok());
     Some(json!({"type": "suggest_lands", "deck": deck, "total": total}))
+}
+
+/// "Restore the previous version", which isn't a deleted deck.
+fn history(text: &str) -> Option<Value> {
+    let version = crate::agent::stub_set::version(&text.trim_end_matches(['.', '!', ' ']).to_lowercase())?;
+    Some(json!({"type": "restore_version", "version": version}))
 }
 
 fn action(text: &str) -> Option<Value> {

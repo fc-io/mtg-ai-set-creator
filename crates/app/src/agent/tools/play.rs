@@ -218,54 +218,54 @@ pub(super) fn suggest_swaps(root: &Path, folder: Option<&str>, args: &Value) -> 
 pub(super) fn list(tool: &MakeTool) -> Vec<Value> {
     let text = |description: &str| json!({"type": "string", "description": description});
     let number = |description: &str| json!({"type": "integer", "minimum": 0, "description": description});
-    let deck = text("The deck's name, as the library lists it (with its folder, or its key, when several have it).");
+    let deck = text("The deck's name (with its folder, or its key, when several have it).");
     vec![
         tool(
             "read_decks",
             "Read decks",
-            "Any deck of the library, open or not: one deck whole (cards, facts, checks, notes, review comments), or several compared side by side, with the cards they share. Without decks: a line on every deck, with the app's checks (which need work).",
+            "A deck of the library whole, open or not (cards, facts, checks, notes, comments), or several compared side by side. Without decks: a line on every deck with the app's checks.",
             json!({
-                "decks": {"type": "array", "items": {"type": "string"}, "description": "The decks' names, at most 8."},
-                "collection": text("Without decks: only this collection's."),
+                "decks": {"type": "array", "items": {"type": "string"}, "description": "Their names, at most 8."},
+                "collection": text("Without decks: only its."),
             }),
             &[],
         ),
         tool(
             "draw_odds",
             "Odds of a draw",
-            "Exactly how likely a deck is to have drawn what is wanted, in its opening hand and by a turn, on the play and on the draw. Every want must be met at once: two lands and a two-drop by turn two is want [{\"type\": \"land\", \"at_least\": 2}, {\"mana_value\": 2, \"at_least\": 1}], by_turn 2.",
+            "How likely a deck is to have drawn every want at once, counted exactly: in the opening hand and by each turn, on the play and on the draw. Two lands and a two-drop by turn two: want [{\"type\": \"land\", \"at_least\": 2}, {\"mana_value\": 2}], by_turn 2.",
             json!({
                 "deck": deck,
                 "want": {"type": "array", "items": {"type": "object", "properties": {
-                    "cards": {"type": "array", "items": {"type": "string"}, "description": "Any of these cards of the deck."},
-                    "type": text("Words in the type line: land, creature."),
-                    "color": text("WUBRG letters it has, colorless or multicolor."),
-                    "mana_value": number("The mana value, exactly (never a land)."),
-                    "text": text("Words in the name or rules text."),
-                    "at_least": number("How many (1 when left out)."),
-                    "at_most": number("No more than this many."),
+                    "cards": {"type": "array", "items": {"type": "string"}, "description": "Any of these."},
+                    "type": text("Words in the type line."),
+                    "color": text("WUBRG letters, colorless or multicolor."),
+                    "mana_value": number("Exactly; never a land."),
+                    "text": text("Words in the name or rules."),
+                    "at_least": number("1 when left out."),
+                    "at_most": number("No more than this."),
                 }, "additionalProperties": false}},
-                "by_turn": number("The turn; left out, the opening hand."),
-                "on_the_draw": {"type": "boolean", "description": "Only on the draw (true) or on the play (false); left out, both."},
+                "by_turn": number("Left out, the opening hand."),
+                "on_the_draw": {"type": "boolean", "description": "Left out, both."},
             }),
             &["deck", "want"],
         ),
         tool(
             "sample_hands",
             "Draw sample hands",
-            "Opening hands of seven drawn at random from a deck, as the app's Draw Seven does.",
-            json!({"deck": deck.clone(), "hands": number("How many, at most 20 (3 when left out).")}),
+            "Opening hands drawn at random from a deck, as Draw Seven does.",
+            json!({"deck": deck.clone(), "hands": number("At most 20; left out, 3.")}),
             &["deck"],
         ),
         tool(
             "suggest_swaps",
             "Cards that could take a card's place",
-            "Cards of the deck's format that could take a card's place, best first, by role (removal, card draw, mana ramp and so on), cost, colors and type; and which other decks have the card.",
+            "Cards of the deck's format that could take a card's place, best first, by role, cost, colors and type; and which other decks have the card.",
             json!({
                 "deck": deck,
-                "card": text("The card of the deck to replace, by key or name."),
-                "cheaper": {"type": "boolean", "description": "Only cards that cost less mana."},
-                "limit": number("How many at most (10 when left out)."),
+                "card": text("The card to replace, by key or name."),
+                "cheaper": {"type": "boolean", "description": "Only those that cost less."},
+                "limit": number("Left out, 10."),
             }),
             &["deck", "card"],
         ),

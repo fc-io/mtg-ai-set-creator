@@ -185,3 +185,23 @@ fn files_are_archived_and_many_wait_for_a_yes(cx: &mut TestAppContext) {
     press("undo", cx);
     assert_eq!(left(), 14);
 }
+
+/// What changed is told, and the version before brought back as a new save.
+#[gpui_kit::test]
+fn an_earlier_version_of_a_card_comes_back(cx: &mut TestAppContext) {
+    let (view, cx, dir) = open(&["Bolt"], cx);
+    let path = dir.path().join("card/Bolt.toml");
+    view.update_in(cx, |this, _, _| this.commit_history_now(None));
+    say(&view, "rename it to Shock", cx);
+    let later = read(&path);
+    assert!(later.contains("name = \"Shock\""), "{later}");
+    let text = say(&view, "what changed here?", cx);
+    assert!(text.contains("name: Bolt → Shock") && text.contains("asked “rename it to Shock”"), "{text}");
+    let text = say(&view, "restore the previous version", cx);
+    assert!(text.contains("again, as a new save"), "{text}");
+    assert!(read(&path).contains("name = \"Bolt\""));
+    press("undo", cx);
+    assert!(read(&path).contains("name = \"Shock\""));
+    press("redo", cx);
+    assert!(read(&path).contains("name = \"Bolt\""));
+}

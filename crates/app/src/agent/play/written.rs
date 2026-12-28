@@ -75,7 +75,7 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
 
 /// "Main Deck: ALP:bolt 2 → 4", a line a change between two decks' texts;
 /// that its cards lie elsewhere when that is all.
-fn changed(before: &str, after: &str) -> Vec<String> {
+pub fn changed(before: &str, after: &str) -> Vec<String> {
     let read = |text: &str| card::decks::DeckFile::parse(text).unwrap_or_default();
     let (old, new) = (read(before), read(after));
     let shown = |value: Option<String>| value.unwrap_or_else(|| "none".into());

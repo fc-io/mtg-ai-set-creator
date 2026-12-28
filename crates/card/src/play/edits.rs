@@ -90,6 +90,11 @@ pub enum DeckOp {
     Notes {
         text: String,
     },
+    /// The deck as the file `text` has it, an earlier version of it: its
+    /// cards, notes and layout; its name and flag stay as they are.
+    Become {
+        text: String,
+    },
     /// Flags the deck for review, with a note for its thread ("" for
     /// none), or clears its flag (`None`).
     Flag {
@@ -182,6 +187,11 @@ impl DeckOp {
                 deck.basics = files::suggest_basics(deck, cards, *total);
                 Ok(())
             }
+            DeckOp::Become { text } => {
+                let old = DeckFile::parse(text).context("that version of the deck doesn't read")?;
+                *deck = DeckFile { name: deck.name.clone(), flag: deck.flag.clone(), ..old };
+                Ok(())
+            }
             DeckOp::Notes { text } => {
                 deck.notes = text.clone();
                 Ok(())
@@ -204,6 +214,7 @@ impl DeckOp {
             DeckOp::Sort { .. }
             | DeckOp::Place { .. }
             | DeckOp::Lands { .. }
+            | DeckOp::Become { .. }
             | DeckOp::Notes { .. }
             | DeckOp::Flag { .. } => None,
         }
@@ -431,6 +442,14 @@ impl Library {
             codes.extend(
                 keys.chain(ops.iter().filter_map(|op| Some(crate::decks::split_key(op.card()?)?.0.to_owned()))),
             );
+            // An earlier version's own cards.
+            let earlier = ops.iter().filter_map(|op| match op {
+                DeckOp::Become { text } => DeckFile::parse(text).ok(),
+                _ => None,
+            });
+            for deck in earlier {
+                codes.extend(Part::ALL.into_iter().flat_map(|part| deck.lines(part).0).filter_map(|line| line.set));
+            }
             codes.sort();
             codes.dedup();
             let pool = Pool::load_unstamped(sets, &codes);

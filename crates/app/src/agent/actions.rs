@@ -143,6 +143,14 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if kind == "restore_version" {
+            let resolve = |name: &str| renames.card_path(context, name);
+            match super::versions::parse_action(context, action, &resolve, &mut notes) {
+                Ok(action) => reply.actions.extend(action),
+                Err(err) => reply.errors.push(format!("restore_version: {err:#}")),
+            }
+            continue;
+        }
         if kind == "archive_files" {
             archives.push(action);
             continue;

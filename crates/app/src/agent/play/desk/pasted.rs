@@ -19,6 +19,9 @@ use crate::ui::count;
 /// cards with only a name are as they were asked for.
 pub const LISTED: &str = "From your list";
 
+/// The same of a deck brought back to an earlier version.
+pub const EARLIER: &str = "As it was";
+
 /// The most names said of a kind.
 const SAID: usize = 15;
 

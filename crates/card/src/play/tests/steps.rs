@@ -275,3 +275,34 @@ fn a_comment_is_the_agents_and_goes_back_and_forth() {
     }
     assert!(library.deck("Red/Ember").is_ok());
 }
+
+/// An earlier version is a new save with its cards, notes and layout; the
+/// deck keeps its name and flag, and Undo has the later one back.
+#[test]
+fn a_deck_becomes_an_earlier_version_of_itself() {
+    let (_dir, library) = red_and_blue();
+    let early = std::fs::read_to_string(library.root().join(deck_rel("Red/Burn"))).unwrap();
+    let ops = vec![
+        DeckOp::Set { part: Part::Main, card: "SWE:shock".into(), count: 1 },
+        DeckOp::Notes { text: "Slower.".into() },
+        DeckOp::Flag { note: Some(String::new()) },
+    ];
+    library.apply(&[PlayChange::EditDeck { key: "Red/Burn".into(), rename: Some("Ember".into()), ops }]).unwrap();
+    let back =
+        PlayChange::EditDeck { key: "Red/Ember".into(), rename: None, ops: vec![DeckOp::Become { text: early }] };
+    let done = library.apply(&[back]).unwrap();
+    let deck = library.deck("Red/Ember").unwrap();
+    assert_eq!(
+        (deck.name.as_str(), deck.main.as_slice(), deck.notes.as_str()),
+        ("Ember", &["4 SWE:shock".to_owned()][..], "")
+    );
+    assert!(deck.is_flagged());
+    assert!(library.undo(&done).1.is_empty());
+    assert_eq!(library.deck("Red/Ember").unwrap().notes, "Slower.");
+    let bad = PlayChange::EditDeck {
+        key: "Red/Ember".into(),
+        rename: None,
+        ops: vec![DeckOp::Become { text: "main = 3".into() }],
+    };
+    assert!(library.apply(&[bad]).is_err());
+}

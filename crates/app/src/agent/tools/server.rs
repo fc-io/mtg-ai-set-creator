@@ -177,7 +177,7 @@ fn initialize(params: &Value) -> Value {
 /// `scope`'s tools with their input schemas; a collection's say what they look
 /// in, and how decks name a card.
 fn tools_of(scope: &Scope) -> Vec<Value> {
-    let mut tools = tool_list();
+    let mut tools = tool_list(matches!(scope, Scope::Collection { .. }));
     tools.retain(|tool| tool["name"].as_str().is_some_and(|name| scope.tools().contains(&name)));
     if matches!(scope, Scope::Collection { .. }) {
         for tool in &mut tools {
@@ -197,7 +197,7 @@ fn tools_of(scope: &Scope) -> Vec<Value> {
 pub(super) type MakeTool = dyn Fn(&str, &str, &str, Value, &[&str]) -> Value;
 
 /// The tools with their input schemas, all read-only.
-pub fn tool_list() -> Vec<Value> {
+pub fn tool_list(play: bool) -> Vec<Value> {
     let string = |description: &str| json!({"type": "string", "description": description});
     let limit = json!({"type": "integer", "minimum": 1, "maximum": super::calls::MAX_RESULTS,
         "description": format!("How many lines at most (default {}).", super::calls::DEFAULT_RESULTS)});
@@ -269,10 +269,10 @@ pub fn tool_list() -> Vec<Value> {
         tool(
             "list_lints",
             "List the set's lints",
-            "Every problem the app's lints find on the set's cards, as its Issues page lists them, counted by kind, with how many the app fixes by itself (fix_lints). With kinds or cards, each problem on a line.",
+            "Every problem the app's lints find on the set's cards, counted by kind, with how many fix_lints fixes. With kinds or cards, each on a line.",
             json!({
-                "kinds": {"type": "array", "items": {"type": "string"}, "description": "Only these kinds: etb-wording."},
-                "cards": {"type": "array", "items": {"type": "string"}, "description": "Only these cards, by file or name."},
+                "kinds": {"type": "array", "items": {"type": "string"}, "description": "Only these: etb-wording."},
+                "cards": {"type": "array", "items": {"type": "string"}, "description": "Only these, by file or name."},
             }),
             &[],
             false,
@@ -305,13 +305,14 @@ pub fn tool_list() -> Vec<Value> {
         tool(
             "how_to",
             "How actions work",
-            "How the actions of a topic of the instructions work: read it before using one.",
+            "How the actions of a topic work.",
             json!({"topics": {"type": "array", "items": {"type": "string"}, "description": "The topics' names."}}),
             &["topics"],
             false,
         ),
     ];
     tools.push(super::comments::tool(&local));
+    tools.push(super::history::tool(&local, play));
     tools.extend(super::play::list(&local));
     tools
 }

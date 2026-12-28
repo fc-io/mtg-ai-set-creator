@@ -230,6 +230,7 @@ pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String
         "search_cards" => search_cards(&Set::load_collection(library, folder)?, args)?,
         "read_decks" => super::play::read_decks(library, folder, args)?,
         "read_comments" => super::comments::decks(library, folder, args)?,
+        "read_history" => super::history::library(library, folder, args)?,
         "draw_odds" => super::play::draw_odds(library, folder, args)?,
         "suggest_swaps" => super::play::suggest_swaps(library, folder, args)?,
         "sample_hands" => super::play::sample_hands(library, folder, args)?,
@@ -257,6 +258,7 @@ pub fn call(root: &Path, name: &str, args: &Value) -> anyhow::Result<String> {
         }
         "list_lints" => list_lints(&Set::load(root)?, args)?,
         "how_to" => how_to(&crate::agent::guide::topics(), args)?,
+        "read_history" => read_history(root, args)?,
         "read_comments" => read_comments(&Set::load(root)?, args)?,
         other => bail!("There is no tool {other}."),
     };
@@ -280,6 +282,25 @@ fn list_lints(set: &Set, args: &Value) -> anyhow::Result<String> {
     let ids = super::play::names(args.get("kinds"));
     check_ids(&cards, &ids)?;
     Ok(list(&cards, &ids, !asked.is_empty()))
+}
+
+/// The history of a card, a page or the goals, or the set's last changes.
+fn read_history(root: &Path, args: &Value) -> anyhow::Result<String> {
+    let Some(of) = str_arg(args, "of") else { return super::history::set(root, None, args) };
+    let set = Set::load(root)?;
+    let plain = [card::goals::GOALS_FILE, card::project::SET_FILE, "notes.md"];
+    let file = if plain.contains(&of) {
+        (of.to_owned(), of.to_owned())
+    } else if of.ends_with(".md") || of.starts_with("lore/") {
+        let path = card::lore::checked_path(&set.root, of.trim_start_matches("lore/"))?;
+        let rel = card::paths::rel(&set.root, &path);
+        (rel.clone(), rel)
+    } else {
+        let file = set.find(Some(of), Some(of))?;
+        let path = card::folders::cards_dir(&set.root).join(&file.name);
+        (card::paths::rel(&set.root, &path), file.card.as_ref().map_or_else(|| file.name.clone(), Card::full_name))
+    };
+    super::history::set(&set.root, Some(file), args)
 }
 
 /// The review thread of a card, whole, or which cards have one.

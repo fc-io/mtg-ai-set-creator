@@ -38,6 +38,13 @@ const ARCHIVE: Topic = Topic {
     text: r#"{"type": "archive_files", "files": ["ember_hound.toml", "places/bog.md", "keywords/swarm.toml"]}: moves cards (by file), lore pages (their path in lore/) and keywords into the set's archive, as deleting them in the sidebar does: a card's art and review thread go along and it leaves the print runs; restore_archived and Undo bring it all back. Only when the user asks to delete, remove or archive them, and only what they name: ask when it isn't clear which. Name every file in one action, never in several answers. For more than ten the app shows how many and which under your answer and waits for the user's yes, so write that nothing is archived until they answer; then {"type": "archive_files", "confirmed": true}. In a shared set the others lose them too, at the next sync: say so."#,
 };
 
+const HISTORY: Topic = Topic {
+    name: "history",
+    about: "restore_version (a card, page or the goals as an earlier version had them)",
+    text: r#"read_history tells what changed: of a card, page, goals.toml or set.toml, or the whole set, newest first, with who, when, what an agent was asked and each field before → after. Explain a change from it, never from memory: say who made it, when, what it changed and, for an agent's, what was asked. The saves of one answer are told together: explain them as one change.
+{"type": "restore_version", "filename": "ember_hound.toml", "version": "3f2a1b9c0d"}: the whole file as that version left it, as a new save; nothing leaves the history, and Undo takes it back. A version is what the file was after that save, so to take a change back restore the version before it ("previous" is the one before the newest). To bring back only a field, use set_fields with its earlier value instead. Lore pages by path in lore/, goals.toml and set.toml too. Something deleted comes back with restore_archived."#,
+};
+
 fn print_part() -> &'static str {
     let from = SYSTEM_PROMPT.find(PRINT[0]).unwrap_or(0);
     let to = SYSTEM_PROMPT.find(PRINT[1]).unwrap_or(from);
@@ -51,7 +58,7 @@ pub fn topics() -> Vec<Topic> {
         about: "create_boosters, update_boosters, size_runs, generate, check, create_print_run, update_print_run, delete_print_run (print runs and boosters)",
         text: print_part(),
     };
-    vec![print, REVIEW, LINTS, SETTINGS, ARCHIVE]
+    vec![print, REVIEW, LINTS, SETTINGS, ARCHIVE, HISTORY]
 }
 
 /// The instructions with every topic whole, for an agent without tools.
@@ -85,5 +92,46 @@ mod tests {
         assert!(short.contains("Earlier versions: the request lists") && short.contains(ONLY));
         assert!(short.contains("Example removing only an obsolete alias"), "only the print part went");
         assert!(short.len() < SYSTEM_PROMPT.len(), "{} {}", short.len(), SYSTEM_PROMPT.len());
+    }
+
+    /// What goes to the model with every message, the instructions and its
+    /// tools' descriptions, stays no larger than before the topics (10,900
+    /// characters in Constructed, 32,600 in a set): a new action's details
+    /// go in a topic. `-- --nocapture` prints each part's size.
+    #[test]
+    fn what_every_message_is_sent_with_stays_short() {
+        use super::super::tools::calls::Scope;
+        let count = |text: &str| text.chars().count();
+        for (what, scope, prompt, most) in [
+            ("set", Scope::Set(Default::default()), super::super::tools::system_prompt(true), 32_600),
+            (
+                "Constructed",
+                Scope::Collection { library: Default::default(), folder: None },
+                super::super::play::system_prompt(true),
+                10_900,
+            ),
+        ] {
+            println!("{what}: instructions {}", count(&prompt));
+            let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+            let list = super::super::tools::server::answer(&scope, line).unwrap();
+            let mut all = count(&prompt);
+            for tool in list["result"]["tools"].as_array().unwrap() {
+                // What of it the CLIs give the model.
+                let own =
+                    [&tool["name"], &tool["description"], &tool["inputSchema"]].map(|part| count(&part.to_string()));
+                println!("{what}: tool {} {}", tool["name"], own.iter().sum::<usize>());
+                all += own.iter().sum::<usize>();
+            }
+            println!("{what}: {all} in all");
+            assert!(all <= most, "{what}: {all}");
+        }
+        println!(
+            "without tools: set {}, Constructed {}",
+            count(&whole()),
+            count(&super::super::play::system_prompt(false))
+        );
+        for topic in topics().iter().chain(&super::super::play::guide::TOPICS) {
+            println!("topic {}: {}, read when needed", topic.name, count(topic.text));
+        }
     }
 }

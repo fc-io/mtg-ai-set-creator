@@ -46,7 +46,7 @@ const UNSEEN: &str = "Of any other deck you see only its name and size, unless t
                       depends on what it holds, ask the player to open it, never guess.";
 
 /// How the actions that aren't used every day work.
-pub const TOPICS: [Topic; 5] = [
+pub const TOPICS: [Topic; 6] = [
     Topic {
         name: "places",
         about: "place_cards (cards in columns and rows of a section)",
@@ -79,6 +79,12 @@ For more than one deck the app first shows what changes in which deck and asks t
 Asked for a card that does the same job, or a cheaper one, use suggest_swaps: it lists the format's cards by role. A role is a guess from the text, so give the player two or three to choose from with why, and swap only when they have chosen or asked you to."#,
     },
     Topic {
+        name: "history",
+        about: "restore_version (a deck as an earlier version had it)",
+        text: r#"read_history tells what changed in a deck, or the last changes to a collection, newest first: who, when, what an agent was asked, and each card's copies before → after. Explain a change from it, never from memory. The saves of one answer (a deck changed, then moved) are told together: explain them as one change.
+{"type": "restore_version", "deck": "Burn", "version": "3f2a1b9c0d"}: the deck's cards, notes and layout as that version left them, as a new save; its name and flag stay, nothing leaves the history, and Undo takes it back. A version is what the deck was after that save, so to take a change back restore the version before it ("previous" is the one before the newest). A deleted deck comes back with restore_deck."#,
+    },
+    Topic {
         name: "review",
         about: "set_deck_flag, reply_to_review (flags and the comments on a deck)",
         text: r#"{"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
@@ -90,11 +96,9 @@ A deck flagged for review is shown as FLAGGED, the open one with the last commen
 
 /// What the prompt adds with the tools on. AI prompt: constructed-tools
 pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). \
-read_decks reads any deck of the library, compares several, or lists them all with the app's checks. draw_odds counts \
-exactly how likely a deck is to have drawn something by a turn, and sample_hands draws opening hands: give their \
-numbers, never sums of your own. suggest_swaps finds cards that could take a card's place. search_cards and read_card look in the open format's cards, when the card list is too \
-short for what you need. how_to says how the actions of a topic work. A few calls, only what you need. They never \
-change anything: changes go only through your actions block.";
+Decks, odds, sample hands, the history and cards to swap in come from them: give their numbers and what they say, \
+never sums or guesses of your own. A few calls, only what you need. They never change anything: changes go only \
+through your actions block.";
 
 /// The instructions, with [`TOOLS_PROMPT`] when it has the tools, else with
 /// every topic whole.

@@ -81,8 +81,8 @@ pub(super) fn tool(tool: &MakeTool) -> Value {
     tool(
         "read_comments",
         "Read review comments",
-        "The whole review thread of a card or deck: who wrote what and when. Without a name: which are flagged or have comments, with the last one of each.",
-        json!({"of": {"type": "string", "description": "The card's file or name, or the deck's name."}}),
+        "A card's or deck's whole review thread. Without a name: which are flagged or have comments.",
+        json!({"of": {"type": "string", "description": "The card's file or name, or the deck."}}),
         &[],
     )
 }
