@@ -2162,6 +2162,24 @@ tokens, life gain, pump and evasive creatures, read from the rules text's own wo
 (`card::roles`). The numbers the app comes with have no text, so there it
 says "not known"; add the set to compare those too.
 
+## Goals and set settings
+
+"Aim for 101 commons" and "base the goals on Bloomburrow" change `goals.toml`
+(`set_goals`), as its Preview does: the size, a rarity's, color's or card
+type's count, the share of commons that are creatures, the curve and each
+color's commons by mana value, one or several at once; or the real set they
+are all based on. "Add a UR archetype" and "make ink wash the default style"
+change `set.toml` (`update_set`): its name, code, description, language,
+default art style, copyright line and archetypes. Only the lines asked about
+change, comments kept, and the answer's list shows each value before and
+after; Undo puts the file back. (`agent/set_settings.rs`, by
+`card::targets_edit` and `card::set_edit`.)
+
+Two settings reach further, so the answer says so: the language is what every
+card is drawn in, and decks in Play Mode go on calling the set by the code it
+had. The set symbol, the app's own settings, keys and sharing aren't the
+agent's to change.
+
 ## Fixing lints exactly
 
 "What are all our lint errors?" and "fix all the simple wording lints" are

@@ -36,7 +36,46 @@ fn act(context: &AgentContext, said: &str, list: Vec<Value>) -> AgentReply {
 /// The answer to `message`, when it is one of these.
 pub fn answer(context: &AgentContext, message: &str) -> Option<AgentReply> {
     let text = message.trim();
-    comments(context, text).or_else(|| lints(context, text)).or_else(|| compare(context, text))
+    comments(context, text)
+        .or_else(|| lints(context, text))
+        .or_else(|| compare(context, text))
+        .or_else(|| settings(context, text))
+}
+
+/// "Aim for 101 commons", "base the goals on Bloomburrow", "set the
+/// description to …", "add the archetype UR Spells", "sikta på 101 commons".
+fn settings(context: &AgentContext, text: &str) -> Option<AgentReply> {
+    let bare = text.trim_end_matches(['.', '?', '!', ' ']);
+    let action = if let Some(rest) = after(bare, &["aim for ", "sikta på "]) {
+        let (n, what) = rest.split_once(' ')?;
+        let n: u32 = n.parse().ok()?;
+        let one = what.to_lowercase();
+        let one = one.trim_end_matches('s');
+        let goal = match one {
+            "card" | "kort" => json!({"size": n}),
+            one if card::targets::RARITY_KEYS.contains(&one) => json!({"rarities": {one: n}}),
+            one if card::stats::CardType::from_key(one).is_some() => json!({"types": {one: n}}),
+            _ => return None,
+        };
+        with_type(goal, "set_goals")
+    } else if let Some(name) = after(bare, &["base the goals on ", "basera målen på "]) {
+        json!({"type": "set_goals", "preset": name})
+    } else if let Some(text) = after(bare, &["set the description to ", "sätt beskrivningen till "]) {
+        json!({"type": "update_set", "description": text})
+    } else if let Some(name) = after(bare, &["name the set ", "rename the set to ", "döp setet till "]) {
+        json!({"type": "update_set", "name": name})
+    } else if let Some(rest) = after(bare, &["add the archetype ", "lägg till arketypen "]) {
+        let (pair, name) = rest.split_once(' ').unwrap_or((rest, ""));
+        json!({"type": "update_set", "archetypes": [{"pair": pair, "name": name}]})
+    } else {
+        return None;
+    };
+    Some(act(context, "Done.", vec![action]))
+}
+
+fn with_type(mut action: Value, kind: &str) -> Value {
+    action["type"] = kind.into();
+    action
 }
 
 /// "Compare the set with Zendikar and Bloomburrow", "jämför med Zendikar".

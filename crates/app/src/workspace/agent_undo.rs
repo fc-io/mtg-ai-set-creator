@@ -216,9 +216,13 @@ impl Workspace {
     fn reply_written(&mut self, what: &str, applied: &[&Applied], window: &mut Window, cx: &mut Context<Self>) {
         self.refresh_entries_from(cx);
         let root = self.root(cx);
+        // What the whole set is read by: its card types, goals and settings.
         let type_dir = root.join(card::card_types::DIR);
+        let of_set = |path: &Path| {
+            path.starts_with(&type_dir) || crate::agent::set_settings::is_settings(&card::paths::rel(&root, path))
+        };
         let types: std::collections::HashSet<_> =
-            applied.iter().filter(|chip| chip.path.starts_with(&type_dir)).map(|chip| chip.path.clone()).collect();
+            applied.iter().filter(|chip| of_set(&chip.path)).map(|chip| chip.path.clone()).collect();
         if !types.is_empty() {
             self.files_changed(types, window, cx);
         }

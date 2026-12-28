@@ -87,8 +87,11 @@ impl AgentPanel {
         };
         // The Agent Instructions' update (`update_notes`) is written as print files are.
         let notes = format!("{}{}", crate::agent::memory::notes::TITLE, crate::agent::memory::notes::NOTES_FILE);
-        let what =
-            if item.kind == ReviewKind::Print && item.title == notes { "Agent Instructions" } else { item.what() };
+        let what = match item.kind == ReviewKind::Print {
+            true if item.title == notes => "Agent Instructions",
+            true if item.title.starts_with(crate::agent::set_settings::TITLE) => "Set",
+            _ => item.what(),
+        };
         let root = self.root.clone().unwrap_or_default();
         // A rename reads "Rename singe.toml → sveda.toml", the card's name after.
         // The file the name opens: a rename's new one; a print action's

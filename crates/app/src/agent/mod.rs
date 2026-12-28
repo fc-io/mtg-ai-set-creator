@@ -63,6 +63,7 @@ pub mod self_review;
 pub mod session;
 pub mod set_lints;
 pub mod set_map;
+pub mod set_settings;
 pub mod set_step;
 pub mod stub;
 pub mod stub_repair;

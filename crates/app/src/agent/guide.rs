@@ -25,6 +25,13 @@ const LINTS: Topic = Topic {
     text: r#"{"type": "fix_lints", "lints": ["etb-wording"], "cards": ["ember_hound.toml"]}: the app applies its own one-click fixes, exactly as its Issues page does; without lints, of every kind; without cards, on the whole set. Asked to fix wording or lints, use this first, not set_fields: it costs nothing and never guesses. list_lints says how many there are, by kind, and which the app fixes itself; say that number. The app writes under your answer how many it fixed and what is left without a fix of its own: offer to rewrite those cards yourself, and do it only when asked for those too."#,
 };
 
+const SETTINGS: Topic = Topic {
+    name: "settings",
+    about: "set_goals, update_set (the set's goals, its name, description, language, default art style and archetypes)",
+    text: r#"{"type": "set_goals", "size": 250, "rarities": {"common": 101}, "colors": {"white": 40, "multicolor": 20}, "types": {"creature": 130}, "creature_share": 55, "curve": {"2": 55, "7+": 6}, "common_curve": {"white": {"2": 5}}, "preset": "bloomburrow", "reset": ["common"]}: only the goals to change, as counts of cards (creature_share is the percent of commons that are creatures); the others stay. preset bases every goal on a real set (time-spiral, zendikar, bloomburrow and so on, or "default"), and drops those set by hand; reset gives goals back to it. When the goals no longer add up (the rarities to the size, say), tell the user.
+{"type": "update_set", "name": "Dusk", "description": "…", "language": "sv", "code": "DSK", "art_style": "ink-wash", "copyright": "…", "archetypes": [{"pair": "UR", "name": "Spells", "description": "…"}], "remove_archetypes": ["WB"]}: only the fields to change. An archetype whose pair is there is changed, else added. art_style is a style's id. Change the code or the language only when the user asks for exactly that: every card is drawn in the language, and decks know the set by its code. Settings of the app, keys and sharing aren't yours to change: say where the user does it (Settings, or the Share button)."#,
+};
+
 fn print_part() -> &'static str {
     let from = SYSTEM_PROMPT.find(PRINT[0]).unwrap_or(0);
     let to = SYSTEM_PROMPT.find(PRINT[1]).unwrap_or(from);
@@ -38,7 +45,7 @@ pub fn topics() -> Vec<Topic> {
         about: "create_boosters, update_boosters, size_runs, generate, check, create_print_run, update_print_run, delete_print_run (print runs and boosters)",
         text: print_part(),
     };
-    vec![print, REVIEW, LINTS]
+    vec![print, REVIEW, LINTS, SETTINGS]
 }
 
 /// The instructions with every topic whole, for an agent without tools.

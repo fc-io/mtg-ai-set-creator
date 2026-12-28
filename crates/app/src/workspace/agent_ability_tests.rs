@@ -100,3 +100,33 @@ fn lints_are_fixed_on_every_card_undone_and_redone(cx: &mut TestAppContext) {
     press("redo", cx);
     assert_eq!(hyphens(), 0);
 }
+
+/// The goals and the set's own settings, changed in their files, undone and
+/// redone; the set's page follows.
+#[gpui_kit::test]
+fn goals_and_settings_change_and_go_back(cx: &mut TestAppContext) {
+    let (view, cx, dir) = open(&["Bolt"], cx);
+    let (goals, set) = (dir.path().join("goals.toml"), dir.path().join("set.toml"));
+    let before = read(&goals);
+    say(&view, "aim for 77 commons", cx);
+    let after = read(&goals);
+    assert!(after.contains("common = 77"), "{after}");
+    let commons = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |this, cx| {
+            this.project.read(cx).set.targets.clone().unwrap_or_default().resolve().rarities[0]
+        })
+    };
+    assert_eq!(commons(cx), 77);
+    press("undo", cx);
+    assert_ne!(read(&goals), after);
+    assert!(!goals.exists() || read(&goals) == before);
+    assert_ne!(commons(cx), 77);
+    press("redo", cx);
+    assert_eq!(read(&goals), after);
+
+    say(&view, "name the set Dusk", cx);
+    assert!(read(&set).starts_with("name = \"Dusk\"\n"), "{}", read(&set));
+    assert_eq!(view.read_with(cx, |this, cx| this.project.read(cx).set.name.clone()), "Dusk");
+    press("undo", cx);
+    assert!(read(&set).starts_with("name = \"Test\"\n"), "{}", read(&set));
+}

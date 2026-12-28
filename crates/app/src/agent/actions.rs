@@ -161,6 +161,12 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
             }
             continue;
         }
+        if super::set_settings::TYPES.contains(&kind) {
+            if let Err(err) = super::set_settings::add(context, kind, action, &mut reply.actions, &mut notes) {
+                reply.errors.push(format!("{kind}: {err:#}"));
+            }
+            continue;
+        }
         if kind == "update_notes" {
             if let Err(err) = super::memory::notes::add(context, action, &mut reply.actions) {
                 reply.errors.push(format!("{err:#}"));

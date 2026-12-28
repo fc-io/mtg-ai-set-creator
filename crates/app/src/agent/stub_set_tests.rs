@@ -49,3 +49,22 @@ fn the_set_is_compared_in_both_languages() {
     }
     drop(dir);
 }
+
+#[test]
+fn goals_and_settings_change_in_the_stubs_words() {
+    let (dir, context) = crate::agent::set_lints::tests::set();
+    for (message, line) in [
+        ("Aim for 101 commons.", "common: "),
+        ("sikta på 250 kort", "size: "),
+        ("aim for 130 creatures", "creature: "),
+        ("base the goals on Bloomburrow", "based on Bloomburrow"),
+        ("set the description to Gothic tales", "description: none → Gothic tales"),
+        ("add the archetype UR Spells", "archetype UR added"),
+    ] {
+        let reply = answer(&context, message).unwrap_or_else(|| panic!("{message}"));
+        let [AgentAction::PrintFiles(change)] = reply.actions.as_slice() else { panic!("{message}: {reply:?}") };
+        assert!(change.summary[0].starts_with(line), "{message}: {:?}", change.summary);
+    }
+    assert!(answer(&context, "aim for the stars").is_none());
+    drop(dir);
+}
