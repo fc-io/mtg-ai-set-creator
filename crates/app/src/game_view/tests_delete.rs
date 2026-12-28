@@ -175,7 +175,8 @@ fn a_game_deleted_in_another_window_is_never_saved_again(cx: &mut TestAppContext
     let watching = cx.new(|cx| GameView::constructed(library.clone(), cx));
     watching.update(cx, |v, cx| v.open(store::read(dirs[0].path(), &restored).unwrap(), cx)).unwrap();
     library.delete_game(&restored).unwrap();
-    let paths = [dirs[0].path().join(store::DIR)].into_iter().collect();
+    // As the watcher reports them: under the library's own (resolved) root.
+    let paths = [library.root().join(store::DIR)].into_iter().collect();
     watching.update(cx, |v, cx| v.files_changed(&paths, None, cx));
     let error = watching.read_with(cx, |v, _| v.error.clone()).unwrap_or_default();
     assert!(error.contains("deleted in another window"), "{error}");
