@@ -59,18 +59,18 @@ pub(crate) fn library() -> (tempfile::TempDir, Library) {
     (dir, library)
 }
 
-const BURN: &str = "ALP + BET/Burn";
+pub(super) const BURN: &str = "ALP + BET/Burn";
 
-fn context(library: &Library, open: Option<&str>) -> AgentContext {
+pub(super) fn context(library: &Library, open: Option<&str>) -> AgentContext {
     let play = PlayContext::of_library(library, open).unwrap();
     AgentContext { root: library.root().to_path_buf(), play: Some(Box::new(play)), ..Default::default() }
 }
 
-fn answer(library: &Library, actions: &str) -> AgentReply {
+pub(super) fn answer(library: &Library, actions: &str) -> AgentReply {
     parse_reply(&context(library, Some(BURN)), &format!("Done.\n```actions\n{{\"actions\": [{actions}]}}\n```"))
 }
 
-fn edits(reply: &AgentReply) -> Vec<&PlayEdit> {
+pub(super) fn edits(reply: &AgentReply) -> Vec<&PlayEdit> {
     let edit = |action: &AgentAction| matches!(action, AgentAction::Play(_));
     assert!(reply.actions.iter().all(edit), "{:?}", reply.actions);
     reply
@@ -84,7 +84,7 @@ fn edits(reply: &AgentReply) -> Vec<&PlayEdit> {
 }
 
 /// `actions` written, every one of them.
-fn written(library: &Library, actions: &str) -> Outcome {
+pub(super) fn written(library: &Library, actions: &str) -> Outcome {
     let reply = answer(library, actions);
     assert_eq!(reply.errors, Vec::<String>::new());
     let out = apply(library.root(), reply.actions);
@@ -323,10 +323,8 @@ fn a_request_has_the_library_the_deck_and_the_collections_cards() {
         assert!(!text.contains(part), "{part} in\n{text}");
     }
     let play = context.play.as_mut().unwrap();
-    play.tabs = vec![OpenDeck {
-        key: "ALP + BET/Other".into(),
-        deck: DeckFile { main: vec!["2 BET:owl".into()], ..DeckFile::named("Other") },
-    }];
+    let other = DeckFile { main: vec!["2 BET:owl".into()], ..DeckFile::named("Other") };
+    play.tabs = vec![OpenDeck::of("ALP + BET/Other", other)];
     let text = prompt::user_prompt(&context, &[], "Hello");
     assert!(
         text.contains("# Other decks open in tabs\n# Other (collection ALP + BET")
@@ -361,7 +359,7 @@ fn a_big_collections_request_stays_within_the_budget() {
     let play = PlayContext {
         collections: vec![collection],
         collection: Some("Big".into()),
-        open: Some(OpenDeck { key: "Big/Pile".into(), deck }),
+        open: Some(OpenDeck::of("Big/Pile", deck)),
         pool: Pool::of(cards).into(),
         ..Default::default()
     };

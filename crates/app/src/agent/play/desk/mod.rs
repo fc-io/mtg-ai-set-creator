@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context as _, anyhow, bail, ensure};
 use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, in_dir};
-use card::play::{Collection, Collections, DeckOp, Format, Library, Pool, auto_name, folder_for, slot_of};
+use card::play::{Collection, Collections, DeckOp, Format, Library, PlaceCards, Pool, auto_name, folder_for, slot_of};
 use serde_json::Value;
 
 mod find;
@@ -23,8 +23,9 @@ mod outcome;
 
 use find::list;
 pub use outcome::deck_changes;
+pub(super) use outcome::name_in;
 
-use super::{PlayContext, sorting};
+use super::{PlayContext, placing, sorting};
 use crate::agent::{AgentAction, AgentReply};
 
 /// A collection as the answer leaves it.
@@ -50,6 +51,8 @@ struct DeckDraft {
     archived: bool,
     refused: Vec<String>,
     touched: bool,
+    /// The cards put in places, for its list of changes.
+    placed: Vec<placing::Section>,
 }
 
 impl DeckDraft {
@@ -75,8 +78,9 @@ struct Desk<'a> {
     decks: Vec<DeckDraft>,
     /// Pools read for decks of other collections, by their sets' codes.
     pools: HashMap<Vec<String>, std::sync::Arc<Pool>>,
-    /// What the answer asked for that is so already, a sentence each.
-    already: Vec<String>,
+    /// What the answer asked for that is so already or can't be, a
+    /// sentence each.
+    said: Vec<String>,
 }
 
 /// Reads `actions` into `reply`: its [`AgentAction::Play`]s and errors.
@@ -93,7 +97,7 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
         collections: collections.collect(),
         decks: Vec::new(),
         pools: HashMap::new(),
-        already: Vec::new(),
+        said: Vec::new(),
     };
     for action in actions {
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -104,7 +108,7 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
             });
         }
     }
-    for said in std::mem::take(&mut desk.already) {
+    for said in std::mem::take(&mut desk.said) {
         reply.text = format!("{}\n\n{said}", reply.text).trim().to_owned();
     }
     reply.actions.extend(desk.edits().into_iter().map(|edit| AgentAction::Play(Box::new(edit))));
@@ -169,7 +173,7 @@ fn line_of(text: &str) -> anyhow::Result<(Copies, String)> {
 }
 
 /// The lines of a list of cards: strings, or a table of counts by card.
-fn lines_of(value: Option<&Value>) -> anyhow::Result<Vec<String>> {
+pub(super) fn lines_of(value: Option<&Value>) -> anyhow::Result<Vec<String>> {
     match value {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::String(line)) => Ok(vec![line.clone()]),
@@ -241,6 +245,13 @@ impl Desk<'_> {
                 let (parts, sort) = (sorting::parts_of(action)?, sorting::asked(action)?);
                 let at = self.deck(action)?;
                 parts.into_iter().for_each(|part| self.sort(at, part, sort));
+                Ok(())
+            }
+            "place_cards" => {
+                let (parts, places) = (sorting::parts_of(action)?, placing::places_of(action)?);
+                let [part] = parts[..] else { bail!("cards are placed in one section at a time") };
+                let at = self.deck(action)?;
+                self.place(at, part, places);
                 Ok(())
             }
             "set_deck_notes" => {
@@ -321,11 +332,93 @@ impl Desk<'_> {
             // A deck the answer makes starts sorted by mana value.
             if draft.before.is_some() {
                 let how = sorting::laid_out(sort);
-                self.already.push(format!("The {} of {} is already {how}.", part.title(), draft.name()));
+                self.said.push(format!("The {} of {} is already {how}.", part.title(), draft.name()));
             }
             return;
         }
-        self.make(at, DeckOp::Sort { part, sort, across: None });
+        // As wide as the request said it is drawn, so that places counted
+        // after it are the ones meant.
+        let across = self.across(at, part).filter(|_| sort == Sort::Custom);
+        self.make(at, DeckOp::Sort { part, sort, across });
+    }
+
+    /// The columns `part` of the deck at `at` is drawn with, if it is open.
+    fn across(&self, at: usize, part: Part) -> Option<usize> {
+        let key = &self.decks[at].key;
+        self.context.open.iter().chain(&self.context.tabs).find(|open| open.key == *key)?.across(part)
+    }
+
+    /// Puts cards of `part` of the deck at `at` in `places`: with those the
+    /// answer put in the part just before, as one step, so that no place
+    /// takes the copies of another.
+    fn place(&mut self, at: usize, part: Part, places: Vec<placing::Asked>) {
+        let name = self.decks[at].name().to_owned();
+        if self.decks[at].deck.layout.area(part).sort == Sort::Free {
+            let how = "is arranged freely, without columns, so its cards stay where they are";
+            return self.said.push(format!("The {} of {name} {how}.", part.title()));
+        }
+        let mut wanted = Vec::new();
+        for place in places {
+            let mut cards = Vec::new();
+            for line in &place.cards {
+                let read = line_of(line).and_then(|(copies, asked)| {
+                    let card = self.card(at, &asked, true).map_err(|why| anyhow!(why))?;
+                    let held = self.decks[at].deck.stack_count(part, &slot_of(&card));
+                    ensure!(held > 0, "{} has no {card}", part.title());
+                    // A card alone is every copy of it.
+                    let counted = line.trim_start().starts_with(|c: char| c.is_ascii_digit());
+                    match copies {
+                        Copies::Some(count) if counted => {
+                            ensure!(count > 0, "a count of {card} is at least 1");
+                            ensure!(count <= held, "{} has {held} {card}, not {count}", part.title());
+                            Ok((card, Some(count)))
+                        }
+                        _ => Ok((card, None)),
+                    }
+                });
+                match read {
+                    Ok(card) => cards.push(card),
+                    Err(err) => self.refuse(at, format!("{err:#}")),
+                }
+            }
+            if !cards.is_empty() {
+                wanted.push(PlaceCards { cards, row: place.row, column: place.column });
+            }
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let across = self.across(at, part);
+        let pool = self.pool(&self.decks[at].folder.clone(), &self.decks[at].deck.clone());
+        let draft = &mut self.decks[at];
+        let earlier = matches!(draft.ops.last(), Some(DeckOp::Place { part: own, .. }) if *own == part);
+        let (mut deck, mut all) = match draft.placed.last().filter(|_| earlier) {
+            Some(last) => (DeckFile { name: draft.deck.name.clone(), ..last.from.clone() }, last.places.clone()),
+            None => (draft.deck.clone(), Vec::new()),
+        };
+        let from = deck.clone();
+        all.extend(wanted);
+        let places: Vec<_> = all.iter().map(PlaceCards::place).collect();
+        let done = match deck.place_cards(part, &places, across, &pool.cards) {
+            Ok(done) => done,
+            Err(err) => return self.refuse(at, format!("{err:#}")),
+        };
+        let section = placing::Section { part, from, places: all, done };
+        if section.done.iter().all(|placed| !placed.moved) {
+            self.said.push(format!("Those cards are in that place in the {} of {name} already.", part.title()));
+            return;
+        }
+        if let Some(why) = section.nearer() {
+            self.said.push(why);
+        }
+        if earlier {
+            draft.ops.pop();
+            draft.placed.pop();
+        }
+        draft.ops.push(DeckOp::Place { part, places: section.places.clone(), across });
+        draft.placed.push(section);
+        draft.deck = deck;
+        draft.touched = true;
     }
 
     /// Makes `op` on the deck at `at`; one that can't be made is refused.
@@ -404,6 +497,7 @@ impl Desk<'_> {
             archived: false,
             refused: Vec::new(),
             touched: true,
+            placed: Vec::new(),
         });
         n
     }

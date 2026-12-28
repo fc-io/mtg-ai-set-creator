@@ -2302,6 +2302,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
 | `sort_deck` | Lays out a section (or several, or `all`) as its **Sort** dropdown does: by mana value, by color, columns to arrange by hand (`custom`) or `free` |
+| `place_cards` | Cards of a section to the columns and rows asked for ([below](#decks)); the others keep their place |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
 | `archive_deck` | The deck to the [Archive](play-mode.md#deck-collections) |
@@ -2316,8 +2317,21 @@ writes (`Workspace::check_play_actions`).
 The request says how each section of the open decks is laid out, so an
 answer needn't guess from the order of a list; a section that has the sort
 already isn't changed, and the answer says so. An answer that only sorts is
-a step of the deck's own [undo](play-mode.md#undo-in-a-deck) too. It can't
-put cards in columns of its choosing.
+a step of the deck's own [undo](play-mode.md#undo-in-a-deck) too.
+
+**Putting cards in places** ("removal in column 3", "lands on the second
+row", "creatures left, spells right") names each card and how many copies,
+or all of them, with a column and a row counted from 1 (`agent/play/placing.rs`,
+`card::decks::DeckFile::place_cards`). The request lists the open deck's
+columns with their cards, by the rows its preview draws. As with a drag, a
+sorted section becomes columns arranged by hand, cards not named stay
+where they lie, and no copy is made or lost; two places in one answer never
+take each other's copies. Without a column, cards go in a new one after
+the row's last. At most 64 columns in a row and 32 rows; a row farther down
+than the next is the next, and the answer says so. A **Free** section has
+no columns, so it is left alone and the answer says that; the agent may
+offer to make it columns first. Like a sort, it is a step of the deck's own
+undo.
 
 **Finding things.** An action names a deck or collection by its name (a deck
 with its folder, `Aggro/Burn`, as the request lists it, when two of a

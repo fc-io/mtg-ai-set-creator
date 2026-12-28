@@ -37,14 +37,20 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
     }
 }
 
-/// "Main Deck: ALP:bolt 2 → 4", a line a change between two decks' texts.
+/// "Main Deck: ALP:bolt 2 → 4", a line a change between two decks' texts;
+/// that its cards lie elsewhere when that is all.
 fn changed(before: &str, after: &str) -> Vec<String> {
     let read = |text: &str| card::decks::DeckFile::parse(text).unwrap_or_default();
+    let (old, new) = (read(before), read(after));
     let shown = |value: Option<String>| value.unwrap_or_else(|| "none".into());
-    desk::deck_changes(&read(before), &read(after), &Default::default())
+    let mut out: Vec<String> = desk::deck_changes(&old, &new, &Default::default())
         .into_iter()
         .map(|change| format!("{} {} → {}", change.field, shown(change.before), shown(change.after)))
-        .collect()
+        .collect();
+    if out.is_empty() && old.layout != new.layout {
+        out.push("cards put in other places".into());
+    }
+    out
 }
 
 /// The [`Done`] a chip was made from; none for a chip that isn't of the

@@ -25,7 +25,7 @@ fn with_deck() -> (tempfile::TempDir, Library) {
 }
 
 /// The library's files but the app's own and the histories.
-fn files(library: &Library) -> BTreeMap<String, String> {
+pub(super) fn files(library: &Library) -> BTreeMap<String, String> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let (path, name) = (entry.path(), entry.file_name());
@@ -53,7 +53,7 @@ fn ask(view: &Entity<Workspace>, message: &str, cx: &mut VisualTestContext) {
 }
 
 /// Clicks Undo or Redo under the last answer that has it.
-fn press_button(what: &str, cx: &mut VisualTestContext) {
+pub(super) fn press_button(what: &str, cx: &mut VisualTestContext) {
     settle(cx);
     let shown = |ix: &usize| cx.debug_bounds(Box::leak(format!("agent-{what} {ix}").into_boxed_str())).is_some();
     let ix = (0..60).rev().find(shown).unwrap_or_else(|| panic!("no {what}"));

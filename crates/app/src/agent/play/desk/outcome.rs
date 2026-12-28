@@ -87,6 +87,7 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
     let mut deck = draft.deck.clone();
     let old = draft.before.clone().unwrap_or_default();
     let mut changes = deck_changes(&old, &deck, pool);
+    changes.extend(draft.placed.iter().flat_map(|section| section.changes(pool)));
     changes.extend(draft.refused.iter().map(|why| change(WARNING, None, Some(format!("Not made: {why}")))));
     let stem =
         |but: Option<&str>| card::play::deck_stem_for(&library.collection_dir(&draft.folder), &draft.dir, &title, but);
@@ -168,17 +169,22 @@ pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldCha
             if before == after {
                 continue;
             }
-            let name = match &slot {
-                Slot::Basic(index) => basic_name(*index).to_owned(),
-                Slot::Card(key) => match (pool.get(key), card::decks::name_of(key)) {
-                    (Some(card), _) => card.full_name(),
-                    (None, Some(name)) => name.to_owned(),
-                    (None, None) => key.clone(),
-                },
-            };
+            let name = name_in(pool, &slot);
             let count = |n: u32| (n > 0).then(|| n.to_string());
             out.push(change(format!("{}: {name}", part.title()), count(before), count(after).or(Some("0".into()))));
         }
     }
     out
+}
+
+/// What `slot`'s card is called.
+pub(in crate::agent::play) fn name_in(pool: &Pool, slot: &Slot) -> String {
+    match slot {
+        Slot::Basic(index) => basic_name(*index).to_owned(),
+        Slot::Card(key) => match (pool.get(key), card::decks::name_of(key)) {
+            (Some(card), _) => card.full_name(),
+            (None, Some(name)) => name.to_owned(),
+            (None, None) => key.clone(),
+        },
+    }
 }

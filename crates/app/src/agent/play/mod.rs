@@ -14,6 +14,7 @@
 pub mod check;
 pub mod desk;
 pub mod flagged;
+pub mod placing;
 pub mod sorting;
 pub mod stub;
 pub mod written;
@@ -56,6 +57,7 @@ The actions:
 - {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
 - {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12, "forest": 8}}: exactly this many of the ordinary basic lands named; the others stay as they are (0 takes one out).
 - {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value"}: lays the section out as its Sort dropdown does. sort is mana value (what people also call mana cost, cost, CMC or curve), color, custom (columns to arrange by hand) or free (cards placed anywhere); section may also be a list, ["main", "sideboard"], or "all".
+- {"type": "place_cards", "deck": "Burn", "section": "main", "places": [{"column": 3, "cards": ["SWE:shock", "2 NOR:owl"]}, {"row": 2, "cards": ["Mountain"]}]}: puts cards of the section in the columns and rows you choose, counted from 1 (row 1 when left out; without a column, a new one after the row's last). Without a number, every copy.
 - {"type": "set_deck_notes", "deck": "Burn", "notes": "…"}
 - {"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
 - {"type": "rename_deck", "deck": "Burn", "name": "Fire"}
@@ -67,7 +69,8 @@ The actions:
 In them:
 - deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a collection have the name (or its key, "SWE + NOR/Aggro/Burn", when decks of two collections do); left out, the open deck. collection is a collection's name; left out, the open collection. section is main, sideboard or interest; left out, main.
 - A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
-- Asked to sort or arrange a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of the lines in its lists says nothing about that, so never call a section sorted because its list looks sorted. When it already has the sort asked for, say so and leave the action out; when the request doesn't say, give the action. You can't put cards in columns of your choosing: the player drags them there.
+- Asked to sort or arrange a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of the lines in its lists says nothing about that, so never call a section sorted because its list looks sorted. When it already has the sort asked for, say so and leave the action out; when the request doesn't say, give the action.
+- Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use place_cards, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes columns arranged by hand. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck custom first.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
 Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer and tells you what doesn't fit. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one), and give each color lands in proportion to its mana symbols. The app counts the open deck for you: use its numbers, not your own.
@@ -97,6 +100,20 @@ pub struct OpenDeck {
     /// Its key, `SWE + NOR/Burn`.
     pub key: String,
     pub deck: DeckFile,
+    /// The columns each section is drawn with, as [`Part::ALL`] has them;
+    /// none for one not drawn.
+    pub across: [Option<usize>; 3],
+}
+
+impl OpenDeck {
+    /// The deck `key`, not drawn anywhere.
+    pub fn of(key: impl Into<String>, deck: DeckFile) -> OpenDeck {
+        OpenDeck { key: key.into(), deck, across: [None; 3] }
+    }
+
+    pub fn across(&self, part: Part) -> Option<usize> {
+        Part::ALL.iter().position(|of| *of == part).and_then(|at| self.across[at])
+    }
 }
 
 /// A deck of the library, as the list has it.
@@ -155,7 +172,7 @@ impl PlayContext {
             _ => None,
         };
         if let Some(key) = open.filter(|open| open.contains('/')) {
-            context.open = Some(OpenDeck { key: key.to_owned(), deck: library.deck(key)? });
+            context.open = Some(OpenDeck::of(key, library.deck(key)?));
         }
         context.load();
         Ok(context)
@@ -439,6 +456,9 @@ fn open_text(play: &PlayContext, text: bool) -> String {
     let deck = &open.deck;
     let mut out = format!("\n# The open deck: {}\n{}", deck_title(play, open), list_text(play, deck, text));
     let _ = writeln!(out, "{}", sorting::facts(deck));
+    if text {
+        out.push_str(&placing::facts(open, &play.pool));
+    }
     if !deck.notes.trim().is_empty() {
         let _ = writeln!(out, "## Its notes\n{}", cut(deck.notes.trim(), NOTES_CHARS));
     }

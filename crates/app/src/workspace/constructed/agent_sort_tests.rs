@@ -12,12 +12,12 @@ use super::super::Workspace;
 use super::tests::{click, library, preview, settle, window};
 use crate::deck_sections::test_row::pick_sort;
 
-const KEY: &str = "SWE/test.toml";
+pub(super) const KEY: &str = "SWE/test.toml";
 const SENTENCE: &str = "sort cards in @collections/SWE/decks/test.toml.toml main deck area by mana cost";
 
 /// The collection SWE with the deck test.toml, as his is called: bears
 /// and bolts in one column, lands before them.
-fn arranged() -> (tempfile::TempDir, Library) {
+pub(super) fn arranged() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
     library.new_collection(&["ALP".into(), "BET".into()], Some("SWE")).unwrap();
     let text = r#"name = "test.toml"
@@ -36,29 +36,29 @@ columns = [[{ basic = "Mountain" }], [], ["ALP:bear", "ALP:bolt"]]
     (dir, library)
 }
 
-fn ask(view: &Entity<Workspace>, message: &str, cx: &mut VisualTestContext) {
+pub(super) fn ask(view: &Entity<Workspace>, message: &str, cx: &mut VisualTestContext) {
     view.update_in(cx, |this, window, cx| this.agent.update(cx, |agent, cx| agent.ask(message, window, cx)));
     settle(cx);
 }
 
-fn shown(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> DeckFile {
+pub(super) fn shown(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> DeckFile {
     preview(view, KEY, cx).read_with(cx, |deck, _| deck.open.as_ref().unwrap().deck.clone())
 }
 
-fn press(view: &Entity<Workspace>, keys: &str, cx: &mut VisualTestContext) {
+pub(super) fn press(view: &Entity<Workspace>, keys: &str, cx: &mut VisualTestContext) {
     let deck = preview(view, KEY, cx);
     cx.update(|window, cx| deck.focus_handle(cx).focus(window, cx));
     cx.simulate_keystrokes(keys);
     settle(cx);
 }
 
-fn save(cx: &mut VisualTestContext) {
+pub(super) fn save(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     settle(cx);
 }
 
 /// ↶ Undo this reply, clicked under the last answer that has it.
-fn click_undo(cx: &mut VisualTestContext) {
+pub(super) fn click_undo(cx: &mut VisualTestContext) {
     let shown = |ix: &usize| cx.debug_bounds(Box::leak(format!("agent-undo {ix}").into_boxed_str())).is_some();
     let ix = (0..40).rev().find(shown).expect("an answer to undo");
     click(cx, format!("agent-undo {ix}"));

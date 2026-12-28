@@ -540,7 +540,7 @@ impl DeckFile {
 
 #[path = "decks_layout.rs"]
 mod layout;
-pub use layout::{Area, CopyAt, DeckLayout, FREE_STEP, LAST, MAX_COLUMNS, Slot, Sort, To, heading};
+pub use layout::{Area, CopyAt, DeckLayout, FREE_STEP, LAST, MAX_COLUMNS, Place, Placed, Slot, Sort, To, heading};
 
 /// How many copies each card and each stack of a deck stand for, worked
 /// out once: the deck builder takes them when the deck changes, not for

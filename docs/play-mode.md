@@ -919,7 +919,8 @@ back: a new name, notes or a flag stay.
 A change made by anyone else (the agent, a sync, another window, or you in
 the deck's TOML) that changes the cards ends the steps before it, so an undo
 never brings back a deck from before someone else's change. An answer of the
-agent's that only sorts the deck is a step like your own sorts. The TOML view
+agent's that only sorts the deck or puts its cards in other columns is a
+step like your own. The TOML view
 has its own undo, of the text.
 
 The sidebar right of the preview (**◨ Commands**, as a card's) has:
@@ -987,7 +988,10 @@ decks and the open format's cards, and it changes decks when you ask:
 "build a red-green deck from this format", "fix the mana base", "move the
 six weakest cards to the sideboard". It makes, renames, copies and archives
 decks, changes their cards, basic lands and notes, and makes collections and
-picks their sets. What it changed is listed under its answer, with
+picks their sets. It lays a section out too: "sort the sideboard by color",
+"put the removal in column 3", "lands on the second row", "creatures left,
+spells right" (everything you don't name stays where it lies, and a sorted
+section becomes columns arranged by hand; a **Free** section is left alone). What it changed is listed under its answer, with
 **↶ Undo this reply** (and then **↷ Redo**); it is one step of the collection's history, and the app
 checks it against the deck's own Checks and asks the agent once to fix what
 it got wrong. It never changes a set or its cards, and nothing is deleted:

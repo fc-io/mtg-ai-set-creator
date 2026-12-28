@@ -72,6 +72,15 @@ pub enum DeckOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         across: Option<usize>,
     },
+    /// Puts cards of the part in columns and rows of it
+    /// ([`DeckFile::place_cards`]); `across`, the columns it was drawn with
+    /// when they were counted.
+    Place {
+        part: Part,
+        places: Vec<PlaceCards>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        across: Option<usize>,
+    },
     Notes {
         text: String,
     },
@@ -80,6 +89,23 @@ pub enum DeckOp {
     Flag {
         note: Option<String>,
     },
+}
+
+/// Cards for one place of a section: a [`crate::decks::Place`] by its cards'
+/// keys, as [`DeckOp`]s name them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaceCards {
+    pub cards: Vec<(String, Option<u32>)>,
+    pub row: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<usize>,
+}
+
+impl PlaceCards {
+    pub fn place(&self) -> crate::decks::Place {
+        let cards = self.cards.iter().map(|(card, count)| (slot_of(card), *count)).collect();
+        crate::decks::Place { cards, row: self.row, column: self.column }
+    }
 }
 
 /// The stack a [`DeckOp`]'s `card` names.
@@ -138,6 +164,10 @@ impl DeckOp {
                 deck.sort_area_across(*part, *sort, *across, cards);
                 Ok(())
             }
+            DeckOp::Place { part, places, across } => {
+                let places: Vec<_> = places.iter().map(PlaceCards::place).collect();
+                deck.place_cards(*part, &places, *across, cards).map(drop)
+            }
             DeckOp::Notes { text } => {
                 deck.notes = text.clone();
                 Ok(())
@@ -157,7 +187,7 @@ impl DeckOp {
             | DeckOp::Remove { card, .. }
             | DeckOp::Set { card, .. }
             | DeckOp::Move { card, .. } => Some(card),
-            DeckOp::Sort { .. } | DeckOp::Notes { .. } | DeckOp::Flag { .. } => None,
+            DeckOp::Sort { .. } | DeckOp::Place { .. } | DeckOp::Notes { .. } | DeckOp::Flag { .. } => None,
         }
     }
 }

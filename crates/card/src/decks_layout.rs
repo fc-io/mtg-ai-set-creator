@@ -738,6 +738,9 @@ impl DeckFile {
 #[path = "decks_group.rs"]
 mod group;
 pub use group::{CopyAt, To};
+#[path = "decks_place.rs"]
+mod place;
+pub use place::{Place, Placed};
 
 #[cfg(test)]
 #[path = "decks_rows_tests.rs"]

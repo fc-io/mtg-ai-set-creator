@@ -14,6 +14,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • set mountain to 12 (basic lands)\n\
 • rename it to Fire / duplicate it as Fire copy / archive it / notes: Curve out.\n\
 • sort by mana value / sort the sideboard by color / sortera efter mana\n\
+• put Shock in column 3 / lands on the second row / creatures left, spells right / lägg Shock i kolumn 3\n\
 • flag it: Too slow? / clear the flag\n\
 • several at once, separated by ;";
 
@@ -25,7 +26,11 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
     }
     let actions: Vec<Value> = match message.starts_with(check::REPAIR_REQUEST) {
         true => repair(play, message),
-        false => message.split(';').filter_map(|part| action(part.trim())).collect(),
+        false => message
+            .split(';')
+            .map(str::trim)
+            .filter_map(|part| super::placing::request(play, part).or_else(|| action(part)))
+            .collect(),
     };
     if actions.is_empty() {
         // What it was told of, so that can be tried too.

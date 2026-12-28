@@ -14,7 +14,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
-use card::decks::{DeckFile, Part};
+use card::decks::{DeckFile, Part, Sort};
 use card::play::{DeckOp, Done, PlayChange, collection_of_rel, key_of_rel};
 
 use super::*;
@@ -43,7 +43,8 @@ impl Workspace {
     fn play_context(&self, cx: &App) -> PlayContext {
         let open_deck = |view: &Entity<DeckView>| {
             let open = view.read(cx).open.as_ref()?;
-            Some(OpenDeck { key: open.stem.clone(), deck: open.deck.clone() })
+            let across = Part::ALL.map(|part| view.read(cx).sort_across(part, Sort::Custom));
+            Some(OpenDeck { key: open.stem.clone(), deck: open.deck.clone(), across })
         };
         let open = self.active_deck(cx).as_ref().and_then(open_deck);
         let mut tabs: Vec<OpenDeck> = Vec::new();
@@ -122,7 +123,7 @@ impl Workspace {
             let Some(view) = self.open_deck_view(key) else { continue };
             for op in ops {
                 if let DeckOp::Sort { part, sort, across } = op {
-                    *across = view.read(cx).sort_across(*part, *sort);
+                    *across = across.or_else(|| view.read(cx).sort_across(*part, *sort));
                 }
             }
         }

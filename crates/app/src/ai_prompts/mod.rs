@@ -116,7 +116,7 @@ fn play_sample(sample: &Sample) -> AgentContext {
         collections: vec![collection],
         collection: Some(code.into()),
         decks: vec![listed],
-        open: Some(OpenDeck { key, deck }),
+        open: Some(OpenDeck::of(key, deck)),
         pool: pool.into(),
         ..Default::default()
     };

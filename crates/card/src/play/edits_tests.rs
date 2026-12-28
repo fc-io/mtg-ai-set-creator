@@ -324,3 +324,29 @@ fn a_sort_is_the_deck_builders_and_undoes() {
     library.apply(&[by_cost()]).unwrap();
     assert_eq!(library.apply(&[by_cost()]).unwrap(), []);
 }
+
+/// Cards put in places are one step, kept in the chat as it is, on the deck
+/// as it is by then; what isn't there by then stops the whole answer.
+#[test]
+fn cards_are_put_in_places_as_a_step() {
+    let (_dir, library, key) = library();
+    let before = library.deck(&key).unwrap();
+    let card = before.lines(Part::Main).0[0].key();
+    let place = |card: &str, column| DeckOp::Place {
+        part: Part::Main,
+        places: vec![PlaceCards { cards: vec![(card.into(), None)], row: 0, column: Some(column) }],
+        across: None,
+    };
+    let change = edit(&key, vec![place(&card, 9)]);
+    let text = serde_json::to_string(&change).unwrap();
+    assert_eq!(serde_json::from_str::<PlayChange>(&text).unwrap(), change);
+    let done = library.apply(&[change]).unwrap();
+    let deck = library.deck(&key).unwrap();
+    let rows = deck.rows_shown(Part::Main, None, &Default::default());
+    assert!(rows[0][9].iter().all(|slot| *slot == Slot::Card(card.clone())) && !rows[0][9].is_empty());
+    assert_eq!(deck.counts(Part::Main), before.counts(Part::Main));
+    library.undo(&done);
+    assert!(library.deck(&key).unwrap().same_file(&before));
+    let halted = library.apply(&[edit(&key, vec![place(&card, 9), place("SWE:gone", 1)])]).unwrap_err();
+    assert!(halted.done.is_empty() && format!("{:#}", halted.error).contains("has no SWE:gone"));
+}

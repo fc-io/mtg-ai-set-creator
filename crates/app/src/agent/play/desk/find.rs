@@ -123,6 +123,7 @@ impl Desk<'_> {
             archived: false,
             refused: Vec::new(),
             touched: false,
+            placed: Vec::new(),
         });
         Ok(self.decks.len() - 1)
     }
