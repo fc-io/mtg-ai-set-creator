@@ -758,6 +758,9 @@ as a Cockatrice deck, with the names and set codes the set's own
 [Cockatrice export](cli.md#export-cockatrice) gives its cards. Both are among
 the deck's commands in its sidebar, in the Decks menu and in its right-click
 menu. Neither has a place for the cards of interest, which are left out.
+Copy Deck List leaves out signs of a name that Cockatrice would misread
+([the rules](deck-format.md#deck-lists-of-other-programs)) and says which
+cards it may still not find in a pasted list; the `.cod` works for those.
 
 ### Reviewing a deck
 

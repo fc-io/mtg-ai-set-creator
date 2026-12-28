@@ -21,6 +21,7 @@ mod cod;
 mod draft;
 pub mod export;
 pub mod matching;
+mod pasted;
 mod text;
 
 pub use draft::{Choices, Draft, Row, matches_now};
@@ -199,5 +200,7 @@ pub fn build(list: &DeckList, picks: &[Pick]) -> (DeckFile, Vec<String>) {
     (deck, problems)
 }
 
+#[cfg(test)]
+mod cockatrice_tests;
 #[cfg(test)]
 mod tests;

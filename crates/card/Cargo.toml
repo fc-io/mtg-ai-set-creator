@@ -46,6 +46,9 @@ test-waits = []
 test-writes = []
 
 [dev-dependencies]
+# How Cockatrice takes accents off a name (deck_list/cockatrice_tests.rs);
+# already in the lock file.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 tempfile.workspace = true
 
 [[bin]]

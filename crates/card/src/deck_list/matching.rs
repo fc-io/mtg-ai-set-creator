@@ -2,7 +2,9 @@
 //! by its set's code and collector number when they fit its name, else by
 //! name, in any case, without accents, in every language the card has. A
 //! card with several faces goes by their names together (`Fire // Ice`,
-//! `Fire/Ice`) or, when no card has it as its whole name, by either's.
+//! `Fire/Ice`) or, when no card has it as its whole name, by either's. A
+//! name no card has goes by its letters and digits alone, as in Cockatrice,
+//! when one name has them: `And Or` is `And/Or`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -36,6 +38,11 @@ pub fn normal(name: &str) -> String {
     faces.filter(|face| !face.is_empty()).collect::<Vec<_>>().join("/")
 }
 
+/// The letters and digits of a [`normal`] name, in any script.
+fn letters(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
 /// What a line's card was found to be.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found {
@@ -55,6 +62,8 @@ pub struct Catalog {
     /// Cards by whole name, and by the name of one of their faces.
     whole: HashMap<String, BTreeSet<String>>,
     faces: HashMap<String, BTreeSet<String>>,
+    /// The whole names by their letters.
+    letters: HashMap<String, BTreeSet<String>>,
     /// Cards by set code (the key's) and collector number.
     numbers: HashMap<(String, String), BTreeSet<String>>,
     /// The codes sets go by, in lower case: their own in `sets.toml`,
@@ -121,6 +130,7 @@ impl Catalog {
                     .collect();
                 let whole = normal(&names.join("/"));
                 if !whole.is_empty() {
+                    out.letters.entry(letters(&whole)).or_default().insert(whole.clone());
                     out.whole.entry(whole).or_default().insert(key.clone());
                 }
                 if names.len() > 1 {
@@ -139,6 +149,18 @@ impl Catalog {
         cards.into_iter().flatten().collect()
     }
 
+    /// `name`, or the one name here with its letters when it is no card's.
+    fn known(&self, name: String) -> String {
+        if self.whole.contains_key(&name) || self.faces.contains_key(&name) || self.basics.contains_key(&name) {
+            return name;
+        }
+        let same = Some(letters(&name)).filter(|letters| !letters.is_empty());
+        match same.and_then(|letters| self.letters.get(&letters)) {
+            Some(names) if names.len() == 1 => names.iter().next().cloned().unwrap_or(name),
+            _ => name,
+        }
+    }
+
     /// What `entry` means here.
     pub fn find(&self, entry: &Entry) -> Found {
         self.look_up(&entry.name, entry.set.as_deref(), entry.number.as_deref())
@@ -154,7 +176,7 @@ impl Catalog {
     /// [`Self::look_up`] without close names: `None` for a card that isn't
     /// here.
     pub(super) fn exact(&self, name: &str, set: Option<&str>, collector: Option<&str>) -> Option<Found> {
-        let name = normal(name);
+        let name = self.known(normal(name));
         let codes = set.and_then(|set| self.codes.get(&set.trim().to_lowercase()));
         let codes: Vec<&String> = codes.into_iter().flatten().collect();
         let of_name = |key: &String| {

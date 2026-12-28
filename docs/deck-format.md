@@ -173,10 +173,27 @@ language the card has, by all its faces (`Fire // Ice`, `Fire/Ice`) or one
 of them. Basic lands become added basics unless the line names a set of the
 format that has the card.
 
+Without any of those, a name goes by its letters and digits alone when one
+name of the format's sets has them, as in Cockatrice: `And Or` is `And/Or`.
+
 Written, a deck's cards go by the names and set codes that
-[exporting the set to Cockatrice](cli.md#export-cockatrice) writes. A list as text has a Deck
-and a Sideboard heading and the printings Cockatrice can read; neither it
-nor a `.cod` has the cards of interest.
+[exporting the set to Cockatrice](cli.md#export-cockatrice) writes. Neither a
+list nor a `.cod` has the cards of interest. A list as text has a Deck and a
+Sideboard heading, and is written so that Cockatrice (checked against the
+rules of 3.0.2) reads each line as its card:
+
+- **Names** are written as they are, but for signs Cockatrice takes for
+  something else, which are left out: `[ ]`, `{ }`, `|`, a single `/`, and
+  `( )` at the start, around digits, before a number or around a last word in
+  capitals. `And/Or` is `And Or`; Cockatrice finds the card by its letters.
+- **Printings** (`(SWE) 12`) are written when the set's code has three
+  characters or more and the number is digits, with signs after them at most
+  (`12★`). Of `12a` or `12/280` Cockatrice would read another number, so
+  those cards go by name only.
+- **Cards no list can name** for Cockatrice: a name that has to be found by
+  its letters a to z and digits but has none (`火/水`), or shares them with
+  another card of the deck's sets (`Æther Vial` beside `Aether Vial`). Copy
+  Deck List says which; a `.cod` has every name as it is.
 
 ## Flag and review thread
 

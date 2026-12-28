@@ -312,7 +312,18 @@ impl Workspace {
         let list = self.exported(key, export::to_text, cx)?;
         ensure!(!list.text.is_empty(), "That deck has no cards to copy.");
         cx.write_to_clipboard(ClipboardItem::new_string(list.text));
-        self.say_exported(format!("Copied {} as a deck list.", self.deck_name(key)), &list.left_out, cx);
+        let mut done = format!("Copied {} as a deck list.", self.deck_name(key));
+        if !list.may_miss.is_empty() {
+            const SHOWN: usize = 5;
+            let mut names = list.may_miss.iter().take(SHOWN).cloned().collect::<Vec<_>>().join("; ");
+            if list.may_miss.len() > SHOWN {
+                names.push_str(&format!("; and {} more", list.may_miss.len() - SHOWN));
+            }
+            done.push_str(&format!(
+                " Cockatrice may not find these cards in a pasted list: {names}. Export to Cockatrice (.cod) works for them."
+            ));
+        }
+        self.say_exported(done, &list.left_out, cx);
         Ok(())
     }
 

@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use super::pasted::{self, Names};
 use crate::cockatrice::{self, escape};
 use crate::decks::{self, DeckFile, Part, basic_name};
 use crate::{Card, SetMeta};
@@ -17,6 +18,10 @@ use crate::{Card, SetMeta};
 pub struct Export {
     pub text: String,
     pub left_out: Vec<String>,
+    /// The names of cards Cockatrice may not find, or take for another's,
+    /// when the text is pasted into it. Always none of a `.cod`, whose
+    /// names it takes as they are.
+    pub may_miss: Vec<String>,
 }
 
 /// A card as it is written: copies, a name and its printing.
@@ -72,11 +77,15 @@ fn rows(
 }
 
 /// The deck as text both Cockatrice and importers of Arena's lists read: a
-/// Deck and a Sideboard heading, and lines like `4 Shock (SWE) 12`. The
-/// printing is left out where Cockatrice would take it for the name's.
+/// Deck and a Sideboard heading, and lines like `4 Shock (SWE) 12`. A name
+/// Cockatrice would misread is written without the signs it stumbles on
+/// ([`pasted`]), and a printing it would take for another is left out.
 pub fn to_text(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<String, SetMeta>) -> Export {
     let ([main, side], left_out) = rows(deck, cards, sets);
-    let mut text = String::new();
+    let of_set = |key: &str| decks::split_key(key).and_then(|(code, _)| sets.get(code));
+    let exported = cards.iter().filter_map(|(key, card)| Some(cockatrice::exported_names(card, of_set(key)?)));
+    let names = Names::new(exported.flatten());
+    let (mut text, mut may_miss) = (String::new(), Vec::new());
     for (heading, rows) in [("Deck", main), ("Sideboard", side)] {
         if rows.is_empty() {
             continue;
@@ -87,18 +96,23 @@ pub fn to_text(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<
         text.push_str(heading);
         text.push('\n');
         for Row { count, name, printing } in rows {
-            text.push_str(&format!("{count} {name}"));
+            // One of Magic's own written `Fire/Ice` is found as it is.
+            let magics = printing.is_none() && !name.contains(['[', '{', '|']) && name.matches('/').count() == 1;
+            let shown = if magics { name.clone() } else { pasted::written(&name) };
+            if !magics && !names.finds(&name, &shown) && !may_miss.contains(&name) {
+                may_miss.push(name);
+            }
+            text.push_str(&format!("{count} {shown}"));
             if let Some((code, Some(number))) = printing
                 && code.len() >= 3
-                && number.starts_with(|c: char| c.is_ascii_digit())
-                && !number.contains(char::is_whitespace)
+                && pasted::reads_number(&number)
             {
                 text.push_str(&format!(" ({code}) {number}"));
             }
             text.push('\n');
         }
     }
-    Export { text, left_out }
+    Export { text, left_out, may_miss }
 }
 
 /// `text` as XML holds it: escaped, without the characters XML can't have.
@@ -131,5 +145,5 @@ pub fn to_cod(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<S
         text.push_str("    </zone>\n");
     }
     text.push_str("</cockatrice_deck>\n");
-    Export { text, left_out }
+    Export { text, left_out, may_miss: Vec::new() }
 }

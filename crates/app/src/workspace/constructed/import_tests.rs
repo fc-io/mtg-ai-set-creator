@@ -183,3 +183,27 @@ fn a_deck_is_copied_as_a_list_that_pastes_back_as_it_was(cx: &mut TestAppContext
     let back = library.deck("Mixed/Imported Deck").unwrap();
     assert_eq!((back.main, back.sideboard, back.basics), (deck.main, deck.sideboard, deck.basics));
 }
+
+#[gpui_kit::test]
+fn copying_a_deck_says_which_cards_cockatrice_may_not_find(cx: &mut TestAppContext) {
+    let (dir, library) = two_bolts();
+    // One it finds by its letters, and one with no letter it compares.
+    for (file, name) in [("andor", "And/Or"), ("water", "火/水")] {
+        let card = format!("name='{name}'\nmana_cost='{{R}}'\ntype_line='Instant'");
+        fs::write(dir.path().join(format!("Alpha/card/{file}.toml")), card).unwrap();
+    }
+    let deck = card::decks::DeckFile::parse("name = \"Red\"\nmain = ['4 ALP:andor', '1 ALP:water']").unwrap();
+    let (key, _) = library.new_deck_from("Mixed", "Red", &deck).unwrap();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| this.open_deck(&key, window, cx));
+    settle(cx);
+    cx.dispatch_action(CopyDeckList);
+    settle(cx);
+    let list = cx.read_from_clipboard().and_then(|item| item.text()).unwrap();
+    assert!(list.starts_with("Deck\n4 And Or") && list.contains("\n1 火 水"), "{list}");
+    let said = notice(&view, cx).to_string();
+    assert!(said.contains("may not find these cards in a pasted list: 火/水. Export to Cockatrice (.cod)"), "{said}");
+    paste(&view, "Mixed", &list, cx);
+    click(cx, "import-create");
+    assert_eq!(library.deck("Mixed/Imported Deck").unwrap().main, deck.main);
+}

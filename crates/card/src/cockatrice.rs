@@ -208,6 +208,13 @@ pub fn exported_name(card: &Card, set: &SetMeta) -> String {
     entries(&card, &set.locale).first().map(|entry| entry.card.name.trim().to_owned()).unwrap_or_default()
 }
 
+/// Every name the export of `card`'s set gives it: a double-faced card has
+/// one for each side.
+pub(crate) fn exported_names(card: &Card, set: &SetMeta) -> Vec<String> {
+    let entries = entries(&set.bind(card), &set.locale);
+    entries.into_iter().map(|entry| entry.card.name.trim().to_owned()).collect()
+}
+
 /// One `<card>` of the database: a card, or one side of a double-faced
 /// card.
 struct Entry {
