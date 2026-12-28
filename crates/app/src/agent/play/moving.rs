@@ -49,7 +49,7 @@ impl PlayContext {
             .any(|dir| dir.eq_ignore_ascii_case(name) || card::decks::base_of(dir).eq_ignore_ascii_case(name))
     }
 
-    fn has_deck(&self, name: &str) -> bool {
+    pub(super) fn has_deck(&self, name: &str) -> bool {
         self.decks.iter().any(|deck| deck.name.eq_ignore_ascii_case(name) || deck.key == name)
     }
 }

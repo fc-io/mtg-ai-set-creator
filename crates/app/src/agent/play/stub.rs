@@ -17,6 +17,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • put Shock in column 3 / lands on the second row / creatures left, spells right / lägg Shock i kolumn 3\n\
 • move it to Modern / copy it to the folder Aggro / flytta mappen Aggro till Modern\n\
 • make a folder Aggro / rename the folder Aggro to Fast / ta bort mappen Fast / rename the collection to Mine\n\
+• suggest lands / suggest lands to 40 cards / föreslå länder\n\
 • flag it: Too slow? / clear the flag\n\
 • several at once, separated by ;";
 
@@ -35,6 +36,7 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
                 super::placing::request(play, part)
                     .or_else(|| super::moving::request(play, part))
                     .or_else(|| super::moving::folders(play, part))
+                    .or_else(|| lands(play, part))
                     .or_else(|| action(part))
             })
             .collect(),
@@ -88,6 +90,24 @@ fn to_section(text: &str) -> (&str, Option<&str>) {
 
 fn cards(text: &str) -> Vec<&str> {
     text.split(',').map(str::trim).filter(|card| !card.is_empty()).collect()
+}
+
+/// "Suggest lands", "suggest lands for Burn to 40 cards", "föreslå länder".
+fn lands(play: &PlayContext, text: &str) -> Option<Value> {
+    let text = text.trim_end_matches(['.', '?', '!', ' ']);
+    let rest = ["suggest lands", "suggest basic lands", "suggest land", "föreslå länder", "föreslå basländer"]
+        .iter()
+        .find_map(|start| after(text, start))?;
+    let small =
+        ["for", "to", "in", "up", "the", "deck", "it", "cards", "till", "upp", "i", "leken", "kort", "den", "a"];
+    let words = rest.split_whitespace().filter(|word| !small.contains(&word.to_lowercase().as_str()));
+    let (numbers, names): (Vec<&str>, Vec<&str>) = words.partition(|word| word.parse::<usize>().is_ok());
+    let deck = Some(names.join(" ")).filter(|name| !name.is_empty());
+    if deck.as_ref().is_some_and(|name| !play.has_deck(name)) || numbers.len() > 1 {
+        return None;
+    }
+    let total = numbers.first().and_then(|n| n.parse::<usize>().ok());
+    Some(json!({"type": "suggest_lands", "deck": deck, "total": total}))
 }
 
 fn action(text: &str) -> Option<Value> {

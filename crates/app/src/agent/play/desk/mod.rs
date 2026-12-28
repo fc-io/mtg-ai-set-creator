@@ -251,6 +251,19 @@ impl Desk<'_> {
                 ops.into_iter().for_each(|op| self.make(at, op));
                 Ok(())
             }
+            "suggest_lands" => {
+                let total = match action.get("total").filter(|total| !total.is_null()) {
+                    None => card::decks::MIN_MAIN,
+                    Some(total) => {
+                        let read = total.as_u64().or_else(|| total.as_str()?.trim().parse().ok());
+                        read.and_then(|n| usize::try_from(n).ok())
+                            .with_context(|| format!("the total {total} isn't a number of cards"))?
+                    }
+                };
+                let at = self.deck(action)?;
+                self.suggest_lands(at, total);
+                Ok(())
+            }
             "sort_deck" => {
                 let (parts, sort) = (sorting::parts_of(action)?, sorting::asked(action)?);
                 let at = self.deck(action)?;
@@ -438,10 +451,41 @@ impl Desk<'_> {
         draft.touched = true;
     }
 
+    /// Gives the deck at `at` the lands Suggest Lands does, to `total` cards,
+    /// and says when that isn't what comes of it.
+    fn suggest_lands(&mut self, at: usize, total: usize) {
+        let refused = self.decks[at].refused.len();
+        let before = self.decks[at].deck.basics;
+        let touched = self.decks[at].touched;
+        self.make(at, DeckOp::Lands { total });
+        let draft = &mut self.decks[at];
+        if draft.refused.len() > refused {
+            return;
+        }
+        let (name, main) = (draft.name().to_owned(), draft.deck.main_count());
+        let same = draft.deck.basics == before;
+        if same {
+            draft.ops.pop();
+            draft.touched = touched;
+        }
+        let cards = crate::ui::count(main, "card", "cards");
+        if main > total {
+            self.said.push(format!(
+                "{name} has {cards} without added basic lands, more than {total}, so Suggest Lands gives it none."
+            ));
+        } else if main < total {
+            self.said.push(format!(
+                "The spells of {name} ask for no color, so Suggest Lands leaves its lands as they are ({cards})."
+            ));
+        } else if same {
+            self.said.push(format!("{name} already has the lands Suggest Lands gives it ({cards})."));
+        }
+    }
+
     /// Makes `op` on the deck at `at`; one that can't be made is refused.
     fn make(&mut self, at: usize, op: DeckOp) {
-        // Only a sort looks at the cards.
-        let pool = matches!(op, DeckOp::Sort { .. }).then(|| {
+        // Only a sort and the lands look at the cards.
+        let pool = matches!(op, DeckOp::Sort { .. } | DeckOp::Lands { .. }).then(|| {
             let draft = &self.decks[at];
             self.pool(&draft.folder.clone(), &draft.deck.clone())
         });

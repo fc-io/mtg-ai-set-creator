@@ -281,3 +281,33 @@ fn a_shared_collection_is_renamed_for_everyone(cx: &mut TestAppContext) {
     press_button("undo", cx);
     assert!(library.is_shared("Both") && library.deck("Both/Owls").is_ok(), "{}", notice(&view, cx));
 }
+
+/// The button's lands in the open deck, one Undo with the answer's other
+/// changes, and the deck's own ⌘Z never brings back a deck from before it.
+#[gpui_kit::test]
+fn suggested_lands_are_what_the_button_gives(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    let (view, cx) = opened(&library, "ALP/Burn", cx);
+    let deck = preview(&view, "ALP/Burn", cx);
+    let before = library.deck("ALP/Burn").unwrap();
+    deck.update(cx, |deck, cx| {
+        deck.suggest_lands(cx).unwrap();
+        deck.save_now(cx);
+    });
+    let by_hand = library.deck("ALP/Burn").unwrap();
+    assert_eq!(by_hand.main_count(), 60);
+    deck.update(cx, |deck, cx| {
+        deck.step_back(false, cx);
+        deck.save_now(cx);
+    });
+    assert_eq!(library.deck("ALP/Burn").unwrap().basics, before.basics);
+    ask(&view, "föreslå länder", cx);
+    assert_eq!(library.deck("ALP/Burn").unwrap().basics, by_hand.basics);
+    press_button("undo", cx);
+    assert_eq!(library.deck("ALP/Burn").unwrap().basics, before.basics);
+    press_button("redo", cx);
+    assert_eq!(library.deck("ALP/Burn").unwrap().basics, by_hand.basics);
+    // A deck that isn't open, with a change before it.
+    ask(&view, "suggest lands for Owls to 40 cards", cx);
+    assert_eq!(library.deck("Both/Owls").unwrap().main_count(), 40);
+}

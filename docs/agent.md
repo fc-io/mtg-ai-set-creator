@@ -2301,6 +2301,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
 | `set_basics` | The ordinary basic lands of a section, by type |
+| `suggest_lands` | The main deck's basic lands as [**Suggest Lands**](play-mode.md#building-a-deck) gives them, by the colors of its spells, to a total (60 unless another is asked for); when it can't come to that total, the answer says why |
 | `sort_deck` | Lays out a section (or several, or `all`) as its **Sort** dropdown does: by mana value, by color, columns to arrange by hand (`custom`) or `free` |
 | `place_cards` | Cards of a section to the columns and rows asked for ([below](#decks)); the others keep their place |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |

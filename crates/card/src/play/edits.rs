@@ -82,6 +82,11 @@ pub enum DeckOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         across: Option<usize>,
     },
+    /// The added basics that make the main deck `total` cards, as the deck
+    /// builder's Suggest Lands gives them ([`files::suggest_basics`]).
+    Lands {
+        total: usize,
+    },
     Notes {
         text: String,
     },
@@ -169,6 +174,14 @@ impl DeckOp {
                 let places: Vec<_> = places.iter().map(PlaceCards::place).collect();
                 deck.place_cards(*part, &places, *across, cards).map(drop)
             }
+            DeckOp::Lands { total } => {
+                ensure!(
+                    (1..=MAX_COUNT as usize).contains(total),
+                    "a deck is suggested lands to 1 to {MAX_COUNT} cards"
+                );
+                deck.basics = files::suggest_basics(deck, cards, *total);
+                Ok(())
+            }
             DeckOp::Notes { text } => {
                 deck.notes = text.clone();
                 Ok(())
@@ -188,7 +201,11 @@ impl DeckOp {
             | DeckOp::Remove { card, .. }
             | DeckOp::Set { card, .. }
             | DeckOp::Move { card, .. } => Some(card),
-            DeckOp::Sort { .. } | DeckOp::Place { .. } | DeckOp::Notes { .. } | DeckOp::Flag { .. } => None,
+            DeckOp::Sort { .. }
+            | DeckOp::Place { .. }
+            | DeckOp::Lands { .. }
+            | DeckOp::Notes { .. }
+            | DeckOp::Flag { .. } => None,
         }
     }
 }

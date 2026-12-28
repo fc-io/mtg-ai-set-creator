@@ -636,3 +636,57 @@ fn the_instructions_say_which_decks_it_sees_and_what_undo_leaves() {
     assert!(set.contains("Each becomes the card's art as it arrives") && !set.contains("the user picks one"));
     assert!(set.contains("images it generated and the art they replaced stay as they are"));
 }
+
+/// Suggest Lands is the button's, to 60 or the total asked for, and says
+/// when it can't be that.
+#[test]
+fn suggested_lands_are_the_buttons() {
+    let (_dir, library) = library();
+    let cards = context(&library, Some(BURN)).play.unwrap().pool.cards.clone();
+    let suggested = |deck: &DeckFile, total: usize| card::decks::suggest_basics(deck, &cards, total);
+    let deck = library.deck(BURN).unwrap();
+    let wanted = suggested(&deck, 60);
+    assert_ne!(wanted, deck.basics);
+    written(&library, r#"{"type": "suggest_lands"}"#);
+    let now = library.deck(BURN).unwrap();
+    assert_eq!((now.basics, now.main_count()), (wanted, 60));
+    let reply = answer(&library, r#"{"type": "suggest_lands", "total": 60}"#);
+    assert!(reply.actions.is_empty() && reply.errors.is_empty());
+    assert_eq!(reply.text, "Done.\n\nBurn already has the lands Suggest Lands gives it (60 cards).");
+    // After the answer's other changes, to another size.
+    written(&library, r#"{"type": "add_cards", "cards": ["4 BET:owl"]}, {"type": "suggest_lands", "total": "40"}"#);
+    let now = library.deck(BURN).unwrap();
+    assert_eq!((now.main_count(), now.basics), (40, suggested(&now, 40)));
+    assert!(now.basics.island > 0);
+    // Too many cards already; no color; not a size.
+    let reply = answer(&library, r#"{"type": "suggest_lands", "total": 10}"#);
+    assert!(reply.text.contains("Burn has 12 cards without added basic lands, more than 10"), "{}", reply.text);
+    let reply =
+        answer(&library, r#"{"type": "create_deck", "name": "Empty"}, {"type": "suggest_lands", "deck": "Empty"}"#);
+    assert!(reply.text.contains("The spells of Empty ask for no color"), "{}", reply.text);
+    let reply = answer(&library, r#"{"type": "suggest_lands", "total": 0}, {"type": "suggest_lands", "total": 9000}"#);
+    let refused = &edits(&reply)[0].refused;
+    assert!(refused.len() == 2 && refused[0].contains("1 to 250 cards"), "{refused:?}");
+    assert!(answer(&library, r#"{"type": "suggest_lands", "total": "many"}"#).errors[0].contains("isn't a number"));
+}
+
+#[test]
+fn the_stub_suggests_lands_in_both_languages() {
+    let (_dir, library) = library();
+    let context = context(&library, Some(BURN));
+    let play = context.play.as_ref().unwrap();
+    for (message, main) in [
+        ("suggest lands", 60),
+        ("Suggest lands for Burn to 80 cards.", 80),
+        ("föreslå länder", 60),
+        ("föreslå länder till 40 kort", 40),
+    ] {
+        let reply = stub::reply(&context, play, message);
+        apply(library.root(), reply.actions);
+        assert_eq!(library.deck(BURN).unwrap().main_count(), main, "{message}");
+        let mut deck = library.deck(BURN).unwrap();
+        deck.basics = Default::default();
+        library.save_deck(BURN, &deck).unwrap();
+    }
+    assert!(stub::reply(&context, play, "suggest lands for Nothing").actions.is_empty());
+}

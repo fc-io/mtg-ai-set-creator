@@ -60,6 +60,7 @@ The actions:
 - {"type": "set_cards", "deck": "Burn", "section": "main", "cards": ["3 SWE:shock", "0 NOR:owl"]}: exactly this many copies, whatever there were.
 - {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
 - {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12, "forest": 8}}: exactly this many of the ordinary basic lands named; the others stay as they are (0 takes one out).
+- {"type": "suggest_lands", "deck": "Burn", "total": 60}: the ordinary basic lands of the main deck as the app's Suggest Lands button sets them, by the colors of its spells, to that many cards in all (60 when left out). Asked for lands or a better mana base, use this rather than counting yourself, unless the player says which lands.
 - {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value"}: lays the section out as its Sort dropdown does. sort is mana value (what people also call mana cost, cost, CMC or curve), color, custom (columns to arrange by hand) or free (cards placed anywhere); section may also be a list, ["main", "sideboard"], or "all".
 - {"type": "place_cards", "deck": "Burn", "section": "main", "places": [{"column": 3, "cards": ["SWE:shock", "2 NOR:owl"]}, {"row": 2, "cards": ["Mountain"]}]}: puts cards of the section in the columns and rows you choose, counted from 1 (row 1 when left out; without a column, a new one after the row's last). Without a number, every copy.
 - {"type": "set_deck_notes", "deck": "Burn", "notes": "…"}
