@@ -231,6 +231,7 @@ pub fn call_in(scope: &Scope, name: &str, args: &Value) -> anyhow::Result<String
         "read_decks" => super::play::read_decks(library, folder, args)?,
         "read_comments" => super::comments::decks(library, folder, args)?,
         "draw_odds" => super::play::draw_odds(library, folder, args)?,
+        "suggest_swaps" => super::play::suggest_swaps(library, folder, args)?,
         "sample_hands" => super::play::sample_hands(library, folder, args)?,
         "how_to" => how_to(&crate::agent::play::guide::TOPICS, args)?,
         other => bail!("There is no tool {other}."),

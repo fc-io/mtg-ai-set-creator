@@ -51,8 +51,16 @@ pub const TOOLS: [&str; 12] = [
 
 /// Those it has in Constructed: over the cards of the open format's sets, and
 /// the library's decks.
-pub const PLAY_TOOLS: [&str; 7] =
-    ["read_card", "search_cards", "how_to", "read_comments", "read_decks", "draw_odds", "sample_hands"];
+pub const PLAY_TOOLS: [&str; 8] = [
+    "read_card",
+    "search_cards",
+    "how_to",
+    "read_comments",
+    "read_decks",
+    "draw_odds",
+    "sample_hands",
+    "suggest_swaps",
+];
 
 /// How a group of actions works, which the instructions only name: the
 /// `how_to` tool gives it.
@@ -241,6 +249,7 @@ fn noun(tool: &str, n: usize) -> String {
         "read_decks" => ("read of the decks", "reads of the decks"),
         "draw_odds" => ("draw's odds", "draws' odds"),
         "sample_hands" => ("draw of sample hands", "draws of sample hands"),
+        "suggest_swaps" => ("search for swaps", "searches for swaps"),
         "how_to" => ("instruction", "instructions"),
         _ => ("set facts", "set facts"),
     };

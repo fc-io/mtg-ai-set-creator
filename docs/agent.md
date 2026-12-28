@@ -2378,6 +2378,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | Action | Does |
 | --- | --- |
 | `create_deck` | A deck in a collection, whole: its main deck, sideboard, cards of interest, basic lands and notes; with a `folder` (`Aggro/Red`), in that [folder](play-mode.md#folders) of its decks, made if it is new |
+| `swap_card` | A card for another, in one deck or every deck that has it ([below](#decks)) |
 | `deck_from_list` | A deck of a list pasted in the message ([below](#decks)) |
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
@@ -2436,6 +2437,18 @@ Enter answers nothing (it may be meant for a message). Cancel leaves the
 deck, Copy makes a copy instead, and the line under the answer says which.
 The app closed meanwhile, nothing was moved. (`workspace/constructed/agent_run.rs`,
 `agent/panel/play_asks.rs`.)
+
+**Swapping a card.** "Swap Shock for Lightning Strike in all my decks" takes
+the copies out of each section and puts as many of the other in. Each deck
+stays in its own format and at four copies; one that can't have the card is
+left, and the answer says why. In one deck it is done at once. When more
+than one deck would change, the app first lists what changes in which deck and
+does nothing until you answer yes; the agent can't say it for you
+(`agent/play/desk/swap.rs`). "What could replace Shock?" and "find a cheaper card that
+does the same" are answered by `suggest_swaps`: the format's cards of the
+card's colors with a role of it (removal, card draw, mana ramp and so on,
+read from the rules text by `card::roles`), nearest in cost and type first. A
+role is a guess, so the agent gives you a few to choose from.
 
 **A pasted list** ("make a deck of this list" with the list under it) is read by
 the app from your own message, not by the AI, as [Paste Deck List](play-mode.md#decks-from-and-to-other-programs)
@@ -2524,6 +2537,7 @@ read-only:
 | `read_decks` | One deck of the library whole, as the request has the open one; up to eight side by side (cards, lands, curve, mean mana value, colors, the cards they share); or, asked for none, a line on every deck with the app's checks |
 | `draw_odds` | How likely a deck is to have drawn what is wanted by a turn ([below](#decks)) |
 | `read_comments` | A deck's whole review thread, or which decks are flagged or have comments |
+| `suggest_swaps` | Cards of the deck's format that could take a card's place, best first ([below](#decks)) |
 | `sample_hands` | Opening hands drawn at random, as **Draw Seven** does |
 | `how_to` | How the actions of a topic work: the instructions sent with every message have a short list of them, the details are read when needed (`agent/play/guide.rs`) |
 

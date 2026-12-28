@@ -263,6 +263,7 @@ impl AgentPanel {
         context.question = last.and_then(|last| crate::agent::archiving::Question::in_answer(&last.text));
         if let Some(play) = context.play.as_mut() {
             let last = chat.messages.last().filter(|last| last.role == Role::Agent);
+            play.swap = last.and_then(|last| crate::agent::play::desk::swap::Question::in_answer(&last.text));
             play.question = last.and_then(|last| {
                 crate::agent::play::deleted::Question::in_answer(
                     &last.text,

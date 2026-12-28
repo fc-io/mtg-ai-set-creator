@@ -205,6 +205,15 @@ pub(super) fn sample_hands(root: &Path, folder: Option<&str>, args: &Value) -> a
     Ok(out)
 }
 
+pub(super) fn suggest_swaps(root: &Path, folder: Option<&str>, args: &Value) -> anyhow::Result<String> {
+    let play = library(root, folder)?;
+    let deck = str_arg(args, "deck").context("Give a deck.")?;
+    let card = str_arg(args, "card").context("Give the card to find a swap for.")?;
+    let cheaper = args.get("cheaper").and_then(Value::as_bool).unwrap_or(false);
+    let most = whole(args, "limit")?.unwrap_or(10).clamp(1, 30);
+    crate::agent::play::desk::swap::suggestions(&play, deck, card, cheaper, most)
+}
+
 /// The tools' descriptions and input schemas.
 pub(super) fn list(tool: &MakeTool) -> Vec<Value> {
     let text = |description: &str| json!({"type": "string", "description": description});
@@ -245,8 +254,20 @@ pub(super) fn list(tool: &MakeTool) -> Vec<Value> {
             "sample_hands",
             "Draw sample hands",
             "Opening hands of seven drawn at random from a deck, as the app's Draw Seven does.",
-            json!({"deck": deck, "hands": number("How many, at most 20 (3 when left out).")}),
+            json!({"deck": deck.clone(), "hands": number("How many, at most 20 (3 when left out).")}),
             &["deck"],
+        ),
+        tool(
+            "suggest_swaps",
+            "Cards that could take a card's place",
+            "Cards of the deck's format that could take a card's place, best first, by role (removal, card draw, mana ramp and so on), cost, colors and type; and which other decks have the card.",
+            json!({
+                "deck": deck,
+                "card": text("The card of the deck to replace, by key or name."),
+                "cheaper": {"type": "boolean", "description": "Only cards that cost less mana."},
+                "limit": number("How many at most (10 when left out)."),
+            }),
+            &["deck", "card"],
         ),
     ]
 }

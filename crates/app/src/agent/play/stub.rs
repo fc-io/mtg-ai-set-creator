@@ -23,6 +23,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • show Burn / compare Burn with Elves / which decks need work? / jämför Burn med Elves\n\
 • odds of two lands by turn two on the play / draw 3 hands / chansen för två länder på tur två\n\
 • make a deck named Burn of this list: (and the list, a line a card) / gör en lek av den här listan:\n\
+• what could replace Shock / swap Shock for Bolt / … in all my decks (then yes or no) / byt Shock mot Bolt\n\
 • show the comments / which decks have comments / reply: Two more lands then (in the open deck's review)\n\
 • several at once, separated by ;";
 
@@ -33,6 +34,9 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
         return AgentReply::text(HELP);
     }
     // A question the lookup tools answer.
+    if play.swap.is_some() && crate::agent::archiving::yes_or_no(message) == Some(false) {
+        return AgentReply::text("Nothing is changed.");
+    }
     if let Some(answer) = super::asking::answer(play, message) {
         return AgentReply::text(answer.unwrap_or_else(|err| format!("{err:#}")));
     }
@@ -45,6 +49,7 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
             .map(str::trim)
             .filter_map(|part| {
                 super::deleted::answered(play, part)
+                    .or_else(|| super::desk::swap::request(play, part))
                     .or_else(|| super::placing::request(play, part))
                     .or_else(|| super::moving::request(play, part))
                     .or_else(|| super::moving::folders(play, part))

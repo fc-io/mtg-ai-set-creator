@@ -1063,7 +1063,9 @@ picks their sets. "Suggest lands" gives any deck
 what the button does, to 60 cards or as many as you say. It reads and
 compares any of your decks, open or not ("which of my decks need work?"), and
 gives the odds of a draw, which the app counts exactly: "how likely are two
-lands and a two-drop by turn two?", "show me five opening hands". Paste a deck list under "make a deck
+lands and a two-drop by turn two?", "show me five opening hands". "Swap Shock for Lightning
+Strike in all my decks" shows what changes in which deck and waits for your
+yes; "what could replace Shock?" finds cards of the same role. Paste a deck list under "make a deck
 of this list" and it becomes a deck, what the format lacks kept by name. It reads a deck's whole review and replies in it when you
 ask it to; resolving one is yours. It lays a section out too: "sort the sideboard by color",
 "put the removal in column 3", "lands on the second row", "creatures left,

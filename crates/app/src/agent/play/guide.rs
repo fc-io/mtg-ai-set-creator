@@ -46,7 +46,7 @@ const UNSEEN: &str = "Of any other deck you see only its name and size, unless t
                       depends on what it holds, ask the player to open it, never guess.";
 
 /// How the actions that aren't used every day work.
-pub const TOPICS: [Topic; 4] = [
+pub const TOPICS: [Topic; 5] = [
     Topic {
         name: "places",
         about: "place_cards (cards in columns and rows of a section)",
@@ -72,6 +72,13 @@ A deck or folder goes where it is told after the answer's other changes to its d
         text: r#"{"type": "deck_from_list", "name": "Izzet Burn", "collection": "SWE", "folder": "Aggro"}: a new deck of the deck list in the player's message (Arena, Moxfield, Cockatrice or plain "4 Shock" lines), read and matched by the app as its Paste Deck List dialog does it. Don't copy the list or make the deck with create_deck: the app reads every line itself. Only a list pasted in an earlier message goes in "list", as it was. Cards no set of the format has are kept by name only, and the app writes under your answer which those are and which other set has them: adding a set is the player's choice. Several cards of one name are kept by name too until the player says which; then give it again with "choices": {"Bolt": "SWE:bolt"}, or put the card in with set_cards."#,
     },
     Topic {
+        name: "swap",
+        about: "swap_card (a card for another, in one deck or many)",
+        text: r#"{"type": "swap_card", "out": "SWE:shock", "in": "SWE:lightning_strike", "decks": ["Burn", "Aggro/Rush"], "count": 2}: takes copies out and puts as many of the other card in the same section; count is the most per deck (every copy when left out), decks is "all" for every deck that has the card, and the open deck when left out. The app keeps each deck in its format and at most four copies, and leaves a deck that can't have the card, saying why.
+For more than one deck the app first shows what changes in which deck and asks the player: write that nothing is changed until they answer. When they say yes: {"type": "swap_card", "confirmed": true}.
+Asked for a card that does the same job, or a cheaper one, use suggest_swaps: it lists the format's cards by role. A role is a guess from the text, so give the player two or three to choose from with why, and swap only when they have chosen or asked you to."#,
+    },
+    Topic {
         name: "review",
         about: "set_deck_flag, reply_to_review (flags and the comments on a deck)",
         text: r#"{"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
@@ -85,7 +92,7 @@ A deck flagged for review is shown as FLAGGED, the open one with the last commen
 pub const TOOLS_PROMPT: &str = "\n\nLookup tools: the app gives you read-only tools (the mtg_set MCP server). \
 read_decks reads any deck of the library, compares several, or lists them all with the app's checks. draw_odds counts \
 exactly how likely a deck is to have drawn something by a turn, and sample_hands draws opening hands: give their \
-numbers, never sums of your own. search_cards and read_card look in the open format's cards, when the card list is too \
+numbers, never sums of your own. suggest_swaps finds cards that could take a card's place. search_cards and read_card look in the open format's cards, when the card list is too \
 short for what you need. how_to says how the actions of a topic work. A few calls, only what you need. They never \
 change anything: changes go only through your actions block.";
 

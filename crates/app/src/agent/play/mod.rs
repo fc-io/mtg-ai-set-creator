@@ -104,6 +104,8 @@ pub struct PlayContext {
     pub no_tools: bool,
     /// The app's question the player may be answering.
     pub question: Option<deleted::Question>,
+    /// Or whether to make a swap in several decks.
+    pub swap: Option<desk::swap::Question>,
     /// The folder of the open tab's collection, if any.
     pub collection: Option<String>,
     pub open: Option<OpenDeck>,
@@ -289,6 +291,9 @@ pub fn sections(play: &PlayContext, message: &str) -> Vec<Section> {
     }
     if !archived.is_empty() {
         out.push(Section::new("archived decks", "The archived decks", archived).per_message().priority(LorePages));
+    }
+    if let Some(swap) = &play.swap {
+        out.push(Section::new("question", "The app's question", swap.facts()).per_message());
     }
     // Trimmable, unlike a set's open card: a deck may have hundreds of lines.
     let open = Section::new("open deck", "The open deck", open_text(play, true)).always();

@@ -126,3 +126,38 @@ fn a_pasted_list_becomes_a_deck(cx: &mut TestAppContext) {
     press_button("redo", cx);
     assert!(library.deck("Both/Pasted").is_ok());
 }
+
+/// A swap in every deck: first what changes where, made only after a typed
+/// yes, as one step to undo; no leaves them.
+#[gpui_kit::test]
+fn a_swap_in_all_decks_waits_for_a_yes(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    for (folder, name) in [("ALP", "Bears"), ("Both", "Mixed")] {
+        let mut deck = DeckFile::named(name);
+        deck.main = vec!["3 ALP:bear".into()];
+        library.new_deck_from(folder, name, &deck).unwrap();
+    }
+    library.commit(None).unwrap();
+    let held = |key: &str| library.deck(key).unwrap().main;
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |this, window, cx| {
+        this.right_open = true;
+        this.open_deck("Both/Mixed", window, cx)
+    });
+    settle(cx);
+    let ask = "swap Bear for Bolt in all my decks";
+    say(&view, ask, cx);
+    let text = answered(&view, ask, cx);
+    assert!(text.contains("- Bears in ALP: Main Deck: 3 Bear → 3 Bolt"), "{text}");
+    assert!(text.contains("- Mixed in Both: Main Deck: 3 Bear → 3 Bolt"), "{text}");
+    assert!(text.contains("Nothing is changed yet.") && text.contains("Make these swaps?"), "{text}");
+    say(&view, "no", cx);
+    assert_eq!([held("ALP/Bears"), held("Both/Mixed")], [["3 ALP:bear"], ["3 ALP:bear"]]);
+    say(&view, ask, cx);
+    say(&view, "yes", cx);
+    assert_eq!([held("ALP/Bears"), held("Both/Mixed")], [["3 ALP:bolt"], ["3 ALP:bolt"]]);
+    press_button("undo", cx);
+    assert_eq!([held("ALP/Bears"), held("Both/Mixed")], [["3 ALP:bear"], ["3 ALP:bear"]]);
+    press_button("redo", cx);
+    assert_eq!([held("ALP/Bears"), held("Both/Mixed")], [["3 ALP:bolt"], ["3 ALP:bolt"]]);
+}

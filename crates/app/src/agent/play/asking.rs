@@ -62,6 +62,12 @@ fn request(play: &PlayContext, message: &str) -> Option<(&'static str, Value)> {
     if ["which decks have comments", "vilka lekar har kommentarer"].contains(&lower.as_str()) {
         return Some(("read_comments", json!({})));
     }
+    let swaps = ["what could replace ", "what can replace ", "find a cheaper card than ", "vad kan ersätta "];
+    if let Some(rest) = after(text, &swaps) {
+        let (card, deck) = deck_at_end(play, rest);
+        let cheaper = lower.starts_with("find a cheaper");
+        return Some(("suggest_swaps", json!({"deck": deck?, "card": card, "cheaper": cheaper})));
+    }
     if let Some(rest) = after(text, &["compare ", "jämför "]) {
         let mut names = vec![rest.to_owned()];
         for between in [" with ", " and ", ", ", " med ", " och "] {

@@ -76,6 +76,7 @@ impl Workspace {
             no_tools: !crate::agent::tools::enabled(),
             message: String::new(),
             question: None,
+            swap: None,
             collection: self.active_collection(cx),
             open,
             tabs,

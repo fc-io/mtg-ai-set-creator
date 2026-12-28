@@ -25,6 +25,7 @@ mod find;
 mod outcome;
 pub mod pasted;
 mod places;
+pub mod swap;
 
 pub(super) use find::list;
 pub(super) use outcome::change;
@@ -247,6 +248,7 @@ impl Desk<'_> {
     fn action(&mut self, kind: &str, action: &Value) -> anyhow::Result<()> {
         match kind {
             "create_deck" => self.create_deck(action),
+            "swap_card" => self.swap_card(action),
             "deck_from_list" => self.deck_from_list(action),
             "add_cards" | "remove_cards" | "set_cards" | "move_cards" => {
                 let at = self.deck(action)?;
