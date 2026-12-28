@@ -38,6 +38,9 @@ use crate::deck_view::DeckFacts;
 /// The field of a change that says where a deck or folder goes.
 pub const PLACE: &str = "in";
 
+/// The field of a change that says to what size Suggest Lands filled a deck.
+pub const LANDS: &str = "Suggested lands to";
+
 /// The panel's first message in Constructed.
 pub const GREETING: &str = "Hi! Ask me to build a deck from a format's cards, fix a deck's mana, trim it to 60 or put \
                             together a sideboard, or ask how the open deck plays. I change the decks and collections \

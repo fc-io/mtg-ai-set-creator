@@ -57,6 +57,8 @@ struct DeckDraft {
     touched: bool,
     /// The cards put in places, for its list of changes.
     placed: Vec<placing::Section>,
+    /// The size its lands were suggested to.
+    lands: Option<usize>,
 }
 
 impl DeckDraft {
@@ -464,6 +466,7 @@ impl Desk<'_> {
         if draft.refused.len() > refused {
             return;
         }
+        draft.lands = Some(total);
         let (name, main) = (draft.name().to_owned(), draft.deck.main_count());
         let same = draft.deck.basics == before;
         if same {
@@ -561,6 +564,7 @@ impl Desk<'_> {
             refused: Vec::new(),
             touched: true,
             placed: Vec::new(),
+            lands: None,
         });
         n
     }

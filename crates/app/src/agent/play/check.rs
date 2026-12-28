@@ -12,11 +12,14 @@ use card::play::{
     Collection, Format, Library, Pool, collection_of_rel, format_of_rel, key_of_rel, legality, split_key,
 };
 
+use super::LANDS;
 use crate::agent::check::{FileProblems, Problem};
 use crate::agent::review::{ReviewAction, ReviewItem};
 
 /// The id of a problem of what an answer asked for and didn't get.
 pub const REFUSED: &str = "not-made";
+/// The id of a main deck under the usual size.
+const DECK_SIZE: &str = "deck-size";
 
 /// Whether `file` (relative) is one a set never has: a deck of a collection, or
 /// a `format.toml`.
@@ -84,7 +87,7 @@ pub fn problems(root: &Path, file: &str, text: &str, before: Option<&str>) -> Ve
                 Some(HintKind::Copies) => {
                     ("copies", false, "Take copies out, and put other cards in if it needs them.")
                 }
-                Some(HintKind::MainSize) => ("deck-size", false, "Add cards or basic lands until it has 60."),
+                Some(HintKind::MainSize) => (DECK_SIZE, false, "Add cards or basic lands until it has 60."),
                 Some(HintKind::SideboardSize) => ("sideboard-size", false, "Take cards out until it has 15."),
             };
             Problem { id: id.into(), error, message, fix: Some(fix.into()) }
@@ -105,6 +108,21 @@ pub fn refused(review: &[ReviewItem]) -> Vec<FileProblems> {
             not_made(&item.file, refused)
         })
         .collect()
+}
+
+/// `found` without the size of a deck the answer whose list is `review`
+/// filled to the size asked for: 40 cards aren't too few when the player
+/// wanted 40.
+pub fn sized(mut found: Vec<FileProblems>, review: &[ReviewItem]) -> Vec<FileProblems> {
+    let asked = |file: &str| {
+        let own = review.iter().filter(|item| item.file == file);
+        own.flat_map(|item| &item.changes).any(|change| change.field == LANDS)
+    };
+    for file in found.iter_mut().filter(|found| asked(&found.file)) {
+        file.problems.retain(|problem| problem.id != DECK_SIZE);
+    }
+    found.retain(|file| !file.problems.is_empty());
+    found
 }
 
 /// [`refused`] of one deck.

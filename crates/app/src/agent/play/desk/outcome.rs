@@ -7,7 +7,7 @@ use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, in_dir};
 use card::play::{Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel, folder_for};
 
 use super::{DeckDraft, Desk};
-use crate::agent::play::PlayEdit;
+use crate::agent::play::{LANDS, PlayEdit};
 use crate::agent::review::{FieldChange, WARNING};
 
 impl Desk<'_> {
@@ -109,6 +109,9 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
     let old = draft.before.clone().unwrap_or_default();
     let mut changes = deck_changes(&old, &deck, pool);
     changes.extend(draft.placed.iter().flat_map(|section| section.changes(pool)));
+    // Which the check takes for the size asked for.
+    let lands = draft.lands.filter(|_| old.basics != deck.basics);
+    changes.extend(lands.map(|total| change(LANDS, None, Some(crate::ui::count(total, "card", "cards")))));
     changes.extend(draft.refused.iter().map(|why| change(WARNING, None, Some(format!("Not made: {why}")))));
     let stem =
         |but: Option<&str>| card::play::deck_stem_for(&library.collection_dir(&draft.folder), &draft.dir, &title, but);

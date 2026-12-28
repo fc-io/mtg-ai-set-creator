@@ -1195,7 +1195,7 @@ Keys: [shortcuts](shortcuts.md#gameplay); costs and privacy:
 Its **Constructed** view is the set editor's window on your **deck collections**
 (combinations of sets you pick, named after them and renamable) and decks:
 the same sidebar and search, tabs and split panes, Preview, TOML and
-History, commands beside the preview, agent panel (it builds and changes decks
+History, commands beside the preview, agent panel (it builds, changes, lays out and moves decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each
 collection is a folder with its card overview, its `collection.toml` (the name), its
 `format.toml` (the sets its decks may use) and its

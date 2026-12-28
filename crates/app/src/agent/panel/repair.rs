@@ -86,6 +86,10 @@ impl AgentPanel {
         }
         // What it asked of decks that wasn't there to write.
         let refused = crate::agent::play::check::refused(&message.review);
+        // With the answer being repaired's: its sizes still hold.
+        let first = chat.repair.as_ref().map(|repair| repair.ix).filter(|first| *first != ix);
+        let lists = first.into_iter().chain([ix]).filter_map(|ix| chat.messages.get(ix));
+        let review: Vec<_> = lists.flat_map(|message| message.review.iter().cloned()).collect();
         if check::written(&applied).is_empty() && refused.is_empty() {
             chat.repair = None;
             return false;
@@ -93,7 +97,10 @@ impl AgentPanel {
         chat.checking = true;
         let task = cx.background_spawn({
             let applied = applied.clone();
-            async move { crate::agent::play::check::merged(check::check(&root, &applied), refused) }
+            async move {
+                let found = crate::agent::play::check::sized(check::check(&root, &applied), &review);
+                crate::agent::play::check::merged(found, refused)
+            }
         });
         let id = id.to_string();
         cx.spawn_in(window, async move |this, cx| {

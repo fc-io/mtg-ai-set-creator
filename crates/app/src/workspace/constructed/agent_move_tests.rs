@@ -307,6 +307,12 @@ fn suggested_lands_are_what_the_button_gives(cx: &mut TestAppContext) {
     assert_eq!(library.deck("ALP/Burn").unwrap().basics, before.basics);
     press_button("redo", cx);
     assert_eq!(library.deck("ALP/Burn").unwrap().basics, by_hand.basics);
+    // To the total asked for, which the check doesn't call too small.
+    ask(&view, "suggest lands to 40 cards", cx);
+    cx.executor().advance_clock(std::time::Duration::from_secs(5));
+    settle(cx);
+    assert_eq!(library.deck("ALP/Burn").unwrap().main_count(), 40, "{}", last(&view, cx));
+    assert!(!chat(&view, cx).contains("asking the agent to fix"), "{}", chat(&view, cx));
     // A deck that isn't open, with a change before it.
     ask(&view, "suggest lands for Owls to 40 cards", cx);
     assert_eq!(library.deck("Both/Owls").unwrap().main_count(), 40);
