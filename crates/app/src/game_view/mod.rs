@@ -11,8 +11,11 @@ use gpui_kit::*;
 use std::path::PathBuf;
 
 mod ai_bar;
+#[cfg(test)]
 pub(crate) use ai_bar::{editor_window, open_set_up_ai};
+
 mod assist;
+mod blocked;
 #[cfg(feature = "screenshot")]
 mod canned;
 mod closing;
@@ -41,11 +44,16 @@ mod stats;
 mod table;
 mod zones;
 
+#[derive(Clone)]
 pub enum GameEvent {
     /// A game file changed, set-relative: `games/<id>.json`.
     Changed(String),
     /// A card file to open in the editor.
     Open(PathBuf),
+    /// Something to do in an editor window ([`blocked`]).
+    Editor(crate::draft_view::EditorTask),
+    /// Constructed's decks, to make or change one.
+    Decks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +182,10 @@ pub struct GameView {
     /// The Play library, for constructed games ([`constructed`]).
     library: Option<card::play::Library>,
     saved_decks: Vec<constructed::SavedDeckOption>,
+    /// The names of the library's decks that don't read.
+    unread_decks: Vec<String>,
+    /// The chosen decks no game starts with, and why.
+    unplayable: Vec<(String, String)>,
     /// The model an LLM bot of a new game plays, as picked; else the
     /// connected one ([`Self::llm_model`]).
     bot_model: Option<String>,
@@ -230,6 +242,8 @@ pub struct GameView {
     wants_say: bool,
     /// The set's token cards, for the new game page.
     tokens: usize,
+    /// The set's cards a quick random deck can play ([`setup::quick`]).
+    spells: usize,
     hide_hands: bool,
     show_both: bool,
     /// Hot-seat: the table is hidden until the next player is ready.
@@ -298,6 +312,8 @@ impl GameView {
             builds: vec![],
             library: None,
             saved_decks: vec![],
+            unread_decks: vec![],
+            unplayable: vec![],
             bot_model: None,
             setup: Setup::default(),
             game: None,
@@ -331,6 +347,7 @@ impl GameView {
             wants_submit: false,
             wants_say: false,
             tokens: 0,
+            spells: 0,
             hide_hands: true,
             show_both: false,
             covered: false,
@@ -364,7 +381,7 @@ impl GameView {
     /// Read the saved games and the drafts' builds again.
     pub(crate) fn refresh(&mut self) {
         self.load_games();
-        self.tokens = setup::set(&self.root).values().filter(|c| setup::is_token(c)).count();
+        self.count_cards();
         self.builds.clear();
         match card::draft::store::load(&self.root) {
             Ok(drafts) => {
@@ -377,7 +394,14 @@ impl GameView {
                     }
                 }
             }
-            Err(e) => self.error = Some(format!("Can't read the drafts: {e:#}")),
+            Err(e) => {
+                eprintln!("mtg-ai-set-creator: the drafts' decks: {e:#}");
+                self.error = Some(
+                    "One of the set's saved drafts can't be read, so no draft's decks are listed. Quick random decks \
+                     still work."
+                        .into(),
+                );
+            }
         }
         let valid = |c: &DeckChoice| match c {
             DeckChoice::Quick => true,
@@ -390,6 +414,13 @@ impl GameView {
             }
         }
         self.refresh_saved_decks();
+    }
+
+    /// The set's tokens and spells, for New Game.
+    fn count_cards(&mut self) {
+        let cards = setup::set(&self.root);
+        self.tokens = cards.values().filter(|c| setup::is_token(c)).count();
+        self.spells = cards.values().filter(|c| !setup::is_token(c) && !card::stats::is_land(c)).count();
     }
 
     /// Read the saved games again, the set's or the Play library's: a file
@@ -505,6 +536,8 @@ impl GameView {
             }
         } else if touches(&games) || touches(&drafts) {
             self.refresh();
+        } else if self.library.is_none() && touches(&card::folders::cards_dir(&self.root)) {
+            self.count_cards();
         }
         cx.notify();
     }

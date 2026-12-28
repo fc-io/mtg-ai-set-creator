@@ -132,6 +132,18 @@ impl CardTab {
         self.editor.update(cx, |editor, cx| editor.set_cursor_position(position, window, cx));
     }
 
+    /// Puts the TOML's cursor at the start of `line`, from 1.
+    pub fn cursor_at_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let position = gpui_kit::component::input::Position::new(line.saturating_sub(1) as u32, 0);
+        self.editor.update(cx, |editor, cx| editor.set_cursor_position(position, window, cx));
+    }
+
+    /// The TOML's cursor's line, from 1.
+    #[cfg(test)]
+    pub fn cursor_line(&self, cx: &App) -> usize {
+        self.editor.read(cx).cursor_position().line as usize + 1
+    }
+
     /// Whether the art backend is shown a style's reference images.
     pub fn set_takes_references(&mut self, takes: bool, cx: &mut Context<Self>) {
         self.takes_references = takes;

@@ -131,6 +131,40 @@ impl Library {
         Ok(game)
     }
 
+    /// Why no game starts with the deck `key`, for the person, as
+    /// [`Self::new_constructed_game`] would refuse it; none when one does.
+    pub fn why_unplayable(&self, key: &str) -> Option<String> {
+        let Ok(file) = self.deck(key) else { return Some("It can't be read.".into()) };
+        let (sets, _) = self.sets();
+        let played = super::decks::codes_of(&file);
+        let hints = super::decks::set_hints(&file, &sets).into_iter().filter(|(code, _)| played.contains(code));
+        let gone: Vec<String> = hints.map(|(_, hint)| hint).collect();
+        if !gone.is_empty() {
+            return Some(gone.join(" "));
+        }
+        let (collections, _) = self.collections();
+        let collection = super::split_key(key).and_then(|(folder, _)| collections.get(folder));
+        let mut codes = collection.map(|collection| collection.format.sets.clone()).unwrap_or_default();
+        codes.extend(played);
+        codes.sort();
+        codes.dedup();
+        let pool = Pool::load_unstamped(&sets, &codes);
+        let why = files::to_game_deck(&file, &pool.cards).err()?;
+        let (lines, problems) = file.lines(files::Part::Main);
+        let lost: Vec<String> = lines
+            .iter()
+            .filter(|line| line.set.is_some() && pool.get(&line.key()).is_none())
+            .map(|line| line.key().rsplit([':', '/']).next().unwrap_or_default().to_owned())
+            .collect();
+        Some(if lines.is_empty() && problems.is_empty() {
+            "It has no cards in its main deck.".into()
+        } else if !lost.is_empty() {
+            format!("Its sets don't have these cards any more: {}.", lost.join(", "))
+        } else {
+            format!("{}.", why.to_string().trim_end_matches('.'))
+        })
+    }
+
     /// The library's games that read, newest first; [`Self::games_report`]
     /// also says which didn't. Never an error.
     pub fn games(&self) -> Result<Vec<Game>> {

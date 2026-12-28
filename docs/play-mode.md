@@ -67,7 +67,8 @@ left goes back to the two choices.
   own sets ([Constructed](#constructed)).
 
 A set whose folder is gone (moved, renamed, deleted) shows as missing and
-can't be picked; its cards are left out of collections, and decks naming them
+can't be picked; the line under the list says why, with **Open a Set…** to
+open it from where it is now. Its cards are left out of collections, and decks naming them
 show hints rather than errors. Play Mode keeps the sets it knows in the
 Play library's `sets.toml` ([storage](#where-things-are-saved)).
 
@@ -150,14 +151,64 @@ The set decides; there is nothing to keep track of:
   pile (its basic-land runs left out), dealt in packs of the size you pick
   under **Cards per pack**. A booster file gives proper rarity slots:
   make one with **Print ▸ New Boosters…**.
-- **No print runs at all:** New event asks you to make one first.
+- **No print runs at all:** nothing can be dealt yet; the setup page leads
+  to **New Boosters…**, which makes them too.
 
 Check the deal's packs, copies left over and seed. **Reshuffle** changes
-the deal. Fix a short or stale run before starting. Play Mode never
-modifies the runs. The same card can appear several times, but a physical
+the deal. A short or stale run has to be put right before starting
+([below](#when-a-draft-cant-start)). Play Mode never modifies the runs
+itself. The same card can appear several times, but a physical
 copy is dealt only once. Faces share a copy ID. A draft tracks card
 identities, not individual foil or art variants. Drafts dealt from a
 single print run before this still open, replay and offer **Same packs**.
+
+## When a draft can't start
+
+A Booster draft, Sealed or Arena that can't be dealt says why on its setup
+page, above a grayed-out Start: every reason, most important first, each
+with its numbers, what to do and a button that goes there in the set's
+editor window (opened if there is none). Reasons put right in the same
+place share one button, and print runs and booster files go by their file
+names, as in the file tree. The page follows the set, so once
+it is put right, Start is there.
+
+Packs are made from the **copies on the set's print runs**, not from its
+list of cards. A Booster draft opens 24 packs (3 for each of 8 players),
+Sealed 6. With 10 commons in a pack, a draft needs 240 copies of commons,
+which can be 20 different commons printed 12 times each: too few copies
+rarely means that you must design more cards.
+
+| What is in the way | What to do | Button |
+| --- | --- | --- |
+| No set chosen, or none known | Pick one, open one, or add a Magic set | **Open a Set…**, **Add Magic Set…** |
+| The set's folder is gone | Put it back, or open the set from where it is | **Open a Set…** |
+| The set's settings don't read | Put right the line it names | **Open the Set's Settings** |
+| No cards, only tokens, or none that read | Make some; ✦ Fill skeleton gaps can design the first | **Open the Set** |
+| No boosters or print runs | Make a booster file | **New Boosters…** |
+| A booster file or print run is gone, or doesn't read | Choose another, or put right the line it names; Open goes to that line | **Open …**, **New Boosters…** |
+| A print run is out of date | Click Regenerate in it | **Open …** |
+| Cards on a print run are gone, don't read, share a name, or are behind a link not allowed | As it says | **Open …**, **Open the Card**, **Open the Set** |
+| A pack has more than 100 cards | Put fewer in it | **Open …** |
+| Too few copies of a rarity, or no print run for it | Size the print runs; if theirs have no such card, choose another run under Sources | **Size the Print Runs for 24 Boosters**, **Open …** |
+| The set has no card of that rarity | Make some first | **Open the Set** |
+| No booster file, and too few copies for the pack size | Make a booster file, or play smaller packs | **New Boosters…** |
+| Fewer than three different cards (Arena) | Make more cards | **Open the Set** |
+
+**What you can play now** offers, under the reasons, what the set can deal
+as it is: the same event in smaller packs, with other boosters or from all
+the print runs, another format, or a game with random decks. Nothing is
+changed until you click one. With nothing to offer, it says so. There is no draft for fewer than eight
+players: bots take the seats, and **Non-LLM bots** need no AI.
+
+These don't stop a draft: missing art, no git (the draft then follows the
+set as it is now), another app or window with the set open, no GitHub, and
+other drafts not finished. A Magic set being added is listed once it is
+whole.
+
+A game says why the same way, above **Start game**: no cards for a random
+deck, no decks in the Play library, a deck with no cards in its main deck
+or cards its sets don't have, or an LLM bot with no AI. **Play this deck**
+in the deck builder waits for a saved build of at least 40 cards.
 
 ## Opponents and costs
 
@@ -172,8 +223,8 @@ A Booster draft has opponents: choose who drafts against you.
   [thinking level and speed](#thinking-level-and-speed).
 - **Non-LLM bots** score cards by colors, curve and deck fit, offline and
   free, and explain each pick. They're the only choice until an AI is set
-  up; New event then links to **Set Up AI…**, which opens that page in an
-  editor window (the plain line when no editor window is open).
+  up; the setup page then says so and links to **Set Up AI…**, which opens
+  that page in an editor window.
 
 ### Thinking level and speed
 

@@ -33,6 +33,8 @@ pub(super) fn sources(root: &Path) -> Vec<(String, bool)> {
 /// The opponents' labels, as the setup page and the docs say them.
 pub(crate) const LLM_BOTS: &str = "LLM bots";
 pub(crate) const NON_LLM_BOTS: &str = "Non-LLM bots";
+/// Why LLM bots can't play.
+pub(super) const NO_AI: &str = "LLM bots need an AI, and neither Codex nor Claude is set up.";
 
 /// A model the bots may use, as the menu lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,18 +83,16 @@ impl DraftView {
         self.bot_speed = Default::default();
     }
 
-    /// "Set up Codex or Claude…" with the Set Up AI link the game table
-    /// has: the page opens in an editor window
-    /// ([`crate::game_view::open_set_up_ai`]); the plain line when Play
-    /// Mode has no editor to open it in.
+    /// Why LLM bots are grayed out, with the way to Set Up AI (in an
+    /// editor window) and what plays meanwhile.
     fn set_up_ai(&self, cx: &Context<Self>) -> Div {
-        let line = note("Set up Codex or Claude to draft against LLM bots.", cx);
-        if crate::game_view::editor_window(&self.root, cx).is_none() {
-            return line;
-        }
-        row().gap_1().child(line).child(button(cx, "set-up-ai", "Set Up AI…", false, |v, cx| {
-            crate::game_view::open_set_up_ai(&v.root, cx)
-        }))
+        row().gap_1().child(note(format!("{NO_AI} The {NON_LLM_BOTS} need none."), cx)).child(
+            button(cx, "set-up-ai", "Set Up AI…", false, |v, cx| {
+                v.editor(EditorTask::SetUpAi, cx);
+                Ok(())
+            })
+            .test_support(),
+        )
     }
 
     /// LLM bots with their model menu, and Non-LLM bots.
@@ -116,16 +116,7 @@ impl DraftView {
                 }));
                 choices = choices.children(self.bot_option_menus(cx));
             }
-            None => {
-                let colors = theme::colors(cx);
-                choices = choices.child(
-                    ui::small_button("llm-bots", LLM_BOTS, cx)
-                        .py_1()
-                        .px_3()
-                        .cursor_default()
-                        .text_color(colors.text_placeholder),
-                );
-            }
+            None => choices = choices.child(unavailable("llm-bots", LLM_BOTS, NO_AI, cx)),
         }
         choices.child(
             button(cx, "non-llm-bots", NON_LLM_BOTS, self.local, |v, _| {
@@ -134,6 +125,16 @@ impl DraftView {
             })
             .test_support(),
         )
+    }
+
+    pub(super) fn start_label(&self) -> &'static str {
+        match (self.local, self.format) {
+            _ if self.dealing() => "Dealing…",
+            (_, Format::Sealed) => "Open sealed pool →",
+            (_, Format::Arena) => "Start Arena →",
+            (true, Format::Booster) => "Start draft →",
+            (false, Format::Booster) => "Start LLM draft →",
+        }
     }
 
     /// A format's setup page: what that format needs, then Start. Every
@@ -147,31 +148,38 @@ impl DraftView {
             .child(ui::page_heading(super::start::title(self.format), subtitle, cx))
             .child(self.set_picker(cx));
         if self.limited().is_none() {
-            return page.child(note("Pick a set to draft in.", cx));
+            return page
+                .child(self.no_set(cx))
+                .child(self.blocked_start("Can’t start yet: there is no set to play.", cx));
         }
         let boosters: Vec<(usize, String)> =
             self.sources.iter().enumerate().filter(|(_, s)| s.1).map(|(i, s)| (i, s.0.clone())).collect();
-        if boosters.len() > 1 {
+        // One booster file is used without asking, unless it can't be: then
+        // all the print runs may have been chosen in its place.
+        let pile = matches!(&self.selected, Some((name, false)) if name == ALL_RUNS);
+        if boosters.len() > 1 || (pile && !boosters.is_empty()) {
             let mut choices = row().child(div().w(pt(96.)).child("Boosters"));
             for (i, name) in boosters {
                 let active = self.selected.as_ref().is_some_and(|s| s.1 && s.0 == name);
                 // The booster file itself, not its place in a list that may change.
                 let source = (name.clone(), true);
-                choices = choices.child(button(cx, ("source", i), name, active, move |v, _| {
-                    v.selected = Some(source.clone());
-                    v.prepare(v.new_seed());
-                    Ok(())
-                }));
+                choices = choices.child(
+                    button(cx, ("source", i), name, active, move |v, _| {
+                        v.selected = Some(source.clone());
+                        v.prepare(v.new_seed());
+                        Ok(())
+                    })
+                    .test_support(),
+                );
+            }
+            if pile {
+                choices = choices.child(button(cx, "source-pile", "All print runs", true, |_, _| Ok(())));
             }
             page = page.child(choices);
         }
-        if self.sources.is_empty() && self.preview.is_none() {
-            return page.child("Create a print run in this set to start drafting.");
-        }
-        let pile = matches!(&self.selected, Some((name, false)) if name == ALL_RUNS);
         if self.format != Format::Arena && matches!(self.selected, Some((_, false))) {
             page = page.child(row().child(div().w(pt(96.)).child("Cards per pack")).children(
-                [9usize, 12, 14, 15, 16].map(|size| {
+                card::draft::why::PACK_SIZES.map(|size| {
                     button(cx, ("size", size), size.to_string(), self.size == size, move |v, _| {
                         v.size = size;
                         v.prepare(v.new_seed());
@@ -199,7 +207,7 @@ impl DraftView {
                 cx,
             )));
         }
-        let Some(deal) = self.preview.clone() else { return page };
+        let Some(deal) = self.preview.clone() else { return page.child(self.blocked_page(cx)) };
         let detail = match deal.format {
             Format::Booster => format!("24 packs × {} cards   ·   {} left over", deal.size(), deal.leftovers),
             Format::Sealed => {
@@ -277,13 +285,7 @@ impl DraftView {
                 ));
             }
         }
-        let start = match (self.local, self.format) {
-            _ if self.dealing() => "Dealing…",
-            (_, Format::Sealed) => "Open sealed pool →",
-            (_, Format::Arena) => "Start Arena →",
-            (true, Format::Booster) => "Start draft →",
-            (false, Format::Booster) => "Start LLM draft →",
-        };
+        let start = self.start_label();
         page.child(note(
             "Packs, picks, strategy notes and decks are saved to drafts/ in the set repository, visible to collaborators.",
             cx,

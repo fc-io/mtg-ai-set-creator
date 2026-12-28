@@ -4,6 +4,9 @@ use super::*;
 use crate::ui;
 use gpui_kit::prelude::FluentBuilder as _;
 
+/// New Game's button, able or grayed out.
+pub(super) const START: &str = "Start game →";
+
 pub(super) fn button(
     cx: &Context<GameView>,
     id: impl Into<ElementId>,
@@ -184,7 +187,12 @@ impl GameView {
                     None => who.child(note(model, cx)),
                 }
             }
-            None => who.child(disabled(("who-llm", seat), Self::who_label(Who::Llm), cx)),
+            None => who.child(crate::draft_view::unavailable(
+                ("who-llm", seat),
+                Self::who_label(Who::Llm),
+                super::blocked::NO_LLM,
+                cx,
+            )),
         };
         if self.library.is_some() {
             let decks = self.saved_deck_choices(seat, cx);
@@ -272,8 +280,11 @@ impl GameView {
                     },
                 ))
             }))
-            .child(row().items_start().gap_3().child(self.seat_setup(0, cx)).child(self.seat_setup(1, cx)));
+            .child(row().items_start().gap_3().child(self.seat_setup(0, cx)).child(self.seat_setup(1, cx)))
+            .children(self.no_llm_bot(cx));
         let tokens = match self.tokens {
+            _ if self.library.is_some() => "The token cards of the decks’ sets come along for Create token.".to_owned(),
+            0 => "The set has no token cards: Create token makes a plain token.".to_owned(),
             1 => "The set’s token card comes along for Create token.".to_owned(),
             n => format!("The set’s {n} token cards come along for Create token."),
         };
@@ -283,12 +294,16 @@ impl GameView {
         if let Some(text) = bots_only(&self.setup) {
             new_game = new_game.child(note(text, cx));
         }
-        new_game = new_game.child(
-            first
-                .child(div().w(pt(16.)))
-                .child(button(cx, "start", "Start game →", true, |v, cx| v.start(cx)))
-                .child(note(format!("{tokens} {}", self.saved_where()), cx)),
-        );
+        let kept = note(format!("{tokens} {}", self.saved_where()), cx);
+        new_game = match self.blockers().as_slice() {
+            [] => new_game.child(
+                first
+                    .child(div().w(pt(16.)))
+                    .child(button(cx, "start", START, true, |v, cx| v.start(cx)).test_support())
+                    .child(kept),
+            ),
+            reasons => new_game.child(first).child(self.blocked_start(reasons, cx)).child(kept),
+        };
         page = page.child(panel(cx).child(new_game)).child(row().child(heading("Saved games")).when(
             !self.games.is_empty(),
             |el| {

@@ -25,13 +25,13 @@ pub const ALL_RUNS: &str = "*";
 /// corresponding folder. Only a pile uses `size`; a recipe sets its own
 /// pack size. By default use the file's seed.
 pub fn deal(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
-    boosters_for(root, name, recipe, seed, size, Format::Booster, SEATS)
+    boosters_for(root, set_cards(root), name, recipe, seed, size, Format::Booster, SEATS)
 }
 
 /// Your six packs, from a fresh copy of the runs. There are no opponents
 /// while you build ([`Deal::seats`]).
 pub fn sealed(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
-    boosters_for(root, name, recipe, seed, size, Format::Sealed, 1)
+    boosters_for(root, set_cards(root), name, recipe, seed, size, Format::Sealed, 1)
 }
 
 /// Sealed as it was dealt before it was solo: each of the eight seats
@@ -39,7 +39,32 @@ pub fn sealed(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: us
 /// dealt so still read; only tests deal new ones.
 #[doc(hidden)]
 pub fn sealed_table(root: &Path, name: &str, recipe: bool, seed: Option<u64>, size: usize) -> Result<Deal> {
-    boosters_for(root, name, recipe, seed, size, Format::Sealed, SEATS)
+    boosters_for(root, set_cards(root), name, recipe, seed, size, Format::Sealed, SEATS)
+}
+
+/// The set's cards as an event deals them. Kept in the Play library and
+/// sent to the AI opponents: nothing from behind a link out of the set
+/// nobody allowed.
+pub(super) fn set_cards(root: &Path) -> Vec<SetCard> {
+    print_run::generate::set_cards_taking(root, &crate::links::may_take)
+}
+
+/// The event `format` deals, from `cards` ([`set_cards`]) already read:
+/// what [`super::why`] tries, without weighing Arena's offers.
+pub(super) fn deal_from(
+    root: &Path,
+    cards: Vec<SetCard>,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    size: usize,
+    format: Format,
+) -> Result<Deal> {
+    match format {
+        Format::Arena => arena_for_seats(root, cards, name, recipe, seed, &[], ranking::Filter::Human, 100, 1),
+        Format::Booster => boosters_for(root, cards, name, recipe, seed, size, format, SEATS),
+        Format::Sealed => boosters_for(root, cards, name, recipe, seed, size, format, 1),
+    }
 }
 
 struct Supply {
@@ -64,7 +89,14 @@ fn all_runs(root: &Path) -> Result<Vec<(String, Run)>> {
 }
 
 /// Read each pile once, even when it feeds several slots or independent pools.
-fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format) -> Result<(Deal, Supply)> {
+fn load(
+    root: &Path,
+    cards: Vec<SetCard>,
+    name: &str,
+    recipe: bool,
+    seed: Option<u64>,
+    format: Format,
+) -> Result<(Deal, Supply)> {
     let pile = if !recipe && name == ALL_RUNS { Some(all_runs(root)?) } else { None };
     let mut file = match &pile {
         // Only its seed is used: the first run's, so a preview is stable.
@@ -78,9 +110,6 @@ fn load(root: &Path, name: &str, recipe: bool, seed: Option<u64>, format: Format
         translations_frozen: true,
         ..Deal::default()
     };
-    // Kept in the Play library and sent to the AI opponents: nothing from
-    // behind a link out of the set nobody allowed.
-    let cards = print_run::generate::set_cards_taking(root, &crate::links::may_take);
     let by_name: HashMap<_, _> = cards.iter().map(|c| (c.name.as_str(), &c.card)).collect();
     let mut runs = Vec::new();
     let booster = if let Some(files) = pile {
@@ -119,8 +148,10 @@ fn snapshot<'a>(cards: Vec<SetCard>, stems: impl Iterator<Item = &'a String>) ->
     cards.into_iter().filter(|c| keep.contains(&c.name)).map(|c| (c.name, freeze(c.card))).collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn boosters_for(
     root: &Path,
+    cards: Vec<SetCard>,
     name: &str,
     recipe: bool,
     seed: Option<u64>,
@@ -128,7 +159,7 @@ fn boosters_for(
     format: Format,
     seats: usize,
 ) -> Result<Deal> {
-    let (mut deal, Supply { cards, booster, runs }) = load(root, name, recipe, seed, format)?;
+    let (mut deal, Supply { cards, booster, runs }) = load(root, cards, name, recipe, seed, format)?;
     let batches = if format == Format::Sealed { seats } else { 1 };
     let count = format.packs_per_seat() * seats / batches;
     // Seat zero uses the file's seed. Vary high bits so reshuffling by one
@@ -247,7 +278,7 @@ pub fn arena_with_strength(
     filter: ranking::Filter,
     strength: u8,
 ) -> Result<Deal> {
-    arena_for_seats(root, name, recipe, seed, history, filter, strength, 1)
+    arena_for_seats(root, set_cards(root), name, recipe, seed, history, filter, strength, 1)
 }
 
 /// Arena as it was dealt before it was solo: offers for all eight seats.
@@ -261,12 +292,13 @@ pub fn arena_table(
     history: &[Draft],
     filter: ranking::Filter,
 ) -> Result<Deal> {
-    arena_for_seats(root, name, recipe, seed, history, filter, 100, SEATS)
+    arena_for_seats(root, set_cards(root), name, recipe, seed, history, filter, 100, SEATS)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn arena_for_seats(
     root: &Path,
+    cards: Vec<SetCard>,
     name: &str,
     recipe: bool,
     seed: Option<u64>,
@@ -276,7 +308,7 @@ fn arena_for_seats(
     seats: usize,
 ) -> Result<Deal> {
     ensure!(strength <= 100, "Arena history strength must be between 0 and 100%.");
-    let (mut deal, Supply { cards, runs, .. }) = load(root, name, recipe, seed, Format::Arena)?;
+    let (mut deal, Supply { cards, runs, .. }) = load(root, cards, name, recipe, seed, Format::Arena)?;
     deal.cards = snapshot(cards, runs.iter().flat_map(|r| r.copies.iter().map(|c| &c.card)));
     ensure!(deal.cards.len() >= ARENA_CHOICES, "Arena needs at least three distinct eligible cards.");
     deal.arena_filter = Some(filter);
@@ -331,7 +363,7 @@ fn weight(score: f64, samples: usize) -> usize {
     (NEUTRAL as f64 * (1.0 + (score - 0.5) * confidence)).round() as usize
 }
 
-fn read(root: &Path, folder: Folder, stem: &str) -> Result<Run> {
+pub(super) fn read(root: &Path, folder: Folder, stem: &str) -> Result<Run> {
     ensure!(
         !stem.contains(['\\', ':']) && stem.split('/').all(|part| !matches!(part, "" | "." | "..")),
         "Invalid file stem: {stem}"
@@ -352,7 +384,12 @@ fn read(root: &Path, folder: Folder, stem: &str) -> Result<Run> {
 
 /// Like `content::read_run`, but use the already checked file and remove
 /// extras before `copies_of` expands compact lines and drops their marks.
-fn supply(stem: &str, mut run: Run, cards: &[SetCard], by_name: &HashMap<&str, &Card>) -> Result<RunContent> {
+pub(super) fn supply(
+    stem: &str,
+    mut run: Run,
+    cards: &[SetCard],
+    by_name: &HashMap<&str, &Card>,
+) -> Result<RunContent> {
     let title = run.title(stem);
     let saved = run.generated.is_some();
     let check_card =

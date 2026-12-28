@@ -15,6 +15,7 @@
 //! A result for a draft that is no longer open is dropped. An unpinned
 //! draft (dealt before drafts were pinned, or in a set without a usable
 //! history) is drawn from the live set as before, with a note saying so.
+use super::save_problem;
 use super::{DraftView, Page};
 use anyhow::Result;
 use card::draft::{Draft, store};
@@ -110,7 +111,7 @@ impl DraftView {
         if !self.frozen.background {
             let pin = card::frozen::pin_within(&root, &cards, card::frozen::PIN_WAIT);
             (d.deal.commit, d.deal.live) = (pin.commit(), pin.live());
-            return self.dealt(d, cx);
+            return self.dealt(d, cx).map_err(|e| anyhow::anyhow!(save_problem(&e, &self.root, "drafts")));
         }
         self.frozen.dealing = true;
         self.notice = "Dealing…".into();
@@ -127,7 +128,7 @@ impl DraftView {
                 if v.epoch == epoch && v.page == Page::Setup && v.current.is_none() {
                     (d.deal.commit, d.deal.live) = (pin.commit(), pin.live());
                     if let Err(e) = v.dealt(d, cx) {
-                        v.error = Some(format!("{e:#}"));
+                        v.error = Some(save_problem(&e, &v.root, "drafts"));
                     }
                 }
                 cx.notify();

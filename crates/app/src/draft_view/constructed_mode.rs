@@ -81,18 +81,12 @@ impl DraftView {
 
     /// The Decks page without a workspace: why there is none.
     pub(super) fn decks_page(&self, cx: &Context<Self>) -> AnyElement {
-        let folder = crate::play_library::dir().map(|dir| dir.display().to_string()).unwrap_or_default(); // slash-ok: a real folder, to find
-        let why = self.play.error.clone().unwrap_or_else(|| "There is no Play library.".into());
+        let why = self.play.error.clone().unwrap_or_else(|| sets::NO_LIBRARY.into());
         pages::stack()
             .p_4()
             .child(pages::heading("Constructed"))
-            .child(pages::note(
-                format!(
-                    "{why} Constructed decks and games are files in the Play library, {folder}. Make sure it can be \
-                     written, or point MTG_PLAY_DIR at another folder, and open Play Mode again."
-                ),
-                cx,
-            ))
+            .child(pages::note(why, cx))
+            .child(pages::note("Limited still works, with a set open in an editor window.", cx))
             .into_any_element()
     }
 }

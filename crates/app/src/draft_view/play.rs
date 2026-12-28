@@ -6,6 +6,8 @@ use super::{pages::*, *};
 use crate::deck_sections::{hover, under};
 use card::draft::layout::Slot;
 mod builder;
+#[cfg(test)]
+pub(super) use builder::unsaved;
 mod edited;
 mod menu;
 #[cfg(feature = "screenshot")]

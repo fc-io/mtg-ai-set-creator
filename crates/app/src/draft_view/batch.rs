@@ -44,7 +44,12 @@ impl DraftView {
                     Ok(next) => report = next,
                     Err(e) => {
                         this.update(cx, |v, cx| {
-                            v.batch.error = Some(format!("{e:#}"));
+                            eprintln!("mtg-ai-set-creator: the balance test: {e:#}");
+                            v.batch.error = Some(
+                                "The test stopped: these packs couldn’t be made from the set as it is now. Click \
+                                 Reshuffle and run it again."
+                                    .into(),
+                            );
                             v.batch.job = None;
                             cx.notify();
                         })

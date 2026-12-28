@@ -41,11 +41,6 @@ pub(super) fn near(bounds: &Bounds<Pixels>, height: Pixels) -> bool {
     bounds.bottom() >= -height && bounds.top() <= height * 2.
 }
 
-/// A choice that can't be made now: drawn as a button, does nothing.
-fn unavailable(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
-    ui::small_button(id, label, cx).py_1().px_3().cursor_default().text_color(theme::colors(cx).text_placeholder)
-}
-
 impl DraftView {
     /// A history row's card: the most costly one you drafted
     /// ([`Draft::signature_card`]), as dealt; an empty outline before your
@@ -92,7 +87,7 @@ impl DraftView {
         }
         page = page.child(self.set_picker(cx));
         if self.limited().is_none() {
-            return page.child(note("Pick a set to draft in.", cx));
+            return page.child(self.no_set(cx));
         }
         page.child(self.draft_history(window, cx))
     }
@@ -105,7 +100,12 @@ impl DraftView {
         for (i, set) in known.iter().enumerate() {
             let active = self.limited().is_some_and(|root| card::platform::canonical_or_same(&set.path) == root);
             if set.is_missing() {
-                picker = picker.child(unavailable(("limited-set", i), format!("{} (missing)", set.label()), cx));
+                picker = picker.child(unavailable(
+                    ("limited-set", i),
+                    format!("{} (missing)", set.label()),
+                    super::blocked::MISSING,
+                    cx,
+                ));
                 continue;
             }
             let path = set.path.clone();
@@ -124,13 +124,10 @@ impl DraftView {
                     picker =
                         picker.child(button(cx, ("limited-set", 0usize), self.set.name.clone(), true, |_, _| Ok(())))
                 }
-                None => {
-                    picker = picker
-                        .child(note("Open a set in an editor window (File ▸ Open Recent) and it shows up here.", cx))
-                }
+                None => picker = picker.child(note("None yet", cx)),
             }
         }
-        picker
+        stack().child(picker).children(self.missing_sets(cx))
     }
 
     fn draft_history(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {

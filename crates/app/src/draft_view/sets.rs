@@ -13,6 +13,11 @@
 use super::*;
 use card::play::{Candidate, KnownSet, Library, Sets};
 
+/// Why there is no Play library.
+pub(super) const NO_LIBRARY: &str = "Play Mode can't open the folder it keeps decks and its list of sets in, so Constructed isn't \
+                          available. Check that the disk isn't full and that you may write in your own folders, then \
+                          close Play Mode and open it again.";
+
 /// The Play library as Play Mode sees it.
 #[derive(Default)]
 pub(crate) struct Play {
@@ -49,7 +54,7 @@ impl Play {
     /// registered ([`Library::register`]); none without a folder.
     pub(crate) fn open(dir: Option<PathBuf>, candidates: &[Candidate], editors: Vec<PathBuf>) -> Play {
         let Some(dir) = dir else {
-            return Play { error: Some("There is no folder for the Play library.".into()), editors, ..Play::default() };
+            return Play { error: Some(NO_LIBRARY.into()), editors, ..Play::default() };
         };
         let opened = Library::open(&dir).and_then(|library| {
             let (sets, _, problems) = library.register(candidates)?;
@@ -57,7 +62,10 @@ impl Play {
         });
         let mut play = match opened {
             Ok((library, sets, problems)) => Play { library: Some(library), sets, problems, ..Play::default() },
-            Err(err) => Play { error: Some(format!("Can't open the Play library: {err:#}")), ..Play::default() },
+            Err(err) => {
+                eprintln!("mtg-ai-set-creator: can't open the Play library: {err:#}");
+                Play { error: Some(NO_LIBRARY.into()), ..Play::default() }
+            }
         };
         play.editors = editors;
         // Home's sets are read again in the background once it shows.
@@ -121,6 +129,8 @@ impl DraftView {
                     cx.emit(DraftEvent::Library)
                 }
                 GameEvent::Open(path) => cx.emit(DraftEvent::Open(path.clone())),
+                GameEvent::Editor(task) => cx.emit(DraftEvent::Editor(None, task.clone())),
+                GameEvent::Decks => this.open_constructed_mode(cx),
             }));
             view.constructed = Some(games);
         }
@@ -201,7 +211,10 @@ impl DraftView {
         let Some(library) = &self.play.library else { return };
         match library.save_sets(&self.play.sets) {
             Ok(()) => cx.emit(DraftEvent::Library),
-            Err(err) => self.error = Some(format!("{err:#}")),
+            Err(err) => {
+                eprintln!("mtg-ai-set-creator: can't save Play Mode's sets: {err:#}");
+                self.error = Some("Play Mode couldn't remember this set for next time. You can still play it.".into());
+            }
         }
     }
 
@@ -219,13 +232,35 @@ impl DraftView {
         if let (Some(library), false) = (&self.play.library, new.is_empty()) {
             match library.register(&new) {
                 Ok((sets, _, problems)) => (self.play.sets, self.play.problems) = (sets, problems),
-                Err(err) => self.play.problems = vec![format!("{err:#}")],
+                Err(err) => {
+                    eprintln!("mtg-ai-set-creator: can't add to Play Mode's sets: {err:#}");
+                    self.play.problems = vec![
+                        "Play Mode couldn't add the set to its list. Check that the disk isn't full, then open Play Mode \
+                         again."
+                            .into(),
+                    ];
+                }
             }
             if self.page == Page::History {
                 self.reload_home(cx);
             }
         }
+        self.look_at_decks(cx);
         cx.notify();
+    }
+
+    /// New Game's constructed decks again while it shows: one made or
+    /// changed, or a set of theirs back in its place.
+    fn look_at_decks(&mut self, cx: &mut Context<Self>) {
+        if self.page == Page::Game
+            && self.games_of == Games::Constructed
+            && let Some(games) = &self.constructed
+        {
+            games.update(cx, |games, cx| {
+                games.refresh_saved_decks();
+                cx.notify();
+            });
+        }
     }
 
     /// Files of the library changed (a deck saved, a game played, a hand
@@ -240,6 +275,7 @@ impl DraftView {
         if let Some(games) = &self.constructed {
             games.update(cx, |games, cx| games.files_changed(paths, None, cx));
         }
+        self.look_at_decks(cx);
         // The sidebar follows the formats and decks; open decks look for
         // themselves.
         if let Some(view) = &self.constructed_view {
@@ -266,9 +302,11 @@ impl DraftView {
             cx.new(|cx| GameView::new(root, cx))
         });
         self._game_events = self.game.as_ref().map(|game| {
-            cx.subscribe(game, |_, _, event: &GameEvent, cx| match event {
+            cx.subscribe(game, |this, _, event: &GameEvent, cx| match event {
                 GameEvent::Changed(file) => cx.emit(DraftEvent::Changed(file.clone())),
                 GameEvent::Open(path) => cx.emit(DraftEvent::Open(path.clone())),
+                GameEvent::Editor(task) => this.editor(task.clone(), cx),
+                GameEvent::Decks => {}
             })
         });
     }

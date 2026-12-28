@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 mod arena;
 mod batch;
+mod blocked;
 mod bot_options;
 pub(crate) mod bots;
 mod constructed_mode;
@@ -31,6 +32,7 @@ mod setup;
 mod start;
 mod table;
 
+pub(crate) use blocked::{EditorTask, cant_start, save_problem, unavailable};
 pub(crate) use sets::Play;
 pub(crate) use setup::model_menu;
 pub(crate) use start::Mode;
@@ -42,6 +44,9 @@ pub enum DraftEvent {
     Changed(String),
     /// A card file to open in an editor.
     Open(PathBuf),
+    /// Something to do in an editor window: in the set here (its folder),
+    /// or in none.
+    Editor(Option<PathBuf>, EditorTask),
     /// The Play library changed: decks, constructed games or `sets.toml`.
     Library,
     /// The limited set is now this one (`None`: none).
@@ -102,6 +107,8 @@ pub struct DraftView {
     sources: Vec<(String, bool)>,
     selected: Option<(String, bool)>,
     preview: Option<Deal>,
+    /// Why there is no preview to start, and what could be ([`blocked`]).
+    blocked: blocked::Blocked,
     size: usize,
     filter: Filter,
     guided: bool,
@@ -229,6 +236,7 @@ impl DraftView {
             sources: vec![],
             selected: None,
             preview: None,
+            blocked: Default::default(),
             size: 15,
             filter: Filter::Human,
             guided: false,
@@ -325,7 +333,14 @@ impl DraftView {
             }
         } else if logs || self.page == Page::Setup {
             self.refresh();
-            if self.page == Page::Setup && self.selected.is_some() && (!logs || self.format == Format::Arena) {
+            // "Same packs" shows a deal of its own, from no source.
+            let replay = self.selected.is_none() && self.preview.is_some();
+            if self.page == Page::Setup
+                && self.limited().is_some()
+                && !replay
+                && (!logs || self.format == Format::Arena || self.preview.is_none())
+            {
+                self.reselect();
                 self.prepare(self.preview.as_ref().map(|d| d.seed));
             }
         }
@@ -346,7 +361,14 @@ impl DraftView {
         }
         match store::load(&self.root) {
             Ok(drafts) => (self.closed, self.history) = drafts.into_iter().partition(|d| d.closed),
-            Err(e) => self.error = Some(e.to_string()),
+            Err(e) => {
+                eprintln!("mtg-ai-set-creator: the draft history: {e:#}");
+                self.error = Some(
+                    "One of the set's saved drafts can't be read, so its draft history isn't shown. You can still \
+                     start a new event."
+                        .into(),
+                );
+            }
         }
     }
     fn navigate(&mut self, page: Page) {
@@ -389,7 +411,7 @@ impl DraftView {
             self.guided = false;
             self.selected = self.sources.first().cloned();
             self.preview = None;
-            if self.selected.is_some() {
+            if self.limited().is_some() {
                 self.prepare(self.new_seed());
             }
         }
@@ -457,7 +479,10 @@ impl DraftView {
         self.error = None;
         self.batch = Default::default();
         self.preview = None;
-        if let Some((name, recipe)) = &self.selected {
+        self.blocked = Default::default();
+        if self.selected.is_none() {
+            self.find_blocked(seed);
+        } else if let Some((name, recipe)) = &self.selected {
             let result = match self.format {
                 Format::Booster => draft::supply::deal(&self.root, name, *recipe, seed, self.size),
                 Format::Sealed => draft::supply::sealed(&self.root, name, *recipe, seed, self.size),
@@ -473,7 +498,7 @@ impl DraftView {
             };
             match result {
                 Ok(d) => self.preview = Some(d),
-                Err(e) => self.error = Some(format!("{e:#}")),
+                Err(_) => self.find_blocked(seed),
             }
         }
     }
@@ -485,7 +510,7 @@ impl DraftView {
     /// The event setup describes, not yet saved: its deal, guide and bots
     /// (with the LLM bots' model, which it keeps to the end).
     fn new_draft(&self) -> Result<Draft> {
-        let deal = self.preview.clone().ok_or_else(|| anyhow::anyhow!("Select a print run first."))?;
+        let deal = self.preview.clone().ok_or_else(|| anyhow::anyhow!("There are no packs to start with yet."))?;
         let guide = if self.guided && deal.format == Format::Booster { self.guide(&deal) } else { vec![] };
         // A Sealed or Arena event has no opponents: no bots, no model.
         let local = self.local || deal.seats() == 1;
@@ -502,7 +527,12 @@ impl DraftView {
     }
     fn start(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let d = self.new_draft()?;
-        draft::validate(&d)?;
+        if let Err(e) = draft::validate(&d) {
+            eprintln!("mtg-ai-set-creator: the event isn't valid: {e:#}");
+            self.find_blocked(Some(d.deal.seed));
+            self.preview = None;
+            return Ok(());
+        }
         self.deal(d, cx)
     }
     fn activate(&mut self, d: Draft, resuming: bool) {

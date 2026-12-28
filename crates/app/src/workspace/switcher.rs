@@ -64,6 +64,15 @@ pub(super) fn editor_without_set(cx: &App) -> Option<(AnyWindowHandle, Entity<Wo
     })
 }
 
+/// An editor window to do something in that needs no set of its own: one
+/// with no set open, else any.
+pub(super) fn any_editor(cx: &App) -> Option<(AnyWindowHandle, Entity<Workspace>)> {
+    editor_without_set(cx).or_else(|| {
+        let windows = cx.try_global::<OpenWindows>()?;
+        windows.0.iter().find_map(|(window, weak)| Some((*window, weak.upgrade()?)))
+    })
+}
+
 /// Find the editor that still owns this set, excluding the workspace
 /// that's currently updating (if any).
 pub(super) fn editor_for(
@@ -80,6 +89,13 @@ pub(super) fn editor_for(
 }
 
 impl Workspace {
+    /// The set switcher, opened (or left open) from Play Mode.
+    pub(super) fn show_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.switcher.is_none() {
+            self.toggle_switcher(window, cx);
+        }
+    }
+
     pub(super) fn toggle_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.switcher.take().is_some() {
             self.focus_handle.focus(window, cx);

@@ -643,3 +643,105 @@ fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
     }
     assert_eq!(cx.cx.windows().len(), windows + 1, "Play Mode's window, and still one page");
 }
+
+/// Play Mode's buttons for what stops a draft, all the way: the editor
+/// that has the set, what it makes there, and the draft that starts.
+#[gpui_kit::test]
+fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext) {
+    use crate::draft_view::{DraftEvent, EditorTask};
+    use card::print_run::{self, Folder, Kind};
+    let cards: Vec<(String, String)> = [("rare", 3), ("uncommon", 5), ("common", 12)]
+        .iter()
+        .flat_map(|(rarity, n)| {
+            (0..*n).map(move |i| (format!("{rarity}{i}"), format!("name = \"{rarity} {i}\"\nrarity = \"{rarity}\"\n")))
+        })
+        .collect();
+    let cards: Vec<(&str, &str)> = cards.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+    let dir = set_folder("name = \"Test\"\n", &cards);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let (handle, view) = open(&workspace, cx);
+    let mut play = VisualTestContext::from_window(handle, cx);
+    play.simulate_resize(size(px(1400.), px(1000.)));
+    let click = |play: &mut VisualTestContext, id: gpui_kit::ElementId| {
+        play.run_until_parked();
+        play.update(|window, cx| window.render_frame(cx));
+        play.update(|window, cx| window.click(id, cx));
+        play.run_until_parked();
+        play.update(|window, cx| window.render_frame(cx));
+    };
+    let shown = |play: &mut VisualTestContext, id: &'static str| {
+        play.update(|window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).is_some()
+        })
+    };
+    click(&mut play, "mode-limited".into());
+    click(&mut play, ("format", 0usize).into());
+    assert!(shown(&mut play, "start-blocked") && !shown(&mut play, "start"));
+
+    // New Boosters…: the editor asks which, and makes the print runs too.
+    click(&mut play, ("fix", 0usize).into());
+    workspace.update_in(cx, |this, window, cx| {
+        assert!(this.palette.is_some(), "which type?");
+        this.palette = None;
+        this.create_boosters(Kind::DraftBooster, window, cx);
+    });
+    let file = print_run::path(&root, Folder::Boosters, "draft-booster");
+    assert!(file.is_file());
+    let changed = |file: &Path, cx: &mut VisualTestContext| {
+        view.update(cx, |view, cx| view.files_changed(&[file.to_path_buf()].into(), None, true, cx));
+    };
+    changed(&file, cx);
+    assert!(shown(&mut play, "start"), "boosters made: it starts");
+
+    // The print runs shrink: Size the Print Runs prints enough again.
+    let run = print_run::runs(&root).into_iter().find(|stem| stem.contains("uncommon")).unwrap();
+    let path = print_run::run_path(&root, &run);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let text = print_run::edit::set_value(&text, &["sheet", "total"], print_run::edit::int(20)).unwrap();
+    std::fs::write(&path, text).unwrap();
+    changed(&path, cx);
+    assert!(view.read_with(cx, |v, _| v.why_not())[0].contains("is out of date"));
+    print_run::generate::generate_file(&root, &path).unwrap();
+    changed(&print_run::run_path(&root, &run), cx);
+    assert!(shown(&mut play, "start-blocked"));
+    click(&mut play, ("fix", 0usize).into());
+    let sized = workspace.read_with(cx, |this, cx| this.active_path(cx));
+    assert_eq!(sized, Some(file.clone()), "{:?}", view.read_with(cx, |v, _| v.why_not()));
+    changed(&file, cx);
+    assert!(shown(&mut play, "start"), "sized: it starts, not {:?}", view.read_with(cx, |v, _| v.why_not()));
+    click(&mut play, "start".into());
+    assert_eq!(std::fs::read_dir(root.join("drafts")).unwrap().count(), 1);
+
+    // The buttons that need no set, and the set's page.
+    let ask = |task: EditorTask, cx: &mut VisualTestContext| {
+        view.update(cx, |_, cx| cx.emit(DraftEvent::Editor(Some(root.clone()), task)));
+        cx.run_until_parked();
+    };
+    ask(EditorTask::SetPage, cx);
+    let overview = root.join(crate::set_overview::TAB_FILE);
+    assert_eq!(workspace.read_with(cx, |this, cx| this.active_path(cx)), Some(overview));
+    // A file that doesn't read, at the line that is wrong.
+    let text = std::fs::read_to_string(&file).unwrap().replace("[booster]", "[booster");
+    let line = text.lines().position(|line| line == "[booster").unwrap() + 1;
+    std::fs::write(&file, text).unwrap();
+    changed(&file, cx);
+    workspace.update_in(cx, |this, window, cx| this.files_changed([file.clone()].into(), window, cx));
+    click(&mut play, ("tab", 0usize).into());
+    click(&mut play, ("tab", 1usize).into());
+    click(&mut play, ("format", 0usize).into());
+    let why = view.read_with(cx, |v, _| v.why_not());
+    assert_eq!(
+        why,
+        [format!("The booster file draft-booster can't be read: line {line}: “[booster” has no closing “]”.")]
+    );
+    click(&mut play, ("fix", 0usize).into());
+    workspace.read_with(cx, |this, cx| {
+        assert_eq!(this.active_path(cx), Some(file.clone()));
+        assert_eq!(this.card_tab_for(&file, cx).unwrap().read(cx).cursor_line(cx), line);
+    });
+    ask(EditorTask::OpenSet, cx);
+    ask(EditorTask::OpenSet, cx);
+    assert!(workspace.read_with(cx, |this, _| this.switcher.is_some()), "opened, never toggled shut");
+}

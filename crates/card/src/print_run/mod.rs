@@ -44,6 +44,7 @@ mod settings;
 pub mod sheets;
 pub mod sizing;
 pub mod templates;
+pub mod trouble;
 
 pub use check::{Warning, check};
 pub use copy_line::{CopyLine, Extra};

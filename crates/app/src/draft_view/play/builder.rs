@@ -18,6 +18,17 @@ fn status(n: usize) -> String {
     }
 }
 
+/// Why a deck of `n` cards with no saved build can't be played yet.
+pub(in crate::draft_view) fn unsaved(n: usize) -> String {
+    match 40usize.saturating_sub(n) {
+        0 => "To play this deck, click Save build first.".into(),
+        1 => "To play this deck, add 1 more card (40 in all, basic lands counted), then click Save build.".into(),
+        more => {
+            format!("To play this deck, add {more} more cards (40 in all, basic lands counted), then click Save build.")
+        }
+    }
+}
+
 /// How many cards the main deck or the sideboard has.
 fn cards_in(d: &Draft, main: bool) -> usize {
     let picked = if main { d.working.main.len() } else { d.pool(0).len() - d.working.main.len() };
@@ -246,6 +257,9 @@ impl DraftView {
         }
         if d.latest(0).is_some() {
             controls = controls.child(button(cx, "play-deck", "Play this deck →", false, |v, cx| v.play_deck(cx)));
+        } else {
+            controls =
+                controls.child(unavailable("play-deck-blocked", "Play this deck →", unsaved(n), cx).test_support());
         }
         controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)));
         // A Sealed or Arena event has no table to reveal: no opponents.
@@ -264,6 +278,9 @@ impl DraftView {
             .child(heading(format!("{n} cards · {}", status(n))))
             .child(note(format!("{bodies} creatures · {added} added basics"), cx));
         let mut summary = panel(cx).child(count).child(controls);
+        if d.latest(0).is_none() {
+            summary = summary.child(note(unsaved(n), cx));
+        }
         if n > 40 {
             summary = summary.child(note("Suggested cuts · optional, based on a 23-spell / 17-land deck", cx));
             for (i, cut) in deck::cuts(d, b).into_iter().enumerate() {

@@ -251,6 +251,34 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The file at `path` in a tab, its text at `line` (from 1) when there
+    /// is one: where it doesn't read.
+    pub(super) fn open_at_line(
+        &mut self,
+        path: PathBuf,
+        line: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_path(path.clone(), window, cx);
+        if let (Some(line), Some(tab)) = (line, self.card_tab_for(&path, cx)) {
+            tab.update(cx, |tab, cx| {
+                tab.set_view(crate::card_tab::CardView::Toml, window, cx);
+                tab.cursor_at_line(line, window, cx);
+            });
+        }
+    }
+
+    /// Play Mode's Size the Print Runs: the booster file's tab, and its
+    /// Size runs for `n` boosters, or for as many as it asks for already.
+    pub(super) fn size_runs_of(&mut self, path: PathBuf, n: u32, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_path(path.clone(), window, cx);
+        let Some(tab) = self.card_tab_for(&path, cx) else { return };
+        let text = tab.read(cx).file_text(cx).unwrap_or_default();
+        let asked = print_run::Run::parse(&text).ok().and_then(|(run, _)| run.recipe.booster_count()).unwrap_or(n);
+        self.size_runs(&tab, n.max(asked), window, cx);
+    }
+
     /// Writes the print files an agent's print action made (through their
     /// tabs when open; `None` archives the file) and opens the last one
     /// written; a chip for each.

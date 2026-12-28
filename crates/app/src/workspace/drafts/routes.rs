@@ -33,6 +33,7 @@ use gpui_kit::*;
 
 use super::super::{Workspace, switcher, watch};
 use super::Simulator;
+use crate::draft_view::EditorTask;
 
 /// A folder watched, and the task taking in its bursts of changes.
 type Watch = (notify::RecommendedWatcher, Task<()>);
@@ -49,8 +50,8 @@ pub(super) struct Routes {
     /// The limited set, while it is selected.
     watch: Option<Watch>,
     library_watch: Option<Watch>,
-    /// A card to open once its set is open in the editor opened for it.
-    open_card: Option<Subscription>,
+    /// What to do once its set is open in the editor opened for it.
+    waiting: Option<Subscription>,
     /// Files whose commit failed once and are being tried again: a second
     /// failure leaves them for the set's next editor, and forgets them, so
     /// a later change of one is tried again too.
@@ -274,7 +275,32 @@ impl Simulator {
         if !card::project::is_card_file(&path) {
             return;
         }
-        let Some(root) = set_of(&path).map(|root| card::platform::canonical_or_same(&root)) else { return };
+        let Some(root) = set_of(&path) else { return };
+        self.in_editor(&root, EditorTask::Open(path, None), cx);
+    }
+
+    /// One of Play Mode's buttons that go to an editor: in the set at
+    /// `root`, or, for what needs no set (another set, Set Up AI), in
+    /// whichever editor window there is.
+    pub(super) fn editor_task(&mut self, root: Option<PathBuf>, task: EditorTask, cx: &mut Context<Self>) {
+        let anywhere = matches!(task, EditorTask::OpenSet | EditorTask::AddMagicSet | EditorTask::SetUpAi);
+        match root {
+            Some(root) if !anywhere => self.in_editor(&root, task, cx),
+            root => {
+                let here = root.and_then(|root| switcher::editor_for(&root, None, cx));
+                let editor =
+                    here.or_else(|| switcher::any_editor(cx)).or_else(|| new_editor(crate::project_root(), cx));
+                if let Some((handle, editor)) = editor {
+                    show(handle, editor, task, cx);
+                }
+            }
+        }
+    }
+
+    /// Does `task` in the editor that has the set at `root` open, else in
+    /// one opened on it ([`Self::open_card`]), once it is.
+    fn in_editor(&mut self, root: &Path, task: EditorTask, cx: &mut Context<Self>) {
+        let root = card::platform::canonical_or_same(root);
         let opened = match switcher::editor_for(&root, None, cx) {
             Some(editor) => Some(editor),
             None => match switcher::editor_without_set(cx) {
@@ -285,33 +311,19 @@ impl Simulator {
                         .ok();
                     Some((handle, editor))
                 }
-                None => match crate::open_set_window(root.clone(), cx) {
-                    Ok(opened) => {
-                        // A watcher's thread can't wake a test's tasks.
-                        #[cfg(test)]
-                        opened.1.update(cx, |this, _| {
-                            this._watcher = None;
-                            this._watch_task = None;
-                        });
-                        Some(opened)
-                    }
-                    Err(err) => {
-                        eprintln!("mtg-ai-set-creator: can't open a window: {err:#}");
-                        None
-                    }
-                },
+                None => new_editor(root.clone(), cx),
             },
         };
         let Some((handle, editor)) = opened else { return };
         if ready(&editor, &root, cx) {
-            self.routes.open_card = None;
-            return show(handle, editor, path, cx);
+            self.routes.waiting = None;
+            return show(handle, editor, task, cx);
         }
-        self.routes.open_card = Some(cx.observe(&editor, move |this, editor, cx| {
+        self.routes.waiting = Some(cx.observe(&editor, move |this, editor, cx| {
             if ready(&editor, &root, cx) {
-                this.routes.open_card = None;
-                let path = path.clone();
-                cx.defer(move |cx| show(handle, editor, path, cx));
+                this.routes.waiting = None;
+                let task = task.clone();
+                cx.defer(move |cx| show(handle, editor, task, cx));
             }
         }));
     }
@@ -323,12 +335,39 @@ fn ready(editor: &Entity<Workspace>, root: &Path, cx: &App) -> bool {
     this.has_set_open() && this.root(cx) == root
 }
 
-/// Shows `path` in `editor`, its window in front.
-fn show(handle: AnyWindowHandle, editor: Entity<Workspace>, path: PathBuf, cx: &mut App) {
+/// A new editor window on the set at `root`.
+fn new_editor(root: PathBuf, cx: &mut App) -> Option<(AnyWindowHandle, Entity<Workspace>)> {
+    match crate::open_set_window(root, cx) {
+        Ok(opened) => {
+            // A watcher's thread can't wake a test's tasks.
+            #[cfg(test)]
+            opened.1.update(cx, |this, _| {
+                this._watcher = None;
+                this._watch_task = None;
+            });
+            Some(opened)
+        }
+        Err(err) => {
+            eprintln!("mtg-ai-set-creator: can't open a window: {err:#}");
+            None
+        }
+    }
+}
+
+/// Does `task` in `editor`, its window in front.
+fn show(handle: AnyWindowHandle, editor: Entity<Workspace>, task: EditorTask, cx: &mut App) {
     handle
         .update(cx, |_, window, cx| {
             window.activate_window();
-            editor.update(cx, |this, cx| this.open_path(path, window, cx));
+            editor.update(cx, |this, cx| match task {
+                EditorTask::Open(path, line) => this.open_at_line(path, line, window, cx),
+                EditorTask::SetPage => this.open_overview(window, cx),
+                EditorTask::NewBoosters => this.new_boosters(window, cx),
+                EditorTask::SizeRuns(path, n) => this.size_runs_of(path, n, window, cx),
+                EditorTask::OpenSet => this.show_switcher(window, cx),
+                EditorTask::AddMagicSet => this.add_magic_set(window, cx),
+                EditorTask::SetUpAi => crate::ai_gate::open_setup(window, cx),
+            });
         })
         .ok();
 }

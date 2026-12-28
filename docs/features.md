@@ -1175,7 +1175,8 @@ Draft Booster against seven LLM bots (one model, picked from the agent's
 list, with its [thinking level and speed](play-mode.md#thinking-level-and-speed))
 or Non-LLM bots, or build alone from six-pack Sealed or Arena (45
 picks, one of three cards each time), from the set’s booster file, or
-all its print runs as one pile.
+all its print runs as one pile. What can't start says
+[why, and what to do](play-mode.md#when-a-draft-cant-start).
 Hover a card for a large preview (marked if edited since the deal),
 right-click it to pick or move it, build in columns sorted by mana cost
 or color or arranged by dragging, and replay key decisions from Results.

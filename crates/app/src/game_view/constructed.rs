@@ -23,7 +23,7 @@ impl GameView {
     }
 
     /// Reads the library's decks again, for a constructed game's seats.
-    pub(super) fn refresh_saved_decks(&mut self) {
+    pub(crate) fn refresh_saved_decks(&mut self) {
         let Some(library) = &self.library else { return };
         let (sets, _) = library.sets();
         // Every collection's decks, labeled with their collection, and with their
@@ -48,11 +48,32 @@ impl GameView {
                 stem: deck.stem.clone(),
             })
             .collect();
+        // Those that don't read are said, not dropped without a word.
+        self.unread_decks =
+            decks.iter().filter(|(_, deck)| deck.error.is_some()).map(|(_, deck)| deck.name.clone()).collect();
         for seat in 0..SEATS {
             let known = |stem: &String| self.saved_decks.iter().any(|deck| &deck.stem == stem);
             if !matches!(&self.setup.decks[seat], DeckChoice::Saved(stem) if known(stem)) {
                 let pick = self.saved_decks.get(seat).or(self.saved_decks.first());
                 self.setup.decks[seat] = pick.map_or(DeckChoice::Quick, |deck| DeckChoice::Saved(deck.stem.clone()));
+            }
+        }
+        self.look_at_decks();
+    }
+
+    /// Whether a game starts with the decks chosen: looked at as they are
+    /// chosen and as the library changes, not for every deck listed, as it
+    /// reads their sets' cards.
+    fn look_at_decks(&mut self) {
+        let Some(library) = &self.library else { return };
+        self.unplayable.clear();
+        for choice in &self.setup.decks {
+            let DeckChoice::Saved(stem) = choice else { continue };
+            if self.unplayable.iter().any(|(deck, _)| deck == stem) {
+                continue;
+            }
+            if let Some(why) = library.why_unplayable(stem) {
+                self.unplayable.push((stem.clone(), why));
             }
         }
     }
@@ -91,6 +112,7 @@ impl GameView {
             self.setup.decks[1] = other.map_or(mine.clone(), |deck| DeckChoice::Saved(deck.stem.clone()));
         }
         self.setup.decks[0] = mine;
+        self.look_at_decks();
         self.notice = match &told {
             Some(told) => format!("{} That deck is seat 1. Choose the opponent’s deck and press Start.", told.line),
             None => "Your deck is seat 1. Choose the opponent’s deck and press Start.".into(),
@@ -129,9 +151,15 @@ impl GameView {
             decks = decks.child(pages::button(cx, ("saved-deck", seat * 10_000 + i), deck.label.clone(), active, {
                 move |v, _| {
                     v.setup.decks[seat] = choice.clone();
+                    v.look_at_decks();
                     Ok(())
                 }
             }));
+        }
+        if !self.unread_decks.is_empty() {
+            let names = self.unread_decks.join(", ");
+            decks = decks
+                .child(pages::note(format!("Can’t be read, so not listed: {names}. Open it in Decks to see why."), cx));
         }
         if self.saved_decks.is_empty() {
             decks = decks.child(pages::note(

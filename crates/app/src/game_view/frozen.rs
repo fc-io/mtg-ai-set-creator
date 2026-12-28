@@ -167,7 +167,7 @@ impl GameView {
                         }
                     }
                     Ok(_) => v.refresh(),
-                    Err(e) => v.error = Some(format!("{e:#}")),
+                    Err(e) => v.error = Some(v.start_problem(&e)),
                 }
                 cx.notify();
             })
