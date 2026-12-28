@@ -34,6 +34,14 @@ const fn others(key: Key) -> Key {
     Key { press: key.press, source: key.source, on: On::Others }
 }
 
+const fn windows(key: Key) -> Key {
+    Key { press: key.press, source: key.source, on: On::Windows }
+}
+
+const fn linux(key: Key) -> Key {
+    Key { press: key.press, source: key.source, on: On::Linux }
+}
+
 const fn row(what: &'static str, keys: &'static [Key]) -> Row {
     Row { keys, what, note: "" }
 }
@@ -337,14 +345,16 @@ const COMMON: &[Group] = &[
                 "Add a cursor above",
                 &[
                     mac(within(FIELD, "cmd-alt-up", "AddCursorAbove")),
-                    others(within(FIELD, "shift-alt-up", "AddCursorAbove")),
+                    windows(within(FIELD, "ctrl-alt-up", "AddCursorAbove")),
+                    linux(within(FIELD, "shift-alt-up", "AddCursorAbove")),
                 ],
             ),
             row(
                 "Add a cursor below",
                 &[
                     mac(within(FIELD, "cmd-alt-down", "AddCursorBelow")),
-                    others(within(FIELD, "shift-alt-down", "AddCursorBelow")),
+                    windows(within(FIELD, "ctrl-alt-down", "AddCursorBelow")),
+                    linux(within(FIELD, "shift-alt-down", "AddCursorBelow")),
                 ],
             ),
             row("Add a cursor", &[other(Press::Mouse("alt", Click))]),

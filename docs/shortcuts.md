@@ -169,8 +169,8 @@ Cards, decks, collections, print runs and lore pages; the text fields’ keys to
 | Replace | `⌘⇧F` | `Ctrl+H` |
 | Indent | `⌘]`, `Tab` | `Ctrl+]`, `Tab` |
 | Outdent | `⌘[`, `⇧Tab` | `Ctrl+[`, `Shift+Tab` |
-| Add a cursor above | `⌥⌘↑` | `Alt+Shift+Up` |
-| Add a cursor below | `⌥⌘↓` | `Alt+Shift+Down` |
+| Add a cursor above | `⌥⌘↑` | `Ctrl+Alt+Up` (Windows), `Alt+Shift+Up` (Linux) |
+| Add a cursor below | `⌥⌘↓` | `Ctrl+Alt+Down` (Windows), `Alt+Shift+Down` (Linux) |
 | Add a cursor | `⌥-click` | `Alt+click` |
 | Select a block | `⌥-drag` | `Alt+drag` |
 

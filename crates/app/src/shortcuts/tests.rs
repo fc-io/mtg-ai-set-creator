@@ -6,10 +6,8 @@ use std::rc::Rc;
 use gpui_kit::{App, KeyBindingContextPredicate, Keystroke, TestAppContext, VisualTestContext};
 
 use super::page::ShortcutsPage;
-use super::{Gesture, Group, Key, On, Part, Press, Row, SECTIONS, Section, Source, doc};
+use super::{Gesture, Group, Key, On, Part, Press, Row, SECTIONS, Section, Source, System, doc};
 use crate::commands::{COMMANDS, Place};
-
-const MAC: bool = cfg!(target_os = "macos");
 
 fn rows() -> impl Iterator<Item = (&'static Section, &'static Group, &'static Row)> {
     let groups = SECTIONS.iter().flat_map(|section| section.groups.iter().map(move |group| (section, group)));
@@ -51,7 +49,7 @@ fn keymap(cx: &App) -> Vec<Binding> {
 /// The table's keys that are the keymap's on this system.
 fn listed() -> BTreeSet<Binding> {
     let bound = |(_, key): (&Row, &Key)| match (key.press, key.source) {
-        (Press::Keys(spec), Source::Bound(action, on)) if key.works_on(MAC) => {
+        (Press::Keys(spec), Source::Bound(action, on)) if key.works_on(System::HERE) => {
             Some((strokes(spec), action.to_owned(), on.map(context).unwrap_or_default()))
         }
         _ => None,
@@ -415,6 +413,16 @@ fn keys_read_as_each_system_writes_them() {
     assert_eq!(both(Press::Mouse("secondary", Gesture::Click)), is(&(command("secondary") + "-click"), "Ctrl+click"));
     assert_eq!(both(Press::Mouse("space", Gesture::Drag)), is("Space-drag", "Space+drag"));
     assert_eq!(both(Press::Mouse("", Gesture::DoubleClick)), is("Double-click", "Double-click"));
+}
+
+/// The component library's keys for another cursor differ on each system;
+/// Ctrl+Alt with an arrow is often the desktop's on Linux.
+#[test]
+fn each_system_has_its_own_keys_for_another_cursor() {
+    let row = rows().find(|(_, _, row)| row.what == "Add a cursor above").unwrap().2;
+    assert_eq!(row.labels(System::Mac), [crate::keys::format("cmd-alt-up", true)]);
+    assert_eq!(row.labels(System::Windows), [crate::keys::format("ctrl-alt-up", false)]);
+    assert_eq!(row.labels(System::Linux), [crate::keys::format("shift-alt-up", false)]);
 }
 
 /// `docs/shortcuts.md` has the same tables; `UPDATE_SHORTCUTS=1` writes them.

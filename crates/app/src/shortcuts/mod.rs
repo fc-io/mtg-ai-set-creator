@@ -62,6 +62,31 @@ pub enum On {
     Mac,
     /// Windows and Linux.
     Others,
+    Windows,
+    Linux,
+}
+
+/// The system the keys are shown for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum System {
+    Mac,
+    Windows,
+    Linux,
+}
+
+impl System {
+    /// The one the app runs on.
+    pub const HERE: System = if cfg!(target_os = "macos") {
+        System::Mac
+    } else if cfg!(target_os = "windows") {
+        System::Windows
+    } else {
+        System::Linux
+    };
+
+    fn is_mac(self) -> bool {
+        self == System::Mac
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,12 +146,13 @@ pub struct Key {
 }
 
 impl Key {
-    /// The key works on macOS (`mac`), or on Windows and Linux.
-    pub fn works_on(&self, mac: bool) -> bool {
+    pub fn works_on(&self, system: System) -> bool {
         match self.on {
             On::Every => true,
-            On::Mac => mac,
-            On::Others => !mac,
+            On::Mac => system.is_mac(),
+            On::Others => !system.is_mac(),
+            On::Windows => system == System::Windows,
+            On::Linux => system == System::Linux,
         }
     }
 
@@ -149,15 +175,15 @@ impl Key {
 }
 
 impl Row {
-    pub fn labels(&self, mac: bool) -> Vec<String> {
-        self.keys.iter().filter(|key| key.works_on(mac)).map(|key| key.label(mac)).collect()
+    pub fn labels(&self, system: System) -> Vec<String> {
+        self.keys.iter().filter(|key| key.works_on(system)).map(|key| key.label(system.is_mac())).collect()
     }
 
     /// Whether every word of `query` (lower case) is in the row, its keys
     /// (either system's way) or its headings.
-    pub fn matches(&self, query: &str, section: &Section, group: &Group, mac: bool) -> bool {
+    pub fn matches(&self, query: &str, section: &Section, group: &Group, system: System) -> bool {
         let mut text = [self.what, self.note, section.title, group.title].join(" ");
-        for key in self.keys.iter().filter(|key| key.works_on(mac)) {
+        for key in self.keys.iter().filter(|key| key.works_on(system)) {
             text = text + " " + &key.label(true) + " " + &key.label(false);
         }
         let text = text.to_lowercase();

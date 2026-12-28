@@ -5,12 +5,10 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{Group, Part, Row, SECTIONS, Section};
+use super::{Group, Part, Row, SECTIONS, Section, System};
 use crate::theme;
 use crate::workspace::{CloseActiveTab, MinimizeWindow, OpenShortcuts, ResetZoom, ZoomIn, ZoomOut, ZoomWindow};
 use crate::zoom::{self, pt};
-
-const MAC: bool = cfg!(target_os = "macos");
 
 /// The window, while it is open.
 struct Shown(AnyWindowHandle, WeakEntity<ShortcutsPage>);
@@ -103,7 +101,9 @@ impl ShortcutsPage {
         let query = self.search.read(cx).value().trim().to_lowercase();
         let groups = |section: &'static Section| {
             let rows = |group: &'static Group| {
-                let shown = |row: &&Row| !row.labels(MAC).is_empty() && row.matches(&query, section, group, MAC);
+                let shown = |row: &&Row| {
+                    !row.labels(System::HERE).is_empty() && row.matches(&query, section, group, System::HERE)
+                };
                 (group, group.rows.iter().filter(shown).collect::<Vec<_>>())
             };
             section.groups.iter().map(rows).filter(|(_, rows)| !rows.is_empty()).collect::<Vec<_>>()
@@ -147,7 +147,7 @@ impl ShortcutsPage {
 
     fn row(row: &Row, cx: &App) -> Div {
         let colors = theme::colors(cx);
-        let mut labels = row.labels(MAC);
+        let mut labels = row.labels(System::HERE);
         // The same keys may be bound in two contexts.
         let mut seen = Vec::new();
         labels.retain(|label| !seen.contains(label) && (seen.push(label.clone()), true).1);

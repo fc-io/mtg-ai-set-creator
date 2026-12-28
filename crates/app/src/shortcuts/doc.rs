@@ -1,7 +1,7 @@
 //! The tables of `docs/shortcuts.md`, between its two marks: written from
 //! [`SECTIONS`] with `UPDATE_SHORTCUTS=1 cargo test -p app
 //! shortcuts`, and held to it by the test.
-use super::{Row, SECTIONS};
+use super::{Row, SECTIONS, System};
 
 pub const START: &str =
     "<!-- The table below is written from crates/app/src/shortcuts/table.rs: change it there. -->\n";
@@ -26,7 +26,7 @@ fn tables() -> String {
             out += "| Action | macOS | Windows and Linux |\n| --- | --- | --- |\n";
             for row in group.rows {
                 let note = if row.note.is_empty() { String::new() } else { format!(" ({})", row.note) };
-                out += &format!("| {}{note} | {} | {} |\n", row.what, keys(row, true), keys(row, false));
+                out += &format!("| {}{note} | {} | {} |\n", row.what, keys(row, System::Mac), others(row));
             }
             out.push('\n');
         }
@@ -34,9 +34,15 @@ fn tables() -> String {
     out
 }
 
-fn keys(row: &Row, mac: bool) -> String {
+/// Windows' and Linux's keys, told apart where they differ.
+fn others(row: &Row) -> String {
+    let (windows, linux) = (keys(row, System::Windows), keys(row, System::Linux));
+    if windows == linux { windows } else { format!("{windows} (Windows), {linux} (Linux)") }
+}
+
+fn keys(row: &Row, system: System) -> String {
     let mut labels: Vec<String> = Vec::new();
-    for label in row.labels(mac) {
+    for label in row.labels(system) {
         let label = format!("`{label}`");
         if !labels.contains(&label) {
             labels.push(label);
