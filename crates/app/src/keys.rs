@@ -125,6 +125,8 @@ fn key_name(key: &str, mac: bool) -> String {
         ("backspace", true) => "⌫",
         // Words: few know ⎋ and ⇥.
         ("escape", _) => "Esc",
+        ("pageup", _) => "Page Up",
+        ("pagedown", _) => "Page Down",
         ("up", true) => "↑",
         ("down", true) => "↓",
         ("left", true) => "←",
@@ -158,6 +160,7 @@ mod tests {
         assert_eq!(format("alt-[ alt-]", true), "⌥[ ⌥]");
         assert_eq!(format("shift", true), "⇧");
         assert_eq!(format("shift-escape", true), "⇧Esc");
+        assert_eq!(format("pagedown", true), "Page Down");
         assert_eq!(format("ctrl-tab", true), "⌃Tab");
     }
 

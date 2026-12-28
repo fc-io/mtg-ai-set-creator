@@ -97,8 +97,8 @@ After a click on a row, or Focus Project Panel.
 | --- | --- | --- |
 | Next row | `↓`, `⌃N`, `⌃J` | `Down`, `Ctrl+N`, `Ctrl+J` |
 | Previous row | `↑`, `⌃P`, `⌃K` | `Up`, `Ctrl+P`, `Ctrl+K` |
-| Next page | `Pagedown` | `Pagedown` |
-| Previous page | `Pageup` | `Pageup` |
+| Next page | `Page Down` | `Page Down` |
+| Previous page | `Page Up` | `Page Up` |
 | Run or open | `↵` | `Enter` |
 | Open the file in a split on the right (Go to File) | `⌘↵` | `Ctrl+Enter` |
 | Close | `Esc` | `Esc` |
@@ -135,8 +135,8 @@ In its message box.
 | End of the line | `⌘→`, `End`, `⌃E` | `End` |
 | Start of the text | `⌘↑` | `Ctrl+Home` |
 | End of the text | `⌘↓` | `Ctrl+End` |
-| Previous page | `Pageup` | `Pageup` |
-| Next page | `Pagedown` | `Pagedown` |
+| Previous page | `Page Up` | `Page Up` |
+| Next page | `Page Down` | `Page Down` |
 | Select as the pointer or the keys above move (Held) | `⇧` | `Shift` |
 | Delete the word before | `⌥⌫` | `Ctrl+Backspace` |
 | Delete the word after | `⌥Delete` | `Ctrl+Delete` |
