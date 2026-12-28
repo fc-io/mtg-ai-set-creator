@@ -377,9 +377,9 @@ impl Card {
         }
     }
 
-    /// The mana costs that make the card's colors: every face's for split
-    /// and adventure cards (both halves are cast from the hand), else the
-    /// front's.
+    /// The mana costs that count toward the card ([`Card::colors`] starts
+    /// from their colors): every face's for split and adventure cards
+    /// (both halves are cast from the hand), else the front's.
     pub fn colour_costs(&self) -> String {
         let mut costs = self.mana_cost.clone().unwrap_or_default();
         if matches!(self.card_layout(), CardLayout::Split | CardLayout::Adventure) {

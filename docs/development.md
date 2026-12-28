@@ -925,7 +925,7 @@ reused (a CLI, a server, an LLM tool) without a window.
 ### Card filters
 
 The filter is `card::filter::CardFilter` (no GPUI, tested): colors by
-the mana cost (`including`: any of the chosen colors; `exactly`: those
+[the card's](card-format.md#a-cards-colors) (`including`: any of the chosen colors; `exactly`: those
 colors and no others), the multicolor, colorless (nonland) and land
 toggles OR-ed with them; rarities; type words, matched against the type
 line's words (a face's too) or the card's layout (`Card::card_layout`), so

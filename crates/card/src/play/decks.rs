@@ -41,7 +41,7 @@ pub struct DeckSummary {
     /// Cards in the main deck, added basics included.
     pub main: usize,
     pub sideboard: usize,
-    /// WUBRG order: the colors of its main deck's mana costs and added
+    /// WUBRG order: the colors of its main deck's cards and added
     /// basics.
     pub colors: Vec<ManaColor>,
     /// Its main deck's cards of the pool that aren't lands: with none (an

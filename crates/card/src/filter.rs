@@ -10,7 +10,7 @@
 //! vanilla ones (keyword abilities only), all faces together
 //! ([`crate::rules_text`]).
 //!
-//! Colors: the WUBRG toggles match by the mana cost's colors, either
+//! Colors: the WUBRG toggles match by the card's colors ([`Card::colors`]), either
 //! *including* (the card has any of the chosen colors) or *exactly* (the
 //! default: its colors are all of the chosen ones, no more); the multicolor, colorless and
 //! land toggles add those cards. Types match a word of the type line

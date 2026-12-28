@@ -18,7 +18,7 @@ pub enum Check {
     },
     /// Every new card is like this (and there is at least one).
     NewCards {
-        /// The mana cost's colors as letters in WUBRG order (`R`, `UB`),
+        /// The card's colors as letters in WUBRG order (`R`, `UB`),
         /// or `colorless`.
         #[serde(default)]
         color: Option<String>,
