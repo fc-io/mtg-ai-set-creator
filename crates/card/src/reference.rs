@@ -17,6 +17,7 @@
 use std::sync::OnceLock;
 
 use crate::card::Rarity;
+use crate::mana::ManaColor;
 use crate::presets::{self, Preset};
 use crate::stats::{CardType, ColorGroup};
 
@@ -64,14 +65,14 @@ pub struct RefCard {
 }
 
 impl RefCard {
-    /// Its colors: its mana cost's, a split card's halves together (a
+    /// Its colors ([`row_colors`]): its mana cost's, a split card's halves together (a
     /// split card is the one whose mana value is more than its front's).
-    pub fn colors(&self) -> Vec<crate::mana::ManaColor> {
+    pub fn colors(&self) -> Vec<ManaColor> {
         let mut costs = self.cost.clone();
         if !self.faces.is_empty() && self.mana_value > crate::mana::mana_value(&self.cost) {
             self.faces.iter().for_each(|face| costs.push_str(&face.cost));
         }
-        crate::mana::colors(&costs)
+        row_colors(&costs, self.group)
     }
 
     /// The types any face has, as the filter matches a card by any
@@ -85,6 +86,22 @@ impl RefCard {
             kinds.push(CardType::Other);
         }
         kinds
+    }
+}
+
+/// The colors of a card known by its costs and color group: the costs';
+/// when they give none, its group's one color (Ancestral Vision has no
+/// cost and is blue).
+pub fn row_colors(costs: &str, group: ColorGroup) -> Vec<ManaColor> {
+    let colors = crate::mana::colors(costs);
+    match group {
+        _ if !colors.is_empty() => colors,
+        ColorGroup::White => vec![ManaColor::White],
+        ColorGroup::Blue => vec![ManaColor::Blue],
+        ColorGroup::Black => vec![ManaColor::Black],
+        ColorGroup::Red => vec![ManaColor::Red],
+        ColorGroup::Green => vec![ManaColor::Green],
+        ColorGroup::Multicolor | ColorGroup::Colorless | ColorGroup::Land => Vec::new(),
     }
 }
 
@@ -211,6 +228,25 @@ pub fn covers_every_real_preset() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_costless_goal_card_has_its_groups_color() {
+        let tsp = FILES.iter().find(|(id, _)| *id == "time-spiral").unwrap().1;
+        let costless: Vec<RefCard> =
+            parse(tsp).unwrap().into_iter().filter(|c| c.cost.is_empty() && c.group != ColorGroup::Land).collect();
+        // Time Spiral's suspend cards, one of each color.
+        let colors: Vec<Vec<ManaColor>> =
+            costless.iter().filter(|c| !c.colors().is_empty()).map(|c| c.colors()).collect();
+        use ManaColor::*;
+        assert_eq!(colors, [vec![White], vec![Blue], vec![Black], vec![Red], vec![Green]]);
+        for (card, colors) in costless.iter().filter(|c| !c.colors().is_empty()).zip(colors) {
+            let sample = crate::compare::Sample::of_reference(card, 1.);
+            assert_eq!(sample.colors(), colors);
+            let letters = colors.iter().map(|c| c.letter()).collect();
+            let filter = crate::filter::CardFilter { colors: letters, ..Default::default() };
+            assert!(filter.matches_sample(&sample));
+        }
+    }
 
     #[test]
     fn every_real_preset_has_its_cards() {

@@ -116,9 +116,8 @@ impl Scored<'_> {
 
     /// The colors of the main deck's spells, as letters in WUBRG order.
     fn colors(&self, deck: &DeckFile) -> String {
-        let costs =
-            deck.lines(Part::Main).0.into_iter().filter_map(|line| Some(self.pool.get(&line.key())?.colour_costs()));
-        let have: Vec<char> = costs.flat_map(|cost| card::mana::colors(&cost)).map(|color| color.letter()).collect();
+        let cards = deck.lines(Part::Main).0.into_iter().filter_map(|line| self.pool.get(&line.key()));
+        let have: Vec<char> = cards.flat_map(|card| card.colors()).map(|color| color.letter()).collect();
         "WUBRG".chars().filter(|letter| have.contains(letter)).collect()
     }
 

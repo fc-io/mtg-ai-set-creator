@@ -67,7 +67,7 @@ pub enum Section {
 impl Section {
     /// A basic land is [`Section::BasicLand`]. Otherwise an explicit
     /// `color` that names a frame decides; else lands are lands, and any
-    /// other card goes by the colors of its front's mana cost (a split
+    /// other card goes by its front's colors ([`Card::front_colors`]; a split
     /// card's halves count together, so Fire // Ice is multicolor),
     /// hybrid symbols counting every color in them.
     pub fn of(card: &Card) -> Section {
@@ -100,11 +100,11 @@ impl Section {
         if land {
             return Section::Land;
         }
-        let cost = match card.card_layout() {
-            CardLayout::Split => card.colour_costs(),
-            _ => card.mana_cost.clone().unwrap_or_default(),
+        let colors = match card.card_layout() {
+            CardLayout::Split => card.colors(),
+            _ => card.front_colors(),
         };
-        match mana::colors(&cost).as_slice() {
+        match colors.as_slice() {
             [] if types.contains("artifact") => Section::Artifact,
             [] => Section::Colorless,
             [one] => match one {

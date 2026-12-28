@@ -1322,7 +1322,7 @@ marked read-only:
 | Tool | What it answers |
 | --- | --- |
 | `read_card` | A card's whole TOML, by file (`bolt.toml`, `red/bolt.toml`) or name |
-| `search_cards` | The set's cards matching every filter given (`text`, `name`, `type`, `color` as WUBRG letters, `colorless` or `multicolor`, `rarity`, `mana_value`, `keyword`), a line each as the card list has them |
+| `search_cards` | The set's cards matching every filter given (`text`, `name`, `type`, `color` as WUBRG letters, `colorless` or `multicolor`, `rarity`, `mana_value`, `keyword`), a line each: file, name, cost (and the colors when it does not tell them: `{0} (0) red`), type line, rarity, power and toughness, rules text |
 | `read_lore` | A lore page, whole (`characters/keiga.md`) |
 | `search_lore` | The lore pages whose path or text mentions the words, with up to three of their lines |
 | `lint_card` | The app's lints (`card::lint::lint_for_set`) for a card of the set or for proposed TOML |

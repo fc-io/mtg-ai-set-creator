@@ -79,9 +79,9 @@ pub fn mana_cost(cost: &str) -> String {
     mana::symbols(cost).into_iter().map(|s| s.0).collect()
 }
 
-/// The colors as Cockatrice writes them: `WU`.
-pub fn colors(cost: &str) -> String {
-    mana::colors(cost)
+/// The card's colors as Cockatrice writes them: `WU`.
+pub fn colors(card: &Card) -> String {
+    card.colors()
         .into_iter()
         .map(|color| match color {
             ManaColor::White => 'W',
@@ -299,7 +299,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
                 side: if ix == 0 { "front" } else { "back" },
                 related: Some(names[if ix == 0 { 1 } else { 0 }].clone()),
                 token,
-                colors: colors(&card.colour_costs()),
+                colors: colors(card),
             })
             .collect();
     }
@@ -331,7 +331,7 @@ fn entries(card: &Card, locale: &crate::lang::Locale) -> Vec<Entry> {
         side: "front",
         related: None,
         token,
-        colors: colors(&card.colour_costs()),
+        colors: colors(card),
     }]
 }
 
@@ -487,7 +487,10 @@ mod tests {
     fn converts_fields() {
         assert_eq!(mana_cost("{2}{W}{U}"), "2WU");
         assert_eq!(mana_cost("{X}{G/W}"), "XG/W");
-        assert_eq!(colors("{1}{G/W}{U}"), "WUG");
+        let of = |toml: &str| colors(&Card::from_toml(&format!("name = \"A\"\n{toml}")).unwrap());
+        assert_eq!(of("mana_cost = \"{1}{G/W}{U}\""), "WUG");
+        assert_eq!(of("mana_cost = \"{0}\"\ncolor = \"red\""), "R");
+        assert_eq!(of("mana_cost = \"{0}\"\ntype_line = \"Artifact\""), "");
         assert_eq!(main_type("Legendary Creature — Dragon"), "Creature");
         assert_eq!(main_type("Artifact Creature - Golem"), "Creature");
         assert_eq!(main_type("Legendary Planeswalker — Jace"), "Planeswalker");

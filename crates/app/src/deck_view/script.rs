@@ -271,7 +271,7 @@ impl DeckView {
             .pool
             .iter()
             .filter(|c| !c.is_token() && !card::stats::is_land(c.card))
-            .map(|c| (c.key.to_owned(), card::mana::colors(&c.card.colour_costs())))
+            .map(|c| (c.key.to_owned(), c.card.colors()))
             .collect();
         let mut counts = [0usize; 5];
         for (_, colors) in &spells {

@@ -101,6 +101,11 @@ impl Sample {
         }
     }
 
+    /// Its colors, as far as its row tells ([`reference::row_colors`]).
+    pub fn colors(&self) -> Vec<mana::ManaColor> {
+        reference::row_colors(&self.cost, self.group)
+    }
+
     /// What the set's card counts as under `filter` (module docs): the
     /// parts that pass it ([`CardFilter::passing_parts`]), each face with
     /// its own cost; none when the card doesn't pass.

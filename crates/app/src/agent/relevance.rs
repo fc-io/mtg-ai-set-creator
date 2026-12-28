@@ -190,7 +190,7 @@ const STOPWORDS: [&str; 40] = [
 ];
 
 fn colors_of(card: &Card) -> BTreeSet<char> {
-    card::mana::colors(&card.colour_costs()).into_iter().map(|color| color.letter()).collect()
+    card.colors().into_iter().map(|color| color.letter()).collect()
 }
 
 /// The words of a type line after its dash, lower case.

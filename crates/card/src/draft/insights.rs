@@ -24,7 +24,7 @@ pub fn colors(d: &Draft, ids: &[Id], minimum: usize) -> String {
     for &id in ids {
         let c = d.deal.card(id);
         if !stats::is_land(c) {
-            for color in crate::mana::colors(&c.colour_costs()) {
+            for color in c.colors() {
                 counts[color as usize] += 1;
             }
         }

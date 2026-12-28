@@ -123,7 +123,7 @@ impl Wanted {
     pub fn of(card: &Card) -> Self {
         let cost = card.mana_cost.clone().unwrap_or_default();
         let mut colors: String =
-            card::mana::colors(&cost).into_iter().map(|color| color.letter().to_ascii_lowercase()).collect();
+            card.front_colors().into_iter().map(|color| color.letter().to_ascii_lowercase()).collect();
         if colors.is_empty() {
             colors.push('c');
         }

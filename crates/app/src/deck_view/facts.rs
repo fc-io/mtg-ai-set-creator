@@ -74,7 +74,7 @@ impl DeckFacts {
                 facts.creatures += n;
             }
             facts.curve[card.mana_value().min(6) as usize] += n;
-            let colors = card::mana::colors(&card.colour_costs());
+            let colors = card.colors();
             if colors.is_empty() {
                 facts.colors[5] += n;
             }

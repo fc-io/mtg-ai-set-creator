@@ -152,7 +152,7 @@ impl Like {
 }
 
 fn colors(card: &Card) -> BTreeSet<char> {
-    card::mana::colors(card.mana_cost.as_deref().unwrap_or("")).into_iter().map(|color| color.letter()).collect()
+    card.colors().into_iter().map(|color| color.letter()).collect()
 }
 
 /// The card types before the dash, lowercase: `creature`, `instant`.

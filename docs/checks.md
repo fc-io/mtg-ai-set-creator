@@ -80,7 +80,7 @@ every one given.
 | Key | Matches |
 | --- | --- |
 | `rarity` | `common`, `uncommon`, `rare`, `mythic`, `special`: any of them |
-| `color` | `W`, `U`, `B`, `R`, `G`, `C` (colorless) or `M` (multicolor), or the color's name: a card of any of them, by its mana cost (both halves of a split card or an adventure). A white-blue card is `W`, `U` and `M` |
+| `color` | `W`, `U`, `B`, `R`, `G`, `C` (colorless) or `M` (multicolor), or the color's name: a card of any of them, by [its colors](card-format.md#a-cards-colors) (both halves of a split card or an adventure). A white-blue card is `W`, `U` and `M` |
 | `type` | Words of the type line, any case, as whole words (`creature`, `Elf`, `Legendary`): a face with any of them |
 
 **What it checks**: at least one. A check with several gives a lint for

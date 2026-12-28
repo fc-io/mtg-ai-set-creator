@@ -15,7 +15,7 @@ use super::files::{self as disk, Fingerprint, TRIES};
 use super::{Library, Pool, Sets};
 use crate::archive::{self, Archive};
 use crate::decks::{self as files, DeckFile, MAX_NAME, Part};
-use crate::mana::{self, ManaColor};
+use crate::mana::ManaColor;
 
 /// What [`files::read`] reads of a deck at most.
 pub(super) const MAX_BYTES: u64 = 1 << 20;
@@ -84,7 +84,7 @@ impl DeckSummary {
         let (mut colors, mut spells) = (BTreeSet::new(), 0);
         for line in deck.lines(Part::Main).0 {
             if let Some(card) = pool.get(&line.key()) {
-                colors.extend(mana::colors(&card.colour_costs()));
+                colors.extend(card.colors());
                 if !crate::stats::is_land(card) {
                     spells += line.count as usize;
                 }

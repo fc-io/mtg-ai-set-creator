@@ -243,9 +243,8 @@ fn planned(
 /// How well `card` could take the place of `old`: shared roles most, then a
 /// cost and a type like its own; `None` for one of colors it hasn't.
 fn fit(old: &Card, card: &Card) -> Option<(i32, Vec<Role>)> {
-    let colors = |card: &Card| card::mana::colors(&card.colour_costs());
-    let own = colors(old);
-    if !colors(card).iter().all(|color| own.contains(color)) {
+    let own = old.colors();
+    if !card.colors().iter().all(|color| own.contains(color)) {
         return None;
     }
     let (wanted, have) = (roles::of(old), roles::of(card));
@@ -296,8 +295,7 @@ pub fn suggestions(
     };
     let person = reader == For::Person;
     let names = ["white", "blue", "black", "red", "green"];
-    let colors: Vec<&str> =
-        card::mana::colors(&old.colour_costs()).into_iter().map(|color| names[color as usize]).collect();
+    let colors: Vec<&str> = old.colors().into_iter().map(|color| names[color as usize]).collect();
     let mut out = match person {
         true => {
             // What was looked for, so that finding none says something.

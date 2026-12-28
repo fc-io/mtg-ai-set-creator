@@ -375,14 +375,13 @@ impl Report {
     }
 }
 
-/// A deck's colors: of its spells' mana costs (lands don't count, a
-/// split card's halves do), the two colors on the most cards, each on at
+/// A deck's colors: of its spells' ([`Card::colors`]; lands don't count), the two colors on the most cards, each on at
 /// least three, in WUBRG order. Empty for a colorless deck.
 pub fn deck_colors(game: &Game, deck: &[String]) -> String {
     let mut counts = [0usize; 5];
     for card in deck.iter().filter_map(|stem| game.cards.get(stem)) {
         if !stats::is_land(card) {
-            for color in crate::mana::colors(&card.colour_costs()) {
+            for color in card.colors() {
                 counts[color as usize] += 1;
             }
         }

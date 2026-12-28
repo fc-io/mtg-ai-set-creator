@@ -108,7 +108,7 @@ pub fn group(card: Option<&Card>, sort: Sort) -> usize {
         return 7;
     }
     match sort {
-        Sort::Color => match crate::mana::colors(&card.colour_costs())[..] {
+        Sort::Color => match card.colors()[..] {
             [] => 6,
             [color] => color as usize,
             _ => 5,

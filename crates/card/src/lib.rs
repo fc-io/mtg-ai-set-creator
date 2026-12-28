@@ -23,6 +23,7 @@ pub mod art_versions;
 pub mod attribution;
 mod card;
 pub mod card_bundle;
+mod card_colors;
 pub mod card_ids;
 pub mod card_parts;
 pub mod card_types;

@@ -202,6 +202,41 @@ rules_text = """
 0: Draw three cards, then put two cards from your hand on top of your library in any order."""
 ```
 
+### A card's colors
+
+A card's colors are its mana cost's (a hybrid symbol counts both). When
+the cost gives none (`{0}`, `{4}`, no cost at all), the first of these
+that names a color does:
+
+1. The card's `color`: `color = "red"` makes a `{0}` creature red, as a
+   color indicator does on a printed card; `blue, red` and `blue, red,
+   multicolor` are both colors, and `artifact, blue` is a blue artifact.
+   A frame that names no color gives none: `artifact`, `colorless`,
+   `land`, or `multicolor` alone, which doesn't say which (write `red,
+   white, multicolor`).
+2. A sentence of its rules text: "This card is red.", "This creature is
+   white and blue.", "Transguild Courier is all colors." (its name, `~`
+   or this card, spell, creature, …). One with a condition ("is red as
+   long as …") doesn't count.
+
+A cost with colors always wins: `color` then only changes the frame, and
+a card with Devoid counts as its cost's colors. A land has no color, and
+the colors in `land, green` are the tint of the mana it makes, unless it
+is a land creature (Dryad Arbor is green); `color = "green"` makes any
+land green. The goals and the color bar count every land under Land all
+the same. A split or adventure card has both halves' colors; any other
+card its front's: a back face never gives its front a color, as in
+Magic's rules.
+
+Everything that means a card's color goes by this: the filters, the set's
+goals and numbers, collector numbers (where `color` comes first,
+[set-format.md](set-format.md#collector-numbers)), checks, decks and
+drafts, the agent, and Cockatrice's `<color>`. What means its cost (mana
+symbols, the lands Suggest Lands gives) reads the cost alone. A real card
+from Scryfall whose cost doesn't tell its colors (Ancestral Vision,
+Slaughter Pact) gets them in `color` when a Magic set is made. In code:
+`Card::colors` (`crates/card/src/card_colors.rs`).
+
 ### Art prompts
 
 `art_prompt` says what the art shows, for the image model (in English,
@@ -430,8 +465,8 @@ front, such as `rarity`, isn't offered). Layout lints: `layout-unknown`,
 
 **Counting** (the overview's numbers and the set's goals): a card counts
 once, as its front face's type (an adventure is a creature; an MDFC
-with a land back is a spell, not a land). Its colors are its front's
-mana cost, or both halves' for split and adventure cards; its mana value
+with a land back is a spell, not a land). Its colors are as
+[above](#a-cards-colors); its mana value
 is its front's, or the halves' sum for a split card, as the rules say.
 
 **Printing**: a double-faced card's back is printed on the back of its

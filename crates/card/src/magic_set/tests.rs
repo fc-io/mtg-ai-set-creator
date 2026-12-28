@@ -318,3 +318,40 @@ fn ids_are_added_to_a_file_and_taken_from_a_copy_and_nothing_else_changes() {
     let own = "name = 'Gisela, the Broken Blade'\nscryfall_id = 'mine'\n";
     assert_eq!(with_ids(own, new).unwrap(), own, "never over one there");
 }
+
+/// A real card as Scryfall answers with it: its cost, colors and type.
+fn colored(cost: &str, colors: &str, types: &str, text: &str) -> Card {
+    let letters: Vec<String> = colors.chars().map(String::from).collect();
+    let json = serde_json::json!({
+        "name": "Real Card", "layout": "normal", "rarity": "rare", "collector_number": "1", "set": "tst",
+        "mana_cost": cost, "colors": letters, "type_line": types, "oracle_text": text,
+    });
+    let page = serde_json::json!({"object": "list", "data": [json], "has_more": false, "total_cards": 1});
+    let page = Page::<ScryCard>::parse(&page.to_string()).unwrap();
+    let card = mapped(&page.data).remove(0).card;
+    // As its file has it.
+    Card::from_toml(&toml::to_string(&card).unwrap()).unwrap()
+}
+
+#[test]
+fn a_color_the_cost_doesnt_tell_is_kept() {
+    use crate::mana::ManaColor::*;
+    let of = |cost: &str, colors: &str, types: &str| {
+        let card = colored(cost, colors, types, "");
+        (card.color.clone().unwrap_or_default(), card.colors())
+    };
+    // Ancestral Vision and Slaughter Pact.
+    assert_eq!(of("", "U", "Sorcery"), ("blue".into(), vec![Blue]));
+    assert_eq!(of("{0}", "B", "Instant"), ("black".into(), vec![Black]));
+    // Dryad Arbor.
+    assert_eq!(of("", "G", "Land Creature — Forest Dryad"), ("land, green".into(), vec![Green]));
+    // Two and five, each named, in the order cards print them.
+    assert_eq!(of("", "GW", "Creature — Elf"), ("green, white, multicolor".into(), vec![White, Green]));
+    let all = vec![White, Blue, Black, Red, Green];
+    assert_eq!(of("{4}", "WUBRG", "Artifact Creature — Golem").1, all);
+    // The cost tells: no color of its own; none at all: none.
+    assert_eq!(of("{1}{R}", "R", "Instant"), (String::new(), vec![Red]));
+    assert_eq!(of("{0}", "", "Artifact"), (String::new(), vec![]));
+    assert_eq!(of("", "", "Land"), (String::new(), vec![]));
+    assert_eq!(layouts()["dryad_arbor"].card.colors(), [Green]);
+}

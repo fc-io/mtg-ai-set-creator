@@ -527,3 +527,46 @@ fn a_fresh_bar_hides_nothing_and_clear_all_goes_back_to_it(cx: &mut gpui_kit::Te
     assert_eq!(state(cx), (CardFilter::default(), (2, 2)));
     assert!(bounds("cards-filter-clear", cx).is_none());
 }
+
+/// A red creature for {0}: only its `color` says it is red.
+const WHELP: &str = "name = \"Whelp\"\ntype_line = \"Creature — Dragon\"\nrarity = \"common\"\nmana_cost = \"{0}\"\n\
+                     color = \"red\"\npower = \"1\"\ntoughness = \"1\"\n";
+const GOLEM: &str = "name = \"Golem\"\ntype_line = \"Artifact Creature — Golem\"\nrarity = \"common\"\n\
+                     mana_cost = \"{0}\"\npower = \"0\"\ntoughness = \"1\"\n";
+
+#[gpui_kit::test]
+fn a_red_zero_cost_creature_is_found_under_red_and_counted_for_the_goals(cx: &mut gpui_kit::TestAppContext) {
+    let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("whelp", WHELP), ("golem", GOLEM)]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    draw(cx);
+    let (view, set_cards) = workspace.read_with(cx, |this, _| {
+        let view = this.all_items().find_map(|tab| match tab {
+            TabItem::Cards(view) => Some(view.clone()),
+            _ => None,
+        });
+        (view.expect("the Cards tab"), this.set_cards.as_ref().expect("the set's cards").0.clone())
+    });
+    let shown = |cx: &mut VisualTestContext| view.read_with(cx, |view, cx| view.counts(cx));
+    assert_eq!(shown(cx), (3, 3));
+    click("cards-filter-pip-R", cx);
+    assert_eq!(shown(cx), (1, 3));
+    // Exactly red, too.
+    click("cards-filter-color-mode", cx);
+    assert_eq!(shown(cx), (1, 3));
+    // Colorless is the golem alone.
+    click("cards-filter-pip-R", cx);
+    click("cards-filter-pip-C", cx);
+    assert_eq!(shown(cx), (1, 3));
+    click("cards-filter-pip-C", cx);
+    // And green is the elf alone: the whelp is no other color.
+    click("cards-filter-pip-G", cx);
+    assert_eq!(shown(cx), (1, 3));
+    // The set page counts it for red's goals: one green, one red, one
+    // colorless, and the red common of mana value 0.
+    set_cards.read_with(cx, |cards, _| {
+        let report = cards.report();
+        assert_eq!(report.colors, [0, 0, 0, 1, 1, 0, 1, 0]);
+        assert_eq!((report.skeleton[3][0], report.common_curve[3][0]), (1, 1));
+    });
+}

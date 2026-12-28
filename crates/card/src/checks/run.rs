@@ -63,9 +63,9 @@ fn selects(check: &Check, card: &Card, face: &Card, colors: &[char]) -> bool {
 }
 
 /// The card's color letters, `C` when it has none, `M` too when it has
-/// two or more: its mana costs' (both halves of a split card).
+/// two or more ([`Card::colors`]).
 fn card_colors(card: &Card) -> Vec<char> {
-    let colors: Vec<ManaColor> = crate::mana::colors(&card.colour_costs());
+    let colors: Vec<ManaColor> = card.colors();
     let mut out: Vec<char> = colors.iter().map(|color| color.letter()).collect();
     match out.len() {
         0 => out.push('C'),

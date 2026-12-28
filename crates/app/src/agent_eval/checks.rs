@@ -118,10 +118,7 @@ fn result(check: String, failures: Vec<String>) -> CheckResult {
 }
 
 fn colors_of(card: &card::Card) -> String {
-    let letters: String = card::mana::colors(card.mana_cost.as_deref().unwrap_or_default())
-        .into_iter()
-        .map(|color| color.letter())
-        .collect();
+    let letters: String = card.colors().into_iter().map(|color| color.letter()).collect();
     if letters.is_empty() { "colorless".into() } else { letters }
 }
 

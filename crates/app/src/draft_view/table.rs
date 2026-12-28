@@ -47,11 +47,11 @@ impl DraftView {
                 continue;
             }
             curve[c.mana_value().min(6) as usize] += 1;
-            let cost = card::mana::colors(&c.colour_costs());
-            if cost.is_empty() {
+            let own = c.colors();
+            if own.is_empty() {
                 colors[5] += 1;
             }
-            for color in cost {
+            for color in own {
                 colors[color as usize] += 1;
             }
         }

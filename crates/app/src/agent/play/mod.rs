@@ -247,6 +247,9 @@ fn describe(card: &Card, rules: usize) -> String {
             if let Some(cost) = face.mana_cost.as_deref().filter(|cost| !cost.trim().is_empty()) {
                 let _ = write!(out, " {cost}");
             }
+            if let Some(colors) = face.untold_colors() {
+                let _ = write!(out, " ({colors})");
+            }
             if let Some(types) = &face.type_line {
                 let _ = write!(out, " · {types}");
             }
@@ -431,8 +434,8 @@ fn relevant_text(play: &PlayContext, set: &AgentContext, message: &str) -> Strin
     if let Some(open) = play.open.as_ref().filter(|_| !words.iter().any(|word| card::lore::mentions(&lower, word))) {
         let mut colors = BTreeSet::new();
         for line in open.deck.lines(Part::Main).0 {
-            let costs = play.pool.get(&line.key()).map(|card| card.colour_costs()).unwrap_or_default();
-            colors.extend(card::mana::colors(&costs).into_iter().map(|color| color as usize));
+            let own = play.pool.get(&line.key()).map(|card| card.colors()).unwrap_or_default();
+            colors.extend(own.into_iter().map(|color| color as usize));
         }
         for color in colors {
             let _ = write!(asked, " {}", words[color]);

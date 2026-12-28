@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 
 use super::scryfall::{CardFace, IMAGES, ScryCard};
+use crate::frame_color::{color_name, print_order};
+use crate::mana::{self, ManaColor};
 use crate::{Card, Face};
 
 /// An image to fetch for a card's face.
@@ -61,33 +63,22 @@ fn in_italics(mut card: Card) -> Card {
     card
 }
 
-/// The frame color for a face without a mana cost to tell it: its colors
-/// (a transformed side's, Dryad Arbor's).
+/// The frame color for a face whose mana cost doesn't tell its color: its
+/// colors (a transformed side's, Dryad Arbor's, a Pact's for {0}), each
+/// named, which is where [`Card::colors`] finds them.
 fn color(face: &CardFace) -> Option<String> {
-    if text(&face.mana_cost).is_some() {
+    if !mana::colors(face.mana_cost.as_deref().unwrap_or("")).is_empty() {
         return None;
     }
-    let names: Vec<&str> = face
-        .colors
-        .iter()
-        .flatten()
-        .filter_map(|color| {
-            Some(match color.as_str() {
-                "W" => "white",
-                "U" => "blue",
-                "B" => "black",
-                "R" => "red",
-                "G" => "green",
-                _ => return None,
-            })
-        })
-        .collect();
+    let letters = face.colors.iter().flatten().filter_map(|color| color.chars().next());
+    let colors: Vec<ManaColor> = letters.filter_map(ManaColor::of_letter).collect();
+    let names: Vec<&str> = print_order(&colors).into_iter().map(color_name).collect();
     let land = face.type_line.as_deref().is_some_and(|types| types.contains("Land"));
     match names.as_slice() {
         [] => None,
         [one] if land => Some(format!("land, {one}")),
         [one] => Some((*one).to_owned()),
-        _ => Some("multicolor".to_owned()),
+        several => Some(format!("{}, multicolor", several.join(", "))),
     }
 }
 

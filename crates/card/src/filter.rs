@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::Card;
 use crate::art_match::normalize;
 use crate::lint::Severity;
-use crate::mana::{self, ManaColor};
+use crate::mana::ManaColor;
 use crate::rules_text::RulesKind;
 use crate::stats;
 
@@ -220,15 +220,6 @@ pub struct CardFilter {
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
-}
-
-/// The card's colors: its mana cost's, a split card's halves together.
-fn colors_of(card: &Card) -> Vec<ManaColor> {
-    let mut costs = card.mana_cost.clone().unwrap_or_default();
-    if card.card_layout() == crate::faces::CardLayout::Split {
-        costs.extend(card.faces.iter().filter_map(|face| face.mana_cost.as_deref()));
-    }
-    mana::colors(&costs)
 }
 
 /// The type word for a card with none of [`MAIN_TYPES`] and no battle or custom type:
@@ -480,7 +471,7 @@ impl CardFilter {
     /// rules text, lints, art, flags and the search, only filter the set's own cards;
     /// [`CardFilter::goal_unfiltered`]).
     pub fn matches_sample(&self, sample: &crate::compare::Sample) -> bool {
-        self.matches_goal(sample, &sample.types, &mana::colors(&sample.cost))
+        self.matches_goal(sample, &sample.types, &sample.colors())
     }
 
     /// [`CardFilter::matches_sample`] with the types and colors to judge
@@ -531,9 +522,9 @@ impl CardFilter {
         parts
     }
 
-    /// Color and mana value, by the card's (or a face's) own cost.
+    /// The card's (or a face's) own color and mana value.
     fn matches_costs(&self, card: &Card) -> bool {
-        self.matches_color_list(&colors_of(card), stats::is_land(card)) && self.matches_value(card.mana_value())
+        self.matches_color_list(&card.colors(), stats::is_land(card)) && self.matches_value(card.mana_value())
     }
 
     fn matches_color_list(&self, colors: &[ManaColor], land: bool) -> bool {

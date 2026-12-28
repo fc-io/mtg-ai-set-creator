@@ -6,7 +6,7 @@ use super::*;
 use crate::draft::{Build, Draft, deck::BASICS};
 use crate::mana::ManaColor;
 use crate::print_run::generate::set_cards_taking;
-use crate::{CardLayout, mana, stats};
+use crate::{CardLayout, stats};
 use anyhow::Context;
 use std::path::Path;
 
@@ -115,7 +115,7 @@ pub fn quick(cards: &BTreeMap<String, Card>, seed: u64) -> Result<[Deck; SEATS]>
     let colors = [ManaColor::White, ManaColor::Blue, ManaColor::Black, ManaColor::Red, ManaColor::Green];
     Ok(std::array::from_fn(|seat| {
         let (a, b) = pairs[seat];
-        let fits = |c: &Card| mana::colors(&c.colour_costs()).iter().all(|x| *x == colors[a] || *x == colors[b]);
+        let fits = |c: &Card| c.colors().iter().all(|x| *x == colors[a] || *x == colors[b]);
         let mut pool: Vec<_> = spells.iter().filter(|(_, c)| fits(c)).collect();
         if pool.is_empty() {
             pool = spells.iter().collect();

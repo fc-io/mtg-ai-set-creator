@@ -3,7 +3,7 @@
 //! numbers (assigned in [`crate::numbering`]).
 
 use crate::card::{Card, Rarity};
-use crate::mana::{self, ManaColor};
+use crate::mana::ManaColor;
 
 /// A card's color group, as a set's color bar and goals count them:
 /// lands are a group of their own, whatever their color.
@@ -32,14 +32,12 @@ impl ColorGroup {
     ];
 
     /// A land's group is [`ColorGroup::Land`]; any other card's is its
-    /// mana cost's: one color, several, or none. A split or adventure
-    /// card's costs count together ([`Card::colour_costs`]); a
-    /// double-faced card's is its front's.
+    /// colors' ([`Card::colors`]): one, several, or none.
     pub fn of(card: &Card) -> ColorGroup {
         if is_land(card) {
             return ColorGroup::Land;
         }
-        let colors = mana::colors(&card.colour_costs());
+        let colors = card.colors();
         match colors.as_slice() {
             [] => ColorGroup::Colorless,
             [ManaColor::White] => ColorGroup::White,

@@ -115,7 +115,8 @@ How the goals become counts (`card::targets::Targets::resolve`):
   base set's own size (the default's 261 when none is named).
 - **Rarities**: counts. Special cards count toward no goal.
 - **Colors**: counts per group. A land is in the `land` group whatever
-  its color; any other card goes by its mana cost: one color, several
+  its color; any other card goes by [its
+  colors](card-format.md#a-cards-colors): one color, several
   (multicolor, hybrid too) or none (colorless). `color_share` gives
   weights instead, split over the size; `colors` still wins where both
   give a group. (Before presets, `colors` held weights; move such a table
@@ -181,7 +182,8 @@ only, each card once by its own row (its front's types, its colors a
 split card's halves together, its mana value as the rules count it)
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)). The Creature and Mana cost overviews compare against these
 ([features.md](features.md#creature-and-mana-cost-overviews-c-m)),
-filtered as the set's cards are: the colors by the mana cost's, with
+filtered as the set's cards are: the colors by the mana cost's (a card
+without one, as Ancestral Vision, by its color group), with
 the filter's Including or Exactly mode, then M (two or more colors) and
 C (no color, not a land) added in either mode, and by the filter's main
 type (a card counts for each type it has; the Mana cost overview's type
@@ -270,7 +272,7 @@ The order:
      multicolor, `artifact` → artifacts, `land` → lands, `colorless` →
      colorless), as it does for the frame.
    - Otherwise a land is a non-basic land, whatever its color; any other
-     card goes by the colors of its front's mana cost: one color is that
+     card goes by [its front's colors](card-format.md#a-cards-colors): one is that
      color's section, two or more multicolor, none colorless (or
      artifacts for an artifact). A hybrid symbol counts every color in it
      (`{G/W}` is multicolor, `{2/R}` red); Phyrexian `{W/P}` is white. A

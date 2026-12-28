@@ -8,6 +8,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use card::stats::ColorGroup;
+
 use super::AgentContext;
 use super::prompt::file_name;
 use super::relevance::Ranked;
@@ -85,18 +87,7 @@ pub fn smaller(context: &AgentContext) -> Vec<String> {
 /// A card's color group for the grouped list, with its place: White to
 /// Green, Multicolor, Colorless, Land.
 fn group(card: &card::Card) -> (usize, &'static str) {
-    let is_land = card.type_line.as_deref().is_some_and(|line| line.to_lowercase().contains("land"));
-    let colors = card::mana::colors(&card.colour_costs());
-    match colors.as_slice() {
-        [] if is_land => (7, "Land"),
-        [] => (6, "Colorless"),
-        [one] => match one.letter() {
-            'W' => (0, "White"),
-            'U' => (1, "Blue"),
-            'B' => (2, "Black"),
-            'R' => (3, "Red"),
-            _ => (4, "Green"),
-        },
-        _ => (5, "Multicolor"),
-    }
+    let group = ColorGroup::of(card);
+    let place = ColorGroup::ALL.iter().position(|of| *of == group).unwrap_or_default();
+    (place, group.label())
 }

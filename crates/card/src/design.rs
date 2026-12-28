@@ -103,7 +103,7 @@ fn archetypes(set: &SetMeta, cards: &[&Card]) -> Vec<ArchetypeStatus> {
             let rarity = card.rarity();
             Seen {
                 rarity,
-                colors: (rarity == Rarity::Uncommon).then(|| mana::colors(&card.colour_costs())),
+                colors: (rarity == Rarity::Uncommon).then(|| card.colors()),
                 pairs: card.archetype.iter().map(|tag| targets::pair_colors(tag)).collect(),
             }
         })
@@ -378,8 +378,7 @@ mod tests {
                 let signposts = cards
                     .iter()
                     .filter(|card| {
-                        card.rarity() == Rarity::Uncommon
-                            && colors.is_some_and(|pair| mana::colors(&card.colour_costs()) == pair)
+                        card.rarity() == Rarity::Uncommon && colors.is_some_and(|pair| card.colors() == pair)
                     })
                     .map(|card| card.name.clone())
                     .collect();

@@ -64,7 +64,7 @@ pub(super) fn stats(d: &Draft, b: &Build) -> String {
         if !card::stats::is_land(card) {
             curve[cost(card).min(6) as usize] += 1;
         }
-        for c in card::mana::colors(card.mana_cost.as_deref().unwrap_or("")) {
+        for c in card.colors() {
             if !colors.contains(c.letter()) {
                 colors.push(c.letter());
             }

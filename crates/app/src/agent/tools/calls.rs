@@ -409,6 +409,10 @@ fn card_line(file: &CardFile, card: &Card) -> String {
         None | Some("") => String::new(),
         Some(cost) => format!("{cost} ({})", card.mana_value()),
     };
+    let cost = match card.untold_colors() {
+        Some(colors) => format!("{cost} {colors}").trim().to_owned(),
+        None => cost,
+    };
     format!(
         "{} | {} | {} | {} | {} | {} | {}",
         file.name,
@@ -427,27 +431,13 @@ fn searchable(card: &Card, field: impl Fn(&Card) -> Option<String>) -> String {
     card::fold::fold(&faces.join("\n")).to_lowercase()
 }
 
-/// The card's colors as WUBRG letters, from its costs (every face) and
-/// color indicator.
+/// The colors of all its faces ([`Card::colors`]) as WUBRG letters: a
+/// search finds a card by either side, as Scryfall's does.
 fn color_letters(card: &Card) -> String {
-    let mut letters: Vec<char> = Vec::new();
-    for face in card.face_cards() {
-        let cost = face.mana_cost.clone().unwrap_or_default();
-        letters.extend(card::mana::colors(&cost).into_iter().map(|color| color.letter()));
-        // A color indicator: only on a face without a cost (a back face's
-        // given color is its frame's).
-        if let Some(color) = face.color.as_deref().filter(|_| cost.trim().is_empty() && face.faces.is_empty()) {
-            let color = color.to_lowercase();
-            for (word, letter) in [("white", 'W'), ("blue", 'U'), ("black", 'B'), ("red", 'R'), ("green", 'G')] {
-                if color.contains(word) {
-                    letters.push(letter);
-                }
-            }
-        }
-    }
-    letters.sort_by_key(|letter| "WUBRG".find(*letter));
-    letters.dedup();
-    letters.into_iter().collect()
+    let mut colors: Vec<_> = card.face_cards().iter().flat_map(Card::colors).collect();
+    colors.sort();
+    colors.dedup();
+    colors.into_iter().map(|color| color.letter()).collect()
 }
 
 /// Whether `card` has the colors `wanted` asks for: WUBRG letters (the

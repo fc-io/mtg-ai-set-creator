@@ -489,3 +489,14 @@ fn a_call_reads_only_the_card_files_changed_since_the_last() {
     assert_eq!(reads() - before, 1, "the edited card");
     assert_eq!(again, first.replace("Tide Owl", "Tide Hawk"));
 }
+
+#[test]
+fn a_color_the_cost_doesnt_tell_is_searched_and_said() {
+    let set = tiny_set();
+    let whelp = "name = \"Whelp\"\nmana_cost = \"{0}\"\ncolor = \"red\"\ntype_line = \"Creature — Dragon\"\n\
+                 rarity = \"common\"\npower = \"1\"\ntoughness = \"1\"\n";
+    std::fs::write(set.path().join("card/whelp.toml"), whelp).unwrap();
+    let red = ok(set.path(), "search_cards", json!({"color": "R", "mana_value": 0}));
+    assert!(red.contains("Whelp | {0} (0) red | Creature — Dragon"), "{red}");
+    assert!(!ok(set.path(), "search_cards", json!({"color": "colorless"})).contains("Whelp"));
+}
