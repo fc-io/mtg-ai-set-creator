@@ -15,6 +15,7 @@ mod reviews;
 mod set_files;
 mod sets;
 mod share;
+mod steps;
 mod transfer;
 mod two_files;
 

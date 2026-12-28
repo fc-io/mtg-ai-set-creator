@@ -36,6 +36,8 @@ impl Workspace {
         let files: Vec<String> = applied
             .iter()
             .flat_map(|change| std::iter::once(change.path.as_path()).chain(change.renamed_from()))
+            // A folder of decks is in no version, only what is in it.
+            .filter(|path| !path.is_dir())
             .filter_map(|path| card::paths::try_rel(&root, path))
             .collect();
         // Never over an edit the history couldn't record.
@@ -192,7 +194,7 @@ impl Workspace {
                 }
             }
             Some(Back::Entry(id)) => self.take_back_from_archive(id, &change.path, cx)?,
-            Some(Back::Moved) | None => {}
+            Some(Back::Moved | Back::Play(_)) | None => {}
         }
         Ok(())
     }

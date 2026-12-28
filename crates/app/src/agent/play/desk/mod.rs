@@ -1,7 +1,7 @@
 //! Reads an answer's deck and collection actions ([`super::system_prompt`]) and
 //! works out what each deck and collection becomes, before anything is
 //! written: [`read`] makes them on copies of the decks, in the answer's
-//! order, and gives one [`super::PlayEdit`] a deck or collection, however many
+//! order, and gives one [`PlayEdit`] a deck or collection, however many
 //! actions were on it.
 //!
 //! A deck or collection is found by its name (or key) among those the library
@@ -9,7 +9,7 @@
 //! the cards of the deck's collection. So nothing in an answer is ever a path,
 //! and what isn't found isn't written: a whole action on something unknown
 //! is an error of the answer, one bad card of a deck's list is left out and
-//! kept with the deck's change ([`super::PlayEdit::refused`]).
+//! kept with the deck's change ([`PlayEdit::refused`]).
 
 use std::collections::HashMap;
 
@@ -20,12 +20,13 @@ use serde_json::Value;
 
 mod find;
 mod outcome;
+mod places;
 
 use find::list;
 pub use outcome::deck_changes;
 pub(super) use outcome::name_in;
 
-use super::{PlayContext, placing, sorting};
+use super::{PlayContext, PlayEdit, placing, sorting};
 use crate::agent::{AgentAction, AgentReply};
 
 /// A collection as the answer leaves it.
@@ -81,6 +82,10 @@ struct Desk<'a> {
     /// What the answer asked for that is so already or can't be, a
     /// sentence each.
     said: Vec<String>,
+    /// The folders of decks, as the answer leaves them.
+    dirs: Vec<places::Dir>,
+    /// What moves decks and folders, in the answer's order.
+    steps: Vec<PlayEdit>,
 }
 
 /// Reads `actions` into `reply`: its [`AgentAction::Play`]s and errors.
@@ -98,6 +103,8 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
         decks: Vec::new(),
         pools: HashMap::new(),
         said: Vec::new(),
+        dirs: context.dirs.iter().map(|key| places::Dir { name: key.clone(), now: key.clone() }).collect(),
+        steps: Vec::new(),
     };
     for action in actions {
         let kind = action.get("type").and_then(Value::as_str).unwrap_or_default();
@@ -287,6 +294,8 @@ impl Desk<'_> {
                 self.new_deck(folder, dir, name, deck);
                 Ok(())
             }
+            "move_deck" | "copy_deck" => self.transfer_deck(kind == "move_deck", action),
+            "move_folder" | "copy_folder" => self.transfer_folder(kind == "move_folder", action),
             "archive_deck" => {
                 let at = self.deck(action)?;
                 self.decks[at].archived = true;
@@ -539,11 +548,8 @@ impl Desk<'_> {
     fn dir_of_action(&self, folder: &str, action: &Value) -> anyhow::Result<String> {
         let Some(asked) = text_of(action, "folder") else { return Ok(String::new()) };
         let asked = asked.trim_end_matches('/');
-        if let Some(there) = self.context.dirs.iter().find_map(|key| {
-            let (collection, dir) = card::play::split_key(key)?;
-            (collection == folder && dir.eq_ignore_ascii_case(asked)).then_some(dir)
-        }) {
-            return Ok(there.to_owned());
+        if let Some(there) = self.dir_called(folder, asked)? {
+            return Ok(card::play::split_key(&there.now).map_or("", |(_, dir)| dir).to_owned());
         }
         ensure!(
             asked.split('/').all(card::play::is_folder_name) && asked.split('/').next() != Some("collections"),

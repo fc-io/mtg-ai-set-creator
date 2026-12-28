@@ -24,6 +24,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
+use serde::{Deserialize, Serialize};
 
 use super::Library;
 use super::collections::{deck_key, deck_rel, deck_stem_for, key_of_rel, split_key};
@@ -31,14 +32,15 @@ use super::folders::{Moved, folder_key_of_rel, folder_of, folder_rel, is_in, sho
 use super::repos::place;
 use crate::decks as files;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum How {
     Move,
     Copy,
 }
 
 /// What [`Library::transfer`] did.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Transferred {
     pub how: How,
     pub is_dir: bool,
@@ -260,7 +262,7 @@ impl Library {
         }
         // As it was before, so that the move alone is its next version.
         if moves {
-            self.record(&format!("Save {}", self.what(from, is_dir)), &rels);
+            self.record_before(&format!("Save {}", self.what(from, is_dir)), &rels);
         }
 
         let mut written = Written::default();
@@ -343,10 +345,11 @@ impl Library {
         touched.extend(moves.iter().map(|(_, to)| to.clone()));
         step()?;
         if goal.past {
-            self.bring_past_of(&goal.message, &moves);
+            let marked = self.mark.as_ref().map(|mark| mark.message(&goal.message));
+            self.bring_past_of(marked.as_deref().unwrap_or(&goal.message), &moves);
         }
         let own: Vec<String> = touched.iter().filter_map(|rel| Some(place(rel)?.1.to_owned())).collect();
-        if let Err(err) = self.commit_collection(there, Some(&own), Some(&goal.message), None) {
+        if let Err(err) = self.commit_collection(there, Some(&own), Some(&goal.message), self.mark.as_ref()) {
             // With no git on the computer decks are only files, moved as
             // ever and recorded once it comes.
             ensure!(!crate::git_check::check().has_history(), "Couldn't record it in the history: {err:#}");
@@ -422,7 +425,11 @@ impl Library {
             false => self.own_file(&deck_rel(&done.from))?.exists(),
         };
         ensure!(!there, "Another {} has its place by now", if done.is_dir { "folder" } else { "deck" });
-        let message = format!("Undo {}", done.message);
+        // Taken back in turn, it is made again.
+        let message = match done.message.strip_prefix("Undo ") {
+            Some(message) => format!("Redo {message}"),
+            None => format!("Undo {}", done.message.strip_prefix("Redo ").unwrap_or(&done.message)),
+        };
         if !done.is_across() {
             crate::links::create_dir_all(&self.folder_path(&folder_of(&done.from))?)?;
             let moved = match done.is_dir {

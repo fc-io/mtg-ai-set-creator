@@ -23,9 +23,12 @@
 mod actions;
 mod agent;
 #[cfg(test)]
+mod agent_move_tests;
+#[cfg(test)]
 mod agent_place_tests;
 #[cfg(test)]
 mod agent_redo_tests;
+mod agent_run;
 #[cfg(test)]
 mod agent_sort_tests;
 #[cfg(test)]
@@ -78,6 +81,7 @@ use crate::filters::FilterState;
 
 pub(super) use actions::bind_constructed_keys;
 pub use actions::*;
+pub(crate) use agent_run::{Became, Unmade};
 pub(super) use transfer::copy_held;
 pub(super) use tree::library_entries;
 
@@ -132,6 +136,10 @@ pub(super) struct Constructed {
     transferred: Option<transfer::LastTransfer>,
     /// The question before a shared collection loses decks.
     leaving: Option<transfer::Leaving>,
+    /// The answers that wait for that question's, the first one asking.
+    agent_runs: std::collections::VecDeque<agent_run::AgentRun>,
+    /// What the agent's last changes did beside what they wrote.
+    agent_told: Option<Became>,
     play_menu: Option<play_menu::PlayMenu>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
@@ -175,6 +183,8 @@ impl Workspace {
             imported: None,
             transferred: None,
             leaving: None,
+            agent_runs: Default::default(),
+            agent_told: None,
             play_menu: None,
             card_over: None,
             reading: None,

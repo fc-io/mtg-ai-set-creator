@@ -122,14 +122,7 @@ impl Workspace {
         let key = self.folder_key_of(path).context("Only a folder of decks goes to the archive.")?;
         self.save_decks_in(&key, cx);
         let entry = self.folders_library()?.archive_folder(&key)?;
-        let gone: std::collections::HashSet<PathBuf> =
-            self.all_items().map(|item| item.path(cx).to_path_buf()).filter(|item| item.starts_with(path)).collect();
-        gone.iter().for_each(|path| self.close_path(path, window, cx));
-        if let Some(constructed) = self.constructed.as_mut() {
-            constructed.views.retain(|deck, _| !is_in(deck, &key));
-        }
-        self.expanded.retain(|folder| !folder.starts_with(path));
-        self.save_session(cx);
+        self.folder_closed(&key, window, cx);
         let name = split_key(&key).map_or(key.as_str(), |(_, dir)| dir);
         self.notice = Some(match entry {
             Some(_) => format!("Moved {name}/ to the archive (Decks ▸ Archive…)").into(),
@@ -137,6 +130,19 @@ impl Workspace {
         });
         self.library_edited(cx);
         Ok(())
+    }
+
+    /// The folder `key` is gone: the tabs on what was in it close.
+    pub(super) fn folder_closed(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.root(cx).join(folder_rel(key));
+        let gone: std::collections::HashSet<PathBuf> =
+            self.all_items().map(|item| item.path(cx).to_path_buf()).filter(|item| item.starts_with(&path)).collect();
+        gone.iter().for_each(|path| self.close_path(path, window, cx));
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.views.retain(|deck, _| !is_in(deck, key));
+        }
+        self.expanded.retain(|folder| !folder.starts_with(&path));
+        self.save_session(cx);
     }
 
     /// Saves what the open decks in the folder `key` wait to write.

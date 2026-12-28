@@ -38,6 +38,7 @@ mod memory_tests;
 mod mention;
 mod messages_list;
 mod model_menu;
+mod play_asks;
 #[cfg(test)]
 mod prompt_keys_tests;
 mod queue;
@@ -486,7 +487,8 @@ impl AgentPanel {
                 "Copied" => "⧉",
                 "Updated" => "✎",
                 "Generating art for" => "✦",
-                "Renamed" => "⇄",
+                "Renamed" | "Moved" => "⇄",
+                "Made" => "+",
                 "Restored" => "↺",
                 _ => "→",
             }))
@@ -560,7 +562,10 @@ impl AgentPanel {
             return None;
         }
         let undoable = message.applied.iter().any(|applied| {
-            matches!(applied.verb, "Created" | "Copied") || applied.before.is_some() || !applied.moved.is_empty()
+            matches!(applied.verb, "Created" | "Copied")
+                || applied.before.is_some()
+                || !applied.moved.is_empty()
+                || applied.play.is_some()
         });
         if !undoable {
             return None;

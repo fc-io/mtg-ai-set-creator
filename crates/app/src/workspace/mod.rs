@@ -161,6 +161,7 @@ pub use constructed::{
     NewCollection, NewDeck, OpenConstructedGames, OpenFormatCards, OpenPlayStart, PasteDeckList, PlayThisDeck,
     RenameCollection, RenameDeck, SuggestLands, UndoImport, UndoTransfer,
 };
+pub(crate) use constructed::{Became, Unmade};
 pub use drafts::ToggleDraftFullscreen;
 pub(crate) use drafts::draft_menus;
 #[cfg(feature = "screenshot")]

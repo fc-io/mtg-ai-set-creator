@@ -14,6 +14,7 @@
 pub mod check;
 pub mod desk;
 pub mod flagged;
+pub mod moving;
 pub mod placing;
 pub mod sorting;
 pub mod stub;
@@ -26,12 +27,15 @@ use std::sync::Arc;
 
 use card::Card;
 use card::decks::{Basics, DeckFile, Part, dir_of, in_dir};
-use card::play::{Collection, Library, Pool, Sets, split_key};
+use card::play::{Collection, How, Library, Pool, Sets, split_key};
 
 use super::prompt_parts::{Priority, Section};
 use super::review::FieldChange;
 use super::{AgentContext, relevance};
 use crate::deck_view::DeckFacts;
+
+/// The field of a change that says where a deck or folder goes.
+pub const PLACE: &str = "in";
 
 /// The panel's first message in Constructed.
 pub const GREETING: &str = "Hi! Ask me to build a deck from a format's cards, fix a deck's mana, trim it to 60 or put \
@@ -62,6 +66,8 @@ The actions:
 - {"type": "set_deck_flag", "deck": "Burn", "flag": "short note"}: flags the deck for a person to look at, the note posted to its review thread as your comment; "flag": "" clears the flag.
 - {"type": "rename_deck", "deck": "Burn", "name": "Fire"}
 - {"type": "duplicate_deck", "deck": "Burn", "name": "Burn, slower"}: a copy; later actions can change it by its name.
+- {"type": "move_deck", "deck": "Burn", "to_collection": "NOR", "to_folder": "Aggro"}: to another collection or folder, its comments along; without to_collection, in its own collection; without to_folder, in no folder (a new folder is made). copy_deck, with the same fields, puts a copy there.
+- {"type": "move_folder", "folder": "Aggro", "collection": "SWE", "to_collection": "NOR"}: a folder of decks with all in it; copy_folder the same. to_folder is the folder it goes into.
 - {"type": "archive_deck", "deck": "Burn"}: into the archive, only when the player asks to delete or archive it.
 - {"type": "create_collection", "sets": ["SWE", "NOR"], "name": "Northern"}: a new collection whose format is these sets, by code; without a name it is called after them.
 - {"type": "set_format_sets", "collection": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the sets of the collection's format from now on.
@@ -71,6 +77,7 @@ In them:
 - A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
 - Asked to sort or arrange a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of the lines in its lists says nothing about that, so never call a section sorted because its list looks sorted. When it already has the sort asked for, say so and leave the action out; when the request doesn't say, give the action.
 - Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use place_cards, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes columns arranged by hand. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck custom first.
+- A deck or folder goes where it is told after the answer's other changes to its decks. A name taken there gets a number, and the app says so. When its new format lacks sets it needs, the app offers to add them. Moving decks out of a collection marked shared takes them from the others who share it, so the app asks the player before it does: write that the move waits for their answer to the app's question, never that it is made. The app writes under your answer what came of it.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
 Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer and tells you what doesn't fit. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one), and give each color lands in proportion to its mana symbols. The app counts the open deck for you: use its numbers, not your own.
@@ -137,6 +144,8 @@ pub struct PlayContext {
     pub decks: Vec<Listed>,
     /// The folders of the collections' decks, as keys (`Modern/Aggro/Red`).
     pub dirs: Vec<String>,
+    /// The folders of the collections shared on GitHub.
+    pub shared: BTreeSet<String>,
     /// The folder of the open tab's collection, if any.
     pub collection: Option<String>,
     pub open: Option<OpenDeck>,
@@ -162,6 +171,7 @@ impl PlayContext {
             root: library.root().to_path_buf(),
             decks: decks.collect(),
             dirs: library.deck_folders(),
+            shared: PlayContext::shared_of(library),
             collections: library.collections().0.list,
             sets,
             ..Default::default()
@@ -176,6 +186,19 @@ impl PlayContext {
         }
         context.load();
         Ok(context)
+    }
+
+    /// The collections of `library` shared on GitHub, by their folders.
+    pub fn shared_of(library: &Library) -> BTreeSet<String> {
+        let folders = library.collections().0.list.into_iter().map(|collection| collection.folder);
+        folders.filter(|folder| library.is_shared(folder)).collect()
+    }
+
+    /// What a folder of decks is called: "Aggro/Red in Modern", "Modern".
+    pub fn place_name(&self, key: &str) -> String {
+        let (folder, dir) = split_key(key).unwrap_or((key, ""));
+        let name = self.collection_in(folder).map_or(folder, |collection| &collection.name);
+        if dir.is_empty() { name.to_owned() } else { format!("{dir} in {name}") }
     }
 
     pub fn collection_in(&self, folder: &str) -> Option<&Collection> {
@@ -305,7 +328,8 @@ fn library_section(play: &PlayContext) -> Section {
         for collection in &play.collections {
             let open =
                 if play.collection.as_deref() == Some(&collection.folder) { " (the open collection)" } else { "" };
-            let _ = write!(out, "- {}{open}: {}", collection.name, collection.format.sets.join(", "));
+            let shared = if play.shared.contains(&collection.folder) { " (shared)" } else { "" };
+            let _ = write!(out, "- {}{open}{shared}: {}", collection.name, collection.format.sets.join(", "));
             if collection.folder != collection.name {
                 let _ = write!(out, "; its decks' keys start with {}/", collection.folder);
             }
@@ -535,6 +559,11 @@ pub fn label(change: &card::play::PlayChange) -> &'static str {
         ArchiveDeck { .. } => "To the archive",
         EditDeck { .. } => "Deck",
         NewDeck { .. } => "New deck",
+        Transfer { is_dir: false, how: How::Move, .. } => "Move deck",
+        Transfer { is_dir: true, how: How::Move, .. } => "Move folder",
+        Transfer { is_dir: false, how: How::Copy, .. } => "Copy deck",
+        Transfer { is_dir: true, how: How::Copy, .. } => "Copy folder",
+        NewFolder { .. } => "New folder",
     }
 }
 

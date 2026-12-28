@@ -17,7 +17,7 @@
 //! while the agent was answering stays, and so does everything a step isn't
 //! about (the layout, fields of a newer version).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -28,7 +28,8 @@ use super::collections::{
 };
 use super::decks::{clean_name, shown};
 use super::format::FORMAT_FILE;
-use super::{Collection, DeckSave, Library, Pool, Sets};
+use super::steps::Names;
+use super::{Collection, DeckSave, How, Library, Pool, Sets, Transferred};
 use crate::Card;
 use crate::archive::Archive;
 use crate::decks::{self as files, DeckFile, MAX_COUNT, Part, Slot, Sort};
@@ -236,24 +237,45 @@ pub enum PlayChange {
         name: String,
         text: String,
     },
+    /// The deck or folder `key` moved or copied into the folder `into`
+    /// (`Modern/` for a collection's `decks/`), of its collection or another
+    /// ([`Library::transfer`]).
+    Transfer {
+        key: String,
+        #[serde(default)]
+        is_dir: bool,
+        into: String,
+        how: How,
+    },
+    /// A folder of decks made, with those it is in.
+    NewFolder { key: String },
 }
 
 impl PlayChange {
+    /// Puts `changes` in the order they are made in ([`Self::order`]).
+    pub fn in_order(changes: &mut [PlayChange]) {
+        changes.sort_by_key(PlayChange::order);
+    }
+
     /// The order changes are made in: collections, then decks taken away, then
-    /// renamed and edited, then made, so a name is free when it is wanted.
-    fn order(&self) -> usize {
+    /// renamed and edited, then moved in the answer's own order, then made, so
+    /// a name is free when it is wanted.
+    pub fn order(&self) -> usize {
         match self {
             PlayChange::NewCollection { .. } => 0,
             PlayChange::FormatSets { .. } => 1,
             PlayChange::ArchiveDeck { .. } => 2,
             PlayChange::EditDeck { .. } => 3,
-            PlayChange::NewDeck { .. } => 4,
+            // In the answer's own order.
+            PlayChange::Transfer { .. } | PlayChange::NewFolder { .. } => 4,
+            PlayChange::NewDeck { .. } => 5,
         }
     }
 }
 
-/// What became of one file, paths relative to the library with `/`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What became of one file or folder, paths relative to the library with `/`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Done {
     Created {
         file: String,
@@ -272,6 +294,21 @@ pub enum Done {
     Archived {
         file: String,
         entry: String,
+    },
+    /// A deck or folder moved or copied.
+    Transferred(Transferred),
+    /// The folder of decks `key` is there: a new one, or (`filled`) one back
+    /// from the archive with what was in it.
+    FolderMade {
+        key: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        filled: bool,
+    },
+    /// The folder `key` is gone, what was in it in the archive as `entry`.
+    FolderGone {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry: Option<String>,
     },
 }
 
@@ -294,7 +331,7 @@ impl Library {
     /// The library at `root` as it is: nothing is made, moved or recorded
     /// ([`Self::open`] does). For reading.
     pub fn at(root: &std::path::Path) -> Library {
-        Library { root: root.to_path_buf() }
+        Library { root: root.to_path_buf(), mark: None }
     }
 
     /// The path of `rel`, a deck of a collection or a collection's own file of this
@@ -346,14 +383,22 @@ impl Library {
     /// failing write stops partway is in [`Halted::done`]. What was done,
     /// in order, for [`Self::undo`].
     pub fn apply(&self, changes: &[PlayChange]) -> Result<Vec<Done>, Halted> {
-        let mut changes: Vec<&PlayChange> = changes.iter().collect();
-        changes.sort_by_key(|change| change.order());
+        let mut changes: Vec<PlayChange> = changes.to_vec();
+        PlayChange::in_order(&mut changes);
         self.check(&changes).map_err(|error| Halted { done: Vec::new(), error })?;
+        self.apply_checked(&changes, &mut Names::default())
+    }
+
+    /// [`Self::apply`] of some of an answer's changes, in the order they are
+    /// to be made ([`PlayChange::in_order`]), all of them checked before
+    /// ([`Self::check`]). `names`: what the answer did so far.
+    pub fn apply_checked(&self, changes: &[PlayChange], names: &mut Names) -> Result<Vec<Done>, Halted> {
         let mut done = Vec::new();
-        // The folders that turned out otherwise than a change calls them.
-        let mut folders = HashMap::new();
         for change in changes {
-            if let Err(error) = self.apply_one(change, &mut folders, &mut done) {
+            let before = done.len();
+            let result = self.apply_one(change, names, &mut done);
+            done[before..].iter().for_each(|done| names.follow(done));
+            if let Err(error) = result {
                 return Err(Halted { done, error });
             }
         }
@@ -361,7 +406,7 @@ impl Library {
     }
 
     /// Whether every one of `changes` can be made, nothing written.
-    fn check(&self, changes: &[&PlayChange]) -> Result<()> {
+    pub fn check(&self, changes: &[PlayChange]) -> Result<()> {
         let (sets, _) = self.sets();
         let known = |codes: &[String]| -> Result<()> {
             ensure!(!codes.is_empty(), "A format needs a set.");
@@ -404,34 +449,27 @@ impl Library {
                         self.own_file(&deck_rel(&deck_key(folder, &files::in_dir(dir, "Deck"))))?;
                     }
                 }
+                PlayChange::Transfer { .. } | PlayChange::NewFolder { .. } => {
+                    self.check_step(change, &new_collections)?
+                }
             }
         }
         Ok(())
     }
 
-    fn apply_one(
-        &self,
-        change: &PlayChange,
-        folders: &mut HashMap<String, String>,
-        done: &mut Vec<Done>,
-    ) -> Result<()> {
-        // A deck's key now, its collection's folder renamed by this answer.
-        let key_now = |folders: &HashMap<String, String>, key: &str| match split_key(key) {
-            Some((folder, stem)) => deck_key(folders.get(folder).map_or(folder, String::as_str), stem),
-            None => key.to_owned(),
-        };
+    fn apply_one(&self, change: &PlayChange, names: &mut Names, done: &mut Vec<Done>) -> Result<()> {
         match change {
             PlayChange::NewCollection { folder, name, sets } => {
                 let collection = self.add_collection(sets, name.as_deref())?;
-                folders.insert(folder.clone(), collection.folder.clone());
+                names.made(folder, &collection.folder);
                 done.push(Done::Created { file: Library::collection_rel(&collection.folder) });
             }
             PlayChange::FormatSets { folder, sets } => {
+                let folder = &names.collection(folder);
                 let texts = |folder: &str| Library::own_rels(folder).map(|file| (self.own_text(&file).ok(), file));
                 let before = texts(folder);
                 let collection = self.set_format_sets_quietly(folder, sets)?;
                 if collection.folder != *folder {
-                    folders.insert(folder.clone(), collection.folder.clone());
                     let dir = |folder: &str| format!("{COLLECTIONS_DIR}/{folder}");
                     done.push(Done::Renamed { from: dir(folder), to: dir(&collection.folder) });
                 }
@@ -442,9 +480,9 @@ impl Library {
                     }
                 }
             }
-            PlayChange::ArchiveDeck { key } => done.push(self.archive_own(&deck_rel(&key_now(folders, key)))?),
+            PlayChange::ArchiveDeck { key } => done.push(self.archive_own(&deck_rel(&names.deck(key)))?),
             PlayChange::EditDeck { key, rename, ops } => {
-                let mut key = key_now(folders, key);
+                let mut key = names.deck(key);
                 let (sets, _) = self.sets();
                 let folder = split_key(&key).map(|(folder, _)| folder.to_owned()).unwrap_or_default();
                 let codes = self.collection(&folder).map(|collection| collection.format.sets).unwrap_or_default();
@@ -474,7 +512,7 @@ impl Library {
                 }
             }
             PlayChange::NewDeck { folder, dir, name, text } => {
-                let folder = folders.get(folder).unwrap_or(folder);
+                let folder = &names.collection(folder);
                 let mut deck = DeckFile::parse(text)?;
                 deck.name = clean_name(name)?;
                 let note = deck.take_flag_note();
@@ -486,12 +524,13 @@ impl Library {
                     self.agent_note(&key, &note)?;
                 }
             }
+            PlayChange::Transfer { .. } | PlayChange::NewFolder { .. } => done.extend(self.make_step(change, names)?),
         }
         Ok(())
     }
 
     /// The library's own file `rel` into the archive.
-    fn archive_own(&self, rel: &str) -> Result<Done> {
+    pub(super) fn archive_own(&self, rel: &str) -> Result<Done> {
         self.own_file(rel)?;
         let name = match (key_of_rel(rel), collection_of_rel(rel)) {
             (Some(key), _) => self.deck_name(&key),
@@ -594,6 +633,7 @@ impl Library {
                 }
                 Ok(Done::Created { file: target })
             }
+            Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderGone { .. } => self.undo_step(done),
         }
     }
 }

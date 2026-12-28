@@ -16,7 +16,7 @@ use super::tests::{active, click, draw, library, preview, rows, search, settle, 
 
 /// Alpha's collection ALP with Burn (a bolt) and Aggro/Rush, and Both of
 /// Alpha's and Beta's sets with a deck of Beta's, Owls.
-fn two() -> (tempfile::TempDir, Library) {
+pub(super) fn two() -> (tempfile::TempDir, Library) {
     let (dir, library) = library();
     library.new_collection(&["ALP".into()], None).unwrap();
     library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
@@ -32,7 +32,7 @@ fn two() -> (tempfile::TempDir, Library) {
     (dir, library)
 }
 
-fn comment(library: &Library, key: &str, text: &str) {
+pub(super) fn comment(library: &Library, key: &str, text: &str) {
     let author = Author { login: Some("anna".into()), name: None };
     let path = library.root().join(deck_rel(key));
     reviews::write(library.root(), &path, &author, text, 1_796_558_400, Kind::Comment).unwrap();

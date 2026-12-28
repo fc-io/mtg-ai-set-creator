@@ -136,6 +136,9 @@ pub struct StoredApplied {
     pub after: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back: Option<super::Back>,
+    /// `Applied::play`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play: Option<Box<card::play::Done>>,
 }
 
 /// A past chat in the list: newest first.
@@ -239,6 +242,9 @@ pub fn verb_from(name: &str) -> &'static str {
         "Renamed" => "Renamed",
         "Archived" => "Archived",
         "Restored" => "Restored",
+        "Moved" => "Moved",
+        "Made" => "Made",
+        "Removed" => "Removed",
         _ => "Opened",
     }
 }

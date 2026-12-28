@@ -82,7 +82,9 @@ use futures::future::BoxFuture;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
     /// "Created", "Updated", "Renamed", "Archived", "Restored",
-    /// "Copied" (another card's image copied to a card's own art),
+    /// "Copied" (another card's image copied to a card's own art, or a
+    /// deck), "Moved" (a deck or folder of them), "Made" or "Removed" (a
+    /// folder of decks),
     /// "Opened" or "Generating art for".
     pub verb: &'static str,
     /// The file (for a rename, its new path).
@@ -103,6 +105,9 @@ pub struct Applied {
     /// Set while the change is undone: how to make it again (Redo). A
     /// change with it is never undone a second time.
     pub back: Option<Back>,
+    /// For a step of the Play library's own (a deck or folder moved, a
+    /// folder made), what it did, which its Undo takes back.
+    pub play: Option<Box<card::play::Done>>,
 }
 
 /// What an Undo did of one change of an answer, for its Redo
@@ -119,6 +124,9 @@ pub enum Back {
     File(String),
     /// The renamed files have their old names again.
     Moved,
+    /// A step of the Play library's own ([`Applied::play`]) taken back by
+    /// this one, which taken back makes it again.
+    Play(Box<card::play::Done>),
 }
 
 /// What a Redo did ([`Back`]).
@@ -149,7 +157,7 @@ impl std::error::Error for Stopped {}
 
 impl Applied {
     pub fn new(verb: &'static str, path: PathBuf) -> Self {
-        Self { verb, path, changes: Vec::new(), before: None, moved: Vec::new(), after: None, back: None }
+        Self { verb, path, changes: Vec::new(), before: None, moved: Vec::new(), after: None, back: None, play: None }
     }
 
     /// Where a renamed file was.

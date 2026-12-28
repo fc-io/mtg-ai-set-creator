@@ -33,11 +33,17 @@ pub(super) struct Applying {
     pub(super) left: Left,
     pub(super) done: usize,
     pub(super) total: usize,
+    /// The items that wait for the player's answer to a question of the
+    /// app's ([`super::play_asks`]).
+    pub(super) asks: Vec<usize>,
 }
 
 impl Applying {
     /// "Applying 24 of 120…".
     pub(super) fn label(&self) -> String {
+        if !self.asks.is_empty() {
+            return "Waiting for your answer to the app's question…".into();
+        }
         format!("Applying {} of {}…", self.done, self.total)
     }
 
@@ -112,15 +118,15 @@ impl AgentPanel {
         let Some(chat) = self.chat_mut(id) else { return };
         // Another answer's changes are written first.
         if chat.applying.is_some() {
-            chat.apply_queue.push(Applying { ix, left, done, total });
+            chat.apply_queue.push(Applying { ix, left, done, total, asks: Vec::new() });
             return;
         }
-        chat.applying = Some(Applying { ix, left, done, total });
+        chat.applying = Some(Applying { ix, left, done, total, asks: Vec::new() });
         self.spawn_applying(id, window, cx);
     }
 
     /// Writes chat `id`'s `applying` a batch per turn of the event loop.
-    fn spawn_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn spawn_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let id = id.to_string();
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -141,12 +147,15 @@ impl AgentPanel {
         let Some(chat) = self.chat_mut(id) else { return false };
         let Some(applying) = chat.applying.as_mut() else { return false };
         let ix = applying.ix;
+        let mut items = Vec::new();
         let (actions, count) = match &mut applying.left {
             Left::Items(batches) => {
                 let Some(batch) = batches.pop_front() else { return self.done_applying(id, window, cx) };
                 let chosen: HashSet<usize> = batch.iter().copied().collect();
                 let Some(message) = chat.messages.get_mut(ix) else { return self.done_applying(id, window, cx) };
                 let actions = review::decide(&mut message.review, &root, |i| chosen.contains(&i), false);
+                items = batch.clone();
+                items.sort();
                 (actions, batch.len())
             }
             Left::Actions(batches) => {
@@ -186,6 +195,11 @@ impl AgentPanel {
         if let Some(applying) = chat.applying.as_mut() {
             applying.done += count;
         }
+        // Part of it may wait for the player, or not have been possible.
+        if self.play_told(id, ix, &items, window, cx) {
+            return false;
+        }
+        let Some(chat) = self.chat_mut(id) else { return false };
         let left = chat.applying.as_ref().is_some_and(|applying| match &applying.left {
             Left::Items(batches) => !batches.is_empty(),
             Left::Actions(batches) => !batches.is_empty(),
@@ -200,9 +214,13 @@ impl AgentPanel {
     /// Chat `id`'s answer is written: saves the chat; writes the next
     /// answer's changes, or checks the files it wrote ([`super::repair`]),
     /// then [`Self::after_check`].
-    fn done_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn done_applying(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let root = self.root.clone();
         let mut written = None;
+        // Its list, notes and Undo came after the text it scrolled to.
+        if self.chat.is(id) {
+            self.scroll_to_bottom();
+        }
         if let Some(chat) = self.chat_mut(id) {
             written = chat.applying.take().map(|applying| applying.ix);
             super::chats::save(root.as_deref(), chat);

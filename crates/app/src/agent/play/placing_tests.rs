@@ -47,6 +47,13 @@ fn an_answer_puts_cards_in_columns_and_rows() {
             "Main Deck: row 1, column 4: 2 Runeclaw Bear",
         ]
     );
+    assert!(
+        edit.changes
+            .iter()
+            .filter(|change| change.field.contains(": "))
+            .any(|change| { super::is_spot(change.field.split_once(": ").unwrap().1) })
+    );
+    assert!(super::is_spot("column 5") && !super::is_spot("Night Owl") && !super::is_spot("column of fire"));
     written(&library, actions);
     // The owl, which wasn't placed, where a new card goes.
     let now = main(&library);

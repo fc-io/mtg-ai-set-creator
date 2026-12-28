@@ -2305,11 +2305,12 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `place_cards` | Cards of a section to the columns and rows asked for ([below](#decks)); the others keep their place |
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
+| `move_deck`, `copy_deck`, `move_folder`, `copy_folder` | A deck, or a folder of decks, to another folder or [collection](play-mode.md#deck-collections) ([below](#decks)) |
 | `archive_deck` | The deck to the [Archive](play-mode.md#deck-collections) |
 | `create_collection`, `set_format_sets` | A collection whose format is sets the library knows; all the sets of one's format |
 
-It can't delete anything for good, delete or rename a collection, move a deck
-to another collection or folder, rename a folder, change games or `sets.toml`, or touch a set: a set's
+It can't delete anything for good, delete or rename a collection, rename a
+folder, change games or `sets.toml`, or touch a set: a set's
 actions are errors here, and the workspace refuses them again before it
 writes (`Workspace::check_play_actions`).
 
@@ -2332,6 +2333,24 @@ than the next is the next, and the answer says so. A **Free** section has
 no columns, so it is left alone and the answer says that; the agent may
 offer to make it columns first. Like a sort, it is a step of the deck's own
 undo.
+
+**Moving and copying** is the sidebar's own (`card::play::Library::transfer`),
+with its rules: a name taken there gets a number ("Burn 2"), comments and
+earlier versions follow a move, and the status bar offers the sets the new
+format lacks. A folder that isn't there yet is made. Each is a step of its
+own in the history, after the answer's other changes, so a deck changed and
+moved in one answer moves changed. A line under the answer says what came
+of it ("Moved Burn to Modern as Burn 2").
+
+Out of a [shared collection](play-mode.md#sharing-a-collection) others would lose the
+deck, so the app asks **you**, with the same question as when you move it
+yourself; the agent never answers it. Until you do, the answer's list says
+"Waiting for your answer to the app's question…", what it waits for counts
+as not written, the rest of the answer and messages you send wait too, and
+Enter answers nothing (it may be meant for a message). Cancel leaves the
+deck, Copy makes a copy instead, and the line under the answer says which.
+The app closed meanwhile, nothing was moved. (`workspace/constructed/agent_run.rs`,
+`agent/panel/play_asks.rs`.)
 
 **Finding things.** An action names a deck or collection by its name (a deck
 with its folder, `Aggro/Burn`, as the request lists it, when two of a
@@ -2370,7 +2389,10 @@ step.
 **Undo** puts the files back as they were to the byte, renamed ones to
 their names, an archived deck out of the archive; a deck the answer made
 goes to the archive. A change whose deck was renamed or removed since
-stays, and the status bar says so.
+stays, and the status bar says so. A moved deck goes back with what you
+changed in it since, a copy to the archive, a folder made for them only
+while it is empty, and the sets added at the status bar's offer go too.
+Your own click on Undo or Redo is not asked about again.
 
 **The check** (`agent/play/check.rs`) is what the deck's preview says: a
 card outside the format's sets or that no set has, more than four copies,

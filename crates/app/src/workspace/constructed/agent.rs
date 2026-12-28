@@ -15,16 +15,16 @@
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
 use card::decks::{DeckFile, Part, Sort};
-use card::play::{DeckOp, Done, PlayChange, collection_of_rel, key_of_rel};
+use card::play::{DeckOp, Done, PlayChange, collection_of_rel, folder_rel, is_in, key_of_rel};
 
 use super::*;
-use crate::agent::play::written::{self, back_of, chip, done_of, redo_one};
+use crate::agent::play::written::{self, back_of, done_of, redo_one};
 use crate::agent::play::{Listed, OpenDeck, PlayContext};
-use crate::agent::{AgentAction, Applied, Redone, Stopped};
+use crate::agent::{AgentAction, Applied, Redone};
 
 /// What was done of an answer.
 #[derive(Clone, Copy, PartialEq)]
-enum Step {
+pub(super) enum Step {
     Did,
     Undone,
     Redone,
@@ -72,6 +72,7 @@ impl Workspace {
                 .map(listed)
                 .collect(),
             dirs: self.library().map(Library::deck_folders).unwrap_or_default(),
+            shared: self.library().map(PlayContext::shared_of).unwrap_or_default(),
             collection: self.active_collection(cx),
             open,
             tabs,
@@ -95,8 +96,8 @@ impl Workspace {
         Ok(())
     }
 
-    /// Carries out an answer's changes to decks and collections: every one or
-    /// none, committed as one step with `mark`. A deck it makes is shown,
+    /// Carries out an answer's changes to decks and collections, all checked
+    /// first ([`Self::run_play_changes`]), committed with `mark`. A deck it makes is shown,
     /// as New Deck shows one; a deck it changes stays where it is.
     pub(in crate::workspace) fn apply_play_batch(
         &mut self,
@@ -127,26 +128,8 @@ impl Workspace {
                 }
             }
         }
-        let (done, error) = match library.apply(&changes) {
-            Ok(done) => (done, None),
-            Err(halted) if halted.done.is_empty() => return Err(halted.error.context("nothing of it was written")),
-            Err(halted) => (halted.done, Some(halted.error)),
-        };
-        self.follow_play(&done, window, cx);
-        self.step_sorts(&library, &done, Step::Did);
-        let root = library.root().to_path_buf();
-        let applied: Vec<Applied> = done.iter().map(|done| chip(&root, done)).collect();
-        self.show_made(&done, window, cx);
-        // None for a note alone, which changes only a deck's thread: the
-        // library then says so itself.
-        let message = history::describe_reply(&applied, &root);
-        self.commit_history_as(message, Some(mark.clone()), cx);
-        self.reviews_changed(cx);
-        cx.notify();
-        match error {
-            None => Ok(applied),
-            Some(error) => Err(anyhow::Error::new(Stopped { applied, error })),
-        }
+        library.check(&changes).map_err(|err| err.context("nothing of it was written"))?;
+        self.run_play_changes(changes, mark, window, cx)
     }
 
     /// Saves what the open decks and collections `changes` touch wait to
@@ -160,7 +143,9 @@ impl Workspace {
         let touches = |change: &PlayChange, key: &str| match change {
             PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } => own == key,
             PlayChange::FormatSets { folder, .. } => in_folder(key, folder),
-            PlayChange::NewDeck { .. } | PlayChange::NewCollection { .. } => false,
+            PlayChange::Transfer { key: own, is_dir: false, .. } => own == key,
+            PlayChange::Transfer { key: own, is_dir: true, .. } => is_in(key, own),
+            PlayChange::NewDeck { .. } | PlayChange::NewCollection { .. } | PlayChange::NewFolder { .. } => false,
         };
         for tab in self.all_items().filter_map(TabItem::as_card).cloned().collect::<Vec<_>>() {
             let path = tab.read(cx).path().to_path_buf();
@@ -182,7 +167,9 @@ impl Workspace {
                 continue;
             }
             for change in changes.iter_mut() {
-                if let PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } = change
+                if let PlayChange::EditDeck { key: own, .. }
+                | PlayChange::ArchiveDeck { key: own }
+                | PlayChange::Transfer { key: own, is_dir: false, .. } = change
                     && *own == key
                 {
                     own.clone_from(&now);
@@ -231,7 +218,7 @@ impl Workspace {
     /// Undoing the answer takes that step back while it is the last, and
     /// redoing it makes the step again, as ⌘Z and ⌘⇧Z do. Any other change
     /// of an answer's ends the deck's steps (`card::steps`).
-    fn step_sorts(&mut self, library: &Library, done: &[Done], how: Step) {
+    pub(super) fn step_sorts(&mut self, library: &Library, done: &[Done], how: Step) {
         let Some(constructed) = self.constructed.as_mut() else { return };
         for done in done {
             let Done::Updated { file, before } = done else { continue };
@@ -265,7 +252,7 @@ impl Workspace {
     }
 
     /// The tabs, previews and tree after `done` was written.
-    fn follow_play(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn follow_play(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
         for done in done {
             match done {
                 Done::Created { file } => {
@@ -291,6 +278,12 @@ impl Workspace {
                         self.collection_written(&folder(from), &folder(to), window, cx);
                     }
                 },
+                Done::Transferred(done) => self.transferred(done, cx),
+                Done::FolderMade { key, .. } => {
+                    self.open_folders_of(key);
+                    self.expanded.insert(self.root(cx).join(folder_rel(key)));
+                }
+                Done::FolderGone { key, .. } => self.folder_closed(key, window, cx),
                 Done::Archived { file, .. } => {
                     let Some(path) = self.library().map(|library| library.root().join(file)) else { continue };
                     self.close_path(&path, window, cx);
@@ -304,7 +297,7 @@ impl Workspace {
     }
 
     /// Shows the first deck `done` made, else the first format's cards.
-    fn show_made(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_made(&mut self, done: &[Done], window: &mut Window, cx: &mut Context<Self>) {
         let files = done.iter().filter_map(|done| match done {
             Done::Created { file } => Some(file.as_str()),
             _ => None,
@@ -331,9 +324,15 @@ impl Workspace {
         let (mut undone, mut left) = (Vec::new(), Vec::new());
         for chip in applied.iter_mut().rev().filter(|chip| chip.back.is_none()) {
             let Some(done) = done_of(library.root(), chip) else { continue };
+            // Its collection may have got sets for it, and with them a name.
+            let (done, sets) = self.with_added_sets(done);
             let (did, why) = library.undo(std::slice::from_ref(&done));
             left.extend(why);
             for did in did {
+                let did = match (&sets, chip.play.as_deref()) {
+                    (Some(sets), Some(first)) => self.sets_back(did, first, sets, window, cx),
+                    _ => did,
+                };
                 chip.back = back_of(library.root(), chip, &did);
                 undone.push(did);
             }

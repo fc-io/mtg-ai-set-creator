@@ -84,7 +84,21 @@ pub fn problems(n: usize) -> String {
 /// first change (`None`: created), in order.
 pub fn written(applied: &[Applied]) -> Vec<(PathBuf, Option<String>)> {
     let mut out: Vec<(PathBuf, Option<String>)> = Vec::new();
-    for chip in applied.iter().filter(|chip| matches!(chip.verb, "Created" | "Updated")) {
+    for chip in applied {
+        // A deck moved after it was changed is checked where it is.
+        if chip.verb == "Moved" {
+            let moved = |path: &Path| {
+                let (from, to) = chip.moved.first()?;
+                path.strip_prefix(from).ok().map(|rest| match rest.as_os_str().is_empty() {
+                    true => to.clone(),
+                    false => to.join(rest),
+                })
+            };
+            out.iter_mut().for_each(|(path, _)| *path = moved(path).unwrap_or_else(|| path.clone()));
+        }
+        if !matches!(chip.verb, "Created" | "Updated") {
+            continue;
+        }
         let before = if chip.verb == "Created" { None } else { chip.before.clone() };
         match out.iter_mut().find(|(path, _)| *path == chip.path) {
             // Made by this answer: it had no text before.

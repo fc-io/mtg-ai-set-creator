@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use super::PlayContext;
-use crate::agent::{AgentContext, AgentReply, actions, check};
+use crate::agent::{AgentAction, AgentContext, AgentReply, actions, check};
 
 const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • create a deck named Burn with 4 Shock, 20 Mountain\n\
@@ -15,6 +15,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • rename it to Fire / duplicate it as Fire copy / archive it / notes: Curve out.\n\
 • sort by mana value / sort the sideboard by color / sortera efter mana\n\
 • put Shock in column 3 / lands on the second row / creatures left, spells right / lägg Shock i kolumn 3\n\
+• move it to Modern / copy it to the folder Aggro / flytta mappen Aggro till Modern\n\
 • flag it: Too slow? / clear the flag\n\
 • several at once, separated by ;";
 
@@ -29,7 +30,11 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
         false => message
             .split(';')
             .map(str::trim)
-            .filter_map(|part| super::placing::request(play, part).or_else(|| action(part)))
+            .filter_map(|part| {
+                super::placing::request(play, part)
+                    .or_else(|| super::moving::request(play, part))
+                    .or_else(|| action(part))
+            })
             .collect(),
     };
     if actions.is_empty() {
@@ -51,6 +56,14 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
         && let Some(said) = reply.text.strip_prefix("Done.\n\n")
     {
         reply.text = said.to_owned();
+    }
+    // Nothing is done that the player is still to be asked about.
+    let asks =
+        |action: &AgentAction| matches!(action, AgentAction::Play(edit) if super::moving::asks(play, &edit.change));
+    if reply.actions.iter().any(asks)
+        && let Some(rest) = reply.text.strip_prefix("Done.")
+    {
+        reply.text = format!("The move waits for your answer to the app's question.{rest}");
     }
     reply
 }

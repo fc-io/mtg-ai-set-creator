@@ -67,6 +67,7 @@ fn store(root: &Path, message: &Message) -> StoredMessage {
                 moved: applied.moved.iter().map(|(from, to)| (relative(root, from), relative(root, to))).collect(),
                 after: applied.after.clone(),
                 back: applied.back.clone(),
+                play: applied.play.clone(),
             })
             .collect(),
         undone: message.undone,
@@ -99,6 +100,7 @@ fn unstore(root: &Path, stored: StoredMessage) -> Message {
             moved: applied.moved.into_iter().map(|(from, to)| (root.join(from), root.join(to))).collect(),
             after: applied.after,
             back: applied.back,
+            play: applied.play,
         })
         .collect();
     message

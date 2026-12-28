@@ -60,6 +60,7 @@ mod reviews;
 mod set_files;
 mod sets;
 mod share;
+mod steps;
 mod transfer;
 
 use std::path::{Path, PathBuf};
@@ -89,6 +90,7 @@ pub use repos::{Busy, busy, place};
 pub use reviews::{deck_of_comment, thread_folder};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};
 pub use sets::{Candidate, KnownSet, Registered, SETS_FILE, Sets, Suggestion};
+pub use steps::Names;
 pub use transfer::{How, Transferred};
 
 /// One commit at a time in this process: the UI may commit from several
@@ -104,6 +106,8 @@ fn commit_lock() -> std::sync::MutexGuard<'static, ()> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Library {
     root: PathBuf,
+    /// Whose steps it records ([`Library::marked`]).
+    mark: Option<AgentMark>,
 }
 
 impl Library {
@@ -114,7 +118,7 @@ impl Library {
         for dir in [root.to_path_buf(), root.join(COLLECTIONS_DIR), root.join(crate::game::store::DIR)] {
             std::fs::create_dir_all(&dir).with_context(|| format!("Can't make {}", dir.display()))?;
         }
-        let library = Library { root: root.to_path_buf() };
+        let library = Library { root: root.to_path_buf(), mark: None };
         let sets = root.join(SETS_FILE);
         let new = sets.symlink_metadata().is_err();
         if new {
@@ -250,7 +254,17 @@ impl Library {
     /// undo or fail the action: its files stay pending for the next
     /// [`Self::commit`].
     fn record(&self, message: &str, files: &[String]) {
-        if let Err(err) = self.commit_only(message, files, None) {
+        self.record_as(message, files, self.mark.as_ref());
+    }
+
+    /// [`Self::record`] of what was there before an action, so that the
+    /// action alone is the next version: never as an agent's.
+    fn record_before(&self, message: &str, files: &[String]) {
+        self.record_as(message, files, None);
+    }
+
+    fn record_as(&self, message: &str, files: &[String], agent: Option<&AgentMark>) {
+        if let Err(err) = self.commit_only(message, files, agent) {
             eprintln!("mtg-ai-set-creator: Play library history ({message}): {err:#}");
         }
     }

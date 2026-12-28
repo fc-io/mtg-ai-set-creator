@@ -6,7 +6,7 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result, ensure};
 use card::decks::DeckFile;
-use card::play::{Done, Library};
+use card::play::{Done, How, Library, deck_rel, folder_rel};
 
 use super::desk;
 use crate::agent::{Applied, Back};
@@ -27,6 +27,25 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
             let mut chip = Applied::new("Renamed", at(to));
             chip.moved = vec![(at(from), at(to))];
             chip
+        }
+        Done::Transferred(did) => {
+            let rel = |key: &str| match did.is_dir {
+                true => folder_rel(key),
+                false => deck_rel(key),
+            };
+            let mut chip = Applied::new(if did.how == How::Move { "Moved" } else { "Copied" }, at(&rel(&did.to)));
+            if did.how == How::Move {
+                chip.moved = vec![(at(&rel(&did.from)), at(&rel(&did.to)))];
+            }
+            chip.changes = did.renamed.iter().map(|(_, now)| format!("now called {now}")).collect();
+            chip.play = Some(Box::new(done.clone()));
+            chip
+        }
+        Done::FolderMade { key, .. } => {
+            Applied { play: Some(Box::new(done.clone())), ..Applied::new("Made", at(&folder_rel(key))) }
+        }
+        Done::FolderGone { key, .. } => {
+            Applied { play: Some(Box::new(done.clone())), ..Applied::new("Removed", at(&folder_rel(key))) }
         }
         // Its entry's folder in the archive, for Undo.
         Done::Archived { file, entry } => {
@@ -57,6 +76,9 @@ fn changed(before: &str, after: &str) -> Vec<String> {
 /// library at `root`.
 pub fn done_of(root: &Path, chip: &Applied) -> Option<Done> {
     let rel = |path: &Path| card::paths::try_rel(root, path);
+    if let Some(done) = &chip.play {
+        return Some((**done).clone());
+    }
     let file = rel(&chip.path)?;
     Some(match chip.verb {
         "Created" => Done::Created { file },
@@ -72,6 +94,9 @@ pub fn done_of(root: &Path, chip: &Applied) -> Option<Done> {
 
 /// How to make `chip`'s change again after `did` undid it.
 pub fn back_of(root: &Path, chip: &Applied, did: &Done) -> Option<Back> {
+    if chip.play.is_some() {
+        return Some(Back::Play(Box::new(did.clone())));
+    }
     match did {
         Done::Updated { before: now, .. } => match chip.before.as_ref() == Some(now) {
             // Put back by hand already (⌘Z in the deck): the answer's own.
@@ -81,6 +106,7 @@ pub fn back_of(root: &Path, chip: &Applied, did: &Done) -> Option<Back> {
         Done::Renamed { .. } => Some(Back::Moved),
         Done::Archived { entry, .. } => Some(Back::Entry(entry.clone())),
         // Only at its own place: beside another deck it is another one.
+        Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderGone { .. } => None,
         Done::Created { file } => {
             let path = root.join(file);
             (path == chip.path).then(|| std::fs::read_to_string(path).ok().map(Back::File)).flatten()
@@ -103,6 +129,7 @@ pub fn redo_one(library: &Library, chip: &Applied, back: &Back) -> Result<Option
     let now = std::fs::read_to_string(&chip.path).ok();
     let changed = "it changed since the undo";
     let turned = match back {
+        Back::Play(done) => (**done).clone(),
         Back::Text(text) => {
             let now = now.context("it isn't there any more")?;
             if same(&now, text) {

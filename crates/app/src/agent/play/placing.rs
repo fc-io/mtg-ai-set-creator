@@ -88,6 +88,16 @@ impl Section {
     }
 }
 
+/// Whether `spot`, of a line in the list of changes, is a place as
+/// [`Section::changes`] says it: "column 3", "row 2, column 1".
+pub fn is_spot(spot: &str) -> bool {
+    let column = match spot.strip_prefix("row ").and_then(|rest| rest.split_once(", ")) {
+        Some((row, column)) if row.parse::<usize>().is_ok() => column,
+        _ => spot,
+    };
+    column.strip_prefix("column ").is_some_and(|n| n.parse::<usize>().is_ok())
+}
+
 /// Which cards each column of the open deck's sections has, for a request:
 /// the sections with cards that have columns. A card whose copies lie apart
 /// has how many there are in each.

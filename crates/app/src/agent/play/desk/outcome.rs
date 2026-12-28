@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use card::decks::{DeckFile, Part, Slot, Sort, basic_name};
+use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, in_dir};
 use card::play::{Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel, folder_for};
 
 use super::{DeckDraft, Desk};
@@ -62,11 +62,12 @@ impl Desk<'_> {
             let pool = self.pool(&folder, &deck);
             out.push(finished(&self.library, &self.decks[at], &pool, folders.get(&folder).unwrap_or(&folder)));
         }
+        out.append(&mut self.steps);
         out
     }
 }
 
-fn change(field: impl Into<String>, before: Option<String>, after: Option<String>) -> FieldChange {
+pub(super) fn change(field: impl Into<String>, before: Option<String>, after: Option<String>) -> FieldChange {
     FieldChange { field: field.into(), before, after }
 }
 
@@ -95,7 +96,10 @@ fn finished(library: &Library, draft: &DeckDraft, pool: &Pool, folder: &str) -> 
         Some(_) => {
             let renamed = old.name != deck.name;
             let own = card::play::split_key(&draft.key).map_or(draft.key.as_str(), |(_, stem)| stem);
-            let stem = if renamed { stem(Some(own)) } else { own.to_owned() };
+            let stem = match renamed {
+                true => stem(Some(own)),
+                false => in_dir(&draft.dir, base_of(own)),
+            };
             PlayEdit {
                 file: deck_rel(&deck_key(folder, &stem)),
                 change: PlayChange::EditDeck {

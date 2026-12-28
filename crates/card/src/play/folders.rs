@@ -210,7 +210,7 @@ impl Library {
         self.own_file(&deck_rel(from))?;
         self.own_file(&deck_rel(&to))?;
         // As it was before, so that the move alone is its next version.
-        self.record(&format!("Save deck {}", self.deck_name(from)), &[deck_rel(from)]);
+        self.record_before(&format!("Save deck {}", self.deck_name(from)), &[deck_rel(from)]);
         let moves = self.move_deck_files(from, &to).with_context(|| format!("Can't move {}", deck_rel(from)))?;
         self.record_move(&message, &moves);
         Ok(Some(Moved { from: from.to_owned(), to }))
@@ -239,7 +239,7 @@ impl Library {
             };
             let before = self.files_in(from)?;
             ensure!(before.iter().all(fits), "{} would be too many folders deep", shown(from));
-            self.record(&format!("Save the decks in {}", shown(from)), &before);
+            self.record_before(&format!("Save the decks in {}", shown(from)), &before);
             let mut collections: Vec<&str> = [from, to].iter().filter_map(|key| Some(split_key(key)?.0)).collect();
             collections.dedup();
             let threads = self.threads(&collections);

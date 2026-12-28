@@ -123,6 +123,7 @@ impl AgentPanel {
             ReviewStatus::Pending => Some("not written"),
             ReviewStatus::Accepted if undone => Some("↶ undone"),
             ReviewStatus::Accepted => None,
+            ReviewStatus::Rejected if item.kind == ReviewKind::Deck => Some("✕ cancelled"),
             ReviewStatus::Rejected => Some("✕ rejected"),
         };
         let dim = item.status != ReviewStatus::Accepted || undone;
@@ -212,7 +213,22 @@ fn deck_detail(item: &ReviewItem, what: &str) -> String {
             None => format!("{} {after}", part.title()),
         })
     });
-    std::iter::once(what.to_string()).chain(sizes).collect::<Vec<_>>().join(" · ")
+    // Moved: "ALP → Old in Both".
+    let place = item.changes.iter().find(|change| change.field == crate::agent::play::PLACE).map(|change| {
+        let after = change.after.as_deref().unwrap_or_default();
+        change.before.as_ref().map_or(after.to_owned(), |before| format!("{before} → {after}"))
+    });
+    // Cards put in columns and rows: "column 5", "3 places".
+    let spots: Vec<&str> = (item.changes.iter())
+        .filter_map(|change| change.field.split_once(": ").map(|(_, spot)| spot))
+        .filter(|spot| crate::agent::play::placing::is_spot(spot))
+        .collect();
+    let spots = match spots.as_slice() {
+        [] => None,
+        [one] => Some(one.to_string()),
+        many => Some(format!("{} places", many.len())),
+    };
+    std::iter::once(what.to_string()).chain(place).chain(spots).chain(sizes).collect::<Vec<_>>().join(" · ")
 }
 
 /// A row's name as a link to `rel`: the link color, underlined on

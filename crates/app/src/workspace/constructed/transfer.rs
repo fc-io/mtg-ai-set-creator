@@ -8,6 +8,7 @@
 use anyhow::{Context as _, Result, ensure};
 use card::play::{How, Moved, Transferred, folder_of, folder_rel, is_in};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::prelude::FluentBuilder as _;
 use serde::{Deserialize, Serialize};
 
 use super::*;
@@ -15,13 +16,15 @@ use crate::theme;
 
 /// The last move or copy, for Undo.
 pub(super) struct LastTransfer {
-    done: Transferred,
+    pub(super) done: Transferred,
+    /// As it was done, whatever the collections are called since.
+    pub(super) first: Transferred,
     /// What was said of it: the status bar offers its buttons beside that.
     notice: SharedString,
     /// The sets its decks name that the format they came to doesn't have.
     missing: Vec<String>,
     /// That format's sets before it got those.
-    sets_before: Option<Vec<String>>,
+    pub(super) sets_before: Option<Vec<String>>,
 }
 
 impl LastTransfer {
@@ -39,11 +42,13 @@ impl LastTransfer {
 
 /// A move out of a shared collection, waiting for its answer.
 pub(super) struct Leaving {
-    key: String,
-    is_dir: bool,
-    into: String,
-    decks: usize,
-    focus: FocusHandle,
+    pub(super) key: String,
+    pub(super) is_dir: bool,
+    pub(super) into: String,
+    pub(super) decks: usize,
+    pub(super) focus: FocusHandle,
+    /// The agent's answer has the move ([`super::agent_run`]).
+    pub(super) for_agent: bool,
 }
 
 /// A row copied with `⌘C`, on the clipboard beside its name.
@@ -124,7 +129,7 @@ impl Workspace {
         }
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let leaving = Leaving { key: key.to_owned(), is_dir, into: into.to_owned(), decks, focus };
+        let leaving = Leaving { key: key.to_owned(), is_dir, into: into.to_owned(), decks, focus, for_agent: false };
         if let Some(constructed) = self.constructed.as_mut() {
             constructed.leaving = Some(leaving);
         }
@@ -154,17 +159,24 @@ impl Workspace {
     /// The question answered: moved, copied, or neither.
     fn answer_leaving(&mut self, how: Option<How>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asked) = self.constructed.as_mut().and_then(|c| c.leaving.take()) else { return };
+        if asked.for_agent {
+            // Back to the chat it came from.
+            self.agent.update(cx, |agent, cx| agent.focus(window, cx));
+            return self.answered_for_agent(how, window, cx);
+        }
         self.tree_focus.focus(window, cx);
         let result = match how {
             Some(how) => self.transfer_now(&asked.key, asked.is_dir, &asked.into, how, cx),
             None => Ok(()),
         };
         self.say_error(result, cx);
+        self.ask_for_agent(window, cx);
     }
 
     pub(in crate::workspace) fn render_leaving(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let [title, what, instead] = self.leaving_words()?;
-        let focus = self.constructed.as_ref()?.leaving.as_ref()?.focus.clone();
+        let leaving = self.constructed.as_ref()?.leaving.as_ref()?;
+        let (focus, for_agent) = (leaving.focus.clone(), leaving.for_agent);
         let colors = theme::colors(cx);
         let button = |id: &'static str, label: &'static str, how: Option<How>, primary: bool| {
             div()
@@ -188,7 +200,11 @@ impl Workspace {
             .p_4()
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(title))
             .child(div().child(what))
-            .child(div().text_color(colors.text_muted).child(instead));
+            .child(div().text_color(colors.text_muted).child(instead))
+            .children(for_agent.then(|| {
+                let asks = "The agent asked for this move. It can't answer for you, and waits.";
+                div().text_color(colors.text_muted).child(asks)
+            }));
         let buttons = div()
             .flex()
             .justify_end()
@@ -202,9 +218,11 @@ impl Workspace {
             .child(button("leaving-copy", "Copy", Some(How::Copy), true));
         let dialog = div()
             .track_focus(&focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 let how = match event.keystroke.key.as_str() {
-                    "enter" => Some(How::Copy),
+                    // The agent's comes unasked: an Enter may be meant for
+                    // something else.
+                    "enter" if !for_agent => Some(How::Copy),
                     "escape" => None,
                     _ => return,
                 };
@@ -234,17 +252,24 @@ impl Workspace {
             .pt(px(80.))
             .bg(hsla(0., 0., 0., 0.35))
             .occlude()
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.answer_leaving(None, window, cx)))
+            .when(!for_agent, |el| {
+                el.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| this.answer_leaving(None, window, cx)),
+                )
+            })
             .child(dialog);
-        Some(backdrop.into_any_element())
+        // Over the strips that resize the side panels, which are deferred too:
+        // one lay over its buttons with the agent panel open.
+        Some(deferred(backdrop).with_priority(2).into_any_element())
     }
 
-    fn row_name(&self, key: &str, is_dir: bool) -> String {
+    pub(super) fn row_name(&self, key: &str, is_dir: bool) -> String {
         if is_dir { format!("{}/", card::decks::base_of(key)) } else { self.deck_name(key) }
     }
 
     /// What a folder is called: "Aggro/Red in Modern", "Modern".
-    fn folder_name(&self, key: &str) -> String {
+    pub(super) fn folder_name(&self, key: &str) -> String {
         let (collection, dir) = split_key(key).unwrap_or((key, ""));
         let collection = self.collection(collection).map_or(collection, |collection| &collection.name);
         if dir.is_empty() { collection.to_owned() } else { format!("{dir} in {collection}") }
@@ -252,11 +277,27 @@ impl Workspace {
 
     fn transfer_now(&mut self, key: &str, is_dir: bool, into: &str, how: How, cx: &mut Context<Self>) -> Result<()> {
         let library = self.library().cloned().context("There is no Play library.")?;
+        self.transfer_with(&library, key, is_dir, into, how, cx).map(drop)
+    }
+
+    /// Moves or copies the deck or folder `key` into the folder `into`,
+    /// recorded as `library` does; the tabs, the tree and the status bar's
+    /// offers follow. What it did and what to say of it; `None` when it is
+    /// there already.
+    pub(super) fn transfer_with(
+        &mut self,
+        library: &Library,
+        key: &str,
+        is_dir: bool,
+        into: &str,
+        how: How,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<(Transferred, String)>> {
         self.save_rows(key, is_dir, cx);
         let name = self.row_name(key, is_dir);
         let done = match library.transfer(key, is_dir, into, how) {
             Ok(Some(done)) => done,
-            Ok(None) => return Ok(()),
+            Ok(None) => return Ok(None),
             Err(err) => {
                 // It may be in both by now.
                 self.library_edited(cx);
@@ -284,8 +325,20 @@ impl Workspace {
                 notice.push_str(&format!(", with its {comments}"));
             }
         }
-        self.say_transfer(notice, LastTransfer { done, notice: "".into(), missing, sets_before: None }, cx);
-        Ok(())
+        let mut said = format!("{}.", notice.trim_end_matches('.'));
+        if !missing.is_empty() {
+            let (place, sets) = (self.folder_name(&deck_key(there, "")), missing.join(", "));
+            said.push_str(&format!(
+                " The format of {place} lacks sets its cards are from ({sets}): the status bar offers to add them."
+            ));
+        }
+        let first = done.clone();
+        self.say_transfer(
+            notice,
+            LastTransfer { done, first: first.clone(), notice: "".into(), missing, sets_before: None },
+            cx,
+        );
+        Ok(Some((first, said)))
     }
 
     fn say_transfer(&mut self, notice: String, last: LastTransfer, cx: &mut Context<Self>) {
@@ -306,7 +359,7 @@ impl Workspace {
     }
 
     /// The tabs and the tree follow what was `done`; its row is selected.
-    fn transferred(&mut self, done: &Transferred, cx: &mut Context<Self>) {
+    pub(super) fn transferred(&mut self, done: &Transferred, cx: &mut Context<Self>) {
         self.open_folders_of(&done.to);
         match (done.how, done.is_dir) {
             (How::Move, true) => self.folder_moved(&Moved { from: done.from.clone(), to: done.to.clone() }, cx),
