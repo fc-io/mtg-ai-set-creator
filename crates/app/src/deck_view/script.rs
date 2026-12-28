@@ -12,6 +12,8 @@
 //!   `deck:sort=main:free`;
 //! - `deck:place=main:0:0>main:5:0` (area, column and position, to where),
 //!   `deck:free=main:<n>@<x>/<y>` (the nth card of a free area to x, y);
+//! - `deck:paste=20_Island/4_Shock` (a deck list), `deck:split=main:3` (Split
+//!   into Piles, of that column);
 //! - `deck:hover=main:<column>:<position>`;
 //! - `deck:hand`, `deck:notes=<text>` (`_` for spaces), `deck:play` (Play
 //!   This Deck);
@@ -75,7 +77,7 @@ impl DeckView {
             "copies" => {
                 let (key, n) = arg.rsplit_once(':').context("Write key:count.")?;
                 let (key, n) = (self.find_key(key)?, n.parse::<u32>()?);
-                self.edit(cx, |deck, _| {
+                self.edit_added(cx, |deck, _| {
                     deck.set_count(Part::Main, &key, n);
                     Ok(())
                 })
@@ -83,7 +85,7 @@ impl DeckView {
             "basics" | "sidebasics" => {
                 let counts: Vec<u32> = arg.split(['/', ',']).map(|n| n.trim().parse().unwrap_or(0)).collect();
                 let counts: [u32; 5] = counts.try_into().map_err(|_| anyhow!("Write five counts, WUBRG."))?;
-                self.edit(cx, |deck, _| {
+                self.edit_added(cx, |deck, _| {
                     match name {
                         "basics" => deck.basics = card::decks::Basics::from_counts(counts),
                         _ => deck.side_basics = card::decks::Basics::from_counts(counts),
@@ -133,6 +135,18 @@ impl DeckView {
                 let nth = places[..n].iter().filter(|(s, ..)| *s == slot).count();
                 let at = (x.parse::<f32>()?, y.parse::<f32>()?);
                 self.edit(cx, |deck, cards| deck.place_free(Some(area), (&slot, nth), area, at, cards))
+            }
+            // `paste=20_Island/4_Shock`: a deck list pasted.
+            "paste" => {
+                let text = arg.replace('/', "\n").replace('_', " ");
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                self.paste(cx);
+                Ok(())
+            }
+            // `split=main:3`: Split into Piles, of that column.
+            "split" => {
+                let (area, column) = arg.split_once(':').context("Write area:column.")?;
+                deck_sections::Sections::split_column(self, part(area)?, column.parse()?, cx)
             }
             // `view=main:-200/0/0.5`: panned by that many points, zoomed.
             "view" => {
@@ -264,7 +278,7 @@ impl DeckView {
         let wanted = size * 3 / 5 / 4;
         let keys: Vec<String> =
             spells.iter().filter(|(_, colors)| fits(colors)).take(wanted).map(|(k, _)| k.clone()).collect();
-        self.edit(cx, |deck, cards| {
+        self.edit_added(cx, |deck, cards| {
             for key in &keys {
                 deck.set_count(Part::Main, key, 4);
             }

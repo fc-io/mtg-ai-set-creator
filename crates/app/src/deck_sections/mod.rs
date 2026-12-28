@@ -4,10 +4,10 @@
 //! section is a panel with a top row ([`header`]: its title, count and
 //! Sort dropdown, the main deck's land icons ([`lands`]) and Suggest
 //! Lands), and rows of columns of overlapping cards ([`columns`])
-//! (each card's title shows, the last one whole), or (**Free**) cards
-//! placed anywhere ([`free`]). Every copy of a card is a card of its own,
-//! its copies lying together until one is dragged away; in a tall column
-//! copies on copies show less. A card is dragged up or down a column, to
+//! (each card's title shows, a copy's too, the last one whole), or
+//! (**Free**) cards placed anywhere ([`free`]). Every copy of a card is a
+//! card of its own; what the program adds lies in piles
+//! (`card::deck_piles`). A card is dragged up or down a column, to
 //! another column, under a column's last card, to any of the empty columns
 //! that fill a section, anywhere in a free section, or to another section; a double-click
 //! moves it across; under the pointer it has − and +; right-click has its
@@ -254,6 +254,9 @@ pub(crate) trait Sections: Render + Sized {
         cx: &mut Context<Self>,
     ) -> AnyElement;
     fn sort_section(&mut self, part: Self::Part, sort: Sort, cx: &mut Context<Self>) -> Result<()>;
+    /// Split into Piles: what column `column` has over a pile of a card goes
+    /// in piles of its own.
+    fn split_column(&mut self, part: Self::Part, column: usize, cx: &mut Context<Self>) -> Result<()>;
     /// The stack of added basic lands of kind `index`, in WUBRG order.
     fn basic(index: usize) -> Self::Slot;
     /// The basic lands' names, and how many of each are added to the main

@@ -12,11 +12,13 @@ use super::select::note_tiles;
 use super::{At, Drag, Nth, Place, Sections, done, select, tile};
 use crate::{theme, ui::note, zoom::pt};
 use card::deck_columns::Sort;
+use card::deck_piles::splits;
 use card::deck_rows::{Cell, MAX_PER_ROW, MAX_ROWS, starts, wrapped};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
+use std::ops::Range;
 
 /// Between columns, and between rows, in points at 100%.
 pub(crate) const GAP: f32 = 8.;
@@ -31,25 +33,6 @@ const PARTLY: f32 = 0.4;
 const SPARE: (f32, f32) = (0.6, 0.3);
 /// How clear the empty places' outline is with nothing dragged.
 const FAINT: f32 = 0.8;
-
-/// A column's covered cards take up to this many names' lines before
-/// copies of the card above start to show less.
-const FULL_LINES: f32 = 10.;
-/// The least a copy under another of the same card shows, in points at
-/// 100%: a column taller than that makes just grows.
-const LEAST_STRIP: f32 = 6.;
-
-/// How much each of a column's covered cards shows (all but the last,
-/// which shows whole): `line`, its name's line, and in a tall column less
-/// of a card lying on another copy of it. A name is never cut.
-fn strips<S: PartialEq>(column: &[S], line: f32, zoom: f32) -> Vec<f32> {
-    let covered = column.len().saturating_sub(1);
-    let again = |i: usize| i > 0 && column[i] == column[i - 1];
-    let copies = (0..covered).filter(|&i| again(i)).count();
-    let room = FULL_LINES * line - (covered - copies) as f32 * line;
-    let copy = (room / copies.max(1) as f32).clamp((LEAST_STRIP * zoom).min(line), line);
-    (0..covered).map(|i| if again(i) { copy } else { line }).collect()
-}
 
 /// How many columns `width` wide fit in `room`.
 pub(crate) fn fitting(room: f32, width: f32, zoom: f32) -> usize {
@@ -102,12 +85,40 @@ fn empty(zone: Stateful<Div>, cx: &App) -> Stateful<Div> {
     }
 }
 
+/// The columns side by side that go on under one heading, column `c` among
+/// them: a sorted section's lands in piles.
+fn under_one(columns: &[(Option<String>, usize)], c: usize) -> Range<usize> {
+    let name = &columns[c].0;
+    let same = |(other, _): &&(Option<String>, usize)| name.is_some() && other == name;
+    let before = columns[..c].iter().rev().take_while(same).count();
+    let after = columns[c + 1..].iter().take_while(same).count();
+    c - before..c + after + 1
+}
+
+/// What each column's heading says, `columns` being their names and counts:
+/// both. One heading over several has the count of them all over the first,
+/// and only the name where a row begins.
+fn headings(columns: &[(Option<String>, usize)], begins: impl Fn(usize) -> bool) -> Vec<String> {
+    let label = |(c, (name, count)): (usize, &(Option<String>, usize))| {
+        let Some(name) = name else { return count.to_string() };
+        let all = under_one(columns, c);
+        match (all.start == c, begins(c)) {
+            (true, _) => format!("{name}  ·  {}", columns[all].iter().map(|(_, n)| n).sum::<usize>()),
+            (false, true) => name.clone(),
+            (false, false) => String::new(),
+        }
+    };
+    columns.iter().enumerate().map(label).collect()
+}
+
 /// A column's heading and count; right-click has Select Column, `place`
-/// being its first copy among the section's and how many it has.
+/// being its first copy among the section's and how many it has (all the
+/// columns' under one heading), and Split
+/// into Piles when it has more of a card than a pile (`splits`).
 fn column_label<V: Sections>(
     id: SharedString,
     (part, column, place): (V::Part, usize, (usize, usize)),
-    label: String,
+    (label, splits): (String, bool),
     zoom: f32,
     cx: &mut Context<V>,
 ) -> AnyElement {
@@ -119,7 +130,15 @@ fn column_label<V: Sections>(
             select::select_column(v, part, place, cx);
             Ok(())
         });
-        menu.item(PopupMenuItem::new("Select Column").on_click(choose))
+        let menu = menu.item(PopupMenuItem::new("Select Column").on_click(choose));
+        if !splits {
+            return menu;
+        }
+        let split = select::act(&this, move |v, cx| {
+            v.acting();
+            v.split_column(part, column, cx)
+        });
+        menu.item(PopupMenuItem::new("Split into Piles").on_click(split))
     });
     heading.into_any_element()
 }
@@ -152,15 +171,19 @@ pub(crate) fn columns<V: Sections>(
         all if nths[c][i] + 1 == all => v.held(part, &columns[c][i]).saturating_sub(all),
         _ => 0,
     };
-    let strips: Vec<Vec<f32>> = columns.iter().map(|col| strips(col, line, zoom)).collect();
     let high = |c: usize| {
         let more = (0..columns[c].len()).filter(|&i| left(c, i) > 0).count() as f32 * MORE * zoom;
-        heading + strips[c].iter().sum::<f32>() + full + more + line * 0.75
+        heading + columns[c].len().saturating_sub(1) as f32 * line + full + more + line * 0.75
     };
 
     // The rows, and an empty one under the last.
     let per_row = fitting(room, width, zoom);
     let lines = rows.cloned().unwrap_or_else(|| wrapped(columns.len(), per_row));
+    let count = |c: usize| (0..columns[c].len()).map(|i| 1 + left(c, i)).sum::<usize>();
+    let named = |(c, col): (usize, &Vec<V::Slot>)| (col.first().and_then(|first| v.heading(sort, first)), count(c));
+    let begins: Vec<usize> = starts(&lines).collect();
+    let named: Vec<(Option<String>, usize)> = columns.iter().enumerate().map(named).collect();
+    let labels = headings(&named, |c| begins.contains(&c));
     let mut top = 0.;
     let mut laid: Vec<Row> = Vec::with_capacity(lines.len() + 1);
     for (first, &used) in starts(&lines).zip(&lines) {
@@ -236,18 +259,15 @@ pub(crate) fn columns<V: Sections>(
                     .child(place.when(!lines.is_empty() && row.used > 0, |el| el.pt(px(heading * close))).child(zone));
                 continue;
             }
-            let count: usize = (0..cards.len()).map(|i| 1 + left(c, i)).sum();
-            let label = match v.heading(sort, &cards[0]) {
-                Some(name) => format!("{name}  ·  {count}"),
-                None => count.to_string(),
-            };
-            let from = (columns[..c].iter().map(Vec::len).sum(), cards.len());
+            let label = (labels[c].clone(), sort == Sort::Custom && splits(cards));
+            let all = under_one(&named, c);
+            let from = (columns[..all.start].iter().map(Vec::len).sum(), columns[all].iter().map(Vec::len).sum());
             let label = column_label(SharedString::from(format!("{pid}-heading")), (part, c, from), label, scale, cx);
             let mut pile = place.child(label);
             // What each child is, to know where the cards are drawn.
             let mut copies = vec![None];
             for (index, slot) in cards.iter().enumerate() {
-                let strip = strips[c].get(index).map(|strip| strip * close);
+                let strip = (index + 1 < cards.len()).then_some(line * close);
                 let place = Place { at: At::Cell(cell(index)), nth: nths[c][index], strip, zoom: scale };
                 pile = pile.child(tile(v, part, slot, place, width * close, window, cx));
                 copies.push(Some((part, slot.clone(), nths[c][index])));
@@ -272,24 +292,17 @@ pub(crate) fn columns<V: Sections>(
 
 #[cfg(test)]
 mod tests {
-    use super::{columns_needed, fitting, strips};
+    use super::{columns_needed, fitting, headings, under_one};
 
     #[test]
-    fn copies_show_less_in_a_tall_column_and_names_never_do() {
-        // Three playsets: a little less of the copies.
-        let small = strips(&[1, 1, 1, 1, 2, 2], 20., 1.);
-        assert_eq!(small, [20.; 5]);
-        // 14 Islands on 10 Mountains.
-        let lands: Vec<i32> = [vec![1; 14], vec![2; 10]].concat();
-        let shown = strips(&lands, 20., 1.);
-        assert_eq!((shown.len(), shown[0], shown[14]), (23, 20., 20.), "both names whole");
-        assert!(shown[1] >= 7. && shown[1] < 9., "{shown:?}");
-        assert!((shown.iter().sum::<f32>() - 200.).abs() < 1., "ten names' lines in all");
-        // No less than the least, however many: the column grows.
-        assert_eq!(strips(&[1; 100], 20., 1.)[1..], [6.; 98]);
-        // Cards of different names all show theirs.
-        assert_eq!(strips(&(0..30).collect::<Vec<_>>(), 20., 1.), [20.; 29]);
-        assert!(strips::<i32>(&[], 20., 1.).is_empty());
+    fn columns_that_go_on_have_one_heading() {
+        let named = |name: &str, n: usize| (Some(name.to_owned()), n);
+        let columns = vec![named("1", 9), named("Lands", 8), named("Lands", 8), named("Lands", 4)];
+        assert_eq!(headings(&columns, |c| c == 0), ["1  ·  9", "Lands  ·  20", "", ""]);
+        assert_eq!(headings(&columns, |c| c % 3 == 0), ["1  ·  9", "Lands  ·  20", "", "Lands"], "on the next row");
+        assert_eq!(headings(&[(None, 8), (None, 4)], |_| false), ["8", "4"], "arranged by hand");
+        assert_eq!((under_one(&columns, 0), under_one(&columns, 2)), (0..1, 1..4));
+        assert_eq!(under_one(&[(None, 8), (None, 4)], 1), 1..2);
     }
 
     #[test]

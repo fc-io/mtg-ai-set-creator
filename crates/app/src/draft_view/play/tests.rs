@@ -306,8 +306,7 @@ fn an_added_basic_dragged_to_the_sideboard_moves_there_alone(cx: &mut TestAppCon
         v.edit_deck(cx, |b| b.main = pool[..23].to_vec()).unwrap();
         v.edit_deck(cx, |b| b.basics = [9, 0, 0, 8, 0]).unwrap();
         let d = on_disk(v);
-        let lands = d.layout.main.columns.last().unwrap();
-        assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
+        assert_eq!(*d.layout.main.columns.last().unwrap(), [Slot::Basic(3)], "a pile of its own");
         assert_eq!(v.count(&d, true, Slot::Basic(0)), 9);
         let drag = Drag {
             owner: d.id.clone(),

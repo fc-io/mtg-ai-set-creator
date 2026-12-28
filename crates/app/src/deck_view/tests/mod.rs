@@ -254,7 +254,7 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
             with: Default::default(),
             grab: Default::default(),
         };
-        v.drop_on(&drag, Part::Main, To::Own, cx).unwrap();
+        v.drop_on(&drag, Part::Main, To::Own(None), cx).unwrap();
         assert_eq!((deck_count(v, Part::Main, "ALP:bolt"), deck_count(v, Part::Interest, "ALP:bolt")), (4, 0));
         // An added basic moves to the sideboard as a card does.
         v.act(&Target { part: Part::Main, slot: Slot::Basic(3), nth: 0 }, CardAction::AddCopy, cx).unwrap();
@@ -266,7 +266,7 @@ fn cards_move_between_the_main_deck_and_the_sideboard(cx: &mut TestAppContext) {
             with: Default::default(),
             grab: Default::default(),
         };
-        v.drop_on(&basic, Part::Sideboard, To::Own, cx).unwrap();
+        v.drop_on(&basic, Part::Sideboard, To::Own(None), cx).unwrap();
         let open = &v.open.as_ref().unwrap().deck;
         assert_eq!((open.basics.mountain, open.side_basics.mountain), (0, 1));
     });
@@ -438,6 +438,7 @@ mod copies;
 mod drops;
 mod expand;
 mod hover;
+mod piles;
 mod playing;
 mod quick_add;
 mod rows;

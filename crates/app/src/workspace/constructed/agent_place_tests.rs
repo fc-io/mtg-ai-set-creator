@@ -109,3 +109,33 @@ fn placing_goes_with_an_answers_other_changes(cx: &mut TestAppContext) {
     press_button("redo", cx);
     assert!(library.deck(key).unwrap().cards() == deck.cards());
 }
+
+/// Many of a card, without a place asked for: piles of eight beside the
+/// others, by how wide the open deck is drawn; asked for a column, they are
+/// one.
+#[gpui_kit::test]
+fn many_added_go_in_piles_unless_a_column_is_asked_for(cx: &mut TestAppContext) {
+    let (_dir, library) = arranged();
+    let (view, cx) = open(&library, cx);
+    let before = shown(&view, cx);
+    let columns = |cx: &mut VisualTestContext| -> Vec<usize> {
+        let main = shown(&view, cx).layout.main;
+        let of = |column: &Vec<Slot>| column.iter().filter(|slot| **slot == Slot::Basic(1)).count();
+        main.columns.iter().map(of).filter(|&n| n > 0).collect()
+    };
+    ask(&view, "add 20 Island", cx);
+    assert_eq!(columns(cx), [8, 8, 4]);
+    let drawn = preview(&view, KEY, cx).read_with(cx, |deck, _| deck.drawn(Part::Main).unwrap().columns);
+    let main = shown(&view, cx).layout.main;
+    assert!(main.rows.unwrap().iter().all(|&n| n <= drawn), "where it shows");
+    for (c, column) in before.layout.main.columns.iter().enumerate() {
+        assert_eq!(main.columns[c], *column, "nothing there moved");
+    }
+    press_button("undo", cx);
+    assert!(shown(&view, cx).cards() == before.cards());
+    press_button("redo", cx);
+    assert_eq!(columns(cx), [8, 8, 4]);
+    ask(&view, "put Island in column 6", cx);
+    // A card named once stands for all twenty.
+    assert_eq!((columns(cx), shown(&view, cx).basics.island), (vec![1], 20));
+}

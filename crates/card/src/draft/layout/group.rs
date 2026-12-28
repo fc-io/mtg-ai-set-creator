@@ -53,9 +53,15 @@ impl Draft {
     }
 
     /// Moves `copies` to the main deck (`to`) or the sideboard, together:
-    /// to a place in its columns, or (`None`) where the area puts them.
-    /// Where they are then.
-    pub fn move_copies(&mut self, copies: &[CopyAt], to: bool, at: Option<Spot>) -> Result<Vec<CopyAt>> {
+    /// to a place in its columns, or (`None`) where the area puts them, drawn
+    /// as `drawn` says. Where they are then.
+    pub fn move_copies(
+        &mut self,
+        copies: &[CopyAt],
+        to: bool,
+        at: Option<Spot>,
+        drawn: Option<Drawn>,
+    ) -> Result<Vec<CopyAt>> {
         let mut d = self.clone();
         d.repair_layout();
         let mut shown = d.layout.shown(&d);
@@ -109,12 +115,16 @@ impl Draft {
         }
         let old = area.columns.clone();
         d.layout = shown;
-        d.repair_layout();
         let put = put.unwrap_or_else(|| {
-            let now = d.layout.shown(&d);
-            let area = now.area(to);
-            deck_columns::follow(&old, &area.columns, area.sort == Sort::Custom, &staying)
+            let (now, added) = d.layout.laid(&d, drawn, false);
+            let put = match &added[usize::from(!to)] {
+                Some(added) => added.follow(&staying),
+                None => deck_columns::follow(&old, &now.area(to).columns, &staying),
+            };
+            d.layout = now;
+            put
         });
+        d.repair_layout();
         *self = d;
         Ok(put.into_iter().map(|(slot, nth)| (to, slot, nth)).collect())
     }
@@ -136,7 +146,7 @@ impl Draft {
                 d.remove_basic(main, i, nth);
             }
         }
-        d.move_copies(&cards, false, None)?;
+        d.move_copies(&cards, false, None, None)?;
         *self = d;
         Ok(())
     }

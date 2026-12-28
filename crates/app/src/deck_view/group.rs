@@ -3,7 +3,7 @@
 //! pasted ([`clipboard`]), each one step to undo. Moved cards stay
 //! selected, added and pasted ones are.
 use super::*;
-use card::decks::{CopyAt, To};
+use card::decks::{CopyAt, Drawn, To};
 use clipboard::{Pasted, read};
 use deck_sections::OneCopy;
 
@@ -52,7 +52,8 @@ impl DeckView {
 
     /// Adds `cards`, one copy each, each to its section.
     pub(crate) fn add_cards(&mut self, cards: &[(Part, Slot)], cx: &mut Context<Self>) -> Result<()> {
-        self.edit_group(cx, |deck, pool| add_each(deck, cards, pool))
+        let drawn = Part::ALL.map(|part| self.drawn(part));
+        self.edit_group(cx, |deck, pool| add_each(deck, cards, drawn, pool))
     }
 
     /// The selected copies, in reading order.
@@ -107,18 +108,19 @@ impl DeckView {
     }
 }
 
-/// Adds a copy of each of `cards` to its section of `deck`; where they are
-/// then.
+/// Adds a copy of each of `cards` to its section of `deck`, each drawn as
+/// `drawn` says; where they are then.
 pub(crate) fn add_each(
     deck: &mut DeckFile,
     cards: &[(Part, Slot)],
+    drawn: [Option<Drawn>; 3],
     pool: &BTreeMap<String, card::Card>,
 ) -> Result<Vec<CopyAt>> {
     let mut now = Vec::new();
     for part in Part::ALL {
         let slots: Vec<Slot> = cards.iter().filter(|(to, _)| *to == part).map(|(_, slot)| slot.clone()).collect();
         if !slots.is_empty() {
-            now.extend(deck.add_copies(&slots, part, To::Own, pool)?);
+            now.extend(deck.add_copies(&slots, part, To::Own(drawn[part as usize]), pool)?);
         }
     }
     Ok(now)

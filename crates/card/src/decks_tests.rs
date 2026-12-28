@@ -207,7 +207,7 @@ fn an_old_deck_file_without_a_layout_reads_and_writes_as_before() {
     // Shown, it is by mana cost in both areas.
     let shown = deck.shown_layout(&library_cards());
     assert_eq!((shown.main.sort, shown.sideboard.sort), (Sort::Cost, Sort::Cost));
-    assert_eq!(keys(&shown.main.columns), [vec!["SWE:shock"], vec!["Mountain"]]);
+    assert_eq!(piles(&shown.main.columns), [["4 SWE:shock"], ["8 Mountain"], ["8 Mountain"], ["4 Mountain"]]);
 }
 
 #[test]
@@ -289,14 +289,14 @@ fn sorting_lays_areas_out_and_the_lists_follow_the_columns() {
     let shown = deck.shown_layout(&cards);
     let headings: Vec<String> =
         shown.main.columns.iter().map(|col| heading(Sort::Cost, &col[0], &cards).unwrap()).collect();
-    assert_eq!(headings, ["1", "2", "4", "Lands"]);
-    assert_eq!(keys(&shown.main.columns)[3], ["NOR:peak", "Mountain"], "added basics after the other lands");
+    assert_eq!(headings, ["1", "2", "4", "Lands", "Lands"]);
+    assert_eq!(keys(&shown.main.columns)[3..], [["NOR:peak"], ["Mountain"]], "basics after the other lands");
 
     deck.sort_area(Part::Main, Sort::Color, &cards);
     let shown = deck.shown_layout(&cards);
     let headings: Vec<String> =
         shown.main.columns.iter().map(|col| heading(Sort::Color, &col[0], &cards).unwrap()).collect();
-    assert_eq!(headings, ["Blue", "Red", "Green", "Lands"]);
+    assert_eq!(headings, ["Blue", "Red", "Green", "Lands", "Lands"]);
     assert_eq!(deck.main, ["2 NOR:owl", "4 SWE:shock", "4 SWE:troll", "4 NOR:peak"]);
     assert_eq!(deck.layout.main.sort, Sort::Color);
     assert!(deck.to_toml().contains("sort = \"color\""));
@@ -323,9 +323,9 @@ fn a_drag_makes_an_area_custom_and_survives_saving_and_reading_again() -> Result
     assert_eq!(deck.layout.main.sort, Sort::Custom);
     assert_eq!(deck.layout.sideboard.sort, Sort::Cost, "only the area dragged in");
     for _ in 0..4 {
-        deck.place(Part::Main, (&troll, 0), 4, 0, &cards)?;
+        deck.place(Part::Main, (&troll, 0), 5, 0, &cards)?;
     }
-    let expected = [vec!["NOR:owl"], vec!["SWE:shock"], vec!["NOR:peak", "Mountain"], vec!["SWE:troll"]];
+    let expected = [["NOR:owl"], ["SWE:shock"], ["NOR:peak"], ["Mountain"], ["SWE:troll"]];
     // The emptied first column stays, so the list keeps the area's order.
     assert_eq!(keys(&deck.layout.main.columns)[1..], expected);
     assert_eq!(deck.main, ["2 NOR:owl", "4 SWE:shock", "4 NOR:peak", "4 SWE:troll"]);

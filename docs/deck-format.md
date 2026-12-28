@@ -102,7 +102,8 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   (white, blue, black, red, green, multicolor, colorless, then lands),
   `"custom"` (in columns arranged by hand: **Columns**) or `"free"`
   (placed anywhere: **Free**). A sorted area is laid out from its sort
-  each time and keeps no columns.
+  each time, its lands [in piles of eight](play-mode.md#piles-of-eight), and
+  keeps no columns.
 - **`columns`** (custom only): the columns left to right, each a list of
   cards top to bottom: a card as its line names it (`"SWE:shock"`), or
   an added basic as `{ basic = "Mountain" }`. A card named once stands
@@ -123,18 +124,18 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   20000 either way: a place left of or above it is less than 0, which
   versions before this show at 0); a later one lies
   over an earlier. A card named once has its copies in a pile from there
-  down; one whose copies lie apart is named once for each. A card without
-  a place goes on a row of its own below the others.
+  down, 24 points apart; one whose copies lie apart is named once for each. A
+  card without a place goes [beside the others](play-mode.md#piles-of-eight).
 
 The lists stay the truth for what the deck holds: the preview keeps
 `main`, `sideboard` and `interest` in the layout's order (left to right, top to
 bottom), and a layout only says where each copy sits. One that names a
 card the deck doesn't hold, or more or fewer copies than it does, or
 isn't a layout at all is **repaired** when the deck is read: what doesn't
-belong is left out, the copies too many from the end, missing copies join
-the largest pile of the others,
-cards it leaves out are put where they fit (lands with the lands, other
-cards in the last column with a spell), and more columns than an area keeps
+belong is left out, the copies too many from the end, missing copies and
+cards it leaves out are put where the app puts [what it
+adds](play-mode.md#piles-of-eight) (a few of a card in the last column with a
+spell), and more columns than an area keeps
 (16 without `rows`) join the last. A deck without `[layout]` (every deck from before it) is laid
 out by mana cost, and writing it adds nothing until you sort or drag.
 

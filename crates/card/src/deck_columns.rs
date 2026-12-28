@@ -3,7 +3,7 @@
 //! (`draft::layout`, a stack being a drafted copy) and a constructed
 //! deck's (`decks::layout`, a stack being all of a card's copies) each
 //! keep their own file format and rules on top of these.
-use crate::{Card, deck_rows, stats};
+use crate::{Card, draft::deck::BASICS, stats};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -115,24 +115,28 @@ pub fn heading(sort: Sort, group: usize) -> Option<String> {
 
 /// `slots` in the sort's columns, empty ones left out. Within a column,
 /// by color (by cost) or mana value (by color), then by `tie` (the name,
-/// say); the added basics after the other lands, in their order.
+/// say); the basic lands after the others, in their order.
 pub fn sorted<'c, S: Stack, T: Ord>(
     mut slots: Vec<S>,
     sort: Sort,
     card: impl Fn(&S) -> Option<&'c Card>,
     tie: impl Fn(&S, Option<&Card>) -> T,
 ) -> Vec<Vec<S>> {
-    let key = |slot: &S| -> (usize, bool, usize, Option<T>) {
+    // Basic lands come after the other lands, a set's own before the added
+    // ones of its name.
+    let key = |slot: &S| -> (usize, bool, usize, bool, Option<T>) {
         match slot.basic() {
-            Some(index) => (7, true, index, None),
+            Some(index) => (7, true, index, true, None),
             None => {
                 let card = card(slot);
-                let other = match card {
-                    Some(card) if sort == Sort::Color => card.mana_value().min(6) as usize,
-                    card => group(card, Sort::Color),
+                let basic = card.filter(|card| !slot.name_only() && stats::is_basic_land(card));
+                let other = match (basic, card) {
+                    (Some(card), _) => BASICS.iter().position(|name| *name == card.name).unwrap_or(BASICS.len()),
+                    (None, Some(card)) if sort == Sort::Color => card.mana_value().min(6) as usize,
+                    (None, card) => group(card, Sort::Color),
                 };
                 let column = if slot.name_only() { NAME_ONLY } else { group(card, sort) };
-                (column, false, other, Some(tie(slot, card)))
+                (column, basic.is_some(), other, false, Some(tie(slot, card)))
             }
         }
     };
@@ -161,38 +165,6 @@ pub fn each_copy<S: Stack>(columns: Vec<Vec<S>>, copies: impl Fn(&S) -> usize) -
             .collect()
     };
     columns.into_iter().map(all).collect()
-}
-
-/// Puts the `copies` of a card an area arranged by hand doesn't show yet
-/// where they fit, together:
-/// a land (`land`) with the lands (a new column at the end if none has
-/// only lands), any other card in the last column with a spell.
-pub fn place_new<S: Stack>(
-    columns: &mut Vec<Vec<S>>,
-    rows: &mut Option<Vec<usize>>,
-    slot: S,
-    copies: usize,
-    land: impl Fn(&S) -> bool,
-) {
-    let land = |slot: &S| slot.basic().is_some() || land(slot);
-    let column = if land(&slot) {
-        let lands = columns
-            .iter()
-            .position(|col| col.iter().any(|s| s.basic().is_some()))
-            .or_else(|| columns.iter().position(|col| !col.is_empty() && col.iter().all(land)));
-        if lands.is_none() && columns.iter().any(|col| !col.is_empty()) && deck_rows::push(columns, rows) {
-            Some(columns.len() - 1)
-        } else {
-            lands
-        }
-    } else {
-        columns.iter().rposition(|col| col.iter().any(|s| !land(s)))
-    }
-    .or_else(|| columns.iter().rposition(|col| !col.is_empty()));
-    if columns.is_empty() {
-        deck_rows::push(columns, rows);
-    }
-    columns[column.unwrap_or(0)].extend(std::iter::repeat_n(slot, copies));
 }
 
 /// The column and position of `slot`'s first copy.
@@ -248,37 +220,22 @@ pub fn insert_run<S: Stack>(columns: &mut [Vec<S>], slots: &[S], column: usize, 
     run.zip(slots).map(|(i, slot)| (slot.clone(), before(i).filter(|s| *s == slot).count())).collect()
 }
 
-/// An area's columns were `old` and are `new`, with copies more: which
-/// copies of their slots those are now that were `staying`, then the new
-/// ones. In a sorted area (not `custom`) a slot's copies lie together, the
-/// new ones last.
-pub fn follow<S: Stack>(old: &[Vec<S>], new: &[Vec<S>], custom: bool, staying: &[(S, usize)]) -> Vec<(S, usize)> {
+/// A sorted (or free) area's cards were `old` and are `new`, with copies
+/// more: those that were `staying`, then the new ones, which come after a
+/// slot's others ([`crate::deck_piles::Added::follow`]: by hand).
+pub fn follow<S: Stack>(old: &[Vec<S>], new: &[Vec<S>], staying: &[(S, usize)]) -> Vec<(S, usize)> {
     let mut had: HashMap<&S, usize> = HashMap::new();
-    if !custom {
-        old.iter().flatten().for_each(|slot| *had.entry(slot).or_default() += 1);
-    }
-    let (mut was, mut is): (HashMap<&S, usize>, HashMap<&S, usize>) = Default::default();
-    let (mut kept, mut added) = (HashMap::new(), Vec::new());
-    for (c, column) in new.iter().enumerate() {
-        let mut left = old.get(c).filter(|_| custom).into_iter().flatten().peekable();
-        for slot in column {
-            let now = is.entry(slot).or_default();
-            *now += 1;
-            let known = match custom {
-                true => left.next_if(|old| *old == slot).is_some(),
-                false => *now <= had.get(slot).copied().unwrap_or(0),
-            };
-            if known {
-                let before = was.entry(slot).or_default();
-                *before += 1;
-                kept.insert((slot, *before - 1), *now - 1);
-            } else {
-                added.push((slot.clone(), *now - 1));
-            }
+    old.iter().flatten().for_each(|slot| *had.entry(slot).or_default() += 1);
+    let mut added = Vec::new();
+    let mut is: HashMap<&S, usize> = HashMap::new();
+    for slot in new.iter().flatten() {
+        let now = is.entry(slot).or_default();
+        if *now >= had.get(slot).copied().unwrap_or(0) {
+            added.push((slot.clone(), *now));
         }
+        *now += 1;
     }
-    let stay = staying.iter().filter_map(|(slot, nth)| Some((slot.clone(), *kept.get(&(slot, *nth))?)));
-    stay.chain(added).collect()
+    staying.iter().cloned().chain(added).collect()
 }
 
 /// An area's columns as arranged, each entry a copy: of a card there are
@@ -333,8 +290,8 @@ pub fn missing<S: Stack>(seen: &HashMap<S, usize>, held: impl Fn(&S) -> usize) -
 
 /// Copies the columns don't name yet, `missing` of each card, join its
 /// others: under its largest pile (the first of several). An entry named
-/// once stands for all copies that way, as files from before copies were
-/// drawn apart have it. Linear in the entries.
+/// once stands for all copies that way, as a file has a card whose copies
+/// lie together ([`collapsed`]). Linear in the entries.
 pub fn join<S: Stack>(columns: Vec<Vec<S>>, missing: &HashMap<S, usize>) -> Vec<Vec<S>> {
     if missing.is_empty() {
         return columns;

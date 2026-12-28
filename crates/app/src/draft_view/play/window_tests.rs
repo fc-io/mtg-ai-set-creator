@@ -552,3 +552,43 @@ fn a_drafts_section_zooms_and_pans(cx: &mut TestAppContext) {
     let d = draft(window, cx);
     assert_eq!(d.layout.shown(&d).side.columns.last().unwrap(), &[card]);
 }
+
+/// Twenty Islands go in piles of eight, sorted and arranged by hand, all of
+/// it one step; the drafted cards stay where they lie.
+#[gpui_kit::test]
+fn lands_added_at_once_are_piles_of_eight(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let islands = |cx: &mut VisualTestContext| -> Vec<usize> {
+        let d = draft(window, cx);
+        let shown = d.layout.shown(&d).main.columns;
+        let of = |column: &Vec<Slot>| column.iter().filter(|slot| **slot == Slot::Basic(1)).count();
+        shown.iter().map(of).filter(|&n| n > 0).collect()
+    };
+    menu(cx, 1, 3);
+    let sorted = islands(cx);
+    assert!(sorted.iter().sum::<usize>() == 20 && sorted.iter().all(|&n| n <= 8), "{sorted:?}");
+    menu(cx, 1, 6);
+    assert!(islands(cx).is_empty());
+    // By hand: the first card to a column of its own.
+    let d = draft(window, cx);
+    let first = d.layout.shown(&d).main.columns[0][0];
+    drag(cx, tile(true, first), "main-new");
+    let before = draft(window, cx);
+    assert_eq!(before.layout.main.sort, Sort::Custom);
+    menu(cx, 1, 3);
+    assert_eq!(islands(cx), [8, 8, 4]);
+    let after = draft(window, cx);
+    let there = before.layout.main.columns.len().min(after.layout.main.columns.len());
+    let was = before.layout.shown(&before).main.columns;
+    let now = after.layout.shown(&after).main.columns;
+    assert!(was[..there].iter().all(|column| column.is_empty() || now.contains(column)), "nothing there moved");
+    // Read again, the same.
+    let read = draft::store::read(folder.path(), &after.id).unwrap();
+    assert_eq!(read.layout.shown(&read).main, after.layout.shown(&after).main);
+    window.update(cx, |v, window, cx| v.keys.focus(window, cx)).unwrap();
+    cx.simulate_keystrokes("secondary-z");
+    draw(cx);
+    assert_eq!(draft(window, cx), before);
+}

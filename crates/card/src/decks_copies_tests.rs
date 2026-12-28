@@ -51,7 +51,7 @@ fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) {
 fn every_copy_is_drawn_and_a_deck_whose_copies_lie_together_is_written_as_before() {
     let (deck, cards) = arranged();
     check(&deck, &cards);
-    let want = [vec!["4 SWE:shock"], vec!["2 NOR:owl"], vec!["4 SWE:troll"], vec!["4 NOR:peak", "8 Mountain"]];
+    let want = [vec!["4 SWE:shock"], vec!["2 NOR:owl"], vec!["4 SWE:troll"], vec!["4 NOR:peak"], vec!["8 Mountain"]];
     assert_eq!(main_piles(&deck, &cards), want);
     // Each named once, as the versions before drew stacks.
     let text = deck.to_toml();
@@ -76,7 +76,8 @@ fn one_of_four_moves_alone_and_the_file_remembers_it() -> Result<()> {
         vec!["4 SWE:shock"],
         vec!["1 NOR:owl", "1 SWE:troll", "1 NOR:owl"],
         vec!["3 SWE:troll"],
-        vec!["4 NOR:peak", "7 Mountain"],
+        vec!["4 NOR:peak"],
+        vec!["7 Mountain"],
         vec!["1 Mountain"],
     ];
     assert_eq!(main_piles(&deck, &cards), want);
@@ -158,16 +159,16 @@ fn a_count_changed_elsewhere_joins_the_pile_or_goes_from_the_end() {
     deck.place(Part::Main, (&troll(), 0), 9, 0, &cards).unwrap();
     assert_eq!(
         main_piles(&deck, &cards)[2..],
-        [vec!["3 SWE:troll"], vec!["4 NOR:peak", "8 Mountain"], vec!["1 SWE:troll"]]
+        [vec!["3 SWE:troll"], vec!["4 NOR:peak"], vec!["8 Mountain"], vec!["1 SWE:troll"]]
     );
     // As a hand edit, the agent or a merge leaves it: the layout is as it was.
     let edited = |n: &str| DeckFile::parse(&deck.to_toml().replace("4 SWE:troll", n)).unwrap();
     let more = edited("6 SWE:troll");
     assert_eq!(more.count_of(Part::Main, "SWE:troll"), 6);
     assert_eq!(main_piles(&more, &cards)[2], ["5 SWE:troll"]);
-    assert_eq!(main_piles(&more, &cards)[4], ["1 SWE:troll"]);
+    assert_eq!(main_piles(&more, &cards)[5], ["1 SWE:troll"]);
     let fewer = edited("2 SWE:troll");
-    assert_eq!(main_piles(&fewer, &cards)[2..], [vec!["2 SWE:troll"], vec!["4 NOR:peak", "8 Mountain"], vec![]]);
+    assert_eq!(main_piles(&fewer, &cards)[2..], [vec!["2 SWE:troll"], vec!["4 NOR:peak"], vec!["8 Mountain"], vec![]]);
     for mut other in [more, fewer] {
         other.repair_layout(&cards);
         check(&other, &cards);
@@ -184,25 +185,25 @@ fn a_free_areas_copies_lie_in_a_pile_until_one_is_put_elsewhere() {
         shown.main.places.iter().filter(|(s, ..)| s == slot).map(|(_, x, y)| (*x, *y)).collect()
     };
     let x = 2. * FREE_STEP.0;
-    assert_eq!(at(&deck, &troll()), [(x, 0.), (x, 18.), (x, 36.), (x, 54.)]);
+    assert_eq!(at(&deck, &troll()), [(x, 0.), (x, 24.), (x, 48.), (x, 72.)]);
     assert_eq!(deck.to_toml().matches("SWE:troll").count(), 2, "one line, one place: {}", deck.to_toml());
     // A file from before: one place for the four.
     let old = DeckFile::parse(
         "main = [\"4 SWE:troll\"]\n[layout.main]\nsort = \"free\"\nplaces = [{ card = \"SWE:troll\", x = 40, y = 30 }]\n",
     );
-    assert_eq!(at(&old.unwrap(), &troll()), [(40., 30.), (40., 48.), (40., 66.), (40., 84.)]);
+    assert_eq!(at(&old.unwrap(), &troll()), [(40., 30.), (40., 54.), (40., 78.), (40., 102.)]);
     // One put elsewhere: each copy has its place in the file.
     deck.place_free(Some(Part::Main), (&troll(), 1), Part::Main, (500., 300.), &cards).unwrap();
-    let apart = [(x, 0.), (x, 36.), (x, 54.), (500., 300.)];
+    let apart = [(x, 0.), (x, 48.), (x, 72.), (500., 300.)];
     assert_eq!(at(&deck, &troll()), apart);
     assert_eq!(at(&saved(&deck), &troll()), apart);
     check(&deck, &cards);
-    // One more lies under the last; one from another part where it is dropped.
+    // One more lies under the pile of two; one from another part where it is dropped.
     deck.add(Part::Main, "SWE:troll", 1);
     deck.repair_layout(&cards);
-    assert_eq!(at(&deck, &troll())[4], (500., 318.));
+    assert_eq!(at(&deck, &troll())[4], (x, 96.));
     deck.drop_copy(Some(Part::Main), (&troll(), 0), Part::Sideboard, None, &cards).unwrap();
-    assert_eq!(at(&deck, &troll())[0], (x, 36.), "that copy went, no other");
+    assert_eq!(at(&deck, &troll())[0], (x, 48.), "that copy went, no other");
     deck.place_free(Some(Part::Sideboard), (&troll(), 0), Part::Main, (10., 700.), &cards).unwrap();
     assert_eq!(at(&deck, &troll()).last(), Some(&(10., 700.)));
     check(&deck, &cards);

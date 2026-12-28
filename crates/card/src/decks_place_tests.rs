@@ -81,7 +81,7 @@ fn a_sorted_section_becomes_columns_and_the_rest_keeps_its_place() {
     let mut deck = library_deck();
     let before = shown(&deck, None);
     let columns: Vec<&str> = before.split(" | ").collect();
-    assert_eq!(columns.last(), Some(&"4 peak, 8 Mountain"), "{before}");
+    assert_eq!(columns[columns.len() - 2..], ["4 peak", "8 Mountain"], "{before}");
     // To a column past the last: those between stay empty.
     assert!(place(&mut deck, &[("SWE:shock", None), ("Mountain", Some(3))], (0, Some(6)), None).unwrap());
     assert_eq!(deck.layout.main.sort, Sort::Custom);
@@ -89,7 +89,7 @@ fn a_sorted_section_becomes_columns_and_the_rest_keeps_its_place() {
     let now: Vec<&str> = after.split(" | ").collect();
     assert_eq!((now.len(), now[6]), (7, "4 shock, 3 Mountain"), "{after}");
     let lands = columns.len() - 1;
-    assert_eq!(now[lands], "4 peak, 5 Mountain");
+    assert_eq!(now[lands], "5 Mountain");
     for (c, column) in columns.iter().enumerate().take(lands).filter(|(_, column)| !column.contains("shock")) {
         assert_eq!(now[c], *column);
     }
@@ -106,7 +106,7 @@ fn a_row_is_the_next_one_at_most_and_without_a_column_the_first_free() {
     let before = shown(&deck, None);
     let lands = [("NOR:peak", None), ("Mountain", None)];
     assert!(place(&mut deck, &lands, (1, None), None).unwrap());
-    let one = before.strip_suffix(" | 4 peak, 8 Mountain").unwrap();
+    let one = before.strip_suffix(" | 4 peak | 8 Mountain").unwrap();
     assert_eq!(shown(&deck, None), format!("{one} / 4 peak, 8 Mountain"));
     assert!(!place(&mut deck, &lands, (1, None), None).unwrap(), "in the row already");
     // Beside them in their row; a row far below is the one after the last.
@@ -123,10 +123,10 @@ fn a_section_drawn_in_rows_is_placed_in_by_those() {
     let columns: Vec<&str> = flat.split(" | ").collect();
     let drawn = shown(&deck, Some(2));
     assert_eq!(drawn.split(" / ").count(), columns.len().div_ceil(2), "{drawn}");
-    assert!(place(&mut deck, &[("Mountain", None)], (0, Some(0)), Some(2)).unwrap());
+    assert!(place(&mut deck, &[("Mountain", Some(3))], (0, Some(0)), Some(2)).unwrap());
     let now = shown(&deck, None);
     assert_eq!(now.split(" / ").count(), drawn.split(" / ").count(), "it keeps the rows it was drawn in: {now}");
-    assert!(now.starts_with(&format!("{}, 8 Mountain", columns[0])), "{now}");
+    assert!(now.starts_with(&format!("{}, 3 Mountain", columns[0])), "{now}");
 }
 
 #[test]

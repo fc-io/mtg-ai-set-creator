@@ -14,10 +14,10 @@
 use std::collections::HashMap;
 
 use anyhow::{Context as _, anyhow, bail, ensure};
-use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, in_dir};
+use card::decks::{DeckFile, Drawn, Part, Slot, Sort, base_of, basic_name, in_dir};
 use card::play::{
-    Collection, Collections, DeckOp, Format, Library, PlaceCards, PlayChange, Pool, auto_name, deck_rel, folder_for,
-    slot_of,
+    Collection, Collections, DeckOp, Format, Laying, Library, PlaceCards, PlayChange, Pool, auto_name, deck_rel,
+    folder_for, slot_of,
 };
 use serde_json::Value;
 
@@ -68,6 +68,8 @@ struct DeckDraft {
     earlier: Option<String>,
     /// The cards of the list it was made of, or of an earlier version.
     listed: Option<usize>,
+    /// The cards added and not laid out yet.
+    laying: Laying,
 }
 
 impl DeckDraft {
@@ -344,7 +346,9 @@ impl Desk<'_> {
                 let at = self.deck(action)?;
                 let draft = &self.decks[at];
                 let (folder, dir, deck) = (draft.folder.clone(), draft.dir.clone(), draft.deck.clone());
-                self.new_deck(folder, dir, name, deck);
+                let laying = draft.laying.clone();
+                let copy = self.new_deck(folder, dir, name, deck);
+                self.decks[copy].laying = laying;
                 Ok(())
             }
             "move_deck" | "copy_deck" => self.transfer_deck(kind == "move_deck", action),
@@ -416,6 +420,11 @@ impl Desk<'_> {
         self.context.open.iter().chain(&self.context.tabs).find(|open| open.key == *key)?.across(part)
     }
 
+    /// How the sections of the deck at `at` are drawn, if it is open.
+    fn drawn(&self, at: usize) -> [Option<Drawn>; 3] {
+        Part::ALL.map(|part| Some(Drawn { columns: self.across(at, part)?, ..Drawn::default() }))
+    }
+
     /// Puts cards of `part` of the deck at `at` in `places`: with those the
     /// answer put in the part just before, as one step, so that no place
     /// takes the copies of another.
@@ -458,7 +467,10 @@ impl Desk<'_> {
         }
         let across = self.across(at, part);
         let pool = self.pool(&self.decks[at].folder.clone(), &self.decks[at].deck.clone());
+        let drawn = self.drawn(at);
         let draft = &mut self.decks[at];
+        draft.laying.drawn = drawn;
+        draft.laying.settle(&mut draft.deck, &pool.cards);
         let earlier = matches!(draft.ops.last(), Some(DeckOp::Place { part: own, .. }) if *own == part);
         let (mut deck, mut all) = match draft.placed.last().filter(|_| earlier) {
             Some(last) => (DeckFile { name: draft.deck.name.clone(), ..last.from.clone() }, last.places.clone()),
@@ -528,11 +540,12 @@ impl Desk<'_> {
             let draft = &self.decks[at];
             self.pool(&draft.folder.clone(), &draft.deck.clone())
         });
-        let pool = pool.unwrap_or_default();
+        let (pool, drawn) = (pool.unwrap_or_default(), self.drawn(at));
         let draft = &mut self.decks[at];
         draft.touched = true;
+        draft.laying.drawn = drawn;
         let mut deck = draft.deck.clone();
-        match op.apply(&mut deck, &pool.cards) {
+        match draft.laying.step(&op, &mut deck, &pool.cards) {
             Ok(()) => {
                 draft.deck = deck;
                 draft.ops.push(op);
@@ -632,6 +645,7 @@ impl Desk<'_> {
             lands: None,
             listed: None,
             earlier: None,
+            laying: Laying::default(),
         });
         n
     }

@@ -17,8 +17,9 @@ pub struct CopyAt {
 /// Where in a part copies are put.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum To {
-    /// Where the part puts them: with their others, or where its sort does.
-    Own,
+    /// Where the part puts them, drawn so large if it shows: with their
+    /// others, in piles of their own ([`deck_piles`]), or where its sort does.
+    Own(Option<Drawn>),
     /// Together, before position `.1` of column `.0` (past the end: at the
     /// bottom; past the last column: a new one).
     Column(usize, usize),
@@ -36,7 +37,7 @@ fn spot(area: &Area, slot: &Slot, nth: usize) -> (f32, f32) {
     }
     let at = deck_columns::find_copy(&area.columns, slot, nth).unwrap_or_default();
     let (x, top) = area.column_places(None).get(at.0).copied().unwrap_or_default();
-    (x, top + at.1 as f32 * FREE_NEXT)
+    (x, top + at.1 as f32 * LINE)
 }
 
 impl Area {
@@ -157,7 +158,7 @@ impl DeckFile {
         copies.retain(|copy| copy.0.is_none() || once.insert(copy.clone()));
         // Those there already stay where the part has them.
         let staying: Vec<(Slot, usize)> = match at {
-            To::Own => copies.extract_if(.., |copy| copy.0 == Some(to)).map(|(_, slot, nth)| (slot, nth)).collect(),
+            To::Own(_) => copies.extract_if(.., |copy| copy.0 == Some(to)).map(|(_, slot, nth)| (slot, nth)).collect(),
             _ => Vec::new(),
         };
         let spots = spots(&copies, at, &shown);
@@ -165,7 +166,7 @@ impl DeckFile {
         let spot = match at {
             To::Column(column, index) => Some(Spot::Flat(column, index)),
             To::Cell(cell) => Some(Spot::Cell(cell)),
-            To::Own | To::Free { .. } => None,
+            To::Own(_) | To::Free { .. } => None,
         };
         let spot = spot.map(|spot| shown.area_mut(to).open(spot));
         let before = match spot {
@@ -210,21 +211,29 @@ impl DeckFile {
                 let nth = |i: usize| places[..i].iter().filter(|slot| **slot == places[i]).count();
                 (new..places.len()).map(|i| (places[i].clone(), nth(i))).collect()
             }
-            To::Own => {
+            To::Own(_) => {
                 area.trim();
                 Vec::new()
             }
         };
-        let old = area.columns.clone();
-        deck.layout = shown.stored();
-        deck.repair_layout(cards);
         let put = match at {
-            To::Own => {
-                let area = deck.layout.area(to).sort;
-                let now = deck.shown_layout(cards);
-                deck_columns::follow(&old, &now.area(to).columns, area == Sort::Custom, &staying)
+            To::Own(drawn) => {
+                let old = shown.area(to).columns.clone();
+                let mut areas = [None; 3];
+                areas[to as usize] = drawn;
+                let (now, added) = deck.laid(&shown, cards, areas, false);
+                let put = match &added[to as usize] {
+                    Some(added) => added.follow(&staying),
+                    None => deck_columns::follow(&old, &now.area(to).columns, &staying),
+                };
+                deck.keep_layout(now);
+                put
             }
-            _ => put,
+            _ => {
+                deck.layout = shown.stored();
+                deck.repair_layout(cards);
+                put
+            }
         };
         *self = deck;
         Ok(put.into_iter().map(|(slot, nth)| CopyAt { part: to, slot, nth }).collect())
@@ -249,7 +258,7 @@ fn spots(copies: &[(Option<Part>, Slot, usize)], at: To, shown: &DeckLayout) -> 
             }
             _ if i == held => (x, y),
             _ => {
-                below += FREE_NEXT;
+                below += LINE;
                 (x, y + below)
             }
         })

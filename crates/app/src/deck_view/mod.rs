@@ -187,9 +187,8 @@ pub struct DeckView {
     /// Its tab's sidebar shows, with the facts, the hovered card and the
     /// notes.
     side: bool,
-    /// How many columns a row of each section held when last drawn, and how
-    /// wide the section is, in points at 100%.
-    across: HashMap<Part, (usize, f32)>,
+    /// How large each section was when last drawn.
+    across: HashMap<Part, card::decks::Drawn>,
     /// How wide the cards of the page were when last drawn, in points.
     card_width: Option<f32>,
     /// What the window's status bar would say, while a section fills the

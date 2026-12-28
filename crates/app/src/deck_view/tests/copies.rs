@@ -65,7 +65,7 @@ fn every_section_draws_as_many_cards_as_the_deck_has(cx: &mut TestAppContext) {
         assert_eq!(cards, deck.part_count(part), "{id}");
     }
     assert_eq!((drawn(cx, "main", BOLT), drawn(cx, "main", MOUNTAIN)), (4, 14));
-    // On top of each other, the last whole; a tall pile closer, names whole.
+    // On top of each other, the last whole; in a tall pile as far apart.
     let at = |cx: &mut VisualTestContext, key: &str, nth: usize| {
         cx.update(|window, _| window.find(copy("main", key, nth)).bounds())
     };
@@ -74,8 +74,7 @@ fn every_section_draws_as_many_cards_as_the_deck_has(cx: &mut TestAppContext) {
     let line = bolts[0].size.height;
     assert!(bolts[1].size.height == line && bolts[3].size.height > line * 4.);
     assert_eq!(at(cx, MOUNTAIN, 0).size.height, line, "its name shows whole");
-    let covered = at(cx, MOUNTAIN, 5).size.height;
-    assert!(covered < line && covered >= px(6.), "{covered:?}");
+    assert_eq!(at(cx, MOUNTAIN, 5).size.height, line, "and so does every copy's");
     // The three sections of a deck of 1000 cards still draw.
     window
         .update(cx, |v, _, cx| {
@@ -97,7 +96,13 @@ fn one_of_four_is_dragged_and_the_file_remembers_where(cx: &mut TestAppContext) 
     let (window, mut cx, key) = burn(cx, &fixture);
     let cx = &mut cx;
     drag(cx, copy("main", BOLT, 1), ("main-end", 1usize));
-    let want = [vec!["3 ALP:bolt"], vec!["2 ALP:bear", "1 ALP:bolt"], vec!["3 ALP:peak", "14 Mountain"]];
+    let want = [
+        vec!["3 ALP:bolt"],
+        vec!["2 ALP:bear", "1 ALP:bolt"],
+        vec!["3 ALP:peak"],
+        vec!["8 Mountain"],
+        vec!["6 Mountain"],
+    ];
     assert_eq!(columns(window, cx, Part::Main), want);
     // Another one, and a Mountain, to columns of their own.
     drag(cx, copy("main", BOLT, 0), "main-new");
@@ -105,7 +110,9 @@ fn one_of_four_is_dragged_and_the_file_remembers_where(cx: &mut TestAppContext) 
     let want = [
         vec!["2 ALP:bolt"],
         vec!["2 ALP:bear", "1 ALP:bolt"],
-        vec!["3 ALP:peak", "13 Mountain"],
+        vec!["3 ALP:peak"],
+        vec!["8 Mountain"],
+        vec!["5 Mountain"],
         vec!["1 ALP:bolt"],
         vec!["1 Mountain"],
     ];
@@ -113,8 +120,8 @@ fn one_of_four_is_dragged_and_the_file_remembers_where(cx: &mut TestAppContext) 
     assert_eq!((drawn(cx, "main", BOLT), drawn(cx, "main", MOUNTAIN)), (4, 14));
     // To the sideboard: that one, the others stay where they are.
     drag(cx, copy("main", BOLT, 2), "side-new");
-    let want = [vec!["2 ALP:bolt"], vec!["2 ALP:bear"], vec!["3 ALP:peak", "13 Mountain"], vec!["1 ALP:bolt"]];
-    assert_eq!(columns(window, cx, Part::Main)[..4], want);
+    let want = [["2 ALP:bolt"], ["2 ALP:bear"], ["3 ALP:peak"], ["8 Mountain"], ["5 Mountain"], ["1 ALP:bolt"]];
+    assert_eq!(columns(window, cx, Part::Main)[..6], want);
     assert_eq!(open(window, cx).count_of(Part::Sideboard, BOLT), 2);
     // Saved with one line for each card, and read back.
     save(cx);
@@ -148,7 +155,7 @@ fn copies_lie_anywhere_in_a_free_section(cx: &mut TestAppContext) {
         shown.main.places.iter().filter(|(slot, ..)| *slot == bolt).map(|(_, x, y)| (x.round(), y.round())).collect()
     };
     let now = bolts(&open(window, cx));
-    assert_eq!(now[..3], [(0., 18.), (0., 36.), (0., 54.)], "the other three stay");
+    assert_eq!(now[..3], [(0., 24.), (0., 48.), (0., 72.)], "the other three stay");
     assert!(now[3].0 > 750. && now[3].1 > 200., "{now:?}");
     save(cx);
     assert_eq!(bolts(&fixture.deck_file(&key)), now);
@@ -179,12 +186,12 @@ fn the_card_under_the_pointer_has_minus_and_plus(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.within(copy("main", BOLT, 3)).click("plus", cx));
     draw(cx);
     assert_eq!(columns(window, cx, Part::Main).last().unwrap(), &["2 ALP:bolt"]);
-    // The buttons hang over the cards below a covered one, and stay while
-    // the pointer is on them.
+    // A covered card shows enough for the buttons, and they stay while the
+    // pointer is on them.
     hover(cx, copy("main", MOUNTAIN, 4));
     let minus = cx.update(|window, _| window.within(copy("main", MOUNTAIN, 4)).find("minus").bounds());
     let card = cx.update(|window, _| window.find(copy("main", MOUNTAIN, 4)).bounds());
-    assert!(minus.bottom() > card.bottom(), "{minus:?} {card:?}");
+    assert!(minus.bottom() <= card.bottom(), "{minus:?} {card:?}");
     let low = point(minus.center().x, minus.bottom() - px(2.));
     cx.simulate_mouse_move(low, None, gpui_kit::Modifiers::default());
     draw(cx);

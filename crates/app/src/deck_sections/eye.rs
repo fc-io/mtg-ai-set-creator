@@ -404,8 +404,14 @@ impl Seen {
     /// `width` pixels wide: the zoom is one that makes it whole pixels, so
     /// that it is sharp.
     pub fn new<V: Sections>(v: &V, part: V::Part, frame: Frame, width: f32, cx: &App) -> Self {
-        let all =
-            v.eyes().filling(part).map_or_else(|| frame.all(), |expanded| expanded.fit(&frame, cx.has_active_drag()));
+        let all = v.eyes().filling(part).map_or_else(
+            || {
+                let all = frame.all();
+                // Rounded down: up, the outermost card could be out of it.
+                Eye { zoom: (width * all.zoom + 0.01).floor().max(1.) / width, ..all }
+            },
+            |expanded| expanded.fit(&frame, cx.has_active_drag()),
+        );
         let eye = v.eyes().of(part);
         let zoom = (width * eye.zoom).round().max(1.) / width;
         let eye = frame.within(Eye { zoom, ..eye });

@@ -8,6 +8,7 @@
 use super::*;
 use crate::constructed_view::deck_menu;
 use crate::deck_sections;
+use card::decks::{CopyAt, To};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 
 /// The card that was right-clicked: copy `nth` of `slot`.
@@ -123,7 +124,7 @@ impl DeckView {
     /// Carries out an item for the cards selected.
     pub(crate) fn act_on_group(&mut self, action: GroupAction, cx: &mut Context<Self>) -> Result<()> {
         match action {
-            GroupAction::Move(to) => self.move_group(&self.group(), to, card::decks::To::Own, cx),
+            GroupAction::Move(to) => self.move_group(&self.group(), to, To::Own(self.drawn(to)), cx),
             GroupAction::Copy | GroupAction::Cut => {
                 self.copy_group(action == GroupAction::Cut, cx);
                 Ok(())
@@ -189,11 +190,15 @@ impl DeckView {
                 deck.add_slot(*part, slot, -(count as i32));
                 Ok(())
             }),
-            MoveOne(to) | MoveAll(to) => self.edit(cx, |deck, cards| {
-                let times = if matches!(action, MoveAll(_)) { deck.stack_count(*part, slot) } else { 1 };
-                for _ in 0..times {
-                    deck.drop_copy(Some(*part), (slot, *nth), to, None, cards)?;
-                }
+            MoveOne(to) => {
+                let (copy, at) = (CopyAt { part: *part, slot: slot.clone(), nth: *nth }, To::Own(self.drawn(to)));
+                self.edit(cx, |deck, cards| deck.move_copies(&[copy], to, at, cards).map(drop))
+            }
+            // By the lists: a section too long to draw whole has more.
+            MoveAll(to) => self.edit_added(cx, |deck, _| {
+                let count = deck.stack_count(*part, slot) as i32;
+                deck.add_slot(*part, slot, -count);
+                deck.add_slot(to, slot, count);
                 Ok(())
             }),
         }

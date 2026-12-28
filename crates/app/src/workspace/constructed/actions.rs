@@ -246,7 +246,7 @@ impl Workspace {
                 _ => None,
             });
             let before = file.cards();
-            crate::deck_view::add_each(&mut file, cards, &pool.unwrap_or_default())?;
+            crate::deck_view::add_each(&mut file, cards, [None; 3], &pool.unwrap_or_default())?;
             library.save_deck_and_commit(deck, &file)?;
             if let Some(constructed) = self.constructed.as_mut() {
                 constructed.steps.entry(deck.to_owned()).or_default().borrow_mut().did(before, file.cards());

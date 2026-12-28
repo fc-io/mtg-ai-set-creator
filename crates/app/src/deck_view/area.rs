@@ -14,7 +14,7 @@ use super::menu::Target;
 use super::missing_card::missing_card;
 use super::*;
 use crate::deck_sections::{self, At, Eyes, Grab, Look, OneCopy, Pointed, Sections, Selecting, Under, eye, ghost};
-use card::decks::{self, DeckLayout, Sort, To};
+use card::decks::{self, CopyAt, DeckLayout, Drawn, Sort, To};
 use gpui_kit::component::menu::ContextMenuExt;
 
 /// A card of the deck being dragged: `owner` is the deck's key.
@@ -84,10 +84,10 @@ fn part_id(part: Part) -> &'static str {
 
 /// Where a drop `at` puts cards, the `held`th of them held as `grab` has
 /// it.
-fn place_of(at: &At, held: usize, grab: &Grab, window: &Window) -> To {
+fn place_of(at: &At, held: usize, grab: &Grab, drawn: Option<Drawn>, window: &Window) -> To {
     match at {
         At::Cell(cell) => To::Cell(*cell),
-        At::Section => To::Own,
+        At::Section => To::Own(drawn),
         At::Free(field) => {
             let (x, y) = field.place(grab, window);
             To::Free { x, y, held }
@@ -127,9 +127,30 @@ impl DeckView {
     /// by hand it keeps the rows it is drawn in; free, its cards start
     /// where they show, within the section. None before it was drawn.
     pub(crate) fn sort_across(&self, part: Part, sort: Sort) -> Option<usize> {
-        self.across.get(&part).map(|&(columns, points)| match sort {
-            Sort::Free => ((points + 10.) / card::decks::FREE_STEP.0).floor().max(1.) as usize,
+        self.drawn(part).map(|Drawn { columns, points }| match sort {
+            Sort::Free => ((points as f32 + 10.) / card::decks::FREE_STEP.0).floor().max(1.) as usize,
             _ => columns,
+        })
+    }
+
+    /// How `part` was last drawn, for what is added to it.
+    pub(crate) fn drawn(&self, part: Part) -> Option<Drawn> {
+        self.across.get(&part).copied()
+    }
+
+    /// [`Self::edit`] by a change that only adds cards to the deck's lists:
+    /// they are laid out in piles (`card::deck_piles`).
+    pub(super) fn edit_added(
+        &mut self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut DeckFile, &BTreeMap<String, card::Card>) -> Result<()>,
+    ) -> Result<()> {
+        let drawn = Part::ALL.map(|part| self.drawn(part));
+        self.edit(cx, |deck, cards| {
+            let before = deck.clone();
+            change(deck, cards)?;
+            deck.lay_added(&before, drawn, cards);
+            Ok(())
         })
     }
 
@@ -160,7 +181,7 @@ impl DeckView {
     /// Fills the added basics up to a 60-card deck by the colored mana
     /// symbols of its spells (`card::decks::suggest_basics`).
     pub(crate) fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        self.edit(cx, |deck, cards| {
+        self.edit_added(cx, |deck, cards| {
             deck.basics = decks::suggest_basics(deck, cards, decks::MIN_MAIN);
             Ok(())
         })
@@ -215,7 +236,7 @@ impl DeckView {
             }
             Some(_) => {}
         }
-        let across = (deck_sections::fitting(available, width, z), available / z);
+        let across = Drawn { columns: deck_sections::fitting(available, width, z), points: (available / z) as u32 };
         self.across = Part::ALL.into_iter().map(|part| (part, across)).collect();
         for part in Part::ALL {
             self.eyes.laid_out(part, layout.area(part).sort);
@@ -368,7 +389,7 @@ impl Sections for DeckView {
         if matches!(at, At::Free(_)) {
             self.eyes.dropping(to);
         }
-        let at = place_of(at, drag.held(), &drag.grab.get(), window);
+        let at = place_of(at, drag.held(), &drag.grab.get(), self.drawn(to), window);
         self.drop_on(drag, to, at, cx)
     }
 
@@ -384,7 +405,7 @@ impl Sections for DeckView {
                 cx.stop_propagation();
                 v.eyes.dropping(part);
             }
-            let at = place_of(&at, 0, &drag.grab.get(), window);
+            let at = place_of(&at, 0, &drag.grab.get(), v.drawn(part), window);
             let result = v.drop_pool(drag, part, at, cx);
             if let Err(err) = result {
                 v.error = Some(format!("{err:#}"));
@@ -396,7 +417,8 @@ impl Sections for DeckView {
     /// The copy moves across, to the main deck or the sideboard.
     fn double_clicked(&mut self, part: Part, slot: &Slot, nth: usize, cx: &mut Context<Self>) -> Result<()> {
         let to = super::menu::other(part);
-        self.edit(cx, |deck, cards| deck.drop_copy(Some(part), (slot, nth), to, None, cards))
+        let (copy, at) = (CopyAt { part, slot: slot.clone(), nth }, To::Own(self.drawn(to)));
+        self.edit(cx, |deck, cards| deck.move_copies(&[copy], to, at, cards).map(drop))
     }
 
     fn counted(&self, _: &Slot) -> bool {
@@ -449,6 +471,11 @@ impl Sections for DeckView {
         self.sort_area(part, sort, cx)
     }
 
+    fn split_column(&mut self, part: Part, column: usize, cx: &mut Context<Self>) -> Result<()> {
+        let drawn = self.drawn(part);
+        self.edit(cx, |deck, cards| deck.split_piles(part, column, drawn, cards))
+    }
+
     fn basic(index: usize) -> Slot {
         Slot::Basic(index)
     }
@@ -459,7 +486,7 @@ impl Sections for DeckView {
     }
 
     fn add_basics(&mut self, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()> {
-        self.edit(cx, |deck, _| {
+        self.edit_added(cx, |deck, _| {
             deck.add_slot(Part::Main, &Slot::Basic(index), delta);
             Ok(())
         })

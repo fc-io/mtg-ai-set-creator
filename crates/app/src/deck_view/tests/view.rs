@@ -93,7 +93,7 @@ fn space_and_the_middle_button_drag_a_section_along(cx: &mut TestAppContext) {
     let area = bounds(cx, "main-frame");
     for by in [point(px(9000.), px(0.)), point(px(-19000.), px(0.))] {
         sweep(cx, MouseButton::Middle, area.center(), by);
-        let some = [(BOLT, 0), (BEAR, 0), (PEAK, 0)].into_iter().any(|(key, nth)| {
+        let some = [(BOLT, 0), (BEAR, 0), (PEAK, 0), (MOUNTAIN, 13)].into_iter().any(|(key, nth)| {
             let card = cx.update(|window, _| window.try_find(copy("main", key, nth)).map(|card| card.bounds()));
             card.is_some_and(|card| card.intersects(&area))
         });
@@ -187,7 +187,7 @@ fn the_buttons_zoom_and_find_and_work_by_keyboard(cx: &mut TestAppContext) {
         let mut there = |c: usize| {
             cx.update(|window, _| window.try_find(SharedString::from(format!("main-empty-0-{c}"))).is_some())
         };
-        (4..40usize).take_while(|&c| there(c)).count()
+        (6..40usize).take_while(|&c| there(c)).count()
     };
     let more = last(cx);
     click(cx, SharedString::from("main-find"));
@@ -391,7 +391,7 @@ fn everything_hits_the_card_where_it_is_drawn(cx: &mut TestAppContext) {
         group.into_iter().map(|copy| (copy.1, copy.2)).collect::<Vec<_>>()
     };
     let card = |key: &str, nth: usize| (Slot::Card(key.into()), nth);
-    for (app, zoom) in [(100, 0.67), (125, 1.4), (80, 0.5)] {
+    for (app, zoom) in [(100, 0.67), (125, 1.1), (80, 0.5)] {
         cx.update(|_, cx| crate::zoom::set(app, cx));
         look(window, cx, Part::Main, 70., 25., zoom);
         // A click; the pointer's card; − and +; a menu.
@@ -426,7 +426,7 @@ fn everything_hits_the_card_where_it_is_drawn(cx: &mut TestAppContext) {
         let before = open(window, cx);
         drag(cx, copy("main", BOLT, 3), "main-new");
         let layout = open(window, cx).layout.main.clone();
-        assert_eq!((layout.sort, layout.rows), (Sort::Custom, Some(vec![4])));
+        assert_eq!((layout.sort, layout.rows), (Sort::Custom, Some(vec![6])));
         assert_eq!(eye(window, cx, Part::Main), Eye::default(), "another layout, seen as at first");
         press(cx, "secondary-z");
         assert!(open(window, cx).cards() == before.cards());

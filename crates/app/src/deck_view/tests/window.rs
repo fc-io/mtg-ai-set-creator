@@ -149,7 +149,7 @@ fn double_click(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) 
 
 /// Item `item` of the right-click menu of land icon `icon`: Add 1, 5, 10
 /// and 20, a separator, Remove One, Remove All.
-fn menu(cx: &mut VisualTestContext, icon: usize, item: usize) {
+pub(super) fn menu(cx: &mut VisualTestContext, icon: usize, item: usize) {
     cx.update(|window, cx| window.right_click(("land-icon", icon), cx));
     draw(cx);
     cx.update(|window, cx| window.within("popup-menu").click(item, cx));

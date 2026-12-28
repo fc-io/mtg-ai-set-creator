@@ -42,7 +42,7 @@ fn a_group_move_never_makes_or_loses_a_card() {
         let all: Vec<CopyAt> = [d.copies_shown(true), d.copies_shown(false)].concat();
         let group: Vec<CopyAt> = all.into_iter().skip(n % 3).step_by(3).collect();
         let to = n % 2 == 0;
-        let now = d.move_copies(&group, to, at).unwrap();
+        let now = d.move_copies(&group, to, at, None).unwrap();
         assert_eq!(owned(&d), was, "move {n}");
         assert_eq!(now.len(), group.len());
         let shown = d.copies_shown(to);
@@ -57,7 +57,7 @@ fn a_group_lands_together() {
     let mut d = built();
     let main = d.copies_shown(true);
     let group = [main[0], main[5], main[22], d.copies_shown(false)[3]];
-    d.move_copies(&group, true, Some((usize::MAX, 0).into())).unwrap();
+    d.move_copies(&group, true, Some((usize::MAX, 0).into()), None).unwrap();
     let shown = d.layout.shown(&d);
     assert_eq!(shown.main.sort, Sort::Custom);
     assert_eq!(*shown.main.columns.last().unwrap(), group.map(|copy| copy.1));
@@ -82,8 +82,8 @@ fn a_card_that_left_moves_nothing() {
     let mut d = built();
     let (card, basic) = (d.copies_shown(false)[0], (true, Slot::Basic(1), 5));
     let was = d.clone();
-    assert!(d.move_copies(&[(true, card.1, 0)], false, None).is_err());
-    assert!(d.move_copies(&[basic], false, None).is_err(), "there are five Islands");
+    assert!(d.move_copies(&[(true, card.1, 0)], false, None, None).is_err());
+    assert!(d.move_copies(&[basic], false, None, None).is_err(), "there are five Islands");
     assert_eq!(d, was);
 }
 
@@ -92,7 +92,7 @@ fn the_deck_is_put_back_and_the_picks_stay() {
     let mut d = built();
     let was = d.arranged();
     let group = d.copies_shown(true)[2..9].to_vec();
-    d.move_copies(&group, false, Some((0, 0).into())).unwrap();
+    d.move_copies(&group, false, Some((0, 0).into()), None).unwrap();
     assert_ne!(d.arranged(), was);
     d.arrange(was.clone());
     assert_eq!(d.arranged(), was);
@@ -111,7 +111,7 @@ fn a_draft_keeps_its_rows_and_reads_without_them() {
     assert!(!serde_json::to_string(&d.layout).unwrap().contains("rows"), "as drafts from before");
     let first = d.copies_shown(true)[0];
     let at = Spot::Cell(Cell { row: 1, column: 3, index: 0, per_row: 20 });
-    d.move_copies(&[first], true, Some(at)).unwrap();
+    d.move_copies(&[first], true, Some(at), None).unwrap();
     let area = d.layout.shown(&d).main;
     let rows = area.rows.clone().unwrap();
     assert_eq!((rows.len(), rows[1]), (2, 4));

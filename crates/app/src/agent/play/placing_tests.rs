@@ -25,7 +25,8 @@ fn main(library: &Library) -> String {
 #[test]
 fn an_answer_puts_cards_in_columns_and_rows() {
     let (_dir, library) = library();
-    assert_eq!(main(&library), "4 ALP:bolt | 4 ALP:bear | 52 Mountain");
+    let mountains = [vec!["8 Mountain"; 6], vec!["4 Mountain"]].concat().join(" | ");
+    assert_eq!(main(&library), format!("4 ALP:bolt | 4 ALP:bear | {mountains}"));
     let actions = r#"{"type": "place_cards", "places": [{"column": 5, "cards": ["2 Runeclaw Bear"]},
         {"row": 2, "cards": ["Mountain"]}]},
         {"type": "place_cards", "column": "4", "cards": "2 ALP:bear"},
@@ -58,7 +59,7 @@ fn an_answer_puts_cards_in_columns_and_rows() {
     // The owl, which wasn't placed, where a new card goes.
     let now = main(&library);
     assert!(now.starts_with("4 ALP:bolt |  |  | 2 ALP:bear | 2 ALP:bear"), "{now}");
-    assert!(now.contains("/ 52 Mountain") && now.contains("1 BET:owl"), "{now}");
+    assert!(now.contains("/ 52 Mountain") && now.contains("1 BET:owl"), "asked for one column, one it is: {now}");
 }
 
 #[test]
@@ -101,7 +102,7 @@ fn a_free_section_is_left_alone_unless_it_is_made_columns_first() {
     let (_dir, library) = library();
     written(&library, r#"{"type": "sort_deck", "sort": "free"}"#);
     let before = library.deck(BURN).unwrap();
-    let place = r#"{"type": "place_cards", "column": 6, "cards": ["ALP:bolt"]}"#;
+    let place = r#"{"type": "place_cards", "column": 12, "cards": ["ALP:bolt"]}"#;
     let reply = answer(&library, place);
     assert!(reply.actions.is_empty() && reply.errors.is_empty(), "{reply:?}");
     assert!(
@@ -136,13 +137,13 @@ fn the_request_tells_each_column_by_number() {
     let (_dir, library) = library();
     let text = prompt::user_prompt(&context(&library, Some(BURN)), &[], "Hello");
     let facts =
-        "## Its columns, for place_cards\nMain Deck, row 1: 1 (1): ALP:bolt; 2 (2): ALP:bear; 3 (Lands): Mountain\n";
-    assert!(text.contains(facts), "{text}");
-    written(&library, r#"{"type": "place_cards", "column": 5, "cards": ["1 ALP:bolt"]}"#);
+        "## Its columns, for place_cards\nMain Deck, row 1: 1 (1): ALP:bolt; 2 (2): ALP:bear; 3 (Lands): 8 Mountain; ";
+    assert!(text.contains(facts) && text.contains("; 9 (Lands): 4 Mountain\n"), "{text}");
+    written(&library, r#"{"type": "place_cards", "column": 11, "cards": ["1 ALP:bolt"]}"#);
     let mut context = context(&library, Some(BURN));
     let text = prompt::user_prompt(&context, &[], "Hello");
-    let row = "Main Deck, row 1: 1: 3 ALP:bolt; 2: ALP:bear; 3: Mountain; 4: empty; 5: 1 ALP:bolt\n";
-    assert!(text.contains(row), "{text}");
+    let row = "Main Deck, row 1: 1: 3 ALP:bolt; 2: ALP:bear; 3: 8 Mountain; ";
+    assert!(text.contains(row) && text.contains("; 9: 4 Mountain; 10: empty; 11: 1 ALP:bolt\n"), "{text}");
     // Sorted, by the rows it is drawn in.
     let play = context.play.as_mut().unwrap();
     let open = play.open.as_mut().unwrap();
@@ -150,7 +151,9 @@ fn the_request_tells_each_column_by_number() {
     open.across = [Some(2), None, None];
     let text = prompt::user_prompt(&context, &[], "Hello");
     assert!(
-        text.contains("row 1: 1 (1): ALP:bolt; 2 (2): ALP:bear\nMain Deck, row 2: 1 (Lands): Mountain\n"),
+        text.contains(
+            "row 1: 1 (1): ALP:bolt; 2 (2): ALP:bear\nMain Deck, row 2: 1 (Lands): 8 Mountain; 2 (Lands): 8 Mountain\n"
+        ),
         "{text}"
     );
 }

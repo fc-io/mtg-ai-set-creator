@@ -3,7 +3,7 @@
 
 use anyhow::{Context as _, bail, ensure};
 use card::decks::{DeckFile, Part, Slot, basic_name, dir_of, in_dir};
-use card::play::{Collection, Pool, deck_rel, slot_of};
+use card::play::{Collection, Laying, Pool, deck_rel, slot_of};
 use serde_json::Value;
 
 use super::{CollectionDraft, DeckDraft, Desk, text_of};
@@ -127,6 +127,7 @@ impl Desk<'_> {
             lands: None,
             listed: None,
             earlier: None,
+            laying: Laying::default(),
         });
         Ok(self.decks.len() - 1)
     }

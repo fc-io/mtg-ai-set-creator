@@ -6,7 +6,7 @@
 //! `working.main`.
 use super::{menu::Target, *};
 use crate::deck_sections::{self, At, Eyes, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost, select, under};
-use card::draft::layout::{self, Layout, Slot, Sort, Spot};
+use card::draft::layout::{self, Drawn, Layout, Slot, Sort, Spot};
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
 
@@ -58,7 +58,7 @@ impl DraftView {
         if let (Slot::Basic(i), true) = (drag.slot, group.is_empty()) {
             // A land icon: one more.
             self.hand.clear();
-            return self.change(cx, |d| d.drop_basic(i, None, main, Some(at)));
+            return self.change(cx, |d| d.drop_basic(i, None, main, Some(at), None));
         }
         let was_selected = group.first().is_some_and(|(part, slot, nth)| self.selecting.has(*part, slot, *nth));
         self.move_group(&group, main, Some(at), cx)?;
@@ -78,8 +78,9 @@ impl DraftView {
     ) -> Result<()> {
         self.hand.clear();
         let mut now = Vec::new();
+        let drawn = self.drawn.get();
         self.change(cx, |d| {
-            now = d.move_copies(group, main, at)?;
+            now = d.move_copies(group, main, at, drawn)?;
             Ok(())
         })?;
         self.selecting.set(now);
@@ -162,6 +163,9 @@ impl DraftView {
         };
         let header = deck_sections::header(self, header, window, cx);
         let room = (self.section_room(window, cx), width);
+        let z = crate::zoom::get(cx);
+        let columns = deck_sections::fitting(room.0, width, z);
+        self.drawn.set(Some(Drawn { columns, points: (room.0 / z) as u32 }));
         let body = deck_sections::columns(self, &area.columns, area.rows.as_ref(), area.sort, main, room, window, cx);
         deck_sections::section(self, main, header, body, cx)
     }
@@ -455,7 +459,10 @@ impl Sections for DraftView {
     fn double_clicked(&mut self, main: bool, slot: &Slot, nth: usize, cx: &mut Context<Self>) -> Result<()> {
         match *slot {
             Slot::Card(id) => self.move_card(id, !main, cx),
-            Slot::Basic(i) => self.change(cx, |d| d.drop_basic(i, Some((main, nth)), !main, None)),
+            Slot::Basic(i) => {
+                let drawn = self.drawn.get();
+                self.change(cx, |d| d.drop_basic(i, Some((main, nth)), !main, None, drawn))
+            }
         }
     }
 
@@ -514,6 +521,11 @@ impl Sections for DraftView {
         self.sort_area(main, sort, cx)
     }
 
+    fn split_column(&mut self, main: bool, column: usize, cx: &mut Context<Self>) -> Result<()> {
+        let drawn = self.drawn.get();
+        self.change(cx, |d| d.split_piles(main, column, drawn))
+    }
+
     fn basic(index: usize) -> Slot {
         Slot::Basic(index)
     }
@@ -532,8 +544,9 @@ impl Sections for DraftView {
 
     fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()> {
         self.hand.clear();
+        let drawn = self.drawn.get();
         self.change(cx, |d| {
-            d.working.basics = deck::suggest(d, &d.working.main);
+            d.adding(drawn, |d| d.working.basics = deck::suggest(d, &d.working.main));
             Ok(())
         })
     }

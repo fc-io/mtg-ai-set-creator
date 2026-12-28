@@ -130,7 +130,7 @@ fn dragging_within_and_across_columns_to_an_empty_column_and_between_areas_keeps
 fn new_cards_go_where_the_sort_puts_them_or_to_the_last_spell_column_of_a_custom_area() {
     let mut d = draft();
     let pool = d.pool(0);
-    let spells: Vec<Id> = pool.iter().copied().filter(|&id| !stats::is_land(d.deal.card(id))).collect();
+    let spells: Vec<Id> = pool.iter().copied().filter(|&id| !crate::stats::is_land(d.deal.card(id))).collect();
     d.working.main = spells[..10].to_vec();
     d.repair_layout();
     // Sorted: a new card joins its cost column.
@@ -162,16 +162,19 @@ fn added_basics_are_stacks_in_the_main_deck() {
     d.working.basics = [8, 0, 0, 9, 0];
     d.repair_layout();
     check(&d);
-    let lands = d.layout.main.columns.last().unwrap();
-    assert_eq!(lands[lands.len() - 2..], [Slot::Basic(0), Slot::Basic(3)]);
+    // A pile of each kind, eight at the most.
+    let shown = d.layout.shown(&d).main.columns;
+    let added = shown.iter().filter(|column| matches!(column[0], Slot::Basic(_)));
+    let lands: Vec<_> = added.map(|pile| (pile[0], pile.len())).collect();
+    assert_eq!(lands, [(Slot::Basic(0), 8), (Slot::Basic(3), 8), (Slot::Basic(3), 1)]);
     // Basics move between columns.
     d.place(Slot::Basic(3), true, 0, 0).unwrap();
     assert_eq!(d.layout.main.columns[0][0], Slot::Basic(3));
     check(&d);
-    // A custom area puts a new basic with the others; none left, none drawn.
+    // A custom area puts a new basic in a pile of its own; none left, none drawn.
     d.working.basics[1] = 2;
     d.repair_layout();
-    assert_eq!(d.layout.main.columns[0].last(), Some(&Slot::Basic(1)));
+    assert_eq!(d.layout.shown(&d).main.columns.last(), Some(&vec![Slot::Basic(1); 2]));
     d.working.basics = [0; 5];
     d.repair_layout();
     check(&d);
@@ -183,30 +186,30 @@ fn a_basic_is_added_where_it_is_dropped_and_one_moves_between_the_deck_and_the_s
     let mut d = draft();
     d.working.main = d.pool(0)[..23].to_vec();
     // From an icon: one more each time, where the area's sort puts it.
-    d.drop_basic(1, None, true, None).unwrap();
-    d.drop_basic(1, None, true, None).unwrap();
-    d.drop_basic(1, None, false, None).unwrap();
+    d.drop_basic(1, None, true, None, None).unwrap();
+    d.drop_basic(1, None, true, None, None).unwrap();
+    d.drop_basic(1, None, false, None, None).unwrap();
     check(&d);
     assert_eq!((d.working.basics, d.working.side_basics), ([0, 2, 0, 0, 0], [0, 1, 0, 0, 0]));
     assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Cost, Sort::Cost));
     // At a column of either area, which is then arranged by hand.
-    d.drop_basic(3, None, false, Some((0, 0).into())).unwrap();
-    d.drop_basic(1, None, true, Some((0, 1).into())).unwrap();
+    d.drop_basic(3, None, false, Some((0, 0).into()), None).unwrap();
+    d.drop_basic(1, None, true, Some((0, 1).into()), None).unwrap();
     check(&d);
     assert_eq!(d.layout.side.columns[0][0], Slot::Basic(3));
     assert_eq!(d.layout.main.columns[0][1], Slot::Basic(1), "the stack lands there, one land more");
     assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Custom, Sort::Custom));
     assert_eq!((d.working.basics, d.working.side_basics), ([0, 3, 0, 0, 0], [0, 1, 0, 1, 0]));
     // Between the areas one moves; within one, the stack does.
-    d.drop_basic(1, Some((true, 0)), false, Some((0, 0).into())).unwrap();
+    d.drop_basic(1, Some((true, 0)), false, Some((0, 0).into()), None).unwrap();
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
-    d.drop_basic(1, Some((false, 0)), false, Some((0, 2).into())).unwrap();
+    d.drop_basic(1, Some((false, 0)), false, Some((0, 2).into()), None).unwrap();
     assert_eq!(d.layout.side.columns[0][..2], [Slot::Basic(3), Slot::Basic(1)]);
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (2, 2));
     check(&d);
-    d.drop_basic(3, Some((false, 0)), true, None).unwrap();
+    d.drop_basic(3, Some((false, 0)), true, None, None).unwrap();
     assert_eq!((d.working.basics[3], d.working.side_basics[3]), (1, 0));
-    assert!(d.drop_basic(3, Some((false, 0)), true, None).is_err(), "none left there");
+    assert!(d.drop_basic(3, Some((false, 0)), true, None, None).is_err(), "none left there");
     check(&d);
     // Never more than a draft file may hold.
     d.working.add_basics(true, 0, 500);
@@ -226,7 +229,7 @@ fn sideboard_basics_are_saved_and_a_draft_without_them_is_written_as_before() {
     assert!(value["working"].get("side_basics").is_none(), "nothing new in a draft without them");
     let old: Draft = serde_json::from_value(value).unwrap();
     assert_eq!(old, d, "a draft from before reads unchanged");
-    d.drop_basic(2, None, false, Some((0, 0).into())).unwrap();
+    d.drop_basic(2, None, false, Some((0, 0).into()), None).unwrap();
     store::save(root, &d).unwrap();
     assert_eq!(store::read(root, &d.id).unwrap(), d);
     let mut bad = d.clone();

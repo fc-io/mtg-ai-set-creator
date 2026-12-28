@@ -137,6 +137,8 @@ pub struct DraftView {
     /// Each deck area section's pan and zoom.
     eyes: crate::deck_sections::Eyes<bool>,
     selecting: crate::deck_sections::Selecting<bool, card::draft::layout::Slot>,
+    /// How large the deck area's sections were when last drawn.
+    drawn: std::cell::Cell<Option<card::draft::layout::Drawn>>,
     /// The deck area's undo and redo, by draft ID: they are there when a
     /// draft is opened again.
     steps: std::collections::HashMap<String, card::steps::Steps<card::draft::layout::Arranged>>,
@@ -251,6 +253,7 @@ impl DraftView {
             pointed: Default::default(),
             eyes: Default::default(),
             selecting: Default::default(),
+            drawn: Default::default(),
             steps: Default::default(),
             scroll: ScrollHandle::new(),
             game: None,
@@ -599,8 +602,9 @@ impl DraftView {
     fn edit_deck(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Build)) -> Result<()> {
         self.hand.clear();
         self.notice.clear();
+        let drawn = self.drawn.get();
         self.change(cx, |d| {
-            edit(&mut d.working);
+            d.adding(drawn, |d| edit(&mut d.working));
             Ok(())
         })
     }

@@ -62,7 +62,7 @@ impl Slots for [&str] {
 fn a_group_lands_together_in_its_order() {
     let (mut deck, cards) = arranged();
     let before = held(&deck);
-    // [4 shock] [2 owl] [4 troll] [4 peak, 8 Mountain]
+    // [4 shock] [2 owl] [4 troll] [4 peak] [8 Mountain]
     let group = [
         at(Part::Main, "SWE:shock", 1),
         at(Part::Main, "SWE:shock", 3),
@@ -74,7 +74,8 @@ fn a_group_lands_together_in_its_order() {
         vec!["2 SWE:shock"],
         vec!["1 NOR:owl", "2 SWE:shock", "1 SWE:troll", "1 Mountain", "1 NOR:owl"],
         vec!["3 SWE:troll"],
-        vec!["4 NOR:peak", "7 Mountain"],
+        vec!["4 NOR:peak"],
+        vec!["7 Mountain"],
     ];
     assert_eq!(shown(&deck, Part::Main), want);
     are(&deck, &now, &["SWE:shock", "SWE:shock", "SWE:troll", "Mountain"]);
@@ -85,7 +86,7 @@ fn a_group_lands_together_in_its_order() {
     assert_eq!(shown(&deck, Part::Main)[1], want);
     // Selected all along: to a new column, then another section.
     let now = deck.move_copies(&now, Part::Main, To::Column(9, 0), &cards).unwrap();
-    assert_eq!(shown(&deck, Part::Main)[4], ["2 SWE:shock"]);
+    assert_eq!(shown(&deck, Part::Main)[5], ["2 SWE:shock"]);
     let now = deck.move_copies(&now, Part::Interest, To::Column(0, 0), &cards).unwrap();
     assert_eq!((shown(&deck, Part::Interest), now.len()), (vec![vec!["2 SWE:shock".to_owned()]], 2));
     assert_eq!(held(&deck), before);
@@ -99,7 +100,7 @@ fn a_group_from_several_sections_goes_where_the_section_puts_it() {
     let (mut deck, cards) = arranged();
     let before = held(&deck);
     let group = [at(Part::Main, "SWE:shock", 0), at(Part::Main, "Mountain", 2), at(Part::Sideboard, "SWE:giant", 1)];
-    let now = deck.move_copies(&group, Part::Sideboard, To::Own, &cards).unwrap();
+    let now = deck.move_copies(&group, Part::Sideboard, To::Own(None), &cards).unwrap();
     assert_eq!(shown(&deck, Part::Sideboard), [vec!["1 SWE:shock"], vec!["2 SWE:giant"], vec!["1 Mountain"]]);
     assert_eq!(now.len(), 3, "the giant that was there stays in the group");
     assert!(now.contains(&at(Part::Sideboard, "SWE:giant", 1)));
@@ -107,11 +108,11 @@ fn a_group_from_several_sections_goes_where_the_section_puts_it() {
     // copies they are follows.
     let (mut deck, cards) = arranged();
     deck.move_copies(&[at(Part::Main, "SWE:shock", 0)], Part::Main, To::Column(9, 0), &cards).unwrap();
-    deck.move_copies(&[at(Part::Main, "SWE:shock", 0)], Part::Sideboard, To::Own, &cards).unwrap();
+    deck.move_copies(&[at(Part::Main, "SWE:shock", 0)], Part::Sideboard, To::Own(None), &cards).unwrap();
     // [2 shock] … [1 shock]; one comes back beside the two, the last one
     // selected with it.
     let group = [at(Part::Main, "SWE:shock", 2), at(Part::Sideboard, "SWE:shock", 0)];
-    let now = deck.move_copies(&group, Part::Main, To::Own, &cards).unwrap();
+    let now = deck.move_copies(&group, Part::Main, To::Own(None), &cards).unwrap();
     assert_eq!(shown(&deck, Part::Main)[0], ["3 SWE:shock"]);
     assert_eq!(now, [at(Part::Main, "SWE:shock", 3), at(Part::Main, "SWE:shock", 2)]);
     assert_eq!(held(&deck), before);
@@ -150,7 +151,7 @@ fn a_free_area_keeps_how_they_lie_to_each_other() {
     deck.sort_area(Part::Main, Sort::Cost, &cards);
     let group = [at(Part::Main, "SWE:shock", 0), at(Part::Main, "SWE:shock", 1), at(Part::Main, "NOR:owl", 0)];
     let group = deck.move_copies(&group, Part::Sideboard, To::Free { x: 50., y: 60., held: 0 }, &cards).unwrap();
-    assert_eq!(places(&deck, &group), [(50., 60.), (50., 96.), (180., 60.)]);
+    assert_eq!(places(&deck, &group), [(50., 60.), (50., 84.), (180., 60.)]);
     assert_eq!(held(&deck), before);
 }
 
@@ -183,7 +184,7 @@ fn lines_with_only_a_name_and_lines_that_dont_read_stay_as_written() {
     lines.sort();
     assert_eq!(lines, ["2 XYZ:gone", "3 SWE:shock", "4 \"Lightning Bolt\"", "what is this"]);
     let group = [bolts, vec![at(Part::Main, "XYZ:gone", 0), at(Part::Main, "XYZ:gone", 1)]].concat();
-    let now = deck.move_copies(&group, Part::Sideboard, To::Own, &cards).unwrap();
+    let now = deck.move_copies(&group, Part::Sideboard, To::Own(None), &cards).unwrap();
     assert_eq!(now.len(), 6);
     assert_eq!(deck.main, ["3 SWE:shock", "what is this"]);
     let mut lines = deck.sideboard.clone();
@@ -198,13 +199,13 @@ fn a_move_that_would_lose_cards_changes_nothing() {
     let deck = DeckFile::parse(text).unwrap();
     let all: Vec<_> = (0..3).map(|nth| at(Part::Main, "SWE:shock", nth)).collect();
     let mut tried = deck.clone();
-    assert!(tried.move_copies(&all, Part::Sideboard, To::Own, &cards).is_err(), "252 copies");
+    assert!(tried.move_copies(&all, Part::Sideboard, To::Own(None), &cards).is_err(), "252 copies");
     assert_eq!(tried, deck);
-    tried.move_copies(&all[..1], Part::Sideboard, To::Own, &cards).unwrap();
+    tried.move_copies(&all[..1], Part::Sideboard, To::Own(None), &cards).unwrap();
     assert_eq!((tried.count_of(Part::Main, "SWE:shock"), tried.count_of(Part::Sideboard, "SWE:shock")), (2, 250));
     // A card that is no longer there.
     let mut tried = deck.clone();
-    assert!(tried.move_copies(&[at(Part::Main, "SWE:troll", 0)], Part::Sideboard, To::Own, &cards).is_err());
+    assert!(tried.move_copies(&[at(Part::Main, "SWE:troll", 0)], Part::Sideboard, To::Own(None), &cards).is_err());
     assert_eq!(tried, deck);
 }
 
@@ -212,7 +213,7 @@ fn a_move_that_would_lose_cards_changes_nothing() {
 fn the_cards_alone_are_put_back() {
     let (mut deck, cards) = arranged();
     let was = deck.cards();
-    deck.move_copies(&[at(Part::Main, "SWE:shock", 0)], Part::Sideboard, To::Own, &cards).unwrap();
+    deck.move_copies(&[at(Part::Main, "SWE:shock", 0)], Part::Sideboard, To::Own(None), &cards).unwrap();
     assert!(deck.cards() != was);
     // Renamed and flagged since.
     deck.name = "Other".into();

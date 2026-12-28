@@ -77,7 +77,7 @@ pub use collections::{
     deck_stem_for, folder_for, format_of_rel, key_of_path, key_of_rel, plain_name, split_key,
 };
 pub use decks::{DeckSave, DeckSummary};
-pub use edits::{DeckOp, Done, Halted, PlaceCards, PlayChange, apply_ops, sets_rename, slot_of};
+pub use edits::{DeckOp, Done, Halted, Laying, PlaceCards, PlayChange, apply_ops, sets_rename, slot_of};
 pub use folders::{
     Moved, Restored, folder_key_of_rel, folder_of, folder_rel, is_deck_entry, is_folder_name, is_in, name_in_folder,
     rekey,

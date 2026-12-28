@@ -266,17 +266,17 @@ English names.
 
 Build as you draft in the deck area under the pack; once drafting ends it
 fills the page. The main deck and the sideboard are each a row of columns
-of overlapping cards: every card's title shows, the last one whole.
-Each one's **Sort** dropdown lays it out: by **Mana value** in columns 0 to
+of overlapping cards: every card's title shows, a copy's too, the last one
+whole. Each one's **Sort** dropdown lays it out: by **Mana value** in columns 0 to
 6+ with lands last, or by **Color** in white, blue, black, red, green,
-multicolor, colorless and lands. Drag a card to move it up or down its column, into another column,
+multicolor, colorless and lands ([in piles of eight](#piles-of-eight)). Drag a card to move it up or down its column, into another column,
 into an empty column (there is always one at the end, and a column you
 empty stays until you sort again) or between the main deck and the
 sideboard; a line or a highlight shows where it will land. Any drag makes
 its order **Custom order**, as the dropdown then says. Double-click a card to move it between the
 main deck and the sideboard. New picks go where the area's sort puts them,
 or, in a custom order, at the bottom of its last column with a spell
-(lands join the other lands). The draft file keeps the columns, so
+(lands in [piles](#piles-of-eight)). The draft file keeps the columns, so
 reopening the draft shows the same layout.
 
 **Edit ▸ Undo** (`⌘Z`) and **Redo** (`⌘⇧Z`) take back and repeat every
@@ -302,7 +302,7 @@ white to green) in the main deck's top row, here and in a
   that land from the main deck.
 
 Or try **Suggest Lands**, beside them. Every added basic
-is a card of its own, lying with the others of its kind; drag one to
+is a card of its own, in [piles of eight](#piles-of-eight) of its kind; drag one to
 another column or to the other section like any card. The one under the
 pointer has a small **−** and **+**; right-click has **Add Copy**,
 **Remove This Copy** and **Remove All Copies** (**Edit Card** is grayed
@@ -841,10 +841,11 @@ played nor sideboarded). Each section:
   ([below](#moving-around-in-a-section)). A sorted section wraps to the width
   instead;
 - shows every copy as a card of its own: four Lightning Bolts are four
-  cards on top of each other. In a tall column copies on copies show
-  less, so 24 lands still fit; a card's name always shows on its first.
-  The card under the pointer has a small **−** (removes that copy) and
-  **+** (adds one under it), and Delete removes it;
+  cards on top of each other. Every covered card shows its whole name line,
+  a copy too, so all lie as far apart however many they are: a column just
+  gets taller. The card under the pointer has a small **−** (removes that copy)
+  and **+** (adds one under it), and Delete removes it;
+- gets what the app adds, 20 Islands say, in [piles of eight](#piles-of-eight);
 - takes ordinary basic lands, drawn as the collection's own when a set of it
   has them: the main deck's **land icons** add them by double-click, drag
   (to any section) and right-click, as in
@@ -855,7 +856,8 @@ played nor sideboarded). Each section:
 
 Drag a copy within a section, to an empty place, anywhere in a Free
 section (it lies exactly where you let it go), or to another section; the others stay where they lie. Copies
-can lie in different columns, and a new one joins the largest pile. A
+can lie in different columns; where a new one goes is told
+[below](#piles-of-eight). A
 double-click moves the copy between the main deck and the sideboard (from
 the cards of interest, to the main deck). A card's right-click menu has
 **Edit Card** (grayed out for a land added with the land icons, which is no
@@ -863,6 +865,36 @@ card of a set; **Find Sets With This Card…** for a card with only a name), **A
 each other section (**Move One …** and **Move All …** with several
 copies), **Select All Copies** (in that section), **Copy**,
 **Cut** and **Copy to Deck** ▸ another deck of the collection.
+
+#### Piles of eight
+
+Many of a card added at once don't become one long column: they go in piles
+filled to eight before the next begins, so 20 Islands are 8, 8 and 4. That is
+how cards are laid out that **Suggest Lands**, the land icons' double-click and
+**Add 5**, **10** and **20**, the agent, a paste, Quick add, **Move to** a
+section and Limited's lands add. Each basic land has piles of its own, other
+lands share theirs, and four or fewer of any other card always stay together.
+
+In **Columns** they go, in this order:
+
+1. under a pile of the same card that has fewer than eight;
+2. in empty columns to the right of all other cards of a row, as far as shows;
+3. in empty columns to the left of them;
+4. in the next row.
+
+Never in an empty column between other cards, and nothing that is there
+moves. The piles of one add stay together where a side or a row has the room.
+In a **Free** section they lie beside the cards in the same order, or below
+them, never on top of one. Sorted by mana value or color, the lands come last
+in such piles under one heading with their whole count, on the next row when
+the width ends, and so does any card there are more than eight of.
+
+A pile you make yourself may be as tall as you like: a drag lands where you
+drop it, and **+** on a card (or **Add Copy**) adds in its pile. Nothing is split
+afterwards by itself. **Split into Piles** does it, in the right-click menu of
+the count over a column with more than eight of a card, beside **Select
+Column**. In a sorted section the piles are always eight: make it **Columns** to
+have taller ones.
 
 #### Quick add
 
@@ -879,7 +911,9 @@ adds it to that section, where a new card goes there.
 - Under the card: how many the deck has and where, which of the cards found it
   is ("1 of 7"; ↑ and ↓ show the others), and its set when another one found
   has the same name.
-- `4 shock` or `4x shock` adds four. A card whose own name starts with that
+- `4 shock` or `4x shock` adds four, and `20 island` makes
+  [piles](#piles-of-eight); one at a time, a land whose piles all have eight
+  begins a new one. A card whose own name starts with that
   number comes first.
 - **⇧Enter** always adds to the sideboard, **⌥Enter** (Alt) to the cards of
   interest and **⌃Enter** (or `⌘Enter`) to the main deck, whichever section's

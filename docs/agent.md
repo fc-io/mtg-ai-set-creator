@@ -2412,7 +2412,10 @@ a step of the deck's own [undo](play-mode.md#undo-in-a-deck) too.
 **Putting cards in places** ("removal in column 3", "lands on the second
 row", "creatures left, spells right") names each card and how many copies,
 or all of them, with a column and a row counted from 1 (`agent/play/placing.rs`,
-`card::decks::DeckFile::place_cards`). The request lists the open deck's
+`card::decks::DeckFile::place_cards`). Cards an answer adds without a place go
+in [piles of eight](play-mode.md#piles-of-eight), as the deck's preview shows
+it if it is open, all of one answer's together (`card::play::Laying`); asked
+for one column, `place_cards` makes it one. The request lists the open deck's
 columns with their cards, by the rows its preview draws. As with a drag, a
 sorted section becomes columns arranged by hand, cards not named stay
 where they lie, and no copy is made or lost; two places in one answer never

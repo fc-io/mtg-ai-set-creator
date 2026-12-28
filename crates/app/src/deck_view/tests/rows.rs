@@ -81,13 +81,14 @@ fn a_card_lands_in_the_empty_place_and_the_rest_stay(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (window, mut cx, key) = burn(cx, &fixture);
     let cx = &mut cx;
-    // Three columns by mana value: one to the sixth.
+    // Five columns by mana value: one to the eighth.
     let peak = bounds(cx, copy("main", PEAK, 0));
-    drag(cx, copy("main", BOLT, 3), empty("main", 0, 5));
+    drag(cx, copy("main", BOLT, 3), empty("main", 0, 7));
     assert_eq!(open(window, cx).layout.main.sort, Sort::Custom);
-    let want = ["3 ALP:bolt", "2 ALP:bear", "3 ALP:peak + 14 Mountain", "", "", "1 ALP:bolt"];
+    let want = ["3 ALP:bolt", "2 ALP:bear", "3 ALP:peak", "8 Mountain", "6 Mountain", "", "", "1 ALP:bolt"];
     assert_eq!(rows(window, cx, Part::Main), [want]);
-    assert_eq!(bounds(cx, copy("main", PEAK, 0)).origin.x, peak.origin.x, "it stays");
+    let moved = bounds(cx, copy("main", PEAK, 0)).left() - peak.left();
+    assert!(moved.abs() < px(4.), "it stays, a hair narrower: {moved:?}");
     // To the second row, in a free place of it.
     drag(cx, copy("main", BEAR, 1), empty("main", 1, 2));
     assert_eq!(rows(window, cx, Part::Main)[1], ["", "", "1 ALP:bear"]);
@@ -104,7 +105,7 @@ fn a_card_lands_in_the_empty_place_and_the_rest_stay(cx: &mut TestAppContext) {
     draw(cx);
     assert_eq!(rows(window, cx, Part::Main), was);
     let text: String = fixture.deck_file(&key).to_toml().split_whitespace().collect();
-    assert!(text.contains("rows=[6,3,]"), "{text}");
+    assert!(text.contains("rows=[8,3,]"), "{text}");
     // The other sections, and undo of it all.
     cx.simulate_resize(size(px(1600.), px(4000.)));
     draw(cx);
@@ -139,14 +140,15 @@ fn a_wrapped_section_keeps_the_rows_it_is_drawn_in(cx: &mut TestAppContext) {
     drag(cx, copy("main", BOLT, 3), "main-new");
     assert_eq!(
         rows(window, cx, Part::Main),
-        [["3 ALP:bolt", "2 ALP:bear"], ["3 ALP:peak + 14 Mountain", "1 ALP:bolt"]]
+        [["3 ALP:bolt", "2 ALP:bear"], ["3 ALP:peak", "8 Mountain"], ["6 Mountain", "1 ALP:bolt"]]
     );
     // Columns from the dropdown: the same.
     press(cx, "escape");
     pick_sort(cx, "main", 0);
     pick_sort(cx, "main", 2);
     draw(cx);
-    assert_eq!(rows(window, cx, Part::Main), [vec!["4 ALP:bolt", "2 ALP:bear"], vec!["3 ALP:peak + 14 Mountain"]]);
+    let want = [vec!["4 ALP:bolt", "2 ALP:bear"], vec!["3 ALP:peak", "8 Mountain"], vec!["6 Mountain"]];
+    assert_eq!(rows(window, cx, Part::Main), want);
 }
 
 #[gpui_kit::test]

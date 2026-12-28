@@ -32,7 +32,7 @@ use super::steps::Names;
 use super::{Collection, DeckSave, How, Library, Pool, Sets, Transferred};
 use crate::Card;
 use crate::archive::Archive;
-use crate::decks::{self as files, DeckFile, MAX_COUNT, Part, Slot, Sort};
+use crate::decks::{self as files, DeckFile, Drawn, MAX_COUNT, Part, Slot, Sort};
 use crate::draft::deck::BASICS;
 
 /// One step of a deck's change. `card` is a card's key (`SWE:shock`) or an
@@ -86,6 +86,13 @@ pub enum DeckOp {
     /// builder's Suggest Lands gives them ([`files::suggest_basics`]).
     Lands {
         total: usize,
+    },
+    /// How the part is drawn, when it is: what the steps after it add goes
+    /// where it shows ([`Laying`]).
+    Drawn {
+        part: Part,
+        columns: usize,
+        points: u32,
     },
     Notes {
         text: String,
@@ -192,6 +199,7 @@ impl DeckOp {
                 *deck = DeckFile { name: deck.name.clone(), flag: deck.flag.clone(), ..old };
                 Ok(())
             }
+            DeckOp::Drawn { .. } => Ok(()),
             DeckOp::Notes { text } => {
                 deck.notes = text.clone();
                 Ok(())
@@ -215,20 +223,67 @@ impl DeckOp {
             | DeckOp::Place { .. }
             | DeckOp::Lands { .. }
             | DeckOp::Become { .. }
+            | DeckOp::Drawn { .. }
             | DeckOp::Notes { .. }
             | DeckOp::Flag { .. } => None,
         }
     }
 }
 
+/// The laying out of what steps add to a deck: everything added in a row at
+/// once, before a step that sorts or places cards, so that its piles go
+/// together ([`DeckFile::lay_added`]).
+#[derive(Clone, Debug, Default)]
+pub struct Laying {
+    /// The deck before the cards not laid out yet.
+    before: Option<DeckFile>,
+    pub drawn: [Option<Drawn>; 3],
+}
+
+impl Laying {
+    /// Makes `op` on `deck` ([`DeckOp::apply`]).
+    pub fn step(&mut self, op: &DeckOp, deck: &mut DeckFile, cards: &BTreeMap<String, Card>) -> Result<()> {
+        match op {
+            DeckOp::Add { .. }
+            | DeckOp::Remove { .. }
+            | DeckOp::Set { .. }
+            | DeckOp::Move { .. }
+            | DeckOp::Lands { .. } => {
+                let before = self.before.is_none().then(|| deck.clone());
+                op.apply(deck, cards)?;
+                self.before = self.before.take().or(before);
+                return Ok(());
+            }
+            DeckOp::Drawn { part, columns, points } => {
+                self.drawn[*part as usize] = Some(Drawn { columns: *columns, points: *points });
+            }
+            DeckOp::Sort { .. } | DeckOp::Place { .. } => self.settle(deck, cards),
+            // Another deck: what was added to this one is gone.
+            DeckOp::Become { .. } => self.before = None,
+            DeckOp::Notes { .. } | DeckOp::Flag { .. } => {}
+        }
+        op.apply(deck, cards)
+    }
+
+    /// Lays out what was added since the last time.
+    pub fn settle(&mut self, deck: &mut DeckFile, cards: &BTreeMap<String, Card>) {
+        if let Some(before) = self.before.take() {
+            deck.lay_added(&before, self.drawn, cards);
+        }
+    }
+}
+
 /// Makes `ops` on `deck`, in order, then repairs its layout as any edit
-/// does ([`DeckFile::repair_layout`]): each stack stays where it was put, a
-/// new one goes where it fits. All of them, or an error and `deck` as it was.
+/// does ([`DeckFile::repair_layout`]): each stack stays where it was put, new
+/// ones go where they fit ([`Laying`]). All of them, or an error and `deck`
+/// as it was.
 pub fn apply_ops(deck: &mut DeckFile, ops: &[DeckOp], cards: &BTreeMap<String, Card>) -> Result<()> {
     let mut new = deck.clone();
+    let mut laying = Laying::default();
     for op in ops {
-        op.apply(&mut new, cards)?;
+        laying.step(op, &mut new, cards)?;
     }
+    laying.settle(&mut new, cards);
     new.repair_layout(cards);
     *deck = new;
     Ok(())

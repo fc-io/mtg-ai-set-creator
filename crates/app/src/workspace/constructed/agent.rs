@@ -14,7 +14,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
-use card::decks::{DeckFile, Part, Sort};
+use card::decks::{DeckFile, Drawn, Part, Sort};
 use card::play::{DeckOp, Done, PlayChange, collection_of_rel, folder_rel, is_in, key_of_rel};
 
 use super::*;
@@ -122,14 +122,21 @@ impl Workspace {
         }
         let library = self.library().cloned().context("There is no Play library.")?;
         self.settle_decks(&mut changes, cx).map_err(|err| err.context("nothing of it was written"))?;
-        // A sort of an open deck starts from what its preview shows.
+        // A sort of an open deck starts from what its preview shows, and what
+        // is added goes where that has room.
         for change in &mut changes {
             let PlayChange::EditDeck { key, ops, .. } = change else { continue };
             let Some(view) = self.open_deck_view(key) else { continue };
-            for op in ops {
+            for op in ops.iter_mut() {
                 if let DeckOp::Sort { part, sort, across } = op {
                     *across = across.or_else(|| view.read(cx).sort_across(*part, *sort));
                 }
+            }
+            if !ops.is_empty() {
+                let drawn = |part| Some((part, view.read(cx).drawn(part)?));
+                let drawn = Part::ALL.into_iter().filter_map(drawn);
+                let steps = drawn.map(|(part, Drawn { columns, points })| DeckOp::Drawn { part, columns, points });
+                ops.splice(0..0, steps);
             }
         }
         library.check(&changes).map_err(|err| err.context("nothing of it was written"))?;

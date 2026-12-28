@@ -150,7 +150,7 @@ impl DeckView {
         };
         self.acting();
         let slots = vec![found.slot; found.count as usize];
-        let result = self.add_group(&slots, to, To::Own, cx);
+        let result = self.add_group(&slots, to, To::Own(self.drawn(to)), cx);
         if let Some(field) = self.quick.0.get_mut(&part) {
             field.went = None;
             if result.is_ok() {

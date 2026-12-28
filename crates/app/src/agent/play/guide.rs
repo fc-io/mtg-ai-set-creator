@@ -51,7 +51,7 @@ pub const TOPICS: [Topic; 6] = [
         name: "places",
         about: "place_cards (cards in columns and rows of a section)",
         text: r#"{"type": "place_cards", "deck": "Burn", "section": "main", "places": [{"column": 3, "cards": ["SWE:shock", "2 NOR:owl"]}, {"row": 2, "cards": ["Mountain"]}]}: puts cards of the section in the columns and rows you choose, counted from 1 (row 1 when left out; without a column, a new one after the row's last). Without a number, every copy.
-Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use it, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes columns arranged by hand. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck custom first."#,
+Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use it, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes columns arranged by hand. Cards you only add need no places: the app puts many of one, 20 Islands say, in piles of 8 beside the others or on the next row, never between cards, and moves nothing there. Asked for all of a card in one column, place it there and it stays one. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck custom first."#,
     },
     Topic {
         name: "organize",

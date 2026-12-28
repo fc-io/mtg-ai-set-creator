@@ -125,7 +125,13 @@ fn a_drag_of_one_selected_takes_all_and_undoes_in_one(cx: &mut TestAppContext) {
     let group = [copy("main", MOUNTAIN, 5), copy("main", BOLT, 1), copy("main", BOLT, 2)];
     select(cx, &group);
     drag(cx, copy("main", BOLT, 2), ("main-end", 1usize));
-    let want = [vec!["2 ALP:bolt"], vec!["2 ALP:bear", "2 ALP:bolt", "1 Mountain"], vec!["3 ALP:peak", "13 Mountain"]];
+    let want = [
+        vec!["2 ALP:bolt"],
+        vec!["2 ALP:bear", "2 ALP:bolt", "1 Mountain"],
+        vec!["3 ALP:peak"],
+        vec!["7 Mountain"],
+        vec!["6 Mountain"],
+    ];
     assert_eq!(columns(window, cx, Part::Main), want);
     assert_eq!(selected(window, cx), ["main ALP:bolt 2", "main ALP:bolt 3", "main Mountain 0"], "still those");
     // On to another section, a new column there.

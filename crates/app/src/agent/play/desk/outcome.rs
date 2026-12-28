@@ -76,6 +76,8 @@ impl Desk<'_> {
             }
             let (folder, deck) = (draft.folder.clone(), draft.deck.clone());
             let pool = self.pool(&folder, &deck);
+            let draft = &mut self.decks[at];
+            draft.laying.settle(&mut draft.deck, &pool.cards);
             out.push(finished(&self.library, &self.decks[at], &pool, folders.get(&folder).unwrap_or(&folder)));
         }
         out.append(&mut self.steps);

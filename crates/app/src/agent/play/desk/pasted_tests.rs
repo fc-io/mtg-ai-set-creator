@@ -1,5 +1,5 @@
 //! A list pasted in the chat as a deck.
-use card::decks::Part;
+use card::decks::{Part, Slot};
 
 use super::*;
 use crate::agent::AgentReply;
@@ -33,6 +33,10 @@ fn the_list_is_read_from_the_message_and_what_is_missing_kept_by_name() {
     assert!(out.failed.is_empty(), "{:?}", out.failed);
     let deck = library.deck("ALP + BET/Pasted").unwrap();
     assert_eq!((deck.main_count(), deck.sideboard_count(), deck.basics.mountain), (30, 2, 20));
+    // Its lands in piles, sorted as a new deck is.
+    let shown = deck.shown_layout(&context(&library, None).play.unwrap().pool.cards).main;
+    let mountains = shown.columns.iter().map(|column| column.iter().filter(|s| **s == Slot::Basic(3)).count());
+    assert_eq!(mountains.filter(|&n| n > 0).collect::<Vec<_>>(), [8, 8, 4]);
     let keys: Vec<(u32, String)> = deck.lines(Part::Main).0.iter().map(|line| (line.count, line.key())).collect();
     assert!(keys.contains(&(4, "ALP:bolt".into())) && keys.contains(&(3, "ALP:bear".into())), "{keys:?}");
     assert_eq!(deck.name_only().len(), 2, "{keys:?}");
