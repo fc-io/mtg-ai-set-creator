@@ -142,3 +142,113 @@ fn everyday_words_move_and_copy() {
         assert_eq!(request(&play, other), None, "{other}");
     }
 }
+
+#[test]
+fn folders_and_collections_are_made_renamed_and_removed() {
+    let (_dir, library) = two();
+    let actions = r#"{"type": "create_folder", "folder": "Slow/Blue"},
+        {"type": "rename_folder", "folder": "Aggro", "name": "Fast"},
+        {"type": "move_deck", "deck": "Burn", "to_folder": "Fast"},
+        {"type": "create_folder", "folder": "Empty", "collection": "Big"},
+        {"type": "remove_folder", "folder": "Empty", "collection": "Big"},
+        {"type": "rename_collection", "collection": "Big", "name": "Huge"},
+        {"type": "create_deck", "collection": "Huge", "name": "New"}"#;
+    let reply = answer(&library, actions);
+    assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+    let labels: Vec<String> =
+        edits(&reply).iter().map(|edit| format!("{} {}", label(&edit.change), edit.title)).collect();
+    assert_eq!(
+        labels,
+        [
+            "Rename collection Huge",
+            "New deck New",
+            "New folder Slow",
+            "New folder Slow/Blue",
+            "Rename folder Fast",
+            "Move deck Burn",
+            "New folder Empty",
+            "Remove folder Empty",
+        ]
+    );
+    written(&library, actions);
+    let mut keys = keys(&library);
+    keys.sort();
+    assert_eq!(keys, ["ALP + BET/Fast/Burn", "ALP + BET/Fast/Rush", "Huge/New"]);
+    assert_eq!(library.deck_folders(), ["ALP + BET/Fast", "ALP + BET/Slow", "ALP + BET/Slow/Blue"]);
+}
+
+#[test]
+fn what_folders_and_collections_cant_be_is_said() {
+    let (_dir, library) = two();
+    for (action, why) in [
+        (r#"{"type": "remove_folder", "folder": "Aggro"}"#, "has 1 deck, so it stays: only an empty one"),
+        (r#"{"type": "remove_folder", "folder": "Nope"}"#, "there is no folder Nope"),
+        (r#"{"type": "rename_folder", "folder": "Aggro"}"#, "no new name given"),
+        (r#"{"type": "rename_folder", "folder": "Aggro", "name": "a/b"}"#, "can't be a folder's name"),
+        (r#"{"type": "create_folder"}"#, "the folder has no name"),
+        (r#"{"type": "create_folder", "folder": "../x"}"#, "can't be a folder"),
+        (r#"{"type": "rename_collection", "collection": "Nope", "name": "X"}"#, "there is no collection Nope"),
+        (r#"{"type": "delete_collection", "collection": "Big"}"#, "can't do that here"),
+        (
+            r#"{"type": "move_deck", "deck": "Rush", "to_folder": ""}, {"type": "remove_folder", "folder": "Nope"}"#,
+            "no folder Nope",
+        ),
+    ] {
+        let reply = answer(&library, action);
+        assert!(reply.errors.len() == 1 && reply.errors[0].contains(why), "{action}: {:?}", reply.errors);
+    }
+    // Emptied by the same answer, it can go.
+    let empties =
+        r#"{"type": "move_deck", "deck": "Rush", "to_folder": ""}, {"type": "remove_folder", "folder": "Aggro"}"#;
+    written(&library, empties);
+    assert!(library.deck_folders().is_empty() && library.deck("ALP + BET/Rush").is_ok());
+    for (action, said) in [
+        (
+            r#"{"type": "rename_collection", "collection": "Big", "name": "Big"}"#,
+            "The collection is called Big already.",
+        ),
+        (
+            r#"{"type": "create_folder", "folder": "New"}, {"type": "create_folder", "folder": "new"}"#,
+            "ALP + BET has a folder new already.",
+        ),
+        (r#"{"type": "rename_collection", "name": "Big"}"#, "Another collection is called Big, so this one is Big 2."),
+    ] {
+        assert_eq!(answer(&library, action).text, format!("Done.\n\n{said}"), "{action}");
+    }
+}
+
+#[test]
+fn everyday_words_for_folders_and_collections() {
+    let (_dir, library) = two();
+    let play = context(&library, Some(BURN)).play.unwrap();
+    let make = |folder: &str, collection: Value| {
+        Some(json!({"type": "create_folder", "folder": folder, "collection": collection}))
+    };
+    for (message, wanted) in [
+        ("make a folder Slow", make("Slow", Value::Null)),
+        ("Create a new folder called Slow Blue in Big", make("Slow Blue", json!("Big"))),
+        ("skapa mappen Slow", make("Slow", Value::Null)),
+        ("gör en ny mapp som heter Långsam", make("Långsam", Value::Null)),
+        (
+            "rename the folder Aggro to Fast",
+            Some(json!({"type": "rename_folder", "folder": "Aggro", "collection": null, "name": "Fast"})),
+        ),
+        (
+            "döp om mappen Aggro till Snabb",
+            Some(json!({"type": "rename_folder", "folder": "Aggro", "collection": null, "name": "Snabb"})),
+        ),
+        ("remove the folder Aggro", Some(json!({"type": "remove_folder", "folder": "Aggro", "collection": null}))),
+        ("ta bort mappen Aggro", Some(json!({"type": "remove_folder", "folder": "Aggro", "collection": null}))),
+        ("rename the collection to Mine", Some(json!({"type": "rename_collection", "name": "Mine"}))),
+        (
+            "rename the collection Big to Huge",
+            Some(json!({"type": "rename_collection", "collection": "Big", "name": "Huge"})),
+        ),
+        ("döp om Big till Stor", Some(json!({"type": "rename_collection", "collection": "Big", "name": "Stor"}))),
+    ] {
+        assert_eq!(super::folders(&play, message), wanted, "{message}");
+    }
+    for other in ["rename it to Fire", "remove 1 Bolt", "add 2 Bolt", "create a deck named Folder", "delete it", ""] {
+        assert_eq!(super::folders(&play, other), None, "{other}");
+    }
+}

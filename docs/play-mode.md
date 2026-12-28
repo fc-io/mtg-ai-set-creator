@@ -1023,9 +1023,11 @@ picks their sets. It lays a section out too: "sort the sideboard by color",
 spells right" (everything you don't name stays where it lies, and a sorted
 section becomes columns arranged by hand; a **Free** section is left alone).
 It moves and copies decks and folders of them: "move this deck to Modern",
-"copy the folder Aggro to Pauper". When that takes decks from others, out of
+"copy the folder Aggro to Pauper"; it makes, renames and (when empty)
+removes folders, and renames collections. When a move takes decks from others, out of
 a shared collection, the app asks you first, and nothing moves before you answer. What it changed is listed under its answer, with
-**↶ Undo this reply** (and then **↷ Redo**); it is one step of the collection's history, and the app
+**↶ Undo this reply** (and then **↷ Redo**); it is one step of the collection's
+history (a deck or folder moved is a step of its own), and the app
 checks it against the deck's own Checks and asks the agent once to fix what
 it got wrong. It never changes a set or its cards, and nothing is deleted:
 an archived deck is in the **Archive**. Details:

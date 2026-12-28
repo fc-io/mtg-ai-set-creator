@@ -238,3 +238,46 @@ fn closed_before_the_answer_nothing_moved(cx: &mut TestAppContext) {
     assert_eq!(answer.review[0].status, crate::agent::review::ReviewStatus::Pending);
     assert!(answer.applied.is_empty() && library.deck("Both/Owls").is_ok());
 }
+
+/// Folders made, renamed and removed, and a collection renamed: the open
+/// tab follows, and Undo and Redo take it there and back.
+#[gpui_kit::test]
+fn folders_and_a_collections_name_change_under_an_open_deck(cx: &mut TestAppContext) {
+    let (_dir, library) = two();
+    let before = keys(&library);
+    let (view, cx) = opened(&library, "ALP/Aggro/Rush", cx);
+    ask(&view, "döp om mappen Aggro till Fast; rename the collection to Mine; make a folder Later; add 1 Bolt", cx);
+    assert_eq!(active(&view, cx), "Mine/decks/Fast/Rush.toml", "{}", last(&view, cx));
+    assert_eq!(library.deck("Mine/Fast/Rush").unwrap().main.len(), 2);
+    assert!(library.folder_path("Mine/Later").unwrap().is_dir());
+    press_button("undo", cx);
+    assert_eq!(keys(&library), before, "{}", notice(&view, cx));
+    assert_eq!(active(&view, cx), "ALP/decks/Aggro/Rush.toml");
+    assert_eq!(library.deck("ALP/Aggro/Rush").unwrap().main.len(), 1);
+    assert!(!library.folder_path("ALP/Later").unwrap().exists());
+    press_button("redo", cx);
+    assert_eq!(active(&view, cx), "Mine/decks/Fast/Rush.toml");
+    assert!(library.folder_path("Mine/Later").unwrap().is_dir());
+    // Removed while empty; with a deck in it, it stays and that is said.
+    ask(&view, "ta bort mappen Later", cx);
+    assert!(!library.folder_path("Mine/Later").unwrap().exists());
+    ask(&view, "remove the folder Fast", cx);
+    assert!(chat(&view, cx).contains("the folder Fast has 1 deck, so it stays"), "{}", last(&view, cx));
+    assert!(library.deck("Mine/Fast/Rush").is_ok());
+}
+
+/// Shared, the new name is everyone's: in its file, as the app's own
+/// Rename Collection has it.
+#[gpui_kit::test]
+fn a_shared_collection_is_renamed_for_everyone(cx: &mut TestAppContext) {
+    let (dir, library) = two();
+    let (view, cx) = opened(&library, "Both/Owls", cx);
+    sign_in(cx);
+    share(&view, "Both", dir.path(), cx);
+    ask(&view, "rename the collection to Ours", cx);
+    assert_eq!(library.collection("Ours").unwrap().written_name(), "Ours", "{}", last(&view, cx));
+    assert!(library.is_shared("Ours") && library.deck("Ours/Owls").is_ok());
+    assert!(asked(&view, cx).is_none(), "nobody loses anything");
+    press_button("undo", cx);
+    assert!(library.is_shared("Both") && library.deck("Both/Owls").is_ok(), "{}", notice(&view, cx));
+}

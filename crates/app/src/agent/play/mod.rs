@@ -68,6 +68,8 @@ The actions:
 - {"type": "duplicate_deck", "deck": "Burn", "name": "Burn, slower"}: a copy; later actions can change it by its name.
 - {"type": "move_deck", "deck": "Burn", "to_collection": "NOR", "to_folder": "Aggro"}: to another collection or folder, its comments along; without to_collection, in its own collection; without to_folder, in no folder (a new folder is made). copy_deck, with the same fields, puts a copy there.
 - {"type": "move_folder", "folder": "Aggro", "collection": "SWE", "to_collection": "NOR"}: a folder of decks with all in it; copy_folder the same. to_folder is the folder it goes into.
+- {"type": "create_folder", "folder": "Aggro/Red", "collection": "SWE"}: a folder for decks. {"type": "rename_folder", "folder": "Aggro", "name": "Fast"}: its decks stay in it. {"type": "remove_folder", "folder": "Aggro"}: only one with nothing in it.
+- {"type": "rename_collection", "collection": "SWE", "name": "Sweden"}: for everyone, when it is shared.
 - {"type": "archive_deck", "deck": "Burn"}: into the archive, only when the player asks to delete or archive it.
 - {"type": "create_collection", "sets": ["SWE", "NOR"], "name": "Northern"}: a new collection whose format is these sets, by code; without a name it is called after them.
 - {"type": "set_format_sets", "collection": "SWE + NOR", "sets": ["SWE", "NOR", "DAN"]}: all of the sets of the collection's format from now on.
@@ -564,6 +566,9 @@ pub fn label(change: &card::play::PlayChange) -> &'static str {
         Transfer { is_dir: false, how: How::Copy, .. } => "Copy deck",
         Transfer { is_dir: true, how: How::Copy, .. } => "Copy folder",
         NewFolder { .. } => "New folder",
+        RenameFolder { .. } => "Rename folder",
+        RemoveFolder { .. } => "Remove folder",
+        RenameCollection { .. } => "Rename collection",
     }
 }
 

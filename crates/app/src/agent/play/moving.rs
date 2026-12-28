@@ -95,6 +95,60 @@ fn goal(play: &PlayContext, text: &str) -> Option<(Option<String>, Option<String
     (says || play.has_folder(name)).then(|| (None, own(name)))
 }
 
+/// `text` after one of `starts`, any case.
+fn after<'t>(text: &'t str, starts: &[&str]) -> Option<&'t str> {
+    let found = starts.iter().find_map(|start| {
+        let head = text.get(..start.len())?;
+        head.to_lowercase().eq(start).then(|| text[start.len()..].trim())
+    })?;
+    Some(found).filter(|rest| !rest.is_empty())
+}
+
+/// A folder made, renamed or removed, or a collection renamed: "make a
+/// folder Aggro", "döp om mappen Aggro till Fast".
+pub fn folders(play: &PlayContext, message: &str) -> Option<Value> {
+    let polite = ["please", "can", "could", "you", "kan", "du", "snälla"];
+    let message = without(message.trim_end_matches(['.', '?', '!', ' ']), &polite);
+    // "Aggro in Modern": the folder, and the collection.
+    let place = |text: &str| {
+        let split = [" in ", " i "].iter().find_map(|between| text.rsplit_once(between));
+        let (folder, collection) = split
+            .map(|(folder, collection)| (folder, of_kind(collection, &COLLECTION).0))
+            .filter(|(_, collection)| play.has_collection(collection))
+            .map_or((text, None), |(folder, collection)| (folder, Some(collection)));
+        (folder.trim().to_owned(), collection.map(str::to_owned))
+    };
+    let made = ["make ", "create ", "add ", "new ", "skapa ", "gör ", "lägg till ", "ny "];
+    let folder = ["folder ", "mapp ", "mappen "];
+    let small = ["a", "the", "new", "en", "ny", "called", "named", "som", "heter", "kallad"];
+    if let Some(rest) = after(message, &made)
+        && let Some(name) = after(without(rest, &small), &folder)
+    {
+        let (folder, collection) = place(without(name, &small));
+        return Some(json!({"type": "create_folder", "folder": folder, "collection": collection}));
+    }
+    if let Some(rest) = after(message, &["remove ", "delete ", "ta bort ", "radera "])
+        && let (name, true) = of_kind(rest, &["folder", "mappen", "mapp"])
+    {
+        let (folder, collection) = place(name);
+        return Some(json!({"type": "remove_folder", "folder": folder, "collection": collection}));
+    }
+    let rest = after(message, &["rename ", "döp om "])?;
+    let (what, name) = [" to ", " till "].iter().find_map(|between| rest.split_once(between))?;
+    let name = name.trim();
+    if let (own, true) = of_kind(what, &FOLDER) {
+        let (folder, collection) = place(own);
+        return Some(json!({"type": "rename_folder", "folder": folder, "collection": collection, "name": name}));
+    }
+    // "the collection": the open one.
+    let own = without(what, &SMALL);
+    if COLLECTION.contains(&own.to_lowercase().as_str()) {
+        return Some(json!({"type": "rename_collection", "name": name}));
+    }
+    let (own, says) = of_kind(what, &COLLECTION);
+    (says || play.has_collection(own)).then(|| json!({"type": "rename_collection", "collection": own, "name": name}))
+}
+
 pub fn request(play: &PlayContext, message: &str) -> Option<Value> {
     let polite = ["please", "can", "could", "you", "kan", "du", "snälla"];
     let message = without(message.trim_end_matches(['.', '?', '!', ' ']), &polite);

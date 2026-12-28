@@ -163,3 +163,60 @@ fn what_an_answer_did_is_kept_as_it_was() {
     let text = serde_json::to_string(&done).unwrap();
     assert_eq!(serde_json::from_str::<Vec<Done>>(&text).unwrap(), done);
 }
+
+#[test]
+fn folders_are_renamed_and_removed_when_empty() {
+    let (_dir, library) = red_and_blue();
+    let before = keys(&library);
+    let rename = |key: &str, name: &str| PlayChange::RenameFolder { key: key.into(), name: name.into() };
+    let remove = |key: &str| PlayChange::RemoveFolder { key: key.into() };
+    // Renamed, a deck moved into it and out of it by the names from before.
+    let changes = [
+        rename("Red/Aggro", "Fast"),
+        transfer("Red/Burn", false, "Red/Aggro", How::Move),
+        transfer("Red/Aggro/Rush", false, "Blue/", How::Move),
+    ];
+    let done = library.apply(&changes).unwrap();
+    let after = keys(&library);
+    assert_eq!(after, ["Blue/Rush", "Red/Fast/Burn"]);
+    there_and_back(&library, &done, &before, &after);
+    // Not empty: it stays, and so does what is in it.
+    let halted = library.apply(&[remove("Red/Fast")]).unwrap_err();
+    assert!(format!("{:#}", halted.error).contains("isn't empty"), "{:#}", halted.error);
+    library.apply(&[PlayChange::NewFolder { key: "Red/Fast/In".into() }]).unwrap();
+    library.delete_deck("Red/Fast/Burn").unwrap();
+    assert!(library.apply(&[remove("Red/Fast")]).is_err(), "a folder in it");
+    let done = library.apply(&[remove("Red/Fast/In"), remove("Red/Fast")]).unwrap();
+    assert!(!library.folder_path("Red/Fast").unwrap().exists());
+    library.undo(&done);
+    assert!(library.folder_path("Red/Fast/In").unwrap().is_dir());
+}
+
+/// As the app's own Rename Collection leaves it, to the byte; and back.
+#[test]
+fn a_collection_is_renamed_as_the_app_does_it() {
+    let (_dir, library) = red_and_blue();
+    let files = |library: &Library| {
+        let mut all: Vec<(String, String)> = crate::folders::files_under(&library.collections_dir())
+            .into_iter()
+            .map(|path| (crate::paths::rel(library.root(), &path), std::fs::read_to_string(&path).unwrap()))
+            .collect();
+        all.sort();
+        all
+    };
+    let before = files(&library);
+    library.rename_collection("Red", "Crimson").unwrap();
+    let by_hand = files(&library);
+    library.rename_collection("Crimson", "Red").unwrap();
+    assert_eq!(files(&library), before);
+    let change = PlayChange::RenameCollection { folder: "Red".into(), name: "Crimson".into() };
+    let done = library.apply(&[transfer("Blue/None", true, "Red/", How::Move), change.clone()]);
+    assert!(done.is_err() && files(&library) == before, "checked whole first");
+    let done = library.apply(&[transfer("Red/Burn", false, "Red/Aggro", How::Move), change]).unwrap();
+    assert!(library.deck("Crimson/Aggro/Burn").is_ok(), "moved after, by its name from before");
+    let (undone, left) = library.undo(&done);
+    assert!(left.is_empty() && files(&library) == before, "{left:?}");
+    library.undo(&undone);
+    library.undo(&done[2..]);
+    assert_eq!(files(&library), by_hand);
+}

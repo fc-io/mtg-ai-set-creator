@@ -23,7 +23,10 @@ impl Desk<'_> {
                     changes.push(change(field, Some(before).filter(|text| !text.is_empty()), Some(after)));
                 }
             };
-            field("name", old.name.clone(), draft.collection.name.clone());
+            // A name it gives is a change of its own.
+            if !draft.renamed {
+                field("name", old.name.clone(), draft.collection.name.clone());
+            }
             field("sets", old.format.sets.join(", "), draft.collection.format.sets.join(", "));
             if draft.before.is_some() && old.format.sets == draft.collection.format.sets {
                 continue;
@@ -51,6 +54,19 @@ impl Desk<'_> {
                 None => Library::collection_rel(&folder),
             };
             out.push(PlayEdit { change: what, title: named, file, changes, refused: Vec::new() });
+        }
+        for draft in self.collections.iter().filter(|draft| draft.renamed) {
+            let (old, name) = (draft.before.clone().unwrap_or_default().name, draft.collection.name.clone());
+            let taken = self.collections.iter().map(|other| other.folder.clone()).filter(|f| *f != draft.folder);
+            let folder = folder_for(&name, &taken.collect::<Vec<_>>());
+            folders.insert(draft.folder.clone(), folder.clone());
+            out.push(PlayEdit {
+                change: PlayChange::RenameCollection { folder: draft.folder.clone(), name: name.clone() },
+                file: Library::collection_rel(&folder),
+                changes: vec![change("name", Some(old), Some(name.clone()))],
+                title: name,
+                refused: Vec::new(),
+            });
         }
         for at in 0..self.decks.len() {
             let draft = &self.decks[at];

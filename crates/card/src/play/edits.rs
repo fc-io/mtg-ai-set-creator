@@ -249,6 +249,13 @@ pub enum PlayChange {
     },
     /// A folder of decks made, with those it is in.
     NewFolder { key: String },
+    /// The folder of decks `key` called `name` ([`Library::rename_folder_of_decks`]).
+    RenameFolder { key: String, name: String },
+    /// The folder of decks `key` removed, when nothing is in it.
+    RemoveFolder { key: String },
+    /// The collection in `folder` called `name`, and its folder after it, as
+    /// [`Library::rename_collection`] does.
+    RenameCollection { folder: String, name: String },
 }
 
 impl PlayChange {
@@ -264,11 +271,15 @@ impl PlayChange {
         match self {
             PlayChange::NewCollection { .. } => 0,
             PlayChange::FormatSets { .. } => 1,
-            PlayChange::ArchiveDeck { .. } => 2,
-            PlayChange::EditDeck { .. } => 3,
+            PlayChange::RenameCollection { .. } => 2,
+            PlayChange::ArchiveDeck { .. } => 3,
+            PlayChange::EditDeck { .. } => 4,
             // In the answer's own order.
-            PlayChange::Transfer { .. } | PlayChange::NewFolder { .. } => 4,
-            PlayChange::NewDeck { .. } => 5,
+            PlayChange::Transfer { .. }
+            | PlayChange::NewFolder { .. }
+            | PlayChange::RenameFolder { .. }
+            | PlayChange::RemoveFolder { .. } => 5,
+            PlayChange::NewDeck { .. } => 6,
         }
     }
 }
@@ -303,6 +314,11 @@ pub enum Done {
         key: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         filled: bool,
+    },
+    /// A folder of decks renamed, by its keys.
+    FolderRenamed {
+        from: String,
+        to: String,
     },
     /// The folder `key` is gone, what was in it in the archive as `entry`.
     FolderGone {
@@ -449,9 +465,14 @@ impl Library {
                         self.own_file(&deck_rel(&deck_key(folder, &files::in_dir(dir, "Deck"))))?;
                     }
                 }
-                PlayChange::Transfer { .. } | PlayChange::NewFolder { .. } => {
-                    self.check_step(change, &new_collections)?
+                PlayChange::RenameCollection { folder, name } => {
+                    super::collections::clean_name(name)?;
+                    self.collection(folder)?;
                 }
+                PlayChange::Transfer { .. }
+                | PlayChange::NewFolder { .. }
+                | PlayChange::RenameFolder { .. }
+                | PlayChange::RemoveFolder { .. } => self.check_step(change, &new_collections)?,
             }
         }
         Ok(())
@@ -465,20 +486,19 @@ impl Library {
                 done.push(Done::Created { file: Library::collection_rel(&collection.folder) });
             }
             PlayChange::FormatSets { folder, sets } => {
-                let folder = &names.collection(folder);
-                let texts = |folder: &str| Library::own_rels(folder).map(|file| (self.own_text(&file).ok(), file));
-                let before = texts(folder);
-                let collection = self.set_format_sets_quietly(folder, sets)?;
-                if collection.folder != *folder {
-                    let dir = |folder: &str| format!("{COLLECTIONS_DIR}/{folder}");
-                    done.push(Done::Renamed { from: dir(folder), to: dir(&collection.folder) });
-                }
-                for ((before, _), (now, file)) in before.into_iter().zip(texts(&collection.folder)) {
-                    match before {
-                        Some(before) if now.as_ref() != Some(&before) => done.push(Done::Updated { file, before }),
-                        _ => {}
+                self.collection_changed(&names.collection(folder), done, |folder| {
+                    self.set_format_sets_quietly(folder, sets)
+                })?
+            }
+            PlayChange::RenameCollection { folder, name } => {
+                self.collection_changed(&names.collection(folder), done, |folder| {
+                    let name = super::collections::clean_name(name)?;
+                    let old = self.collection(folder)?;
+                    match old.name == name && old.error.is_none() {
+                        true => Ok(old),
+                        false => self.rename_collection_quietly(old, &name),
                     }
-                }
+                })?
             }
             PlayChange::ArchiveDeck { key } => done.push(self.archive_own(&deck_rel(&names.deck(key)))?),
             PlayChange::EditDeck { key, rename, ops } => {
@@ -524,7 +544,34 @@ impl Library {
                     self.agent_note(&key, &note)?;
                 }
             }
-            PlayChange::Transfer { .. } | PlayChange::NewFolder { .. } => done.extend(self.make_step(change, names)?),
+            PlayChange::Transfer { .. }
+            | PlayChange::NewFolder { .. }
+            | PlayChange::RenameFolder { .. }
+            | PlayChange::RemoveFolder { .. } => done.extend(self.make_step(change, names)?),
+        }
+        Ok(())
+    }
+
+    /// Makes `change` on the collection in `folder`: its folder's new name and
+    /// its files' texts from before go in `done`.
+    fn collection_changed(
+        &self,
+        folder: &str,
+        done: &mut Vec<Done>,
+        change: impl FnOnce(&str) -> Result<Collection>,
+    ) -> Result<()> {
+        let texts = |folder: &str| Library::own_rels(folder).map(|file| (self.own_text(&file).ok(), file));
+        let before = texts(folder);
+        let collection = change(folder)?;
+        if collection.folder != *folder {
+            let dir = |folder: &str| format!("{COLLECTIONS_DIR}/{folder}");
+            done.push(Done::Renamed { from: dir(folder), to: dir(&collection.folder) });
+        }
+        for ((before, _), (now, file)) in before.into_iter().zip(texts(&collection.folder)) {
+            match before {
+                Some(before) if now.as_ref() != Some(&before) => done.push(Done::Updated { file, before }),
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -633,7 +680,9 @@ impl Library {
                 }
                 Ok(Done::Created { file: target })
             }
-            Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderGone { .. } => self.undo_step(done),
+            Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderRenamed { .. } | Done::FolderGone { .. } => {
+                self.undo_step(done)
+            }
         }
     }
 }

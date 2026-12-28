@@ -67,10 +67,11 @@ impl Desk<'_> {
         }
         let mut parent = Dir { name: top.clone(), now: top };
         ensure!(
-            asked.split('/').all(is_folder_name) && !asked.starts_with("collections/"),
-            "{asked} can't be a folder of decks (a name, or names with / between them)"
+            asked.trim_start_matches("./").split('/').all(is_folder_name) && !asked.starts_with("collections/"),
+            "{} can't be a folder of decks (a name, or names with / between them)",
+            asked.trim_start_matches("./")
         );
-        for part in asked.split('/') {
+        for part in asked.split('/').filter(|part| *part != ".") {
             let inside = |dir: &str| if dir.ends_with('/') { format!("{dir}{part}") } else { format!("{dir}/{part}") };
             let (name, now) = (inside(&parent.name), inside(&parent.now));
             if let Some(there) = self.dirs.iter().find(|dir| same(&dir.now, &now)) {
@@ -194,5 +195,89 @@ impl Desk<'_> {
                 (draft.folder, draft.dir) = (folder.to_owned(), dir.to_owned());
             }
         }
+    }
+
+    pub(super) fn create_folder(&mut self, action: &Value) -> anyhow::Result<()> {
+        let asked = text_of(action, "folder").or_else(|| text_of(action, "name")).context("the folder has no name")?;
+        let asked = asked.trim_matches('/').to_owned();
+        let at = self.collection(collection_named(action))?;
+        let (folder, name) = (self.collections[at].folder.clone(), self.collections[at].collection.name.clone());
+        if self.dirs.iter().any(|dir| same(&dir.now, &deck_key(&folder, &asked))) {
+            self.said.push(format!("{name} has a folder {asked} already."));
+            return Ok(());
+        }
+        // By its path: a folder of that name in another folder is another one.
+        let path = if asked.contains('/') { asked } else { format!("./{asked}") };
+        self.dir_or_new(&folder, Some(&path)).map(drop)
+    }
+
+    pub(super) fn rename_folder(&mut self, action: &Value) -> anyhow::Result<()> {
+        let dir = self.dir_named(action)?;
+        let name = text_of(action, "name").context("no new name given")?;
+        let (folder, path) = split_key(&dir.now).map(|(a, b)| (a.to_owned(), b.to_owned())).unwrap_or_default();
+        // Given with the folder it is in, which stays.
+        let name = name.rsplit_once('/').filter(|(parent, _)| same(parent, dir_of(&path))).map_or(name, |(_, own)| own);
+        ensure!(is_folder_name(name), "{name} can't be a folder's name");
+        let to = deck_key(&folder, &in_dir(dir_of(&path), name));
+        if to == dir.now {
+            self.said.push(format!("The folder {path} is called that already."));
+            return Ok(());
+        }
+        ensure!(!self.dirs.iter().any(|other| same(&other.now, &to)), "there is a folder {name} there already");
+        let line = change("name", Some(base_of(&path).to_owned()), Some(name.to_owned()));
+        let step = PlayChange::RenameFolder { key: dir.name.clone(), name: name.to_owned() };
+        self.step(step, &in_dir(dir_of(&path), name), String::new(), vec![line]);
+        self.dir_moved(&dir.now, &to);
+        Ok(())
+    }
+
+    /// How many decks are in the folder at `now`, as the answer leaves them.
+    fn decks_now_in(&self, now: &str) -> usize {
+        let on_desk = |key: &str| self.decks.iter().find(|draft| draft.key == key);
+        let listed = self.context.decks.iter().filter(|deck| on_desk(&deck.key).is_none()).filter(|deck| {
+            // Where its own folder is now.
+            let own = card::play::folder_of(&deck.key);
+            self.dirs.iter().find(|dir| dir.name == own).is_some_and(|dir| dir.now == now || is_in(&dir.now, now))
+        });
+        let drafts = self.decks.iter().filter(|draft| !draft.archived).filter(|draft| {
+            let own = deck_key(&draft.folder, &draft.dir);
+            own == now || is_in(&own, now)
+        });
+        listed.count() + drafts.count()
+    }
+
+    pub(super) fn remove_folder(&mut self, action: &Value) -> anyhow::Result<()> {
+        let dir = self.dir_named(action)?;
+        let path = split_key(&dir.now).map_or("", |(_, dir)| dir).to_owned();
+        let decks = self.decks_now_in(&dir.now);
+        ensure!(
+            decks == 0,
+            "the folder {path} has {}, so it stays: only an empty one can be removed",
+            crate::ui::count(decks, "deck", "decks")
+        );
+        let inside = self.dirs.iter().any(|other| is_in(&other.now, &dir.now));
+        ensure!(!inside, "the folder {path} has folders in it, so it stays: only an empty one can be removed");
+        let line = change("•", None, Some("Removed: it was empty".into()));
+        self.step(PlayChange::RemoveFolder { key: dir.name.clone() }, &path, String::new(), vec![line]);
+        self.dirs.retain(|other| other.name != dir.name);
+        Ok(())
+    }
+
+    pub(super) fn rename_collection(&mut self, action: &Value) -> anyhow::Result<()> {
+        let asked = text_of(action, "name").context("no new name given")?.to_owned();
+        let at = self.collection(collection_named(action))?;
+        let name = self.free_name(&asked, Some(at));
+        let draft = &mut self.collections[at];
+        if draft.collection.name == name {
+            self.said.push(format!("The collection is called {name} already."));
+            return Ok(());
+        }
+        draft.collection.name = name.clone();
+        // One the answer makes is made with it.
+        draft.renamed = draft.before.is_some();
+        if name != asked {
+            self.said.push(format!("Another collection is called {asked}, so this one is {name}."));
+        }
+        Ok(())
     }
 }

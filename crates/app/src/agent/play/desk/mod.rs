@@ -36,6 +36,8 @@ struct CollectionDraft {
     collection: Collection,
     before: Option<Collection>,
     changed: bool,
+    /// The answer gives it a name.
+    renamed: bool,
 }
 
 /// A deck as the answer leaves it.
@@ -95,6 +97,7 @@ pub fn read(context: &PlayContext, actions: &[Value], reply: &mut AgentReply) {
         collection: collection.clone(),
         before: Some(collection.clone()),
         changed: false,
+        renamed: false,
     });
     let mut desk = Desk {
         context,
@@ -296,6 +299,10 @@ impl Desk<'_> {
             }
             "move_deck" | "copy_deck" => self.transfer_deck(kind == "move_deck", action),
             "move_folder" | "copy_folder" => self.transfer_folder(kind == "move_folder", action),
+            "create_folder" => self.create_folder(action),
+            "rename_folder" => self.rename_folder(action),
+            "remove_folder" | "delete_folder" => self.remove_folder(action),
+            "rename_collection" => self.rename_collection(action),
             "archive_deck" => {
                 let at = self.deck(action)?;
                 self.decks[at].archived = true;
@@ -306,7 +313,8 @@ impl Desk<'_> {
             "set_format_sets" => {
                 let at = self.collection(collection_named(action))?;
                 let sets = self.sets_of(action)?;
-                let named = card::play::sets_rename(&self.collections[at].collection, &sets);
+                let draft = &self.collections[at];
+                let named = !draft.renamed && card::play::sets_rename(&draft.collection, &sets);
                 let name = named.then(|| self.free_name(&auto_name(&sets), Some(at)));
                 let draft = &mut self.collections[at];
                 ensure!(
@@ -598,7 +606,7 @@ impl Desk<'_> {
         let folder = folder_for(&name, &taken);
         let format = Format::of(&sets);
         let collection = Collection { name, format, folder: folder.clone(), ..Default::default() };
-        self.collections.push(CollectionDraft { folder, collection, before: None, changed: true });
+        self.collections.push(CollectionDraft { folder, collection, before: None, changed: true, renamed: false });
         Ok(())
     }
 }

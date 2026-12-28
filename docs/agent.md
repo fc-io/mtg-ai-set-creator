@@ -2306,11 +2306,12 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `set_deck_notes`, `rename_deck`, `duplicate_deck` | The deck's notes, its name (its file follows), a copy beside it |
 | `set_deck_flag` | Flags the deck for review with a note, or clears its flag ([Flags](#flags)) |
 | `move_deck`, `copy_deck`, `move_folder`, `copy_folder` | A deck, or a folder of decks, to another folder or [collection](play-mode.md#deck-collections) ([below](#decks)) |
+| `create_folder`, `rename_folder`, `remove_folder` | A [folder](play-mode.md#folders) of a collection's decks, made, renamed with its decks in it, or removed while nothing is in it |
+| `rename_collection` | A collection's name, and its folder after it; for everyone when it is shared, as **Rename Collection** does it |
 | `archive_deck` | The deck to the [Archive](play-mode.md#deck-collections) |
 | `create_collection`, `set_format_sets` | A collection whose format is sets the library knows; all the sets of one's format |
 
-It can't delete anything for good, delete or rename a collection, rename a
-folder, change games or `sets.toml`, or touch a set: a set's
+It can't delete anything for good, delete a collection, change games or `sets.toml`, or touch a set: a set's
 actions are errors here, and the workspace refuses them again before it
 writes (`Workspace::check_play_actions`).
 

@@ -16,6 +16,7 @@ const HELP: &str = "I'm a stub agent (no LLM yet). In Constructed, try:\n\
 • sort by mana value / sort the sideboard by color / sortera efter mana\n\
 • put Shock in column 3 / lands on the second row / creatures left, spells right / lägg Shock i kolumn 3\n\
 • move it to Modern / copy it to the folder Aggro / flytta mappen Aggro till Modern\n\
+• make a folder Aggro / rename the folder Aggro to Fast / ta bort mappen Fast / rename the collection to Mine\n\
 • flag it: Too slow? / clear the flag\n\
 • several at once, separated by ;";
 
@@ -33,6 +34,7 @@ pub fn reply(context: &AgentContext, play: &PlayContext, message: &str) -> Agent
             .filter_map(|part| {
                 super::placing::request(play, part)
                     .or_else(|| super::moving::request(play, part))
+                    .or_else(|| super::moving::folders(play, part))
                     .or_else(|| action(part))
             })
             .collect(),

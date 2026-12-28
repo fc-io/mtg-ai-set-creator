@@ -44,6 +44,12 @@ pub fn chip(root: &Path, done: &Done) -> Applied {
         Done::FolderMade { key, .. } => {
             Applied { play: Some(Box::new(done.clone())), ..Applied::new("Made", at(&folder_rel(key))) }
         }
+        Done::FolderRenamed { from, to } => {
+            let mut chip = Applied::new("Renamed", at(&folder_rel(to)));
+            chip.moved = vec![(at(&folder_rel(from)), at(&folder_rel(to)))];
+            chip.play = Some(Box::new(done.clone()));
+            chip
+        }
         Done::FolderGone { key, .. } => {
             Applied { play: Some(Box::new(done.clone())), ..Applied::new("Removed", at(&folder_rel(key))) }
         }
@@ -106,7 +112,8 @@ pub fn back_of(root: &Path, chip: &Applied, did: &Done) -> Option<Back> {
         Done::Renamed { .. } => Some(Back::Moved),
         Done::Archived { entry, .. } => Some(Back::Entry(entry.clone())),
         // Only at its own place: beside another deck it is another one.
-        Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderGone { .. } => None,
+        // Above: each has what it did.
+        Done::Transferred(_) | Done::FolderMade { .. } | Done::FolderRenamed { .. } | Done::FolderGone { .. } => None,
         Done::Created { file } => {
             let path = root.join(file);
             (path == chip.path).then(|| std::fs::read_to_string(path).ok().map(Back::File)).flatten()

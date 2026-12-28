@@ -142,17 +142,25 @@ impl Workspace {
         let in_folder = |key: &str, folder: &str| split_key(key).is_some_and(|(own, _)| own == folder);
         let touches = |change: &PlayChange, key: &str| match change {
             PlayChange::EditDeck { key: own, .. } | PlayChange::ArchiveDeck { key: own } => own == key,
-            PlayChange::FormatSets { folder, .. } => in_folder(key, folder),
+            PlayChange::FormatSets { folder, .. } | PlayChange::RenameCollection { folder, .. } => {
+                in_folder(key, folder)
+            }
+            PlayChange::RenameFolder { key: own, .. } => is_in(key, own),
             PlayChange::Transfer { key: own, is_dir: false, .. } => own == key,
             PlayChange::Transfer { key: own, is_dir: true, .. } => is_in(key, own),
-            PlayChange::NewDeck { .. } | PlayChange::NewCollection { .. } | PlayChange::NewFolder { .. } => false,
+            PlayChange::NewDeck { .. }
+            | PlayChange::NewCollection { .. }
+            | PlayChange::NewFolder { .. }
+            | PlayChange::RemoveFolder { .. } => false,
         };
         for tab in self.all_items().filter_map(TabItem::as_card).cloned().collect::<Vec<_>>() {
             let path = tab.read(cx).path().to_path_buf();
             let Some(folder) = self.collection_of(&path) else { continue };
             let own = match self.deck_key_of(&path) {
                 Some(key) => changes.iter().any(|change| touches(change, &key)),
-                None => changes.iter().any(|c| matches!(c, PlayChange::FormatSets { folder: f, .. } if *f == folder)),
+                None => changes.iter().any(|c| {
+                    matches!(c, PlayChange::FormatSets { folder: f, .. } | PlayChange::RenameCollection { folder: f, .. } if *f == folder)
+                }),
             };
             if own {
                 self.settle_tab(&tab, cx)?;
@@ -282,6 +290,9 @@ impl Workspace {
                 Done::FolderMade { key, .. } => {
                     self.open_folders_of(key);
                     self.expanded.insert(self.root(cx).join(folder_rel(key)));
+                }
+                Done::FolderRenamed { from, to } => {
+                    self.folder_moved(&card::play::Moved { from: from.clone(), to: to.clone() }, cx)
                 }
                 Done::FolderGone { key, .. } => self.folder_closed(key, window, cx),
                 Done::Archived { file, .. } => {

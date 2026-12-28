@@ -237,7 +237,7 @@ pub fn auto_name(codes: &[String]) -> String {
 }
 
 /// A collection name as given: trimmed, not empty, not overlong.
-fn clean_name(name: &str) -> Result<String> {
+pub(super) fn clean_name(name: &str) -> Result<String> {
     let name = name.trim();
     ensure!(!name.is_empty(), "A collection needs a name.");
     Ok(name[..name.floor_char_boundary(MAX_NAME)].trim_end().to_owned())
@@ -481,7 +481,7 @@ impl Library {
     }
 
     /// Renames without committing: the folder follows the name.
-    fn rename_collection_quietly(&self, mut collection: Collection, name: &str) -> Result<Collection> {
+    pub(super) fn rename_collection_quietly(&self, mut collection: Collection, name: &str) -> Result<Collection> {
         let name = self.collections().0.free_name(name, Some(&collection.folder));
         let new_folder = folder_for(&name, &self.taken_folders(Some(&collection.folder)));
         // Not under a sync at work in it: its folder follows after

@@ -67,6 +67,7 @@ impl Names {
             Done::Transferred(done) if done.how == How::Move => {
                 self.moves.push((done.from.clone(), done.to.clone(), done.is_dir))
             }
+            Done::FolderRenamed { from, to } => self.moves.push((from.clone(), to.clone(), true)),
             _ => {}
         }
     }
@@ -75,7 +76,13 @@ impl Names {
 impl PlayChange {
     /// Whether it records itself in the history, a step of its own.
     pub fn is_step(&self) -> bool {
-        matches!(self, PlayChange::Transfer { .. } | PlayChange::NewFolder { .. })
+        matches!(
+            self,
+            PlayChange::Transfer { .. }
+                | PlayChange::NewFolder { .. }
+                | PlayChange::RenameFolder { .. }
+                | PlayChange::RemoveFolder { .. }
+        )
     }
 }
 
@@ -114,7 +121,12 @@ impl Library {
                 }
                 there(into)
             }
-            PlayChange::NewFolder { key } => there(key),
+            // A folder may be one the answer makes.
+            PlayChange::NewFolder { key } | PlayChange::RemoveFolder { key } => there(key),
+            PlayChange::RenameFolder { key, name } => {
+                ensure!(super::is_folder_name(name.trim()), "“{name}” isn't a folder name");
+                there(key)
+            }
             _ => Ok(()),
         }
     }
@@ -144,8 +156,23 @@ impl Library {
                 let key = self.new_folder(&parent, &name)?;
                 Ok(Some(Done::FolderMade { key, filled: false }))
             }
+            PlayChange::RenameFolder { key, name } => {
+                let moved = self.rename_folder_of_decks(&names.folder(key), name)?;
+                Ok((moved.from != moved.to).then_some(Done::FolderRenamed { from: moved.from, to: moved.to }))
+            }
+            PlayChange::RemoveFolder { key } => {
+                let key = names.folder(key);
+                ensure!(self.is_empty_folder(&key)?, "the folder {} isn't empty, so it stays", shown(&key));
+                self.folder_gone(&key).map(Some)
+            }
             _ => bail!("that isn't a step of its own"),
         }
+    }
+
+    /// Whether the folder `key` holds no file and no other folder.
+    fn is_empty_folder(&self, key: &str) -> Result<bool> {
+        ensure!(self.folder_path(key)?.is_dir(), "the folder {} isn't there any more", shown(key));
+        Ok(self.files_in(key)?.is_empty() && !self.deck_folders().iter().any(|folder| is_in(folder, key)))
     }
 
     /// Takes the step `done` back; what that did, which taken back in turn
@@ -168,10 +195,13 @@ impl Library {
             Done::FolderMade { key, filled: false } => {
                 let there = self.folder_path(key)?.is_dir();
                 ensure!(there, "The folder {} isn't there any more", shown(key));
-                let empty =
-                    self.files_in(key)?.is_empty() && !self.deck_folders().iter().any(|folder| is_in(folder, key));
-                ensure!(empty, "The folder {} isn't empty by now, so it stays", shown(key));
+                ensure!(self.is_empty_folder(key)?, "The folder {} isn't empty by now, so it stays", shown(key));
                 self.folder_gone(key)
+            }
+            Done::FolderRenamed { from, to } => {
+                let name = files::base_of(split_key(from).map_or("", |(_, dir)| dir));
+                let moved = self.rename_folder_of_decks(to, name)?;
+                Ok(Done::FolderRenamed { from: moved.from, to: moved.to })
             }
             Done::FolderGone { key, entry } => {
                 ensure!(!self.folder_path(key)?.exists(), "Another folder {} is there by now", shown(key));
