@@ -12,7 +12,7 @@ use super::pasted::{self, Names};
 use crate::cockatrice::{self, escape};
 use crate::cockatrice_ids::{self, SetIds};
 use crate::decks::{self, DeckFile, Part, basic_name};
-use crate::{Card, SetMeta};
+use crate::{Card, SetMeta, magic_set};
 
 /// What was written, and what wasn't.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,9 +23,9 @@ pub struct Export {
     /// when the text is pasted into it. Always none of a `.cod`, whose
     /// names it takes as they are.
     pub may_miss: Vec<String>,
-    /// The IDs a `.cod` names printings by, under their sets' codes in the
-    /// deck: Cockatrice knows them once those sets were exported to it
-    /// ([`cockatrice_ids::exported`]).
+    /// The IDs a `.cod` names printings of one's own sets by, under those
+    /// sets' codes in the deck: Cockatrice knows them once the sets were
+    /// exported to it ([`cockatrice_ids::exported`]).
     pub uuids: BTreeMap<String, Vec<String>>,
 }
 
@@ -37,6 +37,13 @@ struct Row {
     key: String,
     /// Its set's code for Cockatrice, and its collector number.
     printing: Option<(String, Option<String>)>,
+}
+
+/// The code of `set` for Cockatrice: a real Magic set's is Scryfall's, as in
+/// Cockatrice's own database, also when the set is called something else here
+/// (`ICE2`, beside a set of one's own that is `ICE`).
+fn code_for(set: &SetMeta) -> String {
+    magic_set::known_as(set).unwrap_or_else(|| cockatrice::set_code(set))
 }
 
 /// The rows of the main deck and the sideboard; what they leave out.
@@ -66,7 +73,7 @@ fn rows(
                 None => card.full_name(),
             };
             let number = card.collector_number.as_deref().map(str::trim).filter(|n| !n.is_empty());
-            let printing = meta.map(|meta| (cockatrice::set_code(meta), number.map(str::to_owned)));
+            let printing = meta.map(|meta| (code_for(meta), number.map(str::to_owned)));
             rows.push(Row { count: line.count, name, key, printing });
         }
         for (index, count) in deck.basics_of(part).counts().into_iter().enumerate() {
@@ -130,7 +137,7 @@ fn xml(text: &str) -> String {
 
 /// The deck as a Cockatrice deck file (`.cod`), its cards' printings by the
 /// IDs of `ids`, by the sets' codes in the deck: the same as their sets'
-/// exports have. Not those of a real Magic set ([`cockatrice_ids`]).
+/// exports have. A real Magic set's go by Scryfall's ([`cockatrice_ids`]).
 pub fn to_cod(
     deck: &DeckFile,
     cards: &BTreeMap<String, Card>,
@@ -140,10 +147,15 @@ pub fn to_cod(
     let (parts, left_out) = rows(deck, cards, sets);
     let mut uuids = BTreeMap::<String, Vec<String>>::new();
     // The front's, whose name a double-faced card goes by.
-    let uuid_of = |key: &str| {
+    let mut uuid_of = |key: &str| {
         let (code, id) = decks::split_key(key)?;
-        let known = sets.get(code).is_some_and(cockatrice_ids::in_decks);
-        Some((code.to_owned(), ids.get(code).filter(|_| known)?.card(id, 0)))
+        let set = sets.get(code)?;
+        if cockatrice_ids::is_real(set) {
+            return cockatrice_ids::scryfall(set, cards.get(key)?, 0);
+        }
+        let uuid = ids.get(code)?.card(id, 0);
+        uuids.entry(code.to_owned()).or_default().push(uuid.clone());
+        Some(uuid)
     };
     let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<cockatrice_deck version=\"1\">\n");
     text.push_str(&format!("    <deckname>{}</deckname>\n", xml(deck.name.trim())));
@@ -160,9 +172,8 @@ pub fn to_cod(
                 if let Some(number) = number {
                     text.push_str(&format!(" collectorNumber=\"{}\"", xml(&number)));
                 }
-                if let Some((code, uuid)) = uuid_of(&key) {
+                if let Some(uuid) = uuid_of(&key) {
                     text.push_str(&format!(" uuid=\"{uuid}\""));
-                    uuids.entry(code).or_default().push(uuid);
                 }
             }
             text.push_str("/>\n");

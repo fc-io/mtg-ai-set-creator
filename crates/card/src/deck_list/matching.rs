@@ -67,7 +67,7 @@ pub struct Catalog {
     /// Cards by set code (the key's) and collector number.
     numbers: HashMap<(String, String), BTreeSet<String>>,
     /// The codes sets go by, in lower case: their own in `sets.toml`,
-    /// `set.toml` and Cockatrice's.
+    /// `set.toml`, Cockatrice's and, for a Magic set, Scryfall's.
     codes: HashMap<String, BTreeSet<String>>,
     /// The basic lands' names, in every language the app knows.
     basics: HashMap<String, usize>,
@@ -100,7 +100,8 @@ impl Catalog {
             }
         }
         for (code, meta) in sets {
-            for other in [code.clone(), meta.code.clone(), cockatrice::set_code(meta)] {
+            let known_as = crate::magic_set::known_as(meta).unwrap_or_default();
+            for other in [code.clone(), meta.code.clone(), cockatrice::set_code(meta), known_as] {
                 if !other.trim().is_empty() {
                     out.codes.entry(other.trim().to_lowercase()).or_default().insert(code.clone());
                 }

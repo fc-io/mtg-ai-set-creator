@@ -73,6 +73,7 @@ fn every_card_field() -> Card {
         rarity: text(),
         set_symbol: text(),
         collector_number: text(),
+        scryfall_id: text(),
         art: text(),
         printed_art: vec![1],
         card_image: text(),
@@ -101,6 +102,7 @@ fn every_face_field() -> Face {
     let text = || Some("x".to_string());
     Face {
         name: "x".into(),
+        scryfall_id: text(),
         mana_cost: text(),
         color: text(),
         type_line: text(),

@@ -47,7 +47,7 @@ impl Fake {
                 fake.cards.push((
                     (*code).to_owned(),
                     serde_json::json!({
-                        "name": card, "layout": "normal", "mana_cost": "{U}", "type_line": "Instant",
+                        "id": scryfall_id(n), "name": card, "layout": "normal", "mana_cost": "{U}", "type_line": "Instant",
                         "oracle_text": "Flying\nEerie — Draw a card.", "rarity": "common", "set": code, "artist": "An Artist",
                         "collector_number": (n + 1).to_string(), "image_uris": {"art_crop": url},
                     }),
@@ -353,7 +353,7 @@ fn an_update_writes_texts_as_printed_but_never_over_an_edit() {
     write(&bog, "<i>Eerie</i> — Draw a card", "Eerie — Draw two cards");
     let file = root.join("set.toml");
     let text = std::fs::read_to_string(&file).unwrap();
-    std::fs::write(&file, text.replace("written = 2\n", "")).unwrap();
+    std::fs::write(&file, text.replace("written = 3\n", "")).unwrap();
     assert!(card::magic_set::can_update(&set(&root), info.card_count));
     download::update(&fake, &root, &info, &Progress::default()).unwrap();
     let rules =
@@ -385,6 +385,42 @@ fn a_magic_sets_cards_keep_the_numbers_printed_on_them() {
     std::fs::write(root.join("set.toml"), &text[..text.find("[scryfall]").unwrap()]).unwrap();
     crate::workspace::renumber_now(&root);
     assert_ne!(cards(&root), before);
+}
+
+/// The ID of the card at an index of a [`Fake`]'s set.
+fn scryfall_id(n: usize) -> String {
+    format!("00000000-0000-4000-8000-{n:012}")
+}
+
+#[test]
+fn an_update_gives_older_cards_their_ids_and_changes_nothing_else() {
+    let fake = Fake::new(&[("ice", "Ice Age", "expansion", "1995-06-03", &["Opt", "Bog", "Zap"])]);
+    let info = download::list_sets(&fake).unwrap().remove(0);
+    let dir = tempfile::tempdir().unwrap();
+    let root = download::add_text(&fake, &info, "ICE", dir.path(), &Progress::default()).unwrap().root;
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
+    let line = |n: usize| format!("scryfall_id = \"{}\"\n", scryfall_id(n));
+    let (opt, bog, zap) = (read("card/opt.toml"), read("card/bog.toml"), read("card/zap.toml"));
+    assert!(opt.contains(&line(0)) && bog.contains(&line(1)) && zap.contains(&line(2)));
+    // As the version before wrote the set: no IDs. One card edited since,
+    // one renamed, by the person.
+    let write = |name: &str, text: &str| std::fs::write(root.join(name), text).unwrap();
+    let edited = format!("# Mine\n{}", opt.replace(&line(0), "").replace("Draw a card", "Draw nine cards"));
+    let renamed = zap.replace(&line(2), "").replace("name = \"Zap\"", "name = \"My Zap\"");
+    write("card/opt.toml", &edited);
+    write("card/bog.toml", &bog.replace(&line(1), ""));
+    write("card/zap.toml", &renamed);
+    write("set.toml", &read("set.toml").replace("written = 3", "written = 2"));
+    let set = || card::project::load_set(&root).unwrap();
+    assert!(card::magic_set::can_update(&set(), info.card_count), "Update Set is offered");
+    download::update(&fake, &root, &info, &Progress::default()).unwrap();
+    let after = read("card/opt.toml");
+    assert!(after.contains(&line(0)), "{after}");
+    assert_eq!(after.replace(&line(0), ""), edited, "the edit and comment stay");
+    let card = |text: &str| card::Card::from_toml(text).unwrap();
+    assert_eq!(card(&read("card/bog.toml")), card(&bog));
+    assert_eq!(read("card/zap.toml"), renamed, "no longer that card");
+    assert!(!card::magic_set::can_update(&set(), info.card_count));
 }
 
 /// A JPEG `width` by 280, red left of `seam` (of 1024) and blue right of it.

@@ -785,3 +785,71 @@ fn only_cards_of_a_persons_own_sets_go_by_an_id() {
     game.sets.get_mut("NOR").unwrap().extra = mark;
     assert_eq!(uuids(&game), [expected[0].as_str(), "", "", ""]);
 }
+
+/// The fixture's real cards as a set called `code` here and `DSK` at
+/// Scryfall, and Cockatrice's own database of them: its Oracle makes a card
+/// of each side, each with Scryfall's ID of the printing; and each card is
+/// in another set too, which the person prefers.
+fn magic(code: &str) -> (Game, Database) {
+    let page = include_str!("../../tests/fixtures/scryfall/layouts.json");
+    let cards = crate::magic_set::scryfall::Page::parse(page).unwrap().data;
+    let cards = crate::magic_set::mapped(&cards);
+    let mut own = Database::default();
+    for card in cards.iter().map(|mapped| &mapped.card) {
+        let sides = if card.card_layout().double_faced() { card.face_count() } else { 1 };
+        for face in 0..sides {
+            let side = card.face(face).unwrap();
+            let name = if sides > 1 { side.name } else { cockatrice::exported_name(card, &set("DSK")) };
+            let number = card.collector_number.clone().unwrap();
+            let printing = |set: &str, uuid: String| Printing {
+                name: name.clone(),
+                set: set.into(),
+                number: number.clone(),
+                uuid,
+            };
+            own.0.entry(name.clone()).or_default().insert(("DSK".into(), number.clone()));
+            own.1.extend([printing("OLD", format!("old {number}")), printing("DSK", side.scryfall_id.unwrap())]);
+        }
+    }
+    let mut game = Game { cards: BTreeMap::new(), sets: BTreeMap::new(), ids: BTreeMap::from([ids(code)]) };
+    game.cards.extend(cards.into_iter().map(|mapped| (format!("{code}:{}", mapped.file), mapped.card)));
+    let extra = toml::from_str("scryfall = { set = 'dsk' }").unwrap();
+    game.sets.insert(code.into(), SetMeta { extra, ..set(code) });
+    (game, own)
+}
+
+#[test]
+fn a_magic_sets_cards_show_their_printing_from_cockatrices_own_database() {
+    // Called something else here, as when one's own set has the code.
+    for code in ["DSK", "DSK2"] {
+        let (game, own) = magic(code);
+        let all = game.all();
+        let read = open(&to_cod(&all, &game.cards, &game.sets, &game.ids).text);
+        assert_eq!(read.len(), game.cards.len());
+        for lines in [&read, &paste(&game.text(&all).text, &own)] {
+            for (line, card) in lines.iter().zip(game.cards.values()) {
+                let shown = own.shown(line).unwrap();
+                assert_eq!((shown.set.as_str(), &shown.uuid), ("DSK", card.scryfall_id.as_ref().unwrap()), "{line:?}");
+            }
+        }
+        game.comes_back(&all);
+        assert!(to_cod(&all, &game.cards, &game.sets, &game.ids).uuids.is_empty(), "nothing to export first");
+    }
+}
+
+#[test]
+fn a_magic_card_without_its_id_and_ones_own_card_with_one_go_by_neither() {
+    let (mut game, _) = magic("DSK");
+    let all = game.all();
+    for card in game.cards.values_mut() {
+        card.scryfall_id = None;
+    }
+    let read = |game: &Game| open(&to_cod(&all, &game.cards, &game.sets, &game.ids).text);
+    assert!(read(&game).iter().all(|line| line.uuid.is_empty()), "added before IDs were kept");
+    // Copied into a set of one's own by hand, ID and all.
+    let (mut game, _) = magic("DSK");
+    game.sets.insert("DSK".into(), set("DSK"));
+    for (line, key) in read(&game).iter().zip(game.cards.keys()) {
+        assert_eq!(line.uuid, game.ids["DSK"].card(key.split_once(':').unwrap().1, 0));
+    }
+}

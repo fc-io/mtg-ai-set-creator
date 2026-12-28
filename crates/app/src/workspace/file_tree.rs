@@ -239,7 +239,7 @@ impl Workspace {
                 .map(|card| card.name)
                 .unwrap_or_else(|_| file_name(&path).trim_end_matches(".toml").to_string());
             let name = format!("{name} Copy");
-            let text = files::set_string_field(&text, "name", &name);
+            let text = card::magic_set::without_ids(&files::set_string_field(&text, "name", &name));
             let text = files::set_string_field(&text, "collector_number", &files::next_collector_number(&root));
             let copy = files::new_card_path(&root, &name);
             files::atomic_write(&copy, &text)?;

@@ -1944,10 +1944,11 @@ IDs are their own. Renaming a card's *file* changes its ID (export the set
 again), as decks then no longer find it either.
 
 A set without a history (a folder the app never opened, or no git) is
-exported without IDs, as before. A Magic set's cards get IDs of this kind
-in the database, not Scryfall's, which the download doesn't keep; a `.cod`
-leaves them out, since Cockatrice's own database has other IDs for those
-cards. An ID Cockatrice (3.0.2) doesn't know shows a picture by the order of
+exported without IDs, as before. The cards of a [Magic set](magic-sets.md)
+have Scryfall's ID (`scryfall_id`) in both: the one Cockatrice's Oracle gives
+its own printings (MTGJSON's `scryfallId`), the same for both sides of a card.
+Those without one, in a set not updated since the app kept them, have an ID of
+the app's in the set's export and none in a `.cod`. An ID Cockatrice (3.0.2) doesn't know shows a picture by the order of
 the person's sets, as no ID does, with two differences: it passes over a
 printing the person pinned, and over pictures they put in `pics/<CODE>/`
 by hand.

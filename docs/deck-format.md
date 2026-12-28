@@ -199,9 +199,12 @@ rules of 3.0.2) reads each line as its card:
   `.cod` has it as `uuid`, beside `setShortName` and `collectorNumber`,
   which Cockatrice doesn't go by. A pasted list has no place for it, and
   needs none: Cockatrice finds the ID by the set and number, while the
-  dialog's box for reading them is ticked. Cards with only a name, added
-  basics and the cards of [Magic sets](magic-sets.md) get no ID, so
-  Cockatrice shows the printing the person prefers.
+  dialog's box for reading them is ticked. A card of a [Magic
+  set](magic-sets.md) goes by Scryfall's ID and set code, as in Cockatrice's
+  own database, also when the set has another code here (`ICE2`). Cards with
+  only a name, added basics and the cards of a Magic set that hasn't got its
+  IDs yet (**Update Set**) have none, so Cockatrice shows the printing the
+  person prefers.
 
 ## Flag and review thread
 

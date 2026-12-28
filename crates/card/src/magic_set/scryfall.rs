@@ -145,6 +145,9 @@ pub struct Part {
 /// A card: its own fields are a face's, or its faces are in `card_faces`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScryCard {
+    /// The printing's, whichever side; its `card_faces` have none.
+    #[serde(default)]
+    pub id: String,
     #[serde(flatten)]
     pub whole: CardFace,
     #[serde(default)]

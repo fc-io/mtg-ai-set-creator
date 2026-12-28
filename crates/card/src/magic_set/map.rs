@@ -124,6 +124,11 @@ fn back(face: &CardFace) -> Face {
     }
 }
 
+/// The ID of the card's printing, if it is one.
+fn id(card: &ScryCard) -> Option<String> {
+    super::is_id(&card.id).then(|| card.id.clone())
+}
+
 /// A face's art, if it is where Scryfall keeps images.
 fn art(face: &CardFace) -> Option<&str> {
     let url = face.image_uris.as_ref()?.art_crop.as_deref()?;
@@ -181,6 +186,7 @@ pub fn mapped(cards: &[ScryCard]) -> Vec<Mapped> {
         })
         .filter(|rarity| !rarity.is_empty());
         card.collector_number = Some(scry.collector_number.clone()).filter(|number| !number.is_empty());
+        card.scryfall_id = id(scry);
         // Always there: whoever shows the art names its artist.
         let artist = text(&scry.whole.artist).or_else(|| first.and_then(|face| text(&face.artist)));
         card.artist = Some(artist.unwrap_or_else(|| "Unknown artist".to_owned()));
@@ -235,7 +241,7 @@ pub fn mapped(cards: &[ScryCard]) -> Vec<Mapped> {
                     if digits(&scry.collector_number) == digits(&result.collector_number) {
                         card.melds_into = Some(result.whole.name.clone());
                     } else {
-                        card.faces = vec![back(&result.whole)];
+                        card.faces = vec![Face { scryfall_id: id(result), ..back(&result.whole) }];
                         let url = art(&result.whole).map(str::to_owned);
                         arts.extend(url.map(|url| Art { card: file.clone(), face: 1, url, seam: None }));
                     }

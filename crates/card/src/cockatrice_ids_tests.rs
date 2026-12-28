@@ -159,3 +159,18 @@ fn an_export_is_known_to_have_a_decks_cards() {
     let newer = [ids.card("bolt", 0), ids.card("newer", 0)];
     assert!(!exported(&root, &set, newer.iter()), "a card made since");
 }
+
+#[test]
+fn a_magic_sets_export_has_scryfalls_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = new_set(dir.path(), "Test");
+    let own = uuids(&root);
+    let id = "6904ea20-e504-47da-95a0-08739fdde260";
+    let smith = fs::read_to_string(root.join("card/smith.toml")).unwrap();
+    card(&root, "smith", &format!("scryfall_id = '{id}'\n{smith}"));
+    assert_eq!(uuids(&root), own, "a card copied to one's own set");
+    let set = fs::read_to_string(root.join("set.toml")).unwrap();
+    fs::write(root.join("set.toml"), format!("{set}[scryfall]\nset = 'tst'\n")).unwrap();
+    // Both sides the card's, as in Cockatrice's database; the other as ever.
+    assert_eq!(ids_only(&root), [own[0].1.as_str(), id, id]);
+}

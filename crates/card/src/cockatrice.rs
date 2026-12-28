@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::cockatrice_ids::SetIds;
+use crate::cockatrice_ids::{self, SetIds};
 use crate::mana::{self, ManaColor};
 use crate::project::{self, slug};
 use crate::{Card, CardLayout, SetMeta};
@@ -426,7 +426,8 @@ pub fn file_url(path: &Path) -> String {
 /// Writes the set at `root` to `out` (default `<set>/export/<CODE>.xml`)
 /// and returns the path written and the card files skipped. Cards whose
 /// image is in `export/images/` ([`ImagePaths`]) point at it, and each has
-/// its permanent ID ([`crate::cockatrice_ids`]) if the set has a history.
+/// its permanent ID ([`crate::cockatrice_ids`]) if the set has a history, or
+/// the card one of Scryfall's.
 pub fn export(root: &Path, out: Option<&Path>) -> anyhow::Result<(PathBuf, Vec<(PathBuf, String)>)> {
     let set = project::load_set(root)?;
     let (files, errors) = load_files(root);
@@ -439,7 +440,10 @@ pub fn export(root: &Path, out: Option<&Path>) -> anyhow::Result<(PathBuf, Vec<(
         let image = images.side(card, face);
         image.exists().then(|| file_url(&image))
     };
-    let uuid = |ix: usize, face| Some(set_ids.as_ref()?.card(ids.get(&paths[ix])?, face));
+    let uuid = |ix: usize, face| {
+        let own = || Some(set_ids.as_ref()?.card(ids.get(&paths[ix])?, face));
+        cockatrice_ids::scryfall(&set, &cards[ix], face).or_else(own)
+    };
     let xml = write_xml(&set, &cards, picurl, uuid);
     let out = match out {
         Some(out) => out.to_path_buf(),

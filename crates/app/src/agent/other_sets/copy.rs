@@ -137,12 +137,14 @@ fn plan(context: &AgentContext, action: &Value, brought: &mut BTreeSet<String>) 
         text.parse().with_context(|| format!("{} {file} doesn't parse", set.key()))?;
     let mut from = CopiedFrom { set: set.key().to_string(), card: card.name.clone(), ..Default::default() };
     // What belongs to the other set's files and numbering.
-    for key in ["art", "printed_art", "card_image", "parts", "collector_number", card::flags::FIELD] {
+    for key in
+        ["art", "printed_art", "card_image", "parts", "collector_number", card::magic_set::ID, card::flags::FIELD]
+    {
         doc.remove(key);
     }
     if let Some(faces) = doc.get_mut("faces").and_then(|faces| faces.as_array_of_tables_mut()) {
         for face in faces.iter_mut() {
-            for key in ["art", "printed_art", "card_image", "parts"] {
+            for key in ["art", "printed_art", "card_image", "parts", card::magic_set::ID] {
                 face.remove(key);
             }
         }

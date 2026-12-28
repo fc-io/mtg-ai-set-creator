@@ -381,6 +381,16 @@ fn a_card_from_a_magic_set_comes_with_a_word_where_the_set_can_be_shared() {
     };
     mark(source.path());
     assert!(copy(target.path()));
+    // Its copy isn't that printing: without Scryfall's ID of it.
+    let files = card::project::card_files(source.path());
+    let file = files.iter().find(|file| file.ends_with("divination.toml")).unwrap();
+    let text = std::fs::read_to_string(file).unwrap();
+    std::fs::write(file, format!("scryfall_id = \"6904ea20-e504-47da-95a0-08739fdde260\"\n{text}")).unwrap();
+    let context = context(target.path(), source.path());
+    let copy_it = json!([{"type": "copy_card_from_set", "set": "SMP", "card": "Divination"}]);
+    let reply = parse_reply(&context, &answer(copy_it));
+    let made = format!("{:?}", created(&reply.actions));
+    assert!(made.contains("Divination") && !made.contains("6904ea20"), "{made}");
     // Into another Magic set, which can't be shared either: nothing to say.
     mark(target.path());
     assert!(!copy(target.path()));

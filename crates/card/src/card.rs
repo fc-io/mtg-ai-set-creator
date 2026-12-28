@@ -56,6 +56,10 @@ pub struct Card {
     pub set_symbol: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "string_or_number")]
     pub collector_number: Option<String>,
+    /// A card or side of a real Magic set: the ID of its printing at
+    /// Scryfall ([`crate::magic_set`]), by which Cockatrice knows it too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scryfall_id: Option<String>,
     /// The image, relative to the project folder: `card art/serra_angel.png`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,

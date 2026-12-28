@@ -15,7 +15,7 @@ use std::path::Path;
 
 use anyhow::ensure;
 
-use crate::SetMeta;
+use crate::{Card, SetMeta};
 
 pub mod cover;
 mod map;
@@ -30,9 +30,12 @@ pub use map::{Art, Mapped, mapped};
 /// [scryfall]
 /// set = "dsk"
 /// printings = 417
-/// written = 2
+/// written = 3
 /// ```
 pub const MARK: &str = "scryfall";
+
+/// A card's field for its Scryfall ID.
+pub const ID: &str = "scryfall_id";
 
 /// Why a set with the mark isn't uploaded.
 pub const NOT_SHAREABLE: &str = "This set has real Magic cards from Scryfall, which can't be republished, so it can't \
@@ -43,14 +46,63 @@ pub fn scryfall_code(set: &SetMeta) -> Option<&str> {
     set.extra.get(MARK)?.get("set")?.as_str()
 }
 
+/// The set code by which other programs know the cards of a set from
+/// Scryfall, whatever it is called here.
+pub fn known_as(set: &SetMeta) -> Option<String> {
+    scryfall_code(set).map(str::to_ascii_uppercase).filter(|code| code.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// Whether `id` is written as Scryfall's IDs are: a UUID.
+pub fn is_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(ix, b)| match ix {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => matches!(b, b'0'..=b'9' | b'a'..=b'f'),
+        })
+}
+
+/// A card file's `text` with the Scryfall IDs of `new`, the same card as it
+/// is mapped now, where it has none; the rest as it was.
+pub fn with_ids(text: &str, new: &Card) -> anyhow::Result<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse()?;
+    let mut changed = false;
+    if let Some(id) = new.scryfall_id.as_deref().filter(|_| !doc.contains_key(ID)) {
+        doc.insert(ID, toml_edit::value(id));
+        changed = true;
+    }
+    let faces = doc.get_mut("faces").and_then(|faces| faces.as_array_of_tables_mut());
+    for face in faces.into_iter().flat_map(|faces| faces.iter_mut()) {
+        let name = face.get("name").and_then(|name| name.as_str()).unwrap_or_default().to_owned();
+        let of = new.faces.iter().find(|of| of.name == name);
+        if let Some(id) = of.and_then(|of| of.scryfall_id.as_deref()).filter(|_| !face.contains_key(ID)) {
+            face.insert(ID, toml_edit::value(id));
+            changed = true;
+        }
+    }
+    Ok(if changed { doc.to_string() } else { text.to_owned() })
+}
+
+/// A card file's `text` without Scryfall IDs: a copy is no longer that
+/// printing. As it was when it has none, or doesn't read.
+pub fn without_ids(text: &str) -> String {
+    let Ok(mut doc) = text.parse::<toml_edit::DocumentMut>() else { return text.to_owned() };
+    let mut changed = doc.remove(ID).is_some();
+    if let Some(faces) = doc.get_mut("faces").and_then(|faces| faces.as_array_of_tables_mut()) {
+        for face in faces.iter_mut() {
+            changed |= face.remove(ID).is_some();
+        }
+    }
+    if changed { doc.to_string() } else { text.to_owned() }
+}
+
 /// In the mark: how many printings Scryfall had of the set when its cards
 /// were fetched. More by now, and the set can be updated.
 const PRINTINGS: &str = "printings";
 
 /// In the mark: how the cards were written, by this version's number.
 const WRITTEN: &str = "written";
-/// 2: ability words in italics.
-const VERSION: i64 = 2;
+/// 2: ability words in italics. 3: with their Scryfall IDs.
+const VERSION: i64 = 3;
 
 /// How many printings Scryfall had of the set last time.
 pub fn printings_then(set: &SetMeta) -> Option<usize> {

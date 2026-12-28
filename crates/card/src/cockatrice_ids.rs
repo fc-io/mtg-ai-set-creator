@@ -16,12 +16,15 @@
 //!   deck.
 //! - **The side** of a double-faced card, which Cockatrice has as a card of
 //!   its own, by its place.
+//!
+//! The cards of a real Magic set have an ID already, Scryfall's, which
+//! Cockatrice goes by too ([`scryfall`]).
 
 use std::path::Path;
 
 use crate::cockatrice::{EXPORT_DIR, set_code};
 use crate::history::History;
-use crate::{SetMeta, magic_set};
+use crate::{Card, SetMeta, magic_set};
 
 /// Never change this, nor how [`SetIds::card`] uses it: every ID would.
 const CONTEXT: &str = "mtg-ai-set-creator 2026-12-28 cockatrice printing";
@@ -54,12 +57,20 @@ impl SetIds {
     }
 }
 
-/// Whether a deck's `.cod` names the printings of `set` by ID. Not those of
-/// a real Magic set: Cockatrice has the cards itself, by Scryfall's IDs,
-/// which our files don't keep. An ID it doesn't know would only make it pass
-/// over the printing the person prefers.
-pub(crate) fn in_decks(set: &SetMeta) -> bool {
-    !set.extra.contains_key(magic_set::MARK)
+/// The Scryfall ID of the side `face` of a card of `set`, if that is a real
+/// Magic set and the card has it. Cockatrice's own database has it for the
+/// printing: MTGJSON's `scryfallId`, the same for both sides of a card, and
+/// a melded card's own.
+pub(crate) fn scryfall(set: &SetMeta, card: &Card, face: usize) -> Option<String> {
+    card.face(face)?.scryfall_id.filter(|id| is_real(set) && magic_set::is_id(id))
+}
+
+/// Whether `set` is a real Magic set. Its cards without a Scryfall ID (the
+/// set was added before they were kept, or the card is the person's) go by
+/// no ID in a deck: one Cockatrice doesn't know would only make it pass over
+/// the printing the person prefers.
+pub(crate) fn is_real(set: &SetMeta) -> bool {
+    set.extra.contains_key(magic_set::MARK)
 }
 
 /// Whether the export in the folder of the set at `root` has all of

@@ -359,7 +359,7 @@ pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progr
 /// Writes what an earlier version of the app didn't as on the cards: their
 /// numbers, which it changed as it does those of one's own cards; and
 /// ability words in italics, where nothing else of the text differs, so
-/// never over an edit.
+/// never over an edit; and their Scryfall IDs, where they have none.
 fn as_printed(root: &Path, mapped: &[magic_set::Mapped]) -> Result<()> {
     for path in card::project::card_files(root) {
         let Ok(before) = card::platform::read_text(&path) else { continue };
@@ -376,6 +376,7 @@ fn as_printed(root: &Path, mapped: &[magic_set::Mapped]) -> Result<()> {
             let fix = card::lint::lint(&have).into_iter().find(|lint| lint.id == "ability-word");
             text = fix.and_then(|lint| card::lint::apply_fix(&text, &lint.fix?).ok()).unwrap_or(text);
         }
+        text = magic_set::with_ids(&text, new).unwrap_or(text);
         // Only a card that reads, and as meant.
         if text != before && card::Card::from_toml(&text).is_ok_and(|card| card.name == have.name) {
             card::project::atomic_write(&path, &text)?;

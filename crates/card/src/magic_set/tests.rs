@@ -286,3 +286,35 @@ fn a_real_card_raises_no_lint_of_our_making() {
     }
     assert_eq!(found, []);
 }
+
+#[test]
+fn each_card_keeps_its_printings_id() {
+    let cards = layouts();
+    let id = |file: &str| cards[file].card.scryfall_id.as_deref().unwrap();
+    assert_eq!(id("lightning_bolt"), "7673784e-db4b-43a1-8d55-1bb9fc1e284f");
+    assert!(cards.values().all(|mapped| mapped.card.scryfall_id.as_deref().is_some_and(is_id)));
+    // Both sides of a card have the card's; a melded card is one of its own.
+    let sides = |file: &str| [0, 1].map(|face| cards[file].card.face(face).unwrap().scryfall_id.unwrap());
+    let delver = "6904ea20-e504-47da-95a0-08739fdde260";
+    assert_eq!(sides("delver_of_secrets"), [delver, delver]);
+    let gisela = ["04506bad-3856-4184-8dda-941ded60f41a", "7e926e19-553c-470a-afde-358541af5caa"];
+    assert_eq!(sides("gisela_the_broken_blade"), gisela);
+    // An answer without one, or with something else.
+    let strange = ScryCard { id: "../x".into(), ..print("Opt", "ice") };
+    assert_eq!(mapped(&[strange]).remove(0).card.scryfall_id, None);
+}
+
+#[test]
+fn ids_are_added_to_a_file_and_taken_from_a_copy_and_nothing_else_changes() {
+    let new = &layouts()["gisela_the_broken_blade"].card;
+    let old = "# Mine\nname = 'Gisela, the Broken Blade' # angel\n\n[[faces]]\nname = 'Brisela, Voice of Nightmares'\npower = '9'\n";
+    let text = with_ids(old, new).unwrap();
+    let card = Card::from_toml(&text).unwrap();
+    assert_eq!((card.scryfall_id, &card.faces[0].scryfall_id), (new.scryfall_id.clone(), &new.faces[0].scryfall_id));
+    assert_eq!(with_ids(&text, new).unwrap(), text, "once");
+    assert_eq!(without_ids(&text), old);
+    assert_eq!(without_ids(old), old);
+    assert_eq!(without_ids("name = "), "name = ");
+    let own = "name = 'Gisela, the Broken Blade'\nscryfall_id = 'mine'\n";
+    assert_eq!(with_ids(own, new).unwrap(), own, "never over one there");
+}

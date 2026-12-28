@@ -15,6 +15,10 @@ use crate::mana;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Face {
     pub name: String,
+    /// Of a card two others meld into, in a real Magic set: its own ID at
+    /// Scryfall. Any other side has the card's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scryfall_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_cost: Option<String>,
     /// The frame color, as the card's `color`. Left out on a face with no
@@ -337,6 +341,7 @@ impl Card {
             parts: face.parts.clone(),
             lang: face.lang.clone(),
             faces: Vec::new(),
+            scryfall_id: face.scryfall_id.clone().or_else(|| self.scryfall_id.clone()),
             meld_with: None,
             melds_into: None,
             extra: face.extra.clone(),

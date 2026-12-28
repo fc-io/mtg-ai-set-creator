@@ -98,10 +98,17 @@ it out before you share that set.
 [scryfall]
 set = "dsk"     # its code at Scryfall
 printings = 417 # how many printings it had there when its cards came
-written = 2     # how the app wrote its cards
+written = 3     # how the app wrote its cards
 ```
 
-and the `copyright` line, "™ & © 2024 Wizards of the Coast", which is drawn
+and each card its `scryfall_id`, the ID of its printing. Cockatrice's own
+database has the same one, so a deck exported as `.cod` shows this set's
+printing there with nothing to load first. Sets added before the app kept the
+IDs get them with **Update Set**, which writes them only where there is none
+and leaves your changes; a card you renamed gets none. A copy of a card has
+none either.
+
+`set.toml` also has the `copyright` line, "™ & © 2024 Wizards of the Coast", which is drawn
 on every card beside its `artist`, as Scryfall asks of those who show a
 card's art. The art is Scryfall's `art_crop`, in `card art/`, exactly as it
 came; the app draws the card around it in the set's own template. A split
