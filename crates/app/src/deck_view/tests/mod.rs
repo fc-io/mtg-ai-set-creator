@@ -3,7 +3,7 @@ use super::area::Drag;
 use super::area::PoolDrag;
 use super::menu::{CardAction, Target};
 use super::{DeckEvent, DeckView, SAVE_DELAY, Shown};
-use card::decks::{self, DeckFile, Part, Slot, Sort, To};
+use card::decks::{self, DeckFile, Part, Slot, Sort, Spread, To};
 use card::play::{Candidate, Library};
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use std::cell::RefCell;
@@ -280,7 +280,7 @@ fn a_sort_then_a_drag_is_custom_and_survives_saving_and_reopening(cx: &mut TestA
         for key in ["ALP:bolt", "ALP:bear", "ALP:giant", "ALP:peak"] {
             v.add_card(key, Part::Main, cx).unwrap();
         }
-        v.sort_area(Part::Main, Sort::Color, cx).unwrap();
+        v.arrange(Part::Main, Some(Sort::Color), None, cx).unwrap();
         let layout = v.open.as_ref().unwrap().deck.shown_layout(&v.pool.cards);
         assert_eq!(layout.main.sort, Sort::Color);
         // Red (bolt, giant), green (bear), lands (peak).
@@ -438,6 +438,7 @@ mod copies;
 mod drops;
 mod expand;
 mod hover;
+mod layout;
 mod piles;
 mod playing;
 mod quick_add;

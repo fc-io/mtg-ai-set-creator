@@ -94,11 +94,8 @@ impl From<RawArea> for Area {
             RawSlot::Basic(name) => BASICS.iter().position(|b| *b == name).map(Slot::Basic),
             RawSlot::Other(_) => None,
         };
-        // Limited arranges no area freely: a free one reads as the default.
-        let sort = match raw.sort.map(Lenient::or_default).unwrap_or_default() {
-            Sort::Free => Sort::default(),
-            sort => sort,
-        };
+        // A sort Limited doesn't have (`free`) reads as the default.
+        let sort = raw.sort.map(Lenient::or_default).unwrap_or_default();
         let columns = raw.columns.into_iter().map(|col| col.into_iter().filter_map(slot).collect()).collect();
         let rows = match raw.rows {
             Some(Lenient::Value(rows)) if sort == Sort::Custom => Some(rows),

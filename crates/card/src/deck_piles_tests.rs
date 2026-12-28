@@ -63,7 +63,7 @@ fn told(columns: &[Vec<Slot>], rows: Option<&Vec<usize>>) -> String {
 }
 
 fn wide(columns: usize) -> Option<Drawn> {
-    Some(Drawn { columns, points: 1000 })
+    Some(Drawn { columns, points: 1000, card: None })
 }
 
 /// `before` with `adds`, shown `across` columns wide.
@@ -252,7 +252,7 @@ fn free(places: &[(&str, f32, f32)], adds: &[(&str, usize)], points: u32) -> Vec
     let mut places: Vec<(Slot, f32, f32)> = places.iter().map(|(name, x, y)| (slot(name), *x, *y)).collect();
     let before = places.clone();
     let adds: Vec<(Slot, usize)> = adds.iter().map(|(name, n)| (slot(name), *n)).collect();
-    add_free(&mut places, &adds, Some(Drawn { columns: 5, points }), kind);
+    add_free(&mut places, &adds, Some(Drawn { columns: 5, points, card: None }), kind);
     assert_eq!(places[..before.len()], before, "nothing there moves");
     let mut piles = Vec::new();
     for (name, _) in &adds {

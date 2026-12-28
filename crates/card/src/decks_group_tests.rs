@@ -121,7 +121,7 @@ fn a_group_from_several_sections_goes_where_the_section_puts_it() {
 #[test]
 fn a_free_area_keeps_how_they_lie_to_each_other() {
     let (mut deck, cards) = arranged();
-    deck.sort_area(Part::Main, Sort::Free, &cards);
+    deck.arrange(Part::Main, Some(Sort::Custom), Some(Spread::Free), None, &cards);
     let before = held(&deck);
     let places = |deck: &DeckFile, copies: &[CopyAt]| -> Vec<(f32, f32)> {
         let shown = deck.shown_layout(&library_cards());
@@ -131,14 +131,14 @@ fn a_free_area_keeps_how_they_lie_to_each_other() {
     let was = places(&deck, &group);
     let by = |now: &[(f32, f32)], n: usize| (now[n].0 - now[0].0, now[n].1 - now[0].1);
     // Held by the troll.
-    let to = To::Free { x: 700., y: 400., held: 1 };
+    let to = To::Free { x: 700., y: 400., held: 1, drawn: None };
     let group = deck.move_copies(&group, Part::Main, to, &cards).unwrap();
     let now = places(&deck, &group);
     assert_eq!(now[1], (700., 400.));
     assert_eq!((by(&now, 1), by(&now, 2)), (by(&was, 1), by(&was, 2)));
     // Past the edge too: the held one exactly there, none pushed in, and
     // the file has them where they are.
-    let group = deck.move_copies(&group, Part::Main, To::Free { x: 0., y: 0., held: 1 }, &cards).unwrap();
+    let group = deck.move_copies(&group, Part::Main, To::Free { x: 0., y: 0., held: 1, drawn: None }, &cards).unwrap();
     let now = places(&deck, &group);
     assert_eq!((by(&now, 1), by(&now, 2)), (by(&was, 1), by(&was, 2)));
     assert_eq!(now[1], (0., 0.));
@@ -147,11 +147,12 @@ fn a_free_area_keeps_how_they_lie_to_each_other() {
     assert_eq!(places(&again, &group), now);
     assert_eq!(held(&deck), before);
     // From columns to a free area: as the columns lie.
-    deck.sort_area(Part::Sideboard, Sort::Free, &cards);
+    deck.arrange(Part::Sideboard, Some(Sort::Custom), Some(Spread::Free), None, &cards);
     deck.sort_area(Part::Main, Sort::Cost, &cards);
     let group = [at(Part::Main, "SWE:shock", 0), at(Part::Main, "SWE:shock", 1), at(Part::Main, "NOR:owl", 0)];
-    let group = deck.move_copies(&group, Part::Sideboard, To::Free { x: 50., y: 60., held: 0 }, &cards).unwrap();
-    assert_eq!(places(&deck, &group), [(50., 60.), (50., 84.), (180., 60.)]);
+    let group =
+        deck.move_copies(&group, Part::Sideboard, To::Free { x: 50., y: 60., held: 0, drawn: None }, &cards).unwrap();
+    assert_eq!(places(&deck, &group), [(50., 60.), (50., 84.), (223., 60.)]);
     assert_eq!(held(&deck), before);
 }
 

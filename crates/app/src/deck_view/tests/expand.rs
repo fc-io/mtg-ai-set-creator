@@ -6,7 +6,7 @@ use super::select::{bounds, click_held, press, pull, release, select, selected};
 use super::window::{click, draw, open};
 use super::*;
 use crate::deck_sections::eye::Eye;
-use crate::deck_sections::test_row::{main_row, pick_sort};
+use crate::deck_sections::test_row::{main_row, pick_free, pick_sort};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
@@ -238,7 +238,7 @@ fn a_free_card_lands_where_its_ghost_was_and_shows_in_the_page(cx: &mut TestAppC
     let fixture = Fixture::new();
     let (window, mut cx) = window_of(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     let wide = bounds(cx, copy("main", BEAR, 0)).size.width;
     expand(cx, "main");
     assert_eq!(bounds(cx, copy("main", BEAR, 0)).size.width, wide, "they lie to each other as in the page");

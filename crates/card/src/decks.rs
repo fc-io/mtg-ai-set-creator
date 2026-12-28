@@ -541,7 +541,8 @@ impl DeckFile {
 #[path = "decks_layout.rs"]
 mod layout;
 pub use layout::{
-    Area, CopyAt, DeckLayout, Drawn, FREE_STEP, LAST, MAX_COLUMNS, PILE, Place, Placed, Slot, Sort, To, heading,
+    Area, CardSize, CopyAt, DeckLayout, Drawn, LAST, MAX_COLUMNS, Moved, PILE, Place, Placed, Slot, Sort, Spread, To,
+    heading,
 };
 
 /// How many copies each card and each stack of a deck stand for, worked

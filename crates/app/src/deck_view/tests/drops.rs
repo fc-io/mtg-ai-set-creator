@@ -5,7 +5,7 @@ use super::select::{bounds, press, pull, release, select};
 use super::window::{draw, open};
 use super::*;
 use crate::deck_sections::Grab;
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::pick_free;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Bounds, ElementId, Modifiers, MouseButton, Pixels, Point, SharedString, VisualTestContext, WindowHandle, point, px,
@@ -38,7 +38,7 @@ fn a_card_lands_where_its_ghost_was(cx: &mut TestAppContext) {
     for (n, zoom) in [100, 125, 80].into_iter().enumerate() {
         cx.update(|_, cx| crate::zoom::set(zoom, cx));
         draw(cx);
-        pick_sort(cx, "main", 3);
+        pick_free(cx, "main");
         draw(cx);
         let scale = zoom as f32 / 100.;
         // Within the section, held at any spot of it.
@@ -78,7 +78,7 @@ fn of_several_the_held_one_lands_there_and_the_others_as_they_lay(cx: &mut TestA
     let fixture = Fixture::new();
     let (_, mut cx, _) = burn(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     let two = [copy("main", BOLT, 3), copy("main", BEAR, 1)];
     select(cx, &two);
     let lie = |cx: &mut VisualTestContext| {

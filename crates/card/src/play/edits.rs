@@ -32,7 +32,7 @@ use super::steps::Names;
 use super::{Collection, DeckSave, How, Library, Pool, Sets, Transferred};
 use crate::Card;
 use crate::archive::Archive;
-use crate::decks::{self as files, DeckFile, Drawn, MAX_COUNT, Part, Slot, Sort};
+use crate::decks::{self as files, CardSize, DeckFile, Drawn, MAX_COUNT, Part, Slot, Sort, Spread};
 use crate::draft::deck::BASICS;
 
 /// One step of a deck's change. `card` is a card's key (`SWE:shock`) or an
@@ -64,12 +64,16 @@ pub enum DeckOp {
         card: String,
         count: Option<u32>,
     },
-    /// Lays the part out by `sort`, as the deck builder's Sort dropdown
-    /// does ([`DeckFile::sort_area_across`]): `across`, the columns the
-    /// part is drawn with, when it is.
+    /// Lays the part out by `sort`, on `spread`, or both, as the deck
+    /// builder's Sort and Layout dropdowns do ([`DeckFile::arrange`]):
+    /// `across`, the columns the part is drawn with, when they aren't those
+    /// it is said to be ([`DeckOp::Drawn`]).
     Sort {
         part: Part,
-        sort: Sort,
+        #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known_sort")]
+        sort: Option<Sort>,
+        #[serde(default, skip_serializing_if = "Option::is_none", rename = "layout")]
+        spread: Option<Spread>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         across: Option<usize>,
     },
@@ -93,6 +97,8 @@ pub enum DeckOp {
         part: Part,
         columns: usize,
         points: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        card: Option<CardSize>,
     },
     Notes {
         text: String,
@@ -107,6 +113,12 @@ pub enum DeckOp {
     Flag {
         note: Option<String>,
     },
+}
+
+/// A sort kept in a chat before Free was a layout reads as none: nothing of
+/// the answer is lost for it.
+fn known_sort<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Sort>, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.as_deref().and_then(Sort::from_key))
 }
 
 /// Cards for one place of a section: a [`crate::decks::Place`] by its cards'
@@ -149,7 +161,7 @@ impl DeckOp {
     /// Makes this step on `deck`; an error when it can't be (more copies
     /// than there are to take, too many to hold), `deck` then half-changed.
     /// `cards`, the deck's, are what a sort goes by.
-    pub fn apply(&self, deck: &mut DeckFile, cards: &BTreeMap<String, Card>) -> Result<()> {
+    fn apply(&self, deck: &mut DeckFile, shows: [Option<Drawn>; 3], cards: &BTreeMap<String, Card>) -> Result<()> {
         let have = |deck: &DeckFile, part: Part, card: &str| deck.stack_count(part, &slot_of(card));
         let taken = |deck: &DeckFile, part: Part, card: &str, count: Option<u32>| -> Result<u32> {
             let there = have(deck, part, card);
@@ -178,8 +190,9 @@ impl DeckOp {
                 set_slot(deck, *from, &slot_of(card), card, left)?;
                 set_slot(deck, *to, &slot_of(card), card, there)
             }
-            DeckOp::Sort { part, sort, across } => {
-                deck.sort_area_across(*part, *sort, *across, cards);
+            DeckOp::Sort { part, sort, spread, across } => {
+                let drawn = across.map(|columns| Drawn { columns, ..shows[*part as usize].unwrap_or_default() });
+                deck.arrange(*part, *sort, *spread, drawn.or(shows[*part as usize]), cards);
                 Ok(())
             }
             DeckOp::Place { part, places, across } => {
@@ -250,19 +263,19 @@ impl Laying {
             | DeckOp::Move { .. }
             | DeckOp::Lands { .. } => {
                 let before = self.before.is_none().then(|| deck.clone());
-                op.apply(deck, cards)?;
+                op.apply(deck, self.drawn, cards)?;
                 self.before = self.before.take().or(before);
                 return Ok(());
             }
-            DeckOp::Drawn { part, columns, points } => {
-                self.drawn[*part as usize] = Some(Drawn { columns: *columns, points: *points });
+            &DeckOp::Drawn { part, columns, points, card } => {
+                self.drawn[part as usize] = Some(Drawn { columns, points, card });
             }
             DeckOp::Sort { .. } | DeckOp::Place { .. } => self.settle(deck, cards),
             // Another deck: what was added to this one is gone.
             DeckOp::Become { .. } => self.before = None,
             DeckOp::Notes { .. } | DeckOp::Flag { .. } => {}
         }
-        op.apply(deck, cards)
+        op.apply(deck, self.drawn, cards)
     }
 
     /// Lays out what was added since the last time.

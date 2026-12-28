@@ -1212,7 +1212,7 @@ the Cards overview's filters and search; select [several cards](play-mode.md#sel
 sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
 section from its right-click menu. A deck's **preview** shows its main
 deck, sideboard and cards of interest, each sorted by mana value or color,
-in columns arranged by hand or placed freely, with basic lands, legality
+or arranged by hand, in columns or placed freely, with basic lands, legality
 lints (a card outside the format's sets), the curve, a sample hand,
 Play This Deck and a [review thread](play-mode.md#reviewing-a-deck); its
 **TOML** view edits the same file as text, with

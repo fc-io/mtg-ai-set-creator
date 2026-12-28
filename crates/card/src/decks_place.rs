@@ -13,7 +13,7 @@ impl DeckFile {
     pub fn rows_shown(&self, part: Part, across: Option<usize>, cards: &BTreeMap<String, Card>) -> Vec<Vec<Vec<Slot>>> {
         let shown = self.shown_layout(cards);
         let area = shown.area(part);
-        if area.sort == Sort::Free {
+        if area.is_free() {
             return Vec::new();
         }
         let rows = area.rows_across(across);
@@ -57,7 +57,7 @@ impl DeckFile {
         let many_columns = || format!("{title} has at most {MAX_PER_ROW} columns in a row");
         ensure!(place.row < MAX_ROWS, many_rows());
         ensure!(place.column.is_none_or(|column| column < MAX_PER_ROW), many_columns());
-        ensure!(self.layout.area(part).sort != Sort::Free, "{title} is arranged freely, so it has no columns");
+        ensure!(!self.layout.area(part).is_free(), "{title} is arranged freely, so it has no columns");
         let rows = self.rows_shown(part, across, cards);
         let row = place.row.min(rows.len());
         ensure!(row < MAX_ROWS, many_rows());

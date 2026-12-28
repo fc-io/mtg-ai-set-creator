@@ -23,7 +23,7 @@ The actions for a deck's cards:
 - {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
 - {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12}}: exactly this many of the basic lands named; the others stay.
 - {"type": "suggest_lands", "deck": "Burn", "total": 60}: the main deck's basic lands as the app's Suggest Lands button sets them, to that many cards in all (60 when left out). Asked for lands or a better mana base, use this rather than counting yourself, unless the player says which lands.
-- {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value"}: sort is mana value (what people also call mana cost, CMC or curve), color, custom (columns arranged by hand) or free (cards placed anywhere); section may be a list, or "all".
+- {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value", "layout": "free"}: sort is mana value (what people also call mana cost, CMC or curve), color or custom (by hand); layout is columns or free; one left out stays. section may be a list, or "all".
 - set_deck_notes ("notes"), rename_deck ("name"), duplicate_deck ("name", the copy's: later actions can change it by it).
 The others, by topic (@HOW@):
 @TOPICS@
@@ -31,7 +31,7 @@ The others, by topic (@HOW@):
 In them:
 - deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a collection have it (or its key, "SWE + NOR/Aggro/Burn", when decks of two collections do); left out, the open deck. collection is a collection's name; left out, the open one. section is main (when left out), sideboard or interest.
 - A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
-- Asked to sort a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of the lines in its lists says nothing about that. When it already has the sort asked for, say so and leave the action out.
+- Asked to sort a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of lines in its lists says nothing about that. When it is so already, say so and leave the action out.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 
 Building decks: a constructed deck has at least 60 cards in the main deck, at most 4 copies of a card but basic lands (main deck and sideboard together), and at most 15 cards in the sideboard, unless the player asks otherwise. The app checks this after your answer. Count before you answer: the copies of every line and the basic lands add up to the number asked for. Weigh the mana curve, about 24 lands in 60 cards (fewer in a low curve, more in a high one). The app counts the decks for you: use its numbers, not your own.
@@ -51,7 +51,7 @@ pub const TOPICS: [Topic; 6] = [
         name: "places",
         about: "place_cards (cards in columns and rows of a section)",
         text: r#"{"type": "place_cards", "deck": "Burn", "section": "main", "places": [{"column": 3, "cards": ["SWE:shock", "2 NOR:owl"]}, {"row": 2, "cards": ["Mountain"]}]}: puts cards of the section in the columns and rows you choose, counted from 1 (row 1 when left out; without a column, a new one after the row's last). Without a number, every copy.
-Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use it, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes columns arranged by hand. Cards you only add need no places: the app puts many of one, 20 Islands say, in piles of 8 beside the others or on the next row, never between cards, and moves nothing there. Asked for all of a card in one column, place it there and it stays one. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck custom first."#,
+Asked to put cards in places ("removal in column 3", "lands on the second row", "creatures left, spells right"), use it, naming each card meant. The request says which cards each column of the open deck has now. Cards you don't name keep their place, and a sorted section becomes custom, arranged by hand. Cards you only add need no places: the app puts many of one, 20 Islands say, in piles of 8 beside the others or on the next row, never between cards, and moves nothing there. Asked for all of a card in one column, place it there and it stays one. A free section has no columns: leave it, say so, and offer to make it columns with sort_deck's layout first."#,
     },
     Topic {
         name: "organize",

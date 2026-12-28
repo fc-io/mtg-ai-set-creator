@@ -529,11 +529,11 @@ fn a_free_area_keeps_each_card_where_it_was_put_and_reads_back() -> Result<()> {
     deck.repair_layout(&cards);
     let (shock, troll) = (Slot::Card("SWE:shock".into()), Slot::Card("SWE:troll".into()));
     // Going free, every card starts where its column showed it.
-    deck.sort_area(Part::Main, Sort::Free, &cards);
+    deck.arrange(Part::Main, Some(Sort::Custom), Some(Spread::Free), None, &cards);
     let shown = deck.shown_layout(&cards);
     assert_eq!(shown.main.places.len(), 22, "fourteen cards and the Mountains");
-    assert_eq!(shown.main.place_of(&shock), Some((0., 0.)), "Shock tops the first column");
-    assert_eq!(shown.main.place_of(&Slot::Card("NOR:owl".into())), Some((FREE_STEP.0, 0.)), "the Owl the second");
+    assert_eq!(shown.main.place_of(&shock), Some((0., 24.)), "Shock tops the first column");
+    assert_eq!(shown.main.place_of(&Slot::Card("NOR:owl".into())), Some((173., 24.)), "the Owl the second");
     // Moved anywhere: kept, written and read back.
     deck.place_free(Some(Part::Main), (&shock, 0), Part::Main, (412.4, 87.6), &cards)?;
     let text = deck.to_toml();
@@ -605,7 +605,10 @@ fn shown_text(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> String {
     let mut out = String::new();
     for part in Part::ALL {
         let area = shown.area(part);
-        out.push_str(&format!("{part:?} ({:?})\n", area.sort));
+        out.push_str(&format!(
+            "{part:?} ({})\n",
+            if area.is_free() { "Free".into() } else { format!("{:?}", area.sort) }
+        ));
         for col in &area.columns {
             let head = col.first().and_then(|s| heading(area.sort, s, cards)).unwrap_or_else(|| "-".into());
             let stacks: Vec<String> =

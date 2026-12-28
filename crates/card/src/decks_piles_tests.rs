@@ -30,7 +30,7 @@ fn rows(deck: &DeckFile) -> Vec<Vec<String>> {
 }
 
 fn drawn(columns: usize) -> DeckOp {
-    DeckOp::Drawn { part: MAIN, columns, points: 1200 }
+    DeckOp::Drawn { part: MAIN, columns, points: 1200, card: None }
 }
 
 fn set(card: &str, count: u32) -> DeckOp {
@@ -89,7 +89,7 @@ fn split_piles_are_as_if_just_added() {
     let splits = |deck: &DeckFile, c: usize| deck_piles::splits(&deck.shown_layout(&library_cards()).main.columns[c]);
     assert!(splits(&deck, 2) && !splits(&deck, 0));
     let held = deck.main_count();
-    let wide = Some(Drawn { columns: 7, points: 1200 });
+    let wide = Some(Drawn { columns: 7, points: 1200, card: None });
     deck.split_piles(MAIN, 2, wide, &cards).unwrap();
     let mut want = [&CARDS[..], &["8 Island", "4 Island"]].concat();
     want[2] = "1 SWE:troll + 8 Island + 3 SWE:troll";
@@ -115,10 +115,10 @@ fn a_sorted_section_of_many_piles_becomes_columns_as_it_shows() {
 #[test]
 fn in_a_free_section_plus_adds_in_its_pile_and_a_file_keeps_the_piles() {
     let (mut deck, cards) = arranged();
-    deck.sort_area(MAIN, Sort::Free, &cards);
+    deck.arrange(MAIN, Some(Sort::Custom), Some(Spread::Free), None, &cards);
     let mut slots = vec![Slot::Basic(1); 20];
     slots.push(Slot::Card("SWE:giant".into()));
-    let wide = Some(Drawn { columns: 9, points: 2000 });
+    let wide = Some(Drawn { columns: 9, points: 2000, card: None });
     let now = deck.add_copies(&slots, MAIN, To::Own(wide), &cards).unwrap();
     assert_eq!(now.len(), 21);
     let of = |deck: &DeckFile| {

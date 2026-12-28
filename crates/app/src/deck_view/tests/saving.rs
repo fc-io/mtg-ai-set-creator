@@ -40,7 +40,7 @@ fn a_decks_notes_are_read_from_its_file_and_survive_every_save(cx: &mut TestAppC
     for edit in 0..3 {
         view.update(cx, |v, cx| match edit {
             0 => v.add_card("ALP:bolt", Part::Main, cx).unwrap(),
-            1 => v.sort_area(Part::Main, Sort::Color, cx).unwrap(),
+            1 => v.arrange(Part::Main, Some(Sort::Color), None, cx).unwrap(),
             _ => v.suggest_lands(cx).unwrap(),
         });
         cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));

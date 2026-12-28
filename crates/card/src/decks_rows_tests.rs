@@ -69,7 +69,7 @@ fn a_card_stays_in_the_place_it_was_dropped() {
     // Sorted, it keeps no rows; arranged again, those it was drawn in.
     deck.sort_area(Part::Main, Sort::Cost, &cards());
     assert!(!deck.to_toml().contains("rows"));
-    deck.sort_area_across(Part::Main, Sort::Custom, Some(3), &cards());
+    deck.arrange(Part::Main, Some(Sort::Custom), None, Some(Drawn { columns: 3, ..Drawn::default() }), &cards());
     assert_eq!(rows(&deck, Part::Main), [vec!["a", "b", "c"], vec!["d", "f"]]);
 }
 
@@ -155,9 +155,15 @@ fn what_a_newer_version_wrote_goes_with_its_column() {
 #[test]
 fn a_section_goes_free_from_the_rows_it_shows() {
     let mut deck = deck("");
-    deck.sort_area_across(Part::Main, Sort::Free, Some(4), &cards());
+    deck.arrange(
+        Part::Main,
+        Some(Sort::Custom),
+        Some(Spread::Free),
+        Some(Drawn { columns: 4, ..Drawn::default() }),
+        &cards(),
+    );
     let shown = deck.shown_layout(&cards());
     let at = |name: &str| shown.main.place_of(&slot(name)).unwrap();
-    assert_eq!((at("a"), at("d")), ((0., 0.), (3. * FREE_STEP.0, 0.)));
-    assert_eq!((at("e"), at("f")), ((0., FREE_STEP.1), (FREE_STEP.0, FREE_STEP.1)), "the second row under it");
+    assert_eq!((at("a"), at("d")), ((0., 24.), (3. * 173., 24.)));
+    assert_eq!((at("e"), at("f")), ((0., 305.), (173., 305.)), "the second row under it");
 }

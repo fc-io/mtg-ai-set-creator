@@ -1,5 +1,6 @@
 //! A section's top row, always one line where it can be: the title and
-//! count, the Sort dropdown and, on the main deck, the land icons
+//! count, the Sort dropdown, in a constructed deck the Layout one
+//! (columns or free), and, on the main deck, the land icons
 //! ([`super::lands`]) and Suggest Lands; at its end, in a constructed deck,
 //! the search field that adds cards ([`Quick`]). The deck's pane gets narrow (both
 //! side panels open, a split), so the row is measured and gives way one
@@ -8,7 +9,7 @@
 //! it if there is no room after it.
 use super::{Sections, done, lands};
 use crate::{dropdown, theme, zoom::pt};
-use card::deck_columns::Sort;
+use card::deck_columns::{Sort, Spread};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
@@ -27,6 +28,8 @@ pub(crate) struct Header<'a, P> {
     pub sort: Sort,
     /// The sorts its dropdown offers.
     pub choices: &'a [Sort],
+    /// What its cards lie on, for its Layout dropdown; `None`: it has none.
+    pub spread: Option<Spread>,
     /// The room inside the section, in pixels.
     pub room: f32,
     /// The main deck's: the land icons, for cards this wide, and Suggest
@@ -49,7 +52,7 @@ pub(crate) struct Quick {
 enum Level {
     /// Everything shows.
     Full,
-    /// "Sort: Mana value ▾" is "Mana value ▾".
+    /// "Sort: Mana value ▾" is "Mana value ▾", "Layout: Free ▾" is "Free ▾".
     NoSortWord,
     /// The search field is narrower.
     SmallField,
@@ -63,18 +66,25 @@ enum Level {
     ShortTitle,
     /// The land icons are smaller yet and all is closer.
     Tight,
-    /// The dropdown is an icon, and all is as close as it can be.
+    /// The Layout dropdown is an icon, and all is closer yet: Sort keeps its
+    /// name longer.
+    LayoutIcon,
+    /// The dropdowns are icons, two of them without arrows, and all is
+    /// closer yet.
     SortIcon,
+    /// The land icons are as small and all is as close as can be.
+    Bare,
     /// The land icons and Suggest Lands have a line of their own.
     TwoLines,
 }
 
-/// The icons a narrow row's Sort and Suggest Lands are drawn as (the app
+/// The icons a narrow row's Sort, Layout and Suggest Lands are drawn as (the app
 /// ships them: `crate::icons`).
 pub(super) const SORT_ICON: IconName = IconName::ArrowDownWideNarrow;
+pub(super) const LAYOUT_ICON: IconName = IconName::LayoutDashboard;
 pub(super) const SUGGEST_ICON: IconName = IconName::Lightbulb;
 
-const LEVELS: [Level; 9] = [
+const LEVELS: [Level; 11] = [
     Level::Full,
     Level::NoSortWord,
     Level::SmallField,
@@ -83,7 +93,9 @@ const LEVELS: [Level; 9] = [
     Level::FieldIcon,
     Level::ShortTitle,
     Level::Tight,
+    Level::LayoutIcon,
     Level::SortIcon,
+    Level::Bare,
 ];
 
 /// The search field's height, and its width when typed in, in points at
@@ -100,20 +112,36 @@ fn field_width(level: Level) -> f32 {
     }
 }
 
+/// What a dropdown of the row picks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Picks {
+    Sort,
+    Layout,
+}
+
+/// The layouts to choose from.
+const LAYOUTS: [Spread; 2] = [Spread::Columns, Spread::Free];
+
 /// How the dropdown names a section's sort: one arranged by hand where
 /// that is a state, not a choice (Limited), says so.
 fn sort_name(sort: Sort, choices: &[Sort]) -> &'static str {
     if sort == Sort::Custom && !choices.contains(&sort) { "Custom order" } else { sort.label() }
 }
 
-/// The dropdown's button, `name` being its section's sort.
-fn sort_button(id: SharedString, name: &'static str, level: Level, cx: &App) -> Button {
-    let button = Button::new(id.clone()).outline().xsmall().dropdown_caret(true);
-    let tip = format!("Sort: {name}");
+/// A dropdown's button, `name` being what is picked in it, `two` whether the
+/// row has both: as icons they then have no arrows.
+fn picked_button(id: SharedString, what: Picks, name: &'static str, (level, two): (Level, bool), cx: &App) -> Button {
+    let (word, icon, from) = match what {
+        Picks::Sort => ("Sort", SORT_ICON, Level::SortIcon),
+        Picks::Layout => ("Layout", LAYOUT_ICON, Level::LayoutIcon),
+    };
+    let as_icon = level >= from;
+    let button = Button::new(id.clone()).outline().xsmall().dropdown_caret(!(as_icon && two));
+    let tip = format!("{word}: {name}");
     match level {
         Level::Full => button.label(tip),
-        _ if level < Level::SortIcon => button.label(name).tooltip(tip),
-        _ => button.child(symbol(&id, SORT_ICON, cx)).tooltip(tip),
+        _ if !as_icon => button.label(name).tooltip(tip),
+        _ => button.child(symbol(&id, icon, cx)).tooltip(tip),
     }
 }
 
@@ -148,6 +176,7 @@ fn land_size(level: Level) -> f32 {
         Level::Full | Level::NoSortWord | Level::SmallField | Level::SuggestIcon => 24.,
         Level::SmallLands | Level::FieldIcon | Level::ShortTitle => 20.,
         Level::Tight | Level::SortIcon | Level::TwoLines => 18.,
+        Level::LayoutIcon | Level::Bare => 16.,
     }
 }
 
@@ -156,6 +185,7 @@ fn gap_of(level: Level) -> f32 {
     match level {
         _ if level < Level::Tight => 8.,
         Level::Tight | Level::TwoLines => 5.,
+        Level::Bare => 2.,
         _ => 3.,
     }
 }
@@ -169,15 +199,23 @@ impl<P> Header<'_, P> {
 
 /// The first level whose row fits, and the room left after it.
 fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App) -> (Level, f32) {
-    let zoom = crate::zoom::get(cx);
-    // By the longest name the dropdown can show, so that sorting never
+    let (zoom, two) = (crate::zoom::get(cx), header.spread.is_some());
+    // By the longest name a dropdown can show, so that picking another never
     // changes the rest of the row.
     let mut names: Vec<_> = header.choices.iter().map(|&sort| sort_name(sort, header.choices)).collect();
     names.push(sort_name(Sort::Custom, header.choices));
-    for level in LEVELS {
-        let sort = names.iter().map(|name| width_of(sort_button("measure".into(), name, level, cx), window, cx));
+    // Without a Layout dropdown there is none to give way.
+    let own = |level: &Level| two || !matches!(level, Level::LayoutIcon | Level::Bare);
+    for level in LEVELS.into_iter().filter(own) {
         let gap = gap_of(level) * zoom;
-        let mut row = sort.fold(0., f32::max) + gap;
+        let mut longest = |what: Picks, names: &[&'static str]| {
+            let mut width = |name| width_of(picked_button("measure".into(), what, name, (level, two), cx), window, cx);
+            names.iter().map(|&name| width(name)).fold(0., f32::max) + gap
+        };
+        let mut row = longest(Picks::Sort, &names);
+        if header.spread.is_some() {
+            row += longest(Picks::Layout, &LAYOUTS.map(Spread::label));
+        }
         row += width_of(header.title(level, V::LOOK.title_size), window, cx);
         if header.lands.is_some() {
             row += gap + lands::row_width(land_size(level), zoom) + gap;
@@ -247,6 +285,32 @@ fn quick_add(
     (place.child(button.on_click(press)), false)
 }
 
+/// `button` with a menu of `choices`, the one `now` checked, each doing what
+/// `pick` does.
+fn picking<V: Sections, T: Copy + PartialEq + 'static>(
+    button: Button,
+    choices: Vec<(T, &'static str)>,
+    now: T,
+    pick: impl Fn(&mut V, T, &mut Context<V>) -> anyhow::Result<()> + Copy + 'static,
+    cx: &Context<V>,
+) -> impl IntoElement {
+    let this = cx.entity().downgrade();
+    button.dropdown_menu(move |mut menu, _, _| {
+        for &(choice, label) in &choices {
+            let this = this.clone();
+            menu = menu.item(dropdown::choice(label, choice == now).on_click(move |_, _, cx| {
+                this.update(cx, |v, cx| {
+                    v.acting();
+                    let result = pick(v, choice, cx);
+                    done(v, result, cx);
+                })
+                .ok();
+            }));
+        }
+        menu
+    })
+}
+
 /// A section's top row.
 pub(crate) fn header<V: Sections>(
     v: &V,
@@ -256,8 +320,8 @@ pub(crate) fn header<V: Sections>(
 ) -> AnyElement {
     let (level, after) = fit::<V>(&header, window, cx);
     let gap = gap_of(level) * crate::zoom::get(cx);
-    let title = header.title(level, V::LOOK.title_size);
-    let Header { part, sort, choices, lands, quick, room, .. } = header;
+    let (title, two) = (header.title(level, V::LOOK.title_size), header.spread.is_some());
+    let Header { part, sort, choices, spread, lands, quick, room, .. } = header;
     let pid = V::part_id(part);
     let before = match lands {
         Some(_) => {
@@ -270,24 +334,18 @@ pub(crate) fn header<V: Sections>(
     let covered = quick.as_ref().is_some_and(|(_, covers)| *covers);
     let quick = quick.map(|(field, _)| field.test_support());
     let id = SharedString::from(format!("sort-{pid}"));
-    let this = cx.entity().downgrade();
-    let offered = choices.to_vec();
-    let dropdown = sort_button(format!("sort-button-{pid}").into(), sort_name(sort, choices), level, cx).dropdown_menu(
-        move |mut menu, _, _| {
-            for &choice in &offered {
-                let this = this.clone();
-                menu = menu.item(dropdown::choice(choice.label(), choice == sort).on_click(move |_, _, cx| {
-                    this.update(cx, |v, cx| {
-                        v.acting();
-                        let result = v.sort_section(part, choice, cx);
-                        done(v, result, cx);
-                    })
-                    .ok();
-                }));
-            }
-            menu
-        },
-    );
+    let sorts: Vec<_> = choices.iter().map(|&choice| (choice, choice.label())).collect();
+    let button =
+        picked_button(format!("sort-button-{pid}").into(), Picks::Sort, sort_name(sort, choices), (level, two), cx);
+    let sort = picking(button, sorts, sort, move |v: &mut V, choice, cx| v.sort_section(part, choice, cx), cx);
+    let spread = spread.map(|spread| {
+        let id = format!("layout-button-{pid}").into();
+        let button = picked_button(id, Picks::Layout, spread.label(), (level, two), cx);
+        let layouts = LAYOUTS.map(|choice| (choice, choice.label())).to_vec();
+        let pick = move |v: &mut V, choice, cx: &mut Context<V>| v.spread_section(part, choice, cx);
+        let id = SharedString::from(format!("layout-{pid}"));
+        div().id(id).flex_none().child(picking(button, layouts, spread, pick, cx)).test_support()
+    });
     let row = div()
         .id(SharedString::from(format!("{pid}-header")))
         .flex()
@@ -295,7 +353,8 @@ pub(crate) fn header<V: Sections>(
         .gap(px(gap))
         .when(level == Level::TwoLines, |el| el.flex_wrap())
         .child(title.id(SharedString::from(format!("{pid}-title"))).test_support())
-        .child(div().id(id).flex_none().child(dropdown).test_support());
+        .child(div().id(id).flex_none().child(sort).test_support())
+        .children(spread);
     let Some(width) = lands else { return row.children(quick).test_support().into_any_element() };
     let suggest = suggest_button(level, cx).on_click(cx.listener(|v, _, _, cx| {
         v.acting();
@@ -329,7 +388,7 @@ mod tests {
         let limited = [Sort::Cost, Sort::Color];
         assert_eq!(sort_name(Sort::Custom, &limited), "Custom order");
         assert_eq!(sort_name(Sort::Cost, &limited), "Mana value");
-        let constructed = [Sort::Cost, Sort::Color, Sort::Custom, Sort::Free];
-        assert_eq!(constructed.map(|s| sort_name(s, &constructed)), ["Mana value", "Color", "Columns", "Free"]);
+        let constructed = [Sort::Cost, Sort::Color, Sort::Custom];
+        assert_eq!(constructed.map(|s| sort_name(s, &constructed)), ["Mana value", "Color", "Custom"]);
     }
 }

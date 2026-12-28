@@ -2,7 +2,7 @@
 //! and sideboard (`draft_view::play::builder`) and a constructed deck's
 //! main deck, sideboard and cards of interest (`deck_view::area`). Each
 //! section is a panel with a top row ([`header`]: its title, count and
-//! Sort dropdown, the main deck's land icons ([`lands`]) and Suggest
+//! Sort and Layout dropdowns, the main deck's land icons ([`lands`]) and Suggest
 //! Lands), and rows of columns of overlapping cards ([`columns`])
 //! (each card's title shows, a copy's too, the last one whole), or
 //! (**Free**) cards placed anywhere ([`free`]). Every copy of a card is a
@@ -19,7 +19,7 @@
 //! `card::deck_columns`.
 use crate::{theme, zoom::pt};
 use anyhow::Result;
-use card::deck_columns::Sort;
+use card::deck_columns::{Sort, Spread};
 use card::deck_rows::Cell as Spot;
 use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -254,6 +254,11 @@ pub(crate) trait Sections: Render + Sized {
         cx: &mut Context<Self>,
     ) -> AnyElement;
     fn sort_section(&mut self, part: Self::Part, sort: Sort, cx: &mut Context<Self>) -> Result<()>;
+    /// Its Layout dropdown, of a builder whose sections have one
+    /// ([`Header::spread`]).
+    fn spread_section(&mut self, _part: Self::Part, _spread: Spread, _cx: &mut Context<Self>) -> Result<()> {
+        Ok(())
+    }
     /// Split into Piles: what column `column` has over a pile of a card goes
     /// in piles of its own.
     fn split_column(&mut self, part: Self::Part, column: usize, cx: &mut Context<Self>) -> Result<()>;

@@ -1,5 +1,5 @@
 //! What both builders' window tests check of a section's top row.
-use super::header::{SORT_ICON, SUGGEST_ICON};
+use super::header::{LAYOUT_ICON, SORT_ICON, SUGGEST_ICON};
 use gpui_kit::assets::IconName;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AssetSource as _, Bounds, ElementId, Pixels, SharedString, VisualTestContext, px};
@@ -9,13 +9,29 @@ fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.render_frame(cx));
 }
 
-fn dropdown(part: &str) -> ElementId {
-    SharedString::from(format!("sort-{part}")).into()
+fn dropdown(what: &str, part: &str) -> ElementId {
+    SharedString::from(format!("{what}-{part}")).into()
 }
 
-/// Picks item `item` of the Sort dropdown of section `part`, by mouse.
+/// Picks item `item` of the Sort dropdown of section `part`, by mouse: mana
+/// value, color or custom.
 pub(crate) fn pick_sort(cx: &mut VisualTestContext, part: &str, item: usize) {
-    cx.update(|window, cx| window.click(dropdown(part), cx));
+    pick(cx, dropdown("sort", part), item);
+}
+
+/// Picks item `item` of its Layout dropdown: columns or free.
+pub(crate) fn pick_layout(cx: &mut VisualTestContext, part: &str, item: usize) {
+    pick(cx, dropdown("layout", part), item);
+}
+
+/// Arranges `part` by hand and freely, with both dropdowns.
+pub(crate) fn pick_free(cx: &mut VisualTestContext, part: &str) {
+    pick_sort(cx, part, 2);
+    pick_layout(cx, part, 1);
+}
+
+fn pick(cx: &mut VisualTestContext, dropdown: ElementId, item: usize) {
+    cx.update(|window, cx| window.click(dropdown, cx));
     draw(cx);
     cx.update(|window, cx| window.within("popup-menu").click(item, cx));
     draw(cx);
@@ -54,12 +70,14 @@ pub(crate) fn main_row(cx: &mut VisualTestContext) -> Row {
     let mut find = |id: ElementId| cx.update(|window, _| window.find(id).bounds());
     let area = find("main-area".into());
     let row = find("main-header".into());
-    let mut parts = vec![find("main-title".into()), find(dropdown("main"))];
+    let mut parts = vec![find("main-title".into()), find(dropdown("sort", "main"))];
     parts.extend((0..5usize).map(|i| find(("land-icon", i).into())));
     parts.push(find("suggest-lands".into()));
-    // Quick add, in a constructed deck.
+    // Quick add and Layout, in a constructed deck.
     parts.extend(cx.update(|window, _| window.try_find("quick-place-main").map(|place| place.bounds())));
-    let what = |i: usize| ["title", "sort", "W", "U", "B", "R", "G", "suggest", "quick add"][i];
+    let layout = cx.update(|window, _| window.try_find(dropdown("layout", "main")).map(|it| it.bounds()));
+    parts.extend(layout);
+    let what = |i: usize| ["title", "sort", "W", "U", "B", "R", "G", "suggest", "quick add", "layout"][i];
     for (i, part) in parts.iter().enumerate() {
         let inside = part.left() >= row.left()
             && part.right() <= row.right().min(area.right() - px(12.))
@@ -71,9 +89,16 @@ pub(crate) fn main_row(cx: &mut VisualTestContext) -> Row {
         }
     }
     assert_not_blank("sort-button-main-icon", &parts[1], SORT_ICON, cx);
-    assert_not_blank("suggest-icon", &parts[7], SUGGEST_ICON, cx);
+    if let Some(layout) = &layout {
+        assert_not_blank("layout-button-main-icon", layout, LAYOUT_ICON, cx);
+        // After Sort in the row, where that is one.
+        parts.pop();
+        parts.insert(2, *layout);
+    }
+    let suggest = parts[7 + usize::from(layout.is_some())];
+    assert_not_blank("suggest-icon", &suggest, SUGGEST_ICON, cx);
     let middle = |part: &Bounds<Pixels>| f32::from(part.center().y);
     let one_line = parts.iter().all(|part| (middle(part) - middle(&parts[0])).abs() <= 1.)
         && parts.windows(2).all(|two| two[0].right() <= two[1].left());
-    Row { sort: parts[1], icon: parts[2], suggest: parts[7], height: row.size.height, one_line }
+    Row { sort: parts[1], icon: parts[2 + usize::from(layout.is_some())], suggest, height: row.size.height, one_line }
 }

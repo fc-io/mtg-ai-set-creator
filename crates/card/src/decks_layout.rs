@@ -5,7 +5,8 @@
 
 use super::*;
 use crate::deck_columns::{self, Stack};
-pub use crate::deck_columns::{MAX_COLUMNS, Sort};
+pub use crate::deck_columns::{MAX_COLUMNS, Sort, Spread};
+use crate::deck_free::Grid;
 use crate::deck_piles::{self, Added, LINE};
 pub use crate::deck_piles::{Drawn, PILE};
 use crate::deck_rows::{self, Spot};
@@ -68,6 +69,8 @@ impl Slot {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Area {
     pub sort: Sort,
+    /// Whether its cards lie in columns or anywhere.
+    pub spread: Spread,
     /// What a custom area keeps; a sorted area's are laid out from its
     /// sort ([`DeckFile::shown_layout`]) and never written. A card named
     /// once stands for all its copies; one whose copies lie apart is named
@@ -87,33 +90,72 @@ pub struct Area {
     /// with its column and its place in it as written: never drawn, and
     /// written back in place until the area is sorted.
     unknown_slots: Vec<(usize, usize, toml::Value)>,
-    /// Where each copy of a free area sits ([`Sort::Free`]), in points
+    /// Where each copy of a free area sits ([`Spread::Free`]), in points
     /// from the area's top left at 100% zoom, a later one over an earlier;
-    /// repaired, and written, as columns are.
+    /// repaired, and written, as columns are. A sorted one's are where its
+    /// columns would be drawn ([`Area::lie`]), and never written.
     pub places: Vec<(Slot, f32, f32)>,
+    /// How wide a free area arranged by hand draws its cards, in points, so
+    /// that they lie to each other as they did when they were put there,
+    /// whatever the window's width; `None`, as in files from before, goes by
+    /// that.
+    pub card_width: Option<f32>,
 }
 
-/// How far apart a free area puts stacks it places itself: a card's
-/// width and a little, a card's height and a little.
-pub const FREE_STEP: (f32, f32) = (130., 240.);
 /// The farthest a card may be put, any way: left of and above the
 /// beginning too.
 const FREE_MAX: f32 = 20_000.;
+/// How wide a free area's cards may be, in points: as a file may say.
+const WIDTHS: (f32, f32) = (40., 400.);
+/// The keys of a free area in a file.
+const LAYOUT: &str = "layout";
+const CARD_WIDTH: &str = "card_width";
 
 impl Area {
     fn is_default(&self) -> bool {
-        self.sort == Sort::Cost && self.extra.is_empty() && self.unknown_sort.is_none()
+        self.sort == Sort::Cost
+            && self.spread == Spread::Columns
+            && self.extra.is_empty()
+            && self.unknown_sort.is_none()
     }
 
     /// Sorts the area by `sort` or (`Sort::Custom`) marks it arranged by
-    /// hand here: a sort of a newer version is forgotten, and a sorted
-    /// area keeps no columns of its own, so neither entries it didn't know.
-    fn set_sort(&mut self, sort: Sort) {
-        self.sort = sort;
+    /// hand here, in columns or anywhere: a sort or layout of a newer version
+    /// is forgotten, and an area without columns of its own keeps neither
+    /// entries it didn't know.
+    fn set(&mut self, sort: Sort, spread: Spread) {
+        (self.sort, self.spread) = (sort, spread);
         self.unknown_sort = None;
-        if sort != Sort::Custom {
+        self.extra.remove(LAYOUT);
+        if !self.keeps_columns() {
             self.unknown_slots.clear();
             self.rows = None;
+        }
+        if !self.keeps_places() {
+            self.card_width = None;
+        }
+    }
+
+    /// Whether its cards lie anywhere, sorted or not.
+    pub fn is_free(&self) -> bool {
+        self.spread == Spread::Free
+    }
+
+    /// Arranged by hand in columns: the file has them.
+    fn keeps_columns(&self) -> bool {
+        self.sort == Sort::Custom && !self.is_free()
+    }
+
+    /// Arranged by hand anywhere: the file has each card's place.
+    pub fn keeps_places(&self) -> bool {
+        self.sort == Sort::Custom && self.is_free()
+    }
+
+    /// Lays the cards of a sorted free area out where its columns would be
+    /// drawn in an area drawn as `drawn` says; any other area stays as it is.
+    pub fn lie(&mut self, drawn: Option<Drawn>) {
+        if self.is_free() && self.sort != Sort::Custom {
+            self.places = self.places_of_columns(drawn);
         }
     }
 
@@ -140,22 +182,21 @@ impl Area {
         }
     }
 
-    /// Where the columns lie, in a free area's points: each one's left and
-    /// top.
-    fn column_places(&self, across: Option<usize>) -> Vec<(f32, f32)> {
-        let whole = || deck_rows::wrapped(self.columns.len(), across.unwrap_or(usize::MAX));
+    /// Where each copy of the columns is drawn, in a free area's points,
+    /// column by column.
+    fn places_of_columns(&self, drawn: Option<Drawn>) -> Vec<(Slot, f32, f32)> {
+        let grid = Grid::from(drawn.and_then(|drawn| drawn.card).unwrap_or_default());
+        let whole = || deck_rows::wrapped(self.columns.len(), drawn.unwrap_or_default().columns);
         let rows = self.rows.clone().unwrap_or_else(whole);
-        let (mut places, mut top) = (Vec::new(), 0f32);
-        for (start, n) in deck_rows::starts(&rows).zip(&rows) {
-            let row = self.columns.iter().skip(start).take(*n);
-            let mut low = top;
-            for (i, column) in row.enumerate() {
-                places.push((i as f32 * FREE_STEP.0, top));
-                low = low.max(top + column.len().saturating_sub(1) as f32 * LINE);
-            }
-            top = low + FREE_STEP.1;
-        }
-        places
+        let counts: Vec<usize> = self.columns.iter().map(Vec::len).collect();
+        let column = |(at, column): ((f32, f32), &Vec<Slot>)| {
+            let card = |(i, slot): (usize, &Slot)| {
+                let (x, y) = grid.card(at, i);
+                (slot.clone(), tenth(x), tenth(y))
+            };
+            column.iter().enumerate().map(card).collect::<Vec<_>>()
+        };
+        grid.places(&counts, &rows).into_iter().zip(&self.columns).flat_map(column).collect()
     }
 
     /// The area as `columns`, keeping what this version didn't know.
@@ -191,9 +232,18 @@ impl Area {
 
     fn to_value(&self) -> toml::Value {
         let mut table = self.extra.clone();
-        let sort = self.unknown_sort.clone().unwrap_or_else(|| self.sort.key().into());
+        let sort = self.unknown_sort.clone().unwrap_or_else(|| match self.keeps_places() {
+            true => Spread::Free.key().into(),
+            false => self.sort.key().into(),
+        });
         table.insert("sort".into(), sort);
-        if self.sort == Sort::Custom {
+        // Free and arranged by hand is a sort of its own in a file, as it was
+        // before there were two choices; sorted, a version from then shows
+        // its columns.
+        if self.is_free() && !self.keeps_places() {
+            table.insert(LAYOUT.into(), Spread::Free.key().into());
+        }
+        if self.keeps_columns() {
             let mut columns: Vec<Vec<toml::Value>> =
                 self.columns.iter().map(|col| col.iter().map(Slot::to_value).collect()).collect();
             // Entries this version didn't know go back where they were (a
@@ -212,7 +262,10 @@ impl Area {
                 table.insert("rows".into(), toml::Value::Array(rows));
             }
         }
-        if self.sort == Sort::Free {
+        if self.keeps_places() {
+            if let Some(width) = self.card_width {
+                table.insert(CARD_WIDTH.into(), points(width));
+            }
             let places = self.places.iter().map(|(slot, x, y)| {
                 let mut place = match slot.to_value() {
                     toml::Value::Table(table) => table,
@@ -232,15 +285,33 @@ impl Area {
     /// of the columns it doesn't know kept as they were.
     fn from_value(value: toml::Value) -> Area {
         let toml::Value::Table(mut table) = value else { return Area::default() };
-        let (sort, unknown_sort) = match table.remove("sort") {
-            None => (Sort::Cost, None),
-            Some(value) => match value.as_str().and_then(Sort::from_key) {
-                Some(sort) => (sort, None),
-                None => (Sort::Custom, Some(value)),
+        let (sort, mut spread, unknown_sort) = match table.remove("sort") {
+            None => (Sort::Cost, Spread::Columns, None),
+            Some(value) => match value.as_str() {
+                Some(key) if key == Spread::Free.key() => (Sort::Custom, Spread::Free, None),
+                key => match key.and_then(Sort::from_key) {
+                    Some(sort) => (sort, Spread::Columns, None),
+                    None => (Sort::Custom, Spread::Columns, Some(value)),
+                },
             },
         };
+        // The layout of a sorted area. One arranged by hand says it by its
+        // sort: an older version that made columns of it left this behind.
+        let known = |value: &toml::Value| value.as_str().and_then(Spread::from_key);
+        if let (None, Some(layout)) = (&unknown_sort, table.get(LAYOUT).and_then(known)) {
+            table.remove(LAYOUT);
+            if sort != Sort::Custom {
+                spread = layout;
+            }
+        }
+        let (in_columns, by_hand) = (spread == Spread::Columns, sort == Sort::Custom);
+        let mut card_width = None;
+        if let (true, Some(width)) = (unknown_sort.is_none(), table.get(CARD_WIDTH).and_then(number)) {
+            table.remove(CARD_WIDTH);
+            card_width = (by_hand && !in_columns).then_some(width.clamp(WIDTHS.0, WIDTHS.1));
+        }
         let (mut columns, mut unknown_slots) = (Vec::new(), Vec::new());
-        if let (Some(toml::Value::Array(raw)), Sort::Custom) = (table.remove("columns"), sort) {
+        if let (Some(toml::Value::Array(raw)), true) = (table.remove("columns"), in_columns && by_hand) {
             for entries in raw.iter().filter_map(toml::Value::as_array) {
                 let mut column = Vec::new();
                 for (index, value) in entries.iter().enumerate() {
@@ -256,18 +327,14 @@ impl Area {
         let read = |rows: &toml::Value| -> Option<Vec<usize>> {
             rows.as_array()?.iter().map(|n| usize::try_from(n.as_integer()?).ok()).collect()
         };
-        let rows = table.get("rows").filter(|_| sort == Sort::Custom).and_then(read);
+        let rows = table.get("rows").filter(|_| in_columns && by_hand).and_then(read);
         if rows.is_some() {
             table.remove("rows");
         }
         let mut places = Vec::new();
-        if let (Some(toml::Value::Array(raw)), Sort::Free) = (table.remove("places"), sort) {
+        if let (Some(toml::Value::Array(raw)), false) = (table.remove("places"), in_columns) {
             for place in raw.iter().filter_map(toml::Value::as_table) {
-                let number = |key: &str| match place.get(key) {
-                    Some(toml::Value::Integer(n)) => Some(*n as f32),
-                    Some(toml::Value::Float(n)) if n.is_finite() => Some(*n as f32),
-                    _ => None,
-                };
+                let number = |key: &str| place.get(key).and_then(number);
                 let slot = match place.get("card") {
                     Some(card) => Slot::from_value(card),
                     None => Slot::from_value(&toml::Value::Table(place.clone())),
@@ -277,7 +344,7 @@ impl Area {
                 }
             }
         }
-        Area { sort, columns, rows, extra: table, unknown_sort, unknown_slots, places }
+        Area { sort, spread, columns, rows, extra: table, unknown_sort, unknown_slots, places, card_width }
     }
 }
 
@@ -301,6 +368,11 @@ impl DeckLayout {
     /// Both areas by mana cost, nothing else: the file leaves it out.
     pub fn is_empty(&self) -> bool {
         self.main.is_default() && self.sideboard.is_default() && self.interest.is_default() && self.extra.is_empty()
+    }
+
+    /// [`Area::lie`] of `part`, for one that shows it.
+    pub fn lie(&mut self, part: Part, drawn: Drawn) {
+        self.area_mut(part).lie(Some(drawn));
     }
 
     pub fn area(&self, part: Part) -> &Area {
@@ -341,20 +413,20 @@ impl DeckLayout {
     fn stored(mut self) -> DeckLayout {
         for part in Part::ALL {
             let area = self.area_mut(part);
-            area.columns = match area.sort {
-                Sort::Custom => deck_columns::collapsed(&area.columns),
-                _ => Vec::new(),
+            area.columns = match area.keeps_columns() {
+                true => deck_columns::collapsed(&area.columns),
+                false => Vec::new(),
             };
             // A sorted area may have had more than an area keeps without rows.
             if area.rows.is_none() && area.columns.len() > MAX_COLUMNS {
                 area.rows = Some(deck_rows::wrapped(area.columns.len(), MAX_COLUMNS));
             }
-            if area.sort != Sort::Custom {
+            if !area.keeps_columns() {
                 area.rows = None;
             }
-            area.places = match area.sort {
-                Sort::Free => collapsed_places(&area.places),
-                _ => Vec::new(),
+            area.places = match area.keeps_places() {
+                true => collapsed_places(&area.places),
+                false => Vec::new(),
             };
         }
         self
@@ -388,6 +460,20 @@ impl<'de> Deserialize<'de> for DeckLayout {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         Ok(DeckLayout::from_value(toml::Value::deserialize(d)?))
     }
+}
+
+/// A number of a file, whole or not.
+fn number(value: &toml::Value) -> Option<f32> {
+    match value {
+        toml::Value::Integer(n) => Some(*n as f32),
+        toml::Value::Float(n) if n.is_finite() => Some(*n as f32),
+        _ => None,
+    }
+}
+
+/// `at` as a file has it.
+fn tenth(at: f32) -> f32 {
+    (at * 10.).round() / 10.
 }
 
 /// A place to the tenth of a point, so that a card read again lies where
@@ -541,9 +627,9 @@ impl DeckFile {
             let wanted = self.stacks(part);
             let held: HashMap<&Slot, usize> = wanted.iter().map(|(slot, n)| (slot, *n)).collect();
             let held = |slot: &Slot| held.get(slot).copied().unwrap_or(0);
-            let mut rows = from.rows.clone().filter(|_| from.sort == Sort::Custom);
+            let mut rows = from.rows.clone().filter(|_| from.keeps_columns());
             let mut added = None;
-            let columns = if from.sort == Sort::Custom {
+            let columns = if from.keeps_columns() {
                 let mut seen = HashMap::new();
                 let mut columns = deck_columns::kept(&from.columns, deck_rows::most(rows.as_ref()), held, &mut seen);
                 if let Some(rows) = &mut rows {
@@ -570,10 +656,10 @@ impl DeckFile {
                 }
                 columns
             } else {
-                // A free area's by cost, for whatever needs columns (how
-                // large its cards are goes by how many), so not in piles; the
-                // places are what shows.
-                let free = from.sort == Sort::Free;
+                // Those of a free area arranged by hand are by cost, for
+                // whatever needs columns (how large its cards are goes by how
+                // many), so not in piles; the places are what shows.
+                let free = from.keeps_places();
                 let sort = if free { Sort::Cost } else { from.sort };
                 let slots = wanted.iter().map(|(slot, _)| slot.clone()).collect();
                 let columns = deck_columns::each_copy(sorted(slots, sort, cards), held);
@@ -584,9 +670,10 @@ impl DeckFile {
                 area.columns_moved(&added.columns);
             }
             area.trim();
-            if from.sort == Sort::Free {
+            if from.keeps_places() {
                 area.places = free_places(&from.places, &wanted, (drawn, whole), cards);
             }
+            area.lie(drawn);
             *out.area_mut(part) = area;
             moved[part as usize] = added;
         }
@@ -614,7 +701,7 @@ impl DeckFile {
     ) -> Result<()> {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
-        ensure!(area.sort == Sort::Custom, "The {} isn't arranged in columns.", part.title());
+        ensure!(area.keeps_columns(), "The {} isn't arranged in columns.", part.title());
         deck_piles::cut(area.columns.get_mut(column).context("There is no such column.")?);
         let (shown, _) = self.laid(&shown, cards, [drawn; 3], false);
         self.keep_layout(shown);
@@ -653,41 +740,8 @@ impl DeckFile {
         self.keep_layout(shown);
     }
 
-    /// Lays an area out by `sort`; [`Sort::Custom`] keeps it as it shows
-    /// now, to arrange by hand.
-    pub fn sort_area(&mut self, part: Part, sort: Sort, cards: &BTreeMap<String, Card>) {
-        self.sort_area_across(part, sort, None, cards);
-    }
-
-    /// [`Self::sort_area`] of an area drawn with so many columns `across`,
-    /// if it wraps: arranged by hand it keeps those rows, and free its
-    /// cards start in them.
-    pub fn sort_area_across(&mut self, part: Part, sort: Sort, across: Option<usize>, cards: &BTreeMap<String, Card>) {
-        let mut shown = self.shown_layout(cards);
-        let area = shown.area_mut(part);
-        let was = area.sort;
-        if was == Sort::Free {
-            let columns = std::mem::take(&mut area.columns);
-            area.columns = deck_piles::piled(columns, Sort::Cost, |slot| card_of(cards, slot));
-        }
-        let columns_at = area.column_places(across);
-        area.set_sort(sort);
-        if let (Sort::Custom, None, Some(across)) = (sort, &area.rows, across.filter(|_| was != Sort::Custom)) {
-            area.rows = Some(deck_rows::wrapped(area.columns.len(), across));
-        }
-        if sort == Sort::Free && was != Sort::Free {
-            // Each copy where it showed in its column, overlapping as there.
-            area.places.clear();
-            for (col, (x, top)) in area.columns.iter().zip(columns_at) {
-                area.places.extend(col.iter().enumerate().map(|(i, slot)| (slot.clone(), x, top + i as f32 * LINE)));
-            }
-        }
-        self.layout = shown.stored();
-        self.repair_layout(cards);
-    }
-
     /// Puts copy `nth` of `slot` at `x`, `y` of `to`, which becomes free
-    /// ([`Sort::Free`]): a copy `to` has, one moved from the part `from`,
+    /// and arranged by hand: a copy `to` has, one moved from the part `from`,
     /// or (`None`) one more.
     pub fn place_free(
         &mut self,
@@ -697,7 +751,7 @@ impl DeckFile {
         (x, y): (f32, f32),
         cards: &BTreeMap<String, Card>,
     ) -> Result<()> {
-        let to_free = To::Free { x, y, held: 0 };
+        let to_free = To::Free { x, y, held: 0, drawn: None };
         self.put_copies(vec![(from, slot.clone(), nth)], to, to_free, cards).map(drop)
     }
 
@@ -750,7 +804,7 @@ impl DeckFile {
         }
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
-        if area.sort == Sort::Free {
+        if area.keeps_places() {
             let own = area.nth_place(slot, nth);
             let pile =
                 deck_piles::free_piles(&area.places, slot).into_iter().find(|p| own.is_some_and(|i| p.contains(&i)));
@@ -792,6 +846,10 @@ pub use group::{CopyAt, To};
 #[path = "decks_place.rs"]
 mod place;
 pub use place::{Place, Placed};
+#[path = "decks_arrange.rs"]
+mod arrange;
+pub use crate::deck_free::CardSize;
+pub use arrange::Moved;
 
 #[cfg(test)]
 #[path = "decks_piles_tests.rs"]

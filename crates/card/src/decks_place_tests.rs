@@ -145,7 +145,7 @@ fn what_cant_be_placed_changes_nothing() {
         assert!(err.contains(why), "{err}");
         assert!(deck == before);
     }
-    deck.sort_area(MAIN, Sort::Free, &library_cards());
+    deck.arrange(MAIN, Some(Sort::Custom), Some(Spread::Free), None, &library_cards());
     let free = deck.clone();
     let err = place(&mut deck, &[("NOR:owl", None)], (0, Some(0)), None).unwrap_err().to_string();
     assert!(

@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context as _, anyhow, bail, ensure};
-use card::decks::{DeckFile, Drawn, Part, Slot, Sort, base_of, basic_name, in_dir};
+use card::decks::{DeckFile, Drawn, Part, Slot, Sort, Spread, base_of, basic_name, in_dir};
 use card::play::{
     Collection, Collections, DeckOp, Format, Laying, Library, PlaceCards, PlayChange, Pool, auto_name, deck_rel,
     folder_for, slot_of,
@@ -294,9 +294,9 @@ impl Desk<'_> {
                 Ok(())
             }
             "sort_deck" => {
-                let (parts, sort) = (sorting::parts_of(action)?, sorting::asked(action)?);
+                let (parts, asked) = (sorting::parts_of(action)?, sorting::asked(action)?);
                 let at = self.deck(action)?;
-                parts.into_iter().for_each(|part| self.sort(at, part, sort));
+                parts.into_iter().for_each(|part| self.sort(at, part, asked));
                 Ok(())
             }
             "place_cards" => {
@@ -391,27 +391,29 @@ impl Desk<'_> {
 
     // ---- Changing them ----
 
-    /// Sorts `part` of the deck at `at`, or says that it is sorted so.
-    fn sort(&mut self, at: usize, part: Part, sort: Sort) {
+    /// Sorts `part` of the deck at `at`, or lays it out otherwise, or says
+    /// that it is so already.
+    fn sort(&mut self, at: usize, part: Part, asked: sorting::Asked) {
         let draft = &self.decks[at];
         let pool = self.pool(&draft.folder.clone(), &draft.deck.clone());
         let draft = &self.decks[at];
+        let is = draft.deck.layout.area(part);
+        let (sort, spread) = asked.of(is.sort, is.spread);
         let mut sorted = draft.deck.clone();
-        sorted.sort_area(part, sort, &pool.cards);
-        let same =
-            draft.deck.layout.area(part).sort == sort && sorted.layout.area(part) == draft.deck.layout.area(part);
+        sorted.arrange(part, Some(sort), Some(spread), None, &pool.cards);
+        let same = (is.sort, is.spread) == (sort, spread) && sorted.layout.area(part) == is;
         if same {
             // A deck the answer makes starts sorted by mana value.
             if draft.before.is_some() {
-                let how = sorting::laid_out(sort);
+                let how = asked.words();
                 self.said.push(format!("The {} of {} is already {how}.", part.title(), draft.name()));
             }
             return;
         }
         // As wide as the request said it is drawn, so that places counted
         // after it are the ones meant.
-        let across = self.across(at, part).filter(|_| sort == Sort::Custom);
-        self.make(at, DeckOp::Sort { part, sort, across });
+        let across = self.across(at, part).filter(|_| (sort, spread) == (Sort::Custom, Spread::Columns));
+        self.make(at, DeckOp::Sort { part, sort: Some(sort), spread: Some(spread), across });
     }
 
     /// The columns `part` of the deck at `at` is drawn with, if it is open.
@@ -430,7 +432,7 @@ impl Desk<'_> {
     /// takes the copies of another.
     fn place(&mut self, at: usize, part: Part, places: Vec<placing::Asked>) {
         let name = self.decks[at].name().to_owned();
-        if self.decks[at].deck.layout.area(part).sort == Sort::Free {
+        if self.decks[at].deck.layout.area(part).is_free() {
             let how = "is arranged freely, without columns, so its cards stay where they are";
             return self.said.push(format!("The {} of {name} {how}.", part.title()));
         }

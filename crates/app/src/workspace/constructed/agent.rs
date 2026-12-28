@@ -14,7 +14,7 @@
 
 use anyhow::{Context as _, Result, ensure};
 use card::attribution::AgentMark;
-use card::decks::{DeckFile, Drawn, Part, Sort};
+use card::decks::{DeckFile, Drawn, Part};
 use card::play::{DeckOp, Done, PlayChange, collection_of_rel, folder_rel, is_in, key_of_rel};
 
 use super::*;
@@ -43,7 +43,7 @@ impl Workspace {
     fn play_context(&self, cx: &App) -> PlayContext {
         let open_deck = |view: &Entity<DeckView>| {
             let open = view.read(cx).open.as_ref()?;
-            let across = Part::ALL.map(|part| view.read(cx).sort_across(part, Sort::Custom));
+            let across = Part::ALL.map(|part| Some(view.read(cx).drawn(part)?.columns));
             Some(OpenDeck { key: open.stem.clone(), deck: open.deck.clone(), across })
         };
         let open = self.active_deck(cx).as_ref().and_then(open_deck);
@@ -127,15 +127,11 @@ impl Workspace {
         for change in &mut changes {
             let PlayChange::EditDeck { key, ops, .. } = change else { continue };
             let Some(view) = self.open_deck_view(key) else { continue };
-            for op in ops.iter_mut() {
-                if let DeckOp::Sort { part, sort, across } = op {
-                    *across = across.or_else(|| view.read(cx).sort_across(*part, *sort));
-                }
-            }
             if !ops.is_empty() {
                 let drawn = |part| Some((part, view.read(cx).drawn(part)?));
                 let drawn = Part::ALL.into_iter().filter_map(drawn);
-                let steps = drawn.map(|(part, Drawn { columns, points })| DeckOp::Drawn { part, columns, points });
+                let steps =
+                    drawn.map(|(part, Drawn { columns, points, card })| DeckOp::Drawn { part, columns, points, card });
                 ops.splice(0..0, steps);
             }
         }

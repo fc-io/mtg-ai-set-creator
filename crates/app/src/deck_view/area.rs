@@ -2,8 +2,8 @@
 //! of interest, drawn as the draft's deck builder draws its own
 //! (`crate::deck_sections`): columns of overlapping cards or (**Free**)
 //! cards placed anywhere. Every copy is a card of its own. A section is
-//! sorted by mana value or by color, or arranged by dragging; a drag in a
-//! sorted section makes it **Columns**, and a drag to another section
+//! sorted by mana value or by color, in columns or free, or arranged by
+//! dragging; a drag in a sorted section makes it **Custom**, and a drag to another section
 //! moves that copy. A card dragged from the
 //! collection's card overview (in another pane) lands where it is dropped, one
 //! copy more ([`PoolDrag`]), as does a basic land dragged from the main
@@ -14,7 +14,7 @@ use super::menu::Target;
 use super::missing_card::missing_card;
 use super::*;
 use crate::deck_sections::{self, At, Eyes, Grab, Look, OneCopy, Pointed, Sections, Selecting, Under, eye, ghost};
-use card::decks::{self, CopyAt, DeckLayout, Drawn, Sort, To};
+use card::decks::{self, CardSize, CopyAt, DeckLayout, Drawn, Sort, Spread, To};
 use gpui_kit::component::menu::ContextMenuExt;
 
 /// A card of the deck being dragged: `owner` is the deck's key.
@@ -90,7 +90,7 @@ fn place_of(at: &At, held: usize, grab: &Grab, drawn: Option<Drawn>, window: &Wi
         At::Section => To::Own(drawn),
         At::Free(field) => {
             let (x, y) = field.place(grab, window);
-            To::Free { x, y, held }
+            To::Free { x, y, held, drawn }
         }
     }
 }
@@ -123,17 +123,8 @@ impl DeckView {
         Ok(())
     }
 
-    /// The columns `part` is drawn with, for sorting it by `sort`: arranged
-    /// by hand it keeps the rows it is drawn in; free, its cards start
-    /// where they show, within the section. None before it was drawn.
-    pub(crate) fn sort_across(&self, part: Part, sort: Sort) -> Option<usize> {
-        self.drawn(part).map(|Drawn { columns, points }| match sort {
-            Sort::Free => ((points as f32 + 10.) / card::decks::FREE_STEP.0).floor().max(1.) as usize,
-            _ => columns,
-        })
-    }
-
-    /// How `part` was last drawn, for what is added to it.
+    /// How `part` was last drawn, for what is added to it and what is to stay
+    /// where it shows.
     pub(crate) fn drawn(&self, part: Part) -> Option<Drawn> {
         self.across.get(&part).copied()
     }
@@ -154,14 +145,24 @@ impl DeckView {
         })
     }
 
-    pub(crate) fn sort_area(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
-        // A section sorted has the same copies: they stay selected.
-        let selecting = std::mem::take(&mut self.selecting);
-        let across = self.sort_across(part, sort);
+    /// Sorts `part`, or lays it out on `spread`, as its dropdowns do: what is
+    /// `None` stays as it is.
+    pub(crate) fn arrange(
+        &mut self,
+        part: Part,
+        sort: Option<Sort>,
+        spread: Option<Spread>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        // It has the same copies: they stay selected.
+        let mut selecting = std::mem::take(&mut self.selecting);
+        let drawn = self.drawn(part);
+        let mut moved = Vec::new();
         let result = self.edit(cx, |deck, cards| {
-            deck.sort_area_across(part, sort, across, cards);
+            moved = deck.arrange(part, sort, spread, drawn, cards);
             Ok(())
         });
+        selecting.recounted(part, &moved);
         self.selecting = selecting;
         result
     }
@@ -205,14 +206,18 @@ impl DeckView {
             short_title: format!("{} · {count}", if part == Part::Main { "Main" } else { part.title() }),
             part,
             sort: area.sort,
-            choices: &[Sort::Cost, Sort::Color, Sort::Custom, Sort::Free],
+            choices: &[Sort::Cost, Sort::Color, Sort::Custom],
+            spread: Some(area.spread),
             room: available,
             lands: (part == Part::Main).then_some(width),
             quick,
         };
         let header = deck_sections::header(self, header, window, cx);
-        let body = if area.sort == Sort::Free {
-            deck_sections::free(self, &area.places, part, (available, width), window, cx)
+        let body = if area.is_free() {
+            // Arranged by hand they are as large as when they were put there.
+            let own = area.card_width.map(|points| (points * crate::zoom::get(cx)).round());
+            let (room, sorted) = ((available, own.unwrap_or(width)), !area.keeps_places());
+            deck_sections::free(self, &area.places, part, (room, sorted), window, cx)
         } else {
             let room = (available, width);
             deck_sections::columns(self, &area.columns, area.rows.as_ref(), area.sort, part, room, window, cx)
@@ -223,7 +228,7 @@ impl DeckView {
     /// The three sections, laid out for `available` points across.
     pub(super) fn areas(&mut self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
-        let layout = open.deck.shown_layout(&self.pool.cards);
+        let mut layout = open.deck.shown_layout(&self.pool.cards);
         let mut width = self.column_width(available, &layout, cx);
         let z = crate::zoom::get(cx);
         let expanded = self.eyes.expanded();
@@ -231,15 +236,19 @@ impl DeckView {
             None => self.card_width = Some(width / z),
             // Cards placed freely lie to each other as they do in the page:
             // as large.
-            Some(part) if layout.area(part).sort == Sort::Free => {
+            Some(part) if layout.area(part).keeps_places() => {
                 width = self.card_width.map_or(width, |points| (points * z).round())
             }
             Some(_) => {}
         }
-        let across = Drawn { columns: deck_sections::fitting(available, width, z), points: (available / z) as u32 };
+        let high = f32::from(crate::card_image::height_for(px(width)));
+        let card = CardSize::new(width / z, high / z, name_line(width, z) / z);
+        let columns = deck_sections::fitting(available, width, z);
+        let across = Drawn { columns, points: (available / z) as u32, card: Some(card) };
         self.across = Part::ALL.into_iter().map(|part| (part, across)).collect();
         for part in Part::ALL {
-            self.eyes.laid_out(part, layout.area(part).sort);
+            layout.lie(part, across);
+            self.eyes.laid_out(part, layout.area(part).sort, layout.area(part).spread);
         }
         if let Some(part) = expanded {
             return stack().flex_1().min_h_0().child(self.area(&layout, part, (available, width), window, cx));
@@ -427,7 +436,7 @@ impl Sections for DeckView {
 
     fn step(&mut self, part: Part, slot: &Slot, nth: usize, more: bool, cx: &mut Context<Self>) -> Result<()> {
         let mut selecting = std::mem::take(&mut self.selecting);
-        let free = self.open.as_ref().is_some_and(|open| open.deck.layout.area(part).sort == Sort::Free);
+        let free = self.open.as_ref().is_some_and(|open| open.deck.layout.area(part).keeps_places());
         // In a free section a new copy is the last one.
         if !(more && free) {
             selecting.stepped(part, slot, nth, more);
@@ -468,7 +477,11 @@ impl Sections for DeckView {
     }
 
     fn sort_section(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
-        self.sort_area(part, sort, cx)
+        self.arrange(part, Some(sort), None, cx)
+    }
+
+    fn spread_section(&mut self, part: Part, spread: Spread, cx: &mut Context<Self>) -> Result<()> {
+        self.arrange(part, None, Some(spread), cx)
     }
 
     fn split_column(&mut self, part: Part, column: usize, cx: &mut Context<Self>) -> Result<()> {

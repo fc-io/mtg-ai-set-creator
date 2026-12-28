@@ -37,12 +37,12 @@ fn an_answer_puts_cards_in_columns_and_rows() {
     assert!(edit.refused.is_empty(), "{:?}", edit.refused);
     let lines: Vec<String> = (edit.changes.iter())
         .map(|c| format!("{}: {}", c.field, c.after.as_deref().unwrap_or_default()))
-        .filter(|line| line.contains("olumn"))
+        .filter(|line| line.contains("olumn") || line.contains(" sort: "))
         .collect();
     assert_eq!(
         lines,
         [
-            "Main Deck sort: Columns",
+            "Main Deck sort: Custom",
             "Main Deck: row 1, column 5: 2 Runeclaw Bear",
             "Main Deck: row 2, column 1: Mountain",
             "Main Deck: row 1, column 4: 2 Runeclaw Bear",
@@ -100,7 +100,7 @@ fn what_cant_be_placed_is_said_and_the_rest_is() {
 #[test]
 fn a_free_section_is_left_alone_unless_it_is_made_columns_first() {
     let (_dir, library) = library();
-    written(&library, r#"{"type": "sort_deck", "sort": "free"}"#);
+    written(&library, r#"{"type": "sort_deck", "sort": "custom", "layout": "free"}"#);
     let before = library.deck(BURN).unwrap();
     let place = r#"{"type": "place_cards", "column": 12, "cards": ["ALP:bolt"]}"#;
     let reply = answer(&library, place);
@@ -115,7 +115,7 @@ fn a_free_section_is_left_alone_unless_it_is_made_columns_first() {
     assert_eq!(library.deck(BURN).unwrap(), before);
     written(&library, &format!(r#"{{"type": "sort_deck", "sort": "custom"}}, {place}"#));
     assert_eq!(library.deck(BURN).unwrap().layout.main.sort, Sort::Custom);
-    assert!(main(&library).ends_with("4 ALP:bolt"), "{}", main(&library));
+    assert!(main(&library).contains(" |  | 4 ALP:bolt / 8 Mountain"), "{}", main(&library));
 }
 
 #[test]

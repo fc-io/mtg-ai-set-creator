@@ -12,6 +12,8 @@ use super::select::note_tiles;
 use super::{At, Drag, Nth, Place, Sections, done, select, tile};
 use crate::{theme, ui::note, zoom::pt};
 use card::deck_columns::Sort;
+pub(crate) use card::deck_free::GAP;
+use card::deck_free::{FOOT, HEADING, SPARE as MAIN_SPARE};
 use card::deck_piles::splits;
 use card::deck_rows::{Cell, MAX_PER_ROW, MAX_ROWS, starts, wrapped};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
@@ -20,17 +22,13 @@ use gpui_kit::*;
 use std::collections::HashMap;
 use std::ops::Range;
 
-/// Between columns, and between rows, in points at 100%.
-pub(crate) const GAP: f32 = 8.;
-/// A column's heading, in points at 100%.
-const HEADING: f32 = 24.;
 /// The line saying how many copies aren't drawn, in points at 100%.
 const MORE: f32 = 20.;
 /// A column is drawn at the right edge if this share of it shows.
 const PARTLY: f32 = 0.4;
 /// How much of a card's height the empty row under the last is high: the
 /// main deck's, and the other sections'.
-const SPARE: (f32, f32) = (0.6, 0.3);
+const SPARE: (f32, f32) = (MAIN_SPARE, 0.3);
 /// How clear the empty places' outline is with nothing dragged.
 const FAINT: f32 = 0.8;
 
@@ -173,7 +171,7 @@ pub(crate) fn columns<V: Sections>(
     };
     let high = |c: usize| {
         let more = (0..columns[c].len()).filter(|&i| left(c, i) > 0).count() as f32 * MORE * zoom;
-        heading + columns[c].len().saturating_sub(1) as f32 * line + full + more + line * 0.75
+        heading + columns[c].len().saturating_sub(1) as f32 * line + full + more + line * FOOT
     };
 
     // The rows, and an empty one under the last.

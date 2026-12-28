@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use card::decks::{DeckFile, Part, Slot, Sort, base_of, basic_name, in_dir};
+use card::decks::{DeckFile, Part, Slot, base_of, basic_name, in_dir};
 use card::play::{Library, PlayChange, Pool, apply_ops, auto_name, deck_key, deck_rel, folder_for};
 
 use super::{DeckDraft, Desk};
@@ -178,10 +178,14 @@ pub fn deck_changes(old: &DeckFile, new: &DeckFile, pool: &Pool) -> Vec<FieldCha
         out.push(change("flag", flag(old), flag(new).or_else(|| Some("cleared".into()))));
     }
     for part in Part::ALL {
-        let [was, now] = [old, new].map(|deck| deck.layout.area(part).sort);
-        if was != now {
-            let label = |sort: Sort| Some(sort.label().to_owned());
-            out.push(change(format!("{} sort", part.title()), label(was), label(now)));
+        let [was, now] = [old, new].map(|deck| deck.layout.area(part));
+        let label = |label: &str| Some(label.to_owned());
+        if was.sort != now.sort {
+            out.push(change(format!("{} sort", part.title()), label(was.sort.label()), label(now.sort.label())));
+        }
+        if was.spread != now.spread {
+            let field = format!("{} layout", part.title());
+            out.push(change(field, label(was.spread.label()), label(now.spread.label())));
         }
         let cards = |n: usize| (n > 0).then(|| crate::ui::count(n, "card", "cards"));
         let (before, after) = (old.part_count(part), new.part_count(part));

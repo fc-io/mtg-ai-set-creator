@@ -32,6 +32,7 @@ pub mod cockatrice_ids;
 pub mod compare;
 pub mod completion;
 pub mod deck_columns;
+pub mod deck_free;
 pub mod deck_list;
 pub mod deck_piles;
 pub mod deck_rows;

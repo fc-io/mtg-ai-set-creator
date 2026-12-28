@@ -65,17 +65,21 @@ fn main(card: &str, count: u32) -> DeckOp {
 #[test]
 fn steps_change_counts_and_refuse_what_isnt_there() {
     let mut deck = DeckFile::parse(DRAGGED).unwrap();
-    main("ALP:bolt", 1).apply(&mut deck, &BTreeMap::new()).unwrap();
+    main("ALP:bolt", 1).apply(&mut deck, [None; 3], &BTreeMap::new()).unwrap();
     assert_eq!(deck.count_of(Part::Main, "ALP:bolt"), 5);
     let to_side = |count| DeckOp::Move { from: Part::Main, to: Part::Sideboard, card: "ALP:bolt".into(), count };
-    to_side(Some(2)).apply(&mut deck, &BTreeMap::new()).unwrap();
+    to_side(Some(2)).apply(&mut deck, [None; 3], &BTreeMap::new()).unwrap();
     assert_eq!((deck.count_of(Part::Main, "ALP:bolt"), deck.count_of(Part::Sideboard, "ALP:bolt")), (3, 2));
-    to_side(None).apply(&mut deck, &BTreeMap::new()).unwrap();
+    to_side(None).apply(&mut deck, [None; 3], &BTreeMap::new()).unwrap();
     assert_eq!((deck.count_of(Part::Main, "ALP:bolt"), deck.count_of(Part::Sideboard, "ALP:bolt")), (0, 5));
-    assert!(to_side(None).apply(&mut deck, &BTreeMap::new()).is_err(), "none left to move");
+    assert!(to_side(None).apply(&mut deck, [None; 3], &BTreeMap::new()).is_err(), "none left to move");
     // Basic lands are the added basics, of any section.
-    DeckOp::Set { part: Part::Main, card: "Mountain".into(), count: 9 }.apply(&mut deck, &BTreeMap::new()).unwrap();
-    DeckOp::Add { part: Part::Sideboard, card: "Forest".into(), count: 2 }.apply(&mut deck, &BTreeMap::new()).unwrap();
+    DeckOp::Set { part: Part::Main, card: "Mountain".into(), count: 9 }
+        .apply(&mut deck, [None; 3], &BTreeMap::new())
+        .unwrap();
+    DeckOp::Add { part: Part::Sideboard, card: "Forest".into(), count: 2 }
+        .apply(&mut deck, [None; 3], &BTreeMap::new())
+        .unwrap();
     assert_eq!((deck.basics.mountain, deck.side_basics.forest), (9, 2));
     let bad = [
         main("ALP:bear", 0),
@@ -87,7 +91,7 @@ fn steps_change_counts_and_refuse_what_isnt_there() {
         DeckOp::Move { from: Part::Main, to: Part::Main, card: "ALP:bear".into(), count: None },
     ];
     for op in bad {
-        assert!(op.apply(&mut deck.clone(), &BTreeMap::new()).is_err(), "{op:?}");
+        assert!(op.apply(&mut deck.clone(), [None; 3], &BTreeMap::new()).is_err(), "{op:?}");
     }
 }
 
@@ -304,25 +308,40 @@ fn a_link_is_never_written_through() {
 fn a_sort_is_the_deck_builders_and_undoes() {
     let (_dir, library, key) = library();
     let cards = Pool::load_unstamped(&library.sets().0, &["ALP".into(), "BET".into()]);
-    for (part, sort) in [
-        (Part::Main, Sort::Cost),
-        (Part::Main, Sort::Color),
-        (Part::Main, Sort::Free),
-        (Part::Sideboard, Sort::Custom),
-        (Part::Sideboard, Sort::Cost),
+    let (cost, color, custom) = (Some(Sort::Cost), Some(Sort::Color), Some(Sort::Custom));
+    for (part, sort, spread) in [
+        (Part::Main, cost, None),
+        (Part::Main, color, None),
+        (Part::Main, None, Some(Spread::Free)),
+        (Part::Main, color, Some(Spread::Free)),
+        (Part::Sideboard, custom, None),
+        (Part::Sideboard, custom, Some(Spread::Free)),
+        (Part::Sideboard, cost, None),
     ] {
         let mut sorted = library.deck(&key).unwrap();
-        sorted.sort_area(part, sort, &cards.cards);
-        let done = library.apply(&[edit(&key, vec![DeckOp::Sort { part, sort, across: None }])]).unwrap();
+        sorted.arrange(part, sort, spread, None, &cards.cards);
+        let done = library.apply(&[edit(&key, vec![DeckOp::Sort { part, sort, spread, across: None }])]).unwrap();
         assert_eq!(done, [Done::Updated { file: deck_rel(&key), before: DRAGGED.into() }]);
-        assert_eq!(library.deck(&key).unwrap().to_toml(), sorted.to_toml(), "{part:?} {sort:?}");
+        assert_eq!(library.deck(&key).unwrap().to_toml(), sorted.to_toml(), "{part:?} {sort:?} {spread:?}");
         let (_, left) = library.undo(&done);
         assert_eq!((text(&library, &key), left), (DRAGGED.to_owned(), Vec::new()));
     }
     // As it is already: nothing is written.
-    let by_cost = || edit(&key, vec![DeckOp::Sort { part: Part::Main, sort: Sort::Cost, across: None }]);
+    let by_cost =
+        || edit(&key, vec![DeckOp::Sort { part: Part::Main, sort: Some(Sort::Cost), spread: None, across: None }]);
     library.apply(&[by_cost()]).unwrap();
     assert_eq!(library.apply(&[by_cost()]).unwrap(), []);
+}
+
+/// Kept in a chat by a version whose one dropdown had Free as a sort.
+#[test]
+fn a_sort_step_of_an_older_version_reads() {
+    let step = |json: &str| serde_json::from_str::<DeckOp>(json).unwrap();
+    let sort = |sort, spread| DeckOp::Sort { part: Part::Main, sort, spread, across: None };
+    assert_eq!(step(r#"{"op":"sort","part":"main","sort":"color"}"#), sort(Some(Sort::Color), None));
+    assert_eq!(step(r#"{"op":"sort","part":"main","sort":"free"}"#), sort(None, None));
+    let now = sort(Some(Sort::Color), Some(Spread::Free));
+    assert_eq!(step(&serde_json::to_string(&now).unwrap()), now);
 }
 
 /// Cards put in places are one step, kept in the chat as it is, on the deck

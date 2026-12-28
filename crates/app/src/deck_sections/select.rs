@@ -11,7 +11,7 @@ use super::{OneCopy, Sections, done};
 use crate::{theme, zoom::pt};
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 use std::time::Duration;
@@ -171,6 +171,17 @@ impl<P: Copy + Eq + Hash, S: Clone + Eq + Hash> Selecting<P, S> {
 
     /// Copy `nth` of `slot` in `part` went, or (`more`) one came under it:
     /// the others are told apart by their number, so theirs follow.
+    /// Copies of `part` that count as others now ([`card::decks::Moved`]).
+    pub fn recounted(&mut self, part: P, moved: &[(S, usize, usize)]) {
+        let now: HashMap<(&S, usize), usize> = moved.iter().map(|(slot, was, is)| ((slot, *was), *is)).collect();
+        let copy = |(own, slot, nth): OneCopy<P, S>| {
+            let is = now.get(&(&slot, nth)).copied().filter(|_| own == part).unwrap_or(nth);
+            (own, slot, is)
+        };
+        self.copies = std::mem::take(&mut self.copies).into_iter().map(copy).collect();
+        self.anchor = self.anchor.take().map(copy);
+    }
+
     pub fn stepped(&mut self, part: P, slot: &S, nth: usize, more: bool) {
         let follow = |(p, s, n): OneCopy<P, S>| match (p == part && s == *slot, more) {
             (true, false) if n == nth => None,

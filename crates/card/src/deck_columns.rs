@@ -12,7 +12,7 @@ use std::hash::Hash;
 /// longer layout's extra columns are merged into its last.
 pub const MAX_COLUMNS: usize = 16;
 
-/// How an area's columns are laid out. Limited offers the first three.
+/// What an area's cards are sorted by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Sort {
@@ -21,10 +21,9 @@ pub enum Sort {
     Cost,
     /// White, blue, black, red, green, multicolor, colorless, then lands.
     Color,
-    /// Arranged by hand in columns: the file keeps the columns.
+    /// Arranged by hand: the file keeps the columns, or in a free area each
+    /// card's place.
     Custom,
-    /// Arranged anywhere, no columns: the file keeps each stack's place.
-    Free,
 }
 
 impl Sort {
@@ -32,8 +31,7 @@ impl Sort {
         match self {
             Sort::Cost => "Mana value",
             Sort::Color => "Color",
-            Sort::Custom => "Columns",
-            Sort::Free => "Free",
+            Sort::Custom => "Custom",
         }
     }
 
@@ -43,12 +41,44 @@ impl Sort {
             Sort::Cost => "cost",
             Sort::Color => "color",
             Sort::Custom => "custom",
-            Sort::Free => "free",
         }
     }
 
     pub fn from_key(key: &str) -> Option<Sort> {
-        [Sort::Cost, Sort::Color, Sort::Custom, Sort::Free].into_iter().find(|sort| sort.key() == key)
+        [Sort::Cost, Sort::Color, Sort::Custom].into_iter().find(|sort| sort.key() == key)
+    }
+}
+
+/// What an area's cards lie on, however it is sorted. Limited has only
+/// columns.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Spread {
+    /// Columns in rows: a card dropped on one goes into it.
+    #[default]
+    Columns,
+    /// Nothing: a card stays anywhere it is put.
+    Free,
+}
+
+impl Spread {
+    pub fn label(self) -> &'static str {
+        match self {
+            Spread::Columns => "Columns",
+            Spread::Free => "Free",
+        }
+    }
+
+    /// The layout as a file writes it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Spread::Columns => "columns",
+            Spread::Free => "free",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Spread> {
+        [Spread::Columns, Spread::Free].into_iter().find(|spread| spread.key() == key)
     }
 }
 
@@ -101,7 +131,7 @@ pub fn group_of<'c, S: Stack>(slot: &S, sort: Sort, card: impl Fn(&S) -> Option<
 /// by hand has none.
 pub fn heading(sort: Sort, group: usize) -> Option<String> {
     Some(match (sort, group) {
-        (Sort::Custom | Sort::Free, _) => return None,
+        (Sort::Custom, _) => return None,
         (_, NAME_ONLY) => "Only a name".into(),
         (_, 8) => "Not in the pool".into(),
         (_, 7) => "Lands".into(),

@@ -500,7 +500,7 @@ fn a_card_with_only_a_name_survives_an_answer_and_can_be_moved_by_name() {
 
 #[test]
 fn a_section_is_sorted_by_everyday_words() {
-    use card::decks::Sort;
+    use card::decks::{Sort, Spread};
     for (words, sort) in [
         ("mana value", Some(Sort::Cost)),
         ("cost", Some(Sort::Cost)),
@@ -512,43 +512,88 @@ fn a_section_is_sorted_by_everyday_words() {
         ("color", Some(Sort::Color)),
         ("by colors", Some(Sort::Color)),
         ("färg", Some(Sort::Color)),
-        ("Columns", Some(Sort::Custom)),
+        ("arranged by hand", Some(Sort::Custom)),
+        ("custom", Some(Sort::Custom)),
         ("by hand", Some(Sort::Custom)),
-        ("free", Some(Sort::Free)),
-        ("fritt", Some(Sort::Free)),
         ("rarity", None),
         ("", None),
     ] {
         assert_eq!(sorting::sort_of(words), sort, "{words}");
     }
+    for (words, layout) in [
+        ("Columns", Some(Spread::Columns)),
+        ("i kolumner", Some(Spread::Columns)),
+        ("free", Some(Spread::Free)),
+        ("efter färg i fritt läge", Some(Spread::Free)),
+        ("color", None),
+    ] {
+        assert_eq!(sorting::layout_of(words), layout, "{words}");
+    }
     // The stub's messages: the deck's file by @, spaces and all, a section, a sort.
     let asked = |message: &str| {
         let action = sorting::request(message)?;
         let deck = action["deck"].as_str().map(str::to_owned);
-        Some((deck, sorting::parts_of(&action).unwrap(), sorting::asked(&action).unwrap()))
+        Some((deck, sorting::parts_of(&action).unwrap(), {
+            let asked = sorting::asked(&action).unwrap();
+            (asked.sort, asked.layout)
+        }))
     };
+    let main = || vec![Part::Main];
     let of = |deck: &str| Some(deck.to_owned());
     for (message, wanted) in [
         (
             "sort cards in @collections/SWE/decks/test.toml.toml main deck area by mana cost",
-            (of("collections/SWE/decks/test.toml.toml"), vec![Part::Main], Sort::Cost),
+            (of("collections/SWE/decks/test.toml.toml"), vec![Part::Main], (Some(Sort::Cost), None)),
         ),
         (
             "Can you sort the sideboard of @collections/ALP + BET/decks/Burn.toml by color?",
-            (of("collections/ALP + BET/decks/Burn.toml"), vec![Part::Sideboard], Sort::Color),
+            (of("collections/ALP + BET/decks/Burn.toml"), vec![Part::Sideboard], (Some(Sort::Color), None)),
         ),
-        ("sortera efter mana", (None, vec![Part::Main], Sort::Cost)),
-        ("Sortera korten i sideboard efter färg.", (None, vec![Part::Sideboard], Sort::Color)),
-        ("sort by CMC", (None, vec![Part::Main], Sort::Cost)),
-        ("sort main and sideboard by color", (None, vec![Part::Main, Part::Sideboard], Sort::Color)),
-        ("sort all sections by mana value", (None, Part::ALL.to_vec(), Sort::Cost)),
-        ("sort Mono Red by color", (of("Mono Red"), vec![Part::Main], Sort::Color)),
+        ("sortera efter mana", (None, vec![Part::Main], (Some(Sort::Cost), None))),
+        ("Sortera korten i sideboard efter färg.", (None, vec![Part::Sideboard], (Some(Sort::Color), None))),
+        ("Sortera korten efter färg i fritt läge", (None, main(), (Some(Sort::Color), Some(Spread::Free)))),
+        ("sortera i fritt läge", (None, main(), (None, Some(Spread::Free)))),
+        ("sort the main deck by mana value in columns", (None, main(), (Some(Sort::Cost), Some(Spread::Columns)))),
+        ("sort it as free", (None, main(), (None, Some(Spread::Free)))),
+        ("sort by CMC", (None, vec![Part::Main], (Some(Sort::Cost), None))),
+        ("sort main and sideboard by color", (None, vec![Part::Main, Part::Sideboard], (Some(Sort::Color), None))),
+        ("sort all sections by mana value", (None, Part::ALL.to_vec(), (Some(Sort::Cost), None))),
+        ("sort Mono Red by color", (of("Mono Red"), vec![Part::Main], (Some(Sort::Color), None))),
     ] {
         assert_eq!(asked(message), Some(wanted), "{message}");
     }
     for other in ["what sort of mana do I need?", "sort it out", "sort by rarity", "How is it sorted?", ""] {
         assert_eq!(asked(other), None, "{other}");
     }
+}
+
+/// The sort and the layout apart, one of them, and answers from before they
+/// were two choices.
+#[test]
+fn an_answer_sorts_and_lays_out_apart_and_old_ones_mean_what_they_did() {
+    use card::decks::{Sort, Spread};
+    let (hand, columns, free) = (Sort::Custom, Spread::Columns, Spread::Free);
+    for (action, from, to) in [
+        (r#""sort": "color", "layout": "free""#, (Sort::Cost, columns), (Sort::Color, free)),
+        (r#""sort": "color""#, (Sort::Cost, free), (Sort::Color, free)),
+        (r#""layout": "free""#, (Sort::Color, columns), (Sort::Color, free)),
+        (r#""layout": "columns""#, (hand, free), (hand, columns)),
+        (r#""layout": "columns""#, (Sort::Color, columns), (Sort::Color, columns)),
+        (r#""sort": "custom", "layout": "free""#, (Sort::Cost, columns), (hand, free)),
+        (r#""sort": "mana value", "layout": null"#, (hand, free), (Sort::Cost, free)),
+        // As before.
+        (r#""sort": "free""#, (hand, columns), (hand, free)),
+        (r#""sort": "columns""#, (hand, free), (hand, columns)),
+        (r#""sort": "columns""#, (Sort::Cost, columns), (hand, columns)),
+        (r#""sort": "custom""#, (Sort::Cost, columns), (hand, columns)),
+        (r#""sort": "custom""#, (hand, free), (hand, columns)),
+    ] {
+        let action: serde_json::Value = serde_json::from_str(&format!("{{{action}}}")).unwrap();
+        assert_eq!(sorting::asked(&action).unwrap().of(from.0, from.1), to, "{action} from {from:?}");
+    }
+    let bad = |action: &str| sorting::asked(&serde_json::from_str(action).unwrap()).unwrap_err().to_string();
+    assert!(bad(r#"{"sort": "color", "layout": "circle"}"#).contains("no layout circle"));
+    assert!(bad(r#"{"sort": "rarity", "layout": "free"}"#).contains("no sort rarity"));
 }
 
 #[test]
@@ -562,7 +607,7 @@ fn a_sort_is_one_change_and_one_there_already_is_said() {
     library.save_deck(BURN, &deck).unwrap();
     // The request says how each section with cards is laid out.
     let text = prompt::user_prompt(&context(&library, Some(BURN)), &[], "Hello");
-    let facts = "How its sections are laid out now: Main Deck in columns arranged by hand (custom); Sideboard sorted by mana value\n";
+    let facts = "How its sections are laid out now: Main Deck arranged by hand (custom), in columns; Sideboard sorted by mana value, in columns\n";
     assert!(text.contains(facts), "{text}");
 
     let reply = answer(
@@ -572,12 +617,19 @@ fn a_sort_is_one_change_and_one_there_already_is_said() {
     let edits = edits(&reply);
     let [edit] = edits.as_slice() else { panic!("{edits:?}") };
     let main = edit.changes.iter().find(|change| change.field == "Main Deck sort").unwrap();
-    assert_eq!((main.before.as_deref(), main.after.as_deref()), (Some("Columns"), Some("Color")));
+    assert_eq!((main.before.as_deref(), main.after.as_deref()), (Some("Custom"), Some("Color")));
     let out = apply(library.root(), reply.actions.clone());
     assert!(out.applied[0].changes.contains(&"Sideboard sort Mana value → Color".to_owned()), "{:?}", out.applied[0]);
     let deck = library.deck(BURN).unwrap();
     assert!(Part::ALL.into_iter().all(|part| deck.layout.area(part).sort == Sort::Color));
     assert_eq!(deck.count_of(Part::Main, "BET:owl"), 1);
+
+    // Freely, still sorted: told as the layout's change alone, and to the agent.
+    let reply = answer(&library, r#"{"type": "sort_deck", "layout": "free"}"#);
+    let out = apply(library.root(), reply.actions);
+    assert_eq!(out.applied[0].changes, ["Main Deck layout Columns → Free"]);
+    let text = prompt::user_prompt(&context(&library, Some(BURN)), &[], "Hello");
+    assert!(text.contains("Main Deck sorted by color, laid out freely (free); Sideboard"), "{text}");
 
     // Already so: no change, and the answer says it; the rest is made.
     let reply = answer(&library, r#"{"type": "sort_deck", "sort": "color"}"#);

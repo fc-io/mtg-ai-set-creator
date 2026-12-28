@@ -8,6 +8,7 @@
 //! Only what is added is placed. Nothing there already moves, and a pile a
 //! person made taller stays so.
 use crate::deck_columns::{MAX_COLUMNS, Sort, Stack, group_of};
+use crate::deck_free::CardSize;
 use crate::deck_rows::{self, Cell, MAX_PER_ROW, MAX_ROWS, Spot, starts, wrapped};
 use crate::draft::deck::BASICS;
 use crate::{Card, stats};
@@ -27,12 +28,14 @@ pub struct Drawn {
     pub columns: usize,
     /// How wide it is, in points at 100%.
     pub points: u32,
+    /// How large its cards are; not known: as large as they get.
+    pub card: Option<CardSize>,
 }
 
 /// Of an area not drawn yet: what fits in a small window.
 impl Default for Drawn {
     fn default() -> Self {
-        Drawn { columns: 6, points: 800 }
+        Drawn { columns: 6, points: 800, card: None }
     }
 }
 

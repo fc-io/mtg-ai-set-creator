@@ -19,6 +19,7 @@ gpui_kit::assets::icon_assets!(
         Flag,
         MessagesSquare,
         ArrowDownWideNarrow,
+        LayoutDashboard,
         Lightbulb,
         LocateFixed,
         Maximize2,

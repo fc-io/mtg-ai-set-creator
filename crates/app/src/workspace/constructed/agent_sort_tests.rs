@@ -4,13 +4,13 @@
 //! puts the arrangement back.
 use std::fs;
 
-use card::decks::{DeckFile, Part, Sort};
+use card::decks::{DeckFile, Part, Sort, Spread};
 use card::play::{Library, deck_rel};
 use gpui_kit::{Entity, Focusable as _, TestAppContext, VisualTestContext};
 
 use super::super::Workspace;
 use super::tests::{click, library, preview, settle, window};
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::{pick_layout, pick_sort};
 
 pub(super) const KEY: &str = "SWE/test.toml";
 const SENTENCE: &str = "sort cards in @collections/SWE/decks/test.toml.toml main deck area by mana cost";
@@ -75,17 +75,17 @@ fn his_sentence_sorts_the_main_deck_from_columns_and_from_free(cx: &mut TestAppC
         this.open_deck(KEY, window, cx)
     });
     settle(cx);
-    for from in [Sort::Custom, Sort::Free] {
-        if from == Sort::Free {
-            pick_sort(cx, "main", 3);
+    for from in [Spread::Columns, Spread::Free] {
+        if from == Spread::Free {
+            pick_layout(cx, "main", 1);
             save(cx);
         }
         let before = shown(&view, cx);
-        assert_eq!(before.layout.main.sort, from);
+        assert_eq!((before.layout.main.sort, before.layout.main.spread), (Sort::Custom, from));
         // What the dropdown makes of it, by mouse, taken back by the keys.
         pick_sort(cx, "main", 0);
         let by_hand = shown(&view, cx);
-        assert_eq!(by_hand.layout.main.sort, Sort::Cost);
+        assert_eq!((by_hand.layout.main.sort, by_hand.layout.main.spread), (Sort::Cost, from));
         press(&view, "secondary-z", cx);
         save(cx);
         assert!(shown(&view, cx).cards() == before.cards());
@@ -95,7 +95,7 @@ fn his_sentence_sorts_the_main_deck_from_columns_and_from_free(cx: &mut TestAppC
         assert!(shown(&view, cx).cards() == by_hand.cards(), "from {from:?}, as the dropdown's");
         assert_eq!(library.deck(KEY).unwrap().to_toml(), shown(&view, cx).to_toml());
         let text = view.read_with(cx, |this, cx| this.agent.read(cx).chat_text());
-        assert!(text.contains(&format!("Main Deck sort: {} → Mana value", from.label())), "{text}");
+        assert!(text.contains("Main Deck sort: Custom → Mana value"), "{text}");
         // One step of the deck's own, back and forth.
         press(&view, "secondary-z", cx);
         assert!(shown(&view, cx).cards() == before.cards(), "undone by the keys, from {from:?}");
@@ -115,7 +115,8 @@ fn his_sentence_sorts_the_main_deck_from_columns_and_from_free(cx: &mut TestAppC
     }
     // The step before the agent's: the pick of Free.
     press(&view, "secondary-z", cx);
-    assert_eq!(shown(&view, cx).layout.main.sort, Sort::Custom);
+    let main = shown(&view, cx).layout.main;
+    assert_eq!((main.sort, main.spread), (Sort::Custom, Spread::Columns));
 }
 
 #[gpui_kit::test]
@@ -168,18 +169,27 @@ fn free_and_columns_start_from_what_the_window_shows(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui_kit::size(gpui_kit::px(1000.), gpui_kit::px(1000.)));
     view.update_in(cx, |this, window, cx| this.open_deck(KEY, window, cx));
     settle(cx);
-    for (item, words, sort) in [(3, "free", Sort::Free), (2, "columns", Sort::Custom)] {
+    let steps = [
+        (true, 1, "sort it as free", (Sort::Color, Spread::Free)),
+        (false, 2, "sort it by hand", (Sort::Custom, Spread::Free)),
+        (true, 0, "sort it as columns", (Sort::Custom, Spread::Columns)),
+        (true, 1, "sortera i fritt läge", (Sort::Custom, Spread::Free)),
+    ];
+    for (layout, item, words, want) in steps {
         let before = shown(&view, cx);
-        pick_sort(cx, "main", item);
+        match layout {
+            true => pick_layout(cx, "main", item),
+            false => pick_sort(cx, "main", item),
+        }
         let by_hand = shown(&view, cx);
-        assert_eq!(by_hand.layout.main.sort, sort);
+        assert_eq!((by_hand.layout.main.sort, by_hand.layout.main.spread), want);
         press(&view, "secondary-z", cx);
         save(cx);
         assert!(shown(&view, cx).cards() == before.cards());
-        ask(&view, &format!("sort it as {words}"), cx);
+        ask(&view, words, cx);
         let now = shown(&view, cx);
         assert_eq!(now.to_toml(), by_hand.to_toml(), "{words}");
-        press(&view, "secondary-z", cx);
+        // The next from there.
         save(cx);
     }
 }

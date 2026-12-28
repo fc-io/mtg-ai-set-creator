@@ -4,7 +4,7 @@
 //! what the file keeps.
 use super::window::{click, deck_window, drag, draw, keys, open, tile};
 use super::*;
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::pick_free;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, VisualTestContext, WindowHandle, point, px};
 
@@ -141,7 +141,7 @@ fn copies_lie_anywhere_in_a_free_section(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (window, mut cx, key) = burn(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     assert_eq!((drawn(cx, "main", BOLT), drawn(cx, "main", MOUNTAIN)), (4, 14));
     let from = cx.update(|window, _| window.find(copy("main", BOLT, 0)).bounds().origin) + point(px(20.), px(5.));
     let field = cx.update(|window, _| window.find("main-free").bounds());
@@ -155,7 +155,7 @@ fn copies_lie_anywhere_in_a_free_section(cx: &mut TestAppContext) {
         shown.main.places.iter().filter(|(slot, ..)| *slot == bolt).map(|(_, x, y)| (x.round(), y.round())).collect()
     };
     let now = bolts(&open(window, cx));
-    assert_eq!(now[..3], [(0., 24.), (0., 48.), (0., 72.)], "the other three stay");
+    assert_eq!(now[..3], [(0., 48.), (0., 72.), (0., 96.)], "the other three stay");
     assert!(now[3].0 > 750. && now[3].1 > 200., "{now:?}");
     save(cx);
     assert_eq!(bolts(&fixture.deck_file(&key)), now);
@@ -164,7 +164,7 @@ fn copies_lie_anywhere_in_a_free_section(cx: &mut TestAppContext) {
     let from = cx.update(|window, _| window.find(copy("main", BOLT, 3)).bounds().center());
     cx.update(|window, cx| window.drag(from, onto, cx));
     draw(cx);
-    assert_eq!(open(window, cx).layout.main.sort, Sort::Free);
+    assert!(open(window, cx).layout.main.keeps_places());
     assert_ne!(bolts(&open(window, cx))[3], now[3]);
 }
 

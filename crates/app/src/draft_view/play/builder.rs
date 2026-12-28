@@ -157,6 +157,7 @@ impl DraftView {
             part: main,
             sort: area.sort,
             choices: &[Sort::Cost, Sort::Color],
+            spread: None,
             room: self.section_room(window, cx),
             lands: main.then_some(width),
             quick: None,
@@ -165,7 +166,7 @@ impl DraftView {
         let room = (self.section_room(window, cx), width);
         let z = crate::zoom::get(cx);
         let columns = deck_sections::fitting(room.0, width, z);
-        self.drawn.set(Some(Drawn { columns, points: (room.0 / z) as u32 }));
+        self.drawn.set(Some(Drawn { columns, points: (room.0 / z) as u32, card: None }));
         let body = deck_sections::columns(self, &area.columns, area.rows.as_ref(), area.sort, main, room, window, cx);
         deck_sections::section(self, main, header, body, cx)
     }

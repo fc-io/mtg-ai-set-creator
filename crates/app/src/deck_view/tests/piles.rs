@@ -5,7 +5,7 @@ use super::copies::{BOLT, MOUNTAIN, burn, copy, save};
 use super::select::{bounds, click_held, press, selected};
 use super::window::{click, drag, draw, menu, open};
 use super::*;
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::{pick_free, pick_sort};
 use card::play::{DeckOp, PlayChange};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ElementId, Modifiers, SharedString, VisualTestContext, WindowHandle, px, size};
@@ -14,7 +14,6 @@ const ISLAND: usize = 1;
 const ISLANDS: &str = "~basic/1";
 /// Items of the Sort dropdown.
 const COLUMNS: usize = 2;
-const FREE: usize = 3;
 /// Items of a land icon's menu.
 const ADD_FIVE: usize = 1;
 const ADD_TWENTY: usize = 3;
@@ -283,7 +282,7 @@ fn in_a_free_section_they_lie_beside_the_cards(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (_, mut cx, _) = burn(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", FREE);
+    pick_free(cx, "main");
     let was: Vec<_> = (0..4).map(|nth| bounds(cx, copy("main", BOLT, nth))).collect();
     let step = was[1].top() - was[0].top();
     assert!(step >= px(18.), "{step:?}");
@@ -371,7 +370,7 @@ fn a_pile_made_by_dragging_is_never_split_by_itself(cx: &mut TestAppContext) {
     assert_eq!(rows(window, cx, Part::Main), [dragged]);
     // The agent, elsewhere: another card, another section, more Mountains.
     let answer = |cx: &mut VisualTestContext, op: DeckOp| {
-        let ops = vec![DeckOp::Drawn { part: Part::Main, columns: 9, points: 1500 }, op];
+        let ops = vec![DeckOp::Drawn { part: Part::Main, columns: 9, points: 1500, card: None }, op];
         fixture.library.apply(&[PlayChange::EditDeck { key: key.clone(), rename: None, ops }]).unwrap();
         read(cx);
     };

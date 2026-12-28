@@ -100,10 +100,16 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
 
 - **`sort`**: `"cost"` (by mana value, 0 to 6+, then lands), `"color"`
   (white, blue, black, red, green, multicolor, colorless, then lands),
-  `"custom"` (in columns arranged by hand: **Columns**) or `"free"`
-  (placed anywhere: **Free**). A sorted area is laid out from its sort
+  `"custom"` (arranged by hand in columns) or `"free"`
+  (arranged by hand anywhere: **Custom** and **Free** in the preview). A
+  sorted area is laid out from its sort
   each time, its lands [in piles of eight](play-mode.md#piles-of-eight), and
-  keeps no columns.
+  keeps no columns or places.
+- **`layout`** (cost and color only): `"free"` for a sorted area whose
+  [layout is Free](play-mode.md#columns-and-free); left out, it is in
+  columns. Versions from before this key show such an area's sort in columns,
+  and keep the key. Beside `"custom"` it means nothing: an area arranged by
+  hand says how by its sort.
 - **`columns`** (custom only): the columns left to right, each a list of
   cards top to bottom: a card as its line names it (`"SWE:shock"`), or
   an added basic as `{ basic = "Mountain" }`. A card named once stands
@@ -118,6 +124,10 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   files from before it, the columns wrap to the width; a card dropped in the
   preview then keeps the rows they were drawn in. Columns that `rows` doesn't
   count join the last row. At most 64 columns to a row and 32 rows.
+- **`card_width`** (free only): how wide its cards are drawn, in points at
+  100% zoom (40 to 400). Without it, as in files from before it, they are as wide as the
+  window makes those of the other sections. Versions before it do so
+  too.
 - **`places`** (free only): each card's place, `{ card = "SWE:shock",
   x = 140, y = 30 }` or `{ basic = "Mountain", x = …, y = … }`, in points
   from the section's top left at 100% zoom, to a tenth of a point (up to

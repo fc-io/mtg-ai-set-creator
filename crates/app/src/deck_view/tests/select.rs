@@ -4,7 +4,7 @@
 use super::copies::{BOLT, MOUNTAIN, burn, columns, copy, save};
 use super::window::{click, deck_window, drag, draw, open};
 use super::*;
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::pick_free;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Bounds, ClipboardItem, ElementId, Focusable as _, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -150,7 +150,7 @@ fn a_drag_of_one_selected_takes_all_and_undoes_in_one(cx: &mut TestAppContext) {
     assert_eq!(fixture.deck_file(&key).to_toml(), first.to_toml());
     // Into a free section: as they lay to each other. There a click and a
     // right-click are the top card's alone.
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     let top = bounds(cx, copy("main", BOLT, 3)).center();
     cx.simulate_mouse_down(top, MouseButton::Right, Modifiers::default());
     draw(cx);

@@ -51,8 +51,8 @@ Sideboard (Custom)
 Interest (Free)
   [-] SWE:shock×1
   [-] NOR:owl×2
-  @0,0 NOR:owl
-  @130,0 SWE:shock
+  @0,24 NOR:owl
+  @173,24 SWE:shock
   @300,40 NOR:owl
 # added
 Main (Custom)
@@ -74,8 +74,8 @@ Sideboard (Custom)
 Interest (Free)
   [-] SWE:shock×1
   [-] NOR:owl×2
-  @0,0 NOR:owl
-  @130,0 SWE:shock
+  @0,24 NOR:owl
+  @173,24 SWE:shock
   @300,40 NOR:owl
 # saved
 # A constructed deck for Play Mode. Each line is a count and a card: its set's
@@ -165,12 +165,12 @@ sort = "free"
 [[layout.interest.places]]
 card = "NOR:owl"
 x = 0
-y = 0
+y = 24
 
 [[layout.interest.places]]
 card = "SWE:shock"
-x = 130
-y = 0
+x = 173
+y = 24
 
 [[layout.interest.places]]
 card = "NOR:owl"

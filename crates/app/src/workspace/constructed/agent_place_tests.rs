@@ -17,7 +17,7 @@ fn places(view: &Entity<Workspace>, key: &str, cx: &mut VisualTestContext) -> Ve
     let deck = shown(view, cx);
     let view = preview(view, KEY, cx);
     let rows = view.read_with(cx, |view, _| {
-        deck.rows_shown(Part::Main, view.sort_across(Part::Main, Sort::Custom), &view.pool.cards)
+        deck.rows_shown(Part::Main, view.drawn(Part::Main).map(|drawn| drawn.columns), &view.pool.cards)
     });
     let mut out = Vec::new();
     for (r, row) in rows.iter().enumerate() {

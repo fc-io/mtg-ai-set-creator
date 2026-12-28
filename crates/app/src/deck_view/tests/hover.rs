@@ -5,7 +5,7 @@ use super::copies::{BOLT, burn, copy, save};
 use super::select::{bounds, press, pull, release};
 use super::window::{draw, open};
 use super::*;
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::pick_free;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Bounds, Focusable as _, Modifiers, MouseButton, MouseExitEvent, Pixels, Point, SharedString, VisualTestContext,
@@ -93,7 +93,7 @@ fn what_is_pointed_at_is_what_is_drawn_there(cx: &mut TestAppContext) {
     }
     // Sorted by color, the Bears (green) come after the Bolts (red); the
     // first column stays.
-    window.update(cx, |v, _, cx| v.sort_area(Part::Main, Sort::Color, cx).unwrap()).unwrap();
+    window.update(cx, |v, _, cx| v.arrange(Part::Main, Some(Sort::Color), None, cx).unwrap()).unwrap();
     assert_eq!(pointed(window, cx).as_deref(), Some("main ALP:bolt 0"));
     // A card moved away with nothing in its place.
     let giant = point_at(cx, copy("interest", "ALP:giant", 0));
@@ -203,7 +203,7 @@ fn a_hand_and_a_free_section_have_it_too(cx: &mut TestAppContext) {
     let (window, mut cx, _) = burn(cx, &fixture);
     let cx = &mut cx;
     // The top card of a free section's.
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     let top = bounds(cx, copy("main", BOLT, 3)).center();
     cx.simulate_mouse_move(top, None, Modifiers::default());
     assert_eq!(pointed(window, cx).as_deref(), Some("main ALP:bolt 3"));

@@ -3,7 +3,7 @@
 //! between sections, a double-click, the land icons
 //! and their menu, a free section, Suggest Lands and Draw Seven.
 use super::*;
-use crate::deck_sections::test_row::{main_row, pick_sort};
+use crate::deck_sections::test_row::{main_row, pick_free, pick_layout, pick_sort};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, VisualTestContext, WindowHandle, point, px, size};
 
@@ -81,15 +81,15 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     draw(cx);
     let pool = window.update(cx, |v, _, _| v.pool.clone()).unwrap();
     let shown = |cx: &mut VisualTestContext| open(window, cx).shown_layout(&pool.cards);
-    // The Sort dropdown: mana value, color, columns, free.
-    for (i, sort) in [(1usize, Sort::Color), (3, Sort::Free), (2, Sort::Custom), (0, Sort::Cost)] {
+    // The Sort dropdown: mana value, color, custom.
+    for (i, sort) in [(1usize, Sort::Color), (2, Sort::Custom), (0, Sort::Cost)] {
         pick_sort(cx, "main", i);
         assert_eq!(open(window, cx).layout.main.sort, sort);
     }
     let main = |cx: &mut VisualTestContext| keys(&shown(cx).main.columns);
     assert_eq!(main(cx), [vec!["4 ALP:bolt"], vec!["2 ALP:bear"], vec!["1 ALP:giant"], vec!["2 ALP:peak"]]);
     // A copy dragged onto another card lands before it; the section is
-    // Columns.
+    // Custom.
     drag(cx, tile("main", "ALP:bolt"), tile("main", "ALP:bear"));
     assert_eq!(open(window, cx).layout.main.sort, Sort::Custom);
     let want = [vec!["3 ALP:bolt"], vec!["1 ALP:bolt", "2 ALP:bear"], vec!["1 ALP:giant"], vec!["2 ALP:peak"]];
@@ -116,7 +116,7 @@ fn the_sections_sort_take_drags_and_counts_by_mouse(cx: &mut TestAppContext) {
     // To the cards of interest, then free: a stack goes where it is dropped.
     drag(cx, tile("main", "ALP:bolt"), "interest-new");
     assert_eq!(open(window, cx).count_of(Part::Interest, "ALP:bolt"), 1);
-    pick_sort(cx, "interest", 3);
+    pick_free(cx, "interest");
     let from = cx.update(|window, _| window.find(tile("interest", "ALP:bolt")).bounds().center());
     cx.update(|window, cx| window.drag(from, from + point(px(200.), px(60.)), cx));
     draw(cx);
@@ -190,7 +190,7 @@ fn land_icons_add_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
     drag(cx, ("land-icon", 1usize), "interest-new");
     assert_eq!(added(cx), [[0, 0, 0, 3, 0], [1, 0, 0, 0, 0], [0, 1, 0, 0, 0]]);
     // To a free section, where it is let go.
-    pick_sort(cx, "interest", 3);
+    pick_free(cx, "interest");
     let field = area(cx, "interest-free");
     let from = cx.update(|window, _| window.find(("land-icon", 4usize)).bounds().center());
     let to = field.origin + point(px(400.), px(60.));
@@ -225,11 +225,13 @@ fn each_section_keeps_its_own_sort_in_the_file(cx: &mut TestAppContext) {
     let key = fixture.library.new_deck("Mixed", "Burn").unwrap();
     let (window, mut cx) = deck_window(cx, &fixture, &key);
     let cx = &mut cx;
-    for (part, item) in [("main", 1), ("side", 3), ("interest", 2)] {
+    for (part, item) in [("main", 1), ("side", 0), ("interest", 2)] {
         pick_sort(cx, part, item);
     }
-    let sorts = |deck: &DeckFile| Part::ALL.map(|part| deck.layout.area(part).sort);
-    let want = [Sort::Color, Sort::Free, Sort::Custom];
+    pick_layout(cx, "side", 1);
+    pick_layout(cx, "interest", 1);
+    let sorts = |deck: &DeckFile| Part::ALL.map(|part| (deck.layout.area(part).sort, deck.layout.area(part).spread));
+    let want = [(Sort::Color, Spread::Columns), (Sort::Cost, Spread::Free), (Sort::Custom, Spread::Free)];
     assert_eq!(sorts(&open(window, cx)), want);
     cx.executor().advance_clock(SAVE_DELAY + Duration::from_millis(10));
     cx.run_until_parked();

@@ -1,4 +1,4 @@
-//! A free section ([`Sort::Free`](card::deck_columns::Sort::Free)): each
+//! A free section ([`Spread::Free`](card::deck_columns::Spread::Free)): each
 //! card where it was put, whole; a card dropped anywhere on it lands
 //! there. One partly outside is cut off at the section's edge, and panning
 //! shows the rest.
@@ -29,12 +29,13 @@ impl Field {
 }
 
 /// A free section's field, in `room`: `places` are its cards and where each
-/// sits, in points from its top left at 100%.
+/// sits, in points from its top left at 100%; `sorted`: its sort put them
+/// there, for this width.
 pub(crate) fn free<V: Sections>(
     v: &V,
     places: &[(V::Slot, f32, f32)],
     part: V::Part,
-    (room, width): (f32, f32),
+    ((room, width), sorted): ((f32, f32), bool),
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> AnyElement {
@@ -46,6 +47,7 @@ pub(crate) fn free<V: Sections>(
     let cards = places.iter().map(|(_, x, y)| whole(*x, *y)).reduce(Area::with).unwrap_or_default();
     let height = match v.eyes().filling(part) {
         Some(expanded) => expanded.height(z, cx) / z,
+        None if sorted => v.eyes().height_sorted(part, cards.bottom.max(card.1) + 24., places.len()),
         None => v.eyes().height(part, cards.bottom.max(card.1) + 24., places.len()),
     };
     let seen = Seen::new(v, part, Frame { size: (room / z, height), cards, reach: cards, columns: false }, width, cx);

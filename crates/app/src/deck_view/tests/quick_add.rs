@@ -15,7 +15,7 @@ use gpui_kit::{
 const BEAR: &str = "ALP:bear";
 const GIANT: &str = "ALP:giant";
 
-fn field(part: &str) -> SharedString {
+pub(super) fn field(part: &str) -> SharedString {
     format!("quick-add-{part}").into()
 }
 
@@ -25,7 +25,7 @@ fn there(cx: &mut VisualTestContext, id: impl Into<ElementId>) -> bool {
 }
 
 /// Types in the focused field.
-fn write(cx: &mut VisualTestContext, text: &str) {
+pub(super) fn write(cx: &mut VisualTestContext, text: &str) {
     cx.simulate_input(text);
     draw(cx);
     draw(cx);

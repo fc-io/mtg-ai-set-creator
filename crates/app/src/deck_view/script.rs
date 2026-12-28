@@ -8,8 +8,8 @@
 //! - `deck:add=<key>`, `deck:side=<key>`, `deck:interest=<key>`,
 //!   `deck:copies=<key>:<n>`, `deck:basics=0/13/0/8/0` (WUBRG, main deck),
 //!   `deck:sidebasics=…`;
-//! - `deck:sort=main:cost`, `deck:sort=side:color`, `deck:sort=interest:columns`,
-//!   `deck:sort=main:free`;
+//! - `deck:sort=main:cost`, `deck:sort=side:color`, `deck:sort=interest:custom`,
+//!   `deck:layout=main:free`, `deck:layout=main:columns`;
 //! - `deck:place=main:0:0>main:5:0` (area, column and position, to where),
 //!   `deck:free=main:<n>@<x>/<y>` (the nth card of a free area to x, y);
 //! - `deck:paste=20_Island/4_Shock` (a deck list), `deck:split=main:3` (Split
@@ -98,11 +98,15 @@ impl DeckView {
                 let sort = match by {
                     "cost" => Sort::Cost,
                     "color" => Sort::Color,
-                    "columns" => Sort::Custom,
-                    "free" => Sort::Free,
+                    "custom" => Sort::Custom,
                     other => bail!("No sort {other}."),
                 };
-                self.sort_area(part(area)?, sort, cx)
+                self.arrange(part(area)?, Some(sort), None, cx)
+            }
+            "layout" => {
+                let (area, to) = arg.split_once(':').context("Write area:columns or area:free.")?;
+                let spread = card::decks::Spread::from_key(to).with_context(|| format!("No layout {to}."))?;
+                self.arrange(part(area)?, None, Some(spread), cx)
             }
             "place" => {
                 let (from, to) = arg.split_once('>').context("Write from>to.")?;
@@ -129,12 +133,16 @@ impl DeckView {
                 let (x, y) = to.split_once('/').context("Write area:n@x/y.")?;
                 let area = part(area)?;
                 let open = self.open.as_ref().context("Open a deck first.")?;
-                let layout = open.deck.shown_layout(&self.pool.cards);
+                let mut layout = open.deck.shown_layout(&self.pool.cards);
+                let drawn = self.drawn(area);
+                drawn.into_iter().for_each(|drawn| layout.lie(area, drawn));
                 let (places, n) = (&layout.area(area).places, n.parse::<usize>()?);
                 let slot = places.get(n).map(|(slot, ..)| slot.clone()).context("No such card.")?;
                 let nth = places[..n].iter().filter(|(s, ..)| *s == slot).count();
                 let at = (x.parse::<f32>()?, y.parse::<f32>()?);
-                self.edit(cx, |deck, cards| deck.place_free(Some(area), (&slot, nth), area, at, cards))
+                let copy = card::decks::CopyAt { part: area, slot, nth };
+                let to = card::decks::To::Free { x: at.0, y: at.1, held: 0, drawn };
+                self.edit(cx, |deck, cards| deck.move_copies(&[copy], area, to, cards).map(drop))
             }
             // `paste=20_Island/4_Shock`: a deck list pasted.
             "paste" => {

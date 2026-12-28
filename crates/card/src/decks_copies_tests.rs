@@ -33,7 +33,7 @@ fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) {
     for part in Part::ALL {
         let area = shown.area(part);
         let mut slots: Vec<Slot> = area.columns.iter().flatten().cloned().collect();
-        if area.sort == Sort::Free {
+        if area.is_free() {
             slots = area.places.iter().map(|(slot, ..)| slot.clone()).collect();
         }
         assert_eq!(slots.len(), deck.part_count(part), "{part:?}");
@@ -178,14 +178,14 @@ fn a_count_changed_elsewhere_joins_the_pile_or_goes_from_the_end() {
 #[test]
 fn a_free_areas_copies_lie_in_a_pile_until_one_is_put_elsewhere() {
     let (mut deck, cards) = arranged();
-    deck.sort_area(Part::Main, Sort::Free, &cards);
+    deck.arrange(Part::Main, Some(Sort::Custom), Some(Spread::Free), None, &cards);
     check(&deck, &cards);
     let at = |deck: &DeckFile, slot: &Slot| -> Vec<(f32, f32)> {
         let shown = deck.shown_layout(&cards);
         shown.main.places.iter().filter(|(s, ..)| s == slot).map(|(_, x, y)| (*x, *y)).collect()
     };
-    let x = 2. * FREE_STEP.0;
-    assert_eq!(at(&deck, &troll()), [(x, 0.), (x, 24.), (x, 48.), (x, 72.)]);
+    let x = 2. * 173.;
+    assert_eq!(at(&deck, &troll()), [(x, 24.), (x, 48.), (x, 72.), (x, 96.)]);
     assert_eq!(deck.to_toml().matches("SWE:troll").count(), 2, "one line, one place: {}", deck.to_toml());
     // A file from before: one place for the four.
     let old = DeckFile::parse(
@@ -194,16 +194,16 @@ fn a_free_areas_copies_lie_in_a_pile_until_one_is_put_elsewhere() {
     assert_eq!(at(&old.unwrap(), &troll()), [(40., 30.), (40., 54.), (40., 78.), (40., 102.)]);
     // One put elsewhere: each copy has its place in the file.
     deck.place_free(Some(Part::Main), (&troll(), 1), Part::Main, (500., 300.), &cards).unwrap();
-    let apart = [(x, 0.), (x, 48.), (x, 72.), (500., 300.)];
+    let apart = [(x, 24.), (x, 72.), (x, 96.), (500., 300.)];
     assert_eq!(at(&deck, &troll()), apart);
     assert_eq!(at(&saved(&deck), &troll()), apart);
     check(&deck, &cards);
     // One more lies under the pile of two; one from another part where it is dropped.
     deck.add(Part::Main, "SWE:troll", 1);
     deck.repair_layout(&cards);
-    assert_eq!(at(&deck, &troll())[4], (x, 96.));
+    assert_eq!(at(&deck, &troll())[4], (x, 120.));
     deck.drop_copy(Some(Part::Main), (&troll(), 0), Part::Sideboard, None, &cards).unwrap();
-    assert_eq!(at(&deck, &troll())[0], (x, 48.), "that copy went, no other");
+    assert_eq!(at(&deck, &troll())[0], (x, 72.), "that copy went, no other");
     deck.place_free(Some(Part::Sideboard), (&troll(), 0), Part::Main, (10., 700.), &cards).unwrap();
     assert_eq!(at(&deck, &troll()).last(), Some(&(10., 700.)));
     check(&deck, &cards);

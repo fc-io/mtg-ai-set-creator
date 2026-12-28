@@ -6,7 +6,7 @@ use super::select::{bounds, click_held, press, pull, release};
 use super::window::{click, drag, draw, open};
 use super::*;
 use crate::deck_sections::eye::Eye;
-use crate::deck_sections::test_row::pick_sort;
+use crate::deck_sections::test_row::pick_free;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Focusable as _, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -276,7 +276,7 @@ fn a_free_card_lands_where_its_ghost_was_at_any_pan_and_zoom(cx: &mut TestAppCon
     let fixture = Fixture::new();
     let (window, mut cx, _) = burn(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     let looks =
         [(100, 0., 0., 1.), (100, -150., 40., 0.6), (125, 60., -30., 0.8), (80, -90., 20., 2.3), (150, 30., 30., 0.33)];
     for (app, x, y, zoom) in looks {
@@ -331,12 +331,12 @@ fn a_card_partly_outside_stays_there_cut_off_and_is_found(cx: &mut TestAppContex
     let fixture = Fixture::new();
     let (window, mut cx, key) = burn(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     let frame = bounds(cx, "main-frame");
     let last = 3;
     // Half out to the left and above, then below the lower edge.
     let low = f32::from(frame.size.height) - 60.;
-    for (key, last, x, y, held) in [(BOLT, last, -60., -90., (100., 150.)), (BEAR, 1, 300., low, (80., 20.))] {
+    for (key, last, x, y, held) in [(BOLT, last, -60., -110., (100., 150.)), (BEAR, 1, 300., low, (80., 20.))] {
         let tile = bounds(cx, copy("main", key, last));
         let held = point(px(held.0), px(held.1));
         let to = frame.origin + point(px(x), px(y)) + held;
@@ -478,7 +478,7 @@ fn the_buttons_over_a_card_are_not_the_cards(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (window, mut cx, _) = burn(cx, &fixture);
     let cx = &mut cx;
-    pick_sort(cx, "main", 3);
+    pick_free(cx, "main");
     // A Bolt under all three of them, whatever the zoom does to it.
     let frame = bounds(cx, "main-frame").size;
     let at = (f32::from(frame.width) - 150., f32::from(frame.height) - 200.);

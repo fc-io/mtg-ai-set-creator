@@ -130,7 +130,8 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
   - Deck builders: Limited's (`draft_view/play/builder.rs`) and a
     constructed deck's (`deck_view/area.rs`) draw their sections with
     one component, `deck_sections/`, on one layout model,
-    `card::deck_columns`: change columns, drags and basics there, once.
+    `card::deck_columns` (columns to free places and back:
+    `card::deck_free`): change columns, drags and basics there, once.
   - Colors and fonts: `theme.rs` (One Dark, as Zed and forska).
   - Read-only text people may want to copy (diffs, values, messages):
     `selectable.rs` (the agent panel has its own, `agent/panel/text.rs`).

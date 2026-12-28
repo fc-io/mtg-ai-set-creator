@@ -828,12 +828,14 @@ The preview has three sections: the **Main Deck**, the **Sideboard** and
 the **Cards of Interest** (cards to keep in mind for the deck, neither
 played nor sideboarded). Each section:
 
-- has a **Sort** dropdown that lays its cards out by **Mana value** (a column per value, 0 to 6+, then
-  lands) or by **Color** (white, blue, black, red, green, multicolor,
-  colorless, then lands); **Columns** keeps the columns as you arrange
-  them by dragging (any drag in a sorted section makes it so, everything
-  else keeping its place), and
-  **Free** drops the columns: each card stays wherever you put it;
+- has a **Sort** dropdown, by **Mana value** (0 to 6+, then
+  lands), by **Color** (white, blue, black, red, green, multicolor,
+  colorless, then lands) or **Custom**, as you arrange the cards by dragging
+  (any drag in a sorted section makes it so, everything else keeping its
+  place);
+- has a **Layout** dropdown: in **Columns** a card dropped goes into a
+  column, and **Free** has none, so each card stays wherever you put it. Any
+  sort goes with either ([below](#columns-and-free));
 - has empty columns ready to its right edge, and an empty row under the last:
   faint, and clearer while you drag a card. One dropped in the fifth column
   or the second row stays there, the empty places between with it, whatever
@@ -866,6 +868,31 @@ each other section (**Move One …** and **Move All …** with several
 copies), **Select All Copies** (in that section), **Copy**,
 **Cut** and **Copy to Deck** ▸ another deck of the collection.
 
+#### Columns and Free
+
+Sort and Layout are two choices: picking one leaves the other as it is, and
+each is a step to [undo](#undo-in-a-deck).
+
+- **Sorted and free**, the cards lie where the sort's columns would be, in the
+  same groups, order and [piles of eight](#piles-of-eight), but without
+  headings. The section wraps to the window's width as sorted columns do, and
+  what is added goes where the sort puts it. A drag makes it Custom: that card
+  stays exactly where you let it go, every other where it lay.
+- **From Columns to Free**, every card stays where it is drawn, empty columns
+  and rows between them too. The cards also keep their size from then on,
+  whatever the window's width, so they never come to lie over each other. (In a deck laid out freely
+  by an earlier version they get larger and smaller with the window, as they
+  did, until the section is made free again.)
+- **From Free to Columns**, a Custom section keeps the placement as well as
+  columns can. Cards lying on each other, one below another, become one column, from
+  the top down; the columns go in their order from left to right, those
+  that begin below another's end in a row further down; and where there is
+  room for whole empty columns or rows between cards, there are some (at most
+  64 columns to a row and 32 rows: the widest gaps shrink first). Cards you haven't moved since
+  they were columns come back as exactly those columns.
+
+A sorted section stays sorted whichever layout you pick.
+
 #### Piles of eight
 
 Many of a card added at once don't become one long column: they go in piles
@@ -875,7 +902,7 @@ how cards are laid out that **Suggest Lands**, the land icons' double-click and
 section and Limited's lands add. Each basic land has piles of its own, other
 lands share theirs, and four or fewer of any other card always stay together.
 
-In **Columns** they go, in this order:
+In columns arranged by hand they go, in this order:
 
 1. under a pile of the same card that has fewer than eight;
 2. in empty columns to the right of all other cards of a row, as far as shows;
@@ -884,7 +911,7 @@ In **Columns** they go, in this order:
 
 Never in an empty column between other cards, and nothing that is there
 moves. The piles of one add stay together where a side or a row has the room.
-In a **Free** section they lie beside the cards in the same order, or below
+In a **Free** section arranged by hand they lie beside the cards in the same order, or below
 them, never on top of one. Sorted by mana value or color, the lands come last
 in such piles under one heading with their whole count, on the next row when
 the width ends, and so does any card there are more than eight of.
@@ -893,7 +920,7 @@ A pile you make yourself may be as tall as you like: a drag lands where you
 drop it, and **+** on a card (or **Add Copy**) adds in its pile. Nothing is split
 afterwards by itself. **Split into Piles** does it, in the right-click menu of
 the count over a column with more than eight of a card, beside **Select
-Column**. In a sorted section the piles are always eight: make it **Columns** to
+Column**. In a sorted section the piles are always eight: make it **Custom** to
 have taller ones.
 
 #### Quick add
@@ -949,8 +976,8 @@ that way. In a **Free** section a card let go partly outside stays exactly
 there, the part outside cut off; pan to see it whole.
 
 A deck opens in the normal view: pan and zoom are kept while its tab is
-open, not in its file, and undo doesn't take them back. Another sort starts
-in the normal view too.
+open, not in its file, and undo doesn't take them back. Another sort or
+layout starts in the normal view too.
 
 #### A section that fills the window
 
@@ -1015,7 +1042,7 @@ alone.
 
 **Edit ▸ Undo** (`⌘Z`; Ctrl elsewhere) and **Redo** (`⌘⇧Z`) take back and
 repeat every change of a deck's cards: adding, moving and removing, basic
-lands, Suggest Lands, a sort and an arrangement, each one step. The steps
+lands, Suggest Lands, a sort, a layout and an arrangement, each one step. The steps
 are the deck's own. They stay while you work in other tabs, close the
 deck's and open it again, or move the deck, until Play Mode closes, and a
 card dropped on a closed deck in the sidebar is one too. Only the cards go

@@ -13,7 +13,7 @@
 use super::expand::{self, Expanded};
 use super::{Drag, Sections, tip_now};
 use crate::{theme, zoom::pt};
-use card::deck_columns::Sort;
+use card::deck_columns::{Sort, Spread};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -189,8 +189,8 @@ pub(super) struct Carrying<P> {
 /// to them.
 pub(crate) struct Eyes<P> {
     of: HashMap<P, Eye>,
-    /// How each section was sorted when last drawn.
-    sorts: HashMap<P, Sort>,
+    /// How each section was sorted and laid out when last drawn.
+    sorts: HashMap<P, (Sort, Spread)>,
     /// The hitboxes of the frames drawn last; of one gone since, none is
     /// under the pointer.
     drawn: Rc<RefCell<Vec<Hitbox>>>,
@@ -255,10 +255,14 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
         self.heights.borrow_mut().clear();
     }
 
-    /// `part` is laid out by `sort` now: by another than before, whoever
-    /// changed it, it is seen as at first.
-    pub fn laid_out(&mut self, part: P, sort: Sort) {
-        if self.sorts.insert(part, sort).is_some_and(|before| before != sort) {
+    /// `part` is sorted by `sort` and laid out on `spread` now: otherwise
+    /// than before, whoever changed it, it is seen as at first. Not a free
+    /// one now arranged by hand: its cards lie where they lay.
+    pub fn laid_out(&mut self, part: P, sort: Sort, spread: Spread) {
+        let now = (sort, spread);
+        let before = self.sorts.insert(part, now);
+        if before.is_some_and(|before| before != now && (before.1, now) != (Spread::Free, (Sort::Custom, Spread::Free)))
+        {
             self.of.remove(&part);
             if let Some(expanded) = self.filling(part) {
                 expanded.fit_again();
@@ -270,6 +274,13 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
     /// Whether the pointer moves the view, not the cards.
     pub fn is_held(&self) -> bool {
         self.held || self.panning.is_some()
+    }
+
+    /// The sorted free section `part` is as high as its cards need: they lie
+    /// otherwise in a window of another width.
+    pub fn height_sorted(&self, part: P, needed: f32, cards: usize) -> f32 {
+        self.heights.borrow_mut().insert(part, (needed, cards));
+        needed
     }
 
     /// How high the free section `part` is, `needed` for its `cards` cards.

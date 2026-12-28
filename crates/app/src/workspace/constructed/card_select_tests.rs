@@ -279,7 +279,7 @@ fn an_overviews_card_lands_in_a_free_section_where_its_ghost_was(cx: &mut TestAp
     let bears = preview(&view, "ALP/Bears", cx);
     bears.update(cx, |deck, cx| {
         for part in Part::ALL {
-            deck.sort_area(part, card::decks::Sort::Free, cx).unwrap();
+            deck.arrange(part, Some(card::decks::Sort::Custom), Some(card::decks::Spread::Free), cx).unwrap();
         }
     });
     settle(cx);
