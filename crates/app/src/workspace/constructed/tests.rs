@@ -17,7 +17,7 @@ use gpui_kit::{
 
 use super::super::pane_group::SplitDirection;
 use super::super::{TabItem, Workspace};
-use super::{NewDeck, OpenPlayStart, PlayPage};
+use super::{NewDeck, PlayPage};
 use crate::card_tab::CardView;
 use crate::constructed_view::FormatCards;
 use crate::deck_view::DeckView;
@@ -747,7 +747,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     );
     assert_eq!(menu("File"), "Add Magic Set…\n---\nGo to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Edit"), "Undo\nRedo\n---\nCut\nCopy\nPaste\nDuplicate\nSelect All");
-    assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
+    assert_eq!(menu("Play Mode"), "Limited\nConstructed\nConstructed Games");
     assert!(menu("Decks").starts_with(
         "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n(Undo Move or Copy)\n---\nCards Overview\nCollection Overview\nEdit Format's Sets…\n"
     ));
@@ -838,10 +838,9 @@ fn the_ways_to_play_modes_other_pages_are_told(cx: &mut TestAppContext) {
         })
         .detach()
     });
-    cx.dispatch_action(OpenPlayStart);
     cx.dispatch_action(super::OpenConstructedGames);
     cx.dispatch_action(super::super::OpenPlayLimited);
-    assert_eq!(*went.borrow(), [PlayPage::Start, PlayPage::Games, PlayPage::Limited]);
+    assert_eq!(*went.borrow(), [PlayPage::Games, PlayPage::Limited]);
     // By mouse, from the name in the title bar: its menu opens, and the
     // keys pick its second item, Constructed Games.
     cx.update(|window, cx| window.click("titlebar-switch-set", cx));
@@ -850,7 +849,7 @@ fn the_ways_to_play_modes_other_pages_are_told(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("down down enter");
     draw(cx);
     assert_eq!(went.borrow().last(), Some(&PlayPage::Games));
-    assert_eq!(went.borrow().len(), 4);
+    assert_eq!(went.borrow().len(), 3);
     assert!(cx.debug_bounds("play-menu").is_none(), "closed once picked");
 }
 

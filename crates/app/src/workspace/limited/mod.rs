@@ -29,6 +29,7 @@ mod finder;
 mod page;
 #[cfg(feature = "screenshot")]
 mod script;
+mod status;
 #[cfg(test)]
 mod tests;
 mod tree;
@@ -157,6 +158,8 @@ pub(super) struct Limited {
     /// What the files written here looked like then: a report of the same
     /// is no news ([`Workspace::limited_disk_changed`]).
     written: HashMap<PathBuf, Option<FileStamp>>,
+    /// What Constructed has to say of edits it kept, not shown there yet.
+    kept_edits: Option<SharedString>,
     /// Without a library, the workspace's folder while it is open.
     _temporary: Option<tempfile::TempDir>,
 }
@@ -189,13 +192,13 @@ impl Workspace {
             known.register(candidates);
         }
         let mut this = Self::build(root.clone(), backend, WorkspaceKind::Limited, None, window, cx);
-        let remembers = library.is_some();
         this.limited = Some(Limited {
             library,
             known,
             sets: Vec::new(),
             events: HashMap::new(),
             written: HashMap::new(),
+            kept_edits: None,
             _temporary: temporary,
         });
         this.lock.opened_library();
@@ -212,15 +215,9 @@ impl Workspace {
         if this.all_items().next().is_none() {
             this.focus_handle.focus(window, cx);
         }
-        let notice = match remembers {
-            true => (!problems.is_empty()).then(|| problems.join(" · ").into()),
-            false => Some(
-                "Play Mode can't open its library, so the sets you add and your tabs won't be remembered. Drafts are \
-                 still saved in their sets."
-                    .into(),
-            ),
-        };
-        this.notice = notice.or(this.notice.take());
+        if !problems.is_empty() {
+            this.notice = Some(problems.join(" · ").into());
+        }
         cx.notify();
         this
     }

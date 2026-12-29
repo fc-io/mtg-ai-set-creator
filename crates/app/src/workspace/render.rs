@@ -107,11 +107,7 @@ pub(super) fn file_name(path: &Path) -> String {
 /// The window's title bar, empty: its height, colors and room for the
 /// window's buttons, and its drag and double-click. `pressed` is where the
 /// view keeps a press that may become a drag.
-pub(super) fn title_bar_frame<V: 'static>(
-    _: &Window,
-    cx: &mut Context<V>,
-    pressed: fn(&mut V) -> &mut bool,
-) -> Stateful<Div> {
+fn title_bar_frame<V: 'static>(_: &Window, cx: &mut Context<V>, pressed: fn(&mut V) -> &mut bool) -> Stateful<Div> {
     let colors = theme::colors(cx);
     div()
         .id("title-bar")
@@ -151,7 +147,7 @@ pub(super) fn title_bar_frame<V: 'static>(
 
 /// The title bar's right end: which build this is (not a release's), then
 /// Windows' window buttons.
-pub(super) fn title_bar_end(window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
+fn title_bar_end(window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
     let badge = build_badge(cx);
     let controls = cfg!(windows).then(|| window_controls(window.is_maximized(), cx));
     (badge.is_some() || controls.is_some())
@@ -274,6 +270,7 @@ impl Workspace {
                     .when(message.1, |el| el.text_color(colors.error))
                     .child(message.0),
             )
+            .children(self.render_limited_status(cx))
             .children(self.render_transfer_offers(cx))
             .children(self.render_print_status(cx))
             .children(self.render_batch_status(cx))

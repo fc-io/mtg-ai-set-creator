@@ -122,8 +122,6 @@ const COMMON: &[Group] = &[
         "Every window",
         "",
         &[
-            row("Play Mode", &[bound("secondary-shift-d", "OpenDrafts")])
-                .note("Opens its window, or brings it to the front"),
             row("Close Tab", &[bound("secondary-w", "CloseActiveTab")])
                 .note("Closes the window where there are no tabs"),
             row("Minimize", &[bound("secondary-m", "MinimizeWindow")]),

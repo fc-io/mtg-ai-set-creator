@@ -80,6 +80,7 @@ fn closing_with_edits_that_cant_be_saved_waits_once_then_keeps_them_to_restore(c
     let notice = super::super::startup_notices(&fixture.library).join(" ");
     assert!(notice.contains("couldn't be saved when Play Mode last closed"), "{notice}");
     assert!(notice.contains("\"Burn (unsaved edits)\""), "{notice}");
+    super::super::notices_told(&fixture.library);
     assert!(super::super::startup_notices(&fixture.library).is_empty(), "said once");
 }
 
@@ -173,6 +174,7 @@ fn edits_that_not_even_the_archive_can_keep_go_to_a_file_the_next_play_mode_name
     let kept = DeckFile::parse(&fs::read_to_string(at).unwrap()).unwrap();
     assert_eq!((kept.name.as_str(), kept.count_of(Part::Main, "ALP:bear")), ("Burn (unsaved edits)", 1));
     // Once.
+    super::super::notices_told(&fixture.library);
     assert!(super::super::startup_notices(&fixture.library).is_empty(), "said once");
     fs::remove_dir_all(std::path::Path::new(at).parent().unwrap()).unwrap();
 }

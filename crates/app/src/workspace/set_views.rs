@@ -25,10 +25,7 @@ use crate::set_cards::SetCards;
 use crate::set_overview::{CardsFocus, OverviewEvent, SetOverview};
 use crate::shown_cards::ShownCards;
 
-actions!(
-    workspace,
-    [OpenCards, OpenCreatures, OpenDrafts, OpenPlayLimited, OpenPlayConstructed, OpenManaCosts, OpenIssues]
-);
+actions!(workspace, [OpenCards, OpenCreatures, OpenPlayLimited, OpenPlayConstructed, OpenManaCosts, OpenIssues]);
 
 /// A virtual entry of the file tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +78,7 @@ impl Virtual {
             Virtual::Cards | Virtual::FormatCards => "Cards overview",
             Virtual::Decks => "Collection overview",
             Virtual::Creatures => Kind::Creatures.title(),
-            Virtual::Drafts => "Play Mode",
+            Virtual::Drafts => "Play Limited",
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
             Virtual::News => "Set News",
@@ -371,7 +368,6 @@ impl Workspace {
 
     pub(super) fn set_view_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         el.on_action(cx.listener(|this, _: &OpenCards, window, cx| this.open_cards(CardsFocus::Filter, window, cx)))
-            .on_action(cx.listener(|this, _: &OpenDrafts, window, cx| this.open_drafts(window, cx)))
             .on_action(cx.listener(|this, _: &OpenPlayLimited, window, cx| {
                 this.open_drafts_in(super::drafts::Mode::Limited, window, cx)
             }))

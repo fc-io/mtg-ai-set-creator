@@ -26,9 +26,10 @@ pub(in crate::workspace) fn library() -> tempfile::TempDir {
     dir
 }
 
+/// Play Mode ▸ Constructed in the editor's menu.
 fn open(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (AnyWindowHandle, Entity<PlayMode>) {
     workspace.update_in(cx, |this, window, cx| {
-        this.open_drafts(window, cx);
+        this.open_drafts_in(Mode::Constructed, window, cx);
         play_mode(cx).unwrap()
     })
 }
@@ -162,7 +163,7 @@ fn play_mode_opens_with_no_set_then_takes_an_editors(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
-        super::open_play_mode_in(Some(Mode::Limited), cx);
+        super::open_play_mode_in(Mode::Limited, cx);
     });
     cx.run_until_parked();
     let (handle, view) = cx.update(|cx| shown(cx)).expect("Limited with no editor at all");
@@ -190,7 +191,8 @@ fn one_window_serves_two_editors_and_outlives_them(cx: &mut TestAppContext) {
     let mut same_app = TestAppContext::clone(cx);
     let (second, other) = open_on(b.path(), &mut same_app);
     assert_eq!(open(&second, other), play);
-    // B's editor only brought it forward: Limited has A's lobby still.
+    // B's editor asked for Constructed (none without a library): Limited has
+    // A's lobby still.
     assert_eq!(active_page(&view, cx).0, root);
     // B's window closes and A's editor switches to B: Play Mode stays.
     other.update(|window, _| window.remove_window());
@@ -555,17 +557,16 @@ fn quitting_with_only_play_mode_open_kills_a_bots_cli(cx: &mut TestAppContext) {
     assert!(!late.exists());
 }
 
-/// Limited and Constructed (the Play Mode menu, the command palette, the
-/// project tree's row) skip the start screen; plain Play Mode (⌘⇧D) opens
-/// on it, and once Play Mode is open, brings it forward as it is.
+/// Limited and Constructed (the Play Mode menu, the command palette) open
+/// Play Mode in that mode, there being no other page; ⌘⇧D opens nothing.
 #[gpui_kit::test]
-fn play_mode_limited_and_constructed_skip_the_start_screen(cx: &mut TestAppContext) {
-    use crate::workspace::{OpenDrafts, OpenPlayConstructed, OpenPlayLimited};
+fn play_mode_opens_in_limited_or_constructed(cx: &mut TestAppContext) {
+    use crate::workspace::{OpenPlayConstructed, OpenPlayLimited};
     let _library = library();
     let dir = set_folder("name = \"Test\"\n", &[]);
     let (workspace, cx) = open_on(dir.path(), cx);
     cx.update(|_, cx| crate::workspace::bind_keys(cx));
-    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| play_mode(cx).and_then(|(_, play)| play.read(cx).mode()));
+    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| Some(play_mode(cx)?.1.read(cx).mode()));
     let dispatch = |action: Box<dyn gpui_kit::Action>, cx: &mut VisualTestContext| {
         workspace.update_in(cx, |this, window, cx| {
             this.focus_handle(cx).focus(window, cx);
@@ -573,32 +574,110 @@ fn play_mode_limited_and_constructed_skip_the_start_screen(cx: &mut TestAppConte
         });
         cx.run_until_parked();
     };
-    // secondary-shift-d (Cmd+Shift+D, Ctrl+Shift+D) is plain Play Mode.
     workspace.update_in(cx, |this, window, cx| this.focus_handle(cx).focus(window, cx));
     cx.simulate_keystrokes("secondary-shift-d");
     cx.run_until_parked();
-    assert!(cx.update(|_, cx| play_mode(cx)).is_some(), "secondary-shift-d opens Play Mode");
-    assert_eq!(mode(cx), None, "plain Play Mode: the start screen");
-    dispatch(Box::new(OpenPlayLimited), cx);
-    assert_eq!(mode(cx), Some(Mode::Limited));
-    dispatch(Box::new(OpenDrafts), cx);
-    assert_eq!(mode(cx), Some(Mode::Limited), "plain Play Mode leaves it as it is");
+    assert_eq!(mode(cx), None, "unbound");
+    // A new window, then the one that is open.
+    for _ in 0..2 {
+        dispatch(Box::new(OpenPlayLimited), cx);
+        assert_eq!(mode(cx), Some(Mode::Limited));
+        dispatch(Box::new(OpenPlayConstructed), cx);
+        assert_eq!(mode(cx), Some(Mode::Constructed));
+        let (handle, play) = cx.update(|_, cx| play_mode(cx)).unwrap();
+        handle.update(cx, |_, window, cx| assert!(play.focus_handle(cx).contains_focused(window, cx))).unwrap();
+    }
+    // A new window on Constructed makes no Limited until it is asked for.
+    let handle = play_window(cx).unwrap();
+    handle.update(cx, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+    assert_eq!(mode(cx), None);
     dispatch(Box::new(OpenPlayConstructed), cx);
     assert_eq!(mode(cx), Some(Mode::Constructed));
+    assert!(shell(cx).read_with(cx, |play, _| play.limited.is_none()));
 
-    // A new window, opened in a mode, skips the start screen too.
-    cx.update(|_, cx| play_mode(cx).unwrap().0).update(cx, |_, window, _| window.remove_window()).unwrap();
-    cx.run_until_parked();
-    assert!(cx.update(|_, cx| play_mode(cx)).is_none());
-    dispatch(Box::new(OpenPlayLimited), cx);
-    assert_eq!(mode(cx), Some(Mode::Limited));
-
-    // In the command palette under their own names.
+    // In the command palette under their own names, and Play Mode under none.
     let palette =
         |name: &str| crate::commands::COMMANDS.iter().find(|command| command.name == name).map(|c| (c.action)());
-    assert!(palette("App: Play Mode").is_some_and(|action| action.partial_eq(&OpenDrafts)));
+    assert!(palette("App: Play Mode").is_none() && palette("Play Mode: Start Screen").is_none());
     assert!(palette("App: Play Mode – Limited").is_some_and(|action| action.partial_eq(&OpenPlayLimited)));
     assert!(palette("App: Play Mode – Constructed").is_some_and(|action| action.partial_eq(&OpenPlayConstructed)));
+}
+
+/// The tree's Play Limited is the set's Draft Lobby, as Play Mode ▸ Limited.
+#[gpui_kit::test]
+fn the_trees_row_opens_the_sets_draft_lobby(cx: &mut TestAppContext) {
+    let _library = library();
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    workspace.update_in(cx, |this, window, cx| this.open_path(root.join(TAB_FILE), window, cx));
+    cx.run_until_parked();
+    let (_, view) = cx.update(|_, cx| shown(cx)).expect("Limited");
+    assert_eq!(active_page(&view, cx).0, root);
+    assert_eq!(view.read_with(cx, |this, _| this.all_items().count()), 1, "no other set's lobby first");
+}
+
+/// Edits Constructed couldn't save when it closed: Play Mode stays in
+/// Limited, whose status bar says so until Constructed, by its button there
+/// or any other way, has said it itself.
+#[gpui_kit::test]
+fn edits_kept_by_constructed_are_told_in_limited(cx: &mut TestAppContext) {
+    let dir = library();
+    let library = card::play::Library::open(&dir.path().join("play")).unwrap();
+    let folder = library.new_collection(&[], Some("Mixed")).unwrap().folder;
+    let stem = library.new_deck(&folder, "Burn").unwrap();
+    library.keep_unsaved_deck(&stem, &library.deck(&stem).unwrap()).unwrap();
+    let set = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(set.path(), cx);
+    cx.update(|_, cx| crate::workspace::bind_keys(cx));
+    let (handle, view) = limited(&workspace, cx);
+    let says = |id: &'static str, cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.try_find(id).is_some()
+        })
+    };
+    let mut play = VisualTestContext::from_window(handle, cx);
+    let play = &mut play;
+    play.simulate_resize(size(px(1500.), px(900.)));
+    assert!(says("kept-edits", play));
+    // Another word in the status bar doesn't hide it.
+    view.update(play, |this, cx| this.say_error(Err(anyhow::anyhow!("Something else")), cx));
+    assert!(says("kept-edits", play));
+    // Nor does closing the window before it was said.
+    assert_eq!(crate::deck_view::startup_notices(&library).len(), 1, "told again next time");
+    play.update(|window, cx| window.click("show-kept-edits", cx));
+    play.run_until_parked();
+    let shell_ = shell(play);
+    assert_eq!(shell_.read_with(play, |this, _| this.mode()), Mode::Constructed);
+    let constructed = shell_.read_with(play, |this, _| this.constructed_workspace().unwrap().clone());
+    let notice = constructed.read_with(play, |this, _| this.notice.clone()).unwrap();
+    assert!(notice.contains("couldn't be saved when Play Mode last closed"), "{notice}");
+    // Said: neither Limited nor the next Play Mode has it to tell.
+    assert!(crate::deck_view::startup_notices(&library).is_empty());
+    limited(&workspace, cx);
+    let play = &mut VisualTestContext::from_window(handle, cx);
+    assert!(!says("kept-edits", play));
+}
+
+/// With nowhere to keep decks there is no Constructed: choosing it stays in
+/// Limited, which works, and says why.
+#[gpui_kit::test]
+fn without_a_library_constructed_says_why_in_limited(cx: &mut TestAppContext) {
+    let set = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(set.path(), cx);
+    open(&workspace, cx);
+    cx.run_until_parked();
+    let (handle, view) = cx.update(|_, cx| shown(cx)).expect("Limited in its place");
+    let notice = view.read_with(cx, |this, _| this.notice.clone()).unwrap();
+    assert!(notice.contains("Constructed isn't available"), "{notice}");
+    let play = &mut VisualTestContext::from_window(handle, cx);
+    play.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("no-play-library").is_some());
+    });
 }
 
 /// Help ▸ Keyboard Shortcuts opens one page at the section of the window it
@@ -627,7 +706,7 @@ fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
         (Mode::Constructed, true, Part::Gameplay),
         (Mode::Limited, true, Part::Gameplay),
     ] {
-        cx.update(|_, cx| open_play_mode_in(Some(mode), cx));
+        cx.update(|_, cx| open_play_mode_in(mode, cx));
         cx.run_until_parked();
         let handle = cx.update(|_, cx| play_mode(cx)).unwrap().0;
         let mut play = VisualTestContext::from_window(handle, &cx.cx);
@@ -659,7 +738,7 @@ fn limited_from_an_editor_opens_that_sets_lobby(cx: &mut TestAppContext) {
     let (handle, view) = limited(&workspace, cx);
     add(handle, &view, &other, cx);
     for mode in [Mode::Limited, Mode::Constructed] {
-        cx.update(|_, cx| super::open_play_mode_in(Some(mode), cx));
+        cx.update(|_, cx| super::open_play_mode_in(mode, cx));
         cx.run_until_parked();
         view.update_in(cx, |_, _, _| {});
         assert_eq!(active_page(&view, cx).0, if mode == Mode::Limited { other.clone() } else { root.clone() });
@@ -805,7 +884,7 @@ fn the_title_bar_switches_modes_and_limited_keeps_its_tabs(cx: &mut TestAppConte
     play.simulate_click(last, Modifiers::default());
     draw(&mut play);
     assert!(play.update(|_, cx| shown(cx)).is_none());
-    assert_eq!(shell(&mut play).read_with(&play, |this, _| this.mode()), Some(Mode::Constructed));
+    assert_eq!(shell(&mut play).read_with(&play, |this, _| this.mode()), Mode::Constructed);
     assert_eq!(limited(&workspace, cx), (handle, view), "the same, not another");
 }
 

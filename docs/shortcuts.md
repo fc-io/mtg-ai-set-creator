@@ -20,7 +20,6 @@ a row, such as `⌘K E`, are pressed one after the other: let go of the first.
 
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |
-| Play Mode (Opens its window, or brings it to the front) | `⌘⇧D` | `Ctrl+Shift+D` |
 | Close Tab (Closes the window where there are no tabs) | `⌘W` | `Ctrl+W` |
 | Minimize | `⌘M` | `Ctrl+M` |
 | Zoom In | `⌘+`, `⌘=` | `Ctrl++`, `Ctrl+=` |

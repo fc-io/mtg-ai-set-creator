@@ -45,7 +45,7 @@ pub(crate) use event_tab::EventView;
 pub(crate) use pane::Part;
 pub(crate) use setup::model_menu;
 
-/// Play Mode's row in a set's tree, and its tab long ago.
+/// Play Limited's row in a set's tree, and its tab long ago.
 pub const TAB_FILE: &str = ".mtg/drafts-view";
 /// What a page asks of the workspace it is a tab of.
 pub enum DraftEvent {

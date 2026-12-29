@@ -248,8 +248,8 @@ mod tests {
         assert!(menu(&dump, "Help").ends_with(&about), "{dump}");
         assert!(!dump.contains("Quit"));
         // Play Mode is a menu of its own, as on macOS, and in no other.
-        assert_eq!(menu(&dump, "Play Mode"), "Play Mode…\n---\nLimited\nConstructed\n");
-        assert_eq!(dump.matches("Play Mode").count(), 2, "{dump}");
+        assert_eq!(menu(&dump, "Play Mode"), "Limited\nConstructed\n");
+        assert_eq!(dump.matches("Play Mode").count(), 1, "{dump}");
         // Open Recent with no recent sets: More… alone.
         assert!(menu(&dump, "File").contains("Open Set Folder…\nOpen Recent ▸\nMore…\nOpen Sample Set\n"));
     }
@@ -282,7 +282,7 @@ mod tests {
             assert!(menu(&dump, "Set").starts_with("New Card\tCtrl+N\n---\n"), "{dump}");
             assert!(file.ends_with("Exit\tCtrl+Q\n"), "{file}");
             assert!(menu(&dump, "View").starts_with("Command Palette…\tCtrl+Shift+P\n"), "{dump}");
-            assert_eq!(menu(&dump, "Play Mode"), "Play Mode…\tCtrl+Shift+D\n---\nLimited\nConstructed\n");
+            assert_eq!(menu(&dump, "Play Mode"), "Limited\nConstructed\n");
             assert!(!dump.contains(['\u{2318}', '\u{21e7}']), "{dump}");
         });
     }

@@ -115,8 +115,6 @@ pub(crate) enum ConstructedEvent {
 /// Play Mode's pages Constructed leads to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlayPage {
-    /// The start screen: Limited or Constructed.
-    Start,
     Limited,
     /// The constructed games.
     Games,
@@ -254,10 +252,10 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Whether Constructed has something to say as Play Mode opens (edits
-    /// kept when it last closed), so that it shows at once.
-    pub(crate) fn has_notice(&self) -> bool {
-        self.notice.is_some()
+    /// What Constructed has to say as Play Mode opens: of edits it couldn't
+    /// save when it last closed, and kept.
+    pub(crate) fn kept_edits(&self) -> Option<SharedString> {
+        self.notice.clone()
     }
 
     // ---- What the library holds ----

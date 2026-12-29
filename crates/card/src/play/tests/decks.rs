@@ -400,9 +400,10 @@ fn unsaved_edits_are_kept_to_restore_and_said_once() {
     let name = library.keep_unsaved_deck(&stem, &deck("Burn", &["4 SWE:shock"])).unwrap();
     assert_eq!(name, "Burn (unsaved edits)");
     assert_eq!(library.deck(&stem).unwrap().main, Vec::<String>::new(), "the deck itself is left as it was");
-    let said = library.take_unsaved_decks();
+    let said = library.unsaved_decks();
     assert_eq!(said.iter().map(|e| e.card.as_deref()).collect::<Vec<_>>(), [Some("Burn (unsaved edits)")]);
-    assert!(library.take_unsaved_decks().is_empty(), "said once");
+    library.forget_unsaved_decks();
+    assert!(library.unsaved_decks().is_empty(), "said once");
     drop(blocker);
     let restored = library.restore_deck(&said[0].id).unwrap();
     assert_ne!(restored, stem, "beside the deck, not over it");

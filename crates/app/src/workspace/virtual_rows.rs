@@ -1,4 +1,4 @@
-//! Drawing the file tree's virtual rows, including Play Mode, Issues and News
+//! Drawing the file tree's virtual rows, including Play Limited, Issues and News
 //! under `set.toml` ([`super::set_views`]): an icon of their own, Issues'
 //! count of errors (else warnings), no drag and drop, and a menu that only
 //! opens them.
@@ -16,16 +16,16 @@ use crate::theme;
 /// new tab. Nothing that would rename, move or delete a file.
 pub(super) fn menu_items(v: Virtual) -> &'static [(&'static str, bool)] {
     match v {
-        Virtual::Drafts => &[("Open Play Mode", false), (PLAY_LIMITED, false), (PLAY_CONSTRUCTED, false)],
+        Virtual::Drafts => &[(PLAY_LIMITED, false), (PLAY_CONSTRUCTED, false)],
         _ => &[("Open", false), ("Open in New Tab", true)],
     }
 }
 
-/// Play Mode's row's items that skip its start screen.
-const PLAY_LIMITED: &str = "Open Play Mode – Limited";
-const PLAY_CONSTRUCTED: &str = "Open Play Mode – Constructed";
+/// Play Limited's row's items: Play Mode's two modes.
+const PLAY_LIMITED: &str = "Limited";
+const PLAY_CONSTRUCTED: &str = "Constructed";
 
-/// The mode a menu item of Play Mode's row opens Play Mode in, if any.
+/// The mode a menu item of Play Limited's row opens Play Mode in, if any.
 pub(super) fn play_mode_of(label: &str) -> Option<super::drafts::Mode> {
     match label {
         PLAY_LIMITED => Some(super::drafts::Mode::Limited),
@@ -71,10 +71,7 @@ impl Workspace {
                 )
                 .into(),
             ),
-            Virtual::Drafts => Some(
-                format!("Drafts, games and decks in a window of its own ({})", crate::keys::label("secondary-shift-d"))
-                    .into(),
-            ),
+            Virtual::Drafts => Some("Draft this set and play the decks, in Play Mode's window".into()),
             Virtual::ManaCosts => {
                 Some(format!("Mana costs against the goal set's ({})", crate::keys::label("alt-secondary-m")).into())
             }

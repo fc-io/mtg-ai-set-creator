@@ -268,7 +268,7 @@ impl Workspace {
     /// arrows open takes its place (if it's still in the active pane,
     /// unpinned and saved), and a file already open just shows.
     fn preview_row(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        // Arrowing past Play Mode must not open a window or steal focus.
+        // Arrowing past Play Limited must not open a window or steal focus.
         if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
             return;
         }

@@ -69,7 +69,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   Settings…), File (new and open sets, cards, tabs), Edit,
   View, Card (the active card's commands), Set, Print (print runs,
   boosters, printing, exports), GitHub (sign in and out, share, sync),
-  Play Mode (Play Mode…, Limited, Constructed), Window and Help. Help ▸ Keyboard Shortcuts
+  Play Mode (Limited, Constructed), Window and Help. Help ▸ Keyboard Shortcuts
   opens a window with every shortcut in five sections (Common, Set Creation,
   Constructed, Limited, Gameplay) and a search ([shortcuts.md](shortcuts.md)
   has the same). Every command is also
@@ -1195,14 +1195,13 @@ adds 10 more, and it follows every new commit
 
 ## Play Mode
 
-**Play Mode** (the menu bar's Play Mode menu, `⌘⇧D`, or Play Mode in the
-project tree) opens a window of its own, one for the app, with or without a set open. It starts with two
-choices, [**Limited**](play-mode.md#limited) (the sets you add, each with its
+**Play Mode** (the menu bar's Play Mode menu, or Play Limited in the project
+tree) is a window of its own, one for the app, with or without a set open. It
+has two modes, [**Limited**](play-mode.md#limited) (the sets you add, each with its
 [Draft Lobby](play-mode.md#the-draft-lobby), events, pick order, analytics and
 games) and **Constructed** (collections of the sets you pick, and their
 decks), each with a project tree, tabs and split panes as the set editor
-has; the Play Mode menu's **Limited** and **Constructed** skip that choice. From a set's editor,
-Limited opens that set's Draft Lobby. Drafts and their
+has. From a set's editor, Limited opens that set's Draft Lobby. Drafts and their
 games are saved in that set, and recorded by its editor when one has it
 open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.

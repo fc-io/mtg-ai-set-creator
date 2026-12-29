@@ -169,16 +169,15 @@ pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
 pub use constructed::{
     ArchiveDeck, CopyDeckList, DeleteCollection, DrawSeven, DuplicateDeck, EditFormatSets, ExportDeck, ImportDeck,
-    NewCollection, NewDeck, OpenCollectionOverview, OpenConstructedGames, OpenFormatCards, OpenPlayStart,
-    PasteDeckList, PlayThisDeck, RenameCollection, RenameDeck, SuggestLands, UndoImport, UndoTransfer,
+    NewCollection, NewDeck, OpenCollectionOverview, OpenConstructedGames, OpenFormatCards, PasteDeckList, PlayThisDeck,
+    RenameCollection, RenameDeck, SuggestLands, UndoImport, UndoTransfer,
 };
 pub(crate) use constructed::{Became, Unmade};
 pub use drafts::ToggleDraftFullscreen;
-pub(crate) use drafts::draft_menus;
 #[cfg(feature = "screenshot")]
 pub(crate) use drafts::limited::shown as limited_workspace;
 #[cfg(feature = "screenshot")]
-pub(crate) use drafts::{Mode, open_play_mode, open_play_mode_in, play_mode};
+pub(crate) use drafts::{Mode, open_play_mode_in, play_mode};
 pub use duplicate_set::DuplicateSet;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};
@@ -219,9 +218,7 @@ pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
 pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
-pub use set_views::{
-    OpenCards, OpenCreatures, OpenDrafts, OpenIssues, OpenManaCosts, OpenPlayConstructed, OpenPlayLimited,
-};
+pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts, OpenPlayConstructed, OpenPlayLimited};
 pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};
 pub use switcher::{OpenRecentSet, SwitchSet};
@@ -849,7 +846,7 @@ impl Workspace {
     /// TOML file, a viewer for an image.
     pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
-            return self.open_drafts(window, cx);
+            return self.open_drafts_in(drafts::Mode::Limited, window, cx);
         }
         let (path, build) = self.limited_target(path);
         self.project.update(cx, |project, _| project.touch_file(&path));

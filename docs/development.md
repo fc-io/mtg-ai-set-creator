@@ -183,10 +183,13 @@ process, which the system refuses as it would another process's.
 Play Mode (`workspace/drafts.rs`, `PlayMode`) is one window for the app, not
 a set's: it opens with or without a set open (the "No set open" window's
 menus have it too), and editors switching or closing sets don't close it. It
-shows its start screen (`drafts/start.rs`), or one of two workspaces whole:
-Constructed's (`drafts/constructed.rs`), made with the window, or Limited's
-(`drafts/limited.rs`), made when it is first shown. `PlayMode::go` switches
-and hides the other's game tables. The sets it knows, those added to Limited
+shows one of two workspaces whole (`PlayMode::mode`): Constructed's
+(`drafts/constructed.rs`), made with the window if there is a Play library,
+or Limited's (`drafts/limited.rs`), made when it is first shown.
+`PlayMode::go` switches and hides the other's game tables. What Limited's
+status bar says for as long as it is so (no library; edits Constructed kept,
+told until Constructed has shown them: `deck_view::notices_told`) is
+`workspace/limited/status.rs`. The sets it knows, those added to Limited
 and the constructed collections, decks and games are in the **Play library**
 (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Libraries
 from before collections are moved over when opened (`card::play::layout`,
@@ -1855,10 +1858,9 @@ never offer the user's Sample Set copy, and New Set, Duplicate Set and the
 Sample Set's download and reset never write there.
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
-`open:.mtg/drafts-view,wait:500,simulator` (or `key:cmd-shift-d`) to open
-Play Mode from the editor and target its window, `play` to open it as from no
-editor, `play:start`, `play:limited` and `play:constructed` for its start
-page and modes, `limited:add=SMP`, `limited:lobby=SMP`, `limited:event=SMP`,
+`open:.mtg/drafts-view,wait:500,simulator` to open Limited from the editor,
+on its set, and target its window, `play:limited` and `play:constructed` to
+open Play Mode in that mode as from no editor, `limited:add=SMP`, `limited:lobby=SMP`, `limited:event=SMP`,
 `limited:pick-order=SMP`, `limited:analytics=SMP`, `limited:games=SMP`,
 `limited:ask=which_card_should_I_take` (the agent), `limited:view=deck`… to move around in Limited without aiming clicks
 (`crates/app/src/workspace/limited/script.rs`), `editor` to return

@@ -14,19 +14,17 @@ others: an opponent is a bot or a person at the same keyboard
 
 - The **Play Mode** menu, between GitHub and Window in the menu bar (on
   Windows and Linux, the one in the window's title bar; Alt+M opens it):
-  **Play Mode…** (`⌘⇧D`, Ctrl+Shift+D), then **Limited** and
+  **Limited** and **Constructed**.
+- **Play Limited** in a set's project tree (under `set.toml`) opens that
+  set's Draft Lobby; its right-click menu has **Limited** and
   **Constructed**.
-- **Play Mode** in a set's project tree (under `set.toml`); its
-  right-click menu has Limited and Constructed too.
-- The command palette: **App: Play Mode**, **App: Play Mode – Limited**
-  and **App: Play Mode – Constructed**.
+- The command palette: **App: Play Mode – Limited** and **App: Play Mode –
+  Constructed**.
 
-Plain **Play Mode** opens on its start screen. **Limited** and
-**Constructed** skip it, straight to that mode. Once Play Mode is open,
-plain Play Mode brings it forward as it is; Limited and Constructed
-switch it to their mode, each with its tabs as you left them. From a set's
-editor, Limited opens that set's [Draft Lobby](#the-draft-lobby), and adds
-the set to Limited if it isn't there; a draft already open keeps its tab.
+Each opens Play Mode in that mode, or switches it there, with its tabs as
+you left them. From a set's editor, Limited opens that set's [Draft
+Lobby](#the-draft-lobby), and adds the set to Limited if it isn't there; a
+draft already open keeps its tab.
 
 Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
@@ -39,11 +37,15 @@ with the set's own source.
 
 ## Limited and Constructed
 
-A new Play Mode window starts with two choices, **Limited** and
-**Constructed**. Each is a window like the set editor's: a project tree
+Play Mode has two modes, **Limited** and **Constructed**. Each is a window
+like the set editor's: a project tree
 with a search, tabs and split panes, a status bar and the same keys. Its
 name at the left of the title bar, **Limited ▾** or **Constructed ▾**, is a
 menu that leads to the other.
+
+If Constructed couldn't save edits to a deck when Play Mode last closed, it
+kept them, and says where. In Limited the status bar says so, with **Open
+Constructed**, until you have been there.
 
 ## Limited
 
@@ -696,12 +698,12 @@ is there under a new ID. A second click on Delete within half a second
 Constructed is the set editor's own window on the Play library instead of
 a set: the same title bar, sidebar, search, tabs, split panes, row of
 views under a tab, sidebar right of a preview, agent panel, status bar,
-zoom and keys ([shortcuts](shortcuts.md)). Choose **Constructed** on Play
-Mode's start, or **Play Mode ▸ Constructed** in the menu bar.
+zoom and keys ([shortcuts](shortcuts.md)). Choose **Play Mode ▸ Constructed** in the
+menu bar, or **Limited ▾ ▸ Constructed** in Play Mode's title bar.
 
 The title bar says **Constructed ▾** where the editor has the set's name,
 with the open tab's collection beside it. Its menu and the **Play Mode**
-menu offer **Constructed Games**, **Limited** and **Play Mode Start**.
+menu offer **Constructed Games** and **Limited**.
 
 **Game Lobby** sits directly below the **Active Games** folder in the project
 root, so it stays visible when the folder is collapsed. Each click opens a
@@ -1505,9 +1507,9 @@ folder". Without git that waits, the decks usable meanwhile.
 finds the collections by these files, and keeps fields in both that it
 doesn't know. Deck files: [deck-format.md](deck-format.md). Nothing of the
 library is synced but the collections you share. When
-the folder can't be made or opened, Limited still works but says that the
-sets you add and your tabs won't be remembered, and there is no Constructed,
-which says why: make the folder writable, or point `MTG_PLAY_DIR` at
+the folder can't be made or opened, there is no Constructed, and Limited
+works but can't remember the sets you add and your tabs. Its status bar says
+so: make the folder writable, or point `MTG_PLAY_DIR` at
 another folder, and open Play Mode again.
 
 **Play Mode's window** keeps its size and position beside the recent

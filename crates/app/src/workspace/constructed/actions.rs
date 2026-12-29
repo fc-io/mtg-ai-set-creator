@@ -39,8 +39,6 @@ actions!(
         DuplicateDeck,
         RenameDeck,
         ArchiveDeck,
-        /// Play Mode's start screen, from Constructed.
-        OpenPlayStart,
         /// The constructed games.
         OpenConstructedGames,
     ]
@@ -164,7 +162,6 @@ impl Workspace {
                     this.say_error(result, cx);
                 })
             }))
-            .on_action(cx.listener(|_, _: &OpenPlayStart, _, cx| cx.emit(ConstructedEvent::Go(PlayPage::Start))))
             .on_action(cx.listener(|_, _: &OpenPlayLimited, _, cx| cx.emit(ConstructedEvent::Go(PlayPage::Limited))))
             .on_action(cx.listener(|_, _: &OpenConstructedGames, _, cx| cx.emit(ConstructedEvent::Go(PlayPage::Games))))
     }

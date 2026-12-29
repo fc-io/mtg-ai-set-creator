@@ -363,14 +363,18 @@ impl Library {
         Ok(deck.name)
     }
 
-    /// The decks [`Self::keep_unsaved_deck`] kept since this was last
+    /// The decks [`Self::keep_unsaved_deck`] kept since [`Self::forget_unsaved_decks`] was last
     /// asked, still in the archive, newest first: once.
-    pub fn take_unsaved_decks(&self) -> Vec<archive::Entry> {
+    pub fn unsaved_decks(&self) -> Vec<archive::Entry> {
         let note = self.unsaved_note();
         let Ok(text) = std::fs::read_to_string(&note) else { return Vec::new() };
-        std::fs::remove_file(&note).ok();
         let ids: BTreeSet<&str> = text.lines().map(str::trim).collect();
         self.deleted_decks().into_iter().filter(|entry| ids.contains(entry.id.as_str())).collect()
+    }
+
+    /// The person was told of [`Self::unsaved_decks`]; the archive keeps them.
+    pub fn forget_unsaved_decks(&self) {
+        std::fs::remove_file(self.unsaved_note()).ok();
     }
 
     /// Where [`Self::keep_unsaved_deck`] notes its entries.

@@ -42,22 +42,26 @@ pub(crate) fn set_files_changed(root: &Path, paths: &HashSet<PathBuf>, cx: &mut 
 pub(crate) fn shown(cx: &App) -> Option<(AnyWindowHandle, Entity<Workspace>)> {
     let (handle, play) = play_mode(cx)?;
     let play = play.read(cx);
-    Some((handle, play.limited.clone().filter(|_| play.mode == Some(Mode::Limited))?))
+    Some((handle, play.limited.clone().filter(|_| play.mode == Mode::Limited)?))
 }
 
 impl PlayMode {
-    fn show_limited(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Workspace> {
+    pub(super) fn show_limited(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Workspace> {
         let workspace = match &self.limited {
             Some(workspace) => workspace.clone(),
             None => self.make_limited(window, cx),
         };
-        self.go(Some(Mode::Limited), cx);
+        if self.kept_edits.is_some() {
+            let kept = self.kept_edits.clone();
+            workspace.update(cx, |workspace, cx| workspace.tell_kept_edits(kept, cx));
+        }
+        self.go(Mode::Limited, cx);
         workspace
     }
 
     fn make_limited(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Workspace> {
         let library = self.library.clone();
-        let candidates = candidates(&switcher::open_sets(None, cx));
+        let candidates = candidates(&self.editors);
         #[cfg(test)]
         let backend = std::sync::Arc::new(crate::agent::stub::StubBackend);
         #[cfg(not(test))]

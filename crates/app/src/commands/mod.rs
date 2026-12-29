@@ -98,8 +98,6 @@ impl CardFacts {
 /// The menu bar is built again when it changes ([`crate::menus::update`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MenuState {
-    /// An independent simulator window, and whether it's in full screen.
-    pub draft_fullscreen: Option<bool>,
     /// Constructed, and whether its window (Play Mode's) is in full screen.
     pub constructed: Option<bool>,
     /// Limited, and whether its window (Play Mode's) is in full screen.
@@ -843,13 +841,10 @@ pub static COMMANDS: &[Command] = &[
         .menu(Window, 30)
         .separated()
         .everywhere(),
-    // Play Mode: its own window (workspace/drafts.rs), on its start screen,
-    // or in a mode, skipping it. The palette keeps the names it had in the
-    // app menu.
-    command("App: Play Mode", When::Always, || Box::new(OpenDrafts)).menu(PlayMenu, 10).label("Play Mode…"),
+    // Play Mode: its own window (workspace/drafts.rs), in one of its modes.
+    // The palette keeps the names they had in the app menu.
     command("App: Play Mode – Limited", When::Always, || Box::new(OpenPlayLimited))
         .menu(PlayMenu, 20)
-        .separated()
         .label("Limited")
         .everywhere(),
     command("App: Play Mode – Constructed", When::Always, || Box::new(OpenPlayConstructed))
@@ -978,7 +973,6 @@ pub static COMMANDS: &[Command] = &[
     command("View: Show Flagged Decks", When::Always, || Box::new(ShowFlaggedCards)).menu(ViewMenu, 42).constructed(),
     command("Agent: Review Flagged Decks", When::Always, || Box::new(ReviewFlaggedCards)).needs_ai().constructed(),
     command("Decks: Archive…", When::Always, || Box::new(OpenArchive)).menu(DecksMenu, 130).separated().constructed(),
-    command("Play Mode: Start Screen", When::Always, || Box::new(OpenPlayStart)).menu(PlayMenu, 15).constructed(),
     command("Play Mode: Constructed Games", When::Always, || Box::new(OpenConstructedGames))
         .menu(PlayMenu, 40)
         .constructed(),

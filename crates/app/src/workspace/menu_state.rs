@@ -38,7 +38,6 @@ impl Workspace {
         let account = crate::github::account::get(cx);
         let sync = self.sync_root(cx).map_or(&self.sync, |root| self.sync_of(&root));
         MenuState {
-            draft_fullscreen: None,
             constructed: self.is_constructed().then_some(self.fullscreen),
             limited: (self.kind() == WorkspaceKind::Limited).then_some(self.fullscreen),
             scope: Scope {

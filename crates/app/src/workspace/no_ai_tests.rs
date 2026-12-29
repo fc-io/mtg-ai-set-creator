@@ -318,7 +318,7 @@ fn play_modes_set_up_ai_link_opens_the_page_in_an_editor_window(cx: &mut TestApp
     let (workspace, cx) = open_on(dir.path(), cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
     let handle = workspace.update_in(cx, |this, window, cx| {
-        this.open_drafts(window, cx);
+        this.open_drafts_in(super::drafts::Mode::Constructed, window, cx);
         super::drafts::play_mode(cx).unwrap().0
     });
     cx.run_until_parked();

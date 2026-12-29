@@ -1,6 +1,7 @@
 //! Play Mode's Constructed mode: the editor's workspace on the Play
 //! library (`crate::workspace::constructed`), which the window shows whole.
-//! Its title bar and Play Mode menu lead to the other pages.
+//! Its title bar and Play Mode menu lead to Limited. Without a library there
+//! is no Constructed: Limited shows in its place, and says why.
 use super::*;
 use crate::game_view::GameView;
 use crate::workspace::constructed::{ConstructedEvent, PlayPage};
@@ -15,7 +16,7 @@ impl PlayMode {
         #[cfg(not(test))]
         let backend = crate::agent::choose_backend();
         let view = cx.new(|cx| Workspace::constructed(library, backend, window, cx));
-        cx.subscribe_in(&view, window, |this, _, event: &ConstructedEvent, window, cx| match event {
+        cx.subscribe_in(&view, window, |this, _, event: &ConstructedEvent, _, cx| match event {
             ConstructedEvent::Open(path) => this.open_card(path.clone(), cx),
             ConstructedEvent::Editor(task) => this.editor_task(None, task.clone(), cx),
             ConstructedEvent::Library => this.library_changed(cx),
@@ -25,10 +26,6 @@ impl PlayMode {
                 }
             }
             ConstructedEvent::Show => this.show_constructed(cx),
-            ConstructedEvent::Go(PlayPage::Start) => {
-                this.leave_expanded(cx);
-                this.open_start(window, cx);
-            }
             ConstructedEvent::Go(PlayPage::Limited) => {
                 this.leave_expanded(cx);
                 limited::show(Workspace::show_some_tab, cx);
@@ -36,13 +33,8 @@ impl PlayMode {
             ConstructedEvent::Go(PlayPage::Games) => drop(this.open_constructed_games(cx)),
         })
         .detach();
-        // Edits kept when Play Mode last closed: it opens on Constructed,
-        // which says so.
-        let tell = view.read(cx).has_notice();
+        self.kept_edits = view.read(cx).kept_edits();
         self.constructed = Some(view);
-        if tell {
-            cx.defer_in(window, |this, _, cx| this.show_constructed(cx));
-        }
     }
 
     fn leave_expanded(&mut self, cx: &mut Context<Self>) {
@@ -51,18 +43,32 @@ impl PlayMode {
         }
     }
 
-    /// Constructed, which takes the keys.
+    /// Constructed, which takes the keys; without a library, Limited, saying
+    /// why.
     pub(crate) fn show_constructed(&mut self, cx: &mut Context<Self>) {
-        if self.mode == Some(Mode::Constructed) {
+        let Some(constructed) = self.constructed.clone() else {
+            return limited::show(|limited, _, cx| limited.say_no_constructed(cx), cx);
+        };
+        if self.mode == Mode::Constructed {
             return;
         }
-        self.go(Some(Mode::Constructed), cx);
+        if let Some(kept) = self.kept_edits.take() {
+            // Whatever it had to say since, out of sight.
+            constructed.update(cx, |constructed, _| constructed.notice = Some(kept));
+            if let Some(library) = &self.library {
+                crate::deck_view::notices_told(library);
+            }
+            if let Some(limited) = &self.limited {
+                limited.update(cx, |limited, cx| limited.tell_kept_edits(None, cx));
+            }
+        }
+        self.go(Mode::Constructed, cx);
         let (this, window) = (cx.weak_entity(), self.window);
         // A menu may be updating the window now.
         cx.defer(move |cx| {
             window
                 .update(cx, |_, window, cx| {
-                    let this = this.upgrade().filter(|this| this.read(cx).mode == Some(Mode::Constructed));
+                    let this = this.upgrade().filter(|this| this.read(cx).mode == Mode::Constructed);
                     if let Some(this) = this {
                         this.focus_handle(cx).focus(window, cx);
                     }

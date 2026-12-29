@@ -301,11 +301,10 @@ fn keep_outside(root: &Path, stem: &str, deck: &DeckFile) -> Result<PathBuf> {
 }
 
 /// The files [`keep_outside`] wrote for the library at `root` that no Play
-/// Mode has named yet, still there: once.
-fn take_kept_outside(root: &Path) -> Vec<PathBuf> {
+/// Mode has told of yet ([`notices_told`]), still there.
+fn kept_outside(root: &Path) -> Vec<PathBuf> {
     let dir = outside_dir(root);
     let Ok(names) = std::fs::read_to_string(dir.join(OUTSIDE_NOTE)) else { return Vec::new() };
-    std::fs::remove_file(dir.join(OUTSIDE_NOTE)).ok();
     names.lines().map(|name| dir.join(name.trim())).filter(|file| file.is_file()).collect()
 }
 
@@ -339,12 +338,18 @@ fn version_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .unwrap_or(first)
 }
 
-/// What to say once when Play Mode opens, of edits that couldn't be saved
+/// The [`startup_notices`] were shown: they aren't said again.
+pub(crate) fn notices_told(library: &Library) {
+    library.forget_unsaved_decks();
+    std::fs::remove_file(outside_dir(library.root()).join(OUTSIDE_NOTE)).ok();
+}
+
+/// What to say, until it was ([`notices_told`]), of edits that couldn't be saved
 /// when it last closed: kept in the library's archive, or (when
 /// not even the library could be written) in a file outside it.
 pub(crate) fn startup_notices(library: &Library) -> Vec<String> {
     let mut out = Vec::new();
-    let unsaved = library.take_unsaved_decks();
+    let unsaved = library.unsaved_decks();
     if !unsaved.is_empty() {
         let names: Vec<String> = unsaved.iter().filter_map(|e| e.card.as_ref()).map(|n| format!("\"{n}\"")).collect();
         out.push(format!(
@@ -353,7 +358,7 @@ pub(crate) fn startup_notices(library: &Library) -> Vec<String> {
             names.join(", ")
         ));
     }
-    let outside = take_kept_outside(library.root());
+    let outside = kept_outside(library.root());
     if !outside.is_empty() {
         // slash-ok: real files, to open
         let files: Vec<String> = outside.iter().map(|file| format!("\"{}\"", file.display())).collect();

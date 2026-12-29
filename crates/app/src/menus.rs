@@ -202,9 +202,6 @@ fn menu_items(entries: Vec<Entry>, recent: &RecentSets, state: &MenuState) -> Ve
 }
 
 fn menus(recent: &RecentSets, state: &MenuState) -> Vec<Menu> {
-    if let Some(fullscreen) = state.draft_fullscreen {
-        return crate::workspace::draft_menus(fullscreen);
-    }
     tree(state)
         .into_iter()
         .map(|(menu, entries)| Menu {
@@ -419,8 +416,6 @@ GitHub
   Show Set Folder in Finder
   Copy Set Folder Path
 Play Mode
-  Play Mode…
-  ---
   Limited
   Constructed
 Window
@@ -463,15 +458,14 @@ Help
         lines.take_while(|line| line.starts_with(' ')).map(|line| format!("{}\n", line.trim())).collect()
     }
 
-    /// Play Mode has a menu of its own: plain Play Mode (its start
-    /// screen), then Limited and Constructed, which skip it; the app menu
-    /// has none of them. Play Mode's own window has the two modes too.
+    /// Play Mode has a menu of its own, its two modes; the app menu has
+    /// neither.
     #[test]
     fn play_mode_has_a_menu_of_its_own() {
-        use crate::workspace::{OpenDrafts, OpenPlayConstructed, OpenPlayLimited};
+        use crate::workspace::{OpenPlayConstructed, OpenPlayLimited};
         let state = creature_tab();
         let dump = dump(&state);
-        assert_eq!(menu(&dump, "Play Mode"), "Play Mode…\n---\nLimited\nConstructed\n");
+        assert_eq!(menu(&dump, "Play Mode"), "Limited\nConstructed\n");
         assert!(!menu(&dump, crate::build_info::current().display_name()).contains("Play Mode"), "{dump}");
         let titles: Vec<&str> = tree(&state).iter().map(|(menu, _)| menu.title()).collect();
         assert_eq!(&titles[titles.len() - 4..], ["GitHub", "Play Mode", "Window", "Help"]);
@@ -483,27 +477,8 @@ Help
                 _ => None,
             })
             .collect();
-        assert!(actions[0].partial_eq(&OpenDrafts));
-        assert!(actions[1].partial_eq(&OpenPlayLimited));
-        assert!(actions[2].partial_eq(&OpenPlayConstructed));
-
-        for fullscreen in [false, true] {
-            let menus = crate::workspace::draft_menus(fullscreen);
-            let names: Vec<&str> = menus.iter().map(|menu| menu.name.as_ref()).collect();
-            assert_eq!(names[names.len() - 3..], ["Play Mode", "Window", "Help"]);
-            let play = menus.iter().find(|menu| menu.name.as_ref() == "Play Mode").unwrap();
-            let items: Vec<_> = play
-                .items
-                .iter()
-                .map(|item| match item {
-                    gpui_kit::MenuItem::Action { name, action, .. } => (name.to_string(), action.boxed_clone()),
-                    _ => panic!("only actions"),
-                })
-                .collect();
-            assert_eq!(items.len(), 2);
-            assert!(items[0].0 == "Limited" && items[0].1.partial_eq(&OpenPlayLimited));
-            assert!(items[1].0 == "Constructed" && items[1].1.partial_eq(&OpenPlayConstructed));
-        }
+        assert!(actions[0].partial_eq(&OpenPlayLimited));
+        assert!(actions[1].partial_eq(&OpenPlayConstructed));
     }
 
     #[test]

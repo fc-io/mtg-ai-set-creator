@@ -4,9 +4,9 @@
 //! main window. Positions are window-local points written `XxY`:
 //!
 //! - `wait:<ms>` pauses,
-//! - `play` opens Play Mode, on its start screen if it isn't open;
-//!   `play:start`, `play:limited` (its last tabs; the editor's menu opens it
-//!   on the editor's set) and `play:constructed` go to one,
+//! - `play:limited` and `play:constructed` open Play Mode in that mode, as
+//!   from no editor: Limited on its last tabs (the editor's menu and tree
+//!   open it on the editor's set),
 //! - `limited:<command>` drives Limited's workspace, once open:
 //!   `limited:add=SWE`, `limited:lobby=SWE`, `limited:pick-order=SWE`,
 //!   `limited:split` (`crate::workspace::limited::script`),
@@ -144,19 +144,9 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
             let position = parse_point(arg);
             match (kind, position) {
                 ("editor", _) => window = editor,
-                ("play", _) if arg.is_empty() => cx.update(crate::workspace::open_play_mode),
-                ("play", _) => match (arg, cx.update(|cx| crate::workspace::play_mode(cx))) {
-                    ("limited", _) => cx.update(|cx| crate::workspace::open_play_mode_in(Some(Mode::Limited), cx)),
-                    ("constructed", _) => {
-                        cx.update(|cx| crate::workspace::open_play_mode_in(Some(Mode::Constructed), cx));
-                    }
-                    ("start", Some((play, view))) => {
-                        cx.update_window(play, |_, window, cx| {
-                            view.update(cx, |view, cx| view.open_start(window, cx));
-                        })
-                        .ok();
-                    }
-                    (_, None) => eprintln!("screenshot: Play Mode isn't open"),
+                ("play", _) => match arg {
+                    "limited" => cx.update(|cx| crate::workspace::open_play_mode_in(Mode::Limited, cx)),
+                    "constructed" => cx.update(|cx| crate::workspace::open_play_mode_in(Mode::Constructed, cx)),
                     _ => eprintln!("screenshot: bad play step {arg:?}"),
                 },
                 ("shortcuts", _) => match cx.update(|cx| crate::shortcuts::window(cx)) {

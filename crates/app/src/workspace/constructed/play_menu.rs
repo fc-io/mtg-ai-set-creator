@@ -1,5 +1,5 @@
 //! The title bar's **Constructed ▾** and **Limited ▾**, where the editor has
-//! the set's name and its switcher: the way to Play Mode's other pages, in a
+//! the set's name and its switcher: the way to Play Mode's other mode, in a
 //! menu under the name, drawn as the menu bar's are.
 
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -35,7 +35,6 @@ impl Workspace {
                 .item(entry("Constructed Games", Box::new(OpenConstructedGames)))
                 .item(PopupMenuItem::separator())
                 .item(entry("Limited", Box::new(OpenPlayLimited)))
-                .item(entry("Play Mode Start", Box::new(OpenPlayStart)))
         });
         let dismissed = cx.subscribe_in(&popup, window, |this, popup, _: &DismissEvent, _, cx| {
             this.play_menu.take_if(|menu| menu.popup == *popup);

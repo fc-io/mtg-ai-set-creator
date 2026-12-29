@@ -542,8 +542,10 @@ fn a_missing_set_says_so_keeps_its_tabs_and_comes_back(cx: &mut TestAppContext) 
 fn without_a_library_it_works_and_says_nothing_is_remembered(cx: &mut TestAppContext) {
     let stage = Stage::new();
     let (view, cx) = open(None, cx);
-    let notice = view.read_with(cx, |ws, _| ws.notice.clone().unwrap());
-    assert!(notice.contains("won't be remembered"), "{notice}");
+    let says = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| gpui_kit::test::TestWindowExt::try_find(window, "no-play-library").is_some())
+    };
+    assert!(says(cx));
     view.update_in(cx, |ws, window, cx| ws.add_limited_set(&stage.alpha, window, cx).unwrap());
     draw(cx);
     assert_eq!(rows(&view, cx), [&["Alpha"][..], &IN_A_SET].concat());
@@ -551,6 +553,7 @@ fn without_a_library_it_works_and_says_nothing_is_remembered(cx: &mut TestAppCon
     view.update_in(cx, |ws, window, cx| ws.remove_limited_set(&stage.alpha, window, cx).unwrap());
     draw(cx);
     assert!(rows(&view, cx).is_empty());
+    assert!(says(cx), "still, whatever else the status bar said");
     assert_eq!(stage.added(), [""; 0]);
 }
 
